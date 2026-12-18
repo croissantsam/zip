@@ -566,29 +566,47 @@ fn paint_layers(
     }
     paint_side_border(image, frame, block.border_left, true);
     paint_side_border(image, frame, block.border_right, false);
-    if let Some((width, color)) = block.border_bottom {
-        if color[3] > 0 {
-            let band = width.max(0.0).round().min(frame.height as f32) as u32;
-            if band > 0 {
-                crate::rect::paint(
-                    image,
-                    Rect {
-                        y: frame.y + (frame.height - band) as i32,
-                        width: frame.width,
-                        height: band,
-                        ..frame
-                    },
-                    color,
-                );
-            }
-        }
-    }
+    paint_horizontal_border(image, frame, block.border_top, true);
+    paint_horizontal_border(image, frame, block.border_bottom, false);
     if let Some(outline) = block.outline {
         outline::paint(image, frame, &outline);
     }
     if let (Some(polygon), Some(saved)) = (&mask, saved) {
         clip::restore(image, mask_area, polygon, &saved);
     }
+}
+
+/// Paints a horizontal side border band at the top or bottom edge of a box.
+fn paint_horizontal_border(
+    image: &mut RgbaImage,
+    frame: Rect,
+    border: Option<(f32, [u8; 4])>,
+    top: bool,
+) {
+    let Some((width, color)) = border else {
+        return;
+    };
+    if color[3] == 0 {
+        return;
+    }
+    let band = width.max(0.0).round().min(frame.height as f32) as u32;
+    if band == 0 {
+        return;
+    }
+    let y = if top {
+        frame.y
+    } else {
+        frame.y + (frame.height - band) as i32
+    };
+    crate::rect::paint(
+        image,
+        Rect {
+            y,
+            height: band,
+            ..frame
+        },
+        color,
+    );
 }
 
 /// Paints a vertical side border band at the left or right edge of a box.

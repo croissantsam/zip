@@ -177,7 +177,7 @@ pub fn layout_page_with_images(
     let margin_top = body_outer_top_margin(document, body, &styles, viewport_width);
     let body_height = used_height_in(body_style, Some(viewport_height), Some(viewport));
 
-    let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;
+    let collapse_first = metrics.border_top == 0.0 && metrics.padding_top == 0.0;
     // An absolutely positioned descendant places itself against the body
     // padding box when the body is positioned, and against the viewport
     // otherwise.
@@ -190,8 +190,8 @@ pub fn layout_page_with_images(
             owner: ContainingBlock::Viewport,
         },
         Scheme::Relative | Scheme::Absolute => Containing {
-            x: metrics.margin_left + metrics.border_width,
-            y: margin_top + metrics.border_width,
+            x: metrics.margin_left + metrics.border_left,
+            y: margin_top + metrics.border_top,
             width: (metrics.content_width + metrics.padding_left + metrics.padding_right).max(0.0),
             height: None,
             owner: ContainingBlock::Viewport,
@@ -199,8 +199,8 @@ pub fn layout_page_with_images(
     };
     let mut children = Vec::new();
     let content = ContentRect {
-        x: metrics.margin_left + metrics.border_width + metrics.padding_left,
-        y: margin_top + metrics.border_width + metrics.padding_top,
+        x: metrics.margin_left + metrics.border_left + metrics.padding_left,
+        y: margin_top + metrics.border_top + metrics.padding_top,
         width: metrics.content_width,
         height: body_height,
     };
@@ -265,12 +265,8 @@ pub fn layout_page_with_images(
     };
     let content_height = body_height.unwrap_or(children_height + text_height);
 
-    let box_width = metrics.content_width
-        + metrics.padding_left
-        + metrics.padding_right
-        + 2.0 * metrics.border_width;
-    let box_height =
-        content_height + metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+    let box_width = metrics.content_width + metrics.horizontal_edges();
+    let box_height = content_height + metrics.vertical_edges();
     let body_frame = [
         metrics.margin_left,
         margin_top,
@@ -321,6 +317,24 @@ pub fn layout_page_with_images(
             &mut image_urls,
         )
     };
+    let uniform = uniform_border(body_style);
+    let border_width = uniform.map_or(0.0, |(width, _, _)| width);
+    let border_color = uniform.map(|(_, color, _)| color);
+    let border_style = uniform.map_or(BorderStyle::None, |(_, _, kind)| kind);
+    let body_sides = border_sides(body_style);
+    let body_side_slot = |index: usize| {
+        if uniform.is_some() {
+            return None;
+        }
+        let side = body_sides[index];
+        (side.width > 0.0)
+            .then(|| side.color.map(|color| (side.width, color)))
+            .flatten()
+    };
+    let body_border_left = body_side_slot(3);
+    let body_border_right = body_side_slot(1);
+    let body_border_top = body_side_slot(0);
+    let body_border_bottom = body_side_slot(2);
     let body_box = BlockBox {
         x: metrics.margin_left,
         y: margin_top,
@@ -331,9 +345,9 @@ pub fn layout_page_with_images(
         } else {
             background(body_style)
         },
-        border_width: metrics.border_width,
-        border_color: metrics.border_color,
-        border_style: border_kind(body_style),
+        border_width,
+        border_color,
+        border_style,
         border_radius: radius(body_style, box_width, box_height),
         corner_shape: corner_shape(body_style),
         clip_path: clip_path(body_style, box_width, box_height),
@@ -390,10 +404,10 @@ pub fn layout_page_with_images(
         transformed_ancestor: false,
         containing_block: ContainingBlock::Flow,
         overflow_clip: None,
-        border_left: None,
-        border_right: None,
-        border_top: None,
-        border_bottom: None,
+        border_left: body_border_left,
+        border_right: body_border_right,
+        border_top: body_border_top,
+        border_bottom: body_border_bottom,
         background_image: body_background_image,
         background_image2: body_background_image2,
         content_image: None,
@@ -412,25 +426,40 @@ pub fn layout_page_with_images(
     // A box whose `overflow` is not `visible` clips its content to its padding
     // box, so the descendants and the runs that lie inside it carry the clip.
     if body_box.clips || body_box.clips_y {
-        let border = body_box.border_width.max(0.0);
+        let left = body_box
+            .border_left
+            .map_or(body_box.border_width, |(width, _)| width)
+            .max(0.0);
+        let right = body_box
+            .border_right
+            .map_or(body_box.border_width, |(width, _)| width)
+            .max(0.0);
+        let top = body_box
+            .border_top
+            .map_or(body_box.border_width, |(width, _)| width)
+            .max(0.0);
+        let bottom = body_box
+            .border_bottom
+            .map_or(body_box.border_width, |(width, _)| width)
+            .max(0.0);
         let area = [
             if body_box.clips {
-                body_box.x + border
+                body_box.x + left
             } else {
                 -1.0e7
             },
             if body_box.clips_y {
-                body_box.y + border
+                body_box.y + top
             } else {
                 -1.0e7
             },
             if body_box.clips {
-                body_box.x + body_box.width - border
+                body_box.x + body_box.width - right
             } else {
                 1.0e7
             },
             if body_box.clips_y {
-                body_box.y + body_box.height - border
+                body_box.y + body_box.height - bottom
             } else {
                 1.0e7
             },
@@ -468,7 +497,9 @@ fn html_box(
         .unwrap_or(viewport_width);
     let height = used_height_in(style, Some(viewport_height), Some(viewport))
         .unwrap_or((body.y + body.height).max(0.0));
-    let (border_width, border_color) = border(style);
+    let uniform = uniform_border(style);
+    let (border_width, border_color) =
+        uniform.map_or((0.0, None), |(width, color, _)| (width, Some(color)));
     let frame = [0.0, 0.0, width, height];
     let box_radius = radius(style, width, height);
     let shape = corner_shape(style);

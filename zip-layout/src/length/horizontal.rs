@@ -17,10 +17,14 @@ pub(crate) struct Horizontal {
     pub(crate) padding_top: f32,
     /// Bottom padding, in CSS pixels.
     pub(crate) padding_bottom: f32,
-    /// Border width on each side, in CSS pixels.
-    pub(crate) border_width: f32,
-    /// Border color, when the box paints a border.
-    pub(crate) border_color: Option<[u8; 4]>,
+    /// Width of the top border, in CSS pixels.
+    pub(crate) border_top: f32,
+    /// Width of the right border, in CSS pixels.
+    pub(crate) border_right: f32,
+    /// Width of the bottom border, in CSS pixels.
+    pub(crate) border_bottom: f32,
+    /// Width of the left border, in CSS pixels.
+    pub(crate) border_left: f32,
     /// Used content width, in CSS pixels.
     pub(crate) content_width: f32,
 }
@@ -49,7 +53,11 @@ pub(crate) fn horizontal_in(
     default_margin: f32,
     viewport: Option<ViewportSize>,
 ) -> Horizontal {
-    let (border_width, border_color) = border(style);
+    let sides = border_sides(style);
+    let border_top = sides[0].width;
+    let border_right = sides[1].width;
+    let border_bottom = sides[2].width;
+    let border_left = sides[3].width;
     let padding_left = length_px_in(style, PropertyId::PaddingLeft, base, viewport).unwrap_or(0.0);
     let padding_right =
         length_px_in(style, PropertyId::PaddingRight, base, viewport).unwrap_or(0.0);
@@ -71,7 +79,7 @@ pub(crate) fn horizontal_in(
         default_margin,
         viewport,
     );
-    let edges = padding_left + padding_right + 2.0 * border_width;
+    let edges = padding_left + padding_right + border_left + border_right;
     let fill = |left: f32, right: f32| (base - left - right - edges).max(0.0);
     let border_box = crate::border_box(style);
     let content_width = match length(style, PropertyId::Width) {
@@ -104,9 +112,23 @@ pub(crate) fn horizontal_in(
         padding_right,
         padding_top,
         padding_bottom,
-        border_width,
-        border_color,
+        border_top,
+        border_right,
+        border_bottom,
+        border_left,
         content_width,
+    }
+}
+
+impl Horizontal {
+    /// Width of the padding and border edges across the box, in CSS pixels.
+    pub(crate) fn horizontal_edges(&self) -> f32 {
+        self.padding_left + self.padding_right + self.border_left + self.border_right
+    }
+
+    /// Height of the padding and border edges of the box, in CSS pixels.
+    pub(crate) fn vertical_edges(&self) -> f32 {
+        self.padding_top + self.padding_bottom + self.border_top + self.border_bottom
     }
 }
 

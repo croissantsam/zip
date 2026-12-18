@@ -785,8 +785,8 @@ pub(crate) fn layout_grid(
         // against its grid area, which is only known now.
         {
             let metrics = horizontal_in(child_style, cell_width, 0.0, viewport);
-            let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
-            let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+            let edges_x = metrics.horizontal_edges();
+            let edges_y = metrics.vertical_edges();
             if let Some(block) = flow.boxes.get_mut(item.start) {
                 let width_decl = length(child_style, PropertyId::Width);
                 let width_auto = matches!(width_decl, None | Some(Length::Auto));
@@ -1865,7 +1865,7 @@ fn intrinsic_widths(
 ) -> (f32, f32) {
     let style = styles.get(node);
     let metrics = horizontal(style, available, 0.0);
-    let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+    let edges = metrics.horizontal_edges();
     let margins = margin_px(style, PropertyId::MarginLeft, available)
         + margin_px(style, PropertyId::MarginRight, available);
     let minimum_content = text::min_content_width(document, styles, node, available, fonts);
@@ -1913,7 +1913,7 @@ fn height_contributions(
     let margins = vertical_margin(style, PropertyId::MarginTop, base)
         + vertical_margin(style, PropertyId::MarginBottom, base);
     let metrics = horizontal(style, base, 0.0);
-    let edges = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+    let edges = metrics.vertical_edges();
     let minimum = match length(style, PropertyId::MinHeight) {
         Some(Length::Percent(_)) => edges,
         Some(Length::Calc { px, percent }) if percent != 0.0 => (px.max(0.0) + edges).max(edges),

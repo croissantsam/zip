@@ -442,11 +442,41 @@ fn expand_properties<'v>(
     }
 
     if let Some(property) = border_longhand(name) {
-        // The computed style holds one uniform value, so the top side wins and
-        // the other three are dropped instead of guessed.
-        if let Some(value) = value::top_side(value) {
-            add(property, value, 0);
+        // `border-width`, `border-style` and `border-color` name the four
+        // sides in one to four parts. A value the reader cannot split is
+        // dropped, as CSS does.
+        let Some(parts) = shorthand::sides(value) else {
+            return 1;
+        };
+        if property == PropertyId::BorderWidth
+            && parts.iter().any(|part| !value::is_border_width(part))
+        {
+            return 1;
         }
+        let properties = match property {
+            PropertyId::BorderWidth => [
+                PropertyId::BorderTopWidth,
+                PropertyId::BorderRightWidth,
+                PropertyId::BorderBottomWidth,
+                PropertyId::BorderLeftWidth,
+            ],
+            PropertyId::BorderStyle => [
+                PropertyId::BorderTopStyle,
+                PropertyId::BorderRightStyle,
+                PropertyId::BorderBottomStyle,
+                PropertyId::BorderLeftStyle,
+            ],
+            _ => [
+                PropertyId::BorderTopColor,
+                PropertyId::BorderRightColor,
+                PropertyId::BorderBottomColor,
+                PropertyId::BorderLeftColor,
+            ],
+        };
+        for (offset, (side, part)) in properties.into_iter().zip(parts).enumerate() {
+            add(side, part, offset);
+        }
+        add(property, parts[0], 4);
         return 0;
     }
 
@@ -468,36 +498,32 @@ fn expand_properties<'v>(
         .iter()
         .any(|side| name.eq_ignore_ascii_case(side))
     {
-        // One uniform slot cannot hold one side. The top side is the one that
-        // slot means, so only `border-top` sets it. The left and right sides
-        // keep their own width and style for hanging punctuation.
-        if name.eq_ignore_ascii_case("border-top") {
-            push_border(&mut add, value);
-        } else if name.eq_ignore_ascii_case("border-left") {
-            push_side(
-                &mut add,
-                value,
-                PropertyId::BorderLeftWidth,
-                PropertyId::BorderLeftStyle,
-                PropertyId::BorderLeftColor,
-            );
+        let (width, style, color) = if name.eq_ignore_ascii_case("border-top") {
+            (
+                PropertyId::BorderTopWidth,
+                PropertyId::BorderTopStyle,
+                PropertyId::BorderTopColor,
+            )
+        } else if name.eq_ignore_ascii_case("border-right") {
+            (
+                PropertyId::BorderRightWidth,
+                PropertyId::BorderRightStyle,
+                PropertyId::BorderRightColor,
+            )
         } else if name.eq_ignore_ascii_case("border-bottom") {
-            push_side(
-                &mut add,
-                value,
+            (
                 PropertyId::BorderBottomWidth,
                 PropertyId::BorderBottomStyle,
                 PropertyId::BorderBottomColor,
-            );
-        } else if name.eq_ignore_ascii_case("border-right") {
-            push_side(
-                &mut add,
-                value,
-                PropertyId::BorderRightWidth,
-                PropertyId::BorderRightStyle,
-                PropertyId::BorderColor,
-            );
-        }
+            )
+        } else {
+            (
+                PropertyId::BorderLeftWidth,
+                PropertyId::BorderLeftStyle,
+                PropertyId::BorderLeftColor,
+            )
+        };
+        push_side(&mut add, value, width, style, color);
         return 0;
     }
 
@@ -1237,17 +1263,36 @@ const BORDER_SIDES: [&str; 4] = ["border-top", "border-right", "border-bottom", 
 /// value omits takes its initial value, as CSS resets it.
 fn push_border<'a>(add: &mut impl FnMut(PropertyId, &'a str, usize), value: &'a str) {
     let parts = value::border(value);
-    add(PropertyId::BorderWidth, parts.width.unwrap_or("medium"), 0);
-    add(
-        PropertyId::BorderStyle,
-        parts.style.unwrap_or(PropertyId::BorderStyle.initial()),
-        1,
-    );
-    add(
-        PropertyId::BorderColor,
-        parts.color.unwrap_or(PropertyId::BorderColor.initial()),
-        2,
-    );
+    let width = parts.width.unwrap_or("medium");
+    let style = parts.style.unwrap_or(PropertyId::BorderStyle.initial());
+    let color = parts.color.unwrap_or(PropertyId::BorderColor.initial());
+    add(PropertyId::BorderWidth, width, 0);
+    add(PropertyId::BorderStyle, style, 1);
+    add(PropertyId::BorderColor, color, 2);
+    for property in [
+        PropertyId::BorderTopWidth,
+        PropertyId::BorderRightWidth,
+        PropertyId::BorderBottomWidth,
+        PropertyId::BorderLeftWidth,
+    ] {
+        add(property, width, 3);
+    }
+    for property in [
+        PropertyId::BorderTopStyle,
+        PropertyId::BorderRightStyle,
+        PropertyId::BorderBottomStyle,
+        PropertyId::BorderLeftStyle,
+    ] {
+        add(property, style, 4);
+    }
+    for property in [
+        PropertyId::BorderTopColor,
+        PropertyId::BorderRightColor,
+        PropertyId::BorderBottomColor,
+        PropertyId::BorderLeftColor,
+    ] {
+        add(property, color, 5);
+    }
 }
 
 /// Adds the width and style of one side of a border shorthand.

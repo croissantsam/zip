@@ -279,7 +279,7 @@ pub(crate) fn max_content_width(
         let margins = crate::margin_px(computed, PropertyId::MarginLeft, base)
             + crate::margin_px(computed, PropertyId::MarginRight, base);
         let metrics = crate::horizontal(computed, base, 0.0);
-        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges = metrics.horizontal_edges();
         let width = match crate::length(computed, PropertyId::Width) {
             Some(crate::Length::Auto) | None => {
                 max_content_width(document, styles, child, base, fonts) + edges
@@ -294,8 +294,8 @@ pub(crate) fn max_content_width(
     {
         let height = crate::flow::clamp_height(computed, None, base, height);
         let metrics = crate::horizontal(computed, base, 0.0);
-        let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
-        let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+        let edges_x = metrics.horizontal_edges();
+        let edges_y = metrics.vertical_edges();
         let derived =
             aspect.width_for_height(height, edges_x, edges_y, crate::border_box(computed));
         widest = widest.max(derived);
@@ -358,7 +358,7 @@ pub(crate) fn min_content_width(
         let margins = crate::margin_px(computed, PropertyId::MarginLeft, base)
             + crate::margin_px(computed, PropertyId::MarginRight, base);
         let metrics = crate::horizontal(computed, base, 0.0);
-        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges = metrics.horizontal_edges();
         let width = match crate::length(computed, PropertyId::Width) {
             Some(crate::Length::Auto) | None => {
                 min_content_width(document, styles, child, base, fonts) + edges
@@ -373,8 +373,8 @@ pub(crate) fn min_content_width(
     {
         let height = crate::flow::clamp_height(computed, None, base, height);
         let metrics = crate::horizontal(computed, base, 0.0);
-        let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
-        let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+        let edges_x = metrics.horizontal_edges();
+        let edges_y = metrics.vertical_edges();
         let derived =
             aspect.width_for_height(height, edges_x, edges_y, crate::border_box(computed));
         narrowest = narrowest.max(derived);

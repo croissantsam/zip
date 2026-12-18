@@ -784,13 +784,15 @@ pub(crate) fn is_border_width(word: &str) -> bool {
         return true;
     }
     let lower = word.to_ascii_lowercase();
-    ["px", "em", "rem", "ch", "in", "cm", "mm", "pt", "pc", "q"]
-        .iter()
-        .any(|unit| {
-            lower
-                .strip_suffix(unit)
-                .is_some_and(|number| number.trim().parse::<f32>().is_ok())
-        })
+    [
+        "px", "em", "rem", "ex", "ch", "in", "cm", "mm", "pt", "pc", "q",
+    ]
+    .iter()
+    .any(|unit| {
+        lower
+            .strip_suffix(unit)
+            .is_some_and(|number| number.trim().parse::<f32>().is_ok_and(|value| value >= 0.0))
+    })
 }
 
 /// Reports whether a word names a `url()` or a gradient function.

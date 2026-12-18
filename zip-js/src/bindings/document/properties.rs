@@ -1,14 +1,10 @@
 use super::super::support::*;
-use super::super::wrapper;
 use super::super::wrapper::*;
 use super::*;
 use crate::dom;
 use crate::with_session;
 use crate::with_session_mut;
-use v8::{
-    FunctionCallbackArguments, Local, Name, Object, PinScope, PropertyCallbackArguments,
-    ReturnValue, Value,
-};
+use v8::{Local, Name, Object, PinScope, PropertyCallbackArguments, ReturnValue, Value};
 use zip_dom::{Namespace, NodeId};
 
 /// Reports whether one document object is an XML document.

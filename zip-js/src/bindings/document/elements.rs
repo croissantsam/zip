@@ -1,15 +1,10 @@
 use super::super::support::*;
-use super::super::wrapper;
 use super::super::wrapper::*;
 use super::*;
 use crate::dom;
 use crate::with_session;
 use crate::with_session_mut;
-use v8::{
-    FunctionCallbackArguments, Local, Name, Object, PinScope, PropertyCallbackArguments,
-    ReturnValue, Value,
-};
-use zip_dom::{Namespace, NodeId};
+use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
 /// Runs `document.createElement`.
 pub(crate) fn document_create_element(
@@ -105,14 +100,14 @@ pub(crate) fn document_create_element_ns(
         namespace_value.to_rust_string_lossy(scope)
     };
     let qualified = arguments.get(1).to_rust_string_lossy(scope);
-    let (prefix, local_name) =
-        match crate::namespaces::parse_qualified_name(&namespace, &qualified) {
-            Ok(parts) => parts,
-            Err(name) => {
-                throw_dom_exception(scope, name, "the name or the namespace is not valid");
-                return;
-            }
-        };
+    let (prefix, local_name) = match crate::namespaces::parse_qualified_name(&namespace, &qualified)
+    {
+        Ok(parts) => parts,
+        Err(name) => {
+            throw_dom_exception(scope, name, "the name or the namespace is not valid");
+            return;
+        }
+    };
     let receiver = arguments.this();
     in_realm_of(scope, receiver, |scope| {
         let node = with_session_mut(|session| {

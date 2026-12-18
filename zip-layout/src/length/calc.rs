@@ -287,8 +287,10 @@ impl Calc<'_> {
             ("in", 96.0),
             ("cm", 96.0 / 2.54),
             ("mm", 96.0 / 25.4),
+            ("pc", 16.0),
             ("rem", ROOT_FONT),
             ("em", self.font_size),
+            ("ex", self.font_size * 0.8),
             ("ch", self.font_size),
         ];
         for (name, unit) in units {

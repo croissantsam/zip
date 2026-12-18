@@ -4,8 +4,8 @@
 //! buffer of straight RGBA bytes for each surface and paints into it from
 //! JavaScript: colors are parsed and serialized in `canvas/color.js`, the
 //! geometry, rasterizer and compositing live in `canvas/raster.js`, the path
-//! builder in `canvas/pen.js`, and the element and context surface in
-//! `canvas/context.js`.
+//! builder in `canvas/pen.js`, and the element and context surface in the
+//! `canvas/context-*.js` slices.
 //!
 //! A parsed element keeps `Element.prototype`, so the methods live there and
 //! check the tag. An element that a creator made inherits them through
@@ -29,7 +29,21 @@ const CLASSES: &str = concat!(
     "\n",
     include_str!("canvas/image.js"),
     "\n",
-    include_str!("canvas/context.js"),
+    include_str!("canvas/context-core.js"),
+    "\n",
+    include_str!("canvas/context-2d.js"),
+    "\n",
+    include_str!("canvas/context-transform.js"),
+    "\n",
+    include_str!("canvas/context-paint.js"),
+    "\n",
+    include_str!("canvas/context-text.js"),
+    "\n",
+    include_str!("canvas/context-images.js"),
+    "\n",
+    include_str!("canvas/context-offscreen.js"),
+    "\n",
+    include_str!("canvas/context-elements.js"),
     "\n})();\n"
 );
 

@@ -324,11 +324,8 @@ fn align_items(
             }
         } else {
             let margin_x = item.metrics.margin_left + right_margin(style, content.width);
-            let outer_width = margin_x
-                + item.metrics.padding_left
-                + item.metrics.padding_right
-                + 2.0 * item.metrics.border_width
-                + item.metrics.content_width;
+            let outer_width =
+                margin_x + item.metrics.horizontal_edges() + item.metrics.content_width;
             let space = (content.width - outer_width).max(0.0);
             match align_self(style, align) {
                 Align::Start => {}

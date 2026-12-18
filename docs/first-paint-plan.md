@@ -4,7 +4,7 @@ This is a plan, not a new part of the charter. The test rules stay in §16, the
 brick rules in §4 and the rendering boundary in §3 and §18.
 
 Status: steps 1 to 5 exist and the comparator is live. `zip-wpt-reftest` finds
-the 18,990 case files under `css/` at the pin, renders each case and its
+the 26,600 case files under `css/` at the pin, renders each case and its
 reference, and compares the pixels. A case reaches the comparison when neither
 page needs a resource beyond a local stylesheet, holds an element the engine
 cannot paint, or holds text in another font; a page with a script runs it in
@@ -35,7 +35,7 @@ reference page, then compares the pixels:
 - `reftest-wait` on `<html>` tells the runner to wait for the page script.
 
 The case is upstream code. We never write a test and we never edit a case: the
-case is the failing test of the TDD loop. The pinned checkout holds 18,990
+case is the failing test of the TDD loop. The pinned checkout holds 26,600
 reftest case files under `tests/wpt/css`, and the reference pages are part of
 WPT too.
 
@@ -172,9 +172,9 @@ The chronological record of runs and lots is in
 
 - `cargo fmt --all -- --check`: clean.
 - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
-- `cargo run -p zip-conformance -- check`: 13,322 entries, 9,858 known failures,
-  3,464 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 13,322 matched.
+- `cargo run -p zip-conformance -- check`: 17,539 entries, 14,522 known failures,
+  3,013 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 17,539 matched.
 - `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
   target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
   951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
@@ -222,16 +222,16 @@ The chronological record of runs and lots is in
 
 ## Counts
 
-- Scope: the reftest case files of the pinned checkout, 18,990 under `css/` at
+- Scope: the reftest case files of the pinned checkout, 26,600 under `css/` at
   the pin.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 5,668 pass, 9,858 fail and 3,464 skip: 977
-  pairs paint the same single color (`color`), 166 have text in another font
-  or font form, 958 need a resource, 731 hold an element the engine cannot
-  paint, 615 keep the `script` skip and 17 lack the reference file. 5,668 of
-  18,990 files is 29.8%, and every other file carries a stated reason, as §16
+- The full run of the pin gives 9,061 pass, 14,522 fail and 3,017 skip: 1,056
+  pairs paint the same single color (`color`), 251 have text in another font
+  or font form, 582 need a resource, 708 hold an element the engine cannot
+  paint, 402 keep the `script` skip and 18 lack the reference file. 9,061 of
+  26,600 files is 34.1%, and every other file carries a stated reason, as §16
   requires.
 
 ## Risks

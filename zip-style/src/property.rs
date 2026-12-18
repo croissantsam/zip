@@ -66,6 +66,14 @@ pub enum PropertyId {
     BorderRightWidth,
     /// `border-right-style`
     BorderRightStyle,
+    /// `border-right-color`
+    BorderRightColor,
+    /// `border-top-width`
+    BorderTopWidth,
+    /// `border-top-style`
+    BorderTopStyle,
+    /// `border-top-color`
+    BorderTopColor,
     /// `border-style`
     BorderStyle,
     /// `border-color`
@@ -372,6 +380,10 @@ impl PropertyId {
         Self::BorderBottomColor,
         Self::BorderRightWidth,
         Self::BorderRightStyle,
+        Self::BorderRightColor,
+        Self::BorderTopWidth,
+        Self::BorderTopStyle,
+        Self::BorderTopColor,
         Self::BorderStyle,
         Self::BorderColor,
         Self::BorderRadius,
@@ -562,6 +574,10 @@ impl PropertyId {
             Self::BorderBottomColor => "border-bottom-color",
             Self::BorderRightWidth => "border-right-width",
             Self::BorderRightStyle => "border-right-style",
+            Self::BorderRightColor => "border-right-color",
+            Self::BorderTopWidth => "border-top-width",
+            Self::BorderTopStyle => "border-top-style",
+            Self::BorderTopColor => "border-top-color",
             Self::BorderStyle => "border-style",
             Self::BorderColor => "border-color",
             Self::BorderRadius => "border-radius",
@@ -726,6 +742,10 @@ impl PropertyId {
             | Self::BorderBottomColor
             | Self::BorderRightWidth
             | Self::BorderRightStyle
+            | Self::BorderRightColor
+            | Self::BorderTopWidth
+            | Self::BorderTopStyle
+            | Self::BorderTopColor
             | Self::BorderStyle
             | Self::BorderColor
             | Self::BorderRadius
@@ -899,10 +919,18 @@ impl PropertyId {
             Self::BorderWidth
             | Self::BorderLeftWidth
             | Self::BorderBottomWidth
-            | Self::BorderRightWidth => "0px",
-            Self::BorderLeftStyle | Self::BorderBottomStyle | Self::BorderRightStyle => "none",
+            | Self::BorderRightWidth
+            | Self::BorderTopWidth => "0px",
+            Self::BorderLeftStyle
+            | Self::BorderBottomStyle
+            | Self::BorderRightStyle
+            | Self::BorderTopStyle => "none",
             Self::BorderStyle => "none",
-            Self::BorderColor | Self::BorderLeftColor | Self::BorderBottomColor => "currentcolor",
+            Self::BorderColor
+            | Self::BorderLeftColor
+            | Self::BorderBottomColor
+            | Self::BorderRightColor
+            | Self::BorderTopColor => "currentcolor",
             Self::BorderRadius => "0px",
             Self::BackgroundImage => "none",
             Self::Position => "static",
@@ -1028,5 +1056,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 165;
+    pub const COUNT: usize = 169;
 }

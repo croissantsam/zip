@@ -91,30 +91,29 @@ pub(crate) fn layout_absolute(
     let is_svg = is_svg_element(document, node);
     let aspect = crate::aspect::read(style);
     let base = containing.width;
-    let (border_width, border_color) = border(style);
-    let side = |width, kind, color| {
-        flow.side_borders
-            .then(|| side_border(style, width, kind, color))
-            .flatten()
+    let uniform = uniform_border(style);
+    let border_width = uniform.map_or(0.0, |(width, _, _)| width);
+    let border_color = uniform.map(|(_, color, _)| color);
+    let border_style = uniform.map_or(BorderStyle::None, |(_, _, kind)| kind);
+    let sides = border_sides(style);
+    let left_width = sides[3].width;
+    let right_width = sides[1].width;
+    let top_width = sides[0].width;
+    let bottom_width = sides[2].width;
+    let side = |index: usize| {
+        if uniform.is_some() || !flow.side_borders {
+            return None;
+        }
+        let side = sides[index];
+        if side.width <= 0.0 {
+            return None;
+        }
+        side.color.map(|color| (side.width, color))
     };
-    let border_left = side(
-        PropertyId::BorderLeftWidth,
-        PropertyId::BorderLeftStyle,
-        PropertyId::BorderLeftColor,
-    );
-    let border_right = side(
-        PropertyId::BorderRightWidth,
-        PropertyId::BorderRightStyle,
-        PropertyId::BorderColor,
-    );
-    let border_bottom = side(
-        PropertyId::BorderBottomWidth,
-        PropertyId::BorderBottomStyle,
-        PropertyId::BorderBottomColor,
-    );
-    let left_width = border_left.map_or(0.0, |(width, _)| width);
-    let right_width = border_right.map_or(0.0, |(width, _)| width);
-    let bottom_width = border_bottom.map_or(0.0, |(width, _)| width);
+    let border_left = side(3);
+    let border_right = side(1);
+    let border_top = side(0);
+    let border_bottom = side(2);
     let viewport = Some(flow.viewport);
     let padding_left = length_px_in(style, PropertyId::PaddingLeft, base, viewport).unwrap_or(0.0);
     let padding_right =
@@ -126,8 +125,8 @@ pub(crate) fn layout_absolute(
     let margin_right = margin_px(style, PropertyId::MarginRight, base);
     let margin_top = margin_px(style, PropertyId::MarginTop, base);
     let margin_bottom = margin_px(style, PropertyId::MarginBottom, base);
-    let edges_x = padding_left + padding_right + 2.0 * border_width + left_width + right_width;
-    let edges_y = padding_top + padding_bottom + 2.0 * border_width + bottom_width;
+    let edges_x = padding_left + padding_right + left_width + right_width;
+    let edges_y = padding_top + padding_bottom + top_width + bottom_width;
     let offsets = offsets(style, base, containing.height);
 
     // `width: auto` fills the containing block between a `left` and a `right`;
@@ -334,7 +333,7 @@ pub(crate) fn layout_absolute(
         background: background(style),
         border_width,
         border_color,
-        border_style: border_kind(style),
+        border_style,
         border_radius: 0.0,
         corner_shape: CornerShape::Round,
         clip_path: None,
@@ -355,7 +354,7 @@ pub(crate) fn layout_absolute(
         overflow_clip: None,
         border_left,
         border_right,
-        border_top: None,
+        border_top,
         border_bottom,
         background_image: None,
         background_image2: None,
@@ -363,8 +362,8 @@ pub(crate) fn layout_absolute(
     });
 
     let inside = Containing {
-        x: parent.x + margin_left + border_width + left_width,
-        y: static_top + border_width,
+        x: parent.x + margin_left + left_width,
+        y: static_top + top_width,
         width: content_width + padding_left + padding_right,
         height: None,
         owner: ContainingBlock::Box(index),
@@ -480,10 +479,7 @@ pub(crate) fn layout_absolute(
         let shapes = crate::svg::layout_inline_svg(
             document,
             node,
-            [
-                x + border_width + left_width + padding_left,
-                y + border_width + padding_top,
-            ],
+            [x + left_width + padding_left, y + top_width + padding_top],
             content_width,
             content_height,
         );
@@ -495,8 +491,8 @@ pub(crate) fn layout_absolute(
             content_layer(
                 style,
                 [
-                    x + border_width + left_width + padding_left,
-                    y + border_width + padding_top,
+                    x + left_width + padding_left,
+                    y + top_width + padding_top,
                     content_width,
                     content_height,
                 ],
@@ -520,6 +516,7 @@ pub(crate) fn layout_absolute(
         block.gradient2 = gradient2(style, box_width, height);
         block.border_left = border_left;
         block.border_right = border_right;
+        block.border_top = border_top;
         block.border_bottom = border_bottom;
         block.border_radius = radius(style, box_width, height);
         block.corner_shape = corner_shape(style);

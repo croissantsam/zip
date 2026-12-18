@@ -93,8 +93,10 @@ impl Length {
             ("in", 96.0),
             ("cm", 96.0 / 2.54),
             ("mm", 96.0 / 25.4),
+            ("pc", 16.0),
             ("rem", ROOT_FONT),
             ("em", font_size),
+            ("ex", font_size * 0.8),
             ("ch", font_size),
         ] {
             if let Some(number) = value.strip_suffix(suffix) {
@@ -106,7 +108,7 @@ impl Length {
         if let Some((unit, factor)) = ViewportUnit::read(value) {
             return Some(Self::Viewport { unit, factor });
         }
-        if value == "0" || value.eq_ignore_ascii_case("0PX") {
+        if value == "0" || value == "-0" || value.eq_ignore_ascii_case("0PX") {
             return Some(Self::Px(0.0));
         }
         None

@@ -57,7 +57,7 @@
 - A form target opened by `__zipOpenFormTarget` reuses or creates a proxy in
   the top `OPENED` list and remembers the referrer and policy of the
   submission; `WindowProxy` carries the same referrer and policy, and a named
-  frame target navigates that frame. `frame.rs` sets the document referrer
+  frame target navigates that frame. `frame/` sets the document referrer
   policy before `__zipNavigationImport`, so a history entry of `about:blank`
   keeps the inherited policy across a traversal.
 - A `srcdoc` or `about:blank` frame with a tuple origin uses the embedding

@@ -47,7 +47,11 @@ pub(crate) fn through_margin(
         return None;
     }
     let metrics = horizontal(style, base, 0.0);
-    if metrics.border_width > 0.0 || metrics.padding_top > 0.0 || metrics.padding_bottom > 0.0 {
+    if metrics.border_top > 0.0
+        || metrics.border_bottom > 0.0
+        || metrics.padding_top > 0.0
+        || metrics.padding_bottom > 0.0
+    {
         return None;
     }
     if scheme(style) != Scheme::Flow || float::side(style).is_some() {
@@ -211,7 +215,7 @@ pub(crate) fn collapsed_top_margin(
     default_margin: f32,
 ) -> f32 {
     let metrics = horizontal(styles.get(node), base, default_margin);
-    if metrics.border_width > 0.0 || metrics.padding_top > 0.0 {
+    if metrics.border_top > 0.0 || metrics.padding_top > 0.0 {
         return margin;
     }
     let Some(first) = first_block_child(document, node, styles) else {

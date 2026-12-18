@@ -45,31 +45,101 @@ pub(crate) fn scheme(style: Option<&ComputedStyle<'_>>) -> Scheme {
     }
 }
 
+/// One side of a border: its used width and its color when it paints.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct BorderSide {
+    /// Width of the side, in CSS pixels. Zero when the side paints nothing.
+    pub(crate) width: f32,
+    /// Color of the side, when the declaration names one the reader knows.
+    pub(crate) color: Option<[u8; 4]>,
+}
+
+/// Reads all four border sides in `top`, `right`, `bottom`, `left` order.
+///
+/// A side is zero when its style is `none` or `hidden`, or when its width is
+/// zero. A `currentcolor` side takes the computed `color` of the element.
+pub(crate) fn border_sides(style: Option<&ComputedStyle<'_>>) -> [BorderSide; 4] {
+    let Some(style) = style else {
+        return [BorderSide::default(); 4];
+    };
+    let sides = [
+        (
+            PropertyId::BorderTopWidth,
+            PropertyId::BorderTopStyle,
+            PropertyId::BorderTopColor,
+        ),
+        (
+            PropertyId::BorderRightWidth,
+            PropertyId::BorderRightStyle,
+            PropertyId::BorderRightColor,
+        ),
+        (
+            PropertyId::BorderBottomWidth,
+            PropertyId::BorderBottomStyle,
+            PropertyId::BorderBottomColor,
+        ),
+        (
+            PropertyId::BorderLeftWidth,
+            PropertyId::BorderLeftStyle,
+            PropertyId::BorderLeftColor,
+        ),
+    ];
+    sides.map(|(width, kind, color)| {
+        if border_kind_named(style.get(kind)) == BorderStyle::None {
+            return BorderSide::default();
+        }
+        let width = border_width_at(style.get(width), font_size_px(style));
+        if width <= 0.0 {
+            return BorderSide::default();
+        }
+        let text = style.get(color);
+        let color = if text.trim().eq_ignore_ascii_case("currentcolor") {
+            element_color(style)
+        } else {
+            color::parse_with(text, element_color(style))
+        };
+        BorderSide { width, color }
+    })
+}
+
+/// Reads a uniform border when all four sides have the same width and color.
+///
+/// The style is the top side's style. `None` means the box has no border, or
+/// its sides differ and need the four side slots of the box instead.
+pub(crate) fn uniform_border(
+    style: Option<&ComputedStyle<'_>>,
+) -> Option<(f32, [u8; 4], BorderStyle)> {
+    let style = style?;
+    let sides = border_sides(Some(style));
+    let first = sides[0];
+    let color = first.color?;
+    if first.width <= 0.0 {
+        return None;
+    }
+    if !sides
+        .iter()
+        .all(|side| side.width == first.width && side.color == Some(color))
+    {
+        return None;
+    }
+    let kind = border_kind_named(style.get(PropertyId::BorderTopStyle));
+    if kind == BorderStyle::None {
+        return None;
+    }
+    Some((first.width, color, kind))
+}
+
 /// Reads the border of a box: a uniform width in CSS pixels and its color.
 ///
-/// The border exists only when `border-style` is neither `none` nor `hidden` and
-/// the width is positive. The four sides are not separate in this slice: when
-/// they differ, the top side wins. A `currentcolor` border takes the computed
-/// `color` of the element.
+/// The border exists only when the side paints and the width is positive. A
+/// box whose sides differ reports its top side here; the block layout reads
+/// the four sides with [`border_sides`] instead.
 pub(crate) fn border(style: Option<&ComputedStyle<'_>>) -> (f32, Option<[u8; 4]>) {
     let Some(style) = style else {
         return (0.0, None);
     };
-    let border_style = style.get(PropertyId::BorderStyle);
-    if border_style.eq_ignore_ascii_case("none") || border_style.eq_ignore_ascii_case("hidden") {
-        return (0.0, None);
-    }
-    let width = border_width(style.get(PropertyId::BorderWidth));
-    if width <= 0.0 {
-        return (0.0, None);
-    }
-    let text = style.get(PropertyId::BorderColor);
-    let color = if text.trim().eq_ignore_ascii_case("currentcolor") {
-        element_color(style)
-    } else {
-        color::parse_with(text, element_color(style))
-    };
-    (width, color)
+    let top = border_sides(Some(style))[0];
+    (top.width, top.color)
 }
 
 /// Reads the border style of a box, in the three forms the painter draws.
@@ -163,57 +233,34 @@ pub(crate) fn clip_box(
     y: f32,
     width: f32,
     height: f32,
-    border: f32,
+    border: [f32; 4],
     padding_top: f32,
     padding_right: f32,
     padding_bottom: f32,
     padding_left: f32,
 ) -> [f32; 4] {
+    let [border_top, border_right, border_bottom, border_left] = border;
     match clip_margin(style) {
         ClipMargin::BorderBox => [x, y, x + width, y + height],
         ClipMargin::ContentBox => [
-            x + border + padding_left,
-            y + border + padding_top,
-            x + width - border - padding_right,
-            y + height - border - padding_bottom,
+            x + border_left + padding_left,
+            y + border_top + padding_top,
+            x + width - border_right - padding_right,
+            y + height - border_bottom - padding_bottom,
         ],
         ClipMargin::PaddingBox => [
-            x + border,
-            y + border,
-            x + width - border,
-            y + height - border,
+            x + border_left,
+            y + border_top,
+            x + width - border_right,
+            y + height - border_bottom,
         ],
         ClipMargin::Length(length) => [
-            x + border - length,
-            y + border - length,
-            x + width - border + length,
-            y + height - border + length,
+            x + border_left - length,
+            y + border_top - length,
+            x + width - border_right + length,
+            y + height - border_bottom + length,
         ],
     }
-}
-
-/// Reads a single-side border: width and color, when painted.
-pub(crate) fn side_border(
-    style: Option<&ComputedStyle<'_>>,
-    width: PropertyId,
-    kind: PropertyId,
-    color: PropertyId,
-) -> Option<(f32, [u8; 4])> {
-    let style = style?;
-    if border_kind_named(style.get(kind)) == BorderStyle::None {
-        return None;
-    }
-    let width = border_width(style.get(width));
-    if width <= 0.0 {
-        return None;
-    }
-    let text = style.get(color);
-    let color = if text.trim().eq_ignore_ascii_case("currentcolor") {
-        element_color(style)
-    } else {
-        color::parse_with(text, element_color(style))
-    }?;
-    Some((width, color))
 }
 
 /// Reads a border style keyword; an unknown value paints nothing.
@@ -291,8 +338,13 @@ pub(crate) fn radius(style: Option<&ComputedStyle<'_>>, width: f32, height: f32)
     pixels.max(0.0).min(limit)
 }
 
-/// Reads a border width: a pixel length, or one of the three keywords.
+/// Reads a border width with the root font size, or one of the three keywords.
 pub(crate) fn border_width(value: &str) -> f32 {
+    border_width_at(value, ROOT_FONT)
+}
+
+/// Reads a border width against one element font size, in CSS pixels.
+fn border_width_at(value: &str, font_size: f32) -> f32 {
     let value = value.trim();
     if value.eq_ignore_ascii_case("thin") {
         return 1.0;
@@ -303,7 +355,13 @@ pub(crate) fn border_width(value: &str) -> f32 {
     if value.eq_ignore_ascii_case("thick") {
         return 5.0;
     }
-    pixel(value).unwrap_or(0.0)
+    if value.is_empty() || value.eq_ignore_ascii_case("0px") {
+        return 0.0;
+    }
+    match Length::read(value, font_size) {
+        Some(Length::Px(width)) if width >= 0.0 => width,
+        _ => 3.0,
+    }
 }
 
 /// Reads the 2D transform of a box at one place.

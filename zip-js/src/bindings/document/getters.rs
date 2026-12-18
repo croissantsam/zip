@@ -1,15 +1,13 @@
 use super::super::support::*;
-use super::super::wrapper;
 use super::super::wrapper::*;
 use super::*;
 use crate::dom;
 use crate::with_session;
-use crate::with_session_mut;
 use v8::{
     FunctionCallbackArguments, Local, Name, Object, PinScope, PropertyCallbackArguments,
     ReturnValue, Value,
 };
-use zip_dom::{Namespace, NodeId};
+use zip_dom::NodeId;
 
 /// Runs `document.getElementById`.
 pub(crate) fn document_get_element_by_id(

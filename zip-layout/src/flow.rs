@@ -376,10 +376,7 @@ fn layout_children_floating(
         let mut child_top = child_top;
         if container_vertical || container_rtl {
             let metrics = horizontal_in(style, content.width, 0.0, Some(flow.viewport));
-            let border_width = metrics.content_width
-                + metrics.padding_left
-                + metrics.padding_right
-                + 2.0 * metrics.border_width;
+            let border_width = metrics.content_width + metrics.horizontal_edges();
             if (container_block_right || (!container_vertical && container_rtl)) && definite_width {
                 let margin_right = float::margin(style, PropertyId::MarginRight, content.width);
                 let desired_x = content.x + content.width - margin_right - border_width;
@@ -389,10 +386,7 @@ fn layout_children_floating(
                 if let Some(height) = used_height_in(style, content.height, Some(flow.viewport)) {
                     let margin_bottom =
                         float::margin(style, PropertyId::MarginBottom, content.width);
-                    let border_height = height
-                        + metrics.padding_top
-                        + metrics.padding_bottom
-                        + 2.0 * metrics.border_width;
+                    let border_height = height + metrics.vertical_edges();
                     child_top =
                         content.y + content.height.unwrap_or(0.0) - margin_bottom - border_height;
                 }
@@ -506,8 +500,8 @@ fn layout_float(
     };
     if let (Some(aspect), Some(width)) = (crate::aspect::read(style), imposed) {
         let metrics = horizontal_in(style, content.width, 0.0, Some(flow.viewport));
-        let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
-        let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+        let edges_x = metrics.horizontal_edges();
+        let edges_y = metrics.vertical_edges();
         if let Some(height) = used_height_in(style, content.height, Some(flow.viewport)) {
             let height = clamp_height(style, content.height, content.width, height);
             imposed = Some(aspect.width_for_height(height, edges_x, edges_y, border_box(style)));
@@ -726,7 +720,7 @@ fn layout_block_inner(
                 maximum
             }
         };
-        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges = metrics.horizontal_edges();
         metrics.content_width = if border_box(style) {
             (intrinsic - edges).max(0.0)
         } else {
@@ -742,7 +736,7 @@ fn layout_block_inner(
             .or_else(|| contain_intrinsic_size(style).map(|(width, _)| width))
             .or_else(|| contain_inline_width(style))
     {
-        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges = metrics.horizontal_edges();
         metrics.content_width = if border_box(style) {
             (intrinsic - edges).max(0.0)
         } else {
@@ -756,7 +750,7 @@ fn layout_block_inner(
         && width_auto
         && let Some((intrinsic, _)) = contain_intrinsic_size(style)
     {
-        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges = metrics.horizontal_edges();
         metrics.content_width = if border_box(style) {
             (intrinsic - edges).max(0.0)
         } else {
@@ -777,15 +771,15 @@ fn layout_block_inner(
         && width_auto
         && let Some((intrinsic, _)) = contain_intrinsic_size(style)
     {
-        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges = metrics.horizontal_edges();
         metrics.content_width = if border_box(style) {
             (intrinsic - edges).max(0.0)
         } else {
             intrinsic.max(0.0)
         };
     }
-    let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
-    let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+    let edges_x = metrics.horizontal_edges();
+    let edges_y = metrics.vertical_edges();
     let specified_height = height
         .map(|outer| (outer - edges_y).max(0.0))
         .or_else(|| used_height_in(style, parent.height, Some(flow.viewport)));
@@ -833,7 +827,7 @@ fn layout_block_inner(
     }
     let mut replaced_height = None;
     if is_image {
-        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges = metrics.horizontal_edges();
         let (used_width, used_height) = replaced_size(
             document,
             node,
@@ -874,7 +868,7 @@ fn layout_block_inner(
             && let Some(aspect) = crate::aspect::read(style)
             && !aspect.auto
         {
-            let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+            let edges_y = metrics.vertical_edges();
             let height =
                 aspect.height_for_width(metrics.content_width, edges, edges_y, border_box(style));
             used_height = clamp_height(style, parent.height, parent.width, height);
@@ -882,7 +876,7 @@ fn layout_block_inner(
         replaced_height = Some(used_height);
     }
     if is_svg {
-        let edges = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
+        let edges = metrics.horizontal_edges();
         let (used_width, used_height) = crate::svg::inline_svg_size(
             document,
             node,
@@ -917,22 +911,38 @@ fn layout_block_inner(
         replaced_height = Some(used_height);
     }
     let x = parent.x + metrics.margin_left;
-    let width = metrics.content_width
-        + metrics.padding_left
-        + metrics.padding_right
-        + 2.0 * metrics.border_width;
+    let width = metrics.content_width + metrics.horizontal_edges();
     let index = flow.boxes.len();
     let run_start = flow.runs.len();
     let (paint_z, transformed_ancestor) = stacking_info(document, styles, node);
+    let uniform = uniform_border(style);
+    let border_width = uniform.map_or(0.0, |(width, _, _)| width);
+    let border_color = uniform.map(|(_, color, _)| color);
+    let border_style = uniform.map_or(BorderStyle::None, |(_, _, kind)| kind);
+    let sides = border_sides(style);
+    let side_slot = |index: usize| {
+        if uniform.is_some() {
+            return None;
+        }
+        let side = sides[index];
+        if side.width <= 0.0 {
+            return None;
+        }
+        side.color.map(|color| (side.width, color))
+    };
+    let border_left = side_slot(3);
+    let border_right = side_slot(1);
+    let border_top_side = side_slot(0);
+    let border_bottom = side_slot(2);
     flow.boxes.push(BlockBox {
         x,
         y: border_top,
         width,
         height: 0.0,
         background: background(style),
-        border_width: metrics.border_width,
-        border_color: metrics.border_color,
-        border_style: border_kind(style),
+        border_width,
+        border_color,
+        border_style,
         border_radius: 0.0,
         corner_shape: CornerShape::Round,
         clip_path: None,
@@ -951,21 +961,18 @@ fn layout_block_inner(
         transformed_ancestor,
         containing_block: ContainingBlock::Flow,
         overflow_clip: None,
-        border_left: None,
-        border_right: None,
-        border_top: None,
-        border_bottom: None,
+        border_left,
+        border_right,
+        border_top: border_top_side,
+        border_bottom,
         background_image: None,
         background_image2: None,
         content_image: None,
     });
 
-    let collapse_first = metrics.border_width == 0.0 && metrics.padding_top == 0.0;
+    let collapse_first = metrics.border_top == 0.0 && metrics.padding_top == 0.0;
     let content_height = height
-        .map(|outer| {
-            (outer - metrics.padding_top - metrics.padding_bottom - 2.0 * metrics.border_width)
-                .max(0.0)
-        })
+        .map(|outer| (outer - metrics.vertical_edges()).max(0.0))
         .or(replaced_height)
         .or(ratio_height)
         .or_else(|| used_height_in(style, parent.height, Some(flow.viewport)));
@@ -975,8 +982,8 @@ fn layout_block_inner(
     let inside = match scheme(style) {
         Scheme::Flow => containing,
         Scheme::Relative | Scheme::Absolute => Containing {
-            x: x + metrics.border_width,
-            y: border_top + metrics.border_width,
+            x: x + metrics.border_left,
+            y: border_top + metrics.border_top,
             width: (metrics.content_width + metrics.padding_left + metrics.padding_right).max(0.0),
             height: content_height
                 .map(|value| value + metrics.padding_top + metrics.padding_bottom),
@@ -984,8 +991,8 @@ fn layout_block_inner(
         },
     };
     let content = ContentRect {
-        x: x + metrics.border_width + metrics.padding_left,
-        y: border_top + metrics.border_width + metrics.padding_top,
+        x: x + metrics.border_left + metrics.padding_left,
+        y: border_top + metrics.border_top + metrics.padding_top,
         width: metrics.content_width,
         height: content_height,
     };
@@ -1008,16 +1015,21 @@ fn layout_block_inner(
     let (text_x, text_width) = floats.free(text_top, content);
     let clip_x = clips(style);
     let clip_y = clips_y(style);
-    let provisional_height = content.height.map_or(1.0e7, |height| {
-        height + metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width
-    });
+    let provisional_height = content
+        .height
+        .map_or(1.0e7, |height| height + metrics.vertical_edges());
     let clip_rect = clip_box(
         style,
         x,
         border_top,
         width,
         provisional_height,
-        metrics.border_width,
+        [
+            metrics.border_top,
+            metrics.border_right,
+            metrics.border_bottom,
+            metrics.border_left,
+        ],
         metrics.padding_top,
         metrics.padding_right,
         metrics.padding_bottom,
@@ -1063,15 +1075,19 @@ fn layout_block_inner(
         None => natural_height,
     };
     let content_height = clamp_height(style, parent.height, parent.width, auto_height);
-    let height =
-        content_height + metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+    let height = content_height + metrics.vertical_edges();
     let clip_rect = clip_box(
         style,
         x,
         border_top,
         width,
         height,
-        metrics.border_width,
+        [
+            metrics.border_top,
+            metrics.border_right,
+            metrics.border_bottom,
+            metrics.border_left,
+        ],
         metrics.padding_top,
         metrics.padding_right,
         metrics.padding_bottom,

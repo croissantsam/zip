@@ -2,14 +2,9 @@ use super::super::support::*;
 use super::super::wrapper;
 use super::super::wrapper::*;
 use super::*;
-use crate::dom;
 use crate::with_session;
-use crate::with_session_mut;
-use v8::{
-    FunctionCallbackArguments, Local, Name, Object, PinScope, PropertyCallbackArguments,
-    ReturnValue, Value,
-};
-use zip_dom::{Namespace, NodeId};
+use v8::{Local, Object, PinScope};
+use zip_dom::NodeId;
 
 /// Builds the `document` object of the page.
 pub(crate) fn document_object<'s>(scope: &mut PinScope<'s, '_>) -> Local<'s, Object> {
@@ -31,8 +26,8 @@ pub(crate) fn document_object_for<'s>(
     // JavaScript, so a second call for the same root must return the cached
     // object without installing anything again. `ownerDocument` reads this on
     // every call, and a test file reads it many times per test.
-    let existing = wrapper::cached_node(scope, root)
-        .or_else(|| crate::realm::node_wrapper(scope, root));
+    let existing =
+        wrapper::cached_node(scope, root).or_else(|| crate::realm::node_wrapper(scope, root));
     if let Some(existing) = existing
         && is_document_object(scope, existing)
     {
@@ -134,12 +129,7 @@ pub(crate) fn document_object_for<'s>(
         "implementation",
         document_implementation_for,
     );
-    crate::traversal::install_factory(
-        scope,
-        document,
-        "createTreeWalker",
-        "__zipCreateTreeWalker",
-    );
+    crate::traversal::install_factory(scope, document, "createTreeWalker", "__zipCreateTreeWalker");
     crate::traversal::install_factory(scope, document, "createRange", "__zipCreateRange");
     // A doctype also reaches the page through `firstChild`, which builds its
     // wrapper elsewhere, so the wrapper goes into the cache now with the

@@ -375,11 +375,7 @@ fn block_preferred(
     if let Some(declared) = crate::length_px(computed, PropertyId::Width, available) {
         let margins = crate::margin_px(computed, PropertyId::MarginLeft, available)
             + crate::margin_px(computed, PropertyId::MarginRight, available);
-        return declared
-            + metrics.padding_left
-            + metrics.padding_right
-            + 2.0 * metrics.border_width
-            + margins;
+        return declared + metrics.horizontal_edges() + margins;
     }
     let mut tokens = Vec::new();
     let mut pending = Pending::default();

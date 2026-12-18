@@ -13,9 +13,9 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17 and 2026-12-18, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 19,710 of 57,209 test files pass whole = 34.4 %.**
+**WPT progress: 23,103 of 64,819 test files pass whole = 35.6 %.**
 
-The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
+The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
 `-notref.` or `-expected.`, paths under `resources/`, `support/` or `reference/`,
 and `.mjs` files) and files that carry neither a `testharness` script nor a
@@ -26,11 +26,11 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 19,710 | 34.4 % | — |
-| Fail | 21,971 | 38.4 % | 58.6 % |
-| Skip | 6,984 | 12.2 % | 18.6 % |
-| Not run | 8,544 | 14.9 % | 22.8 % |
-| **Total** | **57,209** | **100 %** | **100 %** |
+| Pass whole | 23,103 | 35.6 % | — |
+| Fail | 26,635 | 41.1 % | 63.8 % |
+| Skip | 6,537 | 10.1 % | 15.7 % |
+| Not run | 8,544 | 13.2 % | 20.5 % |
+| **Total** | **64,819** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
 has no runner yet.
@@ -39,28 +39,28 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 18,990 | 5,668 | 9,858 | 3,464 | 0 | 13,322 | 35.5 % |
-| Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 21.8 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 20.0 % |
-| `html/` outside parser | 8,949 | 3,759 | 3,318 | 1,872 | 0 | 5,190 | 13.8 % |
+| `css/` reftests | 26,600 | 9,061 | 14,522 | 3,017 | 0 | 17,539 | 42.0 % |
+| Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 19.9 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 18.0 % |
+| `html/` outside parser | 8,949 | 3,759 | 3,318 | 1,872 | 0 | 5,190 | 12.4 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
-| `svg/` | 1,587 | 837 | 2 | 748 | 0 | 750 | 2.0 % |
+| `svg/` | 1,587 | 837 | 2 | 748 | 0 | 750 | 1.8 % |
 | `referrer-policy/` | 1,483 | 1,482 | 0 | 1 | 0 | 1 | 0.0 % |
 | `content-security-policy/` | 899 | 626 | 261 | 12 | 0 | 273 | 0.7 % |
-| `mathml/` | 500 | 212 | 276 | 12 | 0 | 288 | 0.8 % |
-| `navigation-api/` | 494 | 277 | 171 | 46 | 0 | 217 | 0.6 % |
-| `shadow-dom/` | 396 | 71 | 271 | 54 | 0 | 325 | 0.9 % |
-| `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.9 % |
+| `mathml/` | 500 | 212 | 276 | 12 | 0 | 288 | 0.7 % |
+| `navigation-api/` | 494 | 277 | 171 | 46 | 0 | 217 | 0.5 % |
+| `shadow-dom/` | 396 | 71 | 271 | 54 | 0 | 325 | 0.8 % |
+| `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.8 % |
 | `service-workers/` | 278 | 3 | 274 | 1 | 0 | 275 | 0.7 % |
-| `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.7 % |
+| `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.6 % |
 | `xhr/` | 245 | 159 | 79 | 7 | 0 | 86 | 0.2 % |
 | `dom/` | 692 | 568 | 114 | 10 | 0 | 124 | 0.3 % |
 | `wasm/` | 323 | 255 | 36 | 32 | 0 | 68 | 0.2 % |
-| `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.2 % |
+| `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.1 % |
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `webaudio/` | 301 | 300 | 0 | 1 | 0 | 1 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **19,710** | **21,971** | **6,984** | **8,544** | **37,499** | **100 %** |
+| **Total** | **64,819** | **23,103** | **26,635** | **6,537** | **8,544** | **41,716** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -75,31 +75,31 @@ are 0 and Remaining equals Test files throughout:
 
 | Area | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `scroll-animations/` | 271 | 0 | 0 | 0 | 271 | 271 | 0.7 % |
-| `wai-aria/` | 270 | 0 | 0 | 0 | 270 | 270 | 0.7 % |
+| `scroll-animations/` | 271 | 0 | 0 | 0 | 271 | 271 | 0.6 % |
+| `wai-aria/` | 270 | 0 | 0 | 0 | 270 | 270 | 0.6 % |
 | `trusted-types/` | 235 | 0 | 0 | 0 | 235 | 235 | 0.6 % |
 | `workers/` | 232 | 0 | 0 | 0 | 232 | 232 | 0.6 % |
-| `webrtc/` | 225 | 0 | 0 | 0 | 225 | 225 | 0.6 % |
-| `custom-elements/` | 212 | 0 | 0 | 0 | 212 | 212 | 0.6 % |
-| `speculation-rules/` | 211 | 0 | 0 | 0 | 211 | 211 | 0.6 % |
+| `webrtc/` | 225 | 0 | 0 | 0 | 225 | 225 | 0.5 % |
+| `custom-elements/` | 212 | 0 | 0 | 0 | 212 | 212 | 0.5 % |
+| `speculation-rules/` | 211 | 0 | 0 | 0 | 211 | 211 | 0.5 % |
 | `editing/` | 199 | 0 | 0 | 0 | 199 | 199 | 0.5 % |
 | `upgrade-insecure-requests/` | 195 | 0 | 0 | 0 | 195 | 195 | 0.5 % |
 | `pointerevents/` | 194 | 0 | 0 | 0 | 194 | 194 | 0.5 % |
-| `accname/` | 181 | 0 | 0 | 0 | 181 | 181 | 0.5 % |
-| `webxr/` | 174 | 0 | 0 | 0 | 174 | 174 | 0.5 % |
-| `core-aam/` | 169 | 0 | 0 | 0 | 169 | 169 | 0.5 % |
+| `accname/` | 181 | 0 | 0 | 0 | 181 | 181 | 0.4 % |
+| `webxr/` | 174 | 0 | 0 | 0 | 174 | 174 | 0.4 % |
+| `core-aam/` | 169 | 0 | 0 | 0 | 169 | 169 | 0.4 % |
 | `intersection-observer/` | 164 | 0 | 0 | 0 | 164 | 164 | 0.4 % |
 | `web-animations/` | 162 | 0 | 0 | 0 | 162 | 162 | 0.4 % |
 | `selection/` | 157 | 0 | 0 | 0 | 157 | 157 | 0.4 % |
 | `infrastructure/` | 150 | 0 | 0 | 0 | 150 | 150 | 0.4 % |
-| `resource-timing/` | 142 | 0 | 0 | 0 | 142 | 142 | 0.4 % |
+| `resource-timing/` | 142 | 0 | 0 | 0 | 142 | 142 | 0.3 % |
 | `websockets/` | 127 | 0 | 0 | 0 | 127 | 127 | 0.3 % |
 | `encoding/` | 116 | 0 | 0 | 0 | 116 | 116 | 0.3 % |
 | `permissions-policy/` | 112 | 0 | 0 | 0 | 112 | 112 | 0.3 % |
 | `client-hints/` | 107 | 0 | 0 | 0 | 107 | 107 | 0.3 % |
 | `webmessaging/` | 106 | 0 | 0 | 0 | 106 | 106 | 0.3 % |
-| `encrypted-media/` | 99 | 0 | 0 | 0 | 99 | 99 | 0.3 % |
-| `media-source/` | 96 | 0 | 0 | 0 | 96 | 96 | 0.3 % |
+| `encrypted-media/` | 99 | 0 | 0 | 0 | 99 | 99 | 0.2 % |
+| `media-source/` | 96 | 0 | 0 | 0 | 96 | 96 | 0.2 % |
 | `fullscreen/` | 92 | 0 | 0 | 0 | 92 | 92 | 0.2 % |
 | `soft-navigation-heuristics/` | 92 | 0 | 0 | 0 | 92 | 92 | 0.2 % |
 | `resources/` | 90 | 0 | 0 | 0 | 90 | 90 | 0.2 % |
@@ -116,11 +116,11 @@ are 0 and Remaining equals Test files throughout:
 | `payment-request/` | 66 | 0 | 0 | 0 | 66 | 66 | 0.2 % |
 | `png/` | 65 | 0 | 0 | 0 | 65 | 65 | 0.2 % |
 | `jpegxl/` | 63 | 0 | 0 | 0 | 63 | 63 | 0.2 % |
-| `clipboard-apis/` | 61 | 0 | 0 | 0 | 61 | 61 | 0.2 % |
-| `mediacapture-streams/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.2 % |
-| `signed-exchange/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.2 % |
-| `navigation-timing/` | 59 | 0 | 0 | 0 | 59 | 59 | 0.2 % |
-| `long-animation-frame/` | 57 | 0 | 0 | 0 | 57 | 57 | 0.2 % |
+| `clipboard-apis/` | 61 | 0 | 0 | 0 | 61 | 61 | 0.1 % |
+| `mediacapture-streams/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.1 % |
+| `signed-exchange/` | 60 | 0 | 0 | 0 | 60 | 60 | 0.1 % |
+| `navigation-timing/` | 59 | 0 | 0 | 0 | 59 | 59 | 0.1 % |
+| `long-animation-frame/` | 57 | 0 | 0 | 0 | 57 | 57 | 0.1 % |
 | `quirks/` | 56 | 0 | 0 | 0 | 56 | 56 | 0.1 % |
 | `paint-timing/` | 55 | 0 | 0 | 0 | 55 | 55 | 0.1 % |
 | `close-watcher/` | 53 | 0 | 0 | 0 | 53 | 53 | 0.1 % |
@@ -163,13 +163,13 @@ are 0 and Remaining equals Test files throughout:
 | `battery-status/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.1 % |
 | `geolocation/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.1 % |
 | `mediacapture-image/` | 21 | 0 | 0 | 0 | 21 | 21 | 0.1 % |
-| `mediacapture-record/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
-| `requestidlecallback/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
-| `secure-payment-confirmation/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
-| `worklets/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.1 % |
-| `entries-api/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.1 % |
-| `performance-timeline/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.1 % |
-| `shape-detection/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.1 % |
+| `mediacapture-record/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
+| `requestidlecallback/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
+| `secure-payment-confirmation/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
+| `worklets/` | 20 | 0 | 0 | 0 | 20 | 20 | 0.0 % |
+| `entries-api/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
+| `performance-timeline/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
+| `shape-detection/` | 19 | 0 | 0 | 0 | 19 | 19 | 0.0 % |
 | `longtask-timing/` | 17 | 0 | 0 | 0 | 17 | 17 | 0.0 % |
 | `picture-in-picture/` | 17 | 0 | 0 | 0 | 17 | 17 | 0.0 % |
 | `remote-playback/` | 17 | 0 | 0 | 0 | 17 | 17 | 0.0 % |
@@ -293,7 +293,7 @@ are 0 and Remaining equals Test files throughout:
 | `web-monetization/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webrtc-ice/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webtransport/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
-| **Areas with no runner** | **8,309** | **0** | **0** | **0** | **8,309** | **8,309** | 21.8 % |
+| **Areas with no runner** | **8,309** | **0** | **0** | **0** | **8,309** | **8,309** | 100 % |
 
 The html5lib parser cases in `html/syntax/parsing/resources/*.dat` pass whole,
 and all 1,376 `url/` cases pass.

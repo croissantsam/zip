@@ -113,10 +113,8 @@ pub(super) fn collect(
             let clamped = clamp_height(style, content.height, content.width, raw);
             let height = (base_height.is_some() || clamped > 0.0).then_some(clamped);
             if let Some(height) = height {
-                let edges_x =
-                    metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
-                let edges_y =
-                    metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+                let edges_x = metrics.horizontal_edges();
+                let edges_y = metrics.vertical_edges();
                 main = aspect.width_for_height(height, edges_x, edges_y, border_box(style));
                 automatic = false;
             } else if content.height.is_some()
@@ -136,8 +134,8 @@ pub(super) fn collect(
             && let Some(aspect) = crate::aspect::read(style)
             && matches!(declared_width, Some(length) if !matches!(length, Length::Auto))
         {
-            let edges_x = metrics.padding_left + metrics.padding_right + 2.0 * metrics.border_width;
-            let edges_y = metrics.padding_top + metrics.padding_bottom + 2.0 * metrics.border_width;
+            let edges_x = metrics.horizontal_edges();
+            let edges_y = metrics.vertical_edges();
             main =
                 aspect.height_for_width(metrics.content_width, edges_x, edges_y, border_box(style));
             main_height = Some(main);
@@ -232,8 +230,7 @@ pub(super) fn outer(item: &Item, axis: Axis) -> f32 {
     } else {
         0.0
     };
-    let edges =
-        item.metrics.padding_left + item.metrics.padding_right + 2.0 * item.metrics.border_width;
+    let edges = item.metrics.horizontal_edges();
     let content = if axis.is_row() {
         item.main
     } else {
@@ -261,9 +258,7 @@ pub(super) fn outer_height(item: &Item, style: Option<&ComputedStyle<'_>>, base:
 pub(super) fn cross_outer(item: &Item, style: Option<&ComputedStyle<'_>>, base: f32) -> f32 {
     item.metrics.margin_left
         + right_margin(style, base)
-        + item.metrics.padding_left
-        + item.metrics.padding_right
-        + 2.0 * item.metrics.border_width
+        + item.metrics.horizontal_edges()
         + item.metrics.content_width
 }
 
