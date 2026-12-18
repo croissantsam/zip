@@ -1,0 +1,205 @@
+//! The user agent defaults of HTML elements.
+//!
+//! The cascade applies these before the author origin, so an author rule
+//! always wins. The values cover the block boxes, margins, headings, lists and
+//! form controls that reftests rely on.
+
+use crate::computed::ComputedStyle;
+use crate::property::PropertyId;
+use zip_dom::{Document, NodeId};
+
+/// The XHTML namespace URI.
+const XHTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+
+/// Writes the user agent defaults of one element into `style`.
+pub(super) fn apply<'a>(document: &Document, node: NodeId, style: &mut ComputedStyle<'a>) {
+    let Some(element) = document
+        .node(node)
+        .and_then(|current| current.data().as_element())
+    else {
+        return;
+    };
+    let namespace = document.element_namespace_uri(node);
+    if !namespace.is_none_or(|uri| uri.is_empty() || uri == XHTML_NAMESPACE) {
+        return;
+    }
+    let tag = element.qualified_name();
+    if tag.eq_ignore_ascii_case("body") {
+        for property in [
+            PropertyId::MarginTop,
+            PropertyId::MarginRight,
+            PropertyId::MarginBottom,
+            PropertyId::MarginLeft,
+        ] {
+            style.set_borrowed(property, "8px");
+        }
+    }
+    set_display(style, &tag);
+    set_margins(style, &tag);
+    set_fonts(style, &tag);
+    set_extras(style, &tag);
+}
+
+/// Sets the default `display` value of a block-level tag.
+fn set_display<'a>(style: &mut ComputedStyle<'a>, tag: &str) {
+    const BLOCKS: [&str; 38] = [
+        "html",
+        "body",
+        "div",
+        "p",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "ul",
+        "ol",
+        "li",
+        "dl",
+        "dt",
+        "dd",
+        "pre",
+        "blockquote",
+        "figure",
+        "figcaption",
+        "section",
+        "article",
+        "aside",
+        "header",
+        "footer",
+        "nav",
+        "main",
+        "form",
+        "hr",
+        "address",
+        "details",
+        "summary",
+        "menu",
+        "dir",
+        "center",
+        "hgroup",
+        "search",
+        "dialog",
+    ];
+
+    if BLOCKS.iter().any(|name| name.eq_ignore_ascii_case(tag)) {
+        style.set_borrowed(PropertyId::Display, "block");
+    } else if tag.eq_ignore_ascii_case("table") {
+        style.set_borrowed(PropertyId::Display, "table");
+    } else if ["thead", "tbody", "tfoot"]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(tag))
+    {
+        style.set_borrowed(PropertyId::Display, "table-row-group");
+    } else if tag.eq_ignore_ascii_case("tr") {
+        style.set_borrowed(PropertyId::Display, "table-row");
+    } else if tag.eq_ignore_ascii_case("td") || tag.eq_ignore_ascii_case("th") {
+        style.set_borrowed(PropertyId::Display, "table-cell");
+    } else if tag.eq_ignore_ascii_case("col") {
+        style.set_borrowed(PropertyId::Display, "table-column");
+    } else if tag.eq_ignore_ascii_case("colgroup") {
+        style.set_borrowed(PropertyId::Display, "table-column-group");
+    }
+}
+
+/// Sets the default margins of a block-level tag.
+fn set_margins<'a>(style: &mut ComputedStyle<'a>, tag: &str) {
+    let mut vertical = |top: &'a str, bottom: &'a str| {
+        style.set_borrowed(PropertyId::MarginTop, top);
+        style.set_borrowed(PropertyId::MarginBottom, bottom);
+    };
+    if tag.eq_ignore_ascii_case("p") {
+        vertical("1em", "1em");
+    } else if tag.eq_ignore_ascii_case("h1") {
+        vertical("0.67em", "0.67em");
+    } else if tag.eq_ignore_ascii_case("h2") {
+        vertical("0.83em", "0.83em");
+    } else if tag.eq_ignore_ascii_case("h3") {
+        vertical("1em", "1em");
+    } else if tag.eq_ignore_ascii_case("h4") {
+        vertical("1.33em", "1.33em");
+    } else if tag.eq_ignore_ascii_case("h5") {
+        vertical("1.67em", "1.67em");
+    } else if tag.eq_ignore_ascii_case("h6") {
+        vertical("2.33em", "2.33em");
+    } else if tag.eq_ignore_ascii_case("blockquote") || tag.eq_ignore_ascii_case("figure") {
+        vertical("1em", "1em");
+        style.set_borrowed(PropertyId::MarginLeft, "40px");
+        style.set_borrowed(PropertyId::MarginRight, "40px");
+    } else if tag.eq_ignore_ascii_case("ul")
+        || tag.eq_ignore_ascii_case("ol")
+        || tag.eq_ignore_ascii_case("menu")
+        || tag.eq_ignore_ascii_case("dir")
+    {
+        vertical("1em", "1em");
+        style.set_borrowed(PropertyId::PaddingLeft, "40px");
+    } else if tag.eq_ignore_ascii_case("dl") || tag.eq_ignore_ascii_case("pre") {
+        vertical("1em", "1em");
+    } else if tag.eq_ignore_ascii_case("dd") {
+        style.set_borrowed(PropertyId::MarginLeft, "40px");
+    } else if tag.eq_ignore_ascii_case("hr") {
+        vertical("0.5em", "0.5em");
+        style.set_borrowed(PropertyId::MarginLeft, "auto");
+        style.set_borrowed(PropertyId::MarginRight, "auto");
+    }
+}
+
+/// Sets the default font of a tag.
+fn set_fonts<'a>(style: &mut ComputedStyle<'a>, tag: &str) {
+    if tag.eq_ignore_ascii_case("h1") {
+        style.set_borrowed(PropertyId::FontSize, "2em");
+        style.set_borrowed(PropertyId::FontWeight, "bold");
+    } else if tag.eq_ignore_ascii_case("h2") {
+        style.set_borrowed(PropertyId::FontSize, "1.5em");
+        style.set_borrowed(PropertyId::FontWeight, "bold");
+    } else if tag.eq_ignore_ascii_case("h3") {
+        style.set_borrowed(PropertyId::FontSize, "1.17em");
+        style.set_borrowed(PropertyId::FontWeight, "bold");
+    } else if tag.eq_ignore_ascii_case("h4") || tag.eq_ignore_ascii_case("th") {
+        style.set_borrowed(PropertyId::FontWeight, "bold");
+    } else if tag.eq_ignore_ascii_case("h5") {
+        style.set_borrowed(PropertyId::FontSize, "0.83em");
+        style.set_borrowed(PropertyId::FontWeight, "bold");
+    } else if tag.eq_ignore_ascii_case("h6") {
+        style.set_borrowed(PropertyId::FontSize, "0.67em");
+        style.set_borrowed(PropertyId::FontWeight, "bold");
+    } else if ["b", "strong"]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(tag))
+    {
+        style.set_borrowed(PropertyId::FontWeight, "bold");
+    } else if ["i", "em", "cite", "dfn", "var"]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(tag))
+    {
+        style.set_borrowed(PropertyId::FontStyle, "italic");
+    } else if ["code", "kbd", "samp", "tt", "pre"]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(tag))
+    {
+        style.set_borrowed(PropertyId::FontFamily, "monospace");
+    } else if tag.eq_ignore_ascii_case("small") {
+        style.set_borrowed(PropertyId::FontSize, "smaller");
+    } else if tag.eq_ignore_ascii_case("big") {
+        style.set_borrowed(PropertyId::FontSize, "larger");
+    }
+}
+
+/// Sets the remaining default text and border values of a tag.
+fn set_extras<'a>(style: &mut ComputedStyle<'a>, tag: &str) {
+    if tag.eq_ignore_ascii_case("pre") || tag.eq_ignore_ascii_case("textarea") {
+        style.set_borrowed(PropertyId::WhiteSpace, "pre");
+    } else if tag.eq_ignore_ascii_case("th") {
+        style.set_borrowed(PropertyId::TextAlign, "center");
+    } else if tag.eq_ignore_ascii_case("hr") {
+        style.set_borrowed(PropertyId::BorderStyle, "inset");
+        style.set_borrowed(PropertyId::BorderWidth, "1px");
+        style.set_borrowed(PropertyId::BorderColor, "gray");
+    } else if ["sub", "sup", "rt"]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(tag))
+    {
+        style.set_borrowed(PropertyId::FontSize, "smaller");
+    }
+}

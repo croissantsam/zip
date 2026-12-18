@@ -14,6 +14,7 @@ use zip_style::ComputedStyles;
 ///
 /// The floats are returned so the caller can keep the inline content of the
 /// block clear of them.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn layout_children_floating(
     document: &Document,
     parent: NodeId,
@@ -22,6 +23,7 @@ pub(super) fn layout_children_floating(
     collapse_first: bool,
     containing: Containing,
     flow: &mut Flow<'_>,
+    independent: bool,
 ) -> (f32, float::Floats) {
     // A grid container places its children in tracks, a flex container on one
     // line, and a block stacks them; every other box keeps the block path.
@@ -106,12 +108,16 @@ pub(super) fn layout_children_floating(
             );
             continue;
         }
-        let margin_top = if first && collapse_first {
+        let margin_top = if scheme(style) == Scheme::Absolute {
+            outer_top_margin(document, child, styles, content.width)
+        } else if first && collapse_first {
             0.0
         } else {
             outer_top_margin(document, child, styles, content.width)
         };
-        let child_top = if first {
+        let child_top = if scheme(style) == Scheme::Absolute {
+            top + pending_bottom + margin_top
+        } else if first {
             top + margin_top
         } else {
             top + collapse(pending_bottom, margin_top)
@@ -213,7 +219,7 @@ pub(super) fn layout_children_floating(
             shift_runs(&mut flow.runs[run_start..], dx, dy);
         }
         top = bottom;
-        pending_bottom = vertical_margin(style, PropertyId::MarginBottom, content.width);
+        pending_bottom = outer_bottom_margin(document, child, styles, content.width);
         first = false;
     }
     for (child, child_top) in deferred {
@@ -221,7 +227,16 @@ pub(super) fn layout_children_floating(
             document, child, styles, child_top, content, containing, flow,
         );
     }
-    (top - content.y + pending_bottom, floats)
+    let height = top - content.y;
+    let height = if !independent
+        && collapses_bottom(styles.get(parent), content.width)
+        && !has_trailing_inline_content(document, styles, parent)
+    {
+        height
+    } else {
+        height + pending_bottom
+    };
+    (height, floats)
 }
 
 /// Lays out the block children of one node, one below the other.
@@ -252,6 +267,7 @@ pub(crate) fn layout_children(
         collapse_first,
         containing,
         flow,
+        false,
     )
     .0
 }

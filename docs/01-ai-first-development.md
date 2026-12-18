@@ -165,7 +165,7 @@ All generated and modified code must follow the same requirements as manually wr
 - Security is mandatory.
 - Tests are required.
 - Architecture must remain coherent.
-- Technical debt must not accumulate silently.
+- Zip is in development: a missing feature or a failing conformance case is work in progress, not technical debt. Record it in the conformance record.
 
 **The codebase must be optimized for AI development, but the resulting browser engine must be optimized for real-world execution.**
 

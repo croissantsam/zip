@@ -172,9 +172,9 @@ The chronological record of runs and lots is in
 
 - `cargo fmt --all -- --check`: clean.
 - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
-- `cargo run -p zip-conformance -- check`: 16,516 entries, 13,597 known failures,
-  2,919 skipped.
-- `cargo run -p zip-conformance -- compare --complete`: 16,516 matched.
+- `cargo run -p zip-conformance -- check`: 16,065 entries, 13,141 known failures,
+  2,924 skipped.
+- `cargo run -p zip-conformance -- compare --complete`: 16,065 matched.
 - `cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 --references
   target/reftest-references` (before Solo Lot 2): 1,206 passes, 255 confirmed,
   951 disproved, 0 unverified, in 709 s. The disproved set is large because Chromium draws the
@@ -227,11 +227,11 @@ The chronological record of runs and lots is in
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
   The row in `docs/conformance-status.md` says which scope it uses.
-- The full run of the pin gives 10,084 pass, 13,597 fail and 2,919 skip: 965
+- The full run of the pin gives 10,535 pass, 13,141 fail and 2,924 skip: 978
   pairs paint the same single color (`color`), 251 have text in another font
-  or font form, 582 need a resource, 708 hold an element the engine cannot
-  paint, 395 keep the `script` skip and 18 lack the reference file. 10,084 of
-  26,600 files is 37.9%, and every other file carries a stated reason, as §16
+  or font form, 574 need a resource, 708 hold an element the engine cannot
+  paint, 395 keep the `script` skip and 18 lack the reference file. 10,535 of
+  26,600 files is 39.6%, and every other file carries a stated reason, as §16
   requires.
 
 ## Risks

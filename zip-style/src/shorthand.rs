@@ -63,6 +63,10 @@ pub(crate) struct Background<'a> {
     pub(crate) size: Option<&'a str>,
     /// Clip part: `border-box`, `padding-box` or `content-box`.
     pub(crate) clip: Option<&'a str>,
+    /// Origin part: `border-box`, `padding-box` or `content-box`.
+    pub(crate) origin: Option<&'a str>,
+    /// Attachment part: `scroll`, `fixed` or `local`.
+    pub(crate) attachment: Option<&'a str>,
 }
 
 /// Iterates the words of a value, ignoring the spaces inside a function.

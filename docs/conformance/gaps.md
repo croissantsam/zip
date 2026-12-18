@@ -2,6 +2,8 @@
 
 [Back to conformance-status.md](../conformance-status.md)
 
+Zip is in development. These gaps are work in progress, not technical debt.
+
 
 - `css/` testharness files that need ES modules or workers. The `css/` reftests
   carry their own skips in `wpt.reftest.expectations`.

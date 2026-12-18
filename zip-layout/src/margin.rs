@@ -234,8 +234,27 @@ pub(crate) fn collapsed_top_margin(
     base: f32,
     default_margin: f32,
 ) -> f32 {
-    let metrics = horizontal(styles.get(node), base, default_margin);
+    let style = styles.get(node);
+    let metrics = horizontal(style, base, default_margin);
     if metrics.border_top > 0.0 || metrics.padding_top > 0.0 {
+        return margin;
+    }
+    let root = document
+        .node(node)
+        .and_then(|current| current.data().as_element())
+        .is_some_and(|element| {
+            let tag = element.qualified_name();
+            tag.eq_ignore_ascii_case("html") || tag.eq_ignore_ascii_case("body")
+        });
+    let establishes = style.is_some_and(|computed| {
+        flex::is_flex(Some(computed))
+            || grid::is_grid(Some(computed))
+            || (!root && float::establishes(Some(computed)))
+    });
+    if establishes {
+        return margin;
+    }
+    if has_leading_inline_content(document, styles, node) {
         return margin;
     }
     let Some(first) = first_block_child(document, node, styles) else {
@@ -245,6 +264,230 @@ pub(crate) fn collapsed_top_margin(
         margin,
         outer_top_margin(document, first, styles, metrics.content_width),
     )
+}
+
+/// Reports whether a box has inline content before its first block child.
+///
+/// A line box before the first block keeps the top margin of that block from
+/// collapsing with the top margin of the box.
+pub(crate) fn has_leading_inline_content(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> bool {
+    matches!(leading_content(document, styles, node), Some(true))
+}
+
+/// Scans the in-flow content of a box in order.
+///
+/// `Some(true)` means inline content comes before the first block child,
+/// `Some(false)` means a block child comes first, and `None` means the box has
+/// no in-flow content.
+fn leading_content(document: &Document, styles: &ComputedStyles<'_>, node: NodeId) -> Option<bool> {
+    if styles
+        .before_text(node)
+        .is_some_and(|text| !text.trim().is_empty())
+    {
+        return Some(true);
+    }
+    let current = document.node(node)?;
+    for child in current.children() {
+        let Some(inner) = document.node(*child) else {
+            continue;
+        };
+        if let Some(text) = inner.data().as_text() {
+            if !text.trim().is_empty() {
+                return Some(true);
+            }
+            continue;
+        }
+        let Some(element) = inner.data().as_element() else {
+            continue;
+        };
+        let tag = element.qualified_name();
+        if ["script", "style", "template", "noscript", "title", "head"]
+            .iter()
+            .any(|silent| tag.eq_ignore_ascii_case(silent))
+        {
+            continue;
+        }
+        let computed = styles.get(*child);
+        if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none"))
+            || scheme(computed) == Scheme::Absolute
+            || float::side(computed).is_some()
+        {
+            continue;
+        }
+        if is_block_child(document, *child, styles)
+            || flex::is_flex(computed)
+            || grid::is_grid(computed)
+        {
+            return Some(false);
+        }
+        let display = computed.map_or("inline", |style| style.get(PropertyId::Display));
+        if !display.is_empty() && !display.eq_ignore_ascii_case("inline") {
+            return Some(true);
+        }
+        if crate::image::is_image_element(document, *child) {
+            return Some(true);
+        }
+        if let Some(found) = leading_content(document, styles, *child) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Reports whether the bottom margin of a box collapses with its last block
+/// child.
+///
+/// The box must have an automatic height, no bottom padding or border, and no
+/// formatting context of its own.
+pub(crate) fn collapses_bottom(style: Option<&ComputedStyle<'_>>, base: f32) -> bool {
+    let Some(style) = style else {
+        return true;
+    };
+    if !matches!(
+        length(Some(style), PropertyId::Height),
+        Some(Length::Auto) | None
+    ) {
+        return false;
+    }
+    for property in [PropertyId::MinHeight, PropertyId::MaxHeight] {
+        if !matches!(length(Some(style), property), Some(Length::Auto) | None) {
+            return false;
+        }
+    }
+    let display = style.get(PropertyId::Display);
+    let tableish = !display.is_empty()
+        && !display.eq_ignore_ascii_case("block")
+        && !display.eq_ignore_ascii_case("list-item");
+    if scheme(Some(style)) != Scheme::Flow
+        || float::side(Some(style)).is_some()
+        || float::establishes(Some(style))
+        || flex::is_flex(Some(style))
+        || grid::is_grid(Some(style))
+        || tableish
+    {
+        return false;
+    }
+    let metrics = horizontal(Some(style), base, 0.0);
+    metrics.border_bottom == 0.0 && metrics.padding_bottom == 0.0
+}
+
+/// Returns the bottom margin of a node, collapsed with the margins of its last
+/// block descendants when nothing separates them.
+pub(crate) fn outer_bottom_margin(
+    document: &Document,
+    node: NodeId,
+    styles: &ComputedStyles<'_>,
+    base: f32,
+) -> f32 {
+    let style = styles.get(node);
+    let margin = vertical_margin(style, PropertyId::MarginBottom, base);
+    if !collapses_bottom(style, base) {
+        return margin;
+    }
+    let Some(last) = last_block_child(document, styles, node) else {
+        return margin;
+    };
+    let metrics = horizontal(style, base, 0.0);
+    let child_base = metrics.content_width;
+    let child = through_margin(document, last, styles, child_base)
+        .unwrap_or_else(|| outer_bottom_margin(document, last, styles, child_base));
+    collapse(margin, child)
+}
+
+/// Returns the last block child of a node, in tree order.
+pub(crate) fn last_block_child(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> Option<NodeId> {
+    crate::flow::inline_blocks::children(document, styles, node)
+        .into_iter()
+        .rev()
+        .find(|child| {
+            (is_block_child(document, *child, styles)
+                || flex::is_flex(styles.get(*child))
+                || grid::is_grid(styles.get(*child)))
+                && scheme(styles.get(*child)) != Scheme::Absolute
+                && float::side(styles.get(*child)).is_none()
+        })
+}
+
+/// Reports whether a box has inline content after its last block child.
+///
+/// That content is laid out below the block children, so the bottom margin of
+/// the last block stays part of the box instead of collapsing out of it.
+pub(crate) fn has_trailing_inline_content(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> bool {
+    matches!(trailing_content(document, styles, node), Some(true))
+}
+
+/// Scans the in-flow content of a box in reverse.
+///
+/// `Some(true)` means inline content comes after the last block child,
+/// `Some(false)` means the last in-flow child is a block, and `None` means the
+/// box has no in-flow content.
+fn trailing_content(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> Option<bool> {
+    let current = document.node(node)?;
+    for child in current.children().iter().rev() {
+        let Some(inner) = document.node(*child) else {
+            continue;
+        };
+        if let Some(text) = inner.data().as_text() {
+            if !text.trim().is_empty() {
+                return Some(true);
+            }
+            continue;
+        }
+        let Some(element) = inner.data().as_element() else {
+            continue;
+        };
+        let tag = element.qualified_name();
+        if ["script", "style", "template", "noscript", "title", "head"]
+            .iter()
+            .any(|silent| tag.eq_ignore_ascii_case(silent))
+        {
+            continue;
+        }
+        let computed = styles.get(*child);
+        if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none"))
+            || scheme(computed) == Scheme::Absolute
+            || float::side(computed).is_some()
+        {
+            continue;
+        }
+        if is_block_child(document, *child, styles)
+            || flex::is_flex(computed)
+            || grid::is_grid(computed)
+        {
+            return Some(false);
+        }
+        let display = computed.map_or("inline", |style| style.get(PropertyId::Display));
+        if !display.is_empty() && !display.eq_ignore_ascii_case("inline") {
+            return Some(true);
+        }
+        if crate::image::is_image_element(document, *child)
+            || styles
+                .after_text(*child)
+                .is_some_and(|text| !text.is_empty())
+        {
+            return Some(true);
+        }
+        if let Some(found) = trailing_content(document, styles, *child) {
+            return Some(found);
+        }
+    }
+    None
 }
 
 /// Returns the collapsed value of two adjacent margins.

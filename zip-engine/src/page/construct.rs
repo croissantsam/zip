@@ -50,6 +50,7 @@ impl Page {
     /// fixed diagnostic identifiers one and no URL; [`Engine`](crate::Engine)
     /// normally creates pages and assigns their identifiers.
     pub fn from_html(html: &str, viewport: ViewportSize) -> Self {
+        let html = html.strip_prefix('\u{feff}').unwrap_or(html);
         let document = zip_dom::parse_document(html);
         let title = document.title();
         Self {
@@ -109,6 +110,7 @@ impl Page {
     /// same fixed diagnostic identifiers as [`Page::from_html`] and no URL.
     #[must_use]
     pub fn from_xml(source: &str, viewport: ViewportSize) -> Option<Self> {
+        let source = source.strip_prefix('\u{feff}').unwrap_or(source);
         let document = zip_dom::xml::parse_xml(source)?;
         Some(Self::from_document(document, viewport))
     }

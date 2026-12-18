@@ -90,18 +90,9 @@ impl<'a> ComputedStyles<'a> {
                     custom_maps.push(map);
                     custom_index = custom_maps.len() - 1;
                 }
-                // The user agent gives the body an 8 pixel margin. Putting it
-                // in the style before the cascade lets an author `margin: 0`
-                // win instead of looking like the initial value.
-                if document
-                    .element_name(node)
-                    .is_some_and(|name| name.eq_ignore_ascii_case("body"))
-                {
-                    style.set_borrowed(PropertyId::MarginTop, "8px");
-                    style.set_borrowed(PropertyId::MarginRight, "8px");
-                    style.set_borrowed(PropertyId::MarginBottom, "8px");
-                    style.set_borrowed(PropertyId::MarginLeft, "8px");
-                }
+                // The user agent defaults sit before the cascade, so an
+                // author rule wins instead of looking like the initial value.
+                user_agent::apply(document, node, &mut style);
                 // The HTML `dir` attribute is a presentational hint for the
                 // `direction` property. Set it before the cascade so a declared
                 // `direction` wins and descendants inherit the attribute.
@@ -281,6 +272,7 @@ mod helpers;
 mod mathml_hints;
 mod mathml_metrics;
 mod mathml_space;
+mod user_agent;
 
 use helpers::{auto_direction, inline_declarations, resolve_current_color, slot};
 use mathml_hints::{MATHML_NAMESPACE, mathml_hints};

@@ -32,6 +32,33 @@ pub(crate) fn looks_like_svg_bytes(bytes: &[u8]) -> bool {
     looks_like_svg(source)
 }
 
+/// Returns the intrinsic sizing facts of one SVG resource.
+///
+/// The tuple is `(width_auto, height_auto, ratio)`. A missing or percentage
+/// root dimension gives an automatic axis. The ratio comes from the pixel
+/// dimensions when both exist, or from a positive `viewBox`.
+pub(crate) fn intrinsic_descriptor(bytes: &[u8], url: &str) -> Option<(bool, bool, Option<f32>)> {
+    let source = String::from_utf8_lossy(bytes);
+    let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
+    let mut document = zip_dom::xml::parse_xml(source)?;
+    let root = document.document_element_of(document.root())?;
+    let width = attr_length(&document, root, "width");
+    let height = attr_length(&document, root, "height");
+    let fragment = url
+        .split_once('#')
+        .map(|(_, fragment)| percent_decode(fragment))
+        .unwrap_or_default();
+    let _ = apply_fragment(&mut document, root, &fragment);
+    let viewbox = attr(&document, root, "viewBox")
+        .and_then(|value| parse_viewbox(&value))
+        .filter(|box_| box_[2] > 0.0 && box_[3] > 0.0);
+    let ratio = match (width, height) {
+        (Some(width), Some(height)) if width > 0.0 && height > 0.0 => Some(width / height),
+        _ => viewbox.map(|box_| box_[2] / box_[3]),
+    };
+    Some((width.is_none(), height.is_none(), ratio))
+}
+
 /// Decodes one SVG resource, applying its URL fragment.
 ///
 /// `target` is the size in pixels the layout paints the image at. Without one

@@ -26,6 +26,10 @@ pub(crate) struct BackgroundLayer {
     pub(crate) size: PropertyId,
     /// Property that names the clip area.
     pub(crate) clip: PropertyId,
+    /// Property that names the positioning area.
+    pub(crate) origin: PropertyId,
+    /// Property that names the attachment mode.
+    pub(crate) attachment: PropertyId,
     /// Left edge of the box.
     pub(crate) x: f32,
     /// Top edge of the box.
@@ -55,6 +59,8 @@ pub(crate) fn background_layer(
         position,
         size,
         clip,
+        origin,
+        attachment,
         x,
         y,
         width,
@@ -77,17 +83,28 @@ pub(crate) fn background_layer(
     let position = style.get(position).trim();
     let size = style.get(size).trim();
     let clip = style.get(clip).trim();
-    let area = clip_area(style, x, y, width, height, border, clip);
+    let attachment = style.get(attachment).trim();
+    let origin = if attachment.eq_ignore_ascii_case("fixed") {
+        "border-box"
+    } else {
+        style.get(origin).trim()
+    };
+    let area = clip_area(style, x, y, width, height, border, origin);
+    let clip_rect = clip_area(style, x, y, width, height, border, clip);
     let area_width = (area[2] - area[0]).max(0.0);
     let area_height = (area[3] - area[1]).max(0.0);
+    let (image_width, image_height) = intrinsic_axes(intrinsic, area_width, area_height);
     let (tile_width, tile_height) = image_tile_size(
-        intrinsic.width as f32,
-        intrinsic.height as f32,
+        image_width,
+        image_height,
+        intrinsic.ratio,
         size,
         area_width,
         area_height,
         font,
     );
+    let tile_width = tile_width.min(1_000_000.0);
+    let tile_height = tile_height.min(1_000_000.0);
     let (across, down) = tile_offset(
         position,
         area_width - tile_width,
@@ -103,17 +120,50 @@ pub(crate) fn background_layer(
         height: tile_height,
         repeat_x,
         repeat_y,
-        clip: area,
+        clip: clip_rect,
         frame,
         radius,
         corner_shape,
     })
 }
 
+/// Resolves the intrinsic axes of an image against the positioning area.
+///
+/// An SVG axis without a pixel dimension uses the positioning area size, or
+/// the intrinsic ratio when the other axis is present.
+fn intrinsic_axes(intrinsic: &ImageSize, area_width: f32, area_height: f32) -> (f32, f32) {
+    let width = (!intrinsic.width_auto).then_some(intrinsic.width as f32);
+    let height = (!intrinsic.height_auto).then_some(intrinsic.height as f32);
+    let ratio = intrinsic.ratio;
+    match (width, height) {
+        (Some(width), Some(height)) => (width, height),
+        (Some(width), None) => (
+            width,
+            ratio.map_or(area_height.max(1.0), |ratio| width / ratio),
+        ),
+        (None, Some(height)) => (
+            ratio.map_or(area_width.max(1.0), |ratio| height * ratio),
+            height,
+        ),
+        (None, None) => match ratio {
+            Some(ratio) => {
+                let across = area_width / ratio;
+                if across <= area_height {
+                    (area_width.max(1.0), across.max(1.0))
+                } else {
+                    (area_height * ratio, area_height.max(1.0))
+                }
+            }
+            None => (area_width.max(1.0), area_height.max(1.0)),
+        },
+    }
+}
+
 /// Returns the tile size of a background image from `background-size`.
 fn image_tile_size(
     image_width: f32,
     image_height: f32,
+    ratio: Option<f32>,
     size: &str,
     area_width: f32,
     area_height: f32,
@@ -123,24 +173,30 @@ fn image_tile_size(
     let first = words.first().copied().unwrap_or("auto");
     let second = words.get(1).copied().unwrap_or("auto");
     if first.eq_ignore_ascii_case("cover") || first.eq_ignore_ascii_case("contain") {
-        let across = area_width / image_width.max(1.0);
-        let down = area_height / image_height.max(1.0);
-        let scale = if first.eq_ignore_ascii_case("cover") {
-            across.max(down)
-        } else {
-            across.min(down)
+        let Some(ratio) = ratio.filter(|ratio| *ratio > 0.0) else {
+            return (area_width.max(0.0), area_height.max(0.0));
         };
-        return (
-            (image_width * scale).max(0.0),
-            (image_height * scale).max(0.0),
-        );
+        let area_ratio = area_width / area_height.max(f32::EPSILON);
+        let wider = area_ratio > ratio;
+        let fit_height = if first.eq_ignore_ascii_case("cover") {
+            !wider
+        } else {
+            wider
+        };
+        if fit_height {
+            return (area_height * ratio, area_height);
+        }
+        return (area_width, area_width / ratio);
     }
     let width = image_extent(first, area_width, font);
     let height = image_extent(second, area_height, font);
     match (width, height) {
         (None, None) => (image_width, image_height),
-        (Some(width), None) => (width, width * image_height / image_width.max(1.0)),
-        (None, Some(height)) => (height * image_width / image_height.max(1.0), height),
+        (Some(width), None) => (
+            width,
+            ratio.map_or(image_height, |ratio| width / ratio.max(f32::EPSILON)),
+        ),
+        (None, Some(height)) => (ratio.map_or(image_width, |ratio| height * ratio), height),
         (Some(width), Some(height)) => (width, height),
     }
 }

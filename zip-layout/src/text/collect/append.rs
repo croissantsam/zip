@@ -19,9 +19,14 @@ fn zero_width_format(character: char) -> bool {
 /// Reports whether a character always forces a line break, as BK and NL
 /// classes ask.
 fn forced_break(character: char) -> bool {
+    matches!(character, '\u{2028}' | '\u{2029}')
+}
+
+/// Reports whether a control character must paint a visible glyph.
+fn visible_control(character: char) -> bool {
     matches!(
-        character,
-        '\u{000B}' | '\u{000C}' | '\u{0085}' | '\u{2028}' | '\u{2029}'
+        character as u32,
+        0x0000..=0x0008 | 0x000B | 0x000C | 0x000E..=0x001F | 0x007F..=0x009F
     )
 }
 
@@ -243,12 +248,12 @@ pub(crate) fn append(
     };
     let mut characters = text.chars().peekable();
     while let Some(mut character) = characters.next() {
-        // A carriage return stands for a line feed, and CRLF counts as one.
+        // A carriage return acts as a space in every white space mode.
         if character == '\r' {
             if characters.peek() == Some(&'\n') {
                 characters.next();
             }
-            character = '\n';
+            character = ' ';
         }
         // Line-breaking classes BK and NL always force a break.
         if forced_break(character) {
@@ -257,6 +262,12 @@ pub(crate) fn append(
             tokens.push(Token::Break);
             continue;
         }
+        // Other control characters paint a visible glyph.
+        let character = if visible_control(character) {
+            '\u{25A1}'
+        } else {
+            character
+        };
         // A no-break space is blank in Ahem and never offers a break point.
         // It does not collapse, so it keeps its advance in the middle of a
         // line.

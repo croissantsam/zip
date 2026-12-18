@@ -118,7 +118,7 @@ pub(super) fn relayout_stretched(
             width: item.layout_width,
             height: None,
         };
-        layout_block_bounded(
+        layout_block_item_bounded(
             document,
             placed.node,
             styles,

@@ -91,11 +91,14 @@ fn background_layer(value: &str) -> Background<'_> {
     // `url(...)` belongs to the image, not to the size.
     let (head, tail) = split_background_slash(value);
     let mut position: Option<(&str, &str)> = None;
+    let mut boxes: Vec<&str> = Vec::new();
     for word in words(head) {
         if is_image(word) {
             background.image.get_or_insert(word);
         } else if is_repeat(word) {
             background.repeat.get_or_insert(word);
+        } else if is_attachment(word) {
+            background.attachment.get_or_insert(word);
         } else if is_position(word) {
             position = Some(match position {
                 None => (word, word),
@@ -104,7 +107,7 @@ fn background_layer(value: &str) -> Background<'_> {
         } else if is_color_function(word) || (looks_like_color(word) && !is_background_word(word)) {
             background.color.get_or_insert(word);
         } else if is_clip(word) {
-            background.clip.get_or_insert(word);
+            boxes.push(word);
         }
     }
     if let Some((first, last)) = position {
@@ -131,11 +134,17 @@ fn background_layer(value: &str) -> Background<'_> {
         }
         if is_repeat(word) {
             background.repeat.get_or_insert(word);
+        } else if is_attachment(word) {
+            background.attachment.get_or_insert(word);
         } else if is_clip(word) {
-            background.clip.get_or_insert(word);
+            boxes.push(word);
         } else if is_color_function(word) || looks_like_color(word) {
             background.color.get_or_insert(word);
         }
+    }
+    if let Some(last) = boxes.last().copied() {
+        background.clip = Some(last);
+        background.origin = Some(if boxes.len() >= 2 { boxes[0] } else { last });
     }
     background
 }
@@ -237,6 +246,44 @@ pub(crate) fn background_clip(value: &str) -> Option<&str> {
         count += 1;
     }
     (count > 0 && count <= 2).then(|| value.trim())
+}
+
+/// Reads a `background-attachment` value: one or more of its keywords.
+pub(crate) fn background_attachment(value: &str) -> Option<&str> {
+    let mut count = 0;
+    for word in words(value) {
+        if !is_attachment(word) {
+            return None;
+        }
+        count += 1;
+    }
+    (count > 0 && count <= 2).then(|| value.trim())
+}
+
+/// Reports whether a word names a background attachment.
+fn is_attachment(word: &str) -> bool {
+    ["scroll", "fixed", "local"]
+        .iter()
+        .any(|keyword| keyword.eq_ignore_ascii_case(word))
+}
+
+/// Reads a `background-origin` value: one or two of its three areas.
+pub(crate) fn background_origin(value: &str) -> Option<&str> {
+    let mut count = 0;
+    for word in words(value) {
+        if !is_origin(word) {
+            return None;
+        }
+        count += 1;
+    }
+    (count > 0 && count <= 2).then(|| value.trim())
+}
+
+/// Reports whether a word names a background origin area.
+fn is_origin(word: &str) -> bool {
+    ["border-box", "padding-box", "content-box"]
+        .iter()
+        .any(|keyword| keyword.eq_ignore_ascii_case(word))
 }
 
 /// Reports whether a word names a background clip area.

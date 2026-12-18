@@ -44,6 +44,8 @@ pub(super) fn expand<'v>(
             || parts.position.is_some()
             || parts.size.is_some()
             || parts.clip.is_some()
+            || parts.origin.is_some()
+            || parts.attachment.is_some()
             || second.image.is_some();
         let all_none = value.split(',').all(|layer| {
             let layer = layer.trim();
@@ -73,11 +75,15 @@ pub(super) fn expand<'v>(
             (PropertyId::BackgroundPosition, parts.position),
             (PropertyId::BackgroundSize, parts.size),
             (PropertyId::BackgroundClip, parts.clip),
+            (PropertyId::BackgroundOrigin, parts.origin),
+            (PropertyId::BackgroundAttachment, parts.attachment),
             (PropertyId::BackgroundImage2, second.image),
             (PropertyId::BackgroundRepeat2, second.repeat),
             (PropertyId::BackgroundPosition2, second.position),
             (PropertyId::BackgroundSize2, second.size),
             (PropertyId::BackgroundClip2, second.clip),
+            (PropertyId::BackgroundOrigin2, second.origin),
+            (PropertyId::BackgroundAttachment2, second.attachment),
         ];
         for (offset, (property, part)) in longhands.into_iter().enumerate() {
             add(property, part.unwrap_or(property.initial()), offset + 2);

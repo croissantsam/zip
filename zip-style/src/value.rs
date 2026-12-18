@@ -14,7 +14,8 @@ mod length;
 mod text;
 
 pub(crate) use background::{
-    background_clip, background_layers, background_position, background_repeat, background_size,
+    background_attachment, background_clip, background_layers, background_origin,
+    background_position, background_repeat, background_size,
 };
 pub(crate) use keyword::{
     align_content, clear, corner_shape, direction, flex_direction, flex_wrap, flex_wrap_longhand,

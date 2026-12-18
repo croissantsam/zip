@@ -55,11 +55,15 @@ impl PropertyId {
             | Self::BackgroundPosition
             | Self::BackgroundSize
             | Self::BackgroundClip
+            | Self::BackgroundOrigin
+            | Self::BackgroundAttachment
             | Self::BackgroundImage2
             | Self::BackgroundRepeat2
             | Self::BackgroundPosition2
             | Self::BackgroundSize2
             | Self::BackgroundClip2
+            | Self::BackgroundOrigin2
+            | Self::BackgroundAttachment2
             | Self::ObjectFit
             | Self::ObjectPosition
             | Self::BorderImageSource

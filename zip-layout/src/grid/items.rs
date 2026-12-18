@@ -179,7 +179,7 @@ pub(super) fn layout_items(
             width: layout_width,
             height: None,
         };
-        layout_block(
+        layout_block_item(
             document,
             placed.node,
             styles,

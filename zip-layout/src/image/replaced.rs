@@ -25,7 +25,15 @@ pub(crate) fn is_svg_element(document: &Document, node: NodeId) -> bool {
 }
 
 /// Reads one HTML presentational dimension of an `img` element.
-pub(crate) fn html_dimension(document: &Document, node: NodeId, name: &str) -> Option<f32> {
+///
+/// A percentage resolves against the given base, or counts as unset when the
+/// base is not definite.
+pub(crate) fn html_dimension(
+    document: &Document,
+    node: NodeId,
+    name: &str,
+    base: Option<f32>,
+) -> Option<f32> {
     let element = document.node(node)?.as_element()?;
     let text = element
         .attributes()
@@ -33,6 +41,11 @@ pub(crate) fn html_dimension(document: &Document, node: NodeId, name: &str) -> O
         .find(|attribute| attribute.name().eq_ignore_ascii_case(name))?
         .value()
         .trim();
+    if let Some(percent) = text.strip_suffix('%') {
+        let value = percent.trim().parse::<f32>().ok()?;
+        let base = base?;
+        return (value.is_finite() && base.is_finite()).then_some((base * value / 100.0).max(0.0));
+    }
     let number: String = text
         .chars()
         .take_while(|character| character.is_ascii_digit() || *character == '.')
@@ -107,8 +120,8 @@ pub(crate) fn replaced_size(
     let intrinsic = crate::contain_intrinsic_size(style).or(image_intrinsic);
     let css_width = specified_width(style, base_width, viewport, edges);
     let css_height = specified_height(style, base_height, viewport);
-    let attr_width = html_dimension(document, node, "width");
-    let attr_height = html_dimension(document, node, "height");
+    let attr_width = html_dimension(document, node, "width", Some(base_width));
+    let attr_height = html_dimension(document, node, "height", base_height);
     let width = css_width;
     let height = css_height;
     let natural = image_intrinsic

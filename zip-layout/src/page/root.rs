@@ -7,12 +7,18 @@ use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyle, PropertyId};
 
 /// The decoded size of one image resource, in image pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ImageSize {
     /// Width of the image in pixels.
     pub width: u32,
     /// Height of the image in pixels.
     pub height: u32,
+    /// Whether the intrinsic width is absent (an SVG without a pixel width).
+    pub width_auto: bool,
+    /// Whether the intrinsic height is absent (an SVG without a pixel height).
+    pub height_auto: bool,
+    /// Intrinsic width-to-height ratio, when the image has one.
+    pub ratio: Option<f32>,
 }
 
 /// Builds the box of the root `html` element.
@@ -47,6 +53,8 @@ pub(super) fn html_box(
             position: PropertyId::BackgroundPosition,
             size: PropertyId::BackgroundSize,
             clip: PropertyId::BackgroundClip,
+            origin: PropertyId::BackgroundOrigin,
+            attachment: PropertyId::BackgroundAttachment,
             x: 0.0,
             y: 0.0,
             width,
@@ -66,6 +74,8 @@ pub(super) fn html_box(
             position: PropertyId::BackgroundPosition2,
             size: PropertyId::BackgroundSize2,
             clip: PropertyId::BackgroundClip2,
+            origin: PropertyId::BackgroundOrigin2,
+            attachment: PropertyId::BackgroundAttachment2,
             x: 0.0,
             y: 0.0,
             width,

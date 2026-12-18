@@ -32,7 +32,10 @@ mod stacking;
 mod types;
 
 pub(crate) use block::relative_shift;
-pub(crate) use block::{layout_block, layout_block_bounded, layout_block_sized};
+pub(crate) use block::{
+    layout_block, layout_block_bounded, layout_block_item, layout_block_item_bounded,
+    layout_block_sized,
+};
 pub(crate) use children::layout_children;
 pub(crate) use size::{clamp_height, clamp_width};
 pub(crate) use stacking::stacking_info;
@@ -40,6 +43,7 @@ pub(crate) use types::{BlockPlace, BlockSize, Containing, Flow};
 
 /// The body of [`layout_block`], with the floats that line boxes must keep
 /// clear of.
+#[allow(clippy::too_many_arguments)]
 fn layout_block_inner(
     document: &Document,
     node: NodeId,
@@ -48,6 +52,7 @@ fn layout_block_inner(
     size: BlockSize,
     outside: &float::Floats,
     flow: &mut Flow<'_>,
+    independent: bool,
 ) -> f32 {
     let BlockPlace {
         border_top,
@@ -123,7 +128,10 @@ fn layout_block_inner(
         content_image: None,
     });
 
-    let collapse_first = metrics.border_top == 0.0 && metrics.padding_top == 0.0;
+    let collapse_first = !independent
+        && metrics.border_top == 0.0
+        && metrics.padding_top == 0.0
+        && !has_leading_inline_content(document, styles, node);
     let content_height = height
         .map(|outer| (outer - metrics.vertical_edges()).max(0.0))
         .or(replaced_height)
@@ -179,9 +187,10 @@ fn layout_block_inner(
             node,
             styles,
             child_content,
-            collapse_first,
+            collapse_first && !before_only,
             inside,
             flow,
+            independent,
         )
     };
     // The text of the block starts below its block children and keeps clear of

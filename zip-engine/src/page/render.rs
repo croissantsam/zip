@@ -61,11 +61,25 @@ impl Page {
                         let Some(decoded) = decoded else {
                             continue;
                         };
+                        let descriptor = if is_svg {
+                            crate::svg_image::intrinsic_descriptor(&bytes, &url)
+                        } else {
+                            None
+                        };
+                        let (width_auto, height_auto, ratio) = descriptor.unwrap_or((
+                            false,
+                            false,
+                            (decoded.width() > 0 && decoded.height() > 0)
+                                .then(|| decoded.width() as f32 / decoded.height() as f32),
+                        ));
                         sizes.insert(
                             url.clone(),
                             zip_layout::ImageSize {
                                 width: decoded.width(),
                                 height: decoded.height(),
+                                width_auto,
+                                height_auto,
+                                ratio,
                             },
                         );
                         if is_svg {
@@ -124,8 +138,8 @@ fn image_targets(layout: &zip_layout::Layout) -> HashMap<String, (u32, u32)> {
         let Some(url) = urls.get(layer.resource as usize) else {
             return;
         };
-        let width = layer.width.ceil().max(1.0) as u32;
-        let height = layer.height.ceil().max(1.0) as u32;
+        let width = layer.width.ceil().clamp(1.0, 8192.0) as u32;
+        let height = layer.height.ceil().clamp(1.0, 8192.0) as u32;
         let entry = targets.entry(url.clone()).or_insert((width, height));
         if u64::from(width) * u64::from(height) > u64::from(entry.0) * u64::from(entry.1) {
             *entry = (width, height);

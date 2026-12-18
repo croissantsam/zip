@@ -21,6 +21,51 @@ pub(crate) fn layout_block(
     layout_block_sized(document, node, styles, place, None, flow)
 }
 
+/// Lays out one grid or flex item, whose margins never collapse with its
+/// children.
+pub(crate) fn layout_block_item(
+    document: &Document,
+    node: NodeId,
+    styles: &ComputedStyles<'_>,
+    place: BlockPlace,
+    flow: &mut Flow<'_>,
+) -> f32 {
+    layout_block_inner(
+        document,
+        node,
+        styles,
+        place,
+        BlockSize {
+            width: None,
+            height: None,
+        },
+        &float::Floats::new(),
+        flow,
+        true,
+    )
+}
+
+/// Lays out one grid or flex item with an imposed border-box height.
+pub(crate) fn layout_block_item_bounded(
+    document: &Document,
+    node: NodeId,
+    styles: &ComputedStyles<'_>,
+    place: BlockPlace,
+    size: BlockSize,
+    flow: &mut Flow<'_>,
+) -> f32 {
+    layout_block_inner(
+        document,
+        node,
+        styles,
+        place,
+        size,
+        &float::Floats::new(),
+        flow,
+        true,
+    )
+}
+
 /// Reports whether a box lets its content overflow visually, so its automatic
 /// minimum size is content based.
 pub(super) fn overflow_visible(style: Option<&ComputedStyle<'_>>) -> bool {
@@ -98,6 +143,7 @@ pub(crate) fn layout_block_beside(
         },
         outside,
         flow,
+        false,
     )
 }
 
@@ -144,6 +190,7 @@ pub(crate) fn layout_block_bounded(
         size,
         &float::Floats::new(),
         flow,
+        false,
     )
 }
 

@@ -472,3 +472,6 @@ never from reading the code.
   unstyled pages become recorded failures. The full run gains 439 pages net:
   5,045 pass, 8,873 fail and 5,072 skip.
 
+For the current full-run numbers, see [`conformance-status.md`](conformance-status.md):
+10,084 pass, 13,597 fail and 2,919 skip of 26,600 `css/` reftest files.
+

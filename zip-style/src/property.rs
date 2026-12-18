@@ -168,6 +168,10 @@ pub enum PropertyId {
     BackgroundSize,
     /// `background-clip`
     BackgroundClip,
+    /// `background-origin`
+    BackgroundOrigin,
+    /// `background-attachment`
+    BackgroundAttachment,
     /// The second layer of a `background` shorthand: image.
     BackgroundImage2,
     /// The second layer of a `background` shorthand: repeat.
@@ -178,6 +182,10 @@ pub enum PropertyId {
     BackgroundSize2,
     /// The second layer of a `background` shorthand: clip.
     BackgroundClip2,
+    /// The second layer of a `background` shorthand: origin.
+    BackgroundOrigin2,
+    /// The second layer of a `background` shorthand: attachment.
+    BackgroundAttachment2,
     /// `text-box-trim`
     TextBoxTrim,
     /// `transform`

@@ -81,6 +81,10 @@ fn text_property(name: &str) -> Option<PropertyId> {
         Some(PropertyId::BackgroundSize)
     } else if name.eq_ignore_ascii_case("background-clip") {
         Some(PropertyId::BackgroundClip)
+    } else if name.eq_ignore_ascii_case("background-origin") {
+        Some(PropertyId::BackgroundOrigin)
+    } else if name.eq_ignore_ascii_case("background-attachment") {
+        Some(PropertyId::BackgroundAttachment)
     } else if name.eq_ignore_ascii_case("text-box-trim") {
         Some(PropertyId::TextBoxTrim)
     } else if name.eq_ignore_ascii_case("offset-path") {
@@ -119,6 +123,8 @@ fn text_value(property: PropertyId, value: &str) -> Option<&str> {
         PropertyId::BackgroundPosition => value::background_position(value),
         PropertyId::BackgroundSize => value::background_size(value),
         PropertyId::BackgroundClip => value::background_clip(value),
+        PropertyId::BackgroundOrigin => value::background_origin(value),
+        PropertyId::BackgroundAttachment => value::background_attachment(value),
         PropertyId::TextBoxTrim => value::text_box_trim(value),
         PropertyId::OffsetPath => value::offset_path(value),
         PropertyId::OffsetDistance => value::offset_distance(value),

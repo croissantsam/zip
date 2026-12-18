@@ -1,6 +1,10 @@
 # 21. Development Milestones
 
-Last updated: 2026-12-17 (based on conformance run at pin `3d7a5a5`, 30.8% WPT pass)
+Last updated: 2026-12-18 (based on conformance run at pin `3d7a5a5`, 37.2% WPT pass)
+
+Zip is in development. A missing feature, a skipped case or a failing case is
+work in progress, not technical debt. The counts below come from
+[`conformance-status.md`](conformance-status.md), which is the record.
 
 ---
 
@@ -24,12 +28,12 @@ Last updated: 2026-12-17 (based on conformance run at pin `3d7a5a5`, 30.8% WPT p
 | DOM (arena tree, TreeSink) | ✅ | `third-party/dom-tree` — tested by html5lib cases |
 | URL parser (WHATWG, relative resolution) | ✅ | `third-party/whatwg-url-parser` — all `url/` JSON cases pass |
 | HTML byte decoder | ✅ | `zip-net` |
-| HTML parser integration | 🟡 | 3,480/8,949 html/ pass (5,469 remaining) |
+| HTML parser integration | 🟡 | 3,759/8,949 html/ pass (5,190 remaining) |
 | DOM Parsing API | 🟡 | 85/96 pass (11 remaining) |
 | Navigation API | 🟡 | 277/494 pass (217 remaining) |
 | Shadow DOM | 🟡 | 71/396 pass (325 remaining) — flattened tree missing |
 
-**Gaps**: html/ outside parser (5,469 files), Shadow DOM flattened tree, Navigation API, custom elements, editing APIs.
+**Gaps**: html/ outside parser (5,190 files), Shadow DOM flattened tree, Navigation API, custom elements, editing APIs.
 
 ---
 
@@ -43,8 +47,8 @@ Last updated: 2026-12-17 (based on conformance run at pin `3d7a5a5`, 30.8% WPT p
 | Block layout | ✅ | `zip-layout` — block boxes in Ahem metrics |
 | Inline text layout | ✅ | `zip-layout` — inline text in Ahem metrics |
 | Margins, padding, borders, position, overflow | ✅ | `zip-layout` |
-| **Flexbox** | ❌ | No runner, 0/0 tests |
-| **Grid** | ❌ | No runner, 0/0 tests |
+| **Flexbox** | 🟡 | Laid out and painted; tested by `css/` reftests |
+| **Grid** | 🟡 | Laid out and painted; tested by `css/` reftests |
 | CSS animations/transitions | ❌ | Not implemented — reftest skip if waits for animationend/transitionend |
 | Value parsing | 🟡 | Partial — colors, lengths, border/background parts, text properties only |
 
@@ -93,12 +97,12 @@ Last updated: 2026-12-17 (based on conformance run at pin `3d7a5a5`, 30.8% WPT p
 | Component | Status | Evidence |
 |---|---|---|
 | **SVG** | 🟢 | 837 pass, 2 fail, 748 skip (750 remaining) — geometry, text metrics, SMIL animation, images, rendering styles |
-| **MathML** | 🔴 | 5 pass, 212 fail, 283 skip (495 remaining) |
+| **MathML** | 🔴 | 212 pass, 276 fail, 12 skip (288 remaining) |
 | **Images** | 🟡 | Recent: image decoding, painting, rasterization modules added |
 | **Fonts** | 🟡 | Recent: font rasterization module added; text shaping not implemented |
 | **Text shaping** | ❌ | Not implemented — Ahem metrics only |
-| **Flexbox** | ❌ | No runner |
-| **Grid** | ❌ | No runner |
+| **Flexbox** | 🟡 | Laid out and painted; subgrid and fragmentation missing |
+| **Grid** | 🟡 | Laid out and painted; subgrid, named lines and fragmentation missing |
 
 ---
 
@@ -108,7 +112,7 @@ Last updated: 2026-12-17 (based on conformance run at pin `3d7a5a5`, 30.8% WPT p
 |---|---|---|
 | Display list / canvas | ✅ | `zip-paint` — canvas + painter for layout boxes |
 | First paint slice | 🟢 | Block boxes + Ahem text painted via `zip-ffi` pixel call |
-| CSS reftests | 🟡 | 5,046 pass, 8,873 fail, 5,072 skip (13,945 remaining) |
+| CSS reftests | 🟡 | 10,084 pass, 13,597 fail, 2,919 skip (16,516 remaining) |
 | Reftest runner | ✅ | `zip-wpt-reftest` — renders both pages, compares pixels, `--chromium` for reference |
 | Metal backend | ❌ | Not started |
 | Compositing | ❌ | Not started |
@@ -172,6 +176,6 @@ A brick in `third-party/` meets the same list in its own repository, with its ow
 | **M7** Native Shell | 🟢 50% | Tabs, browser UI |
 | **M8** Perf/Memory | 🔴 0% | Benchmarks, optimization |
 
-**Overall WPT pass rate: 30.8%** (17,609 / 57,209 test files)
+**Overall WPT pass rate: 37.2%** (24,126 / 64,819 test files)
 
 The engine runs page scripts, parses HTML/CSS, lays out blocks and inline text, paints to a canvas, and has a working SVG implementation. The critical path to a browsable engine is: **M4 network navigation → M2 Flexbox/Grid → M6 Metal backend → M7 tabs/UI**.
