@@ -2957,6 +2957,91 @@
   };
   globalThis.__zipFromByteStringBody = fromByteStringBody;
   globalThis.__zipToByteStringBody = toByteStringBody;
+  // The internal view of a Request and a Response that the Cache Storage
+  // classes of `sw.js` read and rebuild without exposing the records.
+  globalThis.__zipNetBridge = {
+    requestInfo: function (request) {
+      var record = REQUESTS.get(request);
+      if (record === undefined) throw new TypeError('Illegal invocation');
+      var list = [];
+      for (var index = 0; index < record.state.list.length; index++) {
+        list.push([record.state.list[index][0], record.state.list[index][1]]);
+      }
+      return {
+        url: record.url, method: record.method, mode: record.mode,
+        keepalive: record.keepalive === true, redirect: record.redirect,
+        referrer: record.referrer, referrerPolicy: record.referrerPolicy,
+        cache: record.cache, credentials: record.credentials,
+        duplex: record.duplex || 'half', integrity: record.integrity || '',
+        destination: record.destination || '',
+        isReloadNavigation: record.isReloadNavigation === true,
+        isHistoryNavigation: record.isHistoryNavigation === true,
+        nullBody: record.nullBody === true, headers: list,
+        signal: record.signal
+      };
+    },
+    responseInfo: function (response) {
+      var record = RESPONSES.get(response);
+      if (record === undefined) throw new TypeError('Illegal invocation');
+      var list = [];
+      for (var index = 0; index < record.state.list.length; index++) {
+        list.push([record.state.list[index][0], record.state.list[index][1]]);
+      }
+      return {
+        status: record.status, statusText: record.statusText,
+        type: record.type, url: record.url,
+        redirected: record.redirected === true,
+        nullBody: record.nullBody === true, headers: list
+      };
+    },
+    responseBody: function (response) {
+      return bodyBytes(bodyRecord(response));
+    },
+    responseFrom: function (info) {
+      var list = [];
+      for (var index = 0; index < info.headers.length; index++) {
+        list.push([info.headers[index][0], info.headers[index][1]]);
+      }
+      var nullBody = info.nullBody === true;
+      var record = {
+        status: info.status, statusText: info.statusText, type: info.type,
+        url: info.url || '', redirected: info.redirected === true,
+        nullBody: nullBody, signal: undefined,
+        state: { list: list, guard: 'immutable' }, bodyUsed: false,
+        buffer: nullBody || info.body === null || info.body === undefined
+          ? null : fromByteStringBody(info.body),
+        stream: null
+      };
+      return responseFor(record);
+    },
+    requestFrom: function (info) {
+      var list = [];
+      for (var index = 0; index < info.headers.length; index++) {
+        list.push([info.headers[index][0], info.headers[index][1]]);
+      }
+      var record = {
+        url: info.url, method: info.method || 'GET', mode: info.mode || 'cors',
+        keepalive: info.keepalive === true, redirect: info.redirect || 'follow',
+        referrer: info.referrer || '',
+        referrerPolicy: info.referrerPolicy || '',
+        cache: info.cache || 'default',
+        credentials: info.credentials || 'same-origin',
+        duplex: 'half', integrity: info.integrity || '',
+        destination: info.destination || '',
+        isReloadNavigation: info.isReloadNavigation === true,
+        isHistoryNavigation: info.isHistoryNavigation === true,
+        signal: undefined, state: { list: list, guard: 'immutable' },
+        bodyUsed: false, nullBody: info.nullBody !== false,
+        buffer: null, stream: null
+      };
+      var request = Object.create(Request.prototype);
+      REQUESTS.set(request, record);
+      attachBody(request, record);
+      return request;
+    },
+    bytesToText: toByteStringBody,
+    textToBytes: fromByteStringBody
+  };
   // The XHR body path serializes a FormData through the same function as a
   // fetch body, so both send the same bytes.
   globalThis.__zipSerializeFormData = function (form) {

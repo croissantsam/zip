@@ -10,10 +10,10 @@ number, and keep the other sections free of counts.
 
 ## The record
 
-Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16 and 2026-12-17, at pin `3d7a5a5`.
+Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17 and 2026-12-18, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 19,701 of 57,209 test files pass whole = 34.4 %.**
+**WPT progress: 19,710 of 57,209 test files pass whole = 34.4 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,9 +26,9 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 19,701 | 34.4 % | — |
-| Fail | 21,700 | 37.9 % | 57.9 % |
-| Skip | 7,264 | 12.7 % | 19.4 % |
+| Pass whole | 19,710 | 34.4 % | — |
+| Fail | 21,971 | 38.4 % | 58.6 % |
+| Skip | 6,984 | 12.2 % | 18.6 % |
 | Not run | 8,544 | 14.9 % | 22.8 % |
 | **Total** | **57,209** | **100 %** | **100 %** |
 
@@ -47,11 +47,11 @@ has no runner yet.
 | `svg/` | 1,587 | 837 | 2 | 748 | 0 | 750 | 2.0 % |
 | `referrer-policy/` | 1,483 | 1,482 | 0 | 1 | 0 | 1 | 0.0 % |
 | `content-security-policy/` | 899 | 626 | 261 | 12 | 0 | 273 | 0.7 % |
-| `mathml/` | 500 | 206 | 276 | 18 | 0 | 294 | 0.8 % |
+| `mathml/` | 500 | 212 | 276 | 12 | 0 | 288 | 0.8 % |
 | `navigation-api/` | 494 | 277 | 171 | 46 | 0 | 217 | 0.6 % |
 | `shadow-dom/` | 396 | 71 | 271 | 54 | 0 | 325 | 0.9 % |
 | `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.9 % |
-| `service-workers/` | 278 | 0 | 3 | 275 | 0 | 278 | 0.7 % |
+| `service-workers/` | 278 | 3 | 274 | 1 | 0 | 275 | 0.7 % |
 | `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.7 % |
 | `xhr/` | 245 | 159 | 79 | 7 | 0 | 86 | 0.2 % |
 | `dom/` | 692 | 568 | 114 | 10 | 0 | 124 | 0.3 % |
@@ -60,7 +60,7 @@ has no runner yet.
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `webaudio/` | 301 | 300 | 0 | 1 | 0 | 1 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **57,209** | **19,701** | **21,700** | **7,264** | **8,544** | **37,508** | **100 %** |
+| **Total** | **57,209** | **19,710** | **21,971** | **6,984** | **8,544** | **37,499** | **100 %** |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:

@@ -418,6 +418,10 @@ fn read_sheet(
     }
     let bytes = fs::read(&path).ok()?;
     let css = String::from_utf8_lossy(&bytes);
+    // The sheet becomes a `style` block of the page, where a relative `url()`
+    // resolves against the page and not the sheet. Rebase every local `url()`
+    // to the suite root first, so the page and the engine find the file.
+    let css = rebase_urls(suite, &path, &css);
     stack.push(path.clone());
     let parent = path
         .parent()
@@ -425,6 +429,98 @@ fn read_sheet(
     let resolved = resolve_imports(suite, &parent, &css, stack, depth);
     stack.pop();
     Some(strip_ahem_font_faces(&resolved))
+}
+
+/// Rewrites every relative local `url()` of a sheet to a suite-root path.
+///
+/// The sheet is read from `sheet` and later inlined into a page in another
+/// directory, so a relative href such as `../support/a.png` would resolve
+/// against the page and miss the file. A URL that already starts with `/`,
+/// names a `data:` or remote resource, or names a file the suite lacks stays
+/// as written, so the page keeps its skip.
+fn rebase_urls(suite: &Path, sheet: &Path, css: &str) -> String {
+    let Some(directory) = sheet.parent() else {
+        return css.to_owned();
+    };
+    let lower = css.to_ascii_lowercase();
+    let mut out = String::with_capacity(css.len());
+    let mut pos = 0;
+    let mut start = 0;
+    while let Some(offset) = lower.get(start..).and_then(|rest| rest.find("url(")) {
+        let open = start + offset + 4;
+        let Some(rest) = css.get(open..) else {
+            break;
+        };
+        let trimmed = rest.trim_start();
+        let consumed = rest.len() - trimmed.len();
+        let (raw, length, quoted) = match trimmed.chars().next() {
+            Some(quote @ ('\'' | '"')) => {
+                let inner = &trimmed[1..];
+                match inner.find(quote) {
+                    Some(close) => (&inner[..close], close + 2, true),
+                    None => (inner, inner.len() + 1, true),
+                }
+            }
+            _ => match trimmed.find(')') {
+                Some(close) => (&trimmed[..close], close, false),
+                None => (trimmed, trimmed.len(), false),
+            },
+        };
+        let value = raw.trim();
+        let leading = raw.len() - raw.trim_start().len();
+        let value_start = open + consumed + usize::from(quoted) + leading;
+        let value_end = value_start + value.len();
+        if let Some(replacement) = rebase_target(suite, directory, value)
+            && value_start >= pos
+            && let Some(before) = css.get(pos..value_start)
+        {
+            out.push_str(before);
+            out.push_str(&replacement);
+            pos = value_end;
+        }
+        start = open + consumed + length + 1;
+        if start >= css.len() {
+            break;
+        }
+    }
+    out.push_str(css.get(pos..).unwrap_or_default());
+    out
+}
+
+/// Returns the suite-root path of one relative local URL, or `None` when the
+/// URL is not a local file the suite holds.
+fn rebase_target(suite: &Path, directory: &Path, url: &str) -> Option<String> {
+    if url.is_empty()
+        || url.starts_with('#')
+        || url.starts_with('/')
+        || url.starts_with("//")
+        || url.contains("://")
+        || url
+            .get(..5)
+            .is_some_and(|head| head.eq_ignore_ascii_case("data:"))
+    {
+        return None;
+    }
+    let tail = url.find(['?', '#']).unwrap_or(url.len());
+    let (target, suffix) = url.split_at(tail);
+    if target.is_empty() {
+        return None;
+    }
+    let href = percent_decode(target);
+    let path = local_path(suite, directory, &href)?;
+    let relative = path.strip_prefix(suite).ok()?;
+    let mut parts = Vec::new();
+    for component in relative.components() {
+        match component {
+            Component::Normal(part) => parts.push(part.to_string_lossy().into_owned()),
+            Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(format!("/{}{suffix}", parts.join("/")))
 }
 
 /// Returns the text of a `data:text/css` URL.
@@ -452,6 +548,11 @@ fn data_sheet(href: &str) -> Option<String> {
 /// A `%` that does not start two hex digits stays as written. A `+` is a plus,
 /// because a data URL is not form data.
 fn percent_decode(text: &str) -> String {
+    String::from_utf8_lossy(&percent_decode_bytes(text)).into_owned()
+}
+
+/// Decodes the percent escapes of a byte payload.
+fn percent_decode_bytes(text: &str) -> Vec<u8> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -467,7 +568,86 @@ fn percent_decode(text: &str) -> String {
         out.push(bytes[index]);
         index += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
+}
+
+/// Returns the bytes of a `data:` URL, when its media type is one the engine
+/// can use.
+///
+/// Only PNG, JPEG, ICO, SVG and TrueType, OpenType or WOFF fonts are read. A
+/// GIF, WOFF2 or other media type returns `None`, so the page keeps its skip
+/// rather than paints nothing.
+pub(crate) fn data_url_bytes(url: &str) -> Option<Vec<u8>> {
+    let trimmed = url.trim();
+    let rest = trimmed
+        .get(..5)
+        .filter(|head| head.eq_ignore_ascii_case("data:"))
+        .and_then(|_| trimmed.get(5..))?;
+    let (meta, data) = rest.split_once(',')?;
+    let meta = meta.trim().to_ascii_lowercase();
+    let media = meta.split(';').next().unwrap_or("").trim();
+    let supported = matches!(
+        media,
+        "image/png"
+            | "image/jpeg"
+            | "image/jpg"
+            | "image/gif"
+            | "image/x-icon"
+            | "image/vnd.microsoft.icon"
+            | "image/svg+xml"
+            | "font/ttf"
+            | "font/otf"
+            | "font/woff"
+            | "application/font-woff"
+            | "application/x-font-woff"
+            | "application/x-font-ttf"
+            | "application/x-font-otf"
+            | "application/font-sfnt"
+    );
+    if !supported {
+        return None;
+    }
+    if meta.ends_with(";base64") {
+        base64_decode(data.trim())
+    } else {
+        Some(percent_decode_bytes(data))
+    }
+}
+
+/// Decodes standard base64, ignoring ASCII whitespace.
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let mut buffer = 0_u32;
+    let mut bits = 0_u32;
+    let mut padding = 0_usize;
+    for byte in text.bytes() {
+        if padding > 0 && byte != b'=' && !byte.is_ascii_whitespace() {
+            return None;
+        }
+        let value = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => {
+                padding += 1;
+                continue;
+            }
+            b' ' | b'\t' | b'\n' | b'\r' => continue,
+            _ => return None,
+        };
+        buffer = (buffer << 6) | u32::from(value);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buffer >> bits) & 0xFF) as u8);
+        }
+    }
+    if padding > 2 {
+        return None;
+    }
+    Some(out)
 }
 
 /// Returns the absolute path of a href that names an existing local file.
@@ -657,15 +837,31 @@ fn supported_extension(path: &Path) -> bool {
     };
     matches!(
         extension.to_ascii_lowercase().as_str(),
-        "png" | "jpg" | "jpeg" | "ico" | "ttf" | "otf" | "woff" | "svg" | "html" | "htm" | "xml"
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "ico"
+            | "gif"
+            | "ttf"
+            | "otf"
+            | "woff"
+            | "svg"
+            | "html"
+            | "htm"
+            | "xml"
     )
 }
 
 /// Reports whether `url` names an existing local file the engine can load.
 pub(crate) fn supported_local(suite: &Path, page_path: &str, url: &str) -> bool {
     let trimmed = url.trim();
+    if trimmed
+        .get(..5)
+        .is_some_and(|head| head.eq_ignore_ascii_case("data:"))
+    {
+        return data_url_bytes(trimmed).is_some();
+    }
     if trimmed.is_empty()
-        || trimmed.starts_with("data:")
         || trimmed.starts_with('#')
         || trimmed.contains("://")
         || trimmed.starts_with("//")
@@ -689,8 +885,13 @@ pub(crate) fn supported_local(suite: &Path, page_path: &str, url: &str) -> bool 
 /// read. A `data:` URL, a remote URL or a missing file returns `None`.
 pub(crate) fn load_resource(suite: &Path, page_path: &str, url: &str) -> Option<Vec<u8>> {
     let trimmed = url.trim();
+    if trimmed
+        .get(..5)
+        .is_some_and(|head| head.eq_ignore_ascii_case("data:"))
+    {
+        return data_url_bytes(trimmed);
+    }
     if trimmed.is_empty()
-        || trimmed.starts_with("data:")
         || trimmed.starts_with('#')
         || trimmed.contains("://")
         || trimmed.starts_with("//")

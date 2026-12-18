@@ -52,6 +52,14 @@ CSS layout or the shell.
 
 ## Invariants
 
+- Cache Storage (`src/sw.rs`, `src/sw.js`) is one store per page, shared by the
+  page, frame and worker realms as plain data (bodies as byte strings).
+  `sw::install` runs after `net::install` in every realm and `sw::clear` runs
+  with `worker::clear` when the page realm closes. `caches`, `CacheStorage` and
+  `Cache` read `Request` and `Response` records only through the private
+  `__zipNetBridge` of `net.js`, which snapshots and rebuilds those objects
+  without exposing their records. A stored response omits `set-cookie`.
+
 - `Headers`, `Request`, `Response` and `fetch` are classes of `src/net.js`,
   installed by `net::install` after the DOM bindings, in the page realm and in
   every frame realm. A header list is a list of name/value pairs with a guard:
@@ -283,8 +291,17 @@ CSS layout or the shell.
   records and the moved element keeps no focus or animation state.
 - A shadow root is a `DocumentFragment` of the same document, held by a
   `WeakMap` from its host, so `zip-dom` keeps no shadow edge and a tree walk
-  sees only the light tree. `attachShadow` takes `open` and `closed`, and a
-  `closed` root stays invisible through `shadowRoot`.
+  sees only the light tree. `attachShadow` takes `open` and `closed`, a
+  `closed` root stays invisible through `shadowRoot`, and the root carries
+  `host`, `mode`, `clonable`, `delegatesFocus`, `serializable`,
+  `slotAssignment` and `getElementById`. A shadow tree has slots: `slot` and
+  `assignedSlot` reflect assignment, `assignedNodes` and `assignedElements`
+  read it (with `flatten` for fallback content), `slot.assign` sets a manual
+  assignment, and a change fires `slotchange` in a microtask. Declarative
+  shadow roots attach from `<template shadowrootmode>` in parsed, cloned and
+  inserted markup, and `Element.prototype.getHTML` and
+  `ShadowRoot.prototype.getHTML` serialize them. `ElementInternals` and
+  `attachInternals` exist, and `Node.isConnected` walks through shadow hosts.
 - `URL` reads the `whatwg-url-parser` brick through `zip-net`, and the bridge
   returns the eleven fields of a parse in one NUL-separated string. A base is
   a string, or an object whose `href` is one, because the harness gives a page
@@ -618,7 +635,9 @@ a  plain `location` object. The setters go back through the brick, so a value
   isolate; the realm reads `[pageUrl, policy]` from `__zipModuleImportContext`
   and `__zipScriptImportPolicy` carries the `referrerpolicy` of an external
   script while it runs.
-- CSS integration lives in `src/style.rs`. An inline style, a stylesheet
+- CSS integration lives in `src/style/` (`mod.rs` joins the `js/` parts in
+  `values`, `properties`, `cssom`, `attributes`, `hints`, `computed`,
+  `declaration`, `typed-om` and `worklets`). An inline style, a stylesheet
   attribute, a linked sheet, a presentation attribute, a style write through
   `setAttribute` or a `<?xml-stylesheet?>` processing instruction fetches its
   CSS through `__zipFetchCss` with `exactReferrer` and reads the response
@@ -649,7 +668,8 @@ a  plain `location` object. The setters go back through the brick, so a value
 `order` (document order, `isEqualNode`), `style` (`CSSStyleDeclaration`,
 whose `element.style` property takes a string as `PutForwards=cssText`),
 `parser` (`DOMParser`), `selection` (`Selection`, `getSelection`),
-`move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`),
+`move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`,
+slots, declarative shadow roots, `ElementInternals`),
 `net` (`Headers`, `Request`, `Response`, `fetch`),
 `wasm` (`WebAssembly.compileStreaming`, `WebAssembly.instantiateStreaming`), `url_api` (`URL`),
 `search_params` (`URLSearchParams`, `URL.prototype.searchParams`),

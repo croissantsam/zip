@@ -57,6 +57,7 @@ fn block_level(document: &Document, node: NodeId, styles: &ComputedStyles<'_>) -
         || flex::is_flex(style)
         || grid::is_grid(style)
         || float::block_level(style)
+        || float::side(style).is_some()
         || scheme(style) == Scheme::Absolute
 }
 
@@ -81,7 +82,9 @@ fn lift(
     // engine has no user agent stylesheet, so a `section`, a `fieldset` or a
     // `p` reads as inline although a browser makes it a block box, and lifting
     // a block out of one would change pages that are not about this rule.
-    if !name.eq_ignore_ascii_case("span") && !name.eq_ignore_ascii_case("a") {
+    let mathml = document.element_namespace_uri(node)
+        == Some("http://www.w3.org/1998/Math/MathML");
+    if !name.eq_ignore_ascii_case("span") && !name.eq_ignore_ascii_case("a") && !mathml {
         return false;
     }
     let computed = styles.get(node);

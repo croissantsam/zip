@@ -118,6 +118,7 @@ pub(crate) fn open_frame_realm<'s>(
             super::encode::install(scope)?;
             super::cookie::install(scope)?;
             super::net::install(scope)?;
+            super::sw::install(scope)?;
             super::font_math::install(scope)?;
             super::wasm::install(scope)?;
             super::xhr::install(scope)?;
@@ -518,10 +519,12 @@ pub(crate) fn close_frame_realms() {
     CREATION_REALMS.with(|cell| cell.borrow_mut().clear());
     OWNER_DOCUMENTS.with(|cell| cell.borrow_mut().clear());
     TEMPLATE_OWNERS.with(|cell| cell.borrow_mut().clear());
+    super::events::clear_current_realms();
     super::connection::clear();
     super::custom_elements::clear();
     super::shadow::clear();
     super::worker::clear();
+    super::sw::clear();
 }
 
 /// The result of one evaluation in a [`ScriptRealm`].
@@ -629,6 +632,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| super::encode::install(scope))
                 .and_then(|()| super::cookie::install(scope))
                 .and_then(|()| super::net::install(scope))
+                .and_then(|()| super::sw::install(scope))
                 .and_then(|()| super::font_math::install(scope))
                 .and_then(|()| super::wasm::install(scope))
                 .and_then(|()| super::xhr::install(scope))

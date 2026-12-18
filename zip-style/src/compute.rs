@@ -326,6 +326,13 @@ fn mathml_hints<'a>(document: &'a Document, node: NodeId, style: &mut ComputedSt
     if name.eq_ignore_ascii_case("mfrac") {
         style.set_borrowed(PropertyId::PaddingLeft, "1px");
         style.set_borrowed(PropertyId::PaddingRight, "1px");
+        style.set_borrowed(PropertyId::TextAlign, "center");
+    }
+    if ["munder", "mover", "munderover"]
+        .iter()
+        .any(|tag| name.eq_ignore_ascii_case(tag))
+    {
+        style.set_borrowed(PropertyId::TextAlign, "center");
     }
     if name.eq_ignore_ascii_case("merror") {
         style.set_borrowed(PropertyId::BorderStyle, "solid");
@@ -415,11 +422,51 @@ fn mathml_hints<'a>(document: &'a Document, node: NodeId, style: &mut ComputedSt
             }
         }
         let symbol = text.trim();
-        let recognized = symbol == "+" || symbol == "\u{2202}";
-        if recognized
-            && let Some(form) = attribute("form")
-        {
-            let form = form.trim().to_ascii_lowercase();
+        let recognized = matches!(
+            symbol,
+            "+" | "-" | "\u{2212}" | "\u{00B1}" | "\u{2213}" | "\u{2202}"
+        );
+        if recognized {
+            let form = attribute("form").map(|value| value.trim().to_ascii_lowercase());
+            let form = form.unwrap_or_else(|| {
+                let (before, after) =
+                    document.node(node).and_then(|current| current.parent()).map_or(
+                        (false, false),
+                        |parent| {
+                            let mut before = false;
+                            let mut after = false;
+                            let mut seen = false;
+                            if let Some(parent) = document.node(parent) {
+                                for child in parent.children() {
+                                    if *child == node {
+                                        seen = true;
+                                        continue;
+                                    }
+                                    let significant = document.node(*child).is_some_and(|entry| {
+                                        entry.as_element().is_some()
+                                            || entry
+                                                .data()
+                                                .as_text()
+                                                .is_some_and(|text| !text.trim().is_empty())
+                                    });
+                                    if significant {
+                                        if seen {
+                                            after = true;
+                                        } else {
+                                            before = true;
+                                        }
+                                    }
+                                }
+                            }
+                            (before, after)
+                        },
+                    );
+                match (before, after) {
+                    (false, true) => "prefix".to_owned(),
+                    (true, false) => "postfix".to_owned(),
+                    _ => "infix".to_owned(),
+                }
+            });
             let derivative = symbol == "\u{2202}";
             let (default_left, default_right) = if derivative {
                 if form == "prefix" {
@@ -427,12 +474,12 @@ fn mathml_hints<'a>(document: &'a Document, node: NodeId, style: &mut ComputedSt
                 } else {
                     ("0.2777777777777778em", "0.2777777777777778em")
                 }
+            } else if form == "prefix" {
+                ("0em", "0em")
+            } else if form == "postfix" {
+                ("0.22222em", "0em")
             } else {
-                match form.as_str() {
-                    "prefix" => ("0em", "0.2777777777777778em"),
-                    "postfix" => ("0.2777777777777778em", "0em"),
-                    _ => ("0.2222222222222222em", "0.2222222222222222em"),
-                }
+                ("0.22222em", "0.22222em")
             };
             let lspace = attribute("lspace")
                 .filter(|value| is_mathml_length(value.trim(), true))
@@ -510,7 +557,16 @@ fn mathml_post_hints<'a>(document: &'a Document, node: NodeId, style: &mut Compu
                     PropertyId::PaddingLeft,
                 ]
             };
-            if size(PropertyId::Width)
+            let token = ["mi", "mn", "mo", "ms", "mspace", "mtext"]
+                .iter()
+                .any(|token| name.eq_ignore_ascii_case(token));
+            let rtl_scope = !token
+                && element.attributes().iter().any(|attribute| {
+                    attribute.name().eq_ignore_ascii_case("dir")
+                        && attribute.value().trim().eq_ignore_ascii_case("rtl")
+                });
+            if rtl_scope
+                || size(PropertyId::Width)
                 || size(PropertyId::Height)
                 || padding
                     .into_iter()
@@ -549,13 +605,6 @@ fn mathml_post_hints<'a>(document: &'a Document, node: NodeId, style: &mut Compu
             return;
         }
         ancestor = document.node(current).and_then(|entry| entry.parent());
-    }
-    let background = style.get(PropertyId::BackgroundColor).trim();
-    if background.is_empty()
-        || background.eq_ignore_ascii_case("transparent")
-        || background.eq_ignore_ascii_case("none")
-    {
-        return;
     }
     let read = |wanted: &str| {
         element
@@ -630,6 +679,15 @@ fn mpadded_hints<'a>(
             .filter(|value| is_mathml_length(value, false))
     };
     style.set_borrowed(PropertyId::Display, "inline-block");
+    if style
+        .get(PropertyId::Direction)
+        .trim()
+        .eq_ignore_ascii_case("rtl")
+        && read("width").is_some()
+        && read("lspace").is_some()
+    {
+        style.set_borrowed(PropertyId::TextAlign, "left");
+    }
     if let Some(width) = read("width") {
         style.set_borrowed(PropertyId::Width, width);
     }

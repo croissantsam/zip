@@ -1,0 +1,301 @@
+  var PROPERTIES = (
+    'align-content align-items align-self alignment-baseline animation animation-composition ' +
+    'animation-delay animation-direction animation-duration animation-fill-mode ' +
+    'animation-iteration-count animation-name animation-play-state ' +
+    'animation-timing-function background background-color ' +
+    'background-image border border-bottom border-collapse border-color border-left ' +
+    'border-bottom-width border-left-width border-right-width border-top-width ' +
+    'block-size inline-size min-block-size max-block-size min-inline-size max-inline-size ' +
+    'padding-block-start padding-block-end padding-inline-start padding-inline-end ' +
+    'margin-block-start margin-block-end margin-inline-start margin-inline-end ' +
+    'contain-intrinsic-inline-size contain-intrinsic-block-size ' +
+    'border-radius border-right border-spacing border-style border-top border-width ' +
+    'bottom box-shadow box-sizing caption-side clear clip clip-path clip-rule color ' +
+    'color-interpolation color-scheme column-count ' +
+    'content-visibility ' +
+    'baseline-source baseline-shift column-gap content cursor cx cy d direction display ' +
+    'dominant-baseline empty-cells ' +
+    'fill fill-opacity fill-rule filter flex flex-basis ' +
+    'flex-direction flex-grow flex-shrink flex-wrap float flood-color flood-opacity ' +
+    'font font-family font-feature-settings font-kerning font-size font-size-adjust ' +
+    'font-stretch font-style font-variant font-variant-caps font-variant-east-asian ' +
+    'font-variant-ligatures font-variant-numeric font-variant-position font-weight ' +
+    'gap glyph-orientation-vertical grid grid-area grid-column grid-row ' +
+    'height image-rendering inline-size isolation justify-content left letter-spacing ' +
+    'lighting-color line-height link-parameters list-style ' +
+    'list-style-type margin margin-bottom margin-left margin-right margin-top ' +
+    'marker marker-end marker-mid marker-start max-height max-width min-height min-width ' +
+    'mask object-fit opacity order outline ' +
+    'overflow overflow-x overflow-y padding padding-bottom padding-left ' +
+    'padding-right padding-top paint-order path-length perspective pointer-events position ' +
+    'quotes r resize scale ' +
+    'right row-gap rx ry shape-margin shape-rendering ' +
+    'stop-color stop-opacity stroke stroke-dasharray stroke-dashoffset ' +
+    'stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width ' +
+    'table-layout text-align text-align-all text-align-last text-anchor text-decoration ' +
+    'text-decoration-color text-decoration-line text-decoration-style text-indent ' +
+    'text-orientation text-overflow text-rendering text-shadow text-transform top transform ' +
+    'math-depth math-shift math-style ' +
+    'transform-box transform-origin transition transition-behavior transition-delay ' +
+    'transition-duration transition-property transition-timing-function ' +
+    'user-select vector-effect vertical-align visibility ' +
+    'unicode-bidi white-space white-space-collapse width word-break word-spacing word-wrap ' +
+    'writing-mode x y z-index zoom'
+  ).split(' ');
+
+  var NAME = /^(--[a-z0-9_-]+|-?-?[a-z][a-z0-9-]*)$/;
+
+  function isName(name) {
+    return NAME.test(name);
+  }
+
+  function toUnsignedLong(value) {
+    var number = Number(value);
+    if (!isFinite(number) || number <= 0) {
+      return 0;
+    }
+    return Math.floor(number);
+  }
+
+  function elementOf(target) {
+    var element = ELEMENTS.get(target);
+    if (element === undefined) {
+      throw new TypeError('Illegal invocation');
+    }
+    return element;
+  }
+
+  function requireElement(node) {
+    if (!node || node.nodeType !== 1) {
+      throw new TypeError('Illegal invocation');
+    }
+    return node;
+  }
+
+  function camelCase(name) {
+    return name.replace(/-([a-z])/g, function (_match, letter) {
+      return letter.toUpperCase();
+    });
+  }
+
+  function dashedName(name) {
+    return name.replace(/[A-Z]/g, function (letter) {
+      return '-' + letter.toLowerCase();
+    });
+  }
+
+  function parse(text) {
+    var items = [];
+    var source = String(text).replace(/\/\*[\s\S]*?\*\//g, '');
+    var parts = source.split(';');
+    var index;
+    for (index = 0; index < parts.length; index++) {
+      var part = parts[index].trim();
+      if (part === '') {
+        continue;
+      }
+      var colon = part.indexOf(':');
+      if (colon < 1) {
+        continue;
+      }
+      var name = part.slice(0, colon).trim().toLowerCase();
+      if (!isName(name)) {
+        continue;
+      }
+      var value = part.slice(colon + 1).trim();
+      var important = false;
+      var bang = value.toLowerCase().lastIndexOf('!important');
+      if (bang !== -1 && value.slice(bang + 10).trim() === '') {
+        important = true;
+        value = value.slice(0, bang).trim();
+      }
+      if (value === '') {
+        continue;
+      }
+      put(items, name, value, important);
+    }
+    return items;
+  }
+
+  function put(items, name, value, important) {
+    var index;
+    for (index = 0; index < items.length; index++) {
+      if (items[index].name === name) {
+        items[index].value = value;
+        items[index].important = important;
+        return;
+      }
+    }
+    items.push({ name: name, value: value, important: important });
+  }
+
+  function find(items, name) {
+    var index;
+    for (index = 0; index < items.length; index++) {
+      if (items[index].name === name) {
+        return index;
+      }
+    }
+    return -1;
+  }
+
+  function serializeOne(item) {
+    return item.name + ': ' + item.value + (item.important ? ' !important' : '') + ';';
+  }
+
+  function serialize(items) {
+    var parts = [];
+    var index;
+    for (index = 0; index < items.length; index++) {
+      parts.push(serializeOne(items[index]));
+    }
+    return parts.join(' ');
+  }
+
+  function textOf(element) {
+    // Only the null-namespace `style` attribute is inline style; a namespaced
+    // attribute of the same name stays out of it.
+    var text = globalThis.__zipGetAttributeNS !== undefined
+      ? globalThis.__zipGetAttributeNS(element, '', 'style')
+      : globalThis.__zipAttributeGet(element, 'style', false);
+    if (text === null) return '';
+    if (element !== null && element !== undefined &&
+        typeof element.__zipCSPBlockedStyleAttr === 'string' &&
+        element.__zipCSPBlockedStyleAttr === text) {
+      return '';
+    }
+    return text;
+  }
+
+  // A computed declaration always carries `display`, `visibility` and `color`,
+  // taken from the inline style first, then from an ancestor, then from the
+  // defaults of the element.
+  var INLINE_TAGS = {
+    span: true, a: true, em: true, strong: true, b: true, i: true, u: true,
+    s: true, small: true, big: true, code: true, kbd: true, samp: true,
+    var: true, cite: true, q: true, abbr: true, time: true, label: true,
+    sub: true, sup: true, mark: true, bdi: true, bdo: true, br: true,
+    wbr: true, img: true, input: true, select: true, textarea: true,
+    button: true, output: true, meter: true, progress: true, canvas: true,
+    iframe: true, object: true, embed: true, video: true, audio: true, map: true,
+    font: true, tt: true, del: true, ins: true
+  };
+  var NO_DISPLAY_TAGS = {
+    head: true, script: true, style: true, meta: true, link: true, title: true,
+    template: true, base: true, param: true, source: true, track: true,
+    datalist: true, area: true, noscript: true
+  };
+
+  // `hidden=until-found` keeps the box and hides its content instead.
+  function hiddenUntilFound(element) {
+    if (typeof element.getAttribute !== 'function') return false;
+    var value = element.getAttribute('hidden');
+    return value !== null && String(value).toLowerCase() === 'until-found';
+  }
+
+  var SVG_INLINE_DISPLAY = {
+    defs: true, title: true, desc: true, metadata: true, symbol: true,
+    marker: true, clippath: true, mask: true, lineargradient: true,
+    radialgradient: true, pattern: true, script: true, style: true
+  };
+  function defaultDisplay(element) {
+    if (typeof element.hasAttribute === 'function' && element.hasAttribute('hidden') &&
+        !hiddenUntilFound(element)) {
+      return 'none';
+    }
+    var tag = String(element.localName || '').toLowerCase();
+    if (element.namespaceURI === MATHML_NS) {
+      if (tag === 'annotation' || tag === 'annotation-xml') return 'none';
+      var mathParent = element.parentNode;
+      if (isMathmlElement(mathParent)) {
+        var parentTag = String(mathParent.localName || '').toLowerCase();
+        if (parentTag === 'semantics' || parentTag === 'maction') {
+          if (childElementIndex(mathParent, element) > 0) return 'none';
+          return 'block math';
+        }
+      }
+      if (tag === 'math') {
+        var mathDisplay = typeof element.getAttribute === 'function'
+          ? element.getAttribute('display') : null;
+        if (mathDisplay !== null && mathDisplay !== undefined &&
+            String(mathDisplay).trim().toLowerCase() === 'block') return 'block';
+        return 'inline';
+      }
+      return 'inline';
+    }
+    if (element.namespaceURI === SVG_NS && SVG_INLINE_DISPLAY[tag] === true) {
+      return 'inline';
+    }
+    if (NO_DISPLAY_TAGS[tag] === true) return 'none';
+    var hasPopoverAttribute = typeof element.hasAttribute === 'function' &&
+      element.hasAttribute('popover');
+    if (tag === 'dialog') {
+      if (typeof element.hasAttribute === 'function' && element.hasAttribute('open')) {
+        return 'block';
+      }
+      if (hasPopoverAttribute) {
+        try {
+          if (typeof element.matches === 'function' &&
+              element.matches(':popover-open') === true) return 'block';
+        } catch (error) {}
+      }
+      return 'none';
+    }
+    if (hasPopoverAttribute) {
+      try {
+        if (typeof element.matches === 'function' &&
+            element.matches(':popover-open') === true) {
+          return INLINE_TAGS[tag] === true ? 'inline' : 'block';
+        }
+      } catch (error) {}
+      return 'none';
+    }
+    if (tag === 'ruby') return 'ruby';
+    if (tag === 'rt') return 'ruby-text';
+    if (INLINE_TAGS[tag] === true) return 'inline';
+    return 'block';
+  }
+
+  function inherited(element, name, fallback) {
+    var node = element;
+    for (var depth = 0; depth < 64 && node !== null && node !== undefined; depth++) {
+      if (node.nodeType !== 1) break;
+      var items = parse(textOf(node));
+      var position = find(items, name);
+      if (position !== -1 && items[position].value !== 'inherit') {
+        return items[position].value;
+      }
+      node = node.parentNode;
+    }
+    return fallback;
+  }
+
+  // The width and height of a canvas are its content attributes, parsed as
+  // non-negative integers, and the computed value is that size in CSS pixels.
+  // A missing attribute gives the default canvas size; an attribute that does
+  // not start with digits gives zero.
+  function canvasDimension(element, name, fallback) {
+    var text = typeof element.getAttribute === 'function' ? element.getAttribute(name) : null;
+    if (text === null || text === undefined) return fallback;
+    var value = String(text);
+    var index = 0;
+    while (index < value.length) {
+      var space = value.charCodeAt(index);
+      if (space === 32 || space === 9 || space === 10 || space === 12 || space === 13) {
+        index++;
+      } else {
+        break;
+      }
+    }
+    if (value.charAt(index) === '+') index++;
+    var start = index;
+    while (index < value.length) {
+      var code = value.charCodeAt(index);
+      if (code < 48 || code > 57) break;
+      index++;
+    }
+    if (index === start) return 0;
+    var number = Number(value.slice(start, index));
+    return isFinite(number) ? number : 0;
+  }
+

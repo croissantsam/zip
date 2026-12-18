@@ -58,13 +58,19 @@ From the runs of 2026-12-17 at pin `3d7a5a5`, the last full `css/` reftest run:
    Measured on 2026-12-18 at pin `3d7a5a5`: `css/css-grid` (1,835 files) fell
    from 52.5 s with `--jobs 1` to 16.1 s with 10 workers, and its results file
    is byte-identical to the serial run. `css/css-color` fell from 1.7 s to
-   0.5 s, also identical. The full `css/` run has not been re-timed yet.
-2. **Make the triage command cheap.** Use `--fail-causes` on one directory to
-   list the failures by first difference. Keep a small per-directory output:
-   counts plus the top difference bucket.
-3. **Gate each change with two runs.** The directory that holds the fix, and a
-   fixed smoke set of about 300 cases from the large directories, to catch a
-   loss outside the directory. Run the full `css/` only at the end of a phase.
+   0.5 s, also identical. The full `css/` run took 6 min 28 s with 10 workers
+   under shared machine load. That run found 26,600 case files, because the
+   current tree also runs the `CSS2` `.xht` pages (6,312 files in `CSS2`); the
+   18,990 count above is from the older scope.
+2. **Make the triage command cheap. Done.** `--fail-causes` now prints only
+   the five most common causes of each directory and a `+N more` count, so the
+   table is a triage input and not a dump of every coordinate.
+3. **Gate each change with two runs. Done.** `tests/tools/wpt-reftest/smoke.txt`
+   lists 300 fixed cases across the 15 largest `css/` directories (104 pass,
+   173 fail, 23 skip at the pin). `zip-wpt-reftest --cases FILE` runs an
+   explicit case list. The 300-case smoke gate takes 8.1 s with 10 workers and
+   matched the full run on every case. Run the full `css/` only at the end of
+   a phase.
 4. **Parallel agents on separate files.** Split independent causes across
    subagents (the rules in `AGENTS.md` already allow this), one crate and one
    file area each. Merge only after the directory runs of each agent.

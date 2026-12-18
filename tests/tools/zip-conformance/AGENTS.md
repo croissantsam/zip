@@ -7,7 +7,9 @@ versioned expectation files under `tests/zip-expectations/`, parses the results
 file that a suite runner writes, and compares the two. It fails a run on an
 unexpected failure, reports an unexpected pass and checks that both files pin
 the same suite revision. It also writes a baseline expectation file from one
-results file, so a new area starts from a real run.
+results file, so a new area starts from a real run. `update` rewrites one
+expectation file from a new run and keeps the owner and reason of every entry
+that still fails or is skipped, so a passing file drops out with one command.
 
 It runs no test suite itself, reads no web content and knows no engine type.
 Suite runners live in `tests/tools`.
@@ -33,6 +35,9 @@ Suite runners live in `tests/tools`.
   counted as a stale skip; both are reported and neither fails the run.
 - A recorded expectation without a result fails only a complete run. Pull
   request subsets stay green; the nightly full run uses `--complete`.
+- `update` keeps an entry whose path has no result in the new run, so an update
+  from a filtered run does not drop other entries. It needs `--owner` when the
+  run has a failing or skipped path that is not in the file yet.
 - The crate has no dependencies and forbids `unsafe`.
 
 ## Module layout
@@ -45,7 +50,7 @@ Suite runners live in `tests/tools`.
 | `src/results.rs` | Results file parser and outcome map |
 | `src/compare.rs` | Comparison rules and `Comparison` |
 | `src/cli.rs` | Argument parsing for the binary |
-| `src/main.rs` | `check`, `compare` and `baseline` commands, exit codes, output |
+| `src/main.rs` | `check`, `compare`, `baseline` and `update` commands, exit codes, output |
 
 ## Dependencies
 
@@ -62,6 +67,12 @@ cargo run -p zip-conformance -- check
 # Write an expectation file from one run. `--log` carries the per-file counts
 # that the runner writes to stderr, so every reason names them.
 cargo run -p zip-conformance -- baseline \
+  --results target/wpt.area.results \
+  --expectations tests/zip-expectations/wpt.area.expectations \
+  --owner @wpt.area --log target/wpt.area.log
+
+# Update an existing expectation file from one run; existing reasons stay.
+cargo run -p zip-conformance -- update \
   --results target/wpt.area.results \
   --expectations tests/zip-expectations/wpt.area.expectations \
   --owner @wpt.area --log target/wpt.area.log

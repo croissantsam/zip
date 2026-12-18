@@ -2499,6 +2499,15 @@ thread_local! {
     static CURRENT_REALMS: RefCell<Vec<Global<Object>>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Releases the call-realm stack of the thread.
+///
+/// The handles belong to the isolate of the realm that closes. A callback that
+/// never reached its pop leaves its handle here, and a later realm on the same
+/// thread would read a handle of a disposed isolate.
+pub(crate) fn clear_current_realms() {
+    CURRENT_REALMS.with(|stack| stack.borrow_mut().clear());
+}
+
 /// Pushes the realm of a running callback onto the call-realm stack.
 fn push_realm_global(
     scope: &mut PinScope<'_, '_>,

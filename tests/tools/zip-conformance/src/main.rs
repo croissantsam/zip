@@ -76,6 +76,23 @@ fn execute(args: &[String], out: &mut impl Write, err: &mut impl Write) -> ExitC
             Ok(_) => ExitCode::from(1),
             Err(message) => fail(err, &message),
         },
+        Ok(cli::Command::Update {
+            expectations,
+            results,
+            owner,
+            reason,
+            log,
+        }) => match update_files(
+            &expectations,
+            &results,
+            owner.as_deref(),
+            reason.as_deref(),
+            log.as_deref(),
+        ) {
+            Ok(report) if emit(out, &report) => ExitCode::SUCCESS,
+            Ok(_) => ExitCode::from(1),
+            Err(message) => fail(err, &message),
+        },
         Err(error) => {
             let _ = writeln!(
                 err,
@@ -240,6 +257,116 @@ fn baseline_files(
         "{}: {failures} failures, {skips} skips, {} passes not listed\n",
         expectations.display(),
         observed.observations.len() - failures - skips
+    ))
+}
+
+/// Rewrites one expectation file from a new results file.
+///
+/// A file that passes drops its entry. A file that fails or is skipped keeps
+/// its existing owner and reason, or, when it is new, takes the owner and the
+/// reason of the command line or the runner log. A path with no result in the
+/// run keeps its entry, so an update from a filtered run is safe.
+fn update_files(
+    expectations: &Path,
+    results: &Path,
+    owner: Option<&str>,
+    reason: Option<&str>,
+    log: Option<&Path>,
+) -> Result<String, String> {
+    let existing = parse_expectations(&read(expectations)?)
+        .map_err(|error| format!("{}: {error}", expectations.display()))?;
+    let observed = parse_results(&read(results)?)
+        .map_err(|error| format!("{}: {error}", results.display()))?;
+    if existing.suite != observed.suite {
+        return Err(format!(
+            "suite {} in {} does not match suite {} in {}",
+            existing.suite,
+            expectations.display(),
+            observed.suite,
+            results.display()
+        ));
+    }
+    let details = match log {
+        Some(path) => read_details(&read(path)?),
+        None => HashMap::new(),
+    };
+    let mut entries: HashMap<String, zip_conformance::Expectation> = existing
+        .entries
+        .into_iter()
+        .map(|entry| (entry.path.clone(), entry))
+        .collect();
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    let mut skipped = 0usize;
+    let mut added = 0usize;
+    for observation in &observed.observations {
+        match observation.status {
+            ObservedStatus::Pass => {
+                if entries.remove(&observation.path).is_some() {
+                    passed += 1;
+                }
+            }
+            status @ (ObservedStatus::Fail | ObservedStatus::Skip) => {
+                let directive = if status == ObservedStatus::Fail {
+                    failed += 1;
+                    ExpectedStatus::Fail
+                } else {
+                    skipped += 1;
+                    ExpectedStatus::Skip
+                };
+                if let Some(entry) = entries.get_mut(&observation.path) {
+                    entry.status = directive;
+                    continue;
+                }
+                let Some(owner) = owner else {
+                    return Err(format!(
+                        "{} is a new {} entry; pass --owner HANDLE",
+                        observation.path,
+                        if status == ObservedStatus::Fail {
+                            "fail"
+                        } else {
+                            "skip"
+                        }
+                    ));
+                };
+                let note = details
+                    .get(&observation.path)
+                    .map_or_else(|| reason.unwrap_or("not triaged"), String::as_str);
+                entries.insert(
+                    observation.path.clone(),
+                    zip_conformance::Expectation {
+                        path: observation.path.clone(),
+                        status: directive,
+                        owner: owner.to_owned(),
+                        reason: note.to_owned(),
+                    },
+                );
+                added += 1;
+            }
+        }
+    }
+    let mut sorted: Vec<_> = entries.into_values().collect();
+    sorted.sort_by(|left, right| left.path.cmp(&right.path));
+    let mut text = String::from("# zip-conformance expectations v1\n");
+    let _ = writeln!(text, "suite {}", observed.suite);
+    let _ = writeln!(text, "revision {}", observed.revision);
+    for entry in &sorted {
+        let directive = match entry.status {
+            ExpectedStatus::Fail => "fail",
+            ExpectedStatus::Skip => "skip",
+        };
+        let _ = writeln!(
+            text,
+            "{directive} {} {} {}",
+            entry.path, entry.owner, entry.reason
+        );
+    }
+    std::fs::write(expectations, &text)
+        .map_err(|error| format!("cannot write {}: {error}", expectations.display()))?;
+    Ok(format!(
+        "{}: {passed} entries removed, {added} added, {failed} failing, {skipped} skipped, {} entries total\n",
+        expectations.display(),
+        sorted.len()
     ))
 }
 

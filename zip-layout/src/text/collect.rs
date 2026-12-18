@@ -241,6 +241,7 @@ pub(super) fn collect(
         || crate::flex::is_flex(computed)
         || crate::grid::is_grid(computed)
         || crate::float::block_level(computed)
+        || crate::float::side(computed).is_some()
     {
         return;
     }

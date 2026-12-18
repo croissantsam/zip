@@ -208,7 +208,10 @@ fn layout_items(
         let style = styles.get(item.node);
         crate::style::clips(style) || crate::style::clips_y(style)
     });
-    if !axis.is_row() && (wrap.wraps() || (content.height.is_some() && clipped)) {
+    // Any column with a definite height shares its free space, whether or
+    // not an item clips: `column` handles grow, shrink and justify-content.
+    if !axis.is_row() && (wrap.wraps() || content.height.is_some()) {
+        let _ = clipped;
         return column::layout(
             document,
             style,

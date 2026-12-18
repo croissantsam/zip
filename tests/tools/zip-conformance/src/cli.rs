@@ -11,11 +11,14 @@ Usage:
   zip-conformance compare --expectations FILE --results FILE [--complete]
   zip-conformance baseline --expectations FILE --results FILE --owner HANDLE
       [--log FILE] [--reason TEXT] [--force]
+  zip-conformance update --expectations FILE --results FILE [--log FILE]
+      [--owner HANDLE] [--reason TEXT]
 
 Commands:
   check      Parse every *.expectations file and report its entries
   compare    Compare one suite run with its expectation file
   baseline   Write an expectation file from one run; every non-pass is recorded
+  update     Rewrite one expectation file from a new run; keep known reasons
 
 Options:
   --expectations DIR|FILE  Directory for check (default: tests/zip-expectations),
@@ -53,6 +56,13 @@ pub(crate) enum Command {
         reason: String,
         log: Option<PathBuf>,
         force: bool,
+    },
+    Update {
+        expectations: PathBuf,
+        results: PathBuf,
+        owner: Option<String>,
+        reason: Option<String>,
+        log: Option<PathBuf>,
     },
 }
 
@@ -182,9 +192,31 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
                 force,
             })
         }
+        Some("update") => {
+            if complete || force {
+                return Err(error("update does not take --complete or --force"));
+            }
+            let expectations =
+                expectations.ok_or_else(|| error("update requires --expectations FILE"))?;
+            let results = results.ok_or_else(|| error("update requires --results FILE"))?;
+            if let Some(owner) = &owner
+                && !is_owner(owner)
+            {
+                return Err(error(format!(
+                    "invalid owner {owner}: expected a handle such as @wpt.domparsing"
+                )));
+            }
+            Ok(Command::Update {
+                expectations,
+                results,
+                owner,
+                reason,
+                log,
+            })
+        }
         Some(other) => Err(error(format!("unknown command: {other}"))),
         None => Err(error(
-            "missing command: expected check, compare or baseline",
+            "missing command: expected check, compare, baseline or update",
         )),
     }
 }

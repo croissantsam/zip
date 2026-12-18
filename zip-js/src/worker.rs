@@ -1031,6 +1031,7 @@ fn install_worker(
     super::blob::install(scope)?;
     super::encode::install(scope)?;
     super::net::install(scope)?;
+    super::sw::install(scope)?;
     {
         let global = scope.get_current_context().global(scope);
         if let Some(key) = string(scope, "__zipSecureContext") {

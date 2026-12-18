@@ -221,7 +221,36 @@ pub fn run_suite_with_jobs(
         files.push(scope);
     }
     files.sort();
+    run_files(suite, revision, files, chrome, jobs)
+}
 
+/// Like [`run_suite_with_jobs`], for an explicit list of case paths relative
+/// to the suite root.
+///
+/// This is the smoke gate: a small fixed set of cases from several
+/// directories, run after every change to catch a loss outside the directory
+/// that changed. A path that is not a reftest gives no result.
+pub fn run_cases(
+    suite: &Path,
+    revision: &str,
+    paths: &[String],
+    chrome: Option<&Chrome>,
+    jobs: usize,
+) -> Result<RunSummary, RunError> {
+    let mut files: Vec<PathBuf> = paths.iter().map(|path| suite.join(path)).collect();
+    files.sort();
+    files.dedup();
+    run_files(suite, revision, files, chrome, jobs)
+}
+
+/// Runs one list of discovered files, in parallel when `jobs` is above one.
+fn run_files(
+    suite: &Path,
+    revision: &str,
+    files: Vec<PathBuf>,
+    chrome: Option<&Chrome>,
+    jobs: usize,
+) -> Result<RunSummary, RunError> {
     let workers = jobs.max(1).min(files.len().max(1));
     let mut cases = Vec::new();
     if workers <= 1 {
@@ -390,7 +419,8 @@ impl RunSummary {
     ///
     /// A failure that is not a pixel difference, such as a mismatch pair whose
     /// pages are identical, keeps its own reason as the cause. Directories are
-    /// ordered by failure count, then by path.
+    /// ordered by failure count, then by path, and each shows its five most
+    /// common causes.
     #[must_use]
     pub fn fail_causes(&self) -> String {
         let mut directories: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
@@ -422,12 +452,21 @@ impl RunSummary {
             .collect();
         entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
 
+        // Only the top causes of a directory are listed, so the table stays a
+        // triage input and not a dump of every first-difference coordinate.
+        const TOP_CAUSES: usize = 5;
         let mut text = String::new();
         for (directory, total, causes) in entries {
-            let list: Vec<String> = causes
+            let shown = causes.len().min(TOP_CAUSES);
+            let hidden = causes.len() - shown;
+            let mut list: Vec<String> = causes
                 .into_iter()
+                .take(shown)
                 .map(|(cause, count)| format!("{count} {cause}"))
                 .collect();
+            if hidden > 0 {
+                list.push(format!("+{hidden} more"));
+            }
             let _ = writeln!(text, "{directory}: {total} fails: {}", list.join(", "));
         }
         text
@@ -957,9 +996,13 @@ fn page_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
 fn element_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
     let mut present = None;
     for (name, source) in probe.resource_sources() {
-        if let Some(source) = &source
-            && name.eq_ignore_ascii_case("img")
-            && supported_local(suite, page, source)
+        // An `img` with no source paints no image, and one with a local or
+        // `data:` source the engine can decode is painted, so neither keeps the
+        // page out of the comparison.
+        if name.eq_ignore_ascii_case("img")
+            && source.as_deref().is_none_or(|source| {
+                source.trim().is_empty() || supported_local(suite, page, source)
+            })
         {
             continue;
         }

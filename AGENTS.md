@@ -251,6 +251,9 @@ run, and what does not run yet. It is the only place those numbers live:
 - Keep files near 200–400 lines. Split by responsibility, not mechanically.
 - Expect memory and CPU to matter: avoid needless clones and allocations, and
   keep caches bounded.
+- If the CPU is fully in use, do not start more heavy local runs. Use the
+  GitHub Actions CI workflow (`.github/workflows/ci.yml`) for checks and test
+  runs instead.
 - Update the local `AGENTS.md` when an interface, invariant or test command
   changes.
 - When the engine needs a change in a brick, make it in the brick, suite first,

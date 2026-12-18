@@ -58,6 +58,12 @@ struct ItemBox {
     run_start: usize,
     /// End of the runs of the item.
     run_end: usize,
+    /// First gap rule of the item in `Flow::rules`.
+    rule_start: usize,
+    /// End of the gap rules of the item.
+    rule_end: usize,
+    /// Content width the item was laid out with at its temporary origin.
+    layout_width: f32,
 }
 
 /// Lays out the grid children of one node and returns the used content height.
@@ -361,6 +367,7 @@ pub(crate) fn layout_grid(
         }
         let start = flow.boxes.len();
         let run_start = flow.runs.len();
+        let rule_start = flow.rules.len();
         let parent_rect = ContentRect {
             x: content.x,
             y: content.y,
@@ -382,6 +389,9 @@ pub(crate) fn layout_grid(
             end: flow.boxes.len(),
             run_start,
             run_end: flow.runs.len(),
+            rule_start,
+            rule_end: flow.rules.len(),
+            layout_width,
         });
     }
 
@@ -510,10 +520,7 @@ pub(crate) fn layout_grid(
             }
             let bottom = match next_top {
                 Some(top) => top - row_gap,
-                None => match content.height {
-                    Some(height) => height,
-                    None => continue,
-                },
+                None => content.height.unwrap_or(total_bottom),
             };
             aligned_heights[index] = (bottom - rel_tops[index]).max(heights[index]);
         }
@@ -690,6 +697,28 @@ pub(crate) fn layout_grid(
             },
         )
     };
+
+    // A stretched flex or grid item receives a definite height only now, so
+    // its content has to be laid out again to fill that height. Redo those
+    // items at their temporary origin and splice the new subtree in place, so
+    // the placement pass below moves the whole box as one.
+    relayout_stretched(
+        document,
+        styles,
+        containing,
+        content,
+        flow,
+        &mut boxes,
+        &column_sizes,
+        &row_sizes,
+        &col_map,
+        &row_map,
+        column_gap,
+        row_gap,
+        vertical_writing,
+        align_items,
+        justify_items,
+    );
 
     let mut baseline_offsets: Vec<Option<f32>> = vec![None; boxes.len()];
     if !vertical_writing {
@@ -1308,6 +1337,148 @@ fn collapse(tracks: Vec<Track>, drop: &[bool]) -> (Vec<Track>, Vec<usize>) {
 }
 
 /// Returns the new index of an old track, with zero for an absent one.
+/// Re-lays out every auto-height flex or grid item that the grid stretches to
+/// its cell, with that cell height now definite.
+///
+/// The item is laid out at its temporary origin like the first pass, appended
+/// to the flow, and then the whole item subtree is spliced into the old place
+/// so paint order and the item ranges stay right.
+#[allow(clippy::too_many_arguments)]
+fn relayout_stretched(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    containing: Containing,
+    content: ContentRect,
+    flow: &mut Flow<'_>,
+    boxes: &mut [ItemBox],
+    column_sizes: &[f32],
+    row_sizes: &[f32],
+    col_map: &[usize],
+    row_map: &[usize],
+    column_gap: f32,
+    row_gap: f32,
+    vertical_writing: bool,
+    align_items: grid_style::Alignment,
+    justify_items: grid_style::Alignment,
+) {
+    // Each replacement holds the new box, run and rule ranges of one item.
+    let mut replacements: Vec<Option<[(usize, usize); 3]>> = vec![None; boxes.len()];
+    let mut changed = false;
+    for (index, item) in boxes.iter().enumerate() {
+        let placed = item.placed;
+        let child_style = styles.get(placed.node);
+        if !crate::flex::is_flex(child_style) && !is_grid(child_style) {
+            continue;
+        }
+        let cell_col = mapped(col_map, placed.col);
+        let cell_row = mapped(row_map, placed.row);
+        let (cell_width, cell_height) = if vertical_writing {
+            (
+                span_size(row_sizes, cell_row, placed.row_span, row_gap),
+                span_size(column_sizes, cell_col, placed.col_span, column_gap),
+            )
+        } else {
+            (
+                span_size(column_sizes, cell_col, placed.col_span, column_gap),
+                span_size(row_sizes, cell_row, placed.row_span, row_gap),
+            )
+        };
+        let margin_top = vertical_margin(child_style, PropertyId::MarginTop, cell_width);
+        let margin_bottom = vertical_margin(child_style, PropertyId::MarginBottom, cell_width);
+        let logical_height = if vertical_writing {
+            grid_style::justify_self(child_style, justify_items)
+        } else {
+            grid_style::align_self(child_style, align_items)
+        };
+        let height_auto = child_style.is_none_or(|style| {
+            let text = style.get(PropertyId::Height).trim();
+            text.is_empty() || text.eq_ignore_ascii_case("auto")
+        });
+        let Some(block) = flow.boxes.get(item.start) else {
+            continue;
+        };
+        let box_height = block.height;
+        if logical_height.align != Align::Stretch
+            || !height_auto
+            || !(clips(child_style)
+                || crate::aspect::read(child_style).is_some()
+                || cell_height - margin_top - margin_bottom > box_height)
+        {
+            continue;
+        }
+        let target = (cell_height - margin_top - margin_bottom).max(0.0);
+        if (target - box_height).abs() <= 0.01 {
+            continue;
+        }
+        let start = flow.boxes.len();
+        let run_start = flow.runs.len();
+        let rule_start = flow.rules.len();
+        let parent_rect = ContentRect {
+            x: content.x,
+            y: content.y,
+            width: item.layout_width,
+            height: None,
+        };
+        layout_block_bounded(
+            document,
+            placed.node,
+            styles,
+            content.y,
+            parent_rect,
+            containing,
+            None,
+            Some(target),
+            flow,
+        );
+        replacements[index] = Some([
+            (start, flow.boxes.len()),
+            (run_start, flow.runs.len()),
+            (rule_start, flow.rules.len()),
+        ]);
+        changed = true;
+    }
+    if !changed {
+        return;
+    }
+    let Some(first) = boxes.first() else {
+        return;
+    };
+    let prefix_boxes = first.start;
+    let prefix_runs = first.run_start;
+    let prefix_rules = first.rule_start;
+    let old_boxes = std::mem::take(flow.boxes);
+    let old_runs = std::mem::take(flow.runs);
+    let old_rules = std::mem::take(flow.rules);
+    let mut new_boxes = Vec::with_capacity(old_boxes.len());
+    let mut new_runs = Vec::with_capacity(old_runs.len());
+    let mut new_rules = Vec::with_capacity(old_rules.len());
+    new_boxes.extend_from_slice(&old_boxes[..prefix_boxes]);
+    new_runs.extend_from_slice(&old_runs[..prefix_runs]);
+    new_rules.extend_from_slice(&old_rules[..prefix_rules]);
+    for (index, item) in boxes.iter_mut().enumerate() {
+        let (boxes_range, runs_range, rules_range) = match replacements[index] {
+            Some([box_range, run_range, rule_range]) => (box_range, run_range, rule_range),
+            None => (
+                (item.start, item.end),
+                (item.run_start, item.run_end),
+                (item.rule_start, item.rule_end),
+            ),
+        };
+        item.start = new_boxes.len();
+        new_boxes.extend_from_slice(&old_boxes[boxes_range.0..boxes_range.1]);
+        item.end = new_boxes.len();
+        item.run_start = new_runs.len();
+        new_runs.extend_from_slice(&old_runs[runs_range.0..runs_range.1]);
+        item.run_end = new_runs.len();
+        item.rule_start = new_rules.len();
+        new_rules.extend_from_slice(&old_rules[rules_range.0..rules_range.1]);
+        item.rule_end = new_rules.len();
+    }
+    *flow.boxes = new_boxes;
+    *flow.runs = new_runs;
+    *flow.rules = new_rules;
+}
+
 fn mapped(map: &[usize], index: usize) -> usize {
     map.get(index).copied().unwrap_or(0)
 }

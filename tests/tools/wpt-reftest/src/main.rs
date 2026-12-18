@@ -5,7 +5,9 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use zip_wpt_reftest::{Chrome, DEFAULT_SCOPE, Outcome, RunSummary, run_suite, run_suite_with_jobs};
+use zip_wpt_reftest::{
+    Chrome, DEFAULT_SCOPE, Outcome, RunSummary, run_cases, run_suite, run_suite_with_jobs,
+};
 
 const HELP: &str = "\
 Zip WPT reftest runner
@@ -17,6 +19,8 @@ Options:
   --suite DIR          WPT checkout (default: tests/wpt)
   --filter PATH        Scope under the suite root, a directory or one file
                        (default: css)
+  --cases FILE         Run the cases listed in FILE, one path per line
+                       relative to the suite root (the smoke gate)
   --out FILE           Write the results file to FILE (default: stdout)
   --revision PIN       Suite pin for the results file (default: git HEAD)
   --chromium PATH      Render the reference page with Chromium; `auto` finds
@@ -52,6 +56,7 @@ one color. Two blank images are equal, so they never count as a pass.
 struct Options {
     suite: PathBuf,
     filter: String,
+    cases: Option<PathBuf>,
     out: Option<PathBuf>,
     revision: Option<String>,
     chromium: Option<String>,
@@ -98,6 +103,7 @@ fn main() -> ExitCode {
 fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut suite = PathBuf::from("tests/wpt");
     let mut filter = DEFAULT_SCOPE.to_owned();
+    let mut cases = None;
     let mut out = None;
     let mut revision = None;
     let mut chromium = None;
@@ -120,6 +126,10 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
             }
             "--filter" => {
                 filter = value(args, index, "--filter")?.to_owned();
+                index += 2;
+            }
+            "--cases" => {
+                cases = Some(PathBuf::from(value(args, index, "--cases")?));
                 index += 2;
             }
             "--out" => {
@@ -175,6 +185,7 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     Ok(Invocation::Run(Box::new(Options {
         suite,
         filter,
+        cases,
         out,
         revision,
         chromium,
@@ -213,13 +224,25 @@ fn run(options: &Options) -> Result<(), String> {
         None
     };
     let started = std::time::Instant::now();
-    let summary = run_suite_with_jobs(
-        &options.suite,
-        &revision,
-        &options.filter,
-        chrome.as_ref(),
-        options.jobs,
-    )
+    let summary = match &options.cases {
+        Some(cases) => {
+            let paths = read_cases(cases)?;
+            run_cases(
+                &options.suite,
+                &revision,
+                &paths,
+                chrome.as_ref(),
+                options.jobs,
+            )
+        }
+        None => run_suite_with_jobs(
+            &options.suite,
+            &revision,
+            &options.filter,
+            chrome.as_ref(),
+            options.jobs,
+        ),
+    }
     .map_err(|error| error.to_string())?;
     eprintln!(
         "{} ({:.1} s, {} jobs)",
@@ -255,6 +278,18 @@ fn run(options: &Options) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+/// Reads a case list, one suite-relative path per line; `#` starts a comment.
+fn read_cases(path: &Path) -> Result<Vec<String>, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    Ok(text
+        .lines()
+        .map(|line| line.split('#').next().unwrap_or("").trim())
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect())
 }
 
 /// Builds the Chromium reference from the command line, when one is given.

@@ -77,6 +77,7 @@ mod storage;
 mod streaming;
 mod style;
 mod svg;
+mod sw;
 mod template_for;
 mod tokens;
 mod traversal;

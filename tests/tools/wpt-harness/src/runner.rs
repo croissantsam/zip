@@ -4,10 +4,10 @@
 //! passes when every test it declares passes and no script threw. A file that
 //! the harness cannot run yet is recorded as a skip with a reason.
 
+use crate::discover::Candidate;
 use crate::discover::{Kind, discover};
 use crate::http::Server;
 use crate::scripts::{Extraction, PageScript, extract, extract_xml, wrap_script_test};
-use crate::discover::Candidate;
 use std::error::Error;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
@@ -1048,8 +1048,9 @@ fn run_scripts(
         abort.terminate();
     });
     let images = preload_images(server, path, &extraction.images);
+    let deadline = Instant::now() + limit;
     let result = run_realm(
-        &mut realm, path, &origin, &harness, &drivers, &input, &network, &images,
+        &mut realm, path, &origin, &harness, &drivers, &input, &network, &images, deadline,
     );
     done.store(true, std::sync::atomic::Ordering::Relaxed);
     let _ = watchdog.join();
@@ -1057,10 +1058,7 @@ fn run_scripts(
         drop(realm);
         return failure(
             path,
-            format!(
-                "the file ran longer than {} seconds",
-                limit.as_secs()
-            ),
+            format!("the file ran longer than {} seconds", limit.as_secs()),
         );
     }
     drop(realm);
@@ -1585,6 +1583,7 @@ fn run_realm(
     input: &LiveInput,
     network: &SharedNetwork,
     images: &[(String, Option<Vec<u8>>)],
+    deadline: Instant,
 ) -> Result<(Report, Option<String>), String> {
     evaluate(realm, include_str!("harness.js"))?;
     evaluate(
@@ -1656,6 +1655,14 @@ fn run_realm(
     let mut stalled = 0;
     let mut exhausted = true;
     for _ in 0..MAX_STEPS {
+        // The watchdog terminates a script that runs long; the loop also stops
+        // here at the deadline, so a file that only waits ends near its limit.
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "the file ran longer than {} seconds",
+                file_time_limit().as_secs()
+            ));
+        }
         // Network work of the page runs on its own thread; this step takes the
         // responses that arrived and settles their promises, so a `fetch` test
         // sees them between timer steps.
@@ -1663,12 +1670,7 @@ fn run_realm(
         // Ensure microtasks run so promise state changes (e.g., AudioContext
         // statechange events) are processed even without a platform task.
         realm.run_microtasks();
-        match evaluate(realm, "__zipGetLog()") {
-            Ok(Some(logs)) if !logs.is_empty() => eprintln!("[CONSOLE] {}", logs),
-            Ok(Some(_)) => eprintln!("[CONSOLE] (empty log)"),
-            Ok(None) => eprintln!("[CONSOLE] __zipGetLog returned undefined"),
-            Err(e) => eprintln!("[CONSOLE] ERROR: {}", e),
-        }
+        drain_console(realm);
         // Only a timer with no delay runs now; a delayed one waits, because a
         // browser would wait too. Every turn still evaluates, so V8 runs the
         // microtask queue of a promise chain that can finish the test.
@@ -1681,19 +1683,7 @@ fn run_realm(
             evaluate(realm, "0;")?
         };
         realm.run_microtasks();
-        // Capture console logs for debugging
-        if let Ok(Some(logs)) = evaluate(realm, "__zipGetLog()") {
-            if !logs.is_empty() {
-                eprintln!("[CONSOLE] {}", logs);
-            }
-        }
-        // Capture console logs for debugging
-        match evaluate(realm, "__zipGetLog()") {
-            Ok(Some(logs)) if !logs.is_empty() => eprintln!("[CONSOLE] {}", logs),
-            Ok(Some(_)) => eprintln!("[CONSOLE] (empty log)"),
-            Ok(None) => eprintln!("[CONSOLE] __zipGetLog returned undefined"),
-            Err(e) => eprintln!("[CONSOLE] ERROR: {}", e),
-        }
+        drain_console(realm);
         let state =
             evaluate(realm, "__zipHarness.debug();")?.unwrap_or_else(|| "0,0,0,0,-1".to_owned());
         let pending = evaluate(realm, "__zipHarness.pending();")?
@@ -1737,12 +1727,7 @@ fn run_realm(
             if due {
                 let _ = evaluate(realm, "__zipHarness.stepDue();")?;
                 realm.run_microtasks();
-                match evaluate(realm, "__zipGetLog()") {
-                    Ok(Some(logs)) if !logs.is_empty() => eprintln!("[CONSOLE] {}", logs),
-                    Ok(Some(_)) => eprintln!("[CONSOLE] (empty log)"),
-                    Ok(None) => eprintln!("[CONSOLE] __zipGetLog returned undefined"),
-                    Err(e) => eprintln!("[CONSOLE] ERROR: {}", e),
-                }
+                drain_console(realm);
             } else {
                 std::thread::sleep(Duration::from_millis(1));
             }
@@ -1759,12 +1744,7 @@ fn run_realm(
         if delay > 0 && stall >= DELAYED_AFTER {
             let _ = evaluate(realm, "__zipHarness.step();")?;
             realm.run_microtasks();
-            match evaluate(realm, "__zipGetLog()") {
-                Ok(Some(logs)) if !logs.is_empty() => eprintln!("[CONSOLE] {}", logs),
-                Ok(Some(_)) => eprintln!("[CONSOLE] (empty log)"),
-                Ok(None) => eprintln!("[CONSOLE] __zipGetLog returned undefined"),
-                Err(e) => eprintln!("[CONSOLE] ERROR: {}", e),
-            }
+            drain_console(realm);
             stall = 0;
             continue;
         }
@@ -1810,6 +1790,18 @@ fn run_realm(
         });
     }
     Ok((report, first_failure))
+}
+
+/// Prints the console lines a page script wrote since the last call.
+///
+/// An empty log prints nothing, because the event loop calls this on every
+/// turn and the line would flood the log of a full run.
+fn drain_console(realm: &mut ScriptRealm<'_>) {
+    if let Ok(Some(logs)) = evaluate(realm, "__zipGetLog()")
+        && !logs.is_empty()
+    {
+        eprintln!("[CONSOLE] {logs}");
+    }
 }
 
 /// Evaluates one source in the realm and returns its completion text.

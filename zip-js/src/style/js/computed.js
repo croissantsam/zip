@@ -1,0 +1,580 @@
+  // The color of a `background` shorthand value, or null when it has none.
+  function backgroundShorthandColor(raw) {
+    var text = String(raw).trim();
+    if (text === '') return null;
+    var lower = text.toLowerCase();
+    if (lower === 'inherit' || lower === 'initial' || lower === 'unset' ||
+        lower === 'revert') {
+      return null;
+    }
+    var direct = computedBackgroundColor(text);
+    if (direct !== null) return direct;
+    var tokens = [];
+    var current = '';
+    var depth = 0;
+    for (var index = 0; index < text.length; index++) {
+      var ch = text.charAt(index);
+      if (ch === '(') depth++;
+      else if (ch === ')' && depth > 0) depth--;
+      if (depth === 0 && /\s/.test(ch)) {
+        if (current !== '') {
+          tokens.push(current);
+          current = '';
+        }
+        continue;
+      }
+      current += ch;
+    }
+    if (current !== '') tokens.push(current);
+    for (var at = 0; at < tokens.length; at++) {
+      var color = computedBackgroundColor(tokens[at]);
+      if (color !== null) return color;
+    }
+    return 'rgba(0, 0, 0, 0)';
+  }
+
+  function systemLanguageMatches(element) {
+    var raw = typeof element.getAttribute === 'function'
+      ? element.getAttribute('systemLanguage') : null;
+    if (raw === null || raw === undefined) return true;
+    var value = String(raw).trim();
+    if (value === '') return false;
+    var ranges = [];
+    if (globalThis.navigator) {
+      if (globalThis.navigator.languages && globalThis.navigator.languages.length) {
+        for (var i = 0; i < globalThis.navigator.languages.length; i++) {
+          if (typeof globalThis.navigator.languages[i] === 'string') {
+            ranges.push(globalThis.navigator.languages[i]);
+          }
+        }
+      }
+      if (ranges.length === 0 && typeof globalThis.navigator.language === 'string') {
+        ranges.push(globalThis.navigator.language);
+      }
+    }
+    if (ranges.length === 0) ranges.push('en-US');
+    var tags = value.split(',');
+    for (var t = 0; t < tags.length; t++) {
+      var tag = tags[t].trim().toLowerCase();
+      if (tag === '') continue;
+      for (var r = 0; r < ranges.length; r++) {
+        var range = String(ranges[r]).trim().toLowerCase();
+        if (range === '') continue;
+        if (tag === range || tag.indexOf(range + '-') === 0 ||
+            range.indexOf(tag + '-') === 0) return true;
+      }
+    }
+    return false;
+  }
+  function switchActiveChild(switchElement) {
+    var children = switchElement.children;
+    if (children === null || children === undefined) return null;
+    for (var i = 0; i < children.length; i++) {
+      var child = children[i];
+      if (child.namespaceURI !== SVG_NS) continue;
+      if (systemLanguageMatches(child)) return child;
+    }
+    return null;
+  }
+  function conditionalAllowed(element) {
+    var node = element;
+    var depth = 0;
+    while (node !== null && node !== undefined && node.nodeType === 1 && depth < 64) {
+      if (node.namespaceURI === SVG_NS) {
+        if (!systemLanguageMatches(node)) return false;
+        var parent = node.parentNode;
+        if (parent !== null && parent !== undefined && parent.nodeType === 1 &&
+            parent.namespaceURI === SVG_NS && parent.localName === 'switch') {
+          if (switchActiveChild(parent) !== node) return false;
+        }
+      }
+      node = node.parentNode;
+      depth++;
+    }
+    return true;
+  }
+  function computedItems(element, pseudo) {
+    var previousSkipAnimation = globalThis.__zipSkipCssAnimationLookup;
+    var previousKeys = COMPUTED_SCOPE_KEYS;
+    var previousSheetItems = COMPUTED_SCOPE_SHEET_ITEMS;
+    var previousInline = COMPUTED_SCOPE_INLINE;
+    if (COMPUTED_SCOPE_KEYS === null) COMPUTED_SCOPE_KEYS = new Map();
+    if (COMPUTED_SCOPE_SHEET_ITEMS === null) COMPUTED_SCOPE_SHEET_ITEMS = new Map();
+    if (COMPUTED_SCOPE_INLINE === null) COMPUTED_SCOPE_INLINE = new Map();
+    var document_ = element.ownerDocument || globalThis.document;
+    var styleText = textOf(element);
+    globalThis.__zipSkipCssAnimationLookup =
+      !(styleText && /animation|transition/i.test(styleText)) &&
+      !documentHasAnimations(document_);
+    try {
+      return computedItemsInner(element, pseudo);
+    } finally {
+      globalThis.__zipSkipCssAnimationLookup = previousSkipAnimation;
+      COMPUTED_SCOPE_KEYS = previousKeys;
+      COMPUTED_SCOPE_SHEET_ITEMS = previousSheetItems;
+      COMPUTED_SCOPE_INLINE = previousInline;
+    }
+  }
+
+  function computedItemsInner(element, pseudo) {
+    if (pseudo !== '') {
+      if (pseudo === '::backdrop') {
+        return [{ name: 'overlay', value: 'none', important: false }];
+      }
+      return [];
+    }
+    var items = [];
+    var hints = presentationalHints(element);
+    for (var hint = 0; hint < hints.length; hint++) {
+      put(items, hints[hint][0], hints[hint][1], false);
+    }
+    var sheetItems = stylesheetItems(element);
+    for (var sheet = 0; sheet < sheetItems.length; sheet++) {
+      put(items, sheetItems[sheet].name, sheetItems[sheet].value, sheetItems[sheet].important);
+    }
+    var inline = inlineItemsFor(element);
+    for (var at = 0; at < inline.length; at++) {
+      put(items, inline[at].name, inline[at].value, inline[at].important);
+    }
+    if (find(items, 'direction') === -1) {
+      var directionParent = element.assignedSlot !== null &&
+        element.assignedSlot !== undefined ? element.assignedSlot : element.parentNode;
+      if (directionParent !== null && directionParent !== undefined &&
+          directionParent.nodeType === 11 && directionParent.host !== null &&
+          directionParent.host !== undefined) {
+        directionParent = directionParent.host;
+      }
+      var inheritedDirection = 'ltr';
+      if (directionParent !== null && directionParent !== undefined &&
+          directionParent.nodeType === 1) {
+        var parentDirectionItems = computedItems(directionParent, '');
+        var parentDirectionPosition = find(parentDirectionItems, 'direction');
+        if (parentDirectionPosition !== -1) {
+          var parentDirection = String(parentDirectionItems[parentDirectionPosition].value)
+            .trim().toLowerCase();
+          if (parentDirection === 'rtl') inheritedDirection = 'rtl';
+        }
+      }
+      put(items, 'direction', inheritedDirection, false);
+    }
+    if (typeof globalThis.__zipSvgAnimatedValue === 'function' &&
+        elementHasAnimations(element)) {
+      var animatedNames = ['display', 'position', 'float'];
+      for (var ai = 0; ai < animatedNames.length; ai++) {
+        var animatedName = animatedNames[ai];
+        if (find(items, animatedName) !== -1) continue;
+        try {
+          var animatedValue = globalThis.__zipSvgAnimatedValue(element, animatedName);
+          if (animatedValue !== null && animatedValue !== undefined &&
+              String(animatedValue).trim() !== '') {
+            put(items, animatedName, String(animatedValue).trim(), false);
+          }
+        } catch (error) {}
+      }
+    }
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+        inNonRenderedSvg(element)) {
+      if (find(items, 'width') === -1) put(items, 'width', 'auto', false);
+      if (find(items, 'height') === -1) put(items, 'height', 'auto', false);
+    }
+    if (find(items, 'display') === -1 && element.namespaceURI === SVG_NS &&
+        typeof element.getAttribute === 'function') {
+      var displayAttribute = element.getAttribute('display');
+      if (displayAttribute !== null && displayAttribute !== undefined &&
+          String(displayAttribute).trim() !== '') {
+        put(items, 'display', String(displayAttribute).trim(), false);
+      }
+    }
+    if (find(items, 'display') === -1) {
+      var displayValue = defaultDisplay(element);
+      if (typeof globalThis.__zipSvgAnimatedValue === 'function' &&
+          elementHasAnimations(element)) {
+        try {
+          var animatedDisplay = globalThis.__zipSvgAnimatedValue(element, 'display');
+          if (animatedDisplay !== null && animatedDisplay !== undefined &&
+              String(animatedDisplay).trim() !== '') {
+            displayValue = String(animatedDisplay).trim();
+          }
+        } catch (error) {}
+      }
+      put(items, 'display', displayValue, false);
+    }
+    if (element.namespaceURI === SVG_NS && !conditionalAllowed(element)) {
+      put(items, 'display', 'none', false);
+    }
+    var dialogElement = element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+      element.localName === 'dialog';
+    var dialogModal = false;
+    if (dialogElement && typeof element.matches === 'function') {
+      try { dialogModal = element.matches(':modal') === true; } catch (error) {}
+    }
+    if (find(items, 'visibility') === -1) {
+      put(items, 'visibility', dialogModal ? 'visible' :
+        inherited(element, 'visibility', 'visible'), false);
+    }
+    if (dialogElement) {
+      var positionIndex = find(items, 'position');
+      if (positionIndex === -1) {
+        put(items, 'position', dialogModal ? 'fixed' : 'absolute', false);
+      } else if (dialogModal) {
+        var positionValue = String(items[positionIndex].value).trim().toLowerCase();
+        if (positionValue === 'static' || positionValue === 'relative') {
+          put(items, 'position', 'absolute', false);
+        }
+      }
+      if (find(items, 'overflow') === -1) {
+        put(items, 'overflow', dialogModal ? 'auto' : 'visible', false);
+      }
+      if (find(items, 'overlay') === -1) {
+        put(items, 'overlay', dialogModal ? 'auto' : 'none', false);
+      }
+      if (find(items, 'padding') === -1) {
+        put(items, 'padding', '16px', false);
+      }
+      if (find(items, 'border') === -1 && find(items, 'border-style') === -1) {
+        put(items, 'border-style', 'solid', false);
+      }
+      if (find(items, 'border-width') === -1) {
+        put(items, 'border-width', '2px', false);
+      }
+    }
+    var popoverElement = element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+      typeof element.hasAttribute === 'function' && element.hasAttribute('popover');
+    var popoverOpen = false;
+    if (popoverElement && typeof element.matches === 'function') {
+      try { popoverOpen = element.matches(':popover-open') === true; } catch (error) {}
+    }
+    if (popoverOpen) {
+      if (find(items, 'position') === -1) put(items, 'position', 'fixed', false);
+      if (find(items, 'inset') === -1) {
+        if (find(items, 'top') === -1 && find(items, 'bottom') === -1) put(items, 'top', '0', false);
+        if (find(items, 'left') === -1 && find(items, 'right') === -1) put(items, 'left', '0', false);
+      }
+      if (find(items, 'overflow') === -1) put(items, 'overflow', 'auto', false);
+    }
+    if (find(items, 'color-scheme') === -1) {
+      put(items, 'color-scheme', 'normal', false);
+    }
+    var computedColor = computedColorOf(element, 0);
+    put(items, 'color', computedColor, false);
+    var colorPosition = find(items, 'color');
+    if (colorPosition !== -1) {
+      var colorMatch = /^rgba\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*(?:,\s*1(?:\.0+)?\s*)?\)$/i.exec(items[colorPosition].value);
+      if (colorMatch !== null) {
+        items[colorPosition].value = 'rgb(' + colorMatch[1] + ', ' + colorMatch[2] + ', ' + colorMatch[3] + ')';
+      }
+    }
+    if (find(items, 'background-color') === -1 && find(items, 'background') === -1) {
+      var defaultBackground = 'rgba(0, 0, 0, 0)';
+      if (element.namespaceURI === MATHML_NS &&
+          String(element.localName || '').toLowerCase() === 'merror') {
+        defaultBackground = 'rgb(255, 255, 224)';
+      }
+      put(items, 'background-color', dialogElement ? 'Canvas' : defaultBackground, false);
+    }
+    var bgColorPosition = find(items, 'background-color');
+    var bgPosition = find(items, 'background');
+    if (bgPosition !== -1 && (bgColorPosition === -1 || bgPosition > bgColorPosition)) {
+      var bgColor = backgroundShorthandColor(items[bgPosition].value);
+      if (bgColor !== null) {
+        put(items, 'background-color', bgColor, false);
+        bgColorPosition = find(items, 'background-color');
+      }
+    }
+    if (bgColorPosition !== -1) {
+      var rawBg = String(items[bgColorPosition].value).trim().toLowerCase();
+      if (rawBg === 'canvas') {
+        items[bgColorPosition].value = canvasColor(element);
+      } else {
+        var normalizedBg = computedBackgroundColor(items[bgColorPosition].value);
+        if (normalizedBg !== null) items[bgColorPosition].value = normalizedBg;
+      }
+    }
+    if (find(items, 'background-image') === -1) {
+      var shorthandPos = find(items, 'background');
+      var shorthandImage = shorthandPos !== -1
+        ? backgroundShorthandImage(items[shorthandPos].value) : 'none';
+      put(items, 'background-image', shorthandImage, false);
+    }
+    if (find(items, 'content-visibility') === -1) {
+      put(items, 'content-visibility', hiddenUntilFound(element) ? 'hidden' : 'visible', false);
+    }
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+        element.localName === 'canvas') {
+      if (find(items, 'width') === -1) {
+        put(items, 'width', canvasDimension(element, 'width', 300) + 'px', false);
+      }
+      if (find(items, 'height') === -1) {
+        put(items, 'height', canvasDimension(element, 'height', 150) + 'px', false);
+      }
+    }
+    var preFontSize = computedFontSizeFor(element);
+    var rootElement = element.ownerDocument && element.ownerDocument.documentElement;
+    var preRootFontSize = rootElement ? computedFontSizeFor(rootElement) : 16;
+    put(items, 'font-size', fmtNum(preFontSize) + 'px', false);
+    if (element.namespaceURI === MATHML_NS) {
+      var mathTag = String(element.localName || '').toLowerCase();
+      if (mathTag !== 'math' && find(items, 'direction') === -1) {
+        put(items, 'direction', inheritedDirectionOf(element), false);
+      }
+      if (find(items, 'math-style') === -1) {
+        put(items, 'math-style', mathStyleOf(element), false);
+      }
+      put(items, 'math-depth', String(mathDepthFor(element)), false);
+      if (find(items, 'math-shift') === -1) {
+        put(items, 'math-shift', 'normal', false);
+      }
+      if (mathTag === 'merror' && find(items, 'border') === -1) {
+        if (find(items, 'border-style') === -1) put(items, 'border-style', 'solid', false);
+        if (find(items, 'border-width') === -1) put(items, 'border-width', '1px', false);
+        if (find(items, 'border-color') === -1) put(items, 'border-color', 'rgb(255, 0, 0)', false);
+      }
+      if (mathTag === 'mphantom') {
+        put(items, 'visibility', 'hidden', false);
+      }
+      var mathDisplay = find(items, 'display');
+      if (mathDisplay !== -1) {
+        var mathDisplayValue = String(items[mathDisplay].value).trim().toLowerCase();
+        if (mathDisplayValue === 'contents') {
+          put(items, 'display', 'none', false);
+          mathDisplayValue = 'none';
+        }
+        var mathPositionPos = find(items, 'position');
+        var mathPositionValue = mathPositionPos === -1 ? 'static'
+          : String(items[mathPositionPos].value).trim().toLowerCase();
+        var mathFloatPos = find(items, 'float');
+        var mathFloatValue = mathFloatPos === -1 ? 'none'
+          : String(items[mathFloatPos].value).trim().toLowerCase();
+        if ((mathPositionValue === 'absolute' || mathPositionValue === 'fixed' ||
+             mathFloatValue === 'left' || mathFloatValue === 'right') &&
+            (mathDisplayValue === 'inline' || mathDisplayValue === 'inline-block')) {
+          put(items, 'display', 'block', false);
+        }
+      }
+      put(items, 'writing-mode', 'horizontal-tb', false);
+      if (find(items, 'text-transform') === -1) {
+        if (mathTag === 'mi') {
+          put(items, 'text-transform', 'math-auto', false);
+        } else {
+          var inheritedTransform = inherited(element.parentNode, 'text-transform', 'none');
+          put(items, 'text-transform', inheritedTransform, false);
+        }
+      }
+      var mathDirPos = find(items, 'direction');
+      var mathRtl = mathDirPos !== -1 &&
+        String(items[mathDirPos].value).trim().toLowerCase() === 'rtl';
+      var inlineStart = mathRtl ? 'right' : 'left';
+      var inlineEnd = mathRtl ? 'left' : 'right';
+      var logicalPrefixes = ['padding', 'margin'];
+      for (var lp = 0; lp < logicalPrefixes.length; lp++) {
+        var prefix = logicalPrefixes[lp];
+        var inlineShort = find(items, prefix + '-inline');
+        if (inlineShort !== -1) {
+          var inlineValue = items[inlineShort].value;
+          var inlineImportant = items[inlineShort].important;
+          if (find(items, prefix + '-left') === -1) {
+            put(items, prefix + '-left', inlineValue, inlineImportant);
+          }
+          if (find(items, prefix + '-right') === -1) {
+            put(items, prefix + '-right', inlineValue, inlineImportant);
+          }
+        }
+        var blockShort = find(items, prefix + '-block');
+        if (blockShort !== -1) {
+          var blockValue = items[blockShort].value;
+          var blockImportant = items[blockShort].important;
+          if (find(items, prefix + '-top') === -1) {
+            put(items, prefix + '-top', blockValue, blockImportant);
+          }
+          if (find(items, prefix + '-bottom') === -1) {
+            put(items, prefix + '-bottom', blockValue, blockImportant);
+          }
+        }
+        if (prefix === 'padding' && mathTag === 'mfrac' &&
+            find(items, 'padding') === -1 &&
+            find(items, 'padding-inline') === -1 &&
+            find(items, 'padding-block') === -1 &&
+            find(items, 'padding-left') === -1 &&
+            find(items, 'padding-right') === -1 &&
+            find(items, 'padding-inline-start') === -1 &&
+            find(items, 'padding-inline-end') === -1) {
+          put(items, 'padding-left', '1px', false);
+          put(items, 'padding-right', '1px', false);
+        }
+        var sideMap = [
+          [prefix + '-block-start', prefix + '-top'],
+          [prefix + '-block-end', prefix + '-bottom'],
+          [prefix + '-inline-start', prefix + '-' + inlineStart],
+          [prefix + '-inline-end', prefix + '-' + inlineEnd]
+        ];
+        for (var sm = 0; sm < sideMap.length; sm++) {
+          var logPos = find(items, sideMap[sm][0]);
+          var physPos = find(items, sideMap[sm][1]);
+          if (logPos !== -1 && physPos === -1) {
+            put(items, sideMap[sm][1], items[logPos].value, items[logPos].important);
+          } else if (physPos !== -1 && logPos === -1) {
+            put(items, sideMap[sm][0], items[physPos].value, items[physPos].important);
+          }
+        }
+      }
+      if (mathTag === 'math') mathRootDefaults(items, preFontSize);
+    }
+    if (find(items, 'font-family') === -1) {
+      var inheritedFamily = inheritedFontFamilyOf(element);
+      if (inheritedFamily !== '') put(items, 'font-family', inheritedFamily, false);
+    }
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml') {
+      var htmlCtx = {
+        fontSize: preFontSize, rootFontSize: preRootFontSize,
+        viewport: {width: globalThis.innerWidth || 1024,
+                   height: globalThis.innerHeight || 768}
+      };
+      var htmlLengthDef = {kind: 'length', unitless: 'number'};
+      var htmlLengths = ['width', 'height'];
+      for (var hlIndex = 0; hlIndex < htmlLengths.length; hlIndex++) {
+        var hlName = htmlLengths[hlIndex];
+        var hlPos = find(items, hlName);
+        if (hlPos === -1) continue;
+        var hlNormalized = normalizeLength(htmlLengthDef, items[hlPos].value,
+          'computed', htmlCtx);
+        if (hlNormalized !== null) items[hlPos].value = hlNormalized;
+      }
+    }
+    var needsSvgBlock = element.namespaceURI === SVG_NS;
+    if (!needsSvgBlock && typeof globalThis.__zipSvgAnimatedValue === 'function') {
+      for (var inlineIndex = 0; inlineIndex < inline.length; inlineIndex++) {
+        if (SVG_DEFS[inline[inlineIndex].name] !== undefined) {
+          needsSvgBlock = true;
+          break;
+        }
+      }
+      if (!needsSvgBlock && elementHasAnimations(element)) {
+        needsSvgBlock = true;
+      }
+    }
+    if (needsSvgBlock) {
+      var fontSize = preFontSize;
+      var viewport = svgViewportSize(element);
+      var displayPosition = find(items, 'display');
+      var displayValue = displayPosition === -1 ? '' : items[displayPosition].value;
+      var ctx = {fontSize: fontSize, rootFontSize: preRootFontSize, viewport: viewport,
+        resolvePercent: displayValue !== 'none' && displayValue !== 'contents'};
+      var svgNames = Object.keys(SVG_DEFS);
+      var isSvgElement = element.namespaceURI === SVG_NS;
+      for (var svgIndex = 0; svgIndex < svgNames.length; svgIndex++) {
+        var propertyName = svgNames[svgIndex];
+        if (propertyName === 'marker') continue;
+        if (!isSvgElement) {
+          if (propertyName === 'width' || propertyName === 'height' ||
+              propertyName === 'transform') continue;
+          var inlinePosition = find(items, propertyName);
+          var animatedRaw = null;
+          try {
+            animatedRaw = globalThis.__zipSvgAnimatedValue(element, propertyName);
+          } catch (error) {}
+          if (inlinePosition === -1 && (animatedRaw === null || animatedRaw === undefined)) {
+            continue;
+          }
+        }
+        var specified = specifiedSvgValue(element, propertyName, 0);
+        var value = computedSvgValue(propertyName, specified, element, ctx, computedColor);
+        put(items, propertyName, value, false);
+      }
+      var indentPosition = find(items, 'text-indent');
+      if (indentPosition !== -1) {
+        var indentValue = normalizeLength({kind: 'length', initial: '0px'},
+          items[indentPosition].value, 'computed', ctx);
+        if (indentValue !== null) items[indentPosition].value = indentValue;
+      }
+      var markerStart = find(items, 'marker-start');
+      var markerMid = find(items, 'marker-mid');
+      var markerEnd = find(items, 'marker-end');
+      var markerValue = '';
+      if (markerStart !== -1 && markerMid !== -1 && markerEnd !== -1 &&
+          items[markerStart].value === items[markerMid].value &&
+          items[markerStart].value === items[markerEnd].value) {
+        markerValue = items[markerStart].value;
+      }
+      put(items, 'marker', markerValue, false);
+    }
+    var resolvedBgImage = find(items, 'background-image');
+    if (resolvedBgImage !== -1) {
+      items[resolvedBgImage].value = absolutizeCssUrls(items[resolvedBgImage].value, element);
+    }
+    if (SNAPSHOT_SHEETS !== null) SNAPSHOT_SHEETS.set(element, items);
+    return items;
+  }
+
+  function nodeKey(node) {
+    if (node === null || node === undefined) return 0;
+    var key = NODE_KEYS.get(node);
+    if (key === undefined) {
+      key = NEXT_NODE_KEY++;
+      NODE_KEYS.set(node, key);
+    }
+    return key;
+  }
+
+  function attributesKey(element) {
+    var attrs = element.attributes;
+    if (attrs === null || attrs === undefined) return '';
+    var parts = [];
+    for (var index = 0; index < attrs.length; index++) {
+      var attr = attrs[index];
+      parts.push(attr.name + '=' + attr.value);
+    }
+    return parts.join('\u0001');
+  }
+
+  function computedCacheKey(element) {
+    var document_ = element.ownerDocument || globalThis.document;
+    var dialogState = '';
+    if (element.localName === 'dialog' && typeof element.matches === 'function') {
+      try { dialogState = element.matches(':modal') ? 'modal' : 'dialog'; } catch (error) {}
+    }
+    var popoverState = '';
+    if (typeof element.hasAttribute === 'function' && element.hasAttribute('popover') &&
+        typeof element.matches === 'function') {
+      try { popoverState = element.matches(':popover-open') ? 'open' : 'closed'; } catch (error) {}
+    }
+    var focusState = '';
+    if (typeof globalThis.__zipFocusGeneration === 'function') {
+      try { focusState = String(globalThis.__zipFocusGeneration()); } catch (error) {}
+    }
+    var directionState = '';
+    if (typeof globalThis.__zipDirectionality === 'function') {
+      try { directionState = globalThis.__zipDirectionality(element); } catch (error) {}
+    }
+    var parts = [
+      stylesheetKey(document_),
+      textOf(element),
+      element.localName || '',
+      element.namespaceURI || '',
+      dialogState,
+      popoverState,
+      focusState,
+      directionState,
+      metaColorSchemeValue(element),
+      attributesKey(element),
+      String(nodeKey(element.parentNode)),
+      String(nodeKey(element.previousElementSibling)),
+      String(nodeKey(element.nextElementSibling)),
+      String(element.parentNode && element.parentNode.childNodes
+        ? element.parentNode.childNodes.length : 0)
+    ];
+    if (typeof globalThis.__zipSmilCacheKey === 'function') {
+      try {
+        var smilKey = globalThis.__zipSmilCacheKey(element);
+        if (smilKey !== '') parts.push(smilKey);
+      } catch (error) {}
+    }
+    var node = element.parentNode;
+    var depth = 0;
+    while (node !== null && node !== undefined && node.nodeType === 1 && depth < 64) {
+      parts.push(String(nodeKey(node)) + ':' + (node.localName || '') + ':' + attributesKey(node));
+      node = node.parentNode;
+      depth++;
+    }
+    return parts.join('\u0002');
+  }
+

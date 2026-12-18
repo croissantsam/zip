@@ -20,6 +20,10 @@ runs promise jobs between steps and page network work advances.
 ## Public API
 
 - `run_suite(suite, directory, revision)`: run one suite-relative directory.
+- `run_suite_matching(..., filter)`: run the files whose path contains one part.
+- `run_suite_with(suite, directory, revision, options)`: run with `RunOptions`:
+  one or more path filters, the number of files to run at the same time
+  (`jobs`), and the wall-clock limit of one file (`file_time_limit`).
 - `RunSummary`, `FileOutcome`: per-file counts, the first failure and the
   results file.
 - `HarnessServer`: the server alone, with `origin` and `second_origin`, so a
@@ -112,7 +116,10 @@ runs promise jobs between steps and page network work advances.
 - A `*-manual.html` file waits for a person to edit a control, so its test body
   never runs here. It stays a failure with `the file declared no tests`.
 - There is one result per test file, in path order. A file passes only when it
-  declared at least one test, every test passed and no script threw.
+  declared at least one test, every test passed and no script threw. `--jobs`
+  defaults to one per core; the worker count never changes the results file,
+  only its wall time. A file time limit (default 300 s) is wall time, so a
+  loaded machine can turn a slow file into a time-out failure.
 - A file the harness cannot run yet is a `skip` with a reason. A file with a
   failing or timed-out test is a `fail`.
 - `testharnessreport.js` is not run: it reports only to a parent browser.
@@ -154,11 +161,19 @@ runs promise jobs between steps and page network work advances.
   A quiet turn sleeps 1 ms: a turn is only a few evaluations, so without the
   wait the budget could burn faster than a V8 background task (a WebAssembly
   compilation pumped by `ScriptRealm::pump`) needs to finish and post.
-- A file that runs longer than 180 seconds is stopped through
+- A file that runs longer than its limit (300 seconds by default,
+  `--timeout SECS` on the command line) is stopped through
   `ScriptRealm::abort_handle` and recorded as a failure with "the file ran
-  longer than 180 seconds". A script that loops forever, such as a custom
-  element constructor that rebuilds the tree it walks, cannot hold the whole
-  run.
+  longer than N seconds". The event loop also checks the deadline each turn, so
+  a file that only waits ends near the limit and not after the 50,000-step
+  budget. A script that loops forever, such as a custom element constructor
+  that rebuilds the tree it walks, cannot hold the whole run.
+- Files can run at the same time (`jobs`, `--jobs N`, default one per core).
+  Each worker thread opens one page and one realm at a time and shares the
+  loopback server. Results stay in path order, because the main thread puts
+  every outcome back in the slot of its candidate.
+- The console log of a page prints only when it is not empty; an empty log
+  prints nothing, so a full run does not write a line on every event-loop turn.
 - Timers run shortest delay first, and promise jobs run after each evaluation.
   A `promise_test` can therefore make progress between steps. A test that waits
   for a page API the engine lacks still times out.
@@ -252,6 +267,13 @@ cargo test -p zip-wpt-harness
 cargo clippy -p zip-wpt-harness --all-targets -- -D warnings
 cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results --details
 cargo run -p zip-wpt-harness -- dom --failures
+
+# One group, several filters, and a short limit per file while iterating.
+cargo run -p zip-wpt-harness -- html --filter html/semantics/forms \
+  --filter html/semantics/document-metadata --timeout 20
+
+# Run with fewer or more worker threads.
+cargo run -p zip-wpt-harness -- html --jobs 8 --out target/wpt.html.results
 
 # Serve the checkout and read one resource with curl, before a case uses it.
 cargo run -p zip-wpt-harness -- --serve

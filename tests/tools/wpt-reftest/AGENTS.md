@@ -40,6 +40,8 @@ case a reftest cannot catch on its own: two pages with the same wrong color.
 - `run_suite_with_jobs(suite, revision, filter, chrome, jobs)`: the same run
   with `jobs` workers; results stay in path order, so the results file matches
   a serial run.
+- `run_cases(suite, revision, paths, chrome, jobs)`: the same run over an
+  explicit list of suite-relative case paths, for the smoke gate.
 - `Chrome`: the reference browser, with `Chrome::new(binary, references,
   refresh)` and `Chrome::detect()`.
 - `RunSummary`, `Case`, `Outcome`: the records and the results file.
@@ -134,10 +136,21 @@ cargo run -p zip-wpt-reftest -- --verify-passes --jobs 4 \
   --out target/wpt.reftest.verified.results
 cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds --fail-causes
 cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds --summary
+cargo run -p zip-wpt-reftest -- --cases tests/tools/wpt-reftest/smoke.txt \
+  --out target/wpt.reftest.smoke.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
   --results target/wpt.reftest.results
 ```
+
+`--jobs N` defaults to one worker per core. Each worker has its own page and
+its own Chromium profile, and the results keep the serial path order, so a
+parallel run writes the same results file as `--jobs 1`.
+
+`smoke.txt` lists 300 fixed cases across the 15 largest `css/` directories, a
+mix of passes and failures. Run it after a directory run to catch a loss
+outside the directory that changed. `--fail-causes` lists the top five causes
+of each directory.
 
 A Chromium screenshot costs about a second, so a run with `--chromium` needs a
 filter. The cache makes the second run free: only a page without a screenshot
