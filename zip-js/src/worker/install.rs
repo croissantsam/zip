@@ -1,0 +1,295 @@
+use crate::ScriptError;
+use crate::bindings::{error, string};
+use v8::{
+    Context, FunctionCallbackArguments, Global, Integer, Local, PinScope, ReturnValue,
+    Value,
+};
+use zip_net::{DataUrl, Url};
+
+use super::state::STATE;
+use super::{PREAMBLE, SURFACE};
+
+/// Runs `__zipWorkerCreate`: loads a worker script and opens its realm.
+pub(crate) fn worker_create(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let requested = arguments.get(0).to_rust_string_lossy(scope);
+    let given = arguments.get(1);
+    let shared = arguments.get(2).boolean_value(scope);
+    let page = arguments.get(3).to_rust_string_lossy(scope);
+    let policy = arguments.get(4).to_rust_string_lossy(scope);
+    let is_module = arguments.get(5).boolean_value(scope);
+    let owner =
+        (!arguments.get(6).is_null_or_undefined()).then(|| Global::new(scope, arguments.get(6)));
+    let secure_arg = arguments.get(7);
+    let secure = if secure_arg.is_undefined() {
+        true
+    } else {
+        secure_arg.boolean_value(scope)
+    };
+    let policy = if policy.is_empty() {
+        "strict-origin-when-cross-origin".to_owned()
+    } else {
+        policy
+    };
+    let loaded = if given.is_null_or_undefined() {
+        load_worker_script(
+            &requested,
+            (!page.is_empty()).then_some(page.as_str()),
+            &policy,
+        )
+    } else {
+        Some((
+            given.to_rust_string_lossy(scope),
+            requested,
+            Some(policy.clone()),
+            None,
+        ))
+    };
+    let Some((source, url, referrer_policy, csp)) = loaded else {
+        return_value.set(Integer::new(scope, 0).into());
+        return;
+    };
+    match spawn(
+        scope,
+        &url,
+        &source,
+        shared,
+        is_module,
+        referrer_policy.as_deref(),
+        owner.as_ref(),
+        csp.as_deref(),
+        secure,
+    ) {
+        Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
+        Err(_) => return_value.set(Integer::new(scope, 0).into()),
+    }
+}
+
+/// Loads a worker script: the decoded `data:` URL, or the host loader.
+fn load_worker_script(
+    url: &str,
+    referrer: Option<&str>,
+    referrer_policy: &str,
+) -> Option<(String, String, Option<String>, Option<String>)> {
+    if let Some(text) = data_script_source(url) {
+        return Some((text, url.to_owned(), Some(referrer_policy.to_owned()), None));
+    }
+    let request = crate::ScriptRequest {
+        url: url.to_owned(),
+        referrer: referrer.map(str::to_owned),
+        referrer_policy: referrer_policy.to_owned(),
+    };
+    let loaded = crate::load_worker_script_resource(&request)?;
+    if !is_javascript_mime(loaded.content_type.as_deref()) {
+        return None;
+    }
+    let final_url = if loaded.url.is_empty() {
+        url.to_owned()
+    } else {
+        loaded.url
+    };
+    let policy = loaded
+        .referrer_policy
+        .or_else(|| Some("strict-origin-when-cross-origin".to_owned()));
+    Some((loaded.text, final_url, policy, loaded.csp))
+}
+
+/// Reports whether a worker script response has a JavaScript MIME type.
+///
+/// A classic worker script and `importScripts` require one, whatever the
+/// response says about `nosniff`.
+fn is_javascript_mime(content_type: Option<&str>) -> bool {
+    let Some(value) = content_type else {
+        return false;
+    };
+    let Some(serialized) = zip_net::extract_mime_type(value) else {
+        return false;
+    };
+    let essence = serialized
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    matches!(
+        essence.as_str(),
+        "application/ecmascript"
+            | "application/javascript"
+            | "application/x-ecmascript"
+            | "application/x-javascript"
+            | "text/ecmascript"
+            | "text/javascript"
+            | "text/javascript1.0"
+            | "text/javascript1.1"
+            | "text/javascript1.2"
+            | "text/javascript1.3"
+            | "text/javascript1.4"
+            | "text/javascript1.5"
+            | "text/jscript"
+            | "text/livescript"
+            | "text/x-ecmascript"
+            | "text/x-javascript"
+    )
+}
+
+/// Decodes a `data:` script source, or returns `None` for another URL.
+fn data_script_source(url: &str) -> Option<String> {
+    if !url.starts_with("data:") {
+        return None;
+    }
+    let parsed = Url::parse(url).ok()?;
+    let data = DataUrl::parse(&parsed).ok()??;
+    String::from_utf8(data.bytes().to_vec()).ok()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn(
+    scope: &mut PinScope<'_, '_>,
+    url: &str,
+    source: &str,
+    shared: bool,
+    is_module: bool,
+    referrer_policy: Option<&str>,
+    owner: Option<&Global<Value>>,
+    csp: Option<&str>,
+    secure: bool,
+) -> Result<u64, ScriptError> {
+    let page_context = scope.get_current_context();
+    let page_context_handle = Global::new(scope, page_context);
+    let id = STATE.with(|cell| {
+        let mut state = cell.borrow_mut();
+        state.next_id += 1;
+        state.next_id
+    });
+    let context = Context::new(scope, Default::default());
+    {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        if let Some(token) = crate::realm::origin_token(scope) {
+            context.set_security_token(token);
+        }
+        install_worker(scope, url, shared, referrer_policy, secure)?;
+        let global = scope.get_current_context().global(scope);
+        if let Some(owner) = owner
+            && let Some(key) = string(scope, "__zipCSPOwnerDocument")
+        {
+            global.set(scope, key.into(), Local::new(scope, owner));
+        }
+        if let Some(text) = csp
+            && let Some(key) = string(scope, "__zipWorkerCSP")
+            && let Some(value) = string(scope, text)
+        {
+            global.set(scope, key.into(), value.into());
+        }
+        let _ = crate::eval_in_scope(
+            scope,
+            "if (globalThis.__zipCSPWorkerDocument) { if (globalThis.__zipCSPOwnerDocument && typeof globalThis.__zipCSPInherit === 'function') { globalThis.__zipCSPInherit(globalThis.__zipCSPOwnerDocument, globalThis.__zipCSPWorkerDocument); } if (typeof globalThis.__zipWorkerCSP === 'string' && globalThis.__zipWorkerCSP !== '' && typeof globalThis.__zipCSPAddPolicy === 'function') { globalThis.__zipCSPAddPolicy(globalThis.__zipCSPWorkerDocument, globalThis.__zipWorkerCSP, 'enforce'); } }",
+        );
+    }
+    let context_handle = Global::new(scope, context);
+    STATE.with(|cell| {
+        cell.borrow_mut().workers.insert(
+            id,
+            Worker {
+                context: context_handle,
+                page_context: page_context_handle,
+                closed: false,
+                terminated: false,
+            },
+        );
+    });
+    let failure = {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        if is_module {
+            let policy = referrer_policy.unwrap_or("strict-origin-when-cross-origin");
+            crate::es_modules::evaluate_module(scope, source, url, url, policy)
+                .err()
+                .map(|error| error.to_string())
+        } else {
+            crate::eval_in_scope(scope, source)
+                .err()
+                .map(|error| error.to_string())
+        }
+    };
+    if let Some(message) = failure {
+        STATE.with(|cell| {
+            cell.borrow_mut().to_page.push_back(PageEvent::Error {
+                worker: id,
+                message,
+            });
+        });
+    } else if shared {
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let _ = crate::eval_in_scope(scope, "__zipSharedWorkerConnect();");
+    }
+    Ok(id)
+}
+
+fn install_worker(
+    scope: &mut PinScope<'_, '_>,
+    url: &str,
+    shared: bool,
+    referrer_policy: Option<&str>,
+    secure: bool,
+) -> Result<(), ScriptError> {
+    let preamble =
+        string(scope, PREAMBLE).ok_or_else(|| error("cannot allocate the worker preamble"))?;
+    let script = v8::Script::compile(scope, preamble, None)
+        .ok_or_else(|| error("cannot compile the worker preamble"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the worker preamble"))?;
+    crate::crypto::install(scope)?;
+    crate::url_api::install(scope)?;
+    crate::search_params::install(scope)?;
+    crate::blob::install(scope)?;
+    crate::encode::install(scope)?;
+    crate::net::install(scope)?;
+    crate::sw::install(scope)?;
+    {
+        let global = scope.get_current_context().global(scope);
+        if let Some(key) = string(scope, "__zipSecureContext") {
+            global.set(scope, key.into(), v8::Boolean::new(scope, secure).into());
+        }
+    }
+    crate::mixed::install(scope)?;
+    crate::wasm::install(scope)?;
+    crate::xhr::install(scope)?;
+    crate::csp::install(scope)?;
+    crate::events::install(scope)?;
+    crate::abort::install(scope)?;
+    // A worker can create nested workers, so it has the page-side Worker
+    // class and its delivery hooks too.
+    install(scope)?;
+    let global = scope.get_current_context().global(scope);
+    if let Some(value) = string(scope, url)
+        && let Some(key) = string(scope, "__zipWorkerUrl")
+    {
+        global.set(scope, key.into(), value.into());
+    }
+    if shared && let Some(key) = string(scope, "__zipWorkerShared") {
+        global.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+    }
+    if let Some(policy) = referrer_policy
+        && let Some(value) = string(scope, policy)
+        && let Some(key) = string(scope, "__zipReferrerPolicy")
+    {
+        global.set(scope, key.into(), value.into());
+    }
+    set_function(scope, global, "__zipWorkerPostMessage", worker_post_message);
+    set_function(scope, global, "__zipWorkerClose", worker_close);
+    set_function(scope, global, "__zipWorkerSetTimer", worker_set_timer);
+    set_function(scope, global, "__zipWorkerClearTimer", worker_clear_timer);
+    set_function(scope, global, "__zipWorkerLoadScript", worker_load_script);
+    let surface =
+        string(scope, SURFACE).ok_or_else(|| error("cannot allocate the worker surface"))?;
+    let script = v8::Script::compile(scope, surface, None)
+        .ok_or_else(|| error("cannot compile the worker surface"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the worker surface"))?;
+    Ok(())
+}
+

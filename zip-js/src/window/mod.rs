@@ -1,0 +1,332 @@
+//! The window object of a page: `window.open`, `window.close`, `window.name`,
+//! `window.opener`, `window.closed`, `window.length` and the bridge behind them.
+//!
+//! The feature-module contract is in [`super`]. A window belongs to the host:
+//! another page, its name and whether it is closed are state of the engine, not
+//! of this crate. This module declares [`WindowHost`], a host installs one with
+//! [`set_window_host`], and the bindings ask it for each read and write.
+//!
+//! With no host a page has no opener, no child window, a length of zero and a
+//! name that stays empty, and `window.open` returns `null`. That is the state
+//! of a page a harness runs with no window manager.
+//!
+//! A window a page opens is a proxy, not a realm: the engine owns its page and
+//! its document, so this crate gives the reads that need no document. The
+//! `document` of another window stays absent.
+
+use crate::ScriptError;
+use crate::bindings::{error, set_function, string, throw_dom_exception};
+use std::cell::Cell;
+use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
+
+/// The error a host reports for a window or history call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowError {
+    /// The URL is not same origin with the page. The binding throws
+    /// `SecurityError`.
+    Security,
+    /// The host cannot do the call. The binding throws `NotSupportedError`.
+    Unsupported,
+}
+
+/// The windows and the session history that a host lends to a page realm.
+///
+/// Every method has a default, so a host implements only the calls it can
+/// serve. The defaults describe a page with no window manager: no opener, no
+/// child window and no history beyond its own entry.
+pub trait WindowHost: Send + Sync {
+    /// Returns the number of entries in the session history of the page.
+    fn history_length(&self) -> usize {
+        0
+    }
+
+    /// Returns the serialized state of the current entry, when it has one.
+    fn history_state(&self) -> Option<String> {
+        None
+    }
+
+    /// Adds one entry, with a serialized state and an optional URL.
+    ///
+    /// The host resolves the URL against the page and checks its origin. A host
+    /// with no session history accepts the call: a same-document entry costs it
+    /// nothing, and `history.length` follows the list of the realm.
+    fn push_state(&self, state: Option<&str>, url: Option<&str>) -> Result<(), WindowError> {
+        let _ = (state, url);
+        Ok(())
+    }
+
+    /// Replaces the current entry, with a serialized state and an optional URL.
+    fn replace_state(&self, state: Option<&str>, url: Option<&str>) -> Result<(), WindowError> {
+        let _ = (state, url);
+        Ok(())
+    }
+
+    /// Moves `delta` entries through the session history, and reloads the page
+    /// when `delta` is zero. Returns whether the host moved.
+    fn go_history(&self, delta: i64) -> bool {
+        let _ = delta;
+        false
+    }
+
+    /// Returns the number of child windows the engine holds for the page.
+    fn frame_count(&self) -> usize {
+        0
+    }
+
+    /// Returns the name of the page's window, or an empty string.
+    fn window_name(&self) -> String {
+        String::new()
+    }
+
+    /// Sets the name of the page's window.
+    fn set_window_name(&self, name: &str) {
+        let _ = name;
+    }
+
+    /// Returns the identifier of the window that opened the page, when one did.
+    fn opener(&self) -> Option<u64> {
+        None
+    }
+
+    /// Reports whether a window is closed. `None` names the page itself.
+    fn is_closed(&self, window: Option<u64>) -> bool {
+        window.is_none()
+    }
+
+    /// Closes a window. `None` names the page itself.
+    fn close(&self, window: Option<u64>) {
+        let _ = window;
+    }
+
+    /// Opens a window and returns its identifier, or `None` when the host
+    /// refuses. A `url` of `None` asks for an empty document.
+    fn open(&self, url: Option<&str>, target: &str, features: &str) -> Option<u64> {
+        let _ = (url, target, features);
+        None
+    }
+
+    /// Notes a form submission that the realm cannot perform alone.
+    ///
+    /// The realm has already built the entry list. `url` is an absolute
+    /// address and carries the query of a `get`; `method` is `get`, `post` or
+    /// `dialog`; `target` is the target name as the form wrote it; `enctype`
+    /// is the encoding name; and `body` is the urlencoded entry list, empty
+    /// when the form has no successful control. A host that can navigate
+    /// returns `true`, and the realm stops.
+    fn submit_form(
+        &self,
+        url: &str,
+        method: &str,
+        target: &str,
+        enctype: &str,
+        body: &str,
+    ) -> bool {
+        let _ = (url, method, target, enctype, body);
+        false
+    }
+}
+
+thread_local! {
+    /// Set while a frame fires its unload events: a browser refuses a popup
+    /// from a page that is being unloaded, as the term nesting level does.
+    static UNLOADING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Marks whether an unload of a frame is in progress.
+pub(crate) fn set_unloading(value: bool) {
+    UNLOADING.with(|cell| cell.set(value));
+}
+
+/// Reports whether a frame unload is in progress.
+pub(crate) fn is_unloading() -> bool {
+    UNLOADING.with(|cell| cell.get())
+}
+
+/// Reads from the window host of the realm, or gives `fallback` when it has no
+/// host.
+pub(crate) fn with_host<T>(read: impl FnOnce(&dyn WindowHost) -> T, fallback: T) -> T {
+    match crate::window_host() {
+        Some(host) => read(host.as_ref()),
+        None => fallback,
+    }
+}
+
+/// The JavaScript side of the window, installed once per realm.
+///
+/// A name, an opener and a child window belong to the host, and the bindings
+/// ask it on every read, so a name the engine changes reaches the page. The
+/// object of an opened window is a proxy: it carries the reads that need no
+/// document, and its `document` stays absent.
+const WINDOW: &str = concat!(
+    include_str!("js/events.js"),
+    include_str!("js/documents.js"),
+    include_str!("js/proxy.js"),
+    include_str!("js/accessors.js"),
+    include_str!("js/frame.js"),
+    include_str!("js/open.js"),
+    include_str!("js/forms.js"),
+    include_str!("js/misc.js")
+);
+
+/// Installs the window host functions and the window object. Called once per realm.
+pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    let global = scope.get_current_context().global(scope);
+    set_function(scope, global, "__zipWindowName", window_name);
+    set_function(scope, global, "__zipSetWindowName", set_window_name);
+    set_function(scope, global, "__zipWindowOpener", window_opener);
+    set_function(scope, global, "__zipWindowClosed", window_closed);
+    set_function(scope, global, "__zipWindowClose", window_close);
+    set_function(scope, global, "__zipWindowOpen", window_open);
+    set_function(scope, global, "__zipSetUnloading", set_unloading_binding);
+    set_function(scope, global, "__zipUnloading", window_unloading);
+    set_function(scope, global, "__zipFrameCount", frame_count);
+    let source =
+        string(scope, WINDOW).ok_or_else(|| error("cannot allocate the window bindings"))?;
+    let script = v8::Script::compile(scope, source, None)
+        .ok_or_else(|| error("cannot compile the window bindings"))?;
+    script
+        .run(scope)
+        .ok_or_else(|| error("cannot install the window bindings"))?;
+    Ok(())
+}
+
+/// Runs `__zipWindowName`.
+fn window_name(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let name = with_host(|host| host.window_name(), String::new());
+    if let Some(text) = string(scope, &name) {
+        return_value.set(text.into());
+    }
+}
+
+/// Runs `__zipSetWindowName`.
+fn set_window_name(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let name = arguments.get(0).to_rust_string_lossy(scope);
+    with_host(|host| host.set_window_name(&name), ());
+}
+
+/// Runs `__zipWindowOpener`: the opener identifier, or `-1`.
+fn window_opener(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let opener = with_host(|host| host.opener(), None);
+    let id = opener.map_or(-1.0, |id| id as f64);
+    return_value.set(v8::Number::new(scope, id).into());
+}
+
+/// Runs `__zipWindowClosed`: whether a window is closed, `-1` naming this page.
+fn window_closed(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let id = window_id(&arguments, scope);
+    let closed = with_host(|host| host.is_closed(id), id.is_none());
+    return_value.set(v8::Boolean::new(scope, closed).into());
+}
+
+/// Runs `__zipWindowClose`.
+fn window_close(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let id = window_id(&arguments, scope);
+    with_host(|host| host.close(id), ());
+}
+
+/// Runs `__zipSetUnloading`: marks whether an unload of a frame is running.
+fn set_unloading_binding(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let value = arguments.get(0).boolean_value(scope);
+    set_unloading(value);
+}
+
+/// Runs `__zipUnloading`: whether an unload of a frame is in progress.
+fn window_unloading(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    return_value.set(v8::Boolean::new(scope, is_unloading()).into());
+}
+
+/// Runs `__zipWindowOpen`: the identifier of the new window, or `-1`.
+fn window_open(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    if is_unloading() {
+        return_value.set(v8::Number::new(scope, -1.0).into());
+        return;
+    }
+    let url = optional_text(&arguments, scope, 0);
+    let target = arguments.get(1).to_rust_string_lossy(scope);
+    let features = arguments.get(2).to_rust_string_lossy(scope);
+    let opened = with_host(|host| host.open(url.as_deref(), &target, &features), None);
+    let id = opened.map_or(-1.0, |id| id as f64);
+    return_value.set(v8::Number::new(scope, id).into());
+}
+
+/// Runs `__zipFrameCount`: the number of child windows of the page.
+fn frame_count(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let count = with_host(|host| host.frame_count(), 0);
+    return_value.set(v8::Number::new(scope, count as f64).into());
+}
+
+/// Reads one argument as an identifier of a window, or `None` for this page.
+fn window_id(arguments: &FunctionCallbackArguments<'_>, scope: &PinScope<'_, '_>) -> Option<u64> {
+    let value = arguments.get(0);
+    if !value.is_number() {
+        return None;
+    }
+    let id = value.number_value(scope).unwrap_or(-1.0);
+    if id < 0.0 { None } else { Some(id as u64) }
+}
+
+/// Reads one argument as text, and treats an empty string as absent.
+fn optional_text(
+    arguments: &FunctionCallbackArguments<'_>,
+    scope: &PinScope<'_, '_>,
+    index: i32,
+) -> Option<String> {
+    let value = arguments.get(index);
+    if value.is_null_or_undefined() {
+        return None;
+    }
+    let text = value.to_rust_string_lossy(scope);
+    if text.is_empty() { None } else { Some(text) }
+}
+
+/// Throws the `DOMException` that a host error names.
+pub(crate) fn throw_window_error(scope: &PinScope<'_, '_>, error: WindowError) {
+    match error {
+        WindowError::Security => throw_dom_exception(
+            scope,
+            "SecurityError",
+            "the URL is not same origin with the page",
+        ),
+        WindowError::Unsupported => throw_dom_exception(
+            scope,
+            "NotSupportedError",
+            "the host cannot use the session history",
+        ),
+    }
+}

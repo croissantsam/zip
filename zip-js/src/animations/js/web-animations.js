@@ -1,0 +1,115 @@
+  // ----- Web Animations ---------------------------------------------------
+
+  function Animation() {
+    this._records = [];
+    this._time = 0;
+    this._playState = 'idle';
+    this._cancelled = false;
+  }
+
+  function keyframesByProperty(keyframes) {
+    var byProperty = Object.create(null);
+    var list = Array.isArray(keyframes) ? keyframes : [];
+    for (var index = 0; index < list.length; index++) {
+      var frame = list[index];
+      if (frame === null || typeof frame !== 'object') continue;
+      var offset = frame.offset;
+      if (offset === undefined || offset === null) {
+        offset = list.length === 1 ? 0 : index / (list.length - 1);
+      }
+      for (var key in frame) {
+        if (key === 'offset' || key === 'composite' || key === 'easing') continue;
+        var prop = key.indexOf('--') === 0 ? key : dashedName(key);
+        if (byProperty[prop] === undefined) byProperty[prop] = [];
+        byProperty[prop].push({
+          offset: Number(offset),
+          value: frame[key],
+          composite: frame.composite || 'replace'
+        });
+      }
+    }
+    return byProperty;
+  }
+
+  function defineAnimationAccessors() {
+    var descriptors = {
+      currentTime: {
+        get: function () { return this._time; },
+        set: function (value) {
+          this._time = Number(value) || 0;
+        }
+      },
+      playState: {
+        get: function () { return this._playState || 'running'; },
+        set: function (value) { this._playState = value; }
+      }
+    };
+    Object.defineProperty(Animation.prototype, 'currentTime', descriptors.currentTime);
+    Object.defineProperty(Animation.prototype, 'playState', {
+      get: function () { return this._playState; },
+      set: function (value) { this._playState = value; },
+      configurable: true
+    });
+    Animation.prototype.pause = function () { this._playState = 'paused'; };
+    Animation.prototype.play = function () { this._playState = 'running'; };
+    Animation.prototype.finish = function () {
+      this._time = this._duration || 0;
+      this._playState = 'finished';
+    };
+    Animation.prototype.cancel = function () {
+      this._cancelled = true;
+      this._playState = 'idle';
+    };
+    Animation.prototype.reverse = function () { this._playState = 'running'; };
+  }
+
+  function installAnimate() {
+    if (Object.getOwnPropertyDescriptor(Element.prototype, 'animate')) return;
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true, enumerable: true, writable: true,
+      value: function (keyframes, options) {
+        var animation = new Animation();
+        var settings = options === undefined || options === null ? {} : options;
+        if (typeof settings === 'number') settings = {duration: settings};
+        animation._time = 0;
+        animation._duration = Number(settings.duration) || 0;
+        animation._delay = Number(settings.delay) || 0;
+        animation._easing = settings.easing || 'linear';
+        animation._fill = settings.fill || 'none';
+        animation._playState = 'running';
+        animation._byProperty = keyframesByProperty(keyframes);
+        var records = WA.get(this);
+        if (records === undefined) {
+          records = [];
+          WA.set(this, records);
+        }
+        animation._target = this;
+        records.push(animation);
+        return animation;
+      }
+    });
+    if (typeof globalThis.Animation !== 'function') {
+      globalThis.Animation = Animation;
+    }
+  }
+
+  function webAnimationValue(element, prop) {
+    var records = WA.get(element);
+    if (records === undefined) return null;
+    for (var index = records.length - 1; index >= 0; index--) {
+      var animation = records[index];
+      if (animation._cancelled === true) continue;
+      if (!animation._byProperty || animation._byProperty[prop] === undefined) continue;
+      var duration = animation._duration;
+      var fraction = duration > 0 ? (animation._time - animation._delay) / duration : 0;
+      if (fraction < 0) fraction = 0;
+      if (fraction > 1 && animation._fill !== 'forwards' && animation._fill !== 'both') {
+        fraction = 1;
+      }
+      var progress = parseEasing(animation._easing)(fraction);
+      var underlying = attributeOrInline(element, prop);
+      return evaluateFrames(animation._byProperty[prop], progress, underlying, prop);
+    }
+    return null;
+  }
+
