@@ -252,31 +252,6 @@ impl HttpCache {
         Self::default()
     }
 
-    /// Returns the number of stored responses.
-    ///
-    /// The three methods below serve a host that inspects or resets the cache
-    /// of a page; the HTTP client calls none of them, so they carry an `allow`
-    /// until that host API exists.
-    #[must_use]
-    #[allow(dead_code)]
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    /// Reports whether the cache holds no response.
-    #[must_use]
-    #[allow(dead_code)]
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
-    /// Removes every stored response.
-    #[allow(dead_code)]
-    pub fn clear(&mut self) {
-        self.entries.clear();
-        self.serial = 0;
-    }
-
     /// Moves the clock of the cache forward by `millis` milliseconds.
     ///
     /// The freshness math reads the time as the real clock plus this offset, so

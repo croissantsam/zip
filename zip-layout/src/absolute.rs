@@ -42,18 +42,35 @@ fn constraint(
     }
 }
 
-/// Clamps one content size by its min and max constraints.
-#[allow(clippy::too_many_arguments)]
-fn clamp_dimension(
-    style: Option<&zip_style::ComputedStyle<'_>>,
+/// The value and constraints that size one axis of an absolutely positioned box.
+struct Dimension {
+    /// The size before constraints.
     value: f32,
+    /// Property that names the minimum size.
     minimum: PropertyId,
+    /// Property that names the maximum size.
     maximum: PropertyId,
+    /// Basis of a percentage size, when definite.
     base: Option<f32>,
+    /// Width of the border and padding along this axis.
     edges: f32,
+    /// The viewport that viewport units resolve against.
     viewport: Option<zip_base::ViewportSize>,
+    /// True when the declared sizes include the border and padding.
     border_box: bool,
-) -> f32 {
+}
+
+/// Clamps one content size by its min and max constraints.
+fn clamp_dimension(style: Option<&zip_style::ComputedStyle<'_>>, dimension: Dimension) -> f32 {
+    let Dimension {
+        value,
+        minimum,
+        maximum,
+        base,
+        edges,
+        viewport,
+        border_box,
+    } = dimension;
     let adjust = |declared: f32| {
         if border_box {
             (declared - edges).max(0.0)
@@ -187,25 +204,29 @@ pub(crate) fn layout_absolute(
         let clamp_width = |value: f32| {
             clamp_dimension(
                 style,
-                value,
-                PropertyId::MinWidth,
-                PropertyId::MaxWidth,
-                Some(base),
-                edges_x,
-                viewport,
-                border,
+                Dimension {
+                    value,
+                    minimum: PropertyId::MinWidth,
+                    maximum: PropertyId::MaxWidth,
+                    base: Some(base),
+                    edges: edges_x,
+                    viewport,
+                    border_box: border,
+                },
             )
         };
         let clamp_height = |value: f32| {
             clamp_dimension(
                 style,
-                value,
-                PropertyId::MinHeight,
-                PropertyId::MaxHeight,
-                containing.height,
-                edges_y,
-                viewport,
-                border,
+                Dimension {
+                    value,
+                    minimum: PropertyId::MinHeight,
+                    maximum: PropertyId::MaxHeight,
+                    base: containing.height,
+                    edges: edges_y,
+                    viewport,
+                    border_box: border,
+                },
             )
         };
         let automatic_width = style.is_none_or(|computed| {
@@ -281,10 +302,12 @@ pub(crate) fn layout_absolute(
             document,
             node,
             style,
-            containing.width,
-            containing.height,
-            flow.viewport,
-            edges_x,
+            crate::image::ReplacedBox {
+                base_width: containing.width,
+                base_height: containing.height,
+                viewport: flow.viewport,
+                edges: edges_x,
+            },
             flow.image_sizes,
         ) {
             let fills_width =
@@ -383,14 +406,16 @@ pub(crate) fn layout_absolute(
     } else {
         let children_height = layout_children(document, node, styles, content, false, inside, flow);
         let text_height = text::layout_inline(
-            document,
-            styles,
-            node,
-            content.x,
-            content.y + children_height,
-            content.width,
-            flow.fonts,
-            Some(flow.image_sizes),
+            text::InlineContent {
+                document,
+                styles,
+                node,
+                x: content.x,
+                y: content.y + children_height,
+                width: content.width,
+                fonts: flow.fonts,
+                images: Some(flow.image_sizes),
+            },
             flow.runs,
         );
         (children_height, text_height)
@@ -496,35 +521,39 @@ pub(crate) fn layout_absolute(
     let frame = [x, y, x + box_width, y + height];
     let background_image = background_layer(
         style,
-        PropertyId::BackgroundImage,
-        PropertyId::BackgroundRepeat,
-        PropertyId::BackgroundPosition,
-        PropertyId::BackgroundSize,
-        PropertyId::BackgroundClip,
-        x,
-        y,
-        box_width,
-        height,
-        frame,
-        block_radius,
-        block_shape,
+        crate::image::BackgroundLayer {
+            image: PropertyId::BackgroundImage,
+            repeat: PropertyId::BackgroundRepeat,
+            position: PropertyId::BackgroundPosition,
+            size: PropertyId::BackgroundSize,
+            clip: PropertyId::BackgroundClip,
+            x,
+            y,
+            width: box_width,
+            height,
+            frame,
+            radius: block_radius,
+            corner_shape: block_shape,
+        },
         flow.image_sizes,
         flow.image_urls,
     );
     let background_image2 = background_layer(
         style,
-        PropertyId::BackgroundImage2,
-        PropertyId::BackgroundRepeat2,
-        PropertyId::BackgroundPosition2,
-        PropertyId::BackgroundSize2,
-        PropertyId::BackgroundClip2,
-        x,
-        y,
-        box_width,
-        height,
-        frame,
-        block_radius,
-        block_shape,
+        crate::image::BackgroundLayer {
+            image: PropertyId::BackgroundImage2,
+            repeat: PropertyId::BackgroundRepeat2,
+            position: PropertyId::BackgroundPosition2,
+            size: PropertyId::BackgroundSize2,
+            clip: PropertyId::BackgroundClip2,
+            x,
+            y,
+            width: box_width,
+            height,
+            frame,
+            radius: block_radius,
+            corner_shape: block_shape,
+        },
         flow.image_sizes,
         flow.image_urls,
     );
@@ -544,17 +573,19 @@ pub(crate) fn layout_absolute(
             let intrinsic = flow.image_sizes.get(&url)?;
             content_layer(
                 style,
-                [
-                    x + left_width + padding_left,
-                    y + top_width + padding_top,
-                    content_width,
-                    content_height,
-                ],
-                (intrinsic.width, intrinsic.height),
-                url,
-                frame,
-                block_radius,
-                block_shape,
+                crate::image::ContentImage {
+                    content: [
+                        x + left_width + padding_left,
+                        y + top_width + padding_top,
+                        content_width,
+                        content_height,
+                    ],
+                    intrinsic: (intrinsic.width, intrinsic.height),
+                    url,
+                    frame,
+                    radius: block_radius,
+                    corner_shape: block_shape,
+                },
                 flow.image_urls,
             )
         })

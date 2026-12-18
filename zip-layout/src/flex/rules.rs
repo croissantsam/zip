@@ -19,6 +19,64 @@ use zip_style::{ComputedStyle, ComputedStyles};
 /// The margin box of one item along the gap axis: its two edges.
 type Span = (f32, f32);
 
+/// The styles and items that one gap-rule pass reads.
+#[derive(Clone, Copy)]
+pub(super) struct LineItems<'a, 'b> {
+    /// The computed styles of the page nodes.
+    pub(super) styles: &'a ComputedStyles<'b>,
+    /// The items of the container.
+    pub(super) items: &'a [Item],
+    /// Main-axis size that resolves the item margins.
+    pub(super) base: f32,
+}
+
+/// The cross-axis geometry of one row line whose column rules are built.
+#[derive(Clone, Copy)]
+pub(super) struct RowLine {
+    /// Top edge of the line.
+    pub(super) top: f32,
+    /// Height of the line.
+    pub(super) height: f32,
+    /// True for the first line of the container.
+    pub(super) first: bool,
+    /// True for the last line of the container.
+    pub(super) last: bool,
+    /// Width of the gap between adjacent lines.
+    pub(super) cross_gap: f32,
+    /// Thickness of the rule above the line.
+    pub(super) cross_top: f32,
+    /// Thickness of the rule below the line.
+    pub(super) cross_bottom: f32,
+    /// True when the cross-axis order is reversed.
+    pub(super) reverse: bool,
+    /// Number of gaps along the main axis.
+    pub(super) total: usize,
+}
+
+/// The span and gap ordinal order of one rule-building pass.
+pub(super) struct RuleAxis {
+    /// Start of the rule span along the line.
+    pub(super) start: f32,
+    /// Length of the rule span.
+    pub(super) length: f32,
+    /// True when the gap ordinals run from the end to the start.
+    pub(super) reverse: bool,
+    /// Number of gaps along the other axis.
+    pub(super) total: usize,
+}
+
+/// The geometry of one column line whose row rules are built.
+pub(super) struct ColumnLine {
+    /// Left edge of the line.
+    pub(super) start: f32,
+    /// Width of the line.
+    pub(super) width: f32,
+    /// True when the gap ordinals run from the end to the start.
+    pub(super) reverse: bool,
+    /// Number of gaps along the column axis.
+    pub(super) total: usize,
+}
+
 /// Returns one margin of an item, with `auto` counting as zero.
 fn margin(style: Option<&ComputedStyle<'_>>, property: PropertyId, base: f32) -> f32 {
     match length(style, property) {
@@ -92,34 +150,25 @@ fn junction_inset(inset: RuleInset, cross_gap: f32, cross_thickness: f32) -> f32
 }
 
 /// Pushes the vertical rules between adjacent spans of one row line.
-#[allow(clippy::too_many_arguments)]
 fn column_rules(
     rules: &mut Vec<Rule>,
     rule: &GapRule,
     spans: &[Span],
-    line_top: f32,
-    line_height: f32,
-    first_line: bool,
-    last_line: bool,
-    cross_gap: f32,
-    cross_top: f32,
-    cross_bottom: f32,
-    reverse: bool,
-    total: usize,
+    line: RowLine,
     next: &mut usize,
 ) {
-    let top_inset = if first_line {
+    let top_inset = if line.first {
         cap_inset(rule.cap_start)
     } else {
-        junction_inset(rule.junction_start, cross_gap, cross_top)
+        junction_inset(rule.junction_start, line.cross_gap, line.cross_top)
     };
-    let bottom_inset = if last_line {
+    let bottom_inset = if line.last {
         cap_inset(rule.cap_end)
     } else {
-        junction_inset(rule.junction_end, cross_gap, cross_bottom)
+        junction_inset(rule.junction_end, line.cross_gap, line.cross_bottom)
     };
-    let top = line_top + top_inset;
-    let bottom = line_top + line_height - bottom_inset;
+    let top = line.top + top_inset;
+    let bottom = line.top + line.height - bottom_inset;
     let height = (bottom - top).max(0.0);
     let line_gaps = spans.len().saturating_sub(1);
     let base = *next;
@@ -129,7 +178,7 @@ fn column_rules(
             continue;
         };
         let (x, width) = gap(first.1, second.0);
-        let placement = if reverse {
+        let placement = if line.reverse {
             line_gaps.saturating_sub(1) - index
         } else {
             index
@@ -141,8 +190,8 @@ fn column_rules(
             width,
             height,
             horizontal: false,
-            line_width: rule.width_for(ordinal, total),
-            color: rule.color_for(ordinal, total),
+            line_width: rule.width_for(ordinal, line.total),
+            color: rule.color_for(ordinal, line.total),
             style: rule.style,
         });
     }
@@ -208,18 +257,16 @@ fn segments(x: f32, right: f32, cuts: &[Span]) -> Vec<(f32, f32, Option<f32>, Op
 /// Pushes the horizontal rules of the spaces between lines.
 ///
 /// Returns the next global gap ordinal after the gaps of this call.
-#[allow(clippy::too_many_arguments)]
 fn row_rules(
     rules: &mut Vec<Rule>,
     rule: &GapRule,
     gaps: &[Span],
-    x: f32,
-    width: f32,
     cross_sets: &[Vec<Span>],
     base: usize,
-    total: usize,
-    reverse: bool,
+    axis: RuleAxis,
 ) -> usize {
+    let x = axis.start;
+    let width = axis.length;
     let right = x + width;
     let count = gaps.len();
     for (gap_index, &(start, stop)) in gaps.iter().enumerate() {
@@ -233,14 +280,14 @@ fn row_rules(
         let pieces = segments(x, right, &cuts);
         let last = pieces.len().saturating_sub(1);
         let (y, height) = gap(start, stop);
-        let placement = if reverse {
+        let placement = if axis.reverse {
             count.saturating_sub(1) - gap_index
         } else {
             gap_index
         };
         let ordinal = base + placement;
-        let color = rule.color_for(ordinal, total);
-        let line_width = rule.width_for(ordinal, total);
+        let color = rule.color_for(ordinal, axis.total);
+        let line_width = rule.width_for(ordinal, axis.total);
         for (index, &(start_pos, stop_pos, left_gap, right_gap)) in pieces.iter().enumerate() {
             let start_inset = if index == 0 {
                 cap_inset(rule.cap_start)
@@ -285,59 +332,37 @@ fn gap(first: f32, second: f32) -> (f32, f32) {
 }
 
 /// Pushes the column rules of one row line into the flow.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn row_line(
     flow: &mut Flow<'_>,
     container: Option<&ComputedStyle<'_>>,
-    styles: &ComputedStyles<'_>,
-    items: &[Item],
+    line_items: LineItems<'_, '_>,
     indices: &[usize],
-    base: f32,
-    line_top: f32,
-    line_height: f32,
-    first_line: bool,
-    last_line: bool,
-    cross_gap: f32,
-    cross_top: f32,
-    cross_bottom: f32,
-    reverse: bool,
-    total: usize,
+    line: RowLine,
     next: &mut usize,
 ) {
     let rule = crate::flex_style::rule(container, false);
     let Some(rule) = rule else {
         return;
     };
-    let spans = horizontal_spans(flow, styles, items, indices, base);
-    column_rules(
-        flow.rules,
-        &rule,
-        &spans,
-        line_top,
-        line_height,
-        first_line,
-        last_line,
-        cross_gap,
-        cross_top,
-        cross_bottom,
-        reverse,
-        total,
-        next,
+    let spans = horizontal_spans(
+        flow,
+        line_items.styles,
+        line_items.items,
+        indices,
+        line_items.base,
     );
+    column_rules(flow.rules, &rule, &spans, line, next);
 }
 
 /// Pushes the row rules between adjacent row lines into the flow.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn between_rows(
     flow: &mut Flow<'_>,
     container: Option<&ComputedStyle<'_>>,
-    styles: &ComputedStyles<'_>,
-    items: &[Item],
+    line_items: LineItems<'_, '_>,
     groups: &[Vec<usize>],
     lines: &[(f32, f32)],
     x: f32,
     width: f32,
-    base: f32,
 ) {
     let rule = crate::flex_style::rule(container, true);
     let Some(rule) = rule else {
@@ -347,7 +372,13 @@ pub(super) fn between_rows(
         .iter()
         .zip(groups.iter())
         .map(|(&(top, height), group)| {
-            let spans = horizontal_spans(flow, styles, items, group, base);
+            let spans = horizontal_spans(
+                flow,
+                line_items.styles,
+                line_items.items,
+                group,
+                line_items.base,
+            );
             let mut gaps = Vec::new();
             for pair in spans.windows(2) {
                 let [first, second] = pair else {
@@ -385,35 +416,37 @@ pub(super) fn between_rows(
         flow.rules,
         &rule,
         &gaps,
-        x,
-        width,
         &cross_sets,
         0,
-        total,
-        false,
+        RuleAxis {
+            start: x,
+            length: width,
+            reverse: false,
+            total,
+        },
     );
 }
 
 /// Pushes the row rules of one column line into the flow.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn column_line(
     flow: &mut Flow<'_>,
     container: Option<&ComputedStyle<'_>>,
-    styles: &ComputedStyles<'_>,
-    items: &[Item],
+    line_items: LineItems<'_, '_>,
     indices: &[usize],
-    base: f32,
-    line_left: f32,
-    line_width: f32,
-    reverse: bool,
-    total: usize,
+    line: ColumnLine,
     next: &mut usize,
 ) {
     let rule = crate::flex_style::rule(container, true);
     let Some(rule) = rule else {
         return;
     };
-    let spans = vertical_spans(flow, styles, items, indices, base);
+    let spans = vertical_spans(
+        flow,
+        line_items.styles,
+        line_items.items,
+        indices,
+        line_items.base,
+    );
     let gaps: Vec<Span> = spans
         .windows(2)
         .map(|pair| (pair[0].1, pair[1].0))
@@ -423,12 +456,14 @@ pub(super) fn column_line(
         flow.rules,
         &rule,
         &gaps,
-        line_left,
-        line_width,
         &[],
         base_index,
-        total,
-        reverse,
+        RuleAxis {
+            start: line.start,
+            length: line.width,
+            reverse: line.reverse,
+            total: line.total,
+        },
     );
 }
 

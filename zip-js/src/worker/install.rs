@@ -56,14 +56,16 @@ pub(crate) fn worker_create(
     };
     match spawn(
         scope,
-        &url,
-        &source,
-        shared,
-        is_module,
-        referrer_policy.as_deref(),
-        owner.as_ref(),
-        csp.as_deref(),
-        secure,
+        WorkerInstall {
+            url: &url,
+            source: &source,
+            shared,
+            is_module,
+            referrer_policy: referrer_policy.as_deref(),
+            owner: owner.as_ref(),
+            csp: csp.as_deref(),
+            secure,
+        },
     ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
         Err(_) => return_value.set(Integer::new(scope, 0).into()),
@@ -147,18 +149,38 @@ fn data_script_source(url: &str) -> Option<String> {
     String::from_utf8(data.bytes().to_vec()).ok()
 }
 
-#[allow(clippy::too_many_arguments)]
-fn spawn(
-    scope: &mut PinScope<'_, '_>,
-    url: &str,
-    source: &str,
+/// The inputs of one worker script install.
+struct WorkerInstall<'a> {
+    /// The URL of the worker script, as the worker sees it.
+    url: &'a str,
+    /// The source text of the worker script.
+    source: &'a str,
+    /// True for a shared worker.
     shared: bool,
+    /// True for a module worker.
     is_module: bool,
-    referrer_policy: Option<&str>,
-    owner: Option<&Global<Value>>,
-    csp: Option<&str>,
+    /// The referrer policy of the script request.
+    referrer_policy: Option<&'a str>,
+    /// The document that owns the worker's CSP, when there is one.
+    owner: Option<&'a Global<Value>>,
+    /// The CSP text the worker inherits, when there is one.
+    csp: Option<&'a str>,
+    /// True when the worker runs on a secure origin.
     secure: bool,
-) -> Result<u64, ScriptError> {
+}
+
+/// Creates the realm of one worker and starts its script.
+fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64, ScriptError> {
+    let WorkerInstall {
+        url,
+        source,
+        shared,
+        is_module,
+        referrer_policy,
+        owner,
+        csp,
+        secure,
+    } = install;
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
     let id = STATE.with(|cell| {

@@ -10,13 +10,13 @@
 //! children. The box counts no margin: this slice does not read one for an
 //! inline-block.
 
-use super::collect::{Pending, Token, collect};
+use super::collect::{Pending, Token, Walk, collect};
 use super::lines;
 use super::style::{Alignment, Indent, TextStyle};
 use crate::font::FontSet;
 use crate::types::InlinePaint;
-use zip_dom::{Document, NodeId};
-use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
+use zip_dom::NodeId;
+use zip_style::{ComputedStyle, PropertyId};
 
 /// The `vertical-align` of an inline box, as far as the slice reads it.
 ///
@@ -133,17 +133,19 @@ pub(super) struct InlineBox {
 
 impl InlineBox {
     /// Reads the box of one inline-block element and collects its content.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn read(
-        document: &Document,
-        styles: &ComputedStyles<'_>,
+        walk: &Walk<'_, '_, '_>,
         node: NodeId,
         parent: &TextStyle,
         parent_text: &str,
-        available: f32,
-        fonts: &FontSet,
-        images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
     ) -> Self {
+        let Walk {
+            document,
+            styles,
+            base: available,
+            fonts,
+            images,
+        } = *walk;
         let computed = styles.get(node);
         let (mut style, text) = super::style::resolve(computed, parent, parent_text, fonts);
         // The box paints its own border and background, so the glyphs inside
@@ -164,18 +166,7 @@ impl InlineBox {
         };
         if !is_image && let Some(current) = document.node(node) {
             for child in current.children() {
-                collect(
-                    document,
-                    styles,
-                    *child,
-                    &style,
-                    &text,
-                    available,
-                    fonts,
-                    images,
-                    &mut tokens,
-                    &mut pending,
-                );
+                collect(walk, *child, &style, &text, &mut tokens, &mut pending);
             }
         }
         let rtl = super::style::is_rtl(document, styles, node);
@@ -187,19 +178,7 @@ impl InlineBox {
         };
         let blocks_width = blocks
             .iter()
-            .map(|child| {
-                block_preferred(
-                    document,
-                    styles,
-                    *child,
-                    &style,
-                    &text,
-                    available.max(0.0),
-                    fonts,
-                    images,
-                    0,
-                )
-            })
+            .map(|child| block_preferred(walk, *child, &style, &text, 0))
             .fold(0.0, f32::max);
         let contained = crate::contain_intrinsic_size(computed);
         let (auto_width, auto_height) = if is_image {
@@ -208,13 +187,40 @@ impl InlineBox {
                 document,
                 node,
                 computed,
-                available.max(0.0),
-                None,
-                zip_base::ViewportSize::default(),
-                0.0,
+                crate::image::ReplacedBox {
+                    base_width: available.max(0.0),
+                    base_height: None,
+                    viewport: zip_base::ViewportSize::default(),
+                    edges: 0.0,
+                },
                 images.unwrap_or(&empty),
             )
-            .map_or((None, None), |(width, height)| (Some(width), Some(height)))
+            .map_or((None, None), |(width, height)| {
+                let mut metrics = crate::horizontal(computed, available.max(0.0), 0.0);
+                metrics.content_width = width;
+                crate::flow::clamp_width(computed, available.max(0.0), &mut metrics);
+                let used_width = metrics.content_width;
+                let mut used_height = if width > 0.0 && used_width != width {
+                    height * used_width / width
+                } else {
+                    height
+                };
+                let height_auto = matches!(
+                    crate::length(computed, PropertyId::Height),
+                    Some(crate::Length::Auto) | None
+                );
+                if height_auto
+                    && let Some(aspect) = crate::aspect::read(computed)
+                    && !aspect.auto
+                {
+                    used_height = aspect.height_for_width(used_width, 0.0, 0.0, false);
+                }
+                let edges = crate::horizontal(computed, available.max(0.0), 0.0);
+                used_height =
+                    crate::flow::clamp_height(computed, None, available.max(0.0), used_height);
+                let _ = edges;
+                (Some(used_width), Some(used_height))
+            })
         } else {
             (
                 crate::length_px(computed, PropertyId::Width, available)
@@ -399,21 +405,23 @@ impl InlineBox {
 /// included). An `auto` width is the widest of the inline content on one line
 /// and of the block children, which is the shrink-to-fit rule of an inline
 /// box. `depth` bounds a tree deeper than any page this slice lays out.
-#[allow(clippy::too_many_arguments)]
 fn block_preferred(
-    document: &Document,
-    styles: &ComputedStyles<'_>,
+    walk: &Walk<'_, '_, '_>,
     node: NodeId,
     parent_style: &TextStyle,
     parent_text: &str,
-    available: f32,
-    fonts: &FontSet,
-    images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
     depth: usize,
 ) -> f32 {
     if depth > 8 {
         return 0.0;
     }
+    let Walk {
+        document,
+        styles,
+        base: available,
+        fonts,
+        ..
+    } = *walk;
     let computed = styles.get(node);
     let (style, text) = super::style::resolve(computed, parent_style, parent_text, fonts);
     let metrics = crate::horizontal(computed, available, 0.0);
@@ -426,18 +434,7 @@ fn block_preferred(
     let mut pending = Pending::default();
     if let Some(current) = document.node(node) {
         for child in current.children() {
-            collect(
-                document,
-                styles,
-                *child,
-                &style,
-                &text,
-                available,
-                fonts,
-                images,
-                &mut tokens,
-                &mut pending,
-            );
+            collect(walk, *child, &style, &text, &mut tokens, &mut pending);
         }
     }
     let mut widest = 0.0f32;
@@ -446,17 +443,7 @@ fn block_preferred(
         widest = lines.iter().map(|line| line.width).fold(0.0, f32::max);
     }
     for child in crate::flow::inline_blocks::children(document, styles, node) {
-        widest = widest.max(block_preferred(
-            document,
-            styles,
-            child,
-            &style,
-            &text,
-            available,
-            fonts,
-            images,
-            depth + 1,
-        ));
+        widest = widest.max(block_preferred(walk, child, &style, &text, depth + 1));
     }
     widest.max(0.0)
 }

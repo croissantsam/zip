@@ -473,6 +473,45 @@ fn decode_document(bytes: &[u8], headers: &[(String, String)]) -> String {
     }
 }
 
+/// The response fields of one test file that its page inherits.
+#[derive(Clone, Copy)]
+struct PageFields<'a> {
+    /// The `Referrer-Policy` value of the response.
+    referrer_policy: Option<&'a str>,
+    /// True when the response asks for insecure requests to be upgraded.
+    upgrade_insecure: bool,
+    /// The joined `Content-Security-Policy` value.
+    csp_header: Option<&'a str>,
+    /// The `Set-Cookie` values of the response.
+    set_cookies: &'a [String],
+    /// The `Content-Language` value of the response.
+    content_language: Option<&'a str>,
+    /// The `Reporting-Endpoints` value of the response.
+    reporting_endpoints: Option<&'a str>,
+    /// The `Report-To` value of the response.
+    report_to: Option<&'a str>,
+}
+
+/// One test file running in a script realm.
+struct RealmJob<'a> {
+    /// The path of the test file, relative to the suite root.
+    path: &'a str,
+    /// The origin the harness serves the test file from.
+    origin: &'a str,
+    /// The source text of `testharness.js`.
+    harness: &'a str,
+    /// The source text of the driver scripts.
+    drivers: &'a [String],
+    /// The parsed markup of the test document.
+    input: &'a LiveInput,
+    /// The network that serves the requests of the page.
+    network: &'a SharedNetwork,
+    /// The preloaded image resources of the test file.
+    images: &'a [(String, Option<Vec<u8>>)],
+    /// The time after which the watchdog stops the file.
+    deadline: Instant,
+}
+
 /// Loads one test file over the server, runs its scripts and records it.
 ///
 /// A frame inside the file asks for its `src` through the host loader, which
@@ -525,20 +564,18 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
         .filter(|value| !value.is_empty());
     let reporting_endpoints = combined_header(&headers, "reporting-endpoints");
     let report_to = combined_header(&headers, "report-to");
+    let fields = PageFields {
+        referrer_policy,
+        upgrade_insecure,
+        csp_header,
+        set_cookies: &set_cookie_values,
+        content_language,
+        reporting_endpoints: reporting_endpoints.as_deref(),
+        report_to: report_to.as_deref(),
+    };
     let variants = html_variants(&html);
     if variants.is_empty() {
-        return run_html(
-            server,
-            path,
-            &html,
-            referrer_policy,
-            upgrade_insecure,
-            csp_header,
-            &set_cookie_values,
-            content_language,
-            reporting_endpoints.as_deref(),
-            report_to.as_deref(),
-        );
+        return run_html(server, path, &html, &fields);
     }
     let mut combined = FileOutcome {
         path: path.to_owned(),
@@ -554,18 +591,7 @@ fn run_document(server: &Server, path: &str) -> FileOutcome {
     let mut skip_detail = None;
     for variant in variants {
         let variant_path = format!("{path}{variant}");
-        let outcome = run_html(
-            server,
-            &variant_path,
-            &html,
-            referrer_policy,
-            upgrade_insecure,
-            csp_header,
-            &set_cookie_values,
-            content_language,
-            reporting_endpoints.as_deref(),
-            report_to.as_deref(),
-        );
+        let outcome = run_html(server, &variant_path, &html, &fields);
         combined.tests += outcome.tests;
         combined.passed += outcome.passed;
         combined.failed += outcome.failed;
@@ -716,18 +742,16 @@ fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         .filter(|value| !value.is_empty());
     let reporting_endpoints = combined_header(&headers, "reporting-endpoints");
     let report_to = combined_header(&headers, "report-to");
-    run_html(
-        server,
-        path,
-        &wrapper.html,
+    let fields = PageFields {
         referrer_policy,
         upgrade_insecure,
         csp_header,
-        &set_cookie_values,
+        set_cookies: &set_cookie_values,
         content_language,
-        reporting_endpoints.as_deref(),
-        report_to.as_deref(),
-    )
+        reporting_endpoints: reporting_endpoints.as_deref(),
+        report_to: report_to.as_deref(),
+    };
+    run_html(server, path, &wrapper.html, &fields)
 }
 
 /// The markup that a live parse reads into the document of the page.
@@ -764,13 +788,15 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
         page,
         extraction,
         LiveInput::Xml(text),
-        None,
-        false,
-        None,
-        &[],
-        None,
-        None,
-        None,
+        &PageFields {
+            referrer_policy: None,
+            upgrade_insecure: false,
+            csp_header: None,
+            set_cookies: &[],
+            content_language: None,
+            reporting_endpoints: None,
+            report_to: None,
+        },
     )
 }
 
@@ -780,19 +806,7 @@ fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
 /// relative `fetch` and `document.URL` resolve against it, as they do in a
 /// browser. A page without that address reads an empty document URL, and a
 /// relative action becomes an invalid URL.
-#[allow(clippy::too_many_arguments)]
-fn run_html(
-    server: &Server,
-    path: &str,
-    html: &str,
-    referrer_policy: Option<&str>,
-    upgrade_insecure: bool,
-    csp_header: Option<&str>,
-    set_cookies: &[String],
-    content_language: Option<&str>,
-    reporting_endpoints: Option<&str>,
-    report_to: Option<&str>,
-) -> FileOutcome {
+fn run_html(server: &Server, path: &str, html: &str, fields: &PageFields<'_>) -> FileOutcome {
     let url = format!("{}/{path}", page_origin(server, path));
     let viewport = ViewportSize::new(1024, 768);
     let page = Page::from_html_at_url("", viewport, &url)
@@ -803,13 +817,7 @@ fn run_html(
         page,
         extract(html, path),
         LiveInput::Html(html.to_owned()),
-        referrer_policy,
-        upgrade_insecure,
-        csp_header,
-        set_cookies,
-        content_language,
-        reporting_endpoints,
-        report_to,
+        fields,
     )
 }
 
@@ -827,21 +835,23 @@ fn page_origin(server: &Server, path: &str) -> String {
 }
 
 /// Runs the scripts of one parsed test document in a realm over `page`.
-#[allow(clippy::too_many_arguments)]
 fn run_scripts(
     server: &Server,
     path: &str,
     mut page: Page,
     extraction: Extraction,
     input: LiveInput,
-    referrer_policy: Option<&str>,
-    upgrade_insecure: bool,
-    csp_header: Option<&str>,
-    set_cookies: &[String],
-    content_language: Option<&str>,
-    reporting_endpoints: Option<&str>,
-    report_to: Option<&str>,
+    fields: &PageFields<'_>,
 ) -> FileOutcome {
+    let PageFields {
+        referrer_policy,
+        upgrade_insecure,
+        csp_header,
+        set_cookies,
+        content_language,
+        reporting_endpoints,
+        report_to,
+    } = *fields;
     let mut harness = None;
     // The driver script of the suite must run before `collect()`: the harness
     // fills its commands there, and a test body calls them at once.
@@ -1050,7 +1060,17 @@ fn run_scripts(
     let images = preload_images(server, path, &extraction.images);
     let deadline = Instant::now() + limit;
     let result = run_realm(
-        &mut realm, path, &origin, &harness, &drivers, &input, &network, &images, deadline,
+        &mut realm,
+        RealmJob {
+            path,
+            origin: &origin,
+            harness: &harness,
+            drivers: &drivers,
+            input: &input,
+            network: &network,
+            images: &images,
+            deadline,
+        },
     );
     done.store(true, std::sync::atomic::Ordering::Relaxed);
     let _ = watchdog.join();
@@ -1573,18 +1593,20 @@ fn preload_images(
 }
 
 /// Runs one test file in an open realm and returns its report.
-#[allow(clippy::too_many_arguments)]
 fn run_realm(
     realm: &mut ScriptRealm<'_>,
-    path: &str,
-    origin: &str,
-    harness: &str,
-    drivers: &[String],
-    input: &LiveInput,
-    network: &SharedNetwork,
-    images: &[(String, Option<Vec<u8>>)],
-    deadline: Instant,
+    job: RealmJob<'_>,
 ) -> Result<(Report, Option<String>), String> {
+    let RealmJob {
+        path,
+        origin,
+        harness,
+        drivers,
+        input,
+        network,
+        images,
+        deadline,
+    } = job;
     evaluate(realm, include_str!("harness.js"))?;
     evaluate(
         realm,

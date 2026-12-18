@@ -189,7 +189,6 @@ fn radial(
 }
 
 /// Paints every pixel of `area` that the rounded corners of `line` keep.
-#[allow(clippy::too_many_arguments)]
 fn paint_area(
     image: &mut RgbaImage,
     area: Rect,

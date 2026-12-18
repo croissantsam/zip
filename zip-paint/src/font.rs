@@ -35,23 +35,39 @@ pub(crate) struct GlyphCache {
     masks: HashMap<(u16, u32, u32), Option<Mask>>,
 }
 
+/// One glyph to paint: its face, position, size and color.
+pub(crate) struct GlyphPlacement {
+    /// The glyph to paint.
+    pub(crate) glyph: Glyph,
+    /// The pen position, in viewport pixels.
+    pub(crate) x: f32,
+    /// The baseline, in viewport pixels.
+    pub(crate) baseline: f32,
+    /// The font size, the height of the em box.
+    pub(crate) size: f32,
+    /// The straight-alpha paint color.
+    pub(crate) color: [u8; 4],
+    /// The clip rectangle of the run, if any.
+    pub(crate) clip: Option<[f32; 4]>,
+}
+
 /// Paints one glyph of a real font onto the canvas.
 ///
-/// `x` is the pen position and `baseline` the baseline, both in viewport
-/// pixels. `size` is the font size, which is the height of the em box. A
-/// transparent color or a glyph with no outline paints nothing.
-#[allow(clippy::too_many_arguments)]
+/// A transparent color or a glyph with no outline paints nothing.
 pub(crate) fn paint(
     image: &mut RgbaImage,
     fonts: &FontSet,
-    glyph: Glyph,
-    x: f32,
-    baseline: f32,
-    size: f32,
-    color: [u8; 4],
-    clip: Option<[f32; 4]>,
+    placement: GlyphPlacement,
     cache: &mut GlyphCache,
 ) {
+    let GlyphPlacement {
+        glyph,
+        x,
+        baseline,
+        size,
+        color,
+        clip,
+    } = placement;
     if color[3] == 0 || !x.is_finite() || !baseline.is_finite() || !size.is_finite() {
         return;
     }

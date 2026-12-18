@@ -72,25 +72,41 @@ pub(super) enum Token {
     Inline(Box<InlineBox>),
 }
 
+/// The page inputs of one inline content walk.
+#[derive(Clone, Copy)]
+pub(super) struct Walk<'a, 'b, 'c> {
+    /// The document whose nodes are walked.
+    pub(super) document: &'a Document,
+    /// The computed styles of the page nodes.
+    pub(super) styles: &'a ComputedStyles<'b>,
+    /// Maximum width that resolves percentage sizes.
+    pub(super) base: f32,
+    /// The fonts of the page.
+    pub(super) fonts: &'c FontSet,
+    /// Decoded size of every image, by URL.
+    pub(super) images: Option<&'c std::collections::HashMap<String, crate::ImageSize>>,
+}
+
 /// Walks the inline content of one node and appends its pieces to `tokens`.
 ///
 /// `pending` carries the collapsed white space across nodes, so a space written
 /// before an inline element and one written after it collapse into one. Only
 /// the runs this block owns are pushed, so a page keeps its text in document
 /// order.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn collect(
-    document: &Document,
-    styles: &ComputedStyles<'_>,
+    walk: &Walk<'_, '_, '_>,
     node: NodeId,
     style: &TextStyle,
     size_text: &str,
-    base: f32,
-    fonts: &FontSet,
-    images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
     tokens: &mut Vec<Token>,
     pending: &mut Pending,
 ) {
+    let Walk {
+        document,
+        styles,
+        fonts,
+        ..
+    } = *walk;
     let Some(current) = document.node(node) else {
         return;
     };
@@ -198,18 +214,7 @@ pub(super) fn collect(
         if child_style.white_space == WhiteSpace::Normal {
             child_style.white_space = WhiteSpace::PreWrap;
         }
-        let control = Control::read(
-            document,
-            styles,
-            node,
-            child_style,
-            computed,
-            base,
-            cols,
-            rows,
-            text,
-            fonts,
-        );
+        let control = Control::read(walk, node, child_style, computed, cols, rows, text);
         if child_style.left_margin != 0.0 {
             tokens.push(Token::Edge {
                 style: child_style,
@@ -230,9 +235,7 @@ pub(super) fn collect(
         && !computed
             .is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("block"))
     {
-        let inline_image = InlineBox::read(
-            document, styles, node, style, size_text, base, fonts, images,
-        );
+        let inline_image = InlineBox::read(walk, node, style, size_text);
         tokens.push(Token::Inline(Box::new(inline_image)));
         *pending = Pending::default();
         return;
@@ -244,9 +247,7 @@ pub(super) fn collect(
     }) {
         // An inline-block is a box in the line, not text: its content sits in
         // that box, so it never joins the line of the block.
-        let inline_block = InlineBox::read(
-            document, styles, node, style, size_text, base, fonts, images,
-        );
+        let inline_block = InlineBox::read(walk, node, style, size_text);
         tokens.push(Token::Inline(Box::new(inline_block)));
         *pending = Pending::default();
         return;
@@ -284,14 +285,10 @@ pub(super) fn collect(
         }
         for child in current.children() {
             collect(
-                document,
-                styles,
+                walk,
                 *child,
                 &child_style,
                 &child_text,
-                base,
-                fonts,
-                images,
                 &mut inner,
                 &mut inner_pending,
             );
@@ -321,18 +318,7 @@ pub(super) fn collect(
         });
     }
     for child in current.children() {
-        collect(
-            document,
-            styles,
-            *child,
-            &child_style,
-            &child_text,
-            base,
-            fonts,
-            images,
-            tokens,
-            pending,
-        );
+        collect(walk, *child, &child_style, &child_text, tokens, pending);
     }
     let right_edge = child_style.right_padding + child_style.right_margin;
     if right_edge != 0.0 {

@@ -22,6 +22,38 @@ struct ColumnLine {
     x: f32,
 }
 
+/// The geometry of the column fragments of one flex container.
+#[derive(Clone, Copy)]
+pub(super) struct Columns {
+    /// The content box of the multi-column container.
+    pub(super) content: ContentRect,
+    /// Width of one column fragment.
+    pub(super) column_width: f32,
+    /// Gap between adjacent columns.
+    pub(super) gap: f32,
+    /// Number of column fragments.
+    pub(super) count: usize,
+    /// True when the fragments fill the available height.
+    pub(super) fill_auto: bool,
+}
+
+/// The placement of one column flex line in one fragment.
+#[derive(Clone, Copy)]
+struct LinePlacement {
+    /// Horizontal shift of the fragment.
+    x_offset: f32,
+    /// Left edge of the line inside the fragment.
+    new_x: f32,
+    /// Width the stretched line takes, when the container stretches its lines.
+    new_width: Option<f32>,
+    /// Top edge of the fragment.
+    top: f32,
+    /// Bottom edge of the fragment.
+    bottom: f32,
+    /// Top cursor of the first item in the fragment.
+    cursor_start: f32,
+}
+
 /// Reports whether the flex container declares a used height.
 fn definite_height(style: Option<&ComputedStyle<'_>>) -> bool {
     !matches!(length(style, PropertyId::Height), Some(Length::Auto) | None)
@@ -136,19 +168,21 @@ fn pack_rows(
 }
 
 /// Fragments a row flex container with an automatic height by whole lines.
-#[allow(clippy::too_many_arguments)]
 fn layout_row(
-    content: ContentRect,
+    columns: Columns,
     container: &BlockBox,
     items: &[BlockBox],
     rules: &[Rule],
-    column_width: f32,
-    gap: f32,
-    count: usize,
-    fill_auto: bool,
     column_over_row: bool,
     flow: &mut Flow<'_>,
 ) -> bool {
+    let Columns {
+        content,
+        column_width,
+        gap,
+        count,
+        fill_auto,
+    } = columns;
     let border = container.border_width;
     let column_height = content.height.unwrap_or(container.height);
     let limit = (column_height - 2.0 * border).max(1.0);
@@ -248,20 +282,22 @@ fn clip_vertical(rule: &Rule, items: &[BlockBox], top: f32, bottom: f32) -> Opti
 }
 
 /// Lays out one line of a column flex container in one fragment.
-#[allow(clippy::too_many_arguments)]
 fn layout_column_line(
     line: &ColumnLine,
     group: &[usize],
     items: &[BlockBox],
     rules: &[Rule],
-    x_offset: f32,
-    new_x: f32,
-    new_width: Option<f32>,
-    top: f32,
-    bottom: f32,
-    cursor_start: f32,
+    placement: LinePlacement,
     flow: &mut Flow<'_>,
 ) {
+    let LinePlacement {
+        x_offset,
+        new_x,
+        new_width,
+        top,
+        bottom,
+        cursor_start,
+    } = placement;
     let mut cursor = cursor_start;
     let mut previous_end: Option<f32> = None;
     for &index in group {
@@ -305,20 +341,22 @@ fn layout_column_line(
 }
 
 /// Fragments a column flex container with a definite height, repacking items.
-#[allow(clippy::too_many_arguments)]
 fn layout_column(
-    content: ContentRect,
+    columns: Columns,
     container: &BlockBox,
     items: &[BlockBox],
     rules: &[Rule],
-    column_width: f32,
-    gap: f32,
-    count: usize,
-    fill_auto: bool,
     stretch: bool,
     cross_gap: f32,
     flow: &mut Flow<'_>,
 ) -> bool {
+    let Columns {
+        content,
+        column_width,
+        gap,
+        count,
+        fill_auto,
+    } = columns;
     let total_height = container.height.max(1.0);
     let column_height = content.height.unwrap_or(total_height);
     let fragment_height = if fill_auto {
@@ -413,12 +451,14 @@ fn layout_column(
                 &ordered,
                 items,
                 &line_rules,
-                dx,
-                new_x,
-                (stretch && lines.len() > 1).then_some(line_width),
-                top,
-                bottom,
-                cursor,
+                LinePlacement {
+                    x_offset: dx,
+                    new_x,
+                    new_width: (stretch && lines.len() > 1).then_some(line_width),
+                    top,
+                    bottom,
+                    cursor_start: cursor,
+                },
                 flow,
             );
         }
@@ -427,15 +467,10 @@ fn layout_column(
 }
 
 /// Fragments a single flex child of a multi-column container when possible.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn fragment(
     styles: &ComputedStyles<'_>,
     node: zip_dom::NodeId,
-    content: ContentRect,
-    gap: f32,
-    column_width: f32,
-    count: usize,
-    fill_auto: bool,
+    columns: Columns,
     stretch: bool,
     boxes: &[BlockBox],
     rules: &[Rule],
@@ -466,36 +501,13 @@ pub(super) fn fragment(
                 .trim()
                 .eq_ignore_ascii_case("column-over-row")
         });
-        layout_row(
-            content,
-            container,
-            items,
-            rules,
-            column_width,
-            gap,
-            count,
-            fill_auto,
-            column_over_row,
-            flow,
-        )
+        layout_row(columns, container, items, rules, column_over_row, flow)
     } else {
         if axis.reversed() {
             return false;
         }
-        let cross_gap = crate::flex_style::gap(flex_style, true, column_width, None);
-        layout_column(
-            content,
-            container,
-            items,
-            rules,
-            column_width,
-            gap,
-            count,
-            fill_auto,
-            stretch,
-            cross_gap,
-            flow,
-        )
+        let cross_gap = crate::flex_style::gap(flex_style, true, columns.column_width, None);
+        layout_column(columns, container, items, rules, stretch, cross_gap, flow)
     }
 }
 

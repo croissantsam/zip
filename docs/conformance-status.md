@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17 and 2026-12-18, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 23,103 of 64,819 test files pass whole = 35.6 %.**
+**WPT progress: 23,297 of 64,819 test files pass whole = 35.9 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 23,103 | 35.6 % | — |
-| Fail | 26,635 | 41.1 % | 63.8 % |
-| Skip | 6,537 | 10.1 % | 15.7 % |
-| Not run | 8,544 | 13.2 % | 20.5 % |
+| Pass whole | 23,297 | 35.9 % | — |
+| Fail | 26,453 | 40.8 % | 63.7 % |
+| Skip | 6,525 | 10.1 % | 15.7 % |
+| Not run | 8,544 | 13.2 % | 20.6 % |
 | **Total** | **64,819** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -39,10 +39,10 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 26,600 | 9,061 | 14,522 | 3,017 | 0 | 17,539 | 42.0 % |
-| Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 19.9 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 18.0 % |
-| `html/` outside parser | 8,949 | 3,759 | 3,318 | 1,872 | 0 | 5,190 | 12.4 % |
+| `css/` reftests | 26,600 | 9,255 | 14,340 | 3,005 | 0 | 17,345 | 41.8 % |
+| Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 20.0 % |
+| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 18.1 % |
+| `html/` outside parser | 8,949 | 3,759 | 3,318 | 1,872 | 0 | 5,190 | 12.5 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
 | `svg/` | 1,587 | 837 | 2 | 748 | 0 | 750 | 1.8 % |
 | `referrer-policy/` | 1,483 | 1,482 | 0 | 1 | 0 | 1 | 0.0 % |
@@ -60,7 +60,7 @@ has no runner yet.
 | `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
 | `webaudio/` | 301 | 300 | 0 | 1 | 0 | 1 | 0.0 % |
 | `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **64,819** | **23,103** | **26,635** | **6,537** | **8,544** | **41,716** | 100 % |
+| **Total** | **64,819** | **23,297** | **26,453** | **6,525** | **8,544** | **41,522** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -75,8 +75,8 @@ are 0 and Remaining equals Test files throughout:
 
 | Area | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `scroll-animations/` | 271 | 0 | 0 | 0 | 271 | 271 | 0.6 % |
-| `wai-aria/` | 270 | 0 | 0 | 0 | 270 | 270 | 0.6 % |
+| `scroll-animations/` | 271 | 0 | 0 | 0 | 271 | 271 | 0.7 % |
+| `wai-aria/` | 270 | 0 | 0 | 0 | 270 | 270 | 0.7 % |
 | `trusted-types/` | 235 | 0 | 0 | 0 | 235 | 235 | 0.6 % |
 | `workers/` | 232 | 0 | 0 | 0 | 232 | 232 | 0.6 % |
 | `webrtc/` | 225 | 0 | 0 | 0 | 225 | 225 | 0.5 % |
@@ -293,7 +293,7 @@ are 0 and Remaining equals Test files throughout:
 | `web-monetization/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webrtc-ice/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
 | `webtransport/` | 1 | 0 | 0 | 0 | 1 | 1 | 0.0 % |
-| **Areas with no runner** | **8,309** | **0** | **0** | **0** | **8,309** | **8,309** | 100 % |
+| **Areas with no runner** | **8,309** | **0** | **0** | **0** | **8,309** | **8,309** | 20.0 % |
 
 The html5lib parser cases in `html/syntax/parsing/resources/*.dat` pass whole,
 and all 1,376 `url/` cases pass.

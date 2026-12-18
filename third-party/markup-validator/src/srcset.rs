@@ -102,25 +102,29 @@ pub(crate) fn check_srcset(value: &str, width_required: bool) -> Result<Valid, S
             State::Collecting => {
                 if is_whitespace(c) {
                     check_token(
-                        &tok,
-                        &extract,
-                        &urls,
+                        Token {
+                            tok: &tok,
+                            extract: &extract,
+                            urls: &urls,
+                            ix,
+                            width_required,
+                        },
                         &mut widths,
                         &mut denses,
-                        ix,
-                        width_required,
                     )?;
                     tok.clear();
                     state = State::AfterToken;
                 } else if c == ',' {
                     check_token(
-                        &tok,
-                        &extract,
-                        &urls,
+                        Token {
+                            tok: &tok,
+                            extract: &extract,
+                            urls: &urls,
+                            ix,
+                            width_required,
+                        },
                         &mut widths,
                         &mut denses,
-                        ix,
-                        width_required,
                     )?;
                     ix += 1;
                     waiting = true;
@@ -131,13 +135,15 @@ pub(crate) fn check_srcset(value: &str, width_required: bool) -> Result<Valid, S
                 } else if eof {
                     tok.push(c);
                     check_token(
-                        &tok,
-                        &extract,
-                        &urls,
+                        Token {
+                            tok: &tok,
+                            extract: &extract,
+                            urls: &urls,
+                            ix,
+                            width_required,
+                        },
                         &mut widths,
                         &mut denses,
-                        ix,
-                        width_required,
                     )?;
                     break;
                 } else {
@@ -150,13 +156,15 @@ pub(crate) fn check_srcset(value: &str, width_required: bool) -> Result<Valid, S
                     tok.push(c);
                     if eof {
                         check_token(
-                            &tok,
-                            &extract,
-                            &urls,
+                            Token {
+                                tok: &tok,
+                                extract: &extract,
+                                urls: &urls,
+                                ix,
+                                width_required,
+                            },
                             &mut widths,
                             &mut denses,
-                            ix,
-                            width_required,
                         )?;
                         break;
                     }
@@ -175,13 +183,15 @@ pub(crate) fn check_srcset(value: &str, width_required: bool) -> Result<Valid, S
                 if is_whitespace(c) {
                     if eof {
                         check_token(
-                            &tok,
-                            &extract,
-                            &urls,
+                            Token {
+                                tok: &tok,
+                                extract: &extract,
+                                urls: &urls,
+                                ix,
+                                width_required,
+                            },
                             &mut widths,
                             &mut denses,
-                            ix,
-                            width_required,
                         )?;
                         break;
                     }
@@ -237,17 +247,33 @@ fn ends_with_comma(text: &str) -> Result<bool, String> {
     Ok(end == text.chars().count() - 1)
 }
 
+/// One descriptor token being checked, and the state of the scan that made it.
+struct Token<'a> {
+    /// The descriptor token.
+    tok: &'a str,
+    /// The value read so far, used in error messages.
+    extract: &'a str,
+    /// The URLs already read from the value.
+    urls: &'a [String],
+    /// The index of the candidate string in the value.
+    ix: usize,
+    /// True when the element has a `sizes` attribute.
+    width_required: bool,
+}
+
 /// Checks one descriptor token.
-#[allow(clippy::too_many_arguments)]
 fn check_token(
-    tok: &str,
-    extract: &str,
-    urls: &[String],
+    token: Token<'_>,
     widths: &mut Vec<i32>,
     denses: &mut Vec<f32>,
-    ix: usize,
-    width_required: bool,
 ) -> Result<(), String> {
+    let Token {
+        tok,
+        extract,
+        urls,
+        ix,
+        width_required,
+    } = token;
     if tok.is_empty() {
         return Ok(());
     }

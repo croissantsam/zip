@@ -35,7 +35,17 @@ pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun], fonts: &FontSet) {
         if let Some(glyph) = run.glyph {
             let baseline = run.y + fonts.baseline_ratio(glyph.font) * run.height;
             font::paint(
-                image, fonts, glyph, run.x, baseline, run.height, run.color, run.clip, &mut cache,
+                image,
+                fonts,
+                font::GlyphPlacement {
+                    glyph,
+                    x: run.x,
+                    baseline,
+                    size: run.height,
+                    color: run.color,
+                    clip: run.clip,
+                },
+                &mut cache,
             );
             continue;
         }

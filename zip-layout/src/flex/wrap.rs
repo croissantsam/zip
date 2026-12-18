@@ -3,7 +3,7 @@
 use super::items::{Item, outer_height, row_outer};
 use super::line::{item_end, move_item};
 use super::rules;
-use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, align_self, line_share, rtl, share};
+use crate::flex_style::{Align, Lines, align_self, line_share, rtl, share};
 use crate::*;
 use zip_dom::Document;
 use zip_style::{ComputedStyle, ComputedStyles};
@@ -87,23 +87,25 @@ fn balance_lines(
 }
 
 /// Lays out a wrapping row container and returns the container content height.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn layout(
     document: &Document,
     box_style: Option<&ComputedStyle<'_>>,
     styles: &ComputedStyles<'_>,
-    content: ContentRect,
-    containing: Containing,
     flow: &mut Flow<'_>,
     items: &mut [Item],
-    axis: Axis,
-    justify: Justify,
-    align: Align,
-    wrap: Wrap,
-    content_align: Lines,
-    main_gap: f32,
-    cross_gap: f32,
+    options: super::FlexLayout,
 ) -> f32 {
+    let super::FlexLayout {
+        content,
+        containing,
+        axis,
+        justify,
+        align,
+        wrap,
+        content_align,
+        main_gap,
+        cross_gap,
+    } = options;
     let available = content.width.max(0.0);
     let groups = if wrap.balanced() {
         balance_lines(items, styles, content.width, available, main_gap)
@@ -180,9 +182,11 @@ pub(super) fn layout(
                 document,
                 items[index].node,
                 styles,
-                content.y,
-                parent,
-                containing,
+                BlockPlace {
+                    border_top: content.y,
+                    parent,
+                    containing,
+                },
                 Some(items[index].main),
                 flow,
             );
@@ -318,16 +322,19 @@ pub(super) fn layout(
             .trim()
             .eq_ignore_ascii_case("column-over-row")
     });
+    let line_items = rules::LineItems {
+        styles,
+        items,
+        base: content.width,
+    };
     if column_over_row {
         rules::between_rows(
             flow,
             box_style,
-            styles,
-            items,
+            line_items,
             &groups,
             &extents,
             content.x,
-            content.width,
             content.width,
         );
     }
@@ -338,19 +345,19 @@ pub(super) fn layout(
         rules::row_line(
             flow,
             box_style,
-            styles,
-            items,
+            line_items,
             group,
-            content.width,
-            top,
-            info.cross,
-            (info.top - min_top).abs() <= 0.01,
-            (info.top - max_top).abs() <= 0.01,
-            cross_gap,
-            top_thickness,
-            bottom_thickness,
-            reverse_main,
-            total_main,
+            rules::RowLine {
+                top,
+                height: info.cross,
+                first: (info.top - min_top).abs() <= 0.01,
+                last: (info.top - max_top).abs() <= 0.01,
+                cross_gap,
+                cross_top: top_thickness,
+                cross_bottom: bottom_thickness,
+                reverse: reverse_main,
+                total: total_main,
+            },
             &mut next_main,
         );
     }
@@ -358,12 +365,10 @@ pub(super) fn layout(
         rules::between_rows(
             flow,
             box_style,
-            styles,
-            items,
+            line_items,
             &groups,
             &extents,
             content.x,
-            content.width,
             content.width,
         );
     }

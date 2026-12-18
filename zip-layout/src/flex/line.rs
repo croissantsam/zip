@@ -2,27 +2,52 @@
 
 use super::items::{Item, main_size, outer_height, row_outer, vertical_outer};
 use super::rules;
-use crate::flex_style::{Align, Axis, Justify, align_self, right_margin, rtl, share};
+use crate::flex_style::{Align, Axis, align_self, right_margin, rtl, share};
 use crate::*;
 use zip_dom::Document;
 use zip_style::{ComputedStyle, ComputedStyles};
 
+/// The inputs of one item placement pass on a line.
+struct Placement {
+    /// The axis that the line runs along.
+    axis: Axis,
+    /// The container content box.
+    content: ContentRect,
+    /// The box that owns the containing block.
+    containing: Containing,
+    /// Start of the first item along the main axis.
+    start: f32,
+    /// Extra space between adjacent items.
+    between: f32,
+    /// Gap between adjacent items along the main axis.
+    main_gap: f32,
+    /// Gap between adjacent lines along the cross axis.
+    cross_gap: f32,
+    /// Cross-axis alignment of the items.
+    align: Align,
+    /// Share of the free space that each auto margin takes.
+    each_auto: f32,
+}
+
 /// Lays out every item on one line and returns the container content height.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn layout(
     document: &Document,
     box_style: Option<&ComputedStyle<'_>>,
     styles: &ComputedStyles<'_>,
-    content: ContentRect,
-    containing: Containing,
     flow: &mut Flow<'_>,
     items: &mut [Item],
-    axis: Axis,
-    justify: Justify,
-    align: Align,
-    main_gap: f32,
-    cross_gap: f32,
+    options: super::FlexLayout,
 ) -> f32 {
+    let super::FlexLayout {
+        content,
+        containing,
+        axis,
+        justify,
+        align,
+        main_gap,
+        cross_gap,
+        ..
+    } = options;
     let reversed = axis.reversed();
     if reversed {
         items.reverse();
@@ -107,29 +132,45 @@ pub(super) fn layout(
         start += leftover;
     }
     place(
-        document, box_style, styles, content, containing, flow, items, axis, start, between,
-        main_gap, cross_gap, align, each,
+        document,
+        box_style,
+        styles,
+        flow,
+        items,
+        Placement {
+            axis,
+            content,
+            containing,
+            start,
+            between,
+            main_gap,
+            cross_gap,
+            align,
+            each_auto: each,
+        },
     )
 }
 
 /// Lays out the items at their places and returns the container content height.
-#[allow(clippy::too_many_arguments)]
 fn place(
     document: &Document,
     box_style: Option<&ComputedStyle<'_>>,
     styles: &ComputedStyles<'_>,
-    content: ContentRect,
-    containing: Containing,
     flow: &mut Flow<'_>,
     items: &mut [Item],
-    axis: Axis,
-    start: f32,
-    between: f32,
-    main_gap: f32,
-    cross_gap: f32,
-    align: Align,
-    each_auto: f32,
+    placement: Placement,
 ) -> f32 {
+    let Placement {
+        axis,
+        content,
+        containing,
+        start,
+        between,
+        main_gap,
+        cross_gap,
+        align,
+        each_auto,
+    } = placement;
     let mut cursor = start;
     let mut first = true;
     for item in items.iter_mut() {
@@ -143,7 +184,15 @@ fn place(
                 height: content.height,
             };
             item.height = layout_block(
-                document, item.node, styles, content.y, parent, containing, flow,
+                document,
+                item.node,
+                styles,
+                BlockPlace {
+                    border_top: content.y,
+                    parent,
+                    containing,
+                },
+                flow,
             );
             flow.boxes.truncate(item.start);
             flow.runs.truncate(item.run);
@@ -186,16 +235,29 @@ fn place(
                 document,
                 item.node,
                 styles,
-                top,
-                parent,
-                containing,
-                None,
-                Some(height),
+                BlockPlace {
+                    border_top: top,
+                    parent,
+                    containing,
+                },
+                BlockSize {
+                    width: None,
+                    height: Some(height),
+                },
                 flow,
             )
         } else {
             layout_block_sized(
-                document, item.node, styles, top, parent, containing, imposed, flow,
+                document,
+                item.node,
+                styles,
+                BlockPlace {
+                    border_top: top,
+                    parent,
+                    containing,
+                },
+                imposed,
+                flow,
             )
         };
         if scheme(style) == Scheme::Relative {
@@ -224,17 +286,7 @@ fn place(
     } else {
         (cursor - start, cursor - start)
     };
-    align_items(
-        document,
-        styles,
-        content,
-        flow,
-        items,
-        axis,
-        stretch_line,
-        align,
-        cross_gap,
-    );
+    align_items(styles, content, flow, items, axis, stretch_line, align);
     let indices: Vec<usize> = (0..items.len()).collect();
     let total = items
         .iter()
@@ -242,38 +294,43 @@ fn place(
         .count()
         .saturating_sub(1);
     let mut next = 0;
+    let line_items = rules::LineItems {
+        styles,
+        items,
+        base: content.width,
+    };
     if axis.is_row() {
         let reverse = axis.reversed() ^ rtl(box_style);
         rules::row_line(
             flow,
             box_style,
-            styles,
-            items,
+            line_items,
             &indices,
-            content.width,
-            content.y,
-            line,
-            true,
-            true,
-            cross_gap,
-            0.0,
-            0.0,
-            reverse,
-            total,
+            rules::RowLine {
+                top: content.y,
+                height: line,
+                first: true,
+                last: true,
+                cross_gap,
+                cross_top: 0.0,
+                cross_bottom: 0.0,
+                reverse,
+                total,
+            },
             &mut next,
         );
     } else {
         rules::column_line(
             flow,
             box_style,
-            styles,
-            items,
+            line_items,
             &indices,
-            content.width,
-            content.x,
-            content.width,
-            axis.reversed(),
-            total,
+            rules::ColumnLine {
+                start: content.x,
+                width: content.width,
+                reverse: axis.reversed(),
+                total,
+            },
             &mut next,
         );
     }
@@ -281,9 +338,7 @@ fn place(
 }
 
 /// Places every item on the cross axis.
-#[allow(clippy::too_many_arguments)]
 fn align_items(
-    document: &Document,
     styles: &ComputedStyles<'_>,
     content: ContentRect,
     flow: &mut Flow<'_>,
@@ -291,9 +346,7 @@ fn align_items(
     axis: Axis,
     line: f32,
     align: Align,
-    cross_gap: f32,
 ) {
-    let _ = (document, cross_gap);
     for (index, item) in items.iter().enumerate() {
         let end = item_end(flow, items, index);
         let style = styles.get(item.node);

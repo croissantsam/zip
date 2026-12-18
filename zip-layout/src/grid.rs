@@ -67,7 +67,6 @@ struct ItemBox {
 }
 
 /// Lays out the grid children of one node and returns the used content height.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_grid(
     document: &Document,
     parent: NodeId,
@@ -378,9 +377,11 @@ pub(crate) fn layout_grid(
             document,
             placed.node,
             styles,
-            content.y,
-            parent_rect,
-            containing,
+            BlockPlace {
+                border_top: content.y,
+                parent: parent_rect,
+                containing,
+            },
             flow,
         );
         boxes.push(ItemBox {
@@ -703,23 +704,29 @@ pub(crate) fn layout_grid(
     // items at their temporary origin and splice the new subtree in place, so
     // the placement pass below moves the whole box as one.
     relayout_stretched(
-        document,
-        style,
-        styles,
-        containing,
-        content,
+        &Stretch {
+            document,
+            container_style: style,
+            styles,
+            containing,
+            content,
+            axes: TrackAxes {
+                columns: &column_sizes,
+                rows: &row_sizes,
+                col_map: &col_map,
+                row_map: &row_map,
+                column_gap,
+                row_gap,
+            },
+            options: GridOptions {
+                vertical_writing,
+                column_lanes,
+                align_items,
+                justify_items,
+            },
+        },
         flow,
         &mut boxes,
-        &column_sizes,
-        &row_sizes,
-        &col_map,
-        &row_map,
-        column_gap,
-        row_gap,
-        vertical_writing,
-        column_lanes,
-        align_items,
-        justify_items,
     );
 
     let mut baseline_offsets: Vec<Option<f32>> = vec![None; boxes.len()];
@@ -1078,42 +1085,42 @@ pub(crate) fn layout_grid(
                 } else {
                     (padding_left, padding_right)
                 };
-                area_axis(
-                    row_start,
-                    row_end,
-                    &areas,
-                    &row_lines,
-                    true,
-                    &row_positions,
-                    &row_sizes,
-                    content.x,
-                    content.width,
+                area_axis(AreaAxis {
+                    start_text: row_start,
+                    end_text: row_end,
+                    areas: &areas,
+                    line_names: &row_lines,
+                    row_axis: true,
+                    positions: &row_positions,
+                    sizes: &row_sizes,
+                    origin: content.x,
+                    extent: content.width,
                     pad_start,
                     pad_end,
-                    block_right,
-                    explicit_rows,
-                )
+                    reverse: block_right,
+                    explicit: explicit_rows,
+                })
             } else {
                 let (pad_start, pad_end) = if rtl {
                     (padding_right, padding_left)
                 } else {
                     (padding_left, padding_right)
                 };
-                area_axis(
-                    col_start,
-                    col_end,
-                    &areas,
-                    &column_lines,
-                    false,
-                    &column_positions,
-                    &column_sizes,
-                    content.x,
-                    content.width,
+                area_axis(AreaAxis {
+                    start_text: col_start,
+                    end_text: col_end,
+                    areas: &areas,
+                    line_names: &column_lines,
+                    row_axis: false,
+                    positions: &column_positions,
+                    sizes: &column_sizes,
+                    origin: content.x,
+                    extent: content.width,
                     pad_start,
                     pad_end,
-                    rtl,
-                    explicit_cols,
-                )
+                    reverse: rtl,
+                    explicit: explicit_cols,
+                })
             };
             let (y0, y1) = if vertical_writing {
                 let (pad_start, pad_end) = if rtl {
@@ -1121,37 +1128,37 @@ pub(crate) fn layout_grid(
                 } else {
                     (padding_top, padding_bottom)
                 };
-                area_axis(
-                    col_start,
-                    col_end,
-                    &areas,
-                    &column_lines,
-                    false,
-                    &column_positions,
-                    &column_sizes,
-                    content.y,
-                    content_height,
+                area_axis(AreaAxis {
+                    start_text: col_start,
+                    end_text: col_end,
+                    areas: &areas,
+                    line_names: &column_lines,
+                    row_axis: false,
+                    positions: &column_positions,
+                    sizes: &column_sizes,
+                    origin: content.y,
+                    extent: content_height,
                     pad_start,
                     pad_end,
-                    rtl,
-                    explicit_cols,
-                )
+                    reverse: rtl,
+                    explicit: explicit_cols,
+                })
             } else {
-                area_axis(
-                    row_start,
-                    row_end,
-                    &areas,
-                    &row_lines,
-                    true,
-                    &row_positions,
-                    &row_sizes,
-                    content.y,
-                    content_height,
-                    padding_top,
-                    padding_bottom,
-                    false,
-                    explicit_rows,
-                )
+                area_axis(AreaAxis {
+                    start_text: row_start,
+                    end_text: row_end,
+                    areas: &areas,
+                    line_names: &row_lines,
+                    row_axis: true,
+                    positions: &row_positions,
+                    sizes: &row_sizes,
+                    origin: content.y,
+                    extent: content_height,
+                    pad_start: padding_top,
+                    pad_end: padding_bottom,
+                    reverse: false,
+                    explicit: explicit_rows,
+                })
             };
             rect = ContentRect {
                 x: x0,
@@ -1218,23 +1225,29 @@ pub(crate) fn layout_grid(
                 property,
                 fallback,
                 false,
-                vertical_writing,
-                block_right,
-                rtl,
-                item_vertical,
-                item_block_right,
-                item_rtl,
+                Directions {
+                    container_vertical: vertical_writing,
+                    container_block_right: block_right,
+                    container_rtl: rtl,
+                    item_vertical,
+                    item_block_right,
+                    item_rtl,
+                },
             );
             let margin_box = margin_left + block.width + margin_right;
             let target = aligned_axis_position(
-                align,
-                safe,
-                rect.x,
-                rect.x + rect.width,
-                containing.x,
-                Some(containing.x + containing.width),
-                margin_box,
-                start_low,
+                StaticRange {
+                    spr0: rect.x,
+                    spr1: rect.x + rect.width,
+                    cb0: containing.x,
+                    cb1: Some(containing.x + containing.width),
+                },
+                AxisAlignment {
+                    align,
+                    safe,
+                    size: margin_box,
+                    start_low,
+                },
             );
             dx = target - (block.x - margin_left);
         }
@@ -1249,24 +1262,30 @@ pub(crate) fn layout_grid(
                 property,
                 fallback,
                 true,
-                vertical_writing,
-                block_right,
-                rtl,
-                item_vertical,
-                item_block_right,
-                item_rtl,
+                Directions {
+                    container_vertical: vertical_writing,
+                    container_block_right: block_right,
+                    container_rtl: rtl,
+                    item_vertical,
+                    item_block_right,
+                    item_rtl,
+                },
             );
             let spr_height = rect.height.unwrap_or(content_height);
             let margin_box = margin_top + block.height + margin_bottom;
             let target = aligned_axis_position(
-                align,
-                safe,
-                rect.y,
-                rect.y + spr_height,
-                containing.y,
-                containing.height.map(|height| containing.y + height),
-                margin_box,
-                start_low,
+                StaticRange {
+                    spr0: rect.y,
+                    spr1: rect.y + spr_height,
+                    cb0: containing.y,
+                    cb1: containing.height.map(|height| containing.y + height),
+                },
+                AxisAlignment {
+                    align,
+                    safe,
+                    size: margin_box,
+                    start_low,
+                },
             );
             dy = target - (block.y - margin_top);
         }
@@ -1340,32 +1359,84 @@ fn collapse(tracks: Vec<Track>, drop: &[bool]) -> (Vec<Track>, Vec<usize>) {
 }
 
 /// Returns the new index of an old track, with zero for an absent one.
+/// The track sizes, maps and gaps of one grid container.
+#[derive(Clone, Copy)]
+struct TrackAxes<'a> {
+    /// Sizes of the column tracks.
+    columns: &'a [f32],
+    /// Sizes of the row tracks.
+    rows: &'a [f32],
+    /// Map of an old column index to its new index.
+    col_map: &'a [usize],
+    /// Map of an old row index to its new index.
+    row_map: &'a [usize],
+    /// Gap between adjacent columns.
+    column_gap: f32,
+    /// Gap between adjacent rows.
+    row_gap: f32,
+}
+
+/// The writing mode and alignment of one grid container.
+#[derive(Clone, Copy)]
+struct GridOptions {
+    /// True when the container uses a vertical writing mode.
+    vertical_writing: bool,
+    /// True when the items are placed in column lanes.
+    column_lanes: bool,
+    /// Alignment of the items along the inline axis.
+    align_items: grid_style::Alignment,
+    /// Alignment of the items along the block axis.
+    justify_items: grid_style::Alignment,
+}
+
+/// The inputs of one stretched relayout pass.
+struct Stretch<'a, 'b> {
+    /// The document whose nodes are laid out.
+    document: &'a Document,
+    /// The style of the grid container, when it has one.
+    container_style: Option<&'a ComputedStyle<'b>>,
+    /// Computed styles of the page nodes.
+    styles: &'a ComputedStyles<'b>,
+    /// The box that owns the containing block.
+    containing: Containing,
+    /// The content box of the grid container.
+    content: ContentRect,
+    /// The column and row tracks of the grid.
+    axes: TrackAxes<'a>,
+    /// The writing mode and alignment of the container.
+    options: GridOptions,
+}
+
 /// Re-lays out every auto-height flex or grid item that the grid stretches to
 /// its cell, with that cell height now definite.
 ///
 /// The item is laid out at its temporary origin like the first pass, appended
 /// to the flow, and then the whole item subtree is spliced into the old place
 /// so paint order and the item ranges stay right.
-#[allow(clippy::too_many_arguments)]
-fn relayout_stretched(
-    document: &Document,
-    container_style: Option<&ComputedStyle<'_>>,
-    styles: &ComputedStyles<'_>,
-    containing: Containing,
-    content: ContentRect,
-    flow: &mut Flow<'_>,
-    boxes: &mut [ItemBox],
-    column_sizes: &[f32],
-    row_sizes: &[f32],
-    col_map: &[usize],
-    row_map: &[usize],
-    column_gap: f32,
-    row_gap: f32,
-    vertical_writing: bool,
-    column_lanes: bool,
-    align_items: grid_style::Alignment,
-    justify_items: grid_style::Alignment,
-) {
+fn relayout_stretched(stretch: &Stretch<'_, '_>, flow: &mut Flow<'_>, boxes: &mut [ItemBox]) {
+    let Stretch {
+        document,
+        container_style,
+        styles,
+        containing,
+        content,
+        axes,
+        options,
+    } = *stretch;
+    let TrackAxes {
+        columns: column_sizes,
+        rows: row_sizes,
+        col_map,
+        row_map,
+        column_gap,
+        row_gap,
+    } = axes;
+    let GridOptions {
+        vertical_writing,
+        column_lanes,
+        align_items,
+        justify_items,
+    } = options;
     // Each replacement holds the new box, run and rule ranges of one item.
     let mut replacements: Vec<Option<[(usize, usize); 3]>> = vec![None; boxes.len()];
     let mut changed = false;
@@ -1429,11 +1500,15 @@ fn relayout_stretched(
             document,
             placed.node,
             styles,
-            content.y,
-            parent_rect,
-            containing,
-            None,
-            Some(target),
+            BlockPlace {
+                border_top: content.y,
+                parent: parent_rect,
+                containing,
+            },
+            BlockSize {
+                width: None,
+                height: Some(target),
+            },
             flow,
         );
         replacements[index] = Some([
@@ -1965,6 +2040,36 @@ fn axis_from(
     placement::resolve(start, end, explicit)
 }
 
+/// The grid area axis whose physical range is computed.
+struct AreaAxis<'a> {
+    /// The `grid-*-start` value of the area.
+    start_text: &'a str,
+    /// The `grid-*-end` value of the area.
+    end_text: &'a str,
+    /// The named areas of the container.
+    areas: &'a std::collections::HashMap<String, grid_style::Area>,
+    /// The line names of the axis.
+    line_names: &'a [Vec<String>],
+    /// True for the row axis.
+    row_axis: bool,
+    /// Physical starts of the tracks.
+    positions: &'a [f32],
+    /// Sizes of the tracks.
+    sizes: &'a [f32],
+    /// Physical start of the grid container.
+    origin: f32,
+    /// Physical extent of the grid container.
+    extent: f32,
+    /// Padding on the start side of the axis.
+    pad_start: f32,
+    /// Padding on the end side of the axis.
+    pad_end: f32,
+    /// True when the axis starts on its high physical side.
+    reverse: bool,
+    /// Number of explicit tracks on the axis.
+    explicit: usize,
+}
+
 /// Returns the physical range of one axis of a grid area used as the
 /// containing block of an absolutely positioned child.
 ///
@@ -1972,22 +2077,22 @@ fn axis_from(
 /// outside the explicit grid clamps to that edge. `reverse` means the axis
 /// starts on its high physical side; `positions` are the physical starts of
 /// the tracks.
-#[allow(clippy::too_many_arguments)]
-fn area_axis(
-    start_text: &str,
-    end_text: &str,
-    areas: &std::collections::HashMap<String, grid_style::Area>,
-    line_names: &[Vec<String>],
-    row_axis: bool,
-    positions: &[f32],
-    sizes: &[f32],
-    origin: f32,
-    extent: f32,
-    pad_start: f32,
-    pad_end: f32,
-    reverse: bool,
-    explicit: usize,
-) -> (f32, f32) {
+fn area_axis(axis: AreaAxis<'_>) -> (f32, f32) {
+    let AreaAxis {
+        start_text,
+        end_text,
+        areas,
+        line_names,
+        row_axis,
+        positions,
+        sizes,
+        origin,
+        extent,
+        pad_start,
+        pad_end,
+        reverse,
+        explicit,
+    } = axis;
     #[derive(Clone, Copy)]
     enum Place {
         Auto,
@@ -2172,25 +2277,44 @@ fn is_item(document: &Document, node: NodeId) -> bool {
     !SILENT.iter().any(|tag| tag.eq_ignore_ascii_case(&name))
 }
 
+/// The writing modes and directions of a grid container and its item.
+#[derive(Clone, Copy)]
+struct Directions {
+    /// True when the container uses a vertical writing mode.
+    container_vertical: bool,
+    /// True when the container block axis starts on its right side.
+    container_block_right: bool,
+    /// True when the container runs right to left.
+    container_rtl: bool,
+    /// True when the item uses a vertical writing mode.
+    item_vertical: bool,
+    /// True when the item block axis starts on its right side.
+    item_block_right: bool,
+    /// True when the item runs right to left.
+    item_rtl: bool,
+}
+
 /// Reads the alignment of an absolutely positioned box on one physical axis.
 ///
 /// Returns the logical alignment along the axis, its `safe` flag and whether
 /// the axis starts on its low physical side. `axis_vertical` says whether the
 /// physical axis is the vertical one; the property tells which logical axis it
 /// belongs to.
-#[allow(clippy::too_many_arguments)]
 fn abspos_axis(
     style: Option<&ComputedStyle<'_>>,
     property: PropertyId,
     fallback: grid_style::Alignment,
     axis_vertical: bool,
-    container_vertical: bool,
-    container_block_right: bool,
-    container_rtl: bool,
-    item_vertical: bool,
-    item_block_right: bool,
-    item_rtl: bool,
+    directions: Directions,
 ) -> (Align, bool, bool) {
+    let Directions {
+        container_vertical,
+        container_block_right,
+        container_rtl,
+        item_vertical,
+        item_block_right,
+        item_rtl,
+    } = directions;
     let inline_axis = property == PropertyId::JustifySelf;
     let horizontal_axis = !axis_vertical;
     let start_low = if inline_axis {
@@ -2276,23 +2400,51 @@ fn abspos_axis(
     (align, safe, start_low)
 }
 
+/// The static-position and containing ranges of one aligned axis.
+#[derive(Clone, Copy)]
+struct StaticRange {
+    /// Start of the static-position rectangle.
+    spr0: f32,
+    /// End of the static-position rectangle.
+    spr1: f32,
+    /// Start of the containing block along the axis.
+    cb0: f32,
+    /// End of the containing block along the axis, when definite.
+    cb1: Option<f32>,
+}
+
+/// How an absolutely positioned box aligns in its static-position rectangle.
+#[derive(Clone, Copy)]
+struct AxisAlignment {
+    /// The alignment value.
+    align: Align,
+    /// True when the alignment is `safe`.
+    safe: bool,
+    /// Size of the box margin box along the axis.
+    size: f32,
+    /// True when the axis starts on its low physical side.
+    start_low: bool,
+}
+
 /// Computes the physical margin-box start of a statically aligned box.
 ///
 /// The static-position rectangle `[spr0, spr1]` and the original containing
 /// block `[cb0, cb1]` first give an inset-modified containing block, as CSS
 /// Position §3.5.1 does; the box then aligns inside it. A `safe` box that
 /// overflows that rectangle falls back to its start edge.
-#[allow(clippy::too_many_arguments)]
-fn aligned_axis_position(
-    align: Align,
-    safe: bool,
-    spr0: f32,
-    spr1: f32,
-    cb0: f32,
-    cb1: Option<f32>,
-    size: f32,
-    start_low: bool,
-) -> f32 {
+fn aligned_axis_position(range: StaticRange, alignment: AxisAlignment) -> f32 {
+    let StaticRange {
+        spr0,
+        spr1,
+        cb0,
+        cb1,
+    } = range;
+    let AxisAlignment {
+        align,
+        safe,
+        size,
+        start_low,
+    } = alignment;
     let spr_size = (spr1 - spr0).max(0.0);
     let place = |free: f32| -> f32 {
         let offset = match align {

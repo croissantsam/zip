@@ -225,20 +225,33 @@ pub(crate) fn clip_margin(style: Option<&ComputedStyle<'_>>) -> ClipMargin {
     margin
 }
 
+/// The box whose clip rectangle is built.
+pub(crate) struct ClipBox {
+    /// Left edge of the box.
+    pub(crate) x: f32,
+    /// Top edge of the box.
+    pub(crate) y: f32,
+    /// Width of the box.
+    pub(crate) width: f32,
+    /// Height of the box.
+    pub(crate) height: f32,
+    /// Border widths: top, right, bottom, left.
+    pub(crate) border: [f32; 4],
+    /// Padding widths: top, right, bottom, left.
+    pub(crate) padding: [f32; 4],
+}
+
 /// Returns the clip rectangle of a box, in viewport pixels.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn clip_box(
-    style: Option<&ComputedStyle<'_>>,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    border: [f32; 4],
-    padding_top: f32,
-    padding_right: f32,
-    padding_bottom: f32,
-    padding_left: f32,
-) -> [f32; 4] {
+pub(crate) fn clip_box(style: Option<&ComputedStyle<'_>>, area: ClipBox) -> [f32; 4] {
+    let ClipBox {
+        x,
+        y,
+        width,
+        height,
+        border,
+        padding,
+    } = area;
+    let [padding_top, padding_right, padding_bottom, padding_left] = padding;
     let [border_top, border_right, border_bottom, border_left] = border;
     match clip_margin(style) {
         ClipMargin::BorderBox => [x, y, x + width, y + height],
@@ -571,15 +584,17 @@ pub(crate) fn layer(
     let style = style?;
     layer_from(
         style,
-        style.get(PropertyId::BackgroundImage),
-        style.get(PropertyId::BackgroundRepeat).trim(),
-        style.get(PropertyId::BackgroundPosition).trim(),
-        style.get(PropertyId::BackgroundSize).trim(),
-        style.get(PropertyId::BackgroundClip).trim(),
-        x,
-        y,
-        width,
-        height,
+        LayerSource {
+            image: style.get(PropertyId::BackgroundImage),
+            repeat: style.get(PropertyId::BackgroundRepeat).trim(),
+            position: style.get(PropertyId::BackgroundPosition).trim(),
+            size: style.get(PropertyId::BackgroundSize).trim(),
+            clip: style.get(PropertyId::BackgroundClip).trim(),
+            x,
+            y,
+            width,
+            height,
+        },
     )
 }
 
@@ -594,32 +609,55 @@ pub(crate) fn layer2(
     let style = style?;
     layer_from(
         style,
-        style.get(PropertyId::BackgroundImage2),
-        style.get(PropertyId::BackgroundRepeat2).trim(),
-        style.get(PropertyId::BackgroundPosition2).trim(),
-        style.get(PropertyId::BackgroundSize2).trim(),
-        style.get(PropertyId::BackgroundClip2).trim(),
+        LayerSource {
+            image: style.get(PropertyId::BackgroundImage2),
+            repeat: style.get(PropertyId::BackgroundRepeat2).trim(),
+            position: style.get(PropertyId::BackgroundPosition2).trim(),
+            size: style.get(PropertyId::BackgroundSize2).trim(),
+            clip: style.get(PropertyId::BackgroundClip2).trim(),
+            x,
+            y,
+            width,
+            height,
+        },
+    )
+}
+
+/// The values and box of one repeated background layer.
+struct LayerSource<'a> {
+    /// The `background-image` value.
+    image: &'a str,
+    /// The `background-repeat` value.
+    repeat: &'a str,
+    /// The `background-position` value.
+    position: &'a str,
+    /// The `background-size` value.
+    size: &'a str,
+    /// The `background-clip` value.
+    clip: &'a str,
+    /// Left edge of the box.
+    x: f32,
+    /// Top edge of the box.
+    y: f32,
+    /// Width of the box.
+    width: f32,
+    /// Height of the box.
+    height: f32,
+}
+
+/// Reads one repeated background layer from its four layer properties.
+fn layer_from(style: &ComputedStyle<'_>, source: LayerSource<'_>) -> Option<Background> {
+    let LayerSource {
+        image,
+        repeat,
+        position,
+        size,
+        clip,
         x,
         y,
         width,
         height,
-    )
-}
-
-/// Reads one repeated background layer from its four layer properties.
-#[allow(clippy::too_many_arguments)]
-fn layer_from(
-    style: &ComputedStyle<'_>,
-    image: &str,
-    repeat: &str,
-    position: &str,
-    size: &str,
-    clip: &str,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-) -> Option<Background> {
+    } = source;
     color::parse_gradient(image, width, height)?;
     if repeat.eq_ignore_ascii_case("repeat")
         && (position.is_empty() || position == "0% 0%")

@@ -78,15 +78,17 @@ fn emit_child_list(
     let next = node_or_null(scope, next);
     call(
         scope,
-        "childList",
-        target,
-        added,
-        removed,
-        previous,
-        next,
-        None,
-        None,
-        None,
+        Record {
+            kind: "childList",
+            target,
+            added,
+            removed,
+            previous,
+            next,
+            name: None,
+            namespace: None,
+            old_value: None,
+        },
     );
 }
 
@@ -108,15 +110,17 @@ pub(crate) fn announce_attribute(
     let old_value = old.map(|value| value.into());
     call(
         scope,
-        "attributes",
-        target,
-        empty.into(),
-        empty.into(),
-        v8::null(scope).into(),
-        v8::null(scope).into(),
-        name_value,
-        None,
-        old_value,
+        Record {
+            kind: "attributes",
+            target,
+            added: empty.into(),
+            removed: empty.into(),
+            previous: v8::null(scope).into(),
+            next: v8::null(scope).into(),
+            name: name_value,
+            namespace: None,
+            old_value,
+        },
     );
 }
 
@@ -145,15 +149,17 @@ pub(crate) fn announce_attribute_ns(
     let old_value = old.map(|value| value.into());
     call(
         scope,
-        "attributes",
-        target,
-        empty.into(),
-        empty.into(),
-        v8::null(scope).into(),
-        v8::null(scope).into(),
-        name_value,
-        namespace_value,
-        old_value,
+        Record {
+            kind: "attributes",
+            target,
+            added: empty.into(),
+            removed: empty.into(),
+            previous: v8::null(scope).into(),
+            next: v8::null(scope).into(),
+            name: name_value,
+            namespace: namespace_value,
+            old_value,
+        },
     );
 }
 
@@ -172,15 +178,17 @@ pub(crate) fn announce_character_data(
     let old_value = old.map(|value| value.into());
     call(
         scope,
-        "characterData",
-        target,
-        empty.into(),
-        empty.into(),
-        v8::null(scope).into(),
-        v8::null(scope).into(),
-        None,
-        None,
-        old_value,
+        Record {
+            kind: "characterData",
+            target,
+            added: empty.into(),
+            removed: empty.into(),
+            previous: v8::null(scope).into(),
+            next: v8::null(scope).into(),
+            name: None,
+            namespace: None,
+            old_value,
+        },
     );
 }
 
@@ -203,23 +211,44 @@ fn node_or_null<'s>(scope: &mut PinScope<'s, '_>, node: Option<NodeId>) -> Local
     }
 }
 
+/// The fields of one mutation record, as JavaScript values.
+struct Record<'a> {
+    /// The record type: `childList`, `attributes` or `characterData`.
+    kind: &'a str,
+    /// The target node of the mutation.
+    target: Local<'a, Value>,
+    /// The nodes added by a child list mutation.
+    added: Local<'a, Value>,
+    /// The nodes removed by a child list mutation.
+    removed: Local<'a, Value>,
+    /// The previous sibling of the changed range.
+    previous: Local<'a, Value>,
+    /// The next sibling of the changed range.
+    next: Local<'a, Value>,
+    /// The name of the changed attribute, when there is one.
+    name: Option<Local<'a, Value>>,
+    /// The namespace of the changed attribute, when there is one.
+    namespace: Option<Local<'a, Value>>,
+    /// The previous value of the changed attribute, when there is one.
+    old_value: Option<Local<'a, Value>>,
+}
+
 /// Calls the realm's record function with one mutation.
 ///
 /// The call sits behind a `TryCatch`: a failure in the queue must not leave a
 /// pending exception that would fail the page script.
-#[allow(clippy::too_many_arguments)]
-fn call(
-    scope: &mut PinScope<'_, '_>,
-    kind: &str,
-    target: Local<'_, Value>,
-    added: Local<'_, Value>,
-    removed: Local<'_, Value>,
-    previous: Local<'_, Value>,
-    next: Local<'_, Value>,
-    name: Option<Local<'_, Value>>,
-    namespace: Option<Local<'_, Value>>,
-    old_value: Option<Local<'_, Value>>,
-) {
+fn call(scope: &mut PinScope<'_, '_>, record: Record<'_>) {
+    let Record {
+        kind,
+        target,
+        added,
+        removed,
+        previous,
+        next,
+        name,
+        namespace,
+        old_value,
+    } = record;
     let global = scope.get_current_context().global(scope);
     let Some(key) = string(scope, "__zipMutationRecord") else {
         return;

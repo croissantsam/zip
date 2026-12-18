@@ -175,6 +175,9 @@ fn has_inline_content(document: &Document, styles: &ComputedStyles<'_>, node: No
         {
             continue;
         }
+        if crate::image::is_image_element(document, *child) {
+            return true;
+        }
         let display = computed.map_or("inline", |style| style.get(PropertyId::Display));
         if display.is_empty() || display.eq_ignore_ascii_case("inline") {
             if has_inline_content(document, styles, *child) {
@@ -310,6 +313,9 @@ pub(crate) fn is_block_child(
         return true;
     }
     display.eq_ignore_ascii_case("block")
+        || display.eq_ignore_ascii_case("table")
+        || display.eq_ignore_ascii_case("inline-table")
+        || is_internal_table(display)
         || grid::is_grid(styles.get(node))
         || (display.eq_ignore_ascii_case("inline")
             && (block_tag(&tag) || tag.eq_ignore_ascii_case("svg")))
@@ -337,8 +343,18 @@ fn is_internal_table(display: &str) -> bool {
 /// a block box while its `display` is the initial `inline`, which is what a
 /// browser gives it before any author rule.
 fn block_tag(name: &str) -> bool {
-    const BLOCK_TAGS: [&str; 33] = [
+    const BLOCK_TAGS: [&str; 43] = [
         "div",
+        "table",
+        "thead",
+        "tbody",
+        "tfoot",
+        "tr",
+        "td",
+        "th",
+        "caption",
+        "col",
+        "colgroup",
         "p",
         "h1",
         "h2",

@@ -11,7 +11,7 @@
 use super::items::{Item, cross_outer, vertical_outer};
 use super::line::{item_end, move_item};
 use super::rules;
-use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, align_self, line_share, share};
+use crate::flex_style::{Align, Lines, align_self, line_share, share};
 use crate::*;
 use zip_dom::Document;
 use zip_style::{ComputedStyle, ComputedStyles};
@@ -103,23 +103,25 @@ fn balance_lines(
 }
 
 /// Lays out a wrapping column container and returns the container content height.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn layout(
     document: &Document,
     box_style: Option<&ComputedStyle<'_>>,
     styles: &ComputedStyles<'_>,
-    content: ContentRect,
-    containing: Containing,
     flow: &mut Flow<'_>,
     items: &mut [Item],
-    axis: Axis,
-    justify: Justify,
-    align: Align,
-    wrap: Wrap,
-    content_align: Lines,
-    main_gap: f32,
-    cross_gap: f32,
+    options: super::FlexLayout,
 ) -> f32 {
+    let super::FlexLayout {
+        content,
+        containing,
+        axis,
+        justify,
+        align,
+        wrap,
+        content_align,
+        main_gap,
+        cross_gap,
+    } = options;
     // Measure every item first: its height decides where a line ends.
     let base_boxes = flow.boxes.len();
     let base_runs = flow.runs.len();
@@ -133,7 +135,15 @@ pub(super) fn layout(
         item.start = flow.boxes.len();
         item.run = flow.runs.len();
         item.height = layout_block(
-            document, item.node, styles, content.y, parent, containing, flow,
+            document,
+            item.node,
+            styles,
+            BlockPlace {
+                border_top: content.y,
+                parent,
+                containing,
+            },
+            flow,
         );
         let style = styles.get(item.node);
         if scheme(style) == Scheme::Relative {
@@ -229,15 +239,27 @@ pub(super) fn layout(
                     document,
                     item.node,
                     styles,
-                    content.y,
-                    parent,
-                    containing,
-                    None,
-                    Some(target),
+                    BlockPlace {
+                        border_top: content.y,
+                        parent,
+                        containing,
+                    },
+                    BlockSize {
+                        width: None,
+                        height: Some(target),
+                    },
                     flow,
                 ),
                 None => layout_block(
-                    document, item.node, styles, content.y, parent, containing, flow,
+                    document,
+                    item.node,
+                    styles,
+                    BlockPlace {
+                        border_top: content.y,
+                        parent,
+                        containing,
+                    },
+                    flow,
                 ),
             };
             let style = styles.get(item.node);
@@ -363,19 +385,24 @@ pub(super) fn layout(
     let reverse_main = axis.reversed();
     let mut next_main = 0;
     let mut extents = Vec::with_capacity(infos.len());
+    let line_items = rules::LineItems {
+        styles,
+        items,
+        base: content.width,
+    };
     for (group, info) in groups.iter().zip(infos.iter()) {
         let left = content.x + info.left;
         rules::column_line(
             flow,
             box_style,
-            styles,
-            items,
+            line_items,
             group,
-            content.width,
-            left,
-            info.cross,
-            reverse_main,
-            total_main,
+            rules::ColumnLine {
+                start: left,
+                width: info.cross,
+                reverse: reverse_main,
+                total: total_main,
+            },
             &mut next_main,
         );
         extents.push((left, info.cross));

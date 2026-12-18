@@ -14,11 +14,10 @@
 //! # Supported subset
 //!
 //! `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,
-//! `Secure` and `HttpOnly`. `SameSite` is parsed and kept, but no request is
-//! rejected for it yet, because a page in this engine has one origin. A public
-//! suffix list is not pinned, so a `Domain` that the host does not domain-match
-//! is rejected but a shared suffix such as `com` is not. An unknown attribute is
-//! ignored, as the standard says.
+//! `Secure` and `HttpOnly`. `SameSite` is ignored, because a page in this
+//! engine has one origin. A public suffix list is not pinned, so a `Domain`
+//! that the host does not domain-match is rejected but a shared suffix such as
+//! `com` is not. An unknown attribute is ignored, as the standard says.
 
 use crate::Url;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -39,19 +38,6 @@ pub enum StoreOutcome {
     Rejected,
 }
 
-/// The `SameSite` attribute of a cookie, kept for the request policy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SameSite {
-    /// The attribute was absent.
-    Unset,
-    /// `SameSite=Strict`.
-    Strict,
-    /// `SameSite=Lax`.
-    Lax,
-    /// `SameSite=None`.
-    None,
-}
-
 /// One stored cookie.
 #[derive(Clone, Debug)]
 struct Cookie {
@@ -69,12 +55,6 @@ struct Cookie {
     secure: bool,
     /// True when a page script may not read the cookie.
     http_only: bool,
-    /// The `SameSite` attribute.
-    ///
-    /// Kept so the request policy can read it once a page has more than one
-    /// origin; no rule of this engine looks at it yet.
-    #[allow(dead_code)]
-    same_site: SameSite,
     /// Creation time in seconds since the Unix epoch, used for ordering.
     created: u64,
     /// Expiry in seconds since the Unix epoch, or `None` for a session cookie.
@@ -95,31 +75,6 @@ impl CookieJar {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Returns the number of stored cookies, expired ones included.
-    ///
-    /// The four accessors below serve the page binding of `document.cookie`,
-    /// which reads and clears the jar; the HTTP client of this crate does not
-    /// call them, so they carry an `allow` until that binding lands.
-    #[must_use]
-    #[allow(dead_code)]
-    pub fn len(&self) -> usize {
-        self.cookies.len()
-    }
-
-    /// Reports whether the jar holds no cookie.
-    #[must_use]
-    #[allow(dead_code)]
-    pub fn is_empty(&self) -> bool {
-        self.cookies.is_empty()
-    }
-
-    /// Removes every cookie.
-    #[allow(dead_code)]
-    pub fn clear(&mut self) {
-        self.cookies.clear();
-        self.serial = 0;
     }
 
     /// Stores one `Set-Cookie` field received from `url`.
@@ -209,17 +164,8 @@ impl CookieJar {
     /// The form is the same as [`CookieJar::header_for`], without the
     /// `HttpOnly` cookies: a page script never sees them.
     #[must_use]
-    #[allow(dead_code)]
     pub fn cookie_string(&self, url: &Url) -> String {
         self.values_for(url, false).join("; ")
-    }
-
-    /// Drops the cookies that have expired.
-    #[allow(dead_code)]
-    pub fn evict_expired(&mut self) {
-        let now = now_seconds();
-        self.cookies
-            .retain(|cookie| cookie.expires.is_none_or(|expires| expires > now));
     }
 
     /// Returns the `name=value` pairs that match `url`.
@@ -364,7 +310,6 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
     let mut path = None;
     let mut secure = false;
     let mut http_only = false;
-    let mut same_site = SameSite::Unset;
     let mut expiry = None;
     let mut max_age = None;
 
@@ -401,13 +346,6 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
             secure = true;
         } else if key.eq_ignore_ascii_case("httponly") {
             http_only = true;
-        } else if key.eq_ignore_ascii_case("samesite") {
-            same_site = match raw.unwrap_or_default().to_ascii_lowercase().as_str() {
-                "strict" => SameSite::Strict,
-                "lax" => SameSite::Lax,
-                "none" => SameSite::None,
-                _ => SameSite::Unset,
-            };
         }
     }
 
@@ -463,7 +401,6 @@ fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -> Option<Co
         path: path.unwrap_or_else(|| default_path(url)),
         secure,
         http_only,
-        same_site,
         created,
         expires: expiry,
     })

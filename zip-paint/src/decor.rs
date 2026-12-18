@@ -116,7 +116,6 @@ fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration
 }
 
 /// Paints one horizontal line, clipped to the image and to the clip of its run.
-#[allow(clippy::too_many_arguments)]
 fn line(
     image: &mut RgbaImage,
     x: i32,

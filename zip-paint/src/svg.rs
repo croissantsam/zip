@@ -22,12 +22,14 @@ pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape]) {
                 image,
                 &shape.subpaths,
                 &shape.closed,
-                stroke,
-                shape.stroke_width,
-                shape.clip,
-                shape.linecap,
-                shape.linejoin,
-                shape.miter_limit.max(1.0),
+                StrokeStyle {
+                    color: stroke,
+                    width: shape.stroke_width,
+                    clip: shape.clip,
+                    cap: shape.linecap,
+                    join: shape.linejoin,
+                    miter_limit: shape.miter_limit.max(1.0),
+                },
                 &shape.dashes,
                 shape.dash_offset,
             );
@@ -110,18 +112,29 @@ fn inside(subpaths: &[Vec<[f32; 2]>], x: f32, y: f32) -> bool {
     winding != 0
 }
 
+/// The paint and clip shared by every piece of one stroke.
+#[derive(Clone, Copy)]
+struct StrokeStyle {
+    /// The straight-alpha color.
+    color: [u8; 4],
+    /// The stroke width in pixels.
+    width: f32,
+    /// The clip rectangle, if any.
+    clip: Option<[f32; 4]>,
+    /// The end shape of every open subpath.
+    cap: LineCap,
+    /// The corner shape of every join.
+    join: LineJoin,
+    /// The largest miter ratio before a join becomes a bevel.
+    miter_limit: f32,
+}
+
 /// Paints one stroke, splitting it into dashes when it has a dash pattern.
-#[allow(clippy::too_many_arguments)]
 fn stroke_path(
     image: &mut RgbaImage,
     subpaths: &[Vec<[f32; 2]>],
     closed_flags: &[bool],
-    color: [u8; 4],
-    width: f32,
-    clip: Option<[f32; 4]>,
-    cap: LineCap,
-    join: LineJoin,
-    miter_limit: f32,
+    style: StrokeStyle,
     dashes: &[f32],
     dash_offset: f32,
 ) {
@@ -136,30 +149,10 @@ fn stroke_path(
             } else {
                 subpath.as_slice()
             };
-            stroke_polyline(
-                image,
-                points,
-                closed,
-                color,
-                width,
-                clip,
-                cap,
-                join,
-                miter_limit,
-            );
+            stroke_polyline(image, points, closed, style);
         } else {
             for piece in dash_pieces(subpath, dashes, dash_offset) {
-                stroke_polyline(
-                    image,
-                    &piece,
-                    false,
-                    color,
-                    width,
-                    clip,
-                    cap,
-                    join,
-                    miter_limit,
-                );
+                stroke_polyline(image, &piece, false, style);
             }
         }
     }
@@ -193,18 +186,15 @@ fn disk(
 }
 
 /// Strokes one open or closed polyline with joins and caps.
-#[allow(clippy::too_many_arguments)]
-fn stroke_polyline(
-    image: &mut RgbaImage,
-    input: &[[f32; 2]],
-    closed: bool,
-    color: [u8; 4],
-    width: f32,
-    clip: Option<[f32; 4]>,
-    cap: LineCap,
-    join: LineJoin,
-    miter_limit: f32,
-) {
+fn stroke_polyline(image: &mut RgbaImage, input: &[[f32; 2]], closed: bool, style: StrokeStyle) {
+    let StrokeStyle {
+        color,
+        width,
+        clip,
+        cap,
+        join,
+        miter_limit,
+    } = style;
     let mut points: Vec<[f32; 2]> = Vec::with_capacity(input.len());
     for &point in input {
         if points

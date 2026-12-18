@@ -390,7 +390,6 @@ impl Reader<'_> {
         self.last_cubic = None;
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn arc_to(&mut self, rx: f32, ry: f32, rotation: f32, large: bool, sweep: bool, end: [f32; 2]) {
         let start = self.current;
         self.last_cubic = None;

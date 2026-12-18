@@ -53,7 +53,6 @@ pub(crate) fn frame(
 }
 
 /// Paints the four bands of a frame, clipped by the radius of `frame`.
-#[allow(clippy::too_many_arguments)]
 fn paint_frame(
     image: &mut RgbaImage,
     frame: Rect,
@@ -113,7 +112,6 @@ fn double(
 /// A groove looks carved, so its outer band is dark on the top and the left and
 /// light on the other two sides; a ridge is the same frame with the tones
 /// swapped.
-#[allow(clippy::too_many_arguments)]
 fn carved(
     image: &mut RgbaImage,
     frame: Rect,
@@ -157,7 +155,6 @@ fn carved(
 }
 
 /// Paints an `inset` or an `outset`: one band, two tones by side.
-#[allow(clippy::too_many_arguments)]
 fn bevel(
     image: &mut RgbaImage,
     frame: Rect,
@@ -175,7 +172,6 @@ fn bevel(
 
 /// Fills the four bands of a frame with two colors: `top_left` for the top and
 /// the left side, `bottom_right` for the bottom and the right one.
-#[allow(clippy::too_many_arguments)]
 fn sides(
     image: &mut RgbaImage,
     frame: Rect,
@@ -252,13 +248,39 @@ fn solid(
     rect::paint_band(image, frame, width as f32, color, radius, shape);
 }
 
+/// The style shared by every side of a dashed or dotted frame.
+#[derive(Clone, Copy)]
+struct PatternStyle {
+    /// The dash unit in pixels, from the border width.
+    unit: u32,
+    /// True for dashes, false for dots.
+    dashes: bool,
+    /// The straight-alpha color.
+    color: [u8; 4],
+    /// The corner radius that clips the frame.
+    radius: f32,
+    /// The corner shape that clips the frame.
+    shape: CornerShape,
+}
+
+/// One side of a dashed or dotted frame to paint.
+struct SideRun {
+    /// The band to paint.
+    area: Rect,
+    /// The first pixel of the run along the band.
+    start: i32,
+    /// The length of the run along the band, in pixels.
+    length: u32,
+    /// True when the run follows the horizontal axis.
+    horizontal: bool,
+}
+
 /// Paints a dashed or dotted frame.
 ///
 /// The pattern runs along each side in units of the border width: a dash is
 /// three units of paint and one of gap, a dot is one unit of paint and one of
 /// gap. It starts at the first corner of its side, which keeps two renders of
 /// the same box identical.
-#[allow(clippy::too_many_arguments)]
 fn pattern(
     image: &mut RgbaImage,
     frame: Rect,
@@ -268,6 +290,13 @@ fn pattern(
     shape: CornerShape,
     dashes: bool,
 ) {
+    let style = PatternStyle {
+        unit: width,
+        dashes,
+        color,
+        radius,
+        shape,
+    };
     let band = width.min(frame.height);
     let top = Rect {
         height: band,
@@ -281,28 +310,24 @@ fn pattern(
     run(
         image,
         frame,
-        top,
-        frame.x,
-        frame.width,
-        true,
-        width,
-        dashes,
-        color,
-        radius,
-        shape,
+        SideRun {
+            area: top,
+            start: frame.x,
+            length: frame.width,
+            horizontal: true,
+        },
+        style,
     );
     run(
         image,
         frame,
-        bottom,
-        frame.x,
-        frame.width,
-        true,
-        width,
-        dashes,
-        color,
-        radius,
-        shape,
+        SideRun {
+            area: bottom,
+            start: frame.x,
+            length: frame.width,
+            horizontal: true,
+        },
+        style,
     );
 
     let middle = frame.height.saturating_sub(band.saturating_mul(2));
@@ -325,28 +350,24 @@ fn pattern(
     run(
         image,
         frame,
-        left,
-        frame.y + band as i32,
-        middle,
-        false,
-        width,
-        dashes,
-        color,
-        radius,
-        shape,
+        SideRun {
+            area: left,
+            start: frame.y + band as i32,
+            length: middle,
+            horizontal: false,
+        },
+        style,
     );
     run(
         image,
         frame,
-        right,
-        frame.y + band as i32,
-        middle,
-        false,
-        width,
-        dashes,
-        color,
-        radius,
-        shape,
+        SideRun {
+            area: right,
+            start: frame.y + band as i32,
+            length: middle,
+            horizontal: false,
+        },
+        style,
     );
 }
 
@@ -354,27 +375,20 @@ fn pattern(
 ///
 /// `area` is the band to paint, `start` and `length` are the run along that
 /// band, and `horizontal` tells which axis the run follows.
-#[allow(clippy::too_many_arguments)]
-fn run(
-    image: &mut RgbaImage,
-    frame: Rect,
-    area: Rect,
-    start: i32,
-    length: u32,
-    horizontal: bool,
-    unit: u32,
-    dashes: bool,
-    color: [u8; 4],
-    radius: f32,
-    shape: CornerShape,
-) {
-    let unit = unit.max(1);
-    let painted = if dashes {
+fn run(image: &mut RgbaImage, frame: Rect, side: SideRun, style: PatternStyle) {
+    let SideRun {
+        area,
+        start,
+        length,
+        horizontal,
+    } = side;
+    let unit = style.unit.max(1);
+    let painted = if style.dashes {
         unit.saturating_mul(3).min(length)
     } else {
         unit.min(length)
     };
-    let period = if dashes {
+    let period = if style.dashes {
         unit.saturating_mul(4)
     } else {
         unit.saturating_mul(2)
@@ -395,7 +409,7 @@ fn run(
                 ..area
             }
         };
-        rect::fill_shaped(image, frame, part, color, radius, shape);
+        rect::fill_shaped(image, frame, part, style.color, style.radius, style.shape);
         offset += period.max(1);
     }
 }

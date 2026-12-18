@@ -257,25 +257,55 @@ fn register_url(url: String, urls: &mut Vec<String>) -> u32 {
     (urls.len().saturating_sub(1)) as u32
 }
 
+/// The property slots and box geometry of one background image layer.
+pub(crate) struct BackgroundLayer {
+    /// Property that names the image.
+    pub(crate) image: PropertyId,
+    /// Property that names the repeat mode.
+    pub(crate) repeat: PropertyId,
+    /// Property that names the position.
+    pub(crate) position: PropertyId,
+    /// Property that names the size.
+    pub(crate) size: PropertyId,
+    /// Property that names the clip area.
+    pub(crate) clip: PropertyId,
+    /// Left edge of the box.
+    pub(crate) x: f32,
+    /// Top edge of the box.
+    pub(crate) y: f32,
+    /// Width of the box.
+    pub(crate) width: f32,
+    /// Height of the box.
+    pub(crate) height: f32,
+    /// Frame of the box, as left, top, right, bottom.
+    pub(crate) frame: [f32; 4],
+    /// Corner radius of the box.
+    pub(crate) radius: f32,
+    /// Shape of the corners of the box.
+    pub(crate) corner_shape: CornerShape,
+}
+
 /// Reads one background image layer of a box.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn background_layer(
     style: Option<&ComputedStyle<'_>>,
-    image: PropertyId,
-    repeat: PropertyId,
-    position: PropertyId,
-    size: PropertyId,
-    clip: PropertyId,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    frame: [f32; 4],
-    radius: f32,
-    corner_shape: CornerShape,
+    layer: BackgroundLayer,
     image_sizes: &HashMap<String, ImageSize>,
     image_urls: &mut Vec<String>,
 ) -> Option<ImageLayer> {
+    let BackgroundLayer {
+        image,
+        repeat,
+        position,
+        size,
+        clip,
+        x,
+        y,
+        width,
+        height,
+        frame,
+        radius,
+        corner_shape,
+    } = layer;
     let style = style?;
     let (url, modifiers) = layer_url(style.get(image), 0)?;
     let intrinsic = image_sizes.get(&url)?;
@@ -396,21 +426,39 @@ pub(crate) fn image_source(document: &Document, node: NodeId) -> Option<String> 
         .filter(|url| !url.is_empty())
 }
 
+/// The image and box of one content image layer.
+pub(crate) struct ContentImage {
+    /// Content box as left, top, right, bottom.
+    pub(crate) content: [f32; 4],
+    /// Decoded intrinsic size of the image.
+    pub(crate) intrinsic: (u32, u32),
+    /// URL of the image.
+    pub(crate) url: String,
+    /// Frame of the box, as left, top, right, bottom.
+    pub(crate) frame: [f32; 4],
+    /// Corner radius of the box.
+    pub(crate) radius: f32,
+    /// Shape of the corners of the box.
+    pub(crate) corner_shape: CornerShape,
+}
+
 /// Builds the content image layer of an `img` element.
 ///
 /// `content` is the content box, and `intrinsic` is the decoded image size in
 /// image pixels. `object-fit` and `object-position` place the image inside it.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn content_layer(
     style: Option<&ComputedStyle<'_>>,
-    content: [f32; 4],
-    intrinsic: (u32, u32),
-    url: String,
-    frame: [f32; 4],
-    radius: f32,
-    corner_shape: CornerShape,
+    image: ContentImage,
     image_urls: &mut Vec<String>,
 ) -> Option<ImageLayer> {
+    let ContentImage {
+        content,
+        intrinsic,
+        url,
+        frame,
+        radius,
+        corner_shape,
+    } = image;
     if intrinsic.0 == 0 || intrinsic.1 == 0 {
         return None;
     }
@@ -665,19 +713,34 @@ pub(crate) fn specified_height(
     used_height_in(style, base, Some(viewport))
 }
 
+/// The containing geometry that sizes a replaced element.
+#[derive(Clone, Copy)]
+pub(crate) struct ReplacedBox {
+    /// Width basis for a percentage width.
+    pub(crate) base_width: f32,
+    /// Height basis for a percentage height, when definite.
+    pub(crate) base_height: Option<f32>,
+    /// The viewport that viewport units resolve against.
+    pub(crate) viewport: ViewportSize,
+    /// Width of the border and padding along the inline axis.
+    pub(crate) edges: f32,
+}
+
 /// Returns the size of a replaced image element from its styles, attributes
 /// and decoded intrinsic image size.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn replaced_size(
     document: &Document,
     node: NodeId,
     style: Option<&ComputedStyle<'_>>,
-    base_width: f32,
-    base_height: Option<f32>,
-    viewport: ViewportSize,
-    edges: f32,
+    sizing: ReplacedBox,
     image_sizes: &HashMap<String, ImageSize>,
 ) -> Option<(f32, f32)> {
+    let ReplacedBox {
+        base_width,
+        base_height,
+        viewport,
+        edges,
+    } = sizing;
     let url = image_source(document, node);
     let image_intrinsic = url
         .as_ref()

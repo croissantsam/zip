@@ -1517,13 +1517,12 @@ fn default_roots() -> RootCertStore {
     roots
 }
 
-/// Builds a client TLS configuration over `roots` with the `ring` provider.
+/// Builds a client TLS configuration over `roots` with the `aws_lc_rs` provider.
 ///
-/// The `ring` provider is chosen because it needs no C toolchain. It has no
-/// post-quantum key exchange yet, which this client does not require.
-#[allow(deprecated)]
+/// The provider comes from `aws-lc-rs`, which gives post-quantum key exchange
+/// and is the default provider of `rustls`.
 fn tls_client_config(roots: RootCertStore) -> Result<ClientConfig, HttpError> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let builder = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|error| HttpError::Tls(error.to_string()))?;

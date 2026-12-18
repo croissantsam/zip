@@ -38,9 +38,9 @@ TLS belongs here too; connection pools belong here when implemented.
   `data:` URL or from a request that stops at a redirect reports no piece.
 - `Client::cookies_for` and `Client::store_cookie`: the page form of the jar,
   `name=value` pairs for `document.cookie` without the `HttpOnly` cookies.
-- `CookieJar`, `StoreOutcome`, `SameSite`: RFC 6265 storage and the `Cookie`
-  field of a request. The type stays private to the crate: a host reaches the
-  jar through `Client::cookies_for` and `Client::store_cookie`.
+- `CookieJar`, `StoreOutcome`: RFC 6265 storage and the `Cookie` field of a
+  request. The type stays private to the crate: a host reaches the jar through
+  `Client::cookies_for` and `Client::store_cookie`.
 - `HttpCache`, `CacheLookup`: the stored responses of one page, freshness, and
   validation by `ETag` or `Last-Modified`.
 
@@ -126,7 +126,7 @@ TLS belongs here too; connection pools belong here when implemented.
   document itself, from a `<meta>` or a response field, is not read: a page
   that sets it is not supported.
 - Cookies: `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,
-  `Secure`, `HttpOnly` and `SameSite`; the field of a request is built with the
+  `Secure` and `HttpOnly`; the field of a request is built with the
   RFC 6265 order and match rules. A value is every byte between the first `=`
   and the first `;`, trimmed of space and tab at both ends: a comma, a quote
   and a backslash stay as written, and only a control byte other than the tab,
@@ -141,7 +141,7 @@ TLS belongs here too; connection pools belong here when implemented.
   page script writes cannot overwrite an `HttpOnly` cookie, so
   `Client::store_cookie` changes nothing there. A public
   suffix list is not pinned, so `Domain=com` is not rejected. `SameSite` is
-  kept and not applied: a page has one origin here. 3,000 cookies is the cap.
+  ignored: a page has one origin here. 3,000 cookies is the cap.
 - Cache: one entry per URL per `Vary` variant and per credentials mode
   (`CredentialsRequestMode`) for `GET`, 200 entries, freshness from
   `Cache-Control: max-age`, `Expires` and `Age`, or the heuristic tenth of the

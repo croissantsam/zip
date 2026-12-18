@@ -136,9 +136,11 @@ pub(crate) fn layout_multicol(
                 document,
                 child,
                 styles,
-                top + margin_top,
-                column,
-                containing,
+                BlockPlace {
+                    border_top: top + margin_top,
+                    parent: column,
+                    containing,
+                },
                 &mut local,
             );
             let margin_bottom =
@@ -179,11 +181,13 @@ pub(crate) fn layout_multicol(
         && flex_frag::fragment(
             styles,
             child,
-            content,
-            gap,
-            column_width,
-            count,
-            fill_auto(style),
+            flex_frag::Columns {
+                content,
+                column_width,
+                gap,
+                count,
+                fill_auto: fill_auto(style),
+            },
             stretch_lines,
             &boxes,
             &rules,

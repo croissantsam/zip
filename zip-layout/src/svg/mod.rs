@@ -363,6 +363,30 @@ struct Walker<'a> {
     ahead: Vec<(i32, Vec<SvgShape>)>,
 }
 
+/// The centre and radii of an ellipse in SVG user units.
+#[derive(Clone, Copy)]
+struct Ellipse {
+    /// Horizontal centre.
+    cx: f32,
+    /// Vertical centre.
+    cy: f32,
+    /// Horizontal radius.
+    rx: f32,
+    /// Vertical radius.
+    ry: f32,
+}
+
+/// The vertex and orientation of one marker instance.
+#[derive(Clone, Copy)]
+struct MarkerVertex {
+    /// Point where the marker is drawn.
+    vertex: [f32; 2],
+    /// Angle of the element at the vertex, in degrees.
+    auto_angle: f32,
+    /// True for the start marker of the subpath.
+    is_start: bool,
+}
+
 impl Walker<'_> {
     fn walk(
         &mut self,
@@ -803,7 +827,17 @@ impl Walker<'_> {
         if r <= 0.0 {
             return;
         }
-        self.ellipse_outline(cx, cy, r, r, style, font, matrix);
+        self.ellipse_outline(
+            Ellipse {
+                cx,
+                cy,
+                rx: r,
+                ry: r,
+            },
+            style,
+            font,
+            matrix,
+        );
     }
 
     fn ellipse(&mut self, style: &HashMap<String, String>, font: f32, matrix: Matrix) {
@@ -820,20 +854,17 @@ impl Walker<'_> {
         if rx <= 0.0 || ry <= 0.0 {
             return;
         }
-        self.ellipse_outline(cx, cy, rx, ry, style, font, matrix);
+        self.ellipse_outline(Ellipse { cx, cy, rx, ry }, style, font, matrix);
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn ellipse_outline(
         &mut self,
-        cx: f32,
-        cy: f32,
-        rx: f32,
-        ry: f32,
+        ellipse: Ellipse,
         style: &HashMap<String, String>,
         font: f32,
         matrix: Matrix,
     ) {
+        let Ellipse { cx, cy, rx, ry } = ellipse;
         let mut points = Vec::with_capacity(130);
         points.push([cx + rx, cy]);
         for half in 0..2 {
@@ -985,7 +1016,6 @@ impl Walker<'_> {
     }
 
     /// Paints the start, middle and end markers of one subpath.
-    #[allow(clippy::too_many_arguments)]
     #[allow(clippy::type_complexity)]
     fn draw_markers(
         &mut self,
@@ -1090,11 +1120,31 @@ impl Walker<'_> {
                 false,
             );
             let angle = if count >= 2 { average(into, out) } else { 0.0 };
-            self.render_marker(marker, clean[0], angle, true, style, font, matrix);
+            self.render_marker(
+                marker,
+                MarkerVertex {
+                    vertex: clean[0],
+                    auto_angle: angle,
+                    is_start: true,
+                },
+                style,
+                font,
+                matrix,
+            );
         }
         if let Some(marker) = mid_marker {
             if count == 1 {
-                self.render_marker(marker, clean[0], 0.0, false, style, font, matrix);
+                self.render_marker(
+                    marker,
+                    MarkerVertex {
+                        vertex: clean[0],
+                        auto_angle: 0.0,
+                        is_start: false,
+                    },
+                    style,
+                    font,
+                    matrix,
+                );
             } else if closed {
                 for index in 1..count {
                     let prev = index - 1;
@@ -1102,14 +1152,34 @@ impl Walker<'_> {
                     let into = tangent_at(index, direction(clean[prev], clean[index]), false);
                     let out = tangent_at(index, direction(clean[index], clean[next]), true);
                     let angle = average(into, out);
-                    self.render_marker(marker, clean[index], angle, false, style, font, matrix);
+                    self.render_marker(
+                        marker,
+                        MarkerVertex {
+                            vertex: clean[index],
+                            auto_angle: angle,
+                            is_start: false,
+                        },
+                        style,
+                        font,
+                        matrix,
+                    );
                 }
             } else {
                 for index in 1..count.saturating_sub(1) {
                     let into = tangent_at(index, direction(clean[index - 1], clean[index]), false);
                     let out = tangent_at(index, direction(clean[index], clean[index + 1]), true);
                     let angle = average(into, out);
-                    self.render_marker(marker, clean[index], angle, false, style, font, matrix);
+                    self.render_marker(
+                        marker,
+                        MarkerVertex {
+                            vertex: clean[index],
+                            auto_angle: angle,
+                            is_start: false,
+                        },
+                        style,
+                        font,
+                        matrix,
+                    );
                 }
             }
         }
@@ -1129,7 +1199,17 @@ impl Walker<'_> {
                 let out = tangent_at(count - 1, None, true);
                 (clean[count - 1], average(into, out))
             };
-            self.render_marker(marker, point, angle, false, style, font, matrix);
+            self.render_marker(
+                marker,
+                MarkerVertex {
+                    vertex: point,
+                    auto_angle: angle,
+                    is_start: false,
+                },
+                style,
+                font,
+                matrix,
+            );
         }
     }
 
@@ -1317,17 +1397,19 @@ impl Walker<'_> {
     }
 
     /// Paints one marker instance at a vertex with an automatic orientation.
-    #[allow(clippy::too_many_arguments)]
     fn render_marker(
         &mut self,
         marker: NodeId,
-        vertex: [f32; 2],
-        auto_angle: f32,
-        is_start: bool,
+        at: MarkerVertex,
         style: &HashMap<String, String>,
         font: f32,
         matrix: Matrix,
     ) {
+        let MarkerVertex {
+            vertex,
+            auto_angle,
+            is_start,
+        } = at;
         if self.use_depth >= 16 {
             return;
         }

@@ -45,6 +45,27 @@ use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyles, PropertyId};
 
+/// The page inputs of one inline layout pass.
+#[derive(Clone, Copy)]
+pub(crate) struct InlineContent<'a, 'b, 'c> {
+    /// The document that holds the node.
+    pub(crate) document: &'a Document,
+    /// The computed styles of the page nodes.
+    pub(crate) styles: &'a ComputedStyles<'b>,
+    /// The node whose inline content is laid out.
+    pub(crate) node: NodeId,
+    /// Left edge of the content box.
+    pub(crate) x: f32,
+    /// Top edge of the content box.
+    pub(crate) y: f32,
+    /// Width of the content box.
+    pub(crate) width: f32,
+    /// The fonts of the page.
+    pub(crate) fonts: &'c FontSet,
+    /// Decoded size of every image, by URL.
+    pub(crate) images: Option<&'c std::collections::HashMap<String, crate::ImageSize>>,
+}
+
 /// Lays out the inline content of one block and appends its text runs.
 ///
 /// `x`, `y` and `width` are the top left corner and the width of the content
@@ -53,22 +74,9 @@ use zip_style::{ComputedStyles, PropertyId};
 /// holds block children keeps the layout of its inline content alone, because
 /// there is no box list to lay the blocks into. A caller that has the flow
 /// calls [`layout_inline_in`] instead.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn layout_inline(
-    document: &Document,
-    styles: &ComputedStyles<'_>,
-    node: NodeId,
-    x: f32,
-    y: f32,
-    width: f32,
-    fonts: &FontSet,
-    images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
-    runs: &mut Vec<TextRun>,
-) -> f32 {
+pub(crate) fn layout_inline(content: InlineContent<'_, '_, '_>, runs: &mut Vec<TextRun>) -> f32 {
     let mut sink = Sink::Runs(runs);
-    layout(
-        document, styles, node, x, y, width, fonts, images, None, None, None, None, &mut sink,
-    )
+    layout(content, None, None, None, None, &mut sink)
 }
 
 /// Lays out the inline content of one block into the layout flow.
@@ -77,32 +85,17 @@ pub(crate) fn layout_inline(
 /// children of an `inline-block` are laid out in its content box, into
 /// `flow.boxes`, and counted in its height. `containing` is the containing
 /// block that positioned descendants of the content resolve against.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_inline_in<'f>(
-    document: &Document,
-    styles: &ComputedStyles<'_>,
-    node: NodeId,
-    x: f32,
-    y: f32,
-    width: f32,
+    content: InlineContent<'_, '_, '_>,
     containing: Containing,
     own: &crate::float::Floats,
     outside: &crate::float::Floats,
     clip: Option<[f32; 4]>,
     flow: &mut Flow<'f>,
 ) -> f32 {
-    let fonts = flow.fonts;
-    let images = Some(flow.image_sizes);
     let mut sink = Sink::Flow(flow);
     layout(
-        document,
-        styles,
-        node,
-        x,
-        y,
-        width,
-        fonts,
-        images,
+        content,
         Some(containing),
         Some(own),
         Some(outside),
@@ -113,39 +106,37 @@ pub(crate) fn layout_inline_in<'f>(
 
 /// The body of both entry points: collects the tokens, measures the inline
 /// boxes, builds the lines and emits them into the sink.
-#[allow(clippy::too_many_arguments)]
 fn layout<'f>(
-    document: &Document,
-    styles: &ComputedStyles<'_>,
-    node: NodeId,
-    x: f32,
-    y: f32,
-    width: f32,
-    fonts: &FontSet,
-    images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
+    content: InlineContent<'_, '_, '_>,
     containing: Option<Containing>,
     own: Option<&crate::float::Floats>,
     outside: Option<&crate::float::Floats>,
     clip: Option<[f32; 4]>,
     sink: &mut Sink<'_, 'f>,
 ) -> f32 {
+    let InlineContent {
+        document,
+        styles,
+        node,
+        x,
+        y,
+        width,
+        fonts,
+        images,
+    } = content;
     let (style, text) = block_style(document, styles, node, fonts);
     let mut tokens = Vec::new();
     let mut pending = Pending::default();
     let children = document.node(node).map(|node| node.children());
+    let walk = collect::Walk {
+        document,
+        styles,
+        base: width.max(0.0),
+        fonts,
+        images,
+    };
     for child in children.unwrap_or(&[]) {
-        collect::collect(
-            document,
-            styles,
-            *child,
-            &style,
-            &text,
-            width.max(0.0),
-            fonts,
-            images,
-            &mut tokens,
-            &mut pending,
-        );
+        collect::collect(&walk, *child, &style, &text, &mut tokens, &mut pending);
     }
     if tokens.is_empty() {
         return 0.0;
@@ -249,20 +240,16 @@ pub(crate) fn max_content_width(
     }
     let mut tokens = Vec::new();
     let mut pending = Pending::default();
+    let walk = collect::Walk {
+        document,
+        styles,
+        base: available.max(0.0),
+        fonts,
+        images: None,
+    };
     if let Some(current) = document.node(node) {
         for child in current.children() {
-            collect::collect(
-                document,
-                styles,
-                *child,
-                &style,
-                &text,
-                available.max(0.0),
-                fonts,
-                None,
-                &mut tokens,
-                &mut pending,
-            );
+            collect::collect(&walk, *child, &style, &text, &mut tokens, &mut pending);
         }
     }
     let mut widest = 0.0f32;
@@ -336,20 +323,16 @@ pub(crate) fn min_content_width(
     }
     let mut tokens = Vec::new();
     let mut pending = Pending::default();
+    let walk = collect::Walk {
+        document,
+        styles,
+        base: available.max(0.0),
+        fonts,
+        images: None,
+    };
     if let Some(current) = document.node(node) {
         for child in current.children() {
-            collect::collect(
-                document,
-                styles,
-                *child,
-                &style,
-                &text,
-                available.max(0.0),
-                fonts,
-                None,
-                &mut tokens,
-                &mut pending,
-            );
+            collect::collect(&walk, *child, &style, &text, &mut tokens, &mut pending);
         }
     }
     let mut narrowest = 0.0f32;

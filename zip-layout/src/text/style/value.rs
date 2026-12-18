@@ -111,7 +111,9 @@ pub(super) fn spacing(text: &str, font_size: f32) -> f32 {
             }
         }
     }
-    pixel(text).unwrap_or(0.0)
+    crate::Length::read(text, font_size)
+        .and_then(|length| length.resolve(font_size))
+        .unwrap_or(0.0)
 }
 
 /// Reports whether a property holds one of the given keywords.

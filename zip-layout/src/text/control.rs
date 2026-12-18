@@ -6,12 +6,12 @@
 //! so it takes its room in the line it stands in, and it carries its own
 //! border, padding and alignment.
 
-use super::collect::{Pending, Token, append};
+use super::collect::{Pending, Token, Walk, append};
 use super::style::{Alignment, TextStyle, alignment, is_rtl};
 use crate::font::FontSet;
 use crate::types::InlinePaint;
-use zip_dom::{Document, NodeId};
-use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
+use zip_dom::NodeId;
+use zip_style::{ComputedStyle, PropertyId};
 
 /// A `textarea` control placed in the inline content of a block.
 #[derive(Clone, Debug)]
@@ -41,19 +41,19 @@ impl Control {
     /// without one the control is `cols` characters wide and `rows` lines tall,
     /// which is what HTML asks for. The declaration sizes the content box, so
     /// the border and the padding grow the box around it.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn read(
-        document: &Document,
-        styles: &ComputedStyles<'_>,
+        walk: &Walk<'_, '_, '_>,
         node: NodeId,
         style: TextStyle,
         computed: Option<&ComputedStyle<'_>>,
-        base: f32,
         cols: f32,
         rows: f32,
         text: String,
-        fonts: &FontSet,
     ) -> Self {
+        let document = walk.document;
+        let styles = walk.styles;
+        let base = walk.base;
+        let fonts = walk.fonts;
         let width = crate::length_px(computed, PropertyId::Width, base)
             .unwrap_or_else(|| cols.max(1.0) * style.glyph_width('0', fonts));
         let height = crate::length_px(computed, PropertyId::Height, base)

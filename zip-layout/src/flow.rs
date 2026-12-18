@@ -192,7 +192,6 @@ pub(crate) struct Flow<'a> {
     /// Text runs, in paint order.
     pub(crate) runs: &'a mut Vec<TextRun>,
     /// Gap rules to paint, in paint order. The flex pass adds to it.
-    #[allow(dead_code)]
     pub(crate) rules: &'a mut Vec<Rule>,
     /// True when side borders of positioned boxes paint, which is off while
     /// grid and multicol gap rules are not painted yet.
@@ -331,10 +330,12 @@ fn layout_children_floating(
                 document,
                 child,
                 styles,
-                side,
-                top + pending_bottom,
-                content,
-                containing,
+                FloatPlace {
+                    side,
+                    line_top: top + pending_bottom,
+                    content,
+                    containing,
+                },
                 &mut floats,
                 flow,
             );
@@ -396,9 +397,11 @@ fn layout_children_floating(
             document,
             child,
             styles,
-            child_top,
-            child_parent,
-            containing,
+            BlockPlace {
+                border_top: child_top,
+                parent: child_parent,
+                containing,
+            },
             &floats,
             flow,
         );
@@ -456,23 +459,57 @@ fn layout_children_floating(
     (top - content.y + pending_bottom, floats)
 }
 
+/// The box and place of one block layout pass.
+#[derive(Clone, Copy)]
+pub(crate) struct BlockPlace {
+    /// Top edge of the border box.
+    pub(crate) border_top: f32,
+    /// The content box of the parent.
+    pub(crate) parent: ContentRect,
+    /// The box that owns the containing block.
+    pub(crate) containing: Containing,
+}
+
+/// Imposed content width and border-box height of a block box.
+#[derive(Clone, Copy)]
+pub(crate) struct BlockSize {
+    /// Imposed content width, when some.
+    pub(crate) width: Option<f32>,
+    /// Imposed border-box height, when some.
+    pub(crate) height: Option<f32>,
+}
+
+/// The place and floats of one floating box.
+struct FloatPlace {
+    /// Side of the float.
+    side: float::Side,
+    /// Top edge of the line the float starts on.
+    line_top: f32,
+    /// The content box of the parent.
+    content: ContentRect,
+    /// The box that owns the containing block.
+    containing: Containing,
+}
+
 /// Lays out one floating box and places its margin box in a line of floats.
 ///
 /// The box is laid out first at the band the flow stands on, then the whole
 /// subtree moves by the shift that puts its margin box where the floats allow.
 /// The caller does not advance, so the float gives the parent no height.
-#[allow(clippy::too_many_arguments)]
 fn layout_float(
     document: &Document,
     node: NodeId,
     styles: &ComputedStyles<'_>,
-    side: float::Side,
-    line_top: f32,
-    content: ContentRect,
-    containing: Containing,
+    place: FloatPlace,
     floats: &mut float::Floats,
     flow: &mut Flow<'_>,
 ) {
+    let FloatPlace {
+        side,
+        line_top,
+        content,
+        containing,
+    } = place;
     let style = styles.get(node);
     let base = content.width;
     let margin_left = float::margin(style, PropertyId::MarginLeft, base);
@@ -515,7 +552,16 @@ fn layout_float(
         }
     }
     let height = layout_block_sized(
-        document, node, styles, border_top, content, containing, imposed, flow,
+        document,
+        node,
+        styles,
+        BlockPlace {
+            border_top,
+            parent: content,
+            containing,
+        },
+        imposed,
+        flow,
     );
     let Some((width, x)) = flow.boxes.get(start).map(|block| (block.width, block.x)) else {
         return;
@@ -539,14 +585,10 @@ pub(crate) fn layout_block(
     document: &Document,
     node: NodeId,
     styles: &ComputedStyles<'_>,
-    border_top: f32,
-    parent: ContentRect,
-    containing: Containing,
+    place: BlockPlace,
     flow: &mut Flow<'_>,
 ) -> f32 {
-    layout_block_sized(
-        document, node, styles, border_top, parent, containing, None, flow,
-    )
+    layout_block_sized(document, node, styles, place, None, flow)
 }
 
 /// Reports whether a box lets its content overflow visually, so its automatic
@@ -607,19 +649,25 @@ fn last_block_margin_bottom(
 
 /// Lays out one block box whose line boxes keep clear of the floats of its
 /// parent container.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_block_beside(
     document: &Document,
     node: NodeId,
     styles: &ComputedStyles<'_>,
-    border_top: f32,
-    parent: ContentRect,
-    containing: Containing,
+    place: BlockPlace,
     outside: &float::Floats,
     flow: &mut Flow<'_>,
 ) -> f32 {
     layout_block_inner(
-        document, node, styles, border_top, parent, containing, None, None, outside, flow,
+        document,
+        node,
+        styles,
+        place,
+        BlockSize {
+            width: None,
+            height: None,
+        },
+        outside,
+        flow,
     )
 }
 
@@ -628,44 +676,42 @@ pub(crate) fn layout_block_beside(
 /// `Some(width)` takes the place of the `width` read from the style, which a
 /// `flex-shrink` factor and a `min-content` size both need. `None` is the
 /// normal block flow.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_block_sized(
     document: &Document,
     node: NodeId,
     styles: &ComputedStyles<'_>,
-    border_top: f32,
-    parent: ContentRect,
-    containing: Containing,
+    place: BlockPlace,
     width: Option<f32>,
     flow: &mut Flow<'_>,
 ) -> f32 {
     layout_block_bounded(
-        document, node, styles, border_top, parent, containing, width, None, flow,
+        document,
+        node,
+        styles,
+        place,
+        BlockSize {
+            width,
+            height: None,
+        },
+        flow,
     )
 }
 
 /// Lays out a block box with imposed content width and border-box height.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_block_bounded(
     document: &Document,
     node: NodeId,
     styles: &ComputedStyles<'_>,
-    border_top: f32,
-    parent: ContentRect,
-    containing: Containing,
-    width: Option<f32>,
-    height: Option<f32>,
+    place: BlockPlace,
+    size: BlockSize,
     flow: &mut Flow<'_>,
 ) -> f32 {
     layout_block_inner(
         document,
         node,
         styles,
-        border_top,
-        parent,
-        containing,
-        width,
-        height,
+        place,
+        size,
         &float::Floats::new(),
         flow,
     )
@@ -673,19 +719,21 @@ pub(crate) fn layout_block_bounded(
 
 /// The body of [`layout_block`], with the floats that line boxes must keep
 /// clear of.
-#[allow(clippy::too_many_arguments)]
 fn layout_block_inner(
     document: &Document,
     node: NodeId,
     styles: &ComputedStyles<'_>,
-    border_top: f32,
-    parent: ContentRect,
-    containing: Containing,
-    width: Option<f32>,
-    height: Option<f32>,
+    place: BlockPlace,
+    size: BlockSize,
     outside: &float::Floats,
     flow: &mut Flow<'_>,
 ) -> f32 {
+    let BlockPlace {
+        border_top,
+        parent,
+        containing,
+    } = place;
+    let BlockSize { width, height } = size;
     let style = styles.get(node);
     let is_image = is_image_element(document, node);
     let is_svg = is_svg_element(document, node);
@@ -832,10 +880,12 @@ fn layout_block_inner(
             document,
             node,
             style,
-            parent.width,
-            parent.height,
-            flow.viewport,
-            edges,
+            crate::image::ReplacedBox {
+                base_width: parent.width,
+                base_height: parent.height,
+                viewport: flow.viewport,
+                edges,
+            },
             flow.image_sizes,
         )
         .unwrap_or((metrics.content_width, 0.0));
@@ -1020,20 +1070,24 @@ fn layout_block_inner(
         .map_or(1.0e7, |height| height + metrics.vertical_edges());
     let clip_rect = clip_box(
         style,
-        x,
-        border_top,
-        width,
-        provisional_height,
-        [
-            metrics.border_top,
-            metrics.border_right,
-            metrics.border_bottom,
-            metrics.border_left,
-        ],
-        metrics.padding_top,
-        metrics.padding_right,
-        metrics.padding_bottom,
-        metrics.padding_left,
+        crate::style::ClipBox {
+            x,
+            y: border_top,
+            width,
+            height: provisional_height,
+            border: [
+                metrics.border_top,
+                metrics.border_right,
+                metrics.border_bottom,
+                metrics.border_left,
+            ],
+            padding: [
+                metrics.padding_top,
+                metrics.padding_right,
+                metrics.padding_bottom,
+                metrics.padding_left,
+            ],
+        },
     );
     let clip = (clip_x || clip_y).then(|| {
         [
@@ -1046,10 +1100,17 @@ fn layout_block_inner(
     let text_height = if is_svg {
         0.0
     } else {
-        text::layout_inline_in(
-            document, styles, node, text_x, text_top, text_width, inside, &floats, outside, clip,
-            flow,
-        )
+        let content = text::InlineContent {
+            document,
+            styles,
+            node,
+            x: text_x,
+            y: text_top,
+            width: text_width,
+            fonts: flow.fonts,
+            images: Some(flow.image_sizes),
+        };
+        text::layout_inline_in(content, inside, &floats, outside, clip, flow)
     };
     let self_collapsing = content.height.is_none()
         && crate::margin::through_margin(document, node, styles, parent.width).is_some();
@@ -1078,20 +1139,24 @@ fn layout_block_inner(
     let height = content_height + metrics.vertical_edges();
     let clip_rect = clip_box(
         style,
-        x,
-        border_top,
-        width,
-        height,
-        [
-            metrics.border_top,
-            metrics.border_right,
-            metrics.border_bottom,
-            metrics.border_left,
-        ],
-        metrics.padding_top,
-        metrics.padding_right,
-        metrics.padding_bottom,
-        metrics.padding_left,
+        crate::style::ClipBox {
+            x,
+            y: border_top,
+            width,
+            height,
+            border: [
+                metrics.border_top,
+                metrics.border_right,
+                metrics.border_bottom,
+                metrics.border_left,
+            ],
+            padding: [
+                metrics.padding_top,
+                metrics.padding_right,
+                metrics.padding_bottom,
+                metrics.padding_left,
+            ],
+        },
     );
     if clip_x || clip_y {
         let block_clip = [
@@ -1107,35 +1172,39 @@ fn layout_block_inner(
     let frame = [x, border_top, x + width, border_top + height];
     let background_image = background_layer(
         style,
-        PropertyId::BackgroundImage,
-        PropertyId::BackgroundRepeat,
-        PropertyId::BackgroundPosition,
-        PropertyId::BackgroundSize,
-        PropertyId::BackgroundClip,
-        x,
-        border_top,
-        width,
-        height,
-        frame,
-        block_radius,
-        block_shape,
+        crate::image::BackgroundLayer {
+            image: PropertyId::BackgroundImage,
+            repeat: PropertyId::BackgroundRepeat,
+            position: PropertyId::BackgroundPosition,
+            size: PropertyId::BackgroundSize,
+            clip: PropertyId::BackgroundClip,
+            x,
+            y: border_top,
+            width,
+            height,
+            frame,
+            radius: block_radius,
+            corner_shape: block_shape,
+        },
         flow.image_sizes,
         flow.image_urls,
     );
     let background_image2 = background_layer(
         style,
-        PropertyId::BackgroundImage2,
-        PropertyId::BackgroundRepeat2,
-        PropertyId::BackgroundPosition2,
-        PropertyId::BackgroundSize2,
-        PropertyId::BackgroundClip2,
-        x,
-        border_top,
-        width,
-        height,
-        frame,
-        block_radius,
-        block_shape,
+        crate::image::BackgroundLayer {
+            image: PropertyId::BackgroundImage2,
+            repeat: PropertyId::BackgroundRepeat2,
+            position: PropertyId::BackgroundPosition2,
+            size: PropertyId::BackgroundSize2,
+            clip: PropertyId::BackgroundClip2,
+            x,
+            y: border_top,
+            width,
+            height,
+            frame,
+            radius: block_radius,
+            corner_shape: block_shape,
+        },
         flow.image_sizes,
         flow.image_urls,
     );
@@ -1144,12 +1213,14 @@ fn layout_block_inner(
             let intrinsic = flow.image_sizes.get(&url)?;
             content_layer(
                 style,
-                [content.x, content.y, metrics.content_width, content_height],
-                (intrinsic.width, intrinsic.height),
-                url,
-                frame,
-                block_radius,
-                block_shape,
+                crate::image::ContentImage {
+                    content: [content.x, content.y, metrics.content_width, content_height],
+                    intrinsic: (intrinsic.width, intrinsic.height),
+                    url,
+                    frame,
+                    radius: block_radius,
+                    corner_shape: block_shape,
+                },
                 flow.image_urls,
             )
         })

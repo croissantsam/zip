@@ -21,10 +21,32 @@ mod rules;
 mod wrap;
 
 pub(crate) use crate::flex_style::is_flex;
-use crate::flex_style::{Axis, Wrap, align, gap, justify, lines};
+use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, align, gap, justify, lines};
 use crate::*;
 use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
+
+/// The container inputs of one flex layout pass.
+pub(super) struct FlexLayout {
+    /// The container content box.
+    pub(super) content: ContentRect,
+    /// The box that owns the containing block.
+    pub(super) containing: Containing,
+    /// The axis that the items run along.
+    pub(super) axis: Axis,
+    /// Main-axis space distribution.
+    pub(super) justify: Justify,
+    /// Cross-axis alignment of the items.
+    pub(super) align: Align,
+    /// Wrapping mode of the container.
+    pub(super) wrap: Wrap,
+    /// Distribution of the free space between lines.
+    pub(super) content_align: Lines,
+    /// Gap between adjacent items along the main axis.
+    pub(super) main_gap: f32,
+    /// Gap between adjacent lines along the cross axis.
+    pub(super) cross_gap: f32,
+}
 
 /// The writing mode of a flex container, as the axes of its boxes and rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -208,47 +230,25 @@ fn layout_items(
         let style = styles.get(item.node);
         crate::style::clips(style) || crate::style::clips_y(style)
     });
+    let options = FlexLayout {
+        content,
+        containing,
+        axis,
+        justify,
+        align,
+        wrap,
+        content_align: lines(style),
+        main_gap,
+        cross_gap,
+    };
     // Any column with a definite height shares its free space, whether or
     // not an item clips: `column` handles grow, shrink and justify-content.
     if !axis.is_row() && (wrap.wraps() || content.height.is_some()) {
         let _ = clipped;
-        return column::layout(
-            document,
-            style,
-            styles,
-            content,
-            containing,
-            flow,
-            &mut items,
-            axis,
-            justify,
-            align,
-            wrap,
-            lines(style),
-            main_gap,
-            cross_gap,
-        );
+        return column::layout(document, style, styles, flow, &mut items, options);
     }
     if axis.is_row() && wrap.wraps() {
-        return wrap::layout(
-            document,
-            style,
-            styles,
-            content,
-            containing,
-            flow,
-            &mut items,
-            axis,
-            justify,
-            align,
-            wrap,
-            lines(style),
-            main_gap,
-            cross_gap,
-        );
+        return wrap::layout(document, style, styles, flow, &mut items, options);
     }
-    line::layout(
-        document, style, styles, content, containing, flow, &mut items, axis, justify, align,
-        main_gap, cross_gap,
-    )
+    line::layout(document, style, styles, flow, &mut items, options)
 }
