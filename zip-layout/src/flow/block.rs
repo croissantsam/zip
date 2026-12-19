@@ -194,6 +194,121 @@ pub(crate) fn layout_block_bounded(
     )
 }
 
+/// Pushes one box of a table part: a row group, a row, a column group or a
+/// column. The table pass gives its border box; the part paints its own
+/// background, outline, shadow and corners, and holds no content of its own.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn layout_part(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    flow: &mut Flow<'_>,
+) {
+    let style = styles.get(node);
+    let sides = border_sides(style);
+    let border_left = sides[3].width;
+    let border_right = sides[1].width;
+    let border_top = sides[0].width;
+    let border_bottom = sides[2].width;
+    // The border box of a table part holds its borders: the area the table
+    // pass gives it is the inner area, and the borders paint at its edges.
+    let width = width + border_left + border_right;
+    let height = height + border_top + border_bottom;
+    let layers = super::backgrounds::block_layers(
+        document,
+        node,
+        style,
+        false,
+        flow.image_sizes,
+        flow.image_urls,
+        super::backgrounds::Geometry {
+            x,
+            border_top: y,
+            width,
+            height,
+            content: ContentRect {
+                x,
+                y,
+                width,
+                height: Some(height),
+            },
+            content_width: width,
+            content_height: height,
+        },
+    );
+    let (paint_z, transformed_ancestor) = super::stacking::stacking_info(document, styles, node);
+    let uniform = uniform_border(style);
+    let border_width = uniform.map_or(0.0, |(width, _, _)| width);
+    let border_color = uniform.map(|(_, color, _)| color);
+    let border_style = uniform.map_or(BorderStyle::None, |(_, _, kind)| kind);
+    let side_slot = |index: usize| {
+        if uniform.is_some() {
+            return None;
+        }
+        let side = sides[index];
+        if side.width <= 0.0 {
+            return None;
+        }
+        side.color.map(|color| (side.width, color))
+    };
+    let border_left_slot = side_slot(3);
+    let border_right_slot = side_slot(1);
+    let border_top_slot = side_slot(0);
+    let border_bottom_slot = side_slot(2);
+    flow.boxes.push(BlockBox {
+        x,
+        y,
+        width,
+        height,
+        background: background(style),
+        border_width,
+        border_color,
+        border_style,
+        border_radius: layers.radius,
+        corner_shape: layers.shape,
+        clip_path: None,
+        gradient: gradient(style, width, height),
+        gradient2: gradient2(style, width, height),
+        layer: layer(style, x, y, width, height),
+        layer2: layer2(style, x, y, width, height),
+        background_clip_text: false,
+        shadow: shadow::box_shadow(style),
+        outline: part_outline(style),
+        clip: None,
+        clips: false,
+        clips_y: false,
+        transform: None,
+        z_index: paint_z,
+        transformed_ancestor,
+        containing_block: ContainingBlock::Flow,
+        overflow_clip: None,
+        border_left: border_left_slot,
+        border_right: border_right_slot,
+        border_top: border_top_slot,
+        border_bottom: border_bottom_slot,
+        background_image: layers.background_image,
+        background_image2: layers.background_image2,
+        content_image: layers.content_image,
+    });
+}
+
+/// Returns the outline of a table part, where `outline` does not apply to a
+/// column or column group.
+fn part_outline(style: Option<&ComputedStyle<'_>>) -> Option<Outline> {
+    let style = style?;
+    let display = style.get(PropertyId::Display).trim();
+    if display.eq_ignore_ascii_case("table-column")
+        || display.eq_ignore_ascii_case("table-column-group")
+    {
+        return None;
+    }
+    shadow::outline(Some(style))
+}
+
 /// Returns the pixel shift of a `position: relative` box.
 pub(crate) fn relative_shift(
     style: Option<&zip_style::ComputedStyle<'_>>,

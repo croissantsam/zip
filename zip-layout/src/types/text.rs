@@ -1,5 +1,7 @@
 //! Text, decoration and border style types of a page.
 
+use crate::Outline;
+
 /// The decoration lines of one text run.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Decoration {
@@ -30,14 +32,20 @@ pub struct Decoration {
 pub struct InlinePaint {
     /// Background color as 8-bit sRGB with straight alpha, when it paints.
     pub background: Option<[u8; 4]>,
-    /// Width of the border on each side, in CSS pixels.
-    pub border_width: f32,
-    /// Border color as 8-bit sRGB with straight alpha, when the slice reads it.
-    pub border_color: Option<[u8; 4]>,
-    /// Style of the border, from `border-style`.
-    pub border_style: BorderStyle,
+    /// Width of the border on each side: `top`, `right`, `bottom`, `left`.
+    pub border_widths: [f32; 4],
+    /// Border color of each side, in `top`, `right`, `bottom`, `left` order.
+    pub border_colors: [Option<[u8; 4]>; 4],
+    /// Style of the border on each side, in `top`, `right`, `bottom`, `left`
+    /// order.
+    pub border_styles: [BorderStyle; 4],
     /// Padding of the fragment: `top`, `right`, `bottom`, `left`, in CSS pixels.
     pub padding: [f32; 4],
+    /// Owning element identifier, so separate elements with equal paint do not
+    /// merge into one fragment. Zero for ordinary text runs.
+    pub owner: u32,
+    /// Outline of the inline element, when `outline-style` paints one.
+    pub outline: Option<Outline>,
 }
 
 impl InlinePaint {
@@ -48,10 +56,15 @@ impl InlinePaint {
     #[must_use]
     pub fn is_visible(&self) -> bool {
         let background = self.background.is_some_and(|color| color[3] > 0);
-        let border = self.border_width > 0.0
-            && self.border_style != BorderStyle::None
-            && self.border_color.is_some_and(|color| color[3] > 0);
-        background || border
+        let border = (0..4).any(|side| {
+            self.border_widths[side] > 0.0
+                && self.border_styles[side] != BorderStyle::None
+                && self.border_colors[side].is_some_and(|color| color[3] > 0)
+        });
+        let outline = self.outline.is_some_and(|outline| {
+            outline.width > 0.0 && outline.style != BorderStyle::None && outline.color[3] > 0
+        });
+        background || border || outline
     }
 }
 

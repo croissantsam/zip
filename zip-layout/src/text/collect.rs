@@ -202,9 +202,7 @@ pub(super) fn collect(
         return;
     }
     let (mut child_style, child_text) = resolve(computed, style, size_text, fonts);
-    if child_style.paint.is_none()
-        && document.element_namespace_uri(node) == Some("http://www.w3.org/1998/Math/MathML")
-    {
+    if child_style.paint.is_none() {
         child_style.paint = style.paint;
     }
     let own_avoid = computed.is_some_and(|computed| {

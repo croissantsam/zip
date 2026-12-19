@@ -13,7 +13,7 @@ use zip_style::{ComputedStyles, PropertyId};
 mod constraints;
 mod sizing;
 
-use constraints::overflow_visible;
+use constraints::{Dimension, clamp_dimension, overflow_visible};
 use sizing::{Dimensions, resolve_dimensions};
 
 /// Lays out one absolutely positioned box and its descendants.
@@ -147,7 +147,7 @@ pub(crate) fn layout_absolute(
         x: parent.x + margin_left + left_width,
         y: static_top + top_width,
         width: content_width + padding_left + padding_right,
-        height: None,
+        height: declared_height.map(|height| height + padding_top + padding_bottom),
         owner: ContainingBlock::Box(index),
     };
     let content = ContentRect {
@@ -159,7 +159,9 @@ pub(crate) fn layout_absolute(
     let (children_height, text_height) = if is_svg {
         (0.0, 0.0)
     } else {
-        let children_height = layout_children(document, node, styles, content, false, inside, flow);
+        let children_height = crate::flow::layout_children_contained(
+            document, node, styles, content, false, inside, flow,
+        );
         let text_height = text::layout_inline(
             text::InlineContent {
                 document,
@@ -186,23 +188,34 @@ pub(crate) fn layout_absolute(
             || height.eq_ignore_ascii_case("max-content")
             || height.eq_ignore_ascii_case("fit-content")
     });
-    let height = match declared_height {
+    let raw_height = match declared_height {
         Some(value) => {
-            let value = if aspect_height_derived && overflow_visible(style) && automatic_height {
+            if aspect_height_derived && overflow_visible(style) && automatic_height {
                 value.max(natural_content_height)
             } else {
                 value
-            };
-            value + edges_y
+            }
         }
-        None if height_keyword => natural_content_height + edges_y,
+        None if height_keyword => natural_content_height,
         None => match (offsets.top, offsets.bottom, containing.height) {
             (Some(top), Some(bottom), Some(base)) => {
                 (base - top - bottom - edges_y - margin_top - margin_bottom).max(0.0)
             }
-            _ => natural_content_height + edges_y,
+            _ => natural_content_height,
         },
     };
+    let height = clamp_dimension(
+        style,
+        Dimension {
+            value: raw_height,
+            minimum: PropertyId::MinHeight,
+            maximum: PropertyId::MaxHeight,
+            base: containing.height,
+            edges: edges_y,
+            viewport: Some(flow.viewport),
+            border_box: border_box(style),
+        },
+    ) + edges_y;
 
     // An absolutely positioned box solves its `auto` margins against the
     // containing block when both offsets and the box size are definite. Two
@@ -240,13 +253,8 @@ pub(crate) fn layout_absolute(
         let free = base - top - bottom - height - margin_top - margin_bottom;
         match (margin_top_auto, margin_bottom_auto) {
             (true, true) => {
-                if free >= 0.0 {
-                    margin_top = free / 2.0;
-                    margin_bottom = free / 2.0;
-                } else {
-                    margin_top = 0.0;
-                    margin_bottom = free;
-                }
+                margin_top = free / 2.0;
+                margin_bottom = free / 2.0;
             }
             (true, false) => margin_top = free,
             (false, true) => margin_bottom = free,
@@ -385,6 +393,14 @@ pub(crate) fn layout_absolute(
                     .map(|h| [containing.x, containing.y, containing.width, h]),
             },
         );
+    }
+    if let Some(area) = crate::clip::css_clip(style, x, y, box_width, height) {
+        for block in &mut flow.boxes[index..] {
+            block.clip = Some(crate::clip::meet(block.clip, area));
+        }
+        for run in &mut flow.runs[run_start..] {
+            run.clip = Some(crate::clip::meet(run.clip, area));
+        }
     }
     shift(
         &mut flow.boxes[index + 1..],

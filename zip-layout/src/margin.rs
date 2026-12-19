@@ -27,6 +27,9 @@ pub(crate) fn outer_top_margin(
     }
     let style = styles.get(node);
     let margin = vertical_margin(style, PropertyId::MarginTop, base);
+    if table::is_table(style) {
+        return margin;
+    }
     collapsed_top_margin(document, node, styles, margin, base, 0.0)
 }
 
@@ -71,6 +74,7 @@ pub(crate) fn through_margin(
     let display = computed.get(PropertyId::Display);
     if display.eq_ignore_ascii_case("none")
         || display.eq_ignore_ascii_case("flow-root")
+        || table::is_table(style)
         || flex::is_flex(style)
         || grid::is_grid(style)
     {
@@ -249,6 +253,7 @@ pub(crate) fn collapsed_top_margin(
     let establishes = style.is_some_and(|computed| {
         flex::is_flex(Some(computed))
             || grid::is_grid(Some(computed))
+            || scheme(Some(computed)) == Scheme::Absolute
             || (!root && float::establishes(Some(computed)))
     });
     if establishes {

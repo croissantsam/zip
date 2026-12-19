@@ -39,6 +39,10 @@ pub(super) fn layout_children_floating(
         let height = flex::layout_flex(document, parent, styles, content, containing, flow);
         return (height, float::Floats::new());
     }
+    if table::is_table(styles.get(parent)) {
+        let height = table::layout_table(document, parent, styles, content, containing, flow);
+        return (height, float::Floats::new());
+    }
     let container_writing = styles.get(parent).map_or(String::new(), |style| {
         style
             .get(PropertyId::WritingMode)
@@ -78,6 +82,14 @@ pub(super) fn layout_children_floating(
     // wrapper carries no content before it; `inline_blocks` explains when.
     for child in inline_blocks::children(document, styles, parent) {
         let style = styles.get(child);
+        let column = style.is_some_and(|computed| {
+            let display = computed.get(PropertyId::Display).trim();
+            display.eq_ignore_ascii_case("table-column")
+                || display.eq_ignore_ascii_case("table-column-group")
+        });
+        if column && !crate::image::is_image_element(document, child) {
+            continue;
+        }
         // A flex container is block-level in the flow even when its `display`
         // is `flex`, which `is_block_child` does not accept.
         // `display: flow-root` is a block box too, and `is_block_child` does not
@@ -141,6 +153,21 @@ pub(super) fn layout_children_floating(
                 );
             }
             continue;
+        }
+        if scheme(style) == Scheme::Relative {
+            // A relative sibling is positioned too: a deferred absolute box
+            // that came before it in document order paints below it.
+            for (pending, pending_top) in deferred.drain(..) {
+                layout_absolute(
+                    document,
+                    pending,
+                    styles,
+                    pending_top,
+                    content,
+                    containing,
+                    flow,
+                );
+            }
         }
         let start = flow.boxes.len();
         let run_start = flow.runs.len();

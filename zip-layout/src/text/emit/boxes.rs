@@ -49,17 +49,22 @@ pub(super) fn emit_control<'f>(
     }
     let (across, down) = control.inner_origin();
     let inner_width = control.width.max(0.0);
-    let inner =
-        lines::build_hanging_last(&control.tokens(fonts), inner_width, Indent::none(), fonts);
+    let inner = lines::build_hanging_last(
+        &control.tokens(fonts),
+        inner_width,
+        Indent::none(),
+        0.0,
+        fonts,
+    );
     let clip = if control.clips() {
         let border = control.border();
         Some(meet_clip(
             frame.clip,
             [
-                left + border,
-                top + border,
-                left + outer_width - border,
-                top + outer_height - border,
+                left + border[3],
+                top + border[0],
+                left + outer_width - border[1],
+                top + outer_height - border[2],
             ],
         ))
     } else {
@@ -109,9 +114,12 @@ pub(super) fn emit_inline_box<'f>(
     };
     let box_left = left + inside.margin_left() + dx;
     let box_top = top + vertical_offset + inside.margin_top() + dy;
-    if let Some(paint) = inside.paint {
+    if let Some(paint) = inside.paint
+        && inside.image().is_none()
+    {
         let mut paint_frame = paint;
         paint_frame.padding = [0.0; 4];
+        paint_frame.owner = inside.node().get();
         sink.runs().push(TextRun {
             x: box_left,
             y: box_top,
@@ -129,7 +137,7 @@ pub(super) fn emit_inline_box<'f>(
     let inner_width = inside.width(fonts).max(0.0);
     let border = inside.border();
     let declared_height = inside.declared_height();
-    if let Some((url, intrinsic)) = inside.image() {
+    if let Some((url, intrinsic, _)) = inside.image() {
         if let Sink::Flow(flow) = sink {
             let style = styles.get(inside.node());
             let content = [
@@ -155,15 +163,23 @@ pub(super) fn emit_inline_box<'f>(
                 },
                 flow.image_urls,
             );
+            let paint = inside.paint;
+            let background = paint
+                .and_then(|paint| paint.background)
+                .filter(|color| color[3] > 0);
+            let border_width = paint.map_or(0.0, |paint| paint.border_widths[0]);
+            let border_color = paint.and_then(|paint| paint.border_colors[0]);
+            let border_style =
+                paint.map_or(crate::BorderStyle::None, |paint| paint.border_styles[0]);
             flow.boxes.push(crate::BlockBox {
                 x: box_left,
                 y: box_top,
                 width: outer_width,
                 height: outer_height,
-                background: None,
-                border_width: 0.0,
-                border_color: None,
-                border_style: crate::BorderStyle::None,
+                background,
+                border_width,
+                border_color,
+                border_style,
                 border_radius: 0.0,
                 corner_shape: crate::CornerShape::Round,
                 clip_path: None,
@@ -198,9 +214,9 @@ pub(super) fn emit_inline_box<'f>(
     // containing block of the block it stands in.
     let inner_containing = if inside.positioned() {
         Containing {
-            x: box_left + border,
-            y: box_top + border,
-            width: (outer_width - 2.0 * border).max(0.0),
+            x: box_left + border[3],
+            y: box_top + border[0],
+            width: (outer_width - border[1] - border[3]).max(0.0),
             height: None,
             owner: ContainingBlock::Flow,
         }
@@ -234,10 +250,10 @@ pub(super) fn emit_inline_box<'f>(
         Some(meet_clip(
             frame.clip,
             [
-                box_left + border,
-                box_top + border,
-                box_left + outer_width - border,
-                box_top + outer_height - border,
+                box_left + border[3],
+                box_top + border[0],
+                box_left + outer_width - border[1],
+                box_top + outer_height - border[2],
             ],
         ))
     } else {

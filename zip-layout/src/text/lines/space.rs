@@ -2,7 +2,7 @@
 
 use super::super::style::{TextStyle, WhiteSpace};
 use super::Builder;
-use super::close::{break_before, finish, place, preserved_space};
+use super::close::{break_before, place, preserved_space};
 use super::types::Placed;
 
 impl Builder<'_> {
@@ -17,7 +17,7 @@ impl Builder<'_> {
             && self.line.width + style.space_body(self.fonts) > self.width
         {
             if !keep {
-                finish(&mut self.lines, &mut self.line, self.fonts);
+                self.close();
                 self.line.width = self.indent.rest;
                 self.hung = false;
                 self.break_at = None;
@@ -27,7 +27,7 @@ impl Builder<'_> {
             // itself when `overflow-wrap` or `line-break` allows that,
             // so the space starts the next line.
             if style.white_space == WhiteSpace::BreakSpaces && style.break_space {
-                finish(&mut self.lines, &mut self.line, self.fonts);
+                self.close();
                 self.line.width = self.indent.rest;
                 self.hung = false;
                 place(&mut self.line, style, advance, true, keep, false);
@@ -44,7 +44,7 @@ impl Builder<'_> {
                 && let Some(at) = break_before(&self.line.placed)
             {
                 let carried = self.line.placed.split_off(at);
-                finish(&mut self.lines, &mut self.line, self.fonts);
+                self.close();
                 self.line.width = self.indent.rest;
                 self.hung = false;
                 for mut placed in carried {
@@ -140,7 +140,7 @@ impl Builder<'_> {
         // tab hangs beside it instead.
         if self.hung && style.white_space == WhiteSpace::BreakSpaces && !self.line.placed.is_empty()
         {
-            finish(&mut self.lines, &mut self.line, self.fonts);
+            self.close();
             self.line.width = self.indent.rest;
             self.break_at = None;
         }
@@ -155,7 +155,7 @@ impl Builder<'_> {
             // overflows it, so the next token starts a new line. After
             // another preserved space it starts that new line itself.
             if self.line.placed.last().is_some_and(preserved_space) {
-                finish(&mut self.lines, &mut self.line, self.fonts);
+                self.close();
                 self.line.width = self.indent.rest;
             } else if let Some(at) = self
                 .break_at
@@ -171,7 +171,7 @@ impl Builder<'_> {
                     .iter()
                     .map(|placed| placed.x + placed.width)
                     .fold(0.0, f32::max);
-                finish(&mut self.lines, &mut self.line, self.fonts);
+                self.close();
                 self.line.width = self.indent.rest;
                 for mut placed in carried {
                     placed.x = self.line.width;
@@ -200,7 +200,7 @@ impl Builder<'_> {
         } else {
             // A tab that never wraps breaks the line at the space
             // before it, and lands on the next line at its own stop.
-            finish(&mut self.lines, &mut self.line, self.fonts);
+            self.close();
             self.line.width = self.indent.rest;
             self.hung = false;
             self.break_at = None;

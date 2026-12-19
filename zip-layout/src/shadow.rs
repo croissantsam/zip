@@ -25,24 +25,49 @@ pub(crate) fn outline(style: Option<&ComputedStyle<'_>>) -> Option<Outline> {
         return None;
     }
     let font = font_size_px(style);
-    let width = line_width(style.get(PropertyId::OutlineWidth), font);
+    let auto = declared.eq_ignore_ascii_case("auto");
+    let width = if auto {
+        1.0
+    } else {
+        line_width(style.get(PropertyId::OutlineWidth), font)
+    };
     if width <= 0.0 {
         return None;
     }
-    let text = style.get(PropertyId::OutlineColor);
-    let color = if text.trim().eq_ignore_ascii_case("currentcolor") {
-        color::parse(style.get(PropertyId::Color))?
+    let text = style.get(PropertyId::OutlineColor).trim();
+    let current = color::parse(style.get(PropertyId::Color))?;
+    let color = if text.is_empty() || text.eq_ignore_ascii_case("currentcolor") {
+        current
+    } else if text.eq_ignore_ascii_case("auto") {
+        if auto {
+            color::parse(style.get(PropertyId::AccentColor)).unwrap_or(current)
+        } else {
+            current
+        }
     } else {
         color::parse(text)?
     };
     Some(Outline {
         width,
-        offset: length(style.get(PropertyId::OutlineOffset), font).unwrap_or(0.0),
+        offset: match style.get(PropertyId::OutlineOffset).trim() {
+            value if value.eq_ignore_ascii_case("inset") => -width,
+            value => length(value, font).unwrap_or(0.0),
+        },
         color,
         style: if declared.eq_ignore_ascii_case("dashed") {
             BorderStyle::Dashed
         } else if declared.eq_ignore_ascii_case("dotted") {
             BorderStyle::Dotted
+        } else if declared.eq_ignore_ascii_case("double") {
+            BorderStyle::Double
+        } else if declared.eq_ignore_ascii_case("groove") {
+            BorderStyle::Groove
+        } else if declared.eq_ignore_ascii_case("ridge") {
+            BorderStyle::Ridge
+        } else if declared.eq_ignore_ascii_case("inset") {
+            BorderStyle::Inset
+        } else if declared.eq_ignore_ascii_case("outset") {
+            BorderStyle::Outset
         } else {
             BorderStyle::Solid
         },

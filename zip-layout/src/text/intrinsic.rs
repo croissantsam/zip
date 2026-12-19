@@ -14,7 +14,7 @@ use crate::font::FontSet;
 
 /// The preferred width of the inline content, in CSS pixels.
 pub(super) fn preferred_width(tokens: &[Token], fonts: &FontSet) -> f32 {
-    lines::build(tokens, f32::MAX, Indent::none(), fonts)
+    lines::build(tokens, f32::MAX, Indent::none(), 0.0, fonts)
         .iter()
         .map(|line| {
             line.placed
@@ -40,7 +40,7 @@ pub(super) fn hanging_width(
         hang_first,
         hang_last,
     };
-    lines::build(tokens, f32::MAX, indent, fonts)
+    lines::build(tokens, f32::MAX, indent, 0.0, fonts)
         .iter()
         .map(|line| line.width)
         .fold(0.0, f32::max)

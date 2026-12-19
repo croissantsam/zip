@@ -164,7 +164,28 @@ pub(super) fn layout_root(
         ahead: Vec::new(),
     };
     walker.walk(root, None, 16.0, root_matrix, true, None);
-    let mut ordered = Vec::with_capacity(walker.shapes.len());
+    let mut ordered = Vec::with_capacity(walker.shapes.len() + 1);
+    let background = root_style
+        .get("background-color")
+        .or_else(|| root_style.get("background"))
+        .and_then(|value| value.split_whitespace().find_map(crate::color::parse));
+    if let Some(color) = background.filter(|color| color[3] > 0) {
+        let left = origin[0];
+        let top = origin[1];
+        let right = origin[0] + width.max(0.0);
+        let bottom = origin[1] + height.max(0.0);
+        ordered.push(SvgShape {
+            subpaths: vec![vec![
+                [left, top],
+                [right, top],
+                [right, bottom],
+                [left, bottom],
+            ]],
+            closed: vec![true],
+            fill: Some(color),
+            ..SvgShape::default()
+        });
+    }
     let mut behind = walker.behind;
     behind.sort_by_key(|(z, _)| *z);
     for (_, group) in behind {

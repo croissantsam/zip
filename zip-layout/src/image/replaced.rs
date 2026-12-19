@@ -124,8 +124,10 @@ pub(crate) fn replaced_size(
     let attr_height = html_dimension(document, node, "height", base_height);
     let width = css_width;
     let height = css_height;
-    let natural = image_intrinsic
-        .and_then(|(width, height)| (width > 0.0 && height > 0.0).then_some(width / height));
+    let natural = url
+        .as_ref()
+        .and_then(|url| image_sizes.get(url))
+        .and_then(|size| size.ratio);
     let aspect = crate::aspect::read(style);
     let content_box = aspect.is_none_or(|aspect| aspect.auto) || !border_box(style);
     let ratio = match aspect {

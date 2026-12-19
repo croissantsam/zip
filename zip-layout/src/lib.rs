@@ -79,6 +79,7 @@ mod shadow;
 mod shift;
 mod style;
 mod svg;
+mod table;
 mod text;
 mod transform;
 mod types;

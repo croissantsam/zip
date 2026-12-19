@@ -57,6 +57,7 @@ pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun], fonts: &FontSet) {
         }
         rect::paint(image, area, run.color);
     }
+    paint_inline_outlines(image, runs);
     crate::decor::paint(image, runs, fonts);
 }
 
@@ -118,16 +119,106 @@ fn paint_fragment(image: &mut RgbaImage, group: &[TextRun]) {
     if let Some(color) = paint.background {
         rect::fill(image, area, area, color, 0.0);
     }
-    let Some(color) = paint.border_color else {
-        return;
+    let band = |width: f32| {
+        if width.is_finite() && width > 0.0 {
+            (width.floor() as u32).max(1)
+        } else {
+            0
+        }
     };
-    crate::border::frame(
-        image,
-        area,
-        paint.border_width.round().max(0.0) as u32,
-        color,
-        paint.border_style,
-    );
+    let widths = paint.border_widths.map(band);
+    let rects = [
+        Rect {
+            x: area.x,
+            y: area.y,
+            width: area.width,
+            height: widths[0].min(area.height),
+        },
+        Rect {
+            x: area.x + area.width.saturating_sub(widths[1]) as i32,
+            y: area.y,
+            width: widths[1].min(area.width),
+            height: area.height,
+        },
+        Rect {
+            x: area.x,
+            y: area.y + area.height.saturating_sub(widths[2]) as i32,
+            width: area.width,
+            height: widths[2].min(area.height),
+        },
+        Rect {
+            x: area.x,
+            y: area.y,
+            width: widths[3].min(area.width),
+            height: area.height,
+        },
+    ];
+    for side in 0..4 {
+        let Some(color) = paint.border_colors[side] else {
+            continue;
+        };
+        let style = paint.border_styles[side];
+        let width = widths[side];
+        if width == 0 || style == zip_layout::BorderStyle::None || color[3] == 0 {
+            continue;
+        }
+        let side_area = rects[side];
+        if side_area.is_empty() {
+            continue;
+        }
+        crate::border::frame(
+            image,
+            side_area,
+            width.min(side_area.width).min(side_area.height),
+            color,
+            style,
+        );
+    }
+}
+
+/// Paints the outlines of inline fragments over their text.
+fn paint_inline_outlines(image: &mut RgbaImage, runs: &[TextRun]) {
+    let mut index = 0;
+    while index < runs.len() {
+        let Some(paint) = runs.get(index).and_then(|run| run.paint) else {
+            index += 1;
+            continue;
+        };
+        let mut end = index + 1;
+        while let Some(next) = runs.get(end) {
+            if next.paint != Some(paint) || !same_line(&runs[index], next) {
+                break;
+            }
+            end += 1;
+        }
+        let group = &runs[index..end];
+        if let Some(outline) = paint.outline
+            && let (Some(first), Some(last)) = (group.first(), group.last())
+        {
+            let left = group.iter().fold(first.x, |left: f32, run| left.min(run.x));
+            let right = group.iter().fold(last.x + last.width, |right: f32, run| {
+                right.max(run.x + run.width)
+            });
+            let top = group.iter().fold(first.y, |top: f32, run| top.min(run.y));
+            let bottom = group
+                .iter()
+                .fold(first.y + first.height, |bottom: f32, run| {
+                    bottom.max(run.y + run.height)
+                });
+            let [up, across_end, down, across_start] = paint.padding;
+            let area = Rect {
+                x: (left - across_start).round() as i32,
+                y: (top - up).round() as i32,
+                width: (right - left + across_start + across_end).max(0.0).round() as u32,
+                height: (bottom - top + up + down).max(0.0).round() as u32,
+            }
+            .clip(first.clip);
+            if !area.is_empty() {
+                crate::outline::paint(image, area, &outline);
+            }
+        }
+        index = end;
+    }
 }
 
 /// Reports whether two runs share the top and the size of their line box.

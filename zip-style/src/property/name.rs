@@ -113,6 +113,7 @@ impl PropertyId {
             Self::RowGap => "row-gap",
             Self::ColumnGap => "column-gap",
             Self::FlexGrow => "flex-grow",
+            Self::Clip => "clip",
             Self::ClipPath => "clip-path",
             Self::VerticalAlign => "vertical-align",
             Self::RuleWidth => "rule-width",
@@ -183,6 +184,12 @@ impl PropertyId {
             Self::CounterReset => "counter-reset",
             Self::CounterIncrement => "counter-increment",
             Self::Quotes => "quotes",
+            Self::AccentColor => "accent-color",
+            Self::BorderCollapse => "border-collapse",
+            Self::BorderSpacing => "border-spacing",
+            Self::CaptionSide => "caption-side",
+            Self::EmptyCells => "empty-cells",
+            Self::TableLayout => "table-layout",
         }
     }
 }

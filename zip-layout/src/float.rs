@@ -228,6 +228,17 @@ impl Floats {
             .reduce(f32::max)
     }
 
+    /// Returns the lowest bottom edge of every float, in viewport pixels.
+    ///
+    /// A formatting context that holds floats uses this to size its automatic
+    /// height, including the bottom margin of each float margin box.
+    pub(crate) fn extent(&self) -> Option<f32> {
+        self.placed
+            .iter()
+            .map(|placed| placed.bottom)
+            .reduce(f32::max)
+    }
+
     /// Returns the first free point for a zero-width formatting context at or
     /// below `top`, with the height the box occupies.
     ///

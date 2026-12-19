@@ -276,7 +276,7 @@ fn inside(area: [f32; 4], x: f32, y: f32, width: f32, height: f32) -> bool {
 }
 
 /// Returns the smaller of a clip and an area, so nested clips meet.
-fn meet(current: Option<[f32; 4]>, area: [f32; 4]) -> [f32; 4] {
+pub(crate) fn meet(current: Option<[f32; 4]>, area: [f32; 4]) -> [f32; 4] {
     match current {
         None => area,
         Some(clip) => [
@@ -286,4 +286,46 @@ fn meet(current: Option<[f32; 4]>, area: [f32; 4]) -> [f32; 4] {
             clip[3].min(area[3]),
         ],
     }
+}
+
+/// Reads the CSS 2 `clip` property against the border box of a box.
+///
+/// `rect(top, right, bottom, left)` gives an area in viewport pixels; `auto`
+/// on a side leaves that side at the border box edge. `auto` as the whole value
+/// and forms the reader does not know give `Some` only for a valid rectangle,
+/// and `None` otherwise.
+pub(crate) fn css_clip(
+    style: Option<&ComputedStyle<'_>>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+) -> Option<[f32; 4]> {
+    let style = style?;
+    let text = style.get(PropertyId::Clip).trim();
+    if text.is_empty() || text.eq_ignore_ascii_case("auto") {
+        return None;
+    }
+    let inner = text.strip_prefix("rect(")?.strip_suffix(')')?;
+    let font = font_size_px(style);
+    let mut sides: Vec<Option<f32>> = Vec::new();
+    for token in inner
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|t| !t.is_empty())
+    {
+        if token.eq_ignore_ascii_case("auto") {
+            sides.push(None);
+        } else {
+            let value = crate::Length::read(token, font)?.resolve(font)?;
+            sides.push(Some(value));
+        }
+    }
+    if sides.len() != 4 {
+        return None;
+    }
+    let top = sides[0].unwrap_or(0.0);
+    let right = sides[1].unwrap_or(width);
+    let bottom = sides[2].unwrap_or(height);
+    let left = sides[3].unwrap_or(0.0);
+    Some([x + left, y + top, x + right, y + bottom])
 }

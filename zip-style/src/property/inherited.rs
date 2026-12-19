@@ -97,6 +97,7 @@ impl PropertyId {
             | Self::FlexGrow
             | Self::FlexShrink
             | Self::AlignSelf
+            | Self::Clip
             | Self::ClipPath
             | Self::VerticalAlign
             | Self::RuleWidth
@@ -145,7 +146,8 @@ impl PropertyId {
             | Self::Order
             | Self::ColumnCount
             | Self::ColumnWidth
-            | Self::ColumnFill => false,
+            | Self::ColumnFill
+            | Self::TableLayout => false,
             Self::LineHeight
             | Self::LetterSpacing
             | Self::WordSpacing
@@ -173,7 +175,12 @@ impl PropertyId {
             | Self::TextWrap
             | Self::UnicodeBidi
             | Self::ListStyleImage
-            | Self::Quotes => true,
+            | Self::Quotes
+            | Self::AccentColor
+            | Self::BorderCollapse
+            | Self::BorderSpacing
+            | Self::CaptionSide
+            | Self::EmptyCells => true,
             Self::Visibility
             | Self::Color
             | Self::FontSize

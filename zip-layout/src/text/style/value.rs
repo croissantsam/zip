@@ -9,7 +9,7 @@ use zip_style::{ComputedStyle, PropertyId};
 /// Font size of `medium`, the initial value, in CSS pixels.
 pub(super) const MEDIUM: f32 = 16.0;
 /// Multiplier of `line-height: normal`.
-pub(super) const NORMAL_LINE_HEIGHT: f32 = 1.2;
+pub(super) const NORMAL_LINE_HEIGHT: f32 = 1.0;
 
 /// Reads a font size, relative to the parent size when it has no pixel unit.
 pub(super) fn font_size(text: &str, parent: f32) -> f32 {
@@ -215,19 +215,21 @@ pub(super) fn inset_value(text: &str) -> Inset {
 /// painter nothing.
 pub(super) fn inline_paint(
     style: &ComputedStyle<'_>,
-    text: [u8; 4],
+    _text: [u8; 4],
     font_size: f32,
 ) -> Option<InlinePaint> {
     let background =
         color::parse(style.get(PropertyId::BackgroundColor)).filter(|color| color[3] > 0);
-    let border_width = pixel(style.get(PropertyId::BorderWidth)).unwrap_or(0.0);
-    let border_style = border_style(style.get(PropertyId::BorderStyle));
-    let declared = style.get(PropertyId::BorderColor).trim();
-    let border_color = if declared.eq_ignore_ascii_case("currentcolor") {
-        Some(text)
-    } else {
-        color::parse(declared)
-    };
+    let sides = crate::style::border_sides(Some(style));
+    let border_widths = sides.map(|side| side.width);
+    let border_colors = sides.map(|side| side.color);
+    let border_styles = [
+        PropertyId::BorderTopStyle,
+        PropertyId::BorderRightStyle,
+        PropertyId::BorderBottomStyle,
+        PropertyId::BorderLeftStyle,
+    ]
+    .map(|property| border_style(style.get(property)));
     let padding = [
         spacing(style.get(PropertyId::PaddingTop), font_size).max(0.0),
         spacing(style.get(PropertyId::PaddingRight), font_size).max(0.0),
@@ -236,10 +238,12 @@ pub(super) fn inline_paint(
     ];
     let paint = InlinePaint {
         background,
-        border_width: border_width.max(0.0),
-        border_color,
-        border_style,
+        border_widths,
+        border_colors,
+        border_styles,
         padding,
+        owner: 0,
+        outline: crate::shadow::outline(Some(style)),
     };
     (paint.is_visible() || padding.iter().any(|value| *value > 0.0)).then_some(paint)
 }

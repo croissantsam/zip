@@ -81,7 +81,6 @@ pub(super) fn resolve_current_color<'a>(style: &mut ComputedStyle<'a>) {
         PropertyId::BorderColor,
         PropertyId::BackgroundColor,
         PropertyId::TextDecorationColor,
-        PropertyId::OutlineColor,
     ] {
         if style.get(property).eq_ignore_ascii_case("currentcolor") {
             style.set(property, color.clone());

@@ -149,7 +149,7 @@ impl super::Builder<'_> {
     /// Finishes the last line and applies the paragraph-end rules.
     pub(super) fn finish_lines(&mut self, restore_last: bool) -> Vec<Line> {
         if !self.line.placed.is_empty() {
-            finish(&mut self.lines, &mut self.line, self.fonts);
+            self.close();
         }
         // A preserved space at the end of the last line is not a soft wrap:
         // CSS keeps its advance in the width that alignment measures against,

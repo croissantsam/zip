@@ -150,6 +150,22 @@ pub(super) fn expand<'v>(
     }
 
     if name.eq_ignore_ascii_case("outline") {
+        if ["inherit", "initial", "unset", "revert"]
+            .iter()
+            .any(|keyword| value.trim().eq_ignore_ascii_case(keyword))
+        {
+            for (offset, property) in [
+                PropertyId::OutlineWidth,
+                PropertyId::OutlineStyle,
+                PropertyId::OutlineColor,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                add(property, value, offset);
+            }
+            return Some(0);
+        }
         // A width, a style and a color in any order; an omitted part resets.
         let parts = value::outline(value);
         let properties = [

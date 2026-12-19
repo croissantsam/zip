@@ -55,7 +55,7 @@ pub(super) fn block_preferred(
     }
     let mut widest = 0.0f32;
     if !tokens.is_empty() {
-        let lines = lines::build(&tokens, f32::MAX, Indent::none(), fonts);
+        let lines = lines::build(&tokens, f32::MAX, Indent::none(), 0.0, fonts);
         widest = lines.iter().map(|line| line.width).fold(0.0, f32::max);
     }
     for child in crate::flow::inline_blocks::children(document, styles, node) {

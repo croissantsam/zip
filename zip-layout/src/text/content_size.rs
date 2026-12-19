@@ -118,7 +118,32 @@ pub(crate) fn max_content_width(
             aspect.width_for_height(height, edges_x, edges_y, crate::border_box(computed));
         widest = widest.max(derived);
     }
-    widest.max(0.0)
+    constrain_width(computed, widest, base).max(0.0)
+}
+
+/// Clamps one preferred content width by the box `min-width` and `max-width`.
+fn constrain_width(style: Option<&zip_style::ComputedStyle<'_>>, width: f32, base: f32) -> f32 {
+    let border = crate::border_box(style);
+    let edges = if border {
+        crate::horizontal(style, base, 0.0).horizontal_edges()
+    } else {
+        0.0
+    };
+    let adjust = |limit: f32| {
+        if border {
+            (limit - edges).max(0.0)
+        } else {
+            limit
+        }
+    };
+    let mut used = width;
+    if let Some(maximum) = crate::length_px(style, PropertyId::MaxWidth, base) {
+        used = used.min(adjust(maximum));
+    }
+    if let Some(minimum) = crate::length_px(style, PropertyId::MinWidth, base) {
+        used = used.max(adjust(minimum));
+    }
+    used.max(0.0)
 }
 
 /// The preferred minimum width of the content of a block, for a float that
@@ -225,5 +250,5 @@ pub(crate) fn min_content_width(
             aspect.width_for_height(height, edges_x, edges_y, crate::border_box(computed));
         narrowest = narrowest.max(derived);
     }
-    narrowest.max(0.0)
+    constrain_width(computed, narrowest, base).max(0.0)
 }

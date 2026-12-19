@@ -63,6 +63,9 @@ pub(crate) fn clips(style: Option<&ComputedStyle<'_>>) -> bool {
     let Some(style) = style else {
         return false;
     };
+    if !overflow_applies(style) {
+        return false;
+    }
     let across = style.get(PropertyId::Overflow);
     let down = style.get(PropertyId::OverflowY);
     clipping(across) || clipping_strict(down)
@@ -73,9 +76,31 @@ pub(crate) fn clips_y(style: Option<&ComputedStyle<'_>>) -> bool {
     let Some(style) = style else {
         return false;
     };
+    if !overflow_applies(style) {
+        return false;
+    }
     let across = style.get(PropertyId::Overflow);
     let down = style.get(PropertyId::OverflowY);
     clipping(down) || clipping_strict(across)
+}
+
+/// Reports whether `overflow` applies to the box of this display value.
+///
+/// `overflow` does not apply to non-replaced inline boxes or to the internal
+/// boxes of a table, so a declaration there changes nothing.
+fn overflow_applies(style: &ComputedStyle<'_>) -> bool {
+    let display = style.get(PropertyId::Display).trim();
+    ![
+        "inline",
+        "table-column",
+        "table-column-group",
+        "table-row-group",
+        "table-header-group",
+        "table-footer-group",
+        "table-row",
+    ]
+    .iter()
+    .any(|name| display.eq_ignore_ascii_case(name))
 }
 
 /// Reports whether an overflow value turns the other axis into `auto`.

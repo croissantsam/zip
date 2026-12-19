@@ -230,6 +230,8 @@ pub enum PropertyId {
     Direction,
     /// `writing-mode`
     WritingMode,
+    /// `clip`
+    Clip,
     /// `clip-path`
     ClipPath,
     /// `vertical-align`
@@ -362,6 +364,18 @@ pub enum PropertyId {
     CounterIncrement,
     /// `quotes`
     Quotes,
+    /// `accent-color`
+    AccentColor,
+    /// `border-collapse`
+    BorderCollapse,
+    /// `border-spacing`
+    BorderSpacing,
+    /// `caption-side`
+    CaptionSide,
+    /// `empty-cells`
+    EmptyCells,
+    /// `table-layout`
+    TableLayout,
 }
 
 mod all;

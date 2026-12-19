@@ -124,6 +124,18 @@ pub(super) fn resolve_block_size(
             intrinsic.max(0.0)
         };
     }
+    // A table box with an automatic width takes the shrink-to-fit width of
+    // its columns, not the width of its containing block.
+    if !vertical && width.is_none() && width_auto && table::is_table(style) {
+        let intrinsic = table::intrinsic_width(document, styles, node, parent.width, flow.fonts);
+        let edges = metrics.horizontal_edges();
+        metrics.content_width = if border_box(style) {
+            (intrinsic - edges).max(0.0)
+        } else {
+            intrinsic.max(0.0)
+        };
+        horizontal_auto_margins(style, parent.width, edges, &mut metrics);
+    }
     let edges_x = metrics.horizontal_edges();
     let edges_y = metrics.vertical_edges();
     let specified_height = height

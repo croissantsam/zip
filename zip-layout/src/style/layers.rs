@@ -188,17 +188,18 @@ pub(crate) fn tile_offset(position: &str, free_x: f32, free_y: f32, font: f32) -
     let first = words.next().unwrap_or("0%");
     let second = words.next();
     let vertical = first.eq_ignore_ascii_case("top") || first.eq_ignore_ascii_case("bottom");
-    let across = if vertical {
-        free_x / 2.0
-    } else {
-        place(first, free_x, font).unwrap_or(0.0)
-    };
-    let down = match second {
-        Some(word) => place(word, free_y, font).unwrap_or(0.0),
-        None if vertical => place(first, free_y, font).unwrap_or(0.0),
-        None => free_y / 2.0,
-    };
-    (across, down)
+    match second {
+        Some(second) if vertical => (
+            place(second, free_x, font).unwrap_or(0.0),
+            place(first, free_y, font).unwrap_or(0.0),
+        ),
+        Some(second) => (
+            place(first, free_x, font).unwrap_or(0.0),
+            place(second, free_y, font).unwrap_or(0.0),
+        ),
+        None if vertical => (free_x / 2.0, place(first, free_y, font).unwrap_or(0.0)),
+        None => (place(first, free_x, font).unwrap_or(0.0), free_y / 2.0),
+    }
 }
 
 /// Returns one offset of a tile from one `background-position` word.

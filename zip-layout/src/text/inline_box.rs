@@ -62,8 +62,8 @@ pub(super) struct InlineBox {
     positioned: bool,
     /// True when the box clips its content to its padding box.
     clips: bool,
-    /// Source and intrinsic size of an inline replaced image.
-    image: Option<(String, (u32, u32))>,
+    /// Source, intrinsic size and intrinsic ratio of an inline replaced image.
+    image: Option<(String, (u32, u32), Option<f32>)>,
 }
 
 impl InlineBox {
@@ -91,10 +91,9 @@ impl InlineBox {
         let is_image = crate::image::is_image_element(document, node);
         let image = if is_image {
             crate::image::image_source(document, node).map(|url| {
-                let intrinsic = images
-                    .and_then(|map| map.get(&url))
-                    .map_or((0, 0), |size| (size.width, size.height));
-                (url, intrinsic)
+                let size = images.and_then(|map| map.get(&url));
+                let intrinsic = size.map_or((0, 0), |size| (size.width, size.height));
+                (url, intrinsic, size.and_then(|size| size.ratio))
             })
         } else {
             None
@@ -125,8 +124,10 @@ impl InlineBox {
             .map(|child| block_preferred(walk, *child, &style, &text, 0))
             .fold(0.0, f32::max);
         let contained = crate::contain_intrinsic_size(computed);
+        let image_ratio = image.as_ref().and_then(|(_, _, ratio)| *ratio);
         let (auto_width, auto_height) = if is_image {
             let empty = std::collections::HashMap::new();
+            let edges_x = crate::horizontal(computed, available.max(0.0), 0.0).horizontal_edges();
             crate::image::replaced_size(
                 document,
                 node,
@@ -135,34 +136,57 @@ impl InlineBox {
                     base_width: available.max(0.0),
                     base_height: None,
                     viewport: zip_base::ViewportSize::default(),
-                    edges: 0.0,
+                    edges: edges_x,
                 },
                 images.unwrap_or(&empty),
             )
             .map_or((None, None), |(width, height)| {
-                let mut metrics = crate::horizontal(computed, available.max(0.0), 0.0);
-                metrics.content_width = width;
-                crate::flow::clamp_width(computed, available.max(0.0), &mut metrics);
-                let used_width = metrics.content_width;
-                let mut used_height = if width > 0.0 && used_width != width {
-                    height * used_width / width
-                } else {
-                    height
-                };
+                let ratio = crate::aspect::read(computed)
+                    .filter(|aspect| !aspect.auto)
+                    .map(|aspect| aspect.ratio)
+                    .or(image_ratio);
+                let width_auto = matches!(
+                    crate::length(computed, PropertyId::Width),
+                    Some(crate::Length::Auto) | None
+                );
                 let height_auto = matches!(
                     crate::length(computed, PropertyId::Height),
                     Some(crate::Length::Auto) | None
                 );
+                let mut metrics = crate::horizontal(computed, available.max(0.0), 0.0);
+                metrics.content_width = width;
+                crate::flow::clamp_width(computed, available.max(0.0), &mut metrics);
+                let mut used_width = metrics.content_width;
+                let mut used_height = if width_auto
+                    && height_auto
+                    && width > 0.0
+                    && used_width != width
+                    && let Some(ratio) = ratio
+                {
+                    used_width / ratio
+                } else {
+                    height
+                };
                 if height_auto
+                    && !width_auto
                     && let Some(aspect) = crate::aspect::read(computed)
                     && !aspect.auto
                 {
                     used_height = aspect.height_for_width(used_width, 0.0, 0.0, false);
                 }
-                let edges = crate::horizontal(computed, available.max(0.0), 0.0);
-                used_height =
+                let clamped =
                     crate::flow::clamp_height(computed, None, available.max(0.0), used_height);
-                let _ = edges;
+                if clamped != used_height {
+                    used_height = clamped;
+                    if width_auto && let Some(ratio) = ratio {
+                        metrics.content_width = (used_height * ratio).max(0.0);
+                        crate::flow::clamp_width(computed, available.max(0.0), &mut metrics);
+                        used_width = metrics.content_width;
+                        if height_auto {
+                            used_height = used_width / ratio;
+                        }
+                    }
+                }
                 (Some(used_width), Some(used_height))
             })
         } else {
@@ -207,7 +231,7 @@ impl InlineBox {
     }
 
     /// Source and intrinsic size of an inline image box.
-    pub(super) fn image(&self) -> Option<&(String, (u32, u32))> {
+    pub(super) fn image(&self) -> Option<&(String, (u32, u32), Option<f32>)> {
         self.image.as_ref()
     }
 
@@ -248,7 +272,7 @@ impl InlineBox {
         if let (Some(aspect), Some(height)) = (self.aspect, self.height) {
             return aspect.width_for_height(height, 0.0, 0.0, false).max(0.0);
         }
-        let built = lines::build(&self.tokens, f32::MAX, Indent::none(), fonts);
+        let built = lines::build(&self.tokens, f32::MAX, Indent::none(), 0.0, fonts);
         let widest = built.iter().map(|line| line.width).fold(0.0, f32::max);
         widest.max(self.blocks_width).min(self.available)
     }
@@ -285,6 +309,7 @@ impl InlineBox {
             &self.tokens,
             self.width(fonts).max(0.0),
             Indent::none(),
+            0.0,
             fonts,
         )
     }
@@ -294,9 +319,9 @@ impl InlineBox {
         self.vertical
     }
 
-    /// Width of the border, in CSS pixels; zero when the box paints none.
-    pub(super) fn border(&self) -> f32 {
-        self.paint.map_or(0.0, |paint| paint.border_width)
+    /// Width of the border on each side: `top`, `right`, `bottom`, `left`.
+    pub(super) fn border(&self) -> [f32; 4] {
+        self.paint.map_or([0.0; 4], |paint| paint.border_widths)
     }
 
     /// Padding of the box: `top`, `right`, `bottom`, `left`.
@@ -307,13 +332,15 @@ impl InlineBox {
     /// Width of the border box, padding and border included.
     pub(super) fn box_width(&self, fonts: &FontSet) -> f32 {
         let padding = self.padding();
-        self.width(fonts) + padding[1] + padding[3] + 2.0 * self.border()
+        let border = self.border();
+        self.width(fonts) + padding[1] + padding[3] + border[1] + border[3]
     }
 
     /// Height of the border box, padding and border included.
     pub(super) fn box_height(&self, fonts: &FontSet) -> f32 {
         let padding = self.padding();
-        self.height(fonts) + padding[0] + padding[2] + 2.0 * self.border()
+        let border = self.border();
+        self.height(fonts) + padding[0] + padding[2] + border[0] + border[2]
     }
 
     /// Width of the margin box the line advances by.
@@ -339,6 +366,7 @@ impl InlineBox {
     /// Offset of the content box from the top left corner of the border box.
     pub(super) fn inner_origin(&self) -> (f32, f32) {
         let padding = self.padding();
-        (self.border() + padding[3], self.border() + padding[0])
+        let border = self.border();
+        (border[3] + padding[3], border[0] + padding[0])
     }
 }

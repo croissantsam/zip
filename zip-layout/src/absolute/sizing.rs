@@ -77,6 +77,35 @@ pub(super) fn resolve_dimensions(
             }
         },
     };
+    let border = border_box(style);
+    let clamp_width = |value: f32| {
+        clamp_dimension(
+            style,
+            Dimension {
+                value,
+                minimum: PropertyId::MinWidth,
+                maximum: PropertyId::MaxWidth,
+                base: Some(base),
+                edges: edges_x,
+                viewport,
+                border_box: border,
+            },
+        )
+    };
+    let clamp_height = |value: f32| {
+        clamp_dimension(
+            style,
+            Dimension {
+                value,
+                minimum: PropertyId::MinHeight,
+                maximum: PropertyId::MaxHeight,
+                base: containing.height,
+                edges: edges_y,
+                viewport,
+                border_box: border,
+            },
+        )
+    };
     let user_height_declared = used_height_in(style, containing.height, viewport).is_some();
     let mut declared_height = used_height_in(style, containing.height, viewport);
     let mut aspect_height_derived = false;
@@ -84,7 +113,6 @@ pub(super) fn resolve_dimensions(
         && !is_image
         && !is_svg
     {
-        let border = border_box(style);
         let height_auto = !user_height_declared;
         let width_auto = declared_width.is_none();
         let width_inset = offsets.left.is_some() && offsets.right.is_some();
@@ -92,34 +120,6 @@ pub(super) fn resolve_dimensions(
             (offsets.top, offsets.bottom, containing.height),
             (Some(_), Some(_), Some(_))
         );
-        let clamp_width = |value: f32| {
-            clamp_dimension(
-                style,
-                Dimension {
-                    value,
-                    minimum: PropertyId::MinWidth,
-                    maximum: PropertyId::MaxWidth,
-                    base: Some(base),
-                    edges: edges_x,
-                    viewport,
-                    border_box: border,
-                },
-            )
-        };
-        let clamp_height = |value: f32| {
-            clamp_dimension(
-                style,
-                Dimension {
-                    value,
-                    minimum: PropertyId::MinHeight,
-                    maximum: PropertyId::MaxHeight,
-                    base: containing.height,
-                    edges: edges_y,
-                    viewport,
-                    border_box: border,
-                },
-            )
-        };
         let automatic_width = style.is_none_or(|computed| {
             let text = computed.get(PropertyId::MinWidth).trim();
             text.is_empty() || text.eq_ignore_ascii_case("auto")
@@ -237,6 +237,10 @@ pub(super) fn resolve_dimensions(
             content_width = used_width;
             declared_height = Some(used_height);
         }
+    }
+    content_width = clamp_width(content_width);
+    if let Some(height) = declared_height {
+        declared_height = Some(clamp_height(height));
     }
     Dimensions {
         content_width,

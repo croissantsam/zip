@@ -28,8 +28,14 @@ use close::finish;
 /// the first one to the right, or to the left when it is negative, and the
 /// `hanging` form moves every line but the first. An indent counts in the width
 /// that its line may use.
-pub(super) fn build(tokens: &[Token], width: f32, indent: Indent, fonts: &FontSet) -> Vec<Line> {
-    build_with(tokens, width, indent, true, fonts)
+pub(super) fn build(
+    tokens: &[Token],
+    width: f32,
+    indent: Indent,
+    strut: f32,
+    fonts: &FontSet,
+) -> Vec<Line> {
+    build_with(tokens, width, indent, strut, true, fonts)
 }
 
 /// Builds the line boxes of one control, where a preserved space at the end
@@ -38,9 +44,10 @@ pub(super) fn build_hanging_last(
     tokens: &[Token],
     width: f32,
     indent: Indent,
+    strut: f32,
     fonts: &FontSet,
 ) -> Vec<Line> {
-    build_with(tokens, width, indent, false, fonts)
+    build_with(tokens, width, indent, strut, false, fonts)
 }
 
 /// Builds balanced line boxes for `text-wrap: balance`.
@@ -52,9 +59,10 @@ pub(super) fn build_balanced(
     tokens: &[Token],
     width: f32,
     indent: Indent,
+    strut: f32,
     fonts: &FontSet,
 ) -> Vec<Line> {
-    let initial = build_with(tokens, width, indent, true, fonts);
+    let initial = build_with(tokens, width, indent, strut, true, fonts);
     let target = initial.len();
     if target <= 1 || width <= 0.0 {
         return initial;
@@ -63,7 +71,7 @@ pub(super) fn build_balanced(
     let mut high = width;
     for _ in 0..32 {
         let middle = (low + high) / 2.0;
-        let lines = build_with(tokens, middle, indent, true, fonts);
+        let lines = build_with(tokens, middle, indent, strut, true, fonts);
         if lines.len() <= target {
             high = middle;
         } else {
@@ -72,7 +80,7 @@ pub(super) fn build_balanced(
     }
     let mut candidate = high;
     for _ in 0..8 {
-        let lines = build_with(tokens, candidate, indent, true, fonts);
+        let lines = build_with(tokens, candidate, indent, strut, true, fonts);
         if lines.len() <= target {
             return lines;
         }
@@ -85,6 +93,7 @@ fn build_with(
     tokens: &[Token],
     width: f32,
     indent: Indent,
+    strut: f32,
     restore_last: bool,
     fonts: &FontSet,
 ) -> Vec<Line> {
@@ -92,10 +101,12 @@ fn build_with(
         tokens,
         width,
         indent,
+        strut,
         fonts,
         lines: Vec::new(),
         line: Line {
             width: indent.first,
+            height: strut,
             ..Line::default()
         },
         // True when the line ends with a space or a tab that hangs: the next
@@ -124,6 +135,8 @@ struct Builder<'a> {
     width: f32,
     /// Indents and hanging punctuation of the block.
     indent: Indent,
+    /// Height of the strut the block starts each line with.
+    strut: f32,
     /// The fonts of the page.
     fonts: &'a FontSet,
     /// Finished line boxes.
@@ -141,6 +154,12 @@ struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
+    /// Closes the current line and starts the next one at the strut height.
+    fn close(&mut self) {
+        finish(&mut self.lines, &mut self.line, self.fonts);
+        self.line.height = self.strut;
+    }
+
     /// Runs the token loop and fills `lines` with the finished line boxes.
     fn run(&mut self) {
         let tokens: &'a [Token] = self.tokens;
@@ -150,7 +169,7 @@ impl<'a> Builder<'a> {
             match token {
                 Token::Break => {
                     self.line.forced = true;
-                    finish(&mut self.lines, &mut self.line, self.fonts);
+                    self.close();
                     self.line.width = self.indent.after_break;
                     self.hung = false;
                     self.opportunity = false;
@@ -201,7 +220,7 @@ impl<'a> Builder<'a> {
     /// Appends one inline edge, wrapping before it when it does not fit.
     fn edge(&mut self, style: TextStyle, edge: f32) {
         if !self.line.placed.is_empty() && self.line.width + edge > self.width {
-            finish(&mut self.lines, &mut self.line, self.fonts);
+            self.close();
             self.line.width = self.indent.rest;
             self.break_at = None;
         }
@@ -226,10 +245,10 @@ impl<'a> Builder<'a> {
 
     /// Places one `wrap-inside: avoid` group, wrapping before it if needed.
     fn avoid(&mut self, group: &[Token]) {
-        let single = build(group, f32::MAX, Indent::none(), self.fonts);
+        let single = build(group, f32::MAX, Indent::none(), self.strut, self.fonts);
         let group_width = single.first().map_or(0.0, |line| line.width);
         if !self.line.placed.is_empty() && self.line.width + group_width > self.width {
-            finish(&mut self.lines, &mut self.line, self.fonts);
+            self.close();
             self.line.width = self.indent.rest;
         }
         if group_width <= self.width {
@@ -250,7 +269,7 @@ impl<'a> Builder<'a> {
                 hang_first: false,
                 hang_last: false,
             };
-            let mut nested = build(group, self.width, nested_indent, self.fonts);
+            let mut nested = build(group, self.width, nested_indent, self.strut, self.fonts);
             if let Some(last) = nested.pop() {
                 self.lines.extend(nested);
                 self.line = last;
@@ -293,7 +312,7 @@ impl<'a> Builder<'a> {
             });
             self.line.width += advance;
             self.line.height = self.line.height.max(style.line_height);
-            finish(&mut self.lines, &mut self.line, self.fonts);
+            self.close();
             self.line.width = self.indent.rest;
             self.hung = false;
             self.break_at = None;
@@ -307,7 +326,7 @@ impl<'a> Builder<'a> {
         // box is taller than the text, so the line grows to its height.
         let advance = control.outer_width();
         if !self.line.placed.is_empty() && self.line.width + advance > self.width {
-            finish(&mut self.lines, &mut self.line, self.fonts);
+            self.close();
             self.line.width = self.indent.rest;
             self.break_at = None;
         }
@@ -338,7 +357,7 @@ impl<'a> Builder<'a> {
         // it starts a new line only when it does not fit.
         let advance = inside.outer_width(self.fonts);
         if !self.line.placed.is_empty() && self.line.width + advance > self.width {
-            finish(&mut self.lines, &mut self.line, self.fonts);
+            self.close();
             self.line.width = self.indent.rest;
             self.break_at = None;
         }

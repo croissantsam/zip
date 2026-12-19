@@ -192,9 +192,9 @@ fn layout<'f>(
             .eq_ignore_ascii_case("balance")
     });
     let lines = if balance {
-        lines::build_balanced(&tokens, content_width, indent, fonts)
+        lines::build_balanced(&tokens, content_width, indent, style.line_height, fonts)
     } else {
-        lines::build(&tokens, content_width, indent, fonts)
+        lines::build(&tokens, content_width, indent, style.line_height, fonts)
     };
     // A right to left block mirrors its lines, so the alignment keeps naming
     // the start and the end, never the left and the right.
@@ -297,7 +297,7 @@ fn measure_blocks(
     let containing = Containing {
         x: 0.0,
         y: 0.0,
-        width: width + padding[1] + padding[3] + 2.0 * border,
+        width: width + padding[1] + padding[3] + border[1] + border[3],
         height: None,
         owner: ContainingBlock::Flow,
     };

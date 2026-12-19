@@ -8,15 +8,15 @@ use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
 
 /// The place and floats of one floating box.
-pub(super) struct FloatPlace {
+pub(crate) struct FloatPlace {
     /// Side of the float.
-    pub(super) side: float::Side,
+    pub(crate) side: float::Side,
     /// Top edge of the line the float starts on.
-    pub(super) line_top: f32,
+    pub(crate) line_top: f32,
     /// The content box of the parent.
-    pub(super) content: ContentRect,
+    pub(crate) content: ContentRect,
     /// The box that owns the containing block.
-    pub(super) containing: Containing,
+    pub(crate) containing: Containing,
 }
 
 /// Lays out one floating box and places its margin box in a line of floats.
@@ -24,7 +24,7 @@ pub(super) struct FloatPlace {
 /// The box is laid out first at the band the flow stands on, then the whole
 /// subtree moves by the shift that puts its margin box where the floats allow.
 /// The caller does not advance, so the float gives the parent no height.
-pub(super) fn layout_float(
+pub(crate) fn layout_float(
     document: &Document,
     node: NodeId,
     styles: &ComputedStyles<'_>,

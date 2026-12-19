@@ -2,7 +2,6 @@
 
 use super::super::collect::Token;
 use super::Builder;
-use super::close::finish;
 use super::punct::{breaks_between, closes, opens};
 use super::types::Placed;
 
@@ -55,7 +54,7 @@ impl Builder<'_> {
             && (self.hung || self.line.width + total - start_hang - end_hang > self.width)
             && !closing
         {
-            finish(&mut self.lines, &mut self.line, self.fonts);
+            self.close();
             self.line.width = self.indent.rest;
             self.hung = false;
             self.break_at = None;
@@ -80,7 +79,7 @@ impl Builder<'_> {
                 && self.line.width + style.glyph_body(*character, self.fonts) > self.width
                 && !(self.indent.hang_last && !trailing_edge && closes(*character))
             {
-                finish(&mut self.lines, &mut self.line, self.fonts);
+                self.close();
                 self.line.width = self.indent.rest;
                 self.break_at = None;
             }

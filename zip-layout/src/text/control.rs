@@ -82,9 +82,9 @@ impl Control {
         self.clips
     }
 
-    /// Width of the border, in CSS pixels; zero when the box paints none.
-    pub(super) fn border(&self) -> f32 {
-        self.paint.map_or(0.0, |paint| paint.border_width)
+    /// Width of the border on each side: `top`, `right`, `bottom`, `left`.
+    pub(super) fn border(&self) -> [f32; 4] {
+        self.paint.map_or([0.0; 4], |paint| paint.border_widths)
     }
 
     /// Padding of the box: `top`, `right`, `bottom`, `left`.
@@ -95,19 +95,22 @@ impl Control {
     /// Width of the border box, padding and border included.
     pub(super) fn outer_width(&self) -> f32 {
         let padding = self.padding();
-        self.width + padding[1] + padding[3] + 2.0 * self.border()
+        let border = self.border();
+        self.width + padding[1] + padding[3] + border[1] + border[3]
     }
 
     /// Height of the border box, padding and border included.
     pub(super) fn outer_height(&self) -> f32 {
         let padding = self.padding();
-        self.height + padding[0] + padding[2] + 2.0 * self.border()
+        let border = self.border();
+        self.height + padding[0] + padding[2] + border[0] + border[2]
     }
 
     /// Offset of the content box from the top left corner of the border box.
     pub(super) fn inner_origin(&self) -> (f32, f32) {
         let padding = self.padding();
-        (self.border() + padding[3], self.border() + padding[0])
+        let border = self.border();
+        (border[3] + padding[3], border[0] + padding[0])
     }
 
     /// The tokens of the text inside the control.

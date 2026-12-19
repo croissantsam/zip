@@ -34,9 +34,40 @@ mod types;
 pub(crate) use block::relative_shift;
 pub(crate) use block::{
     layout_block, layout_block_bounded, layout_block_item, layout_block_item_bounded,
-    layout_block_sized,
+    layout_block_sized, layout_part,
 };
 pub(crate) use children::layout_children;
+pub(crate) use floats::{FloatPlace, layout_float};
+
+/// Lays out the block children of a box that establishes a formatting context.
+///
+/// Floats belong to the box itself here, so its automatic height reaches the
+/// bottom of the lowest float margin box.
+pub(crate) fn layout_children_contained(
+    document: &Document,
+    parent: NodeId,
+    styles: &ComputedStyles<'_>,
+    content: ContentRect,
+    collapse_first: bool,
+    containing: Containing,
+    flow: &mut Flow<'_>,
+) -> f32 {
+    let (height, floats) = layout_children_floating(
+        document,
+        parent,
+        styles,
+        content,
+        collapse_first,
+        containing,
+        flow,
+        true,
+    );
+    height.max(
+        floats
+            .extent()
+            .map_or(0.0, |bottom| (bottom - content.y).max(0.0)),
+    )
+}
 pub(crate) use size::{clamp_height, clamp_width};
 pub(crate) use stacking::stacking_info;
 pub(crate) use types::{BlockPlace, BlockSize, Containing, Flow};
@@ -158,6 +189,7 @@ fn layout_block_inner(
         height: content_height,
     };
     let before_only = !is_svg
+        && !table::is_table(style)
         && styles
             .before_text(node)
             .is_some_and(|text| !text.is_empty())
@@ -231,7 +263,9 @@ fn layout_block_inner(
             if clip_y { clip_rect[3] } else { 1.0e7 },
         ]
     });
-    let text_height = if is_svg {
+    let text_height = if is_svg || table::is_table(style) {
+        // The inline content of a table is wrapped in anonymous cells, which
+        // the table pass lays out.
         0.0
     } else if before_only {
         before_height

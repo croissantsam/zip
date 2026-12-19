@@ -64,7 +64,7 @@ impl PropertyId {
             Self::TextShadow => "none",
             Self::OutlineWidth => "0px",
             Self::OutlineStyle => "none",
-            Self::OutlineColor => "currentcolor",
+            Self::OutlineColor => "auto",
             Self::OutlineOffset => "0px",
             Self::BoxShadow => "none",
             Self::OverflowWrap => "normal",
@@ -109,6 +109,7 @@ impl PropertyId {
             Self::WritingMode => "horizontal-tb",
             Self::RowGap | Self::ColumnGap => "normal",
             Self::FlexGrow => "0",
+            Self::Clip => "auto",
             Self::ClipPath => "none",
             Self::VerticalAlign => "baseline",
             Self::RuleWidth | Self::RowRuleWidth | Self::ColumnRuleWidth => "medium",
@@ -163,6 +164,12 @@ impl PropertyId {
             Self::Content => "normal",
             Self::CounterReset | Self::CounterIncrement => "none",
             Self::Quotes => "auto",
+            Self::AccentColor => "auto",
+            Self::BorderCollapse => "separate",
+            Self::BorderSpacing => "0px",
+            Self::CaptionSide => "top",
+            Self::EmptyCells => "show",
+            Self::TableLayout => "auto",
         }
     }
 }

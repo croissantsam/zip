@@ -112,6 +112,7 @@ impl PropertyId {
         Self::RowGap,
         Self::ColumnGap,
         Self::FlexGrow,
+        Self::Clip,
         Self::ClipPath,
         Self::VerticalAlign,
         Self::RuleWidth,
@@ -182,6 +183,12 @@ impl PropertyId {
         Self::CounterReset,
         Self::CounterIncrement,
         Self::Quotes,
+        Self::AccentColor,
+        Self::BorderCollapse,
+        Self::BorderSpacing,
+        Self::CaptionSide,
+        Self::EmptyCells,
+        Self::TableLayout,
     ];
 
     /// Returns the identifier of one property by its CSS name, ignoring ASCII

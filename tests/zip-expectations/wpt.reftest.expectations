@@ -55,8 +55,6 @@ fail css/CSS2/backgrounds/background-188.xht @paint first difference
 fail css/CSS2/backgrounds/background-190.xht @paint first difference
 fail css/CSS2/backgrounds/background-194.xht @paint first difference
 fail css/CSS2/backgrounds/background-196.xht @paint first difference
-fail css/CSS2/backgrounds/background-326.xht @paint first difference
-fail css/CSS2/backgrounds/background-327.xht @paint first difference
 fail css/CSS2/backgrounds/background-328.xht @paint first difference
 fail css/CSS2/backgrounds/background-329.xht @paint first difference
 fail css/CSS2/backgrounds/background-applies-to-001.xht @paint first difference
@@ -103,16 +101,7 @@ fail css/CSS2/backgrounds/background-image-applies-to-014.xht @paint first diffe
 fail css/CSS2/backgrounds/background-image-cover-002.xht @paint first difference
 fail css/CSS2/backgrounds/background-image-cover-004.xht @paint first difference
 fail css/CSS2/backgrounds/background-image-cover-attachment-001.xht @paint first difference
-fail css/CSS2/backgrounds/background-intrinsic-001.xht @paint first difference
-fail css/CSS2/backgrounds/background-intrinsic-002.xht @paint first difference
-fail css/CSS2/backgrounds/background-intrinsic-003.xht @paint first difference
-fail css/CSS2/backgrounds/background-intrinsic-004.xht @paint first difference
-fail css/CSS2/backgrounds/background-intrinsic-005.xht @paint first difference
 fail css/CSS2/backgrounds/background-intrinsic-006.xht @paint first difference
-fail css/CSS2/backgrounds/background-intrinsic-007.xht @paint first difference
-fail css/CSS2/backgrounds/background-intrinsic-008.xht @paint first difference
-fail css/CSS2/backgrounds/background-intrinsic-009.xht @paint first difference
-fail css/CSS2/backgrounds/background-intrinsic-010.xht @paint first difference
 fail css/CSS2/backgrounds/background-position-001.xht @paint first difference
 fail css/CSS2/backgrounds/background-position-002.xht @paint first difference
 fail css/CSS2/backgrounds/background-position-142.xht @paint first difference
@@ -123,8 +112,6 @@ fail css/CSS2/backgrounds/background-position-146.xht @paint first difference
 fail css/CSS2/backgrounds/background-position-147.xht @paint first difference
 fail css/CSS2/backgrounds/background-position-148.xht @paint first difference
 fail css/CSS2/backgrounds/background-position-149.xht @paint first difference
-fail css/CSS2/backgrounds/background-position-150.xht @paint first difference
-fail css/CSS2/backgrounds/background-position-151.xht @paint first difference
 fail css/CSS2/backgrounds/background-position-152.xht @paint first difference
 fail css/CSS2/backgrounds/background-position-applies-to-001.xht @paint first difference
 fail css/CSS2/backgrounds/background-position-applies-to-001a.xht @paint first difference
@@ -165,7 +152,6 @@ fail css/CSS2/backgrounds/background-position-applies-to-013e.xht @paint first d
 fail css/CSS2/backgrounds/background-position-applies-to-014.xht @paint first difference
 fail css/CSS2/backgrounds/background-position-applies-to-015.xht @paint first difference
 fail css/CSS2/backgrounds/background-repeat-003.xht @paint first difference
-fail css/CSS2/backgrounds/background-repeat-005.xht @paint first difference
 fail css/CSS2/backgrounds/background-repeat-applies-to-001.xht @paint first difference
 fail css/CSS2/backgrounds/background-repeat-applies-to-002.xht @paint first difference
 fail css/CSS2/backgrounds/background-repeat-applies-to-003.xht @paint first difference
@@ -238,7 +224,6 @@ fail css/CSS2/bidi-text/bidi-glyph-mirroring-001.xht @paint first difference
 fail css/CSS2/bidi-text/bidi-glyph-mirroring-002.xht @paint first difference
 fail css/CSS2/bidi-text/bidi-inline-001.xht @paint first difference
 fail css/CSS2/bidi-text/bidi-inline-002.xht @paint first difference
-fail css/CSS2/bidi-text/direction-003.xht @paint first difference
 fail css/CSS2/bidi-text/direction-applies-to-001.xht @paint first difference
 fail css/CSS2/bidi-text/direction-applies-to-002.xht @paint first difference
 fail css/CSS2/bidi-text/direction-applies-to-003.xht @paint first difference
@@ -259,9 +244,6 @@ fail css/CSS2/bidi-text/unicode-bidi-applies-to-008.xht @paint first difference
 fail css/CSS2/bidi-text/unicode-bidi-applies-to-013.xht @paint first difference
 fail css/CSS2/bidi-text/unicode-bidi-applies-to-014.xht @paint first difference
 fail css/CSS2/bidi-text/unicode-bidi-applies-to-015.xht @paint first difference
-fail css/CSS2/borders/border-005.xht @paint first difference
-fail css/CSS2/borders/border-006.xht @paint first difference
-fail css/CSS2/borders/border-008.xht @paint first difference
 fail css/CSS2/borders/border-applies-to-001.xht @paint first difference
 fail css/CSS2/borders/border-applies-to-002.xht @paint first difference
 fail css/CSS2/borders/border-applies-to-003.xht @paint first difference
@@ -271,28 +253,13 @@ fail css/CSS2/borders/border-applies-to-006.xht @paint first difference
 fail css/CSS2/borders/border-applies-to-007.xht @paint first difference
 fail css/CSS2/borders/border-applies-to-013.xht @paint first difference
 fail css/CSS2/borders/border-applies-to-014.xht @paint first difference
-fail css/CSS2/borders/border-bottom-016.xht @paint first difference
-fail css/CSS2/borders/border-bottom-018.xht @paint first difference
-fail css/CSS2/borders/border-bottom-applies-to-012.xht @paint first difference
-fail css/CSS2/borders/border-bottom-color-applies-to-012.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-006.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-007.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-017.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-018.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-028.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-029.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-039.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-040.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-050.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-051.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-061.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-062.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-072.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-073.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-083.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-084.xht @paint first difference
+fail css/CSS2/borders/border-bottom-applies-to-005.xht @paint first difference
+fail css/CSS2/borders/border-bottom-applies-to-006.xht @paint first difference
+fail css/CSS2/borders/border-bottom-color-applies-to-005.xht @paint first difference
+fail css/CSS2/borders/border-bottom-color-applies-to-006.xht @paint first difference
 fail css/CSS2/borders/border-bottom-width-091.xht @paint first difference
-fail css/CSS2/borders/border-bottom-width-applies-to-012.xht @paint first difference
+fail css/CSS2/borders/border-bottom-width-applies-to-005.xht @paint first difference
+fail css/CSS2/borders/border-bottom-width-applies-to-006.xht @paint first difference
 fail css/CSS2/borders/border-color-001.xht @paint first difference
 fail css/CSS2/borders/border-color-006.xht @paint first difference
 fail css/CSS2/borders/border-color-applies-to-001.xht @paint first difference
@@ -312,14 +279,12 @@ fail css/CSS2/borders/border-conflict-style-104.xht @paint first difference
 fail css/CSS2/borders/border-conflict-style-105.xht @paint first difference
 fail css/CSS2/borders/border-conflict-style-106.xht @paint first difference
 fail css/CSS2/borders/border-conflict-style-107.html @paint first difference at (8, 27)
-fail css/CSS2/borders/border-left-018.xht @paint first difference
 fail css/CSS2/borders/border-left-applies-to-001.xht @paint first difference
 fail css/CSS2/borders/border-left-applies-to-002.xht @paint first difference
 fail css/CSS2/borders/border-left-applies-to-003.xht @paint first difference
 fail css/CSS2/borders/border-left-applies-to-004.xht @paint first difference
 fail css/CSS2/borders/border-left-applies-to-005.xht @paint first difference
 fail css/CSS2/borders/border-left-applies-to-006.xht @paint first difference
-fail css/CSS2/borders/border-left-applies-to-012.xht @paint first difference
 fail css/CSS2/borders/border-left-applies-to-013.xht @paint first difference
 fail css/CSS2/borders/border-left-applies-to-014.xht @paint first difference
 fail css/CSS2/borders/border-left-color-applies-to-001.xht @paint first difference
@@ -328,7 +293,6 @@ fail css/CSS2/borders/border-left-color-applies-to-003.xht @paint first differen
 fail css/CSS2/borders/border-left-color-applies-to-004.xht @paint first difference
 fail css/CSS2/borders/border-left-color-applies-to-005.xht @paint first difference
 fail css/CSS2/borders/border-left-color-applies-to-006.xht @paint first difference
-fail css/CSS2/borders/border-left-color-applies-to-012.xht @paint first difference
 fail css/CSS2/borders/border-left-color-applies-to-013.xht @paint first difference
 fail css/CSS2/borders/border-left-color-applies-to-014.xht @paint first difference
 fail css/CSS2/borders/border-left-width-091.xht @paint first difference
@@ -338,10 +302,8 @@ fail css/CSS2/borders/border-left-width-applies-to-003.xht @paint first differen
 fail css/CSS2/borders/border-left-width-applies-to-004.xht @paint first difference
 fail css/CSS2/borders/border-left-width-applies-to-005.xht @paint first difference
 fail css/CSS2/borders/border-left-width-applies-to-006.xht @paint first difference
-fail css/CSS2/borders/border-left-width-applies-to-012.xht @paint first difference
 fail css/CSS2/borders/border-left-width-applies-to-013.xht @paint first difference
 fail css/CSS2/borders/border-left-width-applies-to-014.xht @paint first difference
-fail css/CSS2/borders/border-right-018.xht @paint first difference
 fail css/CSS2/borders/border-right-applies-to-001.xht @paint first difference
 fail css/CSS2/borders/border-right-applies-to-002.xht @paint first difference
 fail css/CSS2/borders/border-right-applies-to-003.xht @paint first difference
@@ -349,7 +311,6 @@ fail css/CSS2/borders/border-right-applies-to-004.xht @paint first difference
 fail css/CSS2/borders/border-right-applies-to-005.xht @paint first difference
 fail css/CSS2/borders/border-right-applies-to-006.xht @paint first difference
 fail css/CSS2/borders/border-right-applies-to-007.xht @paint first difference
-fail css/CSS2/borders/border-right-applies-to-012.xht @paint first difference
 fail css/CSS2/borders/border-right-applies-to-013.xht @paint first difference
 fail css/CSS2/borders/border-right-applies-to-014.xht @paint first difference
 fail css/CSS2/borders/border-right-applies-to-015.xht @paint first difference
@@ -361,7 +322,6 @@ fail css/CSS2/borders/border-right-color-applies-to-004.xht @paint first differe
 fail css/CSS2/borders/border-right-color-applies-to-005.xht @paint first difference
 fail css/CSS2/borders/border-right-color-applies-to-006.xht @paint first difference
 fail css/CSS2/borders/border-right-color-applies-to-007.xht @paint first difference
-fail css/CSS2/borders/border-right-color-applies-to-012.xht @paint first difference
 fail css/CSS2/borders/border-right-color-applies-to-013.xht @paint first difference
 fail css/CSS2/borders/border-right-color-applies-to-014.xht @paint first difference
 fail css/CSS2/borders/border-right-color-applies-to-015.xht @paint first difference
@@ -374,41 +334,18 @@ fail css/CSS2/borders/border-right-width-applies-to-004.xht @paint first differe
 fail css/CSS2/borders/border-right-width-applies-to-005.xht @paint first difference
 fail css/CSS2/borders/border-right-width-applies-to-006.xht @paint first difference
 fail css/CSS2/borders/border-right-width-applies-to-007.xht @paint first difference
-fail css/CSS2/borders/border-right-width-applies-to-012.xht @paint first difference
 fail css/CSS2/borders/border-right-width-applies-to-013.xht @paint first difference
 fail css/CSS2/borders/border-right-width-applies-to-014.xht @paint first difference
 fail css/CSS2/borders/border-right-width-applies-to-015.xht @paint first difference
-fail css/CSS2/borders/border-top-018.xht @paint first difference
-fail css/CSS2/borders/border-top-applies-to-012.xht @paint first difference
-fail css/CSS2/borders/border-top-color-applies-to-012.xht @paint first difference
-fail css/CSS2/borders/border-top-width-006.xht @paint first difference
-fail css/CSS2/borders/border-top-width-007.xht @paint first difference
-fail css/CSS2/borders/border-top-width-017.xht @paint first difference
-fail css/CSS2/borders/border-top-width-018.xht @paint first difference
-fail css/CSS2/borders/border-top-width-028.xht @paint first difference
-fail css/CSS2/borders/border-top-width-029.xht @paint first difference
-fail css/CSS2/borders/border-top-width-039.xht @paint first difference
-fail css/CSS2/borders/border-top-width-040.xht @paint first difference
-fail css/CSS2/borders/border-top-width-050.xht @paint first difference
-fail css/CSS2/borders/border-top-width-051.xht @paint first difference
-fail css/CSS2/borders/border-top-width-061.xht @paint first difference
-fail css/CSS2/borders/border-top-width-062.xht @paint first difference
-fail css/CSS2/borders/border-top-width-072.xht @paint first difference
-fail css/CSS2/borders/border-top-width-073.xht @paint first difference
-fail css/CSS2/borders/border-top-width-083.xht @paint first difference
-fail css/CSS2/borders/border-top-width-084.xht @paint first difference
+fail css/CSS2/borders/border-top-applies-to-005.xht @paint first difference
+fail css/CSS2/borders/border-top-applies-to-006.xht @paint first difference
+fail css/CSS2/borders/border-top-color-applies-to-005.xht @paint first difference
+fail css/CSS2/borders/border-top-color-applies-to-006.xht @paint first difference
 fail css/CSS2/borders/border-top-width-091.xht @paint first difference
-fail css/CSS2/borders/border-top-width-applies-to-012.xht @paint first difference
-fail css/CSS2/borders/border-width-005.xht @paint first difference
-fail css/CSS2/borders/border-width-006.xht @paint first difference
-fail css/CSS2/borders/border-width-007.xht @paint first difference
-fail css/CSS2/borders/border-width-008.xht @paint first difference
+fail css/CSS2/borders/border-top-width-applies-to-005.xht @paint first difference
+fail css/CSS2/borders/border-top-width-applies-to-006.xht @paint first difference
 fail css/CSS2/borders/border-width-010.xht @paint first difference
-fail css/CSS2/borders/border-width-011.xht @paint first difference
-fail css/CSS2/borders/border-width-012.xht @paint first difference
-fail css/CSS2/borders/border-width-014.xht @paint first difference
 fail css/CSS2/borders/border-width-applies-to-008.xht @paint first difference
-fail css/CSS2/borders/border-width-applies-to-012.xht @paint first difference
 fail css/CSS2/borders/border-width-shorthand-001.xht @paint first difference
 fail css/CSS2/borders/border-width-shorthand-002.xht @paint first difference
 fail css/CSS2/borders/border-width-shorthand-003.xht @paint first difference
@@ -431,6 +368,7 @@ fail css/CSS2/box-display/containing-block-008.xht @paint first difference
 fail css/CSS2/box-display/containing-block-010.xht @paint first difference
 fail css/CSS2/box-display/containing-block-020.xht @paint first difference
 fail css/CSS2/box-display/containing-block-022.xht @paint first difference
+fail css/CSS2/box-display/containing-block-028.xht @paint first difference
 fail css/CSS2/box-display/containing-block-029.xht @paint first difference
 skip css/CSS2/box-display/delete-block-in-inlines-beginning-001.xht @paint 1 case not rendered: a page runs a script
 skip css/CSS2/box-display/delete-block-in-inlines-end-001.xht @paint 1 case not rendered: a page runs a script
@@ -612,7 +550,6 @@ fail css/CSS2/floats-clear/adjoining-float-nested-forced-clearance-002.html @pai
 fail css/CSS2/floats-clear/adjoining-float-nested-forced-clearance-003.html @paint first difference at (8, 117)
 fail css/CSS2/floats-clear/adjoining-float-nested-forced-clearance.html @paint first difference at (8, 27)
 fail css/CSS2/floats-clear/clear-004.xht @paint first difference
-fail css/CSS2/floats-clear/clear-005.xht @paint first difference
 fail css/CSS2/floats-clear/clear-after-top-margin.html @paint first difference at (8, 117)
 fail css/CSS2/floats-clear/clear-applies-to-001.xht @paint first difference
 fail css/CSS2/floats-clear/clear-applies-to-002.xht @paint first difference
@@ -639,6 +576,8 @@ fail css/CSS2/floats-clear/float-applies-to-001.xht @paint first difference
 fail css/CSS2/floats-clear/float-applies-to-002.xht @paint first difference
 fail css/CSS2/floats-clear/float-applies-to-003.xht @paint first difference
 fail css/CSS2/floats-clear/float-applies-to-004.xht @paint first difference
+fail css/CSS2/floats-clear/float-applies-to-005.xht @paint first difference
+fail css/CSS2/floats-clear/float-applies-to-006.xht @paint first difference
 fail css/CSS2/floats-clear/float-applies-to-012.xht @paint first difference
 fail css/CSS2/floats-clear/float-applies-to-013.xht @paint first difference
 fail css/CSS2/floats-clear/float-applies-to-014.xht @paint first difference
@@ -678,7 +617,6 @@ fail css/CSS2/floats-clear/floats-125.xht @paint first difference
 fail css/CSS2/floats-clear/floats-132.xht @paint first difference
 fail css/CSS2/floats-clear/floats-135.xht @paint first difference
 fail css/CSS2/floats-clear/floats-138.xht @paint first difference
-fail css/CSS2/floats-clear/floats-141.xht @paint first difference
 fail css/CSS2/floats-clear/floats-143.xht @paint first difference
 fail css/CSS2/floats-clear/floats-144.xht @paint first difference
 fail css/CSS2/floats-clear/floats-145.xht @paint first difference
@@ -819,18 +757,7 @@ skip css/CSS2/fonts/font-family-008.xht @paint 1 case not rendered: a page has t
 skip css/CSS2/fonts/font-family-011.xht @paint 1 case not rendered: a page has text (font: Marlett)
 skip css/CSS2/fonts/font-family-013.xht @paint 1 case not rendered: a page has text (font: Times)
 skip css/CSS2/fonts/font-family-014.xht @paint 1 case not rendered: a page has text (font: Missing)
-fail css/CSS2/fonts/font-family-applies-to-001.xht @paint first difference
-fail css/CSS2/fonts/font-family-applies-to-002.xht @paint first difference
 fail css/CSS2/fonts/font-family-applies-to-005.xht @paint first difference
-fail css/CSS2/fonts/font-family-applies-to-006.xht @paint first difference
-fail css/CSS2/fonts/font-family-applies-to-007.xht @paint first difference
-fail css/CSS2/fonts/font-family-applies-to-008.xht @paint first difference
-fail css/CSS2/fonts/font-family-applies-to-009.xht @paint first difference
-fail css/CSS2/fonts/font-family-applies-to-010.xht @paint first difference
-fail css/CSS2/fonts/font-family-applies-to-011.xht @paint first difference
-fail css/CSS2/fonts/font-family-applies-to-014.xht @paint first difference
-fail css/CSS2/fonts/font-family-applies-to-015.xht @paint first difference
-fail css/CSS2/fonts/font-family-applies-to-017.xht @paint first difference
 skip css/CSS2/fonts/font-family-invalid-characters-001.xht @paint 1 case not rendered: a page has text (font: test!foo)
 skip css/CSS2/fonts/font-family-invalid-characters-002.xht @paint 1 case not rendered: a page has text (font: test)foo)
 skip css/CSS2/fonts/font-family-invalid-characters-003.xht @paint 1 case not rendered: a page has text (font: test}foo)
@@ -869,7 +796,6 @@ fail css/CSS2/fonts/font-size-082.xht @paint first difference
 fail css/CSS2/fonts/font-size-100.xht @paint first difference
 fail css/CSS2/fonts/font-size-102.xht @paint first difference
 skip css/CSS2/fonts/font-size-121.xht @paint 1 case not rendered: a page has text (font: Verdana)
-fail css/CSS2/fonts/font-size-122.xht @paint first difference
 fail css/CSS2/fonts/font-size-123.xht @paint first difference
 fail css/CSS2/fonts/font-size-124.xht @paint first difference
 skip css/CSS2/fonts/fonts-010.xht @paint 1 case not rendered: a page has text (font: inherit)
@@ -968,11 +894,8 @@ skip css/CSS2/linebox/iframe-in-wrapped-span.html @paint 1 case not rendered: a 
 fail css/CSS2/linebox/inline-box-001.xht @paint first difference
 fail css/CSS2/linebox/inline-box-002.xht @paint first difference
 fail css/CSS2/linebox/inline-formatting-context-001.xht @paint first difference
-fail css/CSS2/linebox/inline-formatting-context-002.xht @paint first difference
 fail css/CSS2/linebox/inline-formatting-context-003.xht @paint first difference
-fail css/CSS2/linebox/inline-formatting-context-004.xht @paint first difference
 fail css/CSS2/linebox/inline-formatting-context-005.xht @paint first difference
-fail css/CSS2/linebox/inline-formatting-context-006.xht @paint first difference
 fail css/CSS2/linebox/inline-formatting-context-007.xht @paint first difference
 fail css/CSS2/linebox/inline-formatting-context-009.xht @paint first difference
 fail css/CSS2/linebox/inline-formatting-context-012.xht @paint first difference
@@ -1115,7 +1038,6 @@ fail css/CSS2/margin-padding-clear/margin-collapse-025.xht @paint first differen
 fail css/CSS2/margin-padding-clear/margin-collapse-037.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-collapse-038.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-collapse-101.xht @paint first difference
-fail css/CSS2/margin-padding-clear/margin-collapse-102.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-collapse-105.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-collapse-106.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-collapse-110.xht @paint first difference
@@ -1136,14 +1058,12 @@ fail css/CSS2/margin-padding-clear/margin-collapse-clear-001.xht @paint first di
 fail css/CSS2/margin-padding-clear/margin-collapse-clear-007.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-collapse-min-height-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-em-inherit-001.xht @paint first difference
-fail css/CSS2/margin-padding-clear/margin-left-113.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-left-applies-to-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-left-applies-to-002.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-left-applies-to-003.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-left-applies-to-004.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-left-applies-to-007.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-left-applies-to-008.xht @paint first difference
-fail css/CSS2/margin-padding-clear/margin-left-applies-to-012.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-percentage-inherit-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-right-114.html @paint first difference at (8, 46)
 fail css/CSS2/margin-padding-clear/margin-right-applies-to-001.xht @paint first difference
@@ -1153,7 +1073,6 @@ fail css/CSS2/margin-padding-clear/margin-right-applies-to-004.xht @paint first 
 fail css/CSS2/margin-padding-clear/margin-right-applies-to-005.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-right-applies-to-006.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-right-applies-to-007.xht @paint first difference
-fail css/CSS2/margin-padding-clear/margin-right-applies-to-012.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-top-applies-to-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-top-applies-to-002.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-top-applies-to-003.xht @paint first difference
@@ -1162,7 +1081,6 @@ fail css/CSS2/margin-padding-clear/margin-top-applies-to-005.xht @paint first di
 fail css/CSS2/margin-padding-clear/margin-top-applies-to-006.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-top-applies-to-007.xht @paint first difference
 fail css/CSS2/margin-padding-clear/margin-top-applies-to-008.xht @paint first difference
-fail css/CSS2/margin-padding-clear/margin-top-applies-to-012.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-002.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-009.xht @paint first difference
@@ -1181,17 +1099,13 @@ fail css/CSS2/margin-padding-clear/padding-bottom-applies-to-001.xht @paint firs
 fail css/CSS2/margin-padding-clear/padding-bottom-applies-to-002.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-bottom-applies-to-003.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-bottom-applies-to-004.xht @paint first difference
-fail css/CSS2/margin-padding-clear/padding-bottom-applies-to-005.xht @paint first difference
-fail css/CSS2/margin-padding-clear/padding-bottom-applies-to-006.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-bottom-applies-to-007.xht @paint first difference
-fail css/CSS2/margin-padding-clear/padding-bottom-applies-to-012.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-em-inherit-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-left-applies-to-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-left-applies-to-002.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-left-applies-to-003.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-left-applies-to-004.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-left-applies-to-008.xht @paint first difference
-fail css/CSS2/margin-padding-clear/padding-left-applies-to-012.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-percentage-inherit-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-right-applies-to-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-right-applies-to-002.xht @paint first difference
@@ -1200,29 +1114,25 @@ fail css/CSS2/margin-padding-clear/padding-right-applies-to-004.xht @paint first
 fail css/CSS2/margin-padding-clear/padding-right-applies-to-005.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-right-applies-to-006.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-right-applies-to-007.xht @paint first difference
-fail css/CSS2/margin-padding-clear/padding-right-applies-to-012.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-right-applies-to-015.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-top-applies-to-001.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-top-applies-to-002.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-top-applies-to-003.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-top-applies-to-004.xht @paint first difference
-fail css/CSS2/margin-padding-clear/padding-top-applies-to-005.xht @paint first difference
-fail css/CSS2/margin-padding-clear/padding-top-applies-to-006.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-top-applies-to-007.xht @paint first difference
-fail css/CSS2/margin-padding-clear/padding-top-applies-to-012.xht @paint first difference
 fail css/CSS2/margin-padding-clear/padding-top-applies-to-015.xht @paint first difference
-fail css/CSS2/normal-flow/block-formatting-context-height-001.xht @paint first difference
 fail css/CSS2/normal-flow/block-formatting-context-height-002.xht @paint first difference
 fail css/CSS2/normal-flow/block-formatting-contexts-001.xht @paint first difference
 fail css/CSS2/normal-flow/block-formatting-contexts-003.xht @paint first difference
-fail css/CSS2/normal-flow/block-formatting-contexts-009.xht @paint first difference
-fail css/CSS2/normal-flow/block-formatting-contexts-010.xht @paint first difference
 fail css/CSS2/normal-flow/block-formatting-contexts-011.xht @paint first difference
 fail css/CSS2/normal-flow/block-formatting-contexts-015.xht @paint first difference
 fail css/CSS2/normal-flow/block-formatting-contexts-016.xht @paint first difference
 fail css/CSS2/normal-flow/block-in-inline-align-001.html @paint first difference at (8, 8)
 fail css/CSS2/normal-flow/block-in-inline-align-justify-001.html @paint first difference at (51, 29)
 fail css/CSS2/normal-flow/block-in-inline-align-last-001.html @paint first difference at (12, 10)
+fail css/CSS2/normal-flow/block-in-inline-append-002-nosplit-ref.xht @paint first difference
+fail css/CSS2/normal-flow/block-in-inline-append-002-ref.xht @paint first difference
+fail css/CSS2/normal-flow/block-in-inline-append-002.xht @paint first difference
 fail css/CSS2/normal-flow/block-in-inline-first-line-001.html @paint first difference at (117, 9)
 fail css/CSS2/normal-flow/block-in-inline-first-line-002.html @paint first difference at (72, 67)
 fail css/CSS2/normal-flow/block-in-inline-float-between-001.xht @paint first difference
@@ -1266,6 +1176,7 @@ fail css/CSS2/normal-flow/block-in-inline-insert-016-nosplit-ref.xht @paint firs
 fail css/CSS2/normal-flow/block-in-inline-insert-016-ref.xht @paint first difference
 fail css/CSS2/normal-flow/block-in-inline-insert-016a.xht @paint first difference
 fail css/CSS2/normal-flow/block-in-inline-insert-016b.xht @paint first difference
+fail css/CSS2/normal-flow/block-in-inline-insert-017.xht @paint first difference
 fail css/CSS2/normal-flow/block-non-replaced-width-004.xht @paint first difference
 skip css/CSS2/normal-flow/block-replaced-height-004.xht @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 skip css/CSS2/normal-flow/block-replaced-height-005.xht @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
@@ -1322,7 +1233,6 @@ fail css/CSS2/normal-flow/inline-replaced-width-008.xht @paint first difference
 fail css/CSS2/normal-flow/inline-replaced-width-009.xht @paint first difference
 fail css/CSS2/normal-flow/inline-replaced-width-014.xht @paint first difference
 fail css/CSS2/normal-flow/inline-replaced-width-015.xht @paint first difference
-fail css/CSS2/normal-flow/inline-replaced-width-017.xht @paint first difference
 fail css/CSS2/normal-flow/inline-table-002a.xht @paint first difference
 fail css/CSS2/normal-flow/inline-table-002b.xht @paint first difference
 fail css/CSS2/normal-flow/inline-table-003.xht @paint first difference
@@ -1376,8 +1286,6 @@ fail css/CSS2/normal-flow/max-width-applies-to-006.xht @paint first difference
 fail css/CSS2/normal-flow/max-width-applies-to-012.xht @paint first difference
 fail css/CSS2/normal-flow/min-height-104.xht @paint first difference
 fail css/CSS2/normal-flow/min-height-105.xht @paint first difference
-fail css/CSS2/normal-flow/min-height-applies-to-005.xht @paint first difference
-fail css/CSS2/normal-flow/min-height-applies-to-006.xht @paint first difference
 fail css/CSS2/normal-flow/min-height-applies-to-008.xht @paint first difference
 fail css/CSS2/normal-flow/min-height-applies-to-012.xht @paint first difference
 fail css/CSS2/normal-flow/min-height-applies-to-013.xht @paint first difference
@@ -1418,21 +1326,6 @@ fail css/CSS2/normal-flow/width-applies-to-016.xht @paint first difference
 fail css/CSS2/pagination/float-page-break-inside-avoid-2-print.html @paint first difference at (0, 192)
 fail css/CSS2/pagination/float-page-break-inside-avoid-8-print.html @paint first difference at (0, 360)
 fail css/CSS2/pagination/table-page-break-inside-avoid-8-print.html @paint first difference at (8, 8)
-fail css/CSS2/positioning/absolute-non-replaced-height-013.html @paint first difference at (8, 27)
-fail css/CSS2/positioning/absolute-non-replaced-max-001.html @paint first difference at (24, 27)
-fail css/CSS2/positioning/absolute-non-replaced-max-height-002.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-max-height-003.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-max-height-004.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-max-height-005.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-max-height-006.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-max-height-007.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-max-height-008.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-max-height-009.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-max-height-010.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-max-height-011.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-max-height-012.xht @paint first difference
-fail css/CSS2/positioning/absolute-non-replaced-min-001.html @paint first difference at (8, 27)
-fail css/CSS2/positioning/absolute-non-replaced-min-max-001.html @paint first difference at (8, 27)
 fail css/CSS2/positioning/absolute-non-replaced-width-002.xht @paint first difference
 fail css/CSS2/positioning/absolute-non-replaced-width-012.xht @paint first difference
 fail css/CSS2/positioning/absolute-non-replaced-width-017.xht @paint first difference
@@ -1544,47 +1437,34 @@ fail css/CSS2/positioning/abspos-overflow-012.xht @paint first difference
 fail css/CSS2/positioning/abspos-width-001.xht @paint first difference
 fail css/CSS2/positioning/abspos-width-002.xht @paint first difference
 fail css/CSS2/positioning/abspos-width-003.xht @paint first difference
-fail css/CSS2/positioning/abspos-width-005.xht @paint first difference
-fail css/CSS2/positioning/bottom-113.xht @paint first difference
+fail css/CSS2/positioning/bottom-applies-to-005.xht @paint first difference
+fail css/CSS2/positioning/bottom-applies-to-006.xht @paint first difference
 fail css/CSS2/positioning/bottom-offset-003.xht @paint first difference
 fail css/CSS2/positioning/dynamic-top-change-001.xht @paint first difference
 fail css/CSS2/positioning/dynamic-top-change-002.xht @paint first difference
 fail css/CSS2/positioning/dynamic-top-change-003.xht @paint first difference
 fail css/CSS2/positioning/dynamic-top-change-004.xht @paint first difference
-fail css/CSS2/positioning/left-113.xht @paint first difference
+fail css/CSS2/positioning/left-applies-to-005.xht @paint first difference
+fail css/CSS2/positioning/left-applies-to-006.xht @paint first difference
 fail css/CSS2/positioning/left-offset-percentage-002.xht @paint first difference
 fail css/CSS2/positioning/position-absolute-008.xht @paint first difference
+fail css/CSS2/positioning/position-applies-to-005.xht @paint first difference
+fail css/CSS2/positioning/position-applies-to-006.xht @paint first difference
 fail css/CSS2/positioning/position-fixed-007.xht @paint first difference
 fail css/CSS2/positioning/position-relative-010.xht @paint first difference
-fail css/CSS2/positioning/position-relative-016.xht @paint first difference
 fail css/CSS2/positioning/position-relative-032.xht @paint first difference
 fail css/CSS2/positioning/position-relative-033.xht @paint first difference
 fail css/CSS2/positioning/position-relative-035.xht @paint first difference
 fail css/CSS2/positioning/position-relative-038.xht @paint first difference
 fail css/CSS2/positioning/relpos-calcs-001.xht @paint first difference
 fail css/CSS2/positioning/relpos-calcs-002.xht @paint first difference
-fail css/CSS2/positioning/relpos-calcs-005.xht @paint first difference
 fail css/CSS2/positioning/relpos-calcs-006.xht @paint first difference
 fail css/CSS2/positioning/relpos-calcs-007.xht @paint first difference
-fail css/CSS2/positioning/right-113.xht @paint first difference
+fail css/CSS2/positioning/right-applies-to-005.xht @paint first difference
+fail css/CSS2/positioning/right-applies-to-006.xht @paint first difference
 fail css/CSS2/positioning/toogle-abspos-on-relpos-inline-child.html @paint first difference at (8, 27)
-fail css/CSS2/positioning/top-019.xht @paint first difference
-fail css/CSS2/positioning/top-020.xht @paint first difference
-fail css/CSS2/positioning/top-031.xht @wpt.reftest not triaged
-fail css/CSS2/positioning/top-032.xht @wpt.reftest not triaged
-fail css/CSS2/positioning/top-043.xht @paint first difference
-fail css/CSS2/positioning/top-044.xht @paint first difference
-fail css/CSS2/positioning/top-055.xht @paint first difference
-fail css/CSS2/positioning/top-056.xht @paint first difference
-fail css/CSS2/positioning/top-067.xht @paint first difference
-fail css/CSS2/positioning/top-068.xht @paint first difference
-fail css/CSS2/positioning/top-079.xht @paint first difference
-fail css/CSS2/positioning/top-080.xht @paint first difference
-fail css/CSS2/positioning/top-091.xht @paint first difference
-fail css/CSS2/positioning/top-092.xht @paint first difference
-fail css/CSS2/positioning/top-103.xht @paint first difference
-fail css/CSS2/positioning/top-104.xht @paint first difference
-fail css/CSS2/positioning/top-113.xht @paint first difference
+fail css/CSS2/positioning/top-applies-to-005.xht @paint first difference
+fail css/CSS2/positioning/top-applies-to-006.xht @paint first difference
 fail css/CSS2/positioning/top-offset-percentage-002.xht @paint first difference
 fail css/CSS2/sec5/first-line-000.xht @paint first difference
 fail css/CSS2/selectors/attribute-value-selector-007.html @paint first difference at (8, 46)
@@ -1605,6 +1485,8 @@ fail css/CSS2/selectors/first-letter-selector-028.xht @paint first difference
 fail css/CSS2/selectors/first-line-001.xht @paint first difference
 fail css/CSS2/selectors/first-line-floats-002.xht @paint first difference
 skip css/CSS2/selectors/first-line-inherit-001.xht @paint 1 case not rendered: both pages paint the same color
+fail css/CSS2/selectors/first-line-inherit-002.xht @paint first difference
+fail css/CSS2/selectors/first-line-inherit-003.xht @paint first difference
 fail css/CSS2/selectors/first-line-pseudo-007.xht @paint first difference
 fail css/CSS2/selectors/first-line-pseudo-008.xht @paint first difference
 fail css/CSS2/selectors/first-line-pseudo-012.xht @paint first difference
@@ -1765,7 +1647,6 @@ fail css/CSS2/tables/border-conflict-element-001c.xht @paint first difference
 fail css/CSS2/tables/border-conflict-element-001d.xht @paint first difference
 fail css/CSS2/tables/border-conflict-element-001e.xht @paint first difference
 fail css/CSS2/tables/border-spacing-095.html @paint first difference at (8, 27)
-fail css/CSS2/tables/border-spacing-percentage-001.xht @paint first difference
 fail css/CSS2/tables/caption-position-001.xht @paint first difference
 fail css/CSS2/tables/caption-side-applies-to-001.xht @paint first difference
 fail css/CSS2/tables/caption-side-applies-to-002.xht @paint first difference
@@ -1799,8 +1680,6 @@ fail css/CSS2/tables/empty-cells-applies-to-008.xht @paint first difference
 fail css/CSS2/tables/empty-cells-applies-to-009.xht @paint first difference
 fail css/CSS2/tables/empty-cells-applies-to-010.xht @paint first difference
 fail css/CSS2/tables/empty-cells-applies-to-011.xht @paint first difference
-fail css/CSS2/tables/empty-cells-applies-to-012.xht @paint first difference
-fail css/CSS2/tables/empty-cells-applies-to-013.xht @paint first difference
 fail css/CSS2/tables/empty-cells-applies-to-014.xht @paint first difference
 fail css/CSS2/tables/empty-cells-applies-to-017.xht @paint first difference
 fail css/CSS2/tables/fixed-table-layout-002a.xht @paint first difference
@@ -1925,10 +1804,6 @@ fail css/CSS2/tables/table-anonymous-objects-105.xht @paint first difference
 fail css/CSS2/tables/table-anonymous-objects-106.xht @paint first difference
 fail css/CSS2/tables/table-anonymous-objects-107.xht @paint first difference
 fail css/CSS2/tables/table-anonymous-objects-108.xht @paint first difference
-fail css/CSS2/tables/table-anonymous-objects-109.xht @paint first difference
-fail css/CSS2/tables/table-anonymous-objects-110.xht @paint first difference
-fail css/CSS2/tables/table-anonymous-objects-111.xht @paint first difference
-fail css/CSS2/tables/table-anonymous-objects-112.xht @paint first difference
 fail css/CSS2/tables/table-anonymous-objects-113.xht @paint first difference
 fail css/CSS2/tables/table-anonymous-objects-114.xht @paint first difference
 fail css/CSS2/tables/table-anonymous-objects-115.xht @paint first difference
@@ -2031,8 +1906,6 @@ fail css/CSS2/tables/table-backgrounds-bs-row-001.xht @paint first difference
 fail css/CSS2/tables/table-backgrounds-bs-rowgroup-001.xht @paint first difference
 fail css/CSS2/tables/table-backgrounds-bs-table-001.xht @paint first difference
 fail css/CSS2/tables/table-cell-001.xht @paint first difference
-fail css/CSS2/tables/table-column-rendering-001.xht @paint first difference
-fail css/CSS2/tables/table-column-rendering-002.xht @paint first difference
 fail css/CSS2/tables/table-footer-group-001.xht @paint first difference
 fail css/CSS2/tables/table-header-group-001.xht @paint first difference
 fail css/CSS2/tables/table-height-algorithm-008a.xht @paint first difference
@@ -2059,7 +1932,6 @@ skip css/CSS2/text/bidi-flag-emoji.html @paint 1 case not rendered: both pages p
 skip css/CSS2/text/bidi-span-001.html @paint 1 case not rendered: both pages paint the same color
 fail css/CSS2/text/bidi-span-002.html @paint first difference at (10, 9)
 fail css/CSS2/text/letter-spacing-080.xht @paint first difference
-fail css/CSS2/text/letter-spacing-101.xht @paint first difference
 fail css/CSS2/text/letter-spacing-102.xht @paint first difference
 fail css/CSS2/text/painting-order-underline-001.xht @paint first difference
 fail css/CSS2/text/text-align-bidi-011.xht @paint first difference
@@ -2103,25 +1975,13 @@ fail css/CSS2/text/text-transform-bicameral-006.xht @paint first difference
 fail css/CSS2/text/text-transform-bicameral-007.xht @paint first difference
 fail css/CSS2/text/text-transform-cap-002.xht @paint first difference
 fail css/CSS2/text/text-transform-cap-003.xht @paint first difference
-fail css/CSS2/text/white-space-001.xht @paint first difference
-fail css/CSS2/text/white-space-002.xht @paint first difference
-fail css/CSS2/text/white-space-003.xht @paint first difference
-fail css/CSS2/text/white-space-005.xht @paint first difference
-fail css/CSS2/text/white-space-006.xht @paint first difference
 fail css/CSS2/text/white-space-007.xht @paint first difference
-fail css/CSS2/text/white-space-applies-to-001.xht @paint first difference
-fail css/CSS2/text/white-space-applies-to-002.xht @paint first difference
-fail css/CSS2/text/white-space-applies-to-005.xht @paint first difference
 fail css/CSS2/text/white-space-applies-to-006.xht @paint first difference
 fail css/CSS2/text/white-space-applies-to-007.xht @paint first difference
 fail css/CSS2/text/white-space-applies-to-008.xht @paint first difference
 fail css/CSS2/text/white-space-applies-to-009.xht @paint first difference
 fail css/CSS2/text/white-space-applies-to-010.xht @paint first difference
 fail css/CSS2/text/white-space-applies-to-011.xht @paint first difference
-fail css/CSS2/text/white-space-applies-to-012.xht @paint first difference
-fail css/CSS2/text/white-space-applies-to-013.xht @paint first difference
-fail css/CSS2/text/white-space-applies-to-014.xht @paint first difference
-fail css/CSS2/text/white-space-applies-to-015.xht @paint first difference
 fail css/CSS2/text/white-space-bidirectionality-001.xht @paint first difference
 fail css/CSS2/text/white-space-collapsing-001.xht @paint first difference
 skip css/CSS2/text/white-space-collapsing-002.xht @paint 1 case not rendered: a page has text (font: inherit)
@@ -2130,7 +1990,6 @@ fail css/CSS2/text/white-space-collapsing-bidi-002.xht @paint first difference
 fail css/CSS2/text/white-space-collapsing-bidi-003.xht @paint first difference
 fail css/CSS2/text/white-space-mixed-001.xht @paint first difference
 fail css/CSS2/text/white-space-mixed-002.xht @paint first difference
-fail css/CSS2/text/white-space-mixed-003.xht @paint first difference
 fail css/CSS2/text/white-space-normal-001.xht @paint first difference
 fail css/CSS2/text/white-space-normal-002.xht @paint first difference
 skip css/CSS2/text/white-space-normal-003.xht @paint 1 case not rendered: a page has text (font: inherit)
@@ -2147,61 +2006,23 @@ fail css/CSS2/text/white-space-pre-001.xht @paint first difference
 fail css/CSS2/text/white-space-pre-002.xht @paint first difference
 skip css/CSS2/text/white-space-pre-005.xht @paint 1 case not rendered: a page has text (font: inherit)
 skip css/CSS2/text/white-space-pre-006.xht @paint 1 case not rendered: a page has text (font: inherit)
-fail css/CSS2/text/white-space-processing-001.xht @paint first difference
-fail css/CSS2/text/white-space-processing-002.xht @paint first difference
-fail css/CSS2/text/white-space-processing-003.xht @paint first difference
-fail css/CSS2/text/white-space-processing-004.xht @paint first difference
-fail css/CSS2/text/white-space-processing-008.xht @paint first difference
-fail css/CSS2/text/white-space-processing-009.xht @paint first difference
-fail css/CSS2/text/white-space-processing-010.xht @paint first difference
-fail css/CSS2/text/white-space-processing-011.xht @paint first difference
-fail css/CSS2/text/white-space-processing-012.xht @paint first difference
-fail css/CSS2/text/white-space-processing-019.xht @paint first difference
-fail css/CSS2/text/white-space-processing-020.xht @paint first difference
-fail css/CSS2/text/white-space-processing-021.xht @paint first difference
-fail css/CSS2/text/white-space-processing-022.xht @paint first difference
-fail css/CSS2/text/white-space-processing-023.xht @paint first difference
-fail css/CSS2/text/white-space-processing-024.xht @paint first difference
-fail css/CSS2/text/white-space-processing-025.xht @paint first difference
-fail css/CSS2/text/white-space-processing-026.xht @paint first difference
-fail css/CSS2/text/white-space-processing-027.xht @paint first difference
-fail css/CSS2/text/white-space-processing-028.xht @paint first difference
-fail css/CSS2/text/white-space-processing-029.xht @paint first difference
-fail css/CSS2/text/white-space-processing-030.xht @paint first difference
 fail css/CSS2/text/white-space-processing-031.xht @paint first difference
 fail css/CSS2/text/white-space-processing-032.xht @paint first difference
 fail css/CSS2/text/white-space-processing-033.xht @paint first difference
 fail css/CSS2/text/white-space-processing-034.xht @paint first difference
 fail css/CSS2/text/white-space-processing-035.xht @paint first difference
 fail css/CSS2/text/white-space-processing-036.xht @paint first difference
-fail css/CSS2/text/white-space-processing-042.xht @paint first difference
 fail css/CSS2/text/white-space-processing-046.xht @paint first difference
 fail css/CSS2/text/white-space-processing-047.xht @paint first difference
 fail css/CSS2/text/white-space-processing-049.xht @paint first difference
 fail css/CSS2/text/white-space-processing-050.xht @paint first difference
-fail css/CSS2/text/white-space-processing-051.xht @paint first difference
 fail css/CSS2/text/white-space-processing-054.xht @paint first difference
-fail css/CSS2/text/white-space-processing-056.xht @paint first difference
-fail css/CSS2/text/word-spacing-101.xht @paint first difference
 fail css/CSS2/text/word-spacing-characters-001.xht @paint first difference
 fail css/CSS2/text/word-spacing-characters-002.xht @paint first difference
 fail css/CSS2/text/word-spacing-remove-space-003.xht @paint first difference
 fail css/CSS2/text/word-spacing-remove-space-006.xht @paint first difference
-fail css/CSS2/ui/outline-applies-to-005.xht @paint first difference
-fail css/CSS2/ui/outline-applies-to-006.xht @paint first difference
 fail css/CSS2/ui/outline-applies-to-016.xht @paint first difference
 fail css/CSS2/ui/outline-applies-to-017.xht @paint first difference
-fail css/CSS2/ui/outline-color-applies-to-005.xht @paint first difference
-fail css/CSS2/ui/outline-color-applies-to-006.xht @paint first difference
-fail css/CSS2/ui/outline-style-applies-to-005.xht @paint first difference
-fail css/CSS2/ui/outline-style-applies-to-006.xht @paint first difference
-fail css/CSS2/ui/outline-width-applies-to-005.xht @paint first difference
-fail css/CSS2/ui/outline-width-applies-to-006.xht @paint first difference
-fail css/CSS2/ui/overflow-applies-to-001.xht @paint first difference
-fail css/CSS2/ui/overflow-applies-to-002.xht @paint first difference
-fail css/CSS2/ui/overflow-applies-to-003.xht @paint first difference
-fail css/CSS2/ui/overflow-applies-to-004.xht @paint first difference
-fail css/CSS2/ui/overflow-applies-to-008.xht @paint first difference
 fail css/CSS2/values/numbers-units-006.xht @paint first difference
 fail css/CSS2/values/numbers-units-007.xht @paint first difference
 fail css/CSS2/values/numbers-units-009.xht @paint first difference
@@ -2210,7 +2031,6 @@ fail css/CSS2/values/numbers-units-011.xht @paint first difference
 fail css/CSS2/values/numbers-units-012.xht @paint first difference
 fail css/CSS2/values/numbers-units-013.xht @paint first difference
 fail css/CSS2/values/numbers-units-015.xht @paint first difference
-fail css/CSS2/values/numbers-units-018.xht @paint first difference
 skip css/CSS2/values/numbers-units-019.xht @paint 1 case not rendered: a page has text (font: invalidFont)
 fail css/CSS2/values/numbers-units-021.xht @paint first difference
 fail css/CSS2/values/units-001.xht @paint first difference
@@ -2234,74 +2054,33 @@ fail css/CSS2/visudet/inline-block-baseline-014.xht @paint first difference
 fail css/CSS2/visudet/line-height-203.html @paint the two pages are identical
 fail css/CSS2/visudet/line-height-205.html @paint first difference at (146, 27)
 fail css/CSS2/visudet/replaced-elements-all-auto.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/CSS2/visudet/replaced-elements-height-20.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/CSS2/visudet/replaced-elements-max-height-20.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/CSS2/visudet/replaced-elements-max-width-40.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 fail css/CSS2/visudet/replaced-elements-min-height-20.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 fail css/CSS2/visudet/replaced-elements-min-height-40.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 fail css/CSS2/visudet/replaced-elements-min-width-40.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 fail css/CSS2/visudet/replaced-elements-min-width-80.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/CSS2/visudet/replaced-elements-width-40.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/CSS2/visufx/clip-004.xht @paint first difference
-fail css/CSS2/visufx/clip-005.xht @paint first difference
-fail css/CSS2/visufx/clip-006.xht @paint first difference
-fail css/CSS2/visufx/clip-007.xht @paint first difference
-fail css/CSS2/visufx/clip-008.xht @paint first difference
-fail css/CSS2/visufx/clip-016.xht @paint first difference
-fail css/CSS2/visufx/clip-017.xht @paint first difference
-fail css/CSS2/visufx/clip-018.xht @paint first difference
-fail css/CSS2/visufx/clip-019.xht @paint first difference
-fail css/CSS2/visufx/clip-020.xht @paint first difference
-fail css/CSS2/visufx/clip-028.xht @paint first difference
-fail css/CSS2/visufx/clip-029.xht @paint first difference
-fail css/CSS2/visufx/clip-030.xht @paint first difference
-fail css/CSS2/visufx/clip-031.xht @paint first difference
-fail css/CSS2/visufx/clip-032.xht @paint first difference
-fail css/CSS2/visufx/clip-040.xht @paint first difference
-fail css/CSS2/visufx/clip-041.xht @paint first difference
-fail css/CSS2/visufx/clip-042.xht @paint first difference
-fail css/CSS2/visufx/clip-043.xht @paint first difference
-fail css/CSS2/visufx/clip-044.xht @paint first difference
-fail css/CSS2/visufx/clip-052.xht @paint first difference
-fail css/CSS2/visufx/clip-053.xht @paint first difference
-fail css/CSS2/visufx/clip-054.xht @paint first difference
-fail css/CSS2/visufx/clip-055.xht @paint first difference
-fail css/CSS2/visufx/clip-056.xht @paint first difference
-fail css/CSS2/visufx/clip-064.xht @paint first difference
-fail css/CSS2/visufx/clip-065.xht @paint first difference
-fail css/CSS2/visufx/clip-066.xht @paint first difference
-fail css/CSS2/visufx/clip-067.xht @paint first difference
-fail css/CSS2/visufx/clip-068.xht @paint first difference
-fail css/CSS2/visufx/clip-076.xht @paint first difference
-fail css/CSS2/visufx/clip-077.xht @paint first difference
-fail css/CSS2/visufx/clip-078.xht @paint first difference
-fail css/CSS2/visufx/clip-079.xht @paint first difference
-fail css/CSS2/visufx/clip-080.xht @paint first difference
-fail css/CSS2/visufx/clip-088.xht @paint first difference
-fail css/CSS2/visufx/clip-089.xht @paint first difference
-fail css/CSS2/visufx/clip-090.xht @paint first difference
-fail css/CSS2/visufx/clip-091.xht @paint first difference
-fail css/CSS2/visufx/clip-092.xht @paint first difference
-fail css/CSS2/visufx/clip-097.xht @paint first difference
-fail css/CSS2/visufx/clip-098.xht @paint first difference
+fail css/CSS2/visufx/clip-001.xht @paint first difference
 fail css/CSS2/visufx/clip-099.xht @paint first difference
-fail css/CSS2/visufx/clip-102.xht @paint first difference
 fail css/CSS2/visufx/overflow-applies-to-001.xht @paint first difference
 fail css/CSS2/visufx/overflow-propagation-001a.html @paint first difference at (103, 201)
 fail css/CSS2/visufx/overflow-propagation-001b.html @paint first difference at (103, 201)
 fail css/CSS2/visufx/overflow-propagation-001c.html @paint first difference at (103, 201)
+fail css/CSS2/visufx/visibility-descendants-002.html @paint first difference
+fail css/CSS2/visufx/visibility-descendants-003.html @paint first difference
 fail css/CSS2/visuren/anonymous-boxes-001a.xht @paint first difference
 fail css/CSS2/visuren/anonymous-boxes-001b.xht @paint first difference
 fail css/CSS2/visuren/clear-applies-to-016.xht @paint first difference
 fail css/CSS2/visuren/clear-applies-to-017.xht @paint first difference
 fail css/CSS2/visuren/fixed-pos-stacking-001.xht @paint first difference
 fail css/CSS2/visuren/float-inside-inline-between-blocks-1.html @paint first difference at (9, 9)
-fail css/CSS2/visuren/inherit-static-offset-001.xht @paint first difference
-fail css/CSS2/visuren/inherit-static-offset-002.xht @paint first difference
 fail css/CSS2/visuren/inherit-static-offset-003.xht @paint first difference
 fail css/CSS2/visuren/inline-formatting-context-001.xht @paint first difference
 fail css/CSS2/visuren/left-offset-position-fixed-001.xht @paint first difference
 fail css/CSS2/visuren/position-absolute-008a.xht @paint first difference
+fail css/CSS2/visuren/remove-from-split-inline-1-ref.html @paint first difference
+fail css/CSS2/visuren/remove-from-split-inline-3-ref.html @paint first difference
+fail css/CSS2/visuren/remove-from-split-inline-4-ref.html @paint first difference
+fail css/CSS2/visuren/remove-from-split-inline-5-ref.html @paint first difference
+fail css/CSS2/visuren/remove-from-split-inline-6-ref.html @paint first difference
 fail css/CSS2/visuren/right-offset-position-fixed-001.xht @paint first difference
 fail css/CSS2/visuren/top-114.xht @paint first difference
 fail css/CSS2/visuren/top-115.xht @paint first difference
@@ -2691,7 +2470,6 @@ fail css/css-align/abspos/justify-self-static-position-top-layer.html @paint fir
 fail css/css-align/abspos/justify-self-stretch-auto-margins-aspect-ratio.html @paint first difference at (8, 27)
 fail css/css-align/baseline-of-scrollable-003.html @paint first difference at (58, 66)
 fail css/css-align/baseline-of-scrollable-1b.html @paint first difference at (12, 8)
-fail css/css-align/baseline-of-scrollable-2.html @paint first difference at (16, 156)
 fail css/css-align/baseline-rules/grid-item-input-type-number.html @paint first difference at (50, 8)
 fail css/css-align/baseline-rules/grid-item-input-type-text.html @paint first difference at (50, 8)
 fail css/css-align/baseline-rules/inline-table-inline-block-baseline-vert-rl-export.tentative.html @paint first difference at (249, 7)
@@ -2699,6 +2477,7 @@ fail css/css-align/baseline-rules/inline-table-inline-block-baseline-vert-rl-syn
 fail css/css-align/baseline-rules/overflow-hidden-block-in-inline-baseline.html @paint first difference at (8, 54)
 fail css/css-align/baseline-rules/synthesized-baseline-table-cell-001.html @paint first difference
 fail css/css-align/blocks/align-content-block-001.html @paint first difference at (5, 10)
+fail css/css-align/blocks/align-content-block-012.html @paint first difference
 fail css/css-align/blocks/align-content-block-and-update-baselines.html @paint first difference at (94, 29)
 fail css/css-align/blocks/align-content-block-break-content-010.html @paint first difference at (10, 0)
 fail css/css-align/blocks/align-content-block-break-content-020.html @paint first difference at (211, 0)
@@ -3132,7 +2911,6 @@ fail css/css-backgrounds/background-margin-transformed-root.html @paint first di
 fail css/css-backgrounds/background-margin-will-change-root.html @paint first difference at (0, 0)
 fail css/css-backgrounds/background-multiple-layers-table-cell.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-backgrounds/background-origin-007.html @paint first difference at (68, 32)
-fail css/css-backgrounds/background-origin-008.html @paint first difference at (8, 27)
 fail css/css-backgrounds/background-origin/origin-border-box.html @paint first difference at (8, 8)
 fail css/css-backgrounds/background-origin/origin-border-box_with_position.html @paint first difference at (8, 8)
 fail css/css-backgrounds/background-origin/origin-border-box_with_radius.html @paint first difference at (60, 8)
@@ -3180,7 +2958,6 @@ fail css/css-backgrounds/background-size-025.html @paint first difference at (68
 fail css/css-backgrounds/background-size-027.html @paint first difference at (59, 46)
 fail css/css-backgrounds/background-size-029.html @paint first difference at (59, 46)
 fail css/css-backgrounds/background-size-031.html @paint first difference at (57, 46)
-fail css/css-backgrounds/background-size-034.html @paint first difference at (58, 27)
 fail css/css-backgrounds/background-size-041.html @paint first difference at (148, 8)
 fail css/css-backgrounds/background-size-042.html @paint first difference at (128, 8)
 fail css/css-backgrounds/background-size/background-size-cover-svg.html @paint 1 case not rendered: a page needs a resource: url()
@@ -3218,7 +2995,6 @@ fail css/css-backgrounds/color-mix-currentcolor-background-repaint.html @paint f
 fail css/css-backgrounds/color-mix-currentcolor-outline-repaint-parent.html @paint first difference at (8, 27)
 fail css/css-backgrounds/color-mix-currentcolor-outline-repaint.html @paint first difference at (8, 27)
 fail css/css-backgrounds/css-box-shadow-001.html @paint first difference at (158, 177)
-fail css/css-backgrounds/css3-background-clip-border-box.html @paint first difference at (8, 167)
 fail css/css-backgrounds/css3-background-clip-content-box.html @paint first difference at (8, 46)
 fail css/css-backgrounds/css3-background-clip-padding-box.html @paint first difference at (8, 46)
 fail css/css-backgrounds/css3-background-clip.html @paint first difference at (38, 27)
@@ -3371,7 +3147,6 @@ fail css/css-borders/corner-shape/corner-shape-box-shadow-spread-elliptical.html
 skip css/css-borders/corner-shape/corner-shape-clip-path-border-box.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-borders/corner-shape/corner-shape-fill.html @paint first difference at (58, 8)
 skip css/css-borders/corner-shape/corner-shape-iframe-border.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
-fail css/css-borders/corner-shape/corner-shape-img-border.html @paint first difference
 fail css/css-borders/corner-shape/corner-shape-img.html @paint first difference
 fail css/css-borders/corner-shape/corner-shape-inset-shadow.html @paint first difference at (2, 3)
 fail css/css-borders/corner-shape/corner-shape-notch-mixed.html @paint first difference at (28, 8)
@@ -3382,6 +3157,7 @@ fail css/css-borders/corner-shape/corner-shape-offset-path-coord-box-002.html @p
 fail css/css-borders/corner-shape/corner-shape-opposite-scale-notch.html @paint first difference at (20, 20)
 fail css/css-borders/corner-shape/corner-shape-outline-auto-001.html @paint first difference at (105, 105)
 fail css/css-borders/corner-shape/corner-shape-outline-auto-002.html @paint first difference at (55, 55)
+fail css/css-borders/corner-shape/corner-shape-outline-auto-003.html @paint first difference
 fail css/css-borders/corner-shape/corner-shape-outline-negative-offset-bevel.html @paint first difference at (58, 50)
 fail css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch001.html @paint first difference at (58, 50)
 fail css/css-borders/corner-shape/corner-shape-outline-negative-offset-notch002.html @paint first difference at (58, 50)
@@ -3404,7 +3180,6 @@ fail css/css-borders/corner-shape/corner-shape-superellipse-negative-100.html @p
 fail css/css-borders/corner-shape/corner-shape-superellipse-negative-inf.html @paint first difference at (28, 8)
 fail css/css-borders/corner-shape/corner-shape-superellipse-scoop.html @paint first difference at (8, 8)
 fail css/css-borders/corner-shape/corner-shape-superellipse-squircle.html @paint first difference at (8, 8)
-fail css/css-borders/corner-shape/corner-shape-svg-border.html @paint first difference
 skip css/css-borders/corner-shape/corner-shape-video-border.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <video>
 fail css/css-borders/corner-shape/inner-corner-collapse001.html @paint first difference at (458, 8)
 fail css/css-borders/corner-shape/inner-corner-collapse002.html @paint first difference at (38, 30)
@@ -4946,6 +4721,7 @@ fail css/css-contain/contain-layout-ink-overflow-017.html @paint first differenc
 fail css/css-contain/contain-layout-ink-overflow-018.html @paint first difference at (18, 204)
 skip css/css-contain/contain-layout-select-001.tentative.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-contain/contain-layout-size-003.html @paint first difference at (8, 27)
+fail css/css-contain/contain-layout-stacking-context-001.html @paint first difference
 skip css/css-contain/contain-layout-suppress-baseline-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-contain/contain-layout-suppress-baseline-002.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 fail css/css-contain/contain-paint-008.html @paint first difference at (73, 29)
@@ -4988,12 +4764,10 @@ fail css/css-contain/contain-paint-single-axis-overflow-clip.html @paint first d
 fail css/css-contain/contain-paint-size-001.html @paint first difference at (8, 27)
 fail css/css-contain/contain-paint-size-002.html @paint first difference at (8, 27)
 fail css/css-contain/contain-paint-size-003.html @paint first difference at (8, 27)
+fail css/css-contain/contain-paint-stacking-context-001a.html @paint first difference
+fail css/css-contain/contain-paint-stacking-context-001b.html @paint first difference
 fail css/css-contain/contain-paint-table-001.html @paint first difference at (245, 27)
 fail css/css-contain/contain-paint-table-002.html @paint first difference at (245, 27)
-fail css/css-contain/contain-size-002.html @paint first difference at (46, 30)
-fail css/css-contain/contain-size-003.html @paint first difference at (46, 30)
-fail css/css-contain/contain-size-004.html @paint first difference at (46, 30)
-fail css/css-contain/contain-size-005.html @paint first difference at (46, 30)
 fail css/css-contain/contain-size-011.html @paint first difference at (9, 29)
 fail css/css-contain/contain-size-013.html @paint first difference at (108, 27)
 fail css/css-contain/contain-size-014.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
@@ -5080,6 +4854,7 @@ fail css/css-contain/content-visibility/content-visibility-010.html @paint first
 fail css/css-contain/content-visibility/content-visibility-011.html @paint first difference at (0, 0)
 skip css/css-contain/content-visibility/content-visibility-019.sub.https.html @paint 1 case not rendered: a page needs a resource: https://{{domains[www]}}:{{ports[https][0]}}/wpt_internal/display-lock/css-content-visibility/resources/frame.html
 skip css/css-contain/content-visibility/content-visibility-020.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
+fail css/css-contain/content-visibility/content-visibility-021.html @paint first difference
 fail css/css-contain/content-visibility/content-visibility-022.html @paint first difference at (8, 27)
 skip css/css-contain/content-visibility/content-visibility-023.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 fail css/css-contain/content-visibility/content-visibility-028.html @paint first difference at (58, 8)
@@ -5586,8 +5361,8 @@ fail css/css-display/display-contents-dynamic-flex-003-inline.html @paint 1 case
 fail css/css-display/display-contents-dynamic-flex-003-none.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-inline-flex-001-inline.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-inline-flex-001-none.html @paint 1 case not rendered: a page runs a script
-fail css/css-display/display-contents-dynamic-list-001-inline.html @paint 1 case not rendered: a page runs a script
-fail css/css-display/display-contents-dynamic-list-001-none.html @paint 1 case not rendered: a page runs a script
+skip css/css-display/display-contents-dynamic-list-001-inline.html @paint 1 case not rendered: a page runs a script
+skip css/css-display/display-contents-dynamic-list-001-none.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-multicol-001-inline.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-multicol-001-none.html @paint 1 case not rendered: a page runs a script
 fail css/css-display/display-contents-dynamic-table-001-inline.html @paint 1 case not rendered: a page runs a script
@@ -5770,8 +5545,6 @@ fail css/css-flexbox/abspos/flex-abspos-staticpos-fallback-justify-content-001.h
 fail css/css-flexbox/abspos/flex-abspos-staticpos-margin-001.html @paint first difference at (11, 10)
 fail css/css-flexbox/abspos/flex-abspos-staticpos-margin-002.html @paint first difference at (11, 10)
 fail css/css-flexbox/abspos/flex-abspos-staticpos-margin-003.html @paint first difference at (51, 3)
-fail css/css-flexbox/abspos/flexbox-abspos-child-001a.html @paint first difference at (18, 8)
-fail css/css-flexbox/abspos/flexbox-abspos-child-001b.html @paint first difference at (18, 8)
 skip css/css-flexbox/abspos/flexbox_inline-abspos.html @paint first difference at (8, 8)
 fail css/css-flexbox/abspos/position-absolute-containing-block-001.html @paint first difference at (0, 0)
 fail css/css-flexbox/abspos/position-absolute-containing-block-002.html @paint first difference at (200, 0)
@@ -5840,7 +5613,6 @@ skip css/css-flexbox/canvas-contain-size.html @paint 1 case not rendered: a page
 fail css/css-flexbox/column-flex-child-with-max-width.html @paint first difference at (8, 27)
 fail css/css-flexbox/content-height-with-scrollbars.html @paint first difference at (400, 246)
 fail css/css-flexbox/cross-axis-scrollbar.html @paint first difference at (150, 0)
-fail css/css-flexbox/css-flexbox-img-expand-evenly.html @paint first difference at (111, 30)
 fail css/css-flexbox/css-flexbox-row-reverse-wrap-reverse.html @paint first difference at (42, 27)
 fail css/css-flexbox/css-flexbox-row-reverse-wrap.html @paint first difference at (42, 27)
 fail css/css-flexbox/css-flexbox-row-reverse.html @paint first difference at (42, 27)
@@ -5854,6 +5626,7 @@ fail css/css-flexbox/dynamic-isize-change-002.html @paint first difference at (1
 fail css/css-flexbox/dynamic-isize-change-003.html @paint first difference
 fail css/css-flexbox/dynamic-isize-change-004.html @paint first difference at (108, 46)
 fail css/css-flexbox/dynamic-stretch-change.html @paint first difference at (8, 27)
+fail css/css-flexbox/fieldset-as-item-overflow.html @paint first difference
 fail css/css-flexbox/fieldset-baseline-alignment.html @paint first difference at (9, 9)
 fail css/css-flexbox/fit-content-item-001.html @paint first difference at (108, 27)
 fail css/css-flexbox/fit-content-item-002.html @paint first difference at (108, 27)
@@ -5895,7 +5668,6 @@ fail css/css-flexbox/flex-basis-fit-content-function-001.html @paint first diffe
 fail css/css-flexbox/flex-basis-stretch-function-001.html @paint first difference at (108, 27)
 fail css/css-flexbox/flex-column-reverse-multiline-item-position.html @paint first difference at (8, 27)
 fail css/css-flexbox/flex-container-line-if-empty-vertical-writing-mode.html @paint first difference at (28, 46)
-fail css/css-flexbox/flex-container-margin.html @paint first difference at (28, 20)
 skip css/css-flexbox/flex-container-max-content-001.html @paint 1 case not rendered: a page has text (font: initial)
 skip css/css-flexbox/flex-container-min-content-001.html @paint 1 case not rendered: a page has text (font: initial)
 fail css/css-flexbox/flex-direction-column-reverse.html @paint first difference at (25, 44)
@@ -6044,6 +5816,8 @@ fail css/css-flexbox/flexbox-column-row-gap-004.html @paint first difference at 
 fail css/css-flexbox/flexbox-definite-cross-size-constrained-percentage.html @paint first difference at (33, 8)
 fail css/css-flexbox/flexbox-definite-sizes-001.html @paint first difference at (8, 27)
 fail css/css-flexbox/flexbox-definite-sizes-002.html @paint first difference at (8, 27)
+fail css/css-flexbox/flexbox-definite-sizes-003.html @paint first difference
+fail css/css-flexbox/flexbox-definite-sizes-004.html @paint first difference
 fail css/css-flexbox/flexbox-definite-sizes-005.html @paint first difference at (8, 27)
 skip css/css-flexbox/flexbox-flex-basis-content-001a.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-flexbox/flexbox-flex-basis-content-001b.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
@@ -6103,7 +5877,6 @@ fail css/css-flexbox/flexbox-min-width-auto-002b.html @paint first difference at
 fail css/css-flexbox/flexbox-min-width-auto-002c.html @paint first difference at (44, 8)
 fail css/css-flexbox/flexbox-min-width-auto-005.html @paint first difference at (108, 27)
 fail css/css-flexbox/flexbox-min-width-auto-006.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-flexbox/flexbox-overflow-horiz-001.html @paint first difference at (8, 8)
 fail css/css-flexbox/flexbox-overflow-horiz-002.html @paint first difference at (83, 8)
 fail css/css-flexbox/flexbox-overflow-horiz-003.html @paint first difference at (91, 8)
 fail css/css-flexbox/flexbox-overflow-horiz-004.html @paint first difference at (83, 8)
@@ -6368,6 +6141,7 @@ skip css/css-flexbox/relayout-intrinsic-block-size.html @paint 1 case not render
 fail css/css-flexbox/scrollbars-auto.html @paint 1 case not rendered: a page runs a script
 fail css/css-flexbox/scrollbars-no-margin.html @paint 1 case not rendered: a page runs a script
 fail css/css-flexbox/scrollbars.html @paint 1 case not rendered: a page runs a script
+fail css/css-flexbox/select-element-zero-height-002.html @paint first difference
 skip css/css-flexbox/stretch-flex-item-checkbox-input.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-flexbox/stretch-flex-item-radio-input.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-flexbox/stretch-obeys-min-max-002.html @paint first difference at (108, 27)
@@ -6418,7 +6192,6 @@ fail css/css-fonts/colr-foreground-color-alpha-001.html @paint first difference 
 fail css/css-fonts/colr-foreground-color-alpha-002.html @paint first difference at (18, 20)
 skip css/css-fonts/downloadable-font-in-iframe-print.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 skip css/css-fonts/downloadable-font-scoped-to-document.html @paint 1 case not rendered: a page needs a resource:
-fail css/css-fonts/first-available-font-007.html @paint first difference at (8, 27)
 fail css/css-fonts/font-default-01.html @paint first difference at (13, 34)
 fail css/css-fonts/font-default-02.html @paint first difference at (13, 34)
 fail css/css-fonts/font-default-04.html @paint first difference at (13, 54)
@@ -6681,6 +6454,8 @@ skip css/css-fonts/system-ui-ur.html @paint 1 case not rendered: a page needs a 
 fail css/css-fonts/system-ui-zh.html @paint the two pages are identical
 fail css/css-fonts/system-ui.html @paint the two pages are identical
 skip css/css-fonts/test-synthetic-bold.html @paint 1 case not rendered: a page has text (font: CSSTest)
+fail css/css-fonts/test-synthetic-italic-2.html @paint first difference
+fail css/css-fonts/test-synthetic-italic-3.html @paint first difference
 skip css/css-fonts/test-synthetic-italic.html @paint 1 case not rendered: a page has text (font: CSSTest)
 fail css/css-fonts/variation-sequences.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-fonts/variations/font-descriptor-range-reversed-002.html @paint first difference at (12, 30)
@@ -6709,14 +6484,21 @@ fail css/css-forms/radio-checkmark-animation-002.html @paint first difference at
 fail css/css-forms/textarea-base-appearance-rendering.tentative.html @paint first difference at (8, 8)
 fail css/css-gaps/agnostic/gap-rule-layout-invalidation-row.html @paint 1 case not rendered: a page runs a script
 fail css/css-gaps/agnostic/gap-rule-layout-invalidation.html @paint 1 case not rendered: a page runs a script
+fail css/css-gaps/flex/flex-gap-decorations-003.html @paint first difference
 fail css/css-gaps/flex/flex-gap-decorations-004.html @paint first difference at (52, 2)
 fail css/css-gaps/flex/flex-gap-decorations-005.html @paint first difference at (52, 2)
+fail css/css-gaps/flex/flex-gap-decorations-006.html @paint first difference
 fail css/css-gaps/flex/flex-gap-decorations-009.html @paint first difference at (112, 52)
+fail css/css-gaps/flex/flex-gap-decorations-010.html @paint first difference
 fail css/css-gaps/flex/flex-gap-decorations-011.html @paint first difference
 fail css/css-gaps/flex/flex-gap-decorations-012.html @paint first difference
 fail css/css-gaps/flex/flex-gap-decorations-013.html @paint first difference
 fail css/css-gaps/flex/flex-gap-decorations-014.html @paint first difference
+fail css/css-gaps/flex/flex-gap-decorations-015.html @paint first difference
+fail css/css-gaps/flex/flex-gap-decorations-017.html @paint first difference
+fail css/css-gaps/flex/flex-gap-decorations-018.html @paint first difference
 fail css/css-gaps/flex/flex-gap-decorations-023.html @paint first difference at (50, 0)
+fail css/css-gaps/flex/flex-gap-decorations-028.html @paint first difference
 fail css/css-gaps/flex/flex-gap-decorations-033.html @paint first difference at (45, 0)
 fail css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-001.html @paint first difference at (227, 0)
 fail css/css-gaps/flex/fragmentation/flex-gap-decorations-fragmentation-003.html @paint first difference at (226, 0)
@@ -7165,6 +6947,9 @@ fail css/css-grid/grid-items/grid-item-minmax-img-002.html @paint first differen
 skip css/css-grid/grid-items/grid-item-overflow-offscreen-painting-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 fail css/css-grid/grid-items/grid-item-overflow-paint-001.html @paint first difference at (8, 8)
 fail css/css-grid/grid-items/grid-item-percentage-margins-intrinsic-tracks-001.html @paint first difference at (108, 27)
+fail css/css-grid/grid-items/grid-item-percentage-sizes-001.html @paint first difference
+fail css/css-grid/grid-items/grid-item-percentage-sizes-002.html @paint first difference
+fail css/css-grid/grid-items/grid-item-percentage-sizes-003.html @paint first difference
 fail css/css-grid/grid-items/grid-item-replaced-content-url-001.html @paint first difference at (8, 8)
 fail css/css-grid/grid-items/grid-item-replaced-content-url-002.html @paint first difference at (8, 8)
 fail css/css-grid/grid-items/grid-item-replaced-content-url-003.html @paint first difference at (8, 8)
@@ -7174,14 +6959,9 @@ fail css/css-grid/grid-items/grid-items-001.html @paint first difference at (58,
 fail css/css-grid/grid-items/grid-items-003.html @paint first difference at (8, 96)
 fail css/css-grid/grid-items/grid-items-inline-blocks-001.html @paint first difference at (8, 46)
 fail css/css-grid/grid-items/grid-items-percentage-margins-003.html @paint 1 case not rendered: a page runs a script
-fail css/css-grid/grid-items/grid-items-percentage-margins-004.html @paint 1 case not rendered: a page runs a script
-fail css/css-grid/grid-items/grid-items-percentage-margins-005.html @paint 1 case not rendered: a page runs a script
-fail css/css-grid/grid-items/grid-items-percentage-margins-006.html @paint 1 case not rendered: a page runs a script
+fail css/css-grid/grid-items/grid-items-percentage-margins-006.html @paint first difference
 fail css/css-grid/grid-items/grid-items-percentage-margins-007.html @paint 1 case not rendered: a page runs a script
-fail css/css-grid/grid-items/grid-items-percentage-margins-011.html @paint 1 case not rendered: a page runs a script
-fail css/css-grid/grid-items/grid-items-percentage-margins-012.html @paint 1 case not rendered: a page runs a script
-fail css/css-grid/grid-items/grid-items-percentage-margins-013.html @paint 1 case not rendered: a page runs a script
-fail css/css-grid/grid-items/grid-items-percentage-margins-014.html @paint 1 case not rendered: a page runs a script
+fail css/css-grid/grid-items/grid-items-percentage-margins-010.html @paint first difference
 fail css/css-grid/grid-items/grid-items-relative-positioned-containing-block-003.html @paint first difference at (8, 27)
 fail css/css-grid/grid-items/grid-items-sizing-alignment-001.html @paint first difference at (8, 27)
 fail css/css-grid/grid-items/grid-minimum-size-grid-items-007.html @paint first difference at (63, 27)
@@ -7373,7 +7153,6 @@ fail css/css-grid/grid-lanes/baseline/row-grid-lanes-item-baseline-004.html @pai
 fail css/css-grid/grid-lanes/baseline/row-grid-lanes-item-baseline-cyclic-dependency-001.html @paint first difference at (214, 27)
 fail css/css-grid/grid-lanes/baseline/row-grid-lanes-item-baseline-cyclic-dependency-002.html @paint first difference at (214, 27)
 fail css/css-grid/grid-lanes/baseline/row-grid-lanes-item-baseline-cyclic-dependency-003.tentative.html @paint first difference at (214, 27)
-fail css/css-grid/grid-lanes/gap/column-gaps-001.html @paint first difference at (28, 105)
 skip css/css-grid/grid-lanes/gap/grid-lanes-gap-001.html @paint 1 case not rendered: a page has text (font: Courier)
 skip css/css-grid/grid-lanes/gap/grid-lanes-gap-002.html @paint 1 case not rendered: a page has text (font: Courier)
 fail css/css-grid/grid-lanes/grid-lanes-columns-item-containing-block-is-grid-content-width.html @paint first difference at (8, 40)
@@ -7663,7 +7442,6 @@ fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/overflow-hidd
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-subgrid-abs-pos-002.html @paint first difference at (32, 46)
 skip css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-subgrid-button.html @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-subgrid-ignores-height-001.html @paint first difference at (8, 77)
-fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-subgrid-orthogonal-writing-mode-003.html @paint first difference at (32, 422)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-subgrid-standalone-column-axis-size-001.html @paint first difference at (108, 27)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row/grid-lanes-subgrid-001a.html @paint first difference at (408, 4)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row/grid-lanes-subgrid-001b.html @paint first difference at (70, 4)
@@ -7898,6 +7676,14 @@ fail css/css-grid/layout-algorithm/flex-sizing-rows-indefinite-height-explicit-c
 fail css/css-grid/layout-algorithm/flex-sizing-rows-indefinite-height-row-gap.html @paint first difference at (8, 0)
 fail css/css-grid/layout-algorithm/flex-sizing-rows-indefinite-height.html @paint first difference at (108, 27)
 fail css/css-grid/layout-algorithm/flex-tracks-with-fractional-size.html @paint 1 case not rendered: a page runs a script
+fail css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-001.html @paint first difference
+fail css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-002.html @paint first difference
+fail css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-003.html @paint first difference
+fail css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-004.html @paint first difference
+fail css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-005.html @paint first difference
+fail css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-006.html @paint first difference
+fail css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-007.html @paint first difference
+fail css/css-grid/layout-algorithm/grid-as-flex-item-should-not-shrink-to-fit-008.html @paint first difference
 fail css/css-grid/layout-algorithm/grid-auto-track-item-with-border-001.html @paint first difference at (21, 41)
 fail css/css-grid/layout-algorithm/grid-auto-tracks-items-with-borders-001.html @paint first difference at (392, 38)
 fail css/css-grid/layout-algorithm/grid-find-fr-size-restart-algorithm.html @paint first difference at (38, 27)
@@ -8237,6 +8023,8 @@ skip css/css-images/image-orientation/image-orientation-none-cross-origin-backgr
 skip css/css-images/image-orientation/image-orientation-none-cross-origin-border-image-repeat.sub.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-images/image-orientation/image-orientation-none-cross-origin-border-image.sub.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-images/image-orientation/image-orientation-none-cross-origin-canvas-css-image-value.sub.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
+fail css/css-images/image-orientation/image-orientation-none-cross-origin-canvas-pattern.html @paint first difference
+fail css/css-images/image-orientation/image-orientation-none-cross-origin-canvas.html @paint first difference
 fail css/css-images/image-orientation/image-orientation-none-cross-origin-svg.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-images/image-orientation/image-orientation-none-cross-origin.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-images/image-orientation/image-orientation-none-image-document.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
@@ -8493,7 +8281,9 @@ skip css/css-images/object-view-box-auto-size-relayout.html @paint 1 case not re
 fail css/css-images/object-view-box-contain-intrinsic-size.html @paint first difference at (9, 9)
 skip css/css-images/object-view-box-embedded-svg-dynamic-change.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <object>
 skip css/css-images/object-view-box-fit-contain-canvas.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
+fail css/css-images/object-view-box-fit-contain-img.html @paint first difference
 skip css/css-images/object-view-box-fit-contain-svg-object.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <object>
+fail css/css-images/object-view-box-fit-contain-svg.html @paint first difference
 skip css/css-images/object-view-box-fit-contain-video.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <video>
 skip css/css-images/object-view-box-fit-cover-canvas.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 fail css/css-images/object-view-box-fit-cover-img.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
@@ -8506,14 +8296,15 @@ skip css/css-images/object-view-box-fit-fill-svg-object.html @paint 1 case not r
 fail css/css-images/object-view-box-fit-fill-svg.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-images/object-view-box-fit-fill-video.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <video>
 skip css/css-images/object-view-box-fit-none-canvas.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
+fail css/css-images/object-view-box-fit-none-img.html @paint first difference
 skip css/css-images/object-view-box-fit-none-svg-object.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <object>
+fail css/css-images/object-view-box-fit-none-svg.html @paint first difference
 skip css/css-images/object-view-box-fit-none-video.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <video>
 skip css/css-images/object-view-box-iframe.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 fail css/css-images/object-view-box-property-changed.html @paint first difference at (13, 8)
 fail css/css-images/object-view-box-rect-percentage.html @paint first difference at (8, 8)
 fail css/css-images/object-view-box-rect.html @paint first difference at (8, 8)
 fail css/css-images/object-view-box-size-containment.html @paint first difference at (8, 9)
-fail css/css-images/object-view-box-svg-img-no-size.html @paint first difference
 skip css/css-images/object-view-box-writing-mode-canvas.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 fail css/css-images/object-view-box-writing-mode-img.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 fail css/css-images/object-view-box-writing-mode-svg.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
@@ -9015,14 +8806,7 @@ skip css/css-masking/clip-path/animations/two-clip-path-animation-diff-length3.h
 skip css/css-masking/clip-path/animations/two-clip-path-animation-diff-length4.html @paint 1 case not rendered: a page runs a script
 fail css/css-masking/clip-path/clip-path-borderBox-1b.html @paint first difference at (50, 50)
 fail css/css-masking/clip-path/clip-path-change.html @paint first difference at (50, 60)
-fail css/css-masking/clip-path/clip-path-circle-001.html @paint first difference at (98, 27)
-fail css/css-masking/clip-path/clip-path-circle-002.html @paint first difference at (98, 27)
-fail css/css-masking/clip-path/clip-path-circle-003.html @paint first difference at (98, 27)
 fail css/css-masking/clip-path/clip-path-circle-004.html @paint first difference at (8, 27)
-fail css/css-masking/clip-path/clip-path-circle-005.html @paint first difference at (98, 27)
-fail css/css-masking/clip-path/clip-path-circle-006.html @paint first difference at (98, 27)
-fail css/css-masking/clip-path/clip-path-circle-007.html @paint first difference at (190, 19)
-fail css/css-masking/clip-path/clip-path-circle-008.html @paint first difference at (90, 119)
 fail css/css-masking/clip-path/clip-path-circle-009.html @paint first difference at (98, 27)
 fail css/css-masking/clip-path/clip-path-circle-010.html @paint first difference at (51, 27)
 fail css/css-masking/clip-path/clip-path-circle-closest-corner.html @paint first difference at (182, 40)
@@ -9041,7 +8825,6 @@ fail css/css-masking/clip-path/clip-path-element-userSpaceOnUse-003.html @paint 
 fail css/css-masking/clip-path/clip-path-element-userSpaceOnUse-004.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-masking/clip-path/clip-path-ellipse-001.html @paint first difference at (58, 77)
 fail css/css-masking/clip-path/clip-path-ellipse-002.html @paint first difference at (58, 77)
-fail css/css-masking/clip-path/clip-path-ellipse-003.html @paint first difference at (98, 27)
 fail css/css-masking/clip-path/clip-path-ellipse-004.html @paint first difference at (58, 77)
 fail css/css-masking/clip-path/clip-path-ellipse-005.html @paint first difference at (58, 77)
 fail css/css-masking/clip-path/clip-path-ellipse-006.html @paint first difference at (58, 77)
@@ -9059,6 +8842,7 @@ fail css/css-masking/clip-path/clip-path-inline-001.html @paint first difference
 fail css/css-masking/clip-path/clip-path-inline-002.html @paint first difference at (8, 10)
 fail css/css-masking/clip-path/clip-path-inline-003.html @paint first difference at (8, 10)
 fail css/css-masking/clip-path/clip-path-inline-006.html @paint first difference at (8, 46)
+fail css/css-masking/clip-path/clip-path-inline-007.html @paint first difference
 fail css/css-masking/clip-path/clip-path-inline-008.html @paint first difference at (8, 46)
 fail css/css-masking/clip-path/clip-path-inline-010.html @paint first difference at (0, 46)
 fail css/css-masking/clip-path/clip-path-marginBox-1a.html @paint first difference at (50, 50)
@@ -9121,19 +8905,15 @@ fail css/css-masking/clip-rule/clip-rule-001.html @paint 1 case not rendered: a 
 fail css/css-masking/clip-rule/clip-rule-002.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-masking/clip/clip-absolute-positioned-001.html @paint first difference at (8, 27)
 fail css/css-masking/clip/clip-absolute-positioned-002.html @paint first difference at (8, 27)
-fail css/css-masking/clip/clip-filter-order.html @paint first difference at (210, 58)
-fail css/css-masking/clip/clip-fixed-pos-transform-descendant-001.html @paint first difference at (0, 100)
-fail css/css-masking/clip/clip-negative-values-001.html @paint first difference at (8, 27)
-fail css/css-masking/clip/clip-negative-values-002.html @paint first difference at (8, 27)
-fail css/css-masking/clip/clip-negative-values-003.html @paint first difference at (58, 27)
-fail css/css-masking/clip/clip-negative-values-004.html @paint first difference at (8, 77)
-fail css/css-masking/clip/clip-rect-auto-001.html @paint first difference at (108, 46)
 fail css/css-masking/clip/clip-rect-auto-002.html @paint first difference at (3, 22)
 fail css/css-masking/clip/clip-rect-auto-003.html @paint first difference at (3, 22)
 fail css/css-masking/clip/clip-rect-auto-004.html @paint first difference at (3, 22)
 fail css/css-masking/clip/clip-rect-auto-005.html @paint first difference at (3, 22)
 fail css/css-masking/clip/clip-rect-auto-006.html @paint first difference at (3, 22)
 fail css/css-masking/clip/clip-rect-comma-001.html @paint first difference at (8, 27)
+fail css/css-masking/clip/clip-rect-comma-002.html @paint first difference
+fail css/css-masking/clip/clip-rect-comma-003.html @paint first difference
+fail css/css-masking/clip/clip-rect-comma-004.html @paint first difference
 fail css/css-masking/clip/clip-rect-scroll.html @paint first difference at (8, 46)
 fail css/css-masking/clip/clip-transform-order-2.html @paint first difference at (210, 58)
 fail css/css-masking/clip/clip-transform-order.html @paint first difference at (210, 58)
@@ -9672,6 +9452,7 @@ fail css/css-overflow/display-flex-svg-overflow-default.html @paint first differ
 fail css/css-overflow/document-element-overflow-hidden-scroll.html @paint first difference at (8, 8)
 fail css/css-overflow/dynamic-visible-to-clip-001.html @paint first difference at (8, 108)
 skip css/css-overflow/dynamic-visible-to-clip-002.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-overflow/fit-content-textarea-with-scrollbar.html @paint first difference
 fail css/css-overflow/flex-orthogonal-writing-mode-with-scrollable-descendant.html @paint first difference at (18, 8)
 fail css/css-overflow/grid-orthogonal-writing-mode-with-scrollable-descendant.html @paint first difference at (18, 8)
 skip css/css-overflow/incremental-scroll-002.html @paint 1 case not rendered: a page runs a script
@@ -10028,8 +9809,11 @@ fail css/css-overflow/line-clamp/webkit-line-clamp-abspos-001.html @paint first 
 fail css/css-overflow/line-clamp/webkit-line-clamp-with-line-height.html @paint first difference at (8, 46)
 fail css/css-overflow/line-clamp/webkit-line-clamp-with-max-height.html @paint first difference at (8, 8)
 fail css/css-overflow/margin-block-end-scroll-area-001.html @paint first difference at (8, 27)
+fail css/css-overflow/max-content-nested-textarea-with-scrollbar.html @paint first difference
+fail css/css-overflow/max-content-textarea-with-scrollbar.html @paint first difference
 skip css/css-overflow/max-content-with-float-scrollable-descendant.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-overflow/max-width-container-with-scrollable-descendant-vertical-rl.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-overflow/min-content-textarea-with-scrollbar.html @paint first difference
 fail css/css-overflow/no-scrollable-overflow-vertical-rl-2.html @paint first difference at (8, 27)
 fail css/css-overflow/no-scrollable-overflow-vertical-rl.html @paint first difference at (8, 27)
 fail css/css-overflow/orthogonal-writing-mode-with-scrollable-descendant.html @paint first difference at (18, 8)
@@ -10221,7 +10005,6 @@ skip css/css-overflow/text-overflow-016.html @paint 1 case not rendered: a page 
 skip css/css-overflow/text-overflow-021.html @paint 1 case not rendered: a page runs a script
 fail css/css-overflow/text-overflow-022.html @paint first difference at (25, 32)
 fail css/css-overflow/text-overflow-024.html @paint first difference at (441, 9)
-fail css/css-overflow/text-overflow-025.html @paint first difference at (288, 9)
 fail css/css-overflow/text-overflow-026.html @paint first difference at (28, 154)
 fail css/css-overflow/text-overflow-027.html @paint first difference at (69, 29)
 fail css/css-overflow/text-overflow-028.html @paint first difference at (22, 29)
@@ -10542,11 +10325,11 @@ skip css/css-paint-api/two-element-custom-property-animation.https.html @paint 1
 skip css/css-paint-api/two-element-one-custom-property-animation.https.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-paint-api/valid-image-after-load.https.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-paint-api/valid-image-before-load.https.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
-fail css/css-position/absolute-pos-box-inside-fixed-pos-box-with-changing-height.html @paint first difference at (0, 0)
 fail css/css-position/change-insets-inside-strict-containment-nested.html @paint first difference at (0, 27)
 skip css/css-position/containing-block-change-button.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-position/containing-block-change-scrollframe.html @paint first difference at (108, 100)
 skip css/css-position/fixed-z-index-blend.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-position/hypothetical-box-scroll-parent.html @paint first difference
 fail css/css-position/multicol/static-position/vlr-ltr-ltr-in-multicol.html @paint first difference at (8, 0)
 fail css/css-position/multicol/static-position/vlr-ltr-rtl-in-multicol.tentative.html @paint first difference at (8, 0)
 fail css/css-position/multicol/static-position/vlr-rtl-ltr-in-multicol.tentative.html @paint first difference at (8, 0)
@@ -10582,12 +10365,8 @@ fail css/css-position/position-absolute-dynamic-relayout-006.html @paint first d
 fail css/css-position/position-absolute-dynamic-static-position-floats-001.html @paint first difference at (58, 37)
 fail css/css-position/position-absolute-dynamic-static-position-floats-002.html @paint first difference at (58, 77)
 fail css/css-position/position-absolute-dynamic-static-position-floats-003.html @paint first difference at (58, 77)
-fail css/css-position/position-absolute-dynamic-static-position-floats-004.html @paint first difference at (48, 37)
 fail css/css-position/position-absolute-dynamic-static-position-inline.html @paint first difference at (8, 77)
-fail css/css-position/position-absolute-dynamic-static-position-margin-001.html @paint first difference at (18, 97)
-fail css/css-position/position-absolute-dynamic-static-position-margin-002.html @paint first difference at (18, 97)
 fail css/css-position/position-absolute-dynamic-static-position-table-cell.html @paint first difference at (8, 27)
-fail css/css-position/position-absolute-dynamic-static-position.html @paint first difference at (88, 37)
 fail css/css-position/position-absolute-fit-content.html @paint first difference at (8, 127)
 skip css/css-position/position-absolute-iframe-print-001.sub.html @paint 1 case not rendered: a page needs a resource: //{{hosts[alt][www]}}:{{ports[http][0]}}{{location[path]}}/../resources/position-absolute-iframe-child.html
 skip css/css-position/position-absolute-iframe-print-002.sub.html @paint 1 case not rendered: a page needs a resource: //{{hosts[alt][www]}}:{{ports[http][0]}}{{location[path]}}/../resources/position-absolute-iframe-child-002.sub.html
@@ -10608,6 +10387,7 @@ fail css/css-position/position-absolute-multicol-001.html @paint first differenc
 fail css/css-position/position-absolute-replaced-no-intrinsic-size.tentative.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-position/position-absolute-replaced-with-display-table.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 fail css/css-position/position-absolute-root-element-dynamic-height.html @paint first difference at (8, 0)
+fail css/css-position/position-absolute-semi-replaced-stretch-other.html @paint first difference
 skip css/css-position/position-absolute-under-non-containing-stacking-context.html @paint 1 case not rendered: a page runs a script
 fail css/css-position/position-change-in-nested-containing-blocks.html @paint first difference at (58, 27)
 fail css/css-position/position-fixed-dynamic-transformed-sibling.html @paint first difference at (0, 0)
@@ -10784,6 +10564,7 @@ fail css/css-pseudo/first-letter-opacity-001-ref.html @paint the two pages are i
 fail css/css-pseudo/first-letter-require-first-formatted-line.html @wpt.reftest first difference
 fail css/css-pseudo/first-letter-text-and-display-change.html @paint first difference at (19, 28)
 fail css/css-pseudo/first-letter-trailing-punctuation.html @paint first difference at (8, 27)
+fail css/css-pseudo/first-letter-width.html @paint first difference
 fail css/css-pseudo/first-letter-with-quote.html @paint first difference at (9, 9)
 fail css/css-pseudo/first-line-and-marker.html @paint first difference at (8, 8)
 skip css/css-pseudo/first-line-and-placeholder.html @paint 1 case not rendered: both pages paint the same color
@@ -10857,7 +10638,6 @@ fail css/css-pseudo/marker-line-break.html @paint first difference at (10, 29)
 skip css/css-pseudo/marker-line-height.html @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-pseudo/marker-list-style-position.html @paint first difference at (9, 87)
 fail css/css-pseudo/marker-overflow-wrap.html @paint first difference at (10, 29)
-fail css/css-pseudo/marker-text-align-001.html @paint first difference at (223, 9)
 fail css/css-pseudo/marker-text-combine-upright-002.html @paint first difference at (0, 0)
 fail css/css-pseudo/marker-text-combine-upright-dynamic.html @paint first difference at (0, 0)
 fail css/css-pseudo/marker-text-combine-upright.html @paint first difference at (50, 9)
@@ -11010,7 +10790,11 @@ fail css/css-ruby/ruby-overhang-spaces-non-bmp-001.html @paint first difference
 fail css/css-ruby/ruby-overhang-spaces-non-bmp-002.html @paint first difference
 fail css/css-ruby/ruby-overhang-spaces-text-spacing-trim-001.html @paint first difference
 fail css/css-ruby/ruby-overhang-spaces-text-spacing-trim-002.html @paint first difference at (102, 25)
+fail css/css-ruby/ruby-overhang-spaces-vertical-001.html @paint first difference
+fail css/css-ruby/ruby-overhang-spaces-vertical-002.html @paint first difference
 fail css/css-ruby/ruby-overhang-spaces-vertical-003.html @paint first difference at (63, 26)
+fail css/css-ruby/ruby-overhang-spaces-vertical-004.html @paint first difference
+fail css/css-ruby/ruby-overhang-spaces-vertical-005.html @paint first difference
 fail css/css-ruby/ruby-overhang-spaces-vertical-006.html @paint first difference at (102, 25)
 skip css/css-ruby/ruby-reflow-001-opaqueruby.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-ruby/ruby-reflow-001-transparentruby.html @paint 1 case not rendered: both pages paint the same color
@@ -11371,6 +11155,8 @@ fail css/css-shapes/shape-outside/values/shape-outside-inset-0010.html @paint fi
 fail css/css-shapes/spec-examples/shape-outside-001.html @paint first difference at (30, 140)
 fail css/css-shapes/spec-examples/shape-outside-002.html @paint first difference at (30, 140)
 fail css/css-shapes/spec-examples/shape-outside-003.html @paint first difference at (30, 140)
+fail css/css-shapes/spec-examples/shape-outside-004.html @paint first difference
+fail css/css-shapes/spec-examples/shape-outside-005.html @paint first difference
 fail css/css-shapes/spec-examples/shape-outside-006.html @paint first difference at (52, 81)
 fail css/css-shapes/spec-examples/shape-outside-007.html @paint first difference at (11, 76)
 fail css/css-shapes/spec-examples/shape-outside-008.html @paint first difference at (88, 78)
@@ -11422,6 +11208,7 @@ fail css/css-sizing/aspect-ratio/grid-aspect-ratio-011.html @paint first differe
 fail css/css-sizing/aspect-ratio/grid-aspect-ratio-012.html @paint first difference at (108, 27)
 fail css/css-sizing/aspect-ratio/grid-aspect-ratio-020.html @paint first difference at (58, 27)
 fail css/css-sizing/aspect-ratio/grid-aspect-ratio-021.html @paint first difference at (8, 77)
+fail css/css-sizing/aspect-ratio/grid-aspect-ratio-024.html @paint first difference
 fail css/css-sizing/aspect-ratio/grid-aspect-ratio-025.html @paint first difference at (108, 27)
 fail css/css-sizing/aspect-ratio/grid-aspect-ratio-027.html @paint first difference at (108, 27)
 fail css/css-sizing/aspect-ratio/grid-aspect-ratio-028.html @paint first difference at (108, 27)
@@ -11435,16 +11222,12 @@ fail css/css-sizing/aspect-ratio/intrinsic-size-008.html @paint first difference
 fail css/css-sizing/aspect-ratio/intrinsic-size-009.html @paint first difference at (108, 27)
 skip css/css-sizing/aspect-ratio/replaced-element-002.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 skip css/css-sizing/aspect-ratio/replaced-element-003.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <video>
-fail css/css-sizing/aspect-ratio/replaced-element-004.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-sizing/aspect-ratio/replaced-element-005.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <object>
 skip css/css-sizing/aspect-ratio/replaced-element-006.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <object>
 fail css/css-sizing/aspect-ratio/replaced-element-007.html @paint first difference at (8, 47)
 fail css/css-sizing/aspect-ratio/replaced-element-008.html @paint first difference at (8, 127)
-fail css/css-sizing/aspect-ratio/replaced-element-010.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 fail css/css-sizing/aspect-ratio/replaced-element-011.html @paint first difference at (8, 127)
 fail css/css-sizing/aspect-ratio/replaced-element-012.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-sizing/aspect-ratio/replaced-element-013.html @paint first difference
-fail css/css-sizing/aspect-ratio/replaced-element-014.html @paint first difference
 fail css/css-sizing/aspect-ratio/replaced-element-016.html @paint first difference at (8, 127)
 skip css/css-sizing/aspect-ratio/replaced-element-017.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-sizing/aspect-ratio/replaced-element-018.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <embed>
@@ -11460,8 +11243,6 @@ fail css/css-sizing/aspect-ratio/replaced-element-032.html @paint first differen
 fail css/css-sizing/aspect-ratio/replaced-element-033.html @paint first difference at (8, 127)
 fail css/css-sizing/aspect-ratio/replaced-element-034.html @paint first difference
 skip css/css-sizing/aspect-ratio/replaced-element-035.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <audio>
-fail css/css-sizing/aspect-ratio/replaced-element-039.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-sizing/aspect-ratio/replaced-element-040.html @paint first difference
 skip css/css-sizing/aspect-ratio/replaced-element-045.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-sizing/aspect-ratio/replaced-element-046.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-sizing/aspect-ratio/replaced-element-047.tentative.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
@@ -11477,8 +11258,6 @@ fail css/css-sizing/block-size-with-min-or-max-content-6.html @paint first diffe
 fail css/css-sizing/block-size-with-min-or-max-content-7.html @paint first difference at (108, 27)
 fail css/css-sizing/block-size-with-min-or-max-content-table-1a.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-sizing/block-size-with-min-or-max-content-table-1b.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-sizing/box-sizing-content-box-003.xht @paint first difference
-fail css/css-sizing/box-sizing-replaced-002.xht @paint first difference
 fail css/css-sizing/calc-margins-block.html @paint first difference at (108, 27)
 fail css/css-sizing/calc-margins-fieldset-content.html @paint first difference at (108, 27)
 fail css/css-sizing/calc-margins-fieldset-legend.html @paint first difference at (108, 27)
@@ -11524,6 +11303,7 @@ fail css/css-sizing/float-clearance-with-margin-collapse-and-fit-content-and-pad
 fail css/css-sizing/float-clearance-with-margin-collapse-and-stretch-and-padding-percentage.html @paint first difference at (8, 27)
 fail css/css-sizing/hori-block-size-small-or-larger-than-container-with-min-or-max-content-1.html @paint first difference at (238, 14)
 fail css/css-sizing/image-fractional-height-with-wide-aspect-ratio.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
+fail css/css-sizing/image-max-width-and-height-behaves-as-auto.html @paint first difference
 skip css/css-sizing/image-min-max-content-intrinsic-size-change-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-sizing/image-min-max-content-intrinsic-size-change-002.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-sizing/image-min-max-content-intrinsic-size-change-003.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
@@ -11532,6 +11312,7 @@ skip css/css-sizing/image-min-max-content-intrinsic-size-change-005.html @paint 
 skip css/css-sizing/image-min-max-content-intrinsic-size-change-006.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-sizing/image-min-max-content-intrinsic-size-change-007.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-sizing/image-min-max-content-intrinsic-size-change-008.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
+fail css/css-sizing/image-percentage-max-height-in-anonymous-block.html @paint first difference
 fail css/css-sizing/intrinsic-height-abspos-stretch-percentage-child.html @paint first difference at (0, 0)
 fail css/css-sizing/intrinsic-percent-non-replaced-001.html @paint first difference
 fail css/css-sizing/intrinsic-percent-non-replaced-002.html @paint first difference
@@ -11597,7 +11378,6 @@ fail css/css-sizing/ortho-writing-mode-001.html @paint first difference at (108,
 fail css/css-sizing/orthogonal-writing-mode-float-in-inline.html @paint first difference at (36, 27)
 fail css/css-sizing/percentage-width-subpixels.tentative.html @paint first difference at (341, 27)
 fail css/css-sizing/range-percent-intrinsic-size-1.html @paint first difference at (15, 335)
-fail css/css-sizing/replaced-aspect-ratio-intrinsic-size-001.html @paint first difference at (9, 27)
 fail css/css-sizing/replaced-aspect-ratio-intrinsic-size-002.html @paint first difference at (8, 27)
 fail css/css-sizing/replaced-aspect-ratio-stretch-fit-002.html @paint first difference at (108, 27)
 fail css/css-sizing/replaced-aspect-ratio-stretch-fit-003.html @paint first difference at (58, 27)
@@ -12259,6 +12039,7 @@ fail css/css-text/letter-spacing/letter-spacing-bidi-004.xht @paint first differ
 fail css/css-text/letter-spacing/letter-spacing-bidi-005.xht @paint first difference
 fail css/css-text/letter-spacing/letter-spacing-combining-mark-001.html @paint first difference at (8, 106)
 fail css/css-text/letter-spacing/letter-spacing-combining-mark-002.html @paint first difference at (592, 106)
+fail css/css-text/letter-spacing/letter-spacing-cursive-001.html @paint first difference
 fail css/css-text/letter-spacing/letter-spacing-end-of-line-001.html @paint first difference at (53, 102)
 fail css/css-text/letter-spacing/letter-spacing-ligatures-005.html @paint first difference at (144, 8)
 fail css/css-text/letter-spacing/letter-spacing-nesting-001.html @paint first difference at (77, 102)
@@ -12662,8 +12443,6 @@ fail css/css-text/white-space/hanging-whitespace-003.tentative.html @paint first
 fail css/css-text/white-space/hanging-whitespace-004.html @paint first difference at (8, 96)
 fail css/css-text/white-space/line-edge-white-space-collapse-001.html @paint first difference at (43, 32)
 fail css/css-text/white-space/line-edge-white-space-collapse-002.html @paint first difference at (15, 51)
-fail css/css-text/white-space/pre-wrap-008.html @paint first difference at (8, 86)
-fail css/css-text/white-space/pre-wrap-009.html @paint first difference at (8, 86)
 fail css/css-text/white-space/pre-wrap-018.html @paint first difference at (35, 46)
 fail css/css-text/white-space/seg-break-transformation-018.tentative.html @paint first difference at (88, 86)
 fail css/css-text/white-space/tab-bidi-001.html @paint first difference at (174, 212)
@@ -12709,6 +12488,7 @@ fail css/css-text/white-space/trailing-other-space-separators-001.html @paint fi
 fail css/css-text/white-space/trailing-other-space-separators-003.html @paint first difference at (24, 43)
 fail css/css-text/white-space/trailing-other-space-separators-004.html @paint first difference at (24, 43)
 fail css/css-text/white-space/trailing-space-align-start.tentative.html @paint first difference at (59, 11)
+fail css/css-text/white-space/trailing-space-and-text-alignment-rtl-004.html @paint first difference
 fail css/css-text/white-space/white-space-collapse-discard-001.xht @paint first difference
 fail css/css-text/white-space/white-space-collapse-preserve-breaks-001.xht @paint first difference
 fail css/css-text/white-space/white-space-intrinsic-size-004.html @paint first difference at (124, 27)
@@ -13163,11 +12943,6 @@ fail css/css-transforms/transform-list-separation/svg-transform-list-separations
 fail css/css-transforms/transform-list-separation/svg-transform-list-separations-009.html @paint first difference
 fail css/css-transforms/transform-list-separation/svg-transform-list-separations-010.html @paint first difference
 fail css/css-transforms/transform-list-separation/svg-transform-list-separations-011.html @paint first difference
-fail css/css-transforms/transform-origin-007.html @paint first difference at (8, 27)
-fail css/css-transforms/transform-origin-008.html @paint first difference at (8, 77)
-fail css/css-transforms/transform-origin-010.html @paint first difference at (8, 77)
-fail css/css-transforms/transform-origin-011.html @paint first difference at (8, 27)
-fail css/css-transforms/transform-origin-012.html @paint first difference at (8, 77)
 fail css/css-transforms/transform-origin-013.html @paint first difference at (8, 25)
 fail css/css-transforms/transform-origin/svg-origin-length-001.html @paint first difference at (9, 28)
 fail css/css-transforms/transform-origin/svg-origin-length-002.html @paint first difference at (9, 28)
@@ -13345,27 +13120,6 @@ skip css/css-ui/appearance-invalidate-author-styling-001.html @paint 1 case not 
 fail css/css-ui/appearance-menulist-button-002.tentative.html @paint the two pages are identical
 skip css/css-ui/appearance-progress-bar-002.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-ui/appearance-revert-001.tentative.html @paint first difference at (8, 8)
-fail css/css-ui/box-sizing-003.html @paint first difference at (8, 52)
-fail css/css-ui/box-sizing-005.html @paint first difference at (33, 27)
-fail css/css-ui/box-sizing-007.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-008.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-009.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-010.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-011.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-012.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-013.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-014.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-015.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-016.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-017.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-018.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-019.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-020.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-021.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-022.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-023.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-024.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-fail css/css-ui/box-sizing-025.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 fail css/css-ui/caret-color-block-shape-text-color-001.html @paint 1 case not rendered: a page runs a script
 fail css/css-ui/caret-color-block-shape-text-color-002.html @paint 1 case not rendered: a page runs a script
 fail css/css-ui/caret-color-block-shape-text-color-003.html @paint 1 case not rendered: a page runs a script
@@ -13908,35 +13662,22 @@ skip css/css-ui/compute-kind-widget-generated/kind-of-widget-fallback-range-bord
 skip css/css-ui/compute-kind-widget-generated/kind-of-widget-fallback-range-border-top-right-radius-001.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-ui/compute-kind-widget-generated/kind-of-widget-fallback-range-border-top-style-001.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-ui/compute-kind-widget-generated/kind-of-widget-fallback-range-border-top-width-001.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-ui/negative-outline-offset.html @paint first difference at (167, 33)
-fail css/css-ui/outline-002.html @paint first difference at (18, 37)
 fail css/css-ui/outline-003.html @paint first difference at (8, 27)
-fail css/css-ui/outline-004.html @paint first difference at (8, 46)
 fail css/css-ui/outline-005.html @paint first difference at (8, 27)
 fail css/css-ui/outline-008.html @paint first difference at (0, 17)
 fail css/css-ui/outline-010.html @paint first difference at (0, 12)
 fail css/css-ui/outline-011.html @paint first difference at (8, 27)
-fail css/css-ui/outline-013.html @paint first difference at (8, 27)
-fail css/css-ui/outline-014.html @paint first difference at (0, 27)
-fail css/css-ui/outline-015.html @paint first difference at (8, 27)
-fail css/css-ui/outline-016.html @paint first difference at (33, 71)
 fail css/css-ui/outline-019.html @paint first difference at (8, 27)
 fail css/css-ui/outline-020.html @paint first difference at (8, 27)
 skip css/css-ui/outline-021.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-ui/outline-022.html @paint first difference at (8, 27)
 fail css/css-ui/outline-023.html @paint first difference at (5, 19)
 fail css/css-ui/outline-028.html @paint first difference at (8, 116)
-skip css/css-ui/outline-auto-dynamic-change.html @paint 1 case not rendered: a page runs a script
-fail css/css-ui/outline-auto-width-001.html @paint first difference at (24, 101)
-fail css/css-ui/outline-offset-inset-002.html @paint first difference at (2, 2)
-fail css/css-ui/outline-offset-inset-006.html @paint the two pages are identical
-fail css/css-ui/outline-style-012.html @paint first difference at (54, 73)
-fail css/css-ui/outline-style-014.html @paint first difference at (35, 54)
+fail css/css-ui/outline-auto-dynamic-change.html @paint 1 case not rendered: a page runs a script
 skip css/css-ui/outline-style-inherit.html @paint 1 case not rendered: both pages paint the same color
+fail css/css-ui/outline-with-padding-001.html @paint first difference
 skip css/css-ui/pointer-events-no-scrollbars-001.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-ui/pointer-events-no-scrollbars-002.html @paint 1 case not rendered: a page runs a script
 fail css/css-ui/resize-generated-content.html @paint first difference at (8, 27)
-fail css/css-ui/subpixel-outline-width.tentative.html @paint first difference at (7, 45)
 fail css/css-ui/translucent-outline.html @paint first difference at (18, 59)
 skip css/css-ui/webkit-appearance-auto-input-non-widget-001.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-ui/webkit-appearance-menulist-button-002.tentative.html @paint the two pages are identical
@@ -15061,18 +14802,10 @@ fail css/css-writing-modes/clearance-calculations-vrl-002.xht @paint first diffe
 fail css/css-writing-modes/clearance-calculations-vrl-004.xht @paint first difference
 fail css/css-writing-modes/clearance-calculations-vrl-006.xht @paint first difference
 fail css/css-writing-modes/clearance-calculations-vrl-008.xht @paint first difference
-fail css/css-writing-modes/clip-rect-vlr-003.xht @paint first difference
-fail css/css-writing-modes/clip-rect-vlr-005.xht @paint first difference
-fail css/css-writing-modes/clip-rect-vlr-007.xht @paint first difference
-fail css/css-writing-modes/clip-rect-vlr-009.xht @paint first difference
 fail css/css-writing-modes/clip-rect-vlr-011.xht @paint first difference
 fail css/css-writing-modes/clip-rect-vlr-013.xht @paint first difference
 fail css/css-writing-modes/clip-rect-vlr-015.xht @paint first difference
 fail css/css-writing-modes/clip-rect-vlr-017.xht @paint first difference
-fail css/css-writing-modes/clip-rect-vrl-002.xht @paint first difference
-fail css/css-writing-modes/clip-rect-vrl-004.xht @paint first difference
-fail css/css-writing-modes/clip-rect-vrl-006.xht @paint first difference
-fail css/css-writing-modes/clip-rect-vrl-008.xht @paint first difference
 fail css/css-writing-modes/clip-rect-vrl-010.xht @paint first difference
 fail css/css-writing-modes/clip-rect-vrl-012.xht @paint first difference
 fail css/css-writing-modes/clip-rect-vrl-014.xht @paint first difference
@@ -15092,11 +14825,8 @@ fail css/css-writing-modes/direction-upright-002.html @paint first difference at
 fail css/css-writing-modes/direction-vlr-003.xht @paint first difference
 fail css/css-writing-modes/direction-vrl-002.xht @paint first difference
 fail css/css-writing-modes/direction-vrl-004.xht @paint first difference
-fail css/css-writing-modes/dynamic-offset-rtl-001.html @wpt.reftest not triaged
 fail css/css-writing-modes/dynamic-offset-rtl-002.html @paint first difference at (10, 10)
-fail css/css-writing-modes/dynamic-offset-vrl-001.html @wpt.reftest not triaged
 fail css/css-writing-modes/dynamic-offset-vrl-002.html @paint first difference at (10, 10)
-fail css/css-writing-modes/dynamic-offset-vrl-rtl-001.html @paint first difference at (70, 0)
 fail css/css-writing-modes/dynamic-offset-vrl-rtl-002.html @paint first difference at (70, 10)
 fail css/css-writing-modes/flexbox_align-items-stretch-writing-modes.html @paint first difference at (174, 27)
 fail css/css-writing-modes/float-clear-vlr-003.xht @paint first difference
@@ -15488,6 +15218,7 @@ fail css/css-writing-modes/table-progression-vrl-002.html @paint first differenc
 fail css/css-writing-modes/table-progression-vrl-003.html @paint first difference
 fail css/css-writing-modes/table-progression-vrl-004.html @paint first difference
 fail css/css-writing-modes/tcy-white-space-processing-001.html @paint first difference at (21, 29)
+fail css/css-writing-modes/tcy-white-space-processing-003.html @paint first difference
 fail css/css-writing-modes/text-align-vlr-009.xht @paint first difference
 fail css/css-writing-modes/text-align-vlr-011.xht @paint first difference
 fail css/css-writing-modes/text-align-vlr-013.xht @paint first difference
@@ -15749,8 +15480,6 @@ fail css/filter-effects/feimage-svg-fragment.html @paint first difference at (8,
 fail css/filter-effects/feimage-svg-preserveaspectratio-slice.html @paint first difference at (8, 8)
 fail css/filter-effects/feimage-svg-resolution.html @paint first difference at (8, 8)
 fail css/filter-effects/feimage-svg-root-preserveaspectratio.html @paint first difference at (8, 8)
-skip css/filter-effects/filter-3d-child-behind-eye-plane.html @paint 1 case not rendered: both pages paint the same color
-skip css/filter-effects/filter-3d-children-crossing-eye-plane.html @paint 1 case not rendered: both pages paint the same color
 fail css/filter-effects/filter-cb-abspos-inline-001.html @paint first difference
 fail css/filter-effects/filter-cb-abspos-inline-002.html @paint first difference
 fail css/filter-effects/filter-cb-dynamic-1a.html @paint first difference at (150, 150)
@@ -15976,7 +15705,6 @@ fail css/printing/animations-shadow-print.html @paint first difference at (9, 9)
 skip css/printing/emoji-print.html @paint 1 case not rendered: both pages paint the same color
 skip css/printing/fixed-pos-object-pdf-crash-print.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <object>
 skip css/printing/fragmented-inline-block-001-print.html @paint 1 case not rendered: both pages paint the same color
-fail css/printing/fragmented-inline-block-002-print.html @paint 1 case not rendered: both pages paint the same color
 skip css/printing/input-password-print.html @paint 1 case not rendered: both pages paint the same color
 skip css/printing/input-shadow-type-switch-crash-print.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 fail css/printing/mask-and-opacity-offset-print.html @paint first difference at (455, 255)
