@@ -16,11 +16,7 @@ use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// The `MutationObserver` classes and the record queue of one realm.
-const CLASSES: &str = concat!(
-    include_str!("js/observer.js"),
-    include_str!("js/records.js"),
-    include_str!("js/globals.js"),
-);
+const CLASSES: &str = include_str!("js/observer.js");
 
 mod announce;
 pub(crate) use announce::*;

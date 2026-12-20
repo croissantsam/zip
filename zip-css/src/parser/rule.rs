@@ -39,14 +39,21 @@ impl<'a> Stylesheet<'a> {
 pub struct QualifiedRule<'a> {
     prelude: &'a str,
     declarations: Vec<Declaration<'a>>,
+    order: usize,
 }
 
 impl<'a> QualifiedRule<'a> {
-    pub(crate) fn new(prelude: &'a str, declarations: Vec<Declaration<'a>>) -> Self {
+    pub(crate) fn new(prelude: &'a str, declarations: Vec<Declaration<'a>>, order: usize) -> Self {
         Self {
             prelude,
             declarations,
+            order,
         }
+    }
+
+    /// Returns the position of the rule among the top-level items of its sheet.
+    pub fn order(&self) -> usize {
+        self.order
     }
 
     /// Returns the selector text with surrounding whitespace removed.
@@ -69,15 +76,27 @@ pub struct AtRule<'a> {
     name: &'a str,
     prelude: &'a str,
     block: Option<&'a str>,
+    order: usize,
 }
 
 impl<'a> AtRule<'a> {
-    pub(crate) fn new(name: &'a str, prelude: &'a str, block: Option<&'a str>) -> Self {
+    pub(crate) fn new(
+        name: &'a str,
+        prelude: &'a str,
+        block: Option<&'a str>,
+        order: usize,
+    ) -> Self {
         Self {
             name,
             prelude,
             block,
+            order,
         }
+    }
+
+    /// Returns the position of the rule among the top-level items of its sheet.
+    pub fn order(&self) -> usize {
+        self.order
     }
 
     /// Returns the at-rule name without the `@`.

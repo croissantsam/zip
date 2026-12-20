@@ -11,15 +11,7 @@ use super::bindings::{error, string};
 use crate::ScriptError;
 use v8::PinScope;
 
-const SOURCE: &str = concat!(
-    include_str!("js/core.js"),
-    include_str!("js/timing.js"),
-    include_str!("js/values.js"),
-    include_str!("js/keyframes.js"),
-    include_str!("js/transitions.js"),
-    include_str!("js/web-animations.js"),
-    include_str!("js/hooks.js")
-);
+const SOURCE: &str = include_str!("js/core.js");
 
 /// Installs the CSS animation, transition and Web Animations hook.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

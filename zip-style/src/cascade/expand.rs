@@ -8,6 +8,7 @@ mod border;
 mod flow;
 mod grid;
 mod parts;
+mod radius;
 mod rule;
 mod text;
 
@@ -16,11 +17,25 @@ pub(super) fn expand_properties<'v>(
     name: &str,
     value: &'v str,
     writing: LogicalWriting,
+    legacy_box: bool,
     add: &mut impl FnMut(PropertyId, &'v str, usize),
 ) -> usize {
     let wide = ["inherit", "initial", "unset", "revert"]
         .iter()
         .any(|keyword| value.trim().eq_ignore_ascii_case(keyword));
+    if name.eq_ignore_ascii_case("all") {
+        if wide {
+            for property in PropertyId::ALL {
+                if property != PropertyId::Direction
+                    && property != PropertyId::UnicodeBidi
+                    && !property.is_internal()
+                {
+                    add(property, value.trim(), 0);
+                }
+            }
+        }
+        return 0;
+    }
     if wide {
         if let Some(property) = PropertyId::from_name(name) {
             add(property, value, 0);
@@ -148,6 +163,9 @@ pub(super) fn expand_properties<'v>(
     if let Some(ignored) = parts::expand(name, value, add) {
         return ignored;
     }
+    if let Some(ignored) = radius::expand(name, value, add) {
+        return ignored;
+    }
     if let Some(ignored) = border::expand(name, value, add) {
         return ignored;
     }
@@ -166,37 +184,56 @@ pub(super) fn expand_properties<'v>(
     if let Some(ignored) = text::expand(name, value, add) {
         return ignored;
     }
-    let logical = if writing == LogicalWriting::Horizontal {
-        &[
-            ("inline-size", PropertyId::Width),
-            ("block-size", PropertyId::Height),
-            ("min-inline-size", PropertyId::MinWidth),
-            ("min-block-size", PropertyId::MinHeight),
-            ("max-inline-size", PropertyId::MaxWidth),
-            ("max-block-size", PropertyId::MaxHeight),
-            ("margin-inline-start", PropertyId::MarginLeft),
-            ("margin-inline-end", PropertyId::MarginRight),
-            ("margin-block-start", PropertyId::MarginTop),
-            ("margin-block-end", PropertyId::MarginBottom),
-            ("padding-inline-start", PropertyId::PaddingLeft),
-            ("padding-inline-end", PropertyId::PaddingRight),
-            ("padding-block-start", PropertyId::PaddingTop),
-            ("padding-block-end", PropertyId::PaddingBottom),
-            ("inset-inline-start", PropertyId::Left),
-            ("inset-inline-end", PropertyId::Right),
-            ("inset-block-start", PropertyId::Top),
-            ("inset-block-end", PropertyId::Bottom),
-        ][..]
-    } else {
-        &[][..]
-    };
-    if let Some((_, property)) = logical
-        .iter()
-        .find(|(logical, _)| name.eq_ignore_ascii_case(logical))
-    {
+    if let Some(ignored) = super::logical::shorthand(name, value, writing.0, add) {
+        return ignored;
+    }
+    if let Some(property) = super::logical::longhand(name, writing.0) {
         let value = value.trim();
         if !value.is_empty() {
-            add(*property, value, 0);
+            add(property, value, 0);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("-webkit-box-orient")
+        || name.eq_ignore_ascii_case("-webkit-box-direction")
+        || name.eq_ignore_ascii_case("-webkit-box-align")
+        || name.eq_ignore_ascii_case("-webkit-box-pack")
+        || name.eq_ignore_ascii_case("-webkit-box-flex")
+    {
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("display") {
+        let word = value.trim();
+        let mapped = if word.eq_ignore_ascii_case("-webkit-box") {
+            "block"
+        } else if word.eq_ignore_ascii_case("-webkit-inline-box") {
+            "inline-block"
+        } else {
+            word
+        };
+        if !mapped.is_empty() {
+            add(PropertyId::Display, mapped, 0);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("corner-shape") {
+        let value = value.trim();
+        if !value.is_empty() {
+            add(PropertyId::CornerShape, value, 0);
+            add(PropertyId::CornerTopLeftShape, value, 1);
+            add(PropertyId::CornerTopRightShape, value, 2);
+            add(PropertyId::CornerBottomRightShape, value, 3);
+            add(PropertyId::CornerBottomLeftShape, value, 4);
+        }
+        return 0;
+    }
+
+    if name.eq_ignore_ascii_case("-webkit-line-clamp") {
+        if legacy_box {
+            add(PropertyId::LineClamp, value, 0);
         }
         return 0;
     }

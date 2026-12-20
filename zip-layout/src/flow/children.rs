@@ -24,6 +24,38 @@ pub(super) fn layout_children_floating(
     containing: Containing,
     flow: &mut Flow<'_>,
     independent: bool,
+    outside: &float::Floats,
+) -> (f32, float::Floats) {
+    layout_children_range_floating(
+        document,
+        parent,
+        styles,
+        content,
+        collapse_first,
+        containing,
+        flow,
+        independent,
+        None,
+        outside,
+    )
+}
+
+/// Lays out a contiguous range of the block children of one node.
+///
+/// The range is a pair of indexes into the block children of the parent. It
+/// lets the caller lay out an anonymous inline segment between two blocks.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn layout_children_range_floating(
+    document: &Document,
+    parent: NodeId,
+    styles: &ComputedStyles<'_>,
+    content: ContentRect,
+    collapse_first: bool,
+    containing: Containing,
+    flow: &mut Flow<'_>,
+    independent: bool,
+    range: Option<(usize, usize)>,
+    outside: &float::Floats,
 ) -> (f32, float::Floats) {
     // A grid container places its children in tracks, a flex container on one
     // line, and a block stacks them; every other box keeps the block path.
@@ -73,6 +105,8 @@ pub(super) fn layout_children_floating(
     let mut top = content.y;
     let mut pending_bottom: f32 = 0.0;
     let mut first = true;
+    let mut cleared = false;
+    let mut last_clearance = false;
     let mut floats = float::Floats::new();
     let mut deferred: Vec<(NodeId, f32)> = Vec::new();
     if document.node(parent).is_none() {
@@ -80,8 +114,70 @@ pub(super) fn layout_children_floating(
     }
     // A block held by an inline wrapper takes the wrapper's place when the
     // wrapper carries no content before it; `inline_blocks` explains when.
-    for child in inline_blocks::children(document, styles, parent) {
+    let block_children = inline_blocks::children(document, styles, parent);
+    let mut child_index = 0usize;
+    while child_index < block_children.len() {
+        let child = block_children[child_index];
+        child_index += 1;
+        let position = child_index - 1;
+        if range.is_some_and(|(start, end)| position < start || position >= end) {
+            continue;
+        }
         let style = styles.get(child);
+        // A run of table-internal boxes in a block gets one anonymous table
+        // around it, so cells share a row and rows stack as a table.
+        if table::is_internal(style)
+            && float::side(style).is_none()
+            && scheme(style) != Scheme::Absolute
+            && !is_fieldset(document, child)
+        {
+            let start = child_index - 1;
+            let mut end = child_index;
+            let limit = range.map_or(block_children.len(), |(_, end)| end);
+            while end < limit {
+                let next = block_children[end];
+                let next_style = styles.get(next);
+                if !table::is_internal(next_style)
+                    || float::side(next_style).is_some()
+                    || scheme(next_style) == Scheme::Absolute
+                {
+                    break;
+                }
+                end += 1;
+            }
+            let table_top = if first { top } else { top + pending_bottom };
+            let intrinsic = table::intrinsic_width_children(
+                document,
+                styles,
+                &block_children[start..end],
+                content.width,
+                flow.fonts,
+            );
+            let width = intrinsic.min(content.width.max(0.0)).max(0.0);
+            let table_x = if container_rtl {
+                content.x + (content.width - width).max(0.0)
+            } else {
+                content.x
+            };
+            let height = table::layout_anonymous_table(
+                document,
+                styles,
+                &block_children[start..end],
+                ContentRect {
+                    x: table_x,
+                    y: table_top,
+                    width,
+                    height: None,
+                },
+                containing,
+                flow,
+            );
+            top = table_top + height;
+            pending_bottom = 0.0;
+            first = false;
+            child_index = end;
+            continue;
+        }
         let column = style.is_some_and(|computed| {
             let display = computed.get(PropertyId::Display).trim();
             display.eq_ignore_ascii_case("table-column")
@@ -104,7 +200,7 @@ pub(super) fn layout_children_floating(
         }
         // A float leaves the flow: it gives no height to this block and no
         // place to the boxes after it, and it collapses no margin.
-        if let Some(side) = float::side(style) {
+        if let Some(side) = float::side_in(style, styles.get(parent)) {
             layout_float(
                 document,
                 child,
@@ -137,7 +233,10 @@ pub(super) fn layout_children_floating(
         // `clear` moves the box below the floats it names before its own
         // layout starts, so its top margin is kept and its content follows.
         let clear = float::clear(style);
-        let clearance = floats.clearance(clear, child_top);
+        let combined = floats.merged(outside);
+        let clearance = combined.clearance(clear, child_top);
+        cleared |= clearance.is_some();
+        last_clearance = clearance.is_some();
         let child_top = clearance.unwrap_or(child_top);
         if scheme(style) == Scheme::Absolute {
             // Out of the flow: it gives no height to the parent and no place
@@ -149,7 +248,7 @@ pub(super) fn layout_children_floating(
                 deferred.push((child, child_top));
             } else {
                 layout_absolute(
-                    document, child, styles, child_top, content, containing, flow,
+                    document, child, parent, styles, child_top, content, containing, flow,
                 );
             }
             continue;
@@ -161,6 +260,7 @@ pub(super) fn layout_children_floating(
                 layout_absolute(
                     document,
                     pending,
+                    parent,
                     styles,
                     pending_top,
                     content,
@@ -200,7 +300,7 @@ pub(super) fn layout_children_floating(
                 parent: child_parent,
                 containing,
             },
-            &floats,
+            &combined,
             flow,
         );
         let mut bottom = child_top + height;
@@ -228,7 +328,7 @@ pub(super) fn layout_children_floating(
                         dy = top - block.y;
                     }
                 } else if let Some(edge) =
-                    floats.avoid(block.x, block.x + block.width, block.y, block.height)
+                    combined.avoid(block.x, block.x + block.width, block.y, block.height)
                 {
                     dy = edge - block.y;
                 }
@@ -251,13 +351,15 @@ pub(super) fn layout_children_floating(
     }
     for (child, child_top) in deferred {
         layout_absolute(
-            document, child, styles, child_top, content, containing, flow,
+            document, child, parent, styles, child_top, content, containing, flow,
         );
     }
     let height = top - content.y;
-    let height = if !independent
-        && collapses_bottom(styles.get(parent), content.width)
+    let height = if range.is_none()
+        && !independent
+        && crate::margin::collapses_bottom_with(styles.get(parent), content.width, height)
         && !has_trailing_inline_content(document, styles, parent)
+        && !(cleared && !last_clearance)
     {
         height
     } else {
@@ -295,6 +397,16 @@ pub(crate) fn layout_children(
         containing,
         flow,
         false,
+        &float::Floats::new(),
     )
     .0
+}
+
+/// Reports whether a node is an HTML `fieldset` element, which stays a block
+/// box even when its display asks for an internal table display.
+fn is_fieldset(document: &Document, node: NodeId) -> bool {
+    document
+        .node(node)
+        .and_then(|current| current.as_element())
+        .is_some_and(|element| element.qualified_name().eq_ignore_ascii_case("fieldset"))
 }

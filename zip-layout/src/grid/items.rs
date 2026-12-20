@@ -99,6 +99,7 @@ pub(super) fn layout_items(
     column_gap: f32,
     row_gap: f32,
     vertical_writing: bool,
+    row_lanes: bool,
     align_items: grid_style::Alignment,
     justify_items: grid_style::Alignment,
     content: ContentRect,
@@ -145,7 +146,9 @@ pub(super) fn layout_items(
             } else {
                 grid_style::justify_self(child_style, justify_items)
             };
-            if vertical_writing && let Some(keyword) = crate::style::width_keyword(child_style) {
+            if (vertical_writing || row_lanes)
+                && let Some(keyword) = crate::style::width_keyword(child_style)
+            {
                 let available = cell_width.max(0.0);
                 let maximum =
                     text::max_content_width(document, styles, placed.node, available, flow.fonts);
@@ -159,8 +162,11 @@ pub(super) fn layout_items(
                     maximum
                 };
             } else if width_auto
-                && (vertical_writing || !is_grid(child_style))
-                && (x_align.align != Align::Stretch || auto_margin)
+                && ((row_lanes
+                    && !crate::grid::is_subgrid(child_style)
+                    && !flex_style::writing_vertical(child_style))
+                    || ((vertical_writing || !is_grid(child_style))
+                        && (x_align.align != Align::Stretch || auto_margin)))
             {
                 let available = cell_width.max(0.0);
                 let preferred =
@@ -217,7 +223,7 @@ fn order_value(style: Option<&ComputedStyle<'_>>) -> i32 {
 ///
 /// CSS blockifies every in-flow child of a grid container, so an element needs
 /// no `display: block` here. Text is not turned into an anonymous item yet.
-fn is_item(document: &Document, node: NodeId) -> bool {
+pub(super) fn is_item(document: &Document, node: NodeId) -> bool {
     const SILENT: [&str; 8] = [
         "script", "style", "template", "noscript", "title", "head", "link", "meta",
     ];

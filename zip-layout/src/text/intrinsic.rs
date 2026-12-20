@@ -8,7 +8,7 @@
 //! space after a glyph stays in the same piece.
 
 use super::collect::Token;
-use super::lines::{self, breaks_between};
+use super::lines;
 use super::style::{Indent, WhiteSpace};
 use crate::font::FontSet;
 
@@ -16,12 +16,7 @@ use crate::font::FontSet;
 pub(super) fn preferred_width(tokens: &[Token], fonts: &FontSet) -> f32 {
     lines::build(tokens, f32::MAX, Indent::none(), 0.0, fonts)
         .iter()
-        .map(|line| {
-            line.placed
-                .iter()
-                .map(|placed| placed.x + placed.width)
-                .fold(0.0, f32::max)
-        })
+        .map(|line| line.width)
         .fold(0.0, f32::max)
 }
 
@@ -39,6 +34,7 @@ pub(super) fn hanging_width(
         after_break: 0.0,
         hang_first,
         hang_last,
+        allow_end: false,
     };
     lines::build(tokens, f32::MAX, indent, 0.0, fonts)
         .iter()
@@ -58,9 +54,19 @@ pub(super) fn min_content_width(tokens: &[Token], fonts: &FontSet) -> f32 {
                     .first()
                     .is_some_and(|(_, style)| style.white_space.wraps());
                 for (position, (character, style)) in word.iter().enumerate() {
-                    let may_break = position > 0
-                        && (style.breaks_min_content
-                            || breaks_between(word[position - 1].0, *character));
+                    if lines::zero_width(*character) {
+                        continue;
+                    }
+                    let previous = word[..position]
+                        .iter()
+                        .rev()
+                        .find(|(character, _)| !lines::zero_width(*character))
+                        .map(|(character, _)| *character);
+                    let joined = position > 0 && lines::zero_width(word[position - 1].0);
+                    let may_break = !joined
+                        && previous.is_some_and(|before| {
+                            style.breaks_min_content || style.breaks_between(before, *character)
+                        });
                     if wraps && may_break {
                         widest = widest.max(current);
                         current = 0.0;
@@ -68,9 +74,9 @@ pub(super) fn min_content_width(tokens: &[Token], fonts: &FontSet) -> f32 {
                     current += style.glyph_width(*character, fonts);
                 }
             }
-            Token::Space { style, .. } => {
+            Token::Space { style, wraps, .. } => {
                 let advance = style.space_width(fonts);
-                if !style.white_space.wraps() {
+                if !*wraps {
                     current += advance;
                 } else if style.white_space == WhiteSpace::BreakSpaces {
                     // A break may follow each preserved space, so the space
@@ -90,9 +96,9 @@ pub(super) fn min_content_width(tokens: &[Token], fonts: &FontSet) -> f32 {
             }
             Token::Tab { style } => {
                 if !style.white_space.wraps() {
-                    current += style.tab_advance(current);
+                    current += style.tab_advance(current, fonts);
                 } else if style.white_space == WhiteSpace::BreakSpaces {
-                    current += style.tab_advance(current);
+                    current += style.tab_advance(current, fonts);
                     widest = widest.max(current);
                     current = 0.0;
                 } else {
@@ -111,9 +117,12 @@ pub(super) fn min_content_width(tokens: &[Token], fonts: &FontSet) -> f32 {
                 }
             }
             Token::SoftHyphen { style } => {
-                widest = widest.max(current + style.glyph_width('-', fonts));
+                if style.hyphenate {
+                    widest = widest.max(current + style.glyph_width('-', fonts));
+                }
                 current = 0.0;
             }
+            Token::BidiControl { .. } => {}
             Token::Edge { width, .. } => {
                 current = (current + width).max(0.0);
             }

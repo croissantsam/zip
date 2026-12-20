@@ -2,12 +2,15 @@
 
 use zip_style::{ComputedStyle, PropertyId};
 
+/// One resolved layer URL, its link parameter modifiers and its resolution.
+type LayerUrl = (String, Vec<(String, String)>, f32);
+
 /// Reads the URL of one layer of an image property list.
 ///
-/// Only a `url()` layer is read here; a gradient layer returns `None` and is
-/// painted by the gradient path. `layer` is the zero-based index among the
-/// top-level comma separated layers.
-pub(crate) fn layer_url(value: &str, layer: usize) -> Option<(String, Vec<(String, String)>)> {
+/// Only a `url()` or `image-set()` layer is read here; a gradient layer
+/// returns `None` and is painted by the gradient path. `layer` is the
+/// zero-based index among the top-level comma separated layers.
+pub(crate) fn layer_url(value: &str, layer: usize) -> Option<LayerUrl> {
     let mut depth = 0_i32;
     let mut quote: Option<char> = None;
     let mut start = 0_usize;
@@ -40,6 +43,10 @@ pub(crate) fn layer_url(value: &str, layer: usize) -> Option<(String, Vec<(Strin
     }
     let part = found?.trim();
     let lower = part.to_ascii_lowercase();
+    if lower.starts_with("image-set(") || lower.starts_with("-webkit-image-set(") {
+        let (url, resolution) = super::image_set::pick(part)?;
+        return Some((url, Vec::new(), resolution as f32));
+    }
     let open = lower.find("url(")?;
     if open != 0 {
         return None;
@@ -55,11 +62,11 @@ pub(crate) fn layer_url(value: &str, layer: usize) -> Option<(String, Vec<(Strin
         }
         let after = inner.get(close + 1..)?.trim();
         let modifiers = after.strip_suffix(')').unwrap_or(after).trim();
-        return Some((url.to_owned(), modifier_params(modifiers)));
+        return Some((url.to_owned(), modifier_params(modifiers), 1.0));
     }
     let close = trimmed.rfind(')')?;
     let url = trimmed.get(..close)?.trim();
-    (!url.is_empty()).then(|| (url.to_owned(), Vec::new()))
+    (!url.is_empty()).then(|| (url.to_owned(), Vec::new(), 1.0))
 }
 
 /// Reads `param(...)` link parameter functions from one text.

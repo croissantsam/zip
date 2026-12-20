@@ -15,13 +15,30 @@
 //! content box of the container, as CSS says.
 
 mod column;
+mod intrinsic;
 mod items;
 mod line;
 mod rules;
 mod wrap;
 
 pub(crate) use crate::flex_style::is_flex;
-use crate::flex_style::{Align, Axis, Justify, Lines, Wrap, align, gap, justify, lines};
+
+/// Returns the intrinsic content width of a flex container, for callers that
+/// size an inline-level flex box or an `auto`-width flex item.
+pub(crate) fn intrinsic_width(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    available: f32,
+    fonts: &FontSet,
+    maximum: bool,
+) -> f32 {
+    intrinsic::intrinsic_width(document, styles, node, available, fonts, maximum)
+}
+use crate::flex_style::{
+    Align, Axis, Justify, Lines, Wrap, align, gap, justify, lines, logical_row, safe,
+    writing_vertical,
+};
 use crate::*;
 use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
@@ -46,103 +63,12 @@ pub(super) struct FlexLayout {
     pub(super) main_gap: f32,
     /// Gap between adjacent lines along the cross axis.
     pub(super) cross_gap: f32,
-}
-
-/// The writing mode of a flex container, as the axes of its boxes and rules.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Writing {
-    Horizontal,
-    VerticalLr,
-    VerticalRl,
-    SidewaysRl,
-    SidewaysLr,
-}
-
-impl Writing {
-    fn read(style: Option<&ComputedStyle<'_>>) -> Self {
-        let text = style.map_or("", |style| style.get(PropertyId::WritingMode));
-        if text.eq_ignore_ascii_case("vertical-lr") {
-            Self::VerticalLr
-        } else if text.eq_ignore_ascii_case("vertical-rl") {
-            Self::VerticalRl
-        } else if text.eq_ignore_ascii_case("sideways-rl") {
-            Self::SidewaysRl
-        } else if text.eq_ignore_ascii_case("sideways-lr") {
-            Self::SidewaysLr
-        } else {
-            Self::Horizontal
-        }
-    }
-
-    fn vertical(self) -> bool {
-        self != Self::Horizontal
-    }
-
-    /// Maps one local rectangle into the physical frame of the container.
-    fn map_rect(
-        self,
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        content: ContentRect,
-        local: ContentRect,
-    ) -> (f32, f32, f32, f32) {
-        let u = x - local.x;
-        let v = y - local.y;
-        match self {
-            Self::Horizontal => (x, y, width, height),
-            Self::VerticalLr => (content.x + v, content.y + u, height, width),
-            Self::VerticalRl | Self::SidewaysRl => (
-                content.x + content.width - (v + height),
-                content.y + u,
-                height,
-                width,
-            ),
-            Self::SidewaysLr => (
-                content.x + v,
-                content.y + content.height.unwrap_or(0.0) - (u + width),
-                height,
-                width,
-            ),
-        }
-    }
-
-    fn map_flow(
-        self,
-        flow: &mut Flow<'_>,
-        box_start: usize,
-        run_start: usize,
-        rule_start: usize,
-        content: ContentRect,
-        local: ContentRect,
-    ) {
-        for block in &mut flow.boxes[box_start..] {
-            let (x, y, width, height) =
-                self.map_rect(block.x, block.y, block.width, block.height, content, local);
-            block.x = x;
-            block.y = y;
-            block.width = width;
-            block.height = height;
-        }
-        for run in &mut flow.runs[run_start..] {
-            let (x, y, width, height) =
-                self.map_rect(run.x, run.y, run.width, run.height, content, local);
-            run.x = x;
-            run.y = y;
-            run.width = width;
-            run.height = height;
-        }
-        for rule in &mut flow.rules[rule_start..] {
-            let (x, y, width, height) =
-                self.map_rect(rule.x, rule.y, rule.width, rule.height, content, local);
-            rule.x = x;
-            rule.y = y;
-            rule.width = width;
-            rule.height = height;
-            rule.horizontal = !rule.horizontal;
-        }
-    }
+    /// True when `align-items` asks for a safe fallback on overflow.
+    pub(super) align_safe: bool,
+    /// True when `align-content` asks for a safe fallback on overflow.
+    pub(super) content_safe: bool,
+    /// Main-axis limit of a column container, from `height` or `max-height`.
+    pub(super) max_height: Option<f32>,
 }
 
 /// Lays out the flex children of one node and returns the used content height.
@@ -157,49 +83,18 @@ pub(crate) fn layout_flex(
     containing: Containing,
     flow: &mut Flow<'_>,
 ) -> f32 {
-    let style = styles.get(parent);
-    let mode = if Wrap::read(style).wraps() {
-        Writing::read(style)
-    } else {
-        Writing::Horizontal
-    };
-    if !mode.vertical() {
-        let height = layout_items(document, parent, styles, content, containing, flow);
-        let Some(node) = document.node(parent) else {
-            return height;
-        };
-        for child in node.children() {
-            if scheme(styles.get(*child)) == Scheme::Absolute {
-                layout_absolute(
-                    document, *child, styles, content.y, content, containing, flow,
-                );
-            }
-        }
+    let height = layout_items(document, parent, styles, content, containing, flow);
+    let Some(node) = document.node(parent) else {
         return height;
-    }
-    let local = ContentRect {
-        x: content.x,
-        y: content.y,
-        width: content.height.unwrap_or(content.width).max(0.0),
-        height: Some(content.width.max(0.0)),
     };
-    let box_start = flow.boxes.len();
-    let run_start = flow.runs.len();
-    let rule_start = flow.rules.len();
-    let _ = layout_items(document, parent, styles, local, containing, flow);
-    if let Some(node) = document.node(parent) {
-        for child in node.children() {
-            if scheme(styles.get(*child)) == Scheme::Absolute {
-                layout_absolute(document, *child, styles, local.y, local, containing, flow);
-            }
+    for child in node.children() {
+        if scheme(styles.get(*child)) == Scheme::Absolute {
+            layout_absolute(
+                document, *child, parent, styles, content.y, content, containing, flow,
+            );
         }
     }
-    mode.map_flow(flow, box_start, run_start, rule_start, content, local);
-    let bottom = flow.boxes[box_start..]
-        .iter()
-        .map(|block| block.y + block.height - content.y)
-        .fold(0.0f32, f32::max);
-    content.height.unwrap_or(bottom)
+    height
 }
 
 /// Lays out the flex items of one node and returns the used content height.
@@ -218,10 +113,29 @@ fn layout_items(
     let axis = Axis::read(style);
     let justify = justify(style);
     let align = align(style);
-    let main_gap = gap(style, axis.is_row(), content.width, content.height);
-    let cross_gap = gap(style, !axis.is_row(), content.width, content.height);
+    let row = logical_row(style);
+    // In a vertical writing mode the inline axis is vertical, so a
+    // `column-gap` percentage resolves against the height and a `row-gap`
+    // percentage against the width.
+    let (gap_width, gap_height) = if writing_vertical(style) {
+        (content.height.unwrap_or(0.0), content.width)
+    } else {
+        (content.width, content.height.unwrap_or(0.0))
+    };
+    let main_gap = gap(style, row, gap_width, Some(gap_height));
+    let cross_gap = gap(style, !row, gap_width, Some(gap_height));
 
-    let mut items = items::collect(document, node, styles, &content, flow.fonts, axis);
+    let mut items = items::collect(
+        document,
+        node,
+        styles,
+        &content,
+        flow.fonts,
+        axis,
+        align,
+        flow.viewport,
+        flow.image_sizes,
+    );
     if items.is_empty() {
         return 0.0;
     }
@@ -229,6 +143,10 @@ fn layout_items(
     let clipped = items.iter().any(|item| {
         let style = styles.get(item.node);
         crate::style::clips(style) || crate::style::clips_y(style)
+    });
+    let max_height = content.height.or_else(|| {
+        let value = length_px(style, PropertyId::MaxHeight, content.height.unwrap_or(0.0))?;
+        value.is_finite().then_some(value.max(0.0))
     });
     let options = FlexLayout {
         content,
@@ -240,6 +158,9 @@ fn layout_items(
         content_align: lines(style),
         main_gap,
         cross_gap,
+        align_safe: safe(style, PropertyId::AlignItems),
+        content_safe: safe(style, PropertyId::AlignContent),
+        max_height,
     };
     // Any column with a definite height shares its free space, whether or
     // not an item clips: `column` handles grow, shrink and justify-content.

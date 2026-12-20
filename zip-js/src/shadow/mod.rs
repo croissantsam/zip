@@ -30,16 +30,7 @@ pub(crate) fn clear() {
 }
 
 /// The shadow classes and the `Element` methods of one realm.
-const CLASSES: &str = concat!(
-    include_str!("js/core.js"),
-    include_str!("js/declarative.js"),
-    include_str!("js/slots.js"),
-    include_str!("js/clone.js"),
-    include_str!("js/slot-api.js"),
-    include_str!("js/template.js"),
-    include_str!("js/serialization.js"),
-    include_str!("js/internals.js")
-);
+const CLASSES: &str = include_str!("js/core.js");
 
 /// Installs the shadow classes and the `Element` methods.
 ///

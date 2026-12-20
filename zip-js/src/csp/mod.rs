@@ -10,17 +10,7 @@ use crate::ScriptError;
 use v8::PinScope;
 
 /// The policy model, matching and violation events.
-const CLASSES: &str = concat!(
-    include_str!("js/parse.js"),
-    include_str!("js/checks.js"),
-    include_str!("js/source-match.js"),
-    include_str!("js/hashes-reporting.js"),
-    include_str!("js/enforce.js"),
-    include_str!("js/handlers.js"),
-    include_str!("js/eval.js"),
-    include_str!("js/events.js"),
-    include_str!("js/observers.js"),
-);
+const CLASSES: &str = include_str!("js/parse.js");
 
 /// Installs the CSP globals into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

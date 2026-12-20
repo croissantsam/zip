@@ -27,6 +27,7 @@ mod clip_text;
 mod corner;
 mod decode;
 mod decor;
+mod filter;
 mod font;
 mod gap;
 mod gradient;

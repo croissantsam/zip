@@ -13,12 +13,7 @@ use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 
 /// The `Range` and `StaticRange` classes of one realm.
-const CLASSES: &str = concat!(
-    include_str!("js/helpers.js"),
-    include_str!("js/operations.js"),
-    include_str!("js/live-apply.js"),
-    include_str!("js/range-class.js"),
-);
+const CLASSES: &str = include_str!("js/helpers.js");
 
 /// Wires the live range updates into the tree and data methods.
 ///

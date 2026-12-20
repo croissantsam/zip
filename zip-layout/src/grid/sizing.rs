@@ -3,6 +3,119 @@
 use super::tracks::{share_free, span_size};
 use crate::grid_style::Track;
 
+/// Reports whether a track takes its minimum from the content minimum.
+fn takes_min(track: Track) -> bool {
+    match track {
+        Track::Auto { .. } => true,
+        Track::Flex { auto_min, .. } => auto_min,
+        Track::Px(_) => false,
+    }
+}
+
+/// Returns the flex factor of a track, or zero for a non-flexible track.
+fn flex_factor(track: Track) -> f32 {
+    match track {
+        Track::Flex { fr, .. } => fr,
+        _ => 0.0,
+    }
+}
+
+/// Resolves the used size of every flexible track.
+///
+/// With a definite `available` size, the free space is divided by the sum of
+/// the flex factors. A track whose share is below its base size is treated as
+/// inflexible and the division restarts. Without a definite size, the flex
+/// fraction comes from the base sizes and the maximum content contributions.
+fn resolve_flex(
+    tracks: &[Track],
+    sizes: &mut [f32],
+    available: Option<f32>,
+    gap: f32,
+    intrinsics: &[(usize, usize, f32, f32)],
+) {
+    if !tracks
+        .iter()
+        .any(|track| matches!(track, Track::Flex { fr, .. } if *fr > 0.0))
+    {
+        return;
+    }
+    if let Some(space) = available {
+        let total_gap = gap * (tracks.len().saturating_sub(1)) as f32;
+        let space = space - total_gap;
+        let mut flexible: Vec<usize> = tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, track)| flex_factor(**track) > 0.0)
+            .map(|(index, _)| index)
+            .collect();
+        let mut outside: f32 = tracks
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !flexible.contains(index))
+            .map(|(index, _)| sizes[index])
+            .sum();
+        let mut fraction = 0.0_f32;
+        for _ in 0..tracks.len() + 1 {
+            if flexible.is_empty() {
+                break;
+            }
+            let factors: f32 = flexible
+                .iter()
+                .map(|&index| flex_factor(tracks[index]))
+                .sum();
+            let leftover = (space - outside).max(0.0);
+            fraction = leftover / factors.max(1.0);
+            let violated: Vec<usize> = flexible
+                .iter()
+                .copied()
+                .filter(|&index| fraction * flex_factor(tracks[index]) < sizes[index] - 0.001)
+                .collect();
+            if violated.is_empty() {
+                break;
+            }
+            for index in violated {
+                flexible.retain(|&other| other != index);
+                outside += sizes[index];
+            }
+        }
+        for (index, track) in tracks.iter().enumerate() {
+            if flex_factor(*track) > 0.0 {
+                let size = if flexible.contains(&index) {
+                    fraction * flex_factor(*track)
+                } else {
+                    sizes[index]
+                };
+                sizes[index] = sizes[index].max(size);
+            }
+        }
+        return;
+    }
+    let mut fraction = 0.0_f32;
+    for (index, track) in tracks.iter().enumerate() {
+        let factor = flex_factor(*track);
+        if factor > 0.0 {
+            fraction = fraction.max(sizes[index] / factor);
+        }
+    }
+    for &(start, span, _min, max) in intrinsics {
+        let end = (start + span).min(tracks.len());
+        let Some(part) = tracks.get(start..end) else {
+            continue;
+        };
+        let factor: f32 = part.iter().map(|track| flex_factor(*track)).sum();
+        if factor <= 0.0 {
+            continue;
+        }
+        fraction = fraction.max(max.max(0.0) / factor.max(1.0));
+    }
+    for (index, track) in tracks.iter().enumerate() {
+        let factor = flex_factor(*track);
+        if factor > 0.0 {
+            sizes[index] = sizes[index].max(fraction * factor);
+        }
+    }
+}
+
 /// Sizes the columns of the grid and returns their used widths.
 pub(super) fn size_columns(
     tracks: &[Track],
@@ -27,33 +140,41 @@ pub(super) fn size_columns(
         if span != 1 {
             continue;
         }
-        let Some(track) = tracks.get(col) else {
+        let Some(&track) = tracks.get(col) else {
             continue;
         };
-        if matches!(track, Track::Auto { .. }) {
+        if takes_min(track) {
             sizes[col] = sizes[col].max(min);
+        }
+        if matches!(track, Track::Auto { .. }) {
             let limit = limits[col].unwrap_or(sizes[col]);
             limits[col] = Some(limit.max(max).max(sizes[col]));
         }
     }
-    // An item spanning several tracks adds its deficit to the auto tracks of
-    // its span, first for its minimum and then for its maximum contribution.
+    // An item spanning several tracks adds its deficit to the content tracks
+    // of its span, first for its minimum and then for its maximum contribution.
     for &(col, span, min, max) in intrinsics {
         if span <= 1 {
             continue;
+        }
+        let content: Vec<usize> = (col..(col + span).min(tracks.len()))
+            .filter(|index| matches!(tracks.get(*index), Some(Track::Auto { .. })))
+            .collect();
+        if content.is_empty() {
+            continue;
+        }
+        let current = span_size(&sizes, col, span, gap);
+        if min > current {
+            let share = (min - current) / content.len() as f32;
+            for &index in &content {
+                sizes[index] += share;
+            }
         }
         let autos: Vec<usize> = (col..(col + span).min(tracks.len()))
             .filter(|index| matches!(tracks.get(*index), Some(Track::Auto { .. })))
             .collect();
         if autos.is_empty() {
             continue;
-        }
-        let current = span_size(&sizes, col, span, gap);
-        if min > current {
-            let share = (min - current) / autos.len() as f32;
-            for &index in &autos {
-                sizes[index] += share;
-            }
         }
         let current_limit: f32 = (col..(col + span).min(tracks.len()))
             .map(|index| limits[index].unwrap_or(sizes[index]))
@@ -92,40 +213,32 @@ pub(super) fn size_columns(
             .collect();
         share_free(&autos, &limits, &mut sizes, free);
     }
-    let free = (available - total_gap - sizes.iter().sum::<f32>()).max(0.0);
-    let total_fr: f32 = tracks
-        .iter()
-        .map(|track| match *track {
-            Track::Flex { fr, .. } => fr,
-            _ => 0.0,
-        })
-        .sum();
-    if total_fr > 0.0 && free > 0.0 {
-        for (track, size) in tracks.iter().zip(sizes.iter_mut()) {
-            if let Track::Flex { fr, .. } = *track {
-                if total_fr >= 1.0 {
-                    *size += free * fr / total_fr;
-                } else {
-                    *size += free * fr;
-                }
-            }
+    resolve_flex(
+        tracks,
+        &mut sizes,
+        if definite { Some(available) } else { None },
+        gap,
+        intrinsics,
+    );
+    if definite && stretch {
+        let free = (available - total_gap - sizes.iter().sum::<f32>()).max(0.0);
+        if free > 0.0 {
+            // Auto tracks share the leftover space, up to a `fit-content()` cap.
+            let autos: Vec<usize> = tracks
+                .iter()
+                .enumerate()
+                .filter(|(_, track)| matches!(track, Track::Auto { stretch: true, .. }))
+                .map(|(index, _)| index)
+                .collect();
+            let caps: Vec<Option<f32>> = tracks
+                .iter()
+                .map(|track| match track {
+                    Track::Auto { max, .. } => *max,
+                    _ => Some(f32::NEG_INFINITY),
+                })
+                .collect();
+            share_free(&autos, &caps, &mut sizes, free);
         }
-    } else if stretch && free > 0.0 {
-        // Auto tracks share the leftover space, up to a `fit-content()` cap.
-        let autos: Vec<usize> = tracks
-            .iter()
-            .enumerate()
-            .filter(|(_, track)| matches!(track, Track::Auto { .. }))
-            .map(|(index, _)| index)
-            .collect();
-        let caps: Vec<Option<f32>> = tracks
-            .iter()
-            .map(|track| match track {
-                Track::Auto { max, .. } => *max,
-                _ => Some(f32::NEG_INFINITY),
-            })
-            .collect();
-        share_free(&autos, &caps, &mut sizes, free);
     }
     sizes
 }
@@ -142,7 +255,8 @@ pub(super) fn size_rows(
         .iter()
         .map(|track| match *track {
             Track::Px(value) => value,
-            Track::Flex { .. } | Track::Auto { .. } => 0.0,
+            Track::Flex { min, .. } => min.max(0.0),
+            Track::Auto { min, .. } => min.max(0.0),
         })
         .collect();
     let mut limits: Vec<Option<f32>> = tracks
@@ -164,12 +278,7 @@ pub(super) fn size_rows(
             continue;
         }
         let content_tracks: Vec<usize> = (row..(row + span).min(tracks.len()))
-            .filter(|index| {
-                matches!(
-                    tracks.get(*index),
-                    Some(Track::Auto { .. } | Track::Flex { .. })
-                )
-            })
+            .filter(|index| tracks.get(*index).is_some_and(|track| takes_min(*track)))
             .collect();
         if content_tracks.is_empty() {
             continue;
@@ -210,13 +319,13 @@ pub(super) fn size_rows(
     }
     if definite.is_none() {
         for (index, track) in tracks.iter().enumerate() {
-            if matches!(track, Track::Auto { .. } | Track::Flex { .. }) {
+            if matches!(track, Track::Auto { .. }) {
                 sizes[index] = limits[index].unwrap_or(sizes[index]).max(sizes[index]);
             }
         }
     }
+    let total_gap = gap * (tracks.len().saturating_sub(1)) as f32;
     if let Some(height) = definite {
-        let total_gap = gap * (tracks.len().saturating_sub(1)) as f32;
         let free = (height - total_gap - sizes.iter().sum::<f32>()).max(0.0);
         let autos: Vec<usize> = tracks
             .iter()
@@ -225,25 +334,19 @@ pub(super) fn size_rows(
             .map(|(index, _)| index)
             .collect();
         share_free(&autos, &limits, &mut sizes, free);
+    }
+    resolve_flex(tracks, &mut sizes, definite, gap, intrinsics);
+    if let Some(height) = definite
+        && stretch
+    {
         let free = (height - total_gap - sizes.iter().sum::<f32>()).max(0.0);
-        let total_fr: f32 = tracks
-            .iter()
-            .map(|track| match *track {
-                Track::Flex { fr, .. } => fr,
-                _ => 0.0,
-            })
-            .sum();
-        if free > 0.0 && total_fr > 0.0 {
-            for (track, size) in tracks.iter().zip(sizes.iter_mut()) {
-                if let Track::Flex { fr, .. } = *track {
-                    if total_fr >= 1.0 {
-                        *size += free * fr / total_fr;
-                    } else {
-                        *size += free * fr;
-                    }
-                }
-            }
-        } else if stretch && free > 0.0 {
+        if free > 0.0 {
+            let stretchable: Vec<usize> = tracks
+                .iter()
+                .enumerate()
+                .filter(|(_, track)| matches!(track, Track::Auto { stretch: true, .. }))
+                .map(|(index, _)| index)
+                .collect();
             let caps: Vec<Option<f32>> = tracks
                 .iter()
                 .map(|track| match track {
@@ -251,7 +354,7 @@ pub(super) fn size_rows(
                     _ => Some(f32::NEG_INFINITY),
                 })
                 .collect();
-            share_free(&autos, &caps, &mut sizes, free);
+            share_free(&stretchable, &caps, &mut sizes, free);
         }
     }
     sizes

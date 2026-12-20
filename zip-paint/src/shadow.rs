@@ -22,7 +22,7 @@ pub(crate) fn paint(
     shadow: &BoxShadow,
     shape: CornerShape,
 ) {
-    if frame.is_empty() || shadow.color[3] == 0 {
+    if shadow.color[3] == 0 {
         return;
     }
     let spread = whole(shadow.spread);
@@ -54,7 +54,13 @@ pub(crate) fn paint(
     if area.is_empty() {
         return;
     }
-    let radius = (radius + spread as f32).max(0.0);
+    // A spread grows the radius of a rounded box, but a square box keeps
+    // square corners whatever the spread is.
+    let radius = if radius > 0.0 {
+        (radius + spread as f32).max(0.0)
+    } else {
+        0.0
+    };
     let sharp = Rect {
         x: left + pad,
         y: top + pad,
@@ -65,6 +71,21 @@ pub(crate) fn paint(
     let kernel = (blur(shadow.blur) / 2.0).round() as usize;
     if kernel > 0 {
         blur_mask(&mut mask, width as usize, height as usize, kernel);
+    }
+    // An outer shadow is cast only outside the border box of the element: it
+    // does not show through a transparent or missing background.
+    let box_radius = (radius - spread as f32).max(0.0);
+    for row in 0..i64::from(area.height) {
+        for column in 0..i64::from(area.width) {
+            let x = i64::from(area.x) + column;
+            let y = i64::from(area.y) + row;
+            if rect::inside_shaped(frame, box_radius, shape, x, y)
+                && let Some(cell) =
+                    mask.get_mut(row as usize * area.width as usize + column as usize)
+            {
+                *cell = 0;
+            }
+        }
     }
     composite(image, area, &mask, shadow.color);
 }

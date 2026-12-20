@@ -17,6 +17,7 @@
 
 pub(crate) mod calc;
 mod gradient;
+mod interpolate;
 mod mix;
 mod named;
 mod prelude;
@@ -25,8 +26,9 @@ mod relative;
 mod rgb;
 mod stops;
 mod syntax;
+mod wide;
 
-pub use gradient::parse_gradient;
+pub(crate) use gradient::parse_gradient_with;
 use mix::parse_color_mix;
 use named::parse_name;
 use rgb::{parse_hex, parse_hsl, parse_rgb};
@@ -39,6 +41,19 @@ pub struct GradientStop {
     pub position: f32,
     /// Color of the stop, 8-bit sRGB with straight alpha.
     pub color: [u8; 4],
+    /// Declared channels of a wide-gamut color, kept before sRGB mapping.
+    pub(crate) wide: Option<WideColor>,
+}
+
+/// A color stop before it is mapped to 8-bit sRGB.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct WideColor {
+    /// Gradient space code of the declared channels.
+    pub(crate) space: u8,
+    /// Channels in that space.
+    pub(crate) channels: [f64; 3],
+    /// Alpha from 0 to 1.
+    pub(crate) alpha: f64,
 }
 
 /// The largest number of color stops a gradient keeps.
@@ -49,12 +64,66 @@ pub const MAX_GRADIENT_STOPS: usize = 16;
 enum Space {
     /// sRGB, the default of the older tests.
     Srgb,
+    /// Linear sRGB.
+    SrgbLinear,
     /// HSL, with a hue interpolation method.
     Hsl,
+    /// HWB, with a hue interpolation method.
+    Hwb,
+    /// CIELAB.
+    Lab,
+    /// CIELCH, with a hue interpolation method.
+    Lch,
     /// OKLab.
     Oklab,
     /// OKLCH, with a hue interpolation method.
     Oklch,
+    /// Display P3.
+    DisplayP3,
+    /// Linear Display P3.
+    DisplayP3Linear,
+    /// A98 RGB.
+    A98Rgb,
+    /// Linear A98 RGB.
+    A98RgbLinear,
+    /// ProPhoto RGB.
+    ProphotoRgb,
+    /// Linear ProPhoto RGB.
+    ProphotoRgbLinear,
+    /// Rec. 2020.
+    Rec2020,
+    /// Linear Rec. 2020.
+    Rec2020Linear,
+    /// XYZ relative to D65.
+    XyzD65,
+    /// XYZ relative to D50.
+    XyzD50,
+}
+
+impl Space {
+    /// Returns the interpolation code that the painter reads.
+    fn code(self) -> u8 {
+        match self {
+            Self::Srgb => 0,
+            Self::Hsl => 1,
+            Self::Oklab => 2,
+            Self::Oklch => 3,
+            Self::Lab => 4,
+            Self::Lch => 5,
+            Self::SrgbLinear => 6,
+            Self::DisplayP3 => 7,
+            Self::DisplayP3Linear => 8,
+            Self::A98Rgb => 9,
+            Self::A98RgbLinear => 10,
+            Self::ProphotoRgb => 11,
+            Self::ProphotoRgbLinear => 12,
+            Self::Rec2020 => 13,
+            Self::Rec2020Linear => 14,
+            Self::XyzD65 => 15,
+            Self::XyzD50 => 16,
+            Self::Hwb => 17,
+        }
+    }
 }
 
 /// How a gradient travels around the hue wheel between two stops.
@@ -145,6 +214,7 @@ pub struct Gradient {
     stops: [GradientStop; MAX_GRADIENT_STOPS],
     count: usize,
     radial: Option<Radial>,
+    conic_center: Option<(f32, f32)>,
     repeating: bool,
     conic: bool,
     space: Space,
@@ -212,15 +282,46 @@ impl Gradient {
         &self.stops[..self.count]
     }
 
-    /// Returns the interpolation space: 0 sRGB, 1 HSL, 2 OKLab, 3 OKLCH.
+    /// Returns the interpolation space code.
+    ///
+    /// The codes name the same spaces as [`Gradient::mix`]: 0 sRGB, 1 HSL,
+    /// 2 OKLab, 3 OKLCH, 4 Lab, 5 LCH, 6 sRGB-linear, 7 display-p3, 8
+    /// display-p3-linear, 9 a98-rgb, 10 a98-rgb-linear, 11 prophoto-rgb, 12
+    /// prophoto-rgb-linear, 13 rec2020, 14 rec2020-linear, 15 xyz-d65, 16
+    /// xyz-d50 and 17 HWB.
     #[must_use]
     pub fn interpolation(&self) -> u8 {
-        match self.space {
-            Space::Srgb => 0,
-            Space::Hsl => 1,
-            Space::Oklab => 2,
-            Space::Oklch => 3,
+        self.space.code()
+    }
+
+    /// Interpolates two 8-bit sRGB colors in one interpolation space.
+    ///
+    /// `space` and `hue_method` take the values of [`Gradient::interpolation`]
+    /// and [`Gradient::hue_method`]. The result keeps straight alpha, rounded
+    /// once per channel to 8 bits.
+    #[must_use]
+    pub fn mix(from: [u8; 4], to: [u8; 4], ratio: f32, space: u8, hue_method: u8) -> [u8; 4] {
+        interpolate::mix(from, to, ratio, space, hue_method)
+    }
+
+    /// Interpolates two stops of this gradient by index, keeping the declared
+    /// channels of wide-gamut stops until after the mix.
+    #[must_use]
+    pub fn mix_pair(&self, from: usize, to: usize, ratio: f32) -> [u8; 4] {
+        match (self.stops.get(from), self.stops.get(to)) {
+            (Some(first), Some(second)) => {
+                interpolate::mix_stops(first, second, ratio, self.space.code(), self.hue_method())
+            }
+            _ => [0, 0, 0, 0],
         }
+    }
+
+    /// Returns the centre of a conic gradient as fractions of the box.
+    ///
+    /// `None` means the centre of the box, `(0.5, 0.5)`.
+    #[must_use]
+    pub fn conic_center(&self) -> Option<(f32, f32)> {
+        self.conic_center
     }
 
     /// Returns the hue method: 0 shorter, 1 longer, 2 increasing, 3 decreasing.
@@ -253,6 +354,7 @@ impl Gradient {
         let mut kept = [GradientStop {
             position: 0.0,
             color: [0, 0, 0, 0],
+            wide: None,
         }; MAX_GRADIENT_STOPS];
         let count = stops.len().min(MAX_GRADIENT_STOPS);
         kept[..count].copy_from_slice(&stops[..count]);
@@ -261,6 +363,7 @@ impl Gradient {
             stops: kept,
             count,
             radial,
+            conic_center: None,
             repeating,
             conic,
             space: Space::Srgb,
@@ -331,39 +434,4 @@ fn starts_from(args: &str) -> bool {
         && args
             .get(..5)
             .is_some_and(|head| head.eq_ignore_ascii_case("from "))
-}
-
-#[cfg(test)]
-mod a4_debug {
-    use super::*;
-    #[test]
-    fn dbg() {
-        let g = parse_gradient(
-            "linear-gradient(to right, blue 0% 50%, green 50%)",
-            100.0,
-            100.0,
-        );
-        eprintln!("mp-linear {:?}", g.as_ref().map(|g| g.stops().to_vec()));
-        let g = parse_gradient(
-            "conic-gradient(from 90deg, red 0 25%, green 25% 50%, blue 50% 75%, black 75% 100%)",
-            200.0,
-            200.0,
-        );
-        eprintln!(
-            "conic-angle {:?}",
-            g.as_ref()
-                .map(|g| (g.stops().to_vec(), g.angle_deg, g.is_conic()))
-        );
-        let g = parse_gradient(
-            "conic-gradient(orange -50% -25%, black -25% 25%, red 25% 50%, green 50% 75%, blue 75% 125%, purple 125% 150%)",
-            200.0,
-            200.0,
-        );
-        eprintln!("conic-range {:?}", g.as_ref().map(|g| g.stops().to_vec()));
-        let g = parse_gradient("linear-gradient(blue calc(2em), yellow)", 100.0, 100.0);
-        eprintln!(
-            "calc-em-default {:?}",
-            g.as_ref().map(|g| g.stops().to_vec())
-        );
-    }
 }

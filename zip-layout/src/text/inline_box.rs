@@ -44,6 +44,8 @@ pub(super) struct InlineBox {
     pub(super) rtl: bool,
     /// Width of the line the box stands in, which bounds an automatic width.
     available: f32,
+    /// First-line indent of the content, from `text-indent`.
+    indent: Indent,
     /// The margins of the box: top, right, bottom, left.
     margins: [f32; 4],
     /// Where the box stands in its line: its `vertical-align`.
@@ -113,7 +115,12 @@ impl InlineBox {
             }
         }
         let rtl = super::style::is_rtl(document, styles, node);
-        let vertical = Vertical::read(computed, style.line_height, style.font_size);
+        let vertical = Vertical::read(
+            computed,
+            style.line_height,
+            style.font_size,
+            parent.font_size,
+        );
         let blocks = if is_image {
             Vec::new()
         } else {
@@ -208,6 +215,7 @@ impl InlineBox {
             align: super::style::alignment(computed, rtl),
             rtl,
             available: available.max(0.0),
+            indent: super::style::text_indent(computed, available.max(0.0), style.font_size),
             margins: [
                 crate::vertical_margin(computed, PropertyId::MarginTop, available),
                 crate::margin_px(computed, PropertyId::MarginRight, available),
@@ -308,7 +316,7 @@ impl InlineBox {
         lines::build(
             &self.tokens,
             self.width(fonts).max(0.0),
-            Indent::none(),
+            self.indent,
             0.0,
             fonts,
         )

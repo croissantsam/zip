@@ -8,10 +8,11 @@
 //! work as sources. The spaces are the ones CSS Color 4 names; a space or a
 //! channel form the reader does not know gives `None`, and the box paints
 //! nothing.
-mod convert;
+pub(super) mod convert;
 mod space;
 
 use super::parse_with;
+use super::syntax::split_values;
 use space::Space;
 
 /// Reads one relative color function: `<fn>(from <color> <channels> [/ <alpha>])`.
@@ -33,7 +34,7 @@ pub(super) fn parse(function: &str, args: &str, current: Option<[u8; 4]>) -> Opt
         Some(text) => read_alpha(text)?,
         None => source[3],
     };
-    let words: Vec<&str> = main.split_whitespace().collect();
+    let words: Vec<&str> = split_values(main);
     let (space, values) = if function.eq_ignore_ascii_case("color") {
         let (name, values) = words.split_first()?;
         (Space::read(name)?, values)
@@ -99,7 +100,7 @@ fn parse_absolute(function: &str, args: &str) -> Option<[u8; 4]> {
         Some((main, alpha)) => (main.trim(), Some(alpha.trim())),
         None => (args.trim(), None),
     };
-    let values: Vec<&str> = main.split_whitespace().collect();
+    let values: Vec<&str> = split_values(main);
     if values.len() != 3 {
         return None;
     }
@@ -130,7 +131,9 @@ fn absolute_value(token: &str, (percent_base, number_base): (f64, f64)) -> Optio
     if token.eq_ignore_ascii_case("none") {
         return Some(0.0);
     }
-    let value = if let Some(number) = token.strip_suffix('%') {
+    let value = if token.to_ascii_lowercase().starts_with("calc(") {
+        super::calc::eval_number(token, 16.0, 19.2)?
+    } else if let Some(number) = token.strip_suffix('%') {
         number.trim().parse::<f64>().ok()? / 100.0 * percent_base
     } else if let Some(number) = token.strip_suffix("deg") {
         number.trim().parse::<f64>().ok()?
@@ -152,7 +155,7 @@ fn parse_color(args: &str) -> Option<[u8; 4]> {
         Some((main, alpha)) => (main.trim(), Some(alpha.trim())),
         None => (args.trim(), None),
     };
-    let words: Vec<&str> = main.split_whitespace().collect();
+    let words: Vec<&str> = split_values(main);
     let (name, values) = words.split_first()?;
     if values.len() != 3 {
         return None;
@@ -166,9 +169,13 @@ fn parse_color(args: &str) -> Option<[u8; 4]> {
             *slot = 0.0;
             continue;
         }
-        let value: f64 = match token.strip_suffix('%') {
-            Some(number) => number.trim().parse::<f64>().ok()? / 100.0,
-            None => token.parse::<f64>().ok()?,
+        let value: f64 = if token.to_ascii_lowercase().starts_with("calc(") {
+            super::calc::eval_number(token, 16.0, 19.2)?
+        } else {
+            match token.strip_suffix('%') {
+                Some(number) => number.trim().parse::<f64>().ok()? / 100.0,
+                None => token.parse::<f64>().ok()?,
+            }
         };
         if !value.is_finite() {
             return None;

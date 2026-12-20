@@ -7,12 +7,31 @@ use super::types::Placed;
 
 impl Builder<'_> {
     /// Places one collapsible or preserved space.
-    pub(super) fn space(&mut self, style: TextStyle, keep: bool) {
-        if self.line.placed.is_empty() && !keep {
+    pub(super) fn space(&mut self, style: TextStyle, keep: bool, wraps: bool) {
+        // A collapsible space at the start of a line is removed, even when
+        // only inline box edges stand before it: an edge is no content.
+        let content = self.line.placed.iter().any(|placed| {
+            placed.glyph
+                || placed.space
+                || placed.glue
+                || placed.inline.is_some()
+                || placed.control.is_some()
+        });
+        if !content && !keep {
             return;
         }
         let advance = style.space_width(self.fonts);
-        if style.white_space.wraps()
+        // A collapsible space after a line that already ended (a hanging
+        // punctuation mark or space) is removed: the next content starts a
+        // new line.
+        if self.hung && wraps && !keep && !self.line.placed.is_empty() {
+            self.close();
+            self.line.width = self.indent.rest;
+            self.hung = false;
+            self.break_at = None;
+            return;
+        }
+        if wraps
             && !self.line.placed.is_empty()
             && self.line.width + style.space_body(self.fonts) > self.width
         {
@@ -23,10 +42,13 @@ impl Builder<'_> {
                 self.break_at = None;
                 return;
             }
-            // A `break-spaces` space that does not fit breaks before
-            // itself when `overflow-wrap` or `line-break` allows that,
-            // so the space starts the next line.
-            if style.white_space == WhiteSpace::BreakSpaces && style.break_space {
+            // With no earlier opportunity, a `break-spaces` space that
+            // does not fit breaks before itself when `overflow-wrap` or
+            // `line-break` allows that, so the space starts the next line.
+            if style.white_space == WhiteSpace::BreakSpaces
+                && style.break_space
+                && (style.break_anywhere || break_before(&self.line.placed).is_none())
+            {
                 self.close();
                 self.line.width = self.indent.rest;
                 self.hung = false;
@@ -87,6 +109,14 @@ impl Builder<'_> {
     /// Places a no-break space, which advances but paints nothing.
     pub(super) fn no_break_space(&mut self, style: TextStyle) {
         let advance = style.space_width(self.fonts);
+        if style.break_anywhere
+            && !self.line.placed.is_empty()
+            && self.line.width + advance > self.width
+        {
+            self.close();
+            self.line.width = self.indent.rest;
+            self.break_at = None;
+        }
         self.hung = false;
         let x = self.line.width;
         self.line.placed.push(Placed {
@@ -97,7 +127,7 @@ impl Builder<'_> {
             character: None,
             space: false,
             keep: false,
-            glue: false,
+            glue: true,
             hang: false,
             control: None,
             inline: None,
@@ -112,6 +142,14 @@ impl Builder<'_> {
     /// Places a glue space, which forbids a break on both sides.
     pub(super) fn glue_space(&mut self, style: TextStyle) {
         let advance = style.space_width(self.fonts);
+        if style.break_anywhere
+            && !self.line.placed.is_empty()
+            && self.line.width + advance > self.width
+        {
+            self.close();
+            self.line.width = self.indent.rest;
+            self.break_at = None;
+        }
         self.hung = false;
         let x = self.line.width;
         self.line.placed.push(Placed {
@@ -145,7 +183,7 @@ impl Builder<'_> {
             self.break_at = None;
         }
         self.hung = false;
-        let advance = style.tab_advance(self.line.width);
+        let advance = style.tab_advance(self.line.width, self.fonts);
         let fits = self.line.width + advance <= self.width;
         if fits {
             place(&mut self.line, style, advance, false, false, false);
@@ -180,7 +218,7 @@ impl Builder<'_> {
                     self.line.placed.push(placed);
                 }
             }
-            let advance = style.tab_advance(self.line.width);
+            let advance = style.tab_advance(self.line.width, self.fonts);
             place(&mut self.line, style, advance, false, false, false);
             self.line.width += advance;
             self.hung = true;
@@ -204,7 +242,7 @@ impl Builder<'_> {
             self.line.width = self.indent.rest;
             self.hung = false;
             self.break_at = None;
-            let advance = style.tab_advance(self.line.width);
+            let advance = style.tab_advance(self.line.width, self.fonts);
             place(&mut self.line, style, advance, false, false, false);
             self.line.width += advance;
         }

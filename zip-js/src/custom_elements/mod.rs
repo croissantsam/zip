@@ -68,13 +68,7 @@ pub(crate) fn builtin_defined(name: &str, local_name: &str) -> bool {
 }
 
 /// The registry, the custom element state and the hooks.
-const CLASSES: &str = concat!(
-    include_str!("js/header.js"),
-    include_str!("js/registry.js"),
-    include_str!("js/upgrade.js"),
-    include_str!("js/element.js"),
-    include_str!("js/hooks.js"),
-);
+const CLASSES: &str = include_str!("js/header.js");
 
 /// Runs the creation hook after `document.createElement` or
 /// `createElementNS` builds an element: the element takes its options and

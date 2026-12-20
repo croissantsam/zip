@@ -66,6 +66,10 @@ pub(crate) struct Line {
     pub(crate) width: f32,
     /// Height of the line box, in CSS pixels.
     pub(crate) height: f32,
+    /// Room the line box grew above its baseline height, in CSS pixels.
+    pub(crate) up: f32,
+    /// Room the line box grew below its baseline height, in CSS pixels.
+    pub(crate) down: f32,
     /// True when the line may wrap: a line of `white-space: pre` keeps its
     /// words together and may overflow beside a float instead of moving down.
     pub(crate) wraps: bool,

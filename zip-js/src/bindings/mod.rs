@@ -23,14 +23,7 @@ pub(crate) use support::{throw_dom_error, throw_dom_exception, throw_type_error}
 pub(crate) use wrapper::{cached_node, node_from_object, node_object};
 
 /// The JavaScript classes behind the node wrappers.
-const CLASSES: &str = concat!(
-    include_str!("classes/core.js"),
-    include_str!("classes/lists.js"),
-    include_str!("classes/element.js"),
-    include_str!("classes/character-data.js"),
-    include_str!("classes/node.js"),
-    include_str!("classes/live-lists.js"),
-);
+const CLASSES: &str = include_str!("classes/core.js");
 
 thread_local! {
     static REALM_IDS: std::cell::RefCell<i32> = const { std::cell::RefCell::new(0) };

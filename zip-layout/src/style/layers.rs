@@ -13,20 +13,47 @@ pub(crate) fn layer(
     height: f32,
 ) -> Option<Background> {
     let style = style?;
-    layer_from(
+    let clip_all = style.get(PropertyId::BackgroundClip).trim();
+    if let Some(layer) = layer_from(
         style,
         LayerSource {
             image: style.get(PropertyId::BackgroundImage),
             repeat: style.get(PropertyId::BackgroundRepeat).trim(),
             position: style.get(PropertyId::BackgroundPosition).trim(),
             size: style.get(PropertyId::BackgroundSize).trim(),
-            clip: style.get(PropertyId::BackgroundClip).trim(),
+            clip: clip_piece(clip_all, 0),
+            origin: style.get(PropertyId::BackgroundOrigin).trim(),
             x,
             y,
             width,
             height,
         },
-    )
+    ) {
+        return Some(layer);
+    }
+    // A plain color also follows `background-clip`; it uses the value of the
+    // bottom-most background image layer.
+    let layers = style
+        .get(PropertyId::BackgroundImage)
+        .split(',')
+        .filter(|part| !part.trim().is_empty())
+        .count()
+        .max(1);
+    let clip = clip_piece(clip_all, layers - 1);
+    if clip.is_empty() || clip.eq_ignore_ascii_case("border-box") {
+        return None;
+    }
+    let (border, _) = border(Some(style));
+    let clip_rect = clip_area(style, x, y, width, height, border, clip);
+    Some(Background {
+        x: clip_rect[0],
+        y: clip_rect[1],
+        width: 0.0,
+        height: 0.0,
+        repeat_x: false,
+        repeat_y: false,
+        clip: clip_rect,
+    })
 }
 
 /// Reads the repeated background layer of the second gradient.
@@ -45,13 +72,33 @@ pub(crate) fn layer2(
             repeat: style.get(PropertyId::BackgroundRepeat2).trim(),
             position: style.get(PropertyId::BackgroundPosition2).trim(),
             size: style.get(PropertyId::BackgroundSize2).trim(),
-            clip: style.get(PropertyId::BackgroundClip2).trim(),
+            clip: clip_piece(style.get(PropertyId::BackgroundClip2).trim(), 0),
+            origin: style.get(PropertyId::BackgroundOrigin2).trim(),
             x,
             y,
             width,
             height,
         },
     )
+}
+
+/// Returns one comma-separated value of a background layer property.
+fn clip_piece(text: &str, index: usize) -> &str {
+    let mut parts = text
+        .split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty());
+    let first = parts.next().unwrap_or("");
+    if index == 0 {
+        return first;
+    }
+    let mut chosen = first;
+    for (position, part) in parts.enumerate() {
+        if position + 1 == index {
+            chosen = part;
+        }
+    }
+    chosen
 }
 
 /// The values and box of one repeated background layer.
@@ -66,6 +113,8 @@ struct LayerSource<'a> {
     size: &'a str,
     /// The `background-clip` value.
     clip: &'a str,
+    /// The `background-origin` value.
+    origin: &'a str,
     /// Left edge of the box.
     x: f32,
     /// Top edge of the box.
@@ -84,12 +133,42 @@ fn layer_from(style: &ComputedStyle<'_>, source: LayerSource<'_>) -> Option<Back
         position,
         size,
         clip,
+        origin,
         x,
         y,
         width,
         height,
     } = source;
-    color::parse_gradient(image, width, height)?;
+    let font = font_size_px(style);
+    let line_height = {
+        let declared = style.get(PropertyId::LineHeight).trim();
+        let parsed = if declared.eq_ignore_ascii_case("normal") || declared.is_empty() {
+            None
+        } else if let Ok(factor) = declared.parse::<f32>() {
+            Some(font * factor)
+        } else if let Some(percent) = declared.strip_suffix('%') {
+            percent
+                .trim()
+                .parse::<f32>()
+                .ok()
+                .map(|value| font * value / 100.0)
+        } else if let Some(em) = declared.strip_suffix("em") {
+            em.trim().parse::<f32>().ok().map(|value| font * value)
+        } else {
+            declared
+                .strip_suffix("px")
+                .and_then(|value| value.trim().parse::<f32>().ok())
+        };
+        parsed
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .unwrap_or(font * 1.2)
+    };
+    let context = color::GradientContext {
+        font,
+        line_height,
+        current: color::parse(style.get(PropertyId::Color)),
+    };
+    color::parse_gradient_with(image, width, height, context)?;
     if repeat.eq_ignore_ascii_case("repeat")
         && (position.is_empty() || position == "0% 0%")
         && size.eq_ignore_ascii_case("auto")
@@ -97,19 +176,40 @@ fn layer_from(style: &ComputedStyle<'_>, source: LayerSource<'_>) -> Option<Back
     {
         return None;
     }
-    let font = font_size_px(style);
     let (border, _) = border(Some(style));
-    let area = clip_area(style, x, y, width, height, border, clip);
+    let clip = if clip.is_empty() { "border-box" } else { clip };
+    let origin = if origin.is_empty() {
+        "padding-box"
+    } else {
+        origin
+    };
+    let area = clip_area(style, x, y, width, height, border, origin);
+    let clip_rect = clip_area(style, x, y, width, height, border, clip);
     let area_width = (area[2] - area[0]).max(0.0);
     let area_height = (area[3] - area[1]).max(0.0);
-    let (tile_width, tile_height) = tile_size(size, area_width, area_height, font);
-    let (across, down) = tile_offset(
-        position,
-        area_width - tile_width,
-        area_height - tile_height,
-        font,
-    );
+    let (mut tile_width, mut tile_height) = tile_size(size, area_width, area_height, font);
     let (repeat_x, repeat_y) = repeat_axes(repeat);
+    let round_x = crate::image::background::repeat_axis(repeat, 0).eq_ignore_ascii_case("round");
+    let round_y = crate::image::background::repeat_axis(repeat, 1).eq_ignore_ascii_case("round");
+    if round_x && tile_width > 0.0 && area_width > 0.0 {
+        let count = (area_width / tile_width).round().max(1.0);
+        tile_width = area_width / count;
+    }
+    if round_y && tile_height > 0.0 && area_height > 0.0 {
+        let count = (area_height / tile_height).round().max(1.0);
+        tile_height = area_height / count;
+    }
+    let free_x = if round_x {
+        0.0
+    } else {
+        area_width - tile_width
+    };
+    let free_y = if round_y {
+        0.0
+    } else {
+        area_height - tile_height
+    };
+    let (across, down) = tile_offset(position, free_x, free_y, font);
     Some(Background {
         x: area[0] + across,
         y: area[1] + down,
@@ -117,7 +217,7 @@ fn layer_from(style: &ComputedStyle<'_>, source: LayerSource<'_>) -> Option<Back
         height: tile_height,
         repeat_x,
         repeat_y,
-        clip: area,
+        clip: clip_rect,
     })
 }
 

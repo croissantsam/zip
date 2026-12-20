@@ -74,16 +74,7 @@ fn lift(
     let Some(current) = document.node(node) else {
         return false;
     };
-    let Some(element) = current.as_element() else {
-        return false;
-    };
-    let name = element.qualified_name();
-    // Only an inline wrapper that every browser makes inline is lifted. The
-    // engine has no user agent stylesheet, so a `section`, a `fieldset` or a
-    // `p` reads as inline although a browser makes it a block box, and lifting
-    // a block out of one would change pages that are not about this rule.
-    let mathml = document.element_namespace_uri(node) == Some("http://www.w3.org/1998/Math/MathML");
-    if !name.eq_ignore_ascii_case("span") && !name.eq_ignore_ascii_case("a") && !mathml {
+    if current.as_element().is_none() {
         return false;
     }
     let computed = styles.get(node);

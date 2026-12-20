@@ -62,30 +62,149 @@ fn is_rtl_strong(character: char) -> bool {
     )
 }
 
-/// Replaces `currentcolor` in `border-color`, `background-color`,
-/// `text-decoration-color` and `outline-color` with the computed `color` of the
-/// same element.
+/// Resolves `color: currentcolor` to the inherited color.
 ///
-/// CSS resolves the keyword where the value is used, so an inherited `color`
-/// reaches the border and the background of every descendant.
-pub(super) fn resolve_current_color<'a>(style: &mut ComputedStyle<'a>) {
-    let color = if style
+/// The other properties keep `currentcolor` as written so descendants inherit
+/// the keyword and resolve it against their own `color`, as CSS asks.
+pub(super) fn resolve_current_color<'a>(
+    style: &mut ComputedStyle<'a>,
+    inherited: &ComputedStyle<'a>,
+) {
+    if style
         .get(PropertyId::Color)
         .eq_ignore_ascii_case("currentcolor")
     {
-        Cow::Borrowed(PropertyId::Color.initial())
-    } else {
-        style.value(PropertyId::Color)
-    };
+        let color = inherited.value(PropertyId::Color);
+        style.set(PropertyId::Color, color);
+    }
+    if style
+        .get(PropertyId::TextDecorationColor)
+        .eq_ignore_ascii_case("currentcolor")
+    {
+        let color = style.value(PropertyId::Color);
+        style.set(PropertyId::TextDecorationColor, color);
+    }
+}
+
+/// Replaces every `light-dark()` in the color properties with the branch that
+/// the element's `color-scheme` selects.
+pub(super) fn resolve_light_dark<'a>(style: &mut ComputedStyle<'a>) {
+    let scheme = style
+        .get(PropertyId::ColorScheme)
+        .trim()
+        .to_ascii_lowercase();
+    let dark = scheme
+        .split_whitespace()
+        .find(|word| !word.eq_ignore_ascii_case("only"))
+        .is_some_and(|word| word.eq_ignore_ascii_case("dark"));
     for property in [
-        PropertyId::BorderColor,
+        PropertyId::Color,
         PropertyId::BackgroundColor,
+        PropertyId::BackgroundImage,
+        PropertyId::BorderColor,
+        PropertyId::BorderTopColor,
+        PropertyId::BorderRightColor,
+        PropertyId::BorderBottomColor,
+        PropertyId::BorderLeftColor,
         PropertyId::TextDecorationColor,
+        PropertyId::OutlineColor,
+        PropertyId::ColumnRuleColor,
+        PropertyId::RowRuleColor,
+        PropertyId::RuleColor,
+        PropertyId::TextEmphasisColor,
+        PropertyId::AccentColor,
     ] {
-        if style.get(property).eq_ignore_ascii_case("currentcolor") {
-            style.set(property, color.clone());
+        let text = style.get(property);
+        if !contains_ci(text, "light-dark(") {
+            continue;
+        }
+        if let Some(resolved) = pick_light_dark(text, dark) {
+            style.set(property, Cow::Owned(resolved));
         }
     }
+}
+
+/// Reports whether `text` contains `needle`, ignoring ASCII case.
+fn contains_ci(text: &str, needle: &str) -> bool {
+    text.len() >= needle.len()
+        && text
+            .as_bytes()
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
+}
+
+/// Rewrites every `light-dark(a, b)` in `text` to the branch `dark` selects.
+fn pick_light_dark(text: &str, dark: bool) -> Option<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0;
+    let mut changed = false;
+    while let Some(offset) = find_ci(&text[index..], "light-dark(") {
+        let start = index + offset;
+        let open = start + "light-dark".len();
+        out.push_str(&text[index..start]);
+        let close = matching_paren(text, open)?;
+        let inner = &text[open + 1..close];
+        let args = split_top_commas(inner);
+        if args.len() != 2 {
+            return None;
+        }
+        let chosen = if dark { args[1] } else { args[0] };
+        let nested = pick_light_dark(chosen, dark).unwrap_or_else(|| chosen.to_owned());
+        out.push_str(&nested);
+        index = close + 1;
+        changed = true;
+    }
+    out.push_str(&text[index..]);
+    changed.then_some(out)
+}
+
+/// Finds `needle` in `text`, ignoring ASCII case.
+fn find_ci(text: &str, needle: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let target = needle.as_bytes();
+    if target.is_empty() || bytes.len() < target.len() {
+        return None;
+    }
+    (0..=bytes.len() - target.len())
+        .find(|&start| bytes[start..start + target.len()].eq_ignore_ascii_case(target))
+}
+
+/// Returns the index of the parenthesis that closes the one at `open`.
+fn matching_paren(text: &str, open: usize) -> Option<usize> {
+    let mut depth = 0_i32;
+    for (offset, character) in text[open..].char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(open + offset);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Splits at top-level commas, keeping each part trimmed.
+fn split_top_commas(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut depth = 0_i32;
+    for (offset, character) in text.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                out.push(text[start..offset].trim());
+                start = offset + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(text[start..].trim());
+    out
 }
 
 /// Parses the declarations of one element's `style` attribute.

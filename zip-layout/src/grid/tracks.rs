@@ -20,6 +20,7 @@ pub(super) fn extend_tracks(tracks: &mut Vec<Track>, count: usize, auto: &[Track
             .unwrap_or(Track::Auto {
                 min: 0.0,
                 max: None,
+                stretch: true,
             });
         tracks.push(track);
         index += 1;
@@ -154,8 +155,14 @@ pub(super) fn intrinsic_widths(
     let style = styles.get(node);
     let metrics = horizontal(style, available, 0.0);
     let edges = metrics.horizontal_edges();
-    let margins = margin_px(style, PropertyId::MarginLeft, available)
-        + margin_px(style, PropertyId::MarginRight, available);
+    // A percentage margin is cyclic against an automatic track and counts as
+    // zero during intrinsic sizing.
+    let margin_of = |property| match length(style, property) {
+        Some(Length::Percent(_)) => 0.0,
+        Some(Length::Calc { px, percent }) if percent != 0.0 => px.max(0.0),
+        _ => margin_px(style, property, available),
+    };
+    let margins = margin_of(PropertyId::MarginLeft) + margin_of(PropertyId::MarginRight);
     let minimum_content = text::min_content_width(document, styles, node, available, fonts);
     let maximum_content = text::max_content_width(document, styles, node, available, fonts);
     let max_decl = length(style, PropertyId::Width);
@@ -175,8 +182,24 @@ pub(super) fn intrinsic_widths(
             .resolve(available)
             .map_or(content_max, |value| content_max.min(value.max(0.0))),
     };
+    let preferred_auto = matches!(
+        max_decl,
+        None | Some(Length::Auto) | Some(Length::Percent(_))
+    );
+    let min_base = if preferred_auto {
+        minimum_content
+    } else {
+        content_max
+    };
+    let min_base = match length(style, PropertyId::MaxWidth) {
+        Some(Length::Percent(fraction)) => min_base.min((fraction * available).max(0.0)),
+        Some(Length::Calc { px, percent }) if percent != 0.0 => {
+            min_base.min((px + percent * available).max(0.0))
+        }
+        _ => min_base,
+    };
     let min_content = match length(style, PropertyId::MinWidth) {
-        Some(Length::Auto) | None => minimum_content,
+        Some(Length::Auto) | None => min_base,
         Some(Length::Percent(_)) => 0.0,
         Some(Length::Calc { px, percent }) if percent != 0.0 => px.max(0.0),
         Some(declared) => declared

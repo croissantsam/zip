@@ -40,6 +40,97 @@ pub enum ContainingBlock {
     Box(usize),
 }
 
+/// Which box `transform` and `transform-origin` use as their reference.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TransformBox {
+    /// The nearest SVG viewport, or the border box for HTML boxes.
+    #[default]
+    ViewBox,
+    /// The border box.
+    BorderBox,
+    /// The content box.
+    ContentBox,
+    /// The fill box of an SVG shape.
+    FillBox,
+    /// The stroke box of an SVG shape.
+    StrokeBox,
+}
+
+/// How a box blends with the pixels below it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BlendMode {
+    /// Normal source-over painting.
+    #[default]
+    Normal,
+    /// Multiply the colors.
+    Multiply,
+    /// Screen the colors.
+    Screen,
+    /// Overlay the colors.
+    Overlay,
+    /// Keep the darker color.
+    Darken,
+    /// Keep the lighter color.
+    Lighten,
+    /// Color dodge.
+    ColorDodge,
+    /// Color burn.
+    ColorBurn,
+    /// Hard light.
+    HardLight,
+    /// Soft light.
+    SoftLight,
+    /// Absolute difference.
+    Difference,
+    /// Exclusion.
+    Exclusion,
+    /// Hue of the source with the backdrop saturation and luminosity.
+    Hue,
+    /// Saturation of the source with the backdrop hue and luminosity.
+    Saturation,
+    /// Color of the source with the backdrop luminosity.
+    Color,
+    /// Luminosity of the source with the backdrop color.
+    Luminosity,
+}
+
+/// One function of a `filter` or `backdrop-filter` list.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum FilterOp {
+    /// No function.
+    #[default]
+    None,
+    /// Gaussian blur with a radius in CSS pixels.
+    Blur(f32),
+    /// Brightness factor, 1.0 is unchanged.
+    Brightness(f32),
+    /// Contrast factor, 1.0 is unchanged.
+    Contrast(f32),
+    /// Grayscale amount, 0.0 to 1.0.
+    Grayscale(f32),
+    /// Invert amount, 0.0 to 1.0.
+    Invert(f32),
+    /// Opacity factor, 1.0 is unchanged.
+    Opacity(f32),
+    /// Saturate factor, 1.0 is unchanged.
+    Saturate(f32),
+    /// Sepia amount, 0.0 to 1.0.
+    Sepia(f32),
+    /// Hue rotation in degrees.
+    HueRotate(f32),
+    /// Drop shadow with offsets, blur and color.
+    DropShadow {
+        /// Horizontal offset in CSS pixels.
+        x: f32,
+        /// Vertical offset in CSS pixels.
+        y: f32,
+        /// Blur radius in CSS pixels.
+        blur: f32,
+        /// Shadow color as 8-bit sRGB with straight alpha.
+        color: [u8; 4],
+    },
+}
+
 /// A block box in viewport coordinates, in CSS pixels.
 ///
 /// The box is the border box: content plus padding plus border. The border is
@@ -54,6 +145,8 @@ pub struct BlockBox {
     pub width: f32,
     /// Height of the border box.
     pub height: f32,
+    /// True for a box that floats beside the normal flow.
+    pub floating: bool,
     /// Background color as 8-bit sRGB with straight alpha, when the cascade
     /// declares a form the slice reads.
     pub background: Option<[u8; 4]>,
@@ -69,6 +162,21 @@ pub struct BlockBox {
     pub border_radius: f32,
     /// Shape of the corners, from `corner-shape`; one shape for all four.
     pub corner_shape: CornerShape,
+    /// Horizontal and vertical radius of each corner, in order top-left,
+    /// top-right, bottom-right and bottom-left, in CSS pixels.
+    pub border_radii: [[f32; 2]; 4],
+    /// `filter` functions, in order, with `None` for unused slots.
+    pub filter: [FilterOp; 4],
+    /// `backdrop-filter` functions, in order.
+    pub backdrop_filter: [FilterOp; 4],
+    /// `mix-blend-mode` of the box.
+    pub blend_mode: BlendMode,
+    /// `opacity` of the box, from 0.0 to 1.0.
+    pub opacity: f32,
+    /// `transform-box` of the box.
+    pub transform_box: TransformBox,
+    /// `mask-image` gradient, when the mask names a gradient the reader reads.
+    pub mask_gradient: Option<Gradient>,
     /// Area that clips the box, when `clip-path` names a polygon the reader
     /// understands. Points are in CSS pixels from the top left of the border
     /// box, in path order.

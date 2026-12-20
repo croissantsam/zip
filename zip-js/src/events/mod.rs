@@ -15,17 +15,7 @@ use v8::{FunctionCallbackArguments, Global, Local, Object, PinScope, ReturnValue
 /// Listeners are called through the JavaScript `call`, so a listener keeps the
 /// target's wrapper as `this`. A listener that throws is reported as zero
 /// effect: the dispatch continues with the next listener.
-const EVENTS: &str = concat!(
-    include_str!("js/listeners.js"),
-    include_str!("js/dispatch.js"),
-    include_str!("js/file-reader.js"),
-    include_str!("js/event-classes.js"),
-    include_str!("js/input-events.js"),
-    include_str!("js/messages.js"),
-    include_str!("js/target-globals.js"),
-    include_str!("js/handlers.js"),
-    include_str!("js/network.js"),
-);
+const EVENTS: &str = include_str!("js/listeners.js");
 
 /// Installs the event classes and makes `document` an event target.
 ///

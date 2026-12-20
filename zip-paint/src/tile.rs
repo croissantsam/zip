@@ -9,20 +9,20 @@
 use crate::RgbaImage;
 use crate::gradient;
 use crate::rect::Rect;
-use zip_layout::{Background, Gradient};
+use zip_layout::{Background, CornerShape, Gradient};
 
-/// Paints every tile of one layer, in the order of the grid.
-///
-/// A tile of a zero side paints nothing, and so does an empty clip area. A tile
-/// that does not repeat paints once, where its position puts it, even when that
-/// is outside the clip area.
-pub(crate) fn paint(image: &mut RgbaImage, layer: &Background, gradient: &Gradient) {
-    let clip = Rect {
-        x: layer.clip[0].round() as i32,
-        y: layer.clip[1].round() as i32,
-        width: (layer.clip[2] - layer.clip[0]).max(0.0).round() as u32,
-        height: (layer.clip[3] - layer.clip[1]).max(0.0).round() as u32,
-    };
+/// Paints every tile of one layer, clipped by the shaped corners of the clip
+/// area. The shape frame is the clip rectangle and the radii are already the
+/// inner radii of that rectangle.
+pub(crate) fn paint_in_shape(
+    image: &mut RgbaImage,
+    layer: &Background,
+    gradient: &Gradient,
+    shape_frame: Rect,
+    radii: [[f32; 2]; 4],
+    shape: CornerShape,
+) {
+    let clip = shape_frame;
     let width = layer.width.round() as i32;
     let height = layer.height.round() as i32;
     if clip.is_empty() {
@@ -32,7 +32,7 @@ pub(crate) fn paint(image: &mut RgbaImage, layer: &Background, gradient: &Gradie
     // declare such a size paint one color, so covering the clip area with the
     // whole gradient is what the eye sees; painting nothing is not.
     if width <= 0 || height <= 0 {
-        gradient::paint_tile(image, clip, clip, gradient);
+        gradient::paint_tile_in_shape(image, clip, clip, gradient, shape_frame, radii, shape);
         return;
     }
     let origin_x = layer.x.round() as i32;
@@ -63,7 +63,15 @@ pub(crate) fn paint(image: &mut RgbaImage, layer: &Background, gradient: &Gradie
             };
             let visible = tile.clip(Some(layer.clip));
             if !visible.is_empty() {
-                gradient::paint_tile(image, visible, tile, gradient);
+                gradient::paint_tile_in_shape(
+                    image,
+                    visible,
+                    tile,
+                    gradient,
+                    shape_frame,
+                    radii,
+                    shape,
+                );
             }
             if !layer.repeat_y {
                 break;

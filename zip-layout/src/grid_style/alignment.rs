@@ -45,6 +45,8 @@ pub(crate) struct Alignment {
     pub(crate) align: Align,
     /// True for `safe`: an overflowing box falls back to the start edge.
     pub(crate) safe: bool,
+    /// True for `flow-start` or `flow-end`, which follow the lane flow.
+    pub(crate) flow: bool,
 }
 
 /// Reads one alignment value of an item or of the container's items.
@@ -63,6 +65,7 @@ fn align_keyword(text: &str) -> Alignment {
         (false, word)
     };
     let lower = text.to_ascii_lowercase();
+    let flow = word.eq_ignore_ascii_case("flow-start") || word.eq_ignore_ascii_case("flow-end");
     let align = if word.eq_ignore_ascii_case("baseline") || lower.contains("baseline") {
         if lower.contains("last") {
             Align::LastBaseline
@@ -72,6 +75,7 @@ fn align_keyword(text: &str) -> Alignment {
     } else if word.eq_ignore_ascii_case("start")
         || word.eq_ignore_ascii_case("self-start")
         || word.eq_ignore_ascii_case("flex-start")
+        || word.eq_ignore_ascii_case("flow-start")
         || word.eq_ignore_ascii_case("left")
         || word.eq_ignore_ascii_case("first")
         || word.eq_ignore_ascii_case("last")
@@ -80,6 +84,7 @@ fn align_keyword(text: &str) -> Alignment {
     } else if word.eq_ignore_ascii_case("end")
         || word.eq_ignore_ascii_case("self-end")
         || word.eq_ignore_ascii_case("flex-end")
+        || word.eq_ignore_ascii_case("flow-end")
         || word.eq_ignore_ascii_case("right")
     {
         Align::End
@@ -88,7 +93,7 @@ fn align_keyword(text: &str) -> Alignment {
     } else {
         Align::Stretch
     };
-    Alignment { align, safe }
+    Alignment { align, safe, flow }
 }
 
 /// Reads `align-items`; `normal` stretches the items.
@@ -97,6 +102,7 @@ pub(crate) fn align_items(style: Option<&ComputedStyle<'_>>) -> Alignment {
         Alignment {
             align: Align::Stretch,
             safe: false,
+            flow: false,
         },
         |style| align_keyword(style.get(PropertyId::AlignItems)),
     )
@@ -120,6 +126,7 @@ pub(crate) fn justify_items(style: Option<&ComputedStyle<'_>>) -> Alignment {
         Alignment {
             align: Align::Stretch,
             safe: false,
+            flow: false,
         },
         |style| align_keyword(style.get(PropertyId::JustifyItems)),
     )
@@ -142,11 +149,14 @@ fn content_keyword(text: &str) -> ContentAlign {
     let word = text.split_whitespace().last().unwrap_or("");
     if word.eq_ignore_ascii_case("start")
         || word.eq_ignore_ascii_case("flex-start")
+        || word.eq_ignore_ascii_case("flow-start")
+        || word.eq_ignore_ascii_case("baseline")
         || word.eq_ignore_ascii_case("left")
     {
         ContentAlign::Start
     } else if word.eq_ignore_ascii_case("end")
         || word.eq_ignore_ascii_case("flex-end")
+        || word.eq_ignore_ascii_case("flow-end")
         || word.eq_ignore_ascii_case("right")
     {
         ContentAlign::End
@@ -194,5 +204,31 @@ pub(crate) fn share(align: ContentAlign, free: f32, count: usize) -> (f32, f32) 
             let unit = free / (count + 1) as f32;
             (unit, unit)
         }
+    }
+}
+
+/// Returns true when the value of a content alignment property follows the
+/// lane flow direction: `flow-start`, `flow-end`, `flex-start` or `flex-end`.
+pub(crate) fn content_flow(style: Option<&ComputedStyle<'_>>, property: PropertyId) -> bool {
+    style.is_some_and(|style| {
+        style
+            .get(property)
+            .split_whitespace()
+            .last()
+            .is_some_and(|word| {
+                word.eq_ignore_ascii_case("flow-start")
+                    || word.eq_ignore_ascii_case("flow-end")
+                    || word.eq_ignore_ascii_case("flex-start")
+                    || word.eq_ignore_ascii_case("flex-end")
+            })
+    })
+}
+
+/// Exchanges the start and end content alignment, for a reversed flow.
+pub(crate) fn swap_content(align: ContentAlign) -> ContentAlign {
+    match align {
+        ContentAlign::Start => ContentAlign::End,
+        ContentAlign::End => ContentAlign::Start,
+        other => other,
     }
 }

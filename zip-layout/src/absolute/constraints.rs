@@ -51,6 +51,19 @@ pub(super) struct Dimension {
     pub(super) viewport: Option<zip_base::ViewportSize>,
     /// True when the declared sizes include the border and padding.
     pub(super) border_box: bool,
+    /// The content-based size for a `fit-content` or `min-content` or
+    /// `max-content` constraint, when the caller knows it.
+    pub(super) content: Option<f32>,
+}
+
+/// Reports whether a constraint property holds a content keyword.
+fn content_keyword(style: Option<&zip_style::ComputedStyle<'_>>, property: PropertyId) -> bool {
+    style.is_some_and(|style| {
+        let text = style.get(property).trim();
+        text.eq_ignore_ascii_case("fit-content")
+            || text.eq_ignore_ascii_case("max-content")
+            || text.eq_ignore_ascii_case("min-content")
+    })
 }
 
 /// Clamps one content size by its min and max constraints.
@@ -66,6 +79,7 @@ pub(super) fn clamp_dimension(
         edges,
         viewport,
         border_box,
+        content,
     } = dimension;
     let adjust = |declared: f32| {
         if border_box {
@@ -75,10 +89,18 @@ pub(super) fn clamp_dimension(
         }
     };
     let mut used = value;
-    if let Some(maximum) = constraint(style, maximum, base, viewport) {
+    if content_keyword(style, maximum) {
+        if let Some(content) = content {
+            used = used.min(content);
+        }
+    } else if let Some(maximum) = constraint(style, maximum, base, viewport) {
         used = used.min(adjust(maximum));
     }
-    if let Some(minimum) = constraint(style, minimum, base, viewport) {
+    if content_keyword(style, minimum) {
+        if let Some(content) = content {
+            used = used.max(content);
+        }
+    } else if let Some(minimum) = constraint(style, minimum, base, viewport) {
         used = used.max(adjust(minimum));
     }
     used.max(0.0)

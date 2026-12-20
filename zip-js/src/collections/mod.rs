@@ -10,14 +10,7 @@ use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// The JavaScript classes, the collection proxy and the element getters.
-const CLASSES: &str = concat!(
-    include_str!("js/header.js"),
-    include_str!("js/collection.js"),
-    include_str!("js/queries.js"),
-    include_str!("js/forms.js"),
-    include_str!("js/document-collections.js"),
-    include_str!("js/all-collection.js"),
-);
+const CLASSES: &str = include_str!("js/header.js");
 
 /// Installs the collection classes and the element getters into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

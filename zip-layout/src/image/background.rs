@@ -70,8 +70,12 @@ pub(crate) fn background_layer(
         corner_shape,
     } = layer;
     let style = style?;
-    let (url, modifiers) = layer_url(style.get(image), 0)?;
-    let intrinsic = image_sizes.get(&url)?;
+    let (url, modifiers, resolution) = layer_url(style.get(image), 0)?;
+    let mut intrinsic = *image_sizes.get(&url)?;
+    if resolution > 0.0 && (resolution - 1.0).abs() > 1e-6 {
+        intrinsic.width = (intrinsic.width as f32 / resolution).round() as u32;
+        intrinsic.height = (intrinsic.height as f32 / resolution).round() as u32;
+    }
     if intrinsic.width == 0 || intrinsic.height == 0 {
         return None;
     }
@@ -93,7 +97,7 @@ pub(crate) fn background_layer(
     let clip_rect = clip_area(style, x, y, width, height, border, clip);
     let area_width = (area[2] - area[0]).max(0.0);
     let area_height = (area[3] - area[1]).max(0.0);
-    let (image_width, image_height) = intrinsic_axes(intrinsic, area_width, area_height);
+    let (image_width, image_height) = intrinsic_axes(&intrinsic, area_width, area_height);
     let (tile_width, tile_height) = image_tile_size(
         image_width,
         image_height,
@@ -103,15 +107,30 @@ pub(crate) fn background_layer(
         area_height,
         font,
     );
-    let tile_width = tile_width.min(1_000_000.0);
-    let tile_height = tile_height.min(1_000_000.0);
-    let (across, down) = tile_offset(
-        position,
-        area_width - tile_width,
-        area_height - tile_height,
-        font,
-    );
+    let mut tile_width = tile_width.min(1_000_000.0);
+    let mut tile_height = tile_height.min(1_000_000.0);
     let (repeat_x, repeat_y) = repeat_axes(repeat);
+    let round_x = repeat_axis(repeat, 0).eq_ignore_ascii_case("round");
+    let round_y = repeat_axis(repeat, 1).eq_ignore_ascii_case("round");
+    if round_x && tile_width > 0.0 && area_width > 0.0 {
+        let count = (area_width / tile_width).round().max(1.0);
+        tile_width = area_width / count;
+    }
+    if round_y && tile_height > 0.0 && area_height > 0.0 {
+        let count = (area_height / tile_height).round().max(1.0);
+        tile_height = area_height / count;
+    }
+    let free_x = if round_x {
+        0.0
+    } else {
+        area_width - tile_width
+    };
+    let free_y = if round_y {
+        0.0
+    } else {
+        area_height - tile_height
+    };
+    let (across, down) = tile_offset(position, free_x, free_y, font);
     Some(ImageLayer {
         resource,
         x: area[0] + across,
@@ -125,6 +144,19 @@ pub(crate) fn background_layer(
         radius,
         corner_shape,
     })
+}
+
+/// Returns the repeat keyword of one axis: across (`0`) or down (`1`).
+///
+/// One keyword applies to both axes; two keywords give the across word and
+/// then the down word.
+pub(crate) fn repeat_axis(repeat: &str, axis: usize) -> &str {
+    let mut words = repeat.split_whitespace();
+    let first = words.next().unwrap_or("repeat");
+    match (words.next(), axis) {
+        (Some(second), 1) => second,
+        _ => first,
+    }
 }
 
 /// Resolves the intrinsic axes of an image against the positioning area.

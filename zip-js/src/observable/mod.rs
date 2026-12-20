@@ -20,15 +20,7 @@ use crate::ScriptError;
 use v8::PinScope;
 
 /// The classes, their state and the operators.
-const OBSERVABLE: &str = concat!(
-    "\n",
-    include_str!("js/state.js"),
-    include_str!("js/subscriber.js"),
-    include_str!("js/observable.js"),
-    include_str!("js/operators.js"),
-    include_str!("js/consumers.js"),
-    include_str!("js/higher.js")
-);
+const OBSERVABLE: &str = include_str!("js/state.js");
 
 /// Installs `Observable`, `Subscriber` and `EventTarget.when` in the realm.
 ///

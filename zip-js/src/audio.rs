@@ -21,56 +21,7 @@ use symphonia::core::probe::Hint;
 use v8::{ArrayBufferView, FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
 /// The JavaScript of the audio module, joined into one scope.
-const CLASSES: &str = concat!(
-    "(function () {\n'use strict';\n",
-    "if (globalThis.__zipAudioClasses === true) { return; }\n",
-    "globalThis.__zipAudioClasses = true;\n",
-    include_str!("audio/core/helpers.js"),
-    include_str!("audio/core/audio-buffer.js"),
-    include_str!("audio/core/mixing.js"),
-    include_str!("audio/core/audio-param.js"),
-    "\n",
-    include_str!("audio/nodes-base.js"),
-    "\n",
-    include_str!("audio/nodes-sources.js"),
-    "\n",
-    include_str!("audio/nodes-oscillator.js"),
-    "\n",
-    include_str!("audio/nodes-channel.js"),
-    "\n",
-    include_str!("audio/nodes-filter.js"),
-    "\n",
-    include_str!("audio/nodes-effects.js"),
-    "\n",
-    include_str!("audio/nodes-media.js"),
-    "\n",
-    include_str!("audio/context-events.js"),
-    "\n",
-    include_str!("audio/context-listener.js"),
-    "\n",
-    include_str!("audio/context-render.js"),
-    "\n",
-    include_str!("audio/context-base.js"),
-    "\n",
-    include_str!("audio/context-offline.js"),
-    "\n",
-    include_str!("audio/context-realtime.js"),
-    "\n",
-    include_str!("audio/context-media-element.js"),
-    "\n",
-    include_str!("audio/context-globals.js"),
-    "\n",
-    include_str!("audio/worklet-processor.js"),
-    "\n",
-    include_str!("audio/worklet-port.js"),
-    "\n",
-    include_str!("audio/worklet-scope.js"),
-    "\n",
-    include_str!("audio/worklet-node.js"),
-    "\n",
-    include_str!("audio/worklet-idl.js"),
-    "\n})();\n"
-);
+const CLASSES: &str = include_str!("audio/core/helpers.js");
 
 /// Installs the Web Audio classes into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

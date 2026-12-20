@@ -22,9 +22,6 @@ use crate::RgbaImage;
 use crate::rect::{self, Rect};
 use zip_layout::{CornerShape, Gradient};
 
-mod color;
-use color::mix;
-
 /// Paints a gradient over `area` with the geometry of the unclipped box `line`.
 ///
 /// No stop paints nothing, so a box with no gradient keeps its background, and
@@ -37,24 +34,58 @@ pub(crate) fn paint_in(
     radius: f32,
     shape: CornerShape,
 ) {
+    let radii = line.radii([[radius, radius]; 4], 0.0);
+    paint_in_radii(image, area, line, gradient, radii, shape);
+}
+
+/// Paints a gradient with per-corner radii.
+pub(crate) fn paint_in_radii(
+    image: &mut RgbaImage,
+    area: Rect,
+    line: Rect,
+    gradient: &Gradient,
+    radii: [[f32; 2]; 4],
+    shape: CornerShape,
+) {
+    paint_in_shape(image, area, line, line, gradient, radii, shape);
+}
+
+/// Paints a gradient over `area` with the geometry of `line`, clipped by the
+/// shaped corners of `shape_frame`.
+pub(crate) fn paint_in_shape(
+    image: &mut RgbaImage,
+    area: Rect,
+    line: Rect,
+    shape_frame: Rect,
+    gradient: &Gradient,
+    radii: [[f32; 2]; 4],
+    shape: CornerShape,
+) {
     let stops = gradient.stops();
     match stops {
         [] => {}
-        [only] => rect::fill_shaped(image, area, area, only.color, radius, shape),
-        _ => raster(image, area, line, gradient, radius, shape),
+        [only] => rect::fill_radii(image, shape_frame, area, only.color, radii, shape),
+        _ => raster(image, area, line, shape_frame, gradient, radii, shape),
     }
 }
 
-/// Paints a gradient over `area`, with the geometry of the `tile` it belongs
-/// to, so a tile that a clip cuts keeps its place in the gradient.
-pub(crate) fn paint_tile(image: &mut RgbaImage, area: Rect, tile: Rect, gradient: &Gradient) {
+/// Paints a gradient tile clipped by the shaped corners of `shape_frame`.
+pub(crate) fn paint_tile_in_shape(
+    image: &mut RgbaImage,
+    area: Rect,
+    tile: Rect,
+    gradient: &Gradient,
+    shape_frame: Rect,
+    radii: [[f32; 2]; 4],
+    shape: CornerShape,
+) {
     if area.is_empty() || tile.is_empty() {
         return;
     }
     match gradient.stops() {
         [] => {}
-        [only] => rect::fill(image, area, area, only.color, 0.0),
-        _ => raster(image, area, tile, gradient, 0.0, CornerShape::Round),
+        [only] => rect::fill_radii(image, shape_frame, area, only.color, radii, shape),
+        _ => raster(image, area, tile, shape_frame, gradient, radii, shape),
     }
 }
 
@@ -67,7 +98,15 @@ pub(crate) fn paint_canvas(image: &mut RgbaImage, area: Rect, line: Rect, gradie
     match stops {
         [] => {}
         [only] => rect::paint(image, area, only.color),
-        _ => raster(image, area, line, gradient, 0.0, CornerShape::Round),
+        _ => raster(
+            image,
+            area,
+            line,
+            line,
+            gradient,
+            [[0.0; 2]; 4],
+            CornerShape::Round,
+        ),
     }
 }
 
@@ -80,16 +119,17 @@ fn raster(
     image: &mut RgbaImage,
     area: Rect,
     line: Rect,
+    shape_frame: Rect,
     gradient: &Gradient,
-    radius: f32,
+    radii: [[f32; 2]; 4],
     shape: CornerShape,
 ) {
     if gradient.is_conic() {
-        conic(image, area, line, gradient, radius, shape);
+        conic(image, area, line, shape_frame, gradient, radii, shape);
     } else if gradient.radial_geometry().is_some() {
-        radial(image, area, line, gradient, radius, shape);
+        radial(image, area, line, shape_frame, gradient, radii, shape);
     } else {
-        linear(image, area, line, gradient, radius, shape);
+        linear(image, area, line, shape_frame, gradient, radii, shape);
     }
 }
 
@@ -102,8 +142,9 @@ fn conic(
     image: &mut RgbaImage,
     area: Rect,
     line: Rect,
+    shape_frame: Rect,
     gradient: &Gradient,
-    radius: f32,
+    radii: [[f32; 2]; 4],
     shape: CornerShape,
 ) {
     let width = line.width as f32;
@@ -111,12 +152,17 @@ fn conic(
     if width.is_nan() || height.is_nan() || width <= 0.0 || height <= 0.0 {
         return;
     }
-    let center_x = line.x as f32 + width / 2.0;
-    let center_y = line.y as f32 + height / 2.0;
+    let (center_x, center_y) = match gradient.conic_center() {
+        Some((across, down)) => (
+            line.x as f32 + across * width,
+            line.y as f32 + down * height,
+        ),
+        None => (line.x as f32 + width / 2.0, line.y as f32 + height / 2.0),
+    };
     // `from <angle>` turns the cone clockwise, so a screen angle meets the
     // stop at `turn - from`, not at `turn + from`.
     let start = -gradient.angle_deg / 360.0;
-    paint_area(image, area, line, radius, shape, |x, y| {
+    paint_area(image, area, shape_frame, radii, shape, |x, y| {
         let across = x as f32 + 0.5 - center_x;
         let down = y as f32 + 0.5 - center_y;
         if across == 0.0 && down == 0.0 {
@@ -132,8 +178,9 @@ fn linear(
     image: &mut RgbaImage,
     area: Rect,
     line: Rect,
+    shape_frame: Rect,
     gradient: &Gradient,
-    radius: f32,
+    radii: [[f32; 2]; 4],
     shape: CornerShape,
 ) {
     let width = line.width as f32;
@@ -150,7 +197,7 @@ fn linear(
     let center_x = line.x as f32 + width / 2.0;
     let center_y = line.y as f32 + height / 2.0;
 
-    paint_area(image, area, line, radius, shape, |x, y| {
+    paint_area(image, area, shape_frame, radii, shape, |x, y| {
         let pixel_x = x as f32 + 0.5;
         let pixel_y = y as f32 + 0.5;
         let offset = (pixel_x - center_x) * across + (pixel_y - center_y) * down;
@@ -167,8 +214,9 @@ fn radial(
     image: &mut RgbaImage,
     area: Rect,
     line: Rect,
+    shape_frame: Rect,
     gradient: &Gradient,
-    radius: f32,
+    radii: [[f32; 2]; 4],
     shape: CornerShape,
 ) {
     let Some(geometry) = gradient.radial_geometry() else {
@@ -184,7 +232,7 @@ fn radial(
         return;
     }
 
-    paint_area(image, area, line, radius, shape, |x, y| {
+    paint_area(image, area, shape_frame, radii, shape, |x, y| {
         let across = (x as f32 + 0.5 - center_x) / radius_x;
         let down = (y as f32 + 0.5 - center_y) / radius_y;
         sample(gradient, across.hypot(down))
@@ -195,8 +243,8 @@ fn radial(
 fn paint_area(
     image: &mut RgbaImage,
     area: Rect,
-    line: Rect,
-    radius: f32,
+    shape_frame: Rect,
+    radii: [[f32; 2]; 4],
     shape: CornerShape,
     color: impl Fn(i64, i64) -> [u8; 4],
 ) {
@@ -207,7 +255,11 @@ fn paint_area(
             if !rect::inside(area, 0.0, x, y) {
                 continue;
             }
-            if radius > 0.0 && !rect::inside_shaped(line, radius, shape, x, y) {
+            if radii
+                .iter()
+                .any(|corner| corner[0] > 0.0 && corner[1] > 0.0)
+                && !rect::inside_radii(shape_frame, radii, shape, x, y)
+            {
                 continue;
             }
             let (Ok(px), Ok(py)) = (u32::try_from(x), u32::try_from(y)) else {
@@ -239,25 +291,28 @@ fn sample(gradient: &Gradient, position: f32) -> [u8; 4] {
     } else {
         position = position.clamp(0.0, 1.0);
     }
-    if position <= first.position {
+    // A boundary shared by two stops takes the later stop, which is what a
+    // two-position stop asks for. Float geometry can land a hair off a stop
+    // position, so snap to one within rounding distance first.
+    for stop in stops {
+        if (position - stop.position).abs() < 1e-5 {
+            position = stop.position;
+            break;
+        }
+    }
+    if position < first.position {
         return first.color;
     }
-    for pair in stops.windows(2) {
+    for (index, pair) in stops.windows(2).enumerate() {
         let (from, to) = (pair[0], pair[1]);
-        if position <= to.position {
+        if position < to.position {
             let span = to.position - from.position;
             let ratio = if span > 0.0 {
                 (position - from.position) / span
             } else {
                 1.0
             };
-            return mix(
-                from.color,
-                to.color,
-                ratio,
-                gradient.interpolation(),
-                gradient.hue_method(),
-            );
+            return gradient.mix_pair(index, index + 1, ratio);
         }
     }
     last.color

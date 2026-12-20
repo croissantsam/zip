@@ -226,6 +226,11 @@ pub(crate) fn font_size_px(style: &ComputedStyle<'_>) -> f32 {
             return (ROOT_FONT * value / 100.0).max(0.0);
         }
     }
+    if let Some(rem) = text.strip_suffix("rem") {
+        if let Ok(value) = rem.trim().parse::<f32>() {
+            return (ROOT_FONT * value).max(0.0);
+        }
+    }
     if let Some(em) = text.strip_suffix("em") {
         if let Ok(value) = em.trim().parse::<f32>() {
             return (ROOT_FONT * value).max(0.0);

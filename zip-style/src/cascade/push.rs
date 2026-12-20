@@ -19,17 +19,26 @@ pub(super) fn push<'a>(
     facts: &DomFacts<'a>,
     node: NodeId,
     writing: LogicalWriting,
+    legacy_box: bool,
 ) -> usize {
     let important = declaration.important;
     let weight = declaration.weight;
     let index = declaration.index;
-    let name = declaration.name;
+    let raw_name = declaration.name;
+    let decoded_name;
+    let name: &str = if raw_name.contains('\\') {
+        decoded_name = zip_css::decode_escapes(raw_name);
+        &decoded_name
+    } else {
+        raw_name
+    };
     let resolved = match variables::resolve_value(declaration.value, custom) {
         Some(value) => value,
         None => Cow::Borrowed("unset"),
     };
-    let substituted = matches!(resolved, Cow::Owned(_));
     let resolved: Cow<'a, str> = match resolved {
+        Cow::Borrowed(text) if text.contains('\\') => Cow::Owned(zip_css::decode_escapes(text)),
+        Cow::Owned(text) if text.contains('\\') => Cow::Owned(zip_css::decode_escapes(&text)),
         Cow::Borrowed(text) => {
             if name.eq_ignore_ascii_case("content") {
                 // The layout reads `attr()` in a content value itself, with the
@@ -47,16 +56,29 @@ pub(super) fn push<'a>(
         }
         Cow::Owned(text) => Cow::Owned(text),
     };
+    let substituted = matches!(resolved, Cow::Owned(_));
     let trimmed = resolved.trim();
     let wide_keyword = ["inherit", "initial", "unset", "revert"]
         .iter()
         .any(|keyword| trimmed.eq_ignore_ascii_case(keyword));
-    let resolved = if substituted && is_color_property(name) && !wide_keyword && !is_color(trimmed)
-    {
-        Cow::Borrowed("unset")
+    let auto_ok = ["outline-color", "caret-color", "accent-color"]
+        .iter()
+        .any(|property| name.eq_ignore_ascii_case(property))
+        && trimmed.eq_ignore_ascii_case("auto");
+    let resolved = if !wide_keyword && !auto_ok && is_color_property(name) && !is_color(trimmed) {
+        if substituted {
+            // A value that becomes invalid after `var()` substitution is
+            // invalid at computed-value time, which acts as `unset`.
+            Cow::Borrowed("unset")
+        } else {
+            // An invalid color drops the declaration so an earlier valid
+            // declaration in the cascade wins.
+            return 0;
+        }
     } else {
         resolved
     };
+
     match resolved {
         Cow::Borrowed(value) => {
             let mut add = |property: PropertyId, value: &'a str, offset: usize| {
@@ -68,7 +90,7 @@ pub(super) fn push<'a>(
                     value: Cow::Borrowed(value),
                 });
             };
-            expand_properties(name, value, writing, &mut add)
+            expand_properties(name, value, writing, legacy_box, &mut add)
         }
         Cow::Owned(text) => {
             let mut add = |property: PropertyId, value: &str, offset: usize| {
@@ -80,7 +102,7 @@ pub(super) fn push<'a>(
                     value: Cow::Owned(value.to_owned()),
                 });
             };
-            expand_properties(name, &text, writing, &mut add)
+            expand_properties(name, &text, writing, legacy_box, &mut add)
         }
     }
 }
@@ -103,8 +125,7 @@ fn is_color_property(name: &str) -> bool {
         "column-rule-color",
         "row-rule-color",
         "rule-color",
-        "fill",
-        "stroke",
+        "text-emphasis-color",
         "caret-color",
         "accent-color",
         "flood-color",

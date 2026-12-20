@@ -208,7 +208,24 @@ fn reference_box(place: Place) -> ([f32; 2], f32, f32) {
 /// The box rotates about its own origin, which sits on the point of the path,
 /// so the point itself is not turned: it is added after the rotation.
 fn pivot(along: Along, angle: f32, origin: [f32; 2]) -> Transform {
+    // A flattened curve gives tangents that miss a right angle by rounding.
+    // Snapping them keeps an axis-aligned move on the fast mapped paint path,
+    // which keeps rounded corners and background layers intact.
+    let quarter = core::f32::consts::FRAC_PI_2;
+    let snapped = (angle / quarter).round() * quarter;
+    let angle = if (angle - snapped).abs() < 1.0e-4 {
+        snapped
+    } else {
+        angle
+    };
     let (sin, cos) = angle.sin_cos();
+    let (sin, cos) = if sin.abs() < 1.0e-4 {
+        (0.0, if cos < 0.0 { -1.0 } else { 1.0 })
+    } else if cos.abs() < 1.0e-4 {
+        (if sin < 0.0 { -1.0 } else { 1.0 }, 0.0)
+    } else {
+        (sin, cos)
+    };
     let (a, b, c, d) = (cos, sin, -sin, cos);
     let (x, y) = (origin[0], origin[1]);
     Transform {

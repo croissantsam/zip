@@ -20,13 +20,7 @@ use crate::ScriptError;
 use v8::PinScope;
 
 /// The JavaScript of the `innerText` and `outerText` surface.
-const CLASSES: &str = concat!(
-    include_str!("js/css.js"),
-    include_str!("js/styles.js"),
-    include_str!("js/builder.js"),
-    include_str!("js/collect.js"),
-    include_str!("js/properties.js"),
-);
+const CLASSES: &str = include_str!("js/css.js");
 
 /// Installs `innerText`, `outerText` and `CSS.supports` into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

@@ -54,24 +54,69 @@ pub(crate) fn flex_wrap_longhand(value: &str) -> Option<&str> {
 
 /// Reads an `align-content` value.
 ///
-/// The baseline forms are not read: they need the baseline of an item, which
-/// the flex container does not carry.
-pub(crate) fn align_content(value: &str) -> Option<&'static str> {
-    keyword(
-        value,
-        &[
-            "normal",
-            "start",
-            "end",
-            "center",
-            "space-between",
-            "space-around",
-            "space-evenly",
-            "stretch",
-            "flex-start",
-            "flex-end",
-        ],
-    )
+/// Accepts one or two alignment keywords, with an optional `safe` or `unsafe`
+/// prefix. The baseline forms are not read here: layout carries no baseline
+/// size of the container.
+pub(crate) fn align_content(value: &str) -> Option<&str> {
+    const ALIGNMENTS: [&str; 16] = [
+        "normal",
+        "start",
+        "end",
+        "center",
+        "space-between",
+        "space-around",
+        "space-evenly",
+        "stretch",
+        "flex-start",
+        "flex-end",
+        "flow-start",
+        "flow-end",
+        "left",
+        "right",
+        "baseline",
+        "safe",
+    ];
+    let mut words = words(value).peekable();
+    let mut count = 0usize;
+    while let Some(word) = words.next() {
+        let lower = word.to_ascii_lowercase();
+        if lower == "safe" || lower == "unsafe" {
+            if count != 0 {
+                return None;
+            }
+            let next = words.next()?;
+            let lower = next.to_ascii_lowercase();
+            if lower == "first" || lower == "last" {
+                let base = words.next()?;
+                if base.eq_ignore_ascii_case("baseline") {
+                    count += 1;
+                    continue;
+                }
+                return None;
+            }
+            if !ALIGNMENTS[..15].iter().any(|known| *known == lower) {
+                return None;
+            }
+            count += 1;
+            continue;
+        }
+        if lower == "first" || lower == "last" {
+            let base = words.next()?;
+            if base.eq_ignore_ascii_case("baseline") {
+                count += 1;
+                continue;
+            }
+            return None;
+        }
+        if !ALIGNMENTS[..15].iter().any(|known| *known == lower) {
+            return None;
+        }
+        count += 1;
+        if count > 2 {
+            return None;
+        }
+    }
+    (count > 0).then(|| value.trim())
 }
 
 /// Reads a `clear` value: the sides a box keeps clear of floats.

@@ -12,14 +12,7 @@ use std::cell::RefCell;
 use v8::{ContextScope, Global, Local, Object, PinScope};
 
 /// The JavaScript classes and functions of the Cache Storage API.
-const SW: &str = concat!(
-    include_str!("js/00-intro.js"),
-    include_str!("js/10-entries.js"),
-    include_str!("js/20-requests.js"),
-    include_str!("js/30-cache.js"),
-    include_str!("js/40-methods.js"),
-    include_str!("js/50-storage.js"),
-);
+const SW: &str = include_str!("js/00-intro.js");
 
 /// The shared cache store of the open page realm.
 static STORE: crate::realm_local::RealmLocal<RefCell<Option<Global<Object>>>> =

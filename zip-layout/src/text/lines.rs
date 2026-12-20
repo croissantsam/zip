@@ -12,8 +12,9 @@ mod space;
 mod types;
 mod word;
 
-pub(super) use punct::breaks_between;
+pub(super) use punct::{breaks_between, phrase_break, wide};
 pub(super) use types::{Line, Obstacle, Placed};
+pub(super) use word::zero_width;
 
 use super::collect::Token;
 use super::control::Control;
@@ -64,7 +65,9 @@ pub(super) fn build_balanced(
 ) -> Vec<Line> {
     let initial = build_with(tokens, width, indent, strut, true, fonts);
     let target = initial.len();
-    if target <= 1 || width <= 0.0 {
+    // Balance applies to short blocks only: six lines is the limit browsers
+    // use, and a longer block keeps its normal wrap.
+    if target <= 1 || target > 6 || width <= 0.0 {
         return initial;
     }
     let mut low = 0.0_f32;
@@ -192,8 +195,8 @@ impl<'a> Builder<'a> {
                         None
                     };
                 }
-                Token::Space { style, keep } => {
-                    self.space(*style, *keep);
+                Token::Space { style, keep, wraps } => {
+                    self.space(*style, *keep, *wraps);
                 }
                 Token::NoBreakSpace { style } => {
                     self.no_break_space(*style);
@@ -209,6 +212,22 @@ impl<'a> Builder<'a> {
                 }
                 Token::Inline(inside) => {
                     self.inline(inside);
+                }
+                Token::BidiControl { character, style } => {
+                    self.line.placed.push(Placed {
+                        x: self.line.width,
+                        width: 0.0,
+                        style: *style,
+                        glyph: false,
+                        character: Some(*character),
+                        space: false,
+                        keep: false,
+                        glue: false,
+                        hang: false,
+                        control: None,
+                        inline: None,
+                        dy: 0.0,
+                    });
                 }
                 Token::Word(word) => {
                     self.word(word, index, after_glue);
@@ -268,6 +287,7 @@ impl<'a> Builder<'a> {
                 after_break: self.indent.after_break,
                 hang_first: false,
                 hang_last: false,
+                allow_end: false,
             };
             let mut nested = build(group, self.width, nested_indent, self.strut, self.fonts);
             if let Some(last) = nested.pop() {
@@ -281,13 +301,21 @@ impl<'a> Builder<'a> {
 
     /// Places a soft hyphen, which shows only when the line breaks there.
     fn soft_hyphen(&mut self, style: TextStyle, index: usize) {
+        if !style.hyphenate {
+            return;
+        }
         let advance = style.glyph_width('-', self.fonts);
         let next_total = match self.tokens.get(index + 1) {
             Some(Token::Word(word)) => {
                 word.iter()
+                    .filter(|(character, _)| !zero_width(*character))
                     .map(|(character, style)| style.glyph_width(*character, self.fonts))
                     .sum::<f32>()
-                    - word.last().map_or(0.0, |(_, style)| style.spacing_after())
+                    - word
+                        .iter()
+                        .rev()
+                        .find(|(character, _)| !zero_width(*character))
+                        .map_or(0.0, |(_, style)| style.spacing_after())
             }
             _ => 0.0,
         };

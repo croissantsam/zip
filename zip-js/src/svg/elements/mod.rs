@@ -10,12 +10,7 @@ use crate::ScriptError;
 use v8::PinScope;
 
 /// The JavaScript of the SVG element interfaces, joined into one scope.
-const CLASSES: &str = concat!(
-    include_str!("js/interfaces.js"),
-    include_str!("js/property-setup.js"),
-    include_str!("js/property-anchors.js"),
-    include_str!("js/animation-events.js"),
-);
+const CLASSES: &str = include_str!("js/interfaces.js");
 
 /// Installs the SVG element interfaces in the open realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

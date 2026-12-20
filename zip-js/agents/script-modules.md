@@ -56,6 +56,7 @@ responsibility: `support` (session reads, throws, property setters), `wrapper`
 (the object and the cache of one node), `document` (the `document` object and
 its creators), `node` (node reads and the `Node.prototype` table), `tree` (the
 tree writes), `query` (the selectors) and `element` (the accessors).
-`classes.js` holds the JavaScript classes; `include_str!` keeps it a plain
-file. Only `lib.rs` re-exports a helper for a feature module.
+`classes.ts` holds the TypeScript classes; `npm run build` transpiles the
+bundle listed in `scripts/bundles.json` to `classes.js`, which `include_str!`
+keeps a plain file. Only `lib.rs` re-exports a helper for a feature module.
 

@@ -15,16 +15,7 @@ use crate::bindings::{error, set_function, string};
 use v8::PinScope;
 
 /// The `FormData` and `FormDataEvent` classes of one realm.
-const CLASSES: &str = concat!(
-    include_str!("js/header.js"),
-    include_str!("js/entries.js"),
-    include_str!("js/form-data.js"),
-    include_str!("js/submission.js"),
-    include_str!("js/encoding.js"),
-    include_str!("js/navigation.js"),
-    include_str!("js/submit.js"),
-    include_str!("js/events.js"),
-);
+const CLASSES: &str = include_str!("js/header.js");
 
 /// Runs `__zipFormSubmitRequest`: notes a form submission for the host.
 ///

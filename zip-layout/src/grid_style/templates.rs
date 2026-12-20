@@ -132,6 +132,20 @@ pub(super) fn parse_template(
     definite: bool,
     gap: f32,
 ) -> Template {
+    parse_template_sized(value, base, font, definite, gap, None)
+}
+
+/// Parses one track template, using `repeat_sizes` as the hypothetical size of
+/// each track of a relaxed auto repeat when the caller knows the item
+/// contributions.
+pub(super) fn parse_template_sized(
+    value: &str,
+    base: f32,
+    font: f32,
+    definite: bool,
+    gap: f32,
+    repeat_sizes: Option<&[f32]>,
+) -> Template {
     let text = value.trim();
     if text.is_empty() || text.eq_ignore_ascii_case("none") {
         return Template::new();
@@ -167,8 +181,15 @@ pub(super) fn parse_template(
                     if inner_tracks.is_empty() {
                         continue;
                     }
-                    let repetitions =
-                        auto_repeat_count(&inner_tracks, base, gap, fixed_total, fixed_count);
+                    let repeats = repeat_sizes.filter(|sizes| sizes.len() == inner_tracks.len());
+                    let repetitions = auto_repeat_count(
+                        &inner_tracks,
+                        base,
+                        gap,
+                        fixed_total,
+                        fixed_count,
+                        repeats,
+                    );
                     for _ in 0..repetitions {
                         template.append(&inner, fit);
                     }
@@ -216,6 +237,19 @@ fn push_track(
     if let Some(track) = single_track(token, base, font, definite) {
         out.push((track, false));
     }
+}
+
+/// Returns the repeated track list of a top-level `repeat(auto-fill|auto-fit,
+/// ...)` token, when the template has one.
+pub(crate) fn auto_repeat_listing(value: &str) -> Option<String> {
+    for part in template_parts(value) {
+        if let Part::Token(token) = part
+            && let Some((_, rest)) = auto_repeat(token)
+        {
+            return Some(rest.to_owned());
+        }
+    }
+    None
 }
 
 /// Splits a `repeat(auto-fill|auto-fit, ...)` token into whether it is
@@ -280,10 +314,17 @@ fn auto_repeat_count(
     gap: f32,
     fixed_total: f32,
     fixed_count: usize,
+    repeat_sizes: Option<&[f32]>,
 ) -> usize {
     let mut minimum = 0.0;
-    for track in tracks {
-        minimum += track_min(*track);
+    if let Some(sizes) = repeat_sizes {
+        for size in sizes {
+            minimum += size.max(0.0);
+        }
+    } else {
+        for track in tracks {
+            minimum += track_min(*track);
+        }
     }
     let unit = minimum + gap * tracks.len() as f32;
     let fixed_gaps = if fixed_count > 0 {
@@ -311,12 +352,14 @@ fn single_track(token: &str, base: f32, font: f32, definite: bool) -> Option<Tra
         return Some(Track::Auto {
             min: 0.0,
             max: None,
+            stretch: lower == "auto",
         });
     }
     if !definite && token.contains('%') {
         return Some(Track::Auto {
             min: 0.0,
             max: None,
+            stretch: true,
         });
     }
     if let Some(inner) = call_inside(&lower, token, "minmax") {
@@ -332,10 +375,15 @@ fn single_track(token: &str, base: f32, font: f32, definite: bool) -> Option<Tra
             return Some(Track::Flex {
                 min,
                 fr: fr.max(0.0),
+                auto_min: min_text.trim().eq_ignore_ascii_case("auto"),
             });
         }
         if max_lower == "auto" || max_lower == "min-content" || max_lower == "max-content" {
-            return Some(Track::Auto { min, max: None });
+            return Some(Track::Auto {
+                min,
+                max: None,
+                stretch: max_lower == "auto",
+            });
         }
         let max = length_or_zero(max_text, base, font);
         return Some(Track::Px(min.max(max)));
@@ -345,11 +393,16 @@ fn single_track(token: &str, base: f32, font: f32, definite: bool) -> Option<Tra
         return Some(Track::Auto {
             min: 0.0,
             max: Some(max),
+            stretch: false,
         });
     }
     if let Some(fr) = lower.trim().strip_suffix("fr") {
         let fr = fr.trim().parse::<f32>().ok()?.max(0.0);
-        return Some(Track::Flex { min: 0.0, fr });
+        return Some(Track::Flex {
+            min: 0.0,
+            fr,
+            auto_min: true,
+        });
     }
     let length = Length::read(token, font)?;
     let px = length.resolve(base)?.max(0.0);

@@ -35,11 +35,24 @@ pub(super) fn interpolation_prelude(text: &str) -> Option<(&str, Space, Hue)> {
     let mut after = text.get(at + 2..)?.trim();
     let (space_name, rest) = split_word(after)?;
     let space = match space_name.to_ascii_lowercase().as_str() {
-        "srgb" | "srgb-linear" | "display-p3" | "a98-rgb" | "prophoto-rgb" | "rec2020" | "xyz"
-        | "xyz-d50" | "xyz-d65" => Space::Srgb,
-        "hsl" | "hwb" => Space::Hsl,
-        "oklab" | "lab" => Space::Oklab,
-        "oklch" | "lch" => Space::Oklch,
+        "srgb" => Space::Srgb,
+        "srgb-linear" => Space::SrgbLinear,
+        "display-p3" => Space::DisplayP3,
+        "display-p3-linear" => Space::DisplayP3Linear,
+        "a98-rgb" => Space::A98Rgb,
+        "a98-rgb-linear" => Space::A98RgbLinear,
+        "prophoto-rgb" => Space::ProphotoRgb,
+        "prophoto-rgb-linear" => Space::ProphotoRgbLinear,
+        "rec2020" => Space::Rec2020,
+        "rec2020-linear" => Space::Rec2020Linear,
+        "xyz" | "xyz-d65" => Space::XyzD65,
+        "xyz-d50" => Space::XyzD50,
+        "hsl" => Space::Hsl,
+        "hwb" => Space::Hwb,
+        "lab" => Space::Lab,
+        "lch" => Space::Lch,
+        "oklab" => Space::Oklab,
+        "oklch" => Space::Oklch,
         _ => return None,
     };
     after = rest.trim_start();

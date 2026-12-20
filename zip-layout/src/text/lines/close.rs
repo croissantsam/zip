@@ -1,7 +1,6 @@
 //! Line closing, break opportunities and space placement.
 
 use super::super::style::{TextStyle, WhiteSpace};
-use super::punct::breaks_between;
 use super::punct::{hang_first, hang_last};
 use super::types::{Line, Placed};
 use crate::font::FontSet;
@@ -17,20 +16,34 @@ pub(super) fn break_before(placed: &[Placed]) -> Option<usize> {
     if preserved_space(&placed[len - 1]) {
         return Some(len);
     }
+    // Look back for the last break opportunity in the line: a boundary
+    // after a preserved space, or between two glyphs that `word-break`,
+    // `overflow-wrap` or UAX14 lets break.
     for index in (1..len).rev() {
-        if preserved_space(&placed[index - 1]) {
+        let before = &placed[index - 1];
+        let after = &placed[index];
+        if preserved_space(before) {
             return Some(index);
         }
+        if before.glyph && after.glyph && (before.style.break_all || after.style.break_all) {
+            return Some(index);
+        }
+        if let (Some(a), Some(b)) = (before.character, after.character)
+            && before.glyph
+            && after.glyph
+            && after.style.breaks_between(a, b)
+        {
+            return Some(index);
+        }
+    }
+    // `overflow-wrap: anywhere` breaks inside a word only when the line has
+    // no earlier opportunity, such as a preserved space.
+    for index in (1..len).rev() {
         let before = &placed[index - 1];
         let after = &placed[index];
         if before.glyph
             && after.glyph
             && (before.style.break_anywhere || after.style.break_anywhere)
-        {
-            return Some(index);
-        }
-        if let (Some(a), Some(b)) = (before.character, after.character)
-            && breaks_between(a, b)
         {
             return Some(index);
         }
@@ -126,15 +139,32 @@ pub(super) fn finish(lines: &mut Vec<Line>, line: &mut Line, fonts: &FontSet) {
     }
     line.width = line.placed[..end]
         .iter()
+        .filter(|placed| !placed.hang)
         .map(|placed| placed.x + placed.width)
         .fold(0.0, f32::max);
     line.wraps = line
         .placed
         .iter()
         .any(|placed| placed.style.white_space.wraps());
+    // A raised or lowered stretch of text grows the line box on that side, so
+    // its baseline keeps the place the line box gave it.
+    let mut up = 0.0_f32;
+    let mut down = 0.0_f32;
+    for placed in &line.placed {
+        if placed.inline.is_some() || placed.control.is_some() {
+            continue;
+        }
+        if placed.glyph || placed.space || placed.glue {
+            up = up.max(placed.style.vertical);
+            down = down.max(-placed.style.vertical);
+        }
+    }
+    line.up = up.max(0.0);
+    line.down = down.max(0.0);
+    let line_height = line.height;
+    line.height = line_height + line.up + line.down;
     // An inline-block box keeps its place in the line box that its own height
     // and the text around it settle on, as its `vertical-align` says.
-    let line_height = line.height;
     for placed in &mut line.placed {
         if let Some(inside) = &placed.inline {
             placed.dy = inside

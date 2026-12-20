@@ -13,10 +13,13 @@ mod templates;
 mod tracks;
 
 pub(crate) use alignment::{
-    Align, Alignment, ContentAlign, align_content, align_items, align_self, justify_content,
-    justify_items, justify_self, share,
+    Align, Alignment, ContentAlign, align_content, align_items, align_self, content_flow,
+    justify_content, justify_items, justify_self, share, swap_content,
 };
-pub(crate) use tracks::{Track, auto_tracks, marked_tracks, named_tracks};
+pub(crate) use tracks::{
+    Track, auto_repeat_listing, auto_tracks, marked_tracks, named_tracks, named_tracks_sized,
+    parse_list,
+};
 
 /// One line of a `grid-row` or `grid-column` placement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,8 +59,28 @@ pub(crate) fn is_grid(style: Option<&ComputedStyle<'_>>) -> bool {
 /// Returns the intrinsic content width of a grid container when every column
 /// track is a fixed size, for a float or positioned box that shrinks to fit.
 pub(crate) fn intrinsic_width(style: Option<&ComputedStyle<'_>>, available: f32) -> Option<f32> {
-    let gap = gap(style, true, available, None);
-    let (tracks, fit) = marked_tracks(style, PropertyId::GridTemplateColumns, available, true, gap);
+    // A percentage gap contributes zero to intrinsic sizing, since no definite
+    // inline size exists yet; an absolute part of a `calc()` still counts.
+    let gap = gap(style, true, 0.0, None);
+    // An auto repeat has no definite container size during intrinsic sizing,
+    // so it contributes a single repetition. Layout uses the real size later.
+    let value = style.map_or("", |style| style.get(PropertyId::GridTemplateColumns));
+    let lowered = value.to_ascii_lowercase();
+    let minimum = |property| {
+        let text = style.map_or("", |style| style.get(property).trim());
+        !text.is_empty() && !text.eq_ignore_ascii_case("auto") && !text.eq_ignore_ascii_case("none")
+    };
+    let aspect = style.map_or("", |style| style.get(PropertyId::AspectRatio).trim());
+    let repeats_minimum = minimum(PropertyId::MinWidth)
+        || minimum(PropertyId::MinHeight)
+        || (!aspect.is_empty() && !aspect.eq_ignore_ascii_case("auto"));
+    let base =
+        if (lowered.contains("auto-fill") || lowered.contains("auto-fit")) && !repeats_minimum {
+            0.0
+        } else {
+            available
+        };
+    let (tracks, fit) = marked_tracks(style, PropertyId::GridTemplateColumns, base, true, gap);
     if tracks.is_empty() || fit.iter().any(|eligible| *eligible) {
         return None;
     }
@@ -218,4 +241,77 @@ pub(crate) fn gap(
     length(Some(style), property)
         .and_then(|length| length.resolve(base))
         .map_or(0.0, |value| value.max(0.0))
+}
+
+/// The direction and packing options of one grid lanes container.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct LanesDirection {
+    /// The explicit `row` or `column` keyword, when the value names one.
+    pub(crate) axis: Option<bool>,
+    /// True for `fill-reverse`: items stack backwards within their lane.
+    pub(crate) fill_reverse: bool,
+    /// True for `track-reverse`: lanes are placed in reverse visual order.
+    pub(crate) track_reverse: bool,
+}
+
+/// Reads `grid-lanes-direction`.
+pub(crate) fn lanes_direction(style: Option<&ComputedStyle<'_>>) -> LanesDirection {
+    let Some(style) = style else {
+        return LanesDirection::default();
+    };
+    let text = style
+        .get(PropertyId::GridLanesDirection)
+        .to_ascii_lowercase();
+    let mut direction = LanesDirection::default();
+    for word in text.split_whitespace() {
+        if word.eq_ignore_ascii_case("row") {
+            direction.axis = Some(false);
+        } else if word.eq_ignore_ascii_case("column") {
+            direction.axis = Some(true);
+        } else if word.eq_ignore_ascii_case("fill-reverse") {
+            direction.fill_reverse = true;
+        } else if word.eq_ignore_ascii_case("track-reverse") {
+            direction.track_reverse = true;
+        }
+    }
+    direction
+}
+
+/// Reads `fit-tolerance` against the grid-axis content size of the container.
+pub(crate) fn fit_tolerance(style: Option<&ComputedStyle<'_>>, grid_size: f32) -> f32 {
+    let Some(style) = style else {
+        return 0.0;
+    };
+    let font = font_size_px(style);
+    let text = style.get(PropertyId::FitTolerance).trim();
+    if text.eq_ignore_ascii_case("infinite") {
+        return f32::INFINITY;
+    }
+    if text.is_empty() || text.eq_ignore_ascii_case("normal") {
+        return font;
+    }
+    match Length::read(text, font) {
+        Some(Length::Px(value)) => value.max(0.0),
+        Some(Length::Percent(fraction)) => (fraction * grid_size).max(0.0),
+        Some(Length::Calc { px, percent }) => (px + percent * grid_size).max(0.0),
+        _ => font,
+    }
+}
+
+/// Reports whether a grid lanes container uses dense packing.
+pub(crate) fn lanes_dense(style: Option<&ComputedStyle<'_>>) -> bool {
+    let Some(style) = style else {
+        return false;
+    };
+    let pack = style.get(PropertyId::GridLanesPack);
+    if pack
+        .split_whitespace()
+        .any(|word| word.eq_ignore_ascii_case("dense"))
+    {
+        return true;
+    }
+    style
+        .get(PropertyId::GridAutoFlow)
+        .split_whitespace()
+        .any(|word| word.eq_ignore_ascii_case("dense"))
 }

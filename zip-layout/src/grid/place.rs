@@ -102,6 +102,9 @@ pub(super) fn place_items(
     block_right: bool,
     rtl: bool,
     column_lanes: bool,
+    row_lanes: bool,
+    fill_reverse: bool,
+    track_reverse: bool,
     align_items: grid_style::Alignment,
     justify_items: grid_style::Alignment,
     baseline_offsets: &[Option<f32>],
@@ -257,8 +260,26 @@ pub(super) fn place_items(
             Align::Baseline => Align::End,
             Align::LastBaseline => Align::End,
         };
-        let justify_self = grid_style::justify_self(child_style, justify_items);
-        let align_self = grid_style::align_self(child_style, align_items);
+        let mut justify_self = grid_style::justify_self(child_style, justify_items);
+        let mut align_self = grid_style::align_self(child_style, align_items);
+        // `flow-start` and `flow-end` follow the lane flow, which the lane
+        // axis and the stacking axis can both reverse.
+        let flow_x_reverse = (column_lanes && track_reverse) ^ (row_lanes && fill_reverse);
+        if vertical_writing {
+            if align_self.flow && flow_x_reverse {
+                align_self.align = swap(align_self.align);
+            }
+        } else if justify_self.flow && flow_x_reverse {
+            justify_self.align = swap(justify_self.align);
+        }
+        let flow_y_reverse = (column_lanes && fill_reverse) ^ (row_lanes && track_reverse);
+        if vertical_writing {
+            if justify_self.flow && flow_y_reverse {
+                justify_self.align = swap(justify_self.align);
+            }
+        } else if align_self.flow && flow_y_reverse {
+            align_self.align = swap(align_self.align);
+        }
         let transform_x = |align: Align| {
             if vertical_writing {
                 if block_right { swap(align) } else { align }
@@ -303,11 +324,20 @@ pub(super) fn place_items(
         };
         let margin_top = vertical_margin(child_style, PropertyId::MarginTop, cell_width);
         let margin_bottom = vertical_margin(child_style, PropertyId::MarginBottom, cell_width);
-        let logical_height = if vertical_writing {
+        let mut logical_height = if vertical_writing {
             justify_self
         } else {
             align_self
         };
+        // A reversed stacking axis swaps the physical start and end of the
+        // item alignment along that axis.
+        if (column_lanes && fill_reverse) ^ (row_lanes && track_reverse) {
+            logical_height.align = match logical_height.align {
+                Align::Start => Align::End,
+                Align::End => Align::Start,
+                other => other,
+            };
+        }
         let align_y = if vertical_writing && rtl {
             swap(logical_height.align)
         } else {

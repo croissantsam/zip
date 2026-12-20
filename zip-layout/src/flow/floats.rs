@@ -57,8 +57,14 @@ pub(crate) fn layout_float(
     let mut imposed = match length(style, PropertyId::Width) {
         Some(Length::Auto) | None => {
             let available = content.width.max(0.0);
-            let preferred = text::max_content_width(document, styles, node, available, flow.fonts);
-            let minimum = text::min_content_width(document, styles, node, available, flow.fonts);
+            let (columns, gap) = multicol::intrinsic_columns(style);
+            let widen = |width: f32| (width * columns + gap * (columns - 1.0)).max(0.0);
+            let preferred = widen(text::max_content_width(
+                document, styles, node, available, flow.fonts,
+            ));
+            let minimum = widen(text::min_content_width(
+                document, styles, node, available, flow.fonts,
+            ));
             Some(minimum.max(available).min(preferred))
         }
         Some(_) => None,
@@ -94,6 +100,9 @@ pub(crate) fn layout_float(
     let Some((width, x)) = flow.boxes.get(start).map(|block| (block.width, block.x)) else {
         return;
     };
+    if let Some(block) = flow.boxes.get_mut(start) {
+        block.floating = true;
+    }
     let outer = float::Outer {
         width: width + margin_left + margin_right,
         height: height + margin_top + margin_bottom,

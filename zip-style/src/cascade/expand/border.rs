@@ -48,6 +48,22 @@ pub(super) fn expand<'v>(
         return Some(0);
     }
 
+    if let Some((first, second)) = side_radius(name) {
+        // `border-top-radius` names the two corners of one side, each with a
+        // horizontal and a vertical radius, separated by `/`.
+        let (one, two) = match value.split_once('/') {
+            Some((one, two)) => (one.trim(), two.trim()),
+            None => (value.trim(), value.trim()),
+        };
+        if super::super::radius::corner_pair(one).is_some()
+            && super::super::radius::corner_pair(two).is_some()
+        {
+            add(first, one, 0);
+            add(second, two, 1);
+        }
+        return Some(0);
+    }
+
     if name.eq_ignore_ascii_case("border-radius") {
         // `border-radius` is a shorthand of four corners; the crate keeps one
         // uniform radius, so the first corner wins.
@@ -95,6 +111,42 @@ pub(super) fn expand<'v>(
         return Some(0);
     }
     None
+}
+
+/// Returns the two corner longhands a physical corner-side radius shorthand
+/// names.
+fn side_radius(name: &str) -> Option<(PropertyId, PropertyId)> {
+    if name.eq_ignore_ascii_case("border-top-radius")
+        || name.eq_ignore_ascii_case("border-block-start-radius")
+    {
+        Some((
+            PropertyId::BorderTopLeftRadius,
+            PropertyId::BorderTopRightRadius,
+        ))
+    } else if name.eq_ignore_ascii_case("border-right-radius")
+        || name.eq_ignore_ascii_case("border-inline-end-radius")
+    {
+        Some((
+            PropertyId::BorderTopRightRadius,
+            PropertyId::BorderBottomRightRadius,
+        ))
+    } else if name.eq_ignore_ascii_case("border-bottom-radius")
+        || name.eq_ignore_ascii_case("border-block-end-radius")
+    {
+        Some((
+            PropertyId::BorderBottomLeftRadius,
+            PropertyId::BorderBottomRightRadius,
+        ))
+    } else if name.eq_ignore_ascii_case("border-left-radius")
+        || name.eq_ignore_ascii_case("border-inline-start-radius")
+    {
+        Some((
+            PropertyId::BorderTopLeftRadius,
+            PropertyId::BorderBottomLeftRadius,
+        ))
+    } else {
+        None
+    }
 }
 
 /// Returns the longhand that a `border-width`, `border-style` or `border-color`

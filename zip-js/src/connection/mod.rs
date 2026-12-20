@@ -32,27 +32,11 @@ static FORCE_ASYNC_SCRIPTS: crate::realm_local::RealmLocal<RefCell<HashSet<u32>>
     crate::realm_local::RealmLocal::new(Default::default);
 
 /// The JavaScript side: the hook the host calls and the `innerText` accessor.
-const CLASSES: &str = concat!(
-    include_str!("js/current-script.js"),
-    include_str!("js/mime.js"),
-    include_str!("js/referrer.js"),
-    include_str!("js/scripts.js"),
-    include_str!("js/execution.js"),
-    include_str!("js/image-events.js"),
-    include_str!("js/image-load.js"),
-    include_str!("js/connection-hooks.js"),
-);
+const CLASSES: &str = include_str!("js/current-script.js");
 
 /// The image source selection: the `srcset` and `sizes` parser and the
 /// candidate selection used by the image loader above.
-const IMAGE_SOURCE: &str = concat!(
-    include_str!("image_source/00-intro.js"),
-    include_str!("image_source/10-srcset.js"),
-    include_str!("image_source/20-css-tokens.js"),
-    include_str!("image_source/30-media.js"),
-    include_str!("image_source/40-sizes.js"),
-    include_str!("image_source/50-sources.js"),
-);
+const IMAGE_SOURCE: &str = include_str!("image_source/00-intro.js");
 
 /// Installs the post-connection hook into the realm.
 ///

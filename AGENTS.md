@@ -53,7 +53,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `zip-layout/` | Block layout with inline text in Ahem metrics, margins, padding, borders, `position` and `overflow` |
 | `zip-paint/` | The canvas and the painter of layout boxes |
 | `zip-dom/` | Re-exports the `dom-tree` brick for the engine, and adds the XML entry points |
-| `zip-js/` | The V8 realm and the DOM bindings of page scripts |
+| `zip-js/` | The V8 realm and the DOM bindings of page scripts, written in TypeScript fragments under `zip-js/src` and built with `npm run build` in `zip-js/` |
 | `third-party/` | Bricks: one crate per spec area that a suite tests alone, each in its own repository, used by path |
 | `third-party/html5lib-parser/` | The HTML tokenizer and tree builder over any `TreeSink`, tested by the WPT html5lib parser cases |
 | `third-party/whatwg-url-parser/` | The URL parser with relative resolution, tested by the WPT `url/` cases |

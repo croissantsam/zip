@@ -21,15 +21,19 @@ pub(super) fn expand<'v>(
 
     if name.eq_ignore_ascii_case("gap") || name.eq_ignore_ascii_case("grid-gap") {
         // `gap` is `row-gap` then `column-gap`; one value gives both.
-        let mut words = value.split_whitespace();
-        let (Some(row), column) = (words.next(), words.next()) else {
+        let Some(words) = split_words(value) else {
             return Some(1);
         };
-        if words.next().is_some() {
+        if words.is_empty() || words.len() > 2 {
             return Some(1);
         }
+        let row = words[0];
         add(PropertyId::RowGap, row, 0);
-        add(PropertyId::ColumnGap, column.unwrap_or(row), 1);
+        add(
+            PropertyId::ColumnGap,
+            words.get(1).copied().unwrap_or(row),
+            1,
+        );
         return Some(0);
     }
 
@@ -98,13 +102,14 @@ pub(super) fn expand<'v>(
     {
         // `place-*` sets an align value and a justify value; one value gives
         // both.
-        let mut words = value.split_whitespace();
-        let (Some(align), justify) = (words.next(), words.next()) else {
+        let Some(words) = split_words(value) else {
             return Some(1);
         };
-        if words.next().is_some() {
+        if words.is_empty() || words.len() > 2 {
             return Some(1);
         }
+        let align = words[0];
+        let justify = words.get(1).copied();
         let (align_property, justify_property) = if name.eq_ignore_ascii_case("place-items") {
             (PropertyId::AlignItems, PropertyId::JustifyItems)
         } else if name.eq_ignore_ascii_case("place-self") {
@@ -170,6 +175,58 @@ pub(super) fn expand<'v>(
         return Some(0);
     }
     None
+}
+
+/// Splits a value on top-level white space.
+///
+/// White space inside parentheses or quotes does not split, so a `calc()` or
+/// quoted string stays one word. Returns `None` when a parenthesis or quote is
+/// not closed.
+fn split_words(value: &str) -> Option<Vec<&str>> {
+    let mut words = Vec::new();
+    let mut start: Option<usize> = None;
+    let mut depth = 0_i32;
+    let mut quote: Option<char> = None;
+    for (index, character) in value.char_indices() {
+        if let Some(open) = quote {
+            if character == open {
+                quote = None;
+            }
+            continue;
+        }
+        match character {
+            '\'' | '"' => {
+                quote = Some(character);
+                start.get_or_insert(index);
+            }
+            '(' => {
+                depth += 1;
+                start.get_or_insert(index);
+            }
+            ')' => {
+                depth -= 1;
+                if depth < 0 {
+                    return None;
+                }
+                start.get_or_insert(index);
+            }
+            other if other.is_ascii_whitespace() && depth == 0 => {
+                if let Some(begin) = start.take() {
+                    words.push(&value[begin..index]);
+                }
+            }
+            _ => {
+                start.get_or_insert(index);
+            }
+        }
+    }
+    if depth != 0 || quote.is_some() {
+        return None;
+    }
+    if let Some(begin) = start {
+        words.push(&value[begin..]);
+    }
+    Some(words)
 }
 
 /// Reports whether a grid line value is a custom identifier, such as an area

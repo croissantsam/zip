@@ -3,7 +3,7 @@
 
 use super::Inset;
 use crate::types::{BorderStyle, InlinePaint};
-use crate::{Decoration, color, pixel};
+use crate::{Decoration, color};
 use zip_style::{ComputedStyle, PropertyId};
 
 /// Font size of `medium`, the initial value, in CSS pixels.
@@ -12,42 +12,59 @@ pub(super) const MEDIUM: f32 = 16.0;
 pub(super) const NORMAL_LINE_HEIGHT: f32 = 1.0;
 
 /// Reads a font size, relative to the parent size when it has no pixel unit.
+///
+/// A length resolves against the parent size with every unit of the length
+/// reader, including the absolute units `pt`, `pc`, `in`, `cm` and `mm`. A
+/// negative size is invalid and clamps to zero, as a negative `px` does.
 pub(super) fn font_size(text: &str, parent: f32) -> f32 {
     let text = text.trim();
-    if let Some(pixels) = pixel(text) {
-        return pixels.max(0.0);
+    if text.eq_ignore_ascii_case("xx-small") {
+        return 9.0;
+    } else if text.eq_ignore_ascii_case("x-small") {
+        return 10.0;
+    } else if text.eq_ignore_ascii_case("small") {
+        return 13.0;
+    } else if text.eq_ignore_ascii_case("large") {
+        return 18.0;
+    } else if text.eq_ignore_ascii_case("x-large") {
+        return 24.0;
+    } else if text.eq_ignore_ascii_case("xx-large") {
+        return 32.0;
+    } else if text.eq_ignore_ascii_case("smaller") {
+        return parent * 0.8;
+    } else if text.eq_ignore_ascii_case("larger") {
+        return parent * 1.2;
+    } else if text.eq_ignore_ascii_case("medium") || text.is_empty() {
+        return MEDIUM;
+    }
+    let unsigned = text.strip_prefix('+').unwrap_or(text);
+    if let Some(length) = crate::Length::read(unsigned, parent)
+        && let Some(value) = length.resolve(parent)
+    {
+        return value.max(0.0);
+    }
+    parent
+}
+
+/// Reads `vertical-align` as a raise in CSS pixels, positive up.
+///
+/// Baseline-relative lengths and percentages are read; the keywords that
+/// depend on the line box or the parent font keep zero until the line layout
+/// places them.
+pub(super) fn vertical_align(text: &str, line_height: f32, font_size: f32) -> f32 {
+    let text = text.trim();
+    if text.is_empty() || text.eq_ignore_ascii_case("baseline") {
+        return 0.0;
     }
     if let Some(percent) = text.strip_suffix('%') {
-        if let Ok(value) = percent.trim().parse::<f32>() {
-            return (parent * value / 100.0).max(0.0);
-        }
+        return percent
+            .trim()
+            .parse::<f32>()
+            .map_or(0.0, |value| line_height * value / 100.0);
     }
-    if let Some(em) = text.strip_suffix("em") {
-        if let Ok(value) = em.trim().parse::<f32>() {
-            return (parent * value).max(0.0);
-        }
-    }
-    if text.eq_ignore_ascii_case("xx-small") {
-        9.0
-    } else if text.eq_ignore_ascii_case("x-small") {
-        10.0
-    } else if text.eq_ignore_ascii_case("small") {
-        13.0
-    } else if text.eq_ignore_ascii_case("large") {
-        18.0
-    } else if text.eq_ignore_ascii_case("x-large") {
-        24.0
-    } else if text.eq_ignore_ascii_case("xx-large") {
-        32.0
-    } else if text.eq_ignore_ascii_case("smaller") {
-        parent * 0.8
-    } else if text.eq_ignore_ascii_case("larger") {
-        parent * 1.2
-    } else if text.eq_ignore_ascii_case("medium") || text.is_empty() {
-        MEDIUM
-    } else {
-        parent
-    }
+    crate::Length::read(text, font_size)
+        .and_then(|length| length.resolve(font_size))
+        .unwrap_or(0.0)
 }
 
 /// Reads a `line-height` against the font size of its element.
@@ -173,29 +190,44 @@ pub(super) fn underline_offset(text: &str, font_size: f32) -> f32 {
 ///
 /// A pixel length becomes a number of cells against the font size, because a
 /// cell of Ahem is the font size wide.
-pub(super) fn tab_size(text: &str, font_size: f32) -> f32 {
+pub(super) fn tab_size(text: &str, font_size: f32) -> (f32, Option<f32>) {
     let text = text.trim();
     if let Ok(cells) = text.parse::<f32>() {
-        return cells.max(1.0);
+        return (cells.max(1.0), None);
     }
     let pixels = spacing(text, font_size);
-    if pixels > 0.0 && font_size > 0.0 {
-        return (pixels / font_size).max(1.0);
+    if pixels > 0.0 {
+        let cells = if font_size > 0.0 {
+            (pixels / font_size).max(1.0)
+        } else {
+            1.0
+        };
+        return (cells, Some(pixels));
     }
-    8.0
+    (8.0, None)
 }
 
 /// Reads `text-decoration-inset`: one or two values, start then end.
-pub(super) fn inset(text: &str) -> [Inset; 2] {
+///
+/// A length resolves against the font size of the element, so `0.5em` is half
+/// an em of that element. A percentage stays a share of the line width,
+/// resolved later in layout.
+pub(super) fn inset(text: &str, font_size: f32) -> [Inset; 2] {
     let mut parts = text.split_whitespace();
-    let first = parts.next().map_or(Inset::Px(0.0), inset_value);
-    let second = parts.next().map_or(first, inset_value);
+    let first = parts
+        .next()
+        .map_or(Inset::Px(0.0), |word| inset_value(word, font_size));
+    let second = parts
+        .next()
+        .map_or(first, |word| inset_value(word, font_size));
     [first, second]
 }
 
 /// Reads one `text-decoration-inset` value.
-pub(super) fn inset_value(text: &str) -> Inset {
+pub(super) fn inset_value(text: &str, font_size: f32) -> Inset {
     let text = text.trim();
+    // `auto` has no inset until the cascade gives it the initial value of
+    // zero; the chosen gap is left to a later pass.
     if text.eq_ignore_ascii_case("auto") || text.is_empty() {
         return Inset::Px(0.0);
     }
@@ -204,7 +236,7 @@ pub(super) fn inset_value(text: &str) -> Inset {
             return Inset::Percent(value / 100.0);
         }
     }
-    Inset::Px(pixel(text).unwrap_or(0.0))
+    Inset::Px(spacing(text, font_size))
 }
 
 /// Reads what an inline element paints behind its text.

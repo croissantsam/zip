@@ -30,6 +30,7 @@
 
 #![forbid(unsafe_code)]
 
+mod animation;
 mod cascade;
 mod compute;
 mod computed;

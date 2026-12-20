@@ -11,19 +11,7 @@ use super::bindings::{error, string};
 use crate::ScriptError;
 use v8::PinScope;
 
-const SOURCE: &str = concat!(
-    include_str!("js/timeline-state.js"),
-    include_str!("js/timing.js"),
-    include_str!("js/values.js"),
-    include_str!("js/paths.js"),
-    include_str!("js/animation/10-values.js"),
-    include_str!("js/animation/20-interpolate.js"),
-    include_str!("js/animation/30-transform-motion.js"),
-    include_str!("js/animation/40-validation.js"),
-    include_str!("js/animation/50-value.js"),
-    include_str!("js/events.js"),
-    include_str!("js/methods.js"),
-);
+const SOURCE: &str = include_str!("js/timeline-state.js");
 
 /// Installs the SMIL animation engine.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

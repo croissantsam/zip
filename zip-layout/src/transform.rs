@@ -77,9 +77,17 @@ fn individual(
     }
     let words: Vec<&str> = text.split_whitespace().collect();
     let matrix = if property == PropertyId::Translate {
-        let x = length(words.first()?, basis, true)?;
+        if words.is_empty() || words.len() > 3 {
+            return Some(None);
+        }
+        let Some(x) = length(words[0], basis, true) else {
+            return Some(None);
+        };
         let y = match words.get(1) {
-            Some(word) => length(word, basis, false)?,
+            Some(word) => match length(word, basis, false) {
+                Some(value) => value,
+                None => return Some(None),
+            },
             None => 0.0,
         };
         Matrix {
@@ -88,18 +96,52 @@ fn individual(
             ..Matrix::IDENTITY
         }
     } else if property == PropertyId::Scale {
-        let x = factor(words.first()?)?;
+        if words.is_empty() || words.len() > 3 {
+            return Some(None);
+        }
+        let Some(x) = factor(words[0]) else {
+            return Some(None);
+        };
         let y = match words.get(1) {
-            Some(word) => factor(word)?,
+            Some(word) => match factor(word) {
+                Some(value) => value,
+                None => return Some(None),
+            },
             None => x,
         };
+        let z = match words.get(2) {
+            Some(word) => match factor(word) {
+                Some(value) => value,
+                None => return Some(None),
+            },
+            None => 1.0,
+        };
+        if z == 0.0 {
+            // A zero z scale makes the matrix non-invertible, so the box is
+            // not rendered at all.
+            return Some(Some(Matrix {
+                a: 0.0,
+                b: 0.0,
+                c: 0.0,
+                d: 0.0,
+                e: 0.0,
+                f: 0.0,
+            }));
+        }
         Matrix {
             a: x,
             d: y,
             ..Matrix::IDENTITY
         }
-    } else if property == PropertyId::Rotate && words.len() == 1 {
-        let (sin, cos) = angle(words[0])?.sin_cos();
+    } else if property == PropertyId::Rotate {
+        let value = match words.as_slice() {
+            [word] => *word,
+            [axis, word] if axis.eq_ignore_ascii_case("z") => *word,
+            _ => return Some(None),
+        };
+        let Some((sin, cos)) = angle(value).map(f32::sin_cos) else {
+            return Some(None);
+        };
         Matrix {
             a: cos,
             b: sin,
@@ -108,7 +150,7 @@ fn individual(
             ..Matrix::IDENTITY
         }
     } else {
-        return None;
+        return Some(None);
     };
     Some(Some(matrix))
 }

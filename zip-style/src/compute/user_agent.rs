@@ -38,6 +38,68 @@ pub(super) fn apply<'a>(document: &Document, node: NodeId, style: &mut ComputedS
     set_margins(style, &tag);
     set_fonts(style, &tag);
     set_extras(style, &tag);
+    set_presentational_hints(document, node, &tag, style);
+}
+
+/// Reads one attribute of an element in ASCII lower case name comparison.
+fn attribute<'a>(document: &'a Document, node: NodeId, name: &str) -> Option<&'a str> {
+    let element = document.node(node)?.data().as_element()?;
+    element
+        .attributes()
+        .iter()
+        .find(|attribute| attribute.name().eq_ignore_ascii_case(name))
+        .map(|attribute| attribute.value())
+}
+
+/// Applies the HTML presentational hints that map attributes to CSS.
+fn set_presentational_hints<'a>(
+    document: &Document,
+    node: NodeId,
+    tag: &str,
+    style: &mut ComputedStyle<'a>,
+) {
+    use std::borrow::Cow;
+    let is_cell = [
+        "html", "body", "table", "tbody", "thead", "tfoot", "tr", "td", "th",
+    ]
+    .iter()
+    .any(|name| name.eq_ignore_ascii_case(tag));
+    if is_cell && let Some(color) = attribute(document, node, "bgcolor") {
+        let color = color.trim();
+        if !color.is_empty() {
+            style.set(PropertyId::BackgroundColor, Cow::Owned(color.to_owned()));
+        }
+    }
+    if tag.eq_ignore_ascii_case("body") {
+        if let Some(color) = attribute(document, node, "text") {
+            let color = color.trim();
+            if !color.is_empty() {
+                style.set(PropertyId::Color, Cow::Owned(color.to_owned()));
+            }
+        }
+    }
+    if tag.eq_ignore_ascii_case("font") {
+        if let Some(color) = attribute(document, node, "color") {
+            let color = color.trim();
+            if !color.is_empty() {
+                style.set(PropertyId::Color, Cow::Owned(color.to_owned()));
+            }
+        }
+        if let Some(face) = attribute(document, node, "face") {
+            let face = face.trim();
+            if !face.is_empty() {
+                style.set(PropertyId::FontFamily, Cow::Owned(face.to_owned()));
+            }
+        }
+    }
+    if tag.eq_ignore_ascii_case("table")
+        && let Some(align) = attribute(document, node, "align")
+    {
+        let align = align.trim();
+        if !align.is_empty() {
+            style.set(PropertyId::TextAlign, Cow::Owned(align.to_owned()));
+        }
+    }
 }
 
 /// Sets the default `display` value of a block-level tag.
@@ -96,6 +158,8 @@ fn set_display<'a>(style: &mut ComputedStyle<'a>, tag: &str) {
         style.set_borrowed(PropertyId::Display, "table-row");
     } else if tag.eq_ignore_ascii_case("td") || tag.eq_ignore_ascii_case("th") {
         style.set_borrowed(PropertyId::Display, "table-cell");
+    } else if tag.eq_ignore_ascii_case("caption") {
+        style.set_borrowed(PropertyId::Display, "table-caption");
     } else if tag.eq_ignore_ascii_case("col") {
         style.set_borrowed(PropertyId::Display, "table-column");
     } else if tag.eq_ignore_ascii_case("colgroup") {
@@ -201,5 +265,28 @@ fn set_extras<'a>(style: &mut ComputedStyle<'a>, tag: &str) {
         .any(|name| name.eq_ignore_ascii_case(tag))
     {
         style.set_borrowed(PropertyId::FontSize, "smaller");
+    }
+    if ["u", "ins"]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(tag))
+    {
+        style.set_borrowed(PropertyId::TextDecorationLine, "underline");
+    }
+    if ["s", "strike", "del"]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(tag))
+    {
+        style.set_borrowed(PropertyId::TextDecorationLine, "line-through");
+    }
+    if tag.eq_ignore_ascii_case("ol") {
+        style.set_borrowed(PropertyId::ListStyleType, "decimal");
+    } else if ["ul", "menu", "dir"]
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(tag))
+    {
+        style.set_borrowed(PropertyId::ListStyleType, "disc");
+    }
+    if tag.eq_ignore_ascii_case("q") {
+        style.set_borrowed(PropertyId::Quotes, "auto");
     }
 }

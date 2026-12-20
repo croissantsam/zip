@@ -1,5 +1,6 @@
 //! Width and height resolution of an absolutely positioned box.
 
+use super::anchor;
 use super::constraints::{Dimension, clamp_dimension, overflow_visible};
 use crate::aspect::AspectRatio;
 use crate::length::Offsets;
@@ -24,6 +25,8 @@ pub(super) struct Dimensions {
 pub(super) fn resolve_dimensions(
     document: &Document,
     node: NodeId,
+    parent_node: NodeId,
+    parent: ContentRect,
     styles: &ComputedStyles<'_>,
     style: Option<&ComputedStyle<'_>>,
     flow: &Flow<'_>,
@@ -44,39 +47,98 @@ pub(super) fn resolve_dimensions(
     // `width: auto` fills the containing block between a `left` and a `right`;
     // otherwise it shrinks to fit its content, as CSS says for a positioned
     // box with an automatic width.
-    let declared_width = match length(style, PropertyId::Width) {
-        Some(Length::Auto) | None => None,
-        Some(declared) => declared.resolve_in(base, viewport).map(|value| {
-            let value = value.max(0.0);
-            if border_box(style) {
-                (value - edges_x).max(0.0)
-            } else {
-                value
-            }
-        }),
+    let anchor_size = |property: PropertyId| {
+        if !anchor::size_uses_anchor(style, property) {
+            return None;
+        }
+        let rect = anchor::anchor_for_property(
+            document,
+            styles,
+            flow,
+            node,
+            parent_node,
+            parent,
+            containing,
+            property,
+        );
+        anchor::size(style, property, rect, base)
     };
-    let mut content_width = match declared_width {
-        Some(declared) => declared,
-        None => match (offsets.left, offsets.right) {
-            (Some(left), Some(right)) => {
-                (containing.width - left - right - edges_x - margin_left - margin_right).max(0.0)
-            }
-            _ => {
-                let available = (containing.width
-                    - edges_x
-                    - margin_left
-                    - margin_right
-                    - offsets.left.unwrap_or(0.0)
-                    - offsets.right.unwrap_or(0.0))
-                .max(0.0);
-                let preferred =
-                    text::max_content_width(document, styles, node, available, flow.fonts);
-                let minimum =
-                    text::min_content_width(document, styles, node, available, flow.fonts);
-                minimum.max(available).min(preferred)
-            }
+    let declared_width = match anchor_size(PropertyId::Width) {
+        Some(value) => Some(if border_box(style) {
+            (value - edges_x).max(0.0)
+        } else {
+            value.max(0.0)
+        }),
+        None => match length(style, PropertyId::Width) {
+            Some(Length::Auto) | None => None,
+            Some(declared) => declared.resolve_in(base, viewport).map(|value| {
+                let value = value.max(0.0);
+                if border_box(style) {
+                    (value - edges_x).max(0.0)
+                } else {
+                    value
+                }
+            }),
         },
     };
+    let width_text = style.map_or("", |computed| computed.get(PropertyId::Width));
+    let width_text = width_text.trim();
+    let width_keyword = width_text.eq_ignore_ascii_case("min-content")
+        || width_text.eq_ignore_ascii_case("max-content")
+        || width_text.eq_ignore_ascii_case("fit-content");
+    let mut content_width = match declared_width {
+        Some(declared) => declared,
+        None => {
+            let available = (containing.width
+                - edges_x
+                - margin_left
+                - margin_right
+                - offsets.left.unwrap_or(0.0)
+                - offsets.right.unwrap_or(0.0))
+            .max(0.0);
+            let intrinsic = |available: f32| {
+                if crate::table::is_table(style) {
+                    crate::table::intrinsic_width(document, styles, node, available, flow.fonts)
+                } else {
+                    let maximum =
+                        text::max_content_width(document, styles, node, available, flow.fonts);
+                    if width_keyword && width_text.eq_ignore_ascii_case("min-content") {
+                        text::min_content_width(document, styles, node, available, flow.fonts)
+                    } else if width_keyword && width_text.eq_ignore_ascii_case("fit-content") {
+                        let minimum =
+                            text::min_content_width(document, styles, node, available, flow.fonts);
+                        minimum.max(maximum.min(available))
+                    } else {
+                        maximum
+                    }
+                }
+            };
+            // An automatic-width table, and any content keyword, shrinks to
+            // fit its content even between two definite insets.
+            if width_keyword || crate::table::is_table(style) {
+                intrinsic(available).min(available)
+            } else {
+                match (offsets.left, offsets.right) {
+                    (Some(left), Some(right)) => {
+                        (containing.width - left - right - edges_x - margin_left - margin_right)
+                            .max(0.0)
+                    }
+                    _ => {
+                        let preferred =
+                            text::max_content_width(document, styles, node, available, flow.fonts);
+                        let minimum =
+                            text::min_content_width(document, styles, node, available, flow.fonts);
+                        minimum.max(available).min(preferred)
+                    }
+                }
+            }
+        }
+    };
+    if crate::table::is_table(style) {
+        content_width = content_width.max(crate::table::min_intrinsic_width(
+            document, styles, node, base, flow.fonts,
+        ));
+    }
     let border = border_box(style);
     let clamp_width = |value: f32| {
         clamp_dimension(
@@ -89,6 +151,7 @@ pub(super) fn resolve_dimensions(
                 edges: edges_x,
                 viewport,
                 border_box: border,
+                content: None,
             },
         )
     };
@@ -103,11 +166,23 @@ pub(super) fn resolve_dimensions(
                 edges: edges_y,
                 viewport,
                 border_box: border,
+                content: None,
             },
         )
     };
-    let user_height_declared = used_height_in(style, containing.height, viewport).is_some();
-    let mut declared_height = used_height_in(style, containing.height, viewport);
+    let anchor_height = anchor_size(PropertyId::Height);
+    let user_height_declared =
+        anchor_height.is_some() || used_height_in(style, containing.height, viewport).is_some();
+    let mut declared_height = anchor_height.map(|value| {
+        if border_box(style) {
+            (value - edges_y).max(0.0)
+        } else {
+            value.max(0.0)
+        }
+    });
+    if declared_height.is_none() {
+        declared_height = used_height_in(style, containing.height, viewport);
+    }
     let mut aspect_height_derived = false;
     if let Some(aspect) = aspect
         && !is_image
@@ -206,9 +281,15 @@ pub(super) fn resolve_dimensions(
             if !fills_width {
                 content_width = used_width;
             }
-            let fills_height =
-                matches!(length(style, PropertyId::Height), Some(Length::Auto) | None)
-                    && (offsets.top.is_some() || offsets.bottom.is_some());
+            let height_keyword = style.is_some_and(|computed| {
+                let text = computed.get(PropertyId::Height).trim();
+                text.eq_ignore_ascii_case("min-content")
+                    || text.eq_ignore_ascii_case("max-content")
+                    || text.eq_ignore_ascii_case("fit-content")
+            });
+            let fills_height = !height_keyword
+                && matches!(length(style, PropertyId::Height), Some(Length::Auto) | None)
+                && (offsets.top.is_some() || offsets.bottom.is_some());
             if !fills_height {
                 declared_height = Some(used_height);
             }

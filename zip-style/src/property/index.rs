@@ -9,5 +9,5 @@ impl PropertyId {
 
 impl PropertyId {
     /// Number of known properties.
-    pub const COUNT: usize = 184;
+    pub const COUNT: usize = 244;
 }

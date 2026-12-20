@@ -35,19 +35,7 @@ use loader::*;
 /// here reads it: the element prototype comes from the class table, and the
 /// `load`, `pagehide` and `unload` events follow the tree writes and the
 /// source attributes.
-const FRAMES: &str = concat!(
-    include_str!("js/helpers.js"),
-    include_str!("js/csp_parse.js"),
-    include_str!("js/csp_intersect.js"),
-    include_str!("js/csp_enforce.js"),
-    include_str!("js/source.js"),
-    include_str!("js/history.js"),
-    include_str!("js/location.js"),
-    include_str!("js/policy.js"),
-    include_str!("js/build.js"),
-    include_str!("js/schedule.js"),
-    include_str!("js/tree.js"),
-);
+const FRAMES: &str = include_str!("js/helpers.js");
 
 /// Installs the `iframe` methods and the source attributes of a frame.
 ///

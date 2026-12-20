@@ -39,21 +39,36 @@ fn split_components(args: &str) -> Option<([&str; 4], usize)> {
     if args.is_empty() {
         return None;
     }
-    let (main, alpha) = match args.split_once('/') {
-        Some((main, alpha)) => (main, Some(alpha.trim())),
-        None => (args, None),
-    };
     let mut parts = [""; 4];
     let mut count = 0;
-    for part in main
-        .split([',', ' '])
-        .filter(|part| !part.trim().is_empty())
-    {
-        *parts.get_mut(count)? = part.trim();
-        count += 1;
+    let mut depth = 0_usize;
+    let mut start = None;
+    for (index, character) in args.char_indices() {
+        let separator = depth == 0 && (matches!(character, ',' | '/') || character.is_whitespace());
+        if separator {
+            if let Some(begin) = start.take() {
+                *parts.get_mut(count)? = args.get(begin..index)?.trim();
+                count += 1;
+            }
+            continue;
+        }
+        match character {
+            '(' => depth += 1,
+            ')' => {
+                if depth == 0 {
+                    return None;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+        start.get_or_insert(index);
     }
-    if let Some(alpha) = alpha {
-        *parts.get_mut(count)? = alpha;
+    if depth != 0 {
+        return None;
+    }
+    if let Some(begin) = start {
+        *parts.get_mut(count)? = args.get(begin..)?.trim();
         count += 1;
     }
     Some((parts, count))
@@ -101,6 +116,13 @@ pub(super) fn parse_hsl(args: &str) -> Option<[u8; 4]> {
 /// A value past the end of the range clamps, as CSS clamps it.
 fn channel(text: &str) -> Option<u8> {
     let text = text.trim();
+    if text.eq_ignore_ascii_case("none") {
+        return Some(0);
+    }
+    if let Some(inner) = text.strip_prefix("calc(") {
+        let value = crate::color::calc::eval_number(&format!("calc({inner}"), 16.0, 19.2)?;
+        return Some(value.clamp(0.0, 255.0).round() as u8);
+    }
     let value = match text.strip_suffix('%') {
         Some(number) => number.trim().parse::<f32>().ok()? * 255.0 / 100.0,
         None => text.parse::<f32>().ok()?,
@@ -119,6 +141,10 @@ fn alpha(text: &str) -> Option<u8> {
 /// Reads a saturation or a lightness, as a fraction from 0 to 1.
 fn fraction(text: &str) -> Option<f32> {
     let text = text.trim();
+    if let Some(inner) = text.strip_prefix("calc(") {
+        let value = crate::color::calc::eval_number(&format!("calc({inner}"), 16.0, 19.2)?;
+        return Some((value / 100.0).clamp(0.0, 1.0) as f32);
+    }
     let value = match text.strip_suffix('%') {
         Some(number) => number.trim().parse::<f32>().ok()? / 100.0,
         None => text.parse::<f32>().ok()?,
@@ -137,6 +163,10 @@ fn fraction_or_zero(text: &str) -> Option<f32> {
 /// Reads a hue in degrees, from `120` or `120deg`, wrapped to one turn.
 fn hue(text: &str) -> Option<f32> {
     let text = text.trim();
+    if text.to_ascii_lowercase().starts_with("calc(") {
+        let value = crate::color::calc::eval_number(text, 16.0, 19.2)?;
+        return Some(value.rem_euclid(360.0) as f32);
+    }
     let number = if text.len() > 3
         && text
             .get(text.len() - 3..)

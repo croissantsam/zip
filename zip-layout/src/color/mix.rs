@@ -1,73 +1,89 @@
 //! Reader for `color-mix()`.
 
-use super::parse_with;
+use super::interpolate::mix_many;
+use super::prelude::interpolation_prelude;
 use super::syntax::top_level_parts;
+use super::{Hue, parse_with};
 
-/// Reads `color-mix(in srgb, color [p%], color [p%])` as 8-bit sRGB.
+/// Reads `color-mix(in <space>, color [p%], ...)` as 8-bit sRGB.
 ///
-/// Only the `srgb` space is read. A missing percentage takes the rest of 100%,
-/// a total over 100% scales both weights down, and a total below 100% keeps
-/// the weights and scales the alpha, as CSS Color 5 says. Neither color can be
-/// `currentcolor`: a color function is read without its element.
+/// The interpolation space and its hue method are the ones CSS Color 5 names.
+/// One color resolves to that color; many colors mix with their percentages as
+/// weights, a total over 100% normalizes the weights, a missing percentage
+/// shares the rest, and an all-specified total below 100% scales the alpha.
 pub(super) fn parse_color_mix(args: &str, current: Option<[u8; 4]>) -> Option<[u8; 4]> {
     let parts = top_level_parts(args);
-    if parts.len() != 3 {
+    if parts.len() < 2 {
         return None;
     }
-    let space: Vec<&str> = parts[0].split_whitespace().collect();
-    if space.len() != 2
-        || !space[0].eq_ignore_ascii_case("in")
-        || !space[1].eq_ignore_ascii_case("srgb")
-    {
+    let (direction, space, hue) = interpolation_prelude(parts[0])?;
+    if !direction.is_empty() {
         return None;
     }
-    let (first, first_percent) = mix_part(parts[1], current)?;
-    let (second, second_percent) = mix_part(parts[2], current)?;
-    let (mut first_weight, mut second_weight) = match (first_percent, second_percent) {
-        (None, None) => (50.0, 50.0),
-        (Some(weight), None) => (weight, 100.0 - weight),
-        (None, Some(weight)) => (100.0 - weight, weight),
-        (Some(one), Some(two)) => (one, two),
+    let mut colors: Vec<([u8; 4], Option<f64>)> = Vec::new();
+    for part in parts.iter().skip(1) {
+        colors.push(mix_part(part, current)?);
+    }
+    if colors.len() == 1 {
+        return Some(colors[0].0);
+    }
+    let missing = colors
+        .iter()
+        .filter(|(_, percent)| percent.is_none())
+        .count();
+    let specified: f64 = colors.iter().filter_map(|(_, percent)| *percent).sum();
+    let mut weights = Vec::with_capacity(colors.len());
+    let alpha_scale;
+    if missing == 0 {
+        if specified <= 0.0 {
+            return None;
+        }
+        alpha_scale = if specified < 100.0 {
+            specified / 100.0
+        } else {
+            1.0
+        };
+        for (_, percent) in &colors {
+            weights.push(percent.unwrap_or(0.0));
+        }
+    } else if specified > 100.0 {
+        alpha_scale = 1.0;
+        for (_, percent) in &colors {
+            weights.push(percent.unwrap_or(0.0));
+        }
+    } else {
+        alpha_scale = 1.0;
+        let share = (100.0 - specified) / missing as f64;
+        for (_, percent) in &colors {
+            weights.push(percent.unwrap_or(share));
+        }
+    }
+    let entries: Vec<([u8; 4], f64)> = colors
+        .iter()
+        .zip(weights)
+        .map(|((color, _), weight)| (*color, weight))
+        .collect();
+    let hue_method = match hue {
+        Hue::Shorter => 0,
+        Hue::Longer => 1,
+        Hue::Increasing => 2,
+        Hue::Decreasing => 3,
     };
-    if first_weight < 0.0 || second_weight < 0.0 {
-        return None;
-    }
-    let total = first_weight + second_weight;
-    if total <= 0.0 {
-        return None;
-    }
-    let alpha_scale = if total < 100.0 { total / 100.0 } else { 1.0 };
-    first_weight /= total;
-    second_weight /= total;
-    let first_alpha = f32::from(first[3]) / 255.0;
-    let second_alpha = f32::from(second[3]) / 255.0;
-    let alpha = first_weight * first_alpha + second_weight * second_alpha;
-    if alpha <= 0.0 {
-        return Some([0, 0, 0, 0]);
-    }
-    let mut mixed = [0_u8, 0, 0, 0];
-    for index in 0..3 {
-        let value = (first_weight * first_alpha * f32::from(first[index])
-            + second_weight * second_alpha * f32::from(second[index]))
-            / alpha;
-        mixed[index] = value.round().clamp(0.0, 255.0) as u8;
-    }
-    mixed[3] = (alpha * alpha_scale * 255.0).round().clamp(0.0, 255.0) as u8;
-    Some(mixed)
+    Some(mix_many(&entries, space.code(), hue_method, alpha_scale))
 }
 
 /// Splits one part of a `color-mix()`: a color and an optional percentage.
-fn mix_part(text: &str, current: Option<[u8; 4]>) -> Option<([u8; 4], Option<f32>)> {
+fn mix_part(text: &str, current: Option<[u8; 4]>) -> Option<([u8; 4], Option<f64>)> {
     let text = text.trim();
     let (color_text, percent) = match text.rsplit_once(char::is_whitespace) {
         Some((head, tail)) if tail.ends_with('%') => {
-            let value: f32 = tail.trim_end_matches('%').trim().parse().ok()?;
+            let value: f64 = tail.trim_end_matches('%').trim().parse().ok()?;
+            if !value.is_finite() || value < 0.0 {
+                return None;
+            }
             (head.trim(), Some(value))
         }
         _ => (text, None),
     };
-    if percent.is_some_and(|value| !(0.0..=100.0).contains(&value)) {
-        return None;
-    }
     Some((parse_with(color_text, current)?, percent))
 }

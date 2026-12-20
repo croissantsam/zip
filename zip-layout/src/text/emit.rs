@@ -18,6 +18,40 @@ use runs::{append, leading};
 use zip_dom::Document;
 use zip_style::ComputedStyles;
 
+/// Returns the paint of a run with the borders and padding that a line break
+/// slices away removed.
+///
+/// The first fragment of an inline element keeps its inline-start border and
+/// padding, the last fragment keeps its inline-end border and padding, and a
+/// middle fragment keeps neither.
+fn sliced_paint(
+    style: &super::style::TextStyle,
+    line_index: usize,
+    owner_lines: &[(u32, usize, usize)],
+) -> Option<crate::types::InlinePaint> {
+    let mut paint = style.paint?;
+    if let Some(&(_, first, last)) = owner_lines.iter().find(|entry| entry.0 == paint.owner) {
+        // In a vertical writing mode the inline axis is vertical, so the top
+        // and bottom borders are the ones a line break slices.
+        let (start_side, end_side) = if style.vertical_mode {
+            (0, 2)
+        } else if style.rtl {
+            (1, 3)
+        } else {
+            (3, 1)
+        };
+        if line_index > first {
+            paint.border_widths[start_side] = 0.0;
+            paint.padding[start_side] = 0.0;
+        }
+        if line_index < last {
+            paint.border_widths[end_side] = 0.0;
+            paint.padding[end_side] = 0.0;
+        }
+    }
+    Some(paint)
+}
+
 /// Turns the lines into text runs, appends them and returns their total height.
 pub(super) fn emit<'f>(
     lines: &[Line],
@@ -50,15 +84,98 @@ pub(super) fn emit<'f>(
     };
     let mut top = y - start_trim;
     let last = lines.len().saturating_sub(1);
-    for (index, line) in lines.iter().enumerate() {
+    // Which lines hold each inline element whose borders and padding are
+    // sliced at a line break, so the first fragment keeps the start edge and
+    // the last fragment keeps the end edge.
+    let mut owner_lines: Vec<(u32, usize, usize)> = Vec::new();
+    for (line_index, line) in lines.iter().enumerate() {
+        for placed in &line.placed {
+            let Some(paint) = placed.style.paint else {
+                continue;
+            };
+            if paint.owner == 0 {
+                continue;
+            }
+            if let Some(entry) = owner_lines.iter_mut().find(|entry| entry.0 == paint.owner) {
+                entry.1 = entry.1.min(line_index);
+                entry.2 = entry.2.max(line_index);
+            } else {
+                owner_lines.push((paint.owner, line_index, line_index));
+            }
+        }
+    }
+    // A percentage `text-decoration-inset` is a share of the decorating box's
+    // inline size. An inline box can break across lines, so the width of all
+    // the glyphs that carry the same inset is the closest measure of that box.
+    use std::collections::HashMap;
+    let mut decorating_widths: HashMap<[u32; 4], f32> = HashMap::new();
+    for line in lines {
+        for placed in &line.placed {
+            if placed.style.decoration.is_none()
+                || placed.inline.is_some()
+                || placed.control.is_some()
+            {
+                continue;
+            }
+            let key = inset_key(placed.style.inset);
+            *decorating_widths.entry(key).or_insert(0.0) += placed.width;
+        }
+    }
+    // With `box-decoration-break: slice`, only the first and the last fragment
+    // carry the outer insets. For each line, subtract the width of the
+    // fragments before it from the start inset and the width of the fragments
+    // after it from the end inset.
+    let mut decorating_insets: Vec<HashMap<[u32; 4], [f32; 2]>> = Vec::with_capacity(lines.len());
+    let mut prefix: HashMap<[u32; 4], f32> = HashMap::new();
+    for line in lines {
+        let mut line_widths: HashMap<[u32; 4], f32> = HashMap::new();
+        let mut line_resolved: HashMap<[u32; 4], [f32; 2]> = HashMap::new();
+        for placed in &line.placed {
+            if placed.style.decoration.is_none()
+                || placed.inline.is_some()
+                || placed.control.is_some()
+            {
+                continue;
+            }
+            let key = inset_key(placed.style.inset);
+            *line_widths.entry(key).or_insert(0.0) += placed.width;
+            let total = decorating_widths.get(&key).copied().unwrap_or(0.0);
+            line_resolved
+                .entry(key)
+                .or_insert_with(|| placed.style.resolved_inset(total));
+        }
+        let mut insets: HashMap<[u32; 4], [f32; 2]> = HashMap::new();
+        for (key, width) in line_widths {
+            let total = decorating_widths.get(&key).copied().unwrap_or(width);
+            let before = prefix.get(&key).copied().unwrap_or(0.0);
+            let [resolved_start, resolved_end] =
+                line_resolved.get(&key).copied().unwrap_or([0.0, 0.0]);
+            let start = if before <= 0.0 {
+                resolved_start
+            } else {
+                (resolved_start - before).max(0.0)
+            };
+            let after = (total - before - width).max(0.0);
+            let end = if after <= 0.0 {
+                resolved_end
+            } else {
+                (resolved_end - after).max(0.0)
+            };
+            insets.insert(key, [start, end]);
+            *prefix.entry(key).or_insert(0.0) += width;
+        }
+        decorating_insets.push(insets);
+    }
+    for (line_index, line) in lines.iter().enumerate() {
         let height = if line.height > 0.0 {
             line.height
         } else {
             default_height
         };
+        let base_height = (height - line.up - line.down).max(0.0);
         // `justify` fills every line but the last one and the lines a forced
         // break ends, which keep the start edge, as CSS says.
-        let current = if index == last {
+        let current = if line_index == last {
             last_align
         } else if line.forced && align == Alignment::Justify {
             Alignment::Start
@@ -92,6 +209,13 @@ pub(super) fn emit<'f>(
         };
         top = line_top;
         let (x, width) = (frame.x + band_left, band_width);
+        // Under `unicode-bidi: plaintext` each line takes its direction from
+        // its own first strong character.
+        let rtl = if frame.plaintext {
+            super::bidi::line_direction(&line.placed).unwrap_or(rtl)
+        } else {
+            rtl
+        };
         let free = width - line.width;
         // A line wider than its band keeps its start edge at the start of the
         // band, whatever `text-align` says.
@@ -154,14 +278,24 @@ pub(super) fn emit<'f>(
         // `line.width` can include a restored trailing hanging space; it does
         // not move the glyphs, so the hanging items start after the advance.
         let hang_origin = line_left + start_gap + advance;
-        let override_dir = line
-            .placed
-            .first()
-            .is_some_and(|placed| placed.style.bidi_override);
-        let visual = super::bidi::visual_order(&line.placed, rtl, override_dir);
+        let visual = super::bidi::visual_order(
+            &line.placed,
+            rtl,
+            frame.plaintext,
+            frame.base_kind,
+            frame.base_rtl,
+        );
         let mut hanging = 0.0_f32;
-        for index in visual {
+        let last_logical = line.placed.iter().rposition(|placed| placed.glyph);
+        let last_visual = visual
+            .iter()
+            .rev()
+            .find(|(index, _)| line.placed.get(*index).is_some_and(|placed| placed.glyph))
+            .map(|(index, _)| *index);
+        for (step, (index, level_rtl)) in visual.iter().copied().enumerate() {
             let placed = &line.placed[index];
+            let mut left_override: Option<f32> = None;
+
             if placed.hang {
                 let left = if rtl {
                     let left = line_left - hanging - placed.width;
@@ -172,29 +306,68 @@ pub(super) fn emit<'f>(
                     hanging += placed.width;
                     left
                 };
-                if placed.space && placed.width > 0.0 && placed.style.paint.is_some() {
-                    let leading = ((height - placed.style.font_size) / 2.0).max(0.0);
+                if (placed.space || placed.glue)
+                    && placed.width > 0.0
+                    && placed.style.paint.is_some()
+                {
+                    let leading = ((base_height - placed.style.font_size) / 2.0).max(0.0);
                     let run = TextRun {
                         x: left,
-                        y: top + leading,
+                        y: top + line.up - placed.style.vertical + leading,
                         width: placed.width,
                         height: placed.style.font_size,
                         glyph: None,
                         color: [0, 0, 0, 0],
                         decoration: None,
                         clip: frame.clip,
-                        paint: placed.style.visible.then_some(placed.style.paint).flatten(),
+                        paint: if placed.style.visible {
+                            sliced_paint(&placed.style, line_index, &owner_lines)
+                        } else {
+                            None
+                        },
                         z_index: frame.z_index,
                     };
                     append(sink.runs(), run);
+                    continue;
                 }
-                continue;
+                if !placed.glyph {
+                    continue;
+                }
+                left_override = Some(left);
             }
-            if placed.space && placed.width > 0.0 && extra != 0.0 {
+            if left_override.is_none() && placed.space && placed.width > 0.0 && extra != 0.0 {
                 cursor += extra;
             }
-            let left = cursor;
-            cursor += placed.width;
+            // Letter spacing is not applied across a bidi reordering boundary:
+            // a glyph whose visual neighbour belongs to another run gives back
+            // the spacing its advance counted. The last visual glyph also gives
+            // it back unless the close pass already trimmed it.
+            let trim = if placed.glyph {
+                let spacing = placed.style.spacing_after();
+                if spacing > 0.0 {
+                    let next_rtl = visual[step + 1..].iter().find_map(|(next, rtl)| {
+                        line.placed
+                            .get(*next)
+                            .is_some_and(|placed| placed.glyph)
+                            .then_some(*rtl)
+                    });
+                    match next_rtl {
+                        Some(next_rtl) if next_rtl != level_rtl => spacing,
+                        None if Some(index) != last_logical && Some(index) == last_visual => {
+                            spacing
+                        }
+                        _ => 0.0,
+                    }
+                } else {
+                    0.0
+                }
+            } else {
+                0.0
+            };
+            let left = left_override.unwrap_or(cursor);
+            if left_override.is_none() {
+                cursor += placed.width - trim;
+            }
             if let Some(control) = &placed.control {
                 emit_control(control, left, top, frame, document, styles, fonts, sink);
                 continue;
@@ -209,18 +382,25 @@ pub(super) fn emit<'f>(
                 // A space inside an inline element paints that element's
                 // background and border, as a glyph would. A transparent run
                 // carries the paint and paints no glyph.
-                if placed.space && placed.width > 0.0 && placed.style.paint.is_some() {
-                    let leading = ((height - placed.style.font_size) / 2.0).max(0.0);
+                if (placed.space || placed.glue)
+                    && placed.width > 0.0
+                    && placed.style.paint.is_some()
+                {
+                    let leading = ((base_height - placed.style.font_size) / 2.0).max(0.0);
                     let run = TextRun {
                         x: left,
-                        y: top + leading,
+                        y: top + line.up - placed.style.vertical + leading,
                         width: placed.width,
                         height: placed.style.font_size,
                         glyph: None,
                         color: [0, 0, 0, 0],
                         decoration: None,
                         clip: frame.clip,
-                        paint: placed.style.visible.then_some(placed.style.paint).flatten(),
+                        paint: if placed.style.visible {
+                            sliced_paint(&placed.style, line_index, &owner_lines)
+                        } else {
+                            None
+                        },
                         z_index: frame.z_index,
                     };
                     append(sink.runs(), run);
@@ -228,7 +408,10 @@ pub(super) fn emit<'f>(
                 continue;
             }
             let face = placed.style.face_id();
-            let glyph = match (placed.character, face) {
+            let character = placed
+                .character
+                .map(|character| super::bidi::mirror(character, level_rtl));
+            let glyph = match (character, face) {
                 (Some(character), Some(font)) => Some(Glyph { character, font }),
                 _ => None,
             };
@@ -236,19 +419,34 @@ pub(super) fn emit<'f>(
                 Some(glyph) => fonts.line_height_ratio(glyph.font) * placed.style.font_size,
                 None => placed.style.font_size,
             };
-            let leading = (height - box_height) / 2.0;
+            let leading = (base_height - box_height) / 2.0;
             let mut decoration = placed.style.decoration;
             if let Some(decoration) = decoration.as_mut() {
-                // A percentage inset is a share of the line, which is the
-                // closest the slice gets to the width of the inline box.
-                decoration.inset = placed.style.resolved_inset(line.width);
+                decoration.inset = if placed.style.decoration_clone {
+                    placed.style.resolved_inset(line.width)
+                } else {
+                    decorating_insets
+                        .get(line_index)
+                        .and_then(|insets| insets.get(&inset_key(placed.style.inset)))
+                        .copied()
+                        .unwrap_or_else(|| placed.style.resolved_inset(line.width))
+                };
+                // A decoration that comes from the line stays on the line's
+                // baseline when the text it crosses is raised or lowered, so
+                // the paint shifts back by the raise of the run.
+                let delta = line.up - placed.style.vertical;
+                if decoration.underline && !decoration.overline {
+                    decoration.offset -= delta;
+                } else if decoration.overline && !decoration.underline {
+                    decoration.offset += delta;
+                }
             }
             // A glyph of Ahem is a square of the font size: the advance may
             // carry the letter spacing, but the square never widens. A glyph of
             // a real font carries its character and face for the painter.
             let run = TextRun {
                 x: left,
-                y: top + leading,
+                y: top + line.up - placed.style.vertical + leading,
                 width: if glyph.is_some() {
                     placed.width
                 } else {
@@ -264,11 +462,33 @@ pub(super) fn emit<'f>(
                 decoration,
                 clip: frame.clip,
                 z_index: frame.z_index,
-                paint: placed.style.visible.then_some(placed.style.paint).flatten(),
+                paint: if placed.style.visible {
+                    sliced_paint(&placed.style, line_index, &owner_lines)
+                } else {
+                    None
+                },
             };
             append(sink.runs(), run);
         }
         top += height;
     }
     (top - y - end_trim).max(0.0)
+}
+
+/// Packs a pair of `text-decoration-inset` values into a hash key.
+fn inset_key(inset: [super::style::Inset; 2]) -> [u32; 4] {
+    let mut key = [0_u32; 4];
+    for (index, value) in inset.into_iter().enumerate() {
+        match value {
+            super::style::Inset::Px(pixels) => {
+                key[index * 2] = 0;
+                key[index * 2 + 1] = pixels.to_bits();
+            }
+            super::style::Inset::Percent(share) => {
+                key[index * 2] = 1;
+                key[index * 2 + 1] = share.to_bits();
+            }
+        }
+    }
+    key
 }

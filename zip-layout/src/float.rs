@@ -76,6 +76,17 @@ impl Floats {
         Self::default()
     }
 
+    /// Returns one set that holds the floats of both sets.
+    ///
+    /// A block in normal flow shares the floats of the formatting context
+    /// around it, so its own floats and the ancestor floats act together for
+    /// clearance and for boxes that avoid floats.
+    pub(crate) fn merged(&self, other: &Self) -> Self {
+        let mut placed = self.placed.clone();
+        placed.extend_from_slice(&other.placed);
+        Self { placed }
+    }
+
     /// Places one float and returns the left and top of its margin box.
     ///
     /// The band starts at `line_top`, which is where the flow stands when the
@@ -93,18 +104,26 @@ impl Floats {
         if let Some(highest) = self.placed.iter().map(|placed| placed.top).reduce(f32::max) {
             top = top.max(highest);
         }
-        let mut left = content.x;
+        let mut left = match side {
+            Side::Left => content.x,
+            Side::Right => content.x + content.width - outer.width,
+        };
         for _ in 0..32 {
-            if let Some(found) = self.fit(side, outer.width, top, outer.height, content) {
+            let candidate = self.candidate(side, outer.width, top, outer.height, content);
+            if let Some(found) = self.fit(side, outer.width, top, outer.height, content, candidate)
+            {
                 left = found;
                 break;
             }
             // The float does not fit beside the floats of this band. It moves
-            // under them, or it overhangs the container when it is wider than
-            // the room it finds, which CSS allows.
+            // under them. When no float shares the band, it stays at the
+            // candidate position, which may overhang the containing block.
             match self.lowest(top, outer.height) {
                 Some(next) if next > top => top = next,
-                _ => break,
+                _ => {
+                    left = candidate;
+                    break;
+                }
             }
         }
         self.placed.push(Placed {
@@ -125,20 +144,19 @@ impl Floats {
     /// other way. A float that leaves the band, or that overhangs the inline
     /// start or the inline end, moves down instead. A float wider than the
     /// whole band overhangs the inline end, as CSS allows.
-    fn fit(
+    fn candidate(
         &self,
         side: Side,
         width: f32,
         top: f32,
         height: f32,
         content: ContentRect,
-    ) -> Option<f32> {
+    ) -> f32 {
         const EPSILON: f32 = 0.001;
         let mut left = match side {
             Side::Left => content.x,
             Side::Right => content.x + content.width - width,
         };
-        let mut blocked = false;
         for _ in 0..16 {
             let Some(placed) = self.placed.iter().find(|placed| {
                 placed.shares(top, height)
@@ -147,18 +165,40 @@ impl Floats {
             }) else {
                 break;
             };
-            blocked = true;
             left = match side {
                 Side::Left => placed.right,
                 Side::Right => placed.left - width,
             };
         }
+        left
+    }
+
+    /// Returns whether `left` is a place the float may occupy.
+    fn fit(
+        &self,
+        side: Side,
+        width: f32,
+        top: f32,
+        height: f32,
+        content: ContentRect,
+        left: f32,
+    ) -> Option<f32> {
+        const EPSILON: f32 = 0.001;
+        let start = match side {
+            Side::Left => content.x,
+            Side::Right => content.x + content.width - width,
+        };
+        let blocked = (left - start).abs() > EPSILON
+            || self.placed.iter().any(|placed| {
+                placed.shares(top, height)
+                    && left + width - placed.left > EPSILON
+                    && placed.right - left > EPSILON
+            });
         let inside =
             left + EPSILON >= content.x && left + width - EPSILON <= content.x + content.width;
-        // A float wider than the band overhangs the inline end of a left band,
-        // but a float beside another float that does not fit moves down.
-        let overhangs = width - EPSILON <= content.width && left <= content.x + content.width;
-        (inside || (!blocked && overhangs && left <= content.x)).then_some(left)
+        // A float that finds no float in its way stays at its start edge, even
+        // when it overhangs a containing block that is narrower than itself.
+        (!blocked || inside).then_some(left)
     }
 
     /// Returns the lowest bottom among the floats that share the band at `top`.
@@ -349,9 +389,8 @@ pub(crate) fn clear(style: Option<&ComputedStyle<'_>>) -> Clear {
 /// context, and the crate lays it out as a block.
 pub(crate) fn block_level(style: Option<&ComputedStyle<'_>>) -> bool {
     style.is_some_and(|style| {
-        style
-            .get(PropertyId::Display)
-            .eq_ignore_ascii_case("flow-root")
+        let display = style.get(PropertyId::Display);
+        display.eq_ignore_ascii_case("flow-root") || display.eq_ignore_ascii_case("run-in")
     })
 }
 
@@ -366,21 +405,95 @@ pub(crate) fn establishes(style: Option<&ComputedStyle<'_>>) -> bool {
     };
     let overflow = style.get(PropertyId::Overflow);
     let clips = !overflow.is_empty() && !overflow.eq_ignore_ascii_case("visible");
-    clips
-        || style
-            .get(PropertyId::Display)
-            .eq_ignore_ascii_case("flow-root")
+    if clips {
+        return true;
+    }
+    let display = style.get(PropertyId::Display);
+    display.eq_ignore_ascii_case("flow-root")
+        || display.eq_ignore_ascii_case("table-cell")
+        || display.eq_ignore_ascii_case("table-caption")
 }
 
-/// Reads the side a box floats to, or `None` when it is in the flow.
-pub(crate) fn side(style: Option<&ComputedStyle<'_>>) -> Option<Side> {
-    let value = style?.get(PropertyId::Float);
+/// Reads the side a box floats to in the writing mode of its containing
+/// block, or `None` when it is in the flow.
+///
+/// The line sides follow the writing mode and direction of the containing
+/// block, not of the float itself.
+pub(crate) fn side_in(
+    style: Option<&ComputedStyle<'_>>,
+    containing: Option<&ComputedStyle<'_>>,
+) -> Option<Side> {
+    let base = side_of(style)?;
+    let Some(containing) = containing else {
+        return Some(base);
+    };
+    Some(swap_for_writing_mode(base, containing))
+}
+
+/// Swaps left and right in a vertical writing mode with right-to-left inline
+/// direction, where the physical line sides are mirrored.
+fn swap_for_writing_mode(side: Side, style: &ComputedStyle<'_>) -> Side {
+    let writing = style.get(PropertyId::WritingMode);
+    let vertical = matches!(
+        writing.trim().to_ascii_lowercase().as_str(),
+        "vertical-rl" | "vertical-lr" | "sideways-rl" | "sideways-lr"
+    );
+    let rtl = style
+        .get(PropertyId::Direction)
+        .trim()
+        .eq_ignore_ascii_case("rtl");
+    if vertical && rtl {
+        match side {
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+        }
+    } else {
+        side
+    }
+}
+
+/// Reads the physical side named by `float`, or `None` when not floated.
+fn side_of(style: Option<&ComputedStyle<'_>>) -> Option<Side> {
+    let style = style?;
+    let value = style.get(PropertyId::Float);
     if value.eq_ignore_ascii_case("left") || value.eq_ignore_ascii_case("inline-start") {
         Some(Side::Left)
     } else if value.eq_ignore_ascii_case("right") || value.eq_ignore_ascii_case("inline-end") {
         Some(Side::Right)
     } else {
         None
+    }
+}
+
+/// Reads the side a box floats to, or `None` when it is in the flow.
+pub(crate) fn side(style: Option<&ComputedStyle<'_>>) -> Option<Side> {
+    let style = style?;
+    let value = style.get(PropertyId::Float);
+    let side = if value.eq_ignore_ascii_case("left") || value.eq_ignore_ascii_case("inline-start") {
+        Side::Left
+    } else if value.eq_ignore_ascii_case("right") || value.eq_ignore_ascii_case("inline-end") {
+        Side::Right
+    } else {
+        return None;
+    };
+    // In a vertical writing mode with right-to-left inline direction the line
+    // sides swap: `float: right` sits on the physical left side.
+    let writing = style.get(PropertyId::WritingMode);
+    let vertical = matches!(
+        writing.trim().to_ascii_lowercase().as_str(),
+        "vertical-rl" | "vertical-lr" | "sideways-rl" | "sideways-lr"
+    );
+    let rtl = style
+        .get(PropertyId::Direction)
+        .trim()
+        .eq_ignore_ascii_case("rtl");
+    if vertical && rtl {
+        Some(match side {
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+        })
+    } else {
+        Some(side)
     }
 }
 

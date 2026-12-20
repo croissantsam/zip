@@ -30,15 +30,20 @@ pub(super) fn emit_control<'f>(
     let outer_height = control.outer_height();
     if let Some(paint) = control.paint {
         let mut paint_frame = paint;
-        // The rectangle of a run is its content box, and the
-        // fragment grows it by the padding, so the border stands
-        // on the edge of the border box.
+        // The box already includes its borders. The fragment painter grows
+        // the rectangle it gets by the border widths, so hand it the content
+        // rectangle and let it grow back to the border box.
         paint_frame.padding = [0.0; 4];
+        let [border_top, border_right, border_bottom, border_left] = paint_frame.border_widths;
+        let border_left = border_left.max(0.0);
+        let border_right = border_right.max(0.0);
+        let border_top = border_top.max(0.0);
+        let border_bottom = border_bottom.max(0.0);
         sink.runs().push(TextRun {
-            x: left,
-            y: top,
-            width: outer_width,
-            height: outer_height,
+            x: left + border_left,
+            y: top + border_top,
+            width: (outer_width - border_left - border_right).max(0.0),
+            height: (outer_height - border_top - border_bottom).max(0.0),
             glyph: None,
             color: [0, 0, 0, 0],
             decoration: None,
@@ -77,6 +82,9 @@ pub(super) fn emit_control<'f>(
         align: control.align,
         last_align: control.align,
         rtl: control.rtl,
+        plaintext: false,
+        base_kind: control.style.bidi,
+        base_rtl: control.style.rtl,
         line_height: control.style.line_height,
         trim_start: false,
         trim_end: false,
@@ -120,11 +128,19 @@ pub(super) fn emit_inline_box<'f>(
         let mut paint_frame = paint;
         paint_frame.padding = [0.0; 4];
         paint_frame.owner = inside.node().get();
+        // The box already includes its borders. The fragment painter grows
+        // the rectangle it gets by the border widths, so hand it the content
+        // rectangle and let it grow back to the border box.
+        let [border_top, border_right, border_bottom, border_left] = paint_frame.border_widths;
+        let border_left = border_left.max(0.0);
+        let border_right = border_right.max(0.0);
+        let border_top = border_top.max(0.0);
+        let border_bottom = border_bottom.max(0.0);
         sink.runs().push(TextRun {
-            x: box_left,
-            y: box_top,
-            width: outer_width,
-            height: outer_height,
+            x: box_left + border_left,
+            y: box_top + border_top,
+            width: (outer_width - border_left - border_right).max(0.0),
+            height: (outer_height - border_top - border_bottom).max(0.0),
             glyph: None,
             color: [0, 0, 0, 0],
             decoration: None,
@@ -171,29 +187,58 @@ pub(super) fn emit_inline_box<'f>(
             let border_color = paint.and_then(|paint| paint.border_colors[0]);
             let border_style =
                 paint.map_or(crate::BorderStyle::None, |paint| paint.border_styles[0]);
+            let transform = crate::transform(
+                style,
+                crate::Place {
+                    x: box_left,
+                    y: box_top,
+                    width: outer_width,
+                    height: outer_height,
+                    font: style.map_or(16.0, crate::font_size_px),
+                    containing: frame.containing.height.map(|height| {
+                        [
+                            frame.containing.x,
+                            frame.containing.y,
+                            frame.containing.width,
+                            height,
+                        ]
+                    }),
+                },
+            );
             flow.boxes.push(crate::BlockBox {
                 x: box_left,
                 y: box_top,
                 width: outer_width,
                 height: outer_height,
+                floating: false,
                 background,
                 border_width,
                 border_color,
                 border_style,
-                border_radius: 0.0,
-                corner_shape: crate::CornerShape::Round,
-                clip_path: None,
-                gradient: None,
-                gradient2: None,
-                layer: None,
-                layer2: None,
-                background_clip_text: false,
-                shadow: None,
-                outline: None,
+                border_radius: crate::radius(style, outer_width, outer_height),
+                corner_shape: crate::corner_shape(style),
+                border_radii: crate::style::border_radii(style, outer_width, outer_height),
+                filter: crate::style::filter_ops(style, zip_style::PropertyId::Filter),
+                backdrop_filter: crate::style::filter_ops(
+                    style,
+                    zip_style::PropertyId::BackdropFilter,
+                ),
+                blend_mode: crate::style::blend_mode(style),
+                opacity: crate::style::opacity(style),
+                transform_box: crate::style::transform_box(style),
+                mask_gradient: crate::style::mask_gradient(style, outer_width, outer_height),
+                clip_path: crate::clip::clip_path(style, outer_width, outer_height),
+                gradient: crate::gradient(style, outer_width, outer_height),
+                gradient2: crate::gradient2(style, outer_width, outer_height),
+                layer: crate::layer(style, box_left, box_top, outer_width, outer_height),
+                layer2: crate::layer2(style, box_left, box_top, outer_width, outer_height),
+                background_clip_text: crate::style::background_clip_text(style),
+                shadow: crate::shadow::box_shadow(style),
+                outline: crate::shadow::outline(style),
                 clip: frame.clip,
                 clips: false,
                 clips_y: false,
-                transform: None,
+                transform,
                 z_index: frame.z_index,
                 transformed_ancestor: false,
                 containing_block: ContainingBlock::Flow,
@@ -266,6 +311,9 @@ pub(super) fn emit_inline_box<'f>(
         align: inside.align,
         last_align: inside.align,
         rtl: inside.rtl,
+        plaintext: false,
+        base_kind: inside.style.bidi,
+        base_rtl: inside.style.rtl,
         line_height: inside.style.line_height,
         trim_start: false,
         trim_end: false,

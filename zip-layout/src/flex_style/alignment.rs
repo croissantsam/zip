@@ -5,10 +5,18 @@ use zip_style::{ComputedStyle, PropertyId};
 /// How `justify-content` places the items on the main axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Justify {
-    /// Packed at the start.
+    /// Packed at the flex main start.
+    FlexStart,
+    /// Packed at the flex main end.
+    FlexEnd,
+    /// Packed at the writing-mode start of the axis.
     Start,
-    /// Packed at the end.
+    /// Packed at the writing-mode end of the axis.
     End,
+    /// Packed at the physical left, on a horizontal main axis.
+    Left,
+    /// Packed at the physical right, on a horizontal main axis.
+    Right,
     /// Packed in the middle.
     Center,
     /// Equal space between the items.
@@ -25,8 +33,24 @@ pub(crate) fn justify(style: Option<&ComputedStyle<'_>>) -> Justify {
         return Justify::Start;
     };
     let text = style.get(PropertyId::JustifyContent);
-    if text.eq_ignore_ascii_case("flex-end") || text.eq_ignore_ascii_case("end") {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let text = words.last().copied().unwrap_or(text);
+    if text.eq_ignore_ascii_case("flow-start") {
+        Justify::FlexStart
+    } else if text.eq_ignore_ascii_case("flow-end") {
+        Justify::FlexEnd
+    } else if text.eq_ignore_ascii_case("flex-start") {
+        Justify::FlexStart
+    } else if text.eq_ignore_ascii_case("flex-end") {
+        Justify::FlexEnd
+    } else if text.eq_ignore_ascii_case("start") {
+        Justify::Start
+    } else if text.eq_ignore_ascii_case("end") {
         Justify::End
+    } else if text.eq_ignore_ascii_case("left") {
+        Justify::Left
+    } else if text.eq_ignore_ascii_case("right") {
+        Justify::Right
     } else if text.eq_ignore_ascii_case("center") {
         Justify::Center
     } else if text.eq_ignore_ascii_case("space-between") {
@@ -36,7 +60,47 @@ pub(crate) fn justify(style: Option<&ComputedStyle<'_>>) -> Justify {
     } else if text.eq_ignore_ascii_case("space-evenly") {
         Justify::Evenly
     } else {
-        Justify::Start
+        Justify::FlexStart
+    }
+}
+
+/// Resolves `justify-content` to a packing offset along the increasing
+/// coordinate of the main axis (left for rows, top for columns).
+///
+/// `horizontal` is true for a row main axis. `rtl_dir` is the inline
+/// direction. `reversed` is true for a reversed flex-direction.
+pub(crate) fn resolve(
+    justify: Justify,
+    horizontal: bool,
+    rtl_dir: bool,
+    reversed: bool,
+) -> Justify {
+    let single = |packed_at_start: bool| {
+        if packed_at_start {
+            Justify::Start
+        } else {
+            Justify::End
+        }
+    };
+    if horizontal {
+        let main_start_left = reversed == rtl_dir;
+        match justify {
+            Justify::FlexStart => single(main_start_left),
+            Justify::FlexEnd => single(!main_start_left),
+            Justify::Start => single(!rtl_dir),
+            Justify::End => single(rtl_dir),
+            Justify::Left => Justify::Start,
+            Justify::Right => Justify::End,
+            other => other,
+        }
+    } else {
+        match justify {
+            Justify::FlexStart => single(!reversed),
+            Justify::FlexEnd => single(reversed),
+            Justify::Start | Justify::Left | Justify::Right => Justify::Start,
+            Justify::End => Justify::End,
+            other => other,
+        }
     }
 }
 
@@ -44,8 +108,8 @@ pub(crate) fn justify(style: Option<&ComputedStyle<'_>>) -> Justify {
 pub(crate) fn share(justify: Justify, free: f32, count: usize) -> (f32, f32) {
     let gaps = count.saturating_sub(1) as f32;
     match justify {
-        Justify::Start => (0.0, 0.0),
-        Justify::End => (free, 0.0),
+        Justify::FlexStart | Justify::Start | Justify::Left => (0.0, 0.0),
+        Justify::FlexEnd | Justify::End | Justify::Right => (free, 0.0),
         Justify::Center => (free / 2.0, 0.0),
         Justify::Between => (0.0, if gaps > 0.0 { free / gaps } else { 0.0 }),
         Justify::Around => {
@@ -70,6 +134,8 @@ pub(crate) enum Align {
     End,
     /// Grown to the line.
     Stretch,
+    /// First baselines of the items share one line.
+    Baseline,
 }
 
 /// Reads `align-items`; `normal` and `stretch` grow the item.
@@ -90,14 +156,24 @@ pub(crate) fn align_self(style: Option<&ComputedStyle<'_>>, container: Align) ->
 
 /// Reads one align keyword, with `fallback` for a value it does not know.
 fn read_align(text: &str, fallback: Align) -> Align {
-    if text.eq_ignore_ascii_case("flex-start") || text.eq_ignore_ascii_case("start") {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let text = words.last().copied().unwrap_or(text);
+    if text.eq_ignore_ascii_case("flex-start")
+        || text.eq_ignore_ascii_case("start")
+        || text.eq_ignore_ascii_case("flow-start")
+    {
         Align::Start
     } else if text.eq_ignore_ascii_case("center") {
         Align::Center
-    } else if text.eq_ignore_ascii_case("flex-end") || text.eq_ignore_ascii_case("end") {
+    } else if text.eq_ignore_ascii_case("flex-end")
+        || text.eq_ignore_ascii_case("end")
+        || text.eq_ignore_ascii_case("flow-end")
+    {
         Align::End
     } else if text.eq_ignore_ascii_case("normal") || text.eq_ignore_ascii_case("stretch") {
         Align::Stretch
+    } else if text.to_ascii_lowercase().contains("baseline") {
+        Align::Baseline
     } else {
         fallback
     }

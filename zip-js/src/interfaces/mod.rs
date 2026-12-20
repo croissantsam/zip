@@ -23,33 +23,7 @@ mod inner_text;
 mod reflect;
 
 /// The interface objects, their tag map and the two creator wrappers.
-const CLASSES: &str = concat!(
-    include_str!("js/helpers.js"),
-    include_str!("js/selection.js"),
-    include_str!("js/interfaces.js"),
-    include_str!("js/focus.js"),
-    include_str!("js/selectors.js"),
-    include_str!("js/activation/state.js"),
-    include_str!("js/activation/actions.js"),
-    include_str!("js/activation/links.js"),
-    include_str!("js/activation/clicks.js"),
-    include_str!("js/forms.js"),
-    include_str!("js/controls.js"),
-    include_str!("js/tables.js"),
-    include_str!("js/elements.js"),
-    include_str!("js/validation/attributes.js"),
-    include_str!("js/validation/constraints.js"),
-    include_str!("js/validation/validity.js"),
-    include_str!("js/validation/patterns.js"),
-    include_str!("js/validation/values.js"),
-    include_str!("js/validation/stepping.js"),
-    include_str!("js/validation/api.js"),
-    include_str!("js/dialog/details.js"),
-    include_str!("js/dialog/dialog-state.js"),
-    include_str!("js/dialog/dialog-reflection.js"),
-    include_str!("js/dialog/dialog-methods.js"),
-    include_str!("js/dialog/dialog-hooks.js"),
-);
+const CLASSES: &str = include_str!("js/helpers.js");
 
 /// Installs the interface classes into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

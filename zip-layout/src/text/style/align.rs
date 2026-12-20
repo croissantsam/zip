@@ -53,6 +53,33 @@ pub(crate) fn alignment(style: Option<&ComputedStyle<'_>>, rtl: bool) -> Alignme
     }
 }
 
+/// Resolves `text-align: match-parent` against an ancestor's alignment.
+///
+/// The ancestor's `start` and `end` use the ancestor's direction, while the
+/// result names the start and the end of the child block.
+pub(crate) fn match_parent(text: &str, parent_rtl: bool, rtl: bool) -> Alignment {
+    let parent = Alignment::read(text, parent_rtl);
+    match parent {
+        Alignment::Center => Alignment::Center,
+        Alignment::Justify => Alignment::Justify,
+        Alignment::Start => {
+            // The parent's start edge is the right edge when it is RTL.
+            if parent_rtl == rtl {
+                Alignment::Start
+            } else {
+                Alignment::End
+            }
+        }
+        Alignment::End => {
+            if parent_rtl == rtl {
+                Alignment::End
+            } else {
+                Alignment::Start
+            }
+        }
+    }
+}
+
 /// Reads `text-align-last`, when it names an alignment of its own.
 ///
 /// `auto` and a value the reader does not know keep the alignment of the other

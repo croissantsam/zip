@@ -17,6 +17,7 @@ mod region;
 pub(crate) use region::region;
 
 /// One mask shape in device pixels.
+#[derive(Clone)]
 enum Shape {
     /// A closed path of points, in path order.
     Polygon(Vec<[f32; 2]>),
@@ -41,6 +42,7 @@ enum Shape {
 }
 
 /// A `clip-path` mask in device pixels.
+#[derive(Clone)]
 pub(crate) struct Polygon {
     shape: Shape,
 }
@@ -93,14 +95,37 @@ impl Polygon {
         Some(Self { shape })
     }
 
+    /// Builds the mask of a plain rectangle, such as a CSS 2 `clip` rect.
+    ///
+    /// The edges are device pixel edges, so a pixel stays when its centre lies
+    /// inside the rectangle.
+    pub(crate) fn area(rect: Rect) -> Self {
+        let right = i64::from(rect.x) + i64::from(rect.width);
+        let bottom = i64::from(rect.y) + i64::from(rect.height);
+        Self {
+            shape: Shape::Inset {
+                left: rect.x as f32,
+                top: rect.y as f32,
+                right: right as f32,
+                bottom: bottom as f32,
+                radius: 0.0,
+            },
+        }
+    }
+
     /// Builds the mask of a box that clips its content with a rounded corner
     /// or a `corner-shape`, or `None` when its clip is already a plain rect.
     pub(crate) fn rounded(block: &BlockBox) -> Option<Self> {
+        Self::rounded_in(block, Rect::of_box(block), 1.0)
+    }
+
+    /// Builds the overflow mask of a box in `frame`, with border and radius
+    /// scaled by `factor` (the scale of an axis-aligned transform).
+    pub(crate) fn rounded_in(block: &BlockBox, frame: Rect, factor: f32) -> Option<Self> {
         if block.border_radius <= 0.0 && block.corner_shape == CornerShape::Round {
             return None;
         }
-        let frame = Rect::of_box(block);
-        let border = block.border_width.max(0.0).round() as i32;
+        let border = (block.border_width.max(0.0) * factor).round() as i32;
         let inner = Rect {
             x: frame.x + border,
             y: frame.y + border,
@@ -110,7 +135,7 @@ impl Polygon {
         if inner.is_empty() {
             return None;
         }
-        let radius = (block.border_radius - block.border_width).max(0.0);
+        let radius = (block.border_radius - block.border_width).max(0.0) * factor;
         Some(Self {
             shape: Shape::Box {
                 frame: inner,

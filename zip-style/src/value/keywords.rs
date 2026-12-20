@@ -18,7 +18,13 @@ pub(super) const OUTLINE_STYLES: [&str; 10] = [
 const OVERFLOW_WRAPS: [&str; 3] = ["normal", "anywhere", "break-word"];
 
 /// The `word-break` keywords the text pass knows.
-const WORD_BREAKS: [&str; 4] = ["normal", "break-all", "keep-all", "break-word"];
+const WORD_BREAKS: [&str; 5] = [
+    "normal",
+    "break-all",
+    "keep-all",
+    "break-word",
+    "auto-phrase",
+];
 
 /// The `line-break` keywords the text pass knows.
 const LINE_BREAKS: [&str; 5] = ["auto", "loose", "normal", "strict", "anywhere"];
@@ -94,7 +100,15 @@ pub(crate) fn text_decoration_inset(value: &str) -> Option<&str> {
     }
     let mut count = 0;
     for word in words(value) {
-        if !(is_length(word) || is_non_negative_percentage(word)) {
+        let magnitude = word.trim_start().strip_prefix(['-', '+']).unwrap_or(word);
+        let percentage = magnitude
+            .strip_suffix('%')
+            .is_some_and(|number| number.trim().parse::<f32>().is_ok());
+        if !(is_length(word)
+            || is_length(magnitude)
+            || is_non_negative_percentage(word)
+            || percentage)
+        {
             return None;
         }
         count += 1;

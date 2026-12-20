@@ -1,0 +1,221 @@
+  function parseReferrerPolicyText(text) {
+    if (text === null || text === undefined) return null;
+    var value = String(text).trim().toLowerCase();
+    if (value === 'origin-when-crossorigin') value = 'origin-when-cross-origin';
+    return REFERRER_POLICIES.indexOf(value) === -1 ? null : value;
+  }
+
+  // One `Referrer-Policy` field is a comma separated list of tokens: the last
+  // recognized token wins, unknown tokens are skipped, and a token that is not
+  // a valid HTTP token rejects the whole field.
+  function parseReferrerPolicyList(text) {
+    if (text === null || text === undefined) return null;
+    var parts = String(text).split(',');
+    var chosen = null;
+    for (var index = 0; index < parts.length; index++) {
+      var token = parts[index].trim();
+      if (token === '') continue;
+      if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(token)) return null;
+      var parsed = parseReferrerPolicyText(token);
+      if (parsed !== null) chosen = parsed;
+    }
+    return chosen;
+  }
+
+  function documentReferrerPolicy(document_) {
+    if (document_ && typeof document_.__zipReferrerPolicy === 'string' &&
+        document_.__zipReferrerPolicy !== '') {
+      var parsed = parseReferrerPolicyList(document_.__zipReferrerPolicy);
+      if (parsed !== null) return parsed;
+    }
+    return 'strict-origin-when-cross-origin';
+  }
+
+  function policyPageUrl(document_) {
+    if (document_ && typeof document_.URL === 'string' && document_.URL !== '' &&
+        document_.URL !== 'about:blank' && document_.URL !== 'about:srcdoc') {
+      return document_.URL;
+    }
+    var here = globalThis.location && globalThis.location.href;
+    if (typeof here === 'string' && here !== '' && here !== 'about:blank' &&
+        here !== 'about:srcdoc') {
+      return here;
+    }
+    var realm = globalThis.__zipRealmDocumentUrl;
+    if (typeof realm === 'string' && realm !== '' && realm !== 'about:blank' &&
+        realm !== 'about:srcdoc') {
+      return realm;
+    }
+    return typeof here === 'string' && here !== 'about:blank' ? here : '';
+  }
+
+  // The referrer policy of one request: `rel=noreferrer` sends no referrer, a
+  // valid `referrerpolicy` attribute of the element overrides the document
+  // policy, and the document policy is the header and meta state of the
+  // document, else the default `strict-origin-when-cross-origin`.
+  function referrerPolicyFor(node) {
+    var document_ = node && node.nodeType === 9 ? node
+      : (node && node.ownerDocument || globalThis.document);
+    if (node && node.nodeType === 1) {
+      var tag = node.localName;
+      if (tag === 'a' || tag === 'area' || tag === 'link') {
+        var rel = node.getAttribute('rel');
+        if (rel !== null && rel !== undefined) {
+          var tokens = String(rel).trim().toLowerCase().split(/[\t\n\f\r ]+/);
+          if (tokens.indexOf('noreferrer') !== -1) return 'no-referrer';
+        }
+      }
+      if (tag !== 'object' && tag !== 'embed' && tag !== 'frame') {
+        var attr = node.getAttribute('referrerpolicy');
+        if (attr !== null) {
+          var own = parseReferrerPolicyText(attr);
+          if (own !== null) return own;
+        }
+      }
+    }
+    return documentReferrerPolicy(document_);
+  }
+
+  globalThis.__zipParseReferrerPolicy = parseReferrerPolicyText;
+  globalThis.__zipReferrerPolicyOf = referrerPolicyFor;
+  globalThis.__zipPolicyPageUrl = policyPageUrl;
+  globalThis.__zipModuleImportContext = function () {
+    var doc = typeof document === 'undefined' ? null : document;
+    var policy = referrerPolicyFor(doc);
+    if (typeof globalThis.__zipScriptImportPolicy === 'string' &&
+        globalThis.__zipScriptImportPolicy !== '') {
+      policy = globalThis.__zipScriptImportPolicy;
+    }
+    return [policyPageUrl(doc), policy];
+  };
+
+  // Parses a document that the engine built from source text (a frame, a
+  // `srcdoc` frame, a parsed document): every `<meta name=referrer>` in tree
+  // order updates the policy of its own document.
+  globalThis.__zipProcessDocumentMetas = function (document_: Document | null | undefined) {
+    if (!document_ || typeof document_.querySelectorAll !== 'function') return;
+    var metas = document_.querySelectorAll('meta');
+    for (var index = 0; index < metas.length; index++) {
+      processMeta(metas[index]);
+    }
+  };
+
+  globalThis.__zipParserElementConnected = function (node: Element & { __zipParserInserted?: boolean }) {
+    if (node === null || node === undefined || node.nodeType !== 1 ||
+        node.isConnected !== true) {
+      return;
+    }
+    var name = node.localName;
+    if (name === 'meta') {
+      processMeta(node);
+    } else if (name === 'style') {
+      node.__zipParserInserted = true;
+      if (typeof globalThis.__zipProcessStyle === 'function') {
+        globalThis.__zipProcessStyle(node);
+      }
+    } else if (name === 'link') {
+      node.__zipParserInserted = true;
+      if (typeof globalThis.__zipProcessLink === 'function') {
+        globalThis.__zipProcessLink(node);
+      }
+    } else if (name === 'img' ||
+        (name === 'image' && node.namespaceURI === 'http://www.w3.org/2000/svg')) {
+      startImageLoad(node);
+    } else if (name === 'audio' || name === 'video') {
+      if (typeof globalThis.__zipStartMediaLoad === 'function') {
+        globalThis.__zipStartMediaLoad(node);
+      }
+    } else if (name === 'use' && node.namespaceURI === 'http://www.w3.org/2000/svg') {
+      startUseLoad(node);
+    }
+    if (name === 'script') {
+      node.__zipParserInserted = true;
+    }
+    if (typeof globalThis.__zipCSPCheckElementHandlers === 'function') {
+      globalThis.__zipCSPCheckElementHandlers(node, true);
+    }
+    var styleValue = typeof node.getAttribute === 'function'
+      ? node.getAttribute('style') : null;
+    if (styleValue !== null && styleValue !== undefined &&
+        typeof globalThis.__zipStyleAttributeSet === 'function') {
+      globalThis.__zipStyleAttributeSet(node, 'style', String(styleValue));
+    }
+  };
+
+  // A connected `<meta name=referrer>` sets the referrer policy that later
+  // requests of its document use. The last meta inserted or changed wins; an
+  // invalid value and a meta of another document are ignored. Removing the
+  // meta leaves the policy alone, as the standard says.
+  function processMeta(node) {
+    if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
+        node.localName !== 'meta' || node.isConnected !== true) {
+      return;
+    }
+    var equiv = node.getAttribute('http-equiv');
+    var equivValue = equiv === null ? '' : String(equiv).trim().toLowerCase();
+    if (equivValue === 'content-language') {
+      var langContent = node.getAttribute('content');
+      if (langContent !== null) {
+        var langValue = String(langContent).trim();
+        if (langValue !== '' && !/[\s,]/.test(langValue)) {
+          var langDocument = node.ownerDocument || globalThis.document;
+          if (langDocument !== null && langDocument !== undefined) {
+            langDocument.__zipContentLanguage = langValue;
+          }
+        }
+      }
+    }
+    if (equivValue === 'content-security-policy') {
+      var cspDocument = node.ownerDocument || globalThis.document;
+      var cspContent = node.getAttribute('content');
+      if (cspContent !== null && cspDocument !== null &&
+          cspDocument !== undefined &&
+          typeof globalThis.__zipCSPAddPolicy === 'function') {
+        var inHead = false;
+        var ancestor = node.parentNode;
+        while (ancestor !== null && ancestor !== undefined) {
+          if (ancestor === cspDocument.head) {
+            inHead = true;
+            break;
+          }
+          ancestor = ancestor.parentNode;
+        }
+        if (inHead) {
+          globalThis.__zipCSPAddPolicy(cspDocument, String(cspContent), 'enforce');
+        }
+      }
+      return;
+    }
+    if (equiv !== null && String(equiv).trim().toLowerCase() === 'default-style') {
+      var document_ = node.ownerDocument || globalThis.document;
+      if (document_ !== null && document_ !== undefined) {
+        var title = node.getAttribute('content');
+        document_.__zipDefaultStyleTitle =
+          title === null ? '' : String(title).trim();
+      }
+      return;
+    }
+    var name = node.getAttribute('name');
+    if (name === null || String(name).trim().toLowerCase() !== 'referrer') {
+      return;
+    }
+    var content = node.getAttribute('content');
+    if (content === null) {
+      return;
+    }
+    var legacy = String(content).trim().toLowerCase();
+    var policy = legacy === 'always' ? 'unsafe-url'
+      : legacy === 'never' ? 'no-referrer'
+      : legacy === 'default' ? 'strict-origin-when-cross-origin'
+      : parseReferrerPolicyText(content);
+    if (policy === null) {
+      return;
+    }
+    var document = node.ownerDocument || globalThis.document;
+    if (document !== null && document !== undefined) {
+      document.__zipReferrerPolicy = policy;
+    }
+  }
+
+  // The resolved address of a script element that names a source, or null
+  // when the element has no `src` or it is empty.

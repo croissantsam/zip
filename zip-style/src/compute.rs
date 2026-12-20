@@ -5,7 +5,7 @@ use crate::computed::ComputedStyle;
 use crate::content;
 use crate::property::PropertyId;
 use crate::selector::DomFacts;
-use crate::stylesheet::StyleSheet;
+use crate::stylesheet::{PositionTryRule, StyleSheet};
 use crate::variables::{self, CustomMap};
 use zip_css::PseudoElement;
 use zip_dom::{Document, NodeId};
@@ -22,7 +22,9 @@ pub struct ComputedStyles<'a> {
     before: Vec<Option<Box<ComputedStyle<'a>>>>,
     after: Vec<Option<Box<ComputedStyle<'a>>>>,
     before_text: Vec<Option<String>>,
+    marker_text: Vec<Option<String>>,
     after_text: Vec<Option<String>>,
+    position_tries: Vec<PositionTryRule<'a>>,
     elements: usize,
     ignored: usize,
 }
@@ -124,16 +126,35 @@ impl<'a> ComputedStyles<'a> {
                 let custom = custom_maps.get(custom_index).unwrap_or(&custom_maps[0]);
                 candidates.clear();
                 let inherited_writing = style.get(PropertyId::WritingMode).trim().to_owned();
+                let inherited_direction = style.get(PropertyId::Direction).trim().to_owned();
+                let parent_display = inherited.get(PropertyId::Display).trim();
+                let parent_flex_or_grid = [
+                    "flex",
+                    "inline-flex",
+                    "grid",
+                    "inline-grid",
+                    "grid-lanes",
+                    "inline-grid-lanes",
+                ]
+                .iter()
+                .any(|name| parent_display.eq_ignore_ascii_case(name));
                 ignored += cascade::expand(
                     &declarations,
                     custom,
                     &facts,
                     node,
-                    &inherited_writing,
+                    cascade::ExpandContext {
+                        writing: &inherited_writing,
+                        direction: &inherited_direction,
+                        parent_flex_or_grid,
+                    },
                     &mut candidates,
                 );
                 cascade::apply(&mut candidates, &mut style, &inherited);
-                resolve_current_color(&mut style);
+                crate::animation::apply(&mut style, sheets);
+                propagate_decoration(document, node, &mut style, &inherited);
+                resolve_light_dark(&mut style);
+                resolve_current_color(&mut style, &inherited);
                 if document.element_namespace_uri(node) == Some(MATHML_NAMESPACE) {
                     mathml_post_hints(document, node, &mut style);
                 }
@@ -154,16 +175,34 @@ impl<'a> ComputedStyles<'a> {
                     }
                     candidates.clear();
                     let pseudo_writing = pseudo.get(PropertyId::WritingMode).trim().to_owned();
+                    let pseudo_direction = pseudo.get(PropertyId::Direction).trim().to_owned();
+                    let owner_display = style.get(PropertyId::Display).trim();
+                    let owner_flex_or_grid = [
+                        "flex",
+                        "inline-flex",
+                        "grid",
+                        "inline-grid",
+                        "grid-lanes",
+                        "inline-grid-lanes",
+                    ]
+                    .iter()
+                    .any(|name| owner_display.eq_ignore_ascii_case(name));
                     ignored += cascade::expand(
                         &declarations,
                         custom,
                         &facts,
                         node,
-                        &pseudo_writing,
+                        cascade::ExpandContext {
+                            writing: &pseudo_writing,
+                            direction: &pseudo_direction,
+                            parent_flex_or_grid: owner_flex_or_grid,
+                        },
                         &mut candidates,
                     );
                     cascade::apply(&mut candidates, &mut pseudo, &style);
-                    resolve_current_color(&mut pseudo);
+                    propagate_decoration(document, node, &mut pseudo, &style);
+                    resolve_light_dark(&mut pseudo);
+                    resolve_current_color(&mut pseudo, &style);
                     let display = pseudo.get(PropertyId::Display).trim().to_ascii_lowercase();
                     if matches!(
                         display.as_str(),
@@ -199,14 +238,22 @@ impl<'a> ComputedStyles<'a> {
             }
         }
 
-        let (before_text, after_text) = content::resolve(document, &values, &before, &after);
+        let resolved = content::resolve(document, &values, &before, &after);
+        let (before_text, after_text, marker_text) =
+            (resolved.before, resolved.after, resolved.marker);
+        let position_tries = sheets
+            .iter()
+            .flat_map(|sheet| sheet.position_tries().iter().cloned())
+            .collect();
         Self {
             values,
             first_letter,
             before,
             after,
             before_text,
+            marker_text,
             after_text,
+            position_tries,
             elements,
             ignored,
         }
@@ -235,6 +282,27 @@ impl<'a> ComputedStyles<'a> {
     /// Returns the resolved text that the `::after` of one element generates.
     pub fn after_text(&self, node: NodeId) -> Option<&str> {
         self.after_text.get(slot(node)?)?.as_deref()
+    }
+
+    /// Returns the resolved list marker text of one list item.
+    pub fn marker_text(&self, node: NodeId) -> Option<&str> {
+        self.marker_text.get(slot(node)?)?.as_deref()
+    }
+
+    /// Returns a style of `node` with one `@position-try` rule applied.
+    ///
+    /// `name` is the dashed name of a `@position-try` rule, with or without
+    /// its leading `--`. `None` means no such rule exists in the sheets of
+    /// this document. Layout uses this to try a fallback style that changes
+    /// only the properties named by the rule, such as the offsets or margins.
+    pub fn position_try_style(&self, node: NodeId, name: &str) -> Option<ComputedStyle<'a>> {
+        let rule = self
+            .position_tries
+            .iter()
+            .rev()
+            .find(|rule| rule.matches(name))?;
+        let base = self.get(node)?;
+        Some(crate::cascade::position_try(base, &rule.declarations))
     }
 
     /// Returns the computed style of the `::before` of one element.
@@ -274,6 +342,102 @@ mod mathml_metrics;
 mod mathml_space;
 mod user_agent;
 
-use helpers::{auto_direction, inline_declarations, resolve_current_color, slot};
+use helpers::{
+    auto_direction, inline_declarations, resolve_current_color, resolve_light_dark, slot,
+};
 use mathml_hints::{MATHML_NAMESPACE, mathml_hints};
 use mathml_space::mathml_post_hints;
+
+/// Propagates text decoration from the nearest decorating ancestor to a box.
+///
+/// `text-decoration-line`, `-color`, `-style` and `-thickness` are not
+/// inherited properties. Instead, the decoration tuple of an ancestor with a
+/// line propagates to in-flow inline descendants until an atomic inline box or
+/// an out-of-flow box stops it. A descendant with its own line keeps its own
+/// tuple, and still takes the ancestor's inset when its own inset is `auto`.
+fn propagate_decoration<'a>(
+    document: &Document,
+    node: NodeId,
+    style: &mut ComputedStyle<'a>,
+    ancestor: &ComputedStyle<'a>,
+) {
+    let ancestor_line = ancestor.get(PropertyId::TextDecorationLine).trim();
+    let decorated = !ancestor_line.is_empty() && !ancestor_line.eq_ignore_ascii_case("none");
+    if atomic_decoration_box(document, node, style) {
+        return;
+    }
+    let own_line = style.get(PropertyId::TextDecorationLine).trim();
+    let own = !own_line.is_empty() && !own_line.eq_ignore_ascii_case("none");
+    if !own {
+        if !decorated {
+            return;
+        }
+        for property in [
+            PropertyId::TextDecorationLine,
+            PropertyId::TextDecorationColor,
+            PropertyId::TextDecorationStyle,
+            PropertyId::TextDecorationThickness,
+        ] {
+            style.set(property, ancestor.value(property));
+        }
+        let inset = ancestor.get(PropertyId::TextDecorationInset).trim();
+        if !inset.is_empty() && !inset.eq_ignore_ascii_case("auto") {
+            style.set(
+                PropertyId::TextDecorationInset,
+                ancestor.value(PropertyId::TextDecorationInset),
+            );
+        }
+        return;
+    }
+    if !decorated {
+        return;
+    }
+    if !style
+        .get(PropertyId::TextDecorationInset)
+        .trim()
+        .eq_ignore_ascii_case("auto")
+    {
+        return;
+    }
+    let inset = ancestor.get(PropertyId::TextDecorationInset).trim();
+    if !inset.is_empty() && !inset.eq_ignore_ascii_case("auto") {
+        style.set(
+            PropertyId::TextDecorationInset,
+            ancestor.value(PropertyId::TextDecorationInset),
+        );
+    }
+}
+
+/// Reports whether a box stops the propagation of its ancestor's decoration:
+/// an atomic inline-level box, a replaced element, or an out-of-flow box.
+fn atomic_decoration_box(document: &Document, node: NodeId, style: &ComputedStyle<'_>) -> bool {
+    let display = style.get(PropertyId::Display).trim();
+    if display.eq_ignore_ascii_case("contents") {
+        return false;
+    }
+    if ["inline-block", "inline-table", "inline-flex", "inline-grid"]
+        .iter()
+        .any(|name| display.eq_ignore_ascii_case(name))
+    {
+        return true;
+    }
+    let position = style.get(PropertyId::Position).trim();
+    if position.eq_ignore_ascii_case("absolute") || position.eq_ignore_ascii_case("fixed") {
+        return true;
+    }
+    let float = style.get(PropertyId::Float).trim();
+    if !float.is_empty() && !float.eq_ignore_ascii_case("none") {
+        return true;
+    }
+    document
+        .node(node)
+        .and_then(|current| current.data().as_element())
+        .is_some_and(|element| {
+            [
+                "img", "input", "svg", "video", "audio", "canvas", "iframe", "object", "embed",
+                "select", "textarea", "button", "progress", "meter",
+            ]
+            .iter()
+            .any(|tag| element.qualified_name().eq_ignore_ascii_case(tag))
+        })
+}

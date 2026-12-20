@@ -34,14 +34,7 @@ use crate::bindings::{error, string};
 use v8::PinScope;
 
 /// The `XMLHttpRequest` class of one realm.
-const CLASSES: &str = concat!(
-    include_str!("js/helpers.js"),
-    include_str!("js/mime.js"),
-    include_str!("js/decode.js"),
-    include_str!("js/events.js"),
-    include_str!("js/request.js"),
-    include_str!("js/prototype.js"),
-);
+const CLASSES: &str = include_str!("js/helpers.js");
 
 /// The jis0208 index of the Encoding standard as base64, two little-endian
 /// bytes per pointer, for the Shift_JIS decoder of `XMLHttpRequest`.

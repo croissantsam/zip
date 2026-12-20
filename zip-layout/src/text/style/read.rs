@@ -1,14 +1,29 @@
 //! The text style of one stretch of inline text.
 
 use super::value::{
-    NORMAL_LINE_HEIGHT, decoration, inline_paint, inset, line_height, spacing, tab_size,
-    underline_offset,
+    NORMAL_LINE_HEIGHT, decoration, inline_paint, inset, line_height as value_line_height, spacing,
+    tab_size, underline_offset, vertical_align,
 };
-use super::{FaceKind, Inset, TextTransform, WhiteSpace};
+use super::{BidiKind, FaceKind, Inset, TextTransform, WhiteSpace};
 use crate::font::FontSet;
 use crate::types::InlinePaint;
 use crate::{Decoration, color};
 use zip_style::{ComputedStyle, PropertyId};
+
+/// The `line-break` mode of one stretch of inline text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LineBreakMode {
+    /// The initial `auto` value.
+    Auto,
+    /// `strict`.
+    Strict,
+    /// `normal`.
+    Normal,
+    /// `loose`.
+    Loose,
+    /// `anywhere`.
+    Anywhere,
+}
 
 /// The style of one stretch of inline text.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,26 +47,43 @@ pub(crate) struct TextStyle {
     /// True when a word may break between two glyphs to avoid overflow, from
     /// `overflow-wrap` or `word-break`.
     pub(crate) break_words: bool,
+    /// `word-break: break-all`, which breaks between any two glyphs.
+    pub(crate) break_all: bool,
     /// True when a break is allowed between any two glyphs, as `word-break:
     /// break-all` or `line-break: anywhere` asks.
     pub(crate) break_anywhere: bool,
     /// True when a break is allowed before a preserved space, as
     /// `overflow-wrap: break-word` or `line-break: anywhere` asks.
     pub(crate) break_space: bool,
+    /// How `line-break` treats non-starter punctuation.
+    pub(crate) line_break: LineBreakMode,
     /// True when a break between two glyphs lowers the min-content width.
     pub(crate) breaks_min_content: bool,
+    /// True for `word-break: keep-all`, which forbids glyph breaks.
+    pub(crate) keep_all: bool,
+    /// True for `word-break: auto-phrase`, which breaks at phrase boundaries.
+    pub(crate) auto_phrase: bool,
     /// Character case and width transform.
     pub(crate) transform: TextTransform,
-    /// True when `unicode-bidi: bidi-override` forces the base direction.
-    pub(crate) bidi_override: bool,
+    /// True when `direction` is `rtl`.
+    pub(crate) rtl: bool,
+    /// The explicit bidi scope `unicode-bidi` asks for.
+    pub(crate) bidi: BidiKind,
+    /// Raise of the text from `vertical-align`, in CSS pixels, positive up.
+    pub(crate) vertical: f32,
     /// Decoration lines of this text, from `text-decoration-*`.
     pub(crate) decoration: Option<Decoration>,
     /// Number of character cells between two tab stops, from `tab-size`.
     tab_size: f32,
+    /// The pixel length of one tab stop when `tab-size` gives a length.
+    tab_length: Option<f32>,
     /// Vertical offset of the underline and the overline, in CSS pixels.
     underline_offset: f32,
     /// `[start, end]` shortening of the decoration lines.
-    inset: [Inset; 2],
+    pub(crate) inset: [Inset; 2],
+    /// True when `box-decoration-break: clone` resolves the decoration per
+    /// fragment instead of across the whole inline box.
+    pub(crate) decoration_clone: bool,
     /// What the inline element paints behind this text, when it declares a
     /// background or a border.
     pub(crate) paint: Option<InlinePaint>,
@@ -67,35 +99,30 @@ pub(crate) struct TextStyle {
     pub(crate) left_border: f32,
     /// Right border width of the inline element, in CSS pixels.
     pub(crate) right_border: f32,
+    /// True when the writing mode runs the inline axis down the page.
+    pub(crate) vertical_mode: bool,
+    /// True when a soft hyphen may break the word, from `hyphens`.
+    pub(crate) hyphenate: bool,
 }
 
 /// Returns the width of one side of an inline border, in CSS pixels.
+///
+/// A side whose style is `none` or `hidden` has no width, whatever width its
+/// longhand names.
 fn side_border(
     style: &ComputedStyle<'_>,
     width: PropertyId,
     kind: PropertyId,
     font_size: f32,
 ) -> f32 {
-    let side_style = style.get(kind);
-    if !side_style.eq_ignore_ascii_case("none")
-        && !side_style.eq_ignore_ascii_case("hidden")
-        && !side_style.trim().is_empty()
+    let side_style = style.get(kind).trim();
+    if side_style.is_empty()
+        || side_style.eq_ignore_ascii_case("none")
+        || side_style.eq_ignore_ascii_case("hidden")
     {
-        return spacing(style.get(width), font_size).max(0.0);
+        return 0.0;
     }
-    if border_none(style) {
-        0.0
-    } else {
-        spacing(style.get(PropertyId::BorderWidth), font_size).max(0.0)
-    }
-}
-
-/// Reports whether a box border has no width or a style that paints nothing.
-fn border_none(style: &ComputedStyle<'_>) -> bool {
-    let border_style = style.get(PropertyId::BorderStyle);
-    border_style.eq_ignore_ascii_case("none")
-        || border_style.eq_ignore_ascii_case("hidden")
-        || border_style.trim().is_empty()
+    spacing(style.get(width), font_size).max(0.0)
 }
 
 /// Reads `text-transform` into the forms the text pass applies.
@@ -126,7 +153,10 @@ fn choose_face(families: &str, fonts: &FontSet) -> FaceKind {
     let default = fonts.default_font();
     for family in families.split(',') {
         let family = family.trim().trim_matches(['"', '\'']).trim();
-        if family.eq_ignore_ascii_case("ahem") {
+        if family.eq_ignore_ascii_case("ahem")
+            || family.eq_ignore_ascii_case("monospace")
+            || family.eq_ignore_ascii_case("ui-monospace")
+        {
             return FaceKind::Ahem;
         }
         if let Some(id) = fonts.face_for_family(family) {
@@ -163,7 +193,16 @@ fn choose_face(families: &str, fonts: &FontSet) -> FaceKind {
 
 impl TextStyle {
     /// Reads the text properties of one element whose font size is resolved.
-    pub(crate) fn read(style: Option<&ComputedStyle<'_>>, font_size: f32, fonts: &FontSet) -> Self {
+    ///
+    /// `inherited_line_height` is the computed `line-height` of the parent, for
+    /// the `inherit`, `unset` and `revert` keywords.
+    pub(crate) fn read(
+        style: Option<&ComputedStyle<'_>>,
+        font_size: f32,
+        fonts: &FontSet,
+        inherited_line_height: f32,
+        parent_font_size: f32,
+    ) -> Self {
         let Some(style) = style else {
             let face = match fonts.default_font() {
                 Some(id) => FaceKind::Face(id),
@@ -179,15 +218,23 @@ impl TextStyle {
                 visible: true,
                 white_space: WhiteSpace::Normal,
                 break_words: false,
+                break_all: false,
                 break_anywhere: false,
                 break_space: false,
+                line_break: LineBreakMode::Auto,
                 breaks_min_content: false,
+                keep_all: false,
+                auto_phrase: false,
                 transform: TextTransform::None,
-                bidi_override: false,
+                vertical: 0.0,
+                rtl: false,
+                bidi: BidiKind::Normal,
                 decoration: None,
                 tab_size: 8.0,
+                tab_length: None,
                 underline_offset: 0.0,
                 inset: [Inset::Px(0.0), Inset::Px(0.0)],
+                decoration_clone: false,
                 paint: None,
                 left_padding: 0.0,
                 right_padding: 0.0,
@@ -195,6 +242,8 @@ impl TextStyle {
                 right_margin: 0.0,
                 left_border: 0.0,
                 right_border: 0.0,
+                vertical_mode: false,
+                hyphenate: true,
             };
         };
         let color = color::parse(style.get(PropertyId::Color)).unwrap_or([0, 0, 0, 255]);
@@ -213,8 +262,22 @@ impl TextStyle {
             || word_break.eq_ignore_ascii_case("break-all")
             || word_break.eq_ignore_ascii_case("break-word");
         let line_break = style.get(PropertyId::LineBreak);
+        let line_break_mode = if line_break.trim().eq_ignore_ascii_case("loose") {
+            LineBreakMode::Loose
+        } else if line_break.trim().eq_ignore_ascii_case("normal") {
+            LineBreakMode::Normal
+        } else if line_break.trim().eq_ignore_ascii_case("strict") {
+            LineBreakMode::Strict
+        } else if line_break.trim().eq_ignore_ascii_case("anywhere") {
+            LineBreakMode::Anywhere
+        } else {
+            LineBreakMode::Auto
+        };
+        let keep_all = word_break.trim().eq_ignore_ascii_case("keep-all");
+        let auto_phrase = word_break.trim().eq_ignore_ascii_case("auto-phrase");
         let break_anywhere = word_break.eq_ignore_ascii_case("break-all")
             || line_break.eq_ignore_ascii_case("anywhere");
+        let break_all = word_break.eq_ignore_ascii_case("break-all");
         let break_space = overflow_wrap.eq_ignore_ascii_case("break-word")
             || overflow_wrap.eq_ignore_ascii_case("anywhere")
             || word_break.eq_ignore_ascii_case("break-word")
@@ -222,48 +285,100 @@ impl TextStyle {
         let breaks_min_content = overflow_wrap.eq_ignore_ascii_case("anywhere")
             || word_break.eq_ignore_ascii_case("break-all")
             || word_break.eq_ignore_ascii_case("break-word");
+        let declared = style.get(PropertyId::LineHeight).trim();
+        let line_height = if declared.eq_ignore_ascii_case("inherit")
+            || declared.eq_ignore_ascii_case("unset")
+            || declared.eq_ignore_ascii_case("revert")
+        {
+            inherited_line_height
+        } else if declared.eq_ignore_ascii_case("initial") {
+            font_size * NORMAL_LINE_HEIGHT
+        } else {
+            value_line_height(declared, font_size)
+        };
+        // In a vertical writing mode the inline axis runs down the page, so
+        // the left and right borders lie on the block axis and add no advance
+        // to the line.
+        let vertical_mode = matches!(
+            style
+                .get(PropertyId::WritingMode)
+                .trim()
+                .to_ascii_lowercase()
+                .as_str(),
+            "vertical-rl" | "vertical-lr" | "sideways-rl" | "sideways-lr"
+        );
         Self {
             font_size,
             face: choose_face(style.get(PropertyId::FontFamily), fonts),
-            line_height: line_height(style.get(PropertyId::LineHeight), font_size),
+            line_height,
             letter_spacing: spacing(style.get(PropertyId::LetterSpacing), font_size),
             word_spacing: spacing(style.get(PropertyId::WordSpacing), font_size),
             color,
             visible,
-            white_space: WhiteSpace::read(style.get(PropertyId::WhiteSpace)),
+            white_space: white_space(style),
             break_words,
+            break_all,
             break_anywhere,
             break_space,
+            line_break: line_break_mode,
             breaks_min_content,
+            keep_all,
+            auto_phrase,
             transform: transform(style.get(PropertyId::TextTransform)),
-            bidi_override: style
-                .get(PropertyId::UnicodeBidi)
+            vertical: text_vertical(
+                style.get(PropertyId::VerticalAlign),
+                effective_alignment(style),
+                line_height,
+                font_size,
+                parent_font_size,
+            ),
+            rtl: style
+                .get(PropertyId::Direction)
                 .trim()
-                .eq_ignore_ascii_case("bidi-override"),
+                .eq_ignore_ascii_case("rtl"),
+            bidi: BidiKind::read(style.get(PropertyId::UnicodeBidi)),
             decoration,
-            tab_size: tab_size(style.get(PropertyId::TabSize), font_size),
+            tab_size: tab_size(style.get(PropertyId::TabSize), font_size).0,
+            tab_length: tab_size(style.get(PropertyId::TabSize), font_size).1,
             underline_offset: underline_offset(
                 style.get(PropertyId::TextUnderlineOffset),
                 font_size,
             ),
-            inset: inset(style.get(PropertyId::TextDecorationInset)),
+            inset: inset(style.get(PropertyId::TextDecorationInset), font_size),
+            decoration_clone: style
+                .get(PropertyId::BoxDecorationBreak)
+                .trim()
+                .eq_ignore_ascii_case("clone"),
             paint: inline_paint(style, color, font_size),
             left_padding: spacing(style.get(PropertyId::PaddingLeft), font_size).max(0.0),
             right_padding: spacing(style.get(PropertyId::PaddingRight), font_size).max(0.0),
             left_margin: spacing(style.get(PropertyId::MarginLeft), font_size),
             right_margin: spacing(style.get(PropertyId::MarginRight), font_size),
-            left_border: side_border(
-                style,
-                PropertyId::BorderLeftWidth,
-                PropertyId::BorderLeftStyle,
-                font_size,
-            ),
-            right_border: side_border(
-                style,
-                PropertyId::BorderRightWidth,
-                PropertyId::BorderRightStyle,
-                font_size,
-            ),
+            left_border: if vertical_mode {
+                0.0
+            } else {
+                side_border(
+                    style,
+                    PropertyId::BorderLeftWidth,
+                    PropertyId::BorderLeftStyle,
+                    font_size,
+                )
+            },
+            right_border: if vertical_mode {
+                0.0
+            } else {
+                side_border(
+                    style,
+                    PropertyId::BorderRightWidth,
+                    PropertyId::BorderRightStyle,
+                    font_size,
+                )
+            },
+            vertical_mode,
+            hyphenate: !style
+                .get(PropertyId::Hyphens)
+                .trim()
+                .eq_ignore_ascii_case("none"),
         }
     }
 
@@ -272,17 +387,22 @@ impl TextStyle {
     /// A tab reaches the next tab stop, and the stops sit every `tab_size`
     /// character cells from the start of the line box, as CSS says. The
     /// position includes the `text-indent` of the line.
-    pub(crate) fn tab_advance(self, position: f32) -> f32 {
-        let stop = (self.tab_size * self.font_size).max(1.0);
+    pub(crate) fn tab_advance(self, position: f32, fonts: &FontSet) -> f32 {
+        let stop = match self.tab_length {
+            Some(pixels) => pixels,
+            None => self.tab_size * self.space_width(fonts),
+        }
+        .max(1.0);
         let next = ((position / stop).floor() + 1.0) * stop;
         (next - position).max(0.0)
     }
 
     /// Resolves the shortening of the decoration lines against a line width.
     pub(crate) fn resolved_inset(self, width: f32) -> [f32; 2] {
+        // A negative inset extends the line past the edge, so the sign stays.
         self.inset.map(|value| match value {
-            Inset::Px(pixels) => pixels.max(0.0),
-            Inset::Percent(share) => (width * share).max(0.0),
+            Inset::Px(pixels) => pixels,
+            Inset::Percent(share) => width * share,
         })
     }
 
@@ -329,5 +449,89 @@ impl TextStyle {
             FaceKind::Ahem => None,
             FaceKind::Face(id) => Some(id),
         }
+    }
+}
+
+/// Returns the alignment-baseline name that applies to the text of `style`.
+///
+/// A `baseline` alignment-baseline defers to the inherited `dominant-baseline`
+/// of the element; an explicit alignment-baseline wins.
+pub(crate) fn effective_alignment<'a>(style: &'a ComputedStyle<'a>) -> &'a str {
+    let alignment = style.get(PropertyId::AlignmentBaseline);
+    if alignment.trim().is_empty() || alignment.eq_ignore_ascii_case("baseline") {
+        let dominant = style.get(PropertyId::DominantBaseline);
+        if !dominant.trim().is_empty() && !dominant.eq_ignore_ascii_case("auto") {
+            return dominant;
+        }
+    }
+    alignment
+}
+
+/// The raise of one text run from `vertical-align` and `alignment-baseline`.
+///
+/// A keyword of `vertical-align` other than `baseline` wins over
+/// `alignment-baseline`. A length, a percentage or `baseline` keeps the
+/// alignment move and adds the shift on top of it.
+fn text_vertical(
+    vertical: &str,
+    alignment: &str,
+    line_height: f32,
+    font_size: f32,
+    parent_font_size: f32,
+) -> f32 {
+    let vertical = vertical.trim();
+    let alignment = alignment.trim();
+    let shift = vertical_align(vertical, line_height, font_size);
+    let keyword = matches!(
+        vertical.to_ascii_lowercase().as_str(),
+        "middle" | "bottom" | "text-bottom" | "sub" | "super" | "top" | "text-top"
+    );
+    if keyword {
+        return shift;
+    }
+    let aligned = if alignment.eq_ignore_ascii_case("text-top")
+        || alignment.eq_ignore_ascii_case("text-before-edge")
+        || alignment.eq_ignore_ascii_case("text-over")
+    {
+        0.8 * (parent_font_size - font_size)
+    } else if alignment.eq_ignore_ascii_case("text-bottom")
+        || alignment.eq_ignore_ascii_case("text-after-edge")
+        || alignment.eq_ignore_ascii_case("text-under")
+    {
+        0.2 * (font_size - parent_font_size)
+    } else {
+        0.0
+    };
+    shift + aligned
+}
+
+/// Reads `white-space` with the wrap style from `text-wrap`.
+fn white_space(style: &ComputedStyle<'_>) -> WhiteSpace {
+    let base = WhiteSpace::read(style.get(PropertyId::WhiteSpace));
+    let wrap = style.get(PropertyId::TextWrap);
+    let nowrap = wrap
+        .split_whitespace()
+        .any(|word| word.eq_ignore_ascii_case("nowrap"));
+    if !nowrap {
+        return base;
+    }
+    match base {
+        WhiteSpace::Normal | WhiteSpace::NoWrap => WhiteSpace::NoWrap,
+        WhiteSpace::PreWrap | WhiteSpace::Pre => WhiteSpace::Pre,
+        WhiteSpace::PreLine | WhiteSpace::BreakSpaces => WhiteSpace::PreLine,
+    }
+}
+
+impl TextStyle {
+    /// Reports whether a line may break between two adjacent glyphs of
+    /// this text, honoring `word-break: keep-all` and `auto-phrase`.
+    pub(crate) fn breaks_between(&self, before: char, after: char) -> bool {
+        if self.keep_all {
+            return false;
+        }
+        if self.auto_phrase && crate::text::lines::wide(before) && crate::text::lines::wide(after) {
+            return crate::text::lines::phrase_break(before, after);
+        }
+        crate::text::lines::breaks_between(before, after, self.line_break)
     }
 }

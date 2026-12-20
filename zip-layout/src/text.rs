@@ -23,6 +23,7 @@
 //! takes the height they give it.
 
 mod bidi;
+mod clamp;
 mod collect;
 mod content_size;
 mod control;
@@ -34,7 +35,9 @@ mod mathvariant;
 mod punctuation;
 mod style;
 
-pub(crate) use content_size::{max_content_width, min_content_width};
+pub(crate) use content_size::{
+    max_content_width, max_content_width_contents, max_content_width_raw, min_content_width,
+};
 
 use crate::font::FontSet;
 use crate::{Containing, ContainingBlock, ContentRect, Flow, TextRun};
@@ -42,8 +45,8 @@ use collect::{Pending, Token};
 use emit::{Frame, Sink, emit};
 use inline_box::InlineBox;
 use style::{
-    Alignment, alignment, block_style, is_rtl, justifies_all, last_alignment, resolve,
-    text_box_trim, text_indent,
+    Alignment, BidiKind, alignment, block_style, is_rtl, justifies_all, last_alignment,
+    match_parent, resolve, text_box_trim, text_indent,
 };
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
@@ -106,6 +109,80 @@ pub(crate) fn layout_inline_in<'f>(
         clip,
         &mut sink,
     )
+}
+
+/// Reports whether the element is a block container with block children, whose
+/// lines are laid out by the block pass rather than here.
+fn has_block_children(document: &Document, styles: &ComputedStyles<'_>, node: NodeId) -> bool {
+    document.node(node).is_some_and(|current| {
+        current.children().iter().any(|child| {
+            document
+                .node(*child)
+                .and_then(|node| node.as_element())
+                .is_some_and(|element| {
+                    let name = element.qualified_name();
+                    if name.eq_ignore_ascii_case("br") {
+                        return false;
+                    }
+                    styles.get(*child).is_some_and(|computed| {
+                        let display = computed.get(PropertyId::Display).trim();
+                        matches!(
+                            display.to_ascii_lowercase().as_str(),
+                            "block"
+                                | "flex"
+                                | "grid"
+                                | "table"
+                                | "list-item"
+                                | "flow-root"
+                                | "grid-lanes"
+                        )
+                    })
+                })
+        })
+    })
+}
+
+/// Finds an ancestor whose `line-clamp` applies across the single in-flow
+/// block child that holds the inline content of `node`.
+fn clamp_ancestor(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> Option<NodeId> {
+    if has_block_children(document, styles, node) {
+        return None;
+    }
+    let mut child = node;
+    let mut current = document.node(node).and_then(|node| node.parent());
+    while let Some(parent) = current {
+        if let Some(computed) = styles.get(parent)
+            && !clamp::is_none(computed)
+        {
+            return Some(parent);
+        }
+        // Only a block whose sole in-flow content is this chain of single
+        // children passes its clamp down.
+        let elements: Vec<NodeId> = document
+            .node(parent)
+            .map(|node| {
+                node.children()
+                    .iter()
+                    .copied()
+                    .filter(|node| {
+                        document
+                            .node(*node)
+                            .is_some_and(|child| child.as_element().is_some())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if elements.len() != 1 || elements[0] != child {
+            return None;
+        }
+        child = parent;
+        current = document.node(parent).and_then(|node| node.parent());
+    }
+    None
 }
 
 /// The body of both entry points: collects the tokens, measures the inline
@@ -185,21 +262,70 @@ fn layout<'f>(
     }
     let content_width = width.max(0.0);
     let indent = text_indent(styles.get(node), content_width, style.font_size);
-    let balance = styles.get(node).is_some_and(|computed| {
-        computed
-            .get(PropertyId::TextWrap)
-            .trim()
-            .eq_ignore_ascii_case("balance")
-    });
-    let lines = if balance {
+    let clamp_style = if styles
+        .get(node)
+        .is_some_and(|computed| !clamp::is_none(computed))
+    {
+        styles.get(node)
+    } else {
+        clamp_ancestor(document, styles, node).and_then(|ancestor| styles.get(ancestor))
+    };
+    let floating = own.is_some_and(|floats| !floats.rects().is_empty())
+        || outside.is_some_and(|floats| !floats.rects().is_empty());
+    let balance = clamp_style.is_none()
+        && !floating
+        && styles.get(node).is_some_and(|computed| {
+            computed
+                .get(PropertyId::TextWrap)
+                .trim()
+                .eq_ignore_ascii_case("balance")
+        });
+    let mut lines = if balance {
         lines::build_balanced(&tokens, content_width, indent, style.line_height, fonts)
     } else {
         lines::build(&tokens, content_width, indent, style.line_height, fonts)
     };
+    if let Some(clamp) = clamp::read(clamp_style, content_width, style.line_height) {
+        lines = clamp::apply(lines, &clamp, style, fonts, content_width);
+    }
     // A right to left block mirrors its lines, so the alignment keeps naming
-    // the start and the end, never the left and the right.
-    let rtl = is_rtl(document, styles, node);
-    let align = alignment(styles.get(node), rtl);
+    // the start and the end, never the left and the right. `unicode-bidi:
+    // plaintext` takes the direction from the first strong character instead.
+    let plaintext = style.bidi == BidiKind::Plaintext;
+    let mut rtl = is_rtl(document, styles, node);
+    if plaintext && let Some(direction) = bidi::first_strong(&tokens) {
+        rtl = direction;
+    }
+    let align = if styles.get(node).is_some_and(|style| {
+        style
+            .get(PropertyId::TextAlign)
+            .trim()
+            .eq_ignore_ascii_case("match-parent")
+    }) {
+        // `match-parent` inherits the parent's alignment, with the parent's
+        // direction deciding its start and end edges.
+        let mut ancestor = document.node(node).and_then(|current| current.parent());
+        let mut result = Alignment::Start;
+        while let Some(candidate) = ancestor {
+            if let Some(parent) = styles.get(candidate) {
+                let text = parent.get(PropertyId::TextAlign).trim();
+                if !text.is_empty() && !text.eq_ignore_ascii_case("match-parent") {
+                    let parent_rtl = parent
+                        .get(PropertyId::Direction)
+                        .trim()
+                        .eq_ignore_ascii_case("rtl");
+                    result = match_parent(text, parent_rtl, rtl);
+                    break;
+                }
+            }
+            ancestor = document
+                .node(candidate)
+                .and_then(|current| current.parent());
+        }
+        result
+    } else {
+        alignment(styles.get(node), rtl)
+    };
     // `text-align-last: auto` keeps the alignment of the other lines, but the
     // last line of a `justify` block stays at the start edge, as CSS says.
     let last_align = last_alignment(styles.get(node), rtl).unwrap_or_else(|| {
@@ -211,7 +337,19 @@ fn layout<'f>(
             align
         }
     });
-    let (trim_start, trim_end) = text_box_trim(styles.get(node));
+    let (trim_start, mut trim_end) = text_box_trim(styles.get(node));
+    // Leading inline content laid above block children is not the last
+    // formatted line of the block, so `trim-end` does not trim it.
+    if trim_end
+        && document.node(node).is_some_and(|current| {
+            current
+                .children()
+                .iter()
+                .any(|child| crate::is_block_child(document, *child, styles))
+        })
+    {
+        trim_end = false;
+    }
     let mut obstacles = Vec::new();
     for floats in [own, outside].into_iter().flatten() {
         for (from_left, left, top, right, bottom) in floats.rects() {
@@ -231,6 +369,13 @@ fn layout<'f>(
         align,
         last_align,
         rtl,
+        plaintext,
+        base_kind: if style.bidi == BidiKind::Plaintext {
+            BidiKind::Normal
+        } else {
+            style.bidi
+        },
+        base_rtl: style.rtl,
         line_height: style.line_height,
         trim_start,
         trim_end,

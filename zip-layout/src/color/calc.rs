@@ -62,6 +62,18 @@ pub(crate) fn eval_px(text: &str, percent_base: f64, font: f64, line_height: f64
     eval(text, Units::length(percent_base, font, line_height))
 }
 
+/// Evaluates a unitless expression such as a color channel calc().
+pub(crate) fn eval_number(text: &str, font: f64, line_height: f64) -> Option<f64> {
+    let tokens = tokens(text)?;
+    let mut parser = Parser {
+        tokens: &tokens,
+        index: 0,
+        units: Units::length(0.0, font, line_height),
+    };
+    let value = parser.expression()?;
+    (parser.index == tokens.len() && value.number.is_finite()).then_some(value.number)
+}
+
 /// Evaluates an angle expression into degrees.
 pub(crate) fn eval_angle(text: &str) -> Option<f64> {
     eval(text, Units::angle())

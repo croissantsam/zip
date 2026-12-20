@@ -6,7 +6,7 @@ use zip_style::{ComputedStyle, PropertyId};
 mod alignment;
 mod rules;
 
-pub(crate) use alignment::{Align, Justify, align, align_self, justify, share};
+pub(crate) use alignment::{Align, Justify, align, align_self, justify, resolve, share};
 pub(crate) use rules::{GapRule, RuleInset, rule};
 
 /// Reports whether direction runs from right to left.
@@ -32,21 +32,70 @@ pub(crate) enum Axis {
     ColumnReverse,
 }
 
+/// Reports whether the writing mode of a box is vertical.
+pub(crate) fn writing_vertical(style: Option<&ComputedStyle<'_>>) -> bool {
+    style.is_some_and(|style| {
+        let mode = style.get(PropertyId::WritingMode).trim();
+        mode.eq_ignore_ascii_case("vertical-rl")
+            || mode.eq_ignore_ascii_case("vertical-lr")
+            || mode.eq_ignore_ascii_case("sideways-rl")
+            || mode.eq_ignore_ascii_case("sideways-lr")
+    })
+}
+
+/// Reports whether `flex-direction` names the inline axis (a row).
+pub(crate) fn logical_row(style: Option<&ComputedStyle<'_>>) -> bool {
+    style.is_none_or(|style| {
+        !style
+            .get(PropertyId::FlexDirection)
+            .trim()
+            .to_ascii_lowercase()
+            .starts_with("column")
+    })
+}
+
+/// True when the writing mode places the block start on the right.
+pub(crate) fn block_start_right(style: Option<&ComputedStyle<'_>>) -> bool {
+    style.is_some_and(|style| {
+        let mode = style.get(PropertyId::WritingMode).trim();
+        mode.eq_ignore_ascii_case("vertical-rl") || mode.eq_ignore_ascii_case("sideways-rl")
+    })
+}
+
 impl Axis {
-    /// Reads `flex-direction`; an unknown value is `row`.
+    /// Reads `flex-direction` and maps it to the physical axis; an unknown
+    /// value is `row`.
     pub(crate) fn read(style: Option<&ComputedStyle<'_>>) -> Self {
         let Some(style) = style else {
             return Self::Row;
         };
         let text = style.get(PropertyId::FlexDirection);
-        if text.eq_ignore_ascii_case("row-reverse") {
-            Self::RowReverse
-        } else if text.eq_ignore_ascii_case("column") {
-            Self::Column
-        } else if text.eq_ignore_ascii_case("column-reverse") {
-            Self::ColumnReverse
-        } else {
+        let reversed =
+            text.eq_ignore_ascii_case("row-reverse") || text.eq_ignore_ascii_case("column-reverse");
+        let row = !text.trim().to_ascii_lowercase().starts_with("column");
+        if writing_vertical(Some(style)) {
+            let rtl_dir = rtl(Some(style));
+            if row {
+                if reversed ^ rtl_dir {
+                    Self::ColumnReverse
+                } else {
+                    Self::Column
+                }
+            } else if block_start_right(Some(style)) ^ rtl_dir != reversed {
+                Self::RowReverse
+            } else {
+                Self::Row
+            }
+        } else if reversed {
+            if row {
+                Self::RowReverse
+            } else {
+                Self::ColumnReverse
+            }
+        } else if row {
             Self::Row
+        } else {
+            Self::Column
         }
     }
 
@@ -59,6 +108,16 @@ impl Axis {
     pub(crate) fn reversed(self) -> bool {
         matches!(self, Self::RowReverse | Self::ColumnReverse)
     }
+}
+
+/// Reports whether an alignment property carries the `safe` overflow keyword.
+pub(crate) fn safe(style: Option<&ComputedStyle<'_>>, property: PropertyId) -> bool {
+    style.is_some_and(|style| {
+        style
+            .get(property)
+            .split_whitespace()
+            .any(|word| word.eq_ignore_ascii_case("safe"))
+    })
 }
 
 /// Reads one gap property: `normal` or a length.
@@ -86,18 +145,32 @@ pub(crate) fn gap(
         .map_or(0.0, |value| value.max(0.0))
 }
 
-/// Reads a number, such as `flex-grow`.
-pub(crate) fn number(style: Option<&ComputedStyle<'_>>, property: PropertyId) -> f32 {
+/// Reads a non-negative number, such as `flex-grow` or `flex-shrink`.
+///
+/// A missing or invalid declaration, such as a negative factor, keeps the
+/// initial `default` of the property.
+pub(crate) fn number(style: Option<&ComputedStyle<'_>>, property: PropertyId, default: f32) -> f32 {
     let Some(style) = style else {
-        return 0.0;
+        return default;
     };
-    style
-        .get(property)
-        .trim()
-        .parse::<f32>()
-        .ok()
-        .filter(|value| value.is_finite() && *value > 0.0)
-        .unwrap_or(0.0)
+    let text = style.get(property).trim();
+    let parsed = if let Some(inner) = text.strip_prefix("calc(").and_then(|t| t.strip_suffix(')')) {
+        let inner = inner.trim();
+        if inner.eq_ignore_ascii_case("infinity") {
+            Some(f32::INFINITY)
+        } else if inner.eq_ignore_ascii_case("-infinity") {
+            Some(f32::NEG_INFINITY)
+        } else {
+            inner.parse::<f32>().ok()
+        }
+    } else if text.eq_ignore_ascii_case("infinity") {
+        Some(f32::INFINITY)
+    } else {
+        text.parse::<f32>().ok()
+    };
+    parsed
+        .filter(|value| !value.is_nan() && *value >= 0.0)
+        .unwrap_or(default)
 }
 
 /// Returns the right margin of an item in CSS pixels.
@@ -106,6 +179,17 @@ pub(crate) fn right_margin(style: Option<&ComputedStyle<'_>>, base: f32) -> f32 
         Some(Length::Auto) | None => 0.0,
         Some(declared) => declared.resolve(base).map_or(0.0, |value| value.max(0.0)),
     }
+}
+
+/// Reads `flex-line-count`: the minimum number of balanced lines, when above
+/// one. A `normal`, invalid or non-positive value gives `None`.
+pub(crate) fn line_count(style: Option<&ComputedStyle<'_>>) -> Option<usize> {
+    let value = style?
+        .get(PropertyId::FlexLineCount)
+        .trim()
+        .parse::<usize>()
+        .ok()?;
+    (value > 1).then_some(value)
 }
 
 /// Reports whether the item is collapsed by `visibility: collapse`.
@@ -202,10 +286,18 @@ pub(crate) fn lines(style: Option<&ComputedStyle<'_>>) -> Lines {
     let Some(style) = style else {
         return Lines::Stretch;
     };
-    let text = style.get(PropertyId::AlignContent);
-    if text.eq_ignore_ascii_case("start") || text.eq_ignore_ascii_case("flex-start") {
+    let declared = style.get(PropertyId::AlignContent);
+    let words: Vec<&str> = declared.split_whitespace().collect();
+    let text = words.last().copied().unwrap_or(declared);
+    if text.eq_ignore_ascii_case("start")
+        || text.eq_ignore_ascii_case("flex-start")
+        || text.eq_ignore_ascii_case("flow-start")
+    {
         Lines::Start
-    } else if text.eq_ignore_ascii_case("end") || text.eq_ignore_ascii_case("flex-end") {
+    } else if text.eq_ignore_ascii_case("end")
+        || text.eq_ignore_ascii_case("flex-end")
+        || text.eq_ignore_ascii_case("flow-end")
+    {
         Lines::End
     } else if text.eq_ignore_ascii_case("center") {
         Lines::Center

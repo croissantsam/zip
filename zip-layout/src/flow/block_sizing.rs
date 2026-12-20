@@ -36,6 +36,10 @@ pub(super) fn resolve_block_size(
     let is_image = is_image_element(document, node);
     let is_svg = is_svg_element(document, node);
     let mut metrics = horizontal_in(style, parent.width, 0.0, Some(flow.viewport));
+    let floating = float::side(style).is_some();
+    if floating {
+        metrics.margin_left = float::margin(style, PropertyId::MarginLeft, parent.width);
+    }
     let aspect = crate::aspect::read(style);
     let width_auto =
         width.is_none() && matches!(length(style, PropertyId::Width), Some(Length::Auto) | None);
@@ -202,7 +206,7 @@ pub(super) fn resolve_block_size(
         metrics.content_width = width.map_or(used_width, |imposed| imposed.max(0.0));
         let left_auto = matches!(length(style, PropertyId::MarginLeft), Some(Length::Auto));
         let right_auto = matches!(length(style, PropertyId::MarginRight), Some(Length::Auto));
-        if left_auto || right_auto {
+        if (left_auto || right_auto) && !floating {
             let left = if left_auto { 0.0 } else { metrics.margin_left };
             let right = if right_auto {
                 0.0
@@ -249,7 +253,7 @@ pub(super) fn resolve_block_size(
         metrics.content_width = width.map_or(used_width, |imposed| imposed.max(0.0));
         let left_auto = matches!(length(style, PropertyId::MarginLeft), Some(Length::Auto));
         let right_auto = matches!(length(style, PropertyId::MarginRight), Some(Length::Auto));
-        if left_auto || right_auto {
+        if (left_auto || right_auto) && !floating {
             let left = if left_auto { 0.0 } else { metrics.margin_left };
             let right = if right_auto {
                 0.0

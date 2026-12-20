@@ -171,6 +171,7 @@ pub(super) fn collect(
         return;
     }
     if crate::image::is_image_element(document, node)
+        && crate::float::side(computed).is_none()
         && !computed
             .is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("block"))
     {
@@ -204,6 +205,8 @@ pub(super) fn collect(
     let (mut child_style, child_text) = resolve(computed, style, size_text, fonts);
     if child_style.paint.is_none() {
         child_style.paint = style.paint;
+    } else if let Some(paint) = child_style.paint.as_mut() {
+        paint.owner = node.get();
     }
     let own_avoid = computed.is_some_and(|computed| {
         computed
@@ -215,7 +218,8 @@ pub(super) fn collect(
         pending.flush_space(style, tokens);
         let mut inner = Vec::new();
         let mut inner_pending = Pending::default();
-        let left_edge = child_style.left_padding + child_style.left_margin;
+        let left_edge =
+            child_style.left_padding + child_style.left_margin + child_style.left_border;
         if left_edge != 0.0 {
             inner.push(Token::Edge {
                 style: child_style,
@@ -253,7 +257,8 @@ pub(super) fn collect(
             &mut inner,
             &mut inner_pending,
         );
-        let right_edge = child_style.right_padding + child_style.right_margin;
+        let right_edge =
+            child_style.right_padding + child_style.right_margin + child_style.right_border;
         if right_edge != 0.0 {
             inner.push(Token::Edge {
                 style: child_style,
@@ -270,8 +275,9 @@ pub(super) fn collect(
         }
         return;
     }
-    let left_edge = child_style.left_padding + child_style.left_margin;
+    let left_edge = child_style.left_padding + child_style.left_margin + child_style.left_border;
     if left_edge != 0.0 {
+        pending.flush_space(style, tokens);
         tokens.push(Token::Edge {
             style: child_style,
             width: left_edge,
@@ -308,8 +314,10 @@ pub(super) fn collect(
         tokens,
         pending,
     );
-    let right_edge = child_style.right_padding + child_style.right_margin;
+    let right_edge =
+        child_style.right_padding + child_style.right_margin + child_style.right_border;
     if right_edge != 0.0 {
+        pending.flush_space(&child_style, tokens);
         tokens.push(Token::Edge {
             style: child_style,
             width: right_edge,

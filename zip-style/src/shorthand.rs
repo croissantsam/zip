@@ -161,7 +161,10 @@ pub(crate) fn position(value: &str) -> Option<&str> {
 /// them, so a value it cannot use never reaches it.
 pub(crate) fn offset(value: &str) -> Option<&str> {
     let word = single(value)?;
-    let readable = word.eq_ignore_ascii_case("auto") || is_pixel(word) || is_percentage(word);
+    let lower = word.to_ascii_lowercase();
+    let anchor = lower.contains("anchor(") || lower.contains("anchor-size(");
+    let readable =
+        word.eq_ignore_ascii_case("auto") || is_pixel(word) || is_percentage(word) || anchor;
     readable.then_some(word)
 }
 
@@ -214,7 +217,12 @@ pub(crate) fn overflow_axes(value: &str) -> Option<(&'static str, &'static str)>
 /// length, and a form the text pass does not read stays out.
 pub(crate) fn line_height(value: &str) -> Option<&str> {
     let word = single(value)?;
-    if word.eq_ignore_ascii_case("normal") {
+    if word.eq_ignore_ascii_case("normal")
+        || word.eq_ignore_ascii_case("inherit")
+        || word.eq_ignore_ascii_case("unset")
+        || word.eq_ignore_ascii_case("revert")
+        || word.eq_ignore_ascii_case("initial")
+    {
         return Some(word);
     }
     let number = word.strip_suffix("em").map_or_else(
@@ -298,6 +306,9 @@ pub(crate) fn font(value: &str) -> Font<'_> {
         offset = at + word.len();
         if word.eq_ignore_ascii_case("italic") || word.eq_ignore_ascii_case("oblique") {
             font.style = Some(word);
+        } else if word.eq_ignore_ascii_case("normal") || word.eq_ignore_ascii_case("small-caps") {
+            // `font-variant` has no longhand in this crate, so the keyword is
+            // accepted and dropped: a value that names it stays valid.
         } else if is_font_weight(word) {
             font.weight = Some(word);
         } else if font.size.is_none() && (is_pixel(word) || is_percentage(word)) {
@@ -341,13 +352,17 @@ fn is_font_weight(word: &str) -> bool {
             .is_ok_and(|weight| (1..=1000).contains(&weight))
 }
 
-/// Returns the number of a length, with its `px` or `%` suffix removed.
+/// Returns the number of a length, with its unit or `%` suffix removed.
 fn length_number(word: &str) -> Option<f32> {
-    let number = word
-        .strip_suffix("px")
-        .or_else(|| word.strip_suffix("PX"))
-        .or_else(|| word.strip_suffix('%'))
-        .unwrap_or(word);
+    let number = [
+        "%", "px", "pt", "in", "cm", "mm", "pc", "rem", "em", "ex", "ch", "q",
+    ]
+    .iter()
+    .find_map(|unit| {
+        word.strip_suffix(unit)
+            .filter(|number| !number.trim().is_empty())
+    })
+    .unwrap_or(word);
     number
         .trim()
         .parse::<f32>()

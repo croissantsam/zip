@@ -73,6 +73,11 @@ impl PropertyId {
             | Self::CounterReset
             | Self::CounterIncrement
             | Self::TextBoxTrim
+            | Self::TextDecorationInset
+            | Self::TextDecorationLine
+            | Self::TextDecorationColor
+            | Self::TextDecorationStyle
+            | Self::TextDecorationThickness
             | Self::Transform
             | Self::TransformStyle
             | Self::WillChange
@@ -137,6 +142,9 @@ impl PropertyId {
             | Self::GridAutoColumns
             | Self::GridAutoRows
             | Self::GridAutoFlow
+            | Self::FitTolerance
+            | Self::GridLanesDirection
+            | Self::GridLanesPack
             | Self::GridColumnStart
             | Self::GridColumnEnd
             | Self::GridRowStart
@@ -146,8 +154,53 @@ impl PropertyId {
             | Self::Order
             | Self::ColumnCount
             | Self::ColumnWidth
+            | Self::ColumnHeight
+            | Self::ColumnWrap
             | Self::ColumnFill
-            | Self::TableLayout => false,
+            | Self::TableLayout
+            | Self::BreakBefore
+            | Self::BreakAfter
+            | Self::BreakInside
+            | Self::BoxDecorationBreak
+            | Self::CounterSet
+            | Self::TransformBox
+            | Self::ShapeOutside
+            | Self::ShapeMargin
+            | Self::Filter
+            | Self::BackdropFilter
+            | Self::MixBlendMode
+            | Self::Opacity
+            | Self::AnimationName
+            | Self::AnimationDuration
+            | Self::AnimationTimingFunction
+            | Self::AnimationDelay
+            | Self::AnimationIterationCount
+            | Self::AnimationDirection
+            | Self::AnimationFillMode
+            | Self::AnimationPlayState
+            | Self::LineClamp
+            | Self::AnchorName
+            | Self::PositionAnchor
+            | Self::PositionArea
+            | Self::PositionTryFallbacks
+            | Self::PositionTry
+            | Self::PositionVisibility
+            | Self::AnchorScope
+            | Self::TextOverflow
+            | Self::ColumnSpan
+            | Self::ScrollbarGutter
+            | Self::ScrollbarWidth
+            | Self::BorderTopLeftRadius
+            | Self::BorderTopRightRadius
+            | Self::BorderBottomRightRadius
+            | Self::BorderBottomLeftRadius
+            | Self::FlexLineCount
+            | Self::BorderShape
+            | Self::CornerTopLeftShape
+            | Self::CornerTopRightShape
+            | Self::CornerBottomRightShape
+            | Self::CornerBottomLeftShape => false,
+            Self::ColorScheme => true,
             Self::LineHeight
             | Self::LetterSpacing
             | Self::WordSpacing
@@ -155,10 +208,6 @@ impl PropertyId {
             | Self::TextIndent
             | Self::HangingPunctuation
             | Self::TextTransform
-            | Self::TextDecorationLine
-            | Self::TextDecorationColor
-            | Self::TextDecorationStyle
-            | Self::TextDecorationThickness
             | Self::TextShadow
             | Self::OverflowWrap
             | Self::WordBreak
@@ -169,7 +218,6 @@ impl PropertyId {
             | Self::ContainIntrinsicInlineSize
             | Self::ContainIntrinsicBlockSize
             | Self::TextUnderlineOffset
-            | Self::TextDecorationInset
             | Self::TabSize
             | Self::TextAlignLast
             | Self::TextWrap
@@ -180,7 +228,19 @@ impl PropertyId {
             | Self::BorderCollapse
             | Self::BorderSpacing
             | Self::CaptionSide
-            | Self::EmptyCells => true,
+            | Self::EmptyCells
+            | Self::Orphans
+            | Self::Widows
+            | Self::ListStyleType
+            | Self::ListStylePosition
+            | Self::TextEmphasisStyle
+            | Self::TextEmphasisColor
+            | Self::TextEmphasisPosition
+            | Self::Hyphens
+            | Self::TextOrientation
+            | Self::TextCombineUpright
+            | Self::AlignmentBaseline
+            | Self::DominantBaseline => true,
             Self::Visibility
             | Self::Color
             | Self::FontSize

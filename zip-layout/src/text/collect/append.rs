@@ -63,47 +63,89 @@ pub(crate) fn content(document: &Document, children: &[NodeId], text: &mut Strin
     }
 }
 
+/// Remembers whether `character` belongs to a word, for `capitalize`.
+///
+/// A letter or a digit continues the word, and so does an apostrophe inside
+/// it. White space and every other punctuation end the word, so the letter
+/// after a quote starts a new one.
+fn note_word(in_word: &mut bool, character: char) {
+    *in_word = character.is_alphanumeric()
+        || matches!(character, '\'' | '\u{2019}' | '\u{00B7}' | '\u{0387}');
+}
+
 /// Applies `text-transform` to the characters of one text node.
+///
+/// `in_word` carries the word state across text nodes, because a word may
+/// begin in one inline element and end in another.
 fn transform_text(
     text: &str,
     transform: TextTransform,
     collapse: bool,
     face: FaceKind,
     fonts: &FontSet,
+    in_word: &mut bool,
 ) -> String {
     match transform {
-        TextTransform::None => text.to_string(),
-        TextTransform::Uppercase => text.chars().flat_map(char::to_uppercase).collect(),
-        TextTransform::Lowercase => text.chars().flat_map(char::to_lowercase).collect(),
-        TextTransform::Capitalize => {
-            let mut start = true;
+        TextTransform::None => {
+            for character in text.chars() {
+                note_word(in_word, character);
+            }
+            text.to_string()
+        }
+        TextTransform::Uppercase => {
             let mut out = String::new();
             for character in text.chars() {
-                if character.is_whitespace() {
-                    start = true;
-                    out.push(character);
-                } else if start {
-                    start = false;
-                    out.extend(character.to_uppercase());
-                } else {
-                    out.push(character);
+                for mapped in character.to_uppercase() {
+                    note_word(in_word, mapped);
+                    out.push(mapped);
                 }
             }
             out
         }
-        TextTransform::MathAuto => text
-            .chars()
-            .map(|character| {
+        TextTransform::Lowercase => {
+            let mut out = String::new();
+            for character in text.chars() {
+                for mapped in character.to_lowercase() {
+                    note_word(in_word, mapped);
+                    out.push(mapped);
+                }
+            }
+            out
+        }
+        TextTransform::Capitalize => {
+            let mut out = String::new();
+            for character in text.chars() {
+                if character.is_alphanumeric() {
+                    if *in_word {
+                        out.push(character);
+                    } else {
+                        out.extend(character.to_uppercase());
+                        *in_word = true;
+                    }
+                } else {
+                    out.push(character);
+                    note_word(in_word, character);
+                }
+            }
+            out
+        }
+        TextTransform::MathAuto => {
+            let mut out = String::new();
+            for character in text.chars() {
                 let mapped = super::super::mathvariant::italic(character);
-                if mapped != character
+                let mapped = if mapped != character
                     && let FaceKind::Face(font) = face
                     && !fonts.has_glyph(font, mapped)
                 {
-                    return character;
-                }
-                mapped
-            })
-            .collect(),
+                    character
+                } else {
+                    mapped
+                };
+                note_word(in_word, mapped);
+                out.push(mapped);
+            }
+            out
+        }
         TextTransform::FullWidth => {
             let mut space = false;
             let mut out = String::new();
@@ -117,11 +159,15 @@ fn transform_text(
                 } else {
                     space = false;
                     if ('!'..='~').contains(&character) {
-                        out.push(char::from_u32(character as u32 + 0xFEE0).unwrap_or(character));
+                        let mapped = char::from_u32(character as u32 + 0xFEE0).unwrap_or(character);
+                        out.push(mapped);
                     } else {
                         out.push(character);
                     }
                 }
+            }
+            for character in out.chars() {
+                note_word(in_word, character);
             }
             out
         }
@@ -233,8 +279,21 @@ pub(crate) fn append(
 ) {
     let white_space = style.white_space;
     let transformed;
+    let mut in_word = !pending.word_start();
     let text = match style.transform {
-        TextTransform::None => text,
+        TextTransform::None => {
+            let mut state = in_word;
+            transform_text(
+                text,
+                TextTransform::None,
+                !white_space.keeps_spaces(),
+                style.face,
+                fonts,
+                &mut state,
+            );
+            in_word = state;
+            text
+        }
         transform => {
             transformed = transform_text(
                 text,
@@ -242,10 +301,12 @@ pub(crate) fn append(
                 !white_space.keeps_spaces(),
                 style.face,
                 fonts,
+                &mut in_word,
             );
             &transformed
         }
     };
+    pending.set_in_word(in_word);
     let mut characters = text.chars().peekable();
     while let Some(mut character) = characters.next() {
         // A carriage return acts as a space in every white space mode.
@@ -296,6 +357,7 @@ pub(crate) fn append(
             tokens.push(Token::Space {
                 style: *style,
                 keep: true,
+                wraps: white_space.wraps(),
             });
             pending.written(character);
             continue;
@@ -313,13 +375,39 @@ pub(crate) fn append(
             continue;
         }
         if character == '\u{00AD}' {
+            // With `hyphens: none` a soft hyphen is invisible and offers no
+            // break, so it does not split the word around it.
+            if !style.hyphenate {
+                continue;
+            }
             pending.emit(character, style, tokens);
             flush(tokens);
             tokens.push(Token::SoftHyphen { style: *style });
             pending.written(character);
             continue;
         }
+        if matches!(
+            character,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        ) {
+            // A bidi format control paints nothing and takes no room, but it
+            // orders the items around it.
+            pending.emit(character, style, tokens);
+            flush(tokens);
+            tokens.push(Token::BidiControl {
+                character,
+                style: *style,
+            });
+            continue;
+        }
         if zero_width_format(character) {
+            // A format control stays inside its word: it paints nothing and
+            // takes no room, but it joins the characters around it.
+            pending.emit(character, style, tokens);
+            match tokens.last_mut() {
+                Some(Token::Word(word)) => word.push((character, *style)),
+                _ => tokens.push(Token::Word(vec![(character, *style)])),
+            }
             continue;
         }
         if is_white_space(character) {
@@ -328,6 +416,9 @@ pub(crate) fn append(
                 *pending = Pending::default();
                 tokens.push(Token::Break);
             } else if white_space.keeps_spaces() {
+                // A collapsible space before a preserved one stays: the two
+                // are not one run of collapsible white space.
+                pending.emit(character, style, tokens);
                 flush(tokens);
                 // A tab reaches the next tab stop of its line, which the line
                 // builder measures, so its width depends on where it starts.
@@ -337,11 +428,14 @@ pub(crate) fn append(
                     tokens.push(Token::Space {
                         style: *style,
                         keep: true,
+                        wraps: white_space.wraps(),
                     });
                 }
                 *pending = Pending::default();
             } else {
                 pending.space = true;
+                pending.wraps |= white_space.wraps();
+                pending.set_style(style);
                 if character == '\n' {
                     pending.segment = true;
                 }

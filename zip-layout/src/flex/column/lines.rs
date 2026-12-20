@@ -55,13 +55,14 @@ pub(super) fn balance_lines(
     base: f32,
     available: f32,
     gap: f32,
+    min_lines: usize,
 ) -> Vec<Vec<usize>> {
     let count = items.len();
     if count == 0 {
         return Vec::new();
     }
     let height = |index: usize| vertical_outer(styles.get(items[index].node), &items[index], base);
-    for lines in 1..=count {
+    for lines in min_lines.clamp(1, count)..=count {
         let share = count.div_ceil(lines);
         let mut groups: Vec<Vec<usize>> = Vec::new();
         let mut fits = true;
@@ -79,4 +80,83 @@ pub(super) fn balance_lines(
         }
     }
     vec![(0..count).collect()]
+}
+
+/// Splits the items into `lines` columns of similar height when the container
+/// height is automatic: the partition minimizes the tallest column, then the
+/// total line width, keeping item order.
+pub(super) fn auto_balance_lines(
+    items: &[Item],
+    styles: &ComputedStyles<'_>,
+    base: f32,
+    gap: f32,
+    min_lines: usize,
+) -> Vec<Vec<usize>> {
+    let count = items.len();
+    if count == 0 {
+        return Vec::new();
+    }
+    let lines = min_lines.clamp(1, count);
+    if lines >= count || count > 64 {
+        return (0..count).map(|index| vec![index]).collect();
+    }
+    let heights: Vec<f32> = items
+        .iter()
+        .map(|item| vertical_outer(styles.get(item.node), item, base).max(0.0))
+        .collect();
+    let widths: Vec<f32> = items
+        .iter()
+        .map(|item| {
+            let style = styles.get(item.node);
+            let edges = item.metrics.horizontal_edges();
+            let margins = item.metrics.margin_left + crate::flex_style::right_margin(style, base);
+            item.metrics.content_width + edges + margins
+        })
+        .collect();
+    let group = |start: usize, end: usize| -> (f32, f32) {
+        let height =
+            heights[start..end].iter().sum::<f32>() + gap * (end - start).saturating_sub(1) as f32;
+        let width = widths[start..end].iter().copied().fold(0.0f32, f32::max);
+        (height, width)
+    };
+    type Choice = (f32, f32, Vec<Vec<usize>>);
+    let mut best: Vec<Vec<Option<Choice>>> = vec![vec![None; count + 1]; lines + 1];
+    best[0][0] = Some((0.0, 0.0, Vec::new()));
+    for k in 1..=lines {
+        for end in 1..=count {
+            let mut chosen: Option<Choice> = None;
+            for (start, slot) in best[k - 1].iter().enumerate().take(end) {
+                let Some((previous_height, previous_width, previous_groups)) = slot else {
+                    continue;
+                };
+                if start == end {
+                    continue;
+                }
+                let (height, width) = group(start, end);
+                let candidate = (previous_height.max(height), previous_width + width, {
+                    let mut groups = previous_groups.clone();
+                    groups.push((start..end).collect());
+                    groups
+                });
+                let better = match &chosen {
+                    None => true,
+                    Some(old) => {
+                        if (candidate.0 - old.0).abs() > 0.001 {
+                            candidate.0 < old.0
+                        } else {
+                            candidate.1 < old.1
+                        }
+                    }
+                };
+                if better {
+                    chosen = Some(candidate);
+                }
+            }
+            best[k][end] = chosen;
+        }
+    }
+    best[lines][count]
+        .take()
+        .map(|(_, _, groups)| groups)
+        .unwrap_or_else(|| (0..count).map(|index| vec![index]).collect())
 }

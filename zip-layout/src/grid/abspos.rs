@@ -188,6 +188,7 @@ pub(super) fn place_absolute_children(
         layout_absolute(
             document,
             *child,
+            parent,
             styles,
             rect.y,
             rect,

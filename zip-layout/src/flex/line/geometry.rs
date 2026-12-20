@@ -21,10 +21,13 @@ pub(crate) fn item_end(flow: &Flow<'_>, items: &[Item], index: usize) -> (usize,
     // later item in the layout order can start at the same index. Only the
     // last item with that index owns the runs up to the next index or the end
     // of the flow.
+    // Only items that are already laid out share a run index: an item not
+    // laid out yet keeps its placeholder zero, which must not hide this
+    // item's runs in a wrapping container laid out one line at a time.
     let shares_run = items
         .iter()
         .enumerate()
-        .any(|(other, item)| other > index && item.run == run);
+        .any(|(other, item)| other > index && item.run == run && item.start > start);
     let runs_end = if shares_run {
         run
     } else {

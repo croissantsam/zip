@@ -51,7 +51,9 @@ pub(crate) fn clip_path(
         let outer = style::radius(Some(style), width, height);
         let radius = if insets[1] < 0.0 {
             let margin = -insets[1];
-            if outer > 0.0 && outer < margin {
+            if outer <= 0.0 {
+                0.0
+            } else if outer < margin {
                 outer + margin * (1.0 + (outer / margin - 1.0).powi(3))
             } else {
                 outer + margin
@@ -107,6 +109,9 @@ fn is_box_keyword(text: &str) -> bool {
         "content-box",
         "margin-box",
         "half-border-box",
+        "fill-box",
+        "stroke-box",
+        "view-box",
     ]
     .iter()
     .any(|keyword| text.eq_ignore_ascii_case(keyword))
@@ -114,20 +119,27 @@ fn is_box_keyword(text: &str) -> bool {
 
 /// Returns the insets of one reference box from the border box.
 fn reference_box(style: &ComputedStyle<'_>, keyword: &str, width: f32) -> Option<Insets> {
-    let border = style::border(Some(style)).0;
+    let sides = style::border_sides(Some(style));
+    let border = [
+        sides[3].width,
+        sides[0].width,
+        sides[1].width,
+        sides[2].width,
+    ];
     let padding = |property: PropertyId| length_px(Some(style), property, width).unwrap_or(0.0);
     let margin = |property: PropertyId| length_px(Some(style), property, width).unwrap_or(0.0);
+    let content = [
+        border[0] + padding(PropertyId::PaddingLeft),
+        border[1] + padding(PropertyId::PaddingTop),
+        border[2] + padding(PropertyId::PaddingRight),
+        border[3] + padding(PropertyId::PaddingBottom),
+    ];
     if keyword.eq_ignore_ascii_case("border-box") {
         Some([0.0, 0.0, 0.0, 0.0])
     } else if keyword.eq_ignore_ascii_case("padding-box") {
-        Some([border, border, border, border])
+        Some(border)
     } else if keyword.eq_ignore_ascii_case("content-box") {
-        Some([
-            border + padding(PropertyId::PaddingLeft),
-            border + padding(PropertyId::PaddingTop),
-            border + padding(PropertyId::PaddingRight),
-            border + padding(PropertyId::PaddingBottom),
-        ])
+        Some(content)
     } else if keyword.eq_ignore_ascii_case("margin-box") {
         Some([
             -margin(PropertyId::MarginLeft),
@@ -136,8 +148,15 @@ fn reference_box(style: &ComputedStyle<'_>, keyword: &str, width: f32) -> Option
             -margin(PropertyId::MarginBottom),
         ])
     } else if keyword.eq_ignore_ascii_case("half-border-box") {
-        let half = border / 2.0;
-        Some([half, half, half, half])
+        Some(border.map(|value| value / 2.0))
+    } else if keyword.eq_ignore_ascii_case("fill-box") {
+        // HTML boxes have no fill box; CSS maps it to the content box.
+        Some(content)
+    } else if keyword.eq_ignore_ascii_case("stroke-box") || keyword.eq_ignore_ascii_case("view-box")
+    {
+        // HTML boxes have no stroke or view box; CSS maps both to the border
+        // box, which is the default reference box here.
+        Some([0.0, 0.0, 0.0, 0.0])
     } else {
         None
     }
@@ -192,7 +211,13 @@ pub(crate) fn apply(boxes: &mut [BlockBox], runs: &mut [TextRun]) {
     for index in 0..boxes.len() {
         let (clips, area) = {
             let block = &boxes[index];
-            (block.clips || block.clips_y, clip_area(block))
+            let area = clip_area(block);
+            let area = if block.transform.is_some() {
+                transformed_area(block, area)
+            } else {
+                area
+            };
+            (block.clips || block.clips_y, area)
         };
         if !clips {
             continue;
@@ -242,6 +267,36 @@ fn escapes(clipper: usize, block: &BlockBox) -> bool {
         ContainingBlock::Viewport => true,
         ContainingBlock::Box(owner) => owner < clipper,
     }
+}
+
+/// Maps a rectangle of a box through the box's transform, as the four
+/// corners of the transformed box give a new bounding rectangle.
+fn transformed_area(block: &BlockBox, area: [f32; 4]) -> [f32; 4] {
+    let Some(transform) = block.transform else {
+        return area;
+    };
+    let corners = [
+        (area[0] - block.x, area[1] - block.y),
+        (area[2] - block.x, area[1] - block.y),
+        (area[2] - block.x, area[3] - block.y),
+        (area[0] - block.x, area[3] - block.y),
+    ];
+    let mut left = f32::INFINITY;
+    let mut top = f32::INFINITY;
+    let mut right = f32::NEG_INFINITY;
+    let mut bottom = f32::NEG_INFINITY;
+    for (u, v) in corners {
+        let x = block.x + transform.a * u + transform.c * v + transform.e;
+        let y = block.y + transform.b * u + transform.d * v + transform.f;
+        if !x.is_finite() || !y.is_finite() {
+            return [0.0, 0.0, 0.0, 0.0];
+        }
+        left = left.min(x);
+        top = top.min(y);
+        right = right.max(x);
+        bottom = bottom.max(y);
+    }
+    [left, top, right, bottom]
 }
 
 /// Returns the padding box of a box: `left`, `top`, `right`, `bottom`.
@@ -308,20 +363,32 @@ pub(crate) fn css_clip(
     }
     let inner = text.strip_prefix("rect(")?.strip_suffix(')')?;
     let font = font_size_px(style);
+    // The four sides are either comma separated or space separated, never
+    // both: a list that mixes the two forms is invalid and clips nothing.
+    let tokens: Vec<&str> = if inner.contains(',') {
+        let mut parts = Vec::new();
+        for part in inner.split(',') {
+            let part = part.trim();
+            if part.is_empty() || part.split_whitespace().count() != 1 {
+                return None;
+            }
+            parts.push(part);
+        }
+        parts
+    } else {
+        inner.split_whitespace().collect()
+    };
+    if tokens.len() != 4 {
+        return None;
+    }
     let mut sides: Vec<Option<f32>> = Vec::new();
-    for token in inner
-        .split(|c: char| c == ',' || c.is_whitespace())
-        .filter(|t| !t.is_empty())
-    {
+    for token in tokens {
         if token.eq_ignore_ascii_case("auto") {
             sides.push(None);
         } else {
             let value = crate::Length::read(token, font)?.resolve(font)?;
             sides.push(Some(value));
         }
-    }
-    if sides.len() != 4 {
-        return None;
     }
     let top = sides[0].unwrap_or(0.0);
     let right = sides[1].unwrap_or(width);

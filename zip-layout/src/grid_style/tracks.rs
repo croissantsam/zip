@@ -1,6 +1,6 @@
 //! Reading grid track lists.
 
-use super::templates::parse_template;
+use super::templates::{auto_repeat_listing as template_auto_repeat_listing, parse_template};
 use crate::*;
 use zip_style::{ComputedStyle, PropertyId};
 
@@ -15,6 +15,8 @@ pub(crate) enum Track {
         min: f32,
         /// The flex factor.
         fr: f32,
+        /// True when the minimum is `auto` and takes the content minimum.
+        auto_min: bool,
     },
     /// A content-sized track: a minimum and an optional maximum.
     Auto {
@@ -22,6 +24,9 @@ pub(crate) enum Track {
         min: f32,
         /// The maximum size, when the template names one.
         max: Option<f32>,
+        /// True when `align-content`/`justify-content` stretch may grow it.
+        /// A `min-content` or `max-content` track keeps its content size.
+        stretch: bool,
     },
 }
 
@@ -73,14 +78,50 @@ pub(crate) fn named_tracks(
     definite: bool,
     gap: f32,
 ) -> (Vec<Track>, Vec<bool>, Vec<Vec<String>>) {
+    named_tracks_sized(style, property, base, definite, gap, None)
+}
+
+/// Reads one track template with line names and an optional hypothetical size
+/// for each track of a relaxed auto repeat.
+pub(crate) fn named_tracks_sized(
+    style: Option<&ComputedStyle<'_>>,
+    property: PropertyId,
+    base: f32,
+    definite: bool,
+    gap: f32,
+    repeat_sizes: Option<&[f32]>,
+) -> (Vec<Track>, Vec<bool>, Vec<Vec<String>>) {
     let Some(style) = style else {
         return (Vec::new(), Vec::new(), Vec::new());
     };
     let font = font_size_px(style);
-    let template = parse_template(style.get(property), base, font, definite, gap);
+    let template = super::templates::parse_template_sized(
+        style.get(property),
+        base,
+        font,
+        definite,
+        gap,
+        repeat_sizes,
+    );
     let lines = template.lines.clone();
     let (tracks, fit) = template.into_tracks();
     (tracks, fit, lines)
+}
+
+/// Returns the repeated listing of a top-level auto repeat in a track list.
+pub(crate) fn auto_repeat_listing(value: &str) -> Option<String> {
+    template_auto_repeat_listing(value)
+}
+
+/// Parses a plain track list against a base size.
+pub(crate) fn parse_list(
+    style: Option<&ComputedStyle<'_>>,
+    value: &str,
+    base: f32,
+    gap: f32,
+) -> Vec<Track> {
+    let font = style.map_or(16.0, font_size_px);
+    parse_tracks(value, base, font, true, gap)
 }
 
 /// Parses a track list against a base size.
@@ -136,6 +177,7 @@ pub(crate) fn auto_tracks(
         vec![Track::Auto {
             min: 0.0,
             max: None,
+            stretch: true,
         }]
     } else {
         tracks

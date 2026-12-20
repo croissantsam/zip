@@ -2,7 +2,9 @@
 
 use super::calc;
 use super::syntax::split_values;
-use super::{GradientContext, GradientStop, MAX_GRADIENT_STOPS, parse_with};
+use super::{
+    Gradient, GradientContext, GradientStop, Hue, MAX_GRADIENT_STOPS, Space, WideColor, parse_with,
+};
 
 /// Reads one stop position as a fraction of the ray.
 fn stop_fraction(text: &str) -> Option<f32> {
@@ -93,18 +95,88 @@ pub(super) fn stop_position(text: &str, line: f32, context: GradientContext) -> 
 /// A stop with two positions takes two slots, which is what
 /// `blue 0% 50%` means: the first color holds up to the second position and
 /// then the next color takes over. Returns the number of slots filled.
+/// Reports whether a color text is a CSS Color 4 color syntax and not a
+/// legacy sRGB color, which decides the default gradient interpolation space.
+pub(super) fn is_non_legacy(color_text: &str) -> bool {
+    let lower = color_text.trim().to_ascii_lowercase();
+    for name in [
+        "color(",
+        "lab(",
+        "lch(",
+        "oklab(",
+        "oklch(",
+        "hwb(",
+        "color-mix(",
+    ] {
+        if lower.starts_with(name) {
+            return true;
+        }
+    }
+    for name in ["rgb(", "rgba(", "hsl(", "hsla("] {
+        if let Some(rest) = lower.strip_prefix(name) {
+            let args = rest.trim_end_matches(')').trim_start();
+            if args.starts_with("from ") {
+                return true;
+            }
+            // A missing component is a CSS Color 4 syntax even in rgb().
+            if split_values(args)
+                .iter()
+                .any(|word| word.eq_ignore_ascii_case("none"))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn read_stops(
     parts: &[&str],
     first: usize,
     colors: &mut [Option<[u8; 4]>; MAX_GRADIENT_STOPS],
     positions: &mut [Option<f32>; MAX_GRADIENT_STOPS],
+    wides: &mut [Option<WideColor>; MAX_GRADIENT_STOPS],
     context: GradientContext,
+    space: Space,
+    hue: Hue,
     offset: impl Fn(&str) -> Option<f32>,
-) -> Option<usize> {
-    let mut count = 0;
-    for part in parts.iter().skip(first) {
-        let (color_text, rest) = split_stop(part)?;
-        let color = parse_with(color_text, context.current)?;
+) -> Option<(usize, bool)> {
+    let mut count: usize = 0;
+    let mut non_legacy = false;
+    let mut pending_hint: Option<f32> = None;
+    let hue_code = match hue {
+        Hue::Shorter => 0,
+        Hue::Longer => 1,
+        Hue::Increasing => 2,
+        Hue::Decreasing => 3,
+    };
+    let total = parts.len().saturating_sub(first);
+    for (index, part) in parts.iter().skip(first).enumerate() {
+        let split = split_stop(part);
+        let parsed = split.and_then(|(color_text, rest)| {
+            let color = parse_with(color_text, context.current)?;
+            Some((color_text, rest, color))
+        });
+        let Some((color_text, rest, color)) = parsed else {
+            // A stop with no color is a transition hint between the stop
+            // before it and the stop after it.
+            if pending_hint.is_some() || count == 0 {
+                return None;
+            }
+            let words = split_values(part.trim());
+            if words.len() != 1 {
+                return None;
+            }
+            let hint = offset(words[0])?;
+            if !hint.is_finite() {
+                return None;
+            }
+            pending_hint = Some(hint);
+            continue;
+        };
+        non_legacy |= is_non_legacy(color_text);
+        let wide = super::wide::parse(color_text, context.current);
         let words = split_values(rest);
         if words.len() > 2 {
             return None;
@@ -113,8 +185,27 @@ pub(super) fn read_stops(
         for (slot, text) in pair.iter_mut().zip(words) {
             *slot = Some(offset(text)?);
         }
+        if let Some(hint) = pending_hint.take() {
+            let previous = count.checked_sub(1)?;
+            let previous_color = colors.get(previous).copied().flatten()?;
+            let previous_position = positions.get(previous).copied().flatten().unwrap_or(0.0);
+            let next_position = pair[0].unwrap_or(if index + 1 == total { 1.0 } else { hint });
+            if count >= MAX_GRADIENT_STOPS {
+                return None;
+            }
+            *positions.get_mut(previous)? = Some(previous_position);
+            *positions.get_mut(count)? = Some(next_position);
+            let middle = Gradient::mix(previous_color, color, 0.5, space.code(), hue_code);
+            *colors.get_mut(count)? = Some(middle);
+            *wides.get_mut(count)? = None;
+            count += 1;
+            if count >= MAX_GRADIENT_STOPS {
+                return None;
+            }
+        }
         *colors.get_mut(count)? = Some(color);
         *positions.get_mut(count)? = pair[0];
+        *wides.get_mut(count)? = wide;
         count += 1;
         if let Some(second) = pair[1] {
             if count == MAX_GRADIENT_STOPS {
@@ -122,13 +213,17 @@ pub(super) fn read_stops(
             }
             *colors.get_mut(count)? = Some(color);
             *positions.get_mut(count)? = Some(second);
+            *wides.get_mut(count)? = wide;
             count += 1;
         }
         if count == MAX_GRADIENT_STOPS {
             break;
         }
     }
-    Some(count)
+    if pending_hint.is_some() {
+        return None;
+    }
+    Some((count, non_legacy))
 }
 
 /// Fills the positions a stop leaves out and keeps the sequence ordered.
@@ -139,6 +234,7 @@ pub(super) fn read_stops(
 pub(super) fn resolve_stops(
     colors: &[Option<[u8; 4]>],
     positions: &[Option<f32>],
+    wides: &[Option<WideColor>],
 ) -> Option<Vec<GradientStop>> {
     let count = colors.len().min(positions.len());
     if count == 0 {
@@ -184,6 +280,7 @@ pub(super) fn resolve_stops(
         stops.push(GradientStop {
             position,
             color: colors.get(index).copied().flatten()?,
+            wide: wides.get(index).copied().flatten(),
         });
     }
     Some(stops)

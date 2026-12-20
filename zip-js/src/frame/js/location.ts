@@ -1,0 +1,237 @@
+  interface LocationObject {
+    origin: string;
+    protocol: string;
+    host: string;
+    hostname: string;
+    port: string;
+    pathname: string;
+    href?: string;
+    assign?: (value: unknown) => void;
+    replace?: (value: unknown) => void;
+    reload?: () => void;
+    toString?: () => string | undefined;
+  }
+  function installLocation(window_, frame, initial, base) {
+    var here = initial;
+    var hashValue = here.hash;
+    var searchValue = here.search;
+    var object: LocationObject = {
+      origin: here.origin, protocol: here.protocol, host: here.host,
+      hostname: here.hostname, port: here.port, pathname: here.pathname
+    };
+    try {
+      Object.defineProperty(window_, 'origin', {
+        get: function () {
+          return window_.__zipOpaqueOrigin === true ? 'null' : object.origin;
+        },
+        configurable: true
+      });
+    } catch (error) {}
+    function sync(url) {
+      object.origin = url.origin;
+      object.protocol = url.protocol;
+      object.host = url.host;
+      object.hostname = url.hostname;
+      object.port = url.port;
+      object.pathname = url.pathname;
+      searchValue = url.search;
+      hashValue = url.hash;
+    }
+    function sameDocument(next) {
+      return next.href.split('#')[0] === here.href.split('#')[0];
+    }
+    function fragmentChange(next) {
+      var allowed = true;
+      if (typeof window_.__zipNavigationHashChange === 'function') {
+        allowed = window_.__zipNavigationHashChange(
+          next.href, 'push', false, { noHashChangeEvent: true, carryState: true }) !== false;
+      }
+      if (!allowed) return;
+      here = next;
+      sync(next);
+      window_.__zipRealmDocumentUrl = next.href;
+      try {
+        window_.dispatchEvent(new window_.Event('hashchange'));
+      } catch (error) {}
+    }
+    function go(value, kind) {
+      var base = here.href;
+      try {
+        var text = String(value).trim();
+        if (text !== '' && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text) &&
+            text.slice(0, 2) !== '//' &&
+            window_.parent && window_.parent !== window_ &&
+            window_.parent.location &&
+            typeof window_.parent.location.href === 'string' &&
+            window_.parent.location.href !== '') {
+          var hereOrigin = new globalThis.URL(here.href).origin;
+          var parentOrigin = new globalThis.URL(window_.parent.location.href).origin;
+          if (hereOrigin !== parentOrigin) base = window_.parent.location.href;
+        }
+      } catch (error) {}
+      var next = parseLocation(value, base);
+      if (next.protocol === 'javascript:') {
+        if (typeof window_.__zipNavigationStop === 'function') {
+          window_.__zipNavigationStop();
+        }
+        try {
+          window_.dispatchEvent(new window_.Event('pagehide'));
+        } catch (error) {}
+        var source = next.href.slice('javascript:'.length);
+        try {
+          source = decodeURIComponent(source);
+        } catch (error) {}
+        var navigationDocument = window_.document || null;
+        if (!javascriptUrlAllowed(navigationDocument, null, String(value))) {
+          return;
+        }
+        try {
+          var trusted = window_.__zipEvalTrusted;
+          var result = typeof trusted === 'function'
+            ? trusted(source) : (0, window_.eval)(source);
+          if (typeof result === 'string') {
+            try {
+              window_.document.open();
+              window_.document.write(result);
+              window_.document.close();
+            } catch (error) {}
+          }
+        } catch (error) {}
+        var frameRef = frame;
+        var fireLoad = function () {
+          try {
+            var loadEvent = new window_.Event('load');
+            frameRef.dispatchEvent(loadEvent);
+            if (typeof frameRef.onload === 'function') {
+              frameRef.onload.call(frameRef, loadEvent);
+            }
+          } catch (error) {}
+        };
+        if (typeof setTimeout === 'function') {
+          setTimeout(fireLoad, 0);
+        } else {
+          fireLoad();
+        }
+        return;
+      }
+      if (sameDocument(next)) {
+        fragmentChange(next);
+        return;
+      }
+      if (typeof window_.__zipNavigationNavigate === 'function') {
+        window_.__zipNavigationNavigate(next.href, {
+          type: kind,
+          userInitiated: false
+        });
+        return;
+      }
+      if (typeof window_.__zipNavigationMarkCrossDocument === 'function') {
+        window_.__zipNavigationMarkCrossDocument();
+      }
+      here = next;
+      sync(next);
+      navigateFrame(frame, next.href);
+    }
+    Object.defineProperty(object, 'href', {
+      get: function () { return here.href; },
+      set: function (value) { go(value, 'push'); },
+      enumerable: true,
+      configurable: true
+    });
+    Object.defineProperty(object, 'hash', {
+      get: function () { return hashValue; },
+      set: function (value) {
+        var text = String(value);
+        if (text !== '' && text.charAt(0) !== '#') text = '#' + text;
+        var base = here.href.split('#')[0];
+        if (base + text === here.href) return;
+        object.href = base + text;
+      },
+      enumerable: true,
+      configurable: true
+    });
+    Object.defineProperty(object, 'search', {
+      get: function () { return searchValue; },
+      set: function (value) {
+        var text = String(value);
+        if (text !== '' && text.charAt(0) !== '?') text = '?' + text;
+        var url = null;
+        try {
+          url = new globalThis.URL(here.href);
+          url.search = text;
+        } catch (error) { return; }
+        go(url.href, 'push');
+      },
+      enumerable: true,
+      configurable: true
+    });
+    Object.defineProperty(object, '__zipSetCommittedURL', {
+      value: function (value) {
+        var next = parseLocation(value, here.href);
+        here = next;
+        sync(next);
+      },
+      configurable: true
+    });
+    object.assign = function (value) { go(value, 'push'); };
+    object.replace = function (value) { go(value, 'replace'); };
+    object.reload = function () {
+      var nav = window_.navigation;
+      if (nav && typeof nav.reload === 'function') {
+        nav.reload();
+        return;
+      }
+      var entry = nav && nav.currentEntry;
+      if (entry) {
+        try {
+          frame.__zipReloadKey = entry.key;
+          frame.__zipReloadId = entry.id;
+        } catch (error) {}
+      }
+      navigateFrame(frame, here.href, { mode: 'reload' });
+    };
+    object.toString = function () { return object.href; };
+    window_.location = object;
+    return object;
+  }
+
+  // A timer of a frame that left the document never runs: a browser discards
+  // the timers of a detached frame, so a callback of its realm does nothing.
+  function timerFor(name, window_) {
+    var original = globalThis[name];
+    if (name !== 'setTimeout' && name !== 'setInterval') {
+      return original;
+    }
+    return function (handler) {
+      var receiver = this && this.document ? this : window_;
+      var rest = Array.prototype.slice.call(arguments);
+      var blocked = false;
+      if (typeof handler !== 'function') {
+        var text = String(handler);
+        if (receiver.document &&
+            typeof receiver.__zipCSPAllowEval === 'function' &&
+            receiver.__zipCSPAllowEval(receiver.document, text) === false) {
+          blocked = true;
+        }
+        handler = function () {
+          var runner = receiver.__zipEvalTrusted;
+          if (typeof runner === 'function') runner.call(receiver, text);
+          else (0, receiver.eval)(text);
+        };
+      }
+      if (blocked) return 0;
+      rest[0] = function () {
+        var frame = window_.frameElement;
+        if (frame !== null && frame !== undefined && frame.isConnected === false) {
+          return;
+        }
+        if (typeof handler === 'function') {
+          handler.apply(receiver, Array.prototype.slice.call(arguments));
+        } else {
+          (0, receiver.eval)(String(handler));
+        }
+      };
+      return original.apply(receiver, rest);
+    };
+  }
+

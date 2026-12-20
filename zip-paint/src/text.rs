@@ -69,6 +69,7 @@ pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun], fonts: &FontSet) {
 /// padding share one fragment, which draws one frame where CSS would draw two
 /// touching frames; the inside edges of that single frame are the difference.
 fn paint_inline(image: &mut RgbaImage, runs: &[TextRun]) {
+    let mut groups = Vec::new();
     let mut index = 0;
     while index < runs.len() {
         let Some(paint) = runs.get(index).and_then(|run| run.paint) else {
@@ -82,13 +83,58 @@ fn paint_inline(image: &mut RgbaImage, runs: &[TextRun]) {
             }
             end += 1;
         }
-        paint_fragment(image, &runs[index..end]);
+        groups.push((index, end));
         index = end;
+    }
+    // An inline element broken by bidi or a wrapping line into several
+    // fragments keeps its start padding and border on its leftmost fragment
+    // and its end padding and border on its rightmost one.
+    for (position, &(start, end)) in groups.iter().enumerate() {
+        let paint = runs[start].paint;
+        let Some(paint) = paint else {
+            continue;
+        };
+        let mut inner = [false; 2];
+        if paint.owner != 0 {
+            let (left, right) = group_span(&runs[start..end]);
+            for (other, &(other_start, other_end)) in groups.iter().enumerate() {
+                if other == position || !same_line(&runs[start], &runs[other_start]) {
+                    continue;
+                }
+                let Some(other_paint) = runs[other_start].paint else {
+                    continue;
+                };
+                if other_paint.owner != paint.owner {
+                    continue;
+                }
+                let (other_left, other_right) = group_span(&runs[other_start..other_end]);
+                if other_left < left {
+                    inner[0] = true;
+                }
+                if other_right > right {
+                    inner[1] = true;
+                }
+            }
+        }
+        paint_fragment(image, &runs[start..end], inner);
     }
 }
 
+/// Returns the left and right edges of one fragment.
+fn group_span(group: &[TextRun]) -> (f32, f32) {
+    let left = group
+        .iter()
+        .fold(group[0].x, |left: f32, run| left.min(run.x));
+    let right = group
+        .iter()
+        .fold(group[0].x + group[0].width, |right: f32, run| {
+            right.max(run.x + run.width)
+        });
+    (left, right)
+}
+
 /// Paints one fragment: its background, then its border frame.
-fn paint_fragment(image: &mut RgbaImage, group: &[TextRun]) {
+fn paint_fragment(image: &mut RgbaImage, group: &[TextRun], inner: [bool; 2]) {
     let (Some(first), Some(last)) = (group.first(), group.last()) else {
         return;
     };
@@ -106,6 +152,19 @@ fn paint_fragment(image: &mut RgbaImage, group: &[TextRun]) {
             bottom.max(run.y + run.height)
         });
     let [up, across_end, down, across_start] = paint.padding;
+    let [border_up, border_right, border_down, border_left] = paint.border_widths;
+    let across_start = if inner[0] {
+        0.0
+    } else {
+        across_start + border_left.max(0.0)
+    };
+    let across_end = if inner[1] {
+        0.0
+    } else {
+        across_end + border_right.max(0.0)
+    };
+    let up = up + border_up.max(0.0);
+    let down = down + border_down.max(0.0);
     let area = Rect {
         x: (left - across_start).round() as i32,
         y: (top - up).round() as i32,
@@ -126,7 +185,13 @@ fn paint_fragment(image: &mut RgbaImage, group: &[TextRun]) {
             0
         }
     };
-    let widths = paint.border_widths.map(band);
+    let mut widths = paint.border_widths.map(band);
+    if inner[0] {
+        widths[3] = 0;
+    }
+    if inner[1] {
+        widths[1] = 0;
+    }
     let rects = [
         Rect {
             x: area.x,

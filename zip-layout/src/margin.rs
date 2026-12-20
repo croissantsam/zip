@@ -5,7 +5,7 @@
 //! separate them.
 
 use crate::*;
-use block_tags::{block_tag, is_internal_table};
+use block_tags::is_internal_table;
 
 mod block_tags;
 use zip_dom::{Document, NodeId};
@@ -125,10 +125,70 @@ pub(crate) fn through_margin(
         if scheme(child_style) == Scheme::Absolute || float::side(child_style).is_some() {
             continue;
         }
+        if has_clearance(document, styles, child) {
+            return None;
+        }
         let child_margin = through_margin(document, child, styles, metrics.content_width)?;
         margin = collapse(margin, child_margin);
     }
     Some(margin)
+}
+
+/// Reports whether a box clears a float that comes before it, so it gets
+/// clearance and its margins do not collapse with those of its parent.
+fn has_clearance(document: &Document, styles: &ComputedStyles<'_>, node: NodeId) -> bool {
+    let Some(style) = styles.get(node) else {
+        return false;
+    };
+    let clear = style.get(PropertyId::Clear).trim().to_ascii_lowercase();
+    if clear.is_empty() || clear == "none" {
+        return false;
+    }
+    // Floats of an ancestor's earlier siblings can still reach this box, so
+    // the search walks up the ancestor chain and into the earlier siblings.
+    let mut current = node;
+    while let Some(parent) = document.node(current).and_then(|node| node.parent()) {
+        let Some(parent_node) = document.node(parent) else {
+            return false;
+        };
+        for sibling in parent_node.children() {
+            if *sibling == current {
+                break;
+            }
+            if holds_clear(document, styles, *sibling, &clear) {
+                return true;
+            }
+        }
+        current = parent;
+    }
+    false
+}
+
+/// Reports whether a box or one of its descendants floats on the side that
+/// `clear` names.
+fn holds_clear(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    clear: &str,
+) -> bool {
+    if let Some(style) = styles.get(node) {
+        let side = style.get(PropertyId::Float).trim().to_ascii_lowercase();
+        let clears = match side.as_str() {
+            "left" => clear == "left" || clear == "both",
+            "right" => clear == "right" || clear == "both",
+            _ => false,
+        };
+        if clears {
+            return true;
+        }
+    }
+    document.node(node).is_some_and(|current| {
+        current
+            .children()
+            .iter()
+            .any(|child| holds_clear(document, styles, *child, clear))
+    })
 }
 
 /// Reports whether an element is replaced, so it has no in-flow content of its
@@ -349,6 +409,17 @@ fn leading_content(document: &Document, styles: &ComputedStyles<'_>, node: NodeI
 /// The box must have an automatic height, no bottom padding or border, and no
 /// formatting context of its own.
 pub(crate) fn collapses_bottom(style: Option<&ComputedStyle<'_>>, base: f32) -> bool {
+    collapses_bottom_with(style, base, f32::INFINITY)
+}
+
+/// Reports whether the bottom margin of a box collapses with its last child's
+/// bottom margin, given the box's natural content height. A non-zero
+/// `min-height` above that height keeps the margin inside the box.
+pub(crate) fn collapses_bottom_with(
+    style: Option<&ComputedStyle<'_>>,
+    base: f32,
+    natural: f32,
+) -> bool {
     let Some(style) = style else {
         return true;
     };
@@ -358,10 +429,11 @@ pub(crate) fn collapses_bottom(style: Option<&ComputedStyle<'_>>, base: f32) -> 
     ) {
         return false;
     }
-    for property in [PropertyId::MinHeight, PropertyId::MaxHeight] {
-        if !matches!(length(Some(style), property), Some(Length::Auto) | None) {
-            return false;
-        }
+    if natural.is_finite()
+        && let Some(minimum) = crate::length_px(Some(style), PropertyId::MinHeight, base)
+        && minimum > natural + 0.001
+    {
+        return false;
     }
     let display = style.get(PropertyId::Display);
     let tableish = !display.is_empty()
@@ -483,6 +555,9 @@ fn trailing_content(
         }
         if crate::image::is_image_element(document, *child)
             || styles
+                .before_text(*child)
+                .is_some_and(|text| !text.is_empty())
+            || styles
                 .after_text(*child)
                 .is_some_and(|text| !text.is_empty())
         {
@@ -554,9 +629,8 @@ pub(crate) fn first_block_child(
 /// Reports whether a node of a parent content box is a block child, in this
 /// slice.
 ///
-/// `zip-style` has no user agent stylesheet, so `display` starts at `inline`.
-/// A `div` counts as a block box, because the user agent makes it one; any
-/// other element needs a declared `display: block`.
+/// The user agent defaults give block tags `display: block`, so an author
+/// `display: inline` makes the element inline.
 pub(crate) fn is_block_child(
     document: &Document,
     node: NodeId,
@@ -579,9 +653,10 @@ pub(crate) fn is_block_child(
     }
     display.eq_ignore_ascii_case("block")
         || display.eq_ignore_ascii_case("table")
+        || display.eq_ignore_ascii_case("run-in")
         || display.eq_ignore_ascii_case("inline-table")
         || is_internal_table(display)
         || grid::is_grid(styles.get(node))
         || (display.eq_ignore_ascii_case("inline")
-            && (block_tag(&tag) || tag.eq_ignore_ascii_case("svg")))
+            && (tag.eq_ignore_ascii_case("fieldset") || tag.eq_ignore_ascii_case("svg")))
 }

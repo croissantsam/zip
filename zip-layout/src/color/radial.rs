@@ -8,10 +8,9 @@ use super::{GradientContext, Radial, RadialSize};
 ///
 /// An ellipse has a ray of its own for each direction, so a pixel stop
 /// position has no single fraction there and stays unread.
-pub(super) fn radial_ray(shape: Radial, width: f32, height: f32) -> Option<f32> {
+pub(super) fn radial_ray(shape: Radial, width: f32, _height: f32) -> Option<f32> {
     let across = shape.radius_x * width;
-    let down = shape.radius_y * height;
-    ((across - down).abs() <= 0.5).then_some(across)
+    (across.is_finite() && across > 0.0).then_some(across)
 }
 
 /// Reads the prelude of a radial gradient: the ending shape and its centre.
@@ -127,7 +126,7 @@ fn radial_radii(
 /// One value names its own axis and leaves the other at the middle, so `left`
 /// is `0` across and `0.5` down. Two values may name the vertical axis first,
 /// as `top left` does.
-fn radial_center(
+pub(super) fn radial_center(
     text: Option<&str>,
     width: f32,
     height: f32,

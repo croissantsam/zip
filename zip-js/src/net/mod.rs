@@ -29,24 +29,10 @@ use zip_dom::NodeId;
 use crate::ScriptError;
 
 /// The JavaScript classes and functions of the network surface.
-const NET: &str = concat!(
-    include_str!("js/intro.js"),
-    include_str!("js/guards.js"),
-    include_str!("js/headers.js"),
-    include_str!("js/body.js"),
-    include_str!("js/request.js"),
-    include_str!("js/response.js"),
-    include_str!("js/fetch.js"),
-    include_str!("js/exports.js")
-);
+const NET: &str = include_str!("js/intro.js");
 
 /// The `ReadableStream` that a response body is exposed as.
-const STREAM: &str = concat!(
-    include_str!("js/stream/preamble.js"),
-    include_str!("js/stream/readable.js"),
-    include_str!("js/stream/writable.js"),
-    include_str!("js/stream/text-decoder.js")
-);
+const STREAM: &str = include_str!("js/stream/preamble.js");
 
 mod bridge;
 mod install;

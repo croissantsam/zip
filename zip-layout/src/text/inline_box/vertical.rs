@@ -20,15 +20,32 @@ pub(crate) enum Vertical {
 }
 
 impl Vertical {
-    /// Reads `vertical-align`; a percentage is a share of the line height.
+    /// Ahem ascent share of one em: the baseline sits `0.8em` below the top.
+    const ASCENT: f32 = 0.8;
+
+    /// Ahem descent share of one em.
+    const DESCENT: f32 = 0.2;
+
+    /// Reads `vertical-align` and `alignment-baseline`.
+    ///
+    /// A percentage is a share of the line height. `alignment-baseline` moves
+    /// the baseline to the same named baseline of the parent: `text-top`
+    /// lines up the ascenders, `text-bottom` the descenders. A length
+    /// `vertical-align` adds its shift on top of that move.
     pub(crate) fn read(
         style: Option<&ComputedStyle<'_>>,
         line_height: f32,
         font_size: f32,
+        parent_font_size: f32,
     ) -> Self {
         let Some(style) = style else {
             return Self::Top;
         };
+        let alignment = alignment_shift(
+            super::super::style::effective_alignment(style).trim(),
+            font_size,
+            parent_font_size,
+        );
         let text = style.get(PropertyId::VerticalAlign).trim();
         if text.eq_ignore_ascii_case("bottom") || text.eq_ignore_ascii_case("text-bottom") {
             Self::Bottom
@@ -36,11 +53,13 @@ impl Vertical {
             Self::Middle
         } else if let Some(percent) = text.strip_suffix('%') {
             match percent.trim().parse::<f32>() {
-                Ok(value) => Self::Raise(line_height * value / 100.0),
-                Err(_) => Self::Top,
+                Ok(value) => Self::Raise(line_height * value / 100.0 + alignment),
+                Err(_) => Self::Raise(alignment),
             }
         } else if let Some(value) = length(text, font_size) {
-            Self::Raise(value)
+            Self::Raise(value + alignment)
+        } else if alignment != 0.0 {
+            Self::Raise(alignment)
         } else {
             Self::Top
         }
@@ -70,4 +89,29 @@ fn length(text: &str, font_size: f32) -> Option<f32> {
         }
     }
     None
+}
+
+/// The raise in CSS pixels that `alignment-baseline` asks for.
+///
+/// `text-top` and the other over-edge names line up the ascenders of the
+/// element and its parent; `text-bottom` and the under-edge names line up the
+/// descenders. A name that stands for the alphabetic baseline asks for no
+/// raise.
+fn alignment_shift(text: &str, font_size: f32, parent_font_size: f32) -> f32 {
+    if text.is_empty() || text.eq_ignore_ascii_case("auto") {
+        return 0.0;
+    }
+    if text.eq_ignore_ascii_case("text-top")
+        || text.eq_ignore_ascii_case("text-before-edge")
+        || text.eq_ignore_ascii_case("text-over")
+    {
+        return Vertical::ASCENT * (parent_font_size - font_size);
+    }
+    if text.eq_ignore_ascii_case("text-bottom")
+        || text.eq_ignore_ascii_case("text-after-edge")
+        || text.eq_ignore_ascii_case("text-under")
+    {
+        return Vertical::DESCENT * (font_size - parent_font_size);
+    }
+    0.0
 }

@@ -11,6 +11,8 @@ zip-dom = { path = "../zip-dom" }
 zip-style = { path = "../zip-style" }
 ttf-parser = "0.21"
 miniz_oxide = "0.8"
+unicode-bidi = "0.3"
+unicode-bidi-mirroring = "0.2"
 
 [lints]
 workspace = true

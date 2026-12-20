@@ -28,6 +28,10 @@ use zip_layout::{BlockBox, TextRun, Transform};
 ///
 /// `None` when the matrix rotates or skews, which needs the quad path.
 pub(crate) fn mapped(frame: Rect, transform: &Transform) -> Option<Rect> {
+    let determinant = transform.a * transform.d - transform.b * transform.c;
+    if !determinant.is_finite() || determinant.abs() < 1e-6 {
+        return None;
+    }
     if transform.b.abs() > 1e-6 || transform.c.abs() > 1e-6 {
         return None;
     }
@@ -61,13 +65,52 @@ pub(crate) fn paint(image: &mut RgbaImage, block: &BlockBox, frame: Rect, transf
     };
     let width = frame.width as f32;
     let height = frame.height as f32;
-    let inverse = inverse(transform);
+    let Some(inverse) = inverse(transform) else {
+        return;
+    };
     let border = block.border_width.max(0.0).round();
-    let border_color = block.border_color.filter(|color| color[3] > 0);
+    let uniform = border_color(block).filter(|_| border > 0.0);
+    let left = visible_side(block.border_left);
+    let right = visible_side(block.border_right);
+    let top = visible_side(block.border_top);
+    let bottom = visible_side(block.border_bottom);
     let background = block.background.filter(|color| color[3] > 0);
-    if border_color.is_none() && background.is_none() {
+    let has_border =
+        uniform.is_some() || left.is_some() || right.is_some() || top.is_some() || bottom.is_some();
+    if !has_border && background.is_none() {
         return;
     }
+    let inside_border = |u: f64, v: f64| -> Option<[u8; 4]> {
+        if let Some((side, color)) = left
+            && u < f64::from(side)
+        {
+            return Some(color);
+        }
+        if let Some((side, color)) = right
+            && u >= f64::from(width - side)
+        {
+            return Some(color);
+        }
+        if let Some((side, color)) = top
+            && v < f64::from(side)
+        {
+            return Some(color);
+        }
+        if let Some((side, color)) = bottom
+            && v >= f64::from(height - side)
+        {
+            return Some(color);
+        }
+        if let Some(color) = uniform
+            && (u < f64::from(border)
+                || v < f64::from(border)
+                || u >= f64::from(width - border)
+                || v >= f64::from(height - border))
+        {
+            return Some(color);
+        }
+        None
+    };
     for row in 0..area.height {
         for column in 0..area.width {
             let x = f64::from(area.x) + f64::from(column);
@@ -83,20 +126,24 @@ pub(crate) fn paint(image: &mut RgbaImage, block: &BlockBox, frame: Rect, transf
             let (Ok(px), Ok(py)) = (u32::try_from(x as i64), u32::try_from(y as i64)) else {
                 continue;
             };
-            let on_border = border > 0.0
-                && (u < f64::from(border)
-                    || v < f64::from(border)
-                    || u >= f64::from(width - border)
-                    || v >= f64::from(height - border));
-            let color = match (on_border, border_color, background) {
-                (true, Some(color), _) => color,
-                (false, Some(_), Some(color)) => color,
-                (false, None, Some(color)) => color,
-                _ => continue,
+            let color = match (inside_border(u, v), background) {
+                (Some(color), _) => color,
+                (None, Some(color)) => color,
+                (None, None) => continue,
             };
             rect::set(image, px, py, color);
         }
     }
+}
+
+/// Returns the uniform border color of a box, when it paints one.
+fn border_color(block: &BlockBox) -> Option<[u8; 4]> {
+    block.border_color.filter(|color| color[3] > 0)
+}
+
+/// Returns a side border when it has a positive width and an opaque color.
+fn visible_side(side: Option<(f32, [u8; 4])>) -> Option<(f32, [u8; 4])> {
+    side.filter(|(width, color)| *width > 0.0 && color[3] > 0)
 }
 
 /// Maps the runs of a page through the axis-aligned transform of the box that
@@ -120,6 +167,16 @@ pub(crate) fn runs(runs: &[TextRun], boxes: &[BlockBox]) -> Vec<TextRun> {
                 || centre_x > block.x + block.width
                 || centre_y > block.y + block.height
             {
+                continue;
+            }
+            let determinant = transform.a * transform.d - transform.b * transform.c;
+            if !determinant.is_finite() || determinant.abs() < 1e-6 {
+                // A non-invertible transform hides the box and its content.
+                run.color[3] = 0;
+                run.width = 0.0;
+                run.height = 0.0;
+                run.decoration = None;
+                run.paint = None;
                 continue;
             }
             let frame = Rect::of_box(block);
@@ -191,12 +248,14 @@ impl Inverse {
     fn map(self, x: f64, y: f64) -> Option<(f64, f64)> {
         let dx = x - self.e;
         let dy = y - self.f;
-        Some((self.a * dx + self.c * dy, self.b * dx + self.d * dy))
+        let u = self.a * dx + self.c * dy;
+        let v = self.b * dx + self.d * dy;
+        (u.is_finite() && v.is_finite()).then_some((u, v))
     }
 }
 
 /// Returns the inverse of a matrix, or `None` when it is not invertible.
-fn inverse(transform: &Transform) -> Inverse {
+fn inverse(transform: &Transform) -> Option<Inverse> {
     let (a, b, c, d) = (
         f64::from(transform.a),
         f64::from(transform.b),
@@ -205,22 +264,14 @@ fn inverse(transform: &Transform) -> Inverse {
     );
     let determinant = a * d - b * c;
     if !determinant.is_finite() || determinant.abs() < 1e-9 {
-        // A degenerate matrix paints nothing, so the box has no pixel.
-        return Inverse {
-            a: 0.0,
-            b: 0.0,
-            c: 0.0,
-            d: 0.0,
-            e: f64::INFINITY,
-            f: f64::INFINITY,
-        };
+        return None;
     }
-    Inverse {
+    Some(Inverse {
         a: d / determinant,
         b: -b / determinant,
         c: -c / determinant,
         d: a / determinant,
         e: f64::from(transform.e),
         f: f64::from(transform.f),
-    }
+    })
 }

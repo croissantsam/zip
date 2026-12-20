@@ -15,7 +15,7 @@ use crate::*;
 use block::{last_block_margin_bottom, overflow_visible};
 use block_sizing::BlockSizing;
 use block_sizing::resolve_block_size;
-use children::layout_children_floating;
+use children::{layout_children_floating, layout_children_range_floating};
 use relative::relative_offsets;
 use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
@@ -61,6 +61,7 @@ pub(crate) fn layout_children_contained(
         containing,
         flow,
         true,
+        &float::Floats::new(),
     );
     height.max(
         floats
@@ -128,12 +129,20 @@ fn layout_block_inner(
         y: border_top,
         width,
         height: 0.0,
+        floating: false,
         background: background(style),
         border_width,
         border_color,
         border_style,
         border_radius: 0.0,
         corner_shape: CornerShape::Round,
+        border_radii: [[0.0; 2]; 4],
+        filter: [FilterOp::None; 4],
+        backdrop_filter: [FilterOp::None; 4],
+        blend_mode: BlendMode::Normal,
+        opacity: 1.0,
+        transform_box: TransformBox::ViewBox,
+        mask_gradient: None,
         clip_path: None,
         gradient: None,
         gradient2: None,
@@ -162,25 +171,44 @@ fn layout_block_inner(
     let collapse_first = !independent
         && metrics.border_top == 0.0
         && metrics.padding_top == 0.0
+        && !float::establishes(style)
         && !has_leading_inline_content(document, styles, node);
     let content_height = height
         .map(|outer| (outer - metrics.vertical_edges()).max(0.0))
         .or(replaced_height)
         .or(ratio_height)
-        .or_else(|| used_height_in(style, parent.height, Some(flow.viewport)));
+        .or_else(|| used_height_in(style, parent.height, Some(flow.viewport)))
+        .map(|resolved| clamp_height(style, parent.height, parent.width, resolved));
     // A positioned box becomes the containing block of its absolute
     // descendants. Its height is known when the box has one, otherwise it is
     // not yet, so a `bottom` offset against it counts as `auto`.
-    let inside = match scheme(style) {
-        Scheme::Flow => containing,
-        Scheme::Relative | Scheme::Absolute => Containing {
+    let contained = style.is_some_and(|computed| {
+        let display = computed.get(PropertyId::Display).trim();
+        let inline = display.eq_ignore_ascii_case("inline")
+            || display.eq_ignore_ascii_case("contents")
+            || display.eq_ignore_ascii_case("none");
+        !inline
+            && computed
+                .get(PropertyId::Contain)
+                .split_whitespace()
+                .any(|word| {
+                    word.eq_ignore_ascii_case("layout")
+                        || word.eq_ignore_ascii_case("paint")
+                        || word.eq_ignore_ascii_case("strict")
+                        || word.eq_ignore_ascii_case("content")
+                })
+    });
+    let inside = if matches!(scheme(style), Scheme::Relative | Scheme::Absolute) || contained {
+        Containing {
             x: x + metrics.border_left,
             y: border_top + metrics.border_top,
             width: (metrics.content_width + metrics.padding_left + metrics.padding_right).max(0.0),
             height: content_height
                 .map(|value| value + metrics.padding_top + metrics.padding_bottom),
             owner: ContainingBlock::Box(index),
-        },
+        }
+    } else {
+        containing
     };
     let content = ContentRect {
         x: x + metrics.border_left + metrics.padding_left,
@@ -190,10 +218,8 @@ fn layout_block_inner(
     };
     let before_only = !is_svg
         && !table::is_table(style)
-        && styles
-            .before_text(node)
-            .is_some_and(|text| !text.is_empty())
-        && !styles.after_text(node).is_some_and(|text| !text.is_empty());
+        && has_leading_inline_content(document, styles, node)
+        && !crate::margin::has_trailing_inline_content(document, styles, node);
     let mut before_height = 0.0;
     let mut child_content = content;
     if before_only {
@@ -211,8 +237,68 @@ fn layout_block_inner(
             text::layout_inline_in(inline, inside, &float::Floats::new(), outside, None, flow);
         child_content.y += before_height;
     }
+    let middle_split = if before_only
+        || is_svg
+        || table::is_table(style)
+        || multicol::handles_inline(document, node, styles)
+    {
+        None
+    } else {
+        inline_segment_split(document, styles, node)
+    };
+    let mut middle_inline_height = 0.0;
     let (children_height, floats) = if is_svg {
         (0.0, float::Floats::new())
+    } else if let Some(split) = middle_split {
+        let block_count = inline_blocks::children(document, styles, node).len();
+        let (before_height_blocks, before_floats) = layout_children_range_floating(
+            document,
+            node,
+            styles,
+            child_content,
+            collapse_first && !before_only,
+            inside,
+            flow,
+            independent,
+            Some((0, split)),
+            outside,
+        );
+        let inline_content = text::InlineContent {
+            document,
+            styles,
+            node,
+            x: content.x,
+            y: content.y + before_height + before_height_blocks,
+            width: content.width,
+            fonts: flow.fonts,
+            images: Some(flow.image_sizes),
+        };
+        middle_inline_height =
+            text::layout_inline_in(inline_content, inside, &before_floats, outside, None, flow);
+        let after_content = ContentRect {
+            y: child_content.y + before_height_blocks + middle_inline_height,
+            ..child_content
+        };
+        let (after_height, after_floats) = if split < block_count {
+            layout_children_range_floating(
+                document,
+                node,
+                styles,
+                after_content,
+                false,
+                inside,
+                flow,
+                independent,
+                Some((split, block_count)),
+                outside,
+            )
+        } else {
+            (0.0, before_floats)
+        };
+        (
+            before_height_blocks + middle_inline_height + after_height,
+            after_floats,
+        )
     } else {
         layout_children_floating(
             document,
@@ -223,6 +309,7 @@ fn layout_block_inner(
             inside,
             flow,
             independent,
+            outside,
         )
     };
     // The text of the block starts below its block children and keeps clear of
@@ -269,6 +356,12 @@ fn layout_block_inner(
         0.0
     } else if before_only {
         before_height
+    } else if middle_split.is_some() {
+        middle_inline_height
+    } else if multicol::handles_inline(document, node, styles) {
+        // A multi-column container of inline content lays that content out in
+        // `multicol`, so this pass does not lay it out a second time.
+        0.0
     } else {
         let content = text::InlineContent {
             document,
@@ -382,6 +475,7 @@ fn layout_block_inner(
         block.background_image = background_image;
         block.background_image2 = background_image2;
         block.content_image = content_image;
+        set_paint_fields(block, style, width, height);
         // A relative box moves after this pass, but its offset path is measured
         // from where the box ends up, so the shift counts here.
         let (dx, dy) = match scheme(style) {
@@ -417,4 +511,192 @@ fn layout_block_inner(
         );
     }
     height
+}
+
+/// Returns how many block children come before one inline run that sits
+/// strictly between two blocks, when that run is the only inline content of
+/// the box. `None` leaves the usual leading, trailing and single-pass layout.
+fn inline_segment_split(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> Option<usize> {
+    let current = document.node(node)?;
+    let blocks = inline_blocks::children(document, styles, node);
+    if blocks.is_empty() {
+        return None;
+    }
+    let mut block_index = 0usize;
+    let mut split = None;
+    let mut after_split = false;
+    let mut direct_blocks = 0usize;
+    for child in current.children() {
+        let Some(inner) = document.node(*child) else {
+            continue;
+        };
+        if let Some(text) = inner.data().as_text() {
+            if text.trim().is_empty() {
+                continue;
+            }
+            if block_index == 0 || block_index >= blocks.len() {
+                return None;
+            }
+            if after_split {
+                return None;
+            }
+            split.get_or_insert(block_index);
+            after_split = true;
+            continue;
+        }
+        let Some(element) = inner.data().as_element() else {
+            continue;
+        };
+        let name = element.qualified_name();
+        if ["script", "style", "template", "noscript", "title", "head"]
+            .iter()
+            .any(|silent| name.eq_ignore_ascii_case(silent))
+        {
+            continue;
+        }
+        let computed = styles.get(*child);
+        if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none"))
+            || scheme(computed) == Scheme::Absolute
+            || float::side(computed).is_some()
+        {
+            continue;
+        }
+        if blocks.contains(child) {
+            if after_split {
+                after_split = false;
+            }
+            block_index += 1;
+            direct_blocks += 1;
+            continue;
+        }
+        if inline_element_has_content(document, styles, *child) {
+            if block_index == 0 || block_index >= blocks.len() || after_split {
+                return None;
+            }
+            split.get_or_insert(block_index);
+            after_split = true;
+        }
+    }
+    if direct_blocks != blocks.len() {
+        return None;
+    }
+    split
+}
+
+/// Reports whether the inline content of a block comes before its first block
+/// child. This covers an inline element with text and generated `::before`
+/// text, so the text pass can lay it out ahead of the block children.
+fn has_leading_inline_content(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> bool {
+    if styles
+        .before_text(node)
+        .is_some_and(|text| !text.is_empty())
+    {
+        return true;
+    }
+    let Some(current) = document.node(node) else {
+        return false;
+    };
+    for child in current.children() {
+        let Some(inner) = document.node(*child) else {
+            continue;
+        };
+        if let Some(text) = inner.data().as_text() {
+            if !text.trim().is_empty() {
+                return true;
+            }
+            continue;
+        }
+        let Some(element) = inner.data().as_element() else {
+            continue;
+        };
+        let name = element.qualified_name();
+        if ["script", "style", "template", "noscript", "title", "head"]
+            .iter()
+            .any(|silent| name.eq_ignore_ascii_case(silent))
+        {
+            continue;
+        }
+        let computed = styles.get(*child);
+        if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none"))
+            || scheme(computed) == Scheme::Absolute
+            || float::side(computed).is_some()
+        {
+            continue;
+        }
+        if is_block_child(document, *child, styles)
+            || flex::is_flex(computed)
+            || grid::is_grid(computed)
+            || float::block_level(computed)
+        {
+            return false;
+        }
+        if inline_element_has_content(document, styles, *child) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Reports whether an inline element renders inline content before any block
+/// child of its parent.
+fn inline_element_has_content(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> bool {
+    if styles
+        .before_text(node)
+        .is_some_and(|text| !text.is_empty())
+        || styles.after_text(node).is_some_and(|text| !text.is_empty())
+    {
+        return true;
+    }
+    let Some(current) = document.node(node) else {
+        return false;
+    };
+    let Some(element) = current.as_element() else {
+        return false;
+    };
+    let name = element.qualified_name();
+    if name.eq_ignore_ascii_case("br")
+        || name.eq_ignore_ascii_case("textarea")
+        || crate::image::is_image_element(document, node)
+    {
+        return true;
+    }
+    let computed = styles.get(node);
+    if computed.is_some_and(|style| {
+        style
+            .get(PropertyId::Display)
+            .eq_ignore_ascii_case("inline-block")
+    }) || scheme(computed) != Scheme::Flow
+    {
+        return true;
+    }
+    for child in current.children() {
+        let Some(inner) = document.node(*child) else {
+            continue;
+        };
+        if let Some(text) = inner.data().as_text() {
+            if !text.trim().is_empty() {
+                return true;
+            }
+            continue;
+        }
+        if inner.as_element().is_none() {
+            continue;
+        }
+        if inline_element_has_content(document, styles, *child) {
+            return true;
+        }
+    }
+    false
 }

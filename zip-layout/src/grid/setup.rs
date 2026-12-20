@@ -49,10 +49,22 @@ pub(super) struct GridSetup {
     pub(super) column_lanes: bool,
     /// True when the items are placed in row lanes.
     pub(super) row_lanes: bool,
+    /// True when items stack backwards within their lane.
+    pub(super) fill_reverse: bool,
+    /// True when lanes are placed in reverse visual order.
+    pub(super) track_reverse: bool,
+    /// True when items backfill skipped gaps.
+    pub(super) lanes_dense: bool,
+    /// Tie threshold for lane selection, in CSS pixels.
+    pub(super) fit_tolerance: f32,
 }
 
 /// Reads the grid container setup.
-pub(super) fn setup(style: Option<&ComputedStyle<'_>>, content: ContentRect) -> GridSetup {
+pub(super) fn setup(
+    style: Option<&ComputedStyle<'_>>,
+    content: ContentRect,
+    column_repeat: Option<&[f32]>,
+) -> GridSetup {
     let writing = style.map_or(String::new(), |style| {
         style
             .get(PropertyId::WritingMode)
@@ -110,12 +122,13 @@ pub(super) fn setup(style: Option<&ComputedStyle<'_>>, content: ContentRect) -> 
     } else {
         grid_style::gap(style, false, content.width, content.height)
     };
-    let (columns, column_fit, column_lines) = grid_style::named_tracks(
+    let (columns, column_fit, column_lines) = grid_style::named_tracks_sized(
         style,
         PropertyId::GridTemplateColumns,
         inline_size,
         inline_definite,
         column_gap,
+        column_repeat,
     );
     let explicit_cols = columns.len();
     let (rows, row_fit, row_lines) = grid_style::named_tracks(
@@ -135,8 +148,31 @@ pub(super) fn setup(style: Option<&ComputedStyle<'_>>, content: ContentRect) -> 
             .to_ascii_lowercase()
             .contains("grid-lanes")
     });
-    let column_lanes = !vertical_writing && grid_lanes && explicit_cols > 0;
-    let row_lanes = !vertical_writing && grid_lanes && !column_lanes && explicit_rows > 0;
+    let direction = grid_style::lanes_direction(style);
+    // A lane axis needs explicit tracks on that axis. With no explicit tracks
+    // at all, or only tracks on the other axis, the container uses the normal
+    // grid placement.
+    let column_lanes = !vertical_writing
+        && grid_lanes
+        && explicit_cols > 0
+        && (direction.axis != Some(false) || explicit_rows == 0);
+    // Explicit row placement can create implicit lanes even when the row
+    // template names no tracks, as long as the lane axis is the row axis.
+    let row_lanes = !vertical_writing
+        && grid_lanes
+        && !column_lanes
+        && (explicit_rows > 0 || direction.axis == Some(false));
+    let grid_axis_size = if vertical_writing {
+        0.0
+    } else if column_lanes {
+        content.width
+    } else {
+        content.height.unwrap_or(0.0)
+    };
+    let fit_tolerance = grid_style::fit_tolerance(style, grid_axis_size);
+    let lanes_dense = grid_style::lanes_dense(style);
+    let fill_reverse = direction.fill_reverse;
+    let track_reverse = direction.track_reverse;
 
     GridSetup {
         vertical_writing,
@@ -160,5 +196,9 @@ pub(super) fn setup(style: Option<&ComputedStyle<'_>>, content: ContentRect) -> 
         flow_dir,
         column_lanes,
         row_lanes,
+        fill_reverse,
+        track_reverse,
+        lanes_dense,
+        fit_tolerance,
     }
 }

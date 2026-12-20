@@ -29,7 +29,17 @@ pub(crate) fn paint(image: &mut RgbaImage, runs: &[TextRun], fonts: &FontSet) {
         };
         let mut end = index + 1;
         while let Some(next) = runs.get(end) {
-            if next.decoration != Some(decoration) || !same_line(&runs[index], next) {
+            if next.decoration != Some(decoration) || next.clip != runs[index].clip {
+                break;
+            }
+            // Runs whose text is raised or lowered within one line share the
+            // line's decoration even when their tops differ. A new line starts
+            // back at the start edge, so its first run is left of the run
+            // before it.
+            let previous = &runs[end - 1];
+            let continues =
+                same_line(&runs[index], next) || next.x >= previous.x + previous.width - 0.5;
+            if !continues {
                 break;
             }
             end += 1;
@@ -55,11 +65,37 @@ fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration
     // `text-decoration-inset` shortens the line at its start and its end, and
     // `text-underline-offset` moves the underline down and the overline up.
     let inset = decoration.inset;
-    let left = (first.x + inset[0].max(0.0)).round() as i32;
-    let right = (last.x + last.width - inset[1].max(0.0)).round() as i32;
+    let left = (first.x + inset[0]).round() as i32;
+    let right = (last.x + last.width - inset[1]).round() as i32;
     let width = (right - left).max(0) as u32;
-    let top = first.y.round() as i32;
-    let height = first.height.max(0.0).round() as u32;
+    // A decoration follows the baseline of the box that declares it, not the
+    // raised or lowered baseline of a descendant. The run group can hold runs
+    // with different vertical-align shifts; the runs that carry most of the
+    // text stay on the box's own baseline.
+    let mut best_width = -1.0f32;
+    let mut anchor = first;
+    let mut buckets: [(f32, f32); 8] = [(0.0, 0.0); 8];
+    let mut count = 0usize;
+    for run in group {
+        let y = (run.y * 2.0).round() / 2.0;
+        if let Some(slot) = buckets.iter_mut().find(|slot| (slot.0 - y).abs() < 0.01) {
+            slot.1 += run.width.max(0.0);
+        } else if count < buckets.len() {
+            buckets[count] = (y, run.width.max(0.0));
+            count += 1;
+        }
+    }
+    for &(y, width) in &buckets[..count] {
+        if width > best_width {
+            best_width = width;
+            anchor = group
+                .iter()
+                .find(|run| (((run.y * 2.0).round() / 2.0) - y).abs() < 0.01)
+                .unwrap_or(first);
+        }
+    }
+    let top = anchor.y.round() as i32;
+    let height = anchor.height.max(0.0).round() as u32;
     if width == 0 || height == 0 {
         return;
     }
@@ -74,7 +110,7 @@ fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration
     // there. An underline starts at the baseline and hangs below it, which is
     // what `text-underline-offset: 0` means, and a line-through crosses the
     // middle of the lower half of the em.
-    let ascent = first
+    let ascent = anchor
         .glyph
         .map_or(BASELINE, |glyph| fonts.baseline_ratio(glyph.font));
     let baseline = top + (height as f32 * ascent).round() as i32;
@@ -84,7 +120,7 @@ fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration
         line(
             image,
             left,
-            top - offset,
+            top - offset - thickness as i32,
             width,
             thickness,
             decoration.color,
@@ -106,7 +142,7 @@ fn paint_group(image: &mut RgbaImage, group: &[TextRun], decoration: &Decoration
         line(
             image,
             left,
-            middle,
+            middle - (thickness / 2) as i32,
             width,
             thickness,
             decoration.color,

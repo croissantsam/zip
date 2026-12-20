@@ -157,16 +157,7 @@ pub(crate) fn with_host<T>(read: impl FnOnce(&dyn WindowHost) -> T, fallback: T)
 /// ask it on every read, so a name the engine changes reaches the page. The
 /// object of an opened window is a proxy: it carries the reads that need no
 /// document, and its `document` stays absent.
-const WINDOW: &str = concat!(
-    include_str!("js/events.js"),
-    include_str!("js/documents.js"),
-    include_str!("js/proxy.js"),
-    include_str!("js/accessors.js"),
-    include_str!("js/frame.js"),
-    include_str!("js/open.js"),
-    include_str!("js/forms.js"),
-    include_str!("js/misc.js")
-);
+const WINDOW: &str = include_str!("js/events.js");
 
 /// Installs the window host functions and the window object. Called once per realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

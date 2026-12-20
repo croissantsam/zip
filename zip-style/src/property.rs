@@ -338,6 +338,10 @@ pub enum PropertyId {
     ColumnCount,
     /// `column-width`
     ColumnWidth,
+    /// `column-height`
+    ColumnHeight,
+    /// `column-wrap`
+    ColumnWrap,
     /// `column-fill`
     ColumnFill,
     /// `text-wrap`
@@ -376,6 +380,122 @@ pub enum PropertyId {
     EmptyCells,
     /// `table-layout`
     TableLayout,
+    /// `break-before`
+    BreakBefore,
+    /// `break-after`
+    BreakAfter,
+    /// `break-inside`
+    BreakInside,
+    /// `box-decoration-break`
+    BoxDecorationBreak,
+    /// `orphans`
+    Orphans,
+    /// `widows`
+    Widows,
+    /// `fit-tolerance`
+    FitTolerance,
+    /// `grid-lanes-direction`
+    GridLanesDirection,
+    /// `grid-lanes-pack`
+    GridLanesPack,
+    /// `list-style-type`
+    ListStyleType,
+    /// `list-style-position`
+    ListStylePosition,
+    /// `counter-set`
+    CounterSet,
+    /// `transform-box`
+    TransformBox,
+    /// `shape-outside`
+    ShapeOutside,
+    /// `shape-margin`
+    ShapeMargin,
+    /// `text-emphasis-style`
+    TextEmphasisStyle,
+    /// `text-emphasis-color`
+    TextEmphasisColor,
+    /// `text-emphasis-position`
+    TextEmphasisPosition,
+    /// `filter`
+    Filter,
+    /// `backdrop-filter`
+    BackdropFilter,
+    /// `mix-blend-mode`
+    MixBlendMode,
+    /// `opacity`
+    Opacity,
+    /// `animation-name`
+    AnimationName,
+    /// `animation-duration`
+    AnimationDuration,
+    /// `animation-timing-function`
+    AnimationTimingFunction,
+    /// `animation-delay`
+    AnimationDelay,
+    /// `animation-iteration-count`
+    AnimationIterationCount,
+    /// `animation-direction`
+    AnimationDirection,
+    /// `animation-fill-mode`
+    AnimationFillMode,
+    /// `animation-play-state`
+    AnimationPlayState,
+    /// `line-clamp`
+    LineClamp,
+    /// `anchor-name`
+    AnchorName,
+    /// `position-anchor`
+    PositionAnchor,
+    /// `position-area`
+    PositionArea,
+    /// `position-try-fallbacks`
+    PositionTryFallbacks,
+    /// `position-try`
+    PositionTry,
+    /// `position-visibility`
+    PositionVisibility,
+    /// `anchor-scope`
+    AnchorScope,
+    /// `text-overflow`
+    TextOverflow,
+    /// `hyphens`
+    Hyphens,
+    /// `text-orientation`
+    TextOrientation,
+    /// `text-combine-upright`
+    TextCombineUpright,
+    /// `alignment-baseline`
+    AlignmentBaseline,
+    /// `dominant-baseline`
+    DominantBaseline,
+    /// `column-span`
+    ColumnSpan,
+    /// `scrollbar-gutter`
+    ScrollbarGutter,
+    /// `scrollbar-width`
+    ScrollbarWidth,
+    /// `border-top-left-radius`
+    BorderTopLeftRadius,
+    /// `border-top-right-radius`
+    BorderTopRightRadius,
+    /// `border-bottom-right-radius`
+    BorderBottomRightRadius,
+    /// `border-bottom-left-radius`
+    BorderBottomLeftRadius,
+    /// `flex-line-count`
+    FlexLineCount,
+    /// `border-shape`
+    BorderShape,
+    /// `corner-top-left-shape`
+    CornerTopLeftShape,
+    /// `corner-top-right-shape`
+    CornerTopRightShape,
+    /// `corner-bottom-right-shape`
+    CornerBottomRightShape,
+    /// `corner-bottom-left-shape`
+    CornerBottomLeftShape,
+    /// `color-scheme`
+    ColorScheme,
 }
 
 mod all;

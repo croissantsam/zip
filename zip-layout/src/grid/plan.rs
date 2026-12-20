@@ -43,6 +43,14 @@ pub(super) struct GridPlan {
     pub(super) block_right: bool,
     /// True when the container runs right to left.
     pub(super) rtl: bool,
+    /// True when items stack backwards within their lane.
+    pub(super) fill_reverse: bool,
+    /// True when lanes are placed in reverse visual order.
+    pub(super) track_reverse: bool,
+    /// True when items backfill skipped gaps.
+    pub(super) lanes_dense: bool,
+    /// Tie threshold for lane selection, in CSS pixels.
+    pub(super) fit_tolerance: f32,
     /// Gap between adjacent columns.
     pub(super) column_gap: f32,
     /// Gap between adjacent rows.
@@ -96,9 +104,21 @@ pub(super) fn plan(
         flow_dir,
         column_lanes,
         row_lanes,
+        fill_reverse,
+        track_reverse,
+        lanes_dense,
+        fit_tolerance,
     } = setup;
     let grid = if row_lanes {
-        let lane_count = explicit_rows.max(1);
+        let placed_lanes = requests
+            .iter()
+            .filter_map(|request| match request.row {
+                placement::Axis::Definite { start, span } => Some(start + span.max(1)),
+                placement::Axis::Auto { .. } => None,
+            })
+            .max()
+            .unwrap_or(0);
+        let lane_count = explicit_rows.max(placed_lanes).max(1);
         let mut items = Vec::with_capacity(requests.len());
         let mut max_row = explicit_rows;
         let mut max_col = 1usize;
@@ -209,6 +229,10 @@ pub(super) fn plan(
         vertical_writing,
         block_right,
         rtl,
+        fill_reverse,
+        track_reverse,
+        lanes_dense,
+        fit_tolerance,
         column_gap,
         row_gap,
         track_block,

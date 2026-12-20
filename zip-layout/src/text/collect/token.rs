@@ -18,6 +18,8 @@ pub(crate) enum Token {
         style: TextStyle,
         /// True when the space survives the start of a line.
         keep: bool,
+        /// True when the space offers a soft wrap.
+        wraps: bool,
     },
     /// A no-break space, which advances but paints nothing and never breaks.
     NoBreakSpace {
@@ -52,6 +54,14 @@ pub(crate) enum Token {
     /// A soft hyphen, which shows a hyphen only when the line breaks there.
     SoftHyphen {
         /// Style of the hyphen.
+        style: TextStyle,
+    },
+    /// A format control character of the bidi algorithm: it paints nothing
+    /// and takes no room, but it orders the items around it.
+    BidiControl {
+        /// The control character, such as LRE or PDF.
+        character: char,
+        /// Style of the control.
         style: TextStyle,
     },
     /// A group of inline content with `wrap-inside: avoid`.
@@ -91,6 +101,14 @@ pub(crate) struct Pending {
     pub(crate) segment: bool,
     /// The last character written before the waiting white space.
     last: Option<char>,
+    /// True when one of the spaces in the waiting run wraps.
+    pub(crate) wraps: bool,
+    /// Style of the node that wrote the waiting white space, so the space
+    /// keeps the direction of that node rather than of the next glyph.
+    style: Option<TextStyle>,
+    /// True when the last character written was part of a word, so
+    /// `text-transform: capitalize` does not uppercase the next letter.
+    in_word: bool,
 }
 
 impl Pending {
@@ -103,13 +121,17 @@ impl Pending {
         let removable = self.segment && removable(self.last, next);
         self.space = false;
         self.segment = false;
+        let wraps = self.wraps;
+        self.wraps = false;
+        let space_style = self.style.take().unwrap_or(*style);
         if removable {
             return;
         }
         flush(tokens);
         tokens.push(Token::Space {
-            style: *style,
+            style: space_style,
             keep: false,
+            wraps,
         });
     }
 
@@ -120,19 +142,40 @@ impl Pending {
             let removable = false;
             self.space = false;
             self.segment = false;
+            let wraps = self.wraps;
+            self.wraps = false;
+            let space_style = self.style.take().unwrap_or(*style);
             if !removable {
                 flush(tokens);
                 tokens.push(Token::Space {
-                    style: *style,
+                    style: space_style,
                     keep: false,
+                    wraps,
                 });
             }
+        }
+    }
+
+    /// Remembers the style of the node whose white space waits.
+    pub(crate) fn set_style(&mut self, style: &TextStyle) {
+        if self.style.is_none() {
+            self.style = Some(*style);
         }
     }
 
     /// Remembers the last character written, for the next segment break.
     pub(crate) fn written(&mut self, character: char) {
         self.last = Some(character);
+    }
+
+    /// True when the next letter starts a word for `capitalize`.
+    pub(crate) fn word_start(&self) -> bool {
+        !self.in_word
+    }
+
+    /// Remembers whether the last character written was part of a word.
+    pub(crate) fn set_in_word(&mut self, in_word: bool) {
+        self.in_word = in_word;
     }
 }
 

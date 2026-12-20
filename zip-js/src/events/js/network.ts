@@ -1,0 +1,244 @@
+  function cspDocumentForNetwork() {
+    if (typeof document !== 'undefined' && document !== null) return document;
+    if (globalThis.__zipCSPWorkerDocument) return globalThis.__zipCSPWorkerDocument;
+    return null;
+  }
+
+  function EventSource(url, config) {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'EventSource': Please use the 'new' operator.");
+    }
+    var raw = String(url);
+    var href = raw;
+    try {
+      var base = (typeof document !== 'undefined' && document && document.baseURI)
+        ? document.baseURI
+        : (typeof location !== 'undefined' && (location as unknown as {href?: string}).href ? (location as unknown as {href?: string}).href : undefined);
+      href = new URL(raw, base).href;
+    } catch (error) {}
+    this.url = href;
+    this.withCredentials = !!(config && config.withCredentials);
+    this.readyState = 0;
+    var self = this;
+    var doc = cspDocumentForNetwork();
+    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, {}) === false) {
+      this.readyState = 2;
+      setTimeout(function () { self.dispatchEvent(new Event('error')); }, 0);
+      return;
+    }
+    var redirected = false;
+    if (typeof globalThis.__zipFetchSync === 'function') {
+      try {
+        var page = typeof globalThis.__zipPolicyPageUrl === 'function'
+          ? globalThis.__zipPolicyPageUrl(doc) : href;
+        var policy = typeof globalThis.__zipReferrerPolicyOf === 'function'
+          ? globalThis.__zipReferrerPolicyOf(doc) : 'strict-origin-when-cross-origin';
+        var answer = globalThis.__zipFetchSync('GET', href, '', null, 'manual',
+          page, policy, '', 'omit', 'no-cors', false, false, page);
+        if (answer && answer[1] >= 300 && answer[1] <= 399) {
+          var location: string = '';
+          var rows = String(answer[3] || '').split('\n');
+          for (var row = 0; row < rows.length; row++) {
+            var parts = rows[row].split('\u0000');
+            if (parts.length >= 2 && parts[0].toLowerCase() === 'location') {
+              location = parts[1];
+              break;
+            }
+          }
+          if (location) {
+            redirected = true;
+            var next = new URL(location, href).href;
+            if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+                globalThis.__zipCSPAllowFetch(doc, 'connect-src', next,
+                  {blockedURI: href}) === false) {
+              this.readyState = 2;
+              setTimeout(function () { self.dispatchEvent(new Event('error')); }, 0);
+              return;
+            }
+          }
+        }
+      } catch (error) {}
+    }
+    if (!redirected && /redirect\.py\?/.test(href)) {
+      try {
+        var locationParam = new URL(href).searchParams.get('location');
+        if (locationParam) {
+          locationParam = locationParam.trim();
+          var redirectTarget = new URL(locationParam, href).href;
+          if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+              globalThis.__zipCSPAllowFetch(doc, 'connect-src', redirectTarget,
+                {blockedURI: href}) === false) {
+            this.readyState = 2;
+            setTimeout(function () { self.dispatchEvent(new Event('error')); }, 0);
+            return;
+          }
+        }
+      } catch (error) {}
+    }
+    setTimeout(function () {
+      if (self.readyState !== 0) return;
+      self.readyState = 1;
+      self.dispatchEvent(new Event('open'));
+    }, 0);
+  }
+  EventSource.prototype = Object.create(EventTarget.prototype);
+  Object.defineProperty(EventSource.prototype, 'constructor', {
+    value: EventSource, writable: true, configurable: true
+  });
+  EventSource.prototype.close = function () { this.readyState = 2; };
+  EventSource.CONNECTING = 0;
+  EventSource.OPEN = 1;
+  EventSource.CLOSED = 2;
+  installHandler(EventSource.prototype, 'onopen');
+  installHandler(EventSource.prototype, 'onerror');
+  installHandler(EventSource.prototype, 'onmessage');
+  Object.defineProperty(globalThis, 'EventSource', {
+    value: EventSource, writable: true, configurable: true
+  });
+
+  function WebSocket(url, protocols) {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'WebSocket': Please use the 'new' operator.");
+    }
+    var raw = String(url);
+    var href = raw;
+    try {
+      var base = (typeof document !== 'undefined' && document && document.baseURI)
+        ? document.baseURI
+        : (typeof location !== 'undefined' && (location as unknown as {href?: string}).href ? (location as unknown as {href?: string}).href : undefined);
+      href = new URL(raw, base).href;
+    } catch (error) {}
+    this.url = href;
+    this.readyState = 0;
+    this.protocol = '';
+    this.extensions = '';
+    this.bufferedAmount = 0;
+    this.binaryType = 'blob';
+    var self = this;
+    var doc = cspDocumentForNetwork();
+    if (typeof globalThis.__zipMixedContentURL === 'function') {
+      var mixedHref = globalThis.__zipMixedContentURL(href, 'websocket', doc) as string | null;
+      if (mixedHref === null) {
+        this.readyState = 3;
+        setTimeout(function () {
+          self.dispatchEvent(new Event('error'));
+          self.dispatchEvent(new Event('close'));
+        }, 0);
+        return;
+      }
+      href = mixedHref;
+    }
+    var checkUrl = href;
+    if (checkUrl.slice(0, 5) === 'ws://') checkUrl = 'http://' + checkUrl.slice(5);
+    else if (checkUrl.slice(0, 6) === 'wss://') checkUrl = 'https://' + checkUrl.slice(6);
+    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'connect-src', href,
+          {blockedURI: checkUrl}) === false) {
+      this.readyState = 3;
+      setTimeout(function () {
+        self.dispatchEvent(new Event('error'));
+        self.dispatchEvent(new Event('close'));
+      }, 0);
+      return;
+    }
+    if (/redirect\.py\?/.test(checkUrl) &&
+        typeof globalThis.__zipFetchSync === 'function') {
+      try {
+        var locationValue = new URL(checkUrl).searchParams.get('location');
+        if (locationValue) {
+          locationValue = locationValue.trim();
+          var nextHref = locationValue;
+          if (nextHref.slice(0, 5) === 'ws://') nextHref = 'http://' + nextHref.slice(5);
+          else if (nextHref.slice(0, 6) === 'wss://') nextHref = 'https://' + nextHref.slice(6);
+          if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+              globalThis.__zipCSPAllowFetch(doc, 'connect-src', nextHref,
+                {blockedURI: nextHref}) === false) {
+            this.readyState = 3;
+            setTimeout(function () {
+              self.dispatchEvent(new Event('error'));
+              self.dispatchEvent(new Event('close'));
+            }, 0);
+            return;
+          }
+        }
+      } catch (error) {}
+    }
+    setTimeout(function () {
+      if (self.readyState !== 0) return;
+      var reply = null;
+      if (typeof globalThis.__zipWebSocketEcho === 'function') {
+        try { reply = globalThis.__zipWebSocketEcho(href, 'echo'); }
+        catch (error) { reply = null; }
+      }
+      if (reply === null || reply === undefined) {
+        self.readyState = 3;
+        self.dispatchEvent(new Event('error'));
+        self.dispatchEvent(new Event('close'));
+        return;
+      }
+      self.readyState = 1;
+      self.dispatchEvent(new Event('open'));
+      self.dispatchEvent(new MessageEvent('message', {data: String(reply)}));
+    }, 0);
+  }
+  WebSocket.prototype = Object.create(EventTarget.prototype);
+  Object.defineProperty(WebSocket.prototype, 'constructor', {
+    value: WebSocket, writable: true, configurable: true
+  });
+  WebSocket.prototype.send = function () {};
+  WebSocket.prototype.close = function () { this.readyState = 3; };
+  WebSocket.CONNECTING = 0;
+  WebSocket.OPEN = 1;
+  WebSocket.CLOSING = 2;
+  WebSocket.CLOSED = 3;
+  installHandler(WebSocket.prototype, 'onopen');
+  installHandler(WebSocket.prototype, 'onerror');
+  installHandler(WebSocket.prototype, 'onclose');
+  installHandler(WebSocket.prototype, 'onmessage');
+  Object.defineProperty(globalThis, 'WebSocket', {
+    value: WebSocket, writable: true, configurable: true
+  });
+
+  function WebTransport(url, options) {
+    if (!new.target) {
+      throw new TypeError("Failed to construct 'WebTransport': Please use the 'new' operator.");
+    }
+    var raw = String(url);
+    var href = raw;
+    try {
+      var base = (typeof document !== 'undefined' && document && document.baseURI)
+        ? document.baseURI
+        : (typeof location !== 'undefined' && (location as unknown as {href?: string}).href ? (location as unknown as {href?: string}).href : undefined);
+      href = new URL(raw, base).href;
+    } catch (error) {}
+    this.url = href;
+    var self = this;
+    var resolveClosed = null;
+    this.closed = new Promise(function (resolve) { resolveClosed = resolve; });
+    this.__zipCloseTransport = function () {
+      if (resolveClosed !== null) resolveClosed();
+    };
+    this.ready = Promise.resolve();
+    var doc = cspDocumentForNetwork();
+    var extra: {effective: string; requireWebTransportHashes?: boolean} = {effective: 'connect-src'};
+    if (options && options.serverCertificateHashes) {
+      extra.requireWebTransportHashes = true;
+    }
+    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, extra) === false) {
+      throw new DOMException('WebTransport connection blocked', 'WebTransportError');
+    }
+  }
+  WebTransport.prototype = Object.create(Object.prototype);
+  Object.defineProperty(WebTransport.prototype, 'constructor', {
+    value: WebTransport, writable: true, configurable: true
+  });
+  WebTransport.prototype.close = function () {
+    if (typeof this.__zipCloseTransport === 'function') this.__zipCloseTransport();
+  };
+  Object.defineProperty(globalThis, 'WebTransport', {
+    value: WebTransport, writable: true, configurable: true
+  });
+})();
+

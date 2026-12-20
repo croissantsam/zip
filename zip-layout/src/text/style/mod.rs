@@ -12,12 +12,11 @@ mod align;
 mod rtl;
 mod value;
 
-pub(super) use align::{Alignment, alignment, justifies_all, last_alignment};
+pub(super) use align::{Alignment, alignment, justifies_all, last_alignment, match_parent};
 pub(super) use rtl::{is_rtl, is_rtl_character};
 
 use crate::font::FontSet;
-use crate::pixel;
-use value::{MEDIUM, breaks, font_size, spacing};
+use value::{MEDIUM, breaks, font_size};
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
 
@@ -99,6 +98,44 @@ pub(super) enum TextTransform {
     MathAuto,
 }
 
+/// How `unicode-bidi` opens an explicit bidi scope around an inline box.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum BidiKind {
+    /// `normal`: no explicit scope of its own.
+    #[default]
+    Normal,
+    /// `embed`: an additional embedding level.
+    Embed,
+    /// `isolate`: a new isolated sequence, neutral to its neighbours.
+    Isolate,
+    /// `bidi-override`: an embedding level that forces the direction.
+    Override,
+    /// `isolate-override`: an isolated sequence that forces the direction.
+    IsolateOverride,
+    /// `plaintext`: the direction comes from the first strong character.
+    Plaintext,
+}
+
+impl BidiKind {
+    /// Reads a `unicode-bidi` value; an unknown one is `normal`.
+    fn read(text: &str) -> Self {
+        let text = text.trim();
+        if text.eq_ignore_ascii_case("embed") {
+            Self::Embed
+        } else if text.eq_ignore_ascii_case("isolate") {
+            Self::Isolate
+        } else if text.eq_ignore_ascii_case("bidi-override") {
+            Self::Override
+        } else if text.eq_ignore_ascii_case("isolate-override") {
+            Self::IsolateOverride
+        } else if text.eq_ignore_ascii_case("plaintext") {
+            Self::Plaintext
+        } else {
+            Self::Normal
+        }
+    }
+}
+
 /// Which font a stretch of text draws with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum FaceKind {
@@ -110,7 +147,7 @@ pub(super) enum FaceKind {
 
 mod read;
 
-pub(crate) use read::TextStyle;
+pub(crate) use read::{LineBreakMode, TextStyle, effective_alignment};
 
 /// Returns the text style of a block, with its font size resolved.
 ///
@@ -131,14 +168,36 @@ pub(super) fn block_style(
     chain.reverse();
     let mut size = MEDIUM;
     let mut text = String::from("medium");
-    for node in chain {
-        let (next, next_text) = resolve_size(styles.get(node), size, &text);
+    let mut line = MEDIUM * value::NORMAL_LINE_HEIGHT;
+    let last = chain.len().saturating_sub(1);
+    for (index, &node) in chain.iter().enumerate() {
+        let resolved = styles.get(node);
+        let (next, next_text) = resolve_size(resolved, size, &text);
         size = next;
         text = next_text;
+        if index == last {
+            break;
+        }
+        if let Some(resolved) = resolved {
+            let declared = resolved.get(PropertyId::LineHeight).trim();
+            line = if declared.eq_ignore_ascii_case("inherit")
+                || declared.eq_ignore_ascii_case("unset")
+                || declared.eq_ignore_ascii_case("revert")
+            {
+                line
+            } else if declared.eq_ignore_ascii_case("initial") || declared.is_empty() {
+                size
+            } else {
+                value::line_height(declared, size)
+            };
+        }
     }
     // The box of a block paints its own background and border, so its text
     // runs must not paint a second fragment around themselves.
-    let mut style = TextStyle::read(styles.get(node), size, fonts);
+    let mut style = TextStyle::read(styles.get(node), size, fonts, line, size);
+    // `vertical-align` applies to inline-level boxes, never to the text of the
+    // block container itself.
+    style.vertical = 0.0;
     style.paint = None;
     style.left_padding = 0.0;
     style.right_padding = 0.0;
@@ -146,15 +205,6 @@ pub(super) fn block_style(
     style.right_margin = 0.0;
     style.left_border = 0.0;
     style.right_border = 0.0;
-    // A `pre` element keeps its white space by the user agent stylesheet.
-    if style.white_space == WhiteSpace::Normal
-        && document
-            .node(node)
-            .and_then(|node| node.as_element())
-            .is_some_and(|element| element.qualified_name().eq_ignore_ascii_case("pre"))
-    {
-        style.white_space = WhiteSpace::Pre;
-    }
     (style, text)
 }
 
@@ -166,7 +216,10 @@ pub(super) fn resolve(
     fonts: &FontSet,
 ) -> (TextStyle, String) {
     let (size, text) = resolve_size(style, parent.font_size, parent_text);
-    (TextStyle::read(style, size, fonts), text)
+    (
+        TextStyle::read(style, size, fonts, parent.line_height, parent.font_size),
+        text,
+    )
 }
 
 /// Resolves a `font-size` against the size of the parent, with its text.
@@ -198,6 +251,8 @@ pub(super) struct Indent {
     pub(super) hang_first: bool,
     /// True when `hanging-punctuation: last` is set.
     pub(super) hang_last: bool,
+    /// True when `hanging-punctuation: allow-end` or `force-end` is set.
+    pub(super) allow_end: bool,
 }
 
 impl Indent {
@@ -209,6 +264,7 @@ impl Indent {
             after_break: 0.0,
             hang_first: false,
             hang_last: false,
+            allow_end: false,
         }
     }
 }
@@ -253,26 +309,24 @@ pub(super) fn text_indent(style: Option<&ComputedStyle<'_>>, width: f32, font_si
     let hang_last = hanging
         .split_whitespace()
         .any(|word| word.eq_ignore_ascii_case("last"));
+    let allow_end = hanging.split_whitespace().any(|word| {
+        word.eq_ignore_ascii_case("allow-end") || word.eq_ignore_ascii_case("force-end")
+    });
     Indent {
         first,
         rest,
         after_break,
         hang_first,
         hang_last,
+        allow_end,
     }
 }
 
 /// Reads one `text-indent` length against the content width and the font size.
 fn indent_value(word: &str, width: f32, font_size: f32) -> f32 {
-    if let Some(percent) = word.strip_suffix('%') {
-        if let Ok(value) = percent.trim().parse::<f32>() {
-            return width * value / 100.0;
-        }
-    }
-    if word.ends_with("em") || word.ends_with("ch") || word.ends_with("rem") {
-        return spacing(word, font_size);
-    }
-    pixel(word).unwrap_or(0.0)
+    crate::Length::read(word, font_size)
+        .and_then(|length| length.resolve(width))
+        .unwrap_or(0.0)
 }
 
 /// Reads `text-box-trim`: which end of the block drops its half-leading.

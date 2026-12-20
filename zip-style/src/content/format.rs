@@ -1,95 +1,524 @@
 //! Counter style formatting.
 
-pub(super) fn known_style(style: &str) -> bool {
-    matches!(
-        style.trim().to_ascii_lowercase().as_str(),
+use super::registry::{self, CustomStyle, CustomSystem};
+use super::styles::{self, StyleDef, System};
+
+/// One counter style resolved for formatting.
+#[derive(Clone, Debug)]
+struct RuntimeStyle {
+    name: String,
+    system: System,
+    symbols: Vec<String>,
+    additive: Vec<(i32, String)>,
+    range: Vec<(i32, i32)>,
+    negative: (String, String),
+    fallback: String,
+    pad: (u32, String),
+    prefix: String,
+    suffix: String,
+}
+
+/// Returns the marker suffix of a built-in style.
+fn builtin_suffix(name: &str) -> &'static str {
+    match name {
         "decimal"
-            | "decimal-leading-zero"
-            | "lower-roman"
-            | "upper-roman"
-            | "lower-latin"
-            | "lower-alpha"
-            | "upper-latin"
-            | "upper-alpha"
-            | "lower-greek"
-            | "disc"
-            | "circle"
-            | "square"
+        | "decimal-leading-zero"
+        | "lower-alpha"
+        | "upper-alpha"
+        | "lower-latin"
+        | "upper-latin"
+        | "lower-roman"
+        | "upper-roman"
+        | "armenian"
+        | "lower-armenian"
+        | "upper-armenian"
+        | "georgian"
+        | "lower-greek" => ".",
+        _ => "",
+    }
+}
+
+/// Converts one built-in style definition into a runtime style.
+fn from_builtin(def: &StyleDef) -> RuntimeStyle {
+    RuntimeStyle {
+        name: def.name.to_owned(),
+        system: def.system,
+        symbols: def
+            .symbols
+            .iter()
+            .map(|symbol| (*symbol).to_owned())
+            .collect(),
+        additive: def
+            .additive
+            .iter()
+            .map(|(amount, symbol)| (*amount, (*symbol).to_owned()))
+            .collect(),
+        range: def.range.to_vec(),
+        negative: (def.negative.0.to_owned(), def.negative.1.to_owned()),
+        fallback: def.fallback.to_owned(),
+        pad: (def.pad.0, def.pad.1.to_owned()),
+        prefix: String::new(),
+        suffix: builtin_suffix(def.name).to_owned(),
+    }
+}
+
+/// Resolves one style name, custom first and built-in second.
+fn resolve_style(name: &str) -> Option<RuntimeStyle> {
+    resolve_depth(name, 0)
+}
+
+/// Resolves one style name with a recursion depth limit for `extends`.
+fn resolve_depth(name: &str, depth: usize) -> Option<RuntimeStyle> {
+    if depth > 8 {
+        return None;
+    }
+    if let Some(custom) = registry::lookup(name) {
+        return resolve_custom(&custom, depth);
+    }
+    styles::lookup(name).map(from_builtin)
+}
+
+/// Resolves one custom style, folding the `extends` base when present.
+fn resolve_custom(custom: &CustomStyle, depth: usize) -> Option<RuntimeStyle> {
+    let extends = match &custom.system {
+        Some(CustomSystem::Extends(parent)) => Some(parent.clone()),
+        _ => None,
+    };
+    let mut base = if let Some(parent) = &extends {
+        resolve_depth(parent, depth + 1).or_else(|| styles::lookup("decimal").map(from_builtin))?
+    } else {
+        RuntimeStyle {
+            name: custom.name.clone(),
+            system: System::Symbolic,
+            symbols: Vec::new(),
+            additive: Vec::new(),
+            range: Vec::new(),
+            negative: ("-".to_owned(), String::new()),
+            fallback: "decimal".to_owned(),
+            pad: (0, String::new()),
+            prefix: String::new(),
+            suffix: String::new(),
+        }
+    };
+    base.name = custom.name.clone();
+    if let Some(system) = &custom.system {
+        base.system = match system {
+            CustomSystem::Cyclic => System::Cyclic,
+            CustomSystem::Fixed(start) => System::Fixed(*start),
+            CustomSystem::Symbolic => System::Symbolic,
+            CustomSystem::Alphabetic => System::Alphabetic,
+            CustomSystem::Numeric => System::Numeric,
+            CustomSystem::Additive => System::Additive,
+            CustomSystem::Extends(_) => base.system,
+        };
+    } else if custom.additive.is_some() {
+        base.system = System::Additive;
+    } else if custom.symbols.is_some() && extends.is_none() {
+        base.system = System::Symbolic;
+    }
+    if let Some(symbols) = &custom.symbols {
+        base.symbols = symbols.clone();
+    }
+    if let Some(additive) = &custom.additive {
+        base.additive = additive.clone();
+    }
+    if let Some(range) = &custom.range {
+        base.range = range.clone();
+    }
+    if let Some(negative) = &custom.negative {
+        base.negative = negative.clone();
+    }
+    if let Some(fallback) = &custom.fallback {
+        base.fallback = fallback.clone();
+    }
+    if let Some(pad) = &custom.pad {
+        base.pad = pad.clone();
+    }
+    if let Some(prefix) = &custom.prefix {
+        base.prefix = prefix.clone();
+    }
+    if let Some(suffix) = &custom.suffix {
+        base.suffix = suffix.clone();
+    } else if extends.is_none() {
+        base.suffix = String::new();
+    }
+    Some(base)
+}
+
+/// Reports whether a style uses the negative sign.
+fn uses_negative(style: &RuntimeStyle) -> bool {
+    matches!(
+        style.system,
+        System::Numeric | System::Alphabetic | System::Symbolic | System::Additive
     )
 }
 
-/// Formats a counter value in one counter style.
+/// Returns the value ranges of a style, using the auto range when empty.
+fn ranges(style: &RuntimeStyle) -> Vec<(i32, i32)> {
+    if !style.range.is_empty() {
+        return style.range.clone();
+    }
+    let infinite = styles::INFINITE;
+    match style.system {
+        System::Cyclic | System::Fixed(_) | System::Numeric => vec![(-infinite, infinite)],
+        System::Alphabetic | System::Symbolic => vec![(1, infinite)],
+        System::Additive => vec![(0, infinite)],
+    }
+}
+
+/// Reports whether a value is inside the ranges of a style.
+fn in_range(style: &RuntimeStyle, value: i32) -> bool {
+    ranges(style)
+        .iter()
+        .any(|(low, high)| value >= *low && value <= *high)
+}
+
+/// Formats a counter value in one counter style, without prefix or suffix.
 pub(super) fn format_counter(value: i32, style: &str) -> String {
-    let style = style.trim().to_ascii_lowercase();
-    match style.as_str() {
-        "decimal-leading-zero" => {
-            if value < 0 {
-                format!("-{:02}", value.unsigned_abs())
-            } else {
-                format!("{:02}", value)
+    let lower = style.trim().to_ascii_lowercase();
+    if lower == "ethiopic-numeric" {
+        if value >= 1 {
+            return ethiopic(value).unwrap_or_else(|| value.to_string());
+        }
+        return value.to_string();
+    }
+    let symbols_style = lower
+        .strip_prefix("symbols(")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .map(parse_symbols_function);
+    let mut current = match symbols_style {
+        Some(style) => style,
+        None => match resolve_style(&lower) {
+            Some(style) => style,
+            None => return value.to_string(),
+        },
+    };
+    for _ in 0..16 {
+        if in_range(&current, value) {
+            if let Some(text) = format_style(&current, value) {
+                return text;
             }
         }
-        "lower-roman" => roman(value, false),
-        "upper-roman" => roman(value, true),
-        "lower-latin" | "lower-alpha" => alphabetic(value, "abcdefghijklmnopqrstuvwxyz"),
-        "upper-latin" | "upper-alpha" => alphabetic(value, "ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
-        "lower-greek" => alphabetic(value, "αβγδεζηθικλμνξοπρστυφχψω"),
-        "disc" => "•".to_owned(),
-        "circle" => "◦".to_owned(),
-        "square" => "▪".to_owned(),
-        _ => value.to_string(),
+        let next = current.fallback.clone();
+        if next == current.name {
+            break;
+        }
+        let Some(style) = resolve_style(&next) else {
+            break;
+        };
+        current = style;
+    }
+    value.to_string()
+}
+
+/// Parses the `symbols()` function notation into a runtime counter style.
+fn parse_symbols_function(body: &str) -> RuntimeStyle {
+    let mut system = System::Symbolic;
+    let mut rest = body.trim();
+    if let Some((word, next)) = first_word(rest) {
+        match word.to_ascii_lowercase().as_str() {
+            "cyclic" => {
+                system = System::Cyclic;
+                rest = next.trim_start();
+            }
+            "fixed" => {
+                system = System::Fixed(1);
+                rest = next.trim_start();
+            }
+            "symbolic" => {
+                system = System::Symbolic;
+                rest = next.trim_start();
+            }
+            "alphabetic" => {
+                system = System::Alphabetic;
+                rest = next.trim_start();
+            }
+            "numeric" => {
+                system = System::Numeric;
+                rest = next.trim_start();
+            }
+            "additive" => {
+                system = System::Additive;
+                rest = next.trim_start();
+            }
+            _ => {}
+        }
+    }
+    RuntimeStyle {
+        name: "symbols()".to_owned(),
+        system,
+        symbols: registry::parse_symbols(rest),
+        additive: Vec::new(),
+        range: Vec::new(),
+        negative: ("-".to_owned(), String::new()),
+        fallback: "decimal".to_owned(),
+        pad: (0, String::new()),
+        prefix: String::new(),
+        suffix: String::new(),
     }
 }
 
-/// Formats a positive number as lower or upper Roman numerals.
-pub(super) fn roman(value: i32, upper: bool) -> String {
-    if value <= 0 || value >= 4000 {
-        return value.to_string();
+/// Splits the first whitespace-delimited word from text.
+fn first_word(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim_start();
+    if text.is_empty() {
+        return None;
     }
-    let mut value = value;
-    let table = [
-        (1000, "m"),
-        (900, "cm"),
-        (500, "d"),
-        (400, "cd"),
-        (100, "c"),
-        (90, "xc"),
-        (50, "l"),
-        (40, "xl"),
-        (10, "x"),
-        (9, "ix"),
-        (5, "v"),
-        (4, "iv"),
-        (1, "i"),
-    ];
+    let end = text.find(char::is_whitespace).unwrap_or(text.len());
+    Some((&text[..end], &text[end..]))
+}
+
+/// Formats one list marker: the style text with its prefix and suffix.
+pub(super) fn format_marker(value: i32, style: &str) -> String {
+    let raw = style.trim();
+    if raw.starts_with('"') || raw.starts_with('\'') {
+        if let Some((decoded, end)) = super::scan::read_string(raw, 0)
+            && raw[end..].trim().is_empty()
+        {
+            return decoded;
+        }
+        return String::new();
+    }
+    let lower = raw.to_ascii_lowercase();
+    let resolved = resolve_style(&lower);
+    let (prefix, suffix) = resolved
+        .as_ref()
+        .map_or(("".to_owned(), ". ".to_owned()), |style| {
+            let mut suffix = style.suffix.clone();
+            if style.prefix.is_empty()
+                && matches!(
+                    lower.as_str(),
+                    "decimal"
+                        | "decimal-leading-zero"
+                        | "lower-alpha"
+                        | "upper-alpha"
+                        | "lower-latin"
+                        | "upper-latin"
+                        | "lower-roman"
+                        | "upper-roman"
+                        | "armenian"
+                        | "lower-armenian"
+                        | "upper-armenian"
+                        | "georgian"
+                        | "lower-greek"
+                )
+            {
+                suffix.push(' ');
+            }
+            (style.prefix.clone(), suffix)
+        });
+    let core = format_counter(value, &lower);
+    format!("{prefix}{core}{suffix}")
+}
+
+/// Formats one value with the algorithm and descriptors of one style.
+fn format_style(style: &RuntimeStyle, value: i32) -> Option<String> {
+    let negative = value < 0 && uses_negative(style);
+    let magnitude = if negative {
+        value.unsigned_abs().min(i32::MAX as u32) as i32
+    } else {
+        value
+    };
+    let mut text = match style.system {
+        System::Cyclic => cyclic(style, value)?,
+        System::Fixed(start) => fixed(style, value, start)?,
+        System::Symbolic => symbolic(style, magnitude)?,
+        System::Alphabetic => alphabetic(style, magnitude)?,
+        System::Numeric => numeric(style, magnitude)?,
+        System::Additive => additive(style, magnitude)?,
+    };
+    let pad_length = style.pad.0 as usize;
+    if pad_length > 0 && !style.pad.1.is_empty() {
+        let mut width = text.chars().count();
+        if negative {
+            width += style.negative.0.chars().count() + style.negative.1.chars().count();
+        }
+        if width < pad_length {
+            let mut padded = style.pad.1.repeat(pad_length - width);
+            padded.push_str(&text);
+            text = padded;
+        }
+    }
+    if negative {
+        text = format!("{}{}{}", style.negative.0, text, style.negative.1);
+    }
+    Some(text)
+}
+
+/// Cycles through the symbols of a style.
+fn cyclic(style: &RuntimeStyle, value: i32) -> Option<String> {
+    let symbols = &style.symbols;
+    if symbols.is_empty() {
+        return None;
+    }
+    let count = i64::from(symbols.len() as i32);
+    let index = (i64::from(value) - 1).rem_euclid(count) as usize;
+    symbols.get(index).cloned()
+}
+
+/// Maps one value to one symbol of a fixed style.
+fn fixed(style: &RuntimeStyle, value: i32, start: i32) -> Option<String> {
+    let offset = i64::from(value) - i64::from(start);
+    if offset < 0 {
+        return None;
+    }
+    let index = usize::try_from(offset).ok()?;
+    style.symbols.get(index).cloned()
+}
+
+/// Repeats a symbol as the symbolic system says.
+fn symbolic(style: &RuntimeStyle, value: i32) -> Option<String> {
+    let symbols = &style.symbols;
+    if symbols.is_empty() || value <= 0 {
+        return None;
+    }
+    let count = symbols.len() as i64;
+    let value64 = i64::from(value);
+    let index = ((value64 - 1) % count) as usize;
+    let rounds = (value64 - 1) / count + 1;
+    if rounds > 1024 {
+        return None;
+    }
+    let symbol = symbols.get(index)?;
+    Some(symbol.repeat(rounds as usize))
+}
+
+/// Formats a value as bijective digits of an alphabetic style.
+fn alphabetic(style: &RuntimeStyle, value: i32) -> Option<String> {
+    let symbols = &style.symbols;
+    if symbols.is_empty() || value <= 0 {
+        return None;
+    }
+    let count = symbols.len() as i64;
+    let mut remaining = i64::from(value);
     let mut out = String::new();
-    for (amount, text) in table {
-        while value >= amount {
-            out.push_str(text);
-            value -= amount;
+    for _ in 0..256 {
+        if remaining <= 0 {
+            break;
         }
+        remaining -= 1;
+        let index = (remaining % count) as usize;
+        let symbol = symbols.get(index)?;
+        out.insert_str(0, symbol);
+        remaining /= count;
     }
-    if upper { out.to_ascii_uppercase() } else { out }
+    if remaining > 0 {
+        return None;
+    }
+    Some(out)
 }
 
-/// Formats a positive number with a bijective alphabet.
-pub(super) fn alphabetic(value: i32, alphabet: &str) -> String {
-    if value <= 0 {
-        return value.to_string();
+/// Formats a value as positional digits of a numeric style.
+fn numeric(style: &RuntimeStyle, value: i32) -> Option<String> {
+    let symbols = &style.symbols;
+    if symbols.is_empty() {
+        return None;
     }
-    let characters: Vec<char> = alphabet.chars().collect();
-    if characters.is_empty() {
-        return value.to_string();
+    if value == 0 {
+        return symbols.first().cloned();
     }
-    let mut value = value;
-    let mut out = Vec::new();
-    while value > 0 {
-        value -= 1;
-        let index = usize::try_from(value % characters.len() as i32).unwrap_or(0);
-        if let Some(character) = characters.get(index) {
-            out.push(*character);
+    let count = i64::from(symbols.len() as i32);
+    let mut remaining = i64::from(value);
+    let mut out = String::new();
+    for _ in 0..256 {
+        if remaining <= 0 {
+            break;
         }
-        value /= characters.len() as i32;
+        let index = (remaining % count) as usize;
+        let symbol = symbols.get(index)?;
+        out.insert_str(0, symbol);
+        remaining /= count;
     }
-    out.iter().rev().collect()
+    if remaining > 0 {
+        return None;
+    }
+    Some(out)
+}
+
+/// Formats a value with the additive tuples of a style.
+fn additive(style: &RuntimeStyle, value: i32) -> Option<String> {
+    let tuples = &style.additive;
+    if tuples.is_empty() && value == 0 {
+        return Some(String::new());
+    }
+    let mut remaining = i64::from(value);
+    let mut out = String::new();
+    for (amount, symbol) in tuples {
+        if *amount <= 0 {
+            continue;
+        }
+        let amount = i64::from(*amount);
+        while remaining >= amount {
+            out.push_str(symbol);
+            remaining -= amount;
+            if out.len() > 4096 {
+                return None;
+            }
+        }
+    }
+    if remaining != 0 {
+        if value == 0 {
+            if let Some((_, symbol)) = tuples.iter().find(|(amount, _)| *amount == 0) {
+                return Some(symbol.clone());
+            }
+        }
+        return None;
+    }
+    if out.is_empty() {
+        if let Some((_, symbol)) = tuples.iter().find(|(amount, _)| *amount == 0) {
+            return Some(symbol.clone());
+        }
+    }
+    Some(out)
+}
+
+/// The separator that marks one hundred in the ethiopic-numeric style.
+const ETHIOPIC_HUNDRED: char = '\u{137B}';
+
+/// The separator that marks ten thousand in the ethiopic-numeric style.
+const ETHIOPIC_TEN_THOUSAND: char = '\u{137C}';
+
+/// Formats a positive value in the ethiopic-numeric counter style.
+fn ethiopic(value: i32) -> Option<String> {
+    if value <= 0 {
+        return None;
+    }
+    if value == 1 {
+        return Some("\u{1369}".to_owned());
+    }
+    let text = value.to_string();
+    let bytes = text.as_bytes();
+    let mut groups = Vec::new();
+    let mut end = bytes.len();
+    while end > 0 {
+        let start = end.saturating_sub(2);
+        let group: i32 = text[start..end].parse().ok()?;
+        groups.push(group);
+        end = start;
+    }
+    let last = groups.len() - 1;
+    let mut parts = Vec::new();
+    for (index, group) in groups.iter().enumerate() {
+        let value = *group;
+        let mut part = String::new();
+        let remove = value == 0 || (index == last && value == 1) || (index % 2 == 1 && value == 1);
+        if !remove {
+            let tens = (value / 10) as u32;
+            let ones = (value % 10) as u32;
+            if tens > 0 {
+                part.push(char::from_u32(0x1371 + tens)?);
+            }
+            if ones > 0 {
+                part.push(char::from_u32(0x1368 + ones)?);
+            }
+        }
+        if index % 2 == 1 && value != 0 {
+            part.push(ETHIOPIC_HUNDRED);
+        } else if index % 2 == 0 && index != 0 {
+            part.push(ETHIOPIC_TEN_THOUSAND);
+        }
+        parts.push(part);
+    }
+    parts.reverse();
+    Some(parts.concat())
 }

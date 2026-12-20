@@ -15,14 +15,7 @@ use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// The `Attr` class, the `NamedNodeMap` proxy and the element methods.
-const CLASSES: &str = concat!(
-    "\n",
-    include_str!("js/core.js"),
-    include_str!("js/attr.js"),
-    include_str!("js/map.js"),
-    include_str!("js/element.js"),
-    include_str!("js/document.js")
-);
+const CLASSES: &str = include_str!("js/core.js");
 
 /// Installs the attribute classes and globals into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

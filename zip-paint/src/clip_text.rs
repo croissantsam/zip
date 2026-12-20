@@ -58,8 +58,13 @@ pub(super) fn paint_clip_text(
             continue;
         };
         let frame = Rect::of_box(&block);
-        let radius = frame.radius(block.border_radius);
-        paint_background(&mut layer_image, &block, frame, radius, assets);
+        paint_background(
+            &mut layer_image,
+            &block,
+            frame,
+            frame.radii(block.border_radii, block.border_radius),
+            assets,
+        );
         for run in runs.iter().filter(|run| holds_run(run)) {
             let area = Rect {
                 x: run.x.round() as i32,

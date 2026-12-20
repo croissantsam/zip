@@ -1,7 +1,7 @@
 //! The frame and sink of the line emitter.
 
 use super::super::lines;
-use super::super::style::Alignment;
+use super::super::style::{Alignment, BidiKind};
 use crate::{Containing, Flow, TextRun};
 
 /// Where the lines of one block are placed.
@@ -19,6 +19,13 @@ pub(crate) struct Frame {
     /// True when the text runs from right to left, so a line starts at its
     /// right edge and the glyphs of the line keep their order from there.
     pub rtl: bool,
+    /// True when `unicode-bidi: plaintext` lets the first strong character of
+    /// each line pick the paragraph direction.
+    pub plaintext: bool,
+    /// The explicit bidi scope of the block, which wraps each line.
+    pub base_kind: BidiKind,
+    /// Direction of the block's explicit bidi scope.
+    pub base_rtl: bool,
     /// Height of a line box that carries no text of its own.
     pub line_height: f32,
     /// True when `text-box-trim` drops the leading above the first line.

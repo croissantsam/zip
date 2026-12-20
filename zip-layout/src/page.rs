@@ -50,9 +50,13 @@ pub fn layout_page_with_images(
     };
 
     let texts = style_texts(document);
+    let media_size =
+        meta_viewport(document).unwrap_or((viewport.width() as f32, viewport.height() as f32));
     let sheets: Vec<StyleSheet<'_>> = texts
         .iter()
-        .filter_map(|text| StyleSheet::parse(text.as_str()).ok())
+        .filter_map(|text| {
+            StyleSheet::parse_with_viewport(text.as_str(), media_size.0, media_size.1).ok()
+        })
         .collect();
     let borrowed: Vec<&StyleSheet<'_>> = sheets.iter().collect();
     let styles = ComputedStyles::compute(document, &borrowed);
@@ -284,6 +288,7 @@ pub fn layout_page_with_images(
         y: margin_top,
         width: box_width,
         height: box_height,
+        floating: false,
         background: if body_contents {
             None
         } else {
@@ -294,6 +299,13 @@ pub fn layout_page_with_images(
         border_style,
         border_radius: radius(body_style, box_width, box_height),
         corner_shape: corner_shape(body_style),
+        border_radii: border_radii(body_style, box_width, box_height),
+        filter: filter_ops(body_style, PropertyId::Filter),
+        backdrop_filter: filter_ops(body_style, PropertyId::BackdropFilter),
+        blend_mode: blend_mode(body_style),
+        opacity: opacity(body_style),
+        transform_box: transform_box(body_style),
+        mask_gradient: mask_gradient(body_style, box_width, box_height),
         clip_path: clip_path(body_style, box_width, box_height),
         gradient: if body_contents {
             None
@@ -379,4 +391,44 @@ pub fn layout_page_with_images(
         svg: svg_shapes,
         image_urls,
     }
+}
+
+/// Reads the CSS pixel width from a `<meta name="viewport">` element.
+fn meta_viewport(document: &Document) -> Option<(f32, f32)> {
+    let mut pending = vec![document.root()];
+    while let Some(node) = pending.pop() {
+        let Some(current) = document.node(node) else {
+            continue;
+        };
+        if let Some(element) = current.as_element()
+            && element.qualified_name().eq_ignore_ascii_case("meta")
+        {
+            let mut name = None;
+            let mut content = None;
+            for attribute in element.attributes() {
+                if attribute.name().eq_ignore_ascii_case("name") {
+                    name = Some(attribute.value().to_ascii_lowercase());
+                } else if attribute.name().eq_ignore_ascii_case("content") {
+                    content = Some(attribute.value().to_ascii_lowercase());
+                }
+            }
+            if name.as_deref() == Some("viewport")
+                && let Some(content) = content
+            {
+                for part in content.split([',', ';']) {
+                    let part = part.trim();
+                    if let Some(value) = part.strip_prefix("width=")
+                        && let Ok(width) = value.trim().parse::<f32>()
+                        && width > 0.0
+                    {
+                        return Some((width, width));
+                    }
+                }
+            }
+        }
+        for child in current.children().iter().rev() {
+            pending.push(*child);
+        }
+    }
+    None
 }

@@ -15,21 +15,18 @@ use crate::rect::{self, Rect};
 use pattern::pattern;
 use zip_layout::{BorderStyle, CornerShape};
 
-/// Paints the border frame of a box.
-///
-/// A zero width, a box with no pixel, or a style of `None` paints nothing, which
-/// is what a missing border means.
-pub(crate) fn paint(
+/// Paints a border with per-corner radii. Solid borders use every corner; the
+/// other styles use one radius from the first corner.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint_radii(
     image: &mut RgbaImage,
     frame: Rect,
     declared_width: f32,
     color: [u8; 4],
     style: BorderStyle,
-    radius: f32,
+    radii: [[f32; 2]; 4],
     shape: CornerShape,
 ) {
-    // CSS floors a border width to whole device pixels, but a positive width
-    // below one pixel still paints one pixel.
     let width = if declared_width.is_finite() && declared_width > 0.0 {
         (declared_width.floor() as u32).max(1)
     } else {
@@ -38,7 +35,33 @@ pub(crate) fn paint(
     if width == 0 || frame.is_empty() || style == BorderStyle::None {
         return;
     }
-    paint_frame(image, frame, width, color, style, radius, shape);
+    if style != BorderStyle::Solid {
+        let radius = radii[0][0].min(radii[0][1]);
+        paint_frame(image, frame, width, color, style, radius, shape);
+        return;
+    }
+    if frame.is_empty() {
+        return;
+    }
+    let image_width = i64::from(image.width());
+    let image_height = i64::from(image.height());
+    let left = i64::from(frame.x).max(0);
+    let top = i64::from(frame.y).max(0);
+    let right = (i64::from(frame.x) + i64::from(frame.width)).min(image_width);
+    let bottom = (i64::from(frame.y) + i64::from(frame.height)).min(image_height);
+    for row in top..bottom {
+        for column in left..right {
+            let outer = crate::corner::inside_radii(frame, radii, shape, 0.0, column, row);
+            let inner = crate::corner::inside_radii(frame, radii, shape, width as f32, column, row);
+            if !outer || inner {
+                continue;
+            }
+            let (Ok(x), Ok(y)) = (u32::try_from(column), u32::try_from(row)) else {
+                continue;
+            };
+            rect::set(image, x, y, color);
+        }
+    }
 }
 
 /// Paints a frame of `width` pixels inside `frame`, with square corners.

@@ -26,16 +26,7 @@ use crate::ScriptError;
 use v8::{Function, Local, Object, PinScope};
 
 /// The engine of the reflection: parsers, accessors and link parts.
-const ENGINE: &str = concat!(
-    include_str!("js/engine.js"),
-    include_str!("js/parsers.js"),
-    include_str!("js/state.js"),
-    include_str!("js/accessors.js"),
-    include_str!("js/install.js"),
-    include_str!("js/translate.js"),
-    include_str!("js/links.js"),
-    include_str!("js/document.js"),
-);
+const ENGINE: &str = include_str!("js/engine.js");
 
 /// Installs the reflection table and its accessors into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {

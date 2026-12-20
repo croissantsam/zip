@@ -89,9 +89,9 @@ pub use color::Gradient;
 pub use font::FontSet;
 pub use page::{ImageSize, layout_page, layout_page_with_images};
 pub use types::{
-    BODY_MARGIN, Background, BlockBox, BorderStyle, BoxShadow, Clip, ContainingBlock, CornerShape,
-    Decoration, Glyph, ImageLayer, Layout, LineCap, LineJoin, MAX_CLIP_POINTS, ObjectFit, Outline,
-    Rule, SvgShape, TextRun, Transform,
+    BODY_MARGIN, Background, BlendMode, BlockBox, BorderStyle, BoxShadow, Clip, ContainingBlock,
+    CornerShape, Decoration, FilterOp, Glyph, ImageLayer, Layout, LineCap, LineJoin,
+    MAX_CLIP_POINTS, ObjectFit, Outline, Rule, SvgShape, TextRun, Transform, TransformBox,
 };
 
 pub(crate) use absolute::layout_absolute;

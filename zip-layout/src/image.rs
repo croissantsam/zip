@@ -4,8 +4,9 @@
 //! the painter, and the size of each decoded resource comes from the host in a
 //! map keyed by the URL as written in the document.
 
-mod background;
+pub(crate) mod background;
 mod content;
+mod image_set;
 mod link_params;
 mod replaced;
 

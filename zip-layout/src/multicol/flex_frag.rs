@@ -309,6 +309,57 @@ pub(super) fn fragment(
     }
 }
 
+/// Truncates the cross-axis gaps of a row flex container at fragmentainer
+/// boundaries.
+///
+/// `items` are the flex item boxes in document order. A gap between two row
+/// lines that crosses a fragment boundary does not push the next line into a
+/// later fragment: the next line moves to the start of the fragment after the
+/// previous line.
+pub(super) fn truncate_row_gaps(items: &mut [BlockBox], content_y: f32, fragment_height: f32) {
+    if fragment_height <= 0.0 || items.len() < 2 {
+        return;
+    }
+    let mut lines: Vec<(f32, f32)> = Vec::new();
+    for item in items.iter() {
+        if let Some(line) = lines.iter_mut().find(|line| (line.0 - item.y).abs() <= 0.5) {
+            line.1 = line.1.max(item.y + item.height);
+        } else {
+            lines.push((item.y, item.y + item.height));
+        }
+    }
+    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut shift = 0.0f32;
+    let mut changes: Vec<(f32, f32)> = Vec::new();
+    for pair in lines.windows(2) {
+        let previous_bottom = pair[0].1 + shift;
+        let original_top = pair[1].0;
+        let mut top = original_top + shift;
+        let previous_rel = previous_bottom - content_y;
+        let top_rel = top - content_y;
+        let previous_fragment = (previous_rel / fragment_height).floor();
+        let next_fragment = ((top_rel - 0.01) / fragment_height).floor();
+        if next_fragment > previous_fragment {
+            // The gap crosses a fragmentainer break: cut it away, so the next
+            // line starts right after the previous line.
+            let delta = previous_bottom - top;
+            shift += delta;
+            top = previous_bottom;
+            changes.push((original_top, top - original_top));
+        } else if (top - original_top).abs() > 0.01 {
+            changes.push((original_top, top - original_top));
+        }
+    }
+    for item in items.iter_mut() {
+        if let Some(&(_, delta)) = changes
+            .iter()
+            .find(|&&(original, _)| (item.y - original).abs() <= 0.5)
+        {
+            item.y += delta;
+        }
+    }
+}
+
 /// Exposes the clipping helper to the generic strip pass.
 pub(super) fn clip_rule(
     rule: &Rule,

@@ -10,6 +10,7 @@ use crate::*;
 use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyles, PropertyId};
 
+mod anchor;
 mod constraints;
 mod sizing;
 
@@ -21,10 +22,47 @@ use sizing::{Dimensions, resolve_dimensions};
 /// The box is laid out first at its static position, where the flow would put
 /// it, and it is placed against its containing block after that. The whole
 /// subtree then moves by the same shift, so a descendant keeps its place inside
+/// Reports whether an element makes the containing block of a fixed
+/// descendant.
+fn creates_fixed_containing_block(computed: &zip_style::ComputedStyle<'_>) -> bool {
+    for (property, keyword) in [
+        (PropertyId::Transform, "none"),
+        (PropertyId::Filter, "none"),
+        (PropertyId::BackdropFilter, "none"),
+    ] {
+        let value = computed.get(property).trim();
+        if !value.is_empty() && !value.eq_ignore_ascii_case(keyword) {
+            return true;
+        }
+    }
+    let contain = computed.get(PropertyId::Contain);
+    if contain.split_whitespace().any(|word| {
+        word.eq_ignore_ascii_case("paint")
+            || word.eq_ignore_ascii_case("layout")
+            || word.eq_ignore_ascii_case("strict")
+            || word.eq_ignore_ascii_case("content")
+    }) {
+        return true;
+    }
+    let will_change = computed.get(PropertyId::WillChange);
+    will_change
+        .split([',', ' ', '\t', '\n'])
+        .map(str::trim)
+        .any(|word| {
+            word.eq_ignore_ascii_case("transform")
+                || word.eq_ignore_ascii_case("filter")
+                || word.eq_ignore_ascii_case("backdrop-filter")
+                || word.eq_ignore_ascii_case("perspective")
+                || word.eq_ignore_ascii_case("contain")
+        })
+}
+
 /// the box. The box takes no place in the flow: the caller does not advance.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_absolute(
     document: &Document,
     node: NodeId,
+    parent_node: NodeId,
     styles: &ComputedStyles<'_>,
     static_top: f32,
     parent: ContentRect,
@@ -32,6 +70,37 @@ pub(crate) fn layout_absolute(
     flow: &mut Flow<'_>,
 ) {
     let style = styles.get(node);
+    // A fixed box takes the viewport as its containing block, unless an
+    // ancestor creates a fixed-position containing block: a transform, a
+    // filter, containment, or `will-change` on one of them.
+    let fixed_positioned_ancestor = document.node(node).and_then(|current| {
+        let mut parent = current.parent();
+        while let Some(ancestor) = parent {
+            let computed = styles.get(ancestor)?;
+            if creates_fixed_containing_block(computed) {
+                return Some(true);
+            }
+            parent = document.node(ancestor).and_then(|node| node.parent());
+        }
+        Some(false)
+    });
+    let containing = if style.is_some_and(|computed| {
+        computed
+            .get(PropertyId::Position)
+            .trim()
+            .eq_ignore_ascii_case("fixed")
+    }) && !fixed_positioned_ancestor.unwrap_or(false)
+    {
+        Containing {
+            x: 0.0,
+            y: 0.0,
+            width: flow.viewport.width() as f32,
+            height: Some(flow.viewport.height() as f32),
+            owner: ContainingBlock::Viewport,
+        }
+    } else {
+        containing
+    };
     let is_image = is_image_element(document, node);
     let is_svg = is_svg_element(document, node);
     let aspect = crate::aspect::read(style);
@@ -76,7 +145,56 @@ pub(crate) fn layout_absolute(
     let margin_bottom_auto = matches!(length(style, PropertyId::MarginBottom), Some(Length::Auto));
     let edges_x = padding_left + padding_right + left_width + right_width;
     let edges_y = padding_top + padding_bottom + top_width + bottom_width;
-    let offsets = offsets(style, base, containing.height);
+    let area = anchor::area_for(
+        document,
+        styles,
+        flow,
+        node,
+        parent_node,
+        parent,
+        containing,
+    );
+    let raw_containing = containing;
+    let containing = area.map_or(containing, |area| Containing {
+        x: area.region_x(),
+        y: area.region_y(),
+        width: area.region_width(),
+        height: Some(area.region_height()),
+        owner: raw_containing.owner,
+    });
+    let base = containing.width;
+    let mut offsets = offsets(style, base, containing.height);
+    for (property, slot) in [
+        (PropertyId::Left, &mut offsets.left),
+        (PropertyId::Right, &mut offsets.right),
+        (PropertyId::Top, &mut offsets.top),
+        (PropertyId::Bottom, &mut offsets.bottom),
+    ] {
+        if anchor::inset_uses_anchor(style, property) {
+            let rect = anchor::anchor_for_property(
+                document,
+                styles,
+                flow,
+                node,
+                parent_node,
+                parent,
+                containing,
+                property,
+            );
+            if let Some(value) = anchor::inset(style, property, rect, containing) {
+                *slot = Some(value);
+            }
+        }
+    }
+    let width_auto = matches!(length(style, PropertyId::Width), Some(Length::Auto) | None);
+    // Static position and over-constrained offsets follow the containing
+    // block's direction, not the direction of the positioned box itself.
+    let rtl = styles.get(parent_node).is_some_and(|computed| {
+        computed
+            .get(PropertyId::Direction)
+            .trim()
+            .eq_ignore_ascii_case("rtl")
+    });
 
     let Dimensions {
         content_width,
@@ -85,6 +203,8 @@ pub(crate) fn layout_absolute(
     } = resolve_dimensions(
         document,
         node,
+        parent_node,
+        parent,
         styles,
         style,
         flow,
@@ -112,12 +232,20 @@ pub(crate) fn layout_absolute(
         y: static_top,
         width: box_width,
         height: 0.0,
+        floating: false,
         background: background(style),
         border_width,
         border_color,
         border_style,
         border_radius: 0.0,
         corner_shape: CornerShape::Round,
+        border_radii: [[0.0; 2]; 4],
+        filter: [FilterOp::None; 4],
+        backdrop_filter: [FilterOp::None; 4],
+        blend_mode: BlendMode::Normal,
+        opacity: 1.0,
+        transform_box: TransformBox::ViewBox,
+        mask_gradient: None,
         clip_path: None,
         gradient: None,
         gradient2: None,
@@ -162,19 +290,24 @@ pub(crate) fn layout_absolute(
         let children_height = crate::flow::layout_children_contained(
             document, node, styles, content, false, inside, flow,
         );
-        let text_height = text::layout_inline(
-            text::InlineContent {
-                document,
-                styles,
-                node,
-                x: content.x,
-                y: content.y + children_height,
-                width: content.width,
-                fonts: flow.fonts,
-                images: Some(flow.image_sizes),
-            },
-            flow.runs,
-        );
+        let text_height = if crate::multicol::handles_inline(document, node, styles) {
+            // The multi-column pass already laid out the inline content.
+            0.0
+        } else {
+            text::layout_inline(
+                text::InlineContent {
+                    document,
+                    styles,
+                    node,
+                    x: content.x,
+                    y: content.y + children_height,
+                    width: content.width,
+                    fonts: flow.fonts,
+                    images: Some(flow.image_sizes),
+                },
+                flow.runs,
+            )
+        };
         (children_height, text_height)
     };
     let natural_content_height = children_height + text_height;
@@ -198,7 +331,7 @@ pub(crate) fn layout_absolute(
         }
         None if height_keyword => natural_content_height,
         None => match (offsets.top, offsets.bottom, containing.height) {
-            (Some(top), Some(bottom), Some(base)) => {
+            (Some(top), Some(bottom), Some(base)) if !crate::table::is_table(style) => {
                 (base - top - bottom - edges_y - margin_top - margin_bottom).max(0.0)
             }
             _ => natural_content_height,
@@ -214,6 +347,7 @@ pub(crate) fn layout_absolute(
             edges: edges_y,
             viewport: Some(flow.viewport),
             border_box: border_box(style),
+            content: Some(natural_content_height),
         },
     ) + edges_y;
 
@@ -228,12 +362,6 @@ pub(crate) fn layout_absolute(
                     margin_left = free / 2.0;
                     margin_right = free / 2.0;
                 } else {
-                    let rtl = style.is_some_and(|computed| {
-                        computed
-                            .get(PropertyId::Direction)
-                            .trim()
-                            .eq_ignore_ascii_case("rtl")
-                    });
                     if rtl {
                         margin_right = 0.0;
                         margin_left = free;
@@ -261,12 +389,16 @@ pub(crate) fn layout_absolute(
             (false, false) => {}
         }
     }
-    let x = match (offsets.left, offsets.right) {
+    let mut x = match (offsets.left, offsets.right) {
+        (Some(_), Some(right)) if !width_auto && rtl => {
+            containing.x + containing.width - right - margin_right - box_width
+        }
         (Some(left), _) => containing.x + left + margin_left,
         (None, Some(right)) => containing.x + containing.width - right - margin_right - box_width,
+        (None, None) if rtl => parent.x + parent.width - margin_right - box_width,
         (None, None) => parent.x + margin_left,
     };
-    let y = match (offsets.top, offsets.bottom) {
+    let mut y = match (offsets.top, offsets.bottom) {
         (Some(top), _) => containing.y + top + margin_top,
         (None, Some(bottom)) => match containing.height {
             Some(base) => containing.y + base - bottom - margin_bottom - height,
@@ -274,6 +406,160 @@ pub(crate) fn layout_absolute(
         },
         (None, None) => static_top,
     };
+    if let Some(area) = area
+        && offsets.left.is_none()
+        && offsets.right.is_none()
+        && offsets.top.is_none()
+        && offsets.bottom.is_none()
+    {
+        let (placed_x, placed_y) = area.place(
+            style,
+            box_width,
+            height,
+            [margin_left, margin_top, margin_right, margin_bottom],
+        );
+        x = placed_x;
+        y = placed_y;
+    }
+    // A simple `flip-block` / `flip-inline` fallback moves a box that
+    // overflows its containing block to the other side of its anchor.
+    let fallback = style.map_or_else(String::new, |computed| {
+        computed.get(PropertyId::PositionTryFallbacks).to_owned()
+    });
+    if (fallback.contains("flip-block") || fallback.contains("flip-inline"))
+        && let Some(rect) = anchor::anchor_rect(
+            document,
+            styles,
+            flow,
+            node,
+            parent_node,
+            parent,
+            containing,
+        )
+    {
+        if fallback.contains("flip-block")
+            && let Some(extent) = containing.height
+        {
+            let bottom = containing.y + extent;
+            if offsets.top.is_some() && y + height > bottom {
+                y = rect.y - height - margin_bottom;
+            } else if offsets.bottom.is_some() && y < containing.y {
+                y = rect.y + rect.height + margin_top;
+            }
+        }
+        if fallback.contains("flip-inline") {
+            let right = containing.x + containing.width;
+            if offsets.left.is_some() && x + box_width > right {
+                x = rect.x - box_width - margin_right;
+            } else if offsets.right.is_some() && x < containing.x {
+                x = rect.x + rect.width + margin_left;
+            }
+        }
+    }
+    let anchor_center = |property: PropertyId| {
+        style.is_some_and(|computed| {
+            computed
+                .get(property)
+                .split_whitespace()
+                .last()
+                .is_some_and(|word| word.eq_ignore_ascii_case("anchor-center"))
+        })
+    };
+    let center_like = |property: PropertyId| {
+        style.is_some_and(|computed| {
+            computed
+                .get(property)
+                .split_whitespace()
+                .last()
+                .is_some_and(|word| {
+                    word.eq_ignore_ascii_case("anchor-center")
+                        || word.eq_ignore_ascii_case("center")
+                })
+        })
+    };
+    // Grid and flex containers place an absolutely positioned child in its
+    // grid area or flex line, with its own alignment; a plain containing block
+    // uses the child's `align-self` and `justify-self` here.
+    let parent_places = styles.get(parent_node).is_some_and(|computed| {
+        crate::grid::is_grid(Some(computed)) || crate::flex_style::is_flex(Some(computed))
+    });
+    if anchor_center(PropertyId::JustifySelf)
+        || anchor_center(PropertyId::AlignSelf)
+        || (!parent_places
+            && (center_like(PropertyId::JustifySelf) || center_like(PropertyId::AlignSelf)))
+    {
+        let rect = anchor::anchor_rect(
+            document,
+            styles,
+            flow,
+            node,
+            parent_node,
+            parent,
+            containing,
+        );
+        let vertical = style.is_some_and(|computed| {
+            let mode = computed.get(PropertyId::WritingMode);
+            mode.contains("vertical") || mode.contains("sideways")
+        });
+        let horizontal_self = if vertical {
+            PropertyId::AlignSelf
+        } else {
+            PropertyId::JustifySelf
+        };
+        let vertical_self = if vertical {
+            PropertyId::JustifySelf
+        } else {
+            PropertyId::AlignSelf
+        };
+        let horizontal_centre = anchor_center(horizontal_self)
+            || (rect.is_none()
+                && center_like(horizontal_self)
+                && offsets.left.is_none()
+                && offsets.right.is_none());
+        if horizontal_centre {
+            let centred = rect.map_or(f32::NAN, |rect| {
+                rect.x + rect.width / 2.0 - (box_width + margin_left + margin_right) / 2.0
+                    + margin_left
+            });
+            let left = offsets.left.unwrap_or(0.0);
+            let right = offsets.right.unwrap_or(0.0);
+            let low = containing.x + left + margin_left;
+            let high = containing.x + containing.width - right - margin_right - box_width;
+            x = if low <= high {
+                if centred.is_finite() {
+                    centred.clamp(low, high)
+                } else {
+                    (low + high) / 2.0
+                }
+            } else {
+                centred
+            };
+        }
+        let vertical_centre = anchor_center(vertical_self)
+            || (rect.is_none()
+                && center_like(vertical_self)
+                && offsets.top.is_none()
+                && offsets.bottom.is_none());
+        if vertical_centre && let Some(extent) = containing.height {
+            let centred = rect.map_or(f32::NAN, |rect| {
+                rect.y + rect.height / 2.0 - (height + margin_top + margin_bottom) / 2.0
+                    + margin_top
+            });
+            let top = offsets.top.unwrap_or(0.0);
+            let bottom = offsets.bottom.unwrap_or(0.0);
+            let low = containing.y + top + margin_top;
+            let high = containing.y + extent - bottom - margin_bottom - height;
+            y = if low <= high {
+                if centred.is_finite() {
+                    centred.clamp(low, high)
+                } else {
+                    (low + high) / 2.0
+                }
+            } else {
+                centred
+            };
+        }
+    }
 
     let provisional = flow
         .boxes
@@ -380,6 +666,7 @@ pub(crate) fn layout_absolute(
         block.background_image = background_image;
         block.background_image2 = background_image2;
         block.content_image = content_image;
+        set_paint_fields(block, style, box_width, height);
         block.transform = transform(
             style,
             Place {

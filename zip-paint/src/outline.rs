@@ -7,8 +7,8 @@
 
 use crate::RgbaImage;
 use crate::border;
-use crate::rect::Rect;
-use zip_layout::Outline;
+use crate::rect::{self, Rect};
+use zip_layout::{BorderStyle, CornerShape, Outline};
 
 /// Paints the outline of one box, outside its border box.
 ///
@@ -28,6 +28,75 @@ pub(crate) fn paint(image: &mut RgbaImage, frame: Rect, outline: &Outline) {
         return;
     };
     border::frame(image, outer, width, outline.color, outline.style);
+}
+
+/// Paints the outline of a box with rounded or shaped corners.
+///
+/// The outline follows the border radius of the box, grown by the offset and
+/// the outline width. Only a solid outline uses the shaped path.
+pub(crate) fn paint_shaped(
+    image: &mut RgbaImage,
+    frame: Rect,
+    outline: &Outline,
+    radii: [[f32; 2]; 4],
+    shape: CornerShape,
+) {
+    if outline.style != BorderStyle::Solid {
+        paint(image, frame, outline);
+        return;
+    }
+    let width = if outline.width.is_finite() && outline.width > 0.0 {
+        (outline.width.floor() as u32).max(1)
+    } else {
+        0
+    };
+    if width == 0 || outline.color[3] == 0 {
+        return;
+    }
+    let flat = radii
+        .iter()
+        .all(|corner| corner[0] <= 0.0 || corner[1] <= 0.0);
+    if flat && shape == CornerShape::Round {
+        paint(image, frame, outline);
+        return;
+    }
+    let Some(outer_rect) = outer(frame, outline.offset, width) else {
+        return;
+    };
+    let offset = if outline.offset.is_finite() {
+        outline.offset
+    } else {
+        0.0
+    };
+    let grow = (offset + width as f32).max(0.0);
+    let outer_radii = radii.map(|corner| [corner[0] + grow, corner[1] + grow]);
+    let left = i64::from(outer_rect.x).max(0);
+    let top = i64::from(outer_rect.y).max(0);
+    let right =
+        (i64::from(outer_rect.x) + i64::from(outer_rect.width)).min(i64::from(image.width()));
+    let bottom =
+        (i64::from(outer_rect.y) + i64::from(outer_rect.height)).min(i64::from(image.height()));
+    for row in top..bottom {
+        for column in left..right {
+            let outside =
+                crate::corner::inside_radii(outer_rect, outer_radii, shape, 0.0, column, row);
+            let inside = crate::corner::inside_radii(
+                outer_rect,
+                outer_radii,
+                shape,
+                width as f32,
+                column,
+                row,
+            );
+            if !outside || inside {
+                continue;
+            }
+            let (Ok(x), Ok(y)) = (u32::try_from(column), u32::try_from(row)) else {
+                continue;
+            };
+            rect::set(image, x, y, outline.color);
+        }
+    }
 }
 
 /// Returns the rectangle a frame of `width` pixels outside the box, `offset`

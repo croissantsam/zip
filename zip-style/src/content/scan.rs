@@ -161,9 +161,9 @@ pub(super) fn starts_with_ci(text: &str, prefix: &str) -> bool {
 /// Reads one attribute of an element, ignoring ASCII case.
 pub(super) fn attribute<'a>(document: &'a Document, node: NodeId, name: &str) -> Option<&'a str> {
     let element = document.node(node)?.as_element()?;
-    let ignore_case = document
-        .root_of(node)
-        .is_some_and(|root| document.is_html_document(root));
+    let ignore_case = document.root_of(node).is_some_and(|root| {
+        document.is_html_document(root) && !xhtml_serialization(document, root)
+    });
     element
         .attributes()
         .iter()
@@ -175,4 +175,22 @@ pub(super) fn attribute<'a>(document: &'a Document, node: NodeId, name: &str) ->
             }
         })
         .map(|attribute| attribute.value())
+}
+
+/// Reports whether a document root carries the XHTML namespace declaration, so
+/// attribute names in `attr()` compare case sensitively.
+fn xhtml_serialization(document: &Document, root: NodeId) -> bool {
+    let Some(root) = document.node(root) else {
+        return false;
+    };
+    root.children().iter().any(|child| {
+        document.node(*child).is_some_and(|node| {
+            node.data().as_element().is_some_and(|element| {
+                element.attributes().iter().any(|attribute| {
+                    attribute.name().eq_ignore_ascii_case("xmlns")
+                        && attribute.value() == "http://www.w3.org/1999/xhtml"
+                })
+            })
+        })
+    })
 }

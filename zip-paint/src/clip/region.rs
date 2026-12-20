@@ -1,7 +1,7 @@
 //! The canvas region a mask must save and restore.
 
 use crate::rect::Rect;
-use zip_layout::{BlockBox, Clip};
+use zip_layout::{BlockBox, Clip, FilterOp};
 
 /// Returns the canvas rectangle a mask must save and restore.
 ///
@@ -113,6 +113,38 @@ pub(crate) fn region(block: &BlockBox, frame: Rect) -> Rect {
                     bottom = bottom.max(y);
                 }
             }
+        }
+    }
+    for op in &block.filter {
+        match *op {
+            FilterOp::Blur(sigma) => {
+                let pad = crate::filter::spread(sigma) as i64;
+                left -= pad;
+                top -= pad;
+                right += pad;
+                bottom += pad;
+            }
+            FilterOp::DropShadow {
+                x,
+                y,
+                blur: sigma,
+                color,
+            } => {
+                let pad = crate::filter::spread(sigma) as i64;
+                let dx = if x.is_finite() { x.round() as i64 } else { 0 };
+                let dy = if y.is_finite() { y.round() as i64 } else { 0 };
+                let shadow_left = i64::from(frame.x) + dx.min(0) - pad;
+                let shadow_top = i64::from(frame.y) + dy.min(0) - pad;
+                let shadow_right = i64::from(frame.x) + i64::from(frame.width) + dx.max(0) + pad;
+                let shadow_bottom = i64::from(frame.y) + i64::from(frame.height) + dy.max(0) + pad;
+                if color[3] > 0 {
+                    left = left.min(shadow_left);
+                    top = top.min(shadow_top);
+                    right = right.max(shadow_right);
+                    bottom = bottom.max(shadow_bottom);
+                }
+            }
+            _ => {}
         }
     }
     Rect {

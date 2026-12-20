@@ -31,9 +31,4 @@ pub(crate) use write::*;
 
 /// The JavaScript side of the document: the `Document` interface, the
 /// `ownerDocument` getter and the tree roots.
-const CLASSES: &str = concat!(
-    include_str!("js/core.js"),
-    include_str!("js/fonts.js"),
-    include_str!("js/editing.js"),
-    include_str!("js/document.js"),
-);
+const CLASSES: &str = include_str!("js/core.js");

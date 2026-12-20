@@ -1,10 +1,10 @@
 //! Matrix, transfer and color space conversions for relative colors.
 
-pub(super) type Matrix = [[f64; 3]; 3];
+pub(crate) type Matrix = [[f64; 3]; 3];
 
 /// Applies a linear-to-encoded conversion to a vector in a space, given the
 /// inverse of its matrix to XYZ.
-pub(super) fn encode_space(
+pub(crate) fn encode_space(
     linear_matrix: Matrix,
     xyz: [f64; 3],
     encode: fn(f64) -> f64,
@@ -13,12 +13,12 @@ pub(super) fn encode_space(
 }
 
 /// Converts XYZ relative to D65 into encoded sRGB from 0 to 1.
-pub(super) fn xyz_to_srgb(xyz: [f64; 3]) -> [f64; 3] {
+pub(crate) fn xyz_to_srgb(xyz: [f64; 3]) -> [f64; 3] {
     mul(inv(SRGB_TO_XYZ), xyz).map(encode_srgb)
 }
 
 /// Multiplies a 3 by 3 matrix by a column vector.
-pub(super) fn mul(matrix: Matrix, vector: [f64; 3]) -> [f64; 3] {
+pub(crate) fn mul(matrix: Matrix, vector: [f64; 3]) -> [f64; 3] {
     [
         matrix[0][0] * vector[0] + matrix[0][1] * vector[1] + matrix[0][2] * vector[2],
         matrix[1][0] * vector[0] + matrix[1][1] * vector[1] + matrix[1][2] * vector[2],
@@ -27,7 +27,7 @@ pub(super) fn mul(matrix: Matrix, vector: [f64; 3]) -> [f64; 3] {
 }
 
 /// Inverts a 3 by 3 matrix; a singular matrix gives zeroes, never a panic.
-pub(super) fn inv(m: Matrix) -> Matrix {
+pub(crate) fn inv(m: Matrix) -> Matrix {
     let a = m[0][0];
     let b = m[0][1];
     let c = m[0][2];
@@ -62,31 +62,31 @@ pub(super) fn inv(m: Matrix) -> Matrix {
 }
 
 /// Linear sRGB to XYZ relative to D65.
-pub(super) const SRGB_TO_XYZ: Matrix = [
+pub(crate) const SRGB_TO_XYZ: Matrix = [
     [0.4123907992659595, 0.357584339383878, 0.1804807884018343],
     [0.21263900587151036, 0.715168678767756, 0.07219231536073371],
     [0.01933081871559182, 0.11919477979462598, 0.9505321522496607],
 ];
 /// Linear display-p3 to XYZ relative to D65.
-pub(super) const P3_TO_XYZ: Matrix = [
+pub(crate) const P3_TO_XYZ: Matrix = [
     [0.4865709486482162, 0.26566769316909306, 0.1982172852343625],
     [0.2289745640697488, 0.6917385218365064, 0.079286914093745],
     [0.0, 0.04511338185890264, 1.043944368900976],
 ];
 /// Linear a98-rgb to XYZ relative to D65.
-pub(super) const A98_TO_XYZ: Matrix = [
+pub(crate) const A98_TO_XYZ: Matrix = [
     [0.5766690429101305, 0.1855582379065463, 0.1882286462349947],
     [0.29734497525053605, 0.6273635662554661, 0.07529145849399788],
     [0.02703136138641234, 0.07068885253582723, 0.9913375368376388],
 ];
 /// Linear rec2020 to XYZ relative to D65.
-pub(super) const REC2020_TO_XYZ: Matrix = [
+pub(crate) const REC2020_TO_XYZ: Matrix = [
     [0.6369580483012914, 0.14461690358620832, 0.1688809751641721],
     [0.2627002120112671, 0.6779980715188708, 0.05930171646986196],
     [0.0, 0.028072693049087428, 1.060985057710791],
 ];
 /// Linear ProPhoto RGB to XYZ relative to D50.
-pub(super) const PROPHOTO_TO_XYZ_D50: Matrix = [
+pub(crate) const PROPHOTO_TO_XYZ_D50: Matrix = [
     [0.7977604896723027, 0.13518583717574031, 0.0313493495815248],
     [
         0.2880711282292934,
@@ -96,7 +96,7 @@ pub(super) const PROPHOTO_TO_XYZ_D50: Matrix = [
     [0.0, 0.0, 0.8251046025104601],
 ];
 /// Bradford adaptation from XYZ relative to D65 to XYZ relative to D50.
-pub(super) const D65_TO_D50: Matrix = [
+pub(crate) const D65_TO_D50: Matrix = [
     [
         1.0479298208405488,
         0.022946793341019088,
@@ -114,7 +114,7 @@ pub(super) const D65_TO_D50: Matrix = [
     ],
 ];
 /// Bradford adaptation from XYZ relative to D50 back to XYZ relative to D65.
-pub(super) const D50_TO_D65: Matrix = [
+pub(crate) const D50_TO_D65: Matrix = [
     [
         0.9554734527042182,
         -0.023098536874261423,
@@ -132,10 +132,10 @@ pub(super) const D50_TO_D65: Matrix = [
     ],
 ];
 /// The whitepoint of D50, as CSS Color 4 states it.
-pub(super) const WHITE_D50: [f64; 3] = [0.9642956764295677, 1.0, 0.8251046025104602];
+pub(crate) const WHITE_D50: [f64; 3] = [0.9642956764295677, 1.0, 0.8251046025104602];
 
 /// The linear part of the sRGB transfer, decoding an encoded channel.
-pub(super) fn decode_srgb(value: f64) -> f64 {
+pub(crate) fn decode_srgb(value: f64) -> f64 {
     if value.abs() <= 0.04045 {
         value / 12.92
     } else {
@@ -144,7 +144,7 @@ pub(super) fn decode_srgb(value: f64) -> f64 {
 }
 
 /// Encodes a linear sRGB channel with the sRGB transfer.
-pub(super) fn encode_srgb(value: f64) -> f64 {
+pub(crate) fn encode_srgb(value: f64) -> f64 {
     if value.abs() <= 0.0031308 {
         12.92 * value
     } else {
@@ -153,27 +153,27 @@ pub(super) fn encode_srgb(value: f64) -> f64 {
 }
 
 /// Decodes an a98-rgb channel, whose transfer is a pure power.
-pub(super) fn decode_a98(value: f64) -> f64 {
+pub(crate) fn decode_a98(value: f64) -> f64 {
     value.signum() * value.abs().powf(563.0 / 256.0)
 }
 
 /// Encodes a linear a98-rgb channel.
-pub(super) fn encode_a98(value: f64) -> f64 {
+pub(crate) fn encode_a98(value: f64) -> f64 {
     value.signum() * value.abs().powf(256.0 / 563.0)
 }
 
 /// Decodes a rec2020 channel.
-pub(super) fn decode_rec2020(value: f64) -> f64 {
+pub(crate) fn decode_rec2020(value: f64) -> f64 {
     value.signum() * value.abs().powf(2.4)
 }
 
 /// Encodes a linear rec2020 channel.
-pub(super) fn encode_rec2020(value: f64) -> f64 {
+pub(crate) fn encode_rec2020(value: f64) -> f64 {
     value.signum() * value.abs().powf(1.0 / 2.4)
 }
 
 /// Decodes a ProPhoto RGB channel.
-pub(super) fn decode_prophoto(value: f64) -> f64 {
+pub(crate) fn decode_prophoto(value: f64) -> f64 {
     if value.abs() <= 16.0 / 512.0 {
         value / 16.0
     } else {
@@ -182,7 +182,7 @@ pub(super) fn decode_prophoto(value: f64) -> f64 {
 }
 
 /// Encodes a linear ProPhoto RGB channel.
-pub(super) fn encode_prophoto(value: f64) -> f64 {
+pub(crate) fn encode_prophoto(value: f64) -> f64 {
     if value.abs() >= 1.0 / 512.0 {
         value.signum() * value.abs().powf(1.0 / 1.8)
     } else {
@@ -191,7 +191,7 @@ pub(super) fn encode_prophoto(value: f64) -> f64 {
 }
 
 /// Converts XYZ relative to D50 into CIELAB with the D50 whitepoint.
-pub(super) fn xyz50_to_lab(xyz: [f64; 3]) -> [f64; 3] {
+pub(crate) fn xyz50_to_lab(xyz: [f64; 3]) -> [f64; 3] {
     const EPSILON: f64 = 216.0 / 24389.0;
     const KAPPA: f64 = 24389.0 / 27.0;
     let scaled = [
@@ -214,7 +214,7 @@ pub(super) fn xyz50_to_lab(xyz: [f64; 3]) -> [f64; 3] {
 }
 
 /// Converts CIELAB with the D50 whitepoint into XYZ relative to D50.
-pub(super) fn lab_to_xyz50(lab: [f64; 3]) -> [f64; 3] {
+pub(crate) fn lab_to_xyz50(lab: [f64; 3]) -> [f64; 3] {
     const EPSILON: f64 = 216.0 / 24389.0;
     const KAPPA: f64 = 24389.0 / 27.0;
     let f1 = (lab[0] + 16.0) / 116.0;
@@ -239,7 +239,7 @@ pub(super) fn lab_to_xyz50(lab: [f64; 3]) -> [f64; 3] {
 }
 
 /// Converts CIELAB into CIELCH.
-pub(super) fn lab_to_lch(lab: [f64; 3]) -> [f64; 3] {
+pub(crate) fn lab_to_lch(lab: [f64; 3]) -> [f64; 3] {
     let chroma = lab[1].hypot(lab[2]);
     let hue = if chroma == 0.0 {
         0.0
@@ -250,13 +250,13 @@ pub(super) fn lab_to_lch(lab: [f64; 3]) -> [f64; 3] {
 }
 
 /// Converts CIELCH into CIELAB.
-pub(super) fn lch_to_lab(lch: [f64; 3]) -> [f64; 3] {
+pub(crate) fn lch_to_lab(lch: [f64; 3]) -> [f64; 3] {
     let radians = lch[2].to_radians();
     [lch[0], lch[1] * radians.cos(), lch[1] * radians.sin()]
 }
 
 /// Converts XYZ relative to D65 into OKLab.
-pub(super) fn xyz_to_oklab(xyz: [f64; 3]) -> [f64; 3] {
+pub(crate) fn xyz_to_oklab(xyz: [f64; 3]) -> [f64; 3] {
     const XYZ_TO_LMS: Matrix = [
         [0.819022437996703, 0.3619062600528904, -0.1288737815209879],
         [0.0329836539323885, 0.9292868615863434, 0.0361446663506424],
@@ -272,7 +272,7 @@ pub(super) fn xyz_to_oklab(xyz: [f64; 3]) -> [f64; 3] {
 }
 
 /// Converts OKLab into XYZ relative to D65.
-pub(super) fn oklab_to_xyz(lab: [f64; 3]) -> [f64; 3] {
+pub(crate) fn oklab_to_xyz(lab: [f64; 3]) -> [f64; 3] {
     const OKLAB_TO_LMS: Matrix = [
         [1.0, 0.3963377773761749, 0.2158037573099136],
         [1.0, -0.1055613458156586, -0.0638541728258133],
@@ -288,7 +288,7 @@ pub(super) fn oklab_to_xyz(lab: [f64; 3]) -> [f64; 3] {
 }
 
 /// Converts sRGB from 0 to 1 into HSL, with saturation and lightness in 0 to 100.
-pub(super) fn rgb_to_hsl(rgb: [f64; 3]) -> [f64; 3] {
+pub(crate) fn rgb_to_hsl(rgb: [f64; 3]) -> [f64; 3] {
     let [red, green, blue] = rgb;
     let high = red.max(green).max(blue);
     let low = red.min(green).min(blue);
@@ -313,7 +313,7 @@ pub(super) fn rgb_to_hsl(rgb: [f64; 3]) -> [f64; 3] {
 
 /// Converts HSL, with hue in degrees and saturation and lightness in 0 to 100,
 /// into sRGB from 0 to 1.
-pub(super) fn hsl_to_rgb(hsl: [f64; 3]) -> [f64; 3] {
+pub(crate) fn hsl_to_rgb(hsl: [f64; 3]) -> [f64; 3] {
     let hue = hsl[0].rem_euclid(360.0);
     let saturation = hsl[1].clamp(0.0, 100.0) / 100.0;
     let lightness = hsl[2].clamp(0.0, 100.0) / 100.0;
@@ -334,7 +334,7 @@ pub(super) fn hsl_to_rgb(hsl: [f64; 3]) -> [f64; 3] {
 
 /// Converts sRGB from 0 to 1 into HWB, with hue in degrees and whiteness and
 /// blackness in 0 to 100.
-pub(super) fn rgb_to_hwb(rgb: [f64; 3]) -> [f64; 3] {
+pub(crate) fn rgb_to_hwb(rgb: [f64; 3]) -> [f64; 3] {
     let [red, green, blue] = rgb;
     let high = red.max(green).max(blue);
     let low = red.min(green).min(blue);
@@ -352,7 +352,7 @@ pub(super) fn rgb_to_hwb(rgb: [f64; 3]) -> [f64; 3] {
 }
 
 /// Converts HWB into sRGB from 0 to 1.
-pub(super) fn hwb_to_rgb(hwb: [f64; 3]) -> [f64; 3] {
+pub(crate) fn hwb_to_rgb(hwb: [f64; 3]) -> [f64; 3] {
     let hue = hwb[0].rem_euclid(360.0);
     let white = hwb[1].max(0.0) / 100.0;
     let black = hwb[2].max(0.0) / 100.0;

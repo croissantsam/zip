@@ -76,6 +76,9 @@ pub(super) fn expand<'v>(
                         grow = Some(found);
                     } else if shrink.is_none() {
                         shrink = Some(found);
+                    } else if basis.is_none() && word.trim().parse::<f32>() == Ok(0.0) {
+                        // A unitless zero is a valid `flex-basis` length.
+                        basis = Some(word);
                     } else {
                         return Some(1);
                     }
@@ -132,6 +135,65 @@ pub(super) fn expand<'v>(
         return Some(0);
     }
 
+    if name.eq_ignore_ascii_case("list-style") {
+        let mut kind = None;
+        let mut position = None;
+        let mut image = None;
+        let mut count = 0;
+        for part in split_parts(value) {
+            count += 1;
+            if part.eq_ignore_ascii_case("inside") || part.eq_ignore_ascii_case("outside") {
+                if position.replace(part).is_some() {
+                    return Some(1);
+                }
+            } else if part.eq_ignore_ascii_case("none") {
+                if kind.is_none() && image.is_none() {
+                    kind = Some("none");
+                    image = Some("none");
+                } else if kind.is_none() {
+                    kind = Some("none");
+                } else if image.is_none() {
+                    image = Some("none");
+                } else {
+                    return Some(1);
+                }
+            } else if part.starts_with(['"', '\''])
+                || part.to_ascii_lowercase().starts_with("url(")
+                || part.to_ascii_lowercase().contains("gradient(")
+            {
+                let slot = if part.starts_with(['"', '\'']) {
+                    &mut kind
+                } else {
+                    &mut image
+                };
+                if slot.replace(part).is_some() {
+                    return Some(1);
+                }
+            } else if kind.replace(part).is_some() {
+                return Some(1);
+            }
+        }
+        if count == 0 || count > 3 {
+            return Some(1);
+        }
+        add(
+            PropertyId::ListStyleType,
+            kind.unwrap_or(PropertyId::ListStyleType.initial()),
+            0,
+        );
+        add(
+            PropertyId::ListStylePosition,
+            position.unwrap_or(PropertyId::ListStylePosition.initial()),
+            1,
+        );
+        add(
+            PropertyId::ListStyleImage,
+            image.unwrap_or(PropertyId::ListStyleImage.initial()),
+            2,
+        );
+        return Some(0);
+    }
+
     if name.eq_ignore_ascii_case("columns") {
         // `columns` names a column count and a column width, in either order.
         // `auto` leaves the matching longhand at its initial value.
@@ -175,8 +237,39 @@ fn flow_value(property: PropertyId, value: &str) -> Option<&str> {
         PropertyId::AlignContent => value::align_content(value),
         PropertyId::Clear => value::clear(value),
         PropertyId::Direction => value::direction(value),
+        PropertyId::ColumnCount => column_count(value),
+        PropertyId::ColumnWidth | PropertyId::ColumnHeight => column_length(value),
+        PropertyId::ColumnWrap => column_wrap(value),
         _ => None,
     }
+}
+
+/// Reads a `column-count` value: a positive integer or `auto`.
+fn column_count(value: &str) -> Option<&str> {
+    let word = shorthand::single(value)?;
+    if word.eq_ignore_ascii_case("auto") {
+        return Some(word);
+    }
+    let count = word.parse::<u32>().ok()?;
+    (word.chars().all(|ch| ch.is_ascii_digit()) && count >= 1).then_some(word)
+}
+
+/// Reads a `column-width` or `column-height` value: `auto` or a length.
+fn column_length(value: &str) -> Option<&str> {
+    let word = shorthand::single(value)?;
+    if word.eq_ignore_ascii_case("auto") {
+        return Some(word);
+    }
+    (is_length(word) && !word.trim_start().starts_with('-')).then_some(word)
+}
+
+/// Reads a `column-wrap` value: `auto`, `nowrap` or `wrap`.
+fn column_wrap(value: &str) -> Option<&str> {
+    let word = shorthand::single(value)?;
+    let readable = word.eq_ignore_ascii_case("auto")
+        || word.eq_ignore_ascii_case("nowrap")
+        || word.eq_ignore_ascii_case("wrap");
+    readable.then_some(word)
 }
 
 /// Expands the flow properties that have no shorthand.
@@ -222,7 +315,60 @@ fn flow_property(name: &str) -> Option<PropertyId> {
         Some(PropertyId::Clear)
     } else if name.eq_ignore_ascii_case("direction") {
         Some(PropertyId::Direction)
+    } else if name.eq_ignore_ascii_case("column-count") {
+        Some(PropertyId::ColumnCount)
+    } else if name.eq_ignore_ascii_case("column-width") {
+        Some(PropertyId::ColumnWidth)
+    } else if name.eq_ignore_ascii_case("column-height") {
+        Some(PropertyId::ColumnHeight)
+    } else if name.eq_ignore_ascii_case("column-wrap") {
+        Some(PropertyId::ColumnWrap)
     } else {
         None
     }
+}
+
+/// Splits a shorthand value at white space outside strings and parentheses.
+fn split_parts(value: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = None;
+    let mut depth = 0_i32;
+    let mut quote = None;
+    for (index, character) in value.char_indices() {
+        if let Some(active) = quote {
+            if character == active {
+                quote = None;
+            }
+            continue;
+        }
+        match character {
+            '"' | '\'' => {
+                quote = Some(character);
+                if start.is_none() {
+                    start = Some(index);
+                }
+            }
+            '(' => {
+                depth += 1;
+                if start.is_none() {
+                    start = Some(index);
+                }
+            }
+            ')' => depth = (depth - 1).max(0),
+            ch if ch.is_ascii_whitespace() && depth == 0 => {
+                if let Some(begin) = start.take() {
+                    out.push(&value[begin..index]);
+                }
+            }
+            _ => {
+                if start.is_none() {
+                    start = Some(index);
+                }
+            }
+        }
+    }
+    if let Some(begin) = start {
+        out.push(&value[begin..]);
+    }
+    out
 }

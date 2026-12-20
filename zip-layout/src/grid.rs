@@ -59,6 +59,218 @@ pub(crate) fn is_subgrid(style: Option<&ComputedStyle<'_>>) -> bool {
     .any(|value| value.to_ascii_lowercase().contains("subgrid"))
 }
 
+/// Returns the intrinsic content width of a row-lanes grid container, summing
+/// the items that stack in each lane. `None` leaves the generic sizing path.
+pub(crate) fn intrinsic_width(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    available: f32,
+    fonts: &FontSet,
+    maximum: bool,
+) -> Option<f32> {
+    let style = styles.get(node)?;
+    let display = style.get(PropertyId::Display).to_ascii_lowercase();
+    if !is_grid(Some(style)) {
+        return None;
+    }
+    if is_subgrid(Some(style)) && !display.contains("grid-lanes") {
+        let columns = style.get(PropertyId::GridTemplateColumns);
+        let writing = style.get(PropertyId::WritingMode);
+        let vertical = writing.contains("vertical") || writing.contains("sideways");
+        if !columns.trim().eq_ignore_ascii_case("none") || vertical {
+            return None;
+        }
+    }
+    if !display.contains("grid-lanes") {
+        return regular_intrinsic_width(document, styles, node, style, available, fonts, maximum);
+    }
+    if is_subgrid(Some(style)) {
+        return regular_intrinsic_width(document, styles, node, style, available, fonts, maximum);
+    }
+    let definite_height = crate::length_px(Some(style), PropertyId::Height, available.max(0.0));
+    let setup = setup::setup(
+        Some(style),
+        ContentRect {
+            x: 0.0,
+            y: 0.0,
+            width: available.max(0.0),
+            height: definite_height,
+        },
+        None,
+    );
+    if !setup.row_lanes {
+        return None;
+    }
+    let requests = items::collect_requests(
+        document,
+        node,
+        styles,
+        Some(style),
+        setup.explicit_rows,
+        setup.explicit_cols,
+        &setup.row_lines,
+        &setup.column_lines,
+    );
+    let base = available.max(0.0);
+    let mut widths = Vec::with_capacity(requests.len());
+    for request in &requests {
+        let computed = styles.get(request.node);
+        let margins = crate::margin_px(computed, PropertyId::MarginLeft, base)
+            + crate::margin_px(computed, PropertyId::MarginRight, base);
+        let metrics = horizontal(computed, base, 0.0);
+        let edges = metrics.horizontal_edges();
+        let declared = computed
+            .map_or("", |style| style.get(PropertyId::Width))
+            .trim();
+        let content = if declared.eq_ignore_ascii_case("min-content") {
+            text::min_content_width(document, styles, request.node, base, fonts)
+        } else if declared.eq_ignore_ascii_case("max-content")
+            || declared.eq_ignore_ascii_case("fit-content")
+        {
+            text::max_content_width(document, styles, request.node, base, fonts)
+        } else {
+            match crate::length(computed, PropertyId::Width) {
+                Some(crate::Length::Auto) | None => {
+                    let intrinsic = if maximum {
+                        text::max_content_width(document, styles, request.node, base, fonts)
+                    } else {
+                        text::min_content_width(document, styles, request.node, base, fonts)
+                    };
+                    intrinsic + edges
+                }
+                Some(_) => metrics.content_width + edges,
+            }
+        };
+        widths.push((content + margins).max(0.0));
+    }
+    Some(lanes::row_lanes_intrinsic_width(
+        &requests,
+        &widths,
+        setup.explicit_rows.max(1),
+        setup.column_gap,
+        setup.fit_tolerance,
+        setup.lanes_dense,
+    ))
+}
+
+/// Returns the intrinsic content width of a regular grid container, summing
+/// the contributions of its columns for `min-content` or `max-content`.
+fn regular_intrinsic_width(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    style: &ComputedStyle<'_>,
+    available: f32,
+    fonts: &FontSet,
+    maximum: bool,
+) -> Option<f32> {
+    let template = style
+        .get(PropertyId::GridTemplateColumns)
+        .to_ascii_lowercase();
+    if template.contains("auto-fill")
+        || template.contains("auto-fit")
+        || template.contains("subgrid")
+        || template.contains('%')
+        || template.contains("fr")
+        || template.contains("repeat")
+        || template.contains("minmax")
+        || template.contains("calc")
+    {
+        return None;
+    }
+    let base = available.max(0.0);
+    let setup = setup::setup(
+        Some(style),
+        ContentRect {
+            x: 0.0,
+            y: 0.0,
+            width: base,
+            height: None,
+        },
+        None,
+    );
+    if setup.vertical_writing || setup.column_lanes || setup.row_lanes {
+        return None;
+    }
+    let requests = items::collect_requests(
+        document,
+        node,
+        styles,
+        Some(style),
+        setup.explicit_rows,
+        setup.explicit_cols,
+        &setup.row_lines,
+        &setup.column_lines,
+    );
+    let placed = placement::place(
+        &requests,
+        setup.explicit_cols,
+        setup.explicit_rows,
+        setup.flow_dir,
+    );
+    let mut columns = setup.columns.clone();
+    tracks::extend_tracks(&mut columns, placed.cols, &setup.auto_cols);
+    if columns.is_empty() {
+        return Some(0.0);
+    }
+    let mut sizes: Vec<f32> = columns
+        .iter()
+        .map(|track| match *track {
+            grid_style::Track::Px(value) => value,
+            grid_style::Track::Flex { min, .. } => min,
+            grid_style::Track::Auto { min, .. } => min,
+        })
+        .collect();
+    let intrinsics: Vec<(usize, usize, f32)> = placed
+        .items
+        .iter()
+        .map(|item| {
+            let (min, max) = tracks::intrinsic_widths(document, styles, item.node, base, fonts);
+            let declared = !matches!(
+                crate::length(styles.get(item.node), PropertyId::Width),
+                Some(crate::Length::Auto) | None
+            );
+            (
+                item.col,
+                item.col_span,
+                if maximum || declared { max } else { min },
+            )
+        })
+        .collect();
+    for &(col, span, contribution) in &intrinsics {
+        if span != 1 {
+            continue;
+        }
+        if matches!(columns.get(col), Some(grid_style::Track::Auto { .. })) {
+            sizes[col] = sizes[col].max(contribution);
+        }
+    }
+    for &(col, span, contribution) in &intrinsics {
+        if span <= 1 {
+            continue;
+        }
+        let end = (col + span).min(sizes.len());
+        let autos: Vec<usize> = (col..end)
+            .filter(|index| matches!(columns.get(*index), Some(grid_style::Track::Auto { .. })))
+            .collect();
+        if autos.is_empty() {
+            continue;
+        }
+        let current: f32 = sizes[col..end].iter().sum::<f32>()
+            + setup.column_gap * (span.saturating_sub(1)) as f32;
+        if contribution > current {
+            let share = (contribution - current) / autos.len() as f32;
+            for &index in &autos {
+                sizes[index] += share;
+            }
+        }
+    }
+    let total =
+        sizes.iter().sum::<f32>() + setup.column_gap * (sizes.len().saturating_sub(1)) as f32;
+    Some(total.max(0.0))
+}
+
 /// Lays out the grid children of one node and returns the used content height.
 pub(crate) fn layout_grid(
     document: &Document,
@@ -72,7 +284,25 @@ pub(crate) fn layout_grid(
         return 0.0;
     }
     let style = styles.get(parent);
-    let setup = setup::setup(style, content);
+    let repeat_sizes = style.and_then(|style| {
+        let display = style.get(PropertyId::Display).to_ascii_lowercase();
+        if !display.contains("grid-lanes") || is_subgrid(Some(style)) {
+            return None;
+        }
+        let listing = grid_style::auto_repeat_listing(style.get(PropertyId::GridTemplateColumns))?;
+        let gap = grid_style::gap(Some(style), true, content.width, content.height);
+        lanes::auto_repeat_sizes(
+            document,
+            styles,
+            parent,
+            Some(style),
+            flow.fonts,
+            content.width,
+            gap,
+            &listing,
+        )
+    });
+    let setup = setup::setup(style, content, repeat_sizes.as_deref());
     let requests = items::collect_requests(
         document,
         parent,
@@ -101,18 +331,32 @@ pub(crate) fn layout_grid(
         vertical_writing,
         block_right,
         rtl,
+        fill_reverse,
+        track_reverse,
+        lanes_dense,
+        fit_tolerance,
         column_gap,
-        row_gap,
+        mut row_gap,
         track_block,
         inline_size,
         inline_definite,
         justify_items,
         align_items,
-        justify_content,
-        align_content,
+        mut justify_content,
+        mut align_content,
         rows,
         columns,
     } = plan;
+    // `flow-start` and `flow-end` follow the lane flow, so a reversed lane or
+    // stacking axis exchanges them for content alignment.
+    let flow_justify = grid_style::content_flow(style, PropertyId::JustifyContent);
+    let flow_align = grid_style::content_flow(style, PropertyId::AlignContent);
+    if flow_justify && ((column_lanes && track_reverse) ^ (row_lanes && fill_reverse)) {
+        justify_content = grid_style::swap_content(justify_content);
+    }
+    if flow_align && ((column_lanes && fill_reverse) ^ (row_lanes && track_reverse)) {
+        align_content = grid_style::swap_content(align_content);
+    }
     let mut grid = grid;
     let viewport = Some(flow.viewport);
     let mut boxes = items::layout_items(
@@ -127,6 +371,7 @@ pub(crate) fn layout_grid(
         column_gap,
         row_gap,
         vertical_writing,
+        row_lanes,
         align_items,
         justify_items,
         content,
@@ -161,10 +406,29 @@ pub(crate) fn layout_grid(
             column_gap,
             row_gap,
             &mut row_map,
+            fill_reverse,
+            fit_tolerance,
+            lanes_dense,
+            align_content,
         )
     } else {
         None
     };
+    // `track-reverse` reverses the order of the lanes inside the used track
+    // range; map each logical lane span to its physical lane start.
+    if column_lanes && track_reverse && !column_sizes.is_empty() {
+        let lane_count = column_sizes.len();
+        column_sizes.reverse();
+        for (index, placed) in grid.items.iter_mut().enumerate() {
+            let span = placed.col_span.max(1).min(lane_count);
+            let start = placed.col.min(lane_count - span);
+            let physical = lane_count - start - span;
+            placed.col = physical;
+            if let Some(item) = boxes.get_mut(index) {
+                item.placed.col = physical;
+            }
+        }
+    }
     let row_intrinsics = if !vertical_writing && !column_lanes {
         lanes::row_intrinsics(
             styles,
@@ -178,7 +442,7 @@ pub(crate) fn layout_grid(
     } else {
         Vec::new()
     };
-    let row_sizes = if let Some((ref heights, _, _)) = lane_rows {
+    let mut row_sizes = if let Some((ref heights, _, _)) = lane_rows {
         heights.clone()
     } else {
         sizing::size_rows(
@@ -194,10 +458,22 @@ pub(crate) fn layout_grid(
     } else {
         tracks::span_total(&row_sizes, row_gap)
     };
+    // A percentage row gap contributes zero to intrinsic sizing, then resolves
+    // against the used content height once that height is known.
+    if !vertical_writing {
+        let base_height = content.height.unwrap_or(total_height);
+        let used_height =
+            crate::flow::clamp_height(style, content.height, content.width, base_height);
+        let resolved = crate::grid_style::gap(style, false, content.width, Some(used_height));
+        if (resolved - row_gap).abs() > 0.001 {
+            row_gap = resolved;
+        }
+    }
     let mut total_columns = tracks::span_total(&column_sizes, column_gap);
     let mut row_lane_columns: Option<(Vec<f32>, Vec<f32>)> = None;
     if row_lanes {
         let (total, lanes_columns) = lanes::stack_row_lanes(
+            document,
             styles,
             flow,
             content,
@@ -209,10 +485,27 @@ pub(crate) fn layout_grid(
             &mut row_map,
             &mut column_sizes,
             rows.len(),
-            explicit_rows,
+            fill_reverse,
+            fit_tolerance,
+            lanes_dense,
+            justify_content,
+            justify_items,
         );
         total_columns = total;
         row_lane_columns = lanes_columns;
+    }
+    if row_lanes && track_reverse && !rows.is_empty() {
+        row_sizes.reverse();
+        let lane_count = rows.len();
+        for (index, placed) in grid.items.iter_mut().enumerate() {
+            let span = placed.row_span.max(1).min(lane_count);
+            let start = placed.row.min(lane_count - span);
+            let physical = lane_count - start - span;
+            placed.row = physical;
+            if let Some(item) = boxes.get_mut(index) {
+                item.placed.row = physical;
+            }
+        }
     }
     // Along the physical axes the inline direction (`rtl`) and the vertical
     // block direction (`vertical-rl`) reverse which side is the start.
@@ -333,6 +626,9 @@ pub(crate) fn layout_grid(
         block_right,
         rtl,
         column_lanes,
+        row_lanes,
+        fill_reverse,
+        track_reverse,
         align_items,
         justify_items,
         &baseline_offsets,

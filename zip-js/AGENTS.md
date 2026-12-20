@@ -76,6 +76,7 @@ install order are in [`agents/script-modules.md`](agents/script-modules.md).
 | Web Audio | [`agents/audio.md`](agents/audio.md) |
 | CSS integration | [`agents/style.md`](agents/style.md) |
 | Script modules and install order | [`agents/script-modules.md`](agents/script-modules.md) |
+| TypeScript fragments, build and typecheck | [`agents/typescript.md`](agents/typescript.md) |
 
 ## Dependencies
 
@@ -89,6 +90,31 @@ share one matcher. V8 is a cross-platform C++ dependency and brings no platform
 UI type. `html5lib-parser` is a brick of the project, so a parser change goes
 into the brick and not into this crate. Never depend on `zip-engine`, `zip-ffi`,
 `zip-cli` or shell code.
+
+## Build
+
+The JavaScript side lives in TypeScript fragments under `src/**/*.ts`. A
+fragment is not a module: several fragments form one script (a bundle listed in
+`scripts/bundles.json`), so each bundle is transpiled as one unit. The output
+is written beside the first fragment of the bundle as `.js`, and the Rust
+modules embed that `.js` with `include_str!`. The generated `.js` files are
+committed so a plain `cargo build` needs no Node toolchain.
+
+After editing a `.ts` fragment, run the build, the typecheck and the freshness
+check, then commit the changed `.js`:
+
+```sh
+cd zip-js
+npm install      # once, installs TypeScript
+npm run build    # transpile every bundle and write the .js files
+npm run dev      # watch mode: rebuild on every change under src/
+npm run check    # fails if a committed .js is missing or out of date
+npm run typecheck # semantic check of every bundle; no any allowed
+```
+
+The details, including how a fragment differs from a bundle and the rules for
+type-only fixes, live in [`agents/typescript.md`](agents/typescript.md). Do
+not edit a generated `.js` by hand.
 
 ## Tests: level 3 only
 

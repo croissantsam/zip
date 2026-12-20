@@ -72,6 +72,59 @@ impl Rect {
             0.0
         }
     }
+
+    /// Resolves per-corner radii for this frame, scaling them down when two
+    /// corners on one side would overlap. Falls back to the scalar radius when
+    /// all four corners are zero.
+    pub(crate) fn radii(self, declared: [[f32; 2]; 4], scalar: f32) -> [[f32; 2]; 4] {
+        let mut radii = [[0.0f32; 2]; 4];
+        let any = declared
+            .iter()
+            .any(|corner| corner[0] > 0.0 || corner[1] > 0.0);
+        if !any {
+            let radius = self.radius(scalar);
+            return [[radius, radius]; 4];
+        }
+        for (out, corner) in radii.iter_mut().zip(declared) {
+            *out = [
+                if corner[0].is_finite() {
+                    corner[0].max(0.0)
+                } else {
+                    0.0
+                },
+                if corner[1].is_finite() {
+                    corner[1].max(0.0)
+                } else {
+                    0.0
+                },
+            ];
+        }
+        let width = self.width as f32;
+        let height = self.height as f32;
+        let mut factor: f32 = 1.0;
+        let sums = [
+            radii[0][0] + radii[1][0],
+            radii[2][0] + radii[3][0],
+            radii[0][1] + radii[3][1],
+            radii[1][1] + radii[2][1],
+        ];
+        if width > 0.0 {
+            factor = factor
+                .min(width / sums[0].max(f32::EPSILON))
+                .min(width / sums[1].max(f32::EPSILON));
+        }
+        if height > 0.0 {
+            factor = factor
+                .min(height / sums[2].max(f32::EPSILON))
+                .min(height / sums[3].max(f32::EPSILON));
+        }
+        let factor = factor.clamp(0.0, 1.0);
+        for corner in &mut radii {
+            corner[0] *= factor;
+            corner[1] *= factor;
+        }
+        radii
+    }
 }
 
 /// Reports whether a pixel is inside a rectangle with rounded corners.
@@ -88,6 +141,17 @@ pub(crate) fn inside_shaped(frame: Rect, radius: f32, shape: CornerShape, x: i64
     crate::corner::inside(frame, radius, shape, 0.0, x, y)
 }
 
+/// Reports whether a pixel is inside a box with per-corner radii.
+pub(crate) fn inside_radii(
+    frame: Rect,
+    radii: [[f32; 2]; 4],
+    shape: CornerShape,
+    x: i64,
+    y: i64,
+) -> bool {
+    crate::corner::inside_radii(frame, radii, shape, 0.0, x, y)
+}
+
 /// Fills one rectangle of a box, clipped by the shaped corners of the box.
 pub(crate) fn fill_shaped(
     image: &mut RgbaImage,
@@ -97,10 +161,26 @@ pub(crate) fn fill_shaped(
     radius: f32,
     shape: CornerShape,
 ) {
+    let radii = frame.radii([[radius, radius]; 4], 0.0);
+    fill_radii(image, frame, area, color, radii, shape);
+}
+
+/// Fills one rectangle of a box, clipped by per-corner radii.
+pub(crate) fn fill_radii(
+    image: &mut RgbaImage,
+    frame: Rect,
+    area: Rect,
+    color: [u8; 4],
+    radii: [[f32; 2]; 4],
+    shape: CornerShape,
+) {
     if frame.is_empty() || area.is_empty() {
         return;
     }
-    if radius <= 0.0 && shape == CornerShape::Round {
+    let flat = radii
+        .iter()
+        .all(|corner| corner[0] <= 0.0 || corner[1] <= 0.0);
+    if flat && shape == CornerShape::Round {
         paint(image, area, color);
         return;
     }
@@ -119,7 +199,7 @@ pub(crate) fn fill_shaped(
     }
     for row in top..bottom {
         for column in left..right {
-            if !inside_shaped(frame, radius, shape, column, row) {
+            if !inside_radii(frame, radii, shape, column, row) {
                 continue;
             }
             let (Ok(x), Ok(y)) = (u32::try_from(column), u32::try_from(row)) else {
@@ -140,6 +220,19 @@ pub(crate) fn paint_band(
     radius: f32,
     shape: CornerShape,
 ) {
+    let radii = frame.radii([[radius, radius]; 4], 0.0);
+    paint_band_radii(image, frame, width, color, radii, shape);
+}
+
+/// Paints a solid border band with per-corner radii.
+pub(crate) fn paint_band_radii(
+    image: &mut RgbaImage,
+    frame: Rect,
+    width: f32,
+    color: [u8; 4],
+    radii: [[f32; 2]; 4],
+    shape: CornerShape,
+) {
     if frame.is_empty() || width <= 0.0 {
         return;
     }
@@ -151,8 +244,8 @@ pub(crate) fn paint_band(
     let bottom = (i64::from(frame.y) + i64::from(frame.height)).min(image_height);
     for row in top..bottom {
         for column in left..right {
-            let outer = crate::corner::inside(frame, radius, shape, 0.0, column, row);
-            let inner = crate::corner::inside(frame, radius, shape, width, column, row);
+            let outer = crate::corner::inside_radii(frame, radii, shape, 0.0, column, row);
+            let inner = crate::corner::inside_radii(frame, radii, shape, width, column, row);
             if !outer || inner {
                 continue;
             }

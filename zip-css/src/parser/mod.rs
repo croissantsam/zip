@@ -34,6 +34,7 @@ pub fn parse_stylesheet(input: &str) -> Result<Stylesheet<'_>, ParseError> {
     let items = tokens.as_slice();
     let mut rules = Vec::new();
     let mut at_rules = Vec::new();
+    let mut order = 0usize;
     let mut index = 0;
     while index < items.len() {
         if is_trivia(items[index].kind) {
@@ -41,17 +42,19 @@ pub fn parse_stylesheet(input: &str) -> Result<Stylesheet<'_>, ParseError> {
             continue;
         }
         if items[index].kind == TokenKind::AtKeyword {
-            let (at_rule, next) = parse_at_rule(input, items, index)?;
+            let (at_rule, next) = parse_at_rule(input, items, index, order)?;
             at_rules.push(at_rule);
+            order += 1;
             if next <= index {
                 break;
             }
             index = next;
             continue;
         }
-        let (rule, next) = parse_qualified_rule(input, items, index)?;
+        let (rule, next) = parse_qualified_rule(input, items, index, order)?;
         if let Some(rule) = rule {
             rules.push(rule);
+            order += 1;
         }
         if next <= index {
             break;
@@ -79,6 +82,7 @@ fn parse_qualified_rule<'a>(
     input: &'a str,
     items: &[Token<'a>],
     start: usize,
+    order: usize,
 ) -> Result<(Option<QualifiedRule<'a>>, usize), ParseError> {
     let mut depth = 0usize;
     let mut index = start;
@@ -106,7 +110,7 @@ fn parse_qualified_rule<'a>(
         return Ok((None, next));
     }
     let declarations = declaration::parse_declarations(input, items, open + 1, close);
-    Ok((Some(QualifiedRule::new(prelude, declarations)), next))
+    Ok((Some(QualifiedRule::new(prelude, declarations, order)), next))
 }
 
 /// Parses one at-rule that starts at the at-keyword token `start`.
@@ -114,6 +118,7 @@ fn parse_at_rule<'a>(
     input: &'a str,
     items: &[Token<'a>],
     start: usize,
+    order: usize,
 ) -> Result<(AtRule<'a>, usize), ParseError> {
     let name = items[start].at_keyword_name().unwrap_or("");
     let mut depth = 0usize;
@@ -138,12 +143,14 @@ fn parse_at_rule<'a>(
     let prelude = trimmed_span(input, items, start + 1, prelude_end);
 
     match items.get(prelude_end).map(|token| token.kind) {
-        None => Ok((AtRule::new(name, prelude, None), items.len())),
-        Some(TokenKind::Semicolon) => Ok((AtRule::new(name, prelude, None), prelude_end + 1)),
+        None => Ok((AtRule::new(name, prelude, None, order), items.len())),
+        Some(TokenKind::Semicolon) => {
+            Ok((AtRule::new(name, prelude, None, order), prelude_end + 1))
+        }
         Some(_) => {
             let (close, next) = find_block_end(items, prelude_end)?;
             let block = inner_span(input, items, prelude_end, close);
-            Ok((AtRule::new(name, prelude, Some(block)), next))
+            Ok((AtRule::new(name, prelude, Some(block), order), next))
         }
     }
 }

@@ -1,0 +1,341 @@
+  var HANDLERS = new WeakMap();
+  var HANDLER_LISTENERS = new WeakMap();
+  var HANDLER_ATTRS = new Map();
+  var FORWARDED_TAGS = { body: true, frameset: true };
+  // `load` on an element is driven by the frame module, which calls `onload`
+  // itself; a second listener would run the handler twice.
+  var NO_HANDLER_LISTENER = { onload: true };
+
+  var HANDLER_NAMES = [
+    'onabort', 'onafterprint', 'onbegin', 'onbeforeinput', 'onbeforeprint', 'onbeforeunload',
+    'onblur', 'onchange', 'onclick', 'oncontextmenu', 'oncopy', 'oncut',
+    'ondblclick', 'ondrag', 'ondragend', 'ondragstart', 'ondrop', 'ondragover',
+    'onerror', 'onfocus', 'onhashchange', 'oninput', 'onkeydown', 'onkeypress',
+    'onkeyup', 'onload', 'onmessage', 'onmousedown', 'onmouseenter', 'onmouseleave',
+    'onmousemove', 'onmouseout', 'onmouseover', 'onmouseup', 'onoffline', 'ononline',
+    'onpagehide', 'onpageshow', 'onpaste', 'onpointercancel', 'onpointerdown',
+    'onpointermove', 'onpointerout', 'onpointerover', 'onpointerup', 'onpopstate',
+    'onreadystatechange', 'onreset', 'onresize', 'onscroll',     'onend', 'onselect', 'onstorage',
+    'onrepeat', 'onsubmit', 'ontoggle', 'ontouchend', 'ontouchmove', 'ontouchstart', 'onunload',
+    'onvisibilitychange', 'onwheel', 'oncancel', 'onclose', 'onbeforetoggle',
+    'onsecuritypolicyviolation',
+    // The Web Audio handler attributes: a scheduled source, a context that
+    // changed state, an offline render that finished and a worklet processor
+    // that failed.
+    'onended', 'onstatechange', 'oncomplete', 'onprocessorerror', 'onsinkchange',
+    'onplay', 'onplaying', 'onpause', 'onloadeddata', 'oncanplay', 'ontimeupdate',
+    'onvolumechange', 'onseeking', 'onseeked', 'onwaiting', 'onstalled', 'onemptied',
+    'onloadstart', 'ondurationchange', 'onratechange', 'onprogress', 'onabort', 'onsuspend',
+    'oncanplaythrough', 'onloadedmetadata'
+  ];
+
+  var WINDOW_HANDLERS = new Map();
+  function handlerMap(target) {
+    if (target === globalThis) return WINDOW_HANDLERS;
+    var map = HANDLERS.get(target);
+    if (map === undefined) {
+      map = new Map();
+      HANDLERS.set(target, map);
+    }
+    return map;
+  }
+
+  // The body and frameset elements a script created, newest last. A window
+  // handler reads the content attribute of one of them, as the HTML standard
+  // forwards the handlers of those two elements to the window.
+  var RECENT_FORWARD = [];
+
+  function noteForwarding(element) {
+    if (element === null || typeof element !== 'object') return;
+    if (typeof element.localName !== 'string') return;
+    if (FORWARDED_TAGS[element.localName] !== true) return;
+    RECENT_FORWARD.push(element);
+    if (RECENT_FORWARD.length > 8) RECENT_FORWARD.shift();
+  }
+
+  function recentAttributeHandler(name) {
+    for (var index = RECENT_FORWARD.length - 1; index >= 0; index -= 1) {
+      var fn = attributeHandler(RECENT_FORWARD[index], name);
+      if (fn !== null) return fn;
+    }
+    return null;
+  }
+
+  // A body or a frameset forwards its event handlers to the window.
+  function forwards(target) {
+    if (target === null || typeof target !== 'object') return false;
+    return typeof target.localName === 'string' && FORWARDED_TAGS[target.localName] === true;
+  }
+
+  // The function a content attribute names. It is rebuilt from its text, so a
+  // later change of the attribute gives another function.
+  function compiledHandler(source, name, element) {
+    var fn;
+    var allowed = true;
+    if (element !== null && element !== undefined && element.nodeType === 1 &&
+        typeof globalThis.__zipCSPHandlerAllowed === 'function') {
+      try {
+        allowed = globalThis.__zipCSPHandlerAllowed(
+          element, name, typeof source === 'string' ? source : String(source)) !== false;
+      } catch (error) {
+        allowed = true;
+      }
+    }
+    if (!allowed) {
+      fn = function () {};
+    } else {
+      try {
+        var trusted = globalThis.__zipEvalTrusted;
+        if (typeof trusted === 'function') {
+          fn = trusted('(function(event){' + String(source) + '\n})');
+        } else {
+          fn = new Function('event', String(source));
+        }
+      } catch (error) {
+        fn = function () {};
+      }
+    }
+    Object.defineProperty(fn, 'name', { value: name, configurable: true });
+    ATTRIBUTE_HANDLERS.add(fn);
+    return fn;
+  }
+
+  // The handler a body or frameset element reflects from its content
+  // attribute, or null. The window shares it, so both read the same function.
+  function attributeHandler(element, name) {
+    var value = element.getAttribute(name);
+    if (value === null) return null;
+    var known = HANDLER_ATTRS.get(name);
+    if (known === undefined || known.element !== element || known.value !== value) {
+      known = { element: element, value: value, fn: compiledHandler(value, name, element) };
+      HANDLER_ATTRS.set(name, known);
+    }
+    return known.fn;
+  }
+
+  function ensureHandlerListener(target, name) {
+    var known = HANDLER_LISTENERS.get(target);
+    if (known === undefined) {
+      known = new Map();
+      HANDLER_LISTENERS.set(target, known);
+    }
+    if (known.has(name)) return known.get(name);
+    var type = name === 'onbegin' ? 'beginEvent' : name === 'onend' ? 'endEvent' :
+      name === 'onrepeat' ? 'repeatEvent' : name.slice(2);
+    var entry: {
+      capture: boolean;
+      once: boolean;
+      passive: boolean;
+      removed: boolean;
+      realm?: unknown;
+      callback: (event: {message?: unknown; error?: unknown} | null) => void;
+    } = {
+      capture: false,
+      once: false,
+      passive: false,
+      removed: false,
+      callback: function (event) {
+        var map = handlerMap(target);
+        var fn = map === undefined ? null : map.get(name);
+        if (typeof fn === 'function' && target.nodeType === 1 &&
+            ATTRIBUTE_HANDLERS.has(fn) && target.getAttribute(name) === null) {
+          fn = null;
+        }
+        if (typeof fn !== 'function') return;
+        // The callback belongs to the realm of the current handler function,
+        // which may have been replaced since the listener was added.
+        var realm = realmGlobalOf(fn);
+        entry.realm = realm;
+        if (!isActiveGlobal(realm)) return;
+        // `onerror` takes the message and the error, not the event object, as
+        // the HTML standard has it.
+        if (name === 'onerror' && event !== null && typeof event === 'object' &&
+            event.message !== undefined) {
+          fn.call(this, String(event.message), '', 0, 0, event.error);
+          return;
+        }
+        var result = fn.call(this, event);
+        // A `beforeunload` handler that returns a value has it coerced to a
+        // string while `window.event` still names the event, as the HTML
+        // standard's prompt to unload does.
+        if (name === 'onbeforeunload' && result !== null && result !== undefined) {
+          try {
+            String(result);
+          } catch (ignored) {}
+        }
+      }
+    };
+    known.set(name, entry);
+    listFor(keyOf(target), type, true).push(entry);
+    return entry;
+  }
+
+  function canonicalHandlerTarget(value) {
+    if (value === null || value === undefined || typeof value !== 'object' ||
+        value.nodeType !== undefined) return value;
+    try {
+      var canonical = value.__zipCanonicalWindow;
+      if (canonical !== undefined && canonical !== null) return canonical;
+    } catch (error) {}
+    return value;
+  }
+
+  var ATTRIBUTE_HANDLERS = new WeakSet();
+  function installHandler(proto, name) {
+    var globalWindow = proto === globalThis;
+    Object.defineProperty(proto, name, {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        // A null slot does not hide a content attribute: the attribute is the
+        // handler until a script sets one on the window.
+        var forwarding = forwards(this);
+        var target = canonicalHandlerTarget(forwarding ? globalThis : this);
+        var known = (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).get(name);
+        if (known !== undefined && known !== null) {
+          if (target.nodeType === 1 && ATTRIBUTE_HANDLERS.has(known) &&
+              target.getAttribute(name) === null) return null;
+          return known;
+        }
+        if (forwarding) return reflectedOrRecent(this, name);
+        if (target === globalThis) {
+          var recent = recentAttributeHandler(name);
+          if (recent !== null) return recent;
+          var activeDocument = globalThis.document;
+          var body = activeDocument && activeDocument.body;
+          if (body && (body.localName === 'body' || body.localName === 'frameset')) {
+            return attributeHandler(body, name);
+          }
+          return null;
+        }
+        if (target.nodeType === 1) return attributeHandler(target, name);
+        return null;
+      },
+      set: function (value) {
+        var target = canonicalHandlerTarget(forwards(this) ? globalThis : this);
+        var fn = typeof value === 'function' ? value : null;
+        (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).set(name, fn);
+        // An element's `load` listener is driven by the frame module, except
+        // on a non-element event target such as `XMLHttpRequest`.
+        var drivenByFrame = NO_HANDLER_LISTENER[name] === true &&
+            (globalWindow || target === globalThis || target.nodeType === 1);
+        if (fn !== null && !drivenByFrame) {
+          var entry = ensureHandlerListener(target, name);
+          if (entry !== undefined) {
+            entry.realm = realmGlobalOf(fn);
+          }
+        }
+        if (typeof globalThis.__zipSmilScheduleFor === 'function') {
+          try { globalThis.__zipSmilScheduleFor(target); } catch (ignored) {}
+        }
+      }
+    });
+  }
+
+  // The element getter reads its own content attribute, and it remembers the
+  // element so the window reads the same function.
+  function reflectedOrRecent(element, name) {
+    return attributeHandler(element, name);
+  }
+
+  // Every created body or frameset is noted, so a window handler can find the
+  // content attribute a test just set on a detached element.
+  if (documentTarget !== undefined && documentTarget !== null) {
+    var createElementKnown = documentTarget.createElement;
+    if (typeof createElementKnown === 'function') {
+      Object.defineProperty(documentTarget, 'createElement', {
+        value: function () {
+          var element = createElementKnown.apply(this, arguments);
+          noteForwarding(element);
+          return element;
+        },
+        writable: true,
+        configurable: true
+      });
+    }
+  }
+
+  Object.defineProperty(globalThis, '__zipCanonicalWindow', {
+    get: function () { return globalThis; },
+    configurable: true
+  });
+
+  // A parsed element keeps the element prototype, and only an element a
+  // creator made gets its interface prototype, so the handlers go on both.
+  var elementPrototype = (globalThis.__zipPrototypes as unknown as { element?: unknown } | undefined) && (globalThis.__zipPrototypes as unknown as { element?: unknown }).element;
+
+  // A content attribute such as `onclick` is a handler as soon as it is
+  // written, not only when a script reads the property: the attribute methods
+  // note the name, and the listener exists before the event is dispatched.
+  function noteContentHandler(target, name, value) {
+    if (target === null || target === undefined || target.nodeType !== 1) return;
+    var lowered = String(name).toLowerCase();
+    if (HANDLER_NAMES.indexOf(lowered) === -1) return;
+    if (NO_HANDLER_LISTENER[lowered] === true) return;
+    if (value === undefined || value === null) {
+      var map = HANDLERS.get(target);
+      if (map !== undefined) {
+        map.delete(lowered);
+      }
+      return;
+    }
+    handlerMap(target).set(lowered, compiledHandler(String(value), lowered, target));
+    ensureHandlerListener(target, lowered);
+  }
+
+  // The attribute methods are own properties of every node object, not members
+  // of a prototype, so the write calls this hook from its one home in Rust: the
+  // handler of a content attribute exists before the event is dispatched.
+  globalThis.__zipNoteContentHandler = function (name, value) {
+    noteContentHandler(this, name, value);
+  };
+  var SVG_ELEMENT_HANDLERS = {
+    oncopy: true, oncut: true, onpaste: true, oncontextmenu: true
+  };
+  HANDLER_NAMES.forEach(function (name) {
+    if (SVG_ELEMENT_HANDLERS[name] === true) {
+      var svg = globalThis.SVGElement;
+      if (svg !== undefined && svg.prototype !== undefined) {
+        installHandler(svg.prototype, name);
+      }
+      var htmlOnly = globalThis.HTMLElement;
+      if (htmlOnly !== undefined && htmlOnly.prototype !== undefined) {
+        installHandler(htmlOnly.prototype, name);
+      }
+      var mathOnly = globalThis.MathMLElement;
+      if (mathOnly !== undefined && mathOnly.prototype !== undefined) {
+        installHandler(mathOnly.prototype, name);
+      }
+      installHandler(globalThis, name);
+      return;
+    }
+    if (nodePrototype !== undefined && nodePrototype !== null) {
+      installHandler(nodePrototype, name);
+    }
+    if (elementPrototype !== undefined && elementPrototype !== null) {
+      installHandler(elementPrototype, name);
+      var html = globalThis.HTMLElement;
+      if (html !== undefined && html.prototype !== undefined &&
+          html.prototype !== elementPrototype) {
+        installHandler(html.prototype, name);
+      }
+    }
+    installHandler(globalThis, name);
+  });
+  // `XMLHttpRequest` has its own event handler attributes. They are event
+  // listeners of the request, so a handler set with `xhr.onload` runs through
+  // `dispatchEvent` in registration order.
+  var xhrProto = globalThis.XMLHttpRequest && globalThis.XMLHttpRequest.prototype;
+  if (xhrProto !== undefined && xhrProto !== null) {
+    ['onloadstart', 'onprogress', 'onabort', 'onerror', 'onload', 'ontimeout',
+     'onloadend', 'onreadystatechange'].forEach(function (name) {
+      installHandler(xhrProto, name);
+    });
+  }
+  if (typeof globalThis.__zipSmilTrackListeners === 'function') {
+    globalThis.__zipSmilTrackListeners();
+  }
+  if (typeof globalThis.__zipDefineSvgDeferredInterfaces === 'function') {
+    globalThis.__zipDefineSvgDeferredInterfaces();
+  }
+
