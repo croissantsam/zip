@@ -15,31 +15,31 @@ var MOST_POSITIVE_FLOAT = 3.4028234663852886e38;
 // Creation tokens for interfaces that have no public constructor in WebIDL.
 var __audioInternal = {};
 var __audioParamConstructing = false;
-function audioNewParam(node, name, defaultValue, minValue, maxValue, rate, fixed) {
+function audioNewParam(node: unknown, name: string, defaultValue: number, minValue: number, maxValue: number, rate: string, fixed: boolean): AudioParam {
   __audioParamConstructing = true;
   try {
-    return new AudioParam(node, name, defaultValue, minValue, maxValue, rate, fixed);
+    return new (AudioParam as unknown as new (node: unknown, name: string, defaultValue: number, minValue: number, maxValue: number, rate: string, fixed: boolean) => AudioParam)(node, name, defaultValue, minValue, maxValue, rate, fixed);
   } finally {
     __audioParamConstructing = false;
   }
 }
 
-function audioTypeError(message) {
+function audioTypeError(message: string): TypeError {
   return new TypeError(message);
 }
 
-function audioRangeError(message) {
+function audioRangeError(message: string): RangeError {
   return new RangeError(message);
 }
 
-function audioDomError(name, message) {
+function audioDomError(name: string, message?: string): DOMException {
   var error = new DOMException(message || name, name);
   return error;
 }
 
 // A WebIDL `unsigned long`: a negative or fractional value wraps, a value
 // past the end clamps.
-function toULong(value) {
+function toULong(value: unknown): number {
   var number = Number(value);
   if (number !== number || number === 0) {
     return 0;
@@ -57,7 +57,7 @@ function toULong(value) {
   return number % 4294967296;
 }
 
-function toFiniteNumber(value, message) {
+function toFiniteNumber(value: unknown, message?: string): number {
   var number = Number(value);
   if (!isFinite(number)) {
     throw audioTypeError(message || 'The provided value is not finite');

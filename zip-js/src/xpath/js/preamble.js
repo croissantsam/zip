@@ -88,7 +88,11 @@
     var orderState = null;
     function orderStateOf() {
         if (orderState === null) {
-            orderState = { indexes: new Map(), roots: new Map(), nextRoot: 0 };
+            orderState = {
+                indexes: new Map(),
+                roots: new Map(),
+                nextRoot: 0
+            };
         }
         return orderState;
     }
@@ -924,7 +928,7 @@
                     }
                     current = [root];
                 }
-                else if (ast.base !== null) {
+                else if (ast.base !== null && ast.base !== undefined) {
                     current = nodesOf(evaluate(ast.base, context));
                 }
                 else {
@@ -955,7 +959,6 @@
                 throw typeError('unsupported expression');
         }
     }
-    // ---- XPathResult -------------------------------------------------------
     function XPathResult(resultType, value) {
         this.__type = resultType;
         this.__value = value;

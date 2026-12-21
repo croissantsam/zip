@@ -1,8 +1,12 @@
-  function abortError(message) {
+  interface NavigateController {
+    redirect: (url: unknown, options?: unknown) => void;
+    addHandler: (handler: unknown) => Promise<void>;
+  }
+  function abortError(message: string) {
     return new DOMException(message, 'AbortError');
   }
 
-  function dispatchCurrentEntryChange(navigation, type, from) {
+  function dispatchCurrentEntryChange(navigation: Navigation, type: string | null, from: unknown) {
     var event = trustEvent(new NavigationCurrentEntryChangeEvent('currententrychange', {
       navigationType: type,
       from: from
@@ -10,12 +14,12 @@
     navigation.dispatchEvent(event);
   }
 
-  function scrollModeOf(event) {
+  function scrollModeOf(event: NavigateEvent) {
     return event.__scrollMode === 'manual' || event.__scrollMode === 'after-transition'
       ? event.__scrollMode : 'auto';
   }
 
-  function prepareScroll(event, url, restoreY, intercepted) {
+  function prepareScroll(event: NavigateEvent, url: unknown, restoreY: unknown, intercepted: boolean) {
     event.__scrollRestore = restoreY;
     event.__scrollGeneration = scrollGeneration;
     var mode = scrollModeOf(event);
@@ -25,8 +29,8 @@
     applyScrollForURL(url, restoreY);
   }
 
-  var transitionState = null;
-  var currentNavigateEvent = null;
+  var transitionState: NavigationTransition | null = null;
+  var currentNavigateEvent: NavigateEvent | null = null;
 
   class NavigationTransition {
     declare __from: NavigationHistoryEntry | null;
@@ -34,7 +38,7 @@
     declare __navigationType: string | null;
     declare __finished: Promise<unknown>;
     declare __committed: Promise<unknown>;
-    constructor(from, to, navigationType, finished, committed) {
+    constructor(from: NavigationHistoryEntry | null, to: NavigationDestination | null, navigationType: string | null, finished: Promise<unknown>, committed: Promise<unknown>) {
       this.__from = from;
       this.__to = to;
       this.__navigationType = navigationType;
@@ -51,51 +55,51 @@
     value: 'NavigationTransition', configurable: true
   });
 
-  function prepareTransition(event) {
+  function prepareTransition(event: NavigateEvent) {
     if (event.__intercepted !== true) return null;
-    if (event.__transition !== undefined) return event.__transition;
-    var resolveFinished;
-    var rejectFinished;
+    if ((event as unknown as { __transition?: unknown }).__transition !== undefined) return (event as unknown as { __transition: NavigationTransition }).__transition;
+    var resolveFinished: ((value: unknown) => void) | undefined;
+    var rejectFinished: ((error: unknown) => void) | undefined;
     var finished = new Promise(function (resolve, reject) {
       resolveFinished = resolve;
       rejectFinished = reject;
     });
     finished.catch(function () {});
-    var resolveCommitted;
-    var rejectCommitted;
+    var resolveCommitted: ((value: unknown) => void) | undefined;
+    var rejectCommitted: ((error: unknown) => void) | undefined;
     var committed = new Promise(function (resolve, reject) {
       resolveCommitted = resolve;
       rejectCommitted = reject;
     });
     committed.catch(function () {});
     var transition = new NavigationTransition(
-      event.__fromEntry || null, event.__destination, event.__navigationType,
+      (event.__fromEntry as NavigationHistoryEntry | null) || null, event.__destination, event.__navigationType,
       finished, committed);
-    event.__transition = transition;
-    event.__transitionResolve = resolveFinished;
-    event.__transitionReject = rejectFinished;
-    event.__transitionResolveCommitted = resolveCommitted;
-    event.__transitionRejectCommitted = rejectCommitted;
+    (event as unknown as { __transition: NavigationTransition }).__transition = transition;
+    (event as unknown as { __transitionResolve: unknown }).__transitionResolve = resolveFinished;
+    (event as unknown as { __transitionReject: unknown }).__transitionReject = rejectFinished;
+    (event as unknown as { __transitionResolveCommitted: unknown }).__transitionResolveCommitted = resolveCommitted;
+    (event as unknown as { __transitionRejectCommitted: unknown }).__transitionRejectCommitted = rejectCommitted;
     transitionState = transition;
     return transition;
   }
 
-  function resolveTransitionCommitted(event, entry) {
+  function resolveTransitionCommitted(event: unknown, entry: unknown) {
     if (event !== null && event !== undefined &&
-        typeof event.__transitionResolveCommitted === 'function') {
-      event.__transitionResolveCommitted(entry);
+        typeof (event as { __transitionResolveCommitted?: unknown }).__transitionResolveCommitted === 'function') {
+      ((event as { __transitionResolveCommitted: (value: unknown) => void }).__transitionResolveCommitted)(entry);
     }
   }
 
-  function rejectTransitionCommitted(event, error) {
+  function rejectTransitionCommitted(event: unknown, error: unknown) {
     if (event !== null && event !== undefined &&
-        typeof event.__transitionRejectCommitted === 'function') {
-      event.__transitionRejectCommitted(error);
+        typeof (event as { __transitionRejectCommitted?: unknown }).__transitionRejectCommitted === 'function') {
+      ((event as { __transitionRejectCommitted: (value: unknown) => void }).__transitionRejectCommitted)(error);
     }
   }
 
-  function clearTransition(event) {
-    if (event.__transition !== undefined && transitionState === event.__transition) {
+  function clearTransition(event: NavigateEvent) {
+    if ((event as unknown as { __transition?: unknown }).__transition !== undefined && transitionState === (event as unknown as { __transition?: unknown }).__transition) {
       transitionState = null;
     }
   }
@@ -107,7 +111,7 @@
     return 0;
   }
 
-  function resetFocusForEvent(event) {
+  function resetFocusForEvent(event: NavigateEvent) {
     if (event.__intercepted !== true || event.__focusReset === 'manual') {
       return;
     }
@@ -176,13 +180,13 @@
       'The document is not fully active', 'InvalidStateError'));
   }
 
-  function applyPrecommitHandlers(event) {
+  function applyPrecommitHandlers(event: NavigateEvent) {
     if (event.__hasPrecommit !== true) return;
     event.__precommitOpen = true;
     event.__precommitPromises = [];
     var closed = false;
-    var controller = {
-      redirect: function (url, options) {
+    var controller: NavigateController = {
+      redirect: function (url: unknown, options?: unknown) {
         if (event.__precommitOpen !== true) {
           throw new DOMException(
             'The navigation is no longer waiting to commit', 'InvalidStateError');
@@ -231,9 +235,9 @@
             }
             hasNewState = true;
           }
-          if (options.history === 'push' || options.history === 'replace') {
-            newHistory = options.history;
-          } else if (options.history !== undefined) {
+          if ((options as { history?: unknown }).history === 'push' || (options as { history?: unknown }).history === 'replace') {
+            newHistory = (options as { history?: unknown }).history;
+          } else if ((options as { history?: unknown }).history !== undefined) {
             throw new TypeError('Invalid history value');
           }
         }
@@ -248,14 +252,14 @@
         if (hasNewState) {
           record.state = newState;
           if (event.__fromAPI === true) {
-            event.__redirectState = newState;
+            (event as unknown as { __redirectState?: unknown }).__redirectState = newState;
           }
         }
         if (newHistory !== undefined) {
           event.__redirectHistory = newHistory;
         }
       },
-      addHandler: function (handler) {
+      addHandler: function (handler: unknown) {
         if (event.__precommitOpen !== true) {
           throw new DOMException(
             'The navigation is no longer waiting to commit', 'InvalidStateError');
@@ -266,7 +270,7 @@
         if (typeof handler !== 'function') {
           throw new TypeError('The handler must be a function');
         }
-        event.__handlers.push(handler);
+        event.__handlers.push(handler as (...args: unknown[]) => unknown);
         return Promise.resolve();
       }
     };
@@ -278,7 +282,7 @@
         continue;
       }
       try {
-        var result = list[index].call(undefined, controller);
+        var result = ((list[index]!.call as unknown as (thisArg: undefined, controller: NavigateController) => unknown))(undefined, controller);
         if (result !== undefined) {
           event.__precommitPromises.push(Promise.resolve(result));
         }
@@ -288,7 +292,7 @@
     }
   }
 
-  function detachedRealmError(handler) {
+  function detachedRealmError(handler: unknown) {
     if (handler === true) {
       return new Error('The navigation window is detached');
     }

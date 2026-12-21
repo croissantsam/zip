@@ -1,53 +1,73 @@
   // ------------------------------------------------------------------ fetch --
 
-  var PENDING = new Map();
+  interface FetchController { close(): void; error(reason: unknown): void; enqueue(chunk: Uint8Array): void; }
+  interface PendingEntry {
+    resolve: (value: object) => void;
+    reject: (reason?: unknown) => void;
+    url: string;
+    method: string;
+    mode: string;
+    readable: boolean;
+    exposeRedirect: boolean;
+    redirect: string;
+    signal: AbortSignalLike | undefined;
+    onAbort: (() => void) | null;
+    head: boolean;
+    record: ResponseState | null;
+    controller: FetchController | null;
+    keepaliveBytes: number;
+    cspKind: string;
+    cspExtra: unknown;
+    cspDocument: unknown;
+  }
+  var PENDING = new Map<number, PendingEntry>();
   var KEEPALIVE_QUOTA = 65536;
 
   // The host form of a header list: `name`, NUL, `value`, newline, repeated.
   // A name is a token and a value holds no NUL and no line break, so the form
   // is unambiguous.
-  function flattenHeaders(list) {
-    var rows = [];
+  function flattenHeaders(list: [string, string][]): string {
+    var rows: string[] = [];
     for (var index = 0; index < list.length; index++) {
-      rows.push(list[index][0] + '\0' + list[index][1]);
+      rows.push(list[index]![0] + '\0' + list[index]![1]);
     }
     return rows.join('\n');
   }
 
   // The host form of a request, with the name case the page first wrote.
-  function flattenRequestHeaders(list, state) {
-    var rows = [];
+  function flattenRequestHeaders(list: [string, string][], state: HeaderState): string {
+    var rows: string[] = [];
     for (var index = 0; index < list.length; index++) {
-      var name = list[index][0];
+      var name = list[index]![0];
       var shown = state.names !== undefined && state.names[name] !== undefined
-        ? state.names[name] : name;
-      rows.push(shown + '\0' + list[index][1]);
+        ? state.names[name]! : name;
+      rows.push(shown + '\0' + list[index]![1]);
     }
     return rows.join('\n');
   }
 
-  function parseHeaders(flat) {
-    var list = [];
+  function parseHeaders(flat: unknown): [string, string][] {
+    var list: [string, string][] = [];
     if (typeof flat !== 'string' || flat === '') {
       return list;
     }
     var rows = flat.split('\n');
     for (var index = 0; index < rows.length; index++) {
-      var split = rows[index].indexOf('\0');
+      var split = rows[index]!.indexOf('\0');
       if (split === -1) {
         continue;
       }
-      var name = rows[index].slice(0, split);
+      var name = rows[index]!.slice(0, split);
       if (name === '') {
         continue;
       }
-      list.push([name.toLowerCase(), rows[index].slice(split + 1)]);
+      list.push([name.toLowerCase(), rows[index]!.slice(split + 1)]);
     }
     return list;
   }
 
   // The origin of a URL, or null when it does not parse.
-  function originOf(href) {
+  function originOf(href: string): string | null {
     try {
       return new globalThis.URL(href).origin;
     } catch (error) {
@@ -55,7 +75,7 @@
     }
   }
 
-  function sameOrigin(left, right) {
+  function sameOrigin(left: string, right: string): boolean {
     var origin = originOf(left);
     return origin !== null && origin === originOf(right);
   }
@@ -63,7 +83,7 @@
   // Reports whether any hop of the response chain has another origin than
   // the page. A URL with an opaque origin such as `data:` keeps a basic
   // response, as the standard says.
-  function chainCrossedOrigin(urlList, pageHref) {
+  function chainCrossedOrigin(urlList: unknown, pageHref: string): boolean {
     if (typeof urlList !== 'string' || urlList === '') {
       return false;
     }
@@ -73,7 +93,7 @@
     }
     var hops = urlList.split('\n');
     for (var index = 0; index < hops.length; index++) {
-      var origin = originOf(hops[index]);
+      var origin = originOf(hops[index]!);
       if (origin === null || origin === 'null') {
         continue;
       }
@@ -86,7 +106,7 @@
 
   // The absolute form of a request URL, used to compare two origins. A relative
   // URL resolves against the page, as the host will resolve it.
-  function absoluteUrl(href) {
+  function absoluteUrl(href: string): string {
     try {
       return new globalThis.URL(href, pageUrl()).href;
     } catch (error) {
@@ -114,14 +134,14 @@
 
   // A new signal that follows `signal`, as a cloned request gets its own
   // signal that still aborts with the original controller.
-  function cloneSignal(signal) {
+  function cloneSignal(signal: AbortSignalLike | null | undefined): AbortSignalLike | null | undefined {
     if (signal === null || signal === undefined) {
       return signal;
     }
     if (typeof globalThis.AbortSignal === 'function' &&
         typeof globalThis.AbortSignal.any === 'function') {
       try {
-        return globalThis.AbortSignal.any([signal]);
+        return globalThis.AbortSignal.any([signal as unknown as AbortSignal]) as unknown as AbortSignalLike;
       } catch (error) {
         // A signal of another realm is not in this realm's table; the
         // listener below follows it across the boundary.
@@ -135,12 +155,12 @@
         controller.abort(signal.reason);
       }, { once: true });
     }
-    return controller.signal;
+    return controller.signal as unknown as AbortSignalLike;
   }
 
   // The rejection of a stopped request: the reason of its signal when it has
   // one, else a `DOMException` named `AbortError`.
-  function abortReason(signal) {
+  function abortReason(signal: { aborted?: boolean; reason?: unknown } | null | undefined): unknown {
     if (signal !== null && signal !== undefined && signal.reason !== undefined) {
       return signal.reason;
     }
@@ -150,7 +170,7 @@
   // Parses a Range field value as "parse a single range header value" does
   // with whitespace allowed. Returns `[start, end]` where either part may be
   // null, or null when the value is not one byte range.
-  function parseSingleRange(value) {
+  function parseSingleRange(value: string): [number | null, number | null] | null {
     if (value.slice(0, 5) !== 'bytes') {
       return null;
     }
@@ -207,7 +227,7 @@
   // Builds the response of a fetch of a blob URL of the realm, with the
   // single-range rule of the Fetch standard. Returns null for a network
   // error: another method, an unknown blob URL or a bad Range.
-  function blobFetch(record, url) {
+  function blobFetch(record: RequestState, url: string): ResponseState | null {
     if (record.method !== 'GET' && record.method !== 'HEAD') {
       return null;
     }
@@ -219,13 +239,13 @@
     if (blob === undefined || blob === null) {
       return null;
     }
-    var bytes = (Blob as unknown as { __bytes: (b: unknown) => string }).__bytes(blob);
+    var bytes = (Blob as unknown as { __bytes: (b: unknown) => Uint8Array }).__bytes(blob);
     var type = typeof (blob as unknown as { type?: unknown }).type === 'string' ? (blob as unknown as { type: string }).type : '';
     var rangeValue = combinedValue(record.state.list, 'range');
     var status = 200;
     var statusText = 'OK';
     var body = bytes;
-    var headers = [
+    var headers: [string, string][] = [
       ['content-type', type],
       ['content-length', String(bytes.length)]
     ];
@@ -235,8 +255,8 @@
         return null;
       }
       var fullLength = bytes.length;
-      var start = range[0];
-      var end = range[1];
+      var start = range[0]!;
+      var end = range[1]!;
       if (start === null) {
         if (end > fullLength) {
           end = fullLength;
@@ -278,20 +298,20 @@
     };
   }
 
-  function fetch(input, init) {
+  function fetch(input: unknown, init?: RequestInitLike | null): Promise<ResponseLike> {
     return fetchInternal(input, init, false, false, 'connect-src', undefined, false, 'fetch');
   }
 
   // Runs fetch. An internal caller with `readable` true reads the body of a
   // `no-cors` response to another origin, as a classic script or an image
   // load does before the page sees anything.
-  function cspDocument() {
+  function cspDocument(): unknown {
     if (typeof document !== 'undefined' && document !== null) return document;
     if (globalThis.__zipCSPWorkerDocument) return globalThis.__zipCSPWorkerDocument;
     return null;
   }
 
-  function fetchInternal(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect, destination) {
+  function fetchInternal(input: unknown, init: RequestInitLike | null | undefined, readable: boolean, exactReferrer: boolean, kind: string, extraCsp: unknown, exposeRedirect: boolean, destination: string): Promise<ResponseLike> {
     var cspDoc = cspDocument();
     var upgradeable = destination === 'audio' || destination === 'audio-tag' ||
       destination === 'video' || destination === 'video-tag' ||
@@ -301,39 +321,39 @@
         typeof globalThis.__zipCSPAllowFetch !== 'function' ||
         typeof globalThis.__zipCSPHasPolicies !== 'function' ||
         (globalThis.__zipCSPHasPolicies(cspDoc) !== true && !upgradeable)) {
-      return fetchInternalCore(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect, destination);
+      return fetchInternalCore(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect, destination) as Promise<ResponseLike>;
     }
-    var request;
+    var request: RequestSnapshot;
     try {
-      request = new Request(input, init);
+      request = new (Request as unknown as new (input: unknown, init?: RequestInitLike | null) => RequestSnapshot)(input, init);
     } catch (error) {
       return Promise.reject(error);
     }
     var initialUrl = request.url;
-    var record = REQUESTS.get(request);
+    var record = REQUESTS.get(request)!;
     if (record.redirect !== 'follow' ||
         (record.method !== 'GET' && record.method !== 'HEAD')) {
-      return fetchInternalCore(request, undefined, readable, exactReferrer, kind, extraCsp, exposeRedirect, destination);
+      return fetchInternalCore(request, undefined, readable, exactReferrer, kind, extraCsp, exposeRedirect, destination) as Promise<ResponseLike>;
     }
     var hops = 0;
-    function step(current) {
-      return fetchInternalCore(current, {redirect: 'manual'}, readable, exactReferrer, kind, extraCsp, true, destination)
-        .then(function (response) {
+    function step(current: RequestSnapshot): Promise<ResponseLike> {
+      return (fetchInternalCore(current, {redirect: 'manual'}, readable, exactReferrer, kind, extraCsp, true, destination) as Promise<ResponseLike>)
+        .then(function (response: ResponseLike) {
           if (response.status >= 300 && response.status <= 399) {
             if (hops >= 20) throw new TypeError('Failed to fetch');
             var location = response.headers.get('location');
             if (!location) throw new TypeError('Failed to fetch');
             var next = new URL(location, response.url || current.url).href;
-            var redirectExtra: Record<string, unknown> = {};
+            var redirectExtra: FetchInitBag = {};
             if (extraCsp && typeof extraCsp === 'object') {
-              for (var extraKey in extraCsp) redirectExtra[extraKey] = extraCsp[extraKey];
+              for (var extraKey in extraCsp) redirectExtra[extraKey] = (extraCsp as Record<string, unknown>)[extraKey];
             }
             redirectExtra.blockedURI = initialUrl;
             if (globalThis.__zipCSPAllowFetch(cspDoc, kind, next, redirectExtra) === false) {
               throw new TypeError('Failed to fetch');
             }
             hops += 1;
-            return step(new Request(next, {
+            return step(new (Request as unknown as new (input: unknown, init?: RequestInitLike | null) => RequestSnapshot)(next, {
               method: current.method,
               headers: current.headers,
               credentials: current.credentials,
@@ -366,17 +386,29 @@
     headers: { get(name: string): string | null };
   }
 
-  function fetchInternalCore(input, init, readable, exactReferrer, kind, extraCsp, exposeRedirect, destination): Promise<FetchResponseLike> {
-    return new Promise(function (resolve, reject) {
-      var request;
+  interface RequestSnapshot {
+    url: string;
+    method: string;
+    headers: HeadersLike;
+    credentials: string;
+    mode: string;
+    referrer: string;
+    referrerPolicy: string;
+    cache: string;
+    keepalive: boolean;
+    signal: AbortSignalLike | undefined;
+  }
+  function fetchInternalCore(input: unknown, init: RequestInitLike | null | undefined, readable: boolean, exactReferrer: boolean, kind: string, extraCsp: unknown, exposeRedirect: boolean, destination: string): Promise<object> {
+    return new Promise(function (resolve: (value: object) => void, reject: (reason?: unknown) => void) {
+      var request: RequestSnapshot;
       try {
-        request = new Request(input, init);
+        request = new (Request as unknown as new (input: unknown, init?: RequestInitLike | null) => RequestSnapshot)(input, init);
       } catch (error) {
         reject(error);
         return;
       }
       var initialUrl = request.url;
-      var record = REQUESTS.get(request);
+      var record = REQUESTS.get(request)!;
       var signal = record.signal;
       if (signal !== null && signal !== undefined && signal.aborted === true) {
         var reason = abortReason(signal);
@@ -413,7 +445,7 @@
       var cspDoc = cspDocument();
       if (typeof globalThis.__zipMixedContentURL === 'function') {
         var mixedUrl = globalThis.__zipMixedContentURL(target,
-          destination || 'fetch', cspDoc);
+          destination || 'fetch', cspDoc) as string | null;
         if (mixedUrl === null) {
           reject(new TypeError('Failed to fetch'));
           return;
@@ -484,7 +516,7 @@
         reject(new TypeError('Failed to fetch'));
         return;
       }
-      var pending = {
+      var pending: PendingEntry = {
         resolve: resolve,
         reject: reject,
         url: record.url,
@@ -503,16 +535,16 @@
         cspExtra: extraCsp,
         cspDocument: cspDocument()
       };
-      PENDING.set(id, pending);
+      PENDING.set(id as number, pending);
       if (signal !== null && signal !== undefined &&
           typeof signal.addEventListener === 'function') {
         pending.onAbort = function () {
-          if (PENDING.get(id) !== pending) {
+          if (PENDING.get(id as number) !== pending) {
             return;
           }
-          PENDING.delete(id);
+          PENDING.delete(id as number);
           if (typeof globalThis.__zipFetchCancel === 'function') {
-            globalThis.__zipFetchCancel(id);
+            globalThis.__zipFetchCancel(id as number);
           }
           if (pending.head === true) {
             if (pending.controller !== null) {
@@ -530,8 +562,8 @@
   // Builds the response of a fetch when its head arrives, before its body.
   // A redirect, a reply refused by the request mode, or a reply with no head
   // piece stays on the finish path, which carries the whole body.
-  function startFetchHead(pending, status, statusText, flatHeaders, url,
-                          redirected, urlList) {
+  function startFetchHead(pending: PendingEntry, status: number, statusText: unknown, flatHeaders: unknown, url: unknown,
+                          redirected: unknown, urlList: unknown) {
     if (pending.head === true || (status >= 300 && status <= 399)) {
       return;
     }
@@ -551,7 +583,7 @@
       ? 'cors' : 'basic';
     var nullBody = status === 101 || status === 103 || status === 204 ||
                    status === 205 || status === 304 || pending.method === 'HEAD';
-    var record = {
+    var record: ResponseState = {
       status: status,
       statusText: typeof statusText === 'string' ? statusText : '',
       type: responseType,
@@ -566,10 +598,10 @@
     };
     if (!nullBody) {
       record.stream = new globalThis.ReadableStream({
-        start: function (controller) {
+        start: function (controller: FetchController) {
           pending.controller = controller;
         }
-      });
+      }) as unknown as StreamLike;
     }
     pending.head = true;
     pending.record = record;
@@ -726,7 +758,7 @@
     var nullBody = status === 101 || status === 103 || status === 204 ||
                    status === 205 || status === 304 || pending.method === 'HEAD';
     // The header list of a response is immutable: a script reads it.
-    var record = {
+    var record: ResponseState = {
       status: status,
       statusText: typeof statusText === 'string' ? statusText : '',
       type: responseType,
@@ -740,7 +772,7 @@
       stream: null
     };
     pending.resolve(responseFor(record));
-  };
+  } as unknown as (...args: unknown[]) => unknown;
 
   // The host calls this for each piece of a response that streams in.
   globalThis.__zipNetPart = function (id: number, kind: number, status: number, text: unknown, headers: unknown, url: string,
@@ -781,5 +813,4 @@
         // The page cancelled or errored the body stream: drop the rest.
       }
     }
-  };
-
+  } as unknown as (...args: unknown[]) => unknown;

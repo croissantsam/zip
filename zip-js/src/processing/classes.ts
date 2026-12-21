@@ -3,30 +3,34 @@
   'use strict';
 
   type ZipPrototypes = { node?: object; processingInstruction?: object };
+  interface PiNode { nodeType?: number; nodeName?: string; nodeValue?: unknown; data?: unknown; target?: string; __zipOwner?: unknown; }
+  type PseudoAttributes = Array<[string, string]>;
+  interface PiSheetRecord { href: string; sheet: { href: string }; }
   var prototypes = globalThis.__zipPrototypes as unknown as ZipPrototypes | undefined;
   var nodeProto = prototypes && prototypes.node;
   if (!nodeProto) {
     throw new Error('cannot find the Node prototype');
   }
 
-  function instruction(node) {
-    if (node === null || typeof node !== 'object' || node.nodeType !== 7) {
+  function instruction(node: unknown): PiNode {
+    var value = node as PiNode;
+    if (node === null || typeof node !== 'object' || value.nodeType !== 7) {
       throw new TypeError('Illegal invocation');
     }
-    return node;
+    return value;
   }
 
-  function dataOf(node) {
+  function dataOf(node: PiNode): string {
     var data = node.nodeValue;
     return data === null || data === undefined ? '' : String(data);
   }
 
-  function isSpace(code) {
+  function isSpace(code: number): boolean {
     return code === 0x20 || code === 0x09 || code === 0x0A || code === 0x0D;
   }
 
   // XML's Char production.
-  function isChar(code) {
+  function isChar(code: number): boolean {
     return code === 0x09 || code === 0x0A || code === 0x0D ||
       (code >= 0x20 && code <= 0xD7FF) ||
       (code >= 0xE000 && code <= 0xFFFD) ||
@@ -34,7 +38,7 @@
   }
 
   // XML's NameStartChar production.
-  function isNameStart(code) {
+  function isNameStart(code: number): boolean {
     return code === 0x3A || code === 0x5F ||
       (code >= 0x41 && code <= 0x5A) || (code >= 0x61 && code <= 0x7A) ||
       (code >= 0xC0 && code <= 0xD6) || (code >= 0xD8 && code <= 0xF6) ||
@@ -46,27 +50,27 @@
   }
 
   // XML's NameChar production.
-  function isNameChar(code) {
+  function isNameChar(code: number): boolean {
     return isNameStart(code) || code === 0x2D || code === 0x2E ||
       (code >= 0x30 && code <= 0x39) || code === 0xB7 ||
       (code >= 0x300 && code <= 0x36F) || (code >= 0x203F && code <= 0x2040);
   }
 
-  function width(code) {
+  function width(code: number): number {
     return code > 0xFFFF ? 2 : 1;
   }
 
-  function isName(text) {
+  function isName(text: string): boolean {
     if (text.length === 0) {
       return false;
     }
-    var first = text.codePointAt(0);
+    var first = text.codePointAt(0)!;
     if (!isNameStart(first)) {
       return false;
     }
     var index = width(first);
     while (index < text.length) {
-      var code = text.codePointAt(index);
+      var code = text.codePointAt(index)!;
       if (!isNameChar(code)) {
         return false;
       }
@@ -75,10 +79,10 @@
     return true;
   }
 
-  function isAllChar(text) {
+  function isAllChar(text: string): boolean {
     var index = 0;
     while (index < text.length) {
-      var code = text.codePointAt(index);
+      var code = text.codePointAt(index)!;
       if (!isChar(code)) {
         return false;
       }
@@ -87,16 +91,16 @@
     return true;
   }
 
-  var ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  var ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
   // Reads one Reference at `start` and returns its text and the index after it.
-  function referenceAt(text, start) {
+  function referenceAt(text: string, start: number): { value: string; end: number } | null {
     var end = text.indexOf(';', start + 1);
     if (end < 0) {
       return null;
     }
     var body = text.slice(start + 1, end);
-    var value;
+    var value: string;
     if (body.charAt(0) === '#') {
       var hexadecimal = body.charAt(1) === 'x';
       var digits = body.slice(hexadecimal ? 2 : 1);
@@ -113,15 +117,15 @@
       if (!Object.prototype.hasOwnProperty.call(ENTITIES, body)) {
         return null;
       }
-      value = ENTITIES[body];
+      value = ENTITIES[body]!;
     }
     return { value: value, end: end + 1 };
   }
 
   // Parses the whole data as PseudoAtts. Returns null on any violation.
-  function parseData(data) {
-    var attributes = [];
-    var seen = Object.create(null);
+  function parseData(data: string): PseudoAttributes | null {
+    var attributes: PseudoAttributes = [];
+    var seen = Object.create(null) as Record<string, boolean>;
     var index = 0;
     var length = data.length;
     for (;;) {
@@ -132,13 +136,13 @@
         return attributes;
       }
       var start = index;
-      var first = data.codePointAt(index);
+      var first = data.codePointAt(index)!;
       if (!isNameStart(first)) {
         return null;
       }
       index += width(first);
       while (index < length) {
-        var next = data.codePointAt(index);
+        var next = data.codePointAt(index)!;
         if (!isNameChar(next)) {
           break;
         }
@@ -185,7 +189,7 @@
           index = reference.end;
           continue;
         }
-        var code = data.codePointAt(index);
+        var code = data.codePointAt(index)!;
         if (!isChar(code)) {
           return null;
         }
@@ -200,7 +204,7 @@
     }
   }
 
-  function attributesOf(node) {
+  function attributesOf(node: PiNode): PseudoAttributes {
     var attributes = parseData(dataOf(node));
     return attributes === null ? [] : attributes;
   }
@@ -212,7 +216,7 @@
     );
   }
 
-  function escapeValue(value) {
+  function escapeValue(value: string): string {
     return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
       .replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
@@ -225,10 +229,11 @@
   // a write goes through it: a live range inside the data then collapses to
   // offset 0, as the standard says. The descriptor is read at call time
   // because the range module wraps the accessor after this module installs.
-  function write(node, attributes) {
-    var parts = [];
+  function write(node: PiNode, attributes: PseudoAttributes): void {
+    var parts: string[] = [];
     for (var index = 0; index < attributes.length; index += 1) {
-      parts.push(attributes[index][0] + '="' + escapeValue(attributes[index][1]) + '"');
+      var attribute = attributes[index]!;
+      parts.push(attribute[0] + '="' + escapeValue(attribute[1]) + '"');
     }
     var text = parts.join(' ');
     var data = globalThis.CharacterData &&
@@ -240,9 +245,9 @@
     node.data = text;
   }
 
-  function indexOf(attributes, name) {
+  function indexOf(attributes: PseudoAttributes, name: string): number {
     for (var index = 0; index < attributes.length; index += 1) {
-      if (attributes[index][0] === name) {
+      if (attributes[index]![0] === name) {
         return index;
       }
     }
@@ -251,30 +256,30 @@
 
   // Collected first, then copied onto the ProcessingInstruction prototype
   // once that prototype exists below.
-  var attributeMethods = Object.create(null);
+  var attributeMethods = Object.create(null) as Record<string, unknown>;
 
-  function define(name, value) {
+  function define(name: string, value: unknown): void {
     attributeMethods[name] = value;
   }
 
-  define('getAttribute', function (name) {
+  define('getAttribute', function (this: PiNode, name: unknown) {
     instruction(this);
     var attributes = attributesOf(this);
     var position = indexOf(attributes, String(name));
-    return position < 0 ? null : attributes[position][1];
+    return position < 0 ? null : attributes[position]![1];
   });
 
-  define('hasAttribute', function (name) {
+  define('hasAttribute', function (this: PiNode, name: unknown) {
     instruction(this);
     return indexOf(attributesOf(this), String(name)) >= 0;
   });
 
-  define('getAttributeNames', function () {
+  define('getAttributeNames', function (this: PiNode) {
     instruction(this);
-    return attributesOf(this).map(function (attribute) { return attribute[0]; });
+    return attributesOf(this).map(function (attribute: [string, string]) { return attribute[0]; });
   });
 
-  define('setAttribute', function (name, value) {
+  define('setAttribute', function (this: PiNode, name: unknown, value: unknown) {
     instruction(this);
     var qualified = String(name);
     var text = String(value);
@@ -286,12 +291,12 @@
     if (position < 0) {
       attributes.push([qualified, text]);
     } else {
-      attributes[position][1] = text;
+      attributes[position]![1] = text;
     }
     write(this, attributes);
   });
 
-  define('removeAttribute', function (name) {
+  define('removeAttribute', function (this: PiNode, name: unknown) {
     instruction(this);
     var qualified = String(name);
     var attributes = attributesOf(this);
@@ -303,7 +308,7 @@
     write(this, attributes);
   });
 
-  define('toggleAttribute', function (name, force) {
+  define('toggleAttribute', function (this: PiNode, name: unknown, force: unknown) {
     instruction(this);
     var qualified = String(name);
     if (!isName(qualified)) {
@@ -341,14 +346,14 @@
   ProcessingInstruction.prototype = Object.create(CHARACTER_DATA);
   for (var methodName in attributeMethods) {
     Object.defineProperty(ProcessingInstruction.prototype, methodName, {
-      value: attributeMethods[methodName], writable: true, enumerable: true, configurable: true
+      value: attributeMethods[methodName]!, writable: true, enumerable: true, configurable: true
     });
   }
   Object.defineProperty(ProcessingInstruction.prototype, 'constructor', {
     value: ProcessingInstruction, writable: true, configurable: true
   });
   Object.defineProperty(ProcessingInstruction.prototype, 'target', {
-    get: function () { return instruction(this).nodeName; },
+    get: function (this: PiNode) { return instruction(this).nodeName; },
     enumerable: true,
     configurable: true
   });
@@ -359,9 +364,9 @@
   }
   // A stylesheet processing instruction exposes a sheet whose href is the
   // decoded pseudo-attribute value. The object is stable while the data stays.
-  var SHEETS = new WeakMap();
+  var SHEETS = new WeakMap<object, PiSheetRecord>();
   Object.defineProperty(ProcessingInstruction.prototype, 'sheet', {
-    get: function () {
+    get: function (this: PiNode) {
       var node = instruction(this);
       if (node.target !== 'xml-stylesheet') {
         return null;
@@ -371,7 +376,7 @@
       if (position < 0) {
         return null;
       }
-      var href = attributes[position][1];
+      var href = attributes[position]![1];
       var cached = SHEETS.get(node);
       if (cached !== undefined && cached.href === href) {
         return cached.sheet;
@@ -387,7 +392,7 @@
   // checks that), but a processing instruction reads its pseudo-attributes
   // with it, as its sibling attribute methods do.
   Object.defineProperty(ProcessingInstruction.prototype, 'hasAttributes', {
-    value: function () {
+    value: function (this: PiNode) {
       instruction(this);
       return attributesOf(this).length > 0;
     },
@@ -399,15 +404,15 @@
     value: 'ProcessingInstruction', configurable: true
   });
   Object.defineProperty(ProcessingInstruction, Symbol.hasInstance, {
-    value: function (value) {
-      return value !== null && typeof value === 'object' && value.nodeType === 7;
+    value: function (value: unknown) {
+      return value !== null && typeof value === 'object' && (value as PiNode).nodeType === 7;
     },
     configurable: true
   });
 
   (globalThis as unknown as { ProcessingInstruction: unknown }).ProcessingInstruction =
     ProcessingInstruction;
-  globalThis.__zipValidateProcessingInstruction = function (target, data) {
+  (globalThis as unknown as { __zipValidateProcessingInstruction: unknown }).__zipValidateProcessingInstruction = function (target: unknown, data: unknown): [string, string] {
     var name = String(target);
     var text = String(data);
     if (!isName(name) || text.indexOf('?>') >= 0) {

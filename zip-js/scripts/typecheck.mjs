@@ -2,8 +2,9 @@
 //
 // A fragment is not a module or a full script: several fragments form one
 // bundle listed in `scripts/bundles.json`. This script builds each bundle in
-// memory, typechecks it as one module against the standard DOM types of
-// TypeScript, and rejects the `any` type.
+// memory, typechecks it as one module against the ES library of TypeScript and
+// the WebIDL declarations generated from `tests/wpt/interfaces`, and rejects
+// the `any` type.
 //
 // The `__zip*` host bridges are installed by Rust at runtime. Their
 // declarations are a callable boundary with `unknown` arguments and result,
@@ -17,9 +18,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { generateWebIDLDeclarations } from './webidl-dts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifestPath = join(root, 'scripts/bundles.json');
+const configPath = join(root, 'tsconfig.json');
 const filter = process.argv[2] ?? '';
 
 // The bundle runs as a script, but typechecking it as a module keeps the
@@ -65,17 +68,63 @@ const allGlobals = [...hostNames]
   .map((name) => `declare var ${name}: (...args: unknown[]) => unknown;`)
   .join('\n');
 const virtualGlobals = join(root, 'scripts/__host_globals__.d.ts');
+// The DOM types come from the pinned WPT WebIDL, not from lib.dom.d.ts.
+const webidlDeclarations = generateWebIDLDeclarations();
+const virtualWebIDL = join(root, 'scripts/__webidl__.d.ts');
 
+const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+if (configFile.error !== undefined) {
+  const message = ts.flattenDiagnosticMessageText(configFile.error.messageText, '\n');
+  console.error(`tsconfig.json: ${message}`);
+  process.exit(1);
+}
+const parsedConfig = ts.parseJsonConfigFileContent(configFile.config, ts.sys, root);
 const options = {
+  ...parsedConfig.options,
   target: ts.ScriptTarget.ESNext,
   module: ts.ModuleKind.ESNext,
-  noEmit: true,
-  strict: true,
-  noImplicitAny: true,
-  skipLibCheck: true,
-  lib: ['lib.esnext.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
+  lib: ['lib.esnext.d.ts'],
   allowJs: false,
+  noEmit: true,
+  skipLibCheck: true,
+  incremental: false,
 };
+
+// Check the generated declarations once, so an error in them is reported with
+// the WebIDL source instead of once per bundle.
+{
+  const host = ts.createCompilerHost(options);
+  const baseGetSourceFile = host.getSourceFile;
+  host.getSourceFile = (name, version, ...rest) => {
+    if (name === virtualWebIDL) {
+      return ts.createSourceFile(name, webidlDeclarations, version, true);
+    }
+    return baseGetSourceFile.call(host, name, version, ...rest);
+  };
+  const baseFileExists = host.fileExists;
+  host.fileExists = (name) =>
+    name === virtualWebIDL || baseFileExists.call(host, name);
+  const baseReadFile = host.readFile;
+  host.readFile = (name) => {
+    if (name === virtualWebIDL) return webidlDeclarations;
+    return baseReadFile.call(host, name);
+  };
+  const program = ts.createProgram([virtualWebIDL], options, host);
+  const errors = ts.getPreEmitDiagnostics(program);
+  if (errors.length > 0) {
+    for (const d of errors) {
+      const message = ts.flattenDiagnosticMessageText(d.messageText, '\n');
+      const where = d.file && d.start !== undefined
+        ? `${d.file.fileName}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1}`
+        : 'webidl';
+      console.error(`${where} ${message}`);
+    }
+    console.error(
+      `webidl declarations failed: ${errors.length} errors in ${virtualWebIDL}`,
+    );
+    process.exit(1);
+  }
+}
 
 /** Maps a bundle offset back to its fragment and one-based line and column. */
 function locate(item, offset) {
@@ -102,22 +151,33 @@ for (const item of sources) {
     if (name === virtualGlobals) {
       return ts.createSourceFile(name, allGlobals, languageVersion, true);
     }
+    if (name === virtualWebIDL) {
+      return ts.createSourceFile(name, webidlDeclarations, languageVersion, true);
+    }
     return baseGetSourceFile.call(host, name, languageVersion, ...rest);
   };
   const baseFileExists = host.fileExists;
   host.fileExists = (name) =>
-    name === item.file || name === virtualGlobals || baseFileExists.call(host, name);
+    name === item.file ||
+    name === virtualGlobals ||
+    name === virtualWebIDL ||
+    baseFileExists.call(host, name);
   const baseReadFile = host.readFile;
   host.readFile = (name) => {
     if (name === item.file) return item.text;
     if (name === virtualGlobals) return allGlobals;
+    if (name === virtualWebIDL) return webidlDeclarations;
     return baseReadFile.call(host, name);
   };
 
-  const program = ts.createProgram([item.file, virtualGlobals], options, host);
+  const program = ts.createProgram([item.file, virtualGlobals, virtualWebIDL], options, host);
   const diagnostics = ts
     .getPreEmitDiagnostics(program)
-    .filter((d) => !d.file || d.file.fileName !== virtualGlobals);
+    .filter(
+      (d) =>
+        !d.file ||
+        (d.file.fileName !== virtualGlobals && d.file.fileName !== virtualWebIDL),
+    );
   for (const d of diagnostics) {
     total += 1;
     const message = ts.flattenDiagnosticMessageText(d.messageText, '\n');

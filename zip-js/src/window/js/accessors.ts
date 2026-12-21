@@ -1,5 +1,5 @@
   Object.defineProperty(WindowProxy.prototype, 'closed', {
-    get: function () {
+    get: function (this: WindowProxyState) {
       if (this.__zipClosed === true) return true;
       return globalThis.__zipWindowClosed(this.__zipWindowId) === true;
     },
@@ -7,13 +7,13 @@
   });
 
   Object.defineProperty(WindowProxy.prototype, 'name', {
-    get: function () { return this.__zipWindowName; },
-    set: function (value) { this.__zipWindowName = String(value); },
+    get: function (this: WindowProxyState) { return this.__zipWindowName; },
+    set: function (this: WindowProxyState, value: unknown) { this.__zipWindowName = String(value); },
     configurable: true
   });
 
   Object.defineProperty(WindowProxy.prototype, 'opener', {
-    get: function () { return this.__zipWindowOpener; },
+    get: function (this: WindowProxyState) { return this.__zipWindowOpener; },
     configurable: true
   });
 
@@ -23,7 +23,7 @@
   });
 
   Object.defineProperty(WindowProxy.prototype, 'open', {
-    value: function open(url, target, features) {
+    value: function open(url: string | URL, target?: string, features?: string) {
       return globalThis.open(url, target, features);
     },
     writable: true,
@@ -31,7 +31,7 @@
   });
 
   Object.defineProperty(WindowProxy.prototype, 'close', {
-    value: function close() {
+    value: function close(this: WindowProxyState) {
       this.__zipClosed = true;
       globalThis.__zipWindowClose(this.__zipWindowId);
     },
@@ -61,9 +61,9 @@
   });
 
   Object.defineProperty(WindowProxy.prototype, 'requestAnimationFrame', {
-    value: function requestAnimationFrame(callback) {
-      var target = this;
-      var run = function (time) {
+    value: function requestAnimationFrame(this: WindowProxyState, callback: ((time: number) => void) | null) {
+      var target: WindowProxyState = this;
+      var run = function (time: number) {
         try { processAutofocus(target.document); } catch (error) {}
         if (typeof callback === 'function') callback.call(globalThis, time);
       };
@@ -81,7 +81,7 @@
   });
 
   Object.defineProperty(WindowProxy.prototype, 'cancelAnimationFrame', {
-    value: function cancelAnimationFrame(id) {
+    value: function cancelAnimationFrame(id: number) {
       if (typeof globalThis.cancelAnimationFrame === 'function') {
         globalThis.cancelAnimationFrame(id);
       }

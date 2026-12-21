@@ -6,27 +6,28 @@
   }
   (globalThis as unknown as { __zipReflectInstalled: boolean }).__zipReflectInstalled = true;
 
-  type ReflectSpec = { t: string; a?: string; fb?: number };
-  type ReflectRow = Record<string, ReflectSpec>;
+  interface ReflectSpec { t: string; a?: string | undefined; fb?: number | undefined; d?: unknown; k?: string[] | undefined; i?: string | null | undefined; nc?: Record<string, string | null> | undefined; q?: number | undefined; lo?: number | undefined; hi?: number | undefined; c?: number | undefined; }
+  interface ReflectElement { nodeType?: number; localName?: string; namespaceURI?: string | null; ownerDocument?: (Document & { __zipCSPHasHeaderPolicy?: boolean }) | null; getAttribute?: (name: string) => string | null; parentNode?: ReflectElement | null; }
+  type ReflectRow = Record<string, ReflectSpec | string>;
   var TABLE = globalThis.__zipReflectTable as unknown as Record<string, ReflectRow>;
   delete (globalThis as unknown as { __zipReflectTable?: unknown }).__zipReflectTable;
 
   // The hidden attribute bridges of `attrs`: a reflected write never calls a
   // page method, so an overridden `getAttribute` or `setAttribute` has no
   // effect on the value, and every write still reaches the observers.
-  var attrGet = globalThis.__zipAttributeGet;
-  var attrGetNS = globalThis.__zipGetAttributeNS;
-  var attrSet = globalThis.__zipAttributeSet;
+  var attrGet = globalThis.__zipAttributeGet as unknown as (element: ReflectElement, name: string, flag: boolean) => string | null | undefined;
+  var attrGetNS = globalThis.__zipGetAttributeNS as unknown as (element: ReflectElement, ns: string, name: string) => string | null | undefined;
+  var attrSet = globalThis.__zipAttributeSet as unknown as (element: ReflectElement, attr: string, text: string) => void;
   var reflectBaseAttrSet = attrSet;
-  var attrRemove = globalThis.__zipAttributeRemove;
-  function writeReflected(element, attr, text) {
+  var attrRemove = globalThis.__zipAttributeRemove as unknown as (element: ReflectElement, attr: string, flag: boolean) => void;
+  function writeReflected(element: ReflectElement, attr: string, text: string): void {
     reflectBaseAttrSet(element, attr, text);
     if (typeof globalThis.__zipStyleAttributeSet === 'function') {
-      try { globalThis.__zipStyleAttributeSet(element, attr, text); } catch (error) {}
+      try { (globalThis.__zipStyleAttributeSet as unknown as (e: ReflectElement, a: string, t: string) => void)(element, attr, text); } catch (error) {}
     }
   }
 
-  function getAttr(element, name) {
+  function getAttr(element: ReflectElement, name: string): string | null {
     // A reflected HTML attribute is the null-namespace one, for the same
     // reason a namespaced `style` or `slot` stays out of the HTML property.
     var value = typeof attrGetNS === 'function'
@@ -40,7 +41,7 @@
   var MIN_INT = -2147483648;
 
   // The attributes every HTML element reflects.
-  var COMMON = {
+  var COMMON: Record<string, ReflectSpec | string> = {
     title: 's',
     lang: 's',
     dir: {t: 'e', k: ['ltr', 'rtl', 'auto']},
@@ -53,7 +54,7 @@
   };
   // ARIA reflection: an enumerated attribute of the tentative ARIA model,
   // and the nullable strings of the rest of the ARIA state.
-  var ARIA = {
+  var ARIA: Record<string, ReflectSpec> = {
     role: {t: 'S', a: 'role'},
     ariaAtomic: {t: 'e', d: null, k: ['true', 'false'], i: 'false',
       nc: {'': 'false'}, q: 1, a: 'aria-atomic'},
@@ -121,16 +122,16 @@
     ariaValueNow: {t: 'S', a: 'aria-valuenow'},
     ariaValueText: {t: 'S', a: 'aria-valuetext'}
   };
-  for (var ariaName in ARIA) COMMON[ariaName] = ARIA[ariaName];
+  for (var ariaName in ARIA) COMMON[ariaName] = ARIA[ariaName]!;
   for (var tagName in TABLE) {
-    var row = TABLE[tagName];
+    var row = TABLE[tagName]!;
     for (var commonName in COMMON) {
-      if (row[commonName] === undefined) row[commonName] = COMMON[commonName];
+      if (row[commonName] === undefined) row[commonName] = COMMON[commonName]!;
     }
   }
   // `form.action` and `formAction` of a button or an input report the URL of
   // the document when the attribute is absent or empty.
-  TABLE.form.action = {t: 'u', fb: 1};
-  TABLE.input.formAction = {t: 'u', fb: 1};
-  TABLE.button.formAction = {t: 'u', fb: 1};
+  TABLE['form']!['action'] = {t: 'u', fb: 1};
+  TABLE['input']!['formAction'] = {t: 'u', fb: 1};
+  TABLE['button']!['formAction'] = {t: 'u', fb: 1};
 

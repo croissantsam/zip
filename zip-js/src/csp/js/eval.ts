@@ -1,6 +1,6 @@
   // ----- eval and WebAssembly -----
 
-  function evalHashMatches(list, text) {
+  function evalHashMatches(list: ArrayLike<unknown>, text: unknown): boolean {
     if (typeof text !== 'string' ||
         typeof globalThis.__zipCSPDigest !== 'function') {
       return false;
@@ -30,14 +30,14 @@
     return false;
   }
 
-  function evalAllowed(document_, text, wasm) {
+  function evalAllowed(document_: ZipCspDoc | null | undefined, text: unknown, wasm: unknown): boolean {
     if (document_ === null || document_ === undefined) return true;
     var policies = policiesOf(document_);
     if (policies.length === 0) return true;
     var effective = 'script-src';
     var blocked = false;
     for (var index = 0; index < policies.length; index++) {
-      var policy = policies[index];
+      var policy = policies[index]!;
       var directive = controllingDirective(policy, ['script-src', 'default-src']);
       if (directive === null) continue;
       var allowed = false;
@@ -70,17 +70,17 @@
     return !blocked;
   }
 
-  globalThis.__zipCSPAllowEval = function (document_, text) {
+  (globalThis as unknown as ZipCspAssign).__zipCSPAllowEval = function (document_: ZipCspDoc | null | undefined, text: unknown) {
     return evalAllowed(document_, text, false);
   };
 
-  globalThis.__zipCSPAllowWasmEval = function (document_, text) {
+  (globalThis as unknown as ZipCspAssign).__zipCSPAllowWasmEval = function (document_: ZipCspDoc | null | undefined, text: unknown) {
     return evalAllowed(document_, text, true);
   };
 
   (globalThis as unknown as ZipCspGlobals).__zipCSPBypassOnce = false;
 
-  globalThis.__zipEvalTrusted = function (source) {
+  (globalThis as unknown as ZipCspAssign).__zipEvalTrusted = function (source: unknown) {
     var native = globalThis.__zipEvalScriptSource;
     if (typeof native === 'function') {
       return native(String(source));

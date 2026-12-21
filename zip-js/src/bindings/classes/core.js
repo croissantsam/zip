@@ -581,7 +581,7 @@
     // A document is its own document: `ownerDocument` is null for one, and the
     // ParentNode methods of a document must still make text nodes and a fragment.
     function documentOf(node) {
-        return node.nodeType === 9 ? node : node.ownerDocument;
+        return (node.nodeType === 9 ? node : node.ownerDocument);
     }
     function convertNodes(node, args) {
         var nodes = [];

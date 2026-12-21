@@ -1,6 +1,6 @@
-  function reset(frame, source) {
+  function reset(frame: FrameElement, source: string): void {
     firePendingUnload(frame, true);
-    var oldWindow = WINDOWS.get(frame);
+    var oldWindow = WINDOWS.get(frame) as FrameWindow | null | undefined;
     if (oldWindow !== null && oldWindow !== undefined) {
       if (typeof oldWindow.__zipNavigationExport === 'function' &&
           (frame.__zipNavigationTransfer === undefined ||
@@ -30,7 +30,7 @@
   // A frame that reads no resource has its document at once: a frame with no
   // `src`, an empty one, `about:blank` or a `srcdoc`. Any other frame waits for
   // its load.
-  function immediate(frame) {
+  function immediate(frame: FrameElement): boolean {
     if (lazyDeferred(frame)) {
       return false;
     }
@@ -51,18 +51,18 @@
   // The document a frame already has. It never builds one, so a frame that is
   // still loading reports null. Drops the old content when the frame reached
   // another source, as a navigation would.
-  function built(frame) {
+  function built(frame: FrameElement): FrameDocument | null {
     var source = sourceOf(frame);
     if (SOURCES.get(frame) !== source) {
       reset(frame, source);
     }
-    var document_ = DOCUMENTS.get(frame);
+    var document_ = DOCUMENTS.get(frame) as FrameDocument | undefined;
     return document_ === undefined ? null : document_;
   }
 
   // Drops the old content when the frame reaches another source, as a
   // navigation would.
-  function documentOf(frame) {
+  function documentOf(frame: FrameElement): FrameDocument | null {
     var source = sourceOf(frame);
     if (SOURCES.get(frame) !== source) {
       reset(frame, source);
@@ -70,15 +70,15 @@
     if (DOCUMENTS.get(frame) === undefined && !buildFrame(frame, source)) {
       return null;
     }
-    var document_ = DOCUMENTS.get(frame);
+    var document_ = DOCUMENTS.get(frame) as FrameDocument | undefined;
     return document_ === undefined ? null : document_;
   }
 
   // Runs the scripts of a frame document once, in tree order, in the realm of
   // its frame, as the parser of a browser does. A script that throws leaves no
   // trace here: a browser reports the error and loads the document.
-  function runScripts(frame) {
-    var document_ = DOCUMENTS.get(frame);
+  function runScripts(frame: FrameElement): void {
+    var document_ = DOCUMENTS.get(frame) as FrameDocument | undefined;
     var root = ROOTS.get(frame);
     if (document_ === undefined || root === undefined) {
       return;
@@ -87,9 +87,9 @@
       return;
     }
     var scripts = document_.querySelectorAll('script');
-    var modules = [];
+    var modules: ScriptElement[] = [];
     for (var index = 0; index < scripts.length; index++) {
-      var script = scripts[index];
+      var script = scripts[index] as ScriptElement;
       if (script.isConnected !== true) continue;
       if (SCRIPTED_SCRIPTS.has(script)) continue;
       var type = plainGet(script, 'type');
@@ -103,7 +103,7 @@
       }
       var source = plainGet(script, 'src');
       var text;
-      var scriptWindow = WINDOWS.get(frame);
+      var scriptWindow = WINDOWS.get(frame) as FrameWindow | undefined;
       script.__zipParserInserted = true;
       if (source === null) {
         text = script.textContent;
@@ -147,12 +147,12 @@
       globalThis.__zipEvalInFrame(root, text);
     }
     for (var moduleIndex = 0; moduleIndex < modules.length; moduleIndex++) {
-      var moduleScript = modules[moduleIndex];
+      var moduleScript = modules[moduleIndex]!;
       if (moduleScript.isConnected !== true) continue;
       if (SCRIPTED_SCRIPTS.has(moduleScript)) continue;
       var moduleSource = plainGet(moduleScript, 'src');
       var moduleText;
-      var moduleWindow = WINDOWS.get(frame);
+      var moduleWindow = WINDOWS.get(frame) as FrameWindow | undefined;
       var moduleBase = document_.baseURI;
       if (typeof moduleBase !== 'string' || moduleBase === '') {
         moduleBase = moduleWindow && typeof moduleWindow.__zipRealmDocumentUrl === 'string'
@@ -198,27 +198,28 @@
   // Runs the scripts that a `document.write` added to a frame document. The
   // frame module of the page owns the frame table, so a frame realm forwards
   // the request to its parent.
-  (globalThis as unknown as Record<string, unknown>).__zipRunDocumentScripts = function (document_) {
-    var frame = FRAMES_OF.get(document_);
+  (globalThis as unknown as Record<string, unknown>)['__zipRunDocumentScripts'] = function (document_: unknown): unknown {
+    var frame = FRAMES_OF.get(document_ as object) as FrameElement | undefined;
     if (frame === undefined && globalThis.parent &&
         (globalThis.parent as unknown) !== globalThis &&
         typeof (globalThis.parent as unknown as { __zipRunDocumentScripts?: unknown }).__zipRunDocumentScripts === 'function') {
       return (globalThis.parent as unknown as { __zipRunDocumentScripts: (document_: unknown) => unknown }).__zipRunDocumentScripts(document_);
     }
     if (frame !== undefined) runScripts(frame);
+    return undefined;
   };
 
   // The window of a frame is the global object of its own realm, so its
   // `document`, its prototypes and its event target belong to the frame.
-  function windowOf(frame) {
+  function windowOf(frame: FrameElement): FrameWindow | null {
     if (built(frame) === null) {
       return null;
     }
-    var window_ = WINDOWS.get(frame);
+    var window_ = WINDOWS.get(frame) as FrameWindow | undefined;
     return window_ === undefined ? null : window_;
   }
 
-  function fire(frame, source) {
+  function fire(frame: FrameElement, source: string): void {
     // The load of a frame builds its document, so a handler that runs now
     // already reads it. A source the host does not have builds none, and the
     // frame stays empty.
@@ -235,7 +236,7 @@
     // The window of a frame is built with its own realm and its classes. A
     // frame that nobody reads, such as a clone of a page in a test, must not
     // pay for that: only an existing window hears its `load`.
-    var window_ = WINDOWS.get(frame);
+    var window_ = WINDOWS.get(frame) as FrameWindow | undefined;
     if (window_ !== undefined && window_ !== null) {
       window_.__zipDocumentLoaded = true;
     }
@@ -244,7 +245,7 @@
     // task in a browser, so that second frame waits for this one to finish.
     FIRING += 1;
     try {
-      var frameDocument = DOCUMENTS.get(frame);
+      var frameDocument = DOCUMENTS.get(frame) as FrameDocument | undefined;
       if (frameDocument !== undefined && frameDocument !== null &&
           window_ !== undefined && window_ !== null) {
         frameDocument.__zipReadyState = 'interactive';
@@ -288,11 +289,11 @@
             typeof frameDocument.querySelectorAll !== 'function') {
           return false;
         }
-        var check = window_ !== undefined && window_ !== null &&
+        var check: ((this: unknown, img: unknown) => unknown) | null = window_ !== undefined && window_ !== null &&
           typeof window_.__zipImageComplete === 'function'
           ? window_.__zipImageComplete
           : (typeof globalThis.__zipImageComplete === 'function'
-            ? globalThis.__zipImageComplete : null);
+            ? (globalThis.__zipImageComplete as (this: unknown, img: unknown) => unknown) : null);
         if (check === null) return false;
         var images = frameDocument.querySelectorAll('img');
         for (var index = 0; index < images.length; index++) {
@@ -305,7 +306,7 @@
         return false;
       };
       if (pendingImages() && typeof setTimeout === 'function') {
-        var attempts = 0;
+        var attempts: number = 0;
         var waitForImages = function () {
           attempts += 1;
           if (attempts < 20 && pendingImages()) {
@@ -323,16 +324,16 @@
     }
   }
 
-  function parseRefresh(text) {
+  function parseRefresh(text: unknown): { delay: number; target: string } | null {
     var match = /^(\d+(?:\.\d+)?)\s*(?:[;,]\s*url\s*=\s*(.*))?$/i.exec(String(text).trim());
     if (match === null) return null;
-    var target = match[2] === undefined ? '' : match[2].trim();
+    var target = match[2] === undefined ? '' : match[2]!.trim();
     if (target.length >= 2 &&
         ((target.charAt(0) === '"' && target.charAt(target.length - 1) === '"') ||
          (target.charAt(0) === "'" && target.charAt(target.length - 1) === "'"))) {
       target = target.slice(1, -1);
     }
-    var delay = Math.round(Number(match[1]) * 1000);
+    var delay = Math.round(Number(match[1]!) * 1000);
     if (!(delay >= 0)) delay = 0;
     return { delay: delay, target: target };
   }
@@ -340,7 +341,7 @@
   // A refresh reloads the frame at its target, or reloads it in place when the
   // target is empty. The request uses the refreshing document as referrer and
   // its referrer policy.
-  function scheduleRefresh(frame, window_, document_, parsed) {
+  function scheduleRefresh(frame: FrameElement, window_: FrameWindow, document_: FrameDocument | null | undefined, parsed: { delay: number; target: string } | null): void {
     if (parsed === null) return;
     var delay = parsed.delay;
     var target = parsed.target;
@@ -387,9 +388,9 @@
 
   // A meta refresh or a `Refresh` response header navigates the frame after
   // its delay.
-  function scheduleMetaRefresh(frame, window_) {
+  function scheduleMetaRefresh(frame: FrameElement, window_: FrameWindow | null | undefined): void {
     if (window_ === undefined || window_ === null) return;
-    var document_ = DOCUMENTS.get(frame);
+    var document_ = DOCUMENTS.get(frame) as FrameDocument | undefined;
     if (document_ === undefined || document_ === null) return;
     try {
       if (typeof document_.__zipRefreshHeader === 'string') {
@@ -400,16 +401,16 @@
       }
     } catch (error) {}
     if (typeof document_.querySelectorAll !== 'function') return;
-    var metas = null;
+    var metas: NodeListOf<Element> | null = null;
     try {
       metas = document_.querySelectorAll('meta[http-equiv]');
     } catch (error) {
       return;
     }
     for (var index = 0; index < metas.length; index++) {
-      var meta = metas[index];
-      var equiv = null;
-      var content = null;
+      var meta = metas[index]!;
+      var equiv: string | null = null;
+      var content: string | null = null;
       try {
         equiv = meta.getAttribute('http-equiv');
         content = meta.getAttribute('content');
@@ -434,7 +435,7 @@
   // The number of `load` handlers that are running now.
   var FIRING = 0;
 
-  function schedule(frame) {
+  function schedule(frame: FrameElement): void {
     if (SRCDOC_BLOCKED.has(frame)) {
       SRCDOC_BLOCKED.delete(frame);
       return;
@@ -444,7 +445,7 @@
     if (moved) {
       // A frame that moved to another place in the document reloads, so its
       // old document and its old load are gone.
-      var oldWindow = WINDOWS.get(frame);
+      var oldWindow = WINDOWS.get(frame) as FrameWindow | undefined;
       if (oldWindow !== undefined && oldWindow !== null) {
         oldWindow.__zipFrameActive = false;
       }
@@ -474,8 +475,8 @@
     }
     PENDING.set(frame, source);
     var later = navigating && typeof setTimeout === 'function'
-      ? function (callback) { setTimeout(callback, 0); }
-      : function (callback) { Promise.resolve().then(callback); };
+      ? function (callback: () => void) { setTimeout(callback, 0); }
+      : function (callback: () => void) { Promise.resolve().then(callback); };
     later(function () {
       PENDING.delete(frame);
       NAVIGATING.delete(frame);
@@ -493,13 +494,13 @@
     });
   }
 
-  function primeFrames(root) {
-    if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') {
+  function primeFrames(root: unknown): void {
+    if (root === null || root === undefined || typeof (root as { querySelectorAll?: unknown }).querySelectorAll !== 'function') {
       return;
     }
-    var frames = root.querySelectorAll('iframe,frame,object,embed');
+    var frames = (root as { querySelectorAll: (selector: string) => NodeListOf<Element> }).querySelectorAll('iframe,frame,object,embed');
     for (var index = 0; index < frames.length; index++) {
-      var frame = frames[index];
+      var frame = frames[index]!;
       if (frame === null || frame === undefined || typeof frame !== 'object' ||
           frame.nodeType !== 1 || !isFrame(frame)) {
         continue;
@@ -511,33 +512,33 @@
   // Schedules the frames that the parsed document already holds. The harness
   // calls this once the page scripts have run, as a browser starts a parsed
   // frame during parsing and delivers its load later.
-  (globalThis as unknown as Record<string, unknown>).__zipPrimeFrames = function (root) {
+  (globalThis as unknown as Record<string, unknown>)['__zipPrimeFrames'] = function (root: unknown) {
     primeFrames(root);
   };
   // Tells every frame realm to recheck whether its embedder still renders it.
   // A style write in the page can hide an iframe or one of its ancestors, and
   // AudioContexts that the media-playback-while-not-visible policy covers
   // interrupt or resume when that happens.
-  (globalThis as unknown as Record<string, unknown>).__zipNotifyFrameVisibilityChange = function () {
-    function visit(window_) {
+  (globalThis as unknown as Record<string, unknown>)['__zipNotifyFrameVisibilityChange'] = function () {
+    function visit(window_: unknown) {
       if (window_ === null || window_ === undefined || typeof window_ !== 'object') {
         return;
       }
       try {
-        if (typeof window_.__zipSyncAudioVisibility === 'function') {
-          window_.__zipSyncAudioVisibility();
+        if (typeof (window_ as FrameWindow).__zipSyncAudioVisibility === 'function') {
+          (window_ as FrameWindow).__zipSyncAudioVisibility!();
         }
       } catch (error) {}
-      var document_ = null;
-      try { document_ = window_.document; } catch (error) {}
+      var document_: Document | null = null;
+      try { document_ = (window_ as FrameWindow).document; } catch (error) {}
       if (document_ === null || document_ === undefined ||
           typeof document_.querySelectorAll !== 'function') {
         return;
       }
       var frames = document_.querySelectorAll('iframe,frame,object,embed');
       for (var index = 0; index < frames.length; index++) {
-        var child = null;
-        try { child = frames[index].contentWindow; } catch (error) {}
+        var child: FrameWindow | null = null;
+        try { child = (frames[index] as HTMLIFrameElement).contentWindow as FrameWindow | null; } catch (error) {}
         if (child !== null && child !== undefined && child !== window_) {
           visit(child);
         }

@@ -30,8 +30,8 @@
     });
   });
   Object.defineProperty(DocumentType, Symbol.hasInstance, {
-    value: function (value) {
-      return typeof value === 'object' && value !== null && value.nodeType === 10;
+    value: function (value: unknown) {
+      return typeof value === 'object' && value !== null && (value as { nodeType?: unknown }).nodeType === 10;
     },
     configurable: true
   });
@@ -39,11 +39,11 @@
 
   // The implementation object is shared, so it copies the document that handed
   // it out onto the node it makes. `document.implementation` records it.
-  ['createDocumentType', 'createDocument', 'createHTMLDocument'].forEach(function (name) {
-    var prototype = DOMImplementation.prototype;
-    var original = prototype[name];
-    prototype[name] = function () {
-      var result = original.apply(this, arguments);
+  ['createDocumentType', 'createDocument', 'createHTMLDocument'].forEach(function (name: string) {
+    var prototype = DOMImplementation.prototype as unknown as Record<string, (this: { __zipDocument?: unknown }, ...args: unknown[]) => unknown>;
+    var original = prototype[name]!;
+    prototype[name] = function (this: { __zipDocument?: unknown }) {
+      var result = original.apply(this, arguments as unknown as unknown[]) as { nodeType?: unknown; __zipOwner?: unknown } | null;
       var owner = this.__zipDocument;
       if (owner !== undefined && result !== null && typeof result === 'object' &&
           result.nodeType === 10) {
@@ -56,7 +56,31 @@
   // The document of a node is the root of its tree. A node that hangs under no
   // document root keeps the document that created it, which the creators below
   // record on the wrapper, and the page document is the last fallback.
-  function documentOf(node) {
+  interface DocumentHostNode {
+    nodeType: number;
+    parentNode: DocumentHostNode | null;
+    ownerDocument?: DocumentHostNode | null;
+    __zipIsTemplateContents?: unknown;
+    __zipOwner?: unknown;
+  }
+  interface BaseElementLike {
+    namespaceURI?: unknown;
+    getAttribute: (name: string) => string | null;
+    __zipCSPBlockedBase?: unknown;
+  }
+  interface DocumentHostLike {
+    URL: string;
+    getElementsByTagName?: (name: string) => ArrayLike<BaseElementLike>;
+    __zipFallbackBaseURL?: unknown;
+    __zipBaseURL?: unknown;
+    __zipDocumentURL?: unknown;
+    __zipDomain?: unknown;
+    __zipDefaultView?: unknown;
+    __zipReferrer?: unknown;
+    __zipAllowDeclarativeShadowRoots?: unknown;
+    defaultView?: unknown;
+  }
+  function documentOf(node: DocumentHostNode): DocumentHostNode | null {
     if (node.nodeType === 9) {
       return null;
     }
@@ -75,17 +99,17 @@
       current = parent;
     }
     if (current !== null && current !== undefined && current.nodeType === 9) {
-      return globalThis.__zipDocumentObject(current);
+      return globalThis.__zipDocumentObject(current) as DocumentHostNode;
     }
-    var owner = current === null || current === undefined ? undefined : current.__zipOwner;
+    var owner = (current === null || current === undefined ? undefined : current.__zipOwner) as DocumentHostNode | undefined;
     if (owner === undefined) {
-      owner = node.__zipOwner;
+      owner = node.__zipOwner as DocumentHostNode | undefined;
     }
-    return owner === undefined ? globalThis.document : owner;
+    return owner === undefined ? globalThis.document as unknown as DocumentHostNode : owner;
   }
 
   Object.defineProperty(Node.prototype, 'ownerDocument', {
-    get: function () { return documentOf(this); },
+    get: function (this: DocumentHostNode) { return documentOf(this); },
     configurable: true
   });
 
@@ -96,13 +120,13 @@
   // does not count.
   var XHTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 
-  function documentHref(document) {
+  function documentHref(document: DocumentHostLike): string | null {
     if (typeof document.getElementsByTagName !== 'function') {
       return null;
     }
     var bases = document.getElementsByTagName('base');
     for (var index = 0; index < bases.length; index++) {
-      var element = bases[index];
+      var element = bases[index]!;
       if (element.namespaceURI !== XHTML_NAMESPACE) {
         continue;
       }
@@ -114,7 +138,7 @@
     return null;
   }
 
-  function resolveHref(href, base) {
+  function resolveHref(href: string, base: string): string | null {
     if (typeof URL !== 'function') {
       return null;
     }
@@ -125,15 +149,15 @@
     }
   }
 
-  function documentBaseURL(document) {
-    var fallback = typeof document.__zipFallbackBaseURL === 'string'
-      ? document.__zipFallbackBaseURL : document.URL;
+  function documentBaseURL(document: DocumentHostLike): string {
+    var fallback = (typeof document.__zipFallbackBaseURL === 'string'
+      ? document.__zipFallbackBaseURL : document.URL) as string;
     var copied = document.__zipBaseURL;
     var baseFallback = typeof copied === 'string' ? copied : fallback;
     if (typeof document.getElementsByTagName === 'function') {
       var bases = document.getElementsByTagName('base');
       for (var index = 0; index < bases.length; index++) {
-        var element = bases[index];
+        var element = bases[index]!;
         if (element.namespaceURI !== XHTML_NAMESPACE) continue;
         var href = element.getAttribute('href');
         if (href === null || href === undefined) continue;
@@ -145,7 +169,7 @@
         if (element.__zipCSPBlockedBase === blockedKey) continue;
         if (typeof globalThis.__zipCSPAllowFetch === 'function' &&
             typeof globalThis.__zipCSPHasPolicies === 'function' &&
-            globalThis.__zipCSPHasPolicies(document) === true &&
+            (globalThis.__zipCSPHasPolicies(document) as boolean) === true &&
             globalThis.__zipCSPAllowFetch(document, 'base-uri', resolved,
               {element: element, blockedURI: resolved}) === false) {
           try { element.__zipCSPBlockedBase = blockedKey; } catch (error) {}
@@ -158,8 +182,8 @@
   }
 
   Object.defineProperty(Node.prototype, 'baseURI', {
-    get: function () {
-      var document = this.nodeType === 9 ? this : this.ownerDocument;
+    get: function (this: DocumentHostNode & DocumentHostLike) {
+      var document = (this.nodeType === 9 ? this : this.ownerDocument) as DocumentHostLike | null | undefined;
       return !document ? null : documentBaseURL(document);
     },
     configurable: true
@@ -170,7 +194,7 @@
   // gets the window of its frame from the frame module, which knows the frame
   // that built it; the hook is absent in a realm without frames.
   Object.defineProperty(Document.prototype, 'defaultView', {
-    get: function () {
+    get: function (this: DocumentHostLike) {
       var stored = this.__zipDefaultView;
       if (stored !== null && stored !== undefined) {
         return stored;
@@ -187,7 +211,7 @@
   // `document.domain` starts as the host of the URL of the document. A write
   // accepts the host or a suffix of it, as the origin relaxation does, and
   // refuses anything else with `SecurityError`.
-  function documentHost(document) {
+  function documentHost(document: DocumentHostLike): string {
     if (typeof URL !== 'function') {
       return '';
     }
@@ -199,11 +223,11 @@
   }
 
   Object.defineProperty(Document.prototype, 'domain', {
-    get: function () {
+    get: function (this: DocumentHostLike) {
       var stored = this.__zipDomain;
       return typeof stored === 'string' ? stored : documentHost(this);
     },
-    set: function (value) {
+    set: function (this: DocumentHostLike, value: unknown) {
       var host = documentHost(this);
       var wanted = String(value);
       if (wanted !== host &&
@@ -220,7 +244,7 @@
   // `document.referrer` is the address of the page that loaded this one. A
   // document that a host loaded with no referrer answers the empty string.
   Object.defineProperty(Document.prototype, 'referrer', {
-    get: function () {
+    get: function (this: DocumentHostLike) {
       var noted = this.__zipReferrer;
       return typeof noted === 'string' ? noted : '';
     },
@@ -234,8 +258,8 @@
   // the copy was made. That base URL is a snapshot: a later change to the
   // source leaves it alone, and a `<base>` inserted into the copy wins over it.
   Object.defineProperty(Document.prototype, 'cloneNode', {
-    value: function (deep) {
-      var copy = globalThis.__zipCloneDocument(this, Boolean(deep)) as (Document & { __zipDocumentURL?: unknown; __zipBaseURL?: unknown; __zipFallbackBaseURL?: unknown; __zipAllowDeclarativeShadowRoots?: unknown }) | null;
+    value: function (this: DocumentHostLike, deep: unknown) {
+      var copy = globalThis.__zipCloneDocument(this, Boolean(deep)) as (DocumentHostLike & { __zipDocumentURL?: unknown; __zipBaseURL?: unknown; __zipFallbackBaseURL?: unknown; __zipAllowDeclarativeShadowRoots?: unknown }) | null;
       if (copy !== null && copy !== undefined) {
         var url = this.__zipDocumentURL;
         if (typeof url === 'string') {
@@ -260,7 +284,7 @@
   // A document has focus only when it has a browsing context. A document made
   // by `createHTMLDocument` has no view, so it reports false.
   Object.defineProperty(Document.prototype, 'hasFocus', {
-    value: function () {
+    value: function (this: DocumentHostLike) {
       return this.defaultView !== null && this.defaultView !== undefined;
     },
     writable: true,
@@ -272,7 +296,7 @@
   if (typeof Document === 'function' &&
       typeof (Document as unknown as { parseHTMLUnsafe?: unknown }).parseHTMLUnsafe !== 'function') {
     Object.defineProperty(Document, 'parseHTMLUnsafe', {
-      value: function (input) {
+      value: function (input: unknown) {
         var parsed = globalThis.__zipParseHTML(String(input));
         var doc = globalThis.__zipDocumentObject(parsed) as { __zipAllowDeclarativeShadowRoots?: unknown };
         var url = globalThis.document && typeof globalThis.document.URL === 'string'

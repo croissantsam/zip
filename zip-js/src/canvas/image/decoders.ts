@@ -1,7 +1,7 @@
-function decodePng(bytes) {
-  if (bytes.length < 8 || bytes[0] !== 137 || bytes[1] !== 80 || bytes[2] !== 78 ||
-      bytes[3] !== 71 || bytes[4] !== 13 || bytes[5] !== 10 || bytes[6] !== 26 ||
-      bytes[7] !== 10) {
+function decodePng(bytes: Uint8Array) {
+  if (bytes.length < 8 || bytes[0]! !== 137 || bytes[1]! !== 80 || bytes[2]! !== 78 ||
+      bytes[3]! !== 71 || bytes[4]! !== 13 || bytes[5]! !== 10 || bytes[6]! !== 26 ||
+      bytes[7]! !== 10) {
     throw new Error('not a PNG image');
   }
   var pos = 8;
@@ -11,16 +11,16 @@ function decodePng(bytes) {
   var idatLength = 0;
   while (pos + 8 <= bytes.length) {
     var length = readU32(bytes, pos);
-    var type = String.fromCharCode(bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]);
+    var type = String.fromCharCode(bytes[pos + 4]!, bytes[pos + 5]!, bytes[pos + 6]!, bytes[pos + 7]!);
     var start = pos + 8;
     if (start + length + 4 > bytes.length) throw new Error('truncated PNG chunk');
     if (type === 'IHDR') {
       width = readU32(bytes, start);
       height = readU32(bytes, start + 4);
-      bitDepth = bytes[start + 8];
-      colorType = bytes[start + 9];
-      interlace = bytes[start + 12];
-      if (bytes[start + 10] !== 0 || bytes[start + 11] !== 0) throw new Error('bad PNG compression');
+      bitDepth = bytes[start + 8]!;
+      colorType = bytes[start + 9]!;
+      interlace = bytes[start + 12]!;
+      if (bytes[start + 10]! !== 0 || bytes[start + 11]! !== 0) throw new Error('bad PNG compression');
     } else if (type === 'PLTE') {
       palette = bytes.slice(start, start + length);
     } else if (type === 'tRNS') {
@@ -35,16 +35,16 @@ function decodePng(bytes) {
   }
   if (width <= 0 || height <= 0) throw new Error('empty PNG image');
   if (width > 16384 || height > 16384) throw new Error('PNG image too large');
-  var channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colorType];
+  var channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colorType]!;
   if (channels === undefined) throw new Error('bad PNG color type');
   var compressed = new Uint8Array(idatLength);
   var cursor = 0;
   for (var i = 0; i < idat.length; i++) {
-    compressed.set(idat[i], cursor);
-    cursor += idat[i].length;
+    compressed.set(idat[i]!, cursor);
+    cursor += idat[i]!.length;
   }
   var raw = inflateZlib(compressed);
-  var info = {
+  var info: PngInfo = {
     channels: channels, bitDepth: bitDepth, colorType: colorType, palette: palette,
     trns: trns, trnsPalette: null, trnsGray: 0, trnsRed: 0, trnsGreen: 0, trnsBlue: 0
   };
@@ -52,14 +52,14 @@ function decodePng(bytes) {
     if (colorType === 3) {
       info.trnsPalette = trns;
     } else if (colorType === 0 && trns.length >= 2) {
-      info.trnsGray = trns[0] << 8 | trns[1];
+      info.trnsGray = trns[0]! << 8 | trns[1]!;
       if (bitDepth < 16) info.trnsGray = Math.round(info.trnsGray / 65535 * ((1 << bitDepth) - 1));
-      if (bitDepth === 8) info.trnsGray = trns[1];
+      if (bitDepth === 8) info.trnsGray = trns[1]!;
     } else if (colorType === 2 && trns.length >= 6) {
-      var tr = trns[0] << 8 | trns[1];
-      var tg = trns[2] << 8 | trns[3];
-      var tb = trns[4] << 8 | trns[5];
-      if (bitDepth === 8) { tr = trns[1]; tg = trns[3]; tb = trns[5]; }
+      var tr = trns[0]! << 8 | trns[1]!;
+      var tg = trns[2]! << 8 | trns[3]!;
+      var tb = trns[4]! << 8 | trns[5]!;
+      if (bitDepth === 8) { tr = trns[1]!; tg = trns[3]!; tb = trns[5]!; }
       info.trnsRed = tr; info.trnsGreen = tg; info.trnsBlue = tb;
     }
   }
@@ -77,14 +77,14 @@ function decodePng(bytes) {
     var yStep = [8, 8, 8, 4, 4, 2, 2];
     var offset = 0;
     for (var pass = 0; pass < 7; pass++) {
-      var passWidth = Math.ceil((width - xStart[pass]) / xStep[pass]);
-      var passHeight = Math.ceil((height - yStart[pass]) / yStep[pass]);
+      var passWidth = Math.ceil((width - xStart[pass]!) / xStep[pass]!);
+      var passHeight = Math.ceil((height - yStart[pass]!) / yStep[pass]!);
       if (passWidth <= 0 || passHeight <= 0) continue;
       var passRowBytes = Math.ceil(passWidth * bitsPerPixel / 8);
       var passPixels = unfilterRows(raw, offset, passHeight, passRowBytes, bytesPerPixel);
       offset += passHeight * (passRowBytes + 1);
       pngSamplesToRgba(passPixels, info, passWidth, passHeight,
-        xStart[pass], yStart[pass], xStep[pass], yStep[pass], rgba, width, height);
+        xStart[pass]!, yStart[pass]!, xStep[pass]!, yStep[pass]!, rgba, width, height);
     }
   } else {
     throw new Error('bad PNG interlace');
@@ -93,14 +93,14 @@ function decodePng(bytes) {
 }
 
 // Decodes the first frame of a GIF image.
-function decodeGif(bytes) {
+function decodeGif(bytes: Uint8Array) {
   if (bytes.length < 13) throw new Error('truncated GIF');
-  var signature = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]);
+  var signature = String.fromCharCode(bytes[0]!, bytes[1]!, bytes[2]!, bytes[3]!, bytes[4]!, bytes[5]!);
   if (signature !== 'GIF87a' && signature !== 'GIF89a') throw new Error('not a GIF');
-  var width = bytes[6] | (bytes[7] << 8);
-  var height = bytes[8] | (bytes[9] << 8);
+  var width = bytes[6]! | (bytes[7]! << 8);
+  var height = bytes[8]! | (bytes[9]! << 8);
   if (width <= 0 || height <= 0 || width > 16384 || height > 16384) throw new Error('bad GIF size');
-  var flags = bytes[10];
+  var flags = bytes[10]!;
   var pos = 13;
   var globalTable = null;
   if ((flags & 0x80) !== 0) {
@@ -111,23 +111,23 @@ function decodeGif(bytes) {
   var rgba = new Uint8ClampedArray(width * height * 4);
   var transparent = -1;
   while (pos < bytes.length) {
-    var block = bytes[pos++];
+    var block = bytes[pos++]!;
     if (block === 0x3B) break;
     if (block === 0x21) {
-      var label = bytes[pos++];
+      var label = bytes[pos++]!;
       if (label === 0xF9 && pos + 4 < bytes.length) {
-        transparent = (bytes[pos + 1] & 1) !== 0 ? bytes[pos + 4] : -1;
+        transparent = (bytes[pos + 1]! & 1) !== 0 ? bytes[pos + 4]! : -1;
       }
-      while (pos < bytes.length && bytes[pos] !== 0) pos += bytes[pos] + 1;
+      while (pos < bytes.length && bytes[pos]! !== 0) pos += bytes[pos]! + 1;
       pos++;
       continue;
     }
     if (block !== 0x2C) throw new Error('bad GIF block');
-    var left = bytes[pos] | (bytes[pos + 1] << 8);
-    var top = bytes[pos + 2] | (bytes[pos + 3] << 8);
-    var frameWidth = bytes[pos + 4] | (bytes[pos + 5] << 8);
-    var frameHeight = bytes[pos + 6] | (bytes[pos + 7] << 8);
-    var frameFlags = bytes[pos + 8];
+    var left = bytes[pos]! | (bytes[pos + 1]! << 8);
+    var top = bytes[pos + 2]! | (bytes[pos + 3]! << 8);
+    var frameWidth = bytes[pos + 4]! | (bytes[pos + 5]! << 8);
+    var frameHeight = bytes[pos + 6]! | (bytes[pos + 7]! << 8);
+    var frameFlags = bytes[pos + 8]!;
     pos += 9;
     var table = globalTable;
     if ((frameFlags & 0x80) !== 0) {
@@ -135,12 +135,12 @@ function decodeGif(bytes) {
       table = bytes.slice(pos, pos + localSize);
       pos += localSize;
     }
-    var minCode = bytes[pos++];
+    var minCode = bytes[pos++]!;
     if (minCode < 2) minCode = 2;
     var stream = [];
-    while (pos < bytes.length && bytes[pos] !== 0) {
-      var count = bytes[pos++];
-      for (var b = 0; b < count && pos < bytes.length; b++) stream.push(bytes[pos++]);
+    while (pos < bytes.length && bytes[pos]! !== 0) {
+      var count = bytes[pos++]!;
+      for (var b = 0; b < count && pos < bytes.length; b++) stream.push(bytes[pos++]!);
     }
     pos++;
     var clearCode = 1 << minCode;
@@ -164,7 +164,7 @@ function decodeGif(bytes) {
     var stack = [];
     for (;;) {
       while (bitCount < codeSize && dataPos < stream.length) {
-        bitBuf |= stream[dataPos++] << bitCount;
+        bitBuf |= stream[dataPos++]! << bitCount;
         bitCount += 8;
       }
       if (bitCount < codeSize) break;
@@ -182,27 +182,27 @@ function decodeGif(bytes) {
       stack.length = 0;
       if (current >= nextCode) {
         if (previous < 0 || current > nextCode) break;
-        stack.push(firstChar[previous]);
+        stack.push(firstChar[previous]!);
         current = previous;
       }
       while (current >= clearCode) {
-        stack.push(suffix[current]);
-        current = prefix[current];
+        stack.push(suffix[current]!);
+        current = prefix[current]!;
       }
       stack.push(current);
-      var first = stack[stack.length - 1];
-      for (var s = stack.length - 1; s >= 0; s--) pixels.push(stack[s]);
+      var first = stack[stack.length - 1]!;
+      for (var s = stack.length - 1; s >= 0; s--) pixels.push(stack[s]!);
       if (previous >= 0 && nextCode < 4096) {
         prefix[nextCode] = previous;
         suffix[nextCode] = first;
-        firstChar[nextCode] = firstChar[previous];
+        firstChar[nextCode] = firstChar[previous]!;
         nextCode++;
         if (nextCode === (1 << codeSize) && codeSize < 12) codeSize++;
       }
       previous = code;
     }
     for (var index = 0; index < pixels.length; index++) {
-      var value = pixels[index];
+      var value = pixels[index]!;
       if (index >= frameWidth * frameHeight) break;
       var x = left + (index % frameWidth);
       var y = top + Math.floor(index / frameWidth);
@@ -214,9 +214,9 @@ function decodeGif(bytes) {
         rgba[target + 2] = 0;
         rgba[target + 3] = 0;
       } else {
-        rgba[target] = table[value * 3];
-        rgba[target + 1] = table[value * 3 + 1];
-        rgba[target + 2] = table[value * 3 + 2];
+        rgba[target] = table[value * 3]!;
+        rgba[target + 1] = table[value * 3 + 1]!;
+        rgba[target + 2] = table[value * 3 + 2]!;
         rgba[target + 3] = value === transparent ? 0 : 255;
       }
     }

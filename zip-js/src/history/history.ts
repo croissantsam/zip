@@ -7,7 +7,7 @@
   }
   (globalThis as unknown as { __zipHistoryInstalled?: boolean }).__zipHistoryInstalled = true;
 
-  function parseState(text) {
+  function parseState(text: string): unknown {
     if (typeof text !== 'string' || text.length === 0) {
       return null;
     }
@@ -18,7 +18,7 @@
     }
   }
 
-  function serializeState(state) {
+  function serializeState(state: unknown): string {
     if (state === undefined) {
       return '';
     }
@@ -31,8 +31,8 @@
 
   // One slot per entry. The count and the current state come from the host, so
   // a page that the engine already navigated starts with its real history.
-  var entries = [];
-  var urls = [];
+  var entries: unknown[] = [];
+  var urls: string[] = [];
   var current = 0;
   var length = Number(globalThis.__zipHistoryLength());
   if (!(length >= 1)) {
@@ -49,7 +49,7 @@
     urls.push(initialURL);
   }
   current = length - 1;
-  entries[current] = parseState(globalThis.__zipHistoryState());
+  entries[current] = parseState(globalThis.__zipHistoryState() as string);
 
   function currentURL() {
     var location = globalThis.location;
@@ -63,7 +63,7 @@
     return 'about:blank';
   }
 
-  function resolveURL(value) {
+  function resolveURL(value: unknown): string {
     var base = currentURL();
     if (value === undefined || value === null || value === '') {
       return base;
@@ -87,24 +87,24 @@
     } catch (error) {}
     var total = entries.length;
     try {
-      var topNavigation = topWindow.navigation;
+      var topNavigation = (topWindow as unknown as { navigation?: { entries?: () => { length: number } } }).navigation;
       if (topNavigation && typeof topNavigation.entries === 'function') {
         total = topNavigation.entries().length;
       }
     } catch (error) {}
-    function addFrames(view, depth) {
+    function addFrames(view: { document?: Document } | null | undefined, depth: number): void {
       if (depth > 8) return;
-      var doc = null;
-      try { doc = view.document; } catch (error) { return; }
+      var doc: Document | null | undefined = null;
+      try { doc = (view as { document?: Document }).document; } catch (error) { return; }
       if (!doc || typeof doc.querySelectorAll !== 'function') return;
       var frames = null;
       try { frames = doc.querySelectorAll('iframe,frame'); } catch (error) { return; }
       for (var index = 0; index < frames.length; index++) {
-        var child = null;
-        try { child = frames[index].contentWindow; } catch (error) { child = null; }
+        var child: Window | null = null;
+        try { child = (frames[index] as HTMLIFrameElement).contentWindow; } catch (error) { child = null; }
         if (!child) continue;
         try {
-          var nav = child.navigation;
+          var nav = (child as unknown as { navigation?: { entries?: () => { length: number }; activation?: { navigationType?: string } } }).navigation;
           if (nav && typeof nav.entries === 'function') {
             var count = nav.entries().length;
             if (count > 1) {
@@ -131,14 +131,14 @@
   });
 
   Object.defineProperty(history, 'state', {
-    get: function () { return entries[current]; },
+    get: function () { return entries[current]!; },
     configurable: true,
     enumerable: true
   });
 
   Object.defineProperty(history, 'scrollRestoration', {
     get: function () { return scrollRestoration; },
-    set: function (value) {
+    set: function (value: unknown) {
       var text = String(value);
       if (text === 'auto' || text === 'manual') {
         scrollRestoration = text;
@@ -151,7 +151,7 @@
   // `pushState(state, unused, url)`: the second argument is part of the
   // standard and stays unused. The host resolves the URL and checks its origin
   // before the entry list moves.
-  function pushState(state, unused) {
+  function pushState(state: unknown, unused: unknown): void {
     if (arguments.length < 2) {
       throw new TypeError(
         "Failed to execute 'pushState' on 'History': 2 arguments required, but only " +
@@ -183,7 +183,7 @@
 
   var replaceStateDepth = 0;
 
-  function replaceState(state, unused) {
+  function replaceState(state: unknown, unused: unknown): void {
     if (replaceStateDepth > 0) {
       throw new DOMException('Infinite recursion in replaceState', 'SecurityError');
     }
@@ -211,7 +211,7 @@
     }
   }
 
-  function notifyNavigation(url, state, type) {
+  function notifyNavigation(url: string, state: unknown, type: string): boolean {
     if (typeof globalThis.__zipNavigationHistoryChange !== 'function') return true;
     var target = resolveURL(url);
     return globalThis.__zipNavigationHistoryChange(target, state, type) !== false;
@@ -244,7 +244,7 @@
     globalThis.__zipHistoryGo(delta);
     if (typeof globalThis.__zipNavigationHistoryTraverse === 'function') {
       var targetIndex = current;
-      var targetUrl = urls[current] === undefined ? currentURL() : urls[current];
+      var targetUrl: string = urls[current] === undefined ? currentURL() : urls[current]!;
       var targetState = entries[current];
       var notify = function () {
         globalThis.__zipNavigationHistoryTraverse(targetIndex, targetUrl, targetState);
@@ -276,13 +276,13 @@
     current = entries.length - 1;
   };
 
-  (globalThis as unknown as { __zipHistorySetIndex: Function }).__zipHistorySetIndex = function (index) {
+  (globalThis as unknown as { __zipHistorySetIndex: Function }).__zipHistorySetIndex = function (index: number): void {
     if (index >= 0 && index < entries.length) {
       current = index;
     }
   };
 
-  globalThis.__zipHistoryReset = function (length) {
+  globalThis.__zipHistoryReset = function (length: unknown) {
     var count = Number(length);
     if (!(count >= 1)) count = 1;
     entries.length = 0;
@@ -295,12 +295,12 @@
     current = count - 1;
   };
 
-  globalThis.__zipHistoryRestore = function (list, states, index) {
+  globalThis.__zipHistoryRestore = function (list: unknown, states: unknown, index: unknown) {
     if (!Array.isArray(list) || list.length === 0) return;
     entries.length = 0;
     urls.length = 0;
     for (var slot = 0; slot < list.length; slot++) {
-      entries.push(states && states[slot] !== undefined ? states[slot] : null);
+      entries.push(states && (states as unknown[])[slot] !== undefined ? (states as unknown[])[slot] : null);
       urls.push(String(list[slot]));
     }
     var at = Number(index);
@@ -331,21 +331,21 @@
     value: go, writable: true, configurable: true, enumerable: true
   });
   Object.defineProperty(history, 'back', {
-    value: function back() { go.call(history, -1); },
+    value: function back() { (go as unknown as (this: unknown, ...args: unknown[]) => void).call(history, -1); },
     writable: true, configurable: true, enumerable: true
   });
   Object.defineProperty(history, 'forward', {
-    value: function forward() { go.call(history, 1); },
+    value: function forward() { (go as unknown as (this: unknown, ...args: unknown[]) => void).call(history, 1); },
     writable: true, configurable: true, enumerable: true
   });
 
   // The event of a traversal, as a task, so a page that sets `onpopstate` after
   // the call still sees it. A host with no timers fires it at once.
-  function firePopState(text) {
+  function firePopState(text: string): void {
     var state = parseState(text);
-    var event;
+    var event: Event;
     if (typeof globalThis.__zipTrustedPopState === 'function') {
-      event = globalThis.__zipTrustedPopState(state, globalThis);
+      event = (globalThis.__zipTrustedPopState as unknown as (s: unknown, w: unknown) => Event)(state, globalThis);
     } else {
       event = new PopStateEvent('popstate', { state: state });
     }
@@ -353,12 +353,12 @@
   }
   globalThis.__zipDispatchPopState = function (text) {
     if (typeof setTimeout === 'function') {
-      setTimeout(function () { firePopState(text); }, 0);
+      setTimeout(function () { firePopState(text as string); }, 0);
     } else {
-      firePopState(text);
+      firePopState(text as string);
     }
   };
-  globalThis.__zipDispatchPopStateSync = firePopState;
+  (globalThis as unknown as { __zipDispatchPopStateSync: unknown }).__zipDispatchPopStateSync = firePopState;
 
   Object.defineProperty(globalThis, 'history', {
     value: history, writable: false, configurable: true

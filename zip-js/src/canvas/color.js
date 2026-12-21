@@ -3,7 +3,7 @@
     if (globalThis.__zipCanvasClasses === true) {
         return;
     }
-    globalThis.__zipCanvasClasses = true;
+    globalThis['__zipCanvasClasses'] = true;
     // CSS color parsing and serialization for the canvas module.
     //
     // The parser covers the syntaxes a canvas test uses: named colors, hex with
@@ -144,8 +144,6 @@
             return number * 360;
         return number;
     }
-    // Splits the inside of a function into its components and its alpha part.
-    // `legacy` is true when a comma separates the arguments.
     function splitColorArguments(inner) {
         var text = inner.trim();
         if (text === '')
@@ -1092,7 +1090,8 @@
             return null;
         if (/^from\b/i.test(text))
             return null;
-        var hueToken, saturationToken, lightnessToken, alphaToken = null;
+        var hueToken, saturationToken, lightnessToken;
+        var alphaToken = null;
         if (text.indexOf(',') >= 0) {
             if (text.indexOf('/') >= 0)
                 return null;
@@ -1225,14 +1224,14 @@
         }
         return null;
     }
-    globalThis.__zipParseColorValue = zipParseColorValue;
-    globalThis.__zipFormatInputColor = function (color, space, withAlpha) {
+    globalThis['__zipParseColorValue'] = zipParseColorValue;
+    globalThis['__zipFormatInputColor'] = function (color, space, withAlpha) {
         if (color === null || color === undefined) {
             color = { space: 'srgb', r: 0, g: 0, b: 0, a: 1 };
         }
         return zipFormatColor(color, space, withAlpha === true, false);
     };
-    globalThis.__zipSerializeCssColor = function (color, forceColor) {
+    globalThis['__zipSerializeCssColor'] = function (color, forceColor) {
         if (color === null || color === undefined)
             return 'rgb(0, 0, 0)';
         var space = color.space === 'display-p3' ? 'display-p3' : 'limited-srgb';
@@ -1961,7 +1960,6 @@
         data[offset + 2] = roundByte(outB / outA * 255);
         data[offset + 3] = roundByte(outA * 255);
     }
-    // --- Paint evaluation ---
     function toLinearChannel(value) {
         var channel = value / 255;
         if (channel <= 0.04045)
@@ -2277,9 +2275,6 @@
             }
         }
     }
-    // A path builder. A pen keeps its subpaths as flattened polylines. A context
-    // passes its current transform so the points land in canvas coordinates at
-    // the time of each command; a Path2D passes null and keeps user coordinates.
     function Pen() {
         this.subs = [];
         this.sub = null;
@@ -2754,7 +2749,8 @@
         while (!finalBlock) {
             finalBlock = bits(1);
             var type = bits(2);
-            var litTree, distTree;
+            var litTree;
+            var distTree;
             if (type === 0) {
                 bitBuf = 0;
                 bitCount = 0;
@@ -3646,7 +3642,8 @@
             clip: null,
             surface: null,
             pen: new Pen(),
-            layer: null
+            layer: null,
+            stack: []
         };
         Object.defineProperty(ctx, '__zipData', {
             value: data, writable: false, enumerable: false, configurable: false
@@ -3827,7 +3824,7 @@
         var entry = elementImageEntry(element);
         return entry.status === 'ready' ? entry.image : null;
     }
-    globalThis.__zipImageNaturalSize = function (element) {
+    globalThis['__zipImageNaturalSize'] = function (element) {
         var entry = elementImageEntry(element);
         if (entry.status !== 'ready' || entry.image === null)
             return null;
@@ -4069,26 +4066,27 @@
             return settings;
         if (typeof options !== 'object' && typeof options !== 'function')
             return settings;
-        var alpha = options.alpha;
+        var source = options;
+        var alpha = source.alpha;
         if (alpha !== undefined)
             settings.alpha = Boolean(alpha);
-        var colorSpace = options.colorSpace;
+        var colorSpace = source.colorSpace;
         if (colorSpace !== undefined) {
             var text = String(colorSpace);
             settings.colorSpace = text === 'display-p3' || text === 'srgb-linear' ||
                 text === 'display-p3-linear' ? text : 'srgb';
         }
-        var desynchronized = options.desynchronized;
+        var desynchronized = source.desynchronized;
         if (desynchronized !== undefined)
             settings.desynchronized = Boolean(desynchronized);
-        var willReadOften = options.willReadFrequently;
+        var willReadOften = source.willReadFrequently;
         if (willReadOften !== undefined)
             settings.willReadFrequently = Boolean(willReadOften);
-        var colorType = options.colorType;
+        var colorType = source.colorType;
         if (colorType !== undefined) {
             settings.colorType = String(colorType) === 'float16' ? 'float16' : 'unorm8';
         }
-        var toneMapping = options.toneMapping;
+        var toneMapping = source.toneMapping;
         if (toneMapping !== undefined && toneMapping !== null) {
             var mode = String(toneMapping.mode === undefined ? 'standard' : toneMapping.mode);
             settings.toneMapping = mode === 'extended' ? 'extended' : 'standard';
@@ -4260,10 +4258,11 @@
             return { r: Math.min(255, Math.max(0, rgb.r)), g: Math.min(255, Math.max(0, rgb.g)),
                 b: Math.min(255, Math.max(0, rgb.b)), a: clampFraction(hslAlpha) };
         }
-        var r = value.r, g = value.g, b = value.b;
+        var plain = value;
+        var r = plain.r, g = plain.g, b = plain.b;
         if (typeof r !== 'number' || typeof g !== 'number' || typeof b !== 'number')
             return null;
-        var a = value.a === undefined ? 1 : value.a;
+        var a = plain.a === undefined ? 1 : plain.a;
         if (typeof a !== 'number')
             return null;
         if (!isFinite(r) || !isFinite(g) || !isFinite(b) || !isFinite(a))
@@ -4435,7 +4434,7 @@
                 if (!new RegExp('^' + number + '([a-z]+)$', 'i').test(argument))
                     return null;
                 var parts = new RegExp('^' + number + '([a-z]+)$', 'i').exec(argument);
-                if (!unit.test(parts[1]))
+                if (parts === null || !unit.test(parts[1]))
                     return null;
             }
             else if (name === 'brightness' || name === 'contrast' || name === 'grayscale' ||
@@ -4616,9 +4615,10 @@
         if (entry === null || entry === undefined || typeof entry !== 'object') {
             throw new TypeError('the filter is not an object');
         }
-        var name = entry.name;
+        var fields = entry;
+        var name = fields.name;
         if (name === 'gaussianBlur') {
-            var deviation = entry.stdDeviation;
+            var deviation = fields.stdDeviation;
             if (typeof deviation === 'number') {
                 if (!isFinite(deviation) || deviation < 0) {
                     throw new TypeError('the standard deviation is not a valid number');
@@ -4637,7 +4637,7 @@
             return;
         }
         if (name === 'convolveMatrix') {
-            var kernel = entry.kernelMatrix;
+            var kernel = fields.kernelMatrix;
             if (!Array.isArray(kernel) || kernel.length < 1) {
                 throw new TypeError('the kernel matrix is not a matrix');
             }
@@ -4665,16 +4665,16 @@
             return;
         }
         if (name === 'colorMatrix') {
-            var type = entry.type;
+            var type = fields.type;
             if (type === 'hueRotate' || type === 'saturate') {
-                if (typeof entry.values !== 'number' || !isFinite(entry.values)) {
+                if (typeof fields.values !== 'number' || !isFinite(fields.values)) {
                     throw new TypeError('the color matrix value is not a number');
                 }
                 return;
             }
             if (type === 'luminanceToAlpha')
                 return;
-            var values = entry.values;
+            var values = fields.values;
             if (!Array.isArray(values) || values.length !== 20) {
                 throw new TypeError('the color matrix values are not 20 numbers');
             }
@@ -4705,13 +4705,14 @@
         return number;
     }
     function checkDropShadow(entry) {
+        var fields = entry;
         var keys = ['dx', 'dy', 'floodOpacity'];
         for (var index = 0; index < keys.length; index++) {
             if (hasOwn(entry, keys[index]))
-                filterNumber(entry[keys[index]]);
+                filterNumber(fields[keys[index]]);
         }
         if (hasOwn(entry, 'stdDeviation')) {
-            var deviation = entry.stdDeviation;
+            var deviation = fields.stdDeviation;
             if (Array.isArray(deviation)) {
                 if (deviation.length > 2) {
                     throw new TypeError('the standard deviation is not a valid number');
@@ -4725,7 +4726,7 @@
             }
         }
         if (hasOwn(entry, 'floodColor')) {
-            var color = entry.floodColor;
+            var color = fields.floodColor;
             if (typeof color !== 'string') {
                 throw new TypeError('the flood color is not a string');
             }
@@ -4735,8 +4736,9 @@
         }
     }
     function checkTurbulence(entry) {
+        var fields = entry;
         if (hasOwn(entry, 'baseFrequency')) {
-            var frequency = entry.baseFrequency;
+            var frequency = fields.baseFrequency;
             if (Array.isArray(frequency)) {
                 if (frequency.length > 2) {
                     throw new TypeError('the base frequency is not a valid number');
@@ -4751,17 +4753,17 @@
                 throw new TypeError('the base frequency is negative');
             }
         }
-        if (hasOwn(entry, 'numOctaves') && filterNumber(entry.numOctaves) < 0) {
+        if (hasOwn(entry, 'numOctaves') && filterNumber(fields.numOctaves) < 0) {
             throw new TypeError('the octave count is negative');
         }
         if (hasOwn(entry, 'seed'))
-            filterNumber(entry.seed);
-        if (hasOwn(entry, 'stitchTiles') && entry.stitchTiles !== 'stitch' &&
-            entry.stitchTiles !== 'noStitch') {
+            filterNumber(fields.seed);
+        if (hasOwn(entry, 'stitchTiles') && fields.stitchTiles !== 'stitch' &&
+            fields.stitchTiles !== 'noStitch') {
             throw new TypeError('the stitch tiles value is not valid');
         }
-        if (hasOwn(entry, 'type') && entry.type !== 'fractalNoise' &&
-            entry.type !== 'turbulence') {
+        if (hasOwn(entry, 'type') && fields.type !== 'fractalNoise' &&
+            fields.type !== 'turbulence') {
             throw new TypeError('the turbulence type is not valid');
         }
     }
@@ -4851,7 +4853,8 @@
             return;
         }
         if (a !== null && typeof a === 'object') {
-            var values = [Number(a.a), Number(a.b), Number(a.c), Number(a.d), Number(a.e), Number(a.f)];
+            var matrix = a;
+            var values = [Number(matrix.a), Number(matrix.b), Number(matrix.c), Number(matrix.d), Number(matrix.e), Number(matrix.f)];
             for (var i = 0; i < 6; i++) {
                 if (!isFinite(values[i]))
                     return;
@@ -5035,7 +5038,8 @@
     });
     defineMethod('isPointInPath', function isPointInPath(first, second, third, fourth) {
         var data = ensureSurface(this);
-        var x, y, rule = 'nonzero', path = null;
+        var x, y, rule = 'nonzero';
+        var path = null;
         if (first instanceof Path2D) {
             path = first;
             x = second;
@@ -5072,7 +5076,8 @@
     });
     defineMethod('isPointInStroke', function isPointInStroke(first, second, third) {
         var data = ensureSurface(this);
-        var x, y, path = null;
+        var x, y;
+        var path = null;
         if (first instanceof Path2D) {
             path = first;
             x = second;
@@ -5596,7 +5601,6 @@
             }
         }
     });
-    // --- Text ---
     var FONT_STYLES = { normal: true, italic: true, oblique: true };
     var FONT_VARIANTS = { normal: true, 'small-caps': true };
     var FONT_STRETCHES = {
@@ -5993,7 +5997,7 @@
             if (code !== 0xFE0E && code !== 0xFE0F) {
                 if (boxes.font !== null) {
                     if (!isBlankCode(code)) {
-                        var glyphs = boxes.font.glyphs !== undefined ? boxes.font.glyphs : CANVASTEST_GLYPHS;
+                        var glyphs = (boxes.font.glyphs !== undefined ? boxes.font.glyphs : CANVASTEST_GLYPHS);
                         var units = glyphs[code];
                         if (units === undefined) {
                             units = boxes.font.glyphs !== undefined ? null : CANVASTEST_NOTDEF;
@@ -6353,7 +6357,6 @@
     function matScaleMatrix(sx, sy, tx, ty) {
         return [sx, 0, 0, sy, tx, ty];
     }
-    // --- Path2D ---
     function Path2D(argument) {
         if (!(this instanceof Path2D))
             throw new TypeError("Failed to construct 'Path2D': use new");
@@ -6430,7 +6433,7 @@
                 if (y === null)
                     break;
                 if (relative) {
-                    x += cx;
+                    x = x + cx;
                     y += cy;
                 }
                 pen.moveTo(null, x, y);
@@ -6447,7 +6450,7 @@
                 if (y === null)
                     break;
                 if (relative) {
-                    x += cx;
+                    x = x + cx;
                     y += cy;
                 }
                 pen.lineTo(null, x, y);
@@ -6505,7 +6508,7 @@
                 if (relative) {
                     c2x += cx;
                     c2y += cy;
-                    x += cx;
+                    x = x + cx;
                     y += cy;
                 }
                 pen.bezierCurveTo(null, c1x, c1y, c2x, c2y, x, y);
@@ -6542,7 +6545,7 @@
                 if (y === null)
                     break;
                 if (relative) {
-                    x += cx;
+                    x = x + cx;
                     y += cy;
                 }
                 pen.quadraticCurveTo(null, qx, qy, x, y);
@@ -6564,7 +6567,7 @@
                 if (y === null)
                     break;
                 if (relative) {
-                    x += cx;
+                    x = x + cx;
                     y += cy;
                 }
                 svgArcTo(pen, cx, cy, rx, ry, rotation, largeArc === 1, sweep === 1, x, y);
@@ -7120,9 +7123,9 @@
             value: 'OffscreenCanvasRenderingContext2D', configurable: true
         });
     })();
-    globalThis.CanvasRenderingContext2D = CanvasRenderingContext2D;
-    globalThis.OffscreenCanvasRenderingContext2D = OffscreenCanvasRenderingContext2D;
-    globalThis.CanvasFilter = CanvasFilter;
+    globalThis['CanvasRenderingContext2D'] = CanvasRenderingContext2D;
+    globalThis['OffscreenCanvasRenderingContext2D'] = OffscreenCanvasRenderingContext2D;
+    globalThis['CanvasFilter'] = CanvasFilter;
     function CSSRGB(red, green, blue, alpha) {
         if (!(this instanceof CSSRGB)) {
             throw new TypeError("Failed to construct 'CSSRGB': use new");
@@ -7147,23 +7150,23 @@
     Object.defineProperty(CSSHSL.prototype, Symbol.toStringTag, {
         value: 'CSSHSL', configurable: true
     });
-    globalThis.CSSRGB = CSSRGB;
-    globalThis.CSSHSL = CSSHSL;
+    globalThis['CSSRGB'] = CSSRGB;
+    globalThis['CSSHSL'] = CSSHSL;
     if (typeof globalThis.CSS === 'object' && globalThis.CSS !== null) {
         if (typeof globalThis.CSS.deg !== 'function') {
-            globalThis.CSS.deg = function deg(value) { return { value: Number(value), unit: 'deg' }; };
+            globalThis.CSS['deg'] = function deg(value) { return { value: Number(value), unit: 'deg' }; };
         }
         if (typeof globalThis.CSS.percent !== 'function') {
-            globalThis.CSS.percent = function percent(value) { return { value: Number(value), unit: '%' }; };
+            globalThis.CSS['percent'] = function percent(value) { return { value: Number(value), unit: '%' }; };
         }
     }
-    globalThis.CanvasGradient = CanvasGradient;
-    globalThis.CanvasPattern = CanvasPattern;
-    globalThis.ImageData = ImageData;
-    globalThis.Path2D = Path2D;
-    globalThis.ImageBitmap = ImageBitmap;
-    globalThis.ImageBitmapRenderingContext = ImageBitmapRenderingContext;
-    globalThis.OffscreenCanvas = OffscreenCanvas;
+    globalThis['CanvasGradient'] = CanvasGradient;
+    globalThis['CanvasPattern'] = CanvasPattern;
+    globalThis['ImageData'] = ImageData;
+    globalThis['Path2D'] = Path2D;
+    globalThis['ImageBitmap'] = ImageBitmap;
+    globalThis['ImageBitmapRenderingContext'] = ImageBitmapRenderingContext;
+    globalThis['OffscreenCanvas'] = OffscreenCanvas;
     function lockInterface(constructor, name) {
         Object.defineProperty(constructor, 'prototype', {
             writable: false, enumerable: false, configurable: false
@@ -7313,7 +7316,7 @@
         return object;
     }
     if (typeof globalThis.structuredClone !== 'function') {
-        globalThis.structuredClone = function structuredClone(value, options) {
+        globalThis['structuredClone'] = function structuredClone(value, options) {
             var transferSet = new Set();
             if (options !== undefined && options !== null && options.transfer !== undefined) {
                 var list = options.transfer;
@@ -7516,42 +7519,42 @@
             this.is2D = true;
             this.isIdentity = m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
         }
-        DOMMatrix.fromMatrix = function (other) {
+        DOMMatrix['fromMatrix'] = function (other) {
             return new DOMMatrix(other);
         };
-        DOMMatrix.fromFloat32Array = function (array) {
+        DOMMatrix['fromFloat32Array'] = function (array) {
             return new DOMMatrix([array[0], array[1], array[2], array[3], array[4], array[5]]);
         };
-        DOMMatrix.fromFloat64Array = function (array) {
+        DOMMatrix['fromFloat64Array'] = function (array) {
             return new DOMMatrix([array[0], array[1], array[2], array[3], array[4], array[5]]);
         };
-        DOMMatrix.prototype.toFloat32Array = function () {
+        DOMMatrix.prototype['toFloat32Array'] = function () {
             return new Float32Array([this.a, this.b, this.c, this.d, this.e, this.f]);
         };
-        DOMMatrix.prototype.toFloat64Array = function () {
+        DOMMatrix.prototype['toFloat64Array'] = function () {
             return new Float64Array([this.a, this.b, this.c, this.d, this.e, this.f]);
         };
-        DOMMatrix.prototype.toJSON = function () {
+        DOMMatrix.prototype['toJSON'] = function () {
             return { a: this.a, b: this.b, c: this.c, d: this.d, e: this.e, f: this.f };
         };
-        DOMMatrix.prototype.translate = function (x, y) {
+        DOMMatrix.prototype['translate'] = function (x, y) {
             return new DOMMatrix(matMultiply([this.a, this.b, this.c, this.d, this.e, this.f], [1, 0, 0, 1, Number(x) || 0, Number(y) || 0]));
         };
-        DOMMatrix.prototype.scale = function (x, y) {
+        DOMMatrix.prototype['scale'] = function (x, y) {
             var sx = Number(x), sy = y === undefined ? sx : Number(y);
             return new DOMMatrix(matMultiply([this.a, this.b, this.c, this.d, this.e, this.f], [sx, 0, 0, sy, 0, 0]));
         };
-        DOMMatrix.prototype.inverse = function () {
+        DOMMatrix.prototype['inverse'] = function () {
             var inverse = matInverse([this.a, this.b, this.c, this.d, this.e, this.f]);
             if (inverse === null)
                 return new DOMMatrix([0, 0, 0, 0, 0, 0]);
             return new DOMMatrix(inverse);
         };
-        DOMMatrix.prototype.multiply = function (other) {
+        DOMMatrix.prototype['multiply'] = function (other) {
             var m = matrixFromValue(other);
             return new DOMMatrix(matMultiply([this.a, this.b, this.c, this.d, this.e, this.f], m));
         };
-        DOMMatrix.prototype.rotate = function (angle, originX, originY) {
+        DOMMatrix.prototype['rotate'] = function (angle, originX, originY) {
             var radians = (Number(angle) || 0) * Math.PI / 180;
             var cos = Math.cos(radians), sin = Math.sin(radians);
             var rotation = [cos, sin, -sin, cos, 0, 0];
@@ -7561,16 +7564,16 @@
             }
             return new DOMMatrix(matMultiply([this.a, this.b, this.c, this.d, this.e, this.f], rotation));
         };
-        DOMMatrix.prototype.skewX = function (angle) {
+        DOMMatrix.prototype['skewX'] = function (angle) {
             return new DOMMatrix(matMultiply([this.a, this.b, this.c, this.d, this.e, this.f], [1, 0, Math.tan((Number(angle) || 0) * Math.PI / 180), 1, 0, 0]));
         };
-        DOMMatrix.prototype.skewY = function (angle) {
+        DOMMatrix.prototype['skewY'] = function (angle) {
             return new DOMMatrix(matMultiply([this.a, this.b, this.c, this.d, this.e, this.f], [1, Math.tan((Number(angle) || 0) * Math.PI / 180), 0, 1, 0, 0]));
         };
         Object.defineProperty(DOMMatrix, 'prototype', {
             writable: false, enumerable: false, configurable: false
         });
-        globalThis.DOMMatrix = DOMMatrix;
+        globalThis['DOMMatrix'] = DOMMatrix;
     }
     if (typeof globalThis.DOMMatrixReadOnly !== 'function') {
         function DOMMatrixReadOnly(init) {
@@ -7605,24 +7608,24 @@
             this.is2D = true;
             this.isIdentity = m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0;
         }
-        DOMMatrixReadOnly.fromMatrix = function (other) { return new DOMMatrixReadOnly(other); };
-        DOMMatrixReadOnly.fromFloat32Array = function (array) { return new DOMMatrixReadOnly(array); };
-        DOMMatrixReadOnly.fromFloat64Array = function (array) { return new DOMMatrixReadOnly(array); };
-        DOMMatrixReadOnly.prototype.toFloat32Array = function () {
+        DOMMatrixReadOnly['fromMatrix'] = function (other) { return new DOMMatrixReadOnly(other); };
+        DOMMatrixReadOnly['fromFloat32Array'] = function (array) { return new DOMMatrixReadOnly(array); };
+        DOMMatrixReadOnly['fromFloat64Array'] = function (array) { return new DOMMatrixReadOnly(array); };
+        DOMMatrixReadOnly.prototype['toFloat32Array'] = function () {
             return new Float32Array([this.a, this.b, this.c, this.d, this.e, this.f]);
         };
-        DOMMatrixReadOnly.prototype.toFloat64Array = function () {
+        DOMMatrixReadOnly.prototype['toFloat64Array'] = function () {
             return new Float64Array([this.a, this.b, this.c, this.d, this.e, this.f]);
         };
-        DOMMatrixReadOnly.prototype.toJSON = function () {
+        DOMMatrixReadOnly.prototype['toJSON'] = function () {
             return { a: this.a, b: this.b, c: this.c, d: this.d, e: this.e, f: this.f };
         };
-        DOMMatrixReadOnly.prototype.toString = function () {
+        DOMMatrixReadOnly.prototype['toString'] = function () {
             return 'matrix(' + [this.a, this.b, this.c, this.d, this.e, this.f].join(', ') + ')';
         };
-        globalThis.DOMMatrixReadOnly = DOMMatrixReadOnly;
+        globalThis['DOMMatrixReadOnly'] = DOMMatrixReadOnly;
         if (typeof globalThis.DOMMatrix === 'function') {
-            globalThis.DOMMatrix.prototype.toString = DOMMatrixReadOnly.prototype.toString;
+            globalThis.DOMMatrix.prototype['toString'] = DOMMatrixReadOnly.prototype['toString'];
         }
     }
     if (typeof globalThis.DOMPoint !== 'function') {
@@ -7635,13 +7638,13 @@
             this.z = z === undefined ? 0 : Number(z);
             this.w = w === undefined ? 1 : Number(w);
         }
-        DOMPoint.fromPoint = function (other) {
+        DOMPoint['fromPoint'] = function (other) {
             return new DOMPoint(other.x, other.y, other.z, other.w);
         };
-        DOMPoint.prototype.toJSON = function () {
+        DOMPoint.prototype['toJSON'] = function () {
             return { x: this.x, y: this.y, z: this.z, w: this.w };
         };
-        DOMPoint.prototype.matrixTransform = function (matrix) {
+        DOMPoint.prototype['matrixTransform'] = function (matrix) {
             if (arguments.length < 1) {
                 throw new TypeError('matrixTransform needs 1 argument.');
             }
@@ -7654,10 +7657,10 @@
         Object.defineProperty(DOMPoint, 'prototype', {
             writable: false, enumerable: false, configurable: false
         });
-        globalThis.DOMPoint = DOMPoint;
+        globalThis['DOMPoint'] = DOMPoint;
     }
     if (typeof globalThis.createImageBitmap !== 'function') {
-        globalThis.createImageBitmap = function createImageBitmap(image) {
+        globalThis['createImageBitmap'] = function createImageBitmap(image) {
             return new Promise(function (resolve, reject) {
                 if (image === null || image === undefined) {
                     reject(new TypeError('the value is not an image source'));
@@ -7703,18 +7706,18 @@
                         resolve(createImageBitmapInstance(cached.width, cached.height, new Uint8ClampedArray(cached.data)));
                         return;
                     }
-                    var source = null;
+                    var fetchedSource = null;
                     try {
-                        source = typeof image.getAttribute === 'function' ? image.getAttribute('src') : null;
+                        fetchedSource = typeof image.getAttribute === 'function' ? image.getAttribute('src') : null;
                     }
                     catch (error) {
-                        source = null;
+                        fetchedSource = null;
                     }
-                    if (typeof source !== 'string' || typeof globalThis.fetch !== 'function') {
+                    if (typeof fetchedSource !== 'string' || typeof globalThis.fetch !== 'function') {
                         reject(new TypeError('the image is not loaded'));
                         return;
                     }
-                    globalThis.fetch(source).then(function (response) {
+                    globalThis.fetch(fetchedSource).then(function (response) {
                         if (!response.ok)
                             throw new TypeError('the image could not be loaded');
                         return response.arrayBuffer();
@@ -7724,7 +7727,7 @@
                             reject(domError('InvalidStateError', 'the source image could not be decoded'));
                             return;
                         }
-                        IMAGE_DATA.set(image, { src: source, status: 'ready', image: decodedImage });
+                        IMAGE_DATA.set(image, { src: fetchedSource, status: 'ready', image: decodedImage });
                         resolve(createImageBitmapInstance(decodedImage.width, decodedImage.height, new Uint8ClampedArray(decodedImage.data)));
                     }, function (error) { reject(error); });
                     return;
@@ -7736,7 +7739,7 @@
     try {
         if (typeof globalThis.Image !== 'function' && typeof globalThis.document === 'object' &&
             globalThis.document !== null && typeof globalThis.document.createElement === 'function') {
-            globalThis.Image = function Image(width, height) {
+            globalThis['Image'] = function Image(width, height) {
                 var element = globalThis.document.createElement('img');
                 if (width !== undefined)
                     element.setAttribute('width', String(width));
@@ -7805,7 +7808,7 @@
             Object.defineProperty(FontFace.prototype, 'loaded', {
                 get: function () { return Promise.resolve(this); }, configurable: true
             });
-            globalThis.FontFace = FontFace;
+            globalThis['FontFace'] = FontFace;
         }
     }
     catch (error) {
@@ -7813,7 +7816,7 @@
     }
     try {
         if (typeof document === 'object' && document !== null && document.fonts === undefined) {
-            document.fonts = {
+            document['fonts'] = {
                 status: 'loaded',
                 ready: Promise.resolve(),
                 check: function () { return true; },

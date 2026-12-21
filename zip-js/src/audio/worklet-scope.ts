@@ -1,10 +1,54 @@
 // ---------------------------------------------------------------------------
 // Scope and processor registration
 
-function workletValidateDescriptors(constructor) {
-  var value;
+interface AudioParamDescriptorRecord {
+  name?: unknown;
+  defaultValue?: unknown;
+  minValue?: unknown;
+  maxValue?: unknown;
+  automationRate?: unknown;
+}
+interface WorkletParamDescriptor {
+  name: string;
+  defaultValue: number;
+  minValue: number;
+  maxValue: number;
+  automationRate: string;
+}
+interface WorkletProcessorEntry {
+  constructor: new (...args: unknown[]) => unknown;
+  descriptors: WorkletParamDescriptor[];
+  filename: string;
+}
+interface WorkletState {
+  context: BaseAudioContext;
+  processors: Record<string, WorkletProcessorEntry>;
+  moduleUrl: string;
+  sharedPort: unknown;
+}
+interface WorkletScope {
+  [key: string]: unknown;
+  AudioWorkletProcessor: unknown;
+  registerProcessor: (name: unknown, constructor: unknown) => void;
+  port: unknown;
+  postMessage: (...args: unknown[]) => void;
+  globalThis: unknown;
+  self: unknown;
+}
+interface AudioWorkletInstance {
+  _context: BaseAudioContext;
+  _processors: Record<string, WorkletProcessorEntry>;
+  _modules: string[];
+  _port: unknown;
+  _state: WorkletState;
+  _scope: WorkletScope;
+  addModule(url: unknown): unknown;
+}
+
+function workletValidateDescriptors(constructor: unknown): WorkletParamDescriptor[] {
+  var value: unknown;
   try {
-    value = constructor.parameterDescriptors;
+    value = (constructor as { parameterDescriptors?: unknown }).parameterDescriptors;
   } catch (error) {
     throw error;
   }
@@ -12,16 +56,16 @@ function workletValidateDescriptors(constructor) {
     return [];
   }
   if (value === null || (typeof value !== 'object' && typeof value !== 'function') ||
-      typeof value[Symbol.iterator] !== 'function') {
+      typeof (value as { [Symbol.iterator]?: unknown })[Symbol.iterator] !== 'function') {
     throw audioTypeError('parameterDescriptors must be an iterable');
   }
-  var list = [];
-  var names = Object.create(null);
-  for (var item of value) {
+  var list: WorkletParamDescriptor[] = [];
+  var names: Record<string, boolean> = Object.create(null);
+  for (var item of value as Iterable<unknown>) {
     if (item === null || typeof item !== 'object') {
       throw audioTypeError('A parameter descriptor must be an object');
     }
-    var name = item.name;
+    var name = (item as AudioParamDescriptorRecord).name;
     if (typeof name !== 'string' || name.length === 0) {
       throw audioTypeError('A parameter descriptor needs a non-empty name');
     }
@@ -29,16 +73,16 @@ function workletValidateDescriptors(constructor) {
       throw audioDomError('NotSupportedError', 'The parameter name is duplicated');
     }
     names[name] = true;
-    var defaultValue = item.defaultValue === undefined ? 0 : Number(item.defaultValue);
-    var minValue = item.minValue === undefined ? -MOST_POSITIVE_FLOAT : Number(item.minValue);
-    var maxValue = item.maxValue === undefined ? MOST_POSITIVE_FLOAT : Number(item.maxValue);
+    var defaultValue = (item as AudioParamDescriptorRecord).defaultValue === undefined ? 0 : Number((item as AudioParamDescriptorRecord).defaultValue);
+    var minValue = (item as AudioParamDescriptorRecord).minValue === undefined ? -MOST_POSITIVE_FLOAT : Number((item as AudioParamDescriptorRecord).minValue);
+    var maxValue = (item as AudioParamDescriptorRecord).maxValue === undefined ? MOST_POSITIVE_FLOAT : Number((item as AudioParamDescriptorRecord).maxValue);
     if (!isFinite(defaultValue) || !isFinite(minValue) || !isFinite(maxValue)) {
       throw audioDomError('InvalidStateError', 'The parameter range is not finite');
     }
     if (defaultValue < minValue || defaultValue > maxValue) {
       throw audioDomError('InvalidStateError', 'The default value is outside the parameter range');
     }
-    var rate = item.automationRate === undefined ? 'a-rate' : item.automationRate;
+    var rate = (item as AudioParamDescriptorRecord).automationRate === undefined ? 'a-rate' : (item as AudioParamDescriptorRecord).automationRate;
     if (rate !== 'a-rate' && rate !== 'k-rate') {
       throw audioTypeError('The automation rate is not valid');
     }
@@ -47,13 +91,13 @@ function workletValidateDescriptors(constructor) {
       defaultValue: f32(defaultValue),
       minValue: f32(minValue),
       maxValue: f32(maxValue),
-      automationRate: rate
+      automationRate: rate as string
     });
   }
   return list;
 }
 
-function workletRegisterProcessor(state, name, constructor) {
+function workletRegisterProcessor(state: WorkletState, name: unknown, constructor: unknown): void {
   if (arguments.length < 2) {
     throw audioTypeError("Failed to execute 'registerProcessor': 2 arguments required");
   }
@@ -76,7 +120,7 @@ function workletRegisterProcessor(state, name, constructor) {
   }
   var descriptors = workletValidateDescriptors(constructor);
   state.processors[name] = {
-    constructor: constructor,
+    constructor: constructor as new (...args: unknown[]) => unknown,
     descriptors: descriptors,
     filename: state.moduleUrl
   };
@@ -89,7 +133,7 @@ interface WorkletFetchResponse {
   ok?: boolean;
   text(): string;
 }
-function workletReadModuleSource(url) {
+function workletReadModuleSource(url: string): unknown {
   if (url.indexOf('blob:') === 0) {
     if (typeof globalThis.__zipObjectUrl !== 'function' || typeof Blob !== 'function' ||
         typeof (Blob as unknown as { __bytes?: unknown }).__bytes !== 'function') {
@@ -112,13 +156,13 @@ function workletReadModuleSource(url) {
   return globalThis.__zipAudioWorkletLoad(url);
 }
 
-function Worklet() {
+function Worklet(this: unknown): never {
   throw audioTypeError("Illegal constructor");
 }
 Worklet.prototype = Object.create(Object.prototype);
 Worklet.prototype.constructor = Worklet;
 
-function AudioWorklet(context, token) {
+function AudioWorklet(this: AudioWorkletInstance, context: BaseAudioContext, token: unknown) {
   if (token !== __audioInternal) {
     throw audioTypeError("Illegal constructor");
   }
@@ -129,14 +173,14 @@ function AudioWorklet(context, token) {
   shared[0]._audioContext = context;
   shared[1]._audioContext = context;
   this._port = shared[0];
-  var state = {
+  var state: WorkletState = {
     context: context,
     processors: this._processors,
     moduleUrl: '',
     sharedPort: shared[1]
   };
   this._state = state;
-  var scope = Object.create(null);
+  var scope: WorkletScope = Object.create(null);
   Object.defineProperty(scope, 'currentFrame', {
     get: function () { return context._frame; }, configurable: true
   });
@@ -150,7 +194,7 @@ function AudioWorklet(context, token) {
     get: function () { return context._quantum; }, configurable: true
   });
   scope.AudioWorkletProcessor = AudioWorkletProcessor;
-  scope.registerProcessor = function (name, constructor) {
+  scope.registerProcessor = function (name: unknown, constructor: unknown) {
     workletRegisterProcessor(state, name, constructor);
   };
   scope.port = state.sharedPort;
@@ -162,9 +206,9 @@ function AudioWorklet(context, token) {
 AudioWorklet.prototype = Object.create(Worklet.prototype);
 AudioWorklet.prototype.constructor = AudioWorklet;
 Object.defineProperty(AudioWorklet.prototype, 'port', {
-  get: function () { return this._port; }, configurable: true
+  get: function (this: AudioWorkletInstance) { return this._port; }, configurable: true
 });
-function workletCheckModuleImports(source, base, doc) {
+function workletCheckModuleImports(source: unknown, base: string, doc: Document | null): boolean {
   if (typeof source !== 'string' ||
       typeof globalThis.__zipCSPAllowFetch !== 'function') {
     return true;
@@ -174,10 +218,10 @@ function workletCheckModuleImports(source, base, doc) {
   while ((match = pattern.exec(source)) !== null) {
     var attributes = match[2] || '';
     var typeMatch = /type\s*:\s*['"]([^'"]+)['"]/.exec(attributes);
-    var kind = typeMatch ? typeMatch[1].toLowerCase() : 'javascript';
+    var kind = typeMatch ? typeMatch[1]!.toLowerCase() : 'javascript';
     var target;
     try {
-      target = new URL(match[1], base).href;
+      target = new URL(match[1]!, base).href;
     } catch (error) {
       continue;
     }
@@ -195,13 +239,13 @@ function workletCheckModuleImports(source, base, doc) {
   return true;
 }
 
-Worklet.prototype.addModule = function (url) {
-  var audioWorklet = this;
+Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown): unknown {
+  var audioWorklet: AudioWorkletInstance = this;
   var state = this._state;
-  var doc = typeof document === 'undefined' ? null : document;
-  var base = doc && (doc.URL || doc.baseURI) ||
+  var doc: Document | null = typeof document === 'undefined' ? null : document;
+  var base: string = doc && (doc.URL || doc.baseURI) ||
     (typeof location === 'object' && location && location.href) || '';
-  var href;
+  var href: string;
   try {
     href = new URL(String(url), base).href;
   } catch (error) {
@@ -222,7 +266,7 @@ Worklet.prototype.addModule = function (url) {
       globalThis.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false) {
     return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
   }
-  var evaluate = function (source) {
+  var evaluate = function (source: unknown): Promise<void> {
     if (!workletCheckModuleImports(source, href, doc)) {
       return Promise.reject(audioDomError('AbortError', 'The worklet module could not be loaded'));
     }
@@ -269,7 +313,7 @@ Worklet.prototype.addModule = function (url) {
     if (!match) return Promise.resolve();
     var target;
     try {
-      target = new URL(match[1], base).href;
+      target = new URL(match[1]!, base).href;
     } catch (error) {
       return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
     }
@@ -282,7 +326,7 @@ Worklet.prototype.addModule = function (url) {
       return Promise.reject(audioDomError('InvalidStateError', 'The worklet module could not be loaded'));
     }
     if (typeof globalThis.__zipFetchScript === 'function') {
-      var dataCheck = function (next) {
+      var dataCheck = function (next: string): boolean {
         if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
             globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false) {
           return false;
@@ -314,7 +358,7 @@ Worklet.prototype.addModule = function (url) {
     }
     return evaluate(source);
   }
-  var check = function (next) {
+  var check = function (next: string): boolean {
     if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
         globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false) {
       return false;
@@ -330,7 +374,7 @@ Worklet.prototype.addModule = function (url) {
     return response.text();
   }, function () {
     throw audioDomError('InvalidStateError', 'The worklet module could not be loaded');
-  }).then(function (source) {
+  }).then(function (source: unknown) {
     return evaluate(source);
   });
 };
@@ -338,7 +382,7 @@ Object.defineProperty(AudioWorklet.prototype, Symbol.toStringTag, {
   value: 'AudioWorklet', configurable: true
 });
 
-function workletOptionsHaveBlob(value, seen) {
+function workletOptionsHaveBlob(value: unknown, seen: Set<unknown>): boolean {
   if (value === null || typeof value !== 'object') {
     return false;
   }
@@ -351,14 +395,14 @@ function workletOptionsHaveBlob(value, seen) {
   }
   var keys = Object.keys(value);
   for (var index = 0; index < keys.length; ++index) {
-    if (workletOptionsHaveBlob(value[keys[index]], seen)) {
+    if (workletOptionsHaveBlob((value as Record<string, unknown>)[keys[index]!], seen)) {
       return true;
     }
   }
   return false;
 }
 
-function workletCheckOptionsClone(value, isolated) {
+function workletCheckOptionsClone(value: unknown, isolated: boolean): void {
   if (value === null || typeof value !== 'object') {
     return;
   }
@@ -374,7 +418,7 @@ function workletCheckOptionsClone(value, isolated) {
   }
   var keys = Object.keys(value);
   for (var index = 0; index < keys.length; ++index) {
-    workletCheckOptionsClone(value[keys[index]], isolated);
+    workletCheckOptionsClone((value as Record<string, unknown>)[keys[index]!], isolated);
   }
 }
 

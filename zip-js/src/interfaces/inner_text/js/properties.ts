@@ -1,5 +1,5 @@
-  function lineNodes(doc, text, emptyTextNode) {
-    var nodes = [];
+  function lineNodes(doc: Document, text: string, emptyTextNode: boolean) {
+    var nodes: Node[] = [];
     if (text === '') {
       if (emptyTextNode) nodes.push(doc.createTextNode(''));
       return nodes;
@@ -7,12 +7,12 @@
     var lines = String(text).split(/\r\n|\r|\n/);
     for (var index = 0; index < lines.length; index++) {
       if (index > 0) nodes.push(doc.createElement('br'));
-      if (lines[index] !== '') nodes.push(doc.createTextNode(lines[index]));
+      if (lines[index] !== '') nodes.push(doc.createTextNode(lines[index]!));
     }
     return nodes;
   }
 
-  function stringValue(value) {
+  function stringValue(value: unknown) {
     return value === null ? '' : String(value);
   }
 
@@ -55,8 +55,8 @@
       var start = null;
       var end = null;
       if (prev !== null && prev !== undefined && prev.nodeType === 3 &&
-          nodes.length > 0 && nodes[0].nodeType === 3) {
-        prev.data = String(prev.data) + String(nodes[0].data);
+          nodes.length > 0 && nodes[0]!.nodeType === 3) {
+        (prev as Text).data = String((prev as Text).data) + String((nodes[0] as Text).data);
         start = prev;
         nodes.shift();
       }

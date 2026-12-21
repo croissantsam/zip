@@ -12,7 +12,7 @@
     value: 'Attr', configurable: true
   });
 
-  function stateOf(attr) {
+  function stateOf(attr: object): AttrState {
     var state = STATE.get(attr);
     if (!state) {
       throw new TypeError('Illegal invocation');
@@ -23,7 +23,7 @@
   // The stored row of an attribute, found by its namespace and local name. A
   // lookup by qualified name alone answers the first of two attributes that
   // share a name in different namespaces, which is not the one the page holds.
-  function rowOf(state, rows) {
+  function rowOf(state: AttrState, rows: AttributeRows): AttributeRow | null {
     var local = state.localName;
     if (local === undefined) {
       return null;
@@ -31,16 +31,17 @@
     var namespace = state.namespaceURI === null || state.namespaceURI === undefined
       ? '' : String(state.namespaceURI);
     for (var index = 0; index < rows.length; index++) {
-      var rowNamespace = rows[index][4] === null || rows[index][4] === undefined
-        ? '' : String(rows[index][4]);
-      if (rows[index][1] === local && rowNamespace === namespace) {
-        return rows[index];
+      var row = rows[index]!;
+      var rowNamespace = row[4] === null || row[4] === undefined
+        ? '' : String(row[4]);
+      if (row[1] === local && rowNamespace === namespace) {
+        return row;
       }
     }
     return null;
   }
 
-  function valueOf(attr) {
+  function valueOf(attr: object): string {
     var state = stateOf(attr);
     if (state.element === null) {
       return state.value;
@@ -50,10 +51,10 @@
       return row[3];
     }
     var stored = globalThis.__zipAttributeGet(state.element, infoOf(attr).name, true);
-    return stored === null ? '' : stored;
+    return stored === null ? '' : String(stored);
   }
 
-  function setValue(attr, value) {
+  function setValue(attr: object, value: unknown): void {
     var state = stateOf(attr);
     var text = String(value);
     if (state.element === null) {
@@ -74,7 +75,7 @@
   // Splits a qualified name into its parts. `xmlns` and `xmlns:*` belong to the
   // XMLNS namespace even when the parser stored them without one, because the
   // XML namespaces rule says so and the suite checks it.
-  function splitName(name) {
+  function splitName(name: string): NameParts {
     if (name === 'xmlns') {
       return { localName: 'xmlns', prefix: null, namespaceURI: XMLNS_NS };
     }
@@ -92,7 +93,7 @@
     };
   }
 
-  function infoOf(attr) {
+  function infoOf(attr: object): AttrInfo {
     var state = stateOf(attr);
     if (state.element !== null) {
       var rows = rowsOf(state.element) || [];
@@ -102,13 +103,15 @@
       }
       var index;
       for (index = 0; index < rows.length; index++) {
-        if (rows[index][0] === state.name) {
-          return storedRow(rows[index]);
+        var row = rows[index]!;
+        if (row[0] === state.name) {
+          return storedRow(row);
         }
       }
       for (index = 0; index < rows.length; index++) {
-        if (rows[index][1] === state.name) {
-          return storedRow(rows[index]);
+        var row = rows[index]!;
+        if (row[1] === state.name) {
+          return storedRow(row);
         }
       }
     }
@@ -125,13 +128,13 @@
     };
   }
 
-  function storedRow(row) {
+  function storedRow(row: AttributeRow): AttrInfo {
     return {
       name: row[0], localName: row[1], prefix: row[2], namespaceURI: row[4]
     };
   }
 
-  function accessor(target, name, get, set?: (this: unknown, value: unknown) => void) {
+  function accessor(target: object, name: PropertyKey, get: (this: ElementLike) => unknown, set?: (this: ElementLike, value: unknown) => void): void {
     var descriptor: PropertyDescriptor = { get: get, enumerable: true, configurable: true };
     if (set) {
       descriptor.set = set;
@@ -139,7 +142,7 @@
     Object.defineProperty(target, name, descriptor);
   }
 
-  function method(target, name, value) {
+  function method(target: object, name: PropertyKey, value: (this: ElementLike, ...args: unknown[]) => unknown): void {
     Object.defineProperty(target, name, {
       value: value, writable: true, enumerable: true, configurable: true
     });
@@ -156,7 +159,7 @@
   // An attribute is not in the node tree, so it has no root to walk to. The
   // document that made it is noted on the wrapper, and the page document is the
   // fallback, as in `documentOf` of `bindings::document`.
-  function ownerOf(attr) {
+  function ownerOf(attr: AttrLike): Document | AttrLike["__zipOwner"] {
     var state = stateOf(attr);
     // An attribute belongs to the node document of its element, also after an
     // adoption moved the element into another document.
@@ -168,9 +171,9 @@
     }
     return attr.__zipOwner === undefined ? globalThis.document : attr.__zipOwner;
   }
-  accessor(Attr.prototype, 'ownerDocument', function () { return ownerOf(this); });
+  accessor(Attr.prototype, 'ownerDocument', function (this: AttrLike) { return ownerOf(this); });
   accessor(Attr.prototype, 'baseURI', function () {
-    var doc = ownerOf(this);
+    var doc = ownerOf(this) as Document | null | undefined;
     return doc === null || doc === undefined ? null : doc.URL;
   });
   accessor(
@@ -257,10 +260,10 @@
     throw new DOMException('An attribute has no children.', 'HierarchyRequestError');
   });
 
-  function ownedMap(element) {
+  function ownedMap(element: Element): Map<unknown, AttrLike> {
     var map = OWNED.get(element);
     if (!map) {
-      map = new Map();
+      map = new Map<unknown, AttrLike>();
       OWNED.set(element, map);
     }
     return map;
@@ -269,7 +272,7 @@
   // The identity of an `Attr` is its stored attribute: one namespace and one
   // local name. The qualified name is not enough, because an element can hold
   // "attr" in two namespaces at once, and each one is a node of its own.
-  function identityKey(row) {
+  function identityKey(row: readonly unknown[]): string {
     var namespace = row[4] === null || row[4] === undefined || row[4] === ''
       ? ''
       : String(row[4]);
@@ -278,14 +281,19 @@
 
   // The global object of another realm, found through the `Document` class of
   // that realm. A `null` answer keeps the current realm.
-  function realmGlobalOf(object) {
+  function realmGlobalOf(object: object): object | null {
     try {
-      var constructors = object.constructor;
+      var target = object as { constructor?: { constructor?: (source: string) => () => unknown } | null | undefined };
+      var constructors = target.constructor;
       if (constructors === null || constructors === undefined) {
         return null;
       }
-      var realm = constructors.constructor('return this')();
-      return realm === null || realm === undefined ? null : realm;
+      var ctor = constructors.constructor;
+      if (typeof ctor !== 'function') {
+        return null;
+      }
+      var realm = ctor('return this')();
+      return realm === null || realm === undefined ? null : realm as object;
     } catch (error) {
       return null;
     }
@@ -296,10 +304,11 @@
   // the same map.
   var ATTR_REALM_KEY = Symbol.for('zip.attributeRealms');
 
-  function realmMapOf(element) {
-    var map = element[ATTR_REALM_KEY];
+  function realmMapOf(element: Element): Map<unknown, unknown> | null {
+    var holder = element as unknown as Record<symbol, Map<unknown, unknown> | undefined>;
+    var map = holder[ATTR_REALM_KEY];
     if (map === undefined || map === null) {
-      map = new Map();
+      map = new Map<unknown, unknown>();
       try {
         Object.defineProperty(element, ATTR_REALM_KEY, {
           value: map, writable: true, configurable: true
@@ -311,7 +320,7 @@
     return map;
   }
 
-  globalThis.__zipNoteAttributeRealm = function (element, namespace, local, realm) {
+  (globalThis as unknown as { __zipNoteAttributeRealm: unknown }).__zipNoteAttributeRealm = function (element: Element, namespace: unknown, local: unknown, realm: unknown) {
     if (realm === null || realm === undefined) {
       return;
     }
@@ -323,14 +332,13 @@
     map.set(uri + '\u0000' + String(local), realm);
   };
 
-  function attributeFor(element, row, delegated?: boolean) {
+  function attributeFor(element: Element, row: AttributeRow, delegated?: boolean): AttrLike | null {
     // An attribute takes the realm of the node document of its element when
     // it is added, also after an adoption moved the element.
     if (delegated !== true) {
-      var mapRealms = element[ATTR_REALM_KEY];
+      var mapRealms = (element as unknown as Record<symbol, Map<unknown, unknown> | undefined>)[ATTR_REALM_KEY];
       if (mapRealms !== undefined && mapRealms !== null) {
-        var addedRealm = mapRealms.get(identityKey(row)) as unknown as
-          { __zipAttributeFor?: (element: unknown, row: unknown, delegated?: boolean) => unknown } | null | undefined;
+        var addedRealm = mapRealms.get(identityKey(row)) as unknown as RealmBridge | null | undefined;
         if (addedRealm !== null && addedRealm !== undefined &&
             typeof addedRealm.__zipAttributeFor === 'function') {
           return addedRealm.__zipAttributeFor(element, row, true);
@@ -339,8 +347,7 @@
       var ownerDocument = element.ownerDocument;
       if (ownerDocument !== null && ownerDocument !== undefined &&
           typeof globalThis.__zipRealmGlobalOfDocument === 'function') {
-        var ownerRealm = globalThis.__zipRealmGlobalOfDocument(ownerDocument) as unknown as
-          { __zipAttributeFor?: (element: unknown, row: unknown, delegated?: boolean) => unknown } | null | undefined;
+        var ownerRealm = globalThis.__zipRealmGlobalOfDocument(ownerDocument) as unknown as RealmBridge | null | undefined;
         if (ownerRealm !== null && ownerRealm !== undefined &&
             typeof ownerRealm.__zipAttributeFor === 'function') {
           return ownerRealm.__zipAttributeFor(element, row, true);
@@ -353,7 +360,7 @@
     if (existing) {
       return existing;
     }
-    var attr = Object.create(Attr.prototype);
+    var attr = Object.create(Attr.prototype) as AttrLike;
     // The namespace and the local name stay with the wrapper, so two
     // attributes of one qualified name keep their own parts.
     STATE.set(attr, {
@@ -374,14 +381,14 @@
   // write, so it can read its value one last time. The node itself survives: an
   // `Attr` the page still holds keeps its value and loses its owner, so
   // `ownerElement` reads null afterwards.
-  function surrender(element, qualified) {
+  function surrender(element: Element, qualified: string): void {
     var map = OWNED.get(element);
     if (!map) {
       return;
     }
     var wanted = qualified.toLowerCase();
-    var found = null;
-    map.forEach(function (attr, key) {
+    var found: { attr: AttrLike; key: unknown } | null = null;
+    map.forEach(function (attr: AttrLike, key: unknown) {
       if (found !== null) {
         return;
       }
@@ -390,21 +397,26 @@
         found = { attr: attr, key: key };
       }
     });
-    if (found === null) {
+    var hit = found as { attr: AttrLike; key: unknown } | null;
+    if (hit === null) {
       return;
     }
-    var state = STATE.get(found.attr);
-    state.value = valueOf(found.attr);
+    var state = STATE.get(hit.attr);
+    if (state === undefined) {
+      return;
+    }
+    state.value = valueOf(hit.attr);
     state.element = null;
-    map.delete(found.key);
+    map.delete(hit.key);
   }
 
-  function findAttribute(element, rows, qualified, exact) {
+  function findAttribute(element: Element, rows: AttributeRows, qualified: string, exact: boolean): AttrLike | null {
     var wanted = exact ? qualified : qualified.toLowerCase();
     for (var index = 0; index < rows.length; index++) {
-      var name = exact ? rows[index][0] : rows[index][0].toLowerCase();
+      var row = rows[index]!;
+      var name = exact ? row[0] : row[0].toLowerCase();
       if (name === wanted) {
-        return attributeFor(element, rows[index]);
+        return attributeFor(element, row);
       }
     }
     return null;
@@ -414,38 +426,38 @@
   // the new attribute keeps its own namespace, prefix and value. A plain
   // attribute whose name holds a colon therefore replaces a namespaced one, and
   // does not join its namespace.
-  function adopt(element, attr) {
-    if (!ATTR_BRAND.has(attr)) {
+  function adopt(element: Element, attr: unknown): AttrLike | null {
+    if (!ATTR_BRAND.has(attr as object)) {
       throw new TypeError('Illegal invocation');
     }
-    var state = stateOf(attr);
+    var state = stateOf(attr as object);
     if (state.element !== null && state.element !== element) {
       throw new DOMException(
         'The attribute is already in use by another element.', 'InUseAttributeError'
       );
     }
-    var info = infoOf(attr);
+    var info = infoOf(attr as object);
     var namespace = info.namespaceURI === null || info.namespaceURI === undefined
       ? ''
       : info.namespaceURI;
     // The attribute it replaces is the one of the same namespace and local
     // name, compared exactly: `FOOBAR` and `foobar` are two attributes.
-    var previous = globalThis.__zipAttributeNodeNS(element, namespace, info.localName);
+    var previous = globalThis.__zipAttributeNodeNS(element, namespace, info.localName) as unknown as AttrLike | null;
     if (previous === attr) {
-      return attr;
+      return attr as AttrLike;
     }
     var previousValue = previous === null ? null : valueOf(previous);
-    globalThis.__zipAttributeSetNode(element, info.localName, info.prefix, namespace, valueOf(attr));
+    globalThis.__zipAttributeSetNode(element, info.localName, info.prefix, namespace, valueOf(attr as object));
     state.element = element;
     state.value = '';
     // The attribute belongs to the document of its new element.
-    attr.__zipOwner = element.ownerDocument;
+    (attr as AttrLike).__zipOwner = element.ownerDocument;
     ownedMap(element).set(
-      identityKey([info.name, info.localName, info.prefix, '', namespace]), attr);
+      identityKey([info.name, info.localName, info.prefix, '', namespace]), attr as AttrLike);
     if (previous !== null) {
       var previousState = stateOf(previous);
       previousState.element = null;
-      previousState.value = previousValue;
+      previousState.value = previousValue as string;
     }
     return previous;
   }
@@ -453,60 +465,60 @@
   // `setAttributeNodeNS` finds the old attribute by namespace and local name,
   // and leaves the new one in its place, so the order of the list does not
   // change and a later lookup by qualified name finds what it found before.
-  function adoptNS(element, attr) {
-    if (!ATTR_BRAND.has(attr)) {
+  function adoptNS(element: Element, attr: unknown): AttrLike | null {
+    if (!ATTR_BRAND.has(attr as object)) {
       throw new TypeError('Illegal invocation');
     }
-    var state = stateOf(attr);
+    var state = stateOf(attr as object);
     if (state.element !== null && state.element !== element) {
       throw new DOMException(
         'The attribute is already in use by another element.', 'InUseAttributeError'
       );
     }
-    var info = infoOf(attr);
+    var info = infoOf(attr as object);
     var namespace = info.namespaceURI === null || info.namespaceURI === undefined
       ? ''
       : info.namespaceURI;
-    var previous = globalThis.__zipAttributeNodeNS(element, namespace, info.localName);
+    var previous = globalThis.__zipAttributeNodeNS(element, namespace, info.localName) as unknown as AttrLike | null;
     if (previous === attr) {
-      return attr;
+      return attr as AttrLike;
     }
-    var value = valueOf(attr);
+    var value = valueOf(attr as object);
     var previousValue = previous === null ? null : valueOf(previous);
     globalThis.__zipAttributeSetNS(element, namespace, info.prefix, info.localName, value);
     state.element = element;
     state.value = '';
     // The attribute belongs to the document of its new element.
-    attr.__zipOwner = element.ownerDocument;
+    (attr as AttrLike).__zipOwner = element.ownerDocument;
     ownedMap(element).set(
-      identityKey([info.name, info.localName, info.prefix, '', namespace]), attr);
+      identityKey([info.name, info.localName, info.prefix, '', namespace]), attr as AttrLike);
     if (previous !== null) {
       // The replaced attribute keeps its value and loses its element, so it can
       // join another element later.
       var previousState = stateOf(previous);
       previousState.element = null;
-      previousState.value = previousValue;
+      previousState.value = previousValue as string;
     }
     return previous;
   }
 
-  function detach(element, attr) {
-    if (!ATTR_BRAND.has(attr)) {
+  function detach(element: Element, attr: unknown): AttrLike {
+    if (!ATTR_BRAND.has(attr as object)) {
       throw new TypeError('Illegal invocation');
     }
-    var state = stateOf(attr);
+    var state = stateOf(attr as object);
     if (state.element !== element) {
       throw new DOMException(
         'The attribute is not an attribute of this element.', 'NotFoundError'
       );
     }
-    var value = valueOf(attr);
+    var value = valueOf(attr as object);
     globalThis.__zipAttributeRemove(element, state.name);
     ownedMap(element).delete(identityKey(
-      [state.name, infoOf(attr).localName, infoOf(attr).prefix, '',
-       infoOf(attr).namespaceURI || '']));
+      [state.name, infoOf(attr as object).localName, infoOf(attr as object).prefix, '',
+       infoOf(attr as object).namespaceURI || '']));
     state.element = null;
     state.value = value;
-    return attr;
+    return attr as AttrLike;
   }
 

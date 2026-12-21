@@ -368,7 +368,7 @@
     }
     function mathFontConstants(element, fontSize) {
         var family = mathFirstFamily(element);
-        var tables = globalThis.__zipMathFonts || {};
+        var tables = (globalThis.__zipMathFonts || {});
         var metrics = tables[family];
         var hasMath = metrics !== undefined && metrics !== null && metrics.hasMath;
         var units = hasMath && metrics.unitsPerEm > 0 ? metrics.unitsPerEm : 1000;
@@ -883,7 +883,7 @@
                     continue;
                 cells.push(buildMathNode(rowKids[c]));
             }
-            rows.push({ element: children[r], cells: cells });
+            rows.push({ element: children[r], cells: cells, ascent: 0, descent: 0 });
         }
         var columnWidths = [];
         for (var r2 = 0; r2 < rows.length; r2++) {

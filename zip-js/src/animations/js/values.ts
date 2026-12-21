@@ -1,6 +1,8 @@
   // ----- Values -----------------------------------------------------------
 
-  var NAMED_COLORS = {
+  interface ColorValue { r: number; g: number; b: number; a: number; }
+  interface NumericToken { value: number; unit: string; }
+  var NAMED_COLORS: Record<string, number[]> = {
     black: [0, 0, 0], white: [255, 255, 255], red: [255, 0, 0],
     green: [0, 128, 0], blue: [0, 0, 255], yellow: [255, 255, 0],
     gray: [128, 128, 128], grey: [128, 128, 128], lime: [0, 255, 0],
@@ -10,16 +12,16 @@
     fuchsia: [255, 0, 255], magenta: [255, 0, 255], transparent: [0, 0, 0, 0]
   };
 
-  function roundChannel(value) {
+  function roundChannel(value: number): number {
     return Math.round(Math.min(255, Math.max(0, value)));
   }
 
-  function parseColorValue(text) {
+  function parseColorValue(text: unknown): ColorValue | null {
     var value = String(text || '').trim().toLowerCase();
     if (value === '') return null;
     if (Object.prototype.hasOwnProperty.call(NAMED_COLORS, value)) {
-      var named = NAMED_COLORS[value];
-      return {r: named[0], g: named[1], b: named[2], a: named.length > 3 ? named[3] : 1};
+      var named = NAMED_COLORS[value]!;
+      return {r: named[0]!, g: named[1]!, b: named[2]!, a: named.length > 3 ? named[3]! : 1};
     }
     if (value.charAt(0) === '#') {
       var hex = value.slice(1);
@@ -43,11 +45,11 @@
     }
     var match = /^rgba?\(([^()]*)\)$/.exec(value);
     if (match !== null) {
-      var parts = match[1].split(',');
+      var parts = match[1]!.split(',');
       if (parts.length !== 3 && parts.length !== 4) return null;
-      var channels = [];
+      var channels: number[] = [];
       for (var i = 0; i < 3; i++) {
-        var part = parts[i].trim();
+        var part = parts[i]!.trim();
         var percent = part.slice(-1) === '%';
         var number = Number(percent ? part.slice(0, -1) : part);
         if (!isFinite(number)) return null;
@@ -55,16 +57,16 @@
       }
       var alphaValue = 1;
       if (parts.length === 4) {
-        var aText = parts[3].trim();
+        var aText = parts[3]!.trim();
         alphaValue = Number(aText.slice(-1) === '%' ? (aText.slice(0, -1) as unknown as number) / 100 : aText);
         if (!isFinite(alphaValue)) return null;
       }
-      return {r: channels[0], g: channels[1], b: channels[2], a: alphaValue};
+      return {r: channels[0]!, g: channels[1]!, b: channels[2]!, a: alphaValue};
     }
     return null;
   }
 
-  function formatColorValue(color) {
+  function formatColorValue(color: ColorValue): string {
     var r = roundChannel(color.r);
     var g = roundChannel(color.g);
     var b = roundChannel(color.b);
@@ -74,55 +76,55 @@
     return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + Number(color.a.toFixed(6)) + ')';
   }
 
-  function parseNumericValue(text) {
+  function parseNumericValue(text: unknown): NumericToken | null {
     var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i.exec(String(text).trim());
     if (match === null) return null;
     var number = Number(match[1]);
     if (!isFinite(number)) return null;
-    return {value: number, unit: match[2].toLowerCase()};
+    return {value: number, unit: match[2]!.toLowerCase()};
   }
 
-  function formatNumber(value) {
+  function formatNumber(value: number): string {
     var rounded = Number(value.toFixed(6));
     if (Object.is(rounded, -0)) rounded = 0;
     return String(rounded);
   }
 
-  function splitList(text) {
+  function splitList(text: unknown): string[] {
     var value = String(text).trim();
     if (value === '') return [];
     return value.split(/[\s,]+/).filter(function (part) { return part !== ''; });
   }
 
-  var LENGTH_FACTORS = {
+  var LENGTH_FACTORS: Record<string, number> = {
     px: 1, 'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
     pt: 96 / 72, pc: 16, em: 16, rem: 16, ex: 8, ch: 8
   };
-  var NONNEGATIVE = {
+  var NONNEGATIVE: Record<string, boolean> = {
     r: true, rx: true, ry: true, width: true, height: true,
     'stroke-width': true, 'path-length': true
   };
 
-  function toPxToken(token) {
+  function toPxToken(token: NumericToken): NumericToken {
     if (token.unit === '' || token.unit === '%') return token;
     var factor = LENGTH_FACTORS[token.unit];
     if (factor === undefined) return token;
     return {value: token.value * factor, unit: 'px'};
   }
 
-  function parseNumericList(text) {
+  function parseNumericList(text: unknown): NumericToken[] | null {
     var parts = splitList(text);
     if (parts.length === 0) return null;
-    var list = [];
+    var list: NumericToken[] = [];
     for (var i = 0; i < parts.length; i++) {
-      var token = parseNumericValue(parts[i]);
+      var token = parseNumericValue(parts[i]!);
       if (token === null) return null;
       list.push(toPxToken(token));
     }
     return list;
   }
 
-  function gcd(a, b) {
+  function gcd(a: number, b: number): number {
     while (b !== 0) {
       var t = b;
       b = a % b;
@@ -131,11 +133,11 @@
     return a;
   }
 
-  function lcm(a, b) {
+  function lcm(a: number, b: number): number {
     return a / gcd(a, b) * b;
   }
 
-  function addValues(fromText, toText, prop) {
+  function addValues(fromText: string, toText: string, prop: string): string {
     if (prop === 'stroke-dasharray') return toText;
     var fromColor = parseColorValue(fromText);
     var toColor = parseColorValue(toText);
@@ -155,16 +157,16 @@
     return toText;
   }
 
-  function flipAt(fromText, toText, progress) {
+  function flipAt(fromText: string, toText: string, progress: number): string {
     return progress < 0.5 ? fromText : toText;
   }
 
-  function pathDataOf(text) {
+  function pathDataOf(text: unknown): string | null {
     var match = /^path\(\s*(['"])([\s\S]*)\1\s*\)$/i.exec(String(text).trim());
     if (match === null) return null;
-    return match[2];
+    return match[2]!;
   }
-  function interpolateValues(fromText, toText, progress, prop) {
+  function interpolateValues(fromText: string, toText: string, progress: number, prop: string): string {
     if (fromText === toText) return toText;
     if (prop === 'd') {
       var fromPath = pathDataOf(fromText);
@@ -188,10 +190,10 @@
       var toList = parseNumericList(toText);
       if (fromList === null || toList === null) return flipAt(fromText, toText, progress);
       var length = lcm(fromList.length, toList.length);
-      var items = [];
+      var items: string[] = [];
       for (var item = 0; item < length; item++) {
-        var first = fromList[item % fromList.length];
-        var second = toList[item % toList.length];
+        var first = fromList[item % fromList.length]!;
+        var second = toList[item % toList.length]!;
         var valueItem = first.value + (second.value - first.value) * progress;
         if (valueItem < 0) valueItem = 0;
         items.push(formatNumber(valueItem) + (first.unit || second.unit || 'px'));
@@ -223,7 +225,7 @@
     return flipAt(fromText, toText, progress);
   }
 
-  function composeWithUnderlying(value, composite, underlying, prop) {
+  function composeWithUnderlying(value: string, composite: string, underlying: string, prop: string): string {
     if (prop === 'stroke-dasharray') return value;
     if (composite === 'add' || composite === 'accumulate') {
       if (underlying === '') return value;
@@ -232,28 +234,28 @@
     return value;
   }
 
-  function evaluateFrames(frames, progress, underlying, prop) {
-    var offsets = [];
+  function evaluateFrames(frames: EvalFrame[], progress: number, underlying: string, prop: string): string | null {
+    var offsets: EvalFrame[] = [];
     for (var i = 0; i < frames.length; i++) {
-      var offset = frames[i].offset;
+      var offset = frames[i]!.offset;
       if (typeof offset !== 'number' || !isFinite(offset)) continue;
-      offsets.push(frames[i]);
+      offsets.push(frames[i]!);
     }
     if (offsets.length === 0) return null;
-    offsets.sort(function (a, b) { return a.offset - b.offset; });
-    function effective(frame) {
+    offsets.sort(function (a: EvalFrame, b: EvalFrame) { return a.offset - b.offset; });
+    function effective(frame: EvalFrame): string {
       if (frame === null || frame.value === null || frame.value === undefined) {
         return underlying;
       }
-      if (underlying === '') return frame.value;
-      return composeWithUnderlying(frame.value, frame.composite || 'replace', underlying, prop);
+      if (underlying === '') return frame.value as string;
+      return composeWithUnderlying(frame.value as string, frame.composite || 'replace', underlying, prop);
     }
-    var byOffset = [];
+    var byOffset: EvalFrame[] = [];
     var hasStart = false, hasEnd = false;
     for (var k = 0; k < offsets.length; k++) {
-      var item = offsets[k];
+      var item = offsets[k]!;
       if (item.offset <= 0) {
-        if (byOffset.length === 0 || byOffset[0].offset !== 0) byOffset.unshift(item);
+        if (byOffset.length === 0 || byOffset[0]!.offset !== 0) byOffset.unshift(item);
         else byOffset[0] = item;
         hasStart = true;
       } else if (item.offset >= 1) {
@@ -266,17 +268,17 @@
     }
     if (!hasStart) byOffset.unshift({offset: 0, value: null, composite: 'replace'});
     if (!hasEnd) byOffset.push({offset: 1, value: null, composite: 'replace'});
-    if (byOffset.length === 1) return effective(byOffset[0]);
-    var left = byOffset[0];
-    var right = byOffset[1];
-    if (progress >= byOffset[byOffset.length - 1].offset) {
-      left = byOffset[byOffset.length - 2];
-      right = byOffset[byOffset.length - 1];
-    } else if (progress > byOffset[0].offset) {
+    if (byOffset.length === 1) return effective(byOffset[0]!);
+    var left = byOffset[0]!;
+    var right = byOffset[1]!;
+    if (progress >= byOffset[byOffset.length - 1]!.offset) {
+      left = byOffset[byOffset.length - 2]!;
+      right = byOffset[byOffset.length - 1]!;
+    } else if (progress > byOffset[0]!.offset) {
       for (var j = 0; j < byOffset.length - 1; j++) {
-        if (progress >= byOffset[j].offset && progress <= byOffset[j + 1].offset) {
-          left = byOffset[j];
-          right = byOffset[j + 1];
+        if (progress >= byOffset[j]!.offset && progress <= byOffset[j + 1]!.offset) {
+          left = byOffset[j]!;
+          right = byOffset[j + 1]!;
           break;
         }
       }

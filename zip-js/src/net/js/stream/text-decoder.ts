@@ -1,14 +1,14 @@
-  function TextDecoderStream(label, options) {
+  function TextDecoderStream(this: TextDecoderStreamInstance, label?: string, options?: TextDecoderOptions) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'TextDecoderStream': use 'new'");
     }
-    var decoder = new globalThis.TextDecoder(label, options);
-    var controller = null;
+    var decoder = new (globalThis.TextDecoder as unknown as new (label?: string, options?: TextDecoderOptions) => TextDecoder)(label, options);
+    var controller: StreamController | null = null;
     var pending = new Uint8Array(0);
-    var readable = new ReadableStream({
+    var readable = new (ReadableStream as unknown as new (source?: UnderlyingSource, strategy?: unknown) => object)({
       start: function (value) { controller = value; }
     });
-    function decodeBytes(bytes, last) {
+    function decodeBytes(bytes: Uint8Array, last: boolean) {
       if (decoder.encoding !== 'utf-8' || last) {
         var combined = new Uint8Array(pending.length + bytes.length);
         combined.set(pending, 0);
@@ -23,7 +23,7 @@
       // Hold an incomplete trailing UTF-8 sequence for the next chunk.
       var max = Math.min(3, combined.length);
       for (var back = 1; back <= max; back++) {
-        var byte = combined[combined.length - back];
+        var byte = combined[combined.length - back]!;
         if ((byte & 0xc0) === 0x80) {
           continue;
         }
@@ -36,7 +36,7 @@
       pending = combined.slice(cut);
       return decoder.decode(combined.slice(0, cut));
     }
-    function toBytes(chunk) {
+    function toBytes(chunk: unknown): Uint8Array {
       if (chunk instanceof Uint8Array) return chunk;
       if (chunk instanceof ArrayBuffer) return new Uint8Array(chunk);
       if (ArrayBuffer.isView(chunk)) {
@@ -44,11 +44,11 @@
       }
       return new Uint8Array(0);
     }
-    var writable = new WritableStream({
-      write: function (chunk) {
+    var writable = new (WritableStream as unknown as new (sink?: WritableSink, strategy?: unknown) => object)({
+      write: function (chunk: unknown) {
         var text = decodeBytes(toBytes(chunk), false);
         if (text !== '') {
-          controller.enqueue(text);
+          controller!.enqueue(text);
         }
       },
       close: function () {
@@ -56,11 +56,11 @@
         text.set(pending, 0);
         pending = new Uint8Array(0);
         var rest = decoder.decode(text);
-        if (rest !== '') controller.enqueue(rest);
-        controller.close();
+        if (rest !== '') controller!.enqueue(rest);
+        controller!.close();
       },
-      abort: function (reason) {
-        controller.error(reason);
+      abort: function (reason: unknown) {
+        controller!.error(reason);
       }
     });
     this.readable = readable;

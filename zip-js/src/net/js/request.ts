@@ -1,7 +1,24 @@
   // --------------------------------------------------------------- Request --
 
   // Parses the URL of a Request against the base URL of the page.
-  function parseRequestUrl(input) {
+  interface RequestInitLike {
+    window?: unknown;
+    keepalive?: unknown;
+    method?: unknown;
+    mode?: unknown;
+    headers?: unknown;
+    body?: unknown;
+    duplex?: unknown;
+    redirect?: unknown;
+    referrer?: unknown;
+    referrerPolicy?: unknown;
+    cache?: unknown;
+    credentials?: unknown;
+    integrity?: unknown;
+    priority?: unknown;
+    signal?: unknown;
+  }
+  function parseRequestUrl(input: unknown): string {
     var base = documentBaseUrl();
     var url;
     try {
@@ -17,7 +34,7 @@
     return url.href;
   }
 
-  function Request(input, init) {
+  function Request(this: object, input: unknown, init?: RequestInitLike | null) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'Request': use 'new'");
     }
@@ -33,10 +50,10 @@
     var credentials = 'same-origin';
     var duplex = 'half';
     var integrity = '';
-    var signal = undefined;
-    var inputRecord = null;
+    var signal: AbortSignalLike | undefined = undefined;
+    var inputRecord: RequestState | null = null;
     if (input instanceof Request) {
-      var from = REQUESTS.get(input);
+      var from = REQUESTS.get(input)!;
       inputRecord = from;
       url = from.url;
       method = from.method;
@@ -49,7 +66,7 @@
       credentials = from.credentials;
       duplex = from.duplex === undefined ? 'half' : from.duplex;
       integrity = from.integrity === undefined ? '' : from.integrity;
-      signal = cloneSignal(from.signal);
+      signal = cloneSignal(from.signal) as AbortSignalLike | undefined;
     } else {
       url = parseRequestUrl(input);
     }
@@ -80,20 +97,20 @@
         method !== 'POST') {
       throw new TypeError("'" + method + "' is not allowed in no-cors mode");
     }
-    var state = { list: [], guard: mode === 'no-cors' ? 'request-no-cors' : 'request' };
+    var state: HeaderState = { list: [], guard: mode === 'no-cors' ? 'request-no-cors' : 'request' };
     if (init.headers !== undefined) {
       fillList(state, init.headers);
     } else if (inputRecord !== null) {
       for (var headerIndex = 0; headerIndex < inputRecord.state.list.length; headerIndex++) {
-        appendHeader(state, inputRecord.state.list[headerIndex][0],
-                     inputRecord.state.list[headerIndex][1]);
+        appendHeader(state, inputRecord.state.list[headerIndex]![0],
+                     inputRecord.state.list[headerIndex]![1]);
       }
     }
     // A Request built from another Request takes its body, and the source is
     // then used, as the standard says. A failed construction leaves the input
     // request untouched.
-    var body = { buffer: null, stream: null };
-    var transferFrom = null;
+    var body: BodySource = { buffer: null, stream: null };
+    var transferFrom: RequestState | null = null;
     if (init.body !== undefined) {
       body = bodySource(init.body);
     } else if (inputRecord !== null) {
@@ -107,7 +124,7 @@
         body = { buffer: null, stream: inputRecord.stream };
       }
       if (body.stream !== null || body.buffer !== null) {
-        transferFrom = inputRecord;
+        transferFrom = inputRecord!;
       }
     }
     if (init.duplex !== undefined) {
@@ -148,7 +165,7 @@
           body.buffer === null && typeof body.stream.tee === 'function' &&
           transferFrom.buffer === null) {
         var teeBranches = body.stream.tee();
-        body.stream = teeBranches[1];
+        body.stream = teeBranches[1]!;
       }
       transferFrom.bodyUsed = true;
     }
@@ -202,16 +219,16 @@
     if (init.signal === null) {
       signal = undefined;
     } else if (init.signal !== undefined) {
-      signal = cloneSignal(init.signal);
+      signal = cloneSignal(init.signal as AbortSignalLike) as AbortSignalLike | undefined;
     }
     if (signal === undefined) {
       // A request always carries a signal, so a page can read one before it
       // decides to abort the request.
       signal = typeof AbortController === 'function'
-          ? new AbortController().signal
+          ? new AbortController().signal as unknown as AbortSignalLike
           : undefined;
     }
-    var record = {
+    var record: RequestState = {
       url: url,
       method: method,
       mode: mode,
@@ -238,73 +255,73 @@
   }
 
   Object.defineProperty(Request.prototype, 'url', {
-    get: function () { return REQUESTS.get(this).url; },
+    get: function (this: object) { return REQUESTS.get(this)!.url; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'method', {
-    get: function () { return REQUESTS.get(this).method; },
+    get: function (this: object) { return REQUESTS.get(this)!.method; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'mode', {
-    get: function () { return REQUESTS.get(this).mode; },
+    get: function (this: object) { return REQUESTS.get(this)!.mode; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'keepalive', {
-    get: function () { return REQUESTS.get(this).keepalive === true; },
+    get: function (this: object) { return REQUESTS.get(this)!.keepalive === true; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'redirect', {
-    get: function () { return REQUESTS.get(this).redirect; },
+    get: function (this: object) { return REQUESTS.get(this)!.redirect; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'referrer', {
-    get: function () {
-      var referrer = REQUESTS.get(this).referrer;
+    get: function (this: object) {
+      var referrer = REQUESTS.get(this)!.referrer;
       return referrer === '' ? 'about:client' : referrer;
     },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'referrerPolicy', {
-    get: function () { return REQUESTS.get(this).referrerPolicy; },
+    get: function (this: object) { return REQUESTS.get(this)!.referrerPolicy; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'cache', {
-    get: function () { return REQUESTS.get(this).cache; },
+    get: function (this: object) { return REQUESTS.get(this)!.cache; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'credentials', {
-    get: function () { return REQUESTS.get(this).credentials; },
+    get: function (this: object) { return REQUESTS.get(this)!.credentials; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'integrity', {
-    get: function () { return REQUESTS.get(this).integrity; },
+    get: function (this: object) { return REQUESTS.get(this)!.integrity; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'destination', {
-    get: function () { return REQUESTS.get(this).destination; },
+    get: function (this: object) { return REQUESTS.get(this)!.destination; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'duplex', {
-    get: function () { return REQUESTS.get(this).duplex; },
+    get: function (this: object) { return REQUESTS.get(this)!.duplex; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'isReloadNavigation', {
-    get: function () { return REQUESTS.get(this).isReloadNavigation === true; },
+    get: function (this: object) { return REQUESTS.get(this)!.isReloadNavigation === true; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'isHistoryNavigation', {
-    get: function () { return REQUESTS.get(this).isHistoryNavigation === true; },
+    get: function (this: object) { return REQUESTS.get(this)!.isHistoryNavigation === true; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'signal', {
-    get: function () { return REQUESTS.get(this).signal; },
+    get: function (this: object) { return REQUESTS.get(this)!.signal; },
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'headers', {
-    get: function () {
-      var record = REQUESTS.get(this);
+    get: function (this: object) {
+      var record = REQUESTS.get(this)!;
       if (record.headers === undefined) {
-        record.headers = headersFor(record.state);
+        record.headers = headersFor(record.state) as HeadersLike;
       }
       return record.headers;
     },

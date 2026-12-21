@@ -1,28 +1,28 @@
   // A parsed element keeps `Element.prototype` and not the prototype of its
   // interface, so the accessors of a form control live there and check the tag.
-  function htmlAwareText(node) {
+  function htmlAwareText(node: El) {
     var text = '';
     var children = node.childNodes;
     if (children === null || children === undefined) return text;
     for (var index = 0; index < children.length; index++) {
       var child = children[index];
-      if (child.nodeType === 3 || child.nodeType === 4) {
-        text += String(child.data === undefined ? child.nodeValue : child.data);
+      if (child!.nodeType === 3 || child!.nodeType === 4) {
+        text += String((child as unknown as El)!['data'] === undefined ? child!.nodeValue : (child as unknown as El)!['data']);
         continue;
       }
-      if (child.nodeType !== 1) continue;
-      var local = String(child.localName || '').toLowerCase();
-      var namespace = child.namespaceURI;
+      if (child!.nodeType !== 1) continue;
+      var local = String((child as unknown as El)!.localName || '').toLowerCase();
+      var namespace = (child as unknown as El)!.namespaceURI;
       var htmlOrSvg = namespace === 'http://www.w3.org/1999/xhtml' ||
         namespace === 'http://www.w3.org/2000/svg';
       if (htmlOrSvg && local === 'script') continue;
       if (namespace === 'http://www.w3.org/1999/xhtml' && local === 'img') continue;
-      text += htmlAwareText(child);
+      text += htmlAwareText((child! as unknown as El));
     }
     return text;
   }
 
-  function optionTextOf(option) {
+  function optionTextOf(option: El) {
     var text = htmlAwareText(option);
     return String(text)
       .replace(/[\t\n\f\r ]+/g, ' ')
@@ -30,7 +30,7 @@
       .replace(/ $/, '');
   }
 
-  function optionValue(option) {
+  function optionValue(option: El) {
     var value = plainGet(option, 'value');
     if (value !== null) return String(value);
     return optionTextOf(option);
@@ -39,14 +39,14 @@
   var OPTION_SELECTED_DIRTY = new WeakSet();
   var OPTION_SELECTED = new WeakMap();
 
-  function optionExplicitSelected(option) {
+  function optionExplicitSelected(option: El) {
     if (OPTION_SELECTED_DIRTY.has(option)) {
       return OPTION_SELECTED.get(option) === true;
     }
     return plainHas(option, 'selected');
   }
 
-  function optionDisabled(option) {
+  function optionDisabled(option: El) {
     if (plainHas(option, 'disabled')) return true;
     var parent = option.parentNode;
     while (parent !== null && parent !== undefined) {
@@ -57,7 +57,7 @@
     return false;
   }
 
-  function selectDisplaySize(select) {
+  function selectDisplaySize(select: El) {
     var raw = plainGet(select, 'size');
     if (raw === null) return 1;
     var size = Number(String(raw).trim());
@@ -67,22 +67,22 @@
 
   var SELECT_NONE_STATE = new WeakMap();
 
-  function selectedOptionsFor(select) {
+  function selectedOptionsFor(select: El) {
     var options = select.querySelectorAll('option');
     var multiple = plainHas(select, 'multiple');
     if (multiple) {
       var chosenMultiple = [];
       for (var at = 0; at < options.length; at++) {
-        if (optionExplicitSelected(options[at])) chosenMultiple.push(options[at]);
+        if (optionExplicitSelected((options[at]! as unknown as El))) chosenMultiple.push(options[at]);
       }
       return chosenMultiple;
     }
     var dirtyChosen = null;
     var attributeChosen = null;
     for (var index = 0; index < options.length; index++) {
-      if (OPTION_SELECTED_DIRTY.has(options[index])) {
-        if (OPTION_SELECTED.get(options[index]) === true) dirtyChosen = options[index];
-      } else if (plainHas(options[index], 'selected')) {
+      if (OPTION_SELECTED_DIRTY.has(options[index]!)) {
+        if (OPTION_SELECTED.get(options[index]!) === true) dirtyChosen = options[index];
+      } else if (plainHas(options[index]!, 'selected')) {
         attributeChosen = options[index];
       }
     }
@@ -95,13 +95,13 @@
     }
     if (selectDisplaySize(select) === 1) {
       for (var scan = 0; scan < options.length; scan++) {
-        if (!optionDisabled(options[scan])) return [options[scan]];
+        if (!optionDisabled((options[scan]! as unknown as El))) return [options[scan]];
       }
     }
     return [];
   }
 
-  function optionSelected(option) {
+  function optionSelected(option: El) {
     var parent = option.parentNode;
     while (parent !== null && parent !== undefined && parent.localName !== 'select') {
       parent = parent.parentNode;
@@ -112,14 +112,14 @@
     }
     var chosen = selectedOptionsFor(parent);
     for (var index = 0; index < chosen.length; index++) {
-      if (chosen[index] === option) return true;
+      if ((chosen[index] as unknown) === (option as unknown)) return true;
     }
     return false;
   }
 
-  function selectValue(select) {
+  function selectValue(select: El) {
     var chosen = selectedOptionsFor(select);
-    return chosen.length > 0 ? optionValue(chosen[0]) : '';
+    return chosen.length > 0 ? optionValue((chosen[0]! as unknown as El)) : '';
   }
 
   // The selectedness of an option lives in its `selected` attribute, so a form
@@ -127,27 +127,27 @@
   // map notes that default the first time a select or an option is written.
   var SELECT_DEFAULTS = new WeakMap();
 
-  function recordSelectDefaults(select) {
+  function recordSelectDefaults(select: El) {
     var options = select.querySelectorAll('option');
     for (var index = 0; index < options.length; index++) {
-      if (SELECT_DEFAULTS.has(options[index]) === false) {
-        SELECT_DEFAULTS.set(options[index], plainHas(options[index], 'selected'));
+      if (SELECT_DEFAULTS.has(options[index]!) === false) {
+        SELECT_DEFAULTS.set(options[index]!, plainHas(options[index]!, 'selected'));
       }
     }
   }
 
-  function setSelectValue(select, value) {
+  function setSelectValue(select: El, value: unknown) {
     recordSelectDefaults(select);
     var options = select.querySelectorAll('option');
     var text = String(value);
     var matched = null;
     for (var index = 0; index < options.length; index++) {
-      OPTION_SELECTED_DIRTY.add(options[index]);
-      if (matched === null && optionValue(options[index]) === text) {
+      OPTION_SELECTED_DIRTY.add(options[index]!);
+      if (matched === null && optionValue((options[index]! as unknown as El)) === text) {
         matched = options[index];
-        OPTION_SELECTED.set(options[index], true);
+        OPTION_SELECTED.set(options[index]!, true);
       } else {
-        OPTION_SELECTED.set(options[index], false);
+        OPTION_SELECTED.set(options[index]!, false);
       }
     }
     if (matched === null) SELECT_NONE_STATE.set(select, { count: options.length });
@@ -178,25 +178,25 @@
     else if (this.localName === 'option') this.setAttribute('value', text);
     else if (this.localName === 'output') outputValueSet(this, text);
   });
-  function optionElements(select) {
+  function optionElements(select: El) {
     var found = select.querySelectorAll('option');
-    var list = [];
+    var list: El[] = [];
     for (var index = 0; index < found.length; index++) {
       var option = found[index];
-      var owner = option.parentNode;
-      var group = null;
+      var owner: El | null = option!.parentNode as unknown as El | null;
+      var group: El | null = null;
       while (owner !== null && owner !== undefined && owner.localName !== 'select') {
         if (group === null && owner.localName === 'optgroup') group = owner;
         owner = owner.parentNode;
       }
-      if (owner !== select) continue;
-      if (group !== null && group.parentNode !== select) continue;
-      list.push(option);
+      if ((owner as unknown) !== (select as unknown)) continue;
+      if (group !== null && (group.parentNode as unknown) !== (select as unknown)) continue;
+      list.push(option as unknown as El);
     }
     return list;
   }
 
-  function setSelectLength(select, length) {
+  function setSelectLength(select: El, length: number) {
     var wanted = Number(length);
     if (!isFinite(wanted) || wanted < 0) wanted = 0;
     wanted = Math.floor(wanted);
@@ -204,18 +204,18 @@
     var document_ = select.ownerDocument;
     while (options.length > wanted) {
       var last = options.pop();
-      if (last.parentNode !== null && last.parentNode !== undefined) {
-        last.parentNode.removeChild(last);
+      if (last!.parentNode !== null && last!.parentNode !== undefined) {
+        last!.parentNode.removeChild(last!);
       }
     }
     while (options.length < wanted && document_ && typeof document_.createElement === 'function') {
       var created = document_.createElement('option');
       select.appendChild(created);
-      options.push(created);
+      options.push((created as unknown as El));
     }
   }
 
-  function addOptionToSelect(select, element, before) {
+  function addOptionToSelect(select: El, element: El, before: El | null) {
     if (element === null || element === undefined || element.nodeType !== 1) return;
     var reference = null;
     if (before === undefined || before === null) {
@@ -228,16 +228,16 @@
       if (before === element) return;
       reference = before;
     }
-    if (reference !== null && reference.parentNode === element) return;
-    var parent = reference !== null ? reference.parentNode : select;
+    if (reference !== null && reference!.parentNode === element) return;
+    var parent = reference !== null ? reference!.parentNode : select;
     if (parent === null || parent === undefined) parent = select;
     if (parent !== select && element.localName === 'optgroup') parent = select;
-    parent.insertBefore(element, reference);
+    parent.insertBefore(element, (reference as unknown as Node | null));
   }
 
   var OPTIONS_COLLECTIONS = new WeakMap();
 
-  function optionsCollection(select) {
+  function optionsCollection(select: El) {
     var cached = OPTIONS_COLLECTIONS.get(select);
     if (cached !== undefined) return cached;
     interface OptionLike {
@@ -245,26 +245,26 @@
       localName?: string;
     }
     interface OptionsCollectionTarget {
-      item?: (index: unknown) => unknown;
-      namedItem?: (name: unknown) => unknown;
+      item?: (index: number) => unknown;
+      namedItem?: (name: string) => unknown;
       add?: (element: OptionLike, before?: unknown) => void;
-      remove?: (index: unknown) => void;
+      remove?: (index: number) => void;
       selectedIndex?: number;
     }
     var target: OptionsCollectionTarget = {};
     function items() { return optionElements(select); }
-    target.item = function item(index) {
+    target.item = function item(index: number) {
       var list = items();
       var at = toUnsignedLong(index);
       return at < list.length ? list[at] : null;
     };
-    function optionNamed(name) {
+    function optionNamed(name: string) {
       var wanted = String(name);
       if (wanted === '') return null;
       var list = items();
       for (var index = 0; index < list.length; index++) {
-        var id = plainGet(list[index], 'id');
-        var optionName = plainGet(list[index], 'name');
+        var id = plainGet(list[index]!, 'id');
+        var optionName = plainGet(list[index]!, 'name');
         if ((id !== null && String(id) === wanted) ||
             (optionName !== null && String(optionName) === wanted)) {
           return list[index];
@@ -272,7 +272,7 @@
       }
       return null;
     }
-    target.namedItem = function namedItem(name) {
+    target.namedItem = function namedItem(name: string) {
       return optionNamed(name);
     };
     target.add = function add(element: OptionLike, before?: unknown) {
@@ -280,15 +280,15 @@
           (element.localName !== 'option' && element.localName !== 'optgroup')) {
         throw new TypeError('The element must be an option or optgroup');
       }
-      addOptionToSelect(select, element, before);
+      addOptionToSelect(select, (element as unknown as El), (before as unknown as El | null));
     };
-    target.remove = function removeOption(index) {
+    target.remove = function removeOption(index: number) {
       var list = items();
       var at = Math.floor(Number(index));
       if (!isFinite(at) || at < 0 || at >= list.length) return;
       var option = list[at];
-      if (option.parentNode !== null && option.parentNode !== undefined) {
-        option.parentNode.removeChild(option);
+      if (option!.parentNode !== null && option!.parentNode !== undefined) {
+        option!.parentNode.removeChild(option!);
       }
     };
     Object.defineProperty(target, 'selectedIndex', {
@@ -296,7 +296,7 @@
       set: function (value) { setSelectIndex(select, value); },
       configurable: true
     });
-    function isIndexKey(key) {
+    function isIndexKey(key: string) {
       return typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key);
     }
     var collection = new Proxy(target, {
@@ -305,7 +305,7 @@
         if (key === Symbol.iterator) {
           return function () { return items()[Symbol.iterator](); };
         }
-        if (isIndexKey(key)) return items()[Number(key)];
+        if (isIndexKey((key as unknown as string))) return items()[Number(key)];
         if (typeof key === 'string' && !(key in object)) {
           var named = optionNamed(key);
           if (named !== null) return named;
@@ -341,14 +341,14 @@
           setSelectIndex(select, value);
           return true;
         }
-        if (isIndexKey(key)) {
+        if (isIndexKey((key as unknown as string))) {
           var at = Number(key);
           var list = items();
           if (value === null || value === undefined) {
             if (at < list.length) {
               var gone = list[at];
-              if (gone.parentNode !== null && gone.parentNode !== undefined) {
-                gone.parentNode.removeChild(gone);
+              if (gone!.parentNode !== null && gone!.parentNode !== undefined) {
+                gone!.parentNode.removeChild(gone!);
               }
             }
             return true;
@@ -356,9 +356,9 @@
           if (value.nodeType !== 1) return true;
           if (at < list.length) {
             var old = list[at];
-            if (old.parentNode !== null && old.parentNode !== undefined) {
-              old.parentNode.insertBefore(value, old);
-              old.parentNode.removeChild(old);
+            if (old!.parentNode !== null && old!.parentNode !== undefined) {
+              old!.parentNode.insertBefore(value, old!);
+              old!.parentNode.removeChild(old!);
             }
             return true;
           }
@@ -366,12 +366,12 @@
           while (list.length < at && document_ && typeof document_.createElement === 'function') {
             var filler = document_.createElement('option');
             select.appendChild(filler);
-            list.push(filler);
+            list.push((filler as unknown as El));
           }
           select.appendChild(value);
           return true;
         }
-        object[key] = value;
+        (object as unknown as Record<string, unknown>)[key as unknown as string] = value;
         return true;
       }
     });
@@ -380,7 +380,7 @@
   }
 
   var selectHookDepth = 0;
-  function selectHook(select, key, named, checkOnly) {
+  function selectHook(select: El, key: string, named: unknown, checkOnly: unknown) {
     if (selectHookDepth > 0) return checkOnly ? false : undefined;
     selectHookDepth += 1;
     try {
@@ -398,18 +398,18 @@
       selectHookDepth -= 1;
     }
   }
-  globalThis.__zipSelectIndexedGet = function (select, key) {
+  globalThis.__zipSelectIndexedGet = (function (select: El, key: string) {
     return selectHook(select, key, false, false);
-  };
-  globalThis.__zipSelectHasIndexed = function (select, key) {
+  } as unknown as (...args: unknown[]) => unknown);
+  globalThis.__zipSelectHasIndexed = (function (select: El, key: string) {
     return selectHook(select, key, false, true);
-  };
-  globalThis.__zipSelectNamedGet = function (select, key) {
+  } as unknown as (...args: unknown[]) => unknown);
+  globalThis.__zipSelectNamedGet = (function (select: El, key: string) {
     return selectHook(select, key, true, false);
-  };
-  globalThis.__zipSelectHasNamed = function (select, key) {
+  } as unknown as (...args: unknown[]) => unknown);
+  globalThis.__zipSelectHasNamed = (function (select: El, key: string) {
     return selectHook(select, key, true, true);
-  };
+  } as unknown as (...args: unknown[]) => unknown);
 
   getter(Element.prototype, 'options', function () {
     if (this === null || typeof this !== 'object') return undefined;
@@ -431,7 +431,7 @@
   });
   setter(Element.prototype, 'length', function (value) {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') return;
-    setSelectLength(this, value);
+    setSelectLength(this, (value as unknown as number));
   });
   var SELECTED_OPTIONS = new WeakMap();
   getter(Element.prototype, 'selectedOptions', function () {

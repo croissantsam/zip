@@ -57,11 +57,11 @@
 
   var NAME = /^(--[a-z0-9_-]+|-?-?[a-z][a-z0-9-]*)$/;
 
-  function isName(name) {
+  function isName(name: string): boolean {
     return NAME.test(name);
   }
 
-  function toUnsignedLong(value) {
+  function toUnsignedLong(value: unknown): number {
     var number = Number(value);
     if (!isFinite(number) || number <= 0) {
       return 0;
@@ -69,7 +69,7 @@
     return Math.floor(number);
   }
 
-  function elementOf(target) {
+  function elementOf(target: CSSStyleDeclaration): Element {
     var element = ELEMENTS.get(target);
     if (element === undefined) {
       throw new TypeError('Illegal invocation');
@@ -77,32 +77,32 @@
     return element;
   }
 
-  function requireElement(node) {
+  function requireElement(node: Element | null | undefined): Element {
     if (!node || node.nodeType !== 1) {
       throw new TypeError('Illegal invocation');
     }
     return node;
   }
 
-  function camelCase(name) {
-    return name.replace(/-([a-z])/g, function (_match, letter) {
+  function camelCase(name: string): string {
+    return name.replace(/-([a-z])/g, function (_match: string, letter: string): string {
       return letter.toUpperCase();
     });
   }
 
-  function dashedName(name) {
-    return name.replace(/[A-Z]/g, function (letter) {
+  function dashedName(name: string): string {
+    return name.replace(/[A-Z]/g, function (letter: string): string {
       return '-' + letter.toLowerCase();
     });
   }
 
-  function parse(text) {
-    var items = [];
+  function parse(text: unknown): StyleItem[] {
+    var items: StyleItem[] = [];
     var source = String(text).replace(/\/\*[\s\S]*?\*\//g, '');
     var parts = source.split(';');
     var index;
     for (index = 0; index < parts.length; index++) {
-      var part = parts[index].trim();
+      var part = parts[index]!.trim();
       if (part === '') {
         continue;
       }
@@ -129,42 +129,42 @@
     return items;
   }
 
-  function put(items, name, value, important) {
+  function put(items: StyleItem[], name: string, value: string, important: boolean): void {
     var index;
     for (index = 0; index < items.length; index++) {
-      if (items[index].name === name) {
-        items[index].value = value;
-        items[index].important = important;
+      if (items[index]!.name === name) {
+        items[index]!.value = value;
+        items[index]!.important = important;
         return;
       }
     }
     items.push({ name: name, value: value, important: important });
   }
 
-  function find(items, name) {
+  function find(items: StyleItem[], name: string): number {
     var index;
     for (index = 0; index < items.length; index++) {
-      if (items[index].name === name) {
+      if (items[index]!.name === name) {
         return index;
       }
     }
     return -1;
   }
 
-  function serializeOne(item) {
+  function serializeOne(item: StyleItem): string {
     return item.name + ': ' + item.value + (item.important ? ' !important' : '') + ';';
   }
 
-  function serialize(items) {
-    var parts = [];
+  function serialize(items: StyleItem[]): string {
+    var parts: string[] = [];
     var index;
     for (index = 0; index < items.length; index++) {
-      parts.push(serializeOne(items[index]));
+      parts.push(serializeOne(items[index]!));
     }
     return parts.join(' ');
   }
 
-  function textOf(element) {
+  function textOf(element: Element): string {
     // Only the null-namespace `style` attribute is inline style; a namespaced
     // attribute of the same name stays out of it.
     var text = (globalThis.__zipGetAttributeNS !== undefined
@@ -172,17 +172,17 @@
       : globalThis.__zipAttributeGet(element, 'style', false)) as string | null | undefined;
     if (text === null) return '';
     if (element !== null && element !== undefined &&
-        typeof element.__zipCSPBlockedStyleAttr === 'string' &&
-        element.__zipCSPBlockedStyleAttr === text) {
+        typeof (element as unknown as { __zipCSPBlockedStyleAttr?: string }).__zipCSPBlockedStyleAttr === 'string' &&
+        (element as unknown as { __zipCSPBlockedStyleAttr?: string }).__zipCSPBlockedStyleAttr === text) {
       return '';
     }
-    return text;
+    return text as string;
   }
 
   // A computed declaration always carries `display`, `visibility` and `color`,
   // taken from the inline style first, then from an ancestor, then from the
   // defaults of the element.
-  var INLINE_TAGS = {
+  var INLINE_TAGS: Record<string, boolean> = {
     span: true, a: true, em: true, strong: true, b: true, i: true, u: true,
     s: true, small: true, big: true, code: true, kbd: true, samp: true,
     var: true, cite: true, q: true, abbr: true, time: true, label: true,
@@ -192,25 +192,25 @@
     iframe: true, object: true, embed: true, video: true, audio: true, map: true,
     font: true, tt: true, del: true, ins: true
   };
-  var NO_DISPLAY_TAGS = {
+  var NO_DISPLAY_TAGS: Record<string, boolean> = {
     head: true, script: true, style: true, meta: true, link: true, title: true,
     template: true, base: true, param: true, source: true, track: true,
     datalist: true, area: true, noscript: true
   };
 
   // `hidden=until-found` keeps the box and hides its content instead.
-  function hiddenUntilFound(element) {
+  function hiddenUntilFound(element: Element): boolean {
     if (typeof element.getAttribute !== 'function') return false;
     var value = element.getAttribute('hidden');
     return value !== null && String(value).toLowerCase() === 'until-found';
   }
 
-  var SVG_INLINE_DISPLAY = {
+  var SVG_INLINE_DISPLAY: Record<string, boolean> = {
     defs: true, title: true, desc: true, metadata: true, symbol: true,
     marker: true, clippath: true, mask: true, lineargradient: true,
     radialgradient: true, pattern: true, script: true, style: true
   };
-  function defaultDisplay(element) {
+  function defaultDisplay(element: Element): string {
     if (typeof element.hasAttribute === 'function' && element.hasAttribute('hidden') &&
         !hiddenUntilFound(element)) {
       return 'none';
@@ -268,14 +268,14 @@
     return 'block';
   }
 
-  function inherited(element, name, fallback) {
-    var node = element;
+  function inherited(element: Element, name: string, fallback: string): string {
+    var node: Node | null = element;
     for (var depth = 0; depth < 64 && node !== null && node !== undefined; depth++) {
       if (node.nodeType !== 1) break;
-      var items = parse(textOf(node));
+      var items = parse(textOf(node as Element));
       var position = find(items, name);
-      if (position !== -1 && items[position].value !== 'inherit') {
-        return items[position].value;
+      if (position !== -1 && items[position]!.value !== 'inherit') {
+        return items[position]!.value;
       }
       node = node.parentNode;
     }
@@ -286,7 +286,7 @@
   // non-negative integers, and the computed value is that size in CSS pixels.
   // A missing attribute gives the default canvas size; an attribute that does
   // not start with digits gives zero.
-  function canvasDimension(element, name, fallback) {
+  function canvasDimension(element: Element, name: string, fallback: number): number {
     var text = typeof element.getAttribute === 'function' ? element.getAttribute(name) : null;
     if (text === null || text === undefined) return fallback;
     var value = String(text);

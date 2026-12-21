@@ -8,7 +8,7 @@
     value: 'NamedNodeMap', configurable: true
   });
 
-  function mapElement(map) {
+  function mapElement(map: object): Element {
     var element = ELEMENTS.get(map);
     if (!element) {
       throw new TypeError('Illegal invocation');
@@ -16,25 +16,25 @@
     return element;
   }
 
-  function mapRows(map) {
+  function mapRows(map: object): AttributeRows {
     return requireElement(mapElement(map));
   }
 
-  method(NamedNodeMap.prototype, 'item', function (index) {
+  method(NamedNodeMap.prototype, 'item', function (this: ElementLike, index: unknown) {
     var rows = mapRows(this);
     var position = toUnsignedLong(index);
     if (position >= rows.length) {
       return null;
     }
-    return attributeFor(mapElement(this), rows[position]);
+    return attributeFor(mapElement(this), rows[position]!);
   });
 
-  method(NamedNodeMap.prototype, 'getNamedItem', function (name) {
+  method(NamedNodeMap.prototype, 'getNamedItem', function (this: ElementLike, name: unknown) {
     var element = mapElement(this);
     return findAttribute(element, requireElement(element), attributeName(element, String(name)), true);
   });
 
-  method(NamedNodeMap.prototype, 'getNamedItemNS', function (namespace, localName) {
+  method(NamedNodeMap.prototype, 'getNamedItemNS', function (this: ElementLike, namespace: unknown, localName: unknown) {
     var element = mapElement(this);
     if (namespace === null || namespace === '') {
       return findAttribute(element, requireElement(element), String(localName), true);
@@ -42,19 +42,19 @@
     return null;
   });
 
-  method(NamedNodeMap.prototype, 'setNamedItem', function (attr) {
+  method(NamedNodeMap.prototype, 'setNamedItem', function (this: ElementLike, attr: unknown) {
     return adopt(mapElement(this), attr);
   });
 
-  method(NamedNodeMap.prototype, 'setNamedItemNS', function (attr) {
+  method(NamedNodeMap.prototype, 'setNamedItemNS', function (this: ElementLike, attr: unknown) {
     return adoptNS(mapElement(this), attr);
   });
 
-  function removeNamed(map, namespace, localName, namespaced) {
+  function removeNamed(map: object, namespace: unknown, localName: unknown, namespaced: boolean) {
     var element = mapElement(map);
     var rows = requireElement(element);
     var attribute = namespaced
-      ? NamedNodeMap.prototype.getNamedItemNS.call(map, namespace, localName)
+      ? (NamedNodeMap.prototype as { getNamedItemNS: (this: object, namespace: unknown, localName: unknown) => AttrLike | null }).getNamedItemNS.call(map, namespace, localName)
       : findAttribute(element, rows, attributeName(element, String(localName)), true);
     if (attribute === null) {
       throw new DOMException(
@@ -72,39 +72,39 @@
     return attribute;
   }
 
-  method(NamedNodeMap.prototype, 'removeNamedItem', function (name) {
+  method(NamedNodeMap.prototype, 'removeNamedItem', function (this: ElementLike, name: unknown) {
     return removeNamed(this, null, name, false);
   });
 
-  method(NamedNodeMap.prototype, 'removeNamedItemNS', function (namespace, localName) {
+  method(NamedNodeMap.prototype, 'removeNamedItemNS', function (this: ElementLike, namespace: unknown, localName: unknown) {
     return removeNamed(this, namespace, localName, true);
   });
 
-  method(NamedNodeMap.prototype, 'forEach', function (callback, thisArg) {
+  method(NamedNodeMap.prototype, 'forEach', function (this: ElementLike, callback: unknown, thisArg: unknown) {
     if (typeof callback !== 'function') {
       throw new TypeError('The callback is not a function.');
     }
     var rows = mapRows(this);
     var element = mapElement(this);
     for (var index = 0; index < rows.length; index++) {
-      callback.call(thisArg, attributeFor(element, rows[index]), index, this);
+      callback.call(thisArg, attributeFor(element, rows[index]!), index, this);
     }
   });
 
-  method(NamedNodeMap.prototype, Symbol.iterator, function () {
-    var items = [];
+  method(NamedNodeMap.prototype, Symbol.iterator, function (this: ElementLike) {
+    var items: AttrLike[] = [];
     var rows = mapRows(this);
     var element = mapElement(this);
     for (var index = 0; index < rows.length; index++) {
-      items.push(attributeFor(element, rows[index]));
+      items.push(attributeFor(element, rows[index]!)!);
     }
     return items[Symbol.iterator]();
   });
 
-  accessor(NamedNodeMap.prototype, 'length', function () { return mapRows(this).length; });
+  accessor(NamedNodeMap.prototype, 'length', function (this: ElementLike) { return mapRows(this).length; });
 
-  var mapHandler = {
-    get: function (target, key, receiver) {
+  var mapHandler: ProxyHandler<object> = {
+    get: function (target: object, key: PropertyKey, receiver: object) {
       if (key === 'length') {
         return mapRows(receiver).length;
       }
@@ -114,7 +114,7 @@
         if (position >= rows.length) {
           return undefined;
         }
-        return attributeFor(mapElement(receiver), rows[position]);
+        return attributeFor(mapElement(receiver), rows[position]!);
       }
       if (typeof key === 'string') {
         if (Reflect.getOwnPropertyDescriptor(target, key) ||
@@ -128,7 +128,7 @@
       }
       return Reflect.get(target, key, receiver);
     },
-    has: function (target, key) {
+    has: function (target: object, key: PropertyKey) {
       if (key === 'length' || isIndex(key)) {
         return true;
       }
@@ -137,19 +137,19 @@
       }
       return Reflect.has(target, key);
     },
-    set: function (target, key, value, receiver) {
+    set: function (target: object, key: PropertyKey, value: unknown, receiver: object) {
       if (receiver === proxyOf(target) && supportedKey(target, key)) {
         return false;
       }
       return Reflect.set(target, key, value);
     },
-    deleteProperty: function (target, key) {
+    deleteProperty: function (target: object, key: PropertyKey) {
       return !supportedKey(target, key) && Reflect.deleteProperty(target, key);
     },
-    ownKeys: function (target) {
+    ownKeys: function (target: object) {
       return supportedKeys(target);
     },
-    getOwnPropertyDescriptor: function (target, key) {
+    getOwnPropertyDescriptor: function (target: object, key: PropertyKey) {
       if (!supportedKey(target, key) && !isIndexKey(target, key)) {
         return Reflect.getOwnPropertyDescriptor(target, key);
       }
@@ -161,11 +161,11 @@
           return undefined;
         }
         return {
-          value: attributeFor(element, rows[position]),
+          value: attributeFor(element!, rows[position]!),
           writable: false, enumerable: true, configurable: true
         };
       }
-      var found = findAttribute(element, rows, key, false);
+      var found = findAttribute(element!, rows, key as unknown as string, false);
       if (found === null) {
         return undefined;
       }
@@ -173,12 +173,12 @@
     }
   };
 
-  function proxyOf(target) {
+  function proxyOf(target: object): object | null {
     var element = ELEMENTS.get(target);
-    return element === undefined ? null : MAPS.get(element);
+    return element === undefined ? null : MAPS.get(element) ?? null;
   }
 
-  function isIndexKey(target, key) {
+  function isIndexKey(target: object, key: PropertyKey): boolean {
     if (!isIndex(key)) {
       return false;
     }
@@ -191,12 +191,12 @@
   // because its stored names were lowercased; any other element answers every
   // name as it stands. Matching the list keeps `ownKeys`, `has` and
   // `getOwnPropertyDescriptor` in step, as a proxy needs.
-  function nameKeys(element) {
+  function nameKeys(element: Element): string[] {
     var rows = requireElement(element);
     var lowerOnly = element.namespaceURI === XHTML_NS && inHtmlDocument(element);
-    var names = [];
+    var names: string[] = [];
     for (var index = 0; index < rows.length; index++) {
-      var name = String(rows[index][0]);
+      var name = String(rows[index]![0]);
       if (lowerOnly && name !== name.toLowerCase()) {
         continue;
       }
@@ -207,7 +207,7 @@
     return names;
   }
 
-  function supportedKey(target, key) {
+  function supportedKey(target: object, key: PropertyKey): boolean {
     if (isIndexKey(target, key)) {
       return true;
     }
@@ -221,11 +221,11 @@
     return nameKeys(element).indexOf(key) !== -1;
   }
 
-  function supportedKeys(target) {
-    var keys = [];
+  function supportedKeys(target: object): string[] {
+    var keys: string[] = [];
     var element = ELEMENTS.get(target);
     if (element === undefined) {
-      return Reflect.ownKeys(target);
+      return Reflect.ownKeys(target) as string[];
     }
     var rows = requireElement(element);
     for (var index = 0; index < rows.length; index++) {
@@ -233,25 +233,27 @@
     }
     var names = nameKeys(element);
     for (index = 0; index < names.length; index++) {
-      if (keys.indexOf(names[index]) === -1) {
-        keys.push(names[index]);
+      var name = names[index]!;
+      if (keys.indexOf(name) === -1) {
+        keys.push(name);
       }
     }
     var extra = Reflect.ownKeys(target);
     for (index = 0; index < extra.length; index++) {
-      if (keys.indexOf(extra[index]) === -1) {
-        keys.push(extra[index]);
+      var extraKey = extra[index]!;
+      if (typeof extraKey === 'string' && keys.indexOf(extraKey) === -1) {
+        keys.push(extraKey);
       }
     }
     return keys;
   }
 
-  function namedMap(element) {
+  function namedMap(element: Element): object {
     var existing = MAPS.get(element);
     if (existing) {
       return existing;
     }
-    var target = Object.create(NamedNodeMap.prototype);
+    var target = Object.create(NamedNodeMap.prototype) as object;
     var proxy = new Proxy(target, mapHandler);
     MAPS.set(element, proxy);
     ELEMENTS.set(proxy, element);
@@ -259,4 +261,3 @@
     MAP_BRAND.add(proxy);
     return proxy;
   }
-

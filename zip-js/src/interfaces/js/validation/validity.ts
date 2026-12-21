@@ -1,13 +1,13 @@
   // A control is mutable when it is not disabled and not readonly. Every
   // validity flag but customError is false for a control that is not mutable.
-  function isMutableControl(element) {
+  function isMutableControl(element: El) {
     if (!isValidationCandidate(element)) return false;
     if (isDisabledControl(element)) return false;
     if (isTextControl(element) && plainHas(element, 'readonly')) return false;
     return true;
   }
 
-  function valueMissingOf(element) {
+  function valueMissingOf(element: El) {
     if (!isValidationCandidate(element)) return false;
     var name = element.localName;
     if (name === 'input' && inputType(element) === 'checkbox') {
@@ -26,8 +26,8 @@
       if (allOptions.length === 0) return true;
       var firstOption = allOptions[0];
       var placeholder = plainHas(element, 'multiple') !== true &&
-        selectDisplaySize(element) === 1 && firstOption.parentNode === element &&
-        optionValue(firstOption) === '' ? firstOption : null;
+        selectDisplaySize(element) === 1 && firstOption!.parentNode === element &&
+        optionValue((firstOption! as unknown as El)) === '' ? firstOption : null;
       return placeholder !== null && chosenOptions[0] === placeholder;
     }
     if (name === 'input' && inputType(element) === 'radio') {
@@ -36,12 +36,12 @@
       var group = radioGroup(element);
       var required = plainHas(element, 'required');
       for (var slot = 0; slot < group.length; slot++) {
-        if (group[slot].hasAttribute('required')) required = true;
+        if (group[slot]!.hasAttribute('required')) required = true;
       }
       if (!required) return false;
       if (checkedOf(element)) return false;
       for (var member = 0; member < group.length; member++) {
-        if (checkedOf(group[member])) return false;
+        if (checkedOf((group[member] as unknown as El))) return false;
       }
       return true;
     }
@@ -52,7 +52,7 @@
     return controlValue(element) === '';
   }
 
-  function typeMismatchOf(element) {
+  function typeMismatchOf(element: El) {
     if (!isValidationCandidate(element) || !isInput(element)) return false;
     var kind = inputType(element);
     if (kind !== 'email' && kind !== 'url') return false;
@@ -74,7 +74,7 @@
     }
   }
 
-  function compilePattern(pattern) {
+  function compilePattern(pattern: unknown) {
     var source = String(pattern).replace(/\r?\n/g, '');
     try {
       new RegExp(source, 'v');

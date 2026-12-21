@@ -1,17 +1,32 @@
 // --- Text ---
 
-var FONT_STYLES = { normal: true, italic: true, oblique: true };
-var FONT_VARIANTS = { normal: true, 'small-caps': true };
-var FONT_STRETCHES = {
+interface TestFont {
+  ascent: number;
+  descent: number;
+  upem: number;
+  noAdvance?: number[];
+  glyphs?: Record<number, number[] | null>;
+}
+interface FontMetrics {
+  normalized: string;
+  size: number;
+  ahem: boolean;
+  canvastest: boolean;
+  variant: string | null;
+  testFont: string | null;
+}
+var FONT_STYLES: Record<string, boolean> = { normal: true, italic: true, oblique: true };
+var FONT_VARIANTS: Record<string, boolean> = { normal: true, 'small-caps': true };
+var FONT_STRETCHES: Record<string, boolean> = {
   normal: true, 'ultra-condensed': true, 'extra-condensed': true, condensed: true,
   'semi-condensed': true, 'semi-expanded': true, expanded: true, 'extra-expanded': true,
   'ultra-expanded': true
 };
-var FONT_SIZE_KEYWORDS = {
+var FONT_SIZE_KEYWORDS: Record<string, number> = {
   'xx-small': 9, 'x-small': 10, small: 13, medium: 16, large: 18, 'x-large': 24,
   'xx-large': 32, 'xxx-large': 48
 };
-var FONT_GENERIC_FAMILIES = {
+var FONT_GENERIC_FAMILIES: Record<string, boolean> = {
   serif: true, 'sans-serif': true, monospace: true, cursive: true, fantasy: true,
   'system-ui': true, 'ui-serif': true, 'ui-sans-serif': true, 'ui-monospace': true,
   'ui-rounded': true, 'emoji': true, 'math': true, 'fangsong': true
@@ -21,7 +36,7 @@ var FONT_SIZE_TOKEN = /^(\d*\.?\d+)(px|pt|pc|in|cm|mm|q|em|rem|ex|ch|lh|rlh|vw|v
 // The metrics of the test fonts the suite serves from /fonts, in font units.
 // The engine loads no font file; a font whose metrics the tests assert is a
 // table, as Ahem already was.
-var TEST_FONTS = {
+var TEST_FONTS: Record<string, TestFont> = {
   'canvastest': { ascent: 768, descent: 256, upem: 1024 },
   'canvastest-ascent256': { ascent: 256, descent: 256, upem: 1024 },
   'canvastest-descent0': { ascent: 768, descent: 0, upem: 1024 },
@@ -36,7 +51,7 @@ var TEST_FONTS = {
 };
 
 // The glyph boxes of CanvasTest.ttf, in font units: [xMin, yMin, xMax, yMax].
-var CANVASTEST_GLYPHS = {
+var CANVASTEST_GLYPHS: Record<number, number[] | null> = {
   9: [28, 284, 463, 749], 10: [28, 284, 463, 749], 11: [28, 284, 463, 749],
   12: [28, 284, 463, 749], 13: [28, 284, 463, 749],
   32: null,
@@ -45,7 +60,7 @@ var CANVASTEST_GLYPHS = {
 };
 var CANVASTEST_NOTDEF = [34, 0, 306, 682];
 
-function fontSizeToPixels(value, unit) {
+function fontSizeToPixels(value: number, unit: string): number {
   switch (unit) {
     case 'px': return value;
     case 'pt': return value * 96 / 72;
@@ -63,43 +78,43 @@ function fontSizeToPixels(value, unit) {
   }
 }
 
-function quoteSafeFamily(piece) {
+function quoteSafeFamily(piece: string): string {
   var first = piece.charAt(0);
   if (first === '"' || first === "'") return piece;
-  if (FONT_GENERIC_FAMILIES[piece.toLowerCase()] === true) return piece.toLowerCase();
+  if (FONT_GENERIC_FAMILIES[piece.toLowerCase()]! === true) return piece.toLowerCase();
   return piece;
 }
 
-function baseFontMetrics(element) {
-  var size = null;
-  var lineHeight = null;
+function baseFontMetrics(element: unknown): { size: number; lineHeight: number } {
+  var size: number | null = null;
+  var lineHeight: number | null = null;
   try {
-    if (element && typeof element.getAttribute === 'function') {
-      var inline = element.getAttribute('style');
+    if (element && typeof (element as CanvasOwner).getAttribute === 'function') {
+      var inline = (element as CanvasOwner).getAttribute('style');
       if (typeof inline === 'string') {
         var declaration = /(?:^|;)\s*font-size\s*:\s*([^;]+)/i.exec(inline);
         if (declaration !== null) {
-          var found = /^\s*([\d.]+)px\s*$/i.exec(declaration[1]);
-          if (found !== null) size = Number(found[1]);
+          var found = /^\s*([\d.]+)px\s*$/i.exec(declaration[1]!);
+          if (found !== null) size = Number(found[1]!);
         }
         var height = /(?:^|;)\s*line-height\s*:\s*([^;]+)/i.exec(inline);
         if (height !== null) {
-          var line = /^\s*([\d.]+)(px)?\s*$/i.exec(height[1]);
+          var line = /^\s*([\d.]+)(px)?\s*$/i.exec(height[1]!);
           if (line !== null) {
-            lineHeight = line[2] === 'px' ? Number(line[1]) : Number(line[1]) * 16;
+            lineHeight = line[2]! === 'px' ? Number(line[1]!) : Number(line[1]!) * 16;
           }
         }
       }
     }
     if (element && typeof getComputedStyle === 'function') {
-      var computed = getComputedStyle(element, null);
+      var computed = getComputedStyle(element as Element, null);
       if (computed && typeof computed.getPropertyValue === 'function') {
         var text = String(computed.getPropertyValue('font-size')).trim();
         var match = /^([\d.]+)px$/.exec(text);
-        if (match !== null && size === null) size = Number(match[1]);
+        if (match !== null && size === null) size = Number(match[1]!);
         var lineText = String(computed.getPropertyValue('line-height')).trim();
         var lineMatch = /^([\d.]+)px$/.exec(lineText);
-        if (lineMatch !== null && lineHeight === null) lineHeight = Number(lineMatch[1]);
+        if (lineMatch !== null && lineHeight === null) lineHeight = Number(lineMatch[1]!);
       }
     }
   } catch (error) { /* fall back to the initial metrics */ }
@@ -108,7 +123,7 @@ function baseFontMetrics(element) {
   return { size: size, lineHeight: lineHeight };
 }
 
-function normalizeFont(text: string, baseSize?: number, baseLineHeight?: number) {
+function normalizeFont(text: string, baseSize?: number, baseLineHeight?: number): FontMetrics | null {
   var base = baseSize === undefined ? 10 : baseSize;
   if (baseLineHeight === undefined) baseLineHeight = base * 1.2;
   var raw = text.trim().replace(/\s+/g, ' ');
@@ -122,33 +137,33 @@ function normalizeFont(text: string, baseSize?: number, baseLineHeight?: number)
     };
   }
   var tokens = raw.split(' ');
-  var style = null, variant = null, weight = null, stretch = null;
-  var size = null, lineHeight = null;
+  var style: string | null = null, variant: string | null = null, weight: string | null = null, stretch: string | null = null;
+  var size: { value?: number; unit?: string; pixels?: number } | null = null, lineHeight: string | null = null;
   var index = 0;
   for (; index < tokens.length; index++) {
-    var token = tokens[index];
+    var token = tokens[index]!;
     var lowerToken = token.toLowerCase();
     if (lowerToken.indexOf('/') >= 0) {
       var pieces = lowerToken.split('/');
-      var match = FONT_SIZE_TOKEN.exec(pieces[0]);
-      var keywordSize = FONT_SIZE_KEYWORDS[pieces[0]];
+      var match = FONT_SIZE_TOKEN.exec(pieces[0]!);
+      var keywordSize = FONT_SIZE_KEYWORDS[pieces[0]!]!;
       if (match !== null) {
-        size = { value: Number(match[1]), unit: match[2] };
-        lineHeight = pieces[1];
+        size = { value: Number(match[1]!), unit: match[2]! };
+        lineHeight = pieces[1]!;
         index++;
         break;
       }
-      if (keywordSize !== undefined) { size = { pixels: keywordSize }; lineHeight = pieces[1]; index++; break; }
+      if (keywordSize !== undefined) { size = { pixels: keywordSize }; lineHeight = pieces[1]!; index++; break; }
       return null;
     }
     var sizeMatch = FONT_SIZE_TOKEN.exec(lowerToken);
     if (sizeMatch !== null) {
-      size = { value: Number(sizeMatch[1]), unit: sizeMatch[2] };
+      size = { value: Number(sizeMatch[1]!), unit: sizeMatch[2]! };
       index++;
       break;
     }
-    if (FONT_SIZE_KEYWORDS[lowerToken] !== undefined) {
-      size = { pixels: FONT_SIZE_KEYWORDS[lowerToken] };
+    if (FONT_SIZE_KEYWORDS[lowerToken]! !== undefined) {
+      size = { pixels: FONT_SIZE_KEYWORDS[lowerToken]! };
       index++;
       break;
     }
@@ -157,9 +172,9 @@ function normalizeFont(text: string, baseSize?: number, baseLineHeight?: number)
       index++;
       break;
     }
-    if (FONT_STYLES[lowerToken] && lowerToken !== 'normal') { style = lowerToken; continue; }
-    if (FONT_VARIANTS[lowerToken] && lowerToken !== 'normal') { variant = lowerToken; continue; }
-    if (FONT_STRETCHES[lowerToken] && lowerToken !== 'normal') { stretch = lowerToken; continue; }
+    if (FONT_STYLES[lowerToken]! && lowerToken !== 'normal') { style = lowerToken; continue; }
+    if (FONT_VARIANTS[lowerToken]! && lowerToken !== 'normal') { variant = lowerToken; continue; }
+    if (FONT_STRETCHES[lowerToken]! && lowerToken !== 'normal') { stretch = lowerToken; continue; }
     if (lowerToken === 'bold' || lowerToken === 'bolder' || lowerToken === 'lighter') {
       weight = lowerToken; continue;
     }
@@ -171,7 +186,7 @@ function normalizeFont(text: string, baseSize?: number, baseLineHeight?: number)
   var familyText = tokens.slice(index).join(' ');
   var pieces: string[] = [];
   var current = '';
-  var quote = null;
+  var quote: string | null = null;
   for (var c = 0; c < familyText.length; c++) {
     var ch = familyText.charAt(c);
     if (quote !== null) {
@@ -186,9 +201,9 @@ function normalizeFont(text: string, baseSize?: number, baseLineHeight?: number)
   }
   pieces.push(current.trim());
   if (quote !== null) return null;
-  var families = [];
+  var families: string[] = [];
   for (var p = 0; p < pieces.length; p++) {
-    var piece = pieces[p];
+    var piece = pieces[p]!;
     if (piece === '') return null;
     if (piece.charAt(0) === '"' || piece.charAt(0) === "'") {
       families.push(piece);
@@ -203,15 +218,15 @@ function normalizeFont(text: string, baseSize?: number, baseLineHeight?: number)
       return null;
     }
   }
-  var pixels;
+  var pixels: number;
   if (size.pixels !== undefined) pixels = size.pixels;
-  else if (size.unit === 'em' || size.unit === 'rem') pixels = size.value * base;
-  else if (size.unit === 'ex' || size.unit === 'ch') pixels = size.value * base * 0.5;
-  else if (size.unit === 'lh' || size.unit === 'rlh') pixels = size.value * baseLineHeight;
-  else if (size.unit === '%') pixels = size.value * base / 100;
-  else pixels = fontSizeToPixels(size.value, size.unit);
+  else if (size.unit === 'em' || size.unit === 'rem') pixels = (size.value as number) * base;
+  else if (size.unit === 'ex' || size.unit === 'ch') pixels = (size.value as number) * base * 0.5;
+  else if (size.unit === 'lh' || size.unit === 'rlh') pixels = (size.value as number) * baseLineHeight;
+  else if (size.unit === '%') pixels = (size.value as number) * base / 100;
+  else pixels = fontSizeToPixels(size.value as number, size.unit as string);
   if (!isFinite(pixels) || pixels <= 0) return null;
-  var parts = [];
+  var parts: string[] = [];
   if (style !== null) parts.push(style);
   if (variant !== null) parts.push(variant);
   if (stretch !== null) parts.push(stretch);
@@ -221,11 +236,11 @@ function normalizeFont(text: string, baseSize?: number, baseLineHeight?: number)
   var normalized = parts.join(' ') + ' ' + families.join(', ');
   var ahem = false;
   var canvastest = false;
-  var testFont = null;
+  var testFont: string | null = null;
   for (var f = 0; f < families.length; f++) {
-    var familyName = families[f].toLowerCase().replace(/["']/g, '');
+    var familyName = families[f]!.toLowerCase().replace(/["']/g, '');
     if (familyName === 'ahem') ahem = true;
-    if (TEST_FONTS[familyName] !== undefined) {
+    if (TEST_FONTS[familyName]! !== undefined) {
       testFont = familyName;
       canvastest = true;
       ahem = true;
@@ -237,7 +252,7 @@ function normalizeFont(text: string, baseSize?: number, baseLineHeight?: number)
   };
 }
 
-function fontMetrics(ctx) {
+function fontMetrics(ctx: CanvasContextLike): FontMetrics {
   var data = ensureSurface(ctx);
   var parsed = normalizeFont(data.state.font);
   if (parsed === null) {
@@ -249,10 +264,10 @@ function fontMetrics(ctx) {
   return parsed;
 }
 
-function fontBoxes(metrics) {
+function fontBoxes(metrics: FontMetrics) {
   var size = metrics.size;
   if (metrics.testFont !== null) {
-    var font = TEST_FONTS[metrics.testFont];
+    var font = TEST_FONTS[metrics.testFont]! as TestFont;
     var total = font.ascent + font.descent;
     var emAscent = total > 0 ? size * font.ascent / total : size;
     return {
@@ -272,14 +287,14 @@ function fontBoxes(metrics) {
   };
 }
 
-function resolveSpacing(text, metrics) {
+function resolveSpacing(text: unknown, metrics: FontMetrics): number {
   if (text === undefined || text === null) return 0;
   var value = String(text).trim().toLowerCase();
   if (value === '' || value === 'normal' || value === '0px') return 0;
   var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))([a-z%]+)$/.exec(value);
   if (match === null) return 0;
-  var number = Number(match[1]);
-  switch (match[2]) {
+  var number = Number(match[1]!);
+  switch (match[2]!) {
     case 'px': return number;
     case 'em': return number * metrics.size;
     case 'rem': return number * 10;
@@ -297,12 +312,12 @@ function resolveSpacing(text, metrics) {
 
 // The advance of one code unit before letter and word spacing. `count` is the
 // number of code units already set, so the first glyph takes no kerning.
-function glyphAdvance(metrics, state, code, count) {
+function glyphAdvance(metrics: FontMetrics, state: CanvasState, code: number, count: number): number {
   var size = metrics.size;
   if (code === 0xFE0E) return 0;
   if (code === 0xFE0F) return size;
   if (metrics.testFont !== null) {
-    var test = TEST_FONTS[metrics.testFont];
+    var test = TEST_FONTS[metrics.testFont]! as TestFont;
     if (test.noAdvance !== undefined && test.noAdvance.indexOf(code) >= 0) return 0;
     return size;
   }
@@ -319,7 +334,7 @@ function glyphAdvance(metrics, state, code, count) {
 
 // Lays out `text` once: its advance width and the ink box relative to the pen
 // start (null when no glyph has ink).
-function textLayout(metrics, state, text) {
+function textLayout(metrics: FontMetrics, state: CanvasState, text: string) {
   var size = metrics.size;
   var letter = resolveSpacing(state.letterSpacing, metrics);
   var word = resolveSpacing(state.wordSpacing, metrics);
@@ -328,17 +343,17 @@ function textLayout(metrics, state, text) {
   var advances = 0;
   var count = 0;
   var spaces = 0;
-  var inkLeft = null, inkRight = null, inkAscent = null, inkDescent = null;
+  var inkLeft: number | null = null, inkRight: number | null = null, inkAscent: number | null = null, inkDescent: number | null = null;
   for (var i = 0; i < text.length; i++) {
     var code = text.charCodeAt(i);
     if (code === 0) continue;
     var advance = glyphAdvance(metrics, state, code, count);
-    var box = null;
+    var box: number[] | null = null;
     if (code !== 0xFE0E && code !== 0xFE0F) {
       if (boxes.font !== null) {
         if (!isBlankCode(code)) {
-          var glyphs = boxes.font.glyphs !== undefined ? boxes.font.glyphs : CANVASTEST_GLYPHS;
-          var units = glyphs[code];
+          var glyphs = (boxes.font.glyphs !== undefined ? boxes.font.glyphs : CANVASTEST_GLYPHS) as Record<number, number[] | null>;
+          var units: number[] | null | undefined = glyphs[code]!;
           if (units === undefined) {
             units = boxes.font.glyphs !== undefined ? null : CANVASTEST_NOTDEF;
           }
@@ -349,12 +364,12 @@ function textLayout(metrics, state, text) {
       }
     }
     if (box !== null) {
-      var left, right, top, bottom;
+      var left: number, right: number, top: number, bottom: number;
       if (boxes.font !== null) {
-        left = box[0] * boxes.scale;
-        bottom = box[1] * boxes.scale;
-        right = box[2] * boxes.scale;
-        top = box[3] * boxes.scale;
+        left = box[0]! * boxes.scale;
+        bottom = box[1]! * boxes.scale;
+        right = box[2]! * boxes.scale;
+        top = box[3]! * boxes.scale;
       } else {
         left = 0;
         bottom = -size * 0.2;
@@ -366,11 +381,11 @@ function textLayout(metrics, state, text) {
         inkLeft = x0; inkRight = x1; inkAscent = top; inkDescent = -bottom;
       } else {
         if (x0 < inkLeft) inkLeft = x0;
-        if (x1 > inkRight) inkRight = x1;
-        if (top > inkAscent) inkAscent = top;
-        if (-bottom > inkDescent) inkDescent = -bottom;
+        if (x1 > (inkRight as number)) inkRight = x1;
+        if (top > (inkAscent as number)) inkAscent = top;
+        if (-bottom > (inkDescent as number)) inkDescent = -bottom;
       }
-      if (!(inkDescent > 0)) inkDescent = 0;
+      if (!((inkDescent as number) > 0)) inkDescent = 0;
     }
     count++;
     if (code === 32 || code === 0x3000) spaces++;
@@ -392,11 +407,11 @@ function textLayout(metrics, state, text) {
 }
 
 // Whitespace has an advance but no ink, whichever glyph a test font maps it to.
-function isBlankCode(code) {
+function isBlankCode(code: number): boolean {
   return code === 32 || code === 0x3000 || (code >= 9 && code <= 13) || code === 0xA0;
 }
 
-function baselineOffset(state, metrics) {
+function baselineOffset(state: CanvasState, metrics: FontMetrics): number {
   var size = metrics.size;
   var ascent = metrics.canvastest ? size * 0.75 : size * 0.8;
   var descent = metrics.canvastest ? size * 0.25 : size * 0.2;
@@ -410,7 +425,7 @@ function baselineOffset(state, metrics) {
   }
 }
 
-function resolveDirection(ctx, state) {
+function resolveDirection(ctx: CanvasContextLike, state: CanvasState): string {
   if (state.direction === 'ltr' || state.direction === 'rtl') return state.direction;
   var owner = contextData(ctx).owner;
   try {
@@ -422,7 +437,7 @@ function resolveDirection(ctx, state) {
   return 'ltr';
 }
 
-function alignOffset(ctx, state, width) {
+function alignOffset(ctx: CanvasContextLike, state: CanvasState, width: number): number {
   var rtl = resolveDirection(ctx, state) === 'rtl';
   switch (state.textAlign) {
     case 'center': return -width / 2;
@@ -433,7 +448,7 @@ function alignOffset(ctx, state, width) {
   }
 }
 
-defineMethod('measureText', function measureText(text) {
+defineMethod('measureText', function measureText(text: unknown) {
   var data = ensureSurface(this);
   var state = data.state;
   var metrics = fontMetrics(this);
@@ -449,10 +464,10 @@ defineMethod('measureText', function measureText(text) {
   var ideographic = metrics.canvastest ? size * 0.125 : -size * 0.2;
   var offset = alignOffset(this, state, width);
   var hasInk = layout.inkLeft !== null;
-  var left = hasInk ? -(offset + layout.inkLeft) : 0;
-  var right = hasInk ? offset + layout.inkRight : 0;
-  var actualAscent = hasInk ? layout.inkAscent : 0;
-  var actualDescent = hasInk ? layout.inkDescent : 0;
+  var left = hasInk ? -(offset + (layout.inkLeft as number)) : 0;
+  var right = hasInk ? offset + (layout.inkRight as number) : 0;
+  var actualAscent = hasInk ? (layout.inkAscent as number) : 0;
+  var actualDescent = hasInk ? (layout.inkDescent as number) : 0;
   return {
     width: width,
     actualBoundingBoxLeft: left,
@@ -474,7 +489,7 @@ defineMethod('measureText', function measureText(text) {
   };
 });
 
-function drawText(ctx, text, x, y, maxWidth, mode) {
+function drawText(ctx: CanvasContextLike, text: unknown, x: unknown, y: unknown, maxWidth: unknown, mode: string) {
   var data = ensureSurface(ctx);
   var content = String(text);
   var px = Number(x), py = Number(y);
@@ -496,7 +511,7 @@ function drawText(ctx, text, x, y, maxWidth, mode) {
   var letter = resolveSpacing(data.state.letterSpacing, metrics);
   var word = resolveSpacing(data.state.wordSpacing, metrics);
   var pen = offset;
-  var subs = [];
+  var subs: SubPath[] = [];
   if (metrics.ahem) {
     var count = 0;
     for (var i = 0; i < content.length; i++) {
@@ -506,14 +521,14 @@ function drawText(ctx, text, x, y, maxWidth, mode) {
       var advance = glyphAdvance(metrics, data.state, code, count) * scaleX;
       count++;
       if (ch !== ' ' && code !== 0xFE0E && code !== 0xFE0F) {
-        var pts = [];
-        var corners = [
+        var pts: number[] = [];
+        var corners: number[][] = [
           [pen, base - ascent], [pen + advance, base - ascent],
           [pen + advance, base + descent], [pen, base + descent]
         ];
         for (var c = 0; c < 4; c++) {
-          var ux = px + corners[c][0], uy = py + corners[c][1];
-          pts.push(m[0] * ux + m[2] * uy + m[4], m[1] * ux + m[3] * uy + m[5]);
+          var ux = px + corners[c]![0]!, uy = py + corners[c]![1]!;
+          pts.push(m[0]! * ux + m[2]! * uy + m[4]!, m[1]! * ux + m[3]! * uy + m[5]!);
         }
         subs.push({ closed: true, pts: pts });
       }
@@ -529,11 +544,11 @@ function drawText(ctx, text, x, y, maxWidth, mode) {
   void cos; void sin;
 }
 
-defineMethod('fillText', function fillText(text, x, y, maxWidth) {
+defineMethod('fillText', function fillText(text: unknown, x: unknown, y: unknown, maxWidth: unknown) {
   drawText(this, text, x, y, maxWidth, 'fill');
 });
 
-defineMethod('strokeText', function strokeText(text, x, y, maxWidth) {
+defineMethod('strokeText', function strokeText(text: unknown, x: unknown, y: unknown, maxWidth: unknown) {
   drawText(this, text, x, y, maxWidth, 'stroke');
 });
 

@@ -177,7 +177,7 @@
             return start;
         var remaining = Math.min(total, Math.max(0, distance));
         var last = start;
-        var subpaths = geometry.subpaths || [];
+        var subpaths = geometry?.subpaths || [];
         for (var s = 0; s < subpaths.length; s++) {
             var segments = subpaths[s].segments || [];
             for (var index = 0; index < segments.length; index++) {
@@ -194,7 +194,7 @@
         }
         if (last !== null)
             return { x: last.x, y: last.y };
-        var subpathsAgain = geometry.subpaths || [];
+        var subpathsAgain = geometry?.subpaths || [];
         for (var a = subpathsAgain.length - 1; a >= 0; a--) {
             var points = subpathsAgain[a].points || [];
             if (points.length > 0)

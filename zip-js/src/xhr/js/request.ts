@@ -1,4 +1,4 @@
-  function XMLHttpRequest() {
+  function XMLHttpRequest(this: ZipXhrRequest) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'XMLHttpRequest': use 'new'");
     }
@@ -31,7 +31,7 @@
     });
   }
 
-  XMLHttpRequest.prototype.open = function open(method, url, async) {
+  XMLHttpRequest.prototype.open = function open(this: ZipXhrRequest, method: string, url: string, async?: boolean): void {
     var state = stateOf(this);
     var sync = async === false;
     // A blocking request cannot carry a timeout, so a request that already has
@@ -68,7 +68,7 @@
     }
   };
 
-  XMLHttpRequest.prototype.setRequestHeader = function setRequestHeader(name, value) {
+  XMLHttpRequest.prototype.setRequestHeader = function setRequestHeader(this: ZipXhrRequest, name: string, value: string): void {
     var state = stateOf(this);
     if (state.readyState !== 1 || state.sent === true) {
       throw domException('The request is not open', 'InvalidStateError');
@@ -88,7 +88,7 @@
     }
   };
 
-  XMLHttpRequest.prototype.send = function send(body) {
+  XMLHttpRequest.prototype.send = function send(this: ZipXhrRequest, body?: unknown): void {
     var state = stateOf(this);
     if (state.readyState !== 1 || state.sent === true) {
       throw domException('The request is not open', 'InvalidStateError');
@@ -97,7 +97,7 @@
     // as a body and accepts only the buffer a typed array copies.
     if (typeof globalThis.SharedArrayBuffer === 'function') {
       if (body instanceof globalThis.SharedArrayBuffer ||
-          (ArrayBuffer.isView(body) && body.buffer instanceof globalThis.SharedArrayBuffer)) {
+          (ArrayBuffer.isView(body) && (body as ArrayBufferView).buffer instanceof globalThis.SharedArrayBuffer)) {
         throw new TypeError('A SharedArrayBuffer is not a valid body');
       }
     }
@@ -107,7 +107,7 @@
     var generation = state.generation;
     // The body decides part of the headers: a `URLSearchParams` body is
     // form-encoded and carries the form MIME type, and a string body is text.
-    var init = bodyInit(body, state.method);
+    var init = bodyInit(body, state.method as string);
     // A request with no body completes its upload at once, so it fires no
     // upload event.
     state.upload_complete = init.text === null;
@@ -141,7 +141,7 @@
     }
     var flat = '';
     for (var index = 0; index < state.headers_sent.length; index++) {
-      flat += state.headers_sent[index][0] + '\u0000' + state.headers_sent[index][1] + '\n';
+      flat += state.headers_sent[index]![0] + '\u0000' + state.headers_sent[index]![1] + '\n';
     }
     var payload = init.text;
     var forcePreflight = state.upload_events === true &&
@@ -156,16 +156,16 @@
     try {
       var cspDoc = cspDocument();
       if (typeof globalThis.__zipMixedContentURL === 'function') {
-        var mixedTarget = globalThis.__zipMixedContentURL(state.url, 'xhr', cspDoc);
+        var mixedTarget = globalThis.__zipMixedContentURL(state.url!, 'xhr', cspDoc);
         if (mixedTarget === null) {
           cspBlocked = true;
         } else if (mixedTarget !== state.url) {
-          state.url = mixedTarget;
+          state.url = mixedTarget as string | null;
         }
       }
       if (typeof globalThis.__zipCSPAllowFetch === 'function' && cspDoc !== null) {
         var cspTarget = state.url;
-        try { cspTarget = new URL(state.url, cspDoc.baseURI || cspDoc.URL).href; } catch (ignored) {}
+        try { cspTarget = new URL(state.url!, cspDoc.baseURI || cspDoc.URL).href; } catch (ignored) {}
         if (globalThis.__zipCSPAllowFetch(cspDoc, 'connect-src', cspTarget, {}) === false) {
           cspBlocked = true;
         }
@@ -185,12 +185,12 @@
         throw domException('The request failed', 'NetworkError');
       }
       var answer = typeof globalThis.__zipFetchSync === 'function'
-          ? globalThis.__zipFetchSync(state.method, state.url, flat, payload,
-                                     'follow', referrer, policy, '', credentials, 'cors', false)
+          ? (globalThis.__zipFetchSync(state.method, state.url, flat, payload,
+                                     'follow', referrer, policy, '', credentials, 'cors', false) as unknown[] | null)
           : null;
       if (answer !== null && answer !== undefined &&
           typeof answer[5] === 'string' && answer[5] !== '' &&
-          !cspAllowsConnect(answer[5], state.url)) {
+          !cspAllowsConnect(answer[5] as string, state.url!)) {
         answer = null;
       }
       if (answer === null || answer === undefined) {
@@ -207,11 +207,11 @@
       }
       var blocking = stateOf(this);
       blocking.upload_complete = true;
-      blocking.status = answer[1];
-      blocking.statusText = typeof answer[2] === 'string' ? answer[2] : '';
+      blocking.status = answer[1] as number;
+      blocking.statusText = typeof answer[2] === 'string' ? answer[2] as string : '';
       blocking.headers = parseFlatHeaders(answer[3]);
-      blocking.text = typeof answer[4] === 'string' ? answer[4] : '';
-      blocking.responseUrl = typeof answer[5] === 'string' ? answer[5] : '';
+      blocking.text = typeof answer[4] === 'string' ? answer[4] as string : '';
+      blocking.responseUrl = typeof answer[5] === 'string' ? answer[5] as string : '';
       setReadyState(this, 4);
       // A listener of that event may abort, and then no transfer ends.
       if (stateOf(this).sent !== true) {
@@ -242,7 +242,7 @@
     // The identifier the host gave this send, so a response of an earlier
     // request on the same object is dropped after `open` and `send` again.
     var settleId = -1;
-    var settle = function (ok, status, statusText, headers, text, url?) {
+    var settle = function (ok: unknown, status: number, statusText: unknown, headers: unknown, text: unknown, url?: unknown): void {
       var record = stateOf(request);
       if (record.sent !== true || record.id !== settleId) {
         return;
@@ -251,14 +251,14 @@
       clearTimeoutTimer(record);
       if ((globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
           (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null &&
-          typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrParts.delete === 'function') {
-        (globalThis as unknown as ZipXhrGlobals).__zipXhrParts.delete(settleId);
+          typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrParts!.delete === 'function') {
+        (globalThis as unknown as { __zipXhrParts: Map<number, unknown> }).__zipXhrParts.delete(settleId);
       }
       // The response has left the wire, so a listener that aborts must not
       // cancel an identifier the host already settled.
       record.id = -1;
       if (ok === true && typeof url === 'string' && url !== '' &&
-          !cspAllowsConnect(url, record.url)) {
+          !cspAllowsConnect(url, record.url!)) {
         ok = false;
       }
       // A network error never reaches HEADERS_RECEIVED: the response is a
@@ -344,7 +344,7 @@
     // The host reports the head and each body piece of a streaming response
     // through this handler, so the state reaches HEADERS_RECEIVED and LOADING
     // before the whole body has arrived.
-    var receive = function (kind, first, second, third, fourth) {
+    var receive = function (kind: unknown, first: unknown, second: unknown, third: unknown, fourth: unknown): void {
       var record = stateOf(request);
       if (record.sent !== true || record.id !== settleId) {
         return;
@@ -362,10 +362,10 @@
             fireUpload(request, 'loadend', record.upload_bytes, record.upload_bytes);
           }
         }
-        record.status = first;
-        record.statusText = typeof second === 'string' ? second : '';
+        record.status = first as number;
+        record.statusText = typeof second === 'string' ? second as string : '';
         record.headers = parseFlatHeaders(third);
-        record.responseUrl = typeof fourth === 'string' ? fourth : '';
+        record.responseUrl = typeof fourth === 'string' ? fourth as string : '';
         setReadyState(request, 2);
         return;
       }
@@ -394,8 +394,8 @@
       // A synchronous request over an object URL has the bytes at hand, so a
       // range the blob cannot answer fails with a network error before the
       // request leaves `send`.
-      if (state.sync === true) {
-        if (ranged !== null && rangeOf(ranged[1], object.size) === null) {
+      if ((state.sync as boolean) === true) {
+        if (ranged !== null && rangeOf(ranged[1], object!.size as number) === null) {
           throw domException('The request failed', 'NetworkError');
         }
         fire(this, 'error');
@@ -403,7 +403,7 @@
         return;
       }
       object.arrayBuffer().then(function (buffer) {
-        var answer = blobAnswer(new Uint8Array(buffer), object.type as string,
+        var answer = blobAnswer(new Uint8Array(buffer), object!.type as string,
                                 ranged === null ? null : ranged[1]);
         if (answer === null) {
           if (stateOf(request).sent === true) {
@@ -432,10 +432,10 @@
     state.id = id;
     settleId = id;
     ACTIVE.add(this);
-    (globalThis as unknown as ZipXhrGlobals).__zipXhrPending.set(id, settle);
+    (globalThis as unknown as ZipXhrGlobals).__zipXhrPending!.set(id, settle);
     if ((globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
         (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null) {
-      (globalThis as unknown as ZipXhrGlobals).__zipXhrParts.set(id, receive);
+      (globalThis as unknown as ZipXhrGlobals).__zipXhrParts!.set(id, receive);
     }
     var timeout = TIMEOUT.get(this) || 0;
     if (timeout > 0) {
@@ -446,7 +446,7 @@
   // The state table of the standard. A request in the unsent state, or opened
   // with the send flag unset, keeps its state and fires nothing. A finished
   // request returns to unsent without an event: it did not abort.
-  XMLHttpRequest.prototype.abort = function abort() {
+  XMLHttpRequest.prototype.abort = function abort(this: ZipXhrRequest): void {
     var state = stateOf(this);
     if (state.readyState === 0) {
       return;
@@ -492,7 +492,7 @@
   };
 
   Object.defineProperty(XMLHttpRequest.prototype, 'upload', {
-    get: function () {
+    get: function (this: ZipXhrRequest) {
       if (this.__upload === undefined) {
         Object.defineProperty(this, '__upload', {
           value: makeUpload(this), writable: false, configurable: false
@@ -504,13 +504,13 @@
   });
 
   // Every value of one name is combined with a comma, as a header list does.
-  XMLHttpRequest.prototype.getResponseHeader = function getResponseHeader(name) {
+  XMLHttpRequest.prototype.getResponseHeader = function getResponseHeader(this: ZipXhrRequest, name: string): string | null {
     var state = stateOf(this);
     var wanted = String(name).toLowerCase();
     var values = [];
     for (var index = 0; index < state.headers.length; index++) {
-      if (state.headers[index][0].toLowerCase() === wanted) {
-        values.push(state.headers[index][1]);
+      if (state.headers[index]![0].toLowerCase() === wanted) {
+        values.push(state.headers[index]![1]);
       }
     }
     return values.length === 0 ? null : values.join(', ');
@@ -522,7 +522,7 @@
     var state = stateOf(this);
     var names = [];
     for (var index = 0; index < state.headers.length; index++) {
-      var name = state.headers[index][0].toLowerCase();
+      var name = state.headers[index]![0].toLowerCase();
       if (names.indexOf(name) === -1) {
         names.push(name);
       }
@@ -533,8 +533,8 @@
       var ordered = names[sort];
       var values = [];
       for (var other = 0; other < state.headers.length; other++) {
-        if (state.headers[other][0].toLowerCase() === ordered) {
-          values.push(state.headers[other][1]);
+        if (state.headers[other]![0].toLowerCase() === ordered) {
+          values.push(state.headers[other]![1]);
         }
       }
       lines += ordered + ': ' + values.join(', ') + '\r\n';
@@ -542,9 +542,9 @@
     return lines;
   };
 
-  ['readyState', 'status', 'statusText'].forEach(function (name) {
+  ['readyState', 'status', 'statusText'].forEach(function (name: string): void {
     Object.defineProperty(XMLHttpRequest.prototype, name, {
-      get: function () {
+      get: function (this: ZipXhrRequest) {
         var state = stateOf(this);
         if (name === 'readyState') return state.readyState;
         if (name === 'status') return state.status;
@@ -556,7 +556,7 @@
 
   // `responseText` exists only while the response is text.
   Object.defineProperty(XMLHttpRequest.prototype, 'responseText', {
-    get: function () {
+    get: function (this: ZipXhrRequest) {
       var type = this.__responseType;
       if (type !== undefined && type !== '' && type !== 'text') {
         throw domException('The response is not text', 'InvalidStateError');
@@ -567,7 +567,7 @@
   });
 
   Object.defineProperty(XMLHttpRequest.prototype, 'response', {
-    get: function () {
+    get: function (this: ZipXhrRequest) {
       var state = stateOf(this);
       var type = this.__responseType || '';
       if (type === '' || type === 'text') {
@@ -590,7 +590,7 @@
       if (type === 'blob') {
         // The blob carries the final MIME type as written, so a parameter keeps
         // its case; the constructor alone would lowercase the whole type.
-        var blob = new Blob([bytesOf(state.text)], { type: '' });
+        var blob = new Blob([bytesOf(state.text) as unknown as BlobPart], { type: '' });
         (blob as unknown as { __type?: string }).__type = serializeMimeType(finalMimeType(state));
         return blob;
       }
@@ -609,7 +609,7 @@
   // The URL of the response: the last hop of a redirect chain, and the empty
   // string when the response is a network error or there is none yet.
   Object.defineProperty(XMLHttpRequest.prototype, 'responseURL', {
-    get: function () {
+    get: function (this: ZipXhrRequest) {
       var state = stateOf(this);
       // The URL arrives with the headers, so it is readable from
       // HEADERS_RECEIVED on; a network error and the unsent state have none.
@@ -626,7 +626,7 @@
   // and an empty response type refuses an HTML document, as the standard does
   // to keep legacy content working.
   Object.defineProperty(XMLHttpRequest.prototype, 'responseXML', {
-    get: function () {
+    get: function (this: ZipXhrRequest) {
       var state = stateOf(this);
       var type = this.__responseType || '';
       if (type !== '' && type !== 'document') {

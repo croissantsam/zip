@@ -1,11 +1,18 @@
-  function observablePromise(options, run) {
-    var resolvePromise;
-    var rejectPromise;
+  function observablePromise(
+    options: unknown,
+    run: (
+      resolve: (value?: unknown) => void,
+      reject: (reason?: unknown) => void,
+      signal: AbortSignal | undefined
+    ) => void
+  ): Promise<unknown> {
+    var resolvePromise!: (value?: unknown) => void;
+    var rejectPromise!: (reason?: unknown) => void;
     var promise = new Promise(function (resolve, reject) {
       resolvePromise = resolve;
       rejectPromise = reject;
     });
-    var given = isObject(options) ? options.signal : undefined;
+    var given = isObject(options) ? (options as OptionsRecord).signal : undefined;
     var signal = given instanceof ABORT_SIGNAL ? given : undefined;
     if (signal !== undefined && signal.aborted) {
       rejectPromise(signal.reason);
@@ -13,39 +20,43 @@
     }
     if (signal !== undefined) {
       signal.addEventListener('abort', function () {
-        rejectPromise(signal.reason);
+        rejectPromise(signal!.reason);
       });
     }
     run(resolvePromise, rejectPromise, signal);
     return promise;
   }
 
-  function toArray(options) {
-    var source = this;
+  function toArray(this: Observable, options?: unknown): Promise<unknown[]> {
+    var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
-      var values = [];
+      var values: unknown[] = [];
       var settled = false;
-      function settle(action, value) {
+      function settle(action: (value?: unknown) => void, value: unknown) {
         if (settled) return;
         settled = true;
         action(value);
       }
       source.subscribe({
-        next: function (value) { values.push(value); },
-        error: function (thrown) { settle(reject, thrown); },
+        next: function (value: unknown) { values.push(value); },
+        error: function (thrown: unknown) { settle(reject, thrown); },
         complete: function () { settle(resolve, values); }
       }, { signal: signal });
-    });
+    }) as Promise<unknown[]>;
   }
 
-  function forEach(callback, options) {
-    var source = this;
+  function forEach(
+    this: Observable,
+    callback: (value: unknown, index: number) => void,
+    options?: unknown
+  ): Promise<void> {
+    var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
       var index = 0;
       var closed = false;
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
-      function stop(thrown) {
+      function stop(thrown?: unknown) {
         if (closed) return;
         closed = true;
         if (thrown !== undefined) reject(thrown);
@@ -53,7 +64,7 @@
         controller.abort();
       }
       source.subscribe({
-        next: function (value) {
+        next: function (value: unknown) {
           try {
             callback(value, index);
           } catch (thrown) {
@@ -65,21 +76,25 @@
           }
           index += 1;
         },
-        error: function (thrown) { if (!closed) { closed = true; reject(thrown); } },
+        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
         complete: function () { if (!closed) { closed = true; resolve(undefined); } }
       }, { signal: inner });
-    });
+    }) as Promise<void>;
   }
 
-  function every(predicate, options) {
-    var source = this;
+  function every(
+    this: Observable,
+    predicate: (value: unknown, index: number) => boolean,
+    options?: unknown
+  ): Promise<boolean> {
+    var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
       var index = 0;
       var closed = false;
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
       source.subscribe({
-        next: function (value) {
+        next: function (value: unknown) {
           var passed;
           try {
             passed = predicate(value, index);
@@ -95,21 +110,25 @@
             controller.abort();
           }
         },
-        error: function (thrown) { if (!closed) { closed = true; reject(thrown); } },
+        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
         complete: function () { if (!closed) { closed = true; resolve(true); } }
       }, { signal: inner });
-    });
+    }) as Promise<boolean>;
   }
 
-  function some(predicate, options) {
-    var source = this;
+  function some(
+    this: Observable,
+    predicate: (value: unknown, index: number) => boolean,
+    options?: unknown
+  ): Promise<boolean> {
+    var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
       var index = 0;
       var closed = false;
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
       source.subscribe({
-        next: function (value) {
+        next: function (value: unknown) {
           var passed;
           try {
             passed = predicate(value, index);
@@ -125,21 +144,25 @@
             controller.abort();
           }
         },
-        error: function (thrown) { if (!closed) { closed = true; reject(thrown); } },
+        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
         complete: function () { if (!closed) { closed = true; resolve(false); } }
       }, { signal: inner });
-    });
+    }) as Promise<boolean>;
   }
 
-  function find(predicate, options) {
-    var source = this;
+  function find(
+    this: Observable,
+    predicate: (value: unknown, index: number) => boolean,
+    options?: unknown
+  ): Promise<unknown> {
+    var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
       var index = 0;
       var closed = false;
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
       source.subscribe({
-        next: function (value) {
+        next: function (value: unknown) {
           var passed;
           try {
             passed = predicate(value, index);
@@ -155,26 +178,26 @@
             controller.abort();
           }
         },
-        error: function (thrown) { if (!closed) { closed = true; reject(thrown); } },
+        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
         complete: function () { if (!closed) { closed = true; resolve(undefined); } }
       }, { signal: inner });
     });
   }
 
-  function first(options) {
-    var source = this;
+  function first(this: Observable, options?: unknown): Promise<unknown> {
+    var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
       var closed = false;
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
       source.subscribe({
-        next: function (value) {
+        next: function (value: unknown) {
           if (closed) return;
           closed = true;
           resolve(value);
           controller.abort();
         },
-        error: function (thrown) { if (!closed) { closed = true; reject(thrown); } },
+        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
         complete: function () {
           if (closed) return;
           closed = true;
@@ -184,15 +207,15 @@
     });
   }
 
-  function last(options) {
-    var source = this;
+  function last(this: Observable, options?: unknown): Promise<unknown> {
+    var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
       var closed = false;
       var seen = false;
-      var value;
+      var value: unknown;
       source.subscribe({
-        next: function (next) { seen = true; value = next; },
-        error: function (thrown) { if (!closed) { closed = true; reject(thrown); } },
+        next: function (next: unknown) { seen = true; value = next; },
+        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
         complete: function () {
           if (closed) return;
           closed = true;
@@ -203,8 +226,12 @@
     });
   }
 
-  function reduce(callback, initial) {
-    var source = this;
+  function reduce(
+    this: Observable,
+    callback: (accumulator: unknown, value: unknown, index: number) => unknown,
+    initial?: unknown
+  ): Promise<unknown> {
+    var source: Observable = this;
     var hasInitial = arguments.length >= 2;
     var options = arguments.length >= 3 ? arguments[2] : undefined;
     return observablePromise(options, function (resolve, reject, signal) {
@@ -215,7 +242,7 @@
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
       source.subscribe({
-        next: function (value) {
+        next: function (value: unknown) {
           if (!hasValue) {
             accumulator = value;
             hasValue = true;
@@ -233,7 +260,7 @@
           }
           index += 1;
         },
-        error: function (thrown) { if (!closed) { closed = true; reject(thrown); } },
+        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
         complete: function () {
           if (closed) return;
           closed = true;

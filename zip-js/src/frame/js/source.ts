@@ -1,4 +1,4 @@
-  function sourceOf(frame) {
+  function sourceOf(frame: Element): string {
     if (frame.localName === 'object') {
       var data = plainGet(frame, 'data');
       return data === null || data === '' ? '' : 'src:' + data;
@@ -11,7 +11,7 @@
     return src === null ? '' : 'src:' + src;
   }
 
-  function textOf(source) {
+  function textOf(source: string): string | null {
     if (source.slice(0, 7) === 'srcdoc:') {
       return source.slice(7);
     }
@@ -29,11 +29,11 @@
   }
 
   // Reads a CSS length against the viewport, for the lazy-loading check.
-  function lengthPx(text, base) {
+  function lengthPx(text: unknown, base?: number): number {
     if (text === null || text === undefined) return 0;
     var match = /^(-?[0-9.]+)(px|vh|vw|vmin|vmax|%)?$/.exec(String(text).trim());
     if (match === null) return 0;
-    var number = parseFloat(match[1]);
+    var number = parseFloat(match[1]!);
     var unit = match[2] || 'px';
     var vw = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
     var vh = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
@@ -48,16 +48,16 @@
   // Reports whether a frame is so far from the viewport that a browser delays
   // its load. The bindings have no layout, so the position comes from the
   // sizes of the siblings around the frame and its ancestors.
-  function frameFarFromViewport(frame) {
+  function frameFarFromViewport(frame: Element): boolean {
     try {
       if (typeof globalThis.getComputedStyle !== 'function') return false;
       var vw = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
       var vh = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
       var x = 0;
       var y = 0;
-      var node = frame;
+      var node: Element | null = frame;
       while (node !== null && node !== undefined && node.nodeType === 1) {
-        var parent = node.parentElement;
+        var parent: Element | null = node.parentElement;
         if (parent === null || parent === undefined || parent.nodeType !== 1) break;
         var style = globalThis.getComputedStyle(parent);
         var display = String(style.getPropertyValue('display') || '');
@@ -82,14 +82,14 @@
     }
   }
 
-  function lazyDeferred(frame) {
+  function lazyDeferred(frame: Element): boolean {
     var loading = plainGet(frame, 'loading');
     return loading !== null && String(loading).toLowerCase() === 'lazy' &&
       frameFarFromViewport(frame);
   }
 
   // Reports whether the source of a frame has another origin than the page.
-  function frameIsCrossOrigin(frame) {
+  function frameIsCrossOrigin(frame: Element): boolean {
     try {
       var sandbox = plainGet(frame, 'sandbox');
       if (sandbox !== null) {
@@ -119,30 +119,40 @@
     }
   }
 
-  function dispatchLifecycle(target, name, view) {
+  interface LifecycleTarget {
+    Event?: typeof Event;
+    dispatchEvent?: (event: Event) => boolean;
+    __zipFrameActive?: boolean;
+  }
+  interface PendingUnload {
+    window?: LifecycleTarget;
+    document?: LifecycleTarget;
+  }
+
+  function dispatchLifecycle(target: unknown, name: string, view: unknown) {
     if (target === null || target === undefined ||
-        typeof target.dispatchEvent !== 'function') {
+        typeof (target as LifecycleTarget).dispatchEvent !== 'function') {
       return;
     }
     try {
-      var EventCtor = view && view.Event ? view.Event : globalThis.Event;
-      target.dispatchEvent(new EventCtor(name));
+      var EventCtor = view && (view as { Event?: typeof Event }).Event ? (view as { Event: typeof Event }).Event : globalThis.Event;
+      (target as { dispatchEvent(event: Event): boolean }).dispatchEvent(new EventCtor(name));
     } catch (error) {}
   }
 
 
-  function fireBeforeUnload(window_, document_) {
+  function fireBeforeUnload(window_: LifecycleTarget | null | undefined, document_: LifecycleTarget | null | undefined) {
     if (window_ === null || window_ === undefined) return;
     dispatchLifecycle(window_, 'beforeunload', window_);
   }
 
-  function fireUnload(window_, document_, persisted?: boolean) {
+  function fireUnload(window_: LifecycleTarget | null | undefined, document_: LifecycleTarget | null | undefined, persisted?: boolean) {
     if (window_ === null || window_ === undefined) return;
     if (persisted === true) {
       try {
-        var hideEvent = new window_.Event('pagehide');
+        var hideEvent = new (window_ as { Event: typeof Event }).Event('pagehide');
         Object.defineProperty(hideEvent, 'persisted', { value: true, configurable: true });
-        window_.dispatchEvent(hideEvent);
+        (window_ as { dispatchEvent(event: Event): boolean }).dispatchEvent(hideEvent);
       } catch (error) {}
       return;
     }
@@ -155,11 +165,11 @@
 
   // `pagehide` and `unload` run in the task of the navigation, so a handler
   // that the page sets right after the navigation call still sees them.
-  function firePendingUnload(frame, persisted) {
-    var pending = null;
+  function firePendingUnload(frame: Element, persisted?: boolean) {
+    var pending: PendingUnload | null | undefined = null;
     try {
-      pending = frame.__zipPendingUnload;
-      delete frame.__zipPendingUnload;
+      pending = (frame as unknown as { __zipPendingUnload?: PendingUnload | null }).__zipPendingUnload;
+      delete (frame as unknown as { __zipPendingUnload?: PendingUnload | null }).__zipPendingUnload;
     } catch (error) {}
     if (pending === null || pending === undefined) return;
     var oldWindow = pending.window;

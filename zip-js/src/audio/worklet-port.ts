@@ -1,16 +1,35 @@
+interface WorkletPort {
+  onmessage: ((this: WorkletPort, event: MessageEvent) => unknown) | null;
+  onmessageerror: ((this: WorkletPort, event: MessageEvent) => unknown) | null;
+  _peer: WorkletPort | null;
+  _closed: boolean;
+  _audioContext?: BaseAudioContext;
+  postMessage(message: unknown, transfer?: Iterable<unknown>): void;
+  start(): void;
+  close(): void;
+  dispatchEvent(event: Event): boolean;
+  [key: string]: unknown;
+}
+interface WorkletCloneState {
+  transferred: Map<unknown, unknown>;
+  seen: Map<unknown, unknown>;
+  detach: unknown[];
+}
+
 // ---------------------------------------------------------------------------
 // Message ports
 
 function workletMakePort() {
   var prototype = typeof MessagePort === 'function' ? MessagePort.prototype : EventTarget.prototype;
   var port = Object.create(prototype);
+  var typedPort = port as WorkletPort;
   port.onmessage = null;
   port.onmessageerror = null;
   port._peer = null;
   port._closed = false;
   Object.defineProperty(port, 'postMessage', {
-    value: function (message, transfer) {
-      workletPostToPort(port, message, transfer);
+    value: function (message: unknown, transfer?: Iterable<unknown>) {
+      workletPostToPort(port as WorkletPort, message, transfer);
     },
     writable: true, configurable: true
   });
@@ -31,7 +50,7 @@ function workletPortPair() {
   return [first, second];
 }
 
-function workletPostToPort(port, message, transfer) {
+function workletPostToPort(port: WorkletPort, message: unknown, transfer?: Iterable<unknown>): void {
   var target = port._peer;
   if (port._closed || target === null || target._closed) {
     return;
@@ -41,17 +60,17 @@ function workletPostToPort(port, message, transfer) {
   }
   var data = workletCloneMessage(message, transfer);
   setTimeout(function () {
-    if (target._closed) {
+    if (target!._closed) {
       return;
     }
     var event = new MessageEvent('message', { data: data });
     try {
-      target.dispatchEvent(event);
+      target!.dispatchEvent(event);
     } catch (error) {}
-    var handler = target.onmessage;
+    var handler = target!.onmessage;
     if (typeof handler === 'function') {
       try {
-        handler.call(target, event);
+        handler.call(target!, event);
       } catch (error) {
         workletReportHandlerError(error);
       }
@@ -59,17 +78,17 @@ function workletPostToPort(port, message, transfer) {
   }, 0);
 }
 
-function workletReportHandlerError(error) {
+function workletReportHandlerError(error: unknown): void {
   // A throwing onmessage handler reports to the worklet global and does not
   // stop the processor.
 }
 
-function workletCloneBuffer(buffer, state) {
+function workletCloneBuffer(buffer: ArrayBufferLike, state: WorkletCloneState): ArrayBufferLike {
   if (state.transferred.has(buffer)) {
-    return state.transferred.get(buffer);
+    return state.transferred.get(buffer) as ArrayBufferLike;
   }
   if (state.seen.has(buffer)) {
-    return state.seen.get(buffer);
+    return state.seen.get(buffer) as ArrayBufferLike;
   }
   var copy;
   if (typeof SharedArrayBuffer === 'function' && buffer instanceof SharedArrayBuffer) {
@@ -81,7 +100,7 @@ function workletCloneBuffer(buffer, state) {
   return copy;
 }
 
-function workletCloneValue(value, state) {
+function workletCloneValue(value: unknown, state: WorkletCloneState): unknown {
   if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
     return value;
   }
@@ -109,7 +128,7 @@ function workletCloneValue(value, state) {
     return state.seen.get(value);
   }
   if (Array.isArray(value)) {
-    var list = [];
+    var list: unknown[] = [];
     state.seen.set(value, list);
     for (var index = 0; index < value.length; ++index) {
       list.push(workletCloneValue(value[index], state));
@@ -125,17 +144,17 @@ function workletCloneValue(value, state) {
   if (value instanceof RegExp) {
     return new RegExp(value.source, value.flags);
   }
-  var object = {};
+  var object: Record<string, unknown> = {};
   state.seen.set(value, object);
   var keys = Object.keys(value);
   for (var position = 0; position < keys.length; ++position) {
-    object[keys[position]] = workletCloneValue(value[keys[position]], state);
+    object[keys[position]!] = workletCloneValue((value as Record<string, unknown>)[keys[position]!], state);
   }
   return object;
 }
 
-function workletCloneMessage(message, transfer) {
-  var state = {
+function workletCloneMessage(message: unknown, transfer?: Iterable<unknown>): unknown {
+  var state: WorkletCloneState = {
     transferred: new Map(),
     seen: new Map(),
     detach: []
@@ -162,12 +181,12 @@ function workletCloneMessage(message, transfer) {
   }
   var cloned = workletCloneValue(message, state);
   for (var index = 0; index < state.detach.length; ++index) {
-    var buffer = state.detach[index];
+    var buffer = state.detach[index]!;
     try {
-      if (typeof buffer.transfer === 'function') {
-        buffer.transfer();
+      if (typeof (buffer as { transfer?: () => void }).transfer === 'function') {
+        (buffer as { transfer: () => void }).transfer();
       } else if (typeof globalThis.structuredClone === 'function') {
-        globalThis.structuredClone(buffer, { transfer: [buffer] });
+        globalThis.structuredClone(buffer, { transfer: [buffer as Transferable] });
       }
     } catch (error) {}
   }

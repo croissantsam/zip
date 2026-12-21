@@ -4,7 +4,7 @@
     return null;
   }
 
-  function EventSource(url, config) {
+  function EventSource(this: EventSourceInstance, url: unknown, config?: EventInitDict | null) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'EventSource': Please use the 'new' operator.");
     }
@@ -24,7 +24,7 @@
     if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
         globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, {}) === false) {
       this.readyState = 2;
-      setTimeout(function () { self.dispatchEvent(new Event('error')); }, 0);
+      setTimeout(function () { self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error')); }, 0);
       return;
     }
     var redirected = false;
@@ -35,25 +35,25 @@
         var policy = typeof globalThis.__zipReferrerPolicyOf === 'function'
           ? globalThis.__zipReferrerPolicyOf(doc) : 'strict-origin-when-cross-origin';
         var answer = globalThis.__zipFetchSync('GET', href, '', null, 'manual',
-          page, policy, '', 'omit', 'no-cors', false, false, page);
+          page, policy, '', 'omit', 'no-cors', false, false, page) as FetchSyncAnswer | null | undefined;
         if (answer && answer[1] >= 300 && answer[1] <= 399) {
-          var location: string = '';
+          var location: string | undefined = '';
           var rows = String(answer[3] || '').split('\n');
           for (var row = 0; row < rows.length; row++) {
-            var parts = rows[row].split('\u0000');
-            if (parts.length >= 2 && parts[0].toLowerCase() === 'location') {
+            var parts = rows[row]!.split('\u0000');
+            if (parts.length >= 2 && parts[0]!.toLowerCase() === 'location') {
               location = parts[1];
               break;
             }
           }
           if (location) {
             redirected = true;
-            var next = new URL(location, href).href;
+            var next = new URL(location as string, href).href;
             if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
                 globalThis.__zipCSPAllowFetch(doc, 'connect-src', next,
                   {blockedURI: href}) === false) {
               this.readyState = 2;
-              setTimeout(function () { self.dispatchEvent(new Event('error')); }, 0);
+              setTimeout(function () { self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error')); }, 0);
               return;
             }
           }
@@ -70,7 +70,7 @@
               globalThis.__zipCSPAllowFetch(doc, 'connect-src', redirectTarget,
                 {blockedURI: href}) === false) {
             this.readyState = 2;
-            setTimeout(function () { self.dispatchEvent(new Event('error')); }, 0);
+            setTimeout(function () { self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error')); }, 0);
             return;
           }
         }
@@ -79,14 +79,14 @@
     setTimeout(function () {
       if (self.readyState !== 0) return;
       self.readyState = 1;
-      self.dispatchEvent(new Event('open'));
+      self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('open'));
     }, 0);
   }
   EventSource.prototype = Object.create(EventTarget.prototype);
   Object.defineProperty(EventSource.prototype, 'constructor', {
     value: EventSource, writable: true, configurable: true
   });
-  EventSource.prototype.close = function () { this.readyState = 2; };
+  EventSource.prototype.close = function (this: EventSourceInstance) { this.readyState = 2; };
   EventSource.CONNECTING = 0;
   EventSource.OPEN = 1;
   EventSource.CLOSED = 2;
@@ -97,7 +97,7 @@
     value: EventSource, writable: true, configurable: true
   });
 
-  function WebSocket(url, protocols) {
+  function WebSocket(this: WebSocketInstance, url: unknown, protocols: unknown) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'WebSocket': Please use the 'new' operator.");
     }
@@ -122,8 +122,8 @@
       if (mixedHref === null) {
         this.readyState = 3;
         setTimeout(function () {
-          self.dispatchEvent(new Event('error'));
-          self.dispatchEvent(new Event('close'));
+          self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error'));
+          self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('close'));
         }, 0);
         return;
       }
@@ -137,8 +137,8 @@
           {blockedURI: checkUrl}) === false) {
       this.readyState = 3;
       setTimeout(function () {
-        self.dispatchEvent(new Event('error'));
-        self.dispatchEvent(new Event('close'));
+        self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error'));
+        self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('close'));
       }, 0);
       return;
     }
@@ -156,8 +156,8 @@
                 {blockedURI: nextHref}) === false) {
             this.readyState = 3;
             setTimeout(function () {
-              self.dispatchEvent(new Event('error'));
-              self.dispatchEvent(new Event('close'));
+              self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error'));
+              self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('close'));
             }, 0);
             return;
           }
@@ -173,13 +173,13 @@
       }
       if (reply === null || reply === undefined) {
         self.readyState = 3;
-        self.dispatchEvent(new Event('error'));
-        self.dispatchEvent(new Event('close'));
+        self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error'));
+        self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('close'));
         return;
       }
       self.readyState = 1;
-      self.dispatchEvent(new Event('open'));
-      self.dispatchEvent(new MessageEvent('message', {data: String(reply)}));
+      self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('open'));
+      self.dispatchEvent!(new (MessageEvent as unknown as new (type: string, init?: EventInitDict) => unknown)('message', {data: String(reply)}));
     }, 0);
   }
   WebSocket.prototype = Object.create(EventTarget.prototype);
@@ -187,7 +187,7 @@
     value: WebSocket, writable: true, configurable: true
   });
   WebSocket.prototype.send = function () {};
-  WebSocket.prototype.close = function () { this.readyState = 3; };
+  WebSocket.prototype.close = function (this: WebSocketInstance) { this.readyState = 3; };
   WebSocket.CONNECTING = 0;
   WebSocket.OPEN = 1;
   WebSocket.CLOSING = 2;
@@ -200,7 +200,7 @@
     value: WebSocket, writable: true, configurable: true
   });
 
-  function WebTransport(url, options) {
+  function WebTransport(this: WebTransportInstance, url: unknown, options: unknown) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'WebTransport': Please use the 'new' operator.");
     }
@@ -214,15 +214,15 @@
     } catch (error) {}
     this.url = href;
     var self = this;
-    var resolveClosed = null;
-    this.closed = new Promise(function (resolve) { resolveClosed = resolve; });
+    var resolveClosed: (() => void) | null = null;
+    this.closed = new Promise<void>(function (resolve) { resolveClosed = resolve as () => void; });
     this.__zipCloseTransport = function () {
       if (resolveClosed !== null) resolveClosed();
     };
     this.ready = Promise.resolve();
     var doc = cspDocumentForNetwork();
     var extra: {effective: string; requireWebTransportHashes?: boolean} = {effective: 'connect-src'};
-    if (options && options.serverCertificateHashes) {
+    if (options && (options as EventInitDict).serverCertificateHashes) {
       extra.requireWebTransportHashes = true;
     }
     if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
@@ -234,7 +234,7 @@
   Object.defineProperty(WebTransport.prototype, 'constructor', {
     value: WebTransport, writable: true, configurable: true
   });
-  WebTransport.prototype.close = function () {
+  WebTransport.prototype.close = function (this: WebTransportInstance) {
     if (typeof this.__zipCloseTransport === 'function') this.__zipCloseTransport();
   };
   Object.defineProperty(globalThis, 'WebTransport', {

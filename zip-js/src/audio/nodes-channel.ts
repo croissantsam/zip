@@ -1,7 +1,48 @@
+interface AudioParam {
+  value: number;
+  sampleValue(index: number, rate: number): number;
+}
+interface ChannelMergerState extends AudioNode {
+  _interfaceName: string;
+  _fixedChannelCount: boolean;
+  _fixedChannelCountMode: boolean;
+  _process(inputs: Float32Array[][], outputs: Float32Array[][]): void;
+}
+interface ChannelSplitterState extends AudioNode {
+  _interfaceName: string;
+  _fixedChannelCount: boolean;
+  _fixedChannelCountMode: boolean;
+  _fixedChannelInterpretation: boolean;
+  _process(inputs: Float32Array[][], outputs: Float32Array[][]): void;
+}
+interface StereoPannerState extends AudioNode {
+  _interfaceName: string;
+  _maxChannelCount: number;
+  _forbiddenChannelCountModes: Record<string, boolean>;
+  pan: AudioParam;
+  ['__param_pan']: AudioParam;
+  _process(inputs: Float32Array[][], outputs: Float32Array[][], start: number, count: number): void;
+}
+interface BiquadFilterState extends AudioNode {
+  _interfaceName: string;
+  _type: string;
+  _state: Float64Array[];
+  type: string;
+  frequency: AudioParam;
+  detune: AudioParam;
+  Q: AudioParam;
+  gain: AudioParam;
+  ['__param_frequency']: AudioParam;
+  ['__param_detune']: AudioParam;
+  ['__param_Q']: AudioParam;
+  ['__param_gain']: AudioParam;
+  _coefficients(index: number, sampleRate: number): number[];
+  _process(inputs: Float32Array[][], outputs: Float32Array[][], start: number, count: number): void;
+}
 // ---------------------------------------------------------------------------
 // Channel merger and splitter
 
-function ChannelMergerNode(context, options) {
+function ChannelMergerNode(this: ChannelMergerState, context: BaseAudioContext, options?: unknown) {
   requireContext(context, 'ChannelMergerNode');
   var count = toULong(dictMember(options, 'numberOfInputs') === undefined ? 6 : dictMember(options, 'numberOfInputs'));
   if (count < 1 || count > MAX_CHANNELS) {
@@ -15,24 +56,24 @@ function ChannelMergerNode(context, options) {
 }
 ChannelMergerNode.prototype = Object.create(AudioNode.prototype);
 ChannelMergerNode.prototype.constructor = ChannelMergerNode;
-ChannelMergerNode.prototype._process = function (inputs, outputs) {
-  var channels = outputs[0];
+ChannelMergerNode.prototype._process = function (this: ChannelMergerState, inputs: Float32Array[][], outputs: Float32Array[][]) {
+  var channels = outputs[0]!;
   for (var channel = 0; channel < channels.length; ++channel) {
-    channels[channel].fill(0);
+    channels[channel]!.fill(0);
   }
   for (var index = 0; index < inputs.length && index < channels.length; ++index) {
-    if (inputs[index] === null || inputs[index].length === 0) {
+    if (inputs[index] === null || inputs[index]!.length === 0) {
       continue;
     }
-    var from = inputs[index][0];
-    var into = channels[index];
+    var from = inputs[index]![0]!;
+    var into = channels[index]!;
     for (var frame = 0; frame < into.length; ++frame) {
-      into[frame] = f32(from[frame]);
+      into[frame] = f32(from[frame]!);
     }
   }
 };
 
-function ChannelSplitterNode(context, options) {
+function ChannelSplitterNode(this: ChannelSplitterState, context: BaseAudioContext, options?: unknown) {
   requireContext(context, 'ChannelSplitterNode');
   var count = toULong(dictMember(options, 'numberOfOutputs') === undefined ? 6 : dictMember(options, 'numberOfOutputs'));
   if (count < 1 || count > MAX_CHANNELS) {
@@ -47,17 +88,17 @@ function ChannelSplitterNode(context, options) {
 }
 ChannelSplitterNode.prototype = Object.create(AudioNode.prototype);
 ChannelSplitterNode.prototype.constructor = ChannelSplitterNode;
-ChannelSplitterNode.prototype._process = function (inputs, outputs) {
-  var input = inputs[0];
+ChannelSplitterNode.prototype._process = function (this: ChannelSplitterState, inputs: Float32Array[][], outputs: Float32Array[][]) {
+  var input = inputs[0]!;
   for (var channel = 0; channel < outputs.length; ++channel) {
-    var output = outputs[channel][0];
+    var output = outputs[channel]![0]!;
     output.fill(0);
     if (input === null || channel >= input.length) {
       continue;
     }
-    var from = input[channel];
+    var from = input[channel]!;
     for (var frame = 0; frame < output.length; ++frame) {
-      output[frame] = from[frame];
+      output[frame] = from[frame]!;
     }
   }
 };
@@ -65,7 +106,7 @@ ChannelSplitterNode.prototype._process = function (inputs, outputs) {
 // ---------------------------------------------------------------------------
 // Stereo panner
 
-function StereoPannerNode(context: BaseAudioContext, options?: Record<string, unknown>) {
+function StereoPannerNode(this: StereoPannerState, context: BaseAudioContext, options?: Record<string, unknown>) {
   requireContext(context, 'StereoPannerNode');
   this._maxChannelCount = 2;
   this._forbiddenChannelCountModes = { max: true };
@@ -74,17 +115,17 @@ function StereoPannerNode(context: BaseAudioContext, options?: Record<string, un
   this['__param_pan'] = audioNewParam(this, 'pan', 0, -1, 1, 'a-rate', false);
   applyNodeOptions(this, options);
   if (options !== undefined && isObject(options) && hasMember(options, 'pan')) {
-    this.pan.value = options.pan;
+    this.pan.value = options['pan'] as number;
   }
 }
 StereoPannerNode.prototype = Object.create(AudioNode.prototype);
 StereoPannerNode.prototype.constructor = StereoPannerNode;
-StereoPannerNode.prototype._process = function (inputs, outputs, start, count) {
-  var input = inputs[0];
-  var output = outputs[0];
+StereoPannerNode.prototype._process = function (this: StereoPannerState, inputs: Float32Array[][], outputs: Float32Array[][], start: number, count: number) {
+  var input = inputs[0]!;
+  var output = outputs[0]!;
   var rate = this._context._sampleRate;
   for (var channel = 0; channel < output.length; ++channel) {
-    output[channel].fill(0);
+    output[channel]!.fill(0);
   }
   if (input === null) {
     return;
@@ -103,29 +144,29 @@ StereoPannerNode.prototype._process = function (inputs, outputs, start, count) {
       var panRadian = (pan * 0.5 + 0.5) * Math.PI / 2;
       left = Math.cos(panRadian);
       right = Math.sin(panRadian);
-      var mono = input[0][index];
-      output[0][index] = f32(output[0][index] + f32(mono * left));
+      var mono = input[0]![index]!;
+      output[0]![index] = f32(output[0]![index]! + f32(mono * left));
       if (output.length > 1) {
-        output[1][index] = f32(output[1][index] + f32(mono * right));
+        output[1]![index] = f32(output[1]![index]! + f32(mono * right));
       }
     } else {
-      var inLeft = input[0][index];
-      var inRight = input[1][index];
+      var inLeft = input[0]![index]!;
+      var inRight = input[1]![index]!;
       if (pan <= 0) {
         var stereoLeft = (pan + 1) * Math.PI / 2;
         left = Math.cos(stereoLeft);
         right = Math.sin(stereoLeft);
-        output[0][index] = f32(output[0][index] + f32(inLeft + inRight * left));
+        output[0]![index] = f32(output[0]![index]! + f32(inLeft + inRight * left));
         if (output.length > 1) {
-          output[1][index] = f32(output[1][index] + f32(inRight * right));
+          output[1]![index] = f32(output[1]![index]! + f32(inRight * right));
         }
       } else {
         var stereoRight = pan * Math.PI / 2;
         left = Math.cos(stereoRight);
         right = Math.sin(stereoRight);
-        output[0][index] = f32(output[0][index] + f32(inLeft * left));
+        output[0]![index] = f32(output[0]![index]! + f32(inLeft * left));
         if (output.length > 1) {
-          output[1][index] = f32(output[1][index] + f32(inRight + inLeft * right));
+          output[1]![index] = f32(output[1]![index]! + f32(inRight + inLeft * right));
         }
       }
     }
@@ -135,12 +176,12 @@ StereoPannerNode.prototype._process = function (inputs, outputs, start, count) {
 // ---------------------------------------------------------------------------
 // Biquad filter
 
-var BIQUAD_TYPES = {
+var BIQUAD_TYPES: Record<string, boolean> = {
   lowpass: true, highpass: true, bandpass: true, lowshelf: true,
   highshelf: true, peaking: true, notch: true, allpass: true
 };
 
-function BiquadFilterNode(context: BaseAudioContext, options?: Record<string, unknown>) {
+function BiquadFilterNode(this: BiquadFilterState, context: BaseAudioContext, options?: Record<string, unknown>) {
   requireContext(context, 'BiquadFilterNode');
   AudioNode.call(this, context, 1, 1, 2, 'max', 'speakers');
   this._interfaceName = 'BiquadFilterNode';
@@ -154,20 +195,20 @@ function BiquadFilterNode(context: BaseAudioContext, options?: Record<string, un
   applyNodeOptions(this, options);
   if (options !== undefined && isObject(options)) {
     if (hasMember(options, 'type')) {
-      checkEnum(options.type, BIQUAD_TYPES, 'biquad filter type');
-      this.type = options.type;
+      checkEnum(options['type'] as string, BIQUAD_TYPES, 'biquad filter type');
+      this.type = options['type'] as string;
     }
     if (hasMember(options, 'frequency')) {
-      this.frequency.value = options.frequency;
+      this.frequency.value = options['frequency'] as number;
     }
     if (hasMember(options, 'detune')) {
-      this.detune.value = options.detune;
+      this.detune.value = options['detune'] as number;
     }
     if (hasMember(options, 'Q')) {
-      this.Q.value = options.Q;
+      this.Q.value = options['Q'] as number;
     }
     if (hasMember(options, 'gain')) {
-      this.gain.value = options.gain;
+      this.gain.value = options['gain'] as number;
     }
   }
 }
@@ -175,8 +216,8 @@ BiquadFilterNode.prototype = Object.create(AudioNode.prototype);
 BiquadFilterNode.prototype.constructor = BiquadFilterNode;
 
 Object.defineProperty(BiquadFilterNode.prototype, 'type', {
-  get: function () { return this._type; },
-  set: function (value) {
+  get: function (this: BiquadFilterState) { return this._type; },
+  set: function (this: BiquadFilterState, value: string) {
     if (!BIQUAD_TYPES[value]) {
       return;
     }
@@ -186,7 +227,7 @@ Object.defineProperty(BiquadFilterNode.prototype, 'type', {
 });
 
 // The RBJ audio EQ cookbook coefficients.
-function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
+function biquadCoefficients(type: string, frequency: number, detune: number, q: number, gain: number, sampleRate: number): number[] {
   var f0 = frequency * Math.pow(2, detune / 1200);
   var nyquist = sampleRate / 2;
   if (f0 !== f0) {
@@ -397,7 +438,7 @@ function biquadCoefficients(type, frequency, detune, q, gain, sampleRate) {
   return [b0 * scale, b1 * scale, b2 * scale, a1 * scale, a2 * scale];
 }
 
-BiquadFilterNode.prototype._coefficients = function (index, sampleRate) {
+BiquadFilterNode.prototype._coefficients = function (this: BiquadFilterState, index: number, sampleRate: number): number[] {
   var frequency = this.frequency.sampleValue(index, sampleRate);
   var detune = this.detune.sampleValue(index, sampleRate);
   var q = this.Q.sampleValue(index, sampleRate);
@@ -405,36 +446,36 @@ BiquadFilterNode.prototype._coefficients = function (index, sampleRate) {
   return biquadCoefficients(this._type, frequency, detune, q, gain, sampleRate);
 };
 
-BiquadFilterNode.prototype._process = function (inputs, outputs, start, count) {
-  var input = inputs[0];
-  var output = outputs[0];
+BiquadFilterNode.prototype._process = function (this: BiquadFilterState, inputs: Float32Array[][], outputs: Float32Array[][], start: number, count: number) {
+  var input = inputs[0]!;
+  var output = outputs[0]!;
   var rate = this._context._sampleRate;
   while (this._state.length < output.length) {
     this._state.push(new Float64Array(4));
   }
   for (var channel = 0; channel < output.length; ++channel) {
-    var into = output[channel];
-    var from = input === null ? null : input[Math.min(channel, input.length - 1)];
-    var state = this._state[channel];
-    var x1 = state[0];
-    var x2 = state[1];
-    var y1 = state[2];
-    var y2 = state[3];
+    var into = output[channel]!;
+    var from = input === null ? null : input[Math.min(channel, input.length - 1)]!;
+    var state = this._state[channel]!;
+    var x1 = state[0]!;
+    var x2 = state[1]!;
+    var y1 = state[2]!;
+    var y2 = state[3]!;
     for (var index = 0; index < count; ++index) {
       var coefficients = this._coefficients(index, rate);
-      var b0 = coefficients[0];
-      var b1 = coefficients[1];
-      var b2 = coefficients[2];
-      var a1 = coefficients[3];
-      var a2 = coefficients[4];
-      var dry = from === null ? 0 : from[index];
+      var b0 = coefficients[0]!;
+      var b1 = coefficients[1]!;
+      var b2 = coefficients[2]!;
+      var a1 = coefficients[3]!;
+      var a2 = coefficients[4]!;
+      var dry = from === null ? 0 : from[index]!;
       var value = b0 * dry + b1 * x1 + b2 * x2;
       value -= a1 * y1 + a2 * y2;
       x2 = x1;
       x1 = dry;
       y2 = y1;
       y1 = value;
-      into[index] = f32(into[index] + value);
+      into[index] = f32(into[index]! + value);
     }
     state[0] = x1;
     state[1] = x2;
@@ -443,7 +484,7 @@ BiquadFilterNode.prototype._process = function (inputs, outputs, start, count) {
   }
 };
 
-BiquadFilterNode.prototype.getFrequencyResponse = function (frequencyHz, magResponse, phaseResponse) {
+BiquadFilterNode.prototype.getFrequencyResponse = function (this: BiquadFilterState, frequencyHz: Float32Array, magResponse: Float32Array, phaseResponse: Float32Array) {
   if (!(frequencyHz instanceof Float32Array) || !(magResponse instanceof Float32Array) ||
       !(phaseResponse instanceof Float32Array)) {
     throw audioTypeError("Failed to execute 'getFrequencyResponse': the provided value is not of type 'Float32Array'");
@@ -453,13 +494,13 @@ BiquadFilterNode.prototype.getFrequencyResponse = function (frequencyHz, magResp
   }
   var rate = this._context._sampleRate;
   var coefficients = this._coefficients(0, rate);
-  var b0 = coefficients[0];
-  var b1 = coefficients[1];
-  var b2 = coefficients[2];
-  var a1 = coefficients[3];
-  var a2 = coefficients[4];
+  var b0 = coefficients[0]!;
+  var b1 = coefficients[1]!;
+  var b2 = coefficients[2]!;
+  var a1 = coefficients[3]!;
+  var a2 = coefficients[4]!;
   for (var index = 0; index < frequencyHz.length; ++index) {
-    var frequency = frequencyHz[index];
+    var frequency = frequencyHz[index]!;
     if (!(frequency >= 0 && frequency <= rate / 2)) {
       magResponse[index] = NaN;
       phaseResponse[index] = NaN;

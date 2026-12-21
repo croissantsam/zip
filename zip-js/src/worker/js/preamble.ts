@@ -18,9 +18,9 @@
       Promise.resolve().then(callback);
     };
   }
-  function DOMException(message, name) {
+  function DOMException(this: unknown, message?: unknown, name?: unknown) {
     if (!(this instanceof DOMException)) {
-      return new (DOMException as unknown as new (message?: string, name?: string) => Error)(message, name);
+      return new (DOMException as unknown as new (message?: string, name?: string) => Error)(message as string | undefined, name as string | undefined);
     }
     var text = message === undefined ? '' : String(message);
     var error = new Error(text);

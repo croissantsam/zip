@@ -4,6 +4,8 @@ This plan makes CSS reftest work faster without lowering the bar. The rules of
 [`07-testing.md`](07-testing.md) (§16) stay: the suite is the test, no case is
 edited, and counts come from a run. The state and history stay in
 [`first-paint-plan.md`](first-paint-plan.md) and `docs/conformance-status.md`.
+The multi-agent plan to fix all remaining CSS cases is in
+[`css-fix-plan.md`](css-fix-plan.md).
 
 ## Where CSS stands
 

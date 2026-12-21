@@ -1,4 +1,4 @@
-  function smilValue(element, name) {
+  function smilValue(element: SmilElement, name: unknown): string | null {
     if (!isElement(element) || !isAnimationElement || element.namespaceURI !== SVG_NS) {
       // Still search for animations of HTML? SMIL targets SVG elements.
       if (!isElement(element) || element.namespaceURI !== SVG_NS) return null;
@@ -8,9 +8,9 @@
     if (root === null) return null;
     var time = currentTime(root);
     var animations = allAnimations(root);
-    var active = [];
+    var active: { animation: SmilElement; order: number; start: number }[] = [];
     for (var i = 0; i < animations.length; i++) {
-      var animation = animations[i];
+      var animation = animations[i]!;
       var target = targetOf(animation);
       if (target !== element) continue;
       var animatedAttr = animationAttribute(animation);
@@ -34,12 +34,12 @@
     var result = null;
     var current = base;
     for (var a = 0; a < active.length; a++) {
-      var item = active[a].animation;
+      var item = active[a]!.animation;
       var additive = (item.getAttribute('additive') || 'replace').toLowerCase();
       var animationBase = current === '' ? base : current;
       if (additive === 'sum' && attr !== 'transform' &&
           item.localName !== 'animateMotion') animationBase = '0';
-      var value = valueAt(item, element, attr, animationBase, time, root);
+      var value: string | null = valueAt(item, element, attr, animationBase, time, root);
       if (value === null) continue;
       if (attr === 'transform' && item.localName === 'animateMotion') {
         if (additive === 'sum' && current !== '' && current !== 'none') {

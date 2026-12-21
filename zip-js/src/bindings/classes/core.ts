@@ -1,6 +1,28 @@
 (function () {
   'use strict';
 
+  interface NodeRecord {
+    nodeType: number;
+    parentNode: NodeRecord | null;
+    firstChild: NodeRecord | null;
+    lastChild: NodeRecord | null;
+    nextSibling: NodeRecord | null;
+    previousSibling: NodeRecord | null;
+    ownerDocument: NodeRecord | null;
+    contentType?: unknown;
+    childNodes: { length: number };
+    namespaceURI?: string | null;
+    __zipData?: unknown;
+    __zipStored?: unknown;
+    createTextNode(text: string): NodeRecord;
+    createDocumentFragment(): NodeRecord;
+    insertBefore(node: NodeRecord, reference: NodeRecord | null): NodeRecord;
+    appendChild(node: NodeRecord): NodeRecord;
+    removeChild(node: NodeRecord): NodeRecord;
+    getAttributeNS?: (ns: string | null, name: string) => string | null;
+    getAttribute?: (name: string) => string | null;
+  }
+
   // Keeps the intrinsic string conversion for script completion values, even
   // after a page overwrites its `String` global.
   Object.defineProperty(globalThis, '__zipString', {
@@ -10,15 +32,15 @@
   function Node() { throw new TypeError('Illegal constructor'); }
   function CharacterData() { throw new TypeError('Illegal constructor'); }
   function Element() { throw new TypeError('Illegal constructor'); }
-  function Comment(data) {
+  function Comment(this: unknown, data: unknown) {
     if (!(this instanceof Comment)) { throw new TypeError('Illegal constructor'); }
     return globalThis.__zipConstructNode('comment', data);
   }
-  function Text(data) {
+  function Text(this: unknown, data: unknown) {
     if (!(this instanceof Text)) { throw new TypeError('Illegal constructor'); }
     return globalThis.__zipConstructNode('text', data);
   }
-  function DocumentFragment() {
+  function DocumentFragment(this: unknown) {
     if (!(this instanceof DocumentFragment)) { throw new TypeError('Illegal constructor'); }
     return globalThis.__zipConstructNode('fragment', undefined);
   }
@@ -28,46 +50,46 @@
   // the prototype as the standard puts them. A script that tampers with the
   // prototype then changes what `length` reports, which a case checks, and an
   // own-property walk sees the indices only.
-  var staticNodes = new WeakMap();
-  var liveHosts = new WeakMap();
-  var genericLiveNodes = new WeakMap();
+  var staticNodes = new WeakMap<object, NodeRecord[]>();
+  var liveHosts = new WeakMap<object, unknown>();
+  var genericLiveNodes = new WeakMap<object, () => NodeRecord[]>();
 
-  function listItem(list, index) {
-    var nodes = staticNodes.get(list);
+  function listItem(list: unknown, index: unknown): NodeRecord | null {
+    var nodes = staticNodes.get(list as object);
     if (nodes !== undefined) {
       var position = Number(index);
       if (!(position >= 0) || position % 1 !== 0 || position >= nodes.length) {
         return null;
       }
-      return nodes[position];
+      return nodes[position]!;
     }
-    var host = liveHosts.get(list);
+    var host = liveHosts.get(list as object);
     if (host !== undefined) {
-      return globalThis.__zipChildAt(host, Number(index));
+      return (globalThis.__zipChildAt(host, Number(index)) as NodeRecord | null);
     }
-    var items = genericLiveNodes.get(list);
+    var items = genericLiveNodes.get(list as object);
     if (items !== undefined) {
-      var nodes = items();
+      var nodes: NodeRecord[] | undefined = items();
       var position = Number(index);
       if (!(position >= 0) || position % 1 !== 0 || position >= nodes.length) {
         return null;
       }
-      return nodes[position];
+      return nodes[position]!;
     }
     throw new TypeError('Illegal invocation');
   }
 
   Object.defineProperty(NodeList.prototype, 'length', {
-    get: function () {
-      var nodes = staticNodes.get(this);
+    get: function (this: unknown) {
+      var nodes = staticNodes.get(this as object);
       if (nodes !== undefined) {
         return nodes.length;
       }
-      var host = liveHosts.get(this);
+      var host = liveHosts.get(this as object);
       if (host !== undefined) {
         return globalThis.__zipChildCount(host);
       }
-      var items = genericLiveNodes.get(this);
+      var items = genericLiveNodes.get(this as object);
       if (items !== undefined) {
         return items().length;
       }
@@ -76,14 +98,14 @@
     enumerable: true, configurable: true
   });
   Object.defineProperty(NodeList.prototype, 'item', {
-    value: function item(index) { return listItem(this, index); },
+    value: function item(index: unknown) { return listItem(this, index); },
     writable: true, enumerable: true, configurable: true
   });
   Object.defineProperty(NodeList.prototype, Symbol.toStringTag, {
     value: 'NodeList', configurable: true
   });
 
-  function DOMException(message, name) {
+  function DOMException(this: { message?: unknown; name?: unknown }, message: unknown, name: unknown) {
     this.message = message === undefined ? '' : String(message);
     this.name = name === undefined ? 'Error' : String(name);
   }
@@ -103,7 +125,7 @@
     DataCloneError: 25
   };
   Object.defineProperty(DOMException.prototype, 'code', {
-    get: function () { return CODES[this.name] || 0; },
+    get: function (this: { name?: unknown }) { return (CODES as Record<string, number>)[this.name as string] || 0; },
     configurable: true
   });
 
@@ -122,10 +144,10 @@
   };
   for (var constant in CONSTANTS) {
     Object.defineProperty(DOMException.prototype, constant, {
-      value: CONSTANTS[constant], enumerable: true
+      value: (CONSTANTS as Record<string, number>)[constant], enumerable: true
     });
     Object.defineProperty(DOMException, constant, {
-      value: CONSTANTS[constant], enumerable: true
+      value: (CONSTANTS as Record<string, number>)[constant], enumerable: true
     });
   }
 
@@ -152,7 +174,7 @@
   // `NonElementParentNode.getElementById`: a fragment looks for the `id`
   // attribute in tree order, and an empty name finds nothing. A shadow root
   // inherits the method, because it is a fragment.
-  function elementByIdIn(root, id) {
+  function elementByIdIn(root: NodeRecord, id: string): NodeRecord | null {
     if (id === '') {
       return null;
     }

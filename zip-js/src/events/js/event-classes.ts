@@ -1,4 +1,4 @@
-  function Event(type, eventInitDict?: { bubbles?: unknown; cancelable?: unknown; composed?: unknown } | null) {
+  function Event(this: object, type: unknown, eventInitDict?: EventInitDict | null) {
     if (!(this instanceof Event)) {
       throw new TypeError("Failed to construct 'Event': constructor requires 'new'.");
     }
@@ -36,32 +36,36 @@
 
   // An event the agent makes for a page is trusted; one a script constructs is
   // not. `zip-js` marks the first kind when it builds the event.
-  function isTrustedGetter() {
-    var state = states.get(this);
+  function isTrustedGetter(this: object) {
+    var state = states.get(this)!;
     return state !== undefined && state.trusted === true;
   }
 
-  function getter(object, name, read) {
+  function getter(object: object, name: PropertyKey, read: unknown) {
     // A WebIDL attribute is enumerable on its prototype.
-    Object.defineProperty(object, name, { get: read, configurable: true, enumerable: true });
+    Object.defineProperty(object, name, {
+      get: read as () => unknown, configurable: true, enumerable: true
+    });
   }
 
-  function setter(object, name, write) {
-    Object.defineProperty(object, name, { set: write, configurable: true });
+  function setter(object: object, name: PropertyKey, write: unknown) {
+    Object.defineProperty(object, name, {
+      set: write as (value: unknown) => void, configurable: true
+    });
   }
 
-  function constant(object, name, value) {
+  function constant(object: object, name: PropertyKey, value: unknown) {
     Object.defineProperty(object, name, {
       value: value, writable: false, enumerable: true, configurable: false
     });
   }
 
-  function field(name) {
-    return function () { return stateOf(this)[name]; };
+  function field(name: string) {
+    return function (this: unknown) { return stateOf(this)[name]; };
   }
 
   getter(Event.prototype, 'type', field('type'));
-  function targetGetter() {
+  function targetGetter(this: object) {
     var state = stateOf(this);
     var target = state.target;
     var current = state.currentTarget;
@@ -81,27 +85,27 @@
   getter(Event.prototype, 'defaultPrevented', field('canceled'));
   getter(Event.prototype, 'timeStamp', field('timeStamp'));
   getter(Event.prototype, 'isTrusted', isTrustedGetter);
-  getter(Event.prototype, 'returnValue', function () {
+  getter(Event.prototype, 'returnValue', function (this: object) {
     return !stateOf(this).canceled;
   });
   getter(Event.prototype, 'cancelBubble', field('stop'));
 
-  Event.prototype.preventDefault = function () {
+  Event.prototype.preventDefault = function (this: object) {
     var state = stateOf(this);
     if (state.cancelable && !state.passive) state.canceled = true;
   };
-  Event.prototype.stopPropagation = function () {
+  Event.prototype.stopPropagation = function (this: object) {
     stateOf(this).stop = true;
   };
-  Event.prototype.stopImmediatePropagation = function () {
+  Event.prototype.stopImmediatePropagation = function (this: object) {
     var state = stateOf(this);
     state.stop = true;
     state.stopImmediate = true;
   };
-  Event.prototype.composedPath = function () {
+  Event.prototype.composedPath = function (this: object) {
     return stateOf(this).path.slice();
   };
-  Event.prototype.initEvent = function (type, bubbles, cancelable) {
+  Event.prototype.initEvent = function (this: object, type: unknown, bubbles: unknown, cancelable: unknown) {
     if (arguments.length < 1) throw noType('initEvent');
     var state = stateOf(this);
     if (state.dispatching) return;
@@ -115,11 +119,11 @@
     state.stopImmediate = false;
   };
 
-  setter(Event.prototype, 'returnValue', function (value) {
+  setter(Event.prototype, 'returnValue', function (this: object, value: unknown) {
     var state = stateOf(this);
     if (value === false && state.cancelable && !state.passive) state.canceled = true;
   });
-  setter(Event.prototype, 'cancelBubble', function (value) {
+  setter(Event.prototype, 'cancelBubble', function (this: object, value: unknown) {
     if (value) stateOf(this).stop = true;
   });
 
@@ -135,59 +139,59 @@
     value: Event, writable: true, configurable: true
   });
 
-  function CustomEvent(type, eventInitDict) {
+  function CustomEvent(this: object, type: unknown, eventInitDict?: EventInitDict | null) {
     if (arguments.length < 1) throw noType('CustomEvent');
     Event.call(this, type, eventInitDict);
     var detail = eventInitDict === undefined || eventInitDict === null
       ? undefined
       : eventInitDict.detail;
-    states.get(this).detail = detail === undefined ? null : detail;
+    states.get(this)!.detail = detail === undefined ? null : detail;
   }
 
   // The UI event interface family. Each constructor validates its dictionary
   // and copies the members into the state of the base event, so a dispatch and
   // every getter keep working the same way for a subclass.
-  function dictionary(init) {
-    return init === undefined || init === null ? {} : init;
+  function dictionary(init: unknown): EventInitDict {
+    return init === undefined || init === null ? {} : init as EventInitDict;
   }
 
-  function member(init, name, fallback) {
+  function member(init: EventInitDict, name: string, fallback: unknown) {
     var value = init[name];
     return value === undefined ? fallback : value;
   }
 
-  function numberMember(init, name) {
+  function numberMember(init: EventInitDict, name: string) {
     var value = init[name];
     return value === undefined ? 0 : Number(value);
   }
 
-  function booleanMember(init, name) {
+  function booleanMember(init: EventInitDict, name: string) {
     return Boolean(init[name]);
   }
 
   // A UI event view is a Window, or null.
-  function windowMember(init) {
+  function windowMember(init: EventInitDict) {
     var view = init.view;
     if (view === undefined || view === null) return null;
-    if (typeof view === 'object' && view.window === view) return view;
+    if (typeof view === 'object' && (view as { window?: unknown }).window === view) return view;
     throw new TypeError("Failed to construct: member view is not of type 'Window'.");
   }
 
-  function modifiers(init, state) {
+  function modifiers(init: EventInitDict, state: EventState) {
     state.ctrlKey = booleanMember(init, 'ctrlKey');
     state.shiftKey = booleanMember(init, 'shiftKey');
     state.altKey = booleanMember(init, 'altKey');
     state.metaKey = booleanMember(init, 'metaKey');
   }
 
-  function UIEvent(type, eventInitDict) {
+  function UIEvent(this: object, type: unknown, eventInitDict: unknown) {
     if (!(this instanceof UIEvent)) {
       throw new TypeError("Failed to construct 'UIEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('UIEvent');
     var init = dictionary(eventInitDict);
     Event.call(this, type, init);
-    var state = states.get(this);
+    var state = states.get(this)!;
     state.view = windowMember(init);
     state.detail = numberMember(init, 'detail');
   }
@@ -195,33 +199,33 @@
   UIEvent.prototype = Object.create(Event.prototype);
   getter(UIEvent.prototype, 'view', field('view'));
   getter(UIEvent.prototype, 'detail', field('detail'));
-  UIEvent.prototype.getModifierState = function (key) {
+  UIEvent.prototype.getModifierState = function (key: unknown) {
     var state = stateOf(this);
     var name = String(key) + 'Key';
     return state[name] === true;
   };
 
-  function FocusEvent(type, eventInitDict) {
+  function FocusEvent(this: object, type: unknown, eventInitDict: unknown) {
     if (!(this instanceof FocusEvent)) {
       throw new TypeError("Failed to construct 'FocusEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('FocusEvent');
     var init = dictionary(eventInitDict);
     UIEvent.call(this, type, init);
-    states.get(this).relatedTarget = member(init, 'relatedTarget', null);
+    states.get(this)!.relatedTarget = member(init, 'relatedTarget', null);
   }
 
   FocusEvent.prototype = Object.create(UIEvent.prototype);
   getter(FocusEvent.prototype, 'relatedTarget', field('relatedTarget'));
 
-  function MouseEvent(type, eventInitDict) {
+  function MouseEvent(this: object, type: unknown, eventInitDict: unknown) {
     if (!(this instanceof MouseEvent)) {
       throw new TypeError("Failed to construct 'MouseEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('MouseEvent');
     var init = dictionary(eventInitDict);
     UIEvent.call(this, type, init);
-    var state = states.get(this);
+    var state = states.get(this)!;
     modifiers(init, state);
     state.screenX = numberMember(init, 'screenX');
     state.screenY = numberMember(init, 'screenY');
@@ -243,14 +247,14 @@
   });
   MouseEvent.prototype.getModifierState = UIEvent.prototype.getModifierState;
 
-  function WheelEvent(type, eventInitDict) {
+  function WheelEvent(this: object, type: unknown, eventInitDict: unknown) {
     if (!(this instanceof WheelEvent)) {
       throw new TypeError("Failed to construct 'WheelEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('WheelEvent');
     var init = dictionary(eventInitDict);
     MouseEvent.call(this, type, init);
-    var state = states.get(this);
+    var state = states.get(this)!;
     state.deltaX = numberMember(init, 'deltaX');
     state.deltaY = numberMember(init, 'deltaY');
     state.deltaZ = numberMember(init, 'deltaZ');
@@ -262,14 +266,14 @@
     getter(WheelEvent.prototype, name, field(name));
   });
 
-  function KeyboardEvent(type, eventInitDict) {
+  function KeyboardEvent(this: object, type: unknown, eventInitDict: unknown) {
     if (!(this instanceof KeyboardEvent)) {
       throw new TypeError("Failed to construct 'KeyboardEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('KeyboardEvent');
     var init = dictionary(eventInitDict);
     UIEvent.call(this, type, init);
-    var state = states.get(this);
+    var state = states.get(this)!;
     modifiers(init, state);
     state.key = String(member(init, 'key', ''));
     state.code = String(member(init, 'code', ''));
@@ -289,14 +293,14 @@
   });
   KeyboardEvent.prototype.getModifierState = UIEvent.prototype.getModifierState;
 
-  function CompositionEvent(type, eventInitDict) {
+  function CompositionEvent(this: object, type: unknown, eventInitDict: unknown) {
     if (!(this instanceof CompositionEvent)) {
       throw new TypeError("Failed to construct 'CompositionEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('CompositionEvent');
     var init = dictionary(eventInitDict);
     UIEvent.call(this, type, init);
-    states.get(this).data = String(member(init, 'data', ''));
+    states.get(this)!.data = String(member(init, 'data', ''));
   }
 
   CompositionEvent.prototype = Object.create(UIEvent.prototype);

@@ -1,16 +1,16 @@
-    traverseTo(key, options) {
+    traverseTo(key: unknown, options?: NavigateOptions) {
       var init = options && typeof options === 'object' ? options : {};
       if (opaqueOriginDocument()) {
         return rejectedResult(new DOMException('No entry with that key', 'InvalidStateError'));
       }
       for (var index = 0; index < entries.length; index++) {
-        if (RECORDS.get(entries[index]).key === String(key)) {
+        if (RECORDS.get(entries[index]!)!.key === String(key)) {
           return this.__traverse(index, init);
         }
       }
       return rejectedResult(new DOMException('No entry with that key', 'InvalidStateError'));
     }
-    __traverse(index, init) {
+    __traverse(index: number, init: NavigateOptions) {
       if (navigationBlocked()) return blockedResult();
       if (activeIntercept !== null && !activeIntercept.done &&
           activeIntercept.traverseIndex === index &&
@@ -22,10 +22,10 @@
       }
       abortOngoing();
       var self = this;
-      var resolveCommitted;
-      var rejectCommitted;
-      var resolveFinished;
-      var rejectFinished;
+      var resolveCommitted: ((value: unknown) => void) | undefined;
+      var rejectCommitted: ((error: unknown) => void) | undefined;
+      var resolveFinished: ((value: unknown) => void) | undefined;
+      var rejectFinished: ((error: unknown) => void) | undefined;
       var committed = new Promise(function (resolve, reject) {
         resolveCommitted = resolve;
         rejectCommitted = reject;
@@ -36,7 +36,7 @@
       });
       committed.catch(function () {});
       finished.catch(function () {});
-      var record = {
+      var record: NavActiveIntercept = {
         event: null,
         resolve: resolveFinished,
         reject: rejectFinished,
@@ -61,10 +61,10 @@
       var begin = function () {
         if (record.done) return;
         var generation = ++navigationGeneration;
-        var destination = entries[index];
-        var rec = RECORDS.get(destination);
-        var before = entries[current];
-        var beforeRecord = RECORDS.get(before);
+        var destination = entries[index]!;
+        var rec = RECORDS.get(destination)!;
+        var before = entries[current]!;
+        var beforeRecord = RECORDS.get(before)!;
         var frameElement = globalThis.frameElement;
         var inFrame = frameElement !== undefined && frameElement !== null &&
           typeof frameElement === 'object';
@@ -100,8 +100,8 @@
           if (!record.done) {
             record.done = true;
             if (activeIntercept === record) activeIntercept = null;
-            rejectCommitted(outcome.error);
-            rejectFinished(outcome.error);
+            rejectCommitted!(outcome.error);
+            rejectFinished!(outcome.error);
           }
           return;
         }
@@ -110,8 +110,8 @@
           record.done = true;
           if (activeIntercept === record) activeIntercept = null;
           var aborted = abortError('The navigation was aborted');
-          rejectCommitted(aborted);
-          rejectFinished(aborted);
+          rejectCommitted!(aborted);
+          rejectFinished!(aborted);
           return;
         }
         var intercepted = event.__intercepted === true;
@@ -148,7 +148,7 @@
           }
           if (intercepted) {
             if (typeof pre.resolveCommitted === 'function') {
-              pre.resolveCommitted(destination);
+              pre.resolveCommitted!(destination);
             }
             resolveTransitionCommitted(event, destination);
             dispatchCurrentEntryChange(self, 'traverse', before);
@@ -183,7 +183,7 @@
       }
       return { committed: committed, finished: finished };
     }
-    __startFinish(event, entry, record, resolveFinished, rejectFinished) {
+    __startFinish(event: NavigateEvent, entry: NavigationHistoryEntry, record: NavActiveIntercept, resolveFinished: (value: unknown) => void, rejectFinished: (error: unknown) => void) {
       var self = this;
       function success() {
         if (record.done) return;
@@ -206,7 +206,7 @@
           event.__transitionResolve(undefined);
         }
       }
-      function failure(error) {
+      function failure(error: unknown) {
         if (record.done) return;
         record.done = true;
         if (activeIntercept === record) activeIntercept = null;
@@ -243,17 +243,17 @@
         Promise.resolve().then(success);
       }
     }
-    __finishIntercept(event, entry, pre?: { committed: Promise<unknown>; finished: Promise<unknown>; resolveCommitted?: (value: unknown) => void; rejectCommitted?: (reason: unknown) => void; resolveFinished?: (value: unknown) => void; rejectFinished?: (reason: unknown) => void; record: { event?: unknown; done: boolean; pending?: boolean } }) {
+    __finishIntercept(event: NavigateEvent, entry: NavigationHistoryEntry, pre?: FinishPre) {
       if (pre === undefined || pre === null) {
         if (isCrossDocumentNonIntercept(event)) {
           return pendingResult(event);
         }
       }
-      var committed;
-      var finished;
-      var resolveFinished;
-      var rejectFinished;
-      var record;
+      var committed: Promise<unknown>;
+      var finished: Promise<unknown>;
+      var resolveFinished: ((value: unknown) => void) | undefined;
+      var rejectFinished: ((error: unknown) => void) | undefined;
+      var record: NavActiveIntercept;
       if (pre !== undefined && pre !== null) {
         committed = pre.committed;
         finished = pre.finished;
@@ -265,7 +265,7 @@
         activeIntercept = record;
         record.pending = false;
         prepareTransition(event);
-        pre.resolveCommitted(entry);
+        pre.resolveCommitted!(entry);
         resolveTransitionCommitted(event, entry);
       } else {
         finished = new Promise(function (resolve, reject) {
@@ -273,11 +273,11 @@
           rejectFinished = reject;
         });
         finished.catch(function () {});
-        var rejectCommitted;
+        var rejectCommitted: ((error: unknown) => void) | undefined;
         if (event.__intercepted === true) {
           committed = Promise.resolve(entry);
         } else {
-          var resolveCommitted;
+          var resolveCommitted: ((value: unknown) => void) | undefined;
           committed = new Promise(function (resolve, reject) {
             resolveCommitted = resolve;
             rejectCommitted = reject;
@@ -286,7 +286,7 @@
           event.__resolveCommitted = resolveCommitted;
           event.__rejectCommitted = rejectCommitted;
           if (!isCrossDocumentNonIntercept(event)) {
-            resolveCommitted(entry);
+            resolveCommitted!(entry);
           }
         }
         prepareTransition(event);
@@ -302,18 +302,18 @@
         };
         activeIntercept = record;
       }
-      this.__startFinish(event, entry, record, resolveFinished, rejectFinished);
+      this.__startFinish(event, entry, record, resolveFinished!, rejectFinished!);
       return { committed: committed, finished: finished };
     }
-    __finishDeferred(event, commit, pre?: { committed: Promise<unknown>; finished: Promise<unknown>; resolveCommitted?: (value: unknown) => void; rejectCommitted?: (reason: unknown) => void; resolveFinished?: (value: unknown) => void; rejectFinished?: (reason: unknown) => void; record: { event?: unknown; done: boolean; pending?: boolean } }) {
+    __finishDeferred(event: NavigateEvent, commit: () => unknown, pre?: FinishPre) {
       var self = this;
-      var resolveCommitted;
-      var rejectCommitted;
-      var resolveFinished;
-      var rejectFinished;
-      var committed;
-      var finished;
-      var record;
+      var resolveCommitted: ((value: unknown) => void) | undefined;
+      var rejectCommitted: ((error: unknown) => void) | undefined;
+      var resolveFinished: ((value: unknown) => void) | undefined;
+      var rejectFinished: ((error: unknown) => void) | undefined;
+      var committed: Promise<unknown>;
+      var finished: Promise<unknown>;
+      var record: NavActiveIntercept;
       if (pre !== undefined && pre !== null) {
         committed = pre.committed;
         finished = pre.finished;

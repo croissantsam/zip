@@ -1,6 +1,6 @@
-  var SELECTION_DRAG = null;
-  function selectionUserSelectNone(element) {
-    var current = element;
+  var SELECTION_DRAG: { node: El; anchor: number } | null = null;
+  function selectionUserSelectNone(element: El) {
+    var current: El | null = element;
     while (current !== null && current !== undefined && current.nodeType === 1) {
       var value = null;
       try {
@@ -15,22 +15,22 @@
         }
       } catch (error) {}
       if (value === 'none') return true;
-      current = current.parentElement;
+      current = current.parentElement as unknown as El | null;
     }
     return false;
   }
-  function selectionPoint(element, x, y) {
+  function selectionPoint(element: El, x: number, y: number) {
     if (element === null || element === undefined) return null;
-    if (element.nodeType !== 1) element = element.parentElement;
+    if (element.nodeType !== 1) element = element.parentElement as unknown as El;
     if (element === null || element === undefined) return null;
     if (typeof globalThis.__zipIsNodeInert === 'function' && globalThis.__zipIsNodeInert(element)) return null;
     if (selectionUserSelectNone(element)) return null;
-    var textNode = null;
+    var textNode: El | null = null;
     var text = '';
     for (var child = element.firstChild; child !== null && child !== undefined; child = child.nextSibling) {
-      if (child.nodeType === 3 && typeof child.data === 'string') {
-        if (textNode === null) textNode = child;
-        text += child.data;
+      if (child.nodeType === 3 && typeof (child as unknown as El)['data'] === 'string') {
+        if (textNode === null) textNode = child as unknown as El;
+        text += (child as unknown as El)['data'];
       }
     }
     if (textNode === null || text.length === 0) return null;
@@ -64,7 +64,7 @@
     if (offset > text.length) offset = text.length;
     return { node: textNode, offset: offset, text: text };
   }
-  globalThis.__zipSelectionPointerDown = function (x, y, target) {
+  globalThis.__zipSelectionPointerDown = (function (x: number, y: number, target: El) {
     SELECTION_DRAG = null;
     var point = selectionPoint(target, x, y);
     if (point === null) return;
@@ -79,8 +79,8 @@
         selection.addRange(range);
       } catch (error) {}
     }
-  };
-  globalThis.__zipSelectionPointerMove = function (x, y, target) {
+  } as unknown as (...args: unknown[]) => unknown);
+  globalThis.__zipSelectionPointerMove = (function (x: number, y: number, target: El) {
     if (SELECTION_DRAG === null) return;
     var point = selectionPoint(target, x, y);
     if (point === null) return;
@@ -96,12 +96,12 @@
       range.setEnd(point.node, end);
       selection.addRange(range);
     } catch (error) {}
-  };
+  } as unknown as (...args: unknown[]) => unknown);
   globalThis.__zipSelectionPointerUp = function () {
     SELECTION_DRAG = null;
   };
 
-  function rawProperty(object, name) {
+  function rawProperty(object: Record<string, unknown> | null | undefined, name: string): unknown {
     if (object === null || object === undefined) return undefined;
     var value = object['__zip$' + name];
     return value === undefined ? object[name] : value;
@@ -110,7 +110,7 @@
 
   var HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 
-  function illegal(name) {
+  function illegal(name: string) {
     var constructor = function () {
       var target = new.target;
       if (target !== undefined && target !== constructor &&
@@ -118,7 +118,7 @@
           typeof NAMES === 'object' && NAMES !== null) {
         var tag = null;
         for (var local in NAMES) {
-          if (NAMES[local] === name) {
+          if ((NAMES as Record<string, string>)[local] === name) {
             tag = local;
             break;
           }
@@ -135,13 +135,15 @@
     return constructor;
   }
 
-  function define(target, name, value) {
+  function define(target: unknown, name: string, value: (this: El, ...args: never[]) => unknown): void;
+  function define(target: unknown, name: string, value: unknown): void;
+  function define(target: unknown, name: string, value: unknown): void {
     Object.defineProperty(target, name, {
       value: value, writable: true, configurable: true
     });
   }
 
-  function namedAccessor(fn, name) {
+  function namedAccessor<T extends object>(fn: T, name: string): T {
     Object.defineProperty(fn, 'name', { value: name, configurable: true });
     return fn;
   }

@@ -1,4 +1,4 @@
-  function WindowProxy(id, href, name, opener, referrer?, policy?) {
+  function WindowProxy(this: WindowProxyState, id: number, href: unknown, name: unknown, opener: unknown, referrer?: unknown, policy?: unknown) {
     Object.defineProperty(this, '__zipWindowId', { value: id, configurable: true });
     if (typeof referrer === 'string') {
       Object.defineProperty(this, '__zipPopupReferrer', { value: referrer, configurable: true });
@@ -19,14 +19,14 @@
     // The `opener` of a window proxy is an own accessor, and the first write
     // replaces it with a data property, as the WindowProxy object does.
     Object.defineProperty(this, 'opener', {
-      get: function () { return this.__zipWindowOpener; },
+      get: function (this: WindowProxyState) { return this.__zipWindowOpener; },
       enumerable: true,
       configurable: true
     });
 
     // The document of an empty window or of a `data:` address lives in this
     // realm, and the first read builds it. Another address has no document.
-    var proxy = this;
+    var proxy: WindowProxyState = this;
     Object.defineProperty(this, 'document', {
       get: function () {
         if (proxy.__zipDocument === undefined) {
@@ -47,7 +47,7 @@
     // A proxy delivers `message` to its own listeners: the page that holds it
     // is the only realm it has.
     Object.defineProperty(this, 'postMessage', {
-      value: function postMessage(data, targetOrigin) {
+      value: function postMessage(data: unknown, targetOrigin: unknown) {
         var init = {
           data: data,
           origin: targetOrigin === undefined || targetOrigin === null
@@ -55,7 +55,7 @@
           source: view
         };
         var deliver = function () {
-          var event = new MessageEvent('message', init as unknown as MessageEventInit<unknown>);
+          var event = new MessageEvent('message', init as unknown as MessageEventInit);
           dispatchMessage(proxy, event);
         };
         if (typeof setTimeout === 'function') setTimeout(deliver, 0);
@@ -65,7 +65,7 @@
       configurable: true
     });
     Object.defineProperty(this, 'addEventListener', {
-      value: function addEventListener(type, listener) {
+      value: function addEventListener(type: string, listener: unknown) {
         if (listener === null || listener === undefined) return;
         var list = listenersOf(proxy, type);
         if (list.indexOf(listener) < 0) list.push(listener);
@@ -74,7 +74,7 @@
       configurable: true
     });
     Object.defineProperty(this, 'removeEventListener', {
-      value: function removeEventListener(type, listener) {
+      value: function removeEventListener(type: string, listener: unknown) {
         var list = listenersOf(proxy, type);
         var index = list.indexOf(listener);
         if (index >= 0) list.splice(index, 1);
@@ -84,13 +84,13 @@
     });
     Object.defineProperty(this, 'onmessage', {
       get: function () { return proxy.__zipOnMessage; },
-      set: function (value) { proxy.__zipOnMessage = value; },
+      set: function (value: unknown) { proxy.__zipOnMessage = value; },
       enumerable: true,
       configurable: true
     });
     Object.defineProperty(this, 'onload', {
       get: function () { return proxy.__zipOnload; },
-      set: function (value) { proxy.__zipOnload = value; },
+      set: function (value: unknown) { proxy.__zipOnload = value; },
       enumerable: true,
       configurable: true
     });
@@ -98,7 +98,7 @@
     if (typeof setTimeout === 'function') {
       setTimeout(function () {
         if (proxy.__zipClosed === true) return;
-        var event;
+        var event: Event | { type: string; target: WindowProxyState };
         try { event = new Event('load'); }
         catch (error) { event = { type: 'load', target: proxy }; }
         try { Object.defineProperty(event, 'target', { value: proxy }); }
@@ -110,24 +110,24 @@
 
   // The window proxy semantics a plain object cannot carry: a write of `opener`
   // replaces the accessor of the object with the value.
-  function windowProxy(object) {
+  function windowProxy(object: object): WindowProxyState {
     return new Proxy(object, {
-      set: function (target, key, value) {
+      set: function (target: WindowProxyState, key: string | symbol, value: unknown) {
         if (key === 'opener') {
           Object.defineProperty(target, 'opener', {
             value: value, writable: true, enumerable: true, configurable: true
           });
           return true;
         }
-        target[key] = value;
+        (target as unknown as Record<string | symbol, unknown>)[key] = value;
         return true;
       }
-    });
+    }) as WindowProxyState;
   }
 
-  ['window', 'self', 'top', 'parent'].forEach(function (name) {
+  ['window', 'self', 'top', 'parent'].forEach(function (name: string) {
     Object.defineProperty(WindowProxy.prototype, name, {
-      get: function () { return this; },
+      get: function (this: WindowProxyState) { return this; },
       configurable: true
     });
   });

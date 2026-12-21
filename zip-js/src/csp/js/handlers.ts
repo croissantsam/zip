@@ -1,12 +1,12 @@
   // ----- Inline event handlers -----
 
-  function checkHandlerAttribute(element, name, explicitPosition, directSource?: unknown) {
+  function checkHandlerAttribute(element: ZipCspNode | null | undefined, name: unknown, explicitPosition: unknown, directSource?: unknown): boolean {
     if (element === null || element === undefined || element.nodeType !== 1) return true;
-    var document_ = element.ownerDocument || globalThis.document;
+    var document_: ZipCspDoc | null | undefined = element.ownerDocument || globalThis.document;
     if (document_ === null || document_ === undefined) return true;
     if (policiesOf(document_).length === 0) return true;
     var value = null;
-    try { value = element.getAttribute(name); } catch (error) { value = null; }
+    try { value = element.getAttribute!(name as string); } catch (error) { value = null; }
     if ((value === null || value === undefined) &&
         typeof directSource === 'string') {
       return inlineAllowedForDocument(
@@ -14,12 +14,12 @@
     }
     if (value === null || value === undefined) return true;
     var key = String(name).toLowerCase();
-    var cache = null;
+    var cache: Record<string, string | boolean> | null = null;
     try { cache = element.__zipCSPHandlers || null; } catch (error) { cache = null; }
     if (cache !== null && cache[key] === String(value)) {
       return cache[key + ':allowed'] !== false;
     }
-    var extra: { element: unknown; lineNumber?: number; columnNumber?: number } = {element: element};
+    var extra: ZipCspExtra = {element: element};
     if (explicitPosition === true) {
       extra.lineNumber = 0;
       extra.columnNumber = 0;
@@ -39,20 +39,20 @@
     return allowed;
   }
 
-  globalThis.__zipCSPHandlerAllowed = function (element, name, source) {
+  (globalThis as unknown as ZipCspAssign).__zipCSPHandlerAllowed = function (element: ZipCspNode | null | undefined, name: unknown, source: unknown) {
     return checkHandlerAttribute(element, name, false, source);
   };
 
-  globalThis.__zipCSPHandlerAttributeChanged = function (element: ZipCspNode | null | undefined, name) {
+  (globalThis as unknown as ZipCspAssign).__zipCSPHandlerAttributeChanged = function (element: ZipCspNode | null | undefined, name: unknown) {
     if (element === null || element === undefined || element.nodeType !== 1) return;
     var attribute = String(name === undefined || name === null ? '' : name).toLowerCase();
     if (attribute.slice(0, 2) !== 'on' || attribute.length <= 2) return;
     checkHandlerAttribute(element, attribute, false);
   };
 
-  globalThis.__zipCSPCheckElementHandlers = function (element: ZipCspNode | null | undefined, parserPosition) {
+  (globalThis as unknown as ZipCspAssign).__zipCSPCheckElementHandlers = function (element: ZipCspNode | null | undefined, parserPosition: unknown) {
     if (element === null || element === undefined || element.nodeType !== 1) return;
-    var names = null;
+    var names: string[] | null = null;
     try {
       names = typeof element.getAttributeNames === 'function'
         ? element.getAttributeNames() : null;
@@ -66,23 +66,23 @@
     }
   };
 
-  globalThis.__zipCSPCheckDocumentHandlers = function (document_) {
+  (globalThis as unknown as ZipCspAssign).__zipCSPCheckDocumentHandlers = function (document_: ZipCspDoc | null | undefined) {
     if (document_ === null || document_ === undefined) return;
     if (policiesOf(document_).length === 0) return;
-    function visit(node) {
+    function visit(node: ZipCspNode | null | undefined): void {
       if (node === null || node === undefined) return;
       if (node.nodeType === 1) {
         globalThis.__zipCSPCheckElementHandlers(node, true);
-        var shadow = null;
+        var shadow: ZipCspNode | null | undefined = null;
         try {
           if (typeof globalThis.__zipShadowRootOf === 'function') {
-            shadow = globalThis.__zipShadowRootOf(node);
+            shadow = globalThis.__zipShadowRootOf(node) as ZipCspNode | null;
           }
           if (!shadow) shadow = node.shadowRoot || null;
         } catch (error) { shadow = null; }
         if (shadow !== null && shadow !== undefined) visit(shadow);
       }
-      var child = null;
+      var child: ZipCspNode | null = null;
       try { child = node.firstChild || null; } catch (error) { child = null; }
       while (child !== null) {
         visit(child);

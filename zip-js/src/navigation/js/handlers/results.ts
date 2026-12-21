@@ -1,8 +1,8 @@
-  function pendingResult(event) {
-    var resolveCommitted;
-    var rejectCommitted;
-    var resolveFinished;
-    var rejectFinished;
+  function pendingResult(event: NavigateEvent): unknown {
+    var resolveCommitted: ((value: unknown) => void) | undefined;
+    var rejectCommitted: ((error: unknown) => void) | undefined;
+    var resolveFinished: ((value: unknown) => void) | undefined;
+    var rejectFinished: ((error: unknown) => void) | undefined;
     var committed = new Promise(function (resolve, reject) {
       resolveCommitted = resolve;
       rejectCommitted = reject;
@@ -24,7 +24,7 @@
     return { committed: committed, finished: finished };
   }
 
-  function isCrossDocumentNonIntercept(event) {
+  function isCrossDocumentNonIntercept(event: NavigateEvent): boolean {
     return event.__intercepted !== true && event.__destination !== undefined &&
       event.__destination !== null && event.__destination.sameDocument === false;
   }
@@ -38,7 +38,7 @@
     return (globalThis as unknown as { __zipInitialAboutBlank?: boolean }).__zipInitialAboutBlank === true;
   }
 
-  function rejectedResult(error) {
+  function rejectedResult(error: unknown): unknown {
     var committed = Promise.reject(error);
     var finished = Promise.reject(error);
     committed.catch(function () {});

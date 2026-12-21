@@ -4,47 +4,47 @@ function CanvasGradient() {
   throw new TypeError('Illegal constructor');
 }
 
-function measureArguments(args) {
+function measureArguments(args: ArrayLike<unknown>): number[] {
   var values = [];
   for (var i = 0; i < args.length; i++) {
-    var value = Number(args[i]);
+    var value = Number(args[i]!);
     if (!isFinite(value)) throw new TypeError('the argument is not a finite number');
     values.push(value);
   }
   return values;
 }
 
-defineMethod('createLinearGradient', function createLinearGradient(x0, y0, x1, y1) {
+defineMethod('createLinearGradient', function createLinearGradient(this: CanvasContextLike, x0: unknown, y0: unknown, x1: unknown, y1: unknown) {
   var values = measureArguments(arguments);
   var gradient = Object.create(CanvasGradient.prototype);
   GRADIENT_DATA.set(gradient, {
-    kind: 'linear', x0: values[0], y0: values[1], x1: values[2], y1: values[3], stops: []
+    kind: 'linear', x0: values[0]!, y0: values[1]!, x1: values[2]!, y1: values[3]!, stops: []
   });
   return gradient;
 });
 
-defineMethod('createRadialGradient', function createRadialGradient(x0, y0, r0, x1, y1, r1) {
+defineMethod('createRadialGradient', function createRadialGradient(this: CanvasContextLike, x0: unknown, y0: unknown, r0: unknown, x1: unknown, y1: unknown, r1: unknown) {
   var values = measureArguments(arguments);
-  if (values[2] < 0 || values[5] < 0) throw domError('IndexSizeError', 'the radius is negative');
+  if (values[2]! < 0 || values[5]! < 0) throw domError('IndexSizeError', 'the radius is negative');
   var gradient = Object.create(CanvasGradient.prototype);
   GRADIENT_DATA.set(gradient, {
-    kind: 'radial', x0: values[0], y0: values[1], r0: values[2],
-    x1: values[3], y1: values[4], r1: values[5], stops: []
+    kind: 'radial', x0: values[0]!, y0: values[1]!, r0: values[2]!,
+    x1: values[3]!, y1: values[4]!, r1: values[5]!, stops: []
   });
   return gradient;
 });
 
-defineMethod('createConicGradient', function createConicGradient(startAngle, x, y) {
+defineMethod('createConicGradient', function createConicGradient(this: CanvasContextLike, startAngle: unknown, x: unknown, y: unknown) {
   var values = measureArguments(arguments);
   var gradient = Object.create(CanvasGradient.prototype);
   GRADIENT_DATA.set(gradient, {
-    kind: 'conic', start: values[0], x0: values[1], y0: values[2], stops: []
+    kind: 'conic', start: values[0]!, x0: values[1]!, y0: values[2]!, stops: []
   });
   return gradient;
 });
 
 Object.defineProperty(CanvasGradient.prototype, 'addColorStop', {
-  value: function addColorStop(offset, color) {
+  value: function addColorStop(this: object, offset: unknown, color: unknown) {
     var data = GRADIENT_DATA.get(this);
     if (data === undefined) throw new TypeError('Illegal invocation');
     var number = Number(offset);
@@ -53,7 +53,7 @@ Object.defineProperty(CanvasGradient.prototype, 'addColorStop', {
     var parsed = parseElementColor(String(color), null);
     if (parsed === null) throw domError('SyntaxError', 'the color is not valid');
     data.stops.push({ offset: number, color: parsed });
-    data.stops.sort(function (a, b) { return a.offset - b.offset; });
+    data.stops.sort(function (a: PaintStop, b: PaintStop) { return a.offset - b.offset; });
   },
   writable: true,
   configurable: true
@@ -63,16 +63,16 @@ function CanvasPattern() {
   throw new TypeError('Illegal constructor');
 }
 
-function isImageSource(object) {
+function isImageSource(object: unknown): boolean {
   if (object === null || typeof object !== 'object') return false;
   if (object instanceof OffscreenCanvas || object instanceof ImageBitmap) return true;
   if (object instanceof ImageData) return true;
-  if (typeof object.getContext === 'function' && object.localName === 'canvas') return true;
-  var name = object.localName;
+  if (typeof (object as { getContext?: unknown }).getContext === 'function' && (object as { localName?: unknown }).localName === 'canvas') return true;
+  var name = (object as { localName?: unknown }).localName;
   return name === 'img' || name === 'image' || name === 'video';
 }
 
-defineMethod('createPattern', function createPattern(image, repetition) {
+defineMethod('createPattern', function createPattern(this: CanvasContextLike, image: unknown, repetition?: unknown) {
   ensureSurface(this);
   if (!isImageSource(image)) throw new TypeError('the image is not an image source');
   var repeat = 'repeat';
@@ -89,17 +89,17 @@ defineMethod('createPattern', function createPattern(image, repetition) {
   if (image instanceof (ImageData as unknown as ImageSourceConstructor)) {
     sourceKind = 'data';
     data = { width: image.width, height: image.height, data: image.data };
-  } else if (isCanvasLike(image)) {
-    if (hasOpenLayer(image)) {
+  } else if (isCanvasLike(image as CanvasOwner)) {
+    if (hasOpenLayer(image as CanvasOwner)) {
       throw domError('InvalidStateError', 'the source canvas has an open layer');
     }
-    var canvasSize = ownerSize(image);
-    if (canvasSize[0] === 0 || canvasSize[1] === 0) {
+    var canvasSize = ownerSize(image as CanvasOwner);
+    if (canvasSize[0]! === 0 || canvasSize[1]! === 0) {
       throw domError('InvalidStateError', 'the source canvas is empty');
     }
     // The pattern keeps the pixels the canvas had when the pattern was made,
     // so a later resize or repaint does not change it.
-    var canvasSnapshot = snapshotSource(image);
+    var canvasSnapshot = snapshotSource(image as CanvasOwner);
     if (canvasSnapshot === null) {
       throw domError('InvalidStateError', 'the source canvas is empty');
     }
@@ -118,18 +118,18 @@ defineMethod('createPattern', function createPattern(image, repetition) {
   } else {
     // An `img`, `image` or `video` element: the pattern keeps the pixels of the
     // element at the time the pattern was made.
-    var elementEntry = elementImageEntry(image);
+    var elementEntry = elementImageEntry(image as CanvasOwner);
     if (elementEntry.status === 'broken') {
       throw domError('InvalidStateError', 'the source image could not be decoded');
     }
-    if (elementEntry.status !== 'ready' || elementEntry.image.width === 0 ||
-        elementEntry.image.height === 0) {
+    if (elementEntry.status !== 'ready' || elementEntry.image!.width === 0 ||
+        elementEntry.image!.height === 0) {
       return null;
     }
     sourceKind = 'data';
     data = {
-      width: elementEntry.image.width, height: elementEntry.image.height,
-      data: new Uint8ClampedArray(elementEntry.image.data)
+      width: elementEntry.image!.width, height: elementEntry.image!.height,
+      data: new Uint8ClampedArray(elementEntry.image!.data)
     };
   }
   PATTERN_DATA.set(pattern, {
@@ -138,29 +138,29 @@ defineMethod('createPattern', function createPattern(image, repetition) {
   return pattern;
 });
 
-function matrixFromValue(value) {
+function matrixFromValue(value: unknown): number[] {
   if (value instanceof DOMMatrix) {
     return [value.a, value.b, value.c, value.d, value.e, value.f];
   }
   if (value === null || typeof value !== 'object') {
     throw new TypeError('the matrix is not an object');
   }
-  var twoDimensional = [];
+  var twoDimensional: number[] = [];
   var keys = ['a', 'b', 'c', 'd', 'e', 'f'];
   var defaults = [1, 0, 0, 1, 0, 0];
   var has2d = false;
   for (var i = 0; i < keys.length; i++) {
-    if (value[keys[i]] !== undefined) {
+    if ((value as Record<string, unknown>)[keys[i]!]! !== undefined) {
       has2d = true;
-      twoDimensional.push(Number(value[keys[i]]));
+      twoDimensional.push(Number((value as Record<string, unknown>)[keys[i]!]!));
     } else {
-      twoDimensional.push(defaults[i]);
+      twoDimensional.push(defaults[i]!);
     }
   }
   var has3d = false;
   for (var row = 1; row <= 4; row++) {
     for (var column = 1; column <= 4; column++) {
-      if (value['m' + row + column] !== undefined) has3d = true;
+      if ((value as Record<string, unknown>)['m' + row + column]! !== undefined) has3d = true;
     }
   }
   if (has2d && has3d) throw new TypeError('the matrix mixes two-dimensional and three-dimensional members');
@@ -169,7 +169,7 @@ function matrixFromValue(value) {
     var names = ['m11', 'm12', 'm21', 'm22', 'm41', 'm42'];
     var flat = ['a', 'b', 'c', 'd', 'e', 'f'];
     for (var k = 0; k < names.length; k++) {
-      if (value[names[k]] !== undefined) m[k] = Number(value[names[k]]);
+      if ((value as Record<string, unknown>)[names[k]!]! !== undefined) m[k] = Number((value as Record<string, unknown>)[names[k]!]!);
     }
     return m;
   }
@@ -177,7 +177,7 @@ function matrixFromValue(value) {
 }
 
 Object.defineProperty(CanvasPattern.prototype, 'setTransform', {
-  value: function setTransform(transform) {
+  value: function setTransform(this: object, transform: unknown) {
     var data = PATTERN_DATA.get(this);
     if (data === undefined) throw new TypeError('Illegal invocation');
     data.matrix = matrixFromValue(transform);
@@ -188,21 +188,21 @@ Object.defineProperty(CanvasPattern.prototype, 'setTransform', {
 
 // --- ImageData ---
 
-function ImageDataSettings(settings) {
+function ImageDataSettings(settings: unknown) {
   var colorSpace = 'srgb';
   var pixelFormat = 'rgba-unorm8';
   if (settings !== undefined && settings !== null) {
     if (typeof settings !== 'object') {
       throw new TypeError('the settings are not an object');
     }
-    if (settings.colorSpace !== undefined) {
-      colorSpace = String(settings.colorSpace);
+    if ((settings as { colorSpace?: unknown }).colorSpace !== undefined) {
+      colorSpace = String((settings as { colorSpace?: unknown }).colorSpace);
       if (colorSpace !== 'srgb' && colorSpace !== 'display-p3') {
         throw new TypeError('the color space is not valid');
       }
     }
-    if (settings.pixelFormat !== undefined) {
-      pixelFormat = String(settings.pixelFormat);
+    if ((settings as { pixelFormat?: unknown }).pixelFormat !== undefined) {
+      pixelFormat = String((settings as { pixelFormat?: unknown }).pixelFormat);
       if (pixelFormat !== 'rgba-unorm8' && pixelFormat !== 'rgba-float16' &&
           pixelFormat !== 'rgba-unorm16') {
         throw new TypeError('the pixel format is not valid');
@@ -212,13 +212,13 @@ function ImageDataSettings(settings) {
   return { colorSpace: colorSpace, pixelFormat: pixelFormat };
 }
 
-function defineImageDataProperty(target, name, value) {
+function defineImageDataProperty(target: object, name: PropertyKey, value: unknown) {
   Object.defineProperty(target, name, {
     value: value, writable: false, enumerable: true, configurable: false
   });
 }
 
-function ImageData(first: unknown, second?: unknown, third?: unknown, fourth?: unknown) {
+function ImageData(this: object, first: unknown, second?: unknown, third?: unknown, fourth?: unknown) {
   if (!(this instanceof ImageData)) {
     throw new TypeError("Failed to construct 'ImageData': use new");
   }
@@ -300,7 +300,7 @@ function ImageData(first: unknown, second?: unknown, third?: unknown, fourth?: u
   defineImageDataProperty(this, 'pixelFormat', settings.pixelFormat);
 }
 
-function imageDataFrom(width, height, data, colorSpace, pixelFormat) {
+function imageDataFrom(width: number, height: number, data: unknown, colorSpace?: string, pixelFormat?: string) {
   var image = Object.create(ImageData.prototype);
   defineImageDataProperty(image, 'width', width);
   defineImageDataProperty(image, 'height', height);
@@ -346,14 +346,14 @@ defineMethod('getImageData', function getImageData(sx, sy, sw, sh, settings) {
   if (data.surface.tainted) throw domError('SecurityError', 'the canvas is tainted by a cross-origin image');
   var values = [];
   for (var i = 0; i < 4; i++) {
-    var value = Number(arguments[i]);
+    var value = Number(arguments[i]!);
     if (!isFinite(value)) throw new TypeError('the argument is not a finite number');
     values.push(value);
   }
-  var startX = toInteger(values[0]);
-  var startY = toInteger(values[1]);
-  var width = toInteger(values[2]);
-  var height = toInteger(values[3]);
+  var startX = toInteger(values[0]!);
+  var startY = toInteger(values[1]!);
+  var width = toInteger(values[2]!);
+  var height = toInteger(values[3]!);
   if (width === 0 || height === 0) throw domError('IndexSizeError', 'the size is zero');
   if (width < 0) { startX += width; width = -width; }
   if (height < 0) { startY += height; height = -height; }
@@ -371,10 +371,10 @@ defineMethod('getImageData', function getImageData(sx, sy, sw, sh, settings) {
       if (sourceX < 0 || sourceX >= surface.width) continue;
       var from = (sourceY * surface.width + sourceX) * 4;
       var to = (y * width + x) * 4;
-      bytes[to] = surface.data[from];
-      bytes[to + 1] = surface.data[from + 1];
-      bytes[to + 2] = surface.data[from + 2];
-      bytes[to + 3] = surface.data[from + 3];
+      bytes[to] = surface.data[from]!;
+      bytes[to + 1] = surface.data[from + 1]!;
+      bytes[to + 2] = surface.data[from + 2]!;
+      bytes[to + 3] = surface.data[from + 3]!;
     }
   }
   return imageDataFrom(width, height, bytes, options.colorSpace, options.pixelFormat);
@@ -388,12 +388,12 @@ defineMethod('putImageData', function putImageData(image, dx, dy, dirtyX, dirtyY
   if (data.surface.invalid) return;
   if (!(image instanceof (ImageData as unknown as ImageSourceConstructor))) throw new TypeError('the argument is not ImageData');
   if (arguments.length < 3) throw new TypeError('3 arguments required');
-  function requireFinite(value) {
+  function requireFinite(value: unknown): number {
     var number = Number(value);
     if (!isFinite(number)) throw new TypeError('the argument is not a finite number');
     return toInteger(number);
   }
-  function optional(value) {
+  function optional(value: unknown): number | undefined {
     if (value === undefined) return undefined;
     return requireFinite(value);
   }
@@ -427,10 +427,10 @@ defineMethod('putImageData', function putImageData(image, dx, dy, dirtyX, dirtyY
       if (targetX < 0 || targetX >= surface.width) continue;
       var from = (y * width + x) * 4;
       var to = (targetY * surface.width + targetX) * 4;
-      surface.data[to] = image.data[from];
-      surface.data[to + 1] = image.data[from + 1];
-      surface.data[to + 2] = image.data[from + 2];
-      surface.data[to + 3] = image.data[from + 3];
+      surface.data[to] = image.data[from]!;
+      surface.data[to + 1] = image.data[from + 1]!;
+      surface.data[to + 2] = image.data[from + 2]!;
+      surface.data[to + 3] = image.data[from + 3]!;
     }
   }
 });

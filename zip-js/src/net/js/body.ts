@@ -1,7 +1,7 @@
   // ------------------------------------------------------------------ Body --
 
   // One chunk as bytes: a buffer, a view of one, or a string.
-  function chunkBytes(value) {
+  function chunkBytes(value: unknown): Uint8Array {
     if (value instanceof Uint8Array) {
       return value;
     }
@@ -16,7 +16,7 @@
 
   // The stream of a body that holds its bytes already: the bytes go out in
   // chunks of at most 16 KiB. A body that is a stream keeps that stream.
-  function bodyStream(record) {
+  function bodyStream(record: BodyRecord): StreamLike | null {
     if (record.stream !== null && record.stream !== undefined) {
       return record.stream;
     }
@@ -27,7 +27,7 @@
     var bytes = record.buffer;
     var offset = 0;
     record.stream = new globalThis.ReadableStream({
-      pull: function (controller) {
+      pull: function (controller: StreamControllerLike) {
         if (offset >= bytes.length) {
           controller.close();
           return;
@@ -36,13 +36,13 @@
         controller.enqueue(bytes.slice(offset, end));
         offset = end;
       }
-    });
+    }) as unknown as StreamLike;
     return record.stream;
   }
 
   // Marks a byte array so that Promise resolution does not look up a `then`
   // the page may have placed on Object.prototype.
-  function shieldBytes(bytes) {
+  function shieldBytes<T extends Uint8Array>(bytes: T): T {
     try {
       Object.defineProperty(bytes, 'then', {
         value: undefined, writable: true, configurable: true
@@ -51,26 +51,26 @@
     return bytes;
   }
 
-  function readStream(stream) {
+  function readStream(stream: StreamLike): Promise<Uint8Array> {
     if (typeof stream.getReader !== 'function') {
       return Promise.reject(new TypeError('The body is not a readable stream'));
     }
-    var reader;
+    var reader: BodyReader;
     try {
-      reader = stream.getReader();
+      reader = (stream as unknown as ChunkReader).getReader();
     } catch (error) {
       return Promise.reject(error);
     }
-    var chunks = [];
+    var chunks: Uint8Array[] = [];
     var total = 0;
-    function step() {
-      return reader.read().then(function (result) {
+    function step(): Promise<Uint8Array> {
+      return reader.read().then(function (result: BodyReaderResult): Uint8Array | Promise<Uint8Array> {
         if (result.done) {
           var out = new Uint8Array(total);
           var at = 0;
           for (var index = 0; index < chunks.length; index++) {
-            out.set(chunks[index], at);
-            at += chunks[index].length;
+            out.set(chunks[index]!, at);
+            at += chunks[index]!.length;
           }
           if (typeof reader.releaseLock === 'function') {
             reader.releaseLock();
@@ -91,18 +91,18 @@
     return step();
   }
 
-  function bodyRecord(owner) {
-    return owner.__zipBody === undefined ? {} : owner.__zipBody;
+  function bodyRecord(owner: { __zipBody?: BodyRecord }): BodyRecord {
+    return owner.__zipBody === undefined ? {} as BodyRecord : owner.__zipBody;
   }
 
-  function checkUnused(record) {
+  function checkUnused(record: BodyRecord) {
     if (record.bodyUsed === true) {
       throw new TypeError('Body has already been used');
     }
   }
 
   // Reports whether a body stream is locked or disturbed.
-  function streamUnusable(stream) {
+  function streamUnusable(stream: StreamLike | null | undefined): boolean {
     if (stream === null || stream === undefined) return false;
     if (stream.locked === true) return true;
     return typeof globalThis.__zipReadableDisturbed === 'function' &&
@@ -111,7 +111,7 @@
 
   // The bytes of one body, read once. A body that is a stream is drained.
   // A response or request with no body at all keeps `bodyUsed` false.
-  function bodyBytes(record) {
+  function bodyBytes(record: BodyRecord): Promise<Uint8Array> {
     if (record.signal !== null && record.signal !== undefined &&
         record.signal.aborted === true) {
       return Promise.reject(abortReason(record.signal));
@@ -148,11 +148,11 @@
   // The boundary parameter of a multipart Content-Type. A quoted value takes
   // backslash escapes, and an empty value does not count, so a later
   // `boundary` parameter can supply the name.
-  function boundaryOf(type) {
+  function boundaryOf(type: string): string | null {
     var index = type.indexOf(';');
     while (index !== -1) {
       index += 1;
-      while (index < type.length && /[\t\n\r ]/.test(type[index])) index += 1;
+      while (index < type.length && /[\t\n\r ]/.test(type[index]!)) index += 1;
       var nameStart = index;
       while (index < type.length && type[index] !== '=' && type[index] !== ';') index += 1;
       var name = type.slice(nameStart, index).trim().toLowerCase();
@@ -161,7 +161,7 @@
         continue;
       }
       index += 1;
-      while (index < type.length && /[\t\n\r ]/.test(type[index])) index += 1;
+      while (index < type.length && /[\t\n\r ]/.test(type[index]!)) index += 1;
       var value = '';
       if (type[index] === '"') {
         index += 1;
@@ -194,7 +194,7 @@
   // the Content-Type header, and a body of another type is a TypeError. Lines
   // of a boundary take required CRLF, optional transport padding, and only a
   // close delimiter may be followed by an epilogue.
-  function parseMultipart(bytes, contentType) {
+  function parseMultipart(bytes: Uint8Array, contentType: unknown): FormData {
     var type = String(contentType || '');
     if (mimeTypeOf(type) !== 'multipart/form-data') {
       throw new TypeError('The body is not multipart/form-data');
@@ -204,14 +204,14 @@
       throw new TypeError('The multipart body has no boundary');
     }
     var delimiter = encodeUtf8('--' + boundary);
-    function startsAt(at, needle) {
+    function startsAt(at: number, needle: Uint8Array): boolean {
       if (at + needle.length > bytes.length) return false;
       for (var index = 0; index < needle.length; index++) {
         if (bytes[at + index] !== needle[index]) return false;
       }
       return true;
     }
-    function nextBoundary(from) {
+    function nextBoundary(from: number): { index: number; close: boolean; after: number } | null {
       for (var at = from; at + delimiter.length <= bytes.length; at++) {
         if (!startsAt(at, delimiter)) continue;
         if (at !== 0 && !(at >= 2 && bytes[at - 2] === 0x0d &&
@@ -230,7 +230,7 @@
       }
       return null;
     }
-    function closeValid(after) {
+    function closeValid(after: number): boolean {
       while (bytes[after] === 0x20 || bytes[after] === 0x09) after++;
       if (after === bytes.length) return true;
       return bytes[after] === 0x0d && bytes[after + 1] === 0x0a;
@@ -276,13 +276,13 @@
       var partType = '';
       var lines = headText.split(/\r?\n/);
       for (var l = 0; l < lines.length; l++) {
-        var colon = lines[l].indexOf(':');
+        var colon = lines[l]!.indexOf(':');
         if (colon === -1) continue;
-        var headerName = lines[l].slice(0, colon).trim().toLowerCase();
+        var headerName = lines[l]!.slice(0, colon).trim().toLowerCase();
         if (headerName === 'content-disposition') {
-          disposition = lines[l].slice(colon + 1).trim();
+          disposition = lines[l]!.slice(colon + 1).trim();
         } else if (headerName === 'content-type') {
-          partType = lines[l].slice(colon + 1).trim();
+          partType = lines[l]!.slice(colon + 1).trim();
         }
       }
       var nameValue = dispositionParam(disposition, 'name');
@@ -308,12 +308,12 @@
   }
 
   // Parses the bytes of a form body into a FormData.
-  function parseFormData(bytes, contentType) {
+  function parseFormData(bytes: Uint8Array, contentType: unknown): FormData {
     var type = mimeTypeOf(String(contentType || ''));
     if (type === 'application/x-www-form-urlencoded') {
       var form = new FormData();
       var params = new URLSearchParams(decodeUtf8(bytes, true));
-      params.forEach(function (value, name) {
+      params.forEach(function (value: string, name: string) {
         form.append(name, value);
       });
       return form;
@@ -322,7 +322,7 @@
   }
 
   // The end of the field lines of one multipart part: CRLF CRLF or LF LF.
-  function findHeaderEnd(part) {
+  function findHeaderEnd(part: Uint8Array): { index: number; length: number } {
     for (var at = 0; at < part.length; at++) {
       if (part[at] === 0x0d && part[at + 1] === 0x0a &&
           part[at + 2] === 0x0d && part[at + 3] === 0x0a) {
@@ -335,11 +335,11 @@
     return { index: -1, length: 0 };
   }
 
-  function installBody(prototype) {
-    defineMethod(prototype, 'text', function text() {
-      return bodyBytes(bodyRecord(this)).then(decodeUtf8);
+  function installBody(prototype: object) {
+    defineMethod(prototype, 'text', function text(this: BodyOwner) {
+      return bodyBytes(bodyRecord(this)).then(decodeUtf8 as (bytes: Uint8Array) => string);
     });
-    defineMethod(prototype, 'textStream', function textStream() {
+    defineMethod(prototype, 'textStream', function textStream(this: BodyOwner) {
       var record = bodyRecord(this);
       if (record.bodyUsed === true) {
         throw new TypeError('Body has already been used');
@@ -353,46 +353,46 @@
       }
       if (!hasBody) {
         return new globalThis.ReadableStream({
-          start: function (controller) { controller.close(); }
+          start: function (controller: StreamControllerLike) { controller.close(); }
         });
       }
       record.bodyUsed = true;
       var source = record.stream;
       if (source === null || source === undefined) {
         source = new globalThis.ReadableStream({
-          start: function (controller) {
-            controller.enqueue(record.buffer.slice(0));
+          start: function (controller: StreamControllerLike) {
+            controller.enqueue((record.buffer as Uint8Array).slice(0));
             controller.close();
           }
-        });
+        }) as unknown as StreamLike;
       }
-      return source.pipeThrough(new globalThis.TextDecoderStream());
+      return source.pipeThrough!(new globalThis.TextDecoderStream());
     });
-    defineMethod(prototype, 'bytes', function bytes() {
+    defineMethod(prototype, 'bytes', function bytes(this: BodyOwner) {
       return bodyBytes(bodyRecord(this));
     });
-    defineMethod(prototype, 'json', function json() {
-      return this.text().then(function (body) {
+    defineMethod(prototype, 'json', function json(this: BodyOwner) {
+      return this.text().then(function (body: string) {
         return JSON.parse(body);
       });
     });
-    defineMethod(prototype, 'arrayBuffer', function arrayBuffer() {
-      return bodyBytes(bodyRecord(this)).then(function (value) {
+    defineMethod(prototype, 'arrayBuffer', function arrayBuffer(this: BodyOwner) {
+      return bodyBytes(bodyRecord(this)).then(function (value: Uint8Array) {
         return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
       });
     });
-    defineMethod(prototype, 'blob', function blob() {
+    defineMethod(prototype, 'blob', function blob(this: BodyOwner) {
       var record = bodyRecord(this);
       var type = record.state === undefined ? '' : mimeTypeFromState(record.state);
-      return bodyBytes(record).then(function (value) {
-        return new Blob([value], { type: type });
+      return bodyBytes(record).then(function (value: Uint8Array) {
+        return new Blob([value as unknown as BlobPart], { type: type });
       });
     });
-    defineMethod(prototype, 'formData', function formData() {
+    defineMethod(prototype, 'formData', function formData(this: BodyOwner) {
       var record = bodyRecord(this);
       var type = this.headers && typeof this.headers.get === 'function'
         ? (this.headers.get('content-type') || '') : '';
-      return bodyBytes(record).then(function (value) {
+      return bodyBytes(record).then(function (value: Uint8Array) {
         if (value.length === 0 && record.nullBody === true &&
             mimeTypeOf(type) === 'multipart/form-data') {
           throw new TypeError('The multipart body is missing');
@@ -400,21 +400,21 @@
         return parseFormData(value, type);
       });
     });
-    defineMethod(prototype, 'clone', function clone() {
+    defineMethod(prototype, 'clone', function clone(this: BodyOwner) {
       var record = recordOfBodyOwner(this);
       var copy = cloneBodyRecord(record);
       var owner = Object.create(Object.getPrototypeOf(this));
       if (this instanceof Request) {
-        copy.signal = cloneSignal(record.signal);
-        REQUESTS.set(owner, copy);
+        copy.signal = cloneSignal(record.signal) as AbortSignalLike | undefined;
+        REQUESTS.set(owner, copy as RequestState);
       } else {
-        RESPONSES.set(owner, copy);
+        RESPONSES.set(owner, copy as ResponseState);
       }
       attachBody(owner, copy);
       return owner;
     });
     Object.defineProperty(prototype, 'bodyUsed', {
-      get: function () {
+      get: function (this: BodyOwner) {
         if (this.__zipBody === undefined) return false;
         if (this.__zipBody.bodyUsed === true) return true;
         var stream = this.__zipBody.stream;
@@ -426,33 +426,23 @@
     });
   }
 
-  function recordOfBodyOwner(owner) {
+  function recordOfBodyOwner(owner: BodyOwner): BodyRecord {
     if (typeof Request === 'function' && owner instanceof Request) {
-      return REQUESTS.get(owner);
+      return REQUESTS.get(owner) as RequestState;
     }
     return responseRecord(owner);
   }
 
-  interface CloneRecord {
-    [key: string]: unknown;
-    buffer?: unknown;
-    stream?: { tee?: () => unknown[] } | null;
-    bodyUsed?: boolean;
-    headers?: unknown;
-    signal?: unknown;
-    state?: { list: unknown[][]; guard: unknown; names?: Record<string, unknown> };
-  }
-
   // A copy of one body record: the bytes are copied, and a body that is a
   // stream is teed so the two copies read their own branch.
-  function cloneBodyRecord(record) {
+  function cloneBodyRecord(record: BodyRecord): BodyRecord {
     if (record.bodyUsed === true) {
       throw new TypeError('Body has already been used');
     }
-    var copy = {} as CloneRecord;
+    var copy = {} as BodyRecord;
     var keys = Object.keys(record);
     for (var index = 0; index < keys.length; index++) {
-      copy[keys[index]] = record[keys[index]];
+      copy[keys[index]!] = record[keys[index]!];
     }
     copy.buffer = record.buffer === null || record.buffer === undefined
       ? null : new Uint8Array(record.buffer);
@@ -469,18 +459,18 @@
         throw new TypeError('Cannot clone a stream body');
       }
       var branches = stream.tee();
-      record.stream = branches[0];
-      copy.stream = branches[1];
+      record.stream = branches[0]!;
+      copy.stream = branches[1]!;
       copy.buffer = null;
     }
     if (record.state !== undefined) {
-      var list = [];
+      var list: [string, string][] = [];
       for (var position = 0; position < record.state.list.length; position++) {
-        list.push([record.state.list[position][0], record.state.list[position][1]]);
+        list.push([record.state.list[position]![0], record.state.list[position]![1]]);
       }
       copy.state = { list: list, guard: record.state.guard };
       if (record.state.names !== undefined) {
-        copy.state.names = Object.create(record.state.names);
+        copy.state.names = Object.create(record.state.names) as Record<string, string>;
       }
     }
     return copy;

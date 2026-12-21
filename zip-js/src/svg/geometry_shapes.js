@@ -292,8 +292,8 @@
             }
         }
         var view = element.ownerDocument && element.ownerDocument.defaultView;
-        var getter = view && typeof view.getComputedStyle === 'function'
-            ? view.getComputedStyle : globalThis.getComputedStyle;
+        var getter = (view && typeof view.getComputedStyle === 'function'
+            ? view.getComputedStyle : globalThis.getComputedStyle);
         if (typeof getter !== 'function')
             return null;
         try {
@@ -585,7 +585,8 @@
     };
     function installMethod(name, supported, method) {
         var owner = METHOD_OWNERS[name];
-        var constructor = owner === undefined ? undefined : globalThis[owner[0]];
+        var constructor = owner === undefined ? undefined
+            : globalThis[owner[0]];
         var prototype = constructor !== undefined ? constructor.prototype : Element.prototype;
         var length = owner === undefined ? method.length : owner[1];
         var wrapper = function () {
@@ -604,7 +605,9 @@
             configurable: true, enumerable: true, writable: true, value: wrapper
         });
     }
-    var API = globalThis.__zipSvgGeometryAPI = globalThis.__zipSvgGeometryAPI || {};
+    var API = globalThis.__zipSvgGeometryAPI =
+        globalThis.__zipSvgGeometryAPI ||
+            {};
     API.SVG_NS = SVG_NS;
     API.XLINK_NS = XLINK_NS;
     API.NUMBER = NUMBER;

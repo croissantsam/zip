@@ -31,7 +31,70 @@
     FIRST_ORDERED_NODE_TYPE: 9
   };
 
-  function typeError(message) {
+  interface XNode {
+    nodeType: number;
+    nodeName?: string | undefined;
+    localName?: string | null | undefined;
+    namespaceURI?: string | null | undefined;
+    nodeValue?: string | null | undefined;
+    value?: unknown;
+    ownerElement?: XNode | null | undefined;
+    ownerDocument?: XNode | null | undefined;
+    parentNode?: XNode | null | undefined;
+    firstChild?: XNode | null | undefined;
+    nextSibling?: XNode | null | undefined;
+    previousSibling?: XNode | null | undefined;
+    attributes?: { length: number; item?: (index: number) => XNode | null; [index: number]: XNode } | null | undefined;
+    getAttribute?: (name: string) => string | null;
+  }
+
+  interface XToken { t: string; v?: string | number | undefined; }
+
+  interface XTest { k: string; name?: string | undefined; }
+
+  interface XAst {
+    k: string;
+    l?: XAst | undefined;
+    r?: XAst | undefined;
+    op?: string | undefined;
+    parts?: XAst[] | undefined;
+    steps?: XStep[] | undefined;
+    test?: XTest | undefined;
+    predicates?: XAst[] | undefined;
+    expr?: XAst | undefined;
+    absolute?: boolean | undefined;
+    base?: XAst | null | undefined;
+    name?: string | undefined;
+    args?: XAst[] | undefined;
+    v?: string | number | undefined;
+    axis?: string | undefined;
+  }
+
+  interface XStep { axis: string; test: XTest; predicates: XAst[]; }
+
+  interface XValue {
+    k: string;
+    v?: number | string | boolean | undefined;
+    items?: XNode[] | undefined;
+    type?: number | undefined;
+  }
+
+  interface XContext {
+    node: XNode;
+    position: number;
+    size: number;
+    document: XNode | null | undefined;
+  }
+
+  interface XOrderState {
+    indexes: Map<XNode, Map<XNode, number>>;
+    roots: Map<XNode, number>;
+    nextRoot: number;
+  }
+
+  interface XKey { root: number; path: number[]; rank: number; }
+
+  function typeError(message: string): TypeError {
     return new TypeError(message);
   }
 

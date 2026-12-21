@@ -173,7 +173,7 @@
             throw new TypeError('The underlying source is not an object');
         }
         var state = {
-            source: source === undefined ? {} : source,
+            source: (source === undefined ? {} : source),
             queue: [],
             waiters: [],
             closed: false,
@@ -368,7 +368,7 @@
             if (chunk instanceof DataView) {
                 return new DataView(copy, chunk.byteOffset, chunk.byteLength);
             }
-            return new chunk.constructor(copy, chunk.byteOffset, chunk.length);
+            return new (chunk.constructor)(copy, chunk.byteOffset, chunk.length);
         }
         return chunk;
     }
@@ -511,7 +511,8 @@
     };
     ReadableStream.prototype.pipeThrough = function pipeThrough(transform, options) {
         if (transform === null || typeof transform !== 'object' ||
-            transform.readable === undefined || transform.writable === undefined) {
+            transform.readable === undefined ||
+            transform.writable === undefined) {
             throw new TypeError('The transform is not a TransformStream');
         }
         var source = this;

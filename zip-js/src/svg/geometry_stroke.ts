@@ -2,17 +2,28 @@
 (function () {
   'use strict';
 
-  function boxOf(x, y, width, height) {
+  interface StrokePoint { x: number; y: number; }
+  interface StrokeSegment {
+    type: string;
+    x0: number; y0: number; x1: number; y1: number;
+    cx: number; cy: number;
+    c1x: number; c1y: number; c2x: number; c2y: number;
+    rx: number; ry: number; phi: number; theta1: number; delta: number;
+  }
+  interface StrokeSubpath { segments: StrokeSegment[]; points: StrokePoint[]; closed?: boolean; }
+  interface StrokeGeometry { subpaths?: StrokeSubpath[]; }
+
+  function boxOf(x: number, y: number, width: number, height: number) {
     return {x: x, y: y, width: width, height: height};
   }
 
-  function strokePathBox(geometry, half, linecap) {
+  function strokePathBox(geometry: StrokeGeometry | null | undefined, half: number, linecap: string) {
     if (geometry === null || geometry === undefined || half <= 0) return null;
     var subpaths = geometry.subpaths || [];
     var minX = 0, minY = 0, maxX = 0, maxY = 0, has = false;
     var cap = linecap === 'round' || linecap === 'square' ? linecap : 'butt';
 
-    function add(x, y) {
+    function add(x: number, y: number) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       if (!has) {
         minX = maxX = x;
@@ -25,7 +36,7 @@
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
     }
-    function addOffset(x, y, tx, ty) {
+    function addOffset(x: number, y: number, tx: number, ty: number) {
       var len = Math.sqrt(tx * tx + ty * ty);
       if (len < 1e-12) return false;
       var nx = -ty / len * half;
@@ -34,7 +45,7 @@
       add(x - nx, y - ny);
       return true;
     }
-    function sampleQuad(seg) {
+    function sampleQuad(seg: StrokeSegment) {
       var n = 32;
       for (var i = 0; i <= n; i++) {
         var t = i / n;
@@ -46,7 +57,7 @@
         if (!addOffset(x, y, tx, ty)) add(x, y);
       }
     }
-    function sampleCubic(seg) {
+    function sampleCubic(seg: StrokeSegment) {
       var n = 48;
       for (var i = 0; i <= n; i++) {
         var t = i / n;
@@ -62,7 +73,7 @@
         if (!addOffset(x, y, tx, ty)) add(x, y);
       }
     }
-    function sampleArc(seg) {
+    function sampleArc(seg: StrokeSegment) {
       var n = 64;
       var cosPhi = Math.cos(seg.phi);
       var sinPhi = Math.sin(seg.phi);
@@ -77,7 +88,7 @@
         if (!addOffset(x, y, tx, ty)) add(x, y);
       }
     }
-    function capBox(point, dx, dy) {
+    function capBox(point: StrokePoint, dx: number, dy: number) {
       if (cap === 'butt') return;
       var len = Math.sqrt(dx * dx + dy * dy);
       if (len < 1e-12) {
@@ -104,7 +115,7 @@
             point.y + half * (c * dy + s * ny));
       }
     }
-    function startDirection(seg) {
+    function startDirection(seg: StrokeSegment) {
       if (seg.type === 'line') return [seg.x1 - seg.x0, seg.y1 - seg.y0];
       if (seg.type === 'quad') return [seg.cx - seg.x0, seg.cy - seg.y0];
       if (seg.type === 'cubic') return [seg.c1x - seg.x0, seg.c1y - seg.y0];
@@ -115,7 +126,7 @@
       var ty = -seg.rx * Math.sin(theta) * sinPhi + seg.ry * Math.cos(theta) * cosPhi;
       return [tx * sign, ty * sign];
     }
-    function endDirection(seg) {
+    function endDirection(seg: StrokeSegment) {
       if (seg.type === 'line') return [seg.x1 - seg.x0, seg.y1 - seg.y0];
       if (seg.type === 'quad') return [seg.x1 - seg.cx, seg.y1 - seg.cy];
       if (seg.type === 'cubic') return [seg.x1 - seg.c2x, seg.y1 - seg.c2y];
@@ -128,11 +139,11 @@
     }
 
     for (var s = 0; s < subpaths.length; s++) {
-      var subpath = subpaths[s];
+      var subpath = subpaths[s]!;
       var segments = subpath.segments;
       if (segments.length === 0) continue;
       for (var index = 0; index < segments.length; index++) {
-        var seg = segments[index];
+        var seg = segments[index]!;
         if (seg.type === 'line') {
           var lx = seg.x1 - seg.x0, ly = seg.y1 - seg.y0;
           if (Math.sqrt(lx * lx + ly * ly) < 1e-12) {
@@ -153,17 +164,17 @@
         }
       }
       if (!subpath.closed) {
-        var firstPoint = subpath.points[0];
-        var lastPoint = subpath.points[subpath.points.length - 1];
-        var firstDir = startDirection(segments[0]);
-        if (cap !== 'butt') capBox(firstPoint, -firstDir[0], -firstDir[1]);
-        var lastDir = endDirection(segments[segments.length - 1]);
-        if (cap !== 'butt') capBox(lastPoint, lastDir[0], lastDir[1]);
+        var firstPoint = subpath.points[0]!;
+        var lastPoint = subpath.points[subpath.points.length - 1]!;
+        var firstDir = startDirection(segments[0]!);
+        if (cap !== 'butt') capBox(firstPoint, -firstDir[0]!, -firstDir[1]!);
+        var lastDir = endDirection(segments[segments.length - 1]!);
+        if (cap !== 'butt') capBox(lastPoint, lastDir[0]!, lastDir[1]!);
       }
     }
     if (!has) return null;
     return boxOf(minX, minY, maxX - minX, maxY - minY);
   }
 
-  globalThis.__zipSvgStrokePathBox = strokePathBox;
+  (globalThis as unknown as { __zipSvgStrokePathBox: (geometry: StrokeGeometry | null | undefined, half: number, linecap: string) => { x: number; y: number; width: number; height: number } | null }).__zipSvgStrokePathBox = strokePathBox;
 })();

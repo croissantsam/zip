@@ -217,7 +217,7 @@
             Object.defineProperty(constructor.prototype, key, descriptor);
         }
     }
-    defineConstants(CONSTRUCTORS.SVGComponentTransferFunctionElement, {
+    defineConstants(CONSTRUCTORS['SVGComponentTransferFunctionElement'], {
         SVG_FECOMPONENTTRANSFER_TYPE_UNKNOWN: 0,
         SVG_FECOMPONENTTRANSFER_TYPE_IDENTITY: 1,
         SVG_FECOMPONENTTRANSFER_TYPE_TABLE: 2,
@@ -225,7 +225,7 @@
         SVG_FECOMPONENTTRANSFER_TYPE_LINEAR: 4,
         SVG_FECOMPONENTTRANSFER_TYPE_GAMMA: 5
     });
-    defineConstants(CONSTRUCTORS.SVGFEBlendElement, {
+    defineConstants(CONSTRUCTORS['SVGFEBlendElement'], {
         SVG_FEBLEND_MODE_UNKNOWN: 0,
         SVG_FEBLEND_MODE_NORMAL: 1,
         SVG_FEBLEND_MODE_MULTIPLY: 2,
@@ -244,14 +244,14 @@
         SVG_FEBLEND_MODE_COLOR: 15,
         SVG_FEBLEND_MODE_LUMINOSITY: 16
     });
-    defineConstants(CONSTRUCTORS.SVGFEColorMatrixElement, {
+    defineConstants(CONSTRUCTORS['SVGFEColorMatrixElement'], {
         SVG_FECOLORMATRIX_TYPE_UNKNOWN: 0,
         SVG_FECOLORMATRIX_TYPE_MATRIX: 1,
         SVG_FECOLORMATRIX_TYPE_SATURATE: 2,
         SVG_FECOLORMATRIX_TYPE_HUEROTATE: 3,
         SVG_FECOLORMATRIX_TYPE_LUMINANCETOALPHA: 4
     });
-    defineConstants(CONSTRUCTORS.SVGFECompositeElement, {
+    defineConstants(CONSTRUCTORS['SVGFECompositeElement'], {
         SVG_FECOMPOSITE_OPERATOR_UNKNOWN: 0,
         SVG_FECOMPOSITE_OPERATOR_OVER: 1,
         SVG_FECOMPOSITE_OPERATOR_IN: 2,
@@ -261,31 +261,31 @@
         SVG_FECOMPOSITE_OPERATOR_LIGHTER: 6,
         SVG_FECOMPOSITE_OPERATOR_ARITHMETIC: 7
     });
-    defineConstants(CONSTRUCTORS.SVGFEConvolveMatrixElement, {
+    defineConstants(CONSTRUCTORS['SVGFEConvolveMatrixElement'], {
         SVG_EDGEMODE_UNKNOWN: 0,
         SVG_EDGEMODE_DUPLICATE: 1,
         SVG_EDGEMODE_WRAP: 2,
         SVG_EDGEMODE_NONE: 3
     });
-    defineConstants(CONSTRUCTORS.SVGFEGaussianBlurElement, {
+    defineConstants(CONSTRUCTORS['SVGFEGaussianBlurElement'], {
         SVG_EDGEMODE_UNKNOWN: 0,
         SVG_EDGEMODE_DUPLICATE: 1,
         SVG_EDGEMODE_WRAP: 2,
         SVG_EDGEMODE_NONE: 3
     });
-    defineConstants(CONSTRUCTORS.SVGFEDisplacementMapElement, {
+    defineConstants(CONSTRUCTORS['SVGFEDisplacementMapElement'], {
         SVG_CHANNEL_UNKNOWN: 0,
         SVG_CHANNEL_R: 1,
         SVG_CHANNEL_G: 2,
         SVG_CHANNEL_B: 3,
         SVG_CHANNEL_A: 4
     });
-    defineConstants(CONSTRUCTORS.SVGFEMorphologyElement, {
+    defineConstants(CONSTRUCTORS['SVGFEMorphologyElement'], {
         SVG_MORPHOLOGY_OPERATOR_UNKNOWN: 0,
         SVG_MORPHOLOGY_OPERATOR_ERODE: 1,
         SVG_MORPHOLOGY_OPERATOR_DILATE: 2
     });
-    defineConstants(CONSTRUCTORS.SVGFETurbulenceElement, {
+    defineConstants(CONSTRUCTORS['SVGFETurbulenceElement'], {
         SVG_TURBULENCE_TYPE_UNKNOWN: 0,
         SVG_TURBULENCE_TYPE_FRACTALNOISE: 1,
         SVG_TURBULENCE_TYPE_TURBULENCE: 2,
@@ -293,13 +293,13 @@
         SVG_STITCHTYPE_STITCH: 1,
         SVG_STITCHTYPE_NOSTITCH: 2
     });
-    defineConstants(CONSTRUCTORS.SVGGradientElement, {
+    defineConstants(CONSTRUCTORS['SVGGradientElement'], {
         SVG_SPREADMETHOD_UNKNOWN: 0,
         SVG_SPREADMETHOD_PAD: 1,
         SVG_SPREADMETHOD_REFLECT: 2,
         SVG_SPREADMETHOD_REPEAT: 3
     });
-    defineConstants(CONSTRUCTORS.SVGMarkerElement, {
+    defineConstants(CONSTRUCTORS['SVGMarkerElement'], {
         SVG_MARKERUNITS_UNKNOWN: 0,
         SVG_MARKERUNITS_USERSPACEONUSE: 1,
         SVG_MARKERUNITS_STROKEWIDTH: 2,
@@ -308,12 +308,12 @@
         SVG_MARKER_ORIENT_ANGLE: 2,
         SVG_MARKER_ORIENT_AUTO_START_REVERSE: 3
     });
-    defineConstants(CONSTRUCTORS.SVGTextContentElement, {
+    defineConstants(CONSTRUCTORS['SVGTextContentElement'], {
         LENGTHADJUST_UNKNOWN: 0,
         LENGTHADJUST_SPACING: 1,
         LENGTHADJUST_SPACINGANDGLYPHS: 2
     });
-    defineConstants(CONSTRUCTORS.SVGTextPathElement, {
+    defineConstants(CONSTRUCTORS['SVGTextPathElement'], {
         TEXTPATH_METHODTYPE_UNKNOWN: 0,
         TEXTPATH_METHODTYPE_ALIGN: 1,
         TEXTPATH_METHODTYPE_STRETCH: 2,
@@ -344,14 +344,13 @@
     globalThis.__zipSvgInterfaceConstructor = function (element) {
         if (!isSvg(element))
             return null;
-        return CONSTRUCTORS[interfaceOf(element.localName)] || CONSTRUCTORS.SVGElement;
+        return CONSTRUCTORS[interfaceOf(element.localName)] || CONSTRUCTORS['SVGElement'];
     };
     globalThis.__zipSvgInterfaceName = function (element) {
         if (!isSvg(element))
             return 'Element';
         return interfaceOf(element.localName);
     };
-    // ----- Element property reflection ------------------------------------
     var ELEMENT_PROPS = Object.create(null);
     function props(localName) {
         var table = ELEMENT_PROPS[localName];
@@ -523,7 +522,7 @@
     addNumbers(['feFuncA', 'feFuncB', 'feFuncG', 'feFuncR'], { slope: 1, intercept: 0, amplitude: 1, exponent: 1, offset: 0 });
     addNumbers(['feComposite'], { k1: 0, k2: 0, k3: 0, k4: 0 });
     addNumbers(['feConvolveMatrix'], { divisor: 1, bias: 0 });
-    props('feConvolveMatrix').kernelMatrix = { kind: 'numberList', attr: 'kernelMatrix' };
+    props('feConvolveMatrix')['kernelMatrix'] = { kind: 'numberList', attr: 'kernelMatrix' };
     addInteger(['feConvolveMatrix'], { targetX: 0, targetY: 0 });
     addInteger(['feTurbulence'], { numOctaves: 1 });
     addNumbers(['feDiffuseLighting'], { surfaceScale: 1, diffuseConstant: 1 });
@@ -539,8 +538,8 @@
     addNumbers(['feOffset'], { dx: 0, dy: 0 });
     addAngles(['marker'], { orientAngle: { attr: 'orient', defaultValue: '0' } });
     ['svg', 'symbol', 'marker', 'pattern', 'view', 'image', 'feImage'].forEach(function (localName) {
-        props(localName).viewBox = { kind: 'rect', attr: 'viewBox' };
-        props(localName).preserveAspectRatio = { kind: 'preserveAspectRatio',
+        props(localName)['viewBox'] = { kind: 'rect', attr: 'viewBox' };
+        props(localName)['preserveAspectRatio'] = { kind: 'preserveAspectRatio',
             attr: 'preserveAspectRatio' };
     });
     addPairs(['feGaussianBlur'], [{ attr: 'stdDeviation', x: 'stdDeviationX', y: 'stdDeviationY',
@@ -555,31 +554,31 @@
             defaultX: 3, defaultY: 3, integer: true }]);
     addPairs(['feConvolveMatrix', 'feDiffuseLighting', 'feSpecularLighting'], [{ attr: 'kernelUnitLength', x: 'kernelUnitLengthX', y: 'kernelUnitLengthY',
             defaultX: 0, defaultY: 0 }]);
-    props('a').target = { kind: 'string', attr: 'target' };
-    props('a').hreflang = { kind: 'plain', attr: 'hreflang' };
-    props('a').type = { kind: 'plain', attr: 'type' };
-    props('a').rel = { kind: 'plain', attr: 'rel' };
-    props('a').ping = { kind: 'plain', attr: 'ping' };
-    props('a').download = { kind: 'plain', attr: 'download' };
-    props('a').referrerPolicy = { kind: 'referrerPolicy', attr: 'referrerpolicy' };
-    props('marker').orient = { kind: 'plain', attr: 'orient' };
+    props('a')['target'] = { kind: 'string', attr: 'target' };
+    props('a')['hreflang'] = { kind: 'plain', attr: 'hreflang' };
+    props('a')['type'] = { kind: 'plain', attr: 'type' };
+    props('a')['rel'] = { kind: 'plain', attr: 'rel' };
+    props('a')['ping'] = { kind: 'plain', attr: 'ping' };
+    props('a')['download'] = { kind: 'plain', attr: 'download' };
+    props('a')['referrerPolicy'] = { kind: 'referrerPolicy', attr: 'referrerpolicy' };
+    props('marker')['orient'] = { kind: 'plain', attr: 'orient' };
     addStrings(['a', 'script'], { href: 'href' });
-    props('script').type = { kind: 'plain', attr: 'type' };
-    props('script').async = { kind: 'reflectedBoolean', attr: 'async' };
-    props('script').referrerPolicy = { kind: 'referrerPolicy', attr: 'referrerpolicy' };
-    props('script').crossOrigin = { kind: 'crossOrigin', attr: 'crossorigin' };
-    props('style').media = { kind: 'plain', attr: 'media' };
-    props('style').title = { kind: 'plain', attr: 'title' };
-    props('style').type = { kind: 'plain', attr: 'type' };
-    props('style').disabled = { kind: 'reflectedBoolean', attr: 'disabled' };
-    props('image').referrerPolicy = { kind: 'referrerPolicy', attr: 'referrerpolicy' };
-    props('image').fetchPriority = { kind: 'fetchPriority', attr: 'fetchpriority' };
-    props('image').crossOrigin = { kind: 'crossOrigin', attr: 'crossorigin' };
+    props('script')['type'] = { kind: 'plain', attr: 'type' };
+    props('script')['async'] = { kind: 'reflectedBoolean', attr: 'async' };
+    props('script')['referrerPolicy'] = { kind: 'referrerPolicy', attr: 'referrerpolicy' };
+    props('script')['crossOrigin'] = { kind: 'crossOrigin', attr: 'crossorigin' };
+    props('style')['media'] = { kind: 'plain', attr: 'media' };
+    props('style')['title'] = { kind: 'plain', attr: 'title' };
+    props('style')['type'] = { kind: 'plain', attr: 'type' };
+    props('style')['disabled'] = { kind: 'reflectedBoolean', attr: 'disabled' };
+    props('image')['referrerPolicy'] = { kind: 'referrerPolicy', attr: 'referrerpolicy' };
+    props('image')['fetchPriority'] = { kind: 'fetchPriority', attr: 'fetchpriority' };
+    props('image')['crossOrigin'] = { kind: 'crossOrigin', attr: 'crossorigin' };
     addStrings(['image', 'use', 'feImage', 'linearGradient', 'radialGradient',
         'pattern', 'filter', 'textPath', 'animate', 'set',
         'animateMotion', 'animateTransform', 'mpath'], { href: 'href' });
     ['feConvolveMatrix'].forEach(function (localName) {
-        props(localName).preserveAlpha = { kind: 'boolean', attr: 'preserveAlpha' };
+        props(localName)['preserveAlpha'] = { kind: 'boolean', attr: 'preserveAlpha' };
     });
     // className is an SVGAnimatedString on every SVG element.
     addStrings(Object.keys(ELEMENT_MAP), { className: 'class' });
@@ -588,27 +587,27 @@
         ['x', 'y', 'dx', 'dy'].forEach(function (name) {
             table[name] = { kind: 'lengthList', attr: name };
         });
-        table.rotate = { kind: 'numberList', attr: 'rotate' };
+        table['rotate'] = { kind: 'numberList', attr: 'rotate' };
     });
     ['polyline', 'polygon'].forEach(function (localName) {
-        props(localName).points = { kind: 'points', attr: 'points' };
-        props(localName).animatedPoints = { kind: 'animatedPoints', attr: 'points' };
+        props(localName)['points'] = { kind: 'points', attr: 'points' };
+        props(localName)['animatedPoints'] = { kind: 'animatedPoints', attr: 'points' };
     });
     Object.keys(ELEMENT_MAP).forEach(function (localName) {
         var table = props(localName);
-        if (table.transform === undefined) {
-            table.transform = { kind: 'transformList', attr: 'transform' };
+        if (table['transform'] === undefined) {
+            table['transform'] = { kind: 'transformList', attr: 'transform' };
         }
-        if (table.requiredExtensions === undefined) {
-            table.requiredExtensions = { kind: 'stringList', attr: 'requiredExtensions' };
+        if (table['requiredExtensions'] === undefined) {
+            table['requiredExtensions'] = { kind: 'stringList', attr: 'requiredExtensions' };
         }
-        if (table.systemLanguage === undefined) {
-            table.systemLanguage = { kind: 'stringList', attr: 'systemLanguage' };
+        if (table['systemLanguage'] === undefined) {
+            table['systemLanguage'] = { kind: 'stringList', attr: 'systemLanguage' };
         }
     });
-    props('linearGradient').gradientTransform = { kind: 'transformList', attr: 'gradientTransform' };
-    props('radialGradient').gradientTransform = { kind: 'transformList', attr: 'gradientTransform' };
-    props('pattern').patternTransform = { kind: 'transformList', attr: 'patternTransform' };
+    props('linearGradient')['gradientTransform'] = { kind: 'transformList', attr: 'gradientTransform' };
+    props('radialGradient')['gradientTransform'] = { kind: 'transformList', attr: 'gradientTransform' };
+    props('pattern')['patternTransform'] = { kind: 'transformList', attr: 'patternTransform' };
     function findProperty(element, name) {
         var table = ELEMENT_PROPS[element.localName];
         if (table === undefined)
@@ -684,8 +683,8 @@
             }
         });
     });
-    if (PROPERTY_OWNERS.pathLength !== undefined) {
-        PROPERTY_OWNERS.pathLength = ['SVGGeometryElement'];
+    if (PROPERTY_OWNERS['pathLength'] !== undefined) {
+        PROPERTY_OWNERS['pathLength'] = ['SVGGeometryElement'];
     }
     function installAccessor(name) {
         if (PREVIOUS[name] !== undefined)
@@ -871,8 +870,8 @@
     installNamed(names);
     // Members that the SVG2 draft moved to SVGGeometryElement live on its own
     // prototype object, while their implementation stays on Element.prototype.
-    var geometryPrototype = CONSTRUCTORS.SVGGeometryElement &&
-        CONSTRUCTORS.SVGGeometryElement.prototype;
+    var geometryPrototype = CONSTRUCTORS['SVGGeometryElement'] &&
+        CONSTRUCTORS['SVGGeometryElement'].prototype;
     if (geometryPrototype !== undefined) {
         ['getPointAtLength', 'getTotalLength'].forEach(function (methodName) {
             Object.defineProperty(geometryPrototype, methodName, {
@@ -892,7 +891,6 @@
             });
         }
     }
-    // Pair wrapper: reads one slot of a two-number content attribute.
     var PAIR_STATE = new WeakMap();
     var SVGAnimatedNumberPrototype = globalThis.__zipSvgAnimatedNumberPrototype;
     function pairValue(object, animatedOnly) {
@@ -934,7 +932,7 @@
         var state = PAIR_STATE.get(object);
         if (state === undefined)
             return undefined;
-        return pairValue(object, animated);
+        return pairValue(object, animated === true);
     };
     globalThis.__zipSvgPairWrite = function (object, value) {
         var state = PAIR_STATE.get(object);
@@ -1168,7 +1166,7 @@
         });
     }
     // ownerSVGElement
-    Object.defineProperty(CONSTRUCTORS.SVGElement.prototype, 'ownerSVGElement', {
+    Object.defineProperty(CONSTRUCTORS['SVGElement'].prototype, 'ownerSVGElement', {
         configurable: true, enumerable: true,
         get: namedFunction('get ownerSVGElement', 0, function () {
             if (!isSvg(this))
@@ -1187,7 +1185,7 @@
         })
     });
     // viewportElement
-    Object.defineProperty(CONSTRUCTORS.SVGElement.prototype, 'viewportElement', {
+    Object.defineProperty(CONSTRUCTORS['SVGElement'].prototype, 'viewportElement', {
         configurable: true, enumerable: true,
         get: namedFunction('get viewportElement', 0, function () {
             if (!isSvg(this))
@@ -1217,7 +1215,7 @@
         return true;
     }
     var SCALE_STATE = new WeakMap();
-    Object.defineProperty(CONSTRUCTORS.SVGSVGElement.prototype, 'currentScale', {
+    Object.defineProperty(CONSTRUCTORS['SVGSVGElement'].prototype, 'currentScale', {
         configurable: true, enumerable: true,
         get: namedFunction('get currentScale', 0, function () {
             if (!isSvg(this) || this.localName !== 'svg')
@@ -1268,7 +1266,7 @@
         TRANSLATE_STATE.set(element, point);
         return point;
     }
-    Object.defineProperty(CONSTRUCTORS.SVGSVGElement.prototype, 'currentTranslate', {
+    Object.defineProperty(CONSTRUCTORS['SVGSVGElement'].prototype, 'currentTranslate', {
         configurable: true, enumerable: true,
         get: namedFunction('get currentTranslate', 0, function () {
             if (!isSvg(this) || this.localName !== 'svg')
@@ -1291,7 +1289,7 @@
         });
     }
     function installSvgMethod(name, length, method) {
-        installPrototypeMethod(CONSTRUCTORS.SVGSVGElement.prototype, name, length, function (element) { return element.localName === 'svg'; }, method);
+        installPrototypeMethod(CONSTRUCTORS['SVGSVGElement'].prototype, name, length, function (element) { return element.localName === 'svg'; }, method);
     }
     installSvgMethod('createSVGLength', 0, function () {
         return globalThis.__zipSvgMakeLength();
@@ -1434,7 +1432,7 @@
         }
     });
     // ----- SVGAElement relList and Document.rootElement ------------------
-    var A_PROTO = CONSTRUCTORS.SVGAElement.prototype;
+    var A_PROTO = CONSTRUCTORS['SVGAElement'].prototype;
     Object.defineProperty(A_PROTO, 'relList', {
         configurable: true, enumerable: true,
         get: namedFunction('get relList', 0, function () {
@@ -1463,14 +1461,13 @@
                 })
             });
         }
-        // ----- SVGAnimationElement attributes and timing methods --------------
         var ANIMATION_HANDLERS = new WeakMap();
         function animationBrand(element) {
             if (!isSvg(element) || ANIMATE_ELEMENTS.indexOf(element.localName) === -1) {
                 throw new TypeError('Illegal invocation');
             }
         }
-        var ANIMATION_PROTO = CONSTRUCTORS.SVGAnimationElement.prototype;
+        var ANIMATION_PROTO = CONSTRUCTORS['SVGAnimationElement'].prototype;
         Object.defineProperty(ANIMATION_PROTO, 'targetElement', {
             configurable: true, enumerable: true,
             get: namedFunction('get targetElement', 0, function () {
@@ -1548,7 +1545,7 @@
         });
         // ----- TimeEvent and ShadowAnimation ----------------------------------
         function defineStubInterface(name, length, parentName, setup) {
-            var parent = parentName === null ? null : globalThis[parentName];
+            var parent = (parentName === null ? null : globalThis[parentName]);
             var ctor = function (first, second) {
                 if (!new.target)
                     throw new TypeError('Illegal constructor');
@@ -1578,7 +1575,7 @@
                 setup.members(ctor, proto);
             return ctor;
         }
-        if (typeof globalThis.Event === 'function' && !globalThis.TimeEvent) {
+        if (typeof globalThis.Event === 'function' && !globalThis['TimeEvent']) {
             defineStubInterface('TimeEvent', 0, 'Event', {
                 members: function (ctor, proto) {
                     function stateOf(object) {
@@ -1602,7 +1599,7 @@
             });
         }
         var SHADOW_STATE = new WeakMap();
-        if (typeof globalThis.Animation === 'function' && !globalThis.ShadowAnimation) {
+        if (typeof globalThis.Animation === 'function' && !globalThis['ShadowAnimation']) {
             defineStubInterface('ShadowAnimation', 2, 'Animation', {
                 construct: function (source, newTarget) {
                     if (!source || typeof source !== 'object' ||

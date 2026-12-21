@@ -14,7 +14,15 @@
     504: 'Gateway Timeout'
   };
 
-  function Response(body, init) {
+  interface ResponseInitLike {
+    status?: unknown;
+    statusText?: unknown;
+    headers?: unknown;
+  }
+  interface ResponseInitBag extends ResponseInitLike {
+    [key: string]: unknown;
+  }
+  function Response(this: object, body?: unknown, init?: ResponseInitLike | null) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'Response': use 'new'");
     }
@@ -63,22 +71,22 @@
       buffer: source.buffer,
       stream: source.stream
     });
-    attachBody(this, RESPONSES.get(this));
+    attachBody(this, RESPONSES.get(this)!);
   }
 
   // One Response object for a host record.
-  function responseFor(record) {
+  function responseFor(record: ResponseState): object {
     var response = Object.create(Response.prototype);
     RESPONSES.set(response, record);
     // The body mixin reads the record through `__zipBody`; without it `text()`
     // reads an empty body and `json()` throws.
     attachBody(response, record);
-    record.headers = headersFor(record.state);
+    record.headers = headersFor(record.state) as HeadersLike;
     return response;
   }
 
   // One Response of the static methods, with its immutable empty list.
-  function staticResponse(record) {
+  function staticResponse(record: ResponseState): object {
     var response = Object.create(Response.prototype);
     RESPONSES.set(response, record);
     attachBody(response, record);
@@ -104,7 +112,7 @@
     configurable: true
   });
   Object.defineProperty(Response, 'redirect', {
-    value: function redirect(url, status) {
+    value: function redirect(url: unknown, status?: unknown) {
       var code = status === undefined ? 302 : Number(status);
       if (code !== 301 && code !== 302 && code !== 303 &&
           code !== 307 && code !== 308) {
@@ -136,30 +144,30 @@
     configurable: true
   });
   Object.defineProperty(Response, 'json', {
-    value: function json(data, init) {
+    value: function json(data: unknown, init?: ResponseInitBag | null) {
       var serialized = JSON.stringify(data);
       if (serialized === undefined) {
         throw new TypeError('The value cannot be serialized as JSON');
       }
-      var options = init === undefined || init === null ? {} : init;
-      var headers = new Headers(options.headers);
+      var options: ResponseInitBag = init === undefined || init === null ? {} : init;
+      var headers = new (Headers as unknown as new (init?: unknown) => HeadersLike)(options.headers);
       if (!headers.has('content-type')) {
         headers.set('content-type', 'application/json');
       }
-      var copy: Record<string, unknown> = {};
+      var copy: ResponseInitBag = {};
       for (var key in options) {
         if (Object.prototype.hasOwnProperty.call(options, key)) {
           copy[key] = options[key];
         }
       }
       copy.headers = headers;
-      return new Response(serialized, copy);
+      return new (Response as unknown as new (body?: unknown, init?: ResponseInitBag) => object)(serialized, copy);
     },
     writable: true,
     configurable: true
   });
 
-  function responseRecord(response) {
+  function responseRecord(response: object): ResponseState {
     var record = RESPONSES.get(response);
     if (record === undefined) {
       throw new TypeError('Illegal invocation');
@@ -168,40 +176,40 @@
   }
 
   Object.defineProperty(Response.prototype, 'status', {
-    get: function () { return responseRecord(this).status; },
+    get: function (this: object) { return responseRecord(this).status; },
     configurable: true
   });
   Object.defineProperty(Response.prototype, 'statusText', {
-    get: function () { return responseRecord(this).statusText; },
+    get: function (this: object) { return responseRecord(this).statusText; },
     configurable: true
   });
   Object.defineProperty(Response.prototype, 'ok', {
-    get: function () {
+    get: function (this: object) {
       var status = responseRecord(this).status;
       return status >= 200 && status <= 299;
     },
     configurable: true
   });
   Object.defineProperty(Response.prototype, 'headers', {
-    get: function () {
+    get: function (this: object) {
       var record = responseRecord(this);
       if (record.headers === undefined) {
-        record.headers = headersFor(record.state);
+        record.headers = headersFor(record.state) as HeadersLike;
       }
       return record.headers;
     },
     configurable: true
   });
   Object.defineProperty(Response.prototype, 'url', {
-    get: function () { return responseRecord(this).url; },
+    get: function (this: object) { return responseRecord(this).url; },
     configurable: true
   });
   Object.defineProperty(Response.prototype, 'redirected', {
-    get: function () { return responseRecord(this).redirected; },
+    get: function (this: object) { return responseRecord(this).redirected; },
     configurable: true
   });
   Object.defineProperty(Response.prototype, 'type', {
-    get: function () { return responseRecord(this).type; },
+    get: function (this: object) { return responseRecord(this).type; },
     configurable: true
   });
   Object.defineProperty(Response.prototype, Symbol.toStringTag, {
@@ -210,7 +218,7 @@
   });
 
   // A body hangs off one record; the mixin reads `__zipBody`.
-  function attachBody(target, record) {
+  function attachBody(target: object, record: BodyRecord) {
     Object.defineProperty(target, '__zipBody', {
       value: record, writable: true, enumerable: false, configurable: true
     });
@@ -221,7 +229,7 @@
   // A response whose status or method forbids a body, or a request with no
   // body, answers null. Any other body is a `ReadableStream`.
   Object.defineProperty(Response.prototype, 'body', {
-    get: function () {
+    get: function (this: object) {
       var record = responseRecord(this);
       if (record.nullBody === true) {
         return null;
@@ -238,8 +246,8 @@
     configurable: true
   });
   Object.defineProperty(Request.prototype, 'body', {
-    get: function () {
-      var record = REQUESTS.get(this);
+    get: function (this: object) {
+      var record = REQUESTS.get(this)!;
       if (record.buffer === null &&
           (record.stream === null || record.stream === undefined)) {
         return null;

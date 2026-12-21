@@ -1,5 +1,5 @@
-  var shadowRootOf = null;
-  function walk(node, visit) {
+  var shadowRootOf: ((node: CustomNode) => CustomNode | null) | null = null;
+  function walk(node: CustomNode | null | undefined, visit: (node: CustomNode) => void): void {
     if (node === null || typeof node !== 'object') {
       return;
     }
@@ -14,7 +14,7 @@
         return;
       }
       if (shadowRootOf === null && typeof globalThis.__zipShadowRootOf === 'function') {
-        shadowRootOf = globalThis.__zipShadowRootOf;
+        shadowRootOf = globalThis.__zipShadowRootOf as unknown as (node: CustomNode) => CustomNode | null;
       }
       var shadow = shadowRootOf === null ? null : shadowRootOf(node);
       if (shadow !== null && shadow !== undefined) {
@@ -31,9 +31,9 @@
 
   // The window of the node document of an element, or null when the document
   // has no browsing context.
-  function documentRealmOf(element) {
+  function documentRealmOf(element: CustomNode): CustomView | null {
     try {
-      var document = element.ownerDocument;
+      var document = element.ownerDocument as CustomDoc | null | undefined;
       if (document === null || document === undefined) {
         return null;
       }
@@ -44,21 +44,21 @@
     }
   }
 
-  function viewRegistry(view) {
+  function viewRegistry(view: CustomView | null | undefined): object {
     if (view === null || view === undefined) {
       return GLOBAL;
     }
-    var registry = view.customElements;
+    var registry = view.customElements as object | null | undefined;
     return registry === undefined || registry === null ? GLOBAL : registry;
   }
 
   // The global registry of the node document of an element.
-  function documentRegistry(element) {
+  function documentRegistry(element: CustomNode): object {
     return viewRegistry(documentRealmOf(element));
   }
 
   // The global registry of the document that created an element.
-  function creationRegistry(document) {
+  function creationRegistry(document: CustomDoc): object {
     try {
       return viewRegistry(document.defaultView);
     } catch (error) {
@@ -68,23 +68,23 @@
 
   // Returns the registry of an element: its own, the one of the shadow root
   // that holds it, or the global registry of its node document.
-  function registryFor(element) {
+  function registryFor(element: CustomNode): object {
     var own = ELEMENT_REGISTRY.get(element);
     if (own !== undefined) {
-      return own;
+      return own as object;
     }
     // An HTML element a creator made before any definition kept the global
     // registry of its document at creation. The note records that document,
     // so a move under a scoped registry or adoption does not change it.
     var origin = element.__zipDefaultRegistry;
     if (origin !== undefined && origin !== null) {
-      return creationRegistry(origin);
+      return creationRegistry(origin as CustomDoc);
     }
     var ancestor = element.parentNode;
     while (ancestor !== null && ancestor !== undefined) {
       var inherited = ELEMENT_REGISTRY.get(ancestor);
       if (inherited !== undefined) {
-        return inherited;
+        return inherited as object;
       }
       ancestor = ancestor.parentNode;
     }
@@ -101,7 +101,7 @@
       if (host !== null && host !== undefined) {
         var chosen = ROOT_REGISTRY.get(root);
         if (chosen !== undefined) {
-          return chosen;
+          return chosen as object;
         }
         return documentRegistry(element);
       }
@@ -110,7 +110,7 @@
   }
 
   // Returns the definition an element names in its registry, or undefined.
-  function definitionFor(element) {
+  function definitionFor(element: CustomNode): CustomDefinition | undefined {
     if (element === null || typeof element !== 'object' ||
         element.nodeType !== 1 || element.namespaceURI !== XHTML) {
       return undefined;
@@ -126,7 +126,7 @@
         isValue = raw;
       }
     }
-    var name;
+    var name: string;
     if (isValue !== null) {
       name = isValue;
     } else if (isValidName(localName)) {
@@ -150,7 +150,7 @@
   }
 
   // True when `element` is an HTML element that names a custom definition.
-  function isCandidate(element) {
+  function isCandidate(element: CustomNode): boolean {
     if (element === null || typeof element !== 'object' ||
         element.nodeType !== 1 || element.namespaceURI !== XHTML) {
       return false;
@@ -171,10 +171,10 @@
   // The construction record of the upgrade in progress. The `HTMLElement`
   // constructor returns this element when the class that is being constructed
   // calls `super()`.
-  var CONSTRUCTING = null;
+  var CONSTRUCTING: { ctor: unknown; element: CustomNode; def: CustomDefinition; used: boolean } | null = null;
 
   // Upgrades `element` to `definition`. Returns true when the constructor ran.
-  function upgrade(element, definition, registry) {
+  function upgrade(element: CustomNode, definition: CustomDefinition, registry: object): boolean {
     var existing = STATES.get(element);
     if (existing !== undefined && existing.state === 'custom') {
       return false;
@@ -187,7 +187,7 @@
     var previous = CONSTRUCTING;
     CONSTRUCTING = frame;
     try {
-      Reflect.construct(definition.ctor, [], definition.ctor);
+      Reflect.construct(definition.ctor as unknown as Function, [], definition.ctor as unknown as Function);
     } catch (error) {
       STATES.set(element, {state: 'failed', def: definition, registry: registry});
       report(error);
@@ -197,7 +197,7 @@
     return true;
   }
 
-  function callCallback(callback, element) {
+  function callCallback(callback: CustomCallback | null | undefined, element: CustomNode): void {
     if (callback === null || callback === undefined) {
       return;
     }
@@ -211,16 +211,16 @@
   // Upgrades the unknown candidate `element` when its registry defines it.
   // The upgrade runs in the realm of the node document, which owns the
   // registry and the constructor of the definition.
-  function upgradeCandidate(element) {
+  function upgradeCandidate(element: CustomNode): CustomState | undefined {
     var view = documentRealmOf(element);
-    if (view !== null && view !== globalThis &&
+    if (view !== null && (view as unknown) !== globalThis &&
         typeof view.__zipCustomElementUpgradeCandidate === 'function') {
       return view.__zipCustomElementUpgradeCandidate(element);
     }
     return upgradeCandidateLocal(element);
   }
 
-  function upgradeCandidateLocal(element) {
+  function upgradeCandidateLocal(element: CustomNode): CustomState | undefined {
     var state = STATES.get(element);
     if (state !== undefined && state.state === 'custom') {
       return state;
@@ -240,7 +240,7 @@
 
   // Finds the unknown candidate elements of a registered definition under
   // `root`, in shadow-including tree order.
-  function collectUpgrades(root, definition, registry, found) {
+  function collectUpgrades(root: CustomNode | null | undefined, definition: CustomDefinition, registry: object, found: CustomNode[]): void {
     if (root === null || root === undefined) {
       return;
     }

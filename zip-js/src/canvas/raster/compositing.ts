@@ -1,6 +1,6 @@
 // --- Compositing ---
 
-function blendChannel(mode, cb, cs) {
+function blendChannel(mode: string, cb: number, cs: number): number {
   switch (mode) {
     case 'multiply': return cb * cs;
     case 'screen': return cb + cs - cb * cs;
@@ -26,9 +26,9 @@ var BLEND_MODES = {
   saturation: true, color: true, luminosity: true
 };
 
-function compositePixel(data, offset, sr, sg, sb, sa, op) {
-  var dr = data[offset] / 255, dg = data[offset + 1] / 255, db = data[offset + 2] / 255;
-  var da = data[offset + 3] / 255;
+function compositePixel(data: Uint8ClampedArray, offset: number, sr: number, sg: number, sb: number, sa: number, op: string) {
+  var dr = data[offset]! / 255, dg = data[offset + 1]! / 255, db = data[offset + 2]! / 255;
+  var da = data[offset + 3]! / 255;
   if (op === 'clear') {
     data[offset] = 0;
     data[offset + 1] = 0;
@@ -55,7 +55,7 @@ function compositePixel(data, offset, sr, sg, sb, sa, op) {
   }
   var rs = sr / 255, gs = sg / 255, bs = sb / 255;
   var outA = 0, outR = 0, outG = 0, outB = 0;
-  if (BLEND_MODES[op] === true) {
+  if ((BLEND_MODES as Record<string, boolean>)[op]! === true) {
     outA = sa + da - sa * da;
     var r = blendChannel(op, dr, rs), g = blendChannel(op, dg, gs), b = blendChannel(op, db, bs);
     outR = sa * (1 - da) * rs + sa * da * r + (1 - sa) * da * dr;

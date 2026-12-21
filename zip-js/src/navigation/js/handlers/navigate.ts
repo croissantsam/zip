@@ -1,4 +1,4 @@
-    navigate(url, options) {
+    navigate(url: unknown, options?: NavigateOptions) {
       var init = options && typeof options === 'object' ? options : {};
       if (opaqueOriginDocument()) {
         abortOngoing();
@@ -36,7 +36,7 @@
       }
       return this.__move('push', resolved.href, init);
     }
-    back(options) {
+    back(options?: NavigateOptions) {
       var init = options && typeof options === 'object' ? options : {};
       if (opaqueOriginDocument()) {
         return rejectedResult(new DOMException('Cannot go back', 'InvalidStateError'));
@@ -77,8 +77,8 @@
       }
       abortOngoing();
       var generation = ++navigationGeneration;
-      var entry = entries[current];
-      var record = RECORDS.get(entry);
+      var entry = entries[current]!;
+      var record = RECORDS.get(entry)!;
       var here = address();
       var destinationRecord = {
         url: here,
@@ -134,7 +134,7 @@
       prepareScroll(event, here, undefined, intercepted);
       return this.__finishIntercept(event, entry);
     }
-    forward(options) {
+    forward(options?: NavigateOptions) {
       var init = options && typeof options === 'object' ? options : {};
       if (opaqueOriginDocument()) {
         return rejectedResult(new DOMException('Cannot go forward', 'InvalidStateError'));

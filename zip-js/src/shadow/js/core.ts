@@ -7,41 +7,85 @@
   }
   (globalThis as unknown as { __zipShadowClasses: boolean }).__zipShadowClasses = true;
 
+  interface ShadowRecord {
+    host?: ShadowElement;
+    root?: ShadowElement;
+    mode?: string;
+    clonable?: boolean;
+    delegatesFocus?: boolean;
+    serializable?: boolean;
+    slotAssignment?: string;
+    declarative?: boolean;
+    availableToInternals?: boolean;
+  }
+  interface ShadowElement {
+    nodeType?: number;
+    localName?: string;
+    namespaceURI?: string;
+    childNodes: ArrayLike<ShadowElement>;
+    firstChild?: ShadowElement | null;
+    parentNode?: ShadowElement | null;
+    ownerDocument?: Document | null;
+    querySelectorAll(selector: string): ArrayLike<ShadowElement>;
+    getAttribute(name: string): string | null;
+    hasAttribute(name: string): boolean;
+    setAttribute(name: string, value: string): void;
+    removeAttribute(name: string): void;
+    attachShadow(init: unknown): ShadowElement;
+    appendChild(node: unknown): unknown;
+    removeChild(node: unknown): unknown;
+    cloneNode(deep?: boolean): ShadowElement;
+    dispatchEvent(event: unknown): unknown;
+    content?: ShadowElement | null;
+    __zipShadowRoot?: boolean;
+    __zipDeclarativeRoot?: ShadowElement | null;
+    __zipDeclarativeHost?: ShadowElement;
+    __zipShadowRecord?: ShadowRecord;
+    __zipHostShadowRecord?: ShadowRecord;
+  }
+  interface ShadowInit {
+    mode?: string;
+    clonable?: boolean;
+    delegatesFocus?: boolean;
+    serializable?: boolean;
+    slotAssignment?: string;
+    customElementRegistry?: unknown;
+  }
   var OPEN = 'open';
   var CLOSED = 'closed';
   // The record of one host: its root and its mode.
-  var HOSTS = new WeakMap();
+  var HOSTS = new WeakMap<object, ShadowRecord>();
   // The record of one root: its host and its mode.
-  var ROOTS = new WeakMap();
+  var ROOTS = new WeakMap<object, ShadowRecord>();
   // A shadow root and its host carry their record as a hidden property too,
   // so another realm that calls a method on them reads the same record.
-  function rootRecord(root) {
+  function rootRecord(root: unknown): ShadowRecord | undefined {
     if (root === null || (typeof root !== 'object' && typeof root !== 'function')) {
       return undefined;
     }
-    var record = ROOTS.get(root);
-    return record === undefined ? root.__zipShadowRecord : record;
+    var record = ROOTS.get(root as object);
+    return record === undefined ? (root as ShadowElement).__zipShadowRecord : record;
   }
-  function hostRecord(host) {
+  function hostRecord(host: unknown): ShadowRecord | undefined {
     if (host === null || (typeof host !== 'object' && typeof host !== 'function')) {
       return undefined;
     }
-    var record = HOSTS.get(host);
-    return record === undefined ? host.__zipHostShadowRecord : record;
+    var record = HOSTS.get(host as object);
+    return record === undefined ? (host as ShadowElement).__zipHostShadowRecord : record;
   }
   // Every shadow root of the realm, so a slot assignment pass can find them.
-  var ROOT_LIST = new Set();
+  var ROOT_LIST = new Set<ShadowElement>();
   // The slottables assigned to one slot, in tree order.
-  var ASSIGNED = new WeakMap();
+  var ASSIGNED = new WeakMap<object, ShadowElement[]>();
   // The slot a slottable is assigned to, or absent.
-  var NODE_SLOT = new WeakMap();
+  var NODE_SLOT = new WeakMap<object, ShadowElement>();
   // The slots whose assigned nodes changed since the last notification.
-  var CHANGED = new Set();
+  var CHANGED = new Set<ShadowElement>();
   // The fallback children of a slot, and every slot seen by a pass.
-  var FALLBACK = new WeakMap();
+  var FALLBACK = new WeakMap<object, ShadowElement[]>();
   // The manually assigned nodes of a slot in a manual shadow root.
-  var MANUAL = new WeakMap();
-  var KNOWN_SLOTS = new Set();
+  var MANUAL = new WeakMap<object, ShadowElement[]>();
+  var KNOWN_SLOTS = new Set<ShadowElement>();
   var SCHEDULED = false;
 
   function ShadowRoot() {
@@ -55,7 +99,7 @@
     value: 'ShadowRoot', configurable: true
   });
 
-  function recordOf(root) {
+  function recordOf(root: object): ShadowRecord {
     var record = rootRecord(root);
     if (record === undefined) {
       throw new TypeError('Illegal invocation');
@@ -63,10 +107,10 @@
     return record;
   }
 
-  function accessor(target, name, get, set?: (this: unknown, value: unknown) => void) {
+  function accessor(target: object, name: PropertyKey, get: (this: ShadowElement) => unknown, set?: (this: ShadowElement, value: unknown) => void): void {
     Object.defineProperty(target, name, {
       get: get, set: set, enumerable: true, configurable: true
-    });
+    } as PropertyDescriptor);
   }
 
   accessor(ShadowRoot.prototype, 'host', function () { return recordOf(this).host; });
@@ -90,7 +134,7 @@
   });
 
   // Creates a shadow root in the realm of the host's node document.
-  function attachShadowHere(host, init) {
+  function attachShadowHere(host: ShadowElement, init: ShadowInit | null | undefined): ShadowElement {
     if (!host || host.nodeType !== 1) {
       throw new TypeError('Illegal invocation');
     }
@@ -100,7 +144,7 @@
     }
     var hostName = typeof host.localName === 'string' ? host.localName : '';
     var customHost = hostName.indexOf('-') !== -1;
-    var allowedHosts = {
+    var allowedHosts: Record<string, boolean> = {
       article: true, aside: true, blockquote: true, body: true, div: true,
       footer: true, h1: true, h2: true, h3: true, h4: true, h5: true,
       h6: true, header: true, main: true, nav: true, p: true, section: true,
@@ -113,7 +157,7 @@
     if (customHost) {
       var features = null;
       try {
-        features = host.constructor && host.constructor.disabledFeatures;
+        features = (host as unknown as { constructor?: { disabledFeatures?: ArrayLike<unknown> | null } }).constructor?.disabledFeatures ?? null;
       } catch (error) {
         features = null;
       }
@@ -139,7 +183,7 @@
           'The element already hosts a shadow tree', 'NotSupportedError');
       }
       existing.declarative = false;
-      var existingRoot = existing.root;
+      var existingRoot = existing.root!;
       var existingRecord = rootRecord(existingRoot);
       if (existingRecord !== undefined) existingRecord.declarative = false;
       while (existingRoot.firstChild !== null) {
@@ -147,17 +191,17 @@
       }
       return existingRoot;
     }
-    var clonable = init.clonable === true;
-    var delegatesFocus = init.delegatesFocus === true;
-    var serializable = init.serializable === true;
-    var slotAssignment = init.slotAssignment === 'manual' ? 'manual' : 'named';
-    var root = owner.createDocumentFragment();
+    var clonable = init !== null && init !== undefined && init.clonable === true;
+    var delegatesFocus = init !== null && init !== undefined && init.delegatesFocus === true;
+    var serializable = init !== null && init !== undefined && init.serializable === true;
+    var slotAssignment = init !== null && init !== undefined && init.slotAssignment === 'manual' ? 'manual' : 'named';
+    var root = owner.createDocumentFragment() as unknown as ShadowElement;
     Object.setPrototypeOf(root, ShadowRoot.prototype);
     root.__zipShadowRoot = true;
     if (init !== undefined && init !== null &&
-        init.customElementRegistry !== undefined && init.customElementRegistry !== null &&
+        init!.customElementRegistry !== undefined && init!.customElementRegistry !== null &&
         typeof globalThis.__zipCustomElementShadowRoot === 'function') {
-      globalThis.__zipCustomElementShadowRoot(root, init.customElementRegistry);
+      globalThis.__zipCustomElementShadowRoot(root, init!.customElementRegistry);
     }
     var rootRecordValue = {
       host: host, mode: mode, clonable: clonable, delegatesFocus: delegatesFocus,
@@ -183,13 +227,13 @@
     return root;
   }
 
-  globalThis.__zipAttachShadowHere = attachShadowHere;
+  (globalThis as unknown as { __zipAttachShadowHere: unknown }).__zipAttachShadowHere = attachShadowHere;
 
   // `Element.attachShadow` and `Element.shadowRoot`.
   var proto = Element.prototype;
   if (Object.prototype.hasOwnProperty.call(proto, 'attachShadow') === false) {
     Object.defineProperty(proto, 'attachShadow', {
-      value: function attachShadow(init) {
+      value: function attachShadow(this: ShadowElement, init: ShadowInit | null | undefined) {
         if (!this || this.nodeType !== 1) {
           throw new TypeError('Illegal invocation');
         }
@@ -210,7 +254,7 @@
       writable: true, enumerable: true, configurable: true
     });
     Object.defineProperty(proto, 'shadowRoot', {
-      get: function () {
+      get: function (this: ShadowElement) {
         if (!this || this.nodeType !== 1) {
           return null;
         }

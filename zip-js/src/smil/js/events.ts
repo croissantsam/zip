@@ -1,6 +1,6 @@
   // ----- Event dispatch and timeline ticks -------------------------------
 
-  function dispatchAnimationEvent(animation, type, detail?: unknown) {
+  function dispatchAnimationEvent(animation: SmilElement, type: string, detail?: unknown): void {
     if (!isElement(animation) || typeof animation.dispatchEvent !== 'function') return;
     try {
       var event = new Event(type);
@@ -12,8 +12,8 @@
     } catch (error) {}
   }
 
-  function deferEvent(animation, type, detail?: unknown) {
-    var fire = function () { dispatchAnimationEvent(animation, type, detail); };
+  function deferEvent(animation: SmilElement, type: string, detail?: unknown): void {
+    var fire = function (): void { dispatchAnimationEvent(animation, type, detail); };
     if (typeof globalThis.setTimeout === 'function') {
       globalThis.setTimeout(fire, 0);
     } else {
@@ -21,26 +21,26 @@
     }
   }
 
-  function intervalKey(info) {
+  function intervalKey(info: IntervalInfo | null): string {
     return info === null ? '' : String(info.start) + ':' + String(info.end);
   }
 
-  function seekEvents(root, oldTime, newTime) {
+  function seekEvents(root: Element, oldTime: number, newTime: number): void {
     if (newTime === oldTime) return;
     var animations = allAnimations(root);
     for (var i = 0; i < animations.length; i++) {
-      var animation = animations[i];
+      var animation = animations[i]!;
       var runtime = runtimeOf(animation);
       if (newTime < oldTime) {
-        var keptBegins = [];
+        var keptBegins: number[] = [];
         for (var rb = 0; rb < runtime.begins.length; rb++) {
-          if (runtime.begins[rb] <= newTime) keptBegins.push(runtime.begins[rb]);
+          if (runtime.begins[rb]! <= newTime) keptBegins.push(runtime.begins[rb]!);
         }
         runtime.begins = keptBegins;
         bumpTimeline();
-        var keptEnds = [];
+        var keptEnds: number[] = [];
         for (var re = 0; re < runtime.ends.length; re++) {
-          if (runtime.ends[re] <= newTime) keptEnds.push(runtime.ends[re]);
+          if (runtime.ends[re]! <= newTime) keptEnds.push(runtime.ends[re]!);
         }
         runtime.ends = keptEnds;
       }
@@ -57,8 +57,8 @@
           var lastIteration = 0;
           for (var boundaryIteration = 1; boundaryIteration <= 10000; boundaryIteration++) {
             if (isFinite(seekRepeat.count) && boundaryIteration >= seekRepeat.count) break;
-            var boundaryTime = newInfo.start + seekDur * boundaryIteration;
-            if (boundaryTime >= newInfo.end) break;
+            var boundaryTime = newInfo!.start + seekDur * boundaryIteration;
+            if (boundaryTime >= newInfo!.end) break;
             if (boundaryTime > oldTime && boundaryTime <= newTime) {
               if (crossed === 0) firstIteration = boundaryIteration;
               lastIteration = boundaryIteration;
@@ -66,7 +66,7 @@
             }
           }
           if (crossed > 1) {
-            var repeatSeekKey = 'seek-repeat:' + String(newInfo.start) + ':' + String(lastIteration);
+            var repeatSeekKey = 'seek-repeat:' + String(newInfo!.start) + ':' + String(lastIteration);
             if (runtime.states[repeatSeekKey] !== true) {
               runtime.states[repeatSeekKey] = true;
               void firstIteration;
@@ -81,7 +81,7 @@
               runtime.states[key] = true;
               deferEvent(animation, 'beginEvent');
             }
-          } else if (oldInfo.start !== newInfo.start) {
+          } else if (oldInfo!.start !== newInfo!.start) {
             deferEvent(animation, 'endEvent');
             deferEvent(animation, 'beginEvent');
           }
@@ -93,7 +93,7 @@
           deferEvent(animation, 'endEvent');
         }
         if (newActive) {
-          if (oldActive && oldInfo.start !== newInfo.start) {
+          if (oldActive && oldInfo!.start !== newInfo!.start) {
             deferEvent(animation, 'endEvent');
             deferEvent(animation, 'beginEvent');
           } else if (!oldActive) {
@@ -104,35 +104,35 @@
     }
   }
 
-  function intervalList(animation, root, starts, atTime) {
-    var list = [];
+  function intervalList(animation: SmilElement, root: Element, starts: number[], atTime: number): { start: number; end: number }[] {
+    var list: { start: number; end: number }[] = [];
     var dur = parseDuration(animation);
     var total = relativeEnd(animation);
     for (var i = 0; i < starts.length; i++) {
-      var start = starts[i];
+      var start = starts[i]!;
       var end = dur < 0 ? start : (isFinite(total) ? start + total : Infinity);
       var ends = endTimes(animation, root, atTime, start, 0);
       for (var e = 0; e < ends.length; e++) {
-        if (ends[e] >= start && ends[e] < end) end = ends[e];
+        if (ends[e]! >= start && ends[e]! < end) end = ends[e]!;
       }
-      if (i + 1 < starts.length && starts[i + 1] > start && starts[i + 1] < end) {
-        end = starts[i + 1];
+      if (i + 1 < starts.length && starts[i + 1]! > start && starts[i + 1]! < end) {
+        end = starts[i + 1]!;
       }
       list.push({start: start, end: end});
     }
     return list;
   }
 
-  function tickEvents(root, oldTime, newTime) {
+  function tickEvents(root: Element, oldTime: number, newTime: number): void {
     if (newTime <= oldTime) return;
     var animations = allAnimations(root);
     for (var i = 0; i < animations.length; i++) {
-      var animation = animations[i];
+      var animation = animations[i]!;
       var starts = beginTimes(animation, root, newTime, 0);
       var dur = parseDuration(animation);
       var tickRuntime = runtimeOf(animation);
       for (var s = 0; s < starts.length; s++) {
-        var start = starts[s];
+        var start = starts[s]!;
         if (isFinite(dur) && dur > 0) {
           var total = relativeEnd(animation);
           var repeat = parseRepeat(animation);
@@ -154,9 +154,9 @@
         }
       }
       var intervals = intervalList(animation, root, starts, newTime);
-      var events = [];
+      var events: { time: number; kind: string; key: string }[] = [];
       for (var v = 0; v < intervals.length; v++) {
-        var iv = intervals[v];
+        var iv = intervals[v]!;
         if (iv.start >= oldTime && iv.start <= newTime) {
           events.push({time: iv.start, kind: 'begin', key: 'tick-begin:' + String(iv.start)});
         }
@@ -169,7 +169,7 @@
         return a.kind === 'end' ? -1 : 1;
       });
       for (var ev = 0; ev < events.length; ev++) {
-        var item = events[ev];
+        var item = events[ev]!;
         if (tickRuntime.states[item.key] === true) continue;
         tickRuntime.states[item.key] = true;
         dispatchAnimationEvent(animation, item.kind === 'end' ? 'endEvent' : 'beginEvent');
@@ -177,10 +177,10 @@
     }
   }
 
-  function hasWatchers(root) {
+  function hasWatchers(root: Element): boolean {
     var animations = allAnimations(root);
     for (var i = 0; i < animations.length; i++) {
-      var animation = animations[i];
+      var animation = animations[i]!;
       if (WATCHED.has(stateKey(animation))) return true;
       if (animation.getAttribute('onbegin') || animation.getAttribute('onend') ||
           animation.getAttribute('onrepeat')) return true;
@@ -190,17 +190,17 @@
     return false;
   }
 
-  function nextEventTime(root, time) {
+  function nextEventTime(root: Element, time: number): number {
     var animations = allAnimations(root);
     var next = Infinity;
     for (var i = 0; i < animations.length; i++) {
-      var animation = animations[i];
+      var animation = animations[i]!;
       var starts = beginTimes(animation, root, time, 0);
       var intervals = intervalList(animation, root, starts, time);
       var dur = parseDuration(animation);
       var repeat = parseRepeat(animation);
       for (var v = 0; v < intervals.length; v++) {
-        var iv = intervals[v];
+        var iv = intervals[v]!;
         if (iv.start > time && iv.start < next) next = iv.start;
         if (isFinite(iv.end) && iv.end > time && iv.end < next) next = iv.end;
         if (isFinite(dur) && dur > 0 && (repeat.count === Infinity || repeat.count > 1)) {
@@ -216,15 +216,15 @@
     return next;
   }
 
-  function tickAll() {
+  function tickAll(): void {
     TICKER_SCHEDULED = false;
-    var roots = [];
+    var roots: Element[] = [];
     if (globalThis.document) {
       if (typeof globalThis.document.querySelectorAll === 'function') {
         var svgs = globalThis.document.querySelectorAll('svg');
-        for (var i = 0; i < svgs.length; i++) roots.push(svgs[i]);
+        for (var i = 0; i < svgs.length; i++) roots.push(svgs[i]!);
       }
-      var documentElement = globalThis.document.documentElement;
+      var documentElement: Element | null = globalThis.document.documentElement;
       if (documentElement && documentElement.localName === 'svg' &&
           roots.indexOf(documentElement) === -1) {
         roots.push(documentElement);
@@ -232,7 +232,7 @@
     }
     var earliestDelay = Infinity;
     for (var r = 0; r < roots.length; r++) {
-      var root = roots[r];
+      var root = roots[r]!;
       var state = ROOT_STATE.get(stateKey(root));
       if (state === undefined) state = stateOf(root);
       if (!hasWatchers(root)) continue;
@@ -240,7 +240,7 @@
         var pausedTime = currentTime(root);
         var pausedAnimations = allAnimations(root);
         for (var pa = 0; pa < pausedAnimations.length; pa++) {
-          var pausedAnimation = pausedAnimations[pa];
+          var pausedAnimation = pausedAnimations[pa]!;
           var pausedInfo = intervalAt(pausedAnimation, root, pausedTime, 0, false);
           if (pausedInfo === null || pausedTime < pausedInfo.start ||
               pausedTime >= pausedInfo.end) continue;
@@ -273,7 +273,7 @@
     }
   }
 
-  function scheduleTicker() {
+  function scheduleTicker(): void {
     if (TICKER_SCHEDULED) return;
     TICKER_SCHEDULED = true;
     if (typeof globalThis.setTimeout === 'function') {

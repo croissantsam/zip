@@ -11,8 +11,9 @@
     function listenerMap() {
         var root = globalThis;
         try {
-            if (globalThis.top && globalThis.top !== globalThis)
-                root = globalThis.top;
+            var rootTop = globalThis.top;
+            if (rootTop && rootTop !== globalThis)
+                root = rootTop;
         }
         catch (ignored) { }
         var map = root[LISTENERS_KEY];
@@ -40,8 +41,9 @@
     function nextObjectKey() {
         var root = globalThis;
         try {
-            if (globalThis.top && globalThis.top !== globalThis)
-                root = globalThis.top;
+            var rootTop = globalThis.top;
+            if (rootTop && rootTop !== globalThis)
+                root = rootTop;
         }
         catch (ignored) { }
         var next = root[NEXT_KEY];
@@ -58,7 +60,8 @@
     var windowEvent = undefined;
     var eventAccessor = null;
     function stateOf(event) {
-        var state = states.get(event);
+        var key = event;
+        var state = states.get(key);
         if (state === undefined && event !== null && typeof event === 'object') {
             state = event[STATE];
         }
@@ -171,14 +174,15 @@
         try {
             var current = global;
             for (var depth = 0; current !== null && current !== undefined && depth < 32; depth += 1) {
-                if (current.__zipFrameActive === false)
+                var currentRecord = current;
+                if (currentRecord.__zipFrameActive === false)
                     return false;
-                var frame = current.frameElement;
+                var frame = currentRecord.frameElement;
                 if (frame !== undefined && frame !== null && typeof frame.isConnected === 'boolean' &&
                     frame.isConnected === false) {
                     return false;
                 }
-                var parent = current.parent;
+                var parent = currentRecord.parent;
                 if (parent === null || parent === undefined || parent === current)
                     break;
                 current = parent;
@@ -193,9 +197,10 @@
         if (currentTarget === globalThis)
             return isActiveGlobal(globalThis);
         try {
-            var doc = currentTarget.nodeType === 9
+            var targetRecord = currentTarget;
+            var doc = targetRecord.nodeType === 9
                 ? currentTarget
-                : (currentTarget.ownerDocument || null);
+                : (targetRecord.ownerDocument || null);
             if (doc !== null && doc !== undefined) {
                 var view = doc.defaultView;
                 if (view !== null && view !== undefined)
@@ -230,11 +235,12 @@
             if (typeof ownRealm === 'number')
                 return 'window:' + ownRealm;
         }
-        var targetRealm = target.__zipRealmId;
-        if (typeof targetRealm === 'number' && target.window === target) {
+        var targetRecord = target;
+        var targetRealm = targetRecord.__zipRealmId;
+        if (typeof targetRealm === 'number' && targetRecord.window === target) {
             return 'window:' + targetRealm;
         }
-        var id = target.__node;
+        var id = targetRecord.__node;
         if (typeof id === 'number')
             return 'node:' + id;
         var extra = target[OBJECT_KEY];
@@ -255,12 +261,13 @@
     function parentOf(target, composed) {
         if (target === null || target === undefined || target === documentTarget)
             return null;
-        var parent = target.parentNode;
+        var targetRecord = target;
+        var parent = targetRecord.parentNode;
         if (parent !== null && parent !== undefined)
             return parent;
         if (!composed)
             return null;
-        var host = target.host;
+        var host = targetRecord.host;
         return host === null || host === undefined ? null : host;
     }
     // A node of a shadow tree has no window of its own, so `window.event` stays
@@ -271,10 +278,11 @@
         while (node !== null && node !== undefined && node !== documentTarget) {
             if (typeof node !== 'object')
                 return false;
-            var host = node.host;
+            var nodeRecord = node;
+            var host = nodeRecord.host;
             if (host !== null && host !== undefined)
                 return true;
-            node = node.parentNode;
+            node = nodeRecord.parentNode;
         }
         return false;
     }
@@ -316,10 +324,11 @@
         if (signal === null) {
             throw new TypeError('The signal member of the options is not an AbortSignal.');
         }
+        var input = options;
         return {
-            capture: Boolean(options.capture),
-            once: Boolean(options.once),
-            passive: Boolean(options.passive),
+            capture: Boolean(input.capture),
+            once: Boolean(input.once),
+            passive: Boolean(input.passive),
             signal: signal
         };
     }
@@ -339,12 +348,14 @@
             return true;
         if (target === null || typeof target !== 'object')
             return false;
-        if (target.nodeType === 9)
+        var targetRecord = target;
+        if (targetRecord.nodeType === 9)
             return true;
-        return target.localName === 'html' || target.localName === 'body';
+        return targetRecord.localName === 'html' || targetRecord.localName === 'body';
     }
     function passiveOf(target, type, options) {
-        if (options === null || typeof options !== 'object' || options.passive === undefined) {
+        if (options === null || typeof options !== 'object' ||
+            options.passive === undefined) {
             return defaultPassive(target, type);
         }
         return Boolean(options.passive);
@@ -432,7 +443,8 @@
             // The error belongs to the realm of the listener, as the WebIDL callback
             // context says, so a cross-realm listener throws its own `TypeError`.
             var realm = listener.realm === undefined ? globalThis : listener.realm;
-            var TypeErrorOfRealm = typeof realm.TypeError === 'function' ? realm.TypeError : TypeError;
+            var TypeErrorOfRealm = typeof realm.TypeError === 'function'
+                ? realm.TypeError : TypeError;
             throw new TypeErrorOfRealm("The listener's handleEvent is not callable.");
         }
         handle.call(callback, event);
@@ -468,7 +480,8 @@
         var global = target === undefined || target === null ? globalThis : target;
         var message = '';
         try {
-            message = error !== null && error !== undefined && error.message !== undefined
+            message = error !== null && error !== undefined &&
+                error.message !== undefined
                 ? String(error.message)
                 : String(error);
         }
@@ -517,12 +530,13 @@
             return null;
         // Only an element carries a content attribute; the document of the path
         // has a `getAttribute` that refuses a document as its receiver.
-        if (target.nodeType !== 1)
+        var targetRecord = target;
+        if (targetRecord.nodeType !== 1)
             return null;
         var map = HANDLERS.get(target);
         if (map !== undefined && map.get(name) !== undefined)
             return null;
-        if (typeof target.getAttribute !== 'function')
+        if (typeof targetRecord.getAttribute !== 'function')
             return null;
         return attributeHandler(target, name);
     }
@@ -659,25 +673,27 @@
             return false;
         if (currentTarget === state.target)
             return false;
-        if (currentTarget.nodeType !== 1)
+        var currentRecord = currentTarget;
+        if (currentRecord.nodeType !== 1)
             return false;
-        return currentTarget.localName === 'form';
+        return currentRecord.localName === 'form';
     }
     var SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
     var USE_POINTER_OVER = new WeakMap();
     function useTargetForEvent(use) {
-        if (use === null || use === undefined || use.nodeType !== 1 ||
-            use.namespaceURI !== SVG_NAMESPACE || use.localName !== 'use') {
+        var useRecord = use;
+        if (use === null || use === undefined || useRecord.nodeType !== 1 ||
+            useRecord.namespaceURI !== SVG_NAMESPACE || useRecord.localName !== 'use') {
             return null;
         }
-        var href = typeof use.getAttribute === 'function' ? use.getAttribute('href') : null;
+        var href = typeof useRecord.getAttribute === 'function' ? useRecord.getAttribute('href') : null;
         if ((href === null || href === undefined || href === '') &&
-            typeof use.getAttributeNS === 'function') {
-            href = use.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+            typeof useRecord.getAttributeNS === 'function') {
+            href = useRecord.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
         }
         if (typeof href !== 'string' || href.charAt(0) !== '#')
             return null;
-        var document_ = use.ownerDocument;
+        var document_ = useRecord.ownerDocument;
         if (document_ === null || document_ === undefined ||
             typeof document_.getElementById !== 'function') {
             return null;
@@ -1044,10 +1060,14 @@
     }
     function getter(object, name, read) {
         // A WebIDL attribute is enumerable on its prototype.
-        Object.defineProperty(object, name, { get: read, configurable: true, enumerable: true });
+        Object.defineProperty(object, name, {
+            get: read, configurable: true, enumerable: true
+        });
     }
     function setter(object, name, write) {
-        Object.defineProperty(object, name, { set: write, configurable: true });
+        Object.defineProperty(object, name, {
+            set: write, configurable: true
+        });
     }
     function constant(object, name, value) {
         Object.defineProperty(object, name, {
@@ -1343,8 +1363,9 @@
     });
     function touchListOf(init, name) {
         var value = init[name];
-        if (value === undefined || value === null)
+        if (value === undefined || value === null) {
             return new TouchList([]);
+        }
         return new TouchList(Array.prototype.slice.call(value));
     }
     function TouchEvent(type, eventInitDict) {
@@ -1496,10 +1517,6 @@
         error.name = 'NotSupportedError';
         return error;
     }
-    // `document.createEvent` returns an uninitialized event, as the legacy API
-    // requires. The legacy aliases name an interface that this engine may not
-    // implement: the test only reads the type and dispatches, so an alias with
-    // no class falls back to `Event` under the same name.
     var CREATE_EVENT = {
         Event: Event, Events: Event, HTMLEvents: Event, SVGEvents: Event,
         CustomEvent: CustomEvent,
@@ -1676,9 +1693,12 @@
     // for a transfer, a plain event for a state change, both trusted.
     Object.defineProperty(globalThis, '__zipTrustedEvent', {
         value: function (kind, type, init, target) {
+            var EventCtor = Event;
+            var ToggleCtor = ToggleEvent;
+            var ProgressCtor = ProgressEvent;
             var event = kind === 'progress'
-                ? new ProgressEvent(type, init)
-                : (kind === 'toggle' ? new ToggleEvent(type, init) : new Event(type, init));
+                ? new ProgressCtor(type, init)
+                : (kind === 'toggle' ? new ToggleCtor(type, init) : new EventCtor(type, init));
             var state = stateOf(event);
             state.trusted = true;
             state.freshTrust = true;
@@ -1819,7 +1839,7 @@
     Object.defineProperty(globalThis, 'event', eventAccessor);
     function windowEventIsOurs() {
         var descriptor = Object.getOwnPropertyDescriptor(globalThis, 'event');
-        return descriptor !== undefined && descriptor.get === eventAccessor.get;
+        return descriptor !== undefined && eventAccessor !== null && descriptor.get === eventAccessor.get;
     }
     // A listener sees the event through the `event` property of its own realm,
     // not the realm of the object it was registered on. The restore function
@@ -1915,9 +1935,10 @@
     function noteForwarding(element) {
         if (element === null || typeof element !== 'object')
             return;
-        if (typeof element.localName !== 'string')
+        var elementRecord = element;
+        if (typeof elementRecord.localName !== 'string')
             return;
-        if (FORWARDED_TAGS[element.localName] !== true)
+        if (FORWARDED_TAGS[elementRecord.localName] !== true)
             return;
         RECENT_FORWARD.push(element);
         if (RECENT_FORWARD.length > 8)
@@ -1935,7 +1956,8 @@
     function forwards(target) {
         if (target === null || typeof target !== 'object')
             return false;
-        return typeof target.localName === 'string' && FORWARDED_TAGS[target.localName] === true;
+        var targetRecord = target;
+        return typeof targetRecord.localName === 'string' && FORWARDED_TAGS[targetRecord.localName] === true;
     }
     // The function a content attribute names. It is rebuilt from its text, so a
     // later change of the attribute gives another function.
@@ -2003,8 +2025,10 @@
             callback: function (event) {
                 var map = handlerMap(target);
                 var fn = map === undefined ? null : map.get(name);
-                if (typeof fn === 'function' && target.nodeType === 1 &&
-                    ATTRIBUTE_HANDLERS.has(fn) && target.getAttribute(name) === null) {
+                var targetRecord = target;
+                if (typeof fn === 'function' && targetRecord.nodeType === 1 &&
+                    ATTRIBUTE_HANDLERS.has(fn) &&
+                    target.getAttribute(name) === null) {
                     fn = null;
                 }
                 if (typeof fn !== 'function')
@@ -2063,9 +2087,11 @@
                 var target = canonicalHandlerTarget(forwarding ? globalThis : this);
                 var known = (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).get(name);
                 if (known !== undefined && known !== null) {
-                    if (target.nodeType === 1 && ATTRIBUTE_HANDLERS.has(known) &&
-                        target.getAttribute(name) === null)
+                    var knownTarget = target;
+                    if (knownTarget.nodeType === 1 && ATTRIBUTE_HANDLERS.has(known) &&
+                        target.getAttribute(name) === null) {
                         return null;
+                    }
                     return known;
                 }
                 if (forwarding)

@@ -6,15 +6,42 @@
     state: unknown;
     sameDocument: boolean;
     detached: boolean;
-    scrollY?: number;
+    scrollY?: number | undefined;
     documentId?: unknown;
     referrerPolicy?: string;
     srcdoc?: string;
     [key: string]: unknown;
   }
+  interface NavCurrentEntryChangeInit {
+    from?: unknown;
+    navigationType?: string | null;
+    [key: string]: unknown;
+  }
+  interface NavigateEventInit {
+    destination?: NavigationDestination | undefined;
+    signal?: AbortSignal | undefined;
+    navigationType?: string | undefined;
+    canIntercept?: boolean | undefined;
+    cancelable?: boolean | undefined;
+    userInitiated?: boolean | undefined;
+    hashChange?: boolean | undefined;
+    formData?: unknown;
+    downloadRequest?: unknown;
+    info?: unknown;
+    sourceElement?: Element | null | undefined;
+    hasUAVisualTransition?: boolean | undefined;
+    [key: string]: unknown;
+  }
+  interface NavigateEventOptions {
+    handler?: unknown;
+    scroll?: string | (() => void);
+    focusReset?: string;
+    precommitHandler?: unknown;
+    [key: string]: unknown;
+  }
   var RECORDS = new WeakMap<object, NavigationRecord>();
-  function recordOf(entry): NavigationRecord {
-    var record = RECORDS.get(entry);
+  function recordOf(entry: unknown): NavigationRecord {
+    var record = RECORDS.get(entry as object);
     if (record === undefined) {
       throw new TypeError('Illegal invocation');
     }
@@ -35,7 +62,7 @@
     return '';
   }
 
-  function entryURL(record) {
+  function entryURL(record: NavigationRecord): string | null {
     if (record.detached) return '';
     if (record.referrerPolicy === 'no-referrer' &&
         record.documentId !== undefined &&
@@ -45,7 +72,7 @@
     return record.url;
   }
 
-  function createEntry(url, key, id, state, sameDocument) {
+  function createEntry(url: unknown, key: unknown, id: unknown, state: unknown, sameDocument: boolean) {
     var entry = new NavigationHistoryEntry(INTERNAL);
     RECORDS.set(entry, {
       url: String(url),
@@ -65,7 +92,7 @@
   class NavigationCurrentEntryChangeEvent extends Event {
     declare __navigationType: string | null;
     declare __from: unknown;
-    constructor(type, eventInitDict) {
+    constructor(type: string, eventInitDict: NavCurrentEntryChangeInit) {
       if (eventInitDict === undefined || eventInitDict === null ||
           typeof eventInitDict !== 'object') {
         throw new TypeError('NavigationCurrentEntryChangeEventInit is required');
@@ -80,7 +107,7 @@
           navigationType !== 'reload') {
         throw new TypeError('Invalid navigationType');
       }
-      super(type, eventInitDict);
+      super(type, eventInitDict as EventInit);
       this.__navigationType = navigationType;
       this.__from = eventInitDict.from;
     }
@@ -95,7 +122,7 @@
     declare __entry: NavigationHistoryEntry | null;
     declare __from: NavigationHistoryEntry | null;
     declare __navigationType: string | null;
-    constructor(entry, from, navigationType) {
+    constructor(entry: NavigationHistoryEntry | null, from: NavigationHistoryEntry | null, navigationType: string | null) {
       this.__entry = entry;
       this.__from = from;
       this.__navigationType = navigationType;
@@ -110,7 +137,7 @@
 
   class NavigationDestination {
     declare __record: NavigationRecord;
-    constructor(record) {
+    constructor(record: NavigationRecord) {
       this.__record = record;
     }
     get url() { return this.__record.url; }
@@ -161,7 +188,13 @@
     declare __zipController: AbortController | null | undefined;
     declare __zipAddress: string | undefined;
     declare __transitionReject: ((error: unknown) => void) | null;
-    constructor(type, eventInitDict) {
+    declare __transition?: NavigationTransition;
+    declare __transitionResolve?: ((value: unknown) => void) | undefined;
+    declare __transitionResolveCommitted?: ((entry: unknown) => void) | undefined;
+    declare __transitionRejectCommitted?: ((error: unknown) => void) | undefined;
+    declare __resolveCommitted?: ((entry: NavigationHistoryEntry) => void) | undefined;
+    declare __rejectCommitted?: ((error: unknown) => void) | undefined;
+    constructor(type: string, eventInitDict: NavigateEventInit) {
       if (eventInitDict === undefined || eventInitDict === null ||
           typeof eventInitDict !== 'object') {
         throw new TypeError('NavigateEventInit is required');
@@ -178,14 +211,14 @@
           navigationType !== 'traverse' && navigationType !== 'reload') {
         throw new TypeError('Invalid navigationType');
       }
-      super(type, init);
+      super(type, init as EventInit);
       this.__navigationType = navigationType;
-      this.__destination = init.destination;
+      this.__destination = init.destination!;
       this.__canIntercept = init.canIntercept === true;
       this.__cancelable = init.cancelable === true;
       this.__userInitiated = init.userInitiated === true;
       this.__hashChange = init.hashChange === true;
-      this.__signal = init.signal;
+      this.__signal = init.signal!;
       this.__formData = init.formData === undefined ? null : init.formData;
       this.__downloadRequest = init.downloadRequest === undefined ? null : init.downloadRequest;
       this.__info = init.info;
@@ -223,7 +256,7 @@
     get info() { return this.__info; }
     get sourceElement() { return this.__sourceElement; }
     get hasUAVisualTransition() { return this.__hasUAVisualTransition; }
-    intercept(options) {
+    intercept(options?: NavigateEventOptions) {
       if (this.__canIntercept !== true) {
         throw new DOMException('The navigation cannot be intercepted', 'SecurityError');
       }
@@ -263,16 +296,16 @@
             'The navigation cannot be intercepted', 'InvalidStateError');
         }
         this.__hasPrecommit = true;
-        this.__precommitHandlers.push(init.precommitHandler);
+        this.__precommitHandlers.push(init.precommitHandler as (...args: unknown[]) => unknown);
       }
       if (init.handler === 'manual') {
-        var resolve;
+        var resolve: ((value: unknown) => void) | undefined;
         var manual = new Promise(function (done) { resolve = done; });
         this.__handlers.push(function () { return manual; });
         return resolve;
       }
       if (typeof init.handler === 'function') {
-        this.__handlers.push(init.handler);
+        this.__handlers.push(init.handler as (...args: unknown[]) => unknown);
       }
       return undefined;
     }
@@ -298,7 +331,7 @@
     value: 'NavigateEvent', configurable: true
   });
 
-  function handlerProperty(prototype, type) {
+  function handlerProperty(prototype: object, type: string) {
     Object.defineProperty(prototype, 'on' + type, {
       get: function () {
         var table = this.__zipHandlers;
@@ -322,23 +355,23 @@
     });
   }
 
-  var entries = [];
+  var entries: NavigationHistoryEntry[] = [];
   var current = 0;
   var currentDocumentId = uuid();
-  var activeIntercept = null;
+  var activeIntercept: NavActiveIntercept | null = null;
   var navigationGeneration = 0;
-  var activationState = null;
+  var activationState: unknown = null;
   var activationInitialized = false;
 
-  function fireDispose(entry) {
+  function fireDispose(entry: NavigationHistoryEntry) {
     try {
       entry.dispatchEvent(new Event('dispose'));
     } catch (error) {}
   }
-  function truncateEntries(length) {
-    var removed = [];
+  function truncateEntries(length: number) {
+    var removed: NavigationHistoryEntry[] = [];
     for (var index = length; index < entries.length; index++) {
-      var entry = entries[index];
+      var entry = entries[index]!;
       var record = RECORDS.get(entry);
       if (record !== undefined) record.index = -1;
       removed.push(entry);
@@ -347,9 +380,9 @@
     return removed;
   }
 
-  function disposeEntries(list) {
+  function disposeEntries(list: NavigationHistoryEntry[]) {
     for (var index = 0; index < list.length; index++) {
-      fireDispose(list[index]);
+      fireDispose(list[index]!);
     }
   }
 
@@ -364,18 +397,18 @@
 
   function abortOngoing() {
     if (currentNavigateEvent !== null && currentNavigateEvent !== undefined &&
-        currentNavigateEvent.__finished !== true) {
+        currentNavigateEvent!.__finished !== true) {
       try {
-        if (currentNavigateEvent.cancelable === true) {
-          currentNavigateEvent.preventDefault();
+        if (currentNavigateEvent!.cancelable === true) {
+          currentNavigateEvent!.preventDefault();
         }
-        if (currentNavigateEvent.defaultPrevented !== true) {
-          Object.defineProperty(currentNavigateEvent, 'defaultPrevented', {
+        if (currentNavigateEvent!.defaultPrevented !== true) {
+          Object.defineProperty(currentNavigateEvent!, 'defaultPrevented', {
             value: true, configurable: true
           });
         }
       } catch (ignored) {}
-      var activeController = currentNavigateEvent.__zipController;
+      var activeController = currentNavigateEvent!.__zipController;
       if (activeController !== null && activeController !== undefined &&
           activeController.signal.aborted !== true) {
         try {
@@ -384,8 +417,8 @@
       }
     }
     var guard = 0;
-    while (activeIntercept !== null && !activeIntercept.done && guard++ < 1000) {
-      var record = activeIntercept;
+    while (activeIntercept !== null && !activeIntercept!.done && guard++ < 1000) {
+      var record = activeIntercept!;
       activeIntercept = null;
       record.done = true;
       var event = record.event;
@@ -432,22 +465,22 @@
 
   function reindex() {
     for (var index = 0; index < entries.length; index++) {
-      var record = RECORDS.get(entries[index]);
+      var record = RECORDS.get(entries[index]!)!;
       record.index = index;
     }
     if (!enforcingHistoryLimit && entries.length > 50) {
       enforcingHistoryLimit = true;
-      var removed = [];
+      var removed: NavigationHistoryEntry[] = [];
       try {
         while (entries.length > 50) {
-          var oldest = entries.shift();
+          var oldest = entries.shift()!;
           current = current > 0 ? current - 1 : 0;
           var oldestRecord = RECORDS.get(oldest);
           if (oldestRecord !== undefined) oldestRecord.index = -1;
           removed.push(oldest);
         }
         for (var at = 0; at < entries.length; at++) {
-          RECORDS.get(entries[at]).index = at;
+          RECORDS.get(entries[at]!)!.index = at;
         }
       } finally {
         enforcingHistoryLimit = false;

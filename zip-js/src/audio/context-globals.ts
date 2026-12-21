@@ -52,7 +52,7 @@ installMediaDevices();
 try {
   if (typeof globalThis.Audio !== 'function' && typeof globalThis.document === 'object' &&
       globalThis.document !== null && typeof globalThis.document.createElement === 'function') {
-    (globalThis as unknown as { Audio: unknown }).Audio = function Audio(src) {
+    (globalThis as unknown as { Audio: unknown }).Audio = function Audio(src: unknown) {
       var element = globalThis.document.createElement('audio');
       if (src !== undefined) {
         element.src = String(src);

@@ -15,14 +15,14 @@
   // second submission or validation of the same form.
   var SUBMITTING = new WeakSet();
 
-  function formValidates(form, submitter) {
-    if (form.noValidate === true) return false;
+  function formValidates(form: El, submitter: El | null) {
+    if (form['noValidate'] === true) return false;
     if (submitter !== null && submitter !== undefined &&
-        submitter.formNoValidate === true) return false;
+        submitter['formNoValidate'] === true) return false;
     return true;
   }
 
-  function submitFormFrom(form, submitter, trusted) {
+  function submitFormFrom(form: El, submitter: El | null, trusted: boolean) {
     if (form === null || form === undefined || form.isConnected !== true) return;
     if (SUBMITTING.has(form)) return;
     SUBMITTING.add(form);
@@ -38,7 +38,7 @@
           ? submitter : null,
         enumerable: true, configurable: true
       });
-      if (form.dispatchEvent(event)) {
+      if (form.dispatchEvent((event as unknown as Event))) {
         globalThis.__zipFormSubmit(form, submitter === null || submitter === undefined ? null : submitter);
       }
     } finally {
@@ -46,7 +46,7 @@
     }
   }
 
-  var requestSubmit = function (submitter) {
+  var requestSubmit = function (this: El, submitter: El | null) {
     if (this.localName !== 'form') {
       throw new TypeError('Illegal invocation');
     }
@@ -67,7 +67,7 @@
 
   // The reset algorithm puts the text controls of a form back to their default
   // values. The input checkedness and the file list go with them.
-  function resetControls(form) {
+  function resetControls(form: El) {
     var document = form.ownerDocument;
     var controls = form.querySelectorAll('input, textarea, select, output');
     // A connected form also resets the controls that name it from outside it.
@@ -77,41 +77,41 @@
     }
     for (var index = 0; index < controls.length; index++) {
       var control = controls[index];
-      if (formOwner(control) !== form) continue;
-      if (control.localName === 'select') {
-        recordSelectDefaults(control);
-        var options = control.querySelectorAll('option');
+      if (formOwner((control! as unknown as El)) !== form) continue;
+      if (control!.localName === 'select') {
+        recordSelectDefaults((control! as unknown as El));
+        var options = control!.querySelectorAll('option');
         var any = false;
         for (var option = 0; option < options.length; option++) {
-          var selected = SELECT_DEFAULTS.get(options[option]) === true;
+          var selected = SELECT_DEFAULTS.get(options[option]!) === true;
           if (selected) {
-            options[option].setAttribute('selected', '');
+            options[option]!.setAttribute('selected', '');
             any = true;
           } else {
-            options[option].removeAttribute('selected');
+            options[option]!.removeAttribute('selected');
           }
         }
         // A drop-down list with nothing selected selects its first option.
-        if (any === false && control.multiple !== true && options.length > 0) {
-          options[0].setAttribute('selected', '');
+        if (any === false && (control as unknown as El).multiple !== true && options.length > 0) {
+          options[0]!.setAttribute('selected', '');
         }
         for (var clear = 0; clear < options.length; clear++) {
-          OPTION_SELECTED_DIRTY.delete(options[clear]);
-          OPTION_SELECTED.delete(options[clear]);
+          OPTION_SELECTED_DIRTY.delete(options[clear]!);
+          OPTION_SELECTED.delete(options[clear]!);
         }
-        SELECT_NONE_STATE.delete(control);
+        SELECT_NONE_STATE.delete(control!);
         continue;
       }
-      if (control.localName === 'output') {
-        resetOutput(control);
+      if (control!.localName === 'output') {
+        resetOutput((control as unknown as El));
         continue;
       }
-      VALUES.delete(control);
-      if (control.localName === 'input') {
-        CHECKED.delete(control);
-        FILES.delete(control);
-        INDETERMINATE_DIRTY.delete(control);
-        INDETERMINATE.delete(control);
+      VALUES.delete(control!);
+      if (control!.localName === 'input') {
+        CHECKED.delete((control! as unknown as El));
+        FILES.delete(control!);
+        INDETERMINATE_DIRTY.delete((control! as unknown as El));
+        INDETERMINATE.delete((control! as unknown as El));
       }
     }
   }
@@ -120,7 +120,7 @@
       throw new TypeError('Illegal invocation');
     }
     var event = trustedEvent('reset', {bubbles: true, cancelable: true});
-    if (this.dispatchEvent(event)) resetControls(this);
+    if (this.dispatchEvent((event as unknown as Event))) resetControls(this);
   });
 
   // A listed form element reads the form it belongs to, and the answer follows
@@ -135,7 +135,7 @@
     if (this.localName === 'label') {
       var control = labeledControl(this);
       if (control === null || control === undefined) return null;
-      var owner = control.form;
+      var owner = (control as unknown as El).form;
       return owner === undefined ? null : owner;
     }
     if (this.localName === 'legend') {
@@ -153,7 +153,7 @@
       }
       return null;
     }
-    if (LISTED_FORM[this.localName] !== true) return undefined;
+    if ((LISTED_FORM as Record<string, boolean>)[this.localName] !== true) return undefined;
     return formOwner(this);
   });
   getter(Element.prototype, 'control', function () {
@@ -168,12 +168,12 @@
   // `action` resolves against the base URL of the document, `method` and
   // `enctype` fold an unknown value onto their default, and the others reflect
   // the attribute as it is.
-  function formAttribute(form, name) {
+  function formAttribute(form: El, name: string) {
     var value = form.getAttribute(name);
     return value === null ? null : String(value);
   }
 
-  function formBase(form) {
+  function formBase(form: El) {
     var base = form.baseURI;
     if (typeof base === 'string' && base.length > 0) return base;
     var document = form.ownerDocument;
@@ -187,7 +187,7 @@
     return '';
   }
 
-  function formDocumentUrl(form) {
+  function formDocumentUrl(form: El) {
     var document = form.ownerDocument;
     if (document) {
       if (typeof document.URL === 'string' && document.URL.length > 0) return document.URL;
@@ -195,16 +195,16 @@
     return formBase(form);
   }
 
-  function formAbsolute(form, value) {
+  function formAbsolute(form: El, value: unknown) {
     var base = formBase(form);
     if (base.length === 0) return value;
     try {
-      if (typeof URL === 'function') return new URL(value, base).href;
+      if (typeof URL === 'function') return new URL((value as unknown as string | URL), base).href;
     } catch (error) {}
     return value;
   }
 
-  function formProperty(name, read, write) {
+  function formProperty(name: string, read: Function, write: Function) {
     getter(Element.prototype, name, function () {
       if (this.localName !== 'form') return undefined;
       return read(this);
@@ -220,12 +220,12 @@
     });
   }
 
-  function formText(form, name) {
+  function formText(form: El, name: string) {
     var value = formAttribute(form, name);
     return value === null ? '' : value;
   }
 
-  function formEncoding(form) {
+  function formEncoding(form: El) {
     var value = formAttribute(form, 'enctype');
     if (value === null) return 'application/x-www-form-urlencoded';
     var lower = value.toLowerCase();
@@ -233,9 +233,9 @@
     return 'application/x-www-form-urlencoded';
   }
 
-  formProperty('target', function (form) {
+  formProperty('target', function (form: El) {
     return formText(form, 'target');
-  }, function (form, value) {
+  }, function (form: El, value: unknown) {
     form.setAttribute('target', String(value));
   });
 
@@ -243,18 +243,18 @@
   // button all reflect it, and a second definition here would take the write
   // of an `input` and do nothing.
 
-  formProperty('action', function (form) {
+  formProperty('action', function (form: El) {
     var value = formAttribute(form, 'action');
     if (value === null || value === '') return formDocumentUrl(form);
     return formAbsolute(form, value);
-  }, function (form, value) {
+  }, function (form: El, value: unknown) {
     form.setAttribute('action', String(value));
   });
 
   // `formAction` reflects `formaction` on a button and on an input. An absent or
   // empty attribute gives the address of the document, and a relative value
   // resolves against the base URL.
-  function formActionControl(element) {
+  function formActionControl(element: El) {
     return element.localName === 'button' || element.localName === 'input';
   }
   getter(Element.prototype, 'formAction', function () {
@@ -268,25 +268,25 @@
     this.setAttribute('formaction', String(value));
   });
 
-  formProperty('method', function (form) {
+  formProperty('method', function (form: El) {
     var value = formAttribute(form, 'method');
     if (value === null) return 'get';
     var lower = value.toLowerCase();
     if (lower === 'post' || lower === 'dialog') return lower;
     return 'get';
-  }, function (form, value) {
+  }, function (form: El, value: unknown) {
     form.setAttribute('method', String(value));
   });
 
-  formProperty('enctype', formEncoding, function (form, value) {
+  formProperty('enctype', formEncoding, function (form: El, value: unknown) {
     form.setAttribute('enctype', String(value));
   });
 
-  formProperty('encoding', formEncoding, function (form, value) {
+  formProperty('encoding', formEncoding, function (form: El, value: unknown) {
     form.setAttribute('enctype', String(value));
   });
 
-  var AUTOCOMPLETE_TOKENS = {};
+  var AUTOCOMPLETE_TOKENS: Record<string, boolean> = {};
   var AUTOCOMPLETE_WORDS = [
     'name', 'honorific-prefix', 'given-name', 'additional-name', 'family-name',
     'honorific-suffix', 'nickname', 'username', 'new-password',
@@ -304,9 +304,9 @@
   ];
   for (var autocompleteIndex = 0; autocompleteIndex < AUTOCOMPLETE_WORDS.length;
        autocompleteIndex += 1) {
-    AUTOCOMPLETE_TOKENS[AUTOCOMPLETE_WORDS[autocompleteIndex]] = true;
+    AUTOCOMPLETE_TOKENS[AUTOCOMPLETE_WORDS[autocompleteIndex]!] = true;
   }
-  function autocompleteOf(element) {
+  function autocompleteOf(element: El) {
     var tag = element.localName;
     if (tag === 'input' && inputType(element) === 'hidden') return '';
     var raw = plainGet(element, 'autocomplete');
@@ -318,12 +318,12 @@
     }
     if (tokens.length === 0) return '';
     for (var at = 0; at < tokens.length; at += 1) {
-      var token = tokens[at];
+      var token = tokens[at]!;
       if (token === 'on' || token === 'off') {
         if (tokens.length === 1) continue;
         return tag === 'form' ? 'on' : '';
       }
-      if (token.slice(0, 8) === 'section-' && token.length > 8) continue;
+      if (token!.slice(0, 8) === 'section-' && token!.length > 8) continue;
       if (AUTOCOMPLETE_TOKENS[token] === true) continue;
       return tag === 'form' ? 'on' : '';
     }
@@ -361,7 +361,7 @@
   Object.defineProperty(FileList.prototype, Symbol.toStringTag, {
     value: 'FileList', configurable: true
   });
-  function fileListItem(list) {
+  function fileListItem(list: El[]) {
     var items = FILE_LISTS.get(list);
     if (items === undefined) throw new TypeError('Illegal invocation');
     return items;
@@ -370,8 +370,8 @@
     get: function () { return fileListItem(this).length; },
     enumerable: true, configurable: true
   });
-  define(FileList.prototype, 'item', function item(index) {
-    var items = fileListItem(this);
+  define(FileList.prototype, 'item', function item(index: number) {
+    var items = fileListItem((this as unknown as El[]));
     var number = toUnsignedLong(index);
     return number < items.length ? items[number] : null;
   });
@@ -389,16 +389,16 @@
           return { value: undefined, done: true };
         }
       };
-      iterator[Symbol.iterator] = function () { return iterator; };
+      (iterator as unknown as Record<symbol, unknown>)[Symbol.iterator] = function () { return iterator; };
       return iterator;
     },
     writable: true, configurable: true
   });
-  function fileListIndex(key) {
+  function fileListIndex(key: string) {
     return typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key);
   }
-  globalThis.__zipMakeFileList = function (files: { length: number; [index: number]: unknown } | null | undefined) {
-    var items = [];
+  globalThis.__zipMakeFileList = (function (files: { length: number; [index: number]: unknown } | null | undefined) {
+    var items: unknown[] = [];
     if (files !== null && files !== undefined) {
       for (var index = 0; index < files.length; index += 1) items.push(files[index]);
     }
@@ -408,7 +408,7 @@
         if (key === 'length') return items.length;
         if (key === 'item') return FileList.prototype.item;
         if (key === Symbol.iterator) return FileList.prototype[Symbol.iterator];
-        if (fileListIndex(key)) {
+        if (fileListIndex((key as unknown as string))) {
           var at = Number(key);
           return at < items.length ? items[at] : undefined;
         }
@@ -416,20 +416,20 @@
       },
       has: function (object, key) {
         if (key === 'length' || key === 'item' || key === Symbol.iterator) return true;
-        if (fileListIndex(key)) return Number(key) < items.length;
+        if (fileListIndex((key as unknown as string))) return Number(key) < items.length;
         return Reflect.has(object, key);
       },
-      ownKeys: function (object) {
-        var keys = [];
+      ownKeys: function (object: object): (string | symbol)[] {
+        var keys: (string | symbol)[] = [];
         for (var index = 0; index < items.length; index += 1) keys.push(String(index));
         var extra = Reflect.ownKeys(object);
         for (var at = 0; at < extra.length; at += 1) {
-          if (keys.indexOf(extra[at]) === -1) keys.push(extra[at]);
+          if (keys.indexOf(extra[at]!) === -1) keys.push(extra[at]!);
         }
         return keys;
       },
       getOwnPropertyDescriptor: function (object, key) {
-        if (fileListIndex(key)) {
+        if (fileListIndex((key as unknown as string))) {
           var at = Number(key);
           if (at >= items.length) return undefined;
           return { value: items[at], writable: false, enumerable: true, configurable: true };
@@ -439,28 +439,28 @@
     });
     FILE_LISTS.set(proxy, items);
     return proxy;
-  };
+  } as unknown as (...args: unknown[]) => unknown);
   (globalThis as unknown as { FileList: unknown }).FileList = FileList;
 
-  function isInput(element) {
+  function isInput(element: El) {
     return element !== null && typeof element === 'object' &&
       element.localName === 'input';
   }
 
-  function isTextarea(element) {
+  function isTextarea(element: El) {
     return element !== null && typeof element === 'object' &&
       element.localName === 'textarea';
   }
 
-  function isTextControl(element) {
+  function isTextControl(element: El) {
     return isInput(element) || isTextarea(element);
   }
 
-  function normalizeNewlines(text) {
+  function normalizeNewlines(text: string) {
     return String(text).replace(/\r\n?/g, '\n');
   }
 
-  function childTextContent(element) {
+  function childTextContent(element: El) {
     var text = '';
     var children = element.childNodes;
     if (children === undefined || children === null) return text;
@@ -468,22 +468,22 @@
       var child = children[index];
       if (child !== null && child !== undefined &&
           (child.nodeType === 3 || child.nodeType === 4)) {
-        text += String(child.data);
+        text += String((child as unknown as El)['data']);
       }
     }
     return text;
   }
 
-  function isLeapYear(year) {
+  function isLeapYear(year: number) {
     return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   }
 
-  function daysInMonth(year, month) {
+  function daysInMonth(year: number, month: number) {
     if (month === 2) return isLeapYear(year) ? 29 : 28;
     return [4, 6, 9, 11].indexOf(month) >= 0 ? 30 : 31;
   }
 
-  function parseDateString(text) {
+  function parseDateString(text: string) {
     var match = /^(\d{4,})-(\d\d)-(\d\d)$/.exec(text);
     if (match === null) return null;
     var year = Number(match[1]);
@@ -494,7 +494,7 @@
     return { year: year, month: month, day: day };
   }
 
-  function parseMonthString(text) {
+  function parseMonthString(text: string) {
     var match = /^(\d{4,})-(\d\d)$/.exec(text);
     if (match === null) return null;
     var year = Number(match[1]);
@@ -503,13 +503,13 @@
     return { year: year, month: month };
   }
 
-  function weeksInYear(year) {
+  function weeksInYear(year: number) {
     var januaryFirst = new Date(Date.UTC(year, 0, 1)).getUTCDay();
     if (januaryFirst === 4 || (januaryFirst === 3 && isLeapYear(year))) return 53;
     return 52;
   }
 
-  function parseWeekString(text) {
+  function parseWeekString(text: string) {
     var match = /^(\d{4,})-W(\d\d)$/.exec(text);
     if (match === null) return null;
     var year = Number(match[1]);
@@ -518,7 +518,7 @@
     return { year: year, week: week };
   }
 
-  function parseTimeString(text) {
+  function parseTimeString(text: string) {
     var match = /^(\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,3}))?)?$/.exec(text);
     if (match === null) return null;
     var hour = Number(match[1]);
@@ -529,13 +529,13 @@
     return { hour: hour, minute: minute, second: second, millisecond: fraction };
   }
 
-  function dateTimeSeparator(text) {
+  function dateTimeSeparator(text: string) {
     var index = text.indexOf('T');
     if (index < 0) index = text.indexOf(' ');
     return index;
   }
 
-  function parseDateTimeString(text) {
+  function parseDateTimeString(text: string) {
     var index = dateTimeSeparator(text);
     if (index <= 0 || index === text.length - 1) return null;
     var date = parseDateString(text.slice(0, index));
@@ -545,12 +545,12 @@
     return { date: date, time: time };
   }
 
-  function isValidFloat(text) {
+  function isValidFloat(text: string) {
     if (/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text) === false) return false;
     return Number.isFinite(Number(text));
   }
 
-  function rangeBounds(element) {
+  function rangeBounds(element: El) {
     var minText = plainGet(element, 'min');
     var maxText = plainGet(element, 'max');
     var min = minText !== null && isValidFloat(String(minText)) ? Number(minText) : 0;
@@ -559,13 +559,13 @@
     return { min: min, max: max };
   }
 
-  function colorSpaceOf(element) {
+  function colorSpaceOf(element: El) {
     var value = plainGet(element, 'colorspace');
     if (value === null) return 'limited-srgb';
     return asciiLower(String(value)) === 'display-p3' ? 'display-p3' : 'limited-srgb';
   }
 
-  function sanitizeInputValue(element, raw) {
+  function sanitizeInputValue(element: El, raw: unknown) {
     var kind = inputType(element);
     var text = String(raw);
     if (kind === 'text' || kind === 'search' || kind === 'tel' ||
@@ -641,13 +641,13 @@
     return text;
   }
 
-  function defaultValueOf(element) {
+  function defaultValueOf(element: El) {
     if (isTextarea(element)) return childTextContent(element);
     var attribute = plainGet(element, 'value');
     return attribute === null ? '' : String(attribute);
   }
 
-  function controlValue(element) {
+  function controlValue(element: El) {
     if (isTextarea(element)) {
       var stored = VALUES.get(element);
       if (stored === undefined) return normalizeNewlines(childTextContent(element));
@@ -674,13 +674,13 @@
     reset: true, button: true
   };
 
-  function selectionApplies(element) {
+  function selectionApplies(element: El) {
     if (isTextarea(element)) return true;
     if (!isInput(element)) return false;
-    return NON_SELECTABLE[inputType(element)] !== true;
+    return (NON_SELECTABLE as Record<string, boolean>)[inputType(element)] !== true;
   }
 
-  function selectionOf(element) {
+  function selectionOf(element: El) {
     var selection = SELECTIONS.get(element);
     if (selection === undefined) {
       return { start: 0, end: 0, direction: 'none' };
@@ -688,7 +688,7 @@
     return selection;
   }
 
-  function toUnsignedLong(value) {
+  function toUnsignedLong(value: unknown) {
     var number = Number(value);
     if (number !== number || number === 0 || number === Infinity || number === -Infinity) {
       return 0;
@@ -699,17 +699,17 @@
     return number;
   }
 
-  function clamp(value, limit) {
+  function clamp(value: number, limit: number) {
     var number = toUnsignedLong(value);
     return number > limit ? limit : number;
   }
 
-  function storeSelection(element, start, end, direction) {
+  function storeSelection(element: El, start: number, end: number, direction: unknown) {
     var dir = direction === 'forward' || direction === 'backward' ? direction : 'none';
     SELECTIONS.set(element, { start: start, end: end, direction: dir });
   }
 
-  function storeValue(element, text) {
+  function storeValue(element: El, text: string) {
     BAD_INPUT.delete(element);
     if (isInput(element) && inputType(element) === 'file') {
       text = String(text);
@@ -736,24 +736,24 @@
       'The input element type does not support selection', 'InvalidStateError');
   }
 
-  function trustedEvent(type, init) {
+  function trustedEvent(type: string, init: unknown): Event {
     if (typeof globalThis.__zipTrustedEvent === 'function') {
-      return globalThis.__zipTrustedEvent('event', type, init);
+      return globalThis.__zipTrustedEvent('event', type, init) as Event;
     }
-    return new Event(type, init);
+    return new Event(type, (init as unknown as EventInit | undefined));
   }
 
   var SELECT_PENDING = new WeakMap();
   var SELECT_NOTIFIED = new WeakMap();
 
-  function selectionKey(selection) {
+  function selectionKey(selection: { start: number; end: number; direction: string }) {
     return selection.start + ':' + selection.end + ':' + selection.direction;
   }
 
-  function queueSelectEvent(element, before) {
+  function queueSelectEvent(element: El, before: El | null) {
     var after = selectionOf(element);
-    if (before.start === after.start && before.end === after.end &&
-        before.direction === after.direction) {
+    if (before!['start'] === after.start && before!['end'] === after.end &&
+        before!['direction'] === after.direction) {
       return;
     }
     if (SELECT_PENDING.get(element) === true) return;
@@ -765,7 +765,7 @@
       var key = selectionKey(current);
       if (SELECT_NOTIFIED.get(element) === key) return;
       SELECT_NOTIFIED.set(element, key);
-      element.dispatchEvent(trustedEvent('select', { bubbles: true, cancelable: false }));
+      element.dispatchEvent((trustedEvent('select', { bubbles: true, cancelable: false }) as unknown as Event));
     }, 0);
   }
 

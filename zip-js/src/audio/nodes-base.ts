@@ -9,6 +9,15 @@ interface AudioNodeConnection {
   node: AudioNode;
   output: number;
 }
+interface AudioParamEvent {
+  type: string;
+  time: number;
+  value?: number;
+  duration?: number;
+  timeConstant?: number;
+  startTime?: number;
+  values?: Float32Array | number[];
+}
 interface AudioListenerState {
   _params: AudioParam[];
 }
@@ -20,32 +29,96 @@ interface BaseAudioContext {
   _quantum: number;
   _frame: number;
   _inRender: boolean;
-  _visiting: unknown;
-  _stack: unknown[];
-  _cycleMuted: unknown;
+  _visiting: Set<object>;
+  _stack: AudioNode[];
+  _cycleMuted: Set<object>;
   listener: AudioListenerState | null;
   _advanceRealtimeForRead: (...args: unknown[]) => unknown;
   _wakeRealtimePump: (...args: unknown[]) => unknown;
+  _channels: number;
+  _destinationView?: (start: number, count: number) => Float32Array[] | null;
+  _state?: string;
+  _closing?: boolean;
+  _startRealtimePump?: () => void;
+  _syncVisibilityState?: () => void;
 }
 interface AudioNode {
   _context: BaseAudioContext;
   _inputs: AudioNodeConnection[][];
   _numberOfInputs: number;
+  _numberOfOutputs: number;
   _params: AudioParam[];
+  _outputs: AudioNodeConnection[][];
+  _rendered: unknown[];
+  _channelCount: number;
+  _channelCountMode: string;
+  _channelInterpretation: string;
+  channelCount: number;
+  channelCountMode: string;
+  channelInterpretation: string;
+  _maxChannelCount?: number;
+  _fixedChannelCount: boolean;
+  _fixedChannelCountMode: boolean;
+  _fixedChannelInterpretation: boolean;
+  _interfaceName: string;
+  _forbiddenChannelCountModes?: Record<string, boolean>;
+  _buffer?: { numberOfChannels: number } | null;
+  _tailRemaining?: number;
+  _lastInputChannels?: number;
+  _outputChannelCounts?: number[];
+  _outputChannels?: number;
+  _cyclePending?: boolean;
+  delayTime?: AudioParam;
+  _process?: (inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number) => void;
+  _commitInput?: (mixed: Float32Array[], count: number) => void;
+  dispatchEvent(event: Event): boolean;
+  _disconnectAll(outputIndex: number | null): void;
 }
 interface AudioParam {
   _context: BaseAudioContext;
   _inputs: AudioNodeConnection[];
-  _node: AudioNode;
+  _node: AudioNode | null;
   _numberOfInputs: number;
+  _name: string;
+  _defaultValue: number;
+  _minValue: number;
+  _maxValue: number;
+  _rate: string;
+  _fixed: boolean;
+  _intrinsic: number;
+  _events: AudioParamEvent[];
+  _samples: Float32Array | null;
+  _blockValue: number | undefined;
+  _clamp(value: number): number;
+  _curveAt(time: number): AudioParamEvent | null;
+  _insert(event: AudioParamEvent): void;
+  _valueBefore(limit: number, time: number): number;
+  _valueOfEvent(events: AudioParamEvent[], index: number, time: number): number;
+  _rampValue(event: AudioParamEvent, startValue: number, startTime: number, time: number): number;
+  _checkCurveOverlap(time: number, duration: number): void;
+  _effectiveTime(time: number): number;
+  _previousTime(time: number): number;
+  valueAt(time: number): number;
+  sampleValue(frame: number, sampleRate: number): number;
+  value: number;
+  _inputSignal?: Float32Array | null;
 }
-interface AudioScheduledSourceNode {
+interface AudioScheduledSourceNode extends AudioNode {
   _ended: boolean;
   _started: boolean;
+  _startFrame: number;
   _stopFrame: number;
 }
+interface AudioProcessNode extends AudioNode {
+  _process(inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number): void;
+}
+interface AudioNodeOptions {
+  channelCount?: number;
+  channelCountMode?: string;
+  channelInterpretation?: string;
+}
 
-function AudioNode(context, numberOfInputs, numberOfOutputs, channelCount, mode, interpretation) {
+function AudioNode(this: AudioNode, context: BaseAudioContext, numberOfInputs: number, numberOfOutputs: number, channelCount: number, mode: string, interpretation: string) {
   if (new.target !== undefined) {
     throw audioTypeError("Illegal constructor");
   }
@@ -75,17 +148,17 @@ AudioNode.prototype = Object.create(EventTarget.prototype);
 AudioNode.prototype.constructor = AudioNode;
 
 Object.defineProperty(AudioNode.prototype, 'context', {
-  get: function () { return this._context; }, configurable: true
+  get: function (this: AudioNode) { return this._context; }, configurable: true
 });
 Object.defineProperty(AudioNode.prototype, 'numberOfInputs', {
-  get: function () { return this._numberOfInputs; }, configurable: true
+  get: function (this: AudioNode) { return this._numberOfInputs; }, configurable: true
 });
 Object.defineProperty(AudioNode.prototype, 'numberOfOutputs', {
-  get: function () { return this._numberOfOutputs; }, configurable: true
+  get: function (this: AudioNode) { return this._numberOfOutputs; }, configurable: true
 });
 Object.defineProperty(AudioNode.prototype, 'channelCount', {
-  get: function () { return this._channelCount; },
-  set: function (value) {
+  get: function (this: AudioNode) { return this._channelCount; },
+  set: function (this: AudioNode, value: unknown) {
     var count = toULong(value);
     var limit = this._maxChannelCount === undefined ? MAX_CHANNELS : this._maxChannelCount;
     if (count < 1) {
@@ -105,15 +178,15 @@ Object.defineProperty(AudioNode.prototype, 'channelCount', {
   configurable: true
 });
 Object.defineProperty(AudioNode.prototype, 'channelCountMode', {
-  get: function () { return this._channelCountMode; },
-  set: function (value) {
+  get: function (this: AudioNode) { return this._channelCountMode; },
+  set: function (this: AudioNode, value: unknown) {
     if (value !== 'max' && value !== 'clamped-max' && value !== 'explicit') {
       return;
     }
     if (this._fixedChannelCountMode && value !== this._channelCountMode) {
       throw audioDomError('InvalidStateError', 'The channel count mode is fixed');
     }
-    if (this._forbiddenChannelCountModes !== undefined && this._forbiddenChannelCountModes[value] === true) {
+    if (this._forbiddenChannelCountModes !== undefined && this._forbiddenChannelCountModes[value as string] === true) {
       throw audioDomError('NotSupportedError', 'The channel count mode is not supported');
     }
     this._channelCountMode = value;
@@ -121,8 +194,8 @@ Object.defineProperty(AudioNode.prototype, 'channelCountMode', {
   configurable: true
 });
 Object.defineProperty(AudioNode.prototype, 'channelInterpretation', {
-  get: function () { return this._channelInterpretation; },
-  set: function (value) {
+  get: function (this: AudioNode) { return this._channelInterpretation; },
+  set: function (this: AudioNode, value: unknown) {
     if (value !== 'speakers' && value !== 'discrete') {
       return;
     }
@@ -134,7 +207,7 @@ Object.defineProperty(AudioNode.prototype, 'channelInterpretation', {
   configurable: true
 });
 
-AudioNode.prototype.connect = function (destination, output, input) {
+AudioNode.prototype.connect = function (this: AudioNode, destination: AudioNode | AudioParam | number, output?: number, input?: number) {
   var from = output === undefined ? 0 : toULong(output);
   if (destination instanceof (AudioParam as unknown as { new (...args: unknown[]): AudioParam })) {
     if (input !== undefined) {
@@ -163,43 +236,43 @@ AudioNode.prototype.connect = function (destination, output, input) {
   if (to >= destination._numberOfInputs) {
     throw audioDomError('IndexSizeError', 'The input index is out of range');
   }
-  destination._inputs[to].push({ node: this, output: from });
+  destination._inputs[to]!.push({ node: this, output: from });
   return destination;
 };
 
 // Removes every connection that leaves this node, optionally limited to one
 // output. The walk covers node inputs and the input lists of every
 // `AudioParam` in the context.
-AudioNode.prototype._disconnectAll = function (outputIndex) {
+AudioNode.prototype._disconnectAll = function (this: AudioNode, outputIndex: number | null) {
   var context = this._context;
   var self = this;
-  function matches(entry) {
+  function matches(entry: AudioNodeConnection): boolean {
     return entry.node === self && (outputIndex === null || entry.output === outputIndex);
   }
-  function prune(list) {
+  function prune(list: AudioNodeConnection[]): void {
     for (var index = list.length - 1; index >= 0; --index) {
-      if (matches(list[index])) {
+      if (matches(list[index]!)) {
         list.splice(index, 1);
       }
     }
   }
   for (var target = 0; target < context._nodes.length; ++target) {
-    var node = context._nodes[target];
+    var node = context._nodes[target]!;
     for (var slot = 0; slot < node._inputs.length; ++slot) {
-      prune(node._inputs[slot]);
+      prune(node._inputs[slot]!);
     }
     for (var p = 0; p < node._params.length; ++p) {
-      prune(node._params[p]._inputs);
+      prune(node._params[p]!._inputs);
     }
   }
   if (context.listener && context.listener._params) {
     for (var l = 0; l < context.listener._params.length; ++l) {
-      prune(context.listener._params[l]._inputs);
+      prune(context.listener._params[l]!._inputs);
     }
   }
 };
 
-AudioNode.prototype.disconnect = function (destination, output, input) {
+AudioNode.prototype.disconnect = function (this: AudioNode, destination: AudioNode | AudioParam | number | undefined, output?: number, input?: number) {
   if (destination === undefined) {
     this._disconnectAll(null);
     return;
@@ -223,7 +296,7 @@ AudioNode.prototype.disconnect = function (destination, output, input) {
     }
     var removedParam = false;
     for (var index = destination._inputs.length - 1; index >= 0; --index) {
-      var entry = destination._inputs[index];
+      var entry = destination._inputs[index]!;
       if (entry.node === this && (outParam === null || entry.output === outParam)) {
         destination._inputs.splice(index, 1);
         removedParam = true;
@@ -253,9 +326,9 @@ AudioNode.prototype.disconnect = function (destination, output, input) {
     if (inNode !== null && slot !== inNode) {
       continue;
     }
-    var list = destination._inputs[slot];
+    var list = destination._inputs[slot]!;
     for (var i = list.length - 1; i >= 0; --i) {
-      var item = list[i];
+      var item = list[i]!;
       if (item.node === this && (outNode === null || item.output === outNode)) {
         list.splice(i, 1);
         removedNode = true;
@@ -268,14 +341,14 @@ AudioNode.prototype.disconnect = function (destination, output, input) {
 };
 
 Object.defineProperty(AudioNode.prototype, Symbol.toStringTag, {
-  get: function () {
+  get: function (this: AudioNode) {
     return this._interfaceName || 'AudioNode';
   }, configurable: true
 });
 
 // A dictionary member of an enum type: the conversion throws, while an
 // assignment to the attribute ignores a value the enum does not hold.
-function checkEnum(value, valid, name) {
+function checkEnum(value: string, valid: Record<string, boolean>, name: string): string {
   if (valid[value] !== true) {
     throw audioTypeError("The provided value '" + value + "' is not a valid " + name);
   }
@@ -286,27 +359,27 @@ var CHANNEL_MODES = { max: true, 'clamped-max': true, explicit: true };
 var CHANNEL_INTERPRETATIONS = { speakers: true, discrete: true };
 
 // Reads the `AudioNodeOptions` dictionary in specification order.
-function applyNodeOptions(node, options) {
+function applyNodeOptions(node: AudioNode, options: unknown) {
   if (options === undefined || options === null) {
     return;
   }
   if (!isObject(options)) {
     throw audioTypeError("Failed to construct the node: the provided value is not of type 'AudioNodeOptions'");
   }
-  if (hasMember(options, 'channelCount') && options.channelCount !== undefined) {
-    node.channelCount = options.channelCount;
+  if (hasMember(options, 'channelCount') && (options as AudioNodeOptions).channelCount !== undefined) {
+    node.channelCount = (options as AudioNodeOptions).channelCount!;
   }
-  if (hasMember(options, 'channelCountMode') && options.channelCountMode !== undefined) {
-    checkEnum(options.channelCountMode, CHANNEL_MODES, 'channel count mode');
-    node.channelCountMode = options.channelCountMode;
+  if (hasMember(options, 'channelCountMode') && (options as AudioNodeOptions).channelCountMode !== undefined) {
+    checkEnum((options as AudioNodeOptions).channelCountMode!, CHANNEL_MODES, 'channel count mode');
+    node.channelCountMode = (options as AudioNodeOptions).channelCountMode!;
   }
-  if (hasMember(options, 'channelInterpretation') && options.channelInterpretation !== undefined) {
-    checkEnum(options.channelInterpretation, CHANNEL_INTERPRETATIONS, 'channel interpretation');
-    node.channelInterpretation = options.channelInterpretation;
+  if (hasMember(options, 'channelInterpretation') && (options as AudioNodeOptions).channelInterpretation !== undefined) {
+    checkEnum((options as AudioNodeOptions).channelInterpretation!, CHANNEL_INTERPRETATIONS, 'channel interpretation');
+    node.channelInterpretation = (options as AudioNodeOptions).channelInterpretation!;
   }
 }
 
-function requireContext(context, name) {
+function requireContext(context: unknown, name: string): void {
   if (!(context instanceof BaseAudioContext)) {
     throw audioTypeError("Failed to construct '" + name + "': the provided value is not of type 'BaseAudioContext'");
   }

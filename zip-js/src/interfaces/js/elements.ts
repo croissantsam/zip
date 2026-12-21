@@ -1,26 +1,26 @@
   // The default value of an `output` is its text in the default mode; once
   // `value` is written, the default stays behind in the map.
-  var OUTPUT_VALUE_MODE = new WeakSet();
-  var OUTPUT_DEFAULT = new WeakMap();
+  var OUTPUT_VALUE_MODE = new WeakSet<El>();
+  var OUTPUT_DEFAULT = new WeakMap<El, string>();
 
-  function outputText(output) {
+  function outputText(output: El) {
     var text = output.textContent;
     return text === null || text === undefined ? '' : String(text);
   }
 
-  function outputValueSet(output, text) {
-    if (OUTPUT_VALUE_MODE.has(output) !== true) {
-      OUTPUT_DEFAULT.set(output, outputText(output));
-      OUTPUT_VALUE_MODE.add(output);
+  function outputValueSet(output: El, text: string) {
+    if (OUTPUT_VALUE_MODE.has(((output as unknown as WeakKey as unknown as El))) !== true) {
+      OUTPUT_DEFAULT.set(((output as unknown as WeakKey as unknown as El)), outputText(output));
+      OUTPUT_VALUE_MODE.add(((output as unknown as WeakKey as unknown as El)));
     }
     output.textContent = text;
   }
 
-  function resetOutput(output) {
-    var value = OUTPUT_VALUE_MODE.has(output) === true
-      ? OUTPUT_DEFAULT.get(output) : outputText(output);
-    OUTPUT_VALUE_MODE.delete(output);
-    OUTPUT_DEFAULT.delete(output);
+  function resetOutput(output: El) {
+    var value = OUTPUT_VALUE_MODE.has(((output as unknown as WeakKey as unknown as El))) === true
+      ? OUTPUT_DEFAULT.get(((output as unknown as WeakKey as unknown as El))) : outputText(output);
+    OUTPUT_VALUE_MODE.delete(((output as unknown as WeakKey as unknown as El)));
+    OUTPUT_DEFAULT.delete(((output as unknown as WeakKey as unknown as El)));
     output.textContent = value === undefined ? '' : String(value);
   }
 
@@ -79,10 +79,10 @@
       throw new TypeError('Illegal invocation');
     }
     interface ClientRectList extends Array<unknown> {
-      item?: (index: unknown) => unknown;
+      item?: (index: number) => unknown;
     }
     var list: ClientRectList = [zeroRect()];
-    list.item = function item(index) {
+    list.item = function item(this: ClientRectList, index: number) {
       var at = Number(index);
       return at >= 0 && at < this.length ? this[at] : null;
     };
@@ -123,8 +123,8 @@
     if (!isTextControl(this)) return;
     if (!selectionApplies(this)) throw selectionError();
     var selection = selectionOf(this);
-    var start = clamp(value, controlValue(this).length);
-    storeSelection(this, start, Math.max(selection.end, start), selection.direction);
+    var start = clamp((value as unknown as number), controlValue(this).length);
+    storeSelection(this, (start as unknown as number), Math.max(selection.end, (start as unknown as number)), selection.direction);
     queueSelectEvent(this, selection);
   });
   getter(Element.prototype, 'selectionEnd', function () {
@@ -137,8 +137,8 @@
     if (!isTextControl(this)) return;
     if (!selectionApplies(this)) throw selectionError();
     var selection = selectionOf(this);
-    var end = clamp(value, controlValue(this).length);
-    storeSelection(this, Math.min(selection.start, end), end, selection.direction);
+    var end = clamp((value as unknown as number), controlValue(this).length);
+    storeSelection(this, Math.min(selection.start, (end as unknown as number)), (end as unknown as number), selection.direction);
     queueSelectEvent(this, selection);
   });
   getter(Element.prototype, 'selectionDirection', function () {
@@ -154,7 +154,7 @@
     storeSelection(this, selection.start, selection.end, value);
     queueSelectEvent(this, selection);
   });
-  define(Element.prototype, 'setSelectionRange', function setSelectionRange(start, end, direction) {
+  define(Element.prototype, 'setSelectionRange', function setSelectionRange(start: number, end: number, direction: unknown) {
     if (this === null || typeof this !== 'object' || !isTextControl(this)) {
       throw new TypeError('Illegal invocation');
     }
@@ -168,7 +168,7 @@
     var endIndex = clamp(end, length);
     if (endIndex <= startIndex) startIndex = endIndex;
     var previous = selectionOf(this);
-    storeSelection(this, startIndex, endIndex, direction);
+    storeSelection(this, (startIndex as unknown as number), (endIndex as unknown as number), direction);
     queueSelectEvent(this, previous);
   });
   define(Element.prototype, 'select', function select() {
@@ -182,14 +182,14 @@
     }
   });
 
-  function maxLengthOf(element) {
+  function maxLengthOf(element: El) {
     var raw = plainGet(element, 'maxlength');
     if (raw === null) return -1;
     var match = /^[ \t\n\f\r]*(\d+)/.exec(String(raw));
     return match === null ? -1 : Number(match[1]);
   }
 
-  function limitedInsertion(element, value, start, end, data) {
+  function limitedInsertion(element: El, value: string, start: number, end: number, data: string) {
     var max = maxLengthOf(element);
     if (max < 0) return data;
     if (isInput(element)) {
@@ -214,7 +214,7 @@
   // `document.execCommand('insertText')` inserts at the caret of a text
   // control and fires a trusted `beforeinput` first. A listener that cancels
   // the event leaves the value alone, and the `input` event follows the write.
-  globalThis.__zipInsertText = function (element: Element, text: unknown) {
+  globalThis.__zipInsertText = (function (element: El, text: string) {
     if (!isTextControl(element)) return false;
     var value = controlValue(element);
     var selection = selectionOf(element);
@@ -230,14 +230,14 @@
       Object.defineProperty(before, 'data', { value: data });
     } catch (error) {}
     if (!element.dispatchEvent(before as Event)) return false;
-    var inserted = limitedInsertion(element, value, start, end, data);
+    var inserted = limitedInsertion(element, value, (start as unknown as number), (end as unknown as number), data);
     storeValue(element, value.slice(0, start) + inserted + value.slice(end));
     USER_EDIT.add(element);
     USER_MODIFIED.add(element);
     storeSelection(element, start + inserted.length, start + inserted.length, 'none');
     element.dispatchEvent(trustedEvent('input', { bubbles: true, cancelable: false, composed: true }) as Event);
     return true;
-  };
+  } as unknown as (...args: unknown[]) => unknown);
   define(Element.prototype, 'setRangeText', function setRangeText() {
     if (this === null || typeof this !== 'object' || !isTextControl(this)) {
       throw new TypeError('Illegal invocation');

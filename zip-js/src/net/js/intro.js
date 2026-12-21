@@ -1456,8 +1456,6 @@
         }
         return copy;
     }
-    // --------------------------------------------------------------- Request --
-    // Parses the URL of a Request against the base URL of the page.
     function parseRequestUrl(input) {
         var base = documentBaseUrl();
         var url;
@@ -2019,7 +2017,6 @@
         },
         configurable: true
     });
-    // ------------------------------------------------------------------ fetch --
     var PENDING = new Map();
     var KEEPALIVE_QUOTA = 65536;
     // The host form of a header list: `name`, NUL, `value`, newline, repeated.

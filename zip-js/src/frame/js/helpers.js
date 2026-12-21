@@ -1,7 +1,5 @@
 (function () {
     'use strict';
-    // HTML attributes of the reflection list are the null-namespace ones;
-    // a namespaced attribute of the same name is not the HTML attribute.
     function plainGet(element, name) {
         if (globalThis.__zipGetAttributeNS !== undefined) {
             return globalThis.__zipGetAttributeNS(element, '', name);
@@ -11,10 +9,10 @@
     function plainHas(element, name) {
         return plainGet(element, name) !== null;
     }
-    if (globalThis.__zipFrameClasses === true) {
+    if ((globalThis['__zipFrameClasses']) === true) {
         return;
     }
-    globalThis.__zipFrameClasses = true;
+    globalThis['__zipFrameClasses'] = true;
     var ELEMENT = globalThis.__zipPrototypes.element;
     var NODE = globalThis.__zipPrototypes.node;
     var FRAGMENT = globalThis.__zipPrototypes.fragment;
@@ -46,9 +44,6 @@
     // the timers of the page are copied into it, and they run on its queue.
     var TIMERS = ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval',
         'queueMicrotask'];
-    // The source of a frame decides its content: a `srcdoc` is parsed, and a
-    // `src` asks the host for the text. A source the host does not have gives an
-    // empty document.
     function validRequiredCsp(text) {
         var trimmed = String(text).trim();
         if (trimmed === '')
@@ -977,7 +972,7 @@
             return true;
         var parentOrigin = '';
         try {
-            parentOrigin = globalThis.location && globalThis.location.origin;
+            parentOrigin = (globalThis.location && globalThis.location.origin);
         }
         catch (error) { }
         return value !== '' && parentOrigin !== '' && value === parentOrigin;
@@ -1284,7 +1279,7 @@
         catch (error) { }
         return true;
     }
-    globalThis.__zipFrameHistoryTraverse = function (frame, delta) {
+    globalThis['__zipFrameHistoryTraverse'] = function (frame, delta) {
         if (!isFrame(frame))
             return false;
         var history = frameHistoryOf(frame);
@@ -1293,7 +1288,7 @@
             return false;
         return restoreFrameHistoryEntry(frame, history.entries[target], target);
     };
-    globalThis.__zipFrameHistoryGo = function (delta) {
+    globalThis['__zipFrameHistoryGo'] = function (delta) {
         var frame = globalThis.frameElement;
         if (frame !== undefined && frame !== null &&
             globalThis.parent && globalThis.parent !== globalThis &&
@@ -1421,7 +1416,7 @@
         PENDING.delete(frame);
         schedule(frame);
     }
-    globalThis.__zipNavigateFrameElement = function (frame, url, options) {
+    globalThis['__zipNavigateFrameElement'] = function (frame, url, options) {
         navigateFrame(frame, url, options);
     };
     function installLocation(window_, frame, initial, base) {
@@ -1821,7 +1816,7 @@
         }
         var submission = SUBMISSIONS.get(frame);
         SUBMISSIONS.delete(frame);
-        var parentCspDocument = frame.ownerDocument || globalThis.document;
+        var parentCspDocument = (frame.ownerDocument || globalThis.document);
         var parentRequiredCsp = '';
         if (parentCspDocument !== null && parentCspDocument !== undefined &&
             typeof parentCspDocument.__zipRequiredCSP === 'string') {
@@ -2052,7 +2047,7 @@
             var ancestorGuard = 0;
             while (ancestorWindow && ancestorGuard < 32) {
                 ancestorGuard += 1;
-                if (ancestorWindow.__zipOpaqueOrigin === true) {
+                if (ancestorWindow['__zipOpaqueOrigin'] === true) {
                     ancestors.push('null');
                 }
                 else {
@@ -2063,7 +2058,7 @@
                     catch (error) { }
                     if (ancestorUrl === '') {
                         try {
-                            ancestorUrl = ancestorWindow.__zipRealmDocumentUrl || '';
+                            ancestorUrl = ancestorWindow['__zipRealmDocumentUrl'] || '';
                         }
                         catch (error) { }
                     }
@@ -2261,7 +2256,7 @@
             document_.__zipReferrerPolicy = responsePolicy === null ? '' : responsePolicy;
         }
         else {
-            var parentDocument = frame.ownerDocument || globalThis.document;
+            var parentDocument = (frame.ownerDocument || globalThis.document);
             var inheritedPolicy = parentDocument &&
                 typeof parentDocument.__zipReferrerPolicy === 'string'
                 ? parentDocument.__zipReferrerPolicy : '';
@@ -2706,7 +2701,7 @@
     // Runs the scripts that a `document.write` added to a frame document. The
     // frame module of the page owns the frame table, so a frame realm forwards
     // the request to its parent.
-    globalThis.__zipRunDocumentScripts = function (document_) {
+    globalThis['__zipRunDocumentScripts'] = function (document_) {
         var frame = FRAMES_OF.get(document_);
         if (frame === undefined && globalThis.parent &&
             globalThis.parent !== globalThis &&
@@ -2715,6 +2710,7 @@
         }
         if (frame !== undefined)
             runScripts(frame);
+        return undefined;
     };
     // The window of a frame is the global object of its own realm, so its
     // `document`, its prototypes and its event target belong to the frame.
@@ -3037,14 +3033,14 @@
     // Schedules the frames that the parsed document already holds. The harness
     // calls this once the page scripts have run, as a browser starts a parsed
     // frame during parsing and delivers its load later.
-    globalThis.__zipPrimeFrames = function (root) {
+    globalThis['__zipPrimeFrames'] = function (root) {
         primeFrames(root);
     };
     // Tells every frame realm to recheck whether its embedder still renders it.
     // A style write in the page can hide an iframe or one of its ancestors, and
     // AudioContexts that the media-playback-while-not-visible policy covers
     // interrupt or resume when that happens.
-    globalThis.__zipNotifyFrameVisibilityChange = function () {
+    globalThis['__zipNotifyFrameVisibilityChange'] = function () {
         function visit(window_) {
             if (window_ === null || window_ === undefined || typeof window_ !== 'object') {
                 return;
@@ -3085,7 +3081,7 @@
         return tag === 'iframe' || tag === 'frame' || tag === 'object' || tag === 'embed';
     }
     // Runs the insertion steps of one frame, in the order of the tree write.
-    globalThis.__zipFrameInsert = function (frame) {
+    globalThis['__zipFrameInsert'] = function (frame) {
         if (frame === null || frame === undefined || typeof frame !== 'object' ||
             frame.nodeType !== 1 || !isFrame(frame)) {
             return;
@@ -3095,7 +3091,7 @@
     // Runs the unload events of the frames a tree write removes from the
     // document. The write has not run yet, so the frame is still connected and
     // its window can run the handlers a page gave it.
-    globalThis.__zipFrameDisconnect = function (node) {
+    globalThis['__zipFrameDisconnect'] = function (node) {
         if (globalThis.__zipSuppressFrameDisconnect === true) {
             return;
         }
@@ -3154,7 +3150,7 @@
         }
     };
     // Fires the pending unload events after the tree write removed the frame.
-    globalThis.__zipFrameDisconnectAfter = function () {
+    globalThis['__zipFrameDisconnectAfter'] = function () {
         if (PENDING_UNLOAD.length === 0)
             return;
         var leaving = PENDING_UNLOAD;
@@ -3369,7 +3365,7 @@
         },
         configurable: true
     });
-    globalThis.__zipFrameWindowByName = function (name) {
+    globalThis['__zipFrameWindowByName'] = function (name) {
         var document_ = globalThis.document;
         if (document_ === null || document_ === undefined ||
             typeof document_.querySelectorAll !== 'function') {
@@ -3392,7 +3388,7 @@
     // with a frame target does. The frame resets its document and fires `load`,
     // so the address of the frame window follows the new source. Returns whether
     // a frame of the page took the navigation.
-    globalThis.__zipNavigateFrame = function (name, url) {
+    globalThis['__zipNavigateFrame'] = function (name, url) {
         var document_ = globalThis.document;
         if (document_ === null || document_ === undefined ||
             typeof document_.querySelectorAll !== 'function') {
@@ -3416,7 +3412,7 @@
     };
     // `document.defaultView` of a frame document is the window of its frame. The
     // getter in `bindings` asks here, because only this module knows the frame.
-    globalThis.__zipDefaultViewOf = function (viewDocument) {
+    globalThis['__zipDefaultViewOf'] = function (viewDocument) {
         var frame = FRAMES_OF.get(viewDocument);
         if (frame === undefined) {
             return null;
@@ -3425,7 +3421,7 @@
     };
     // A direct attribute write of `src` or `srcdoc` starts a frame navigation,
     // as the wrapped attribute bridges do for reflected properties.
-    globalThis.__zipFrameAttributeChanged = function (element, name) {
+    globalThis['__zipFrameAttributeChanged'] = function (element, name) {
         noteAttribute(element, name);
     };
     // The wrappers sit on `Element.prototype`, not on `Node.prototype`: the node

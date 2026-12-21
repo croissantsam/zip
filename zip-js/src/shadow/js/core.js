@@ -104,7 +104,7 @@
         if (customHost) {
             var features = null;
             try {
-                features = host.constructor && host.constructor.disabledFeatures;
+                features = host.constructor?.disabledFeatures ?? null;
             }
             catch (error) {
                 features = null;
@@ -137,10 +137,10 @@
             }
             return existingRoot;
         }
-        var clonable = init.clonable === true;
-        var delegatesFocus = init.delegatesFocus === true;
-        var serializable = init.serializable === true;
-        var slotAssignment = init.slotAssignment === 'manual' ? 'manual' : 'named';
+        var clonable = init !== null && init !== undefined && init.clonable === true;
+        var delegatesFocus = init !== null && init !== undefined && init.delegatesFocus === true;
+        var serializable = init !== null && init !== undefined && init.serializable === true;
+        var slotAssignment = init !== null && init !== undefined && init.slotAssignment === 'manual' ? 'manual' : 'named';
         var root = owner.createDocumentFragment();
         Object.setPrototypeOf(root, ShadowRoot.prototype);
         root.__zipShadowRoot = true;
@@ -220,22 +220,23 @@
         if (node === null || typeof node !== 'object') {
             return;
         }
-        if (skipHost !== true && node.nodeType === 1 && node.localName === 'template') {
-            var mode = node.getAttribute('shadowrootmode');
-            var host = node.parentNode;
+        var el = node;
+        if (skipHost !== true && el.nodeType === 1 && el.localName === 'template') {
+            var mode = el.getAttribute('shadowrootmode');
+            var host = el.parentNode;
             if ((mode === OPEN || mode === CLOSED) &&
                 host !== null && host !== undefined && host.nodeType === 1) {
                 if (hostRecord(host) !== undefined) {
                     return;
                 }
                 var init = { mode: mode };
-                if (node.hasAttribute('shadowrootdelegatesfocus'))
+                if (el.hasAttribute('shadowrootdelegatesfocus'))
                     init.delegatesFocus = true;
-                if (node.hasAttribute('shadowrootclonable'))
+                if (el.hasAttribute('shadowrootclonable'))
                     init.clonable = true;
-                if (node.hasAttribute('shadowrootserializable'))
+                if (el.hasAttribute('shadowrootserializable'))
                     init.serializable = true;
-                var assignment = node.getAttribute('shadowrootslotassignment');
+                var assignment = el.getAttribute('shadowrootslotassignment');
                 if (assignment !== null && templateLower(assignment) === 'manual') {
                     init.slotAssignment = 'manual';
                 }
@@ -249,7 +250,7 @@
                 if (root === null) {
                     return;
                 }
-                if (node.hasAttribute('shadowrootcustomelementregistry') &&
+                if (el.hasAttribute('shadowrootcustomelementregistry') &&
                     typeof globalThis.__zipCustomElementShadowRoot === 'function') {
                     globalThis.__zipCustomElementShadowRoot(root, null);
                 }
@@ -263,23 +264,23 @@
                     createdRoot.declarative = true;
                     createdRoot.availableToInternals = true;
                 }
-                if (node.content !== null && node.content !== undefined) {
-                    root.appendChild(node.content);
+                if (el.content !== null && el.content !== undefined) {
+                    root.appendChild(el.content);
                 }
                 if (typeof globalThis.__zipAdoptTree === 'function') {
                     globalThis.__zipAdoptTree(root);
                 }
-                node.__zipDeclarativeRoot = root;
-                node.__zipDeclarativeHost = host;
-                host.removeChild(node);
+                el.__zipDeclarativeRoot = root;
+                el.__zipDeclarativeHost = host;
+                host.removeChild(el);
                 attachDeclarativeChildren(root);
                 return;
             }
         }
-        attachDeclarativeChildren(node);
-        if (node.nodeType === 1 && node.localName === 'template' &&
-            node.content !== null && node.content !== undefined) {
-            attachDeclarativeChildren(node.content);
+        attachDeclarativeChildren(el);
+        if (el.nodeType === 1 && el.localName === 'template' &&
+            el.content !== null && el.content !== undefined) {
+            attachDeclarativeChildren(el.content);
         }
     }
     globalThis.__zipAttachDeclarativeShadowRoots = function (nodes) {
@@ -361,7 +362,7 @@
             }
             for (var slotIndex = 0; slotIndex < slots.length; slotIndex++) {
                 var current = slots[slotIndex];
-                var next = assigned.get(current);
+                var next = assigned.get(current) || [];
                 var old = ASSIGNED.get(current);
                 if (old === undefined) {
                     old = [];
@@ -467,8 +468,9 @@
     // with a deep copy of the tree, as `clone a node` of the standard says.
     function cloneShadows(original, copy) {
         var record = hostRecord(original);
+        var copyEl = copy;
         if (record !== undefined && record.clonable === true && hostRecord(copy) === undefined) {
-            var root = copy.attachShadow({
+            var root = copyEl.attachShadow({
                 mode: record.mode,
                 clonable: true,
                 delegatesFocus: record.delegatesFocus === true,
@@ -484,15 +486,16 @@
             copy === null || typeof copy !== 'object') {
             return;
         }
-        if (original.nodeType === 1 && original.localName === 'template' &&
-            original.namespaceURI === 'http://www.w3.org/1999/xhtml') {
-            if (original.content && copy.content) {
-                cloneShadows(original.content, copy.content);
+        var originalEl = original;
+        if (originalEl.nodeType === 1 && originalEl.localName === 'template' &&
+            originalEl.namespaceURI === 'http://www.w3.org/1999/xhtml') {
+            if (originalEl.content && copyEl.content) {
+                cloneShadows(originalEl.content, copyEl.content);
             }
             return;
         }
-        var originalChildren = original.childNodes;
-        var copyChildren = copy.childNodes;
+        var originalChildren = originalEl.childNodes;
+        var copyChildren = copyEl.childNodes;
         if (originalChildren === undefined || copyChildren === undefined) {
             return;
         }
@@ -580,7 +583,7 @@
         var nodes = [];
         for (var index = 0; index < arguments.length; index++) {
             var node = arguments[index];
-            if (node === null || typeof node !== 'object' || node.nodeType !== 1) {
+            if (node === null || node === undefined || typeof node !== 'object' || node.nodeType !== 1) {
                 throw new TypeError('The assigned node must be an Element');
             }
             nodes.push(node);
@@ -597,8 +600,9 @@
         }
         var all = this.querySelectorAll('*');
         for (var index = 0; index < all.length; index++) {
-            if (all[index].getAttribute('id') === wanted) {
-                return all[index];
+            var item = all[index];
+            if (item.getAttribute('id') === wanted) {
+                return item;
             }
         }
         return null;
@@ -671,9 +675,10 @@
         });
     }
     function isTemplateHost(element) {
-        return element !== null && typeof element === 'object' && element.nodeType === 1 &&
-            element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-            element.localName === 'template';
+        var el = element;
+        return element !== null && typeof element === 'object' && el.nodeType === 1 &&
+            el.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+            el.localName === 'template';
     }
     templateReflect(Element.prototype);
     if (typeof globalThis.HTMLTemplateElement === 'function') {
@@ -684,8 +689,9 @@
         if (options === null || options === undefined || typeof options !== 'object') {
             return view;
         }
-        view.serializableShadowRoots = options.serializableShadowRoots === true;
-        var roots = options.shadowRoots;
+        var opts = options;
+        view.serializableShadowRoots = opts.serializableShadowRoots === true;
+        var roots = opts.shadowRoots;
         if (roots !== null && roots !== undefined && typeof roots.length === 'number') {
             for (var index = 0; index < roots.length; index++) {
                 view.shadowRoots.add(roots[index]);
@@ -779,7 +785,8 @@
             return serializeTextNode(node);
         }
         if (node.nodeType === 7) {
-            return '<?' + node.target + ' ' + node.data + '>';
+            var pi = node;
+            return '<?' + pi.target + ' ' + pi.data + '>';
         }
         return '';
     }

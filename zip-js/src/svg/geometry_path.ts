@@ -3,25 +3,40 @@
 (function () {
   'use strict';
 
+  interface Point { x: number; y: number }
+  interface Box { x: number; y: number; width: number; height: number }
+  interface LineSegment { type: 'line'; x0: number; y0: number; x1: number; y1: number }
+  interface ArcSegment {
+    type: 'arc'; cx: number; cy: number; rx: number; ry: number; phi: number;
+    cosPhi: number; sinPhi: number; theta1: number; delta: number;
+    x0: number; y0: number; x1: number; y1: number;
+  }
+  interface CubicSegment { type: 'cubic'; x0: number; y0: number; c1x: number; c1y: number; c2x: number; c2y: number; x1: number; y1: number }
+  interface QuadSegment { type: 'quad'; x0: number; y0: number; cx: number; cy: number; x1: number; y1: number }
+  type Segment = LineSegment | ArcSegment | CubicSegment | QuadSegment;
+  interface Subpath { points: Point[]; segments: Segment[]; closed: boolean }
+  interface Command { type: string; values: number[] }
+  interface Geometry { box: Box; subpaths: Subpath[]; commands?: Command[]; point?: Point | null }
+
   var NUMBER = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/;
 
-  function boxOf(x, y, width, height) {
+  function boxOf(x: number, y: number, width: number, height: number): Box {
     return {x: x, y: y, width: width, height: height};
   }
 
-  function pathGeometry(data) {
+  function pathGeometry(data: unknown): Geometry | null {
     if (data === null || data === undefined) return null;
     var text = String(data);
     var index = 0;
     var length = text.length;
     var minX = 0, minY = 0, maxX = 0, maxY = 0, has = false;
-    var subpaths = [];
-    var commands = [];
-    var pending = null;
-    var current = null;
-    var firstPoint = null;
+    var subpaths: Subpath[] = [];
+    var commands: Command[] = [];
+    var pending: Point | null = null;
+    var current: Subpath | null = null;
+    var firstPoint: Point | null = null;
 
-    function include(x, y) {
+    function include(x: number, y: number): void {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       if (!has) {
         minX = maxX = x;
@@ -34,19 +49,19 @@
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
     }
-    function skip() {
-      while (index < length && /[\t\n\f\r ,]/.test(text[index])) index++;
+    function skip(): void {
+      while (index < length && /[\t\n\f\r ,]/.test(text[index]!)) index++;
     }
-    function number() {
+    function number(): number {
       skip();
       var match = NUMBER.exec(text.slice(index));
       if (match === null) throw null;
-      var value = Number(match[0]);
+      var value = Number(match[0]!);
       if (!Number.isFinite(value)) throw null;
-      index += match[0].length;
+      index += match[0]!.length;
       return value;
     }
-    function flag() {
+    function flag(): boolean {
       skip();
       if (index < length && (text[index] === '0' || text[index] === '1')) {
         var value = text[index] === '1';
@@ -55,11 +70,11 @@
       }
       throw null;
     }
-    function cubicValue(p0, p1, p2, p3, t) {
+    function cubicValue(p0: number, p1: number, p2: number, p3: number, t: number): number {
       var u = 1 - t;
       return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
     }
-    function cubicRoots(p0, p1, p2, p3) {
+    function cubicRoots(p0: number, p1: number, p2: number, p3: number): number[] {
       var a = -p0 + 3 * p1 - 3 * p2 + p3;
       var b = 2 * (p0 - 2 * p1 + p2);
       var c = p1 - p0;
@@ -71,31 +86,31 @@
       var disc = b * b - 4 * a * c;
       if (disc < 0) return [];
       var root = Math.sqrt(disc);
-      var result = [];
+      var result: number[] = [];
       var t1 = (-b + root) / (2 * a);
       var t2 = (-b - root) / (2 * a);
       if (t1 > 0 && t1 < 1) result.push(t1);
       if (t2 > 0 && t2 < 1) result.push(t2);
       return result;
     }
-    function curveBox(x0, y0, x1, y1, x2, y2, x3, y3) {
+    function curveBox(x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): void {
       include(x0, y0);
       include(x3, y3);
       var rx = cubicRoots(x0, x1, x2, x3);
       var ry = cubicRoots(y0, y1, y2, y3);
       for (var i = 0; i < rx.length; i++) {
-        include(cubicValue(x0, x1, x2, x3, rx[i]),
-                cubicValue(y0, y1, y2, y3, rx[i]));
+        include(cubicValue(x0, x1, x2, x3, rx[i]!),
+                cubicValue(y0, y1, y2, y3, rx[i]!));
       }
       for (i = 0; i < ry.length; i++) {
-        include(cubicValue(x0, x1, x2, x3, ry[i]),
-                cubicValue(y0, y1, y2, y3, ry[i]));
+        include(cubicValue(x0, x1, x2, x3, ry[i]!),
+                cubicValue(y0, y1, y2, y3, ry[i]!));
       }
     }
-    function quadBox(x0, y0, x1, y1, x2, y2) {
+    function quadBox(x0: number, y0: number, x1: number, y1: number, x2: number, y2: number): void {
       include(x0, y0);
       include(x2, y2);
-      function extreme(a, b, c) {
+      function extreme(a: number, b: number, c: number): number | null {
         var denominator = a - 2 * b + c;
         if (Math.abs(denominator) <= 1e-12) return null;
         var t = (a - b) / denominator;
@@ -114,7 +129,7 @@
                 uy * uy * y0 + 2 * uy * ty * y1 + ty * ty * y2);
       }
     }
-    function vectorAngle(ux, uy, vx, vy) {
+    function vectorAngle(ux: number, uy: number, vx: number, vy: number): number {
       var dot = ux * vx + uy * vy;
       var len = Math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy));
       if (len === 0) return 0;
@@ -125,23 +140,23 @@
       if (ux * vy - uy * vx < 0) angle = -angle;
       return angle;
     }
-    function includeArc(segment) {
+    function includeArc(segment: ArcSegment): void {
       include(segment.x0, segment.y0);
       include(segment.x1, segment.y1);
       var twoPi = 2 * Math.PI;
-      function onArc(angle) {
+      function onArc(angle: number): boolean {
         var diff = ((angle - segment.theta1) % twoPi + twoPi) % twoPi;
         return segment.delta >= 0 ? diff <= segment.delta + 1e-12 :
           (twoPi - diff) <= -segment.delta + 1e-12;
       }
-      function pointAt(angle) {
+      function pointAt(angle: number): void {
         var cosA = Math.cos(angle), sinA = Math.sin(angle);
         include(segment.cx + segment.rx * cosA * segment.cosPhi -
                   segment.ry * sinA * segment.sinPhi,
                 segment.cy + segment.rx * cosA * segment.sinPhi +
                   segment.ry * sinA * segment.cosPhi);
       }
-      function extrema(a, b) {
+      function extrema(a: number, b: number): void {
         var base = Math.atan2(-a, b);
         for (var k = 0; k < 2; k++) {
           var angle = base + k * Math.PI;
@@ -151,7 +166,7 @@
       extrema(-(segment.ry * segment.sinPhi), -(segment.rx * segment.cosPhi));
       extrema(segment.ry * segment.cosPhi, -(segment.rx * segment.sinPhi));
     }
-    function arcSegment(x1, y1, rawRx, rawRy, rotation, large, sweep, x2, y2) {
+    function arcSegment(x1: number, y1: number, rawRx: number, rawRy: number, rotation: number, large: boolean, sweep: boolean, x2: number, y2: number): Segment | null {
       if (x1 === x2 && y1 === y2) return null;
       var rx = Math.abs(rawRx), ry = Math.abs(rawRy);
       if (rx === 0 || ry === 0) {
@@ -207,10 +222,10 @@
     var lastQuadX = 0, lastQuadY = 0;
     var seenMove = false;
 
-    function record(type, values) {
+    function record(type: string, values: number[]): void {
       commands.push({type: type, values: values.slice()});
     }
-    function ensureSubpath() {
+    function ensureSubpath(): void {
       if (pending !== null) {
         current = {points: [{x: pending.x, y: pending.y}], segments: [], closed: false};
         subpaths.push(current);
@@ -221,26 +236,26 @@
         subpaths.push(current);
       }
     }
-    function addSegment(segment) {
+    function addSegment(segment: Segment): void {
       ensureSubpath();
-      current.segments.push(segment);
-      current.points.push({x: segment.x1, y: segment.y1});
+      current!.segments.push(segment);
+      current!.points.push({x: segment.x1, y: segment.y1});
     }
-    function lineTo(x, y) {
+    function lineTo(x: number, y: number): void {
       ensureSubpath();
       include(cx, cy);
       include(x, y);
-      current.segments.push({type: 'line', x0: cx, y0: cy, x1: x, y1: y});
-      current.points.push({x: x, y: y});
+      current!.segments.push({type: 'line', x0: cx, y0: cy, x1: x, y1: y});
+      current!.points.push({x: x, y: y});
     }
-    function closePath() {
+    function closePath(): void {
       if (pending !== null) {
         include(pending.x, pending.y);
         pending = null;
       }
       include(startX, startY);
       if (current !== null && current.segments.length > 0) {
-        var last = current.points[current.points.length - 1];
+        var last = current.points[current.points.length - 1]!;
         if (last.x !== startX || last.y !== startY) {
           current.segments.push({type: 'line', x0: last.x, y0: last.y,
                                  x1: startX, y1: startY});
@@ -251,7 +266,7 @@
       current = null;
       cx = startX; cy = startY;
     }
-    function finish() {
+    function finish(): Geometry | null {
       if (pending !== null) include(pending.x, pending.y);
       if (!has) return null;
       return {
@@ -266,8 +281,8 @@
       while (true) {
         skip();
         if (index >= length) break;
-        var letter = text[index];
-        var command;
+        var letter = text[index]!;
+        var command: string;
         if (/^[MmLlHhVvCcSsQqTtAaZz]$/.test(letter)) {
           command = letter;
           index++;
@@ -276,8 +291,8 @@
         } else {
           return finish();
         }
-        var relative = command === command.toLowerCase();
-        var upper = command.toUpperCase();
+        var relative = command! === command!.toLowerCase();
+        var upper = command!.toUpperCase();
         if (!seenMove && upper !== 'M') return finish();
         if (upper === 'M') {
           var mxRaw = number(), myRaw = number();
@@ -402,7 +417,7 @@
     return finish();
   }
 
-  function lineGeometry(x1, y1, x2, y2) {
+  function lineGeometry(x1: number, y1: number, x2: number, y2: number): Geometry {
     return {
       box: boxOf(Math.min(x1, x2), Math.min(y1, y2),
                  Math.abs(x2 - x1), Math.abs(y2 - y1)),
@@ -415,27 +430,27 @@
     };
   }
 
-  function polyGeometry(points, closed) {
+  function polyGeometry(points: Point[] | null | undefined, closed: boolean): Geometry | null {
     if (points === null || points === undefined || points.length === 0) return null;
-    var minX = points[0].x, maxX = minX, minY = points[0].y, maxY = minY;
+    var minX = points[0]!.x, maxX = minX, minY = points[0]!.y, maxY = minY;
     var i;
     for (i = 1; i < points.length; i++) {
-      if (points[i].x < minX) minX = points[i].x;
-      if (points[i].x > maxX) maxX = points[i].x;
-      if (points[i].y < minY) minY = points[i].y;
-      if (points[i].y > maxY) maxY = points[i].y;
+      if (points[i]!.x < minX) minX = points[i]!.x;
+      if (points[i]!.x > maxX) maxX = points[i]!.x;
+      if (points[i]!.y < minY) minY = points[i]!.y;
+      if (points[i]!.y > maxY) maxY = points[i]!.y;
     }
     var box = boxOf(minX, minY, maxX - minX, maxY - minY);
-    var copy = [];
-    for (i = 0; i < points.length; i++) copy.push({x: points[i].x, y: points[i].y});
-    var segments = [];
+    var copy: Point[] = [];
+    for (i = 0; i < points.length; i++) copy.push({x: points[i]!.x, y: points[i]!.y});
+    var segments: Segment[] = [];
     for (i = 1; i < copy.length; i++) {
-      segments.push({type: 'line', x0: copy[i - 1].x, y0: copy[i - 1].y,
-                     x1: copy[i].x, y1: copy[i].y});
+      segments.push({type: 'line', x0: copy[i - 1]!.x, y0: copy[i - 1]!.y,
+                     x1: copy[i]!.x, y1: copy[i]!.y});
     }
     if (closed && copy.length > 2) {
-      var first = copy[0];
-      var last = copy[copy.length - 1];
+      var first = copy[0]!;
+      var last = copy[copy.length - 1]!;
       if (first.x !== last.x || first.y !== last.y) {
         segments.push({type: 'line', x0: last.x, y0: last.y, x1: first.x, y1: first.y});
         copy.push({x: first.x, y: first.y});
@@ -443,57 +458,57 @@
     }
     return {
       box: box,
-      point: {x: points[0].x, y: points[0].y},
+      point: {x: points[0]!.x, y: points[0]!.y},
       subpaths: [{points: copy, segments: segments, closed: closed === true}]
     };
   }
 
-  function formatPathNumber(value) {
+  function formatPathNumber(value: number): string {
     if (!Number.isFinite(value)) return '0';
     var rounded = Math.round(value * 1000000000) / 1000000000;
     if (Object.is(rounded, -0)) rounded = 0;
     return String(rounded);
   }
-  function absolutePathString(data) {
+  function absolutePathString(data: unknown): string | null {
     var geometry = pathGeometry(data);
     if (geometry === null) return null;
     var commands = geometry.commands || [];
-    var out = [];
+    var out: string[] = [];
     var cx = 0, cy = 0, sx = 0, sy = 0;
     for (var index = 0; index < commands.length; index++) {
-      var letter = commands[index].type;
+      var letter = commands[index]!.type;
       var upper = letter.toUpperCase();
       var relative = letter !== upper;
-      var v = commands[index].values || [];
-      var parts = [];
+      var v: number[] = commands[index]!.values || [];
+      var parts: number[] = [];
       if (upper === 'Z') {
         out.push('Z');
         cx = sx; cy = sy;
         continue;
       }
       if (upper === 'H') {
-        var hx = relative ? cx + v[0] : v[0];
+        var hx = relative ? cx + v[0]! : v[0]!;
         parts = [hx]; cx = hx;
       } else if (upper === 'V') {
-        var vy = relative ? cy + v[0] : v[0];
+        var vy = relative ? cy + v[0]! : v[0]!;
         parts = [vy]; cy = vy;
       } else if (upper === 'M' || upper === 'L' || upper === 'T') {
-        var px = relative ? cx + v[0] : v[0];
-        var py = relative ? cy + v[1] : v[1];
+        var px = relative ? cx + v[0]! : v[0]!;
+        var py = relative ? cy + v[1]! : v[1]!;
         parts = [px, py]; cx = px; cy = py;
         if (upper === 'M') { sx = px; sy = py; }
       } else if (upper === 'C') {
-        var c1x = relative ? cx + v[0] : v[0], c1y = relative ? cy + v[1] : v[1];
-        var c2x = relative ? cx + v[2] : v[2], c2y = relative ? cy + v[3] : v[3];
-        var ex = relative ? cx + v[4] : v[4], ey = relative ? cy + v[5] : v[5];
+        var c1x = relative ? cx + v[0]! : v[0]!, c1y = relative ? cy + v[1]! : v[1]!;
+        var c2x = relative ? cx + v[2]! : v[2]!, c2y = relative ? cy + v[3]! : v[3]!;
+        var ex = relative ? cx + v[4]! : v[4]!, ey = relative ? cy + v[5]! : v[5]!;
         parts = [c1x, c1y, c2x, c2y, ex, ey]; cx = ex; cy = ey;
       } else if (upper === 'S' || upper === 'Q') {
-        var p2x = relative ? cx + v[0] : v[0], p2y = relative ? cy + v[1] : v[1];
-        var x2 = relative ? cx + v[2] : v[2], y2 = relative ? cy + v[3] : v[3];
+        var p2x = relative ? cx + v[0]! : v[0]!, p2y = relative ? cy + v[1]! : v[1]!;
+        var x2 = relative ? cx + v[2]! : v[2]!, y2 = relative ? cy + v[3]! : v[3]!;
         parts = [p2x, p2y, x2, y2]; cx = x2; cy = y2;
       } else if (upper === 'A') {
-        var ax = relative ? cx + v[5] : v[5], ay = relative ? cy + v[6] : v[6];
-        parts = [v[0], v[1], v[2], v[3] ? 1 : 0, v[4] ? 1 : 0, ax, ay];
+        var ax = relative ? cx + v[5]! : v[5]!, ay = relative ? cy + v[6]! : v[6]!;
+        parts = [v[0]!, v[1]!, v[2]!, v[3]! ? 1 : 0, v[4]! ? 1 : 0, ax, ay];
         cx = ax; cy = ay;
       } else {
         return null;
@@ -502,7 +517,7 @@
     }
     return out.join(' ');
   }
-  function vectorAngleTop(ux, uy, vx, vy) {
+  function vectorAngleTop(ux: number, uy: number, vx: number, vy: number): number {
     var dot = ux * vx + uy * vy;
     var len = Math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy));
     if (len === 0) return 0;
@@ -513,7 +528,7 @@
     if (ux * vy - uy * vx < 0) angle = -angle;
     return angle;
   }
-  function arcSegmentTop(x1, y1, rawRx, rawRy, rotation, large, sweep, x2, y2) {
+  function arcSegmentTop(x1: number, y1: number, rawRx: number, rawRy: number, rotation: number, large: boolean, sweep: boolean, x2: number, y2: number): Segment | null {
     if (x1 === x2 && y1 === y2) return null;
     var rx = Math.abs(rawRx), ry = Math.abs(rawRy);
     if (rx === 0 || ry === 0) {
@@ -562,40 +577,40 @@
       x0: x1, y0: y1, x1: x2, y1: y2
     };
   }
-  function specifiedPathString(data) {
+  function specifiedPathString(data: unknown): string | null {
     var geometry = pathGeometry(data);
     if (geometry === null) return null;
     var commands = geometry.commands || [];
-    var out = [];
+    var out: string[] = [];
     for (var index = 0; index < commands.length; index++) {
-      var letter = commands[index].type;
+      var letter = commands[index]!.type;
       var upper = letter.toUpperCase();
       if (upper === 'Z') { out.push('Z'); continue; }
-      var values = commands[index].values || [];
+      var values: number[] = commands[index]!.values || [];
       out.push(letter + ' ' + values.map(formatPathNumber).join(' '));
     }
     return out.join(' ');
   }
   globalThis.__zipSvgPathSpecifiedString = specifiedPathString;
-  globalThis.__zipSvgArcCubics = function (x1, y1, rawRx, rawRy, rotation, large, sweep, x2, y2) {
+  globalThis.__zipSvgArcCubics = (function (x1: number, y1: number, rawRx: number, rawRy: number, rotation: number, large: boolean, sweep: boolean, x2: number, y2: number) {
     var arc = arcSegmentTop(x1, y1, rawRx, rawRy, rotation, large, sweep, x2, y2);
     if (arc === null) return [];
     if (arc.type !== 'arc') return [{type: 'line', x1: x2, y1: y2}];
     var count = Math.max(1, Math.ceil(Math.abs(arc.delta) / (Math.PI / 2)));
     var step = arc.delta / count;
-    var result = [];
-    function point(angle) {
+    var result: Array<Record<string, number | string>> = [];
+    function point(angle: number): Point {
       var cosA = Math.cos(angle), sinA = Math.sin(angle);
       return {
-        x: arc.cx + arc.rx * cosA * arc.cosPhi - arc.ry * sinA * arc.sinPhi,
-        y: arc.cy + arc.rx * cosA * arc.sinPhi + arc.ry * sinA * arc.cosPhi
+        x: (arc as ArcSegment).cx + (arc as ArcSegment).rx * cosA * (arc as ArcSegment).cosPhi - (arc as ArcSegment).ry * sinA * (arc as ArcSegment).sinPhi,
+        y: (arc as ArcSegment).cy + (arc as ArcSegment).rx * cosA * (arc as ArcSegment).sinPhi + (arc as ArcSegment).ry * sinA * (arc as ArcSegment).cosPhi
       };
     }
-    function derivative(angle) {
+    function derivative(angle: number): Point {
       var cosA = Math.cos(angle), sinA = Math.sin(angle);
       return {
-        x: -arc.rx * sinA * arc.cosPhi - arc.ry * cosA * arc.sinPhi,
-        y: -arc.rx * sinA * arc.sinPhi + arc.ry * cosA * arc.cosPhi
+        x: -(arc as ArcSegment).rx * sinA * (arc as ArcSegment).cosPhi - (arc as ArcSegment).ry * cosA * (arc as ArcSegment).sinPhi,
+        y: -(arc as ArcSegment).rx * sinA * (arc as ArcSegment).sinPhi + (arc as ArcSegment).ry * cosA * (arc as ArcSegment).cosPhi
       };
     }
     for (var index = 0; index < count; index++) {
@@ -612,31 +627,31 @@
       });
     }
     return result;
-  };
-  function pathVertices(data) {
+  }) as unknown as (...args: unknown[]) => unknown;
+  function pathVertices(data: unknown): Point[] {
     var geometry = pathGeometry(data);
     if (geometry === null) return [];
     var commands = geometry.commands || [];
-    var points = [];
+    var points: Point[] = [];
     var cx = 0, cy = 0, sx = 0, sy = 0;
     for (var index = 0; index < commands.length; index++) {
-      var letter = commands[index].type;
+      var letter = commands[index]!.type;
       var upper = letter.toUpperCase();
       var relative = letter !== upper;
-      var v = commands[index].values || [];
+      var v: number[] = commands[index]!.values || [];
       if (upper === 'Z') { cx = sx; cy = sy; points.push({x: cx, y: cy}); continue; }
-      if (upper === 'H') { cx = relative ? cx + v[0] : v[0]; }
-      else if (upper === 'V') { cy = relative ? cy + v[0] : v[0]; }
+      if (upper === 'H') { cx = relative ? cx + v[0]! : v[0]!; }
+      else if (upper === 'V') { cy = relative ? cy + v[0]! : v[0]!; }
       else if (upper === 'M' || upper === 'L' || upper === 'T') {
-        cx = relative ? cx + v[0] : v[0];
-        cy = relative ? cy + v[1] : v[1];
+        cx = relative ? cx + v[0]! : v[0]!;
+        cy = relative ? cy + v[1]! : v[1]!;
         if (upper === 'M') { sx = cx; sy = cy; }
       } else if (upper === 'C') {
-        cx = relative ? cx + v[4] : v[4]; cy = relative ? cy + v[5] : v[5];
+        cx = relative ? cx + v[4]! : v[4]!; cy = relative ? cy + v[5]! : v[5]!;
       } else if (upper === 'S' || upper === 'Q') {
-        cx = relative ? cx + v[2] : v[2]; cy = relative ? cy + v[3] : v[3];
+        cx = relative ? cx + v[2]! : v[2]!; cy = relative ? cy + v[3]! : v[3]!;
       } else if (upper === 'A') {
-        cx = relative ? cx + v[5] : v[5]; cy = relative ? cy + v[6] : v[6];
+        cx = relative ? cx + v[5]! : v[5]!; cy = relative ? cy + v[6]! : v[6]!;
       } else continue;
       points.push({x: cx, y: cy});
     }
@@ -645,6 +660,6 @@
   globalThis.__zipSvgPathVertices = pathVertices;
   globalThis.__zipSvgPathAbsoluteString = absolutePathString;
   globalThis.__zipSvgPathGeometry = pathGeometry;
-  globalThis.__zipSvgLineGeometry = lineGeometry;
-  globalThis.__zipSvgPolyGeometry = polyGeometry;
+  globalThis.__zipSvgLineGeometry = lineGeometry as unknown as (...args: unknown[]) => unknown;
+  globalThis.__zipSvgPolyGeometry = polyGeometry as unknown as (...args: unknown[]) => unknown;
 })();

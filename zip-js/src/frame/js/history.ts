@@ -1,9 +1,9 @@
-  function parseLocation(target, fallback) {
+  function parseLocation(target: unknown, fallback: unknown): UrlLike {
     try {
-      return new globalThis.URL(String(target), fallback);
+      return new globalThis.URL(String(target), fallback as string | URL | undefined);
     } catch (error) {}
     try {
-      return new globalThis.URL(fallback);
+      return new globalThis.URL(fallback as string | URL);
     } catch (error) {}
     return {
       href: String(target), origin: '', protocol: '', host: '', hostname: '',
@@ -11,7 +11,7 @@
     };
   }
 
-  function frameHistoryOf(frame) {
+  function frameHistoryOf(frame: FrameElement): FrameHistory {
     var history = FRAME_HISTORY.get(frame);
     if (history === undefined || history === null) {
       history = { entries: [], index: -1 };
@@ -20,15 +20,15 @@
     return history;
   }
 
-  function currentHistoryEntry(frame) {
+  function currentHistoryEntry(frame: FrameElement): FrameHistoryEntry | null {
     var history = frameHistoryOf(frame);
     if (history.index < 0 || history.index >= history.entries.length) {
       return null;
     }
-    return history.entries[history.index];
+    return history.entries[history.index]!;
   }
 
-  function recordFrameHistory(frame, window_, document_, root, source, mode, targetIndex) {
+  function recordFrameHistory(frame: FrameElement, window_: FrameWindow, document_: Document | null | undefined, root: unknown, source: unknown, mode: string, targetIndex: unknown): void {
     var history = frameHistoryOf(frame);
     var url = '';
     try {
@@ -69,7 +69,7 @@
     history.index = history.entries.length - 1;
   }
 
-  function restoreFrameHistoryEntry(frame, entry, index) {
+  function restoreFrameHistoryEntry(frame: FrameElement, entry: FrameHistoryEntry, index: number): boolean {
     if (entry === null || entry === undefined || entry.window === undefined ||
         entry.window === null || entry.document === undefined ||
         entry.document === null) {
@@ -91,16 +91,16 @@
     return true;
   }
 
-  (globalThis as unknown as Record<string, unknown>).__zipFrameHistoryTraverse = function (frame, delta) {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameHistoryTraverse'] = function (frame: FrameElement, delta: unknown) {
     if (!isFrame(frame)) return false;
     var history = frameHistoryOf(frame);
     var target = history.index + Number(delta);
     if (!(target >= 0 && target < history.entries.length)) return false;
-    return restoreFrameHistoryEntry(frame, history.entries[target], target);
+    return restoreFrameHistoryEntry(frame, history.entries[target]!, target);
   };
 
-  (globalThis as unknown as Record<string, unknown>).__zipFrameHistoryGo = function (delta) {
-    var frame = globalThis.frameElement;
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameHistoryGo'] = function (delta: unknown) {
+    var frame = globalThis.frameElement as FrameElement;
     if (frame !== undefined && frame !== null &&
         globalThis.parent && (globalThis.parent as unknown) !== globalThis &&
         typeof (globalThis.parent as unknown as { __zipFrameHistoryTraverse?: unknown }).__zipFrameHistoryTraverse === 'function') {
@@ -109,7 +109,7 @@
     return false;
   };
 
-  function navigateFrame(frame, value, options?: { mode?: string; targetIndex?: unknown; formSubmission?: unknown; referrerPolicy?: unknown; historyPolicy?: unknown; referrerUrl?: unknown; hasState?: boolean; state?: unknown; historySrcdoc?: unknown; [key: string]: unknown }) {
+  function navigateFrame(frame: FrameElement, value: unknown, options?: NavigateFrameOptions) {
     if (!isFrame(frame)) return;
     options = options && typeof options === 'object' ? options : {};
     if (options.mode === 'traverse') {
@@ -118,14 +118,14 @@
       if (!(targetIndex >= 0 && targetIndex < traverseHistory.entries.length)) {
         var wanted = String(value);
         for (var findIndex = 0; findIndex < traverseHistory.entries.length; findIndex++) {
-          if (traverseHistory.entries[findIndex].url === wanted) {
+          if (traverseHistory.entries[findIndex]!.url === wanted) {
             targetIndex = findIndex;
             break;
           }
         }
       }
       if (targetIndex >= 0 && targetIndex < traverseHistory.entries.length &&
-          restoreFrameHistoryEntry(frame, traverseHistory.entries[targetIndex], targetIndex)) {
+          restoreFrameHistoryEntry(frame, traverseHistory.entries[targetIndex]!, targetIndex)) {
         return;
       }
     }
@@ -155,8 +155,8 @@
         delete frame.__zipNavigationReferrerUrl;
       }
     } catch (error) {}
-    var oldWindow = WINDOWS.get(frame);
-    var oldDocument = DOCUMENTS.get(frame);
+    var oldWindow = WINDOWS.get(frame) as FrameWindow | undefined;
+    var oldDocument = DOCUMENTS.get(frame) as Document | undefined;
     if (oldWindow !== undefined && oldWindow !== null &&
         oldWindow.__zipFrameActive !== false) {
       if (typeof oldWindow.__zipNavigationExport === 'function') {
@@ -181,7 +181,7 @@
         if (alreadyPrompted) {
           try { delete oldWindow.__zipBeforeUnloadFired; } catch (error) {}
         } else {
-          fireBeforeUnload(oldWindow, oldDocument);
+          fireBeforeUnload(oldWindow as unknown as LifecycleTarget, oldDocument as unknown as LifecycleTarget | null | undefined);
         }
       } finally {
         globalThis.__zipSetUnloading(false);
@@ -208,7 +208,7 @@
     schedule(frame);
   }
 
-  (globalThis as unknown as Record<string, unknown>).__zipNavigateFrameElement = function (frame, url, options) {
+  (globalThis as unknown as Record<string, unknown>)['__zipNavigateFrameElement'] = function (frame: FrameElement, url: unknown, options?: NavigateFrameOptions) {
     navigateFrame(frame, url, options);
   };
 

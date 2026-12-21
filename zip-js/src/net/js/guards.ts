@@ -1,7 +1,7 @@
   // --------------------------------------------------------------- guards --
 
   // The header names a page cannot set on a request, from the Fetch standard.
-  var FORBIDDEN_REQUEST = {
+  var FORBIDDEN_REQUEST: Record<string, boolean> = {
     'accept-charset': true, 'accept-encoding': true,
     'access-control-request-headers': true,
     'access-control-request-method': true, 'connection': true,
@@ -15,41 +15,41 @@
   };
 
   // The names that cannot be written on a response.
-  var FORBIDDEN_RESPONSE = {
+  var FORBIDDEN_RESPONSE: Record<string, boolean> = {
     'set-cookie': true, 'set-cookie2': true
   };
 
   // The three names whose value cannot carry an HTTP method of its own.
-  var METHOD_OVERRIDE = {
+  var METHOD_OVERRIDE: Record<string, boolean> = {
     'x-http-method-override': true, 'x-http-method': true,
     'x-method-override': true
   };
 
-  var FORBIDDEN_METHODS = { 'CONNECT': true, 'TRACE': true, 'TRACK': true };
+  var FORBIDDEN_METHODS: Record<string, boolean> = { 'CONNECT': true, 'TRACE': true, 'TRACK': true };
 
   // The values of `RequestInit.redirect`.
-  var REDIRECT_MODES = { follow: true, error: true, manual: true };
+  var REDIRECT_MODES: Record<string, boolean> = { follow: true, error: true, manual: true };
 
-  var REQUEST_MODES = {
+  var REQUEST_MODES: Record<string, boolean> = {
     cors: true, 'no-cors': true, 'same-origin': true, navigate: true
   };
 
-  var REQUEST_PRIORITIES = { high: true, low: true, auto: true };
+  var REQUEST_PRIORITIES: Record<string, boolean> = { high: true, low: true, auto: true };
 
   // The methods the standard normalizes to uppercase.
-  var NORMALIZED_METHODS = {
+  var NORMALIZED_METHODS: Record<string, boolean> = {
     DELETE: true, GET: true, HEAD: true, OPTIONS: true, POST: true, PUT: true
   };
 
   // The values of `RequestInit.cache` and `RequestInit.credentials`.
-  var CACHE_MODES = {
+  var CACHE_MODES: Record<string, boolean> = {
     'default': true, 'no-store': true, reload: true, 'no-cache': true,
     'force-cache': true, 'only-if-cached': true
   };
-  var CREDENTIALS_MODES = { omit: true, 'same-origin': true, include: true };
+  var CREDENTIALS_MODES: Record<string, boolean> = { omit: true, 'same-origin': true, include: true };
 
   // The values of `RequestInit.referrerPolicy`.
-  var REFERRER_POLICIES = {
+  var REFERRER_POLICIES: Record<string, boolean> = {
     'no-referrer': true,
     'no-referrer-when-downgrade': true,
     'origin': true,
@@ -130,7 +130,7 @@
   }
 
   // Reads one parameter of a Content-Disposition value, quoted or not.
-  function dispositionParam(disposition, key) {
+  function dispositionParam(disposition: string, key: string): string | null | undefined {
     var pattern = new RegExp('(?:^|;)\\s*' + key +
       '\\s*=\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|([^;\\s]*))', 'i');
     var match = pattern.exec(disposition);
@@ -141,17 +141,17 @@
     return match[2];
   }
 
-  function isForbidden(name) {
+  function isForbidden(name: string): boolean {
     return FORBIDDEN_REQUEST[name] === true ||
         name.slice(0, 6) === 'proxy-' || name.slice(0, 4) === 'sec-';
   }
 
   // A method-override value is refused when one of its comma-separated entries
   // is a forbidden method. A longer token, or one inside quotes, is allowed.
-  function carriesForbiddenMethod(value) {
+  function carriesForbiddenMethod(value: string): boolean {
     var entries = value.split(',');
     for (var index = 0; index < entries.length; index++) {
-      var entry = entries[index].replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
+      var entry = entries[index]!.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
       if (FORBIDDEN_METHODS[entry.toUpperCase()] === true) {
         return true;
       }
@@ -162,38 +162,38 @@
   // The MIME type of a value, lowercased, without its parameters. Spaces
   // around the type and subtype are not part of a MIME type, so a value such
   // as `multipart/ form-data` is not `multipart/form-data`.
-  function mimeTypeOf(value) {
-    return value.split(';')[0].trim().toLowerCase();
+  function mimeTypeOf(value: string): string {
+    return value.split(';')[0]!.trim().toLowerCase();
   }
 
-  function isHttpWhitespace(character) {
+  function isHttpWhitespace(character: string): boolean {
     return character === '\t' || character === '\n' ||
       character === '\r' || character === ' ';
   }
 
-  function isHttpToken(character) {
+  function isHttpToken(character: string): boolean {
     return /[!#$%&'*+\-.^_`|~0-9A-Za-z]/.test(character);
   }
 
-  function isQuotedStringToken(character) {
+  function isQuotedStringToken(character: string): boolean {
     var code = character.charCodeAt(0);
     return character === '\t' || (code >= 0x20 && code <= 0x7e) ||
       (code >= 0x80 && code <= 0xff);
   }
 
-  function trimHttpWhitespace(text) {
+  function trimHttpWhitespace(text: string): string {
     return text.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
   }
 
   // Splits a header value at commas outside a quoted string, as "getting,
   // decoding, and splitting" does for `Content-Type`.
-  function splitHeaderValues(value) {
-    var parts = [];
+  function splitHeaderValues(value: string): string[] {
+    var parts: string[] = [];
     var start = 0;
     var quoted = false;
     var escaped = false;
     for (var index = 0; index < value.length; index++) {
-      var character = value[index];
+      var character = value[index]!;
       if (escaped) {
         escaped = false;
         continue;
@@ -217,7 +217,7 @@
 
   // Parses one MIME type, as "parse a MIME type" does. Returns null for a
   // value that is not a MIME type.
-  function parseMimeType(input) {
+  function parseMimeType(input: unknown): MimeType | null {
     var text = trimHttpWhitespace(String(input));
     var position = 0;
     var start = position;
@@ -230,10 +230,10 @@
     while (position < text.length && text[position] !== ';') position++;
     var subtype = text.slice(start, position).replace(/[\t\n\r ]+$/g, '');
     if (subtype === '' || !subtype.split('').every(isHttpToken)) return null;
-    var parameters = [];
+    var parameters: [string, string][] = [];
     while (position < text.length) {
       position += 1;
-      while (position < text.length && isHttpWhitespace(text[position])) position++;
+      while (position < text.length && isHttpWhitespace(text[position]!)) position++;
       start = position;
       while (position < text.length && text[position] !== ';' &&
              text[position] !== '=') position++;
@@ -245,12 +245,12 @@
       if (position < text.length && text[position] === '"') {
         position += 1;
         while (position < text.length) {
-          var character = text[position];
+          var character = text[position]!;
           position += 1;
           if (character === '"') break;
           if (character === '\\') {
             if (position < text.length) {
-              value += text[position];
+              value += text[position]!;
               position += 1;
             } else {
               value += '\\';
@@ -279,18 +279,18 @@
     };
   }
 
-  function mimeParameter(mime, name) {
+  function mimeParameter(mime: MimeType, name: string): string | null {
     for (var index = 0; index < mime.parameters.length; index++) {
-      if (mime.parameters[index][0] === name) return mime.parameters[index][1];
+      if (mime.parameters[index]![0] === name) return mime.parameters[index]![1];
     }
     return null;
   }
 
-  function serializeMimeType(mime) {
+  function serializeMimeType(mime: MimeType): string {
     var text = mime.essence;
     for (var index = 0; index < mime.parameters.length; index++) {
-      var name = mime.parameters[index][0];
-      var value = mime.parameters[index][1];
+      var name = mime.parameters[index]![0];
+      var value = mime.parameters[index]![1];
       text += ';' + name + '=';
       if (value === '' || !value.split('').every(isHttpToken)) {
         text += '"' + value.replace(/["\\]/g, '\\$&') + '"';
@@ -304,14 +304,14 @@
   // Extracts the MIME type of a `Content-Type` value, as the Fetch standard
   // does: the last valid value wins, `*/*` is skipped, and a value without a
   // charset inherits the charset of the value before it with the same essence.
-  function extractMimeType(value) {
+  function extractMimeType(value: unknown): string {
     if (value === null || value === undefined) return '';
     var values = splitHeaderValues(String(value));
-    var charset = null;
-    var essence = null;
-    var mime = null;
+    var charset: string | null = null;
+    var essence: string | null = null;
+    var mime: MimeType | null = null;
     for (var index = 0; index < values.length; index++) {
-      var candidate = parseMimeType(values[index]);
+      var candidate = parseMimeType(values[index]!);
       if (candidate === null || candidate.essence === '*/*') continue;
       mime = candidate;
       if (mime.essence !== essence) {
@@ -324,23 +324,23 @@
     return mime === null ? '' : serializeMimeType(mime);
   }
 
-  function mimeTypeFromState(state) {
-    var values = [];
+  function mimeTypeFromState(state: HeaderState): string {
+    var values: string[] = [];
     for (var index = 0; index < state.list.length; index++) {
-      if (state.list[index][0] === 'content-type') {
-        values.push(state.list[index][1]);
+      if (state.list[index]![0] === 'content-type') {
+        values.push(state.list[index]![1]);
       }
     }
     return values.length === 0 ? '' : extractMimeType(values.join(', '));
   }
 
   globalThis.__zipExtractMimeType = extractMimeType;
-  globalThis.__zipMimeCharset = function (value) {
+  globalThis.__zipMimeCharset = function (value: unknown) {
     var mime = parseMimeType(extractMimeType(value));
     return mime === null ? null : mimeParameter(mime, 'charset');
   };
 
-  var SAFELISTED_CONTENT_TYPES = {
+  var SAFELISTED_CONTENT_TYPES: Record<string, boolean> = {
     'application/x-www-form-urlencoded': true,
     'multipart/form-data': true,
     'text/plain': true
@@ -348,13 +348,13 @@
 
   // The bytes a CORS-safelisted value may not carry: C0 controls other than the
   // tab, the double quote, the parentheses, and the delimiters of the list.
-  var SAFELIST_FORBIDDEN = {
+  var SAFELIST_FORBIDDEN: Record<number, boolean> = {
     0x22: true, 0x28: true, 0x29: true, 0x3a: true, 0x3c: true, 0x3e: true,
     0x3f: true, 0x40: true, 0x5b: true, 0x5c: true, 0x5d: true, 0x7b: true,
     0x7d: true, 0x7f: true
   };
 
-  function corsSafelistedValue(text) {
+  function corsSafelistedValue(text: string): boolean {
     if (text.length > 128) {
       return false;
     }
@@ -370,7 +370,7 @@
   // A no-CORS-safelisted request header: four names, a value at most 128 bytes
   // of the allowed bytes, and for content-type a MIME essence a simple request
   // may carry.
-  function corsSafelisted(name, value) {
+  function corsSafelisted(name: string, value: unknown): boolean {
     var text = toByteString(value);
     if (!corsSafelistedValue(text)) {
       return false;

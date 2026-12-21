@@ -1,13 +1,13 @@
-  function formatRgbColor(r, g, b, alpha) {
+  function formatRgbColor(r: number, g: number, b: number, alpha?: number | null): string {
     r = Math.round(Math.min(255, Math.max(0, r)));
     g = Math.round(Math.min(255, Math.max(0, g)));
     b = Math.round(Math.min(255, Math.max(0, b)));
-    if (alpha === undefined || alpha >= 1) {
+    if (alpha === undefined || alpha! >= 1) {
       return 'rgb(' + r + ', ' + g + ', ' + b + ')';
     }
-    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + fmtNum(alpha) + ')';
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + fmtNum(alpha!) + ')';
   }
-  function parseAlphaPart(text) {
+  function parseAlphaPart(text: string): number | null {
     if (text.slice(-1) === '%') {
       var percent = numericToken(text.slice(0, -1));
       if (percent === null || percent[2] !== '') return null;
@@ -21,17 +21,17 @@
     if (!isFinite(number) || number < 0 || number > 1) return null;
     return number;
   }
-  function parseRgbFunction(inner, withAlpha, alphaRequired) {
+  function parseRgbFunction(inner: string, withAlpha: boolean, alphaRequired: boolean): string | null {
     var parts = inner.split(',');
     if (withAlpha) {
       if (parts.length !== 3 && parts.length !== 4) return null;
     } else if (parts.length !== 3) {
       return null;
     }
-    var channels = [];
-    var percent = null;
+    var channels: number[] = [];
+    var percent: boolean | null = null;
     for (var index = 0; index < 3; index++) {
-      var text = parts[index].trim();
+      var text = parts[index]!.trim();
       var isPercent = text.slice(-1) === '%';
       var token = numericToken(isPercent ? text.slice(0, -1) : text);
       if (token === null || token[2] !== '') return null;
@@ -47,17 +47,17 @@
         channels.push(value);
       }
     }
-    var alpha;
+    var alpha: number | null | undefined;
     if (parts.length === 4) {
-      alpha = parseAlphaPart(parts[3].trim());
+      alpha = parseAlphaPart(parts[3]!.trim());
       if (alpha === null) return null;
     }
-    return formatRgbColor(channels[0], channels[1], channels[2], alpha);
+    return formatRgbColor(channels[0]!, channels[1]!, channels[2]!, alpha);
   }
-  function parseHuePart(text) {
+  function parseHuePart(text: string): number | null {
     var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(deg|rad|grad|turn)?$/i.exec(text);
     if (match === null) return null;
-    var value = Number(match[1]);
+    var value = Number(match[1]!);
     var unit = (match[2] || 'deg').toLowerCase();
     if (!isFinite(value)) return null;
     if (unit === 'rad') value = value * 180 / Math.PI;
@@ -67,28 +67,28 @@
     if (value < 0) value += 360;
     return value;
   }
-  function parsePercentPart(text) {
+  function parsePercentPart(text: string): number | null {
     if (text.slice(-1) !== '%') return null;
     var match = numericToken(text.slice(0, -1));
     if (match === null || match[2] !== '') return null;
-    var value = Number(match[1]);
+    var value = Number(match[1]!);
     if (!isFinite(value) || value < 0 || value > 100) return null;
     return value / 100;
   }
-  function parseHslFunction(inner, withAlpha, alphaRequired) {
+  function parseHslFunction(inner: string, withAlpha: boolean, alphaRequired: boolean): string | null {
     var parts = inner.split(',');
     if (withAlpha) {
       if (parts.length !== 3 && parts.length !== 4) return null;
     } else if (parts.length !== 3) {
       return null;
     }
-    var hue = parseHuePart(parts[0].trim());
-    var saturation = parsePercentPart(parts[1].trim());
-    var lightness = parsePercentPart(parts[2].trim());
+    var hue = parseHuePart(parts[0]!.trim());
+    var saturation = parsePercentPart(parts[1]!.trim());
+    var lightness = parsePercentPart(parts[2]!.trim());
     if (hue === null || saturation === null || lightness === null) return null;
-    var alpha;
+    var alpha: number | null | undefined;
     if (parts.length === 4) {
-      alpha = parseAlphaPart(parts[3].trim());
+      alpha = parseAlphaPart(parts[3]!.trim());
       if (alpha === null) return null;
     }
     var c = (1 - Math.abs(2 * lightness - 1)) * saturation;
@@ -103,7 +103,7 @@
     else { r = c; b = x; }
     return formatRgbColor((r + m) * 255, (g + m) * 255, (b + m) * 255, alpha);
   }
-  function parseColor(text) {
+  function parseColor(text: string): string | null {
     var lower = text.toLowerCase();
     if (lower === 'currentcolor' || lower === 'transparent') return lower;
     if (CSS_COLOR_SET[lower] === true) return lower;
@@ -128,14 +128,14 @@
     }
     var match = /^(rgba?|hsla?)\(([^()]*)\)$/i.exec(text);
     if (match === null) return null;
-    var name = match[1].toLowerCase();
-    var inner = match[2].trim();
+    var name = match[1]!.toLowerCase();
+    var inner = match[2]!.trim();
     if (inner.indexOf(',') === -1) {
       var slash = inner.split('/');
       if (slash.length > 2) return null;
-      var channels = slash[0].trim().split(/\s+/);
+      var channels = slash[0]!.trim().split(/\s+/);
       if (channels.length !== 3) return null;
-      if (slash.length === 2) channels.push(slash[1].trim());
+      if (slash.length === 2) channels.push(slash[1]!.trim());
       inner = channels.join(', ');
     }
     if (name === 'rgb') return parseRgbFunction(inner, false, false);
@@ -143,7 +143,7 @@
     if (name === 'hsl') return parseHslFunction(inner, false, false);
     return parseHslFunction(inner, true, false);
   }
-  function namedColorToRgb(name) {
+  function namedColorToRgb(name: string): string | null {
     if (COLOR_NAMES[name] !== undefined) return COLOR_NAMES[name];
     if (CSS_COLOR_SET[name] === true &&
         typeof globalThis.__zipParseColorValue === 'function' &&
@@ -155,9 +155,9 @@
           if (typeof out === 'string' && out !== '') {
             var srgb = /^color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\)$/.exec(out);
             if (srgb !== null) {
-              return 'rgb(' + Math.round(Number(srgb[1]) * 255) + ', ' +
-                Math.round(Number(srgb[2]) * 255) + ', ' +
-                Math.round(Number(srgb[3]) * 255) + ')';
+              return 'rgb(' + Math.round(Number(srgb[1]!) * 255) + ', ' +
+                Math.round(Number(srgb[2]!) * 255) + ', ' +
+                Math.round(Number(srgb[3]!) * 255) + ')';
             }
             return out;
           }
@@ -166,13 +166,13 @@
     }
     return null;
   }
-  function normalizeColor(raw) {
+  function normalizeColor(raw: unknown): string | null {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
     if (CMS_KEYWORDS[lower] === true) return lower;
     return parseColor(text);
   }
-  function normalizePaint(raw, def) {
+  function normalizePaint(raw: unknown, def: SvgDef | null): string | null {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
     if (CMS_KEYWORDS[lower] === true) return lower;
@@ -187,7 +187,7 @@
     var match = /^url\(\s*(.*?)\s*\)\s*(.*)$/i.exec(text);
     if (match !== null) {
       if (match[1] === '') return null;
-      var rest = match[2].trim();
+      var rest = match[2]!.trim();
       if (rest === '') return 'url(' + match[1] + ')';
       var fallback = rest.toLowerCase() === 'none'
         ? 'none' : normalizeColor(rest);
@@ -196,12 +196,12 @@
     }
     return normalizeColor(text);
   }
-  function normalizeDasharray(raw, mode, ctx) {
+  function normalizeDasharray(raw: unknown, mode: string, ctx?: StyleCtx | null): string | null {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
     if (CMS_KEYWORDS[lower] === true) return lower;
     if (lower === 'none') return 'none';
-    var parts = [];
+    var parts: string[] = [];
     var current = '';
     var depth = 0;
     for (var cursor = 0; cursor < text.length; cursor++) {
@@ -219,8 +219,8 @@
     }
     if (current !== '') parts.push(current);
     if (parts.length === 0) return null;
-    var def = {kind: 'length', unitless: 'number', nonneg: true};
-    var out = [];
+    var def: SvgDef = {kind: 'length', unitless: 'number', nonneg: true, initial: 'none'};
+    var out: string[] = [];
     for (var index = 0; index < parts.length; index++) {
       var value = normalizeLength(def, parts[index], mode, ctx);
       if (value === null) return null;
@@ -228,28 +228,28 @@
     }
     return out.join(', ');
   }
-  function normalizePaintOrder(raw) {
+  function normalizePaintOrder(raw: unknown): string | null {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
     if (CMS_KEYWORDS[lower] === true) return lower;
     if (lower === 'normal') return 'normal';
     var parts = lower.split(/\s+/);
     var defaultOrder = ['fill', 'stroke', 'markers'];
-    var seen = {};
+    var seen: Record<string, boolean> = {};
     for (var index = 0; index < parts.length; index++) {
-      var part = parts[index];
+      var part = parts[index]!;
       if (defaultOrder.indexOf(part) === -1 || seen[part] === true) return null;
       seen[part] = true;
     }
     var full = parts.slice();
     for (var d = 0; d < defaultOrder.length; d++) {
-      if (seen[defaultOrder[d]] !== true) full.push(defaultOrder[d]);
+      if (seen[defaultOrder[d]!] !== true) full.push(defaultOrder[d]!);
     }
     for (var length = 1; length <= parts.length; length++) {
       var prefix = parts.slice(0, length);
       var expanded = prefix.slice();
       for (var e = 0; e < defaultOrder.length; e++) {
-        if (prefix.indexOf(defaultOrder[e]) === -1) expanded.push(defaultOrder[e]);
+        if (prefix.indexOf(defaultOrder[e]!) === -1) expanded.push(defaultOrder[e]!);
       }
       if (expanded.join(' ') === full.join(' ')) return prefix.join(' ');
     }

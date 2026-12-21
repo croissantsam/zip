@@ -1,4 +1,90 @@
-function AudioBufferSourceNode(context: BaseAudioContext, options?: Record<string, unknown>) {
+interface AudioBufferLike {
+  sampleRate: number;
+  length: number;
+  duration: number;
+  numberOfChannels: number;
+  getChannelData(channel: number): Float32Array;
+}
+interface AudioParam {
+  value: number;
+  sampleValue(index: number, rate: number): number;
+}
+type AudioParamLike = AudioParam;
+interface AudioBufferSourceState extends AudioNode, AudioScheduledSourceNode {
+  _context: BaseAudioContext;
+  _interfaceName: string;
+  _buffer: AudioBufferLike | null;
+  _loop: boolean;
+  _loopStart: number;
+  _loopEnd: number;
+  _offset: number;
+  _duration: number;
+  _position: number | null;
+  _consumed: number;
+  _startExact: number;
+  _startFrame: number;
+  _bufferSet: boolean;
+  _started: boolean;
+  _ended: boolean;
+  _stopFrame: number;
+  playbackRate: AudioParamLike;
+  detune: AudioParamLike;
+  ['__param_playbackRate']: AudioParamLike;
+  ['__param_detune']: AudioParamLike;
+  dispatchEvent(event: Event): boolean;
+  buffer: AudioBufferLike | null;
+  loop: boolean;
+  loopStart: number;
+  loopEnd: number;
+}
+interface PeriodicWaveState {
+  _context: BaseAudioContext;
+  _coefficients: { harmonic: number; real: number; imag: number }[];
+  _length: number;
+  _disableNormalization: boolean;
+  _table: Float32Array | null;
+  _sampleRate: number;
+  _ensureTable(): Float32Array;
+}
+interface PeriodicWaveOptionsLike {
+  real?: unknown;
+  imag?: unknown;
+  disableNormalization?: unknown;
+}
+interface OscillatorState extends AudioNode, AudioScheduledSourceNode {
+  _context: BaseAudioContext;
+  _interfaceName: string;
+  _type: string;
+  _wave: PeriodicWaveState | null;
+  _phase: number;
+  _started: boolean;
+  _startFrame: number;
+  _stopFrame: number;
+  frequency: AudioParamLike;
+  detune: AudioParamLike;
+  ['__param_frequency']: AudioParamLike;
+  ['__param_detune']: AudioParamLike;
+  setPeriodicWave(wave: unknown): void;
+  type: string;
+}
+interface DelayState extends AudioNode {
+  _context: BaseAudioContext;
+  _interfaceName: string;
+  _maxDelay: number;
+  _buffer: Float32Array;
+  _write: number;
+  _cyclePending: boolean;
+  delayTime: AudioParamLike;
+  ['__param_delayTime']: AudioParamLike;
+  _commitInput(channels: Float32Array[], count: number): void;
+}
+interface AudioNodeState {
+  _context: BaseAudioContext;
+  _interfaceName: string;
+  _buffer: Float32Array;
+  _write: number;
+}
+function AudioBufferSourceNode(this: AudioBufferSourceState, context: BaseAudioContext, options?: Record<string, unknown>) {
   requireContext(context, 'AudioBufferSourceNode');
   AudioScheduledSourceNode.call(this, context, 1);
   this._interfaceName = 'AudioBufferSourceNode';
@@ -17,22 +103,22 @@ function AudioBufferSourceNode(context: BaseAudioContext, options?: Record<strin
   applyNodeOptions(this, options);
   if (options !== undefined && isObject(options)) {
     if (hasMember(options, 'buffer')) {
-      this.buffer = options.buffer;
+      this.buffer = options['buffer'] as AudioBufferLike | null;
     }
     if (hasMember(options, 'loop')) {
-      this.loop = options.loop;
+      this.loop = options['loop'] as boolean;
     }
     if (hasMember(options, 'loopStart')) {
-      this.loopStart = options.loopStart;
+      this.loopStart = options['loopStart'] as number;
     }
     if (hasMember(options, 'loopEnd')) {
-      this.loopEnd = options.loopEnd;
+      this.loopEnd = options['loopEnd'] as number;
     }
     if (hasMember(options, 'playbackRate')) {
-      this.playbackRate.value = options.playbackRate;
+      this.playbackRate.value = options['playbackRate'] as number;
     }
     if (hasMember(options, 'detune')) {
-      this.detune.value = options.detune;
+      this.detune.value = options['detune'] as number;
     }
   }
 }
@@ -40,8 +126,8 @@ AudioBufferSourceNode.prototype = Object.create(AudioScheduledSourceNode.prototy
 AudioBufferSourceNode.prototype.constructor = AudioBufferSourceNode;
 
 Object.defineProperty(AudioBufferSourceNode.prototype, 'buffer', {
-  get: function () { return this._buffer; },
-  set: function (value) {
+  get: function (this: AudioBufferSourceState) { return this._buffer; },
+  set: function (this: AudioBufferSourceState, value: AudioBufferLike | null) {
     if (value !== null && !(value instanceof AudioBuffer)) {
       throw audioTypeError('The buffer is not an AudioBuffer');
     }
@@ -52,35 +138,35 @@ Object.defineProperty(AudioBufferSourceNode.prototype, 'buffer', {
       this._bufferSet = true;
     }
     if (this._started && value !== null) {
-      acquireAudioBuffer(value);
+      acquireAudioBuffer(value as unknown as AudioBufferInstance);
     }
     this._buffer = value;
   },
   configurable: true
 });
 Object.defineProperty(AudioBufferSourceNode.prototype, 'loop', {
-  get: function () { return this._loop; },
-  set: function (value) { this._loop = value === true; },
+  get: function (this: AudioBufferSourceState) { return this._loop; },
+  set: function (this: AudioBufferSourceState, value: unknown) { this._loop = value === true; },
   configurable: true
 });
 Object.defineProperty(AudioBufferSourceNode.prototype, 'loopStart', {
-  get: function () { return this._loopStart; },
-  set: function (value) {
+  get: function (this: AudioBufferSourceState) { return this._loopStart; },
+  set: function (this: AudioBufferSourceState, value: unknown) {
     var time = toFiniteNumber(value, 'The provided time is not finite');
     this._loopStart = time;
   },
   configurable: true
 });
 Object.defineProperty(AudioBufferSourceNode.prototype, 'loopEnd', {
-  get: function () { return this._loopEnd; },
-  set: function (value) {
+  get: function (this: AudioBufferSourceState) { return this._loopEnd; },
+  set: function (this: AudioBufferSourceState, value: unknown) {
     var time = toFiniteNumber(value, 'The provided time is not finite');
     this._loopEnd = time;
   },
   configurable: true
 });
 
-AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
+AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceState, when?: unknown, offset?: unknown, duration?: unknown) {
   if (this._started) {
     throw audioDomError('InvalidStateError', 'The source has already started');
   }
@@ -102,7 +188,7 @@ AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
   this._position = null;
   this._consumed = 0;
   if (this._buffer !== null) {
-    acquireAudioBuffer(this._buffer);
+    acquireAudioBuffer(this._buffer as unknown as AudioBufferInstance);
   } else {
     var node = this;
     Promise.resolve().then(function () {
@@ -114,14 +200,14 @@ AudioBufferSourceNode.prototype.start = function (when, offset, duration) {
   }
 };
 
-AudioBufferSourceNode.prototype._process = function (inputs, outputs, start, count) {
-  var output = outputs[0];
+AudioBufferSourceNode.prototype._process = function (this: AudioBufferSourceState, inputs: Float32Array[][], outputs: Float32Array[][], start: number, count: number) {
+  var output = outputs[0]!;
   var channels = output.length;
   if (channels === 0) {
     return;
   }
   for (var channel = 0; channel < channels; ++channel) {
-    output[channel].fill(0);
+    output[channel]!.fill(0);
   }
   var buffer = this._buffer;
   if (buffer === null || !this._started || this._ended) {
@@ -145,7 +231,7 @@ AudioBufferSourceNode.prototype._process = function (inputs, outputs, start, cou
   }
   var looping = this._loop;
   var loopSpan = loopEnd - loopStart;
-  var source = [];
+  var source: Float32Array[] = [];
   for (var channel = 0; channel < channels; ++channel) {
     source.push(buffer.getChannelData(channel % buffer.numberOfChannels));
   }
@@ -197,17 +283,17 @@ AudioBufferSourceNode.prototype._process = function (inputs, outputs, start, cou
       upper = loopStart;
     }
     for (var channel = 0; channel < channels; ++channel) {
-      var data = source[channel];
-      var a = data[lower];
+      var data = source[channel]!;
+      var a = data[lower]!;
       var b;
       if (looping || upper < frames) {
-        b = data[upper < frames ? upper : loopStart];
+        b = data[upper < frames ? upper : loopStart]!;
       } else if (frames >= 2 && lower >= 1) {
-        b = data[lower] + (data[lower] - data[lower - 1]);
+        b = data[lower]! + (data[lower]! - data[lower - 1]!);
       } else {
-        b = data[lower];
+        b = data[lower]!;
       }
-      output[channel][index] = f32(output[channel][index] + f32(a + (b - a) * fraction));
+      output[channel]![index] = f32(output[channel]![index]! + f32(a + (b! - a) * fraction));
     }
     position += step;
     this._consumed += Math.abs(step);
@@ -223,17 +309,17 @@ AudioBufferSourceNode.prototype._process = function (inputs, outputs, start, cou
 // ---------------------------------------------------------------------------
 // Oscillator and periodic wave
 
-function PeriodicWave(context, options) {
+function PeriodicWave(this: PeriodicWaveState, context: BaseAudioContext, options?: unknown) {
   requireContext(context, 'PeriodicWave');
   if (options === undefined) {
-    options = {};
+    options = {} as PeriodicWaveOptionsLike;
   }
   if (!isObject(options)) {
     throw audioTypeError("Failed to construct 'PeriodicWave': the provided value is not of type 'PeriodicWaveOptions'");
   }
   Object.defineProperty(this, '_context', { value: context, writable: true, configurable: true });
-  var real = dictMember(options, 'real');
-  var imag = dictMember(options, 'imag');
+  var real = dictMember(options, 'real') as ArrayLike<number> | undefined;
+  var imag = dictMember(options, 'imag') as ArrayLike<number> | undefined;
   if (real === undefined && imag === undefined) {
     real = [0, 0];
     imag = [0, 0];
@@ -254,7 +340,7 @@ function PeriodicWave(context, options) {
   }
   var disable = dictMember(options, 'disableNormalization') === true;
   var sampleRate = context._sampleRate;
-  var coefficients = [];
+  var coefficients: { harmonic: number; real: number; imag: number }[] = [];
   for (var harmonic = 1; harmonic < length; ++harmonic) {
     var a = real === undefined ? 0 : Number(real[harmonic]);
     var b = imag === undefined ? 0 : Number(imag[harmonic]);
@@ -268,7 +354,7 @@ function PeriodicWave(context, options) {
   Object.defineProperty(this, '_table', { value: null, writable: true, configurable: true });
   Object.defineProperty(this, '_sampleRate', { value: sampleRate, writable: true, configurable: true });
 }
-PeriodicWave.prototype._ensureTable = function () {
+PeriodicWave.prototype._ensureTable = function (this: PeriodicWaveState) {
   if (this._table !== null) {
     return this._table;
   }
@@ -279,26 +365,26 @@ PeriodicWave.prototype._ensureTable = function () {
   var table = new Float32Array(size);
   var coefficients = this._coefficients;
   for (var index = 0; index < coefficients.length; ++index) {
-    var entry = coefficients[index];
+    var entry = coefficients[index]!;
     var scale = 2 * Math.PI * entry.harmonic / size;
     for (var sample = 0; sample < size; ++sample) {
       var angle = scale * sample;
-      table[sample] += entry.real * Math.cos(angle) + entry.imag * Math.sin(angle);
+      table[sample]! += entry.real * Math.cos(angle) + entry.imag * Math.sin(angle);
     }
   }
   if (!this._disableNormalization) {
     var peak = 0;
     for (var index = 0; index < size; ++index) {
-      peak = Math.max(peak, Math.abs(table[index]));
+      peak = Math.max(peak, Math.abs(table[index]!));
     }
     if (peak > 0) {
       for (var index = 0; index < size; ++index) {
-        table[index] = f32(table[index] / peak);
+        table[index] = f32(table[index]! / peak);
       }
     }
   } else {
     for (var index = 0; index < size; ++index) {
-      table[index] = f32(table[index]);
+      table[index] = f32(table[index]!);
     }
   }
   this._table = table;
@@ -308,7 +394,7 @@ Object.defineProperty(PeriodicWave.prototype, Symbol.toStringTag, {
   value: 'PeriodicWave', configurable: true
 });
 
-function OscillatorNode(context: BaseAudioContext, options?: Record<string, unknown>) {
+function OscillatorNode(this: OscillatorState, context: BaseAudioContext, options?: Record<string, unknown>) {
   requireContext(context, 'OscillatorNode');
   AudioScheduledSourceNode.call(this, context, 1);
   this._interfaceName = 'OscillatorNode';
@@ -320,20 +406,20 @@ function OscillatorNode(context: BaseAudioContext, options?: Record<string, unkn
   applyNodeOptions(this, options);
   if (options !== undefined && isObject(options)) {
     if (hasMember(options, 'periodicWave')) {
-      if (options.periodicWave === null || options.periodicWave === undefined) {
+      if (options['periodicWave'] === null || options['periodicWave'] === undefined) {
         throw audioTypeError('The wave is not a PeriodicWave');
       }
-      this.setPeriodicWave(options.periodicWave);
+      this.setPeriodicWave(options['periodicWave']);
     }
     if (hasMember(options, 'type')) {
-      checkEnum(options.type, { sine: true, square: true, sawtooth: true, triangle: true, custom: true }, 'oscillator type');
-      this.type = options.type;
+      checkEnum(options['type'] as string, { sine: true, square: true, sawtooth: true, triangle: true, custom: true }, 'oscillator type');
+      this.type = options['type'] as string;
     }
     if (hasMember(options, 'frequency')) {
-      this.frequency.value = options.frequency;
+      this.frequency.value = options['frequency'] as number;
     }
     if (hasMember(options, 'detune')) {
-      this.detune.value = options.detune;
+      this.detune.value = options['detune'] as number;
     }
   }
 }
@@ -341,8 +427,8 @@ OscillatorNode.prototype = Object.create(AudioScheduledSourceNode.prototype);
 OscillatorNode.prototype.constructor = OscillatorNode;
 
 Object.defineProperty(OscillatorNode.prototype, 'type', {
-  get: function () { return this._type; },
-  set: function (value) {
+  get: function (this: OscillatorState) { return this._type; },
+  set: function (this: OscillatorState, value: unknown) {
     if (value !== 'sine' && value !== 'square' && value !== 'sawtooth' && value !== 'triangle' && value !== 'custom') {
       return;
     }
@@ -354,19 +440,19 @@ Object.defineProperty(OscillatorNode.prototype, 'type', {
   configurable: true
 });
 
-OscillatorNode.prototype.setPeriodicWave = function (wave) {
+OscillatorNode.prototype.setPeriodicWave = function (this: OscillatorState, wave: unknown) {
   if (wave === null || wave === undefined) {
     throw audioTypeError('The wave is not a PeriodicWave');
   }
-  this._wave = wave;
+  this._wave = wave as PeriodicWaveState;
   this._type = 'custom';
 };
 
-OscillatorNode.prototype._process = function (inputs, outputs, start, count) {
-  if (outputs[0].length === 0) {
+OscillatorNode.prototype._process = function (this: OscillatorState, inputs: Float32Array[][], outputs: Float32Array[][], start: number, count: number) {
+  if (outputs[0]!.length === 0) {
     return;
   }
-  var output = outputs[0][0];
+  var output = outputs[0]![0]!;
   var rate = this._context._sampleRate;
   var phase = this._phase;
   var type = this._type;
@@ -386,7 +472,7 @@ OscillatorNode.prototype._process = function (inputs, outputs, start, count) {
       var lower = Math.floor(position) % table.length;
       var upper = (lower + 1) % table.length;
       var fraction = position - Math.floor(position);
-      value = table[lower] + (table[upper] - table[lower]) * fraction;
+      value = table[lower]! + (table[upper]! - table[lower]!) * fraction;
     } else if (type === 'sine') {
       value = Math.sin(2 * Math.PI * phase);
     } else if (type === 'square') {
@@ -399,7 +485,7 @@ OscillatorNode.prototype._process = function (inputs, outputs, start, count) {
     if (!(Math.abs(effective) < rate / 2)) {
       value = 0;
     }
-    output[index] = f32(output[index] + value);
+    output[index] = f32(output[index]! + value);
     phase += effective / rate;
     if (phase > 1e9 || phase < -1e9) {
       phase = phase % 1;
@@ -411,7 +497,7 @@ OscillatorNode.prototype._process = function (inputs, outputs, start, count) {
 // ---------------------------------------------------------------------------
 // Delay
 
-function DelayNode(context, options) {
+function DelayNode(this: DelayState, context: BaseAudioContext, options?: unknown) {
   requireContext(context, 'DelayNode');
   var rawDelay = dictMember(options, 'maxDelayTime') === undefined ? 1 : Number(dictMember(options, 'maxDelayTime'));
   if (!isFinite(rawDelay)) {
@@ -431,14 +517,14 @@ function DelayNode(context, options) {
   this._cyclePending = false;
   applyNodeOptions(this, options);
   if (options !== undefined && isObject(options) && hasMember(options, 'delayTime')) {
-    this.delayTime.value = options.delayTime;
+    this.delayTime.value = options['delayTime'] as number;
   }
 }
 DelayNode.prototype = Object.create(AudioNode.prototype);
 DelayNode.prototype.constructor = DelayNode;
-DelayNode.prototype._process = function (inputs, outputs, start, count) {
-  var output = outputs[0];
-  var input = inputs[0];
+DelayNode.prototype._process = function (this: DelayState, inputs: Float32Array[][], outputs: Float32Array[][], start: number, count: number) {
+  var output = outputs[0]!;
+  var input = inputs[0]!;
   var rate = this._context._sampleRate;
   var size = this._buffer.length / 2;
   var write = this._write;
@@ -456,14 +542,14 @@ DelayNode.prototype._process = function (inputs, outputs, start, count) {
     var upper = (lower + 1) % size;
     var fraction = position - Math.floor(position);
     for (var channel = 0; channel < output.length; ++channel) {
-      var delayed = this._buffer[lower * 2 + Math.min(channel, 1)] * (1 - fraction)
-          + this._buffer[upper * 2 + Math.min(channel, 1)] * fraction;
-      output[channel][index] = f32(output[channel][index] + delayed);
+      var delayed = this._buffer[lower * 2 + Math.min(channel, 1)]! * (1 - fraction)
+          + this._buffer[upper * 2 + Math.min(channel, 1)]! * fraction;
+      output[channel]![index] = f32(output[channel]![index]! + delayed);
     }
     for (var writeChannel = 0; writeChannel < 2; ++writeChannel) {
       var dry = 0;
       if (input !== null && input.length > 0) {
-        dry = input[Math.min(writeChannel, input.length - 1)][index];
+        dry = input[Math.min(writeChannel, input.length - 1)]![index]!;
       }
       this._buffer[write * 2 + writeChannel] = f32(dry);
     }
@@ -475,14 +561,14 @@ DelayNode.prototype._process = function (inputs, outputs, start, count) {
 // A DelayNode on a feedback cycle reads its input only after the cycle has
 // rendered. Its `_process` already produced the delayed output; this writes
 // the real input of the quantum into the samples `_process` reserved.
-DelayNode.prototype._commitInput = function (channels, count) {
+DelayNode.prototype._commitInput = function (this: DelayState, channels: Float32Array[], count: number) {
   var size = this._buffer.length / 2;
   var start = ((this._write - count) % size + size) % size;
   for (var index = 0; index < count; ++index) {
     var position = (start + index) % size;
     for (var channel = 0; channel < 2; ++channel) {
       var source = channels[Math.min(channel, channels.length - 1)];
-      this._buffer[position * 2 + channel] = source ? f32(source[index]) : 0;
+      this._buffer[position * 2 + channel] = source ? f32(source[index]!) : 0;
     }
   }
 };

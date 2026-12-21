@@ -1,4 +1,4 @@
-  globalThis.__zipDocumentScripts = function (document: object) {
+  (globalThis as unknown as { __zipDocumentScripts: unknown }).__zipDocumentScripts = function (document: CollectionNode) {
     return collectionFrom(function () {
       return descendants(document, function (element) {
         return intrinsic(element, 'localName') === 'script' && intrinsic(element, 'namespaceURI') === XHTML_NS;
@@ -8,7 +8,7 @@
 
   // `document.images`: the live collection of the image elements of the
   // document.
-  globalThis.__zipDocumentImages = function (document: object) {
+  (globalThis as unknown as { __zipDocumentImages: unknown }).__zipDocumentImages = function (document: CollectionNode) {
     return collectionFrom(function () {
       return descendants(document, function (element) {
         return intrinsic(element, 'localName') === 'img' && intrinsic(element, 'namespaceURI') === XHTML_NS;
@@ -18,8 +18,8 @@
 
   // `document.links`: the live collection of `a` and `area` elements that hold
   // an `href` attribute, in tree order.
-  var DOCUMENT_LINKS = new WeakMap();
-  globalThis.__zipDocumentLinks = function (document: object) {
+  var DOCUMENT_LINKS = new WeakMap<object, object>();
+  (globalThis as unknown as { __zipDocumentLinks: unknown }).__zipDocumentLinks = function (document: CollectionNode) {
     var existing = DOCUMENT_LINKS.get(document);
     if (existing !== undefined) {
       return existing;
@@ -37,8 +37,8 @@
 
   // `document.embeds` and `document.plugins`: the same live collection of the
   // embed elements of the document.
-  var DOCUMENT_EMBEDS = new WeakMap();
-  globalThis.__zipDocumentEmbeds = function (document: object) {
+  var DOCUMENT_EMBEDS = new WeakMap<object, object>();
+  (globalThis as unknown as { __zipDocumentEmbeds: unknown }).__zipDocumentEmbeds = function (document: CollectionNode) {
     var existing = DOCUMENT_EMBEDS.get(document);
     if (existing !== undefined) {
       return existing;
@@ -53,8 +53,8 @@
   };
 
   // Named properties of a Document: the named elements of the HTML standard.
-  var DOCUMENT_NAMED_COLLECTIONS = new WeakMap();
-  function isNamedElementType(element) {
+  var DOCUMENT_NAMED_COLLECTIONS = new WeakMap<object, Map<string, object>>();
+  function isNamedElementType(element: CollectionNode): boolean {
     if (!isHtmlElement(element)) {
       return false;
     }
@@ -62,7 +62,7 @@
     return local === 'embed' || local === 'form' || local === 'iframe' ||
       local === 'img' || local === 'object';
   }
-  function isNamedElementWith(element, name) {
+  function isNamedElementWith(element: CollectionNode, name: unknown): boolean {
     if (typeof name !== 'string' || name === '' || !isNamedElementType(element)) {
       return false;
     }
@@ -82,16 +82,16 @@
     }
     return false;
   }
-  function documentNamedElements(doc, name) {
+  function documentNamedElements(doc: CollectionNode, name: unknown): CollectionNode[] {
     return descendants(doc, function (element) {
       return isNamedElementWith(element, name);
     });
   }
-  function documentNamedNames(doc) {
-    var names = [];
+  function documentNamedNames(doc: CollectionNode): string[] {
+    var names: string[] = [];
     var elements = descendants(doc, isNamedElementType);
     for (var index = 0; index < elements.length; index++) {
-      var element = elements[index];
+      var element = elements[index]!;
       var id = element.getAttribute('id');
       if (id && isNamedElementWith(element, id) && names.indexOf(id) === -1) {
         names.push(id);
@@ -103,10 +103,10 @@
     }
     return names;
   }
-  function documentNamedCollection(doc, name) {
+  function documentNamedCollection(doc: CollectionNode, name: string): object {
     var perDocument = DOCUMENT_NAMED_COLLECTIONS.get(doc);
     if (!perDocument) {
-      perDocument = new Map();
+      perDocument = new Map<string, object>();
       DOCUMENT_NAMED_COLLECTIONS.set(doc, perDocument);
     }
     var existing = perDocument.get(name);
@@ -119,13 +119,13 @@
     perDocument.set(name, collection);
     return collection;
   }
-  globalThis.__zipDocumentNamedGet = function (doc: object, name: unknown) {
+  (globalThis as unknown as { __zipDocumentNamedGet: unknown }).__zipDocumentNamedGet = function (doc: CollectionNode, name: unknown) {
     var elements = documentNamedElements(doc, name);
     if (elements.length === 0) {
       return undefined;
     }
     if (elements.length === 1) {
-      var element = elements[0];
+      var element = elements[0]!;
       if (intrinsic(element, 'localName') === 'iframe') {
         var view = element.contentWindow;
         if (view !== null && view !== undefined) {
@@ -136,10 +136,10 @@
     }
     return documentNamedCollection(doc, String(name));
   };
-  globalThis.__zipDocumentNamedHas = function (doc: object, name: unknown) {
+  (globalThis as unknown as { __zipDocumentNamedHas: unknown }).__zipDocumentNamedHas = function (doc: CollectionNode, name: unknown) {
     return documentNamedElements(doc, name).length > 0;
   };
-  globalThis.__zipDocumentNamedKeys = function (doc: object) {
+  (globalThis as unknown as { __zipDocumentNamedKeys: unknown }).__zipDocumentNamedKeys = function (doc: CollectionNode) {
     return documentNamedNames(doc);
   };
 

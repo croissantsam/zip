@@ -1,10 +1,10 @@
   // ---- the lexer ---------------------------------------------------------
 
-  function tokenize(source) {
-    var tokens = [];
+  function tokenize(source: string): XToken[] {
+    var tokens: XToken[] = [];
     var index = 0;
     while (index < source.length) {
-      var character = source[index];
+      var character = source[index]!;
       if (character === ' ' || character === '\t' || character === '\n' || character === '\r') {
         index += 1;
         continue;
@@ -71,10 +71,10 @@
         if (source[index + 1] === '.') {
           tokens.push({t: '..'});
           index += 2;
-        } else if (source[index + 1] >= '0' && source[index + 1] <= '9') {
+        } else if (source[index + 1]! >= '0' && source[index + 1]! <= '9') {
           var numberStart = index;
           index += 1;
-          while (index < source.length && source[index] >= '0' && source[index] <= '9') {
+          while (index < source.length && source[index]! >= '0' && source[index]! <= '9') {
             index += 1;
           }
           tokens.push({t: 'num', v: Number(source.slice(numberStart, index))});
@@ -86,12 +86,12 @@
       }
       if (character >= '0' && character <= '9') {
         var digits = index;
-        while (index < source.length && source[index] >= '0' && source[index] <= '9') {
+        while (index < source.length && source[index]! >= '0' && source[index]! <= '9') {
           index += 1;
         }
         if (source[index] === '.') {
           index += 1;
-          while (index < source.length && source[index] >= '0' && source[index] <= '9') {
+          while (index < source.length && source[index]! >= '0' && source[index]! <= '9') {
             index += 1;
           }
         }
@@ -100,7 +100,7 @@
       }
       if (/[A-Za-z_]/.test(character)) {
         var nameStart = index;
-        while (index < source.length && /[A-Za-z0-9_.\-]/.test(source[index])) {
+        while (index < source.length && /[A-Za-z0-9_.\-]/.test(source[index]!)) {
           index += 1;
         }
         tokens.push({t: 'name', v: source.slice(nameStart, index)});

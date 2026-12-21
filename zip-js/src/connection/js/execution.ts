@@ -1,17 +1,17 @@
-  function run(node, text) {
-    var document = node.ownerDocument || globalThis.document;
+  function run(node: ConnNode, text: string): void {
+    var document = (node.ownerDocument || globalThis.document) as ConnDocument;
     var view = document === null || document === undefined
-      ? null : document.defaultView;
-    var savedImportPolicy = globalThis.__zipScriptImportPolicy;
+      ? null : document.defaultView as unknown as ConnView | null;
+    var savedImportPolicy = globalThis.__zipScriptImportPolicy as unknown as string | undefined;
     var ownImportPolicy = '';
     try {
       ownImportPolicy = referrerPolicyFor(node);
     } catch (error) {}
     (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy = ownImportPolicy;
-    var scriptDocument = null;
+    var scriptDocument: ConnDocument | null = null;
     if (document !== null && document !== undefined &&
         typeof globalThis.__zipEnterCurrentScript === 'function') {
-      scriptDocument = globalThis.__zipEnterCurrentScript(node);
+      scriptDocument = globalThis.__zipEnterCurrentScript(node) as ConnDocument | null;
     }
     try {
       var runner = globalThis.__zipEvalTrusted;
@@ -30,14 +30,14 @@
         globalThis.__zipLeaveCurrentScript(scriptDocument);
       }
       if (savedImportPolicy === undefined) {
-        delete globalThis.__zipScriptImportPolicy;
+        delete (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy;
       } else {
-        globalThis.__zipScriptImportPolicy = savedImportPolicy;
+        (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy = savedImportPolicy;
       }
     }
   }
 
-  function report(error, view) {
+  function report(error: unknown, view: ConnView | null | undefined): void {
     if (typeof globalThis.reportError === 'function') {
       try {
         globalThis.reportError(error);
@@ -53,8 +53,8 @@
 
   // Walks `node` and its shadow-including descendants in tree order. The
   // contents of a template never connect, so the walk does not enter them.
-  var shadowRootOf = null;
-  function walk(node, visit) {
+  var shadowRootOf: null | ((node: ConnNode) => ConnNode | null | undefined) = null;
+  function walk(node: ConnNode | null | undefined, visit: (node: ConnNode) => void): void {
     if (node === null || typeof node !== 'object') {
       return;
     }
@@ -69,23 +69,23 @@
         return;
       }
       if (shadowRootOf === null && typeof globalThis.__zipShadowRootOf === 'function') {
-        shadowRootOf = globalThis.__zipShadowRootOf;
+        shadowRootOf = globalThis.__zipShadowRootOf as unknown as (node: ConnNode) => ConnNode | null | undefined;
       }
       var shadow = shadowRootOf === null ? null : shadowRootOf(node);
       if (shadow !== null && shadow !== undefined) {
-        for (var shadowChild = shadow.firstChild; shadowChild !== null;
-             shadowChild = shadowChild.nextSibling) {
+        for (var shadowChild = shadow.firstChild as ConnNode | null; shadowChild !== null;
+             shadowChild = shadowChild.nextSibling as ConnNode | null) {
           walk(shadowChild, visit);
         }
       }
     }
-    for (var child = node.firstChild; child !== null; child = child.nextSibling) {
+    for (var child = node.firstChild as ConnNode | null; child !== null; child = child.nextSibling as ConnNode | null) {
       walk(child, visit);
     }
   }
 
   // Image resource loading. The engine decodes no image itself; the request
   // runs through fetch and the element reports load or error like a browser.
-  var IMAGE_STATE = new WeakMap();
-  var IMAGE_CURRENT_SRC = new WeakMap();
-  var IMAGE_PENDING = new WeakSet();
+  var IMAGE_STATE = new WeakMap<object, { url: string; complete: boolean; document: ConnDocument | null | undefined; epoch: number }>();
+  var IMAGE_CURRENT_SRC = new WeakMap<object, string>();
+  var IMAGE_PENDING = new WeakSet<object>();

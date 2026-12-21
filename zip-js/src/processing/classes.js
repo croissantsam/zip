@@ -6,10 +6,11 @@
         throw new Error('cannot find the Node prototype');
     }
     function instruction(node) {
-        if (node === null || typeof node !== 'object' || node.nodeType !== 7) {
+        var value = node;
+        if (node === null || typeof node !== 'object' || value.nodeType !== 7) {
             throw new TypeError('Illegal invocation');
         }
-        return node;
+        return value;
     }
     function dataOf(node) {
         var data = node.nodeValue;
@@ -207,7 +208,8 @@
     function write(node, attributes) {
         var parts = [];
         for (var index = 0; index < attributes.length; index += 1) {
-            parts.push(attributes[index][0] + '="' + escapeValue(attributes[index][1]) + '"');
+            var attribute = attributes[index];
+            parts.push(attribute[0] + '="' + escapeValue(attribute[1]) + '"');
         }
         var text = parts.join(' ');
         var data = globalThis.CharacterData &&

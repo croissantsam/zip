@@ -18,13 +18,13 @@
   var COMPUTED_ITEMS = new WeakMap();
   var NODE_KEYS = new WeakMap();
   var NEXT_NODE_KEY = 1;
-  var COMPUTED_SCOPE_KEYS = null;
-  var COMPUTED_SCOPE_SHEET_ITEMS = null;
-  var COMPUTED_SCOPE_INLINE = null;
+  var COMPUTED_SCOPE_KEYS: Map<Document, string> | null = null;
+  var COMPUTED_SCOPE_SHEET_ITEMS: Map<Element, StyleItem[]> | null = null;
+  var COMPUTED_SCOPE_INLINE: Map<Element, StyleItem[]> | null = null;
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
-  var COLOR_NAMES = {
+  var COLOR_NAMES: Record<string, string> = {
     black: 'rgb(0, 0, 0)', white: 'rgb(255, 255, 255)',
     red: 'rgb(255, 0, 0)', green: 'rgb(0, 128, 0)', blue: 'rgb(0, 0, 255)',
     yellow: 'rgb(255, 255, 0)', gray: 'rgb(128, 128, 128)',
@@ -32,11 +32,27 @@
     purple: 'rgb(128, 0, 128)', silver: 'rgb(192, 192, 192)',
     maroon: 'rgb(128, 0, 0)', olive: 'rgb(128, 128, 0)', teal: 'rgb(0, 128, 128)'
   };
-  var LENGTH_FACTORS = {
+  var LENGTH_FACTORS: Record<string, number> = {
     px: 1, 'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
     pt: 96 / 72, pc: 16
   };
-  var SVG_DEFS = {
+  interface SvgDef {
+    kind: string;
+    geom?: boolean;
+    initial: string;
+    nonneg?: boolean;
+    allowAuto?: boolean;
+    resolvePercent?: boolean;
+    axis?: string;
+    inherited?: boolean;
+    values?: string[];
+    unitless?: string;
+    allowNone?: boolean;
+    allowPercent?: boolean;
+    allowUnitlessZero?: boolean;
+    single?: boolean;
+  }
+  var SVG_DEFS: Record<string, SvgDef> = {
     cx: {kind: 'length', geom: true, initial: '0px'},
     cy: {kind: 'length', geom: true, initial: '0px'},
     r: {kind: 'length', geom: true, nonneg: true, initial: '0px'},
@@ -189,11 +205,11 @@
     'steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke ' +
     'yellow yellowgreen'
   ).split(' ');
-  var CSS_COLOR_SET = {};
+  var CSS_COLOR_SET: Record<string, boolean> = {};
   for (var keywordIndex = 0; keywordIndex < CSS_COLOR_KEYWORDS.length; keywordIndex++) {
-    CSS_COLOR_SET[CSS_COLOR_KEYWORDS[keywordIndex]] = true;
+    CSS_COLOR_SET[CSS_COLOR_KEYWORDS[keywordIndex]!] = true;
   }
-  var CMS_KEYWORDS = {
+  var CMS_KEYWORDS: Record<string, boolean> = {
     inherit: true, initial: true, unset: true, revert: true
   };
 

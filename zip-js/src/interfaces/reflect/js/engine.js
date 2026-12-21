@@ -127,9 +127,9 @@
     }
     // `form.action` and `formAction` of a button or an input report the URL of
     // the document when the attribute is absent or empty.
-    TABLE.form.action = { t: 'u', fb: 1 };
-    TABLE.input.formAction = { t: 'u', fb: 1 };
-    TABLE.button.formAction = { t: 'u', fb: 1 };
+    TABLE['form']['action'] = { t: 'u', fb: 1 };
+    TABLE['input']['formAction'] = { t: 'u', fb: 1 };
+    TABLE['button']['formAction'] = { t: 'u', fb: 1 };
     function asciiLower(text) {
         return String(text).replace(/[A-Z]/g, function (character) {
             return String.fromCharCode(character.charCodeAt(0) + 32);
@@ -331,6 +331,8 @@
         if (result !== null && typeof result === 'object') {
             return keywords.length > 0 ? keywords[keywords.length - 1] : '';
         }
+        if (typeof result !== 'string')
+            return null;
         if (spec.nc !== undefined && spec.nc !== null && spec.nc[result] !== undefined) {
             return spec.nc[result];
         }
@@ -446,7 +448,7 @@
                 if (typeof fallback === 'object') {
                     return spec.k.length > 0 ? spec.k[spec.k.length - 1] : '';
                 }
-                if (spec.nc !== undefined && spec.nc !== null && spec.nc[fallback] !== undefined) {
+                if (typeof fallback === 'string' && spec.nc !== undefined && spec.nc !== null && spec.nc[fallback] !== undefined) {
                     return spec.nc[fallback];
                 }
                 return fallback;
@@ -583,7 +585,7 @@
         if (kind === 'n') {
             var number = toUnsignedLong(value);
             if (number > MAX_INT)
-                number = spec.d !== undefined ? spec.d : 0;
+                number = (spec.d !== undefined ? spec.d : 0);
             writeReflected(element, attr, String(number));
             return;
         }
@@ -592,7 +594,7 @@
             if (number === 0)
                 throw new DOMException('The value is zero.', 'IndexSizeError');
             if (number > MAX_INT)
-                number = spec.d !== undefined ? spec.d : 1;
+                number = (spec.d !== undefined ? spec.d : 1);
             writeReflected(element, attr, String(number));
             return;
         }
@@ -607,7 +609,7 @@
         if (kind === 'c') {
             var number = toUnsignedLong(value);
             if (number > MAX_INT)
-                number = spec.d !== undefined ? spec.d : spec.lo;
+                number = (spec.d !== undefined ? spec.d : spec.lo);
             writeReflected(element, attr, String(number));
             return;
         }
@@ -629,9 +631,9 @@
             return undefined;
         if (element.namespaceURI === MATHML) {
             if (element.localName === 'a')
-                return TABLE.a[name];
+                return TABLE['a'][name];
             if (name === 'autofocus')
-                return COMMON.autofocus;
+                return COMMON['autofocus'];
             return undefined;
         }
         if (element.namespaceURI !== XHTML)
@@ -808,8 +810,8 @@
     // ----- URL parts of a link -----
     var LINKS = { a: true, area: true };
     function isLink(element) {
-        return element !== null && typeof element === 'object' && element.nodeType === 1 &&
-            element.namespaceURI === XHTML && LINKS[element.localName] === true;
+        return element !== null && element !== undefined && typeof element === 'object' && element.nodeType === 1 &&
+            element.namespaceURI === XHTML && LINKS[String(element.localName)] === true;
     }
     function linkURL(element) {
         var raw = getAttr(element, 'href');

@@ -1,4 +1,4 @@
-  function dataText(href) {
+  function dataText(href: unknown): string | null {
     var text = String(href);
     if (text.slice(0, 5).toLowerCase() !== 'data:') return null;
     var comma = text.indexOf(',');
@@ -24,14 +24,14 @@
   // The document of a window that the engine did not make: `about:blank` and a
   // `data:text/html` address parse here, in the realm that opened it. Another
   // address gives no document, as a cross-origin window does.
-  function windowDocument(href) {
+  function windowDocument(href: unknown): Document | null {
     var page = globalThis.document;
     if (page === null || page === undefined) return null;
     var text = dataText(href);
     if (text === null) {
       var lowered = String(href).toLowerCase();
       if (lowered !== '' && lowered !== 'about:blank') {
-        var path = lowered.split('#')[0].split('?')[0];
+        var path = lowered.split('#')[0]!.split('?')[0]!;
         if (path.length > 4 && path.slice(-4) === '.svg') {
           try {
             return page.implementation.createDocument(
@@ -56,9 +56,9 @@
     }
   }
 
-  function popupDocument(href, referrer, policy) {
+  function popupDocument(href: unknown, referrer: unknown, policy: unknown): Document | null {
     var lowered = String(href).toLowerCase();
-    var path = lowered.split('#')[0].split('?')[0];
+    var path = lowered.split('#')[0]!.split('?')[0]!;
     if (path !== '' && path !== 'about:blank') return null;
     var page = globalThis.document;
     if (page === null || page === undefined ||
@@ -83,7 +83,7 @@
     }
   }
 
-  function count(value) {
+  function count(value: unknown): number {
     var number = Number(value);
     return number === number && number > 0 ? number : 0;
   }

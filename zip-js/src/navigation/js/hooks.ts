@@ -1,4 +1,40 @@
-  globalThis.__zipNavigationHistoryChange = function (url, state, type) {
+  interface HistoryNavigateOptions {
+    state?: unknown;
+    type?: unknown;
+    userInitiated?: unknown;
+    sourceElement?: Element | null | undefined;
+    downloadRequest?: unknown;
+    formData?: unknown;
+    formSubmission?: unknown;
+    sameDocument?: boolean;
+    crossDocument?: unknown;
+    replace?: unknown;
+    forcePush?: unknown;
+    carryState?: unknown;
+    noHashChangeEvent?: unknown;
+    skipHistorySync?: unknown;
+    noScroll?: unknown;
+    [key: string]: unknown;
+  }
+  interface TransferEntry {
+    url: string;
+    key: string;
+    id: string;
+    state?: unknown;
+    documentId?: unknown;
+    referrerPolicy?: unknown;
+    srcdoc?: unknown;
+    scrollY?: number | undefined;
+    sameDocument?: boolean | undefined;
+  }
+  interface TransferLike {
+    entries: TransferEntry[];
+    current?: unknown;
+    activation?: unknown;
+    reloadState?: unknown;
+    hasReloadState?: unknown;
+  }
+  (globalThis as unknown as { __zipNavigationHistoryChange: unknown }).__zipNavigationHistoryChange = function (url: unknown, state: unknown, type: string) {
     return navigateFromEnvironment(url, undefined, type, false, {
       sameDocument: true,
       hashChange: false,
@@ -7,12 +43,12 @@
       noScroll: true
     });
   };
-  globalThis.__zipNavigationHashChange = function (url, type, userInitiated, flags) {
+  (globalThis as unknown as { __zipNavigationHashChange: unknown }).__zipNavigationHashChange = function (url: unknown, type: string, userInitiated: unknown, flags: NavFlags) {
     return navigateFromEnvironment(url, undefined, type, userInitiated === true, flags || {});
   };
-  (globalThis as unknown as { __zipNavigationNavigate: Function }).__zipNavigationNavigate = function (url, options) {
+  (globalThis as unknown as { __zipNavigationNavigate: Function }).__zipNavigationNavigate = function (url: unknown, options?: HistoryNavigateOptions) {
     options = options && typeof options === 'object' ? options : {};
-    return navigateFromEnvironment(url, options.state, options.type || 'push',
+    return navigateFromEnvironment(url, options.state, (options.type as string) || 'push',
       options.userInitiated === true, {
         sourceElement: options.sourceElement === undefined ? null : options.sourceElement,
         downloadRequest: options.downloadRequest === undefined ? null : options.downloadRequest,
@@ -56,17 +92,17 @@
     var outcome = instance.__dispatchNavigate(event);
     return !outcome.canceled;
   };
-  (globalThis as unknown as { __zipNavigationHistoryTraverse: Function }).__zipNavigationHistoryTraverse = function (index, url, state) {
+  (globalThis as unknown as { __zipNavigationHistoryTraverse: Function }).__zipNavigationHistoryTraverse = function (index: number, url: unknown, state: unknown) {
     abortOngoing();
     if (!(index >= 0 && index < entries.length)) return true;
-    var destination = entries[index];
-    var record = RECORDS.get(destination);
+    var destination = entries[index]!;
+    var record = RECORDS.get(destination)!;
     if (typeof url === 'string' && url !== '' && record.url !== url) {
       var resolved = resolveTarget(url, record.url);
       if (resolved !== null) record.url = resolved.href;
     }
-    var before = entries[current];
-    var beforeRecord = RECORDS.get(before);
+    var before = entries[current]!;
+    var beforeRecord = RECORDS.get(before)!;
     var frameElement = globalThis.frameElement;
     var inFrame = frameElement !== undefined && frameElement !== null &&
       typeof frameElement === 'object';
@@ -111,8 +147,8 @@
       var traverseOptions: {
         mode: string;
         targetIndex: number;
-        historyPolicy?: string;
-        historySrcdoc?: string;
+        historyPolicy?: string | undefined;
+        historySrcdoc?: string | undefined;
       } = {
         mode: 'traverse',
         targetIndex: index
@@ -137,7 +173,7 @@
       } else {
         setTargetFragment(record.url);
       }
-      instance.__finishIntercept(event, entries[current]);
+      instance.__finishIntercept(event, entries[current]!);
       return true;
     }
     beforeRecord.scrollY = currentScrollY();
@@ -146,7 +182,7 @@
     commitLocation(record.url);
     prepareScroll(event, record.url, record.scrollY, intercepted);
     dispatchCurrentEntryChange(instance, 'traverse', before);
-    instance.__finishIntercept(event, entries[current]);
+    instance.__finishIntercept(event, entries[current]!);
     return true;
   };
   globalThis.__zipNavigationStop = function () {
@@ -167,11 +203,11 @@
   };
   globalThis.__zipNavigationPruneForward = function () {
     if (current >= entries.length - 1) return;
-    var removed = [];
-    var removedKeys = {};
+    var removed: NavigationHistoryEntry[] = [];
+    var removedKeys: Record<string, boolean> = {};
     for (var index = current + 1; index < entries.length; index++) {
-      var entry = entries[index];
-      var record = RECORDS.get(entry);
+      var entry = entries[index]!;
+      var record = RECORDS.get(entry)!;
       if (record !== undefined) removedKeys[record.key] = true;
       removed.push(entry);
     }
@@ -184,23 +220,23 @@
     }
     if (abort) abortOngoing();
     for (var index = 0; index < removed.length; index++) {
-      var record = RECORDS.get(removed[index]);
+      var record = RECORDS.get(removed[index]!)!;
       if (record !== undefined) record.index = -1;
     }
     entries.length = current + 1;
     for (var index = 0; index < removed.length; index++) {
-      fireDispose(removed[index]);
+      fireDispose(removed[index]!);
     }
   };
   globalThis.__zipNavigationMarkCrossDocument = function () {
     for (var index = 0; index < entries.length; index++) {
-      RECORDS.get(entries[index]).sameDocument = false;
+      RECORDS.get(entries[index]!)!.sameDocument = false;
     }
   };
   globalThis.__zipNavigationDetach = function (keepPending) {
     if (keepPending !== true) abortOngoing();
     for (var index = 0; index < entries.length; index++) {
-      var record = RECORDS.get(entries[index]);
+      var record = RECORDS.get(entries[index]!)!;
       record.detached = true;
       record.index = -1;
       record.sameDocument = false;
@@ -211,7 +247,7 @@
     activationInitialized = true;
   };
   globalThis.__zipNavigationExport = function () {
-    var currentRecord = RECORDS.get(entries[current]);
+    var currentRecord = RECORDS.get(entries[current]!)!;
     if (currentRecord !== undefined) {
       if (currentRecord.referrerPolicy === undefined) {
         var entryPolicy = '';
@@ -235,7 +271,7 @@
     }
     var list = [];
     for (var index = 0; index < entries.length; index++) {
-      var record = RECORDS.get(entries[index]);
+      var record = RECORDS.get(entries[index]!)!;
       list.push({
         url: record.url,
         key: record.key,
@@ -253,7 +289,7 @@
       var frameElement = globalThis.frameElement;
       if (frameElement !== undefined && frameElement !== null &&
           address() !== 'about:blank') {
-        oldActivation = new NavigationActivation(entries[current] || null, null, 'replace');
+        oldActivation = new NavigationActivation(entries[current]! || null, null, 'replace');
       }
     }
     return {
@@ -263,14 +299,14 @@
       activation: oldActivation
     };
   };
-  (globalThis as unknown as { __zipNavigationImport: Function }).__zipNavigationImport = function (transfer, url, mode, targetIndex) {
+  (globalThis as unknown as { __zipNavigationImport: Function }).__zipNavigationImport = function (transfer: TransferLike | null | undefined, url: string, mode: string, targetIndex: unknown) {
     if (transfer === null || transfer === undefined ||
         transfer.entries === null || transfer.entries === undefined ||
         typeof transfer.entries.length !== 'number' || transfer.entries.length === 0) {
       return;
     }
     var oldActivation = transfer.activation === undefined ? null : transfer.activation;
-    var oldCurrentItem = transfer.entries[transfer.current] || null;
+    var oldCurrentItem = transfer.entries[transfer.current as number] || null;
     if (oldActivation === null && mode === 'push') mode = 'replace';
     var newOrigin = originOf(url);
     var parentOrigin = '';
@@ -292,7 +328,7 @@
     }
     var kept = [];
     for (var index = 0; index < transfer.entries.length; index++) {
-      var item = transfer.entries[index];
+      var item = transfer.entries[index]!;
       var itemOrigin = originOf(item.url);
       if (item.url === 'about:blank' || item.url === 'about:srcdoc') {
         itemOrigin = parentOrigin;
@@ -310,9 +346,9 @@
     entries.length = 0;
     current = 0;
     for (var keptIndex = 0; keptIndex < kept.length; keptIndex++) {
-      var keptItem = kept[keptIndex];
+      var keptItem = kept[keptIndex]!;
       var entry = createEntry(keptItem.url, keptItem.key, keptItem.id, keptItem.state, false);
-      var record = RECORDS.get(entry);
+      var record = RECORDS.get(entry)!;
       record.scrollY = keptItem.scrollY;
       if (typeof keptItem.documentId === 'string') {
         record.documentId = keptItem.documentId;
@@ -333,33 +369,33 @@
       var sameOriginReload = oldCurrentItem !== null &&
         originOf(oldCurrentItem.url) === newOrigin;
       if (entries.length > 0) {
-        var reloadRecord = RECORDS.get(entries[current]);
+        var reloadRecord = RECORDS.get(entries[current]!)!;
         reloadRecord.sameDocument = true;
         reloadRecord.documentId = currentDocumentId;
         reloadRecord.referrerPolicy = currentDocumentPolicy();
       }
       if (sameOriginReload && transfer.hasReloadState === true && entries.length > 0) {
-        RECORDS.get(entries[current]).state = copyState(transfer.reloadState);
+        RECORDS.get(entries[current]!)!.state = copyState(transfer.reloadState);
       }
     } else if (mode === 'traverse') {
       var target = Number(targetIndex);
       if (target >= 0 && target < transfer.entries.length) {
-        var wantedKey = transfer.entries[target].key;
+        var wantedKey = transfer.entries[target]!.key;
         for (var findIndex = 0; findIndex < entries.length; findIndex++) {
-          if (RECORDS.get(entries[findIndex]).key === wantedKey) {
+          if (RECORDS.get(entries[findIndex]!)!.key === wantedKey) {
             current = findIndex;
             break;
           }
         }
       }
       if (entries.length > 0) {
-        var traverseRecord = RECORDS.get(entries[current]);
+        var traverseRecord = RECORDS.get(entries[current]!)!;
         traverseRecord.sameDocument = true;
         if (typeof traverseRecord.documentId === 'string') {
           currentDocumentId = traverseRecord.documentId;
         }
         for (var sameIndex = 0; sameIndex < entries.length; sameIndex++) {
-          var sameRecord = RECORDS.get(entries[sameIndex]);
+          var sameRecord = RECORDS.get(entries[sameIndex]!)!;
           sameRecord.sameDocument =
             sameRecord.documentId === currentDocumentId;
         }
@@ -367,20 +403,20 @@
     } else if (mode === 'replace') {
       var sameOriginReplace = oldCurrentItem !== null &&
         originOf(oldCurrentItem.url) === newOrigin;
-      var replacedKey = sameOriginReplace ? oldCurrentItem.key : uuid();
+      var replacedKey = sameOriginReplace ? oldCurrentItem!.key : uuid();
       var replaced = createEntry(url, replacedKey, uuid(),
-        sameOriginReplace ? oldCurrentItem.state : undefined, true);
-      var replacedRecord = RECORDS.get(replaced);
+        sameOriginReplace ? oldCurrentItem!.state : undefined, true);
+      var replacedRecord = RECORDS.get(replaced)!;
       if (sameOriginReplace && oldCurrentItem !== null &&
           typeof oldCurrentItem.documentId === 'string') {
         replacedRecord.documentId = oldCurrentItem.documentId;
-        replacedRecord.referrerPolicy = oldCurrentItem.referrerPolicy;
+        replacedRecord.referrerPolicy = oldCurrentItem.referrerPolicy as string;
       }
-      entries[current] = replaced;
+      entries[current]! = replaced;
     } else if (mode === 'javascript') {
       if (entries.length > 0) {
-        var jsRecord = RECORDS.get(entries[current]);
-        entries[current] = createEntry(
+        var jsRecord = RECORDS.get(entries[current]!)!;
+        entries[current]! = createEntry(
           jsRecord.url, jsRecord.key, uuid(), jsRecord.state, true);
       }
     } else {
@@ -397,27 +433,27 @@
     reindex();
     var activationFrom = null;
     if (oldActivation === null) {
-      activationState = new NavigationActivation(entries[current] || null, null, 'replace');
+      activationState = new NavigationActivation(entries[current]! || null, null, 'replace');
     } else if (mode === 'reload') {
       activationState = new NavigationActivation(
-        entries[current] || null, entries[current] || null, 'reload');
+        entries[current]! || null, entries[current]! || null, 'reload');
     } else if (mode === 'traverse') {
       if (oldCurrentItem !== null) {
         for (var fromIndex = 0; fromIndex < entries.length; fromIndex++) {
-          if (RECORDS.get(entries[fromIndex]).key === oldCurrentItem.key) {
-            activationFrom = entries[fromIndex];
+          if (RECORDS.get(entries[fromIndex]!)!.key === oldCurrentItem.key) {
+            activationFrom = entries[fromIndex]!;
             break;
           }
         }
       }
       activationState = new NavigationActivation(
-        entries[current] || null, activationFrom, 'traverse');
+        entries[current]! || null, activationFrom, 'traverse');
     } else if (mode === 'replace' || mode === 'javascript') {
       if (oldCurrentItem !== null && originOf(oldCurrentItem.url) === newOrigin) {
         activationFrom = createEntry(
           oldCurrentItem.url, oldCurrentItem.key, oldCurrentItem.id,
           oldCurrentItem.state, false);
-        var fromRecord = RECORDS.get(activationFrom);
+        var fromRecord = RECORDS.get(activationFrom)!;
         fromRecord.index = -1;
         if (typeof oldCurrentItem.documentId === 'string') {
           fromRecord.documentId = oldCurrentItem.documentId;
@@ -427,25 +463,25 @@
         }
       }
       activationState = new NavigationActivation(
-        entries[current] || null, activationFrom, 'replace');
+        entries[current]! || null, activationFrom, 'replace');
     } else {
       if (oldCurrentItem !== null) {
         for (var fromIndex = 0; fromIndex < entries.length; fromIndex++) {
-          if (RECORDS.get(entries[fromIndex]).key === oldCurrentItem.key) {
-            activationFrom = entries[fromIndex];
+          if (RECORDS.get(entries[fromIndex]!)!.key === oldCurrentItem.key) {
+            activationFrom = entries[fromIndex]!;
             break;
           }
         }
       }
       activationState = new NavigationActivation(
-        entries[current] || null, activationFrom, 'push');
+        entries[current]! || null, activationFrom, 'push');
     }
     activationInitialized = true;
     if (typeof globalThis.__zipHistoryRestore === 'function') {
       var urls = [];
       var states = [];
       for (var slot = 0; slot < entries.length; slot++) {
-        var rec = RECORDS.get(entries[slot]);
+        var rec = RECORDS.get(entries[slot]!)!;
         urls.push(rec.url);
         states.push(rec.state === undefined ? null : rec.state);
       }
@@ -467,7 +503,7 @@
     reindex();
   };
   globalThis.__zipNavigationReuse = function (key, id) {
-    var record = RECORDS.get(entries[current]);
+    var record = RECORDS.get(entries[current]!)!;
     if (record === undefined) return;
     if (typeof key === 'string' && key !== '') record.key = key;
     if (typeof id === 'string' && id !== '') record.id = id;
@@ -495,7 +531,7 @@
     for (var index = 0; index < pending.length; index++) {
       var error = abortError('The navigation was aborted');
       instance.dispatchEvent(navigateErrorEvent(error));
-      pending[index].reject(error);
+      pending[index]!.reject(error);
     }
   };
 

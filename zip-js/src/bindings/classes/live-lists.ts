@@ -1,16 +1,16 @@
     ['PROCESSING_INSTRUCTION_NODE', 7], ['COMMENT_NODE', 8], ['DOCUMENT_NODE', 9],
     ['DOCUMENT_TYPE_NODE', 10], ['DOCUMENT_FRAGMENT_NODE', 11], ['NOTATION_NODE', 12]
   ];
-  var POSITIONS = [
+  var POSITIONS: [string, number][] = [
     ['DOCUMENT_POSITION_DISCONNECTED', 1], ['DOCUMENT_POSITION_PRECEDING', 2],
     ['DOCUMENT_POSITION_FOLLOWING', 4], ['DOCUMENT_POSITION_CONTAINS', 8],
     ['DOCUMENT_POSITION_CONTAINED_BY', 16],
     ['DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC', 32]
   ];
-  function defineConstants(target, values) {
+  function defineConstants(target: object, values: [string, number][]): void {
     for (var index = 0; index < values.length; index++) {
-      Object.defineProperty(target, values[index][0], {
-        value: values[index][1], writable: false, enumerable: true, configurable: false
+      Object.defineProperty(target, values[index]![0], {
+        value: values[index]![1], writable: false, enumerable: true, configurable: false
       });
     }
   }
@@ -19,20 +19,20 @@
   defineConstants(Node, POSITIONS);
   defineConstants(Node.prototype, POSITIONS);
 
-  (globalThis as unknown as Record<string, unknown>).Node = Node;
-  (globalThis as unknown as Record<string, unknown>).CharacterData = CharacterData;
-  (globalThis as unknown as Record<string, unknown>).Element = Element;
-  (globalThis as unknown as Record<string, unknown>).Comment = Comment;
-  (globalThis as unknown as Record<string, unknown>).Text = Text;
-  (globalThis as unknown as Record<string, unknown>).CDATASection = CDATASection;
-  (globalThis as unknown as Record<string, unknown>).DocumentFragment = DocumentFragment;
+  (globalThis as unknown as { Node: unknown }).Node = Node;
+  (globalThis as unknown as { CharacterData: unknown }).CharacterData = CharacterData;
+  (globalThis as unknown as { Element: unknown }).Element = Element;
+  (globalThis as unknown as { Comment: unknown }).Comment = Comment;
+  (globalThis as unknown as { Text: unknown }).Text = Text;
+  (globalThis as unknown as { CDATASection: unknown }).CDATASection = CDATASection;
+  (globalThis as unknown as { DocumentFragment: unknown }).DocumentFragment = DocumentFragment;
   var LIST_MEMBERS = ['keys', 'values', 'entries', 'forEach'];
   for (var member = 0; member < LIST_MEMBERS.length; member++) {
-    if (Array.prototype[LIST_MEMBERS[member]] === undefined) {
+    if ((Array.prototype as unknown as Record<string, unknown>)[LIST_MEMBERS[member]!] === undefined) {
       continue;
     }
-    Object.defineProperty(NodeList.prototype, LIST_MEMBERS[member], {
-      value: Array.prototype[LIST_MEMBERS[member]],
+    Object.defineProperty(NodeList.prototype, LIST_MEMBERS[member]!, {
+      value: (Array.prototype as unknown as Record<string, unknown>)[LIST_MEMBERS[member]!],
       writable: true, enumerable: true, configurable: true
     });
   }
@@ -42,8 +42,8 @@
   });
   // A live NodeList backed by an `items` function, such as the result of
   // `document.getElementsByName`. Every read walks `items()` again.
-  (globalThis as unknown as Record<string, unknown>).__zipLiveNodeList = function (items) {
-    function isIndex(key) {
+  (globalThis as unknown as { __zipLiveNodeList: (items: () => NodeRecord[]) => unknown }).__zipLiveNodeList = function (items: () => NodeRecord[]) {
+    function isIndex(key: unknown): boolean {
       return typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key);
     }
     var target = Object.create(NodeList.prototype);
@@ -101,9 +101,9 @@
     genericLiveNodes.set(list, items);
     return list;
   };
-  (globalThis as unknown as Record<string, unknown>).NodeList = NodeList;
-  (globalThis as unknown as Record<string, unknown>).DOMException = DOMException;
-  (globalThis as unknown as Record<string, unknown>).__zipPrototypes = {
+  (globalThis as unknown as { NodeList: unknown }).NodeList = NodeList;
+  (globalThis as unknown as { DOMException: unknown }).DOMException = DOMException;
+  (globalThis as unknown as { __zipPrototypes: unknown }).__zipPrototypes = {
     node: Node.prototype,
     element: Element.prototype,
     text: Text.prototype,

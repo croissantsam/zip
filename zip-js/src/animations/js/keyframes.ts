@@ -1,8 +1,9 @@
   // ----- CSS @keyframes ---------------------------------------------------
 
-  var KEYFRAMES_CACHE = new WeakMap();
+  interface KeyframeOwner extends BasicElement { ownerDocument?: Document | null; matches?: (selector: string) => boolean; }
+  var KEYFRAMES_CACHE = new WeakMap<object, Record<string, KeyframeFrame[] | null>>();
 
-  function parseKeyframes(text, wanted) {
+  function parseKeyframes(text: unknown, wanted: string): KeyframeFrame[] | null {
     var source = String(text || '');
     var index = 0;
     while (index < source.length) {
@@ -33,8 +34,8 @@
     return null;
   }
 
-  function parseKeyframeBody(body) {
-    var frames = [];
+  function parseKeyframeBody(body: string): KeyframeFrame[] {
+    var frames: KeyframeFrame[] = [];
     var index = 0;
     while (index < body.length) {
       var open = body.indexOf('{', index);
@@ -49,14 +50,14 @@
       }
       var declarations = parseDeclarations(body.slice(open + 1, cursor - 1));
       var composite = declarations['animation-composition'] || null;
-      var props = Object.create(null);
+      var props = Object.create(null) as Record<string, string>;
       for (var name in declarations) {
         if (name === 'animation-composition') continue;
-        props[name] = declarations[name];
+        props[name] = declarations[name]!;
       }
       var parts = selectors.split(',');
       for (var p = 0; p < parts.length; p++) {
-        var selector = parts[p].trim().toLowerCase();
+        var selector = parts[p]!.trim().toLowerCase();
         var offset = null;
         if (selector === 'from') offset = 0;
         else if (selector === 'to') offset = 1;
@@ -69,22 +70,22 @@
     return frames;
   }
 
-  function cssKeyframesFor(element, name) {
+  function cssKeyframesFor(element: KeyframeOwner, name: string): KeyframeFrame[] | null {
     var document_ = element.ownerDocument || globalThis.document;
     if (!document_ || typeof document_.querySelectorAll !== 'function') return null;
     var nodes = document_.querySelectorAll('style');
     var cache = KEYFRAMES_CACHE.get(document_);
     if (cache === undefined) {
-      cache = Object.create(null);
+      cache = Object.create(null) as Record<string, KeyframeFrame[] | null>;
       KEYFRAMES_CACHE.set(document_, cache);
     }
     var key = name + '\u0001';
     for (var s = 0; s < nodes.length; s++) {
-      key += (nodes[s].textContent || '') + '\u0000';
+      key += (nodes[s]!.textContent || '') + '\u0000';
     }
-    if (cache[key] !== undefined) return cache[key];
+    if (cache[key] !== undefined) return cache[key]!;
     for (var n = 0; n < nodes.length; n++) {
-      var found = parseKeyframes(nodes[n].textContent || '', name);
+      var found = parseKeyframes(nodes[n]!.textContent || '', name);
       if (found !== null) {
         cache[key] = found;
         return found;
@@ -94,14 +95,14 @@
     return null;
   }
 
-  function stylesheetAnimationMap(element) {
+  function stylesheetAnimationMap(element: KeyframeOwner): Record<string, string> | null {
     var document_ = element.ownerDocument || globalThis.document;
     if (!document_ || typeof document_.querySelectorAll !== 'function') return null;
     var nodes = document_.querySelectorAll('style');
-    var map = Object.create(null);
+    var map = Object.create(null) as Record<string, string>;
     var found = false;
     for (var n = 0; n < nodes.length; n++) {
-      var text = String(nodes[n].textContent || '');
+      var text = String(nodes[n]!.textContent || '');
       var index = 0;
       while (index < text.length) {
         while (index < text.length && /\s/.test(text.charAt(index))) index++;
@@ -135,7 +136,7 @@
         var selectors = selectorText.split(',');
         var matched = false;
         for (var s = 0; s < selectors.length; s++) {
-          var selector = selectors[s].trim();
+          var selector = selectors[s]!.trim();
           if (selector === '') continue;
           try {
             if (typeof element.matches === 'function' && element.matches(selector)) {
@@ -147,17 +148,17 @@
         if (!matched) continue;
         var declarations = parseDeclarations(body);
         for (var name in declarations) {
-          map[name] = declarations[name];
+          map[name] = declarations[name]!;
           found = true;
         }
       }
     }
     return found ? map : null;
   }
-  function expandAnimationShorthand(map) {
+  function expandAnimationShorthand(map: Record<string, string>): void {
     var shorthand = map['animation'];
     if (shorthand === undefined || map['animation-name'] !== undefined) return;
-    var tokens = [];
+    var tokens: string[] = [];
     var current = '';
     var depth = 0;
     var source = String(shorthand);
@@ -172,11 +173,11 @@
       current += ch;
     }
     if (current !== '') tokens.push(current);
-    var times = [];
-    var timing = null;
-    var name = null;
+    var times: string[] = [];
+    var timing: string | null = null;
+    var name: string | null = null;
     for (var t = 0; t < tokens.length; t++) {
-      var token = tokens[t];
+      var token = tokens[t]!;
       var lower = token.toLowerCase();
       if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:ms|s)$/.test(lower)) {
         times.push(token);
@@ -194,74 +195,74 @@
       }
     }
     if (name !== null) map['animation-name'] = name;
-    if (times.length > 0) map['animation-duration'] = times[0];
-    if (times.length > 1) map['animation-delay'] = times[1];
+    if (times.length > 0) map['animation-duration'] = times[0]!;
+    if (times.length > 1) map['animation-delay'] = times[1]!;
     if (timing !== null) map['animation-timing-function'] = timing;
   }
-  function cssAnimationValue(element, prop) {
+  function cssAnimationValue(element: KeyframeOwner, prop: string): string | null {
     if ((globalThis.__zipSkipCssAnimationLookup as unknown as boolean) === true) return null;
     var map = inlineMap(element);
     var sheetMap = stylesheetAnimationMap(element);
     if (sheetMap !== null) {
       for (var sheetName in sheetMap) {
-        if (map[sheetName] === undefined) map[sheetName] = sheetMap[sheetName];
+        if (map[sheetName] === undefined) map[sheetName] = sheetMap[sheetName]!;
       }
     }
     expandAnimationShorthand(map);
-    var names = (map['animation-name'] || '').split(',').map(function (item) {
+    var names = (map['animation-name'] || '').split(',').map(function (item: string) {
       return item.trim();
-    }).filter(function (item) { return item !== '' && item !== 'none'; });
+    }).filter(function (item: string) { return item !== '' && item !== 'none'; });
     if (names.length === 0) return null;
-    var durations = (map['animation-duration'] || '0s').split(',').map(function (item) {
+    var durations = (map['animation-duration'] || '0s').split(',').map(function (item: string) {
       return parseTime(item.trim());
     });
-    var delays = (map['animation-delay'] || '0s').split(',').map(function (item) {
+    var delays = (map['animation-delay'] || '0s').split(',').map(function (item: string) {
       return parseTime(item.trim());
     });
     var easings = splitCommaFunctions(map['animation-timing-function'] || 'ease');
     var underlying = attributeOrInline(element, prop);
-    var frames = null;
-    var animationName = null;
+    var frames: KeyframeFrame[] | null = null;
+    var animationName: string | null = null;
     for (var i = 0; i < names.length; i++) {
-      var candidate = cssKeyframesFor(element, names[i]);
+      var candidate = cssKeyframesFor(element, names[i]!);
       if (candidate !== null) {
         frames = candidate;
-        animationName = names[i];
+        animationName = names[i]!;
         break;
       }
     }
     if (frames === null) return null;
-    var duration = durations[i % durations.length];
-    var delay = delays[i % delays.length];
-    var easing = easings[i % easings.length];
+    var duration = durations[i % durations.length]!;
+    var delay = delays[i % delays.length]!;
+    var easing = easings[i % easings.length]!;
     var starts = CSS_START.get(element);
     if (starts === undefined) {
-      starts = Object.create(null);
+      starts = Object.create(null) as Record<string, number>;
       CSS_START.set(element, starts);
     }
-    var key = animationName + '\u0001' + duration + '\u0001' + delay + '\u0001' + easing;
+    var key = animationName! + '\u0001' + duration + '\u0001' + delay + '\u0001' + easing;
     if (starts[key] === undefined) starts[key] = now();
     var elapsed = 0;
     var fraction = duration > 0 ? (elapsed - delay) / duration : 0;
     var progress = parseEasing(easing)(fraction);
-    var propertyFrames = [];
+    var propertyFrames: EvalFrame[] = [];
     var foundProperty = false;
     for (var f = 0; f < frames.length; f++) {
-      var value = frames[f].props[prop];
+      var value = frames[f]!.props[prop];
       if (value !== undefined) foundProperty = true;
       propertyFrames.push({
-        offset: frames[f].offset,
+        offset: frames[f]!.offset,
         value: value === undefined ? null : value,
-        composite: frames[f].composite || map['animation-composition'] || 'replace'
+        composite: frames[f]!.composite || map['animation-composition'] || 'replace'
       });
     }
     if (!foundProperty) return null;
     return evaluateFrames(propertyFrames, progress, underlying, prop);
   }
 
-  function splitCommaFunctions(text) {
+  function splitCommaFunctions(text: unknown): string[] {
     var source = String(text || '');
-    var parts = [];
+    var parts: string[] = [];
     var current = '';
     var depth = 0;
     for (var i = 0; i < source.length; i++) {

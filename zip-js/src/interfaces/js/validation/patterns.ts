@@ -1,22 +1,33 @@
   // A quantified group that holds another quantifier can make the backtracking
   // JavaScript engine run for an exponential time. Those patterns take the
   // memoized matcher below instead.
-  function patternIsRisky(source) {
+  function patternIsRisky(source: unknown) {
     var text = String(source);
     var groups = /\(([^()]*)\)([*+{]|\?)/g;
     var match = groups.exec(text);
     while (match !== null) {
-      if (/[*+{]/.test(match[1]) || /\(.*\|/.test(match[1])) return true;
+      if (/[*+{]/.test(match[1]!) || /\(.*\|/.test(match[1]!)) return true;
       match = groups.exec(text);
     }
     return false;
   }
 
-  function parseSafePattern(source) {
+  interface PatternNode {
+    id?: number;
+    type?: string;
+    text?: string;
+    regex?: RegExp;
+    child?: PatternNode;
+    min?: number;
+    max?: number;
+    items?: PatternNode[];
+    branches?: PatternNode[];
+  }
+  function parseSafePattern(source: unknown): PatternNode | null {
     var chars = Array.from(String(source));
     var at = 0;
     var nextId = 1;
-    function make(type: string, extra?: Record<string, unknown>) {
+    function make(type: string, extra?: Record<string, unknown>): PatternNode {
       var node: { id: number; type: string; [key: string]: unknown } = { id: nextId, type: type };
       nextId += 1;
       if (extra !== undefined) {
@@ -35,7 +46,7 @@
       else if (ch === '{') {
         var scan = at + 1;
         var first = '';
-        while (scan < chars.length && /[0-9]/.test(chars[scan])) {
+        while (scan < chars.length && /[0-9]/.test(chars[scan]!)) {
           first += chars[scan];
           scan += 1;
         }
@@ -45,7 +56,7 @@
           if (chars[scan] === ',') {
             scan += 1;
             var second = '';
-            while (scan < chars.length && /[0-9]/.test(chars[scan])) {
+            while (scan < chars.length && /[0-9]/.test(chars[scan]!)) {
               second += chars[scan];
               scan += 1;
             }
@@ -62,7 +73,7 @@
       if (at < chars.length && chars[at] === '?') at += 1;
       return { min: min, max: max };
     }
-    function parseClass() {
+    function parseClass(): PatternNode | null {
       var start = at;
       at += 1;
       if (at < chars.length && chars[at] === '^') at += 1;
@@ -87,7 +98,7 @@
       }
       return null;
     }
-    function parseAtom() {
+    function parseAtom(): PatternNode | null {
       if (at >= chars.length) return null;
       var ch = chars[at];
       if (ch === '^') { at += 1; return make('start'); }
@@ -116,7 +127,7 @@
         if (at + 1 >= chars.length) return null;
         var escaped = chars[at + 1];
         if (escaped === 'b' || escaped === 'B') return null;
-        if (/[0-9]/.test(escaped)) return null;
+        if (/[0-9]/.test(escaped!)) return null;
         var escapeStart = at;
         at += 2;
         if (escaped === 'u' && chars[at] === '{') {
@@ -141,19 +152,19 @@
       }
       return atom;
     }
-    function parseSequence() {
-      var items = [];
+    function parseSequence(): PatternNode | null {
+      var items: PatternNode[] = [];
       while (at < chars.length && chars[at] !== ')' && chars[at] !== '|') {
         var atom = parseAtom();
         if (atom === null) return null;
         items.push(atom);
       }
       if (items.length === 0) return make('empty');
-      if (items.length === 1) return items[0];
+      if (items.length === 1) return items[0]!;
       return make('seq', { items: items });
     }
-    function parseAlternation() {
-      var branches = [parseSequence()];
+    function parseAlternation(): PatternNode | null {
+      var branches: (PatternNode | null)[] = [parseSequence()];
       if (branches[0] === null) return null;
       while (at < chars.length && chars[at] === '|') {
         at += 1;
@@ -161,62 +172,62 @@
         if (branch === null) return null;
         branches.push(branch);
       }
-      if (branches.length === 1) return branches[0];
-      return make('alt', { branches: branches });
+      if (branches.length === 1) return branches[0]!;
+      return make('alt', { branches: branches as PatternNode[] });
     }
     var root = parseAlternation();
     if (root === null || at !== chars.length) return null;
     return root;
   }
 
-  function safePatternMatch(pattern, value) {
+  function safePatternMatch(pattern: unknown, value: unknown): boolean | null {
     var root = parseSafePattern(pattern);
     if (root === null) return null;
     var chars = Array.from(String(value));
     var length = chars.length;
-    var memo = new Map();
-    function ends(node, position) {
+    var memo = new Map<string, Set<number>>();
+    function ends(node: PatternNode, position: number): Set<number> {
       var key = node.id + ':' + position;
-      if (memo.has(key)) return memo.get(key);
-      var result = new Set();
-      if (node.type === 'empty') {
+      if (memo.has(key)) return memo.get(key)!;
+      var result = new Set<number>();
+      if (node['type'] === 'empty') {
         result.add(position);
-      } else if (node.type === 'start') {
+      } else if (node['type'] === 'start') {
         if (position === 0) result.add(position);
-      } else if (node.type === 'end') {
+      } else if (node['type'] === 'end') {
         if (position === length) result.add(position);
-      } else if (node.type === 'literal') {
-        if (position < length && chars[position] === node.text) result.add(position + 1);
-      } else if (node.type === 'class') {
-        if (position < length && node.regex.test(chars[position])) result.add(position + 1);
-      } else if (node.type === 'alt') {
-        for (var branch = 0; branch < node.branches.length; branch++) {
-          var branchEnds = ends(node.branches[branch], position);
-          branchEnds.forEach(function (end) { result.add(end); });
+      } else if (node['type'] === 'literal') {
+        if (position < length && chars[position] === node['text']) result.add(position + 1);
+      } else if (node['type'] === 'class') {
+        if (position < length && node.regex!.test(chars[position]!)) result.add(position + 1);
+      } else if (node['type'] === 'alt') {
+        for (var branch = 0; branch < node.branches!.length; branch++) {
+          var branchEnds = ends(node.branches![branch]!, position);
+          branchEnds.forEach(function (end: number) { result.add(end); });
         }
-      } else if (node.type === 'seq') {
+      } else if (node['type'] === 'seq') {
         var positions = new Set([position]);
-        for (var item = 0; item < node.items.length && positions.size > 0; item++) {
-          var next = new Set();
-          positions.forEach(function (pos) {
-            ends(node.items[item], pos).forEach(function (end) { next.add(end); });
+        for (var item = 0; item < node.items!.length && positions.size > 0; item++) {
+          var next = new Set<number>();
+          positions.forEach(function (pos: number) {
+            ends(node.items![item]!, pos).forEach(function (end: number) { next.add(end); });
           });
           positions = next;
         }
         positions.forEach(function (end) { result.add(end); });
-      } else if (node.type === 'repeat') {
-        var limit = node.max === Infinity ? length - position + node.min + 2 : node.max;
+      } else if (node['type'] === 'repeat') {
+        var limit = node.max === Infinity ? length - position + node.min! + 2 : node.max!;
         var frontier = new Set([position]);
         for (var count = 0; count <= limit && frontier.size > 0; count++) {
-          if (count >= node.min) {
+          if (count >= node.min!) {
             frontier.forEach(function (end) { result.add(end); });
           }
           if (count === limit) break;
-          var forward = new Set();
-          frontier.forEach(function (pos) {
-            ends(node.child, pos).forEach(function (end) { forward.add(end); });
+          var forward = new Set<number>();
+          frontier.forEach(function (pos: number) {
+            ends(node.child!, pos).forEach(function (end: number) { forward.add(end); });
           });
-          if (forward.size === 1 && forward.has(position) && count > node.min) break;
+          if (forward.size === 1 && forward.has(position) && count > node.min!) break;
           frontier = forward;
         }
       }
@@ -226,7 +237,7 @@
     return ends(root, 0).has(length);
   }
 
-  function patternMismatchValue(pattern, regex, value) {
+  function patternMismatchValue(pattern: unknown, regex: RegExp, value: string) {
     if (patternIsRisky(pattern)) {
       var safe = safePatternMatch(pattern, value);
       if (safe !== null) return safe === false;
@@ -235,7 +246,7 @@
     return regex.test(value) === false;
   }
 
-  function patternMismatchOf(element) {
+  function patternMismatchOf(element: El) {
     if (!isValidationCandidate(element) || !isInput(element)) return false;
     var kind = inputType(element);
     var pattern = plainGet(element, 'pattern');
@@ -251,13 +262,13 @@
       }
       return false;
     }
-    if (PATTERN_TYPES[kind] !== true) return false;
+    if ((PATTERN_TYPES as Record<string, boolean>)[kind] !== true) return false;
     var regex = compilePattern(pattern);
     if (regex === null) return false;
     return patternMismatchValue(pattern, regex, value);
   }
 
-  function unitsOf(kind, text) {
+  function unitsOf(kind: string, text: string) {
     if (kind === 'number' || kind === 'range') {
       if (isValidFloat(text) === false) return null;
       return Number(text);
@@ -295,19 +306,19 @@
     return null;
   }
 
-  function stepScale(kind) {
+  function stepScale(kind: string) {
     if (kind === 'date') return 86400000;
     if (kind === 'week') return 604800000;
     if (kind === 'time' || kind === 'datetime-local') return 1000;
     return 1;
   }
 
-  function defaultStep(kind) {
+  function defaultStep(kind: string) {
     if (kind === 'time' || kind === 'datetime-local') return 60;
     return 1;
   }
 
-  function stepBase(kind, minText) {
+  function stepBase(kind: string, minText: unknown) {
     if (minText !== null) {
       var min = unitsOf(kind, String(minText));
       if (min !== null) return min;

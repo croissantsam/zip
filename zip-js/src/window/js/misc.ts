@@ -14,7 +14,7 @@
     configurable: true
   });
   Object.defineProperty(globalThis.navigator, 'sendBeacon', {
-    value: function sendBeacon(url) {
+    value: function sendBeacon(url: string) {
       if (typeof globalThis.__zipSendBeacon === 'function') {
         return globalThis.__zipSendBeacon(url);
       }

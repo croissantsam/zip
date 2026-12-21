@@ -1,4 +1,4 @@
-  function inlineItemsFor(element) {
+  function inlineItemsFor(element: Element): StyleItem[] {
     if (COMPUTED_SCOPE_INLINE !== null) {
       var cached = COMPUTED_SCOPE_INLINE.get(element);
       if (cached !== undefined) return cached;
@@ -9,18 +9,18 @@
   }
 
   // Reads a null-namespace HTML attribute of an element.
-  function htmlAttribute(element, name) {
+  function htmlAttribute(element: Element | null | undefined, name: string): string | null {
     if (element === null || element === undefined || element.nodeType !== 1) return null;
     if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return null;
     var value = typeof element.getAttribute === 'function' ? element.getAttribute(name) : null;
     return value === null || value === undefined ? null : String(value);
   }
 
-  function asciiTrim(text) {
+  function asciiTrim(text: unknown): string {
     return String(text).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
   }
 
-  function asciiLower(text) {
+  function asciiLower(text: unknown): string {
     return String(text).replace(/[A-Z]/g, function (character) {
       return String.fromCharCode(character.charCodeAt(0) + 32);
     });
@@ -28,17 +28,17 @@
 
   // Canonical text of a non-negative dimension number: no leading zeros and
   // no trailing dot or fractional zeros.
-  function canonicalNumber(text) {
+  function canonicalNumber(text: unknown): string {
     var parts = String(text).split('.');
-    var whole = parts[0].replace(/^0+(?=[0-9])/, '');
+    var whole = parts[0]!.replace(/^0+(?=[0-9])/, '');
     if (parts.length === 1) return whole;
-    var fraction = parts[1].replace(/0+$/, '');
+    var fraction = parts[1]!.replace(/0+$/, '');
     return fraction === '' ? whole : whole + '.' + fraction;
   }
 
   // The rules for parsing a dimension value: a non-negative number, optional
   // fraction and an optional trailing `%`. A digit must start the value.
-  function dimensionValue(text, zeroAllowed) {
+  function dimensionValue(text: unknown, zeroAllowed: boolean): string | null {
     var input = asciiTrim(text);
     if (!/^[0-9]/.test(input)) return null;
     var match = /^[0-9]+(?:\.[0-9]*)?/.exec(input);
@@ -54,7 +54,7 @@
 
   // The rules for parsing a pixel length: a signed non-negative integer, with
   // a fraction that truncates. A nonzero negative value is invalid.
-  function pixelLengthValue(text) {
+  function pixelLengthValue(text: unknown): string | null {
     var input = asciiTrim(text);
     var match = /^([+-]?)([0-9]+)(?:\.[0-9]*)?/.exec(input);
     if (match === null) return null;
@@ -64,22 +64,22 @@
     return value + 'px';
   }
 
-  function mathmlAttribute(element, name) {
+  function mathmlAttribute(element: Element | Node | null | undefined, name: string): string | null {
     if (element === null || element === undefined ||
-        typeof element.getAttribute !== 'function') return null;
-    var value = element.getAttribute(name);
+        typeof (element as Element).getAttribute !== 'function') return null;
+    var value = (element as Element).getAttribute(name);
     if (value === null || value === undefined) return null;
     return String(value).trim();
   }
-  function isMathmlElement(element) {
+  function isMathmlElement(element: Node | null | undefined): element is Element {
     return element !== null && element !== undefined && element.nodeType === 1 &&
-      element.namespaceURI === MATHML_NS;
+      (element as Element).namespaceURI === MATHML_NS;
   }
-  function mathAccentAttr(element, name) {
+  function mathAccentAttr(element: Element, name: string): boolean {
     var value = mathmlAttribute(element, name);
     return value !== null && value.toLowerCase() === 'true';
   }
-  function mathPositionCompact(parent, child) {
+  function mathPositionCompact(parent: Element, child: Element): boolean {
     var parentTag = String(parent.localName || '').toLowerCase();
     var childIndex = childElementIndex(parent, child);
     if (parentTag === 'mfrac') return true;
@@ -91,8 +91,8 @@
     }
     return false;
   }
-  function mathStyleOf(element) {
-    var node = element;
+  function mathStyleOf(element: Element): string {
+    var node: Node | null = element;
     var guard = 0;
     while (isMathmlElement(node) && guard < 64) {
       var explicit = elementRaw(node, 'math-style', false);
@@ -127,7 +127,7 @@
     }
     return 'compact';
   }
-  function childElementIndex(parent, child) {
+  function childElementIndex(parent: Element, child: Element): number {
     var items = parent.children;
     if (items !== null && items !== undefined) {
       for (var index = 0; index < items.length; index++) {
@@ -136,8 +136,8 @@
     }
     return -1;
   }
-  function mathChildDepth(element, parentDepth) {
-    var parent = element.parentNode;
+  function mathChildDepth(element: Element, parentDepth: number): number {
+    var parent: Node | null = element.parentNode;
     var increment = 0;
     if (isMathmlElement(parent)) {
       var parentTag = String(parent.localName || '').toLowerCase();
@@ -172,7 +172,7 @@
       if (rawDepth === 'auto-add') {
         cssHandled = true;
       } else if (addMatch !== null) {
-        depth = parentDepth + parseInt(addMatch[1], 10);
+        depth = parentDepth + parseInt(addMatch[1]!, 10);
         cssHandled = true;
       } else if (/^\d+$/.test(rawDepth)) {
         depth = parseInt(rawDepth, 10);
@@ -191,10 +191,10 @@
     }
     return depth;
   }
-  function mathDepthFor(element) {
+  function mathDepthFor(element: Element): number {
     if (!isMathmlElement(element)) return 0;
-    var chain = [];
-    var node = element;
+    var chain: Element[] = [];
+    var node: Node | null = element;
     var guard = 0;
     while (isMathmlElement(node) && guard < 64) {
       chain.push(node);
@@ -203,35 +203,35 @@
     }
     var depth = 0;
     for (var index = chain.length - 1; index >= 0; index--) {
-      depth = mathChildDepth(chain[index], depth);
+      depth = mathChildDepth(chain[index]!, depth);
     }
     return depth;
   }
-  function normalizeMathSize(raw) {
+  function normalizeMathSize(raw: string): string {
     var match = /^(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([a-zA-Z%]+)$/.exec(raw);
     if (match === null) return raw;
-    return match[1] + match[2].toLowerCase();
+    return match[1] + match[2]!.toLowerCase();
   }
-  function inheritedFontFamilyOf(element) {
-    var node = element;
+  function inheritedFontFamilyOf(element: Element): string {
+    var node: Node | null = element;
     var sawMathml = false;
     var guard = 0;
     while (node !== null && node !== undefined && node.nodeType === 1 && guard < 64) {
       if (isMathmlElement(node)) sawMathml = true;
-      var found = elementRaw(node, 'font-family', false);
+      var found = elementRaw(node as Element, 'font-family', false);
       if (found !== null) return String(found.raw).trim();
       node = node.parentNode;
       guard++;
     }
     return sawMathml ? 'math' : '';
   }
-  function inheritedDirectionOf(element) {
-    var node = element.parentNode;
+  function inheritedDirectionOf(element: Element): string {
+    var node: Node | null = element.parentNode;
     var guard = 0;
     while (node !== null && node !== undefined && node.nodeType === 1 && guard < 64) {
       var dirAttr = mathmlAttribute(node, 'dir');
       if (dirAttr !== null) return dirAttr.toLowerCase() === 'rtl' ? 'rtl' : 'ltr';
-      var raw = elementRaw(node, 'direction', false);
+      var raw = elementRaw(node as Element, 'direction', false);
       if (raw !== null) {
         var value = String(raw.raw).trim().toLowerCase();
         if (value === 'rtl' || value === 'ltr') return value;
@@ -241,8 +241,8 @@
     }
     return 'ltr';
   }
-  function mathmlHints(element) {
-    var hints = [];
+  function mathmlHints(element: Element): [string, unknown][] {
+    var hints: [string, unknown][] = [];
     var tag = String(element.localName || '').toLowerCase();
     var dir = mathmlAttribute(element, 'dir');
     if (dir !== null) {

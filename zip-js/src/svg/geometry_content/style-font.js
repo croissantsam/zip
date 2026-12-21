@@ -85,7 +85,7 @@
                 if (snapshot !== null)
                     hitStyles.set(element, snapshot);
             }
-            if (snapshot !== null) {
+            if (snapshot !== null && snapshot !== undefined) {
                 var snapValue = snapshot[name];
                 if (snapValue === undefined || snapValue === null)
                     return null;
@@ -983,7 +983,7 @@
             }
             if (node.nodeType !== 1 && node.nodeType !== 11)
                 return;
-            if (node.nodeType === 1 && SKIP_CHARS[node.localName] === true)
+            if (node.nodeType === 1 && SKIP_CHARS[String(node.localName)] === true)
                 return;
             var children = node.childNodes;
             if (children !== null && children !== undefined) {
@@ -1016,7 +1016,7 @@
                             hasAfter = true;
                     }
                 }
-                else if (sibling.nodeType === 1 && SKIP_CHARS[sibling.localName] !== true) {
+                else if (sibling.nodeType === 1 && SKIP_CHARS[String(sibling.localName)] !== true) {
                     if (i < indexOfNode(siblings, node))
                         hasBefore = true;
                     else
@@ -1109,8 +1109,8 @@
             for (var g = 0; g < clusters.length; g++) {
                 var cluster = clusters[g];
                 var shift = offset * (scale - 1);
-                cluster.x += directionVector.x * shift;
-                cluster.y += directionVector.y * shift;
+                cluster.x = cluster.x + directionVector.x * shift;
+                cluster.y = cluster.y + directionVector.y * shift;
                 offset += cluster.advance;
                 cluster.advance *= scale;
             }
@@ -1121,8 +1121,8 @@
             for (var s = 0; s < clusters.length; s++) {
                 if (s > 0)
                     moved += gap;
-                clusters[s].x += directionVector.x * moved;
-                clusters[s].y += directionVector.y * moved;
+                clusters[s].x = clusters[s].x + directionVector.x * moved;
+                clusters[s].y = clusters[s].y + directionVector.y * moved;
             }
         }
         var delta = target - natural;
@@ -1406,14 +1406,14 @@
             }
             assignVisualPositions(clusters, synthetic, baseRtl, lineLeft);
             for (var b = 0; b < clusters.length; b++) {
-                clusters[b].visualStart += shift;
-                clusters[b].visualEnd += shift;
-                clusters[b].visualLeft += shift;
+                clusters[b].visualStart = clusters[b].visualStart + shift;
+                clusters[b].visualEnd = clusters[b].visualEnd + shift;
+                clusters[b].visualLeft = clusters[b].visualLeft + shift;
             }
         }
         else if (shift !== 0) {
             for (var s = 0; s < clusters.length; s++)
-                clusters[s].x += shift;
+                clusters[s].x = clusters[s].x + shift;
         }
     }
     function buildTextLayout(element) {
@@ -1790,7 +1790,7 @@
             return null;
         var key = /^data:/i.test(href) ? href : resolvedUrl(element, href);
         if (INTRINSIC_CACHE.has(key))
-            return INTRINSIC_CACHE.get(key);
+            return INTRINSIC_CACHE.get(key) ?? null;
         var bytes = loadText(element, href, key);
         var size = bytes === null ? null : parseImageBytes(bytes);
         if (INTRINSIC_CACHE.size >= 64) {

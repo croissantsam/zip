@@ -1,6 +1,12 @@
-
 (function () {
   'use strict';
+
+  interface NodeLike {
+    nodeType: number;
+    firstChild: NodeLike | null;
+    nextSibling: NodeLike | null;
+    parentNode: NodeLike | null;
+  }
 
   var prototypes = globalThis.__zipPrototypes as unknown as {
     node?: Record<string, Function & { __zipTraversalWrap?: boolean }>;
@@ -8,14 +14,14 @@
   if (!prototypes || !prototypes.node) {
     return;
   }
-  var proto = prototypes.node;
+  var proto: Record<string, Function & { __zipTraversalWrap?: boolean }> = prototypes.node;
 
-  function movingNodes(node) {
+  function movingNodes(node: NodeLike | null | undefined): NodeLike[] {
     if (!node || typeof node !== 'object') {
       return [];
     }
     if (node.nodeType === 11) {
-      var children = [];
+      var children: NodeLike[] = [];
       var child = node.firstChild;
       while (child !== null) {
         children.push(child);
@@ -26,15 +32,18 @@
     return node.parentNode ? [node] : [];
   }
 
-  function wrap(name, collect) {
-    var original = proto[name];
+  function wrap(
+    name: string,
+    collect: (self: unknown, args: IArguments) => unknown[]
+  ) {
+    var original = proto[name] as Function & { __zipTraversalWrap?: boolean };
     if (typeof original !== 'function' || original.__zipTraversalWrap) {
       return;
     }
-    var wrapped = function () {
+    var wrapped = function (this: unknown) {
       // With no live NodeIterator there is nothing to adjust, so the wrapper
       // stays out of the way instead of walking every moved node.
-      if (globalThis.__zipIterators.length === 0) {
+      if ((globalThis.__zipIterators as unknown as unknown[]).length === 0) {
         return original.apply(this, arguments);
       }
       var removed = collect(this, arguments);
@@ -54,11 +63,11 @@
     });
   }
 
-  wrap('removeChild', function (self, args) { return [args[0]]; });
-  wrap('remove', function (self) { return [self]; });
-  wrap('appendChild', function (self, args) { return movingNodes(args[0]); });
-  wrap('insertBefore', function (self, args) { return movingNodes(args[0]); });
-  wrap('replaceChild', function (self, args) {
+  wrap('removeChild', function (self: unknown, args: IArguments) { return [args[0]]; });
+  wrap('remove', function (self: unknown) { return [self]; });
+  wrap('appendChild', function (self: unknown, args: IArguments) { return movingNodes(args[0]); });
+  wrap('insertBefore', function (self: unknown, args: IArguments) { return movingNodes(args[0]); });
+  wrap('replaceChild', function (self: unknown, args: IArguments) {
     return movingNodes(args[0]).concat([args[1]]);
   });
 })();

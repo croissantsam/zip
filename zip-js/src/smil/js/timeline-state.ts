@@ -1,51 +1,90 @@
 (function () {
   'use strict';
 
-  var SVG_NS = 'http://www.w3.org/2000/svg';
-  var XLINK_NS = 'http://www.w3.org/1999/xlink';
-  interface AnimationColor { r: number; g: number; b: number; a: number; }
+  interface SmilElement extends Element {
+    __node?: number;
+    onbegin?: unknown;
+    onend?: unknown;
+    onrepeat?: unknown;
+  }
   interface AnimationHelpers {
-    inlineMap(element: unknown): Record<string, string>;
+    inlineMap(element: Element): Record<string, string>;
     formatNumber(value: number): string;
     splitList(text: string): string[];
-    parseColorValue(text: string): AnimationColor | null;
+    parseColorValue(text: string): { r: number; g: number; b: number; a: number } | null;
     parseEasing(text: string): (value: number) => number;
   }
+  interface RootState {
+    paused: boolean;
+    time: number;
+    baseTime: number;
+    baseReal: number;
+    lastCheck: number;
+  }
+  interface AnimationRuntime {
+    begins: number[];
+    ends: number[];
+    states: Record<string, boolean | undefined>;
+  }
+  interface RepeatInfo {
+    count: number;
+    indefiniteCount: boolean;
+    repeatDur: number;
+  }
+  interface IntervalInfo {
+    start: number;
+    end: number;
+    dur: number;
+    repeat: RepeatInfo;
+    fill: string;
+    nextStart?: number;
+    future?: boolean;
+  }
+  interface TimelineReference {
+    id: string;
+    event: string;
+    repeat: number | null;
+    offset: number;
+  }
+  type TimelineMap = Map<string, number[]>;
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var XLINK_NS = 'http://www.w3.org/1999/xlink';
   var H = globalThis.__zipAnimationHelpers as unknown as AnimationHelpers;
   if (!H) return;
 
   // A node wrapper may be collected between two script tasks, so the state
   // of an animation lives by the stable node number, not by the wrapper.
-  function stateKey(value) {
+  function stateKey(value: unknown): string {
     if (value !== null && typeof value === 'object') {
-      var id = value.__node;
+      var id = (value as { __node?: unknown }).__node;
       if (typeof id === 'number') return 'n' + id;
     }
-    return value;
+    return value as string;
   }
-  var ROOT_STATE = new Map();
-  var RUNTIME = new Map();
-  var NEXT_TICK = new Map();
-  var WATCHED = new Set();
+  var ROOT_STATE = new Map<string, RootState>();
+  var RUNTIME = new Map<string, AnimationRuntime>();
+  var NEXT_TICK = new Map<string, number>();
+  var WATCHED = new Set<string>();
   var TICKER_SCHEDULED = false;
-  var TIMELINE_CACHE = new Map();
+  var TIMELINE_CACHE = new Map<string, { time: number; version: number; map: TimelineMap }>();
   var TIMELINE_VERSION = 0;
   function bumpTimeline() { TIMELINE_VERSION++; }
-  var PREVIOUS = globalThis.__zipSvgAnimatedValue;
+  var PREVIOUS = globalThis.__zipSvgAnimatedValue as unknown as (...args: unknown[]) => unknown;
 
   function now() { return Date.now(); }
 
-  function isElement(value) {
+  function isElement(value: unknown): value is SmilElement {
     return value !== null && value !== undefined &&
-      typeof value === 'object' && value.nodeType === 1;
+      typeof value === 'object' && (value as { nodeType?: number }).nodeType === 1;
   }
 
-  function svgRootFor(node) {
-    var current = node;
-    var found = null;
+  function svgRootFor(node: Node | null): Element | null {
+    var current: Node | null = node;
+    var found: SmilElement | null = null;
     while (current && current.nodeType === 1) {
-      if (current.namespaceURI === SVG_NS && current.localName === 'svg') {
-        found = current;
+      if ((current as SmilElement).namespaceURI === SVG_NS && (current as SmilElement).localName === 'svg') {
+        found = current as SmilElement;
       }
       current = current.parentNode;
     }
@@ -57,7 +96,7 @@
     return null;
   }
 
-  function stateOf(root) {
+  function stateOf(root: Element): RootState {
     var key = stateKey(root);
     var state = ROOT_STATE.get(key);
     if (state === undefined) {
@@ -67,29 +106,29 @@
     return state;
   }
 
-  function currentTime(root) {
+  function currentTime(root: Element): number {
     var state = stateOf(root);
     if (state.paused) return state.time;
     return state.baseTime + (now() - state.baseReal) / 1000;
   }
 
-  function runtimeOf(animation) {
+  function runtimeOf(animation: SmilElement): AnimationRuntime {
     var key = stateKey(animation);
     var runtime = RUNTIME.get(key);
     if (runtime === undefined) {
-      runtime = {begins: [], ends: [], states: Object.create(null)};
+      runtime = {begins: [], ends: [], states: Object.create(null) as Record<string, boolean | undefined>};
       RUNTIME.set(key, runtime);
     }
     return runtime;
   }
 
-  function unescapeId(id) {
+  function unescapeId(id: unknown): string {
     return String(id).replace(/\\(.)/g, '$1');
   }
 
   // ----- Time parsing -----------------------------------------------------
 
-  function parseClock(text) {
+  function parseClock(text: string | null): number | null {
     if (text === null || text === undefined) return null;
     var source = String(text).trim();
     if (source === '') return null;
@@ -97,9 +136,9 @@
     if (source.indexOf(':') !== -1) {
       var parts = source.split(':');
       if (parts.length === 3) {
-        if (!/^[0-9]+$/.test(parts[0])) return null;
-        if (!/^[0-9]{2}$/.test(parts[1])) return null;
-        if (!/^[0-9]{2}(?:\.[0-9]+)?$/.test(parts[2])) return null;
+        if (!/^[0-9]+$/.test(parts[0]!)) return null;
+        if (!/^[0-9]{2}$/.test(parts[1]!)) return null;
+        if (!/^[0-9]{2}(?:\.[0-9]+)?$/.test(parts[2]!)) return null;
         var hours = Number(parts[0]);
         var minutes = Number(parts[1]);
         var seconds = Number(parts[2]);
@@ -107,8 +146,8 @@
         return hours * 3600 + minutes * 60 + seconds;
       }
       if (parts.length === 2) {
-        if (!/^[0-9]{2}$/.test(parts[0])) return null;
-        if (!/^[0-9]{2}(?:\.[0-9]+)?$/.test(parts[1])) return null;
+        if (!/^[0-9]{2}$/.test(parts[0]!)) return null;
+        if (!/^[0-9]{2}(?:\.[0-9]+)?$/.test(parts[1]!)) return null;
         var mins = Number(parts[0]);
         var secs = Number(parts[1]);
         if (mins > 59 || secs >= 60) return null;
@@ -127,30 +166,30 @@
     return value;
   }
 
-  function parseBeginList(text) {
+  function parseBeginList(text: string | null): string[] {
     if (text === null || text === undefined) return ['0s'];
     var parts = String(text).split(/[;,]/);
-    var list = [];
+    var list: string[] = [];
     for (var i = 0; i < parts.length; i++) {
-      var part = parts[i].trim();
+      var part = parts[i]!.trim();
       if (part !== '') list.push(part);
     }
     return list.length === 0 ? ['0s'] : list;
   }
 
-  function parseEndList(animation) {
+  function parseEndList(animation: SmilElement): string[] {
     var text = animation.getAttribute('end');
     if (text === null || text === undefined) return [];
     var parts = String(text).split(/[;,]/);
-    var list = [];
+    var list: string[] = [];
     for (var i = 0; i < parts.length; i++) {
-      var part = parts[i].trim();
+      var part = parts[i]!.trim();
       if (part !== '') list.push(part);
     }
     return list;
   }
 
-  function parseDuration(animation) {
+  function parseDuration(animation: SmilElement): number {
     var text = animation.getAttribute('dur');
     if (text === null || text === undefined) return Infinity;
     var value = parseClock(text);
@@ -159,7 +198,7 @@
     return value;
   }
 
-  function parseRepeat(animation) {
+  function parseRepeat(animation: SmilElement): RepeatInfo {
     var count = 1;
     var countText = animation.getAttribute('repeatCount');
     var indefiniteCount = false;

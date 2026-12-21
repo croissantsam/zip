@@ -3,39 +3,39 @@
     value: 'HTMLAllCollection', configurable: true
   });
   (globalThis as unknown as { HTMLAllCollection: unknown }).HTMLAllCollection = HTMLAllCollection;
-  var ALL_DOCS = new WeakMap();
-  var DOCUMENT_ALL = new WeakMap();
-  var ALL_NAMED_TAGS = {
+  var ALL_DOCS = new WeakMap<object, CollectionNode>();
+  var DOCUMENT_ALL = new WeakMap<object, object>();
+  var ALL_NAMED_TAGS: Record<string, boolean> = {
     a: true, applet: true, area: true, embed: true, form: true, frameset: true,
     iframe: true, img: true, meta: true, object: true
   };
-  function allElements(doc) {
+  function allElements(doc: CollectionNode): CollectionNode[] {
     return descendants(doc, function (element) {
       return intrinsic(element, 'nodeType') === 1;
     });
   }
-  function allNamedElements(doc, name) {
+  function allNamedElements(doc: CollectionNode, name: unknown): CollectionNode[] {
     return descendants(doc, function (element) {
       if (intrinsic(element, 'nodeType') !== 1) return false;
       if (element.getAttribute('id') === name) return true;
       if (!isHtmlElement(element)) return false;
-      if (ALL_NAMED_TAGS[intrinsic(element, 'localName')] !== true) return false;
+      if (ALL_NAMED_TAGS[intrinsic(element, 'localName') as string] !== true) return false;
       return element.getAttribute('name') === name;
     });
   }
-  function allNamed(doc, name) {
+  function allNamed(doc: CollectionNode, name: unknown): unknown {
     if (typeof name !== 'string' || name === '') return null;
     var elements = allNamedElements(doc, name);
     if (elements.length === 0) return null;
     if (elements.length === 1) return elements[0];
     return collectionFrom(function () { return allNamedElements(doc, name); });
   }
-  function allIndexed(doc, value) {
+  function allIndexed(doc: CollectionNode, value: number): CollectionNode | null | undefined {
     var list = allElements(doc);
     if (value < 0 || value >= list.length || Math.floor(value) !== value) return null;
     return list[value];
   }
-  function allItem(doc, args) {
+  function allItem(doc: CollectionNode, args: ArrayLike<unknown>): unknown {
     if (args.length < 1) return null;
     var name = args[0];
     if (name === undefined) return null;
@@ -46,18 +46,18 @@
     if (typeof name === 'string' && isIndex(name)) return allIndexed(doc, Number(name));
     return allNamed(doc, String(name));
   }
-  function allDocumentOf(object) {
+  function allDocumentOf(object: object): CollectionNode {
     var doc = ALL_DOCS.get(object);
-    return doc === undefined ? globalThis.document : doc;
+    return doc === undefined ? globalThis.document as unknown as CollectionNode : doc;
   }
   Object.defineProperty(HTMLAllCollection.prototype, 'item', {
-    value: function item() {
+    value: function item(this: object) {
       return allItem(allDocumentOf(this), arguments);
     },
     writable: true, configurable: true
   });
   Object.defineProperty(HTMLAllCollection.prototype, 'namedItem', {
-    value: function namedItem(name) {
+    value: function namedItem(this: object, name: unknown) {
       if (arguments.length < 1) {
         throw new TypeError(
           "Failed to execute 'namedItem': 1 argument required, but only 0 present.");
@@ -66,10 +66,10 @@
     },
     writable: true, configurable: true
   });
-  globalThis.__zipDocumentAll = function (doc: object) {
+  (globalThis as unknown as { __zipDocumentAll: unknown }).__zipDocumentAll = function (doc: CollectionNode) {
     var cached = DOCUMENT_ALL.get(doc);
     if (cached !== undefined) return cached;
-    var target = (...args) => allItem(doc, args);
+    var target = (...args: unknown[]) => allItem(doc, args);
     Object.setPrototypeOf(target, HTMLAllCollection.prototype);
     var proxy = new Proxy(target, {
       get: function (object, key, receiver) {

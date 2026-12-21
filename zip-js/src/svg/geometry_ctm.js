@@ -254,11 +254,12 @@
         if (raw === null || raw === undefined || String(raw).trim() === '' ||
             String(raw).trim().toLowerCase() === 'none')
             return null;
-        return parseCssTransform(String(raw), box || { x: 0, y: 0, width: 0, height: 0 });
+        return parseCssTransform(String(raw), (box || { x: 0, y: 0, width: 0, height: 0 }));
     }
     function attributeChain(target, svgRoot, boxes) {
         var chain = IDENTITY.slice();
         var node = target;
+        var box;
         while (node && node !== svgRoot && node.nodeType === 1) {
             if (node.namespaceURI === SVG_NS) {
                 var lower = chain;
@@ -276,12 +277,12 @@
                 }
                 var transform = null;
                 if (boxes) {
-                    var box = boxes.get(node);
-                    transform = animatedTransform(node, box !== undefined ? box : { x: 0, y: 0, width: 0, height: 0 });
+                    box = boxes.get(node);
+                    transform = animatedTransform(node, (box !== undefined ? box : { x: 0, y: 0, width: 0, height: 0 }));
                 }
                 var attributeTransform = API.elementTransform(node);
                 if (transform === null && attributeTransform === null) {
-                    var css = cssTransform(node, box !== undefined ? box : { x: 0, y: 0, width: 0, height: 0 });
+                    var css = cssTransform(node, (box !== undefined ? box : { x: 0, y: 0, width: 0, height: 0 }));
                     var cssScale = cssScaleMatrix(node);
                     if (css !== null && cssScale !== null)
                         transform = multiply(css, cssScale);

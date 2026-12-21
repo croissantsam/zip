@@ -8,7 +8,7 @@ function ImageBitmapRenderingContext() {
   throw new TypeError('Illegal constructor');
 }
 
-function newBitmapRenderingContext(owner) {
+function newBitmapRenderingContext(owner: CanvasOwner): CanvasContextLike {
   var ctx = Object.create(ImageBitmapRenderingContext.prototype);
   var data = { owner: owner, bitmap: null };
   BITMAP_DATA.set(ctx, data);
@@ -27,7 +27,7 @@ Object.defineProperty(ImageBitmapRenderingContext.prototype, 'canvas', {
 });
 
 Object.defineProperty(ImageBitmapRenderingContext.prototype, 'transferFromImageBitmap', {
-  value: function transferFromImageBitmap(bitmap) {
+  value: function transferFromImageBitmap(this: object, bitmap: unknown) {
     var data = BITMAP_DATA.get(this);
     if (data === undefined) throw new TypeError('Illegal invocation');
     if (arguments.length < 1) {
@@ -45,7 +45,7 @@ Object.defineProperty(ImageBitmapRenderingContext.prototype, 'transferFromImageB
   configurable: true
 });
 
-function createImageBitmapInstance(width, height, data) {
+function createImageBitmapInstance(width: number, height: number, data: Uint8ClampedArray) {
   var bitmap = Object.create(ImageBitmap.prototype);
   var info = { width: width, height: height, data: data };
   IMAGEBITMAP_DATA.set(bitmap, info);
@@ -60,7 +60,7 @@ Object.defineProperty(ImageBitmap.prototype, 'close', {
   configurable: true
 });
 
-function OffscreenCanvas(width, height) {
+function OffscreenCanvas(this: Record<string, unknown>, width: unknown, height: unknown) {
   if (!(this instanceof OffscreenCanvas)) {
     throw new TypeError("Failed to construct 'OffscreenCanvas': use new");
   }
@@ -75,13 +75,13 @@ function OffscreenCanvas(width, height) {
 }
 
 Object.defineProperty(OffscreenCanvas.prototype, 'width', {
-  get: function () {
+  get: function (this: CanvasOwner) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
     if (DETACHED_OFFSCREENS.has(this)) return 0;
     return info.width;
   },
-  set: function (value) {
+  set: function (this: CanvasOwner, value: unknown) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
     if (DETACHED_OFFSCREENS.has(this)) {
@@ -96,7 +96,7 @@ Object.defineProperty(OffscreenCanvas.prototype, 'width', {
 
 // An IDL unsigned long with [EnforceRange]: out-of-range and non-finite values
 // throw a TypeError, and a finite value is truncated toward zero.
-function enforcedUnsignedLong(value, name) {
+function enforcedUnsignedLong(value: unknown, name: string): number {
   var number = Number(value);
   if (!isFinite(number)) throw new TypeError('the ' + name + ' is out of range');
   number = number < 0 ? Math.ceil(number) : Math.floor(number);
@@ -107,13 +107,13 @@ function enforcedUnsignedLong(value, name) {
 }
 
 Object.defineProperty(OffscreenCanvas.prototype, 'height', {
-  get: function () {
+  get: function (this: CanvasOwner) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
     if (DETACHED_OFFSCREENS.has(this)) return 0;
     return info.height;
   },
-  set: function (value) {
+  set: function (this: CanvasOwner, value: unknown) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
     if (DETACHED_OFFSCREENS.has(this)) {
@@ -126,7 +126,7 @@ Object.defineProperty(OffscreenCanvas.prototype, 'height', {
   configurable: true
 });
 
-function resetOwnerContext(owner) {
+function resetOwnerContext(owner: CanvasOwner) {
   var bitmap = BITMAP_CONTEXTS.get(owner);
   if (bitmap !== undefined) {
     var bitmapData = BITMAP_DATA.get(bitmap);
@@ -137,11 +137,11 @@ function resetOwnerContext(owner) {
   if (ctx === undefined) return;
   var data = CONTEXT_DATA_OF(ctx);
   var size = ownerSize(owner);
-  resetCanvasState(data, size[0], size[1]);
+  resetCanvasState(data, size[0]!, size[1]!);
   data.stack = [];
 }
 
-function bitmapPresentation(owner) {
+function bitmapPresentation(owner: CanvasOwner): SurfaceData | null {
   var ctx = BITMAP_CONTEXTS.get(owner);
   if (ctx === undefined) return null;
   var data = BITMAP_DATA.get(ctx);
@@ -152,15 +152,15 @@ function bitmapPresentation(owner) {
       return { width: info.width, height: info.height, data: info.data };
     }
   }
-  if (size[0] < 0 || size[1] < 0) return null;
-  var blank = new Uint8ClampedArray(size[0] * size[1] * 4);
-  return { width: size[0], height: size[1], data: blank };
+  if (size[0]! < 0 || size[1]! < 0) return null;
+  var blank = new Uint8ClampedArray(size[0]! * size[1]! * 4);
+  return { width: size[0]!, height: size[1]!, data: blank };
 }
 
-function CONTEXT_DATA_OF(ctx) { return ctx.__zipData; }
+function CONTEXT_DATA_OF(ctx: CanvasContextLike): CanvasData { return ctx.__zipData as CanvasData; }
 
 Object.defineProperty(OffscreenCanvas.prototype, 'getContext', {
-  value: function getContext(type, options) {
+  value: function getContext(this: CanvasOwner, type: unknown, options: unknown) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
     return requestContext(this, type, options, arguments.length, true);
@@ -203,12 +203,12 @@ Object.defineProperty(OffscreenCanvas.prototype, 'transferToImageBitmap', {
   configurable: true
 });
 
-function surfaceSnapshot(owner) {
+function surfaceSnapshot(owner: CanvasOwner): SurfaceData {
   var size = ownerSize(owner);
   var ctx = CONTEXTS.get(owner);
   if (ctx !== undefined) {
     var data = ensureSurface(ctx);
-    if (!data.surface.invalid && data.surface.width === size[0] && data.surface.height === size[1]) {
+    if (!data.surface.invalid && data.surface.width === size[0]! && data.surface.height === size[1]!) {
       return {
         width: data.surface.width, height: data.surface.height,
         data: data.surface.data
@@ -219,24 +219,24 @@ function surfaceSnapshot(owner) {
   if (presented !== null) {
     return { width: presented.width, height: presented.height, data: presented.data };
   }
-  var blank = new Uint8ClampedArray(size[0] * size[1] * 4);
-  if (ctx === undefined && size[0] * size[1] <= 16777216) {
+  var blank = new Uint8ClampedArray(size[0]! * size[1]! * 4);
+  if (ctx === undefined && size[0]! * size[1]! <= 16777216) {
     var probe = contextDataFor(owner);
     if (probe === undefined) {
-      blank = new Uint8ClampedArray(size[0] * size[1] * 4);
+      blank = new Uint8ClampedArray(size[0]! * size[1]! * 4);
     }
   }
-  return { width: size[0], height: size[1], data: blank };
+  return { width: size[0]!, height: size[1]!, data: blank };
 }
 
-function contextDataFor(owner) {
+function contextDataFor(owner: CanvasOwner): CanvasData | undefined {
   var ctx = CONTEXTS.get(owner);
   if (ctx === undefined) return undefined;
   return contextData(ctx);
 }
 
 Object.defineProperty(OffscreenCanvas.prototype, 'convertToBlob', {
-  value: function convertToBlob(options) {
+  value: function convertToBlob(this: CanvasOwner, options?: { type?: unknown } | null) {
     var info = OFFSCREEN_DATA.get(this);
     if (info === undefined) throw new TypeError('Illegal invocation');
     if (hasOpenLayer(this)) {
@@ -250,7 +250,7 @@ Object.defineProperty(OffscreenCanvas.prototype, 'convertToBlob', {
     if (typeof globalThis.Blob !== 'function') {
       return Promise.reject(domError('NotSupportedError', 'no Blob constructor'));
     }
-    return Promise.resolve(new globalThis.Blob([png], { type: type }));
+    return Promise.resolve(new globalThis.Blob([png as unknown as BlobPart], { type: type }));
   },
   writable: true,
   configurable: true

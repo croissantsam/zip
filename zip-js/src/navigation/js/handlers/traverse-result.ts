@@ -31,9 +31,9 @@
       var wait = promises.length === 0 ? Promise.resolve() : Promise.all(promises);
       wait.then(function () {
         if (record.done) return;
-        var entry;
+        var entry: NavigationHistoryEntry;
         try {
-          entry = commit();
+          entry = commit() as NavigationHistoryEntry;
         } catch (error) {
           record.done = true;
           if (activeIntercept === record) activeIntercept = null;
@@ -41,17 +41,17 @@
           event.__finished = true;
           resetFocusForEvent(event);
           self.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
-          rejectCommitted(error);
+          rejectCommitted!(error);
           rejectTransitionCommitted(event, error);
-          rejectFinished(error);
+          rejectFinished!(error);
           return;
         }
         event.__precommitOpen = false;
         record.pending = false;
         if (record.done) return;
-        resolveCommitted(entry);
+        resolveCommitted!(entry);
         resolveTransitionCommitted(event, entry);
-        self.__startFinish(event, entry, record, resolveFinished, rejectFinished);
+        self.__startFinish(event, entry, record, resolveFinished!, rejectFinished!);
       }, function (error) {
         if (record.done) return;
         record.done = true;
@@ -65,21 +65,21 @@
         }
         resetFocusForEvent(event);
         self.dispatchEvent(navigateErrorEvent(error, event.__zipAddress));
-        rejectCommitted(error);
+        rejectCommitted!(error);
         rejectTransitionCommitted(event, error);
-        rejectFinished(error);
+        rejectFinished!(error);
       });
       return { committed: committed, finished: finished };
     }
-    __move(type, url, init) {
+    __move(type: string, url: string, init: NavigateOptions) {
       if (isUnserializableState(init.state)) {
         return rejectedResult(new DOMException('The state could not be cloned', 'DataCloneError'));
       }
       if (navigationBlocked()) return blockedResult();
       abortOngoing();
       var generation = ++navigationGeneration;
-      var before = entries[current];
-      var beforeRecord = RECORDS.get(before);
+      var before = entries[current]!;
+      var beforeRecord = RECORDS.get(before)!;
       var here = address();
       var sameDocument = sameDocumentURL(url, here) &&
         !(url === here && fragmentOf(here) === '');
@@ -96,7 +96,7 @@
       var index = history === 'replace' ? current : current + 1;
       var provisional = createEntry(url, key, id, init.state, sameDocument);
       if (navigationBlocked()) return blockedResult();
-      var provisionalRecord = RECORDS.get(provisional);
+      var provisionalRecord = RECORDS.get(provisional)!;
       provisionalRecord.index = index;
       var destinationRecord = {
         url: url,
@@ -161,7 +161,7 @@
           }
           beforeRecord.scrollY = currentScrollY();
           var crossEntry = createEntry(finalURL, finalKey, finalId, finalState, intercepted);
-          var crossRemoved = [];
+          var crossRemoved: NavigationHistoryEntry[] = [];
           if (finalType === 'replace') {
             beforeRecord.index = -1;
             entries[current] = crossEntry;
@@ -179,11 +179,11 @@
             disposeEntries(crossRemoved);
           }
           prepareScroll(event, finalURL, undefined, intercepted);
-          return entries[current];
+          return entries[current]!;
         }
         beforeRecord.scrollY = currentScrollY();
         var entry = createEntry(finalURL, finalKey, finalId, finalState, true);
-        var removed = [];
+        var removed: NavigationHistoryEntry[] = [];
         if (finalType === 'replace') {
           beforeRecord.index = -1;
           entries[current] = entry;
@@ -199,7 +199,7 @@
         prepareScroll(event, finalURL, undefined, intercepted);
         dispatchCurrentEntryChange(self, finalType, before);
         disposeEntries(removed);
-        return entries[current];
+        return entries[current]!;
       };
       if (event.__hasPrecommit === true) {
         return this.__finishDeferred(event, commitMove);
@@ -207,7 +207,7 @@
       var entry = commitMove();
       return this.__finishIntercept(event, entry);
     }
-    __navigateEvent(navigationType, record, fields) {
+    __navigateEvent(navigationType: string, record: NavigationRecord, fields: NavigateEventFields) {
       var controller = typeof AbortController === 'function' ? new AbortController() : null;
       var destination = new NavigationDestination(record);
       var event = new NavigateEvent('navigate', {
@@ -231,7 +231,7 @@
       Object.defineProperty(event, '__zipAddress', { value: address(), configurable: true });
       return event;
     }
-    __dispatchNavigate(event) {
+    __dispatchNavigate(event: NavigateEvent): { canceled: boolean; error?: unknown } {
       var controller = event.__zipController;
       currentNavigateEvent = event;
       try {
@@ -242,7 +242,7 @@
       event.__dispatchComplete = true;
       if (event.defaultPrevented) {
         if (controller !== null) {
-          controller.abort();
+          controller!.abort();
         }
         var reason = abortError('The navigation was aborted');
         var self = this;

@@ -380,7 +380,7 @@
             return true;
         if (policiesOf(document_).length === 0)
             return true;
-        return checkUrl(document_, kind, url, extra || {});
+        return checkUrl(document_, kind, url, (extra || {}));
     };
     function inlinePosition(document_, text) {
         if (document_ === null || document_ === undefined ||
@@ -445,7 +445,7 @@
                 allowed = true;
             }
             if (!allowed) {
-                fireViolation(document_, policy, effective, 'inline', extra || {});
+                fireViolation(document_, policy, effective, 'inline', (extra || {}));
                 if (policy.disposition !== 'report-only') {
                     blocked = true;
                     break;
@@ -792,7 +792,7 @@
                 : (typeof error.stack === 'string' ? error.stack : '');
             var doc = documentUrl(document_);
             var lines = stack.split('\n');
-            var base = document_ && document_.__zipCurrentScriptPosition;
+            var base = document_ ? document_.__zipCurrentScriptPosition : undefined;
             var anonymous = null;
             var sourceDocument = document_;
             try {
@@ -1020,9 +1020,9 @@
             ? document_.__zipReportTo : '');
         for (var index = 0; index < groups.length; index++) {
             var group = groups[index];
-            if (String(group.group || '') !== groupName)
+            if (String(group['group'] || '') !== groupName)
                 continue;
-            var list = Array.isArray(group.endpoints) ? group.endpoints : [];
+            var list = Array.isArray(group['endpoints']) ? group['endpoints'] : [];
             for (var endpointIndex = 0; endpointIndex < list.length; endpointIndex++) {
                 var endpoint = list[endpointIndex];
                 if (!endpoint || typeof endpoint.url !== 'string' || endpoint.url === '')
@@ -1506,7 +1506,7 @@
         return !blocked;
     }
     globalThis.__zipCSPAllowInline = function (document_, kind, node, text, extra) {
-        return inlineAllowedForDocument(document_, kind, node, text || '', extra || {});
+        return inlineAllowedForDocument(document_, kind, node, text || '', (extra || {}));
     };
     globalThis.__zipCSPAllowScript = function (node, url, text) {
         if (node === null || node === undefined || node.nodeType !== 1)
@@ -2038,7 +2038,7 @@
         if (options && typeof options === 'object' &&
             Array.isArray(options.types)) {
             this.__zipTypes = [];
-            for (var index = 0; index < options.types.length; index++) {
+            for (var index = 0; index < (options.types).length; index++) {
                 this.__zipTypes.push(String(options.types[index]));
             }
         }

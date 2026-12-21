@@ -10,8 +10,10 @@
     }
   }
 
-  globalThis.__zipMutationRecord = function (
-    type, target, added, removed, previous, next, name, namespace, oldValue
+  (globalThis as unknown as { __zipMutationRecord: unknown }).__zipMutationRecord = function (
+    type: string, target: Node, added: Node[], removed: Node[],
+    previous: Node | null, next: Node | null, name: string | undefined,
+    namespace: string | undefined, oldValue: string | null | undefined
   ) {
     record(type, target, added, removed, previous, next, name, namespace, oldValue);
   };
@@ -19,10 +21,10 @@
   // observer receives the records of one parser step together. V8 runs a
   // microtask checkpoint when each call from Rust returns, so a batch keeps
   // the notification promise from being queued until the last record.
-  globalThis.__zipBeginMutationBatch = function () {
+  (globalThis as unknown as { __zipBeginMutationBatch: unknown }).__zipBeginMutationBatch = function () {
     batching = true;
   };
-  globalThis.__zipEndMutationBatch = function () {
+  (globalThis as unknown as { __zipEndMutationBatch: unknown }).__zipEndMutationBatch = function () {
     batching = false;
     if (pendingNotifications) {
       pendingNotifications = false;

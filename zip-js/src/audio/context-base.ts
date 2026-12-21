@@ -1,7 +1,39 @@
 // ---------------------------------------------------------------------------
 // BaseAudioContext
 
-function BaseAudioContext(channels?: number) {
+interface AudioCtor<T = unknown> { new (...args: unknown[]): T }
+interface AudioPendingReject { reject(reason: unknown): void; settled?: boolean }
+interface AudioBufferResult { getChannelData(channel: number): Float32Array }
+interface BaseAudioContextInternal extends BaseAudioContext {
+  _interfaceName: string;
+  _length: number;
+  _rendering: boolean;
+  _suspends: AudioPendingReject[];
+  _suspendAt: number | null;
+  _suspendResolve: ((value: unknown) => void) | null;
+  _renderResolve: ((value: unknown) => void) | null;
+  _renderReject: ((reason: unknown) => void) | null;
+  _listener: AudioListenerState & { [key: string]: unknown };
+  _destination: unknown;
+  _audioWorklet: unknown;
+  _documentDetached: boolean;
+  _inRender: boolean;
+  _closing?: boolean;
+  _buffer: unknown;
+  _stateQueue?: AudioPendingReject[];
+  _pendingSinks?: AudioPendingReject[];
+  _playbackStats?: { _onContextStopped?: () => void; _onContextRunning?: () => void };
+  _stopRealtimePump?: () => void;
+  _abortRenders?: (error: string) => void;
+  _rejectSuspends?: () => void;
+  dispatchEvent(event: Event): boolean;
+  _closeForDocumentUnload(): void;
+  _enterInterrupted(): void;
+  _leaveInterrupted(): void;
+  _syncVisibilityState(): void;
+}
+
+function BaseAudioContext(this: BaseAudioContextInternal, channels?: number) {
   if (new.target !== undefined) {
     throw audioTypeError("Illegal constructor");
   }
@@ -22,9 +54,9 @@ function BaseAudioContext(channels?: number) {
   this._renderResolve = null;
   this._renderReject = null;
   this._buffer = null;
-  this._listener = new AudioListener(this, __audioInternal);
-  this._destination = new AudioDestinationNode(this, channelCount, __audioInternal);
-  this._audioWorklet = new AudioWorklet(this, __audioInternal);
+  this._listener = new (AudioListener as unknown as AudioCtor<AudioListenerState & { [key: string]: unknown }>)(this, __audioInternal);
+  this._destination = new (AudioDestinationNode as unknown as AudioCtor<unknown>)(this, channelCount, __audioInternal);
+  this._audioWorklet = new (AudioWorklet as unknown as AudioCtor<unknown>)(this, __audioInternal);
   this._documentDetached = false;
   this._inRender = false;
   noteAudioContext(this);
@@ -33,34 +65,34 @@ function BaseAudioContext(channels?: number) {
     var realmWindow = typeof window !== 'undefined' ? window : null;
     if (realmWindow !== null && realmWindow !== undefined &&
         typeof realmWindow.addEventListener === 'function') {
-      var closeForUnload = function (event) {
+      var closeForUnload = function (event: { persisted?: boolean }) {
         if (event !== undefined && event !== null && event.persisted === true) {
           return;
         }
         self._closeForDocumentUnload();
       };
-      realmWindow.addEventListener('pagehide', closeForUnload);
-      realmWindow.addEventListener('unload', closeForUnload);
+      realmWindow.addEventListener('pagehide', closeForUnload as unknown as EventListener);
+      realmWindow.addEventListener('unload', closeForUnload as unknown as EventListener);
     }
   } catch (error) {}
 }
 BaseAudioContext.prototype = Object.create(EventTarget.prototype);
 BaseAudioContext.prototype.constructor = BaseAudioContext;
 Object.defineProperty(BaseAudioContext.prototype, 'destination', {
-  get: function () { return this._destination; }, configurable: true
+  get: function (this: BaseAudioContextInternal) { return this._destination; }, configurable: true
 });
 Object.defineProperty(BaseAudioContext.prototype, 'listener', {
-  get: function () { return this._listener; }, configurable: true
+  get: function (this: BaseAudioContextInternal) { return this._listener; }, configurable: true
 });
 
 Object.defineProperty(BaseAudioContext.prototype, 'sampleRate', {
-  get: function () { return this._sampleRate; }, configurable: true
+  get: function (this: BaseAudioContextInternal) { return this._sampleRate; }, configurable: true
 });
 Object.defineProperty(BaseAudioContext.prototype, 'currentTime', {
-  get: function () { return this._renderTime; }, configurable: true
+  get: function (this: BaseAudioContextInternal) { return this._renderTime; }, configurable: true
 });
 Object.defineProperty(BaseAudioContext.prototype, 'state', {
-  get: function () {
+  get: function (this: BaseAudioContextInternal) {
     if (!this._documentDetached && !audioRealmIsFullyActive()) {
       this._closeForDocumentUnload();
     }
@@ -71,13 +103,13 @@ Object.defineProperty(BaseAudioContext.prototype, 'state', {
   }, configurable: true
 });
 Object.defineProperty(BaseAudioContext.prototype, 'renderQuantumSize', {
-  get: function () { return this._quantum; }, configurable: true
+  get: function (this: BaseAudioContextInternal) { return this._quantum; }, configurable: true
 });
 Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', {
-  get: function () { return this._audioWorklet; }, configurable: true
+  get: function (this: BaseAudioContextInternal) { return this._audioWorklet; }, configurable: true
 });
 
-BaseAudioContext.prototype._setState = function (state) {
+BaseAudioContext.prototype._setState = function (this: BaseAudioContextInternal, state: string) {
   if (this._state === state) {
     return;
   }
@@ -87,14 +119,14 @@ BaseAudioContext.prototype._setState = function (state) {
     context.dispatchEvent(new Event('statechange'));
   });
 };
-BaseAudioContext.prototype._closeForDocumentUnload = function () {
+BaseAudioContext.prototype._closeForDocumentUnload = function (this: BaseAudioContextInternal) {
   if (this._documentDetached) {
     return;
   }
   this._documentDetached = true;
   if (this._interfaceName === 'OfflineAudioContext') {
-    this._abortRenders('InvalidStateError');
-    this._rejectSuspends();
+    this._abortRenders!('InvalidStateError');
+    this._rejectSuspends!();
     this._rendering = false;
     this._state = 'closed';
     return;
@@ -109,20 +141,20 @@ BaseAudioContext.prototype._closeForDocumentUnload = function () {
     var queue = this._stateQueue || [];
     this._stateQueue = [];
     for (var index = 0; index < queue.length; ++index) {
-      queue[index].reject(audioDomError('InvalidStateError', 'The context is closed'));
+      queue[index]!.reject(audioDomError('InvalidStateError', 'The context is closed'));
     }
     var sinks = this._pendingSinks || [];
     this._pendingSinks = [];
     for (var sinkIndex = 0; sinkIndex < sinks.length; ++sinkIndex) {
-      if (!sinks[sinkIndex].settled) {
-        sinks[sinkIndex].settled = true;
-        sinks[sinkIndex].reject(audioDomError('InvalidStateError', 'The context is closed'));
+      if (!sinks[sinkIndex]!.settled) {
+        sinks[sinkIndex]!.settled = true;
+        sinks[sinkIndex]!.reject(audioDomError('InvalidStateError', 'The context is closed'));
       }
     }
   }
 };
 
-BaseAudioContext.prototype._enterInterrupted = function () {
+BaseAudioContext.prototype._enterInterrupted = function (this: BaseAudioContextInternal) {
   if (this._state === 'interrupted' || this._state === 'closed' || this._closing ||
       this._documentDetached) {
     return;
@@ -139,7 +171,7 @@ BaseAudioContext.prototype._enterInterrupted = function () {
     context.dispatchEvent(new Event('statechange'));
   });
 };
-BaseAudioContext.prototype._leaveInterrupted = function () {
+BaseAudioContext.prototype._leaveInterrupted = function (this: BaseAudioContextInternal) {
   if (this._state !== 'interrupted' || this._closing || this._documentDetached) {
     return;
   }
@@ -155,7 +187,7 @@ BaseAudioContext.prototype._leaveInterrupted = function () {
     context.dispatchEvent(new Event('statechange'));
   });
 };
-BaseAudioContext.prototype._syncVisibilityState = function () {
+BaseAudioContext.prototype._syncVisibilityState = function (this: BaseAudioContextInternal) {
   if (this._interfaceName !== 'AudioContext' || this._state === 'closed' ||
       this._closing || this._documentDetached) {
     return;
@@ -169,47 +201,47 @@ BaseAudioContext.prototype._syncVisibilityState = function () {
   }
 };
 
-BaseAudioContext.prototype.createBuffer = function (channels, length, sampleRate) {
-  return new AudioBuffer({ numberOfChannels: channels, length: length, sampleRate: sampleRate });
+BaseAudioContext.prototype.createBuffer = function (channels: number, length: number, sampleRate: number): AudioBufferResult {
+  return new (AudioBuffer as unknown as AudioCtor<AudioBufferResult>)({ numberOfChannels: channels, length: length, sampleRate: sampleRate });
 };
-BaseAudioContext.prototype.createGain = function () { return new GainNode(this); };
-BaseAudioContext.prototype.createDelay = function (maxDelay) {
-  return new DelayNode(this, { maxDelayTime: maxDelay === undefined ? 1 : maxDelay });
+BaseAudioContext.prototype.createGain = function (this: BaseAudioContextInternal) { return new (GainNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createDelay = function (this: BaseAudioContextInternal, maxDelay?: number) {
+  return new (DelayNode as unknown as AudioCtor<unknown>)(this, { maxDelayTime: maxDelay === undefined ? 1 : maxDelay });
 };
-BaseAudioContext.prototype.createOscillator = function () { return new OscillatorNode(this); };
-BaseAudioContext.prototype.createConstantSource = function () { return new ConstantSourceNode(this); };
-BaseAudioContext.prototype.createBufferSource = function () { return new AudioBufferSourceNode(this); };
-BaseAudioContext.prototype.createChannelMerger = function (count) {
-  return new ChannelMergerNode(this, { numberOfInputs: count === undefined ? 6 : count });
+BaseAudioContext.prototype.createOscillator = function (this: BaseAudioContextInternal) { return new (OscillatorNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createConstantSource = function (this: BaseAudioContextInternal) { return new (ConstantSourceNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createBufferSource = function (this: BaseAudioContextInternal) { return new (AudioBufferSourceNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createChannelMerger = function (this: BaseAudioContextInternal, count?: number) {
+  return new (ChannelMergerNode as unknown as AudioCtor<unknown>)(this, { numberOfInputs: count === undefined ? 6 : count });
 };
-BaseAudioContext.prototype.createChannelSplitter = function (count) {
-  return new ChannelSplitterNode(this, { numberOfOutputs: count === undefined ? 6 : count });
+BaseAudioContext.prototype.createChannelSplitter = function (this: BaseAudioContextInternal, count?: number) {
+  return new (ChannelSplitterNode as unknown as AudioCtor<unknown>)(this, { numberOfOutputs: count === undefined ? 6 : count });
 };
-BaseAudioContext.prototype.createStereoPanner = function () { return new StereoPannerNode(this); };
-BaseAudioContext.prototype.createPanner = function () { return new PannerNode(this); };
-BaseAudioContext.prototype.createBiquadFilter = function () { return new BiquadFilterNode(this); };
-BaseAudioContext.prototype.createIIRFilter = function (feedforward, feedback) {
-  return new IIRFilterNode(this, { feedforward: feedforward, feedback: feedback });
+BaseAudioContext.prototype.createStereoPanner = function (this: BaseAudioContextInternal) { return new (StereoPannerNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createPanner = function (this: BaseAudioContextInternal) { return new (PannerNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createBiquadFilter = function (this: BaseAudioContextInternal) { return new (BiquadFilterNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createIIRFilter = function (this: BaseAudioContextInternal, feedforward: unknown, feedback: unknown) {
+  return new (IIRFilterNode as unknown as AudioCtor<unknown>)(this, { feedforward: feedforward, feedback: feedback });
 };
-BaseAudioContext.prototype.createWaveShaper = function () { return new WaveShaperNode(this); };
-BaseAudioContext.prototype.createAnalyser = function () { return new AnalyserNode(this); };
-BaseAudioContext.prototype.createConvolver = function () { return new ConvolverNode(this); };
-BaseAudioContext.prototype.createDynamicsCompressor = function () { return new DynamicsCompressorNode(this); };
-BaseAudioContext.prototype.createPeriodicWave = function (real, imag, constraints) {
-  return new PeriodicWave(this, {
+BaseAudioContext.prototype.createWaveShaper = function (this: BaseAudioContextInternal) { return new (WaveShaperNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createAnalyser = function (this: BaseAudioContextInternal) { return new (AnalyserNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createConvolver = function (this: BaseAudioContextInternal) { return new (ConvolverNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createDynamicsCompressor = function (this: BaseAudioContextInternal) { return new (DynamicsCompressorNode as unknown as AudioCtor<unknown>)(this); };
+BaseAudioContext.prototype.createPeriodicWave = function (this: BaseAudioContextInternal, real: unknown, imag: unknown, constraints?: unknown) {
+  return new (PeriodicWave as unknown as AudioCtor<unknown>)(this, {
     real: real,
     imag: imag,
     disableNormalization: dictMember(constraints, 'disableNormalization') === true
   });
 };
-BaseAudioContext.prototype.createScriptProcessor = function (bufferSize, inputs, outputs) {
-  return new ScriptProcessorNode(this, bufferSize, inputs, outputs, __audioInternal);
+BaseAudioContext.prototype.createScriptProcessor = function (this: BaseAudioContextInternal, bufferSize: unknown, inputs: unknown, outputs: unknown) {
+  return new (ScriptProcessorNode as unknown as AudioCtor<unknown>)(this, bufferSize, inputs, outputs, __audioInternal);
 };
 
 // A WAV decoder: integer and float PCM, one to thirty-two channels. The
 // input is detached, as the specification requires.
 // decodeAudioData must work on a closed context (per spec).
-BaseAudioContext.prototype.decodeAudioData = function (audioData, success, error) {
+BaseAudioContext.prototype.decodeAudioData = function (this: BaseAudioContextInternal, audioData: unknown, success?: (value: unknown) => void, error?: (reason: unknown) => void): Promise<unknown> {
   var context = this;
   if (context._documentDetached || !audioRealmIsFullyActive()) {
     if (!context._documentDetached) {
@@ -240,8 +272,8 @@ BaseAudioContext.prototype.decodeAudioData = function (audioData, success, error
   }
   var bytes = new Uint8Array(buffer);
   var view = new DataView(buffer);
-  var decoded = null;
-  var failure = null;
+  var decoded: AudioBufferResult | null = null;
+  var failure: unknown = null;
   try {
     decoded = decodeWav(view, bytes.length, context._sampleRate);
   } catch (caught) {
@@ -267,7 +299,7 @@ BaseAudioContext.prototype.decodeAudioData = function (audioData, success, error
   return promise;
 };
 
-function decodeWav(view, length, sampleRate) {
+function decodeWav(view: DataView, length: number, sampleRate?: number): AudioBufferResult {
   if (length < 12 || view.getUint32(0, false) !== 0x52494646 || view.getUint32(8, false) !== 0x57415645) {
     throw audioDomError('EncodingError', 'The audio data is not a WAV file');
   }
@@ -313,7 +345,7 @@ function decodeWav(view, length, sampleRate) {
     throw audioDomError('EncodingError', 'The WAV sample width is invalid');
   }
   var frames = Math.floor(dataLength / (bytesPerSample * channels));
-  var data = [];
+  var data: Float32Array[] = [];
   for (var channel = 0; channel < channels; ++channel) {
     data.push(new Float32Array(frames));
   }
@@ -337,12 +369,12 @@ function decodeWav(view, length, sampleRate) {
       } else {
         throw audioDomError('EncodingError', 'The WAV sample width is not supported');
       }
-      data[channel][frame] = f32(value);
+      data[channel]![frame] = f32(value);
     }
   }
-  var result = new AudioBuffer({ numberOfChannels: channels, length: frames, sampleRate: rate });
+  var result = new (AudioBuffer as unknown as AudioCtor<AudioBufferResult>)({ numberOfChannels: channels, length: frames, sampleRate: rate });
   for (var channel = 0; channel < channels; ++channel) {
-    result.getChannelData(channel).set(data[channel]);
+    result.getChannelData(channel).set(data[channel]!);
   }
   if (sampleRate === undefined || rate === sampleRate) {
     return result;
@@ -353,7 +385,7 @@ function decodeWav(view, length, sampleRate) {
   if (outLength > 4294967295) {
     throw audioDomError('EncodingError', 'The resampled buffer is too long');
   }
-  var resampled = new AudioBuffer({ numberOfChannels: channels, length: outLength, sampleRate: sampleRate });
+  var resampled = new (AudioBuffer as unknown as AudioCtor<AudioBufferResult>)({ numberOfChannels: channels, length: outLength, sampleRate: sampleRate });
   for (var channel = 0; channel < channels; ++channel) {
     var source = result.getChannelData(channel);
     var target = resampled.getChannelData(channel);
@@ -362,7 +394,7 @@ function decodeWav(view, length, sampleRate) {
       var lower = Math.floor(position);
       var upper = Math.min(lower + 1, frames - 1);
       var fraction = position - lower;
-      target[index] = f32(source[lower] + (source[upper] - source[lower]) * fraction);
+      target[index] = f32(source[lower]! + (source[upper]! - source[lower]!) * fraction);
     }
   }
   return resampled;

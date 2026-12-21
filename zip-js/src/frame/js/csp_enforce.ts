@@ -1,6 +1,6 @@
-  function sourceListSubsumes(listA, listB, directive) {
-    var onlyNoneA = listA.length === 1 && listA[0].toLowerCase() === "'none'";
-    var onlyNoneB = listB.length === 1 && listB[0].toLowerCase() === "'none'";
+  function sourceListSubsumes(listA: string[], listB: string[], directive: string): boolean {
+    var onlyNoneA = listA.length === 1 && listA[0]!.toLowerCase() === "'none'";
+    var onlyNoneB = listB.length === 1 && listB[0]!.toLowerCase() === "'none'";
     if (onlyNoneB) return true;
     if (onlyNoneA) return false;
     var containsNonceA = false;
@@ -13,14 +13,14 @@
     var containsUnsafeInlineB = false;
     var index;
     for (index = 0; index < listA.length; index++) {
-      var lowerA = listA[index].toLowerCase();
+      var lowerA = listA[index]!.toLowerCase();
       if (isNonceToken(lowerA)) containsNonceA = true;
       if (isHashToken(lowerA)) containsHashA = true;
       if (lowerA === "'strict-dynamic'") containsStrictA = true;
       if (lowerA === "'unsafe-inline'") containsUnsafeInlineA = true;
     }
     for (index = 0; index < listB.length; index++) {
-      var lowerB = listB[index].toLowerCase();
+      var lowerB = listB[index]!.toLowerCase();
       if (isNonceToken(lowerB)) containsNonceB = true;
       if (isHashToken(lowerB)) containsHashB = true;
       if (lowerB === "'strict-dynamic'") containsStrictB = true;
@@ -41,14 +41,14 @@
     }
     var bIndex;
     for (bIndex = 0; bIndex < listB.length; bIndex++) {
-      var expressionB = listB[bIndex];
+      var expressionB = listB[bIndex]!;
       var lowerExpressionB = expressionB.toLowerCase();
       if (scriptOrStyle && containsHashB && containsUnsafeInlineB) {
         // Unsafe-inline is ineffective and already removed from the effective list.
       }
       var found = false;
       for (var aIndex = 0; aIndex < listA.length; aIndex++) {
-        if (sourceExpressionSubsumes(listA[aIndex], expressionB)) {
+        if (sourceExpressionSubsumes(listA[aIndex]!, expressionB)) {
           found = true;
           break;
         }
@@ -58,38 +58,38 @@
     return true;
   }
 
-  var STANDARD_SOURCE_DIRECTIVES = [
+  var STANDARD_SOURCE_DIRECTIVES: string[] = [
     'script-src', 'script-src-elem', 'script-src-attr',
     'style-src', 'style-src-elem', 'style-src-attr',
     'img-src', 'font-src', 'connect-src', 'media-src', 'object-src',
     'frame-src', 'child-src', 'worker-src', 'manifest-src', 'prefetch-src',
     'base-uri', 'form-action', 'frame-ancestors', 'navigate-to'
   ];
-  var DEFAULT_FALLBACK_DIRECTIVES = [
+  var DEFAULT_FALLBACK_DIRECTIVES: string[] = [
     'script-src', 'script-src-elem', 'script-src-attr',
     'style-src', 'style-src-elem', 'style-src-attr',
     'img-src', 'font-src', 'connect-src', 'media-src', 'object-src',
     'frame-src', 'child-src', 'worker-src', 'manifest-src', 'prefetch-src'
   ];
-  var KNOWN_SOURCE_DIRECTIVE_SET = {};
+  var KNOWN_SOURCE_DIRECTIVE_SET: Record<string, boolean> = {};
   for (var knownIndex = 0; knownIndex < STANDARD_SOURCE_DIRECTIVES.length; knownIndex++) {
-    KNOWN_SOURCE_DIRECTIVE_SET[STANDARD_SOURCE_DIRECTIVES[knownIndex]] = true;
+    KNOWN_SOURCE_DIRECTIVE_SET[STANDARD_SOURCE_DIRECTIVES[knownIndex]!] = true;
   }
-  function effectiveDirectiveValue(policy, name) {
-    if (hasOwn(policy.dirs, name)) return policy.dirs[name];
+  function effectiveDirectiveValue(policy: CspPolicy, name: string): string[] | null {
+    if (hasOwn(policy.dirs, name)) return policy.dirs[name]!;
     var fallback = null;
     if (name === 'script-src-elem' || name === 'script-src-attr') {
-      if (hasOwn(policy.dirs, 'script-src')) return policy.dirs['script-src'];
+      if (hasOwn(policy.dirs, 'script-src')) return policy.dirs['script-src']!;
       fallback = 'default-src';
     } else if (name === 'style-src-elem' || name === 'style-src-attr') {
-      if (hasOwn(policy.dirs, 'style-src')) return policy.dirs['style-src'];
+      if (hasOwn(policy.dirs, 'style-src')) return policy.dirs['style-src']!;
       fallback = 'default-src';
     } else if (name === 'frame-src') {
-      if (hasOwn(policy.dirs, 'child-src')) return policy.dirs['child-src'];
+      if (hasOwn(policy.dirs, 'child-src')) return policy.dirs['child-src']!;
       fallback = 'default-src';
     } else if (name === 'worker-src') {
-      if (hasOwn(policy.dirs, 'child-src')) return policy.dirs['child-src'];
-      if (hasOwn(policy.dirs, 'script-src')) return policy.dirs['script-src'];
+      if (hasOwn(policy.dirs, 'child-src')) return policy.dirs['child-src']!;
+      if (hasOwn(policy.dirs, 'script-src')) return policy.dirs['script-src']!;
       fallback = 'default-src';
     } else if (name === 'child-src' || name === 'connect-src' || name === 'font-src' ||
                name === 'img-src' || name === 'manifest-src' || name === 'media-src' ||
@@ -97,11 +97,11 @@
                name === 'prefetch-src') {
       fallback = 'default-src';
     }
-    if (fallback !== null && hasOwn(policy.dirs, fallback)) return policy.dirs[fallback];
+    if (fallback !== null && hasOwn(policy.dirs, fallback)) return policy.dirs[fallback]!;
     return null;
   }
-  function parseTrustedTypesDirective(value) {
-    var names = [];
+  function parseTrustedTypesDirective(value: string[]): { wildcard: boolean; names: string[]; allowDuplicates: boolean } {
+    var names: string[] = [];
     var wildcard = false;
     var allowDuplicates = false;
     for (var index = 0; index < value.length; index++) {
@@ -121,32 +121,32 @@
     if (wildcard) return { wildcard: true, names: [], allowDuplicates: allowDuplicates };
     return { wildcard: false, names: names, allowDuplicates: allowDuplicates };
   }
-  function intersectTrustedTypesDomain(a, b) {
+  function intersectTrustedTypesDomain(a: TrustedTypesDomain, b: TrustedTypesDomain): TrustedTypesDomain {
     if (a.wildcard) return { wildcard: b.wildcard, names: b.names.slice() };
     if (b.wildcard) return { wildcard: false, names: a.names.slice() };
-    var names = [];
+    var names: string[] = [];
     for (var index = 0; index < a.names.length; index++) {
-      if (b.names.indexOf(a.names[index]) >= 0) names.push(a.names[index]);
+      if (b.names.indexOf(a.names[index]!) >= 0) names.push(a.names[index]!);
     }
     return { wildcard: false, names: names };
   }
-  function policySubsumesResponse(requiredText, responseTexts, origin) {
+  function policySubsumesResponse(requiredText: unknown, responseTexts: unknown[], origin: string | undefined): boolean {
     var requiredPolicy = parsePolicyText(requiredText);
-    var responsePolicies = [];
+    var responsePolicies: CspPolicy[] = [];
     for (var policyIndex = 0; policyIndex < responseTexts.length; policyIndex++) {
       if (typeof responseTexts[policyIndex] === 'string' && responseTexts[policyIndex] !== '') {
         responsePolicies.push(parsePolicyText(responseTexts[policyIndex]));
       }
     }
     if (hasOwn(requiredPolicy.dirs, 'require-trusted-types-for')) {
-      var requiredValue = requiredPolicy.dirs['require-trusted-types-for'].map(function (token) {
+      var requiredValue = requiredPolicy.dirs['require-trusted-types-for']!.map(function (token: string) {
         return token.toLowerCase();
       }).join(' ');
       var foundTrustedTypesFor = false;
       for (var rttIndex = 0; rttIndex < responsePolicies.length; rttIndex++) {
-        var responsePolicy = responsePolicies[rttIndex];
+        var responsePolicy = responsePolicies[rttIndex]!;
         if (!hasOwn(responsePolicy.dirs, 'require-trusted-types-for')) continue;
-        var value = responsePolicy.dirs['require-trusted-types-for'].map(function (token) {
+        var value = responsePolicy.dirs['require-trusted-types-for']!.map(function (token: string) {
           return token.toLowerCase();
         }).join(' ');
         if (value === requiredValue) {
@@ -157,15 +157,15 @@
       if (!foundTrustedTypesFor) return false;
     }
     if (hasOwn(requiredPolicy.dirs, 'trusted-types')) {
-      var requiredTrusted = parseTrustedTypesDirective(requiredPolicy.dirs['trusted-types']);
-      var intersected = null;
+      var requiredTrusted = parseTrustedTypesDirective(requiredPolicy.dirs['trusted-types']!);
+      var intersected: TrustedTypesDomain | null = null;
       var allAllowDuplicates = true;
       var foundTrusted = false;
       for (var ttIndex = 0; ttIndex < responsePolicies.length; ttIndex++) {
-        var ttPolicy = responsePolicies[ttIndex];
+        var ttPolicy = responsePolicies[ttIndex]!;
         if (!hasOwn(ttPolicy.dirs, 'trusted-types')) continue;
         foundTrusted = true;
-        var parsed = parseTrustedTypesDirective(ttPolicy.dirs['trusted-types']);
+        var parsed = parseTrustedTypesDirective(ttPolicy.dirs['trusted-types']!);
         if (!parsed.allowDuplicates) allAllowDuplicates = false;
         if (intersected === null) {
           intersected = { wildcard: parsed.wildcard, names: parsed.names.slice() };
@@ -183,13 +183,13 @@
       if (!requiredTrusted.wildcard) {
         if (requiredTrusted.names.length !== intersected.names.length) return false;
         for (var nameIndex = 0; nameIndex < requiredTrusted.names.length; nameIndex++) {
-          if (intersected.names.indexOf(requiredTrusted.names[nameIndex]) < 0) return false;
+          if (intersected.names.indexOf(requiredTrusted.names[nameIndex]!) < 0) return false;
         }
       }
     }
-    var checkNames = [];
-    var checkSeen = {};
-    var addCheckName = function (directiveName) {
+    var checkNames: string[] = [];
+    var checkSeen: Record<string, boolean> = {};
+    var addCheckName = function (directiveName: string) {
       if (checkSeen[directiveName]) return;
       checkSeen[directiveName] = true;
       checkNames.push(directiveName);
@@ -205,41 +205,41 @@
     }
     if (hasOwn(requiredPolicy.dirs, 'default-src')) {
       for (var fallbackIndex = 0; fallbackIndex < DEFAULT_FALLBACK_DIRECTIVES.length; fallbackIndex++) {
-        addCheckName(DEFAULT_FALLBACK_DIRECTIVES[fallbackIndex]);
+        addCheckName(DEFAULT_FALLBACK_DIRECTIVES[fallbackIndex]!);
       }
     }
     for (var directiveIndex = 0; directiveIndex < checkNames.length; directiveIndex++) {
-      var directiveName = checkNames[directiveIndex];
+      var directiveName = checkNames[directiveIndex]!;
       var requiredRaw = effectiveDirectiveValue(requiredPolicy, directiveName);
       if (requiredRaw === null) continue;
       var effectiveA = effectiveSourceList(requiredRaw, directiveName, origin);
-      var responseLists = [];
+      var responseLists: string[][] = [];
       for (var responseIndex = 0; responseIndex < responsePolicies.length; responseIndex++) {
-        var raw = effectiveDirectiveValue(responsePolicies[responseIndex], directiveName);
+        var raw = effectiveDirectiveValue(responsePolicies[responseIndex]!, directiveName);
         if (raw === null) continue;
         responseLists.push(effectiveSourceList(raw, directiveName, origin));
       }
       if (responseLists.length === 0) return false;
-      var effectiveB = responseLists[0];
+      var effectiveB = responseLists[0]!;
       for (var listIndex = 1; listIndex < responseLists.length; listIndex++) {
-        effectiveB = sourceListIntersection(effectiveB, responseLists[listIndex], directiveName, origin);
+        effectiveB = sourceListIntersection(effectiveB, responseLists[listIndex]!, directiveName, origin);
       }
       if (!sourceListSubsumes(effectiveA, effectiveB, directiveName)) return false;
     }
     return true;
   }
-  function responseAllowsBlanketCsp(url, allowHeader) {
-    if (/^(blob:|data:|about:)/i.test(url || '')) return true;
+  function responseAllowsBlanketCsp(url: unknown, allowHeader: unknown): boolean {
+    if (/^(blob:|data:|about:)/i.test((url as string) || '')) return true;
     if (typeof allowHeader !== 'string') return false;
     var value = allowHeader.trim();
     if (value === '*') return true;
     var parentOrigin = '';
     try {
-      parentOrigin = globalThis.location && globalThis.location.origin;
+      parentOrigin = (globalThis.location && globalThis.location.origin) as string;
     } catch (error) {}
     return value !== '' && parentOrigin !== '' && value === parentOrigin;
   }
-  function requiredCspEnforced(requiredText, responseTexts, origin, finalUrl, allowHeader) {
+  function requiredCspEnforced(requiredText: unknown, responseTexts: unknown[], origin: string | undefined, finalUrl: unknown, allowHeader: unknown): { allowed: boolean; applyRequired: boolean } {
     if (!requiredText) return { allowed: true, applyRequired: false };
     if (responseAllowsBlanketCsp(finalUrl, allowHeader)) {
       return { allowed: true, applyRequired: true };

@@ -1,3 +1,12 @@
+interface AudioIdlCtor extends Function {}
+interface AudioIdlDescriptor {
+  get?: ((this: unknown) => unknown) | undefined;
+  set?: ((this: unknown, value: unknown) => void) | undefined;
+  writable?: boolean;
+  enumerable?: boolean;
+  configurable?: boolean;
+}
+
 // ---------------------------------------------------------------------------
 // WebIDL conformance pass
 //
@@ -6,31 +15,31 @@
 // checks WebIDL requires. Normalising them here keeps the rendering code free
 // of boilerplate and gives idlharness the shapes it checks.
 
-function __idlSetNameLength(fn, name, length) {
+function __idlSetNameLength<T extends object>(fn: T, name: string, length: number): T {
   Object.defineProperty(fn, 'name', { value: name, configurable: true });
   Object.defineProperty(fn, 'length', { value: length, configurable: true });
   return fn;
 }
 
-function __idlInterface(ctor, parent, length) {
+function __idlInterface(ctor: AudioIdlCtor, parent: AudioIdlCtor | null | undefined, length: number): void {
   Object.defineProperty(ctor, 'length', { value: length, writable: false, enumerable: false, configurable: true });
   if (parent !== null && parent !== undefined) {
     Object.setPrototypeOf(ctor, parent);
-    if (Object.getPrototypeOf(ctor.prototype) !== parent.prototype) {
-      Object.setPrototypeOf(ctor.prototype, parent.prototype);
+    if (Object.getPrototypeOf((ctor as unknown as { prototype: Record<string, unknown> }).prototype) !== (parent as unknown as { prototype: object }).prototype) {
+      Object.setPrototypeOf((ctor as unknown as { prototype: Record<string, unknown> }).prototype, (parent as unknown as { prototype: object }).prototype);
     }
   }
   var descriptor = Object.getOwnPropertyDescriptor(ctor, 'prototype');
   if (descriptor !== undefined && descriptor.writable) {
     Object.defineProperty(ctor, 'prototype', { writable: false });
   }
-  Object.defineProperty(ctor.prototype, 'constructor', {
+  Object.defineProperty((ctor as unknown as { prototype: Record<string, unknown> }).prototype, 'constructor', {
     value: ctor, writable: true, enumerable: false, configurable: true
   });
-  Object.defineProperty(ctor.prototype, '__zipAudioBrand_' + ctor.name, {
+  Object.defineProperty((ctor as unknown as { prototype: Record<string, unknown> }).prototype, '__zipAudioBrand_' + ctor.name, {
     value: true, writable: false, enumerable: false, configurable: true
   });
-  Object.defineProperty(ctor.prototype, '__zipAudioPrototype', {
+  Object.defineProperty((ctor as unknown as { prototype: Record<string, unknown> }).prototype, '__zipAudioPrototype', {
     value: true, writable: false, enumerable: false, configurable: true
   });
   var globalDescriptor = Object.getOwnPropertyDescriptor(globalThis, ctor.name);
@@ -41,7 +50,7 @@ function __idlInterface(ctor, parent, length) {
   }
 }
 
-function __idlBrandMatches(ctor, value) {
+function __idlBrandMatches(ctor: AudioIdlCtor, value: unknown): boolean {
   if (value === null || value === undefined) return false;
   if (typeof value !== 'object' && typeof value !== 'function') return false;
   if (Object.prototype.hasOwnProperty.call(value, '__zipAudioPrototype')) {
@@ -49,52 +58,52 @@ function __idlBrandMatches(ctor, value) {
   }
   if (value instanceof ctor) return true;
   try {
-    return value['__zipAudioBrand_' + ctor.name] === true;
+    return (value as Record<string, unknown>)['__zipAudioBrand_' + ctor.name] === true;
   } catch (ignored) {
     return false;
   }
 }
 
-function __idlAttribute(ctor, name, writable) {
-  var proto = ctor.prototype;
+function __idlAttribute(ctor: AudioIdlCtor, name: string, writable: boolean): void {
+  var proto = (ctor as unknown as { prototype: Record<string, unknown> }).prototype;
   var descriptor = Object.getOwnPropertyDescriptor(proto, name);
   if (descriptor === undefined || typeof descriptor.get !== 'function') {
     throw new Error('Missing WebIDL attribute ' + ctor.name + '.' + name);
   }
-  var getImpl = descriptor.get;
+  var getImpl = descriptor.get!;
   var setImpl = descriptor.set;
-  var get = function () {
+  var get = function (this: unknown) {
     if (!__idlBrandMatches(ctor, this)) {
       throw new TypeError('Illegal invocation');
     }
     return getImpl.call(this);
   };
   __idlSetNameLength(get, 'get ' + name, 0);
-  var next = { get: get, set: undefined, enumerable: true, configurable: true };
+  var next: AudioIdlDescriptor = { get: get, set: undefined, enumerable: true, configurable: true };
   if (writable) {
     if (typeof setImpl !== 'function') {
       throw new Error('Missing WebIDL setter ' + ctor.name + '.' + name);
     }
-    var set = function (value) {
+    var set = function (this: unknown, value: unknown): void {
       if (!__idlBrandMatches(ctor, this)) {
         throw new TypeError('Illegal invocation');
       }
-      return setImpl.call(this, value);
+      return setImpl!.call(this, value);
     };
     __idlSetNameLength(set, 'set ' + name, 1);
     next.set = set;
   }
-  Object.defineProperty(proto, name, next);
+  Object.defineProperty(proto, name, next as PropertyDescriptor);
 }
 
-function __idlOperation(ctor, name, required, returnsPromise) {
-  var proto = ctor.prototype;
+function __idlOperation(ctor: AudioIdlCtor, name: string, required: number, returnsPromise: boolean): void {
+  var proto = (ctor as unknown as { prototype: Record<string, unknown> }).prototype;
   var descriptor = Object.getOwnPropertyDescriptor(proto, name);
   if (descriptor === undefined || typeof descriptor.value !== 'function') {
     throw new Error('Missing WebIDL operation ' + ctor.name + '.' + name);
   }
   var impl = descriptor.value;
-  var wrapper = function () {
+  var wrapper = function (this: unknown) {
     if (!__idlBrandMatches(ctor, this)) {
       if (returnsPromise) {
         return Promise.reject(new TypeError('Illegal invocation'));
@@ -110,7 +119,7 @@ function __idlOperation(ctor, name, required, returnsPromise) {
       }
       throw error;
     }
-    return impl.apply(this, arguments);
+    return (impl as (...args: unknown[]) => unknown).apply(this, arguments as unknown as unknown[]);
   };
   __idlSetNameLength(wrapper, name, required);
   Object.defineProperty(proto, name, {
@@ -118,10 +127,10 @@ function __idlOperation(ctor, name, required, returnsPromise) {
   });
 }
 
-function __idlDefineInterface(ctor, parent, length, attributes, operations) {
+function __idlDefineInterface(ctor: AudioIdlCtor, parent: AudioIdlCtor | null | undefined, length: number, attributes: (string | [string, boolean?])[], operations: [string, number, boolean?][]): void {
   __idlInterface(ctor, parent, length);
   for (var attributeIndex = 0; attributeIndex < attributes.length; ++attributeIndex) {
-    var attribute = attributes[attributeIndex];
+    var attribute = attributes[attributeIndex]!;
     if (typeof attribute === 'string') {
       __idlAttribute(ctor, attribute, false);
     } else {
@@ -129,7 +138,7 @@ function __idlDefineInterface(ctor, parent, length, attributes, operations) {
     }
   }
   for (var operationIndex = 0; operationIndex < operations.length; ++operationIndex) {
-    var operation = operations[operationIndex];
+    var operation = operations[operationIndex]!;
     __idlOperation(ctor, operation[0], operation[1], operation[2] === true);
   }
 }

@@ -1,6 +1,48 @@
 (function () {
   'use strict';
 
+  interface ObserverHandlers {
+    next: ((value: unknown) => void) | null;
+    error: ((thrown: unknown) => void) | null;
+    complete: (() => void) | null;
+  }
+  interface InternalObserver {
+    next(value: unknown): void;
+    error(thrown: unknown): void;
+    complete(): void;
+  }
+  interface SubscriberState {
+    observers: InternalObserver[];
+    teardowns: (() => void)[];
+    controller: AbortController;
+    active: boolean;
+  }
+  interface ObservableState {
+    initializer: (subscriber: Subscriber) => void;
+    weak: Subscriber | null;
+  }
+  interface Subscriber {
+    next(value: unknown): void;
+    error(thrown: unknown): void;
+    complete(): void;
+    addTeardown(teardown: () => void): void;
+  }
+  interface Observable {
+    subscribe(observer?: unknown, options?: unknown): void;
+  }
+  interface ObservableConstructor {
+    new (callback: (subscriber: Subscriber) => void): Observable;
+  }
+  interface ObservableStatic {
+    from(value: unknown): Observable;
+  }
+  interface AbortAdd {
+    (signal: AbortSignal, algorithm: () => void): (() => void) | null;
+  }
+  interface OptionsRecord {
+    signal?: unknown;
+  }
+
   if ((globalThis as unknown as { __zipObservableInstalled?: boolean }).__zipObservableInstalled === true) {
     return;
   }
@@ -14,17 +56,17 @@
 
   // The state of each subscriber, observable and inspector, kept off the
   // object so no script reads it.
-  var SUBSCRIBERS = new WeakMap();
-  var OBSERVABLES = new WeakMap();
+  var SUBSCRIBERS = new WeakMap<object, SubscriberState>();
+  var OBSERVABLES = new WeakMap<object, ObservableState>();
 
-  function isObject(value) {
+  function isObject(value: unknown): value is object {
     return (typeof value === 'object' && value !== null) || typeof value === 'function';
   }
 
   // A frame document is fully active while its frame element is connected; a
   // page document is always active here. A Subscriber does nothing in a
   // detached document, as the Observable standard says.
-  function isFullyActive() {
+  function isFullyActive(): boolean {
     var frame = globalThis.frameElement;
     if (frame !== undefined && frame !== null && typeof frame.isConnected === 'boolean') {
       return frame.isConnected;
@@ -39,13 +81,14 @@
   // carries line and column 0, as the case file checks.
   var reportLine = 1;
   var reporting = false;
-  function report(thrown) {
+  function report(thrown: unknown): void {
     if (reporting) return;
     if (!isFullyActive()) return;
     var message = '';
     try {
-      message = thrown !== null && thrown !== undefined && thrown.message !== undefined
-        ? String(thrown.message)
+      message = thrown !== null && thrown !== undefined &&
+        (thrown as { message?: unknown }).message !== undefined
+        ? String((thrown as { message?: unknown }).message)
         : String(thrown);
     } catch (ignored) {
       message = '';
@@ -63,7 +106,7 @@
     }
   }
 
-  function subscriberState(subscriber) {
+  function subscriberState(subscriber: object): SubscriberState {
     var state = SUBSCRIBERS.get(subscriber);
     if (state === undefined) {
       throw new TypeError('Illegal invocation');
@@ -71,7 +114,7 @@
     return state;
   }
 
-  function observableState(observable) {
+  function observableState(observable: object): ObservableState {
     var state = OBSERVABLES.get(observable);
     if (state === undefined) {
       throw new TypeError('Illegal invocation');

@@ -275,7 +275,7 @@
             }).filter(function (name) { return name !== ''; });
             var specifier = match[2];
             var dependency = imports[specifier] || specifier;
-            loadStreamScript(dependency, function (dependencySource) {
+            loadStreamScript(dependency, function (dependencySource, contentType, nosniff) {
                 if (typeof dependencySource !== 'string') {
                     done();
                     return;
@@ -304,7 +304,7 @@
             });
         };
         if (item.url) {
-            loadStreamScript(item.url, function (text) { execute(text); });
+            loadStreamScript(item.url, function (text, contentType, nosniff) { execute(text); });
         }
         else {
             execute(item.node.text);
@@ -459,8 +459,9 @@
             var names = ['createHTML', 'createScript', 'createScriptURL', 'createParserOptions'];
             for (var index = 0; index < names.length; index++) {
                 var key = names[index];
-                if (typeof rules[key] === 'function')
+                if (typeof rules[key] === 'function') {
                     callbacks[key] = rules[key];
+                }
             }
         }
         return {
@@ -514,7 +515,7 @@
         var document = null;
         try {
             if (receiver !== null && receiver !== undefined) {
-                document = receiver.nodeType === 9 ? receiver : receiver.ownerDocument;
+                document = (receiver.nodeType === 9 ? receiver : receiver.ownerDocument);
             }
         }
         catch (ignored) { }

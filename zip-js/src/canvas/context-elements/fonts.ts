@@ -1,7 +1,14 @@
+interface FontFaceState {
+  family: string; style: string; weight: string; stretch: string; unicodeRange: string;
+  variant: string; featureSettings: string; variationSettings: string; display: string;
+  ascentOverride: string; descentOverride: string; lineGapOverride: string; status: string;
+  load(): Promise<FontFaceState>;
+  [key: string]: unknown;
+}
 try {
   if (typeof globalThis.Image !== 'function' && typeof globalThis.document === 'object' &&
       globalThis.document !== null && typeof globalThis.document.createElement === 'function') {
-    (globalThis as unknown as Record<string, unknown>).Image = function Image(width, height) {
+    (globalThis as unknown as Record<string, unknown>)['Image'] = function Image(this: unknown, width: unknown, height: unknown) {
       var element = globalThis.document.createElement('img');
       if (width !== undefined) element.setAttribute('width', String(width));
       if (height !== undefined) element.setAttribute('height', String(height));
@@ -16,7 +23,7 @@ try {
   // The canvas text metrics know the test fonts by family name, so a face
   // that loads is enough for a page to use them.
   if (typeof globalThis.FontFace !== 'function') {
-    function FontFace(family, source, descriptors) {
+    function FontFace(this: FontFaceState, family: unknown, source: unknown, descriptors: unknown) {
       if (!(this instanceof FontFace)) {
         throw new TypeError("Failed to construct 'FontFace': use new");
       }
@@ -37,13 +44,13 @@ try {
           'featureSettings', 'variationSettings', 'display', 'ascentOverride',
           'descentOverride', 'lineGapOverride'];
         for (var index = 0; index < names.length; index++) {
-          var value = descriptors[names[index]];
-          if (value !== undefined) this[names[index]] = String(value);
+          var value = (descriptors as Record<string, unknown>)[names[index]!]!;
+          if (value !== undefined) this[names[index]!] = String(value);
         }
       }
       this.status = 'unloaded';
       var face = this;
-      var loaded = null;
+      var loaded: Promise<FontFaceState> | null = null;
       Object.defineProperty(this, 'loaded', {
         get: function () {
           if (loaded === null) loaded = face.load();
@@ -56,7 +63,7 @@ try {
         writable: true, configurable: true, enumerable: false
       });
     }
-    FontFace.prototype.load = function () {
+    FontFace.prototype.load = function (this: FontFaceState) {
       this.status = 'loaded';
       return Promise.resolve(this);
     };
@@ -64,9 +71,9 @@ try {
       value: 'FontFace', configurable: true
     });
     Object.defineProperty(FontFace.prototype, 'loaded', {
-      get: function () { return Promise.resolve(this); }, configurable: true
+      get: function (this: FontFaceState) { return Promise.resolve(this); }, configurable: true
     });
-    (globalThis as unknown as Record<string, unknown>).FontFace = FontFace;
+    (globalThis as unknown as Record<string, unknown>)['FontFace'] = FontFace;
   }
 } catch (error) {
   // A document that refuses the constructor keeps its own.
@@ -74,7 +81,7 @@ try {
 
 try {
   if (typeof document === 'object' && document !== null && document.fonts === undefined) {
-    (document as unknown as Record<string, unknown>).fonts = {
+    (document as unknown as Record<string, unknown>)['fonts'] = {
       status: 'loaded',
       ready: Promise.resolve(),
       check: function () { return true; },

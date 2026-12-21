@@ -1,15 +1,16 @@
   // ----- SVGNumber -------------------------------------------------------
 
   var SVGNumber = interfaceNamed('SVGNumber');
-  var NUMBER_STATE = new WeakMap();
+  interface NumberState { value: number; guard: unknown; onChange: unknown; }
+  var NUMBER_STATE = new WeakMap<object, NumberState>();
 
-  function makeNumber(initial) {
+  function makeNumber(initial?: number) {
     var object = Object.create(SVGNumber.prototype);
     NUMBER_STATE.set(object, {value: initial === undefined ? 0 : initial,
                               guard: null, onChange: null});
     return object;
   }
-  function numberState(object) {
+  function numberState(object: object): NumberState {
     var state = NUMBER_STATE.get(object);
     if (state === undefined) throw new TypeError('Illegal invocation');
     return state;
@@ -24,16 +25,16 @@
       state.value = number;
       if (typeof state.onChange === 'function') state.onChange();
     });
-  globalThis.__zipSvgNumberRead = function (object) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgNumberRead'] = function (object: object) {
     return numberState(object).value;
   };
-  globalThis.__zipSvgNumberWriteRaw = function (object, value) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgNumberWriteRaw'] = function (object: object, value: number) {
     numberState(object).value = value;
   };
-  globalThis.__zipSvgNumberClone = function (object) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgNumberClone'] = function (object: object) {
     return makeNumber(numberState(object).value);
   };
-  globalThis.__zipSvgNumberBind = function (object, guard, onChange) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgNumberBind'] = function (object: object, guard: unknown, onChange: unknown) {
     var state = numberState(object);
     state.guard = guard;
     state.onChange = onChange;
@@ -41,7 +42,7 @@
 
   // ----- Length units ----------------------------------------------------
 
-  var LENGTH_UNITS = {
+  var LENGTH_UNITS: Record<string, { type: number; factor: number; suffix: string }> = {
     '':  {type: 1, factor: 1, suffix: ''},
     '%': {type: 2, factor: 1, suffix: '%'},
     'em': {type: 3, factor: 16, suffix: 'em'},
@@ -65,39 +66,39 @@
     'vmax': {type: 0, factor: 10.24, suffix: 'vmax'}
   };
 
-  function lengthUnitForType(type) {
+  function lengthUnitForType(type: number): { type: number; factor: number; suffix: string } | null {
     if (type === 0) return null;
     for (var unit in LENGTH_UNITS) {
-      if (LENGTH_UNITS[unit].type === type) return LENGTH_UNITS[unit];
+      if (LENGTH_UNITS[unit]!.type === type) return LENGTH_UNITS[unit]!;
     }
     return null;
   }
 
-  function parseLength(text) {
+  function parseLength(text: unknown) {
     var parsed = parseNumberWithUnit(text);
     if (parsed === null) return null;
-    var unit = LENGTH_UNITS[parsed.unit];
+    var unit = LENGTH_UNITS[parsed.unit]!;
     if (unit === undefined) return null;
     return {unitType: unit.type, valueInSpecifiedUnits: parsed.value,
             suffix: unit.suffix};
   }
 
-  function lengthUnitFactor(state, suffix) {
+  function lengthUnitFactor(state: LengthState, suffix: unknown): number {
     var key = suffix === undefined ? '' : String(suffix).toLowerCase();
     if (key === '' || key === 'px') return 1;
     if (key === 'cm' || key === 'mm' || key === 'in' || key === 'pt' ||
         key === 'pc' || key === 'q') {
-      return LENGTH_UNITS[key].factor;
+      return LENGTH_UNITS[key]!.factor;
     }
     var context = state.contextElement || state.element;
     if (typeof globalThis.__zipLengthFactor === 'function') {
       var dynamic = globalThis.__zipLengthFactor(key, context || null);
-      if (dynamic !== null && dynamic !== undefined) return dynamic;
+      if (dynamic !== null && dynamic !== undefined) return dynamic as number;
     }
-    return LENGTH_UNITS[key] === undefined ? 1 : LENGTH_UNITS[key].factor;
+    return LENGTH_UNITS[key]! === undefined ? 1 : LENGTH_UNITS[key]!.factor;
   }
 
-  function lengthText(state) {
+  function lengthText(state: LengthState): string {
     if (state.invalidText !== null && state.invalidText !== undefined) {
       return state.invalidText;
     }
@@ -105,7 +106,7 @@
       return formatNumber(state.valueInSpecifiedUnits) + (state.unitSuffix || '');
     }
     var unit = lengthUnitForType(state.unitType);
-    if (unit === null) unit = LENGTH_UNITS[''];
+    if (unit === null) unit = LENGTH_UNITS['']!;
     return formatNumber(state.valueInSpecifiedUnits) + unit.suffix;
   }
 
@@ -114,7 +115,7 @@
   var SVGLength = interfaceNamed('SVGLength');
   var LENGTH_STATE = new WeakMap();
 
-  var LENGTH_CONSTANTS = {
+  var LENGTH_CONSTANTS: Record<string, number> = {
     SVG_LENGTHTYPE_UNKNOWN: 0,
     SVG_LENGTHTYPE_NUMBER: 1,
     SVG_LENGTHTYPE_PERCENTAGE: 2,
@@ -135,50 +136,50 @@
   interface LengthState {
     unitType: number;
     valueInSpecifiedUnits: number;
-    element: unknown;
-    attr: unknown;
+    element: Element | null;
+    attr: string;
     defaultText: string;
     lastRaw: string | null | undefined;
     guard: unknown;
     onChange: unknown;
     readOnly: boolean;
-    contextElement: unknown;
-    contextAttr: unknown;
+    contextElement: Element | null;
+    contextAttr: string;
     unitSuffix: string;
     invalidText: string | null;
     animated?: boolean;
   }
-  function makeLength(initial) {
+  function makeLength(initial?: { element?: Element | null; attr?: string; defaultText?: string; readOnly?: boolean; animated?: boolean; unitType?: number; valueInSpecifiedUnits?: number; suffix?: string; unitSuffix?: string; invalidText?: string | null }) {
     var object = Object.create(SVGLength.prototype);
-    var state: LengthState = {unitType: 1, valueInSpecifiedUnits: 0, element: null, attr: null,
-                 defaultText: '0', lastRaw: undefined, guard: null, onChange: null,
-                 readOnly: false, contextElement: null, contextAttr: null,
+    var state: LengthState = {unitType: 1, valueInSpecifiedUnits: 0, element: null, attr: null as unknown as string,
+                 defaultText: "0", lastRaw: undefined, guard: null, onChange: null,
+                 readOnly: false, contextElement: null, contextAttr: null as unknown as string,
                  unitSuffix: '', invalidText: null};
     if (initial && initial.element) {
       state.element = initial.element;
-      state.attr = initial.attr;
+      state.attr = initial.attr as string;
       state.defaultText = initial.defaultText === undefined ? '0' : initial.defaultText;
       state.readOnly = initial.readOnly === true;
       state.animated = initial.animated === true;
       syncLength(state);
     } else if (initial) {
-      state.unitType = initial.unitType;
-      state.valueInSpecifiedUnits = initial.valueInSpecifiedUnits;
+      state.unitType = initial.unitType!;
+      state.valueInSpecifiedUnits = initial.valueInSpecifiedUnits!;
       var initialSuffix = initial.suffix !== undefined ? initial.suffix : initial.unitSuffix;
       state.unitSuffix = initialSuffix === undefined ?
-        ((lengthUnitForType(initial.unitType) || LENGTH_UNITS['']).suffix) : initialSuffix;
+        ((lengthUnitForType(initial.unitType!) || LENGTH_UNITS['']!).suffix) : initialSuffix;
       state.invalidText = initial.invalidText === undefined ? null : initial.invalidText;
     }
     LENGTH_STATE.set(object, state);
     return object;
   }
-  function lengthState(object) {
+  function lengthState(object: object): LengthState {
     var state = LENGTH_STATE.get(object);
     if (state === undefined) throw new TypeError('Illegal invocation');
     syncLength(state);
     return state;
   }
-  function animatedValue(element, attr) {
+  function animatedValue(element: Element | null, attr: string): string | null {
     var hook = globalThis.__zipSvgAnimatedValue;
     if (typeof hook !== 'function') return null;
     try {
@@ -189,7 +190,7 @@
       return null;
     }
   }
-  function syncLength(state) {
+  function syncLength(state: LengthState): void {
     if (state.element === null || state.element === undefined) return;
     var raw = state.animated === true
       ? (animatedValue(state.element, state.attr) ?? state.element.getAttribute(state.attr))
@@ -216,9 +217,9 @@
     state.unitType = parsed.unitType;
     state.valueInSpecifiedUnits = parsed.valueInSpecifiedUnits;
     state.unitSuffix = parsed.suffix === undefined ?
-      ((lengthUnitForType(parsed.unitType) || LENGTH_UNITS['']).suffix) : parsed.suffix;
+      ((lengthUnitForType(parsed.unitType) || LENGTH_UNITS['']!).suffix) : parsed.suffix;
   }
-  function writeLength(state) {
+  function writeLength(state: LengthState): void {
     if (state.element === null || state.element === undefined) return;
     var text = lengthText(state);
     state.lastRaw = text;
@@ -226,18 +227,18 @@
     state.lastRaw = undefined;
     syncLength(state);
   }
-  function guardLength(state) {
+  function guardLength(state: LengthState): void {
     if (state.readOnly) {
       throw new globalThis.DOMException('The length is read only.',
         'NoModificationAllowedError');
     }
     if (typeof state.guard === 'function') state.guard();
   }
-  function changedLength(state) {
+  function changedLength(state: LengthState): void {
     writeLength(state);
     if (typeof state.onChange === 'function') state.onChange();
   }
-  function lengthAxis(attr) {
+  function lengthAxis(attr: unknown): string {
     if (attr === 'x' || attr === 'cx' || attr === 'rx' || attr === 'x1' ||
         attr === 'x2' || attr === 'width' || attr === 'dx' || attr === 'textLength') {
       return 'width';
@@ -248,15 +249,15 @@
     }
     return 'diagonal';
   }
-  function svgAncestor(element) {
+  function svgAncestor(element: Element | null): Element | null {
     var node = element;
     while (node !== null && node !== undefined && node.nodeType === 1) {
       if (node.namespaceURI === SVG_NS && node.localName === 'svg') return node;
-      node = node.parentNode;
+      node = node.parentNode as Element | null;
     }
     return null;
   }
-  function viewportNumber(svg, name, fallback) {
+  function viewportNumber(svg: Element, name: string, fallback: number): number {
     var raw = svg.getAttribute(name);
     if (raw === null || raw === undefined) return fallback;
     var text = String(raw).replace(TRIM, '');
@@ -270,7 +271,7 @@
     }
     return parsed.value;
   }
-  function percentBasis(state) {
+  function percentBasis(state: LengthState): number {
     var contextElement = state.contextElement || state.element;
     var contextAttr = state.contextAttr || state.attr;
     if (!contextElement || !contextAttr) return 100;
@@ -283,15 +284,15 @@
     if (axis === 'height') return height;
     return Math.sqrt(width * width + height * height) / Math.sqrt(2);
   }
-  function lengthValue(state) {
+  function lengthValue(state: LengthState): number {
     if (state.unitType === 2) {
       return clampFloat(state.valueInSpecifiedUnits * percentBasis(state) / 100);
     }
     var suffix = state.unitType === 0 ? (state.unitSuffix || '') :
-      (lengthUnitForType(state.unitType) || LENGTH_UNITS['']).suffix;
+      (lengthUnitForType(state.unitType) || LENGTH_UNITS['']!).suffix;
     return clampFloat(state.valueInSpecifiedUnits * lengthUnitFactor(state, suffix));
   }
-  function requireLengthUnit(type) {
+  function requireLengthUnit(type: number): void {
     if (type < 1 || type > 10) {
       throw new globalThis.DOMException('Unsupported length unit type.', 'NotSupportedError');
     }
@@ -310,7 +311,7 @@
         state.unitSuffix = '';
       }
       var suffix = state.unitType === 0 ? (state.unitSuffix || '') :
-        (lengthUnitForType(state.unitType) || LENGTH_UNITS['']).suffix;
+        (lengthUnitForType(state.unitType) || LENGTH_UNITS['']!).suffix;
       state.invalidText = null;
       if (state.unitType === 2) {
         state.valueInSpecifiedUnits = clampFloat(number / percentBasis(state) * 100);
@@ -342,7 +343,7 @@
       state.unitType = parsed.unitType;
       state.valueInSpecifiedUnits = parsed.valueInSpecifiedUnits;
       state.unitSuffix = parsed.suffix === undefined ?
-        ((lengthUnitForType(parsed.unitType) || LENGTH_UNITS['']).suffix) : parsed.suffix;
+        ((lengthUnitForType(parsed.unitType) || LENGTH_UNITS['']!).suffix) : parsed.suffix;
       changedLength(state);
     });
   define(SVGLength.prototype, 'newValueSpecifiedUnits', function (unitType, value) {
@@ -357,7 +358,7 @@
     state.invalidText = null;
     state.unitType = type;
     state.valueInSpecifiedUnits = number;
-    state.unitSuffix = (lengthUnitForType(type) || LENGTH_UNITS['']).suffix;
+    state.unitSuffix = (lengthUnitForType(type) || LENGTH_UNITS['']!).suffix;
     changedLength(state);
   });
   define(SVGLength.prototype, 'convertToSpecifiedUnits', function (unitType) {
@@ -374,7 +375,7 @@
       state.valueInSpecifiedUnits = clampFloat(absolute / percentBasis(state) * 100);
       state.unitSuffix = '%';
     } else {
-      var newUnit = lengthUnitForType(type) || LENGTH_UNITS[''];
+      var newUnit = lengthUnitForType(type) || LENGTH_UNITS['']!;
       state.unitSuffix = newUnit.suffix;
       state.valueInSpecifiedUnits = clampFloat(
         absolute / lengthUnitFactor(state, newUnit.suffix));
@@ -382,30 +383,30 @@
     state.unitType = type;
     changedLength(state);
   });
-  globalThis.__zipSvgLengthRead = function (object) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgLengthRead'] = function (object: object) {
     var state = lengthState(object);
     return {unitType: state.unitType, valueInSpecifiedUnits: state.valueInSpecifiedUnits,
             unitSuffix: state.unitSuffix, invalidText: state.invalidText};
   };
-  globalThis.__zipSvgLengthWriteRaw = function (object: unknown, raw: { unitType: number; valueInSpecifiedUnits: number; suffix?: string; unitSuffix?: string; invalidText?: string | null }) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgLengthWriteRaw'] = function (object: object, raw: { unitType: number; valueInSpecifiedUnits: number; suffix?: string; unitSuffix?: string; invalidText?: string | null }) {
     var state = lengthState(object);
     state.unitType = raw.unitType;
     state.valueInSpecifiedUnits = raw.valueInSpecifiedUnits;
     var rawSuffix = raw.suffix !== undefined ? raw.suffix : raw.unitSuffix;
     state.unitSuffix = rawSuffix === undefined ?
-      ((lengthUnitForType(raw.unitType) || LENGTH_UNITS['']).suffix) : rawSuffix;
+      ((lengthUnitForType(raw.unitType) || LENGTH_UNITS['']!).suffix) : rawSuffix;
     state.invalidText = raw.invalidText === undefined ? null : raw.invalidText;
   };
-  globalThis.__zipSvgLengthClone = function (object: object) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgLengthClone'] = function (object: object) {
     return makeLength(lengthState(object));
   };
-  globalThis.__zipSvgLengthSetContext = function (object: object, element, attr) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgLengthSetContext'] = function (object: object, element: Element | null | undefined, attr: string | null | undefined) {
     var state = LENGTH_STATE.get(object);
     if (state === undefined) return;
     state.contextElement = element || null;
-    state.contextAttr = attr || null;
+    state.contextAttr = attr || null as unknown as string;
   };
-  globalThis.__zipSvgLengthBind = function (object, guard, onChange) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgLengthBind'] = function (object: object, guard: unknown, onChange: unknown) {
     var state = lengthState(object);
     state.guard = guard;
     state.onChange = onChange;

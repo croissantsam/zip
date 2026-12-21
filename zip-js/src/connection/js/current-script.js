@@ -8,7 +8,7 @@
     var CURRENT_SCRIPT_FRAMES = new WeakMap();
     var CURRENT_SCRIPT_STACK = [];
     function enterCurrentScript(node) {
-        var doc = node && node.ownerDocument ? node.ownerDocument : globalThis.document;
+        var doc = (node && node.ownerDocument ? node.ownerDocument : globalThis.document);
         if (doc === null || doc === undefined)
             return null;
         var frames = CURRENT_SCRIPT_FRAMES.get(doc);
@@ -19,7 +19,7 @@
         frames.push({ had: CURRENT_SCRIPT_VALUES.has(doc), value: CURRENT_SCRIPT_VALUES.get(doc) });
         var value = null;
         try {
-            var root = typeof node.getRootNode === 'function' ? node.getRootNode() : doc;
+            var root = typeof node?.getRootNode === 'function' ? node.getRootNode() : doc;
             value = root === doc ? node : null;
         }
         catch (error) { }
@@ -250,7 +250,7 @@
         setTimeout(function () { fireScriptEvent(node, 'error'); }, 0);
     }
     function fireScriptEvent(node, type) {
-        var document = node.ownerDocument || globalThis.document;
+        var document = (node.ownerDocument || globalThis.document);
         var view = document === null || document === undefined
             ? null : document.defaultView;
         if (typeof node.dispatchEvent !== 'function') {
@@ -340,8 +340,8 @@
     // policy, and the document policy is the header and meta state of the
     // document, else the default `strict-origin-when-cross-origin`.
     function referrerPolicyFor(node) {
-        var document_ = node && node.nodeType === 9 ? node
-            : (node && node.ownerDocument || globalThis.document);
+        var document_ = (node && node.nodeType === 9 ? node
+            : (node && node.ownerDocument || globalThis.document));
         if (node && node.nodeType === 1) {
             var tag = node.localName;
             if (tag === 'a' || tag === 'area' || tag === 'link') {
@@ -529,7 +529,7 @@
         }
         var source = String(src).trim();
         try {
-            var document = node.ownerDocument || globalThis.document;
+            var document = (node.ownerDocument || globalThis.document);
             var base = document === null || document === undefined
                 ? undefined : document.baseURI;
             if (typeof base !== 'string' || base === '') {
@@ -593,10 +593,10 @@
                 }
                 return null;
             }
-            var scriptDocument = node.ownerDocument || globalThis.document;
-            var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
+            var scriptDocument = (node.ownerDocument || globalThis.document);
+            var loaded = (typeof globalThis.__zipLoadScriptSource === 'function'
                 ? globalThis.__zipLoadScriptSource(external, policyPageUrl(scriptDocument), referrerPolicyFor(node))
-                : undefined;
+                : undefined);
             if (loaded === null || loaded === undefined) {
                 return null;
             }
@@ -626,7 +626,7 @@
             fireScriptErrorLater(node);
             return null;
         }
-        var scriptDocument = node.ownerDocument || globalThis.document;
+        var scriptDocument = (node.ownerDocument || globalThis.document);
         if (scriptDocument !== null && scriptDocument !== undefined) {
             var position = node.__zipCSPInlinePosition;
             if (!position && typeof globalThis.__zipCSPInlinePosition === 'function') {
@@ -668,10 +668,10 @@
         };
         if (url.indexOf('data:') === 0 || typeof globalThis.fetch !== 'function') {
             var scriptDocument = node && (node.ownerDocument || globalThis.document);
-            var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
+            var loaded = (typeof globalThis.__zipLoadScriptSource === 'function'
                 ? globalThis.__zipLoadScriptSource(url, policyPageUrl(scriptDocument), options && options.referrerPolicy ? options.referrerPolicy :
                     referrerPolicyFor(node))
-                : undefined;
+                : undefined);
             if (loaded === null || loaded === undefined) {
                 Promise.resolve().then(function () { done(null, null, false); });
                 return;
@@ -689,8 +689,8 @@
             // node, so its fetch and its referrer come from that document's realm.
             var scriptView = node && node.ownerDocument
                 ? node.ownerDocument.defaultView : null;
-            var realm = scriptView && scriptView !== globalThis
-                ? scriptView : globalThis;
+            var realm = (scriptView && scriptView !== globalThis
+                ? scriptView : globalThis);
             var fetcher = typeof realm.__zipFetchScript === 'function'
                 ? realm.__zipFetchScript
                 : (typeof realm.__zipFetchReadable === 'function'
@@ -853,7 +853,7 @@
             fireScriptErrorLater(node);
             return;
         }
-        var inlineDocument = node.ownerDocument || globalThis.document;
+        var inlineDocument = (node.ownerDocument || globalThis.document);
         if (inlineDocument !== null && inlineDocument !== undefined) {
             inlineDocument.__zipCurrentScriptURL = '';
         }
@@ -922,7 +922,7 @@
     // Runs the text as a classic script of the realm of the document of `node`.
     // A script that throws leaves the rest of the insertion alone.
     function run(node, text) {
-        var document = node.ownerDocument || globalThis.document;
+        var document = (node.ownerDocument || globalThis.document);
         var view = document === null || document === undefined
             ? null : document.defaultView;
         var savedImportPolicy = globalThis.__zipScriptImportPolicy;
@@ -1017,7 +1017,7 @@
     var IMAGE_CURRENT_SRC = new WeakMap();
     var IMAGE_PENDING = new WeakSet();
     function fireImageEvent(node, type) {
-        var document = node.ownerDocument || globalThis.document;
+        var document = (node.ownerDocument || globalThis.document);
         var view = document === null || document === undefined
             ? null : document.defaultView;
         if (typeof node.dispatchEvent === 'function') {
@@ -1051,13 +1051,16 @@
         if (node.isConnected !== true) {
             return true;
         }
-        var document = node.ownerDocument || globalThis.document;
-        var view = document && document.defaultView ? document.defaultView : globalThis;
+        var document = (node.ownerDocument || globalThis.document);
+        var view = (document && document.defaultView
+            ? document.defaultView : globalThis);
         function styleOf(el) {
             try {
                 var getter = view && typeof view.getComputedStyle === 'function'
                     ? view.getComputedStyle : globalThis.getComputedStyle;
-                return typeof getter === 'function' ? getter.call(view, el) : null;
+                return typeof getter === 'function'
+                    ? getter.call(view, el)
+                    : null;
             }
             catch (error) {
                 return null;
@@ -1077,7 +1080,7 @@
         }
         var frame = view && view.frameElement;
         while (frame && frame.nodeType === 1) {
-            var frameView = frame.ownerDocument && frame.ownerDocument.defaultView;
+            var frameView = (frame.ownerDocument && frame.ownerDocument.defaultView);
             if (frameView && frameView !== view && typeof frameView.getComputedStyle === 'function') {
                 var frameStyle = null;
                 try {
@@ -1169,7 +1172,7 @@
         return String(href).trim();
     }
     function fireUseEvent(node, type) {
-        var document_ = node.ownerDocument || globalThis.document;
+        var document_ = (node.ownerDocument || globalThis.document);
         var view = document_ === null || document_ === undefined
             ? null : document_.defaultView;
         try {
@@ -1210,7 +1213,7 @@
         if (href === null || href === '' || href.charAt(0) === '#') {
             return;
         }
-        var document_ = node.ownerDocument || globalThis.document;
+        var document_ = (node.ownerDocument || globalThis.document);
         var base = document_ && document_.baseURI ? document_.baseURI :
             (globalThis.location && globalThis.location.href ? globalThis.location.href : '');
         function scheduleEvent(type) {
@@ -1368,7 +1371,7 @@
                     ? pendingDocument.__zipLoadEpoch : 0;
                 Promise.resolve().then(function () {
                     IMAGE_PENDING.delete(node);
-                    var owner = node.ownerDocument || globalThis.document;
+                    var owner = (node.ownerDocument || globalThis.document);
                     var epoch = owner && typeof owner.__zipLoadEpoch === 'number'
                         ? owner.__zipLoadEpoch : 0;
                     if (owner !== pendingDocument || epoch !== pendingEpoch)
@@ -1380,7 +1383,7 @@
         }
         var url = source;
         try {
-            var document = node.ownerDocument || globalThis.document;
+            var document = (node.ownerDocument || globalThis.document);
             var base = document === null || document === undefined
                 ? undefined : document.baseURI;
             if (typeof base !== 'string' || base === '') {
@@ -1398,7 +1401,7 @@
         if (lazyImageDeferred(node)) {
             return;
         }
-        var document = node.ownerDocument || globalThis.document;
+        var document = (node.ownerDocument || globalThis.document);
         var fetchUrl = url;
         var srcsetBlocked = false;
         if (fromSrcset && typeof globalThis.__zipMixedContentURL === 'function') {
@@ -1438,7 +1441,7 @@
         function current() {
             if (IMAGE_STATE.get(node) !== state)
                 return false;
-            var owner = node.ownerDocument || globalThis.document;
+            var owner = (node.ownerDocument || globalThis.document);
             if (state.document !== null && state.document !== undefined &&
                 owner !== state.document)
                 return false;

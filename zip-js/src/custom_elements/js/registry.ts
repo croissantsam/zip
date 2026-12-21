@@ -4,14 +4,14 @@
   // uppercase ASCII letter anywhere.
   var VALID = /^[a-z][^A-Z]*-[^A-Z]*$/;
   // The names the standard keeps for its own use.
-  var RESERVED = {
+  var RESERVED: Record<string, boolean> = {
     'annotation-xml': true, 'color-profile': true, 'font-face': true,
     'font-face-src': true, 'font-face-uri': true, 'font-face-format': true,
     'font-face-name': true, 'missing-glyph': true
   };
 
   // The HTML tags that a customized built-in can extend.
-  var BUILTIN = {
+  var BUILTIN: Record<string, boolean> = {
     a: true, abbr: true, address: true, area: true, article: true,
     aside: true, audio: true, b: true, base: true, bdi: true, bdo: true,
     blockquote: true, body: true, br: true, button: true, canvas: true,
@@ -35,26 +35,26 @@
     track: true, u: true, ul: true, var: true, video: true, wbr: true
   };
 
-  function isValidName(name) {
+  function isValidName(name: unknown): boolean {
     return typeof name === 'string' && VALID.test(name) && RESERVED[name] !== true;
   }
 
-  function syntaxError(message) {
-    return new DOMException(message, 'SyntaxError');
+  function syntaxError(message: unknown): DOMException {
+    return new DOMException(String(message), 'SyntaxError');
   }
 
   // element -> {state: 'custom' | 'undefined' | 'failed', def, registry}
-  var STATES = new WeakMap();
+  var STATES = new WeakMap<CustomNode, CustomState>();
   // element -> the registry an element took from a createElement option
-  var ELEMENT_REGISTRY = new WeakMap();
+  var ELEMENT_REGISTRY = new WeakMap<CustomNode, unknown>();
   // shadow root -> the registry its attachShadow option gave it
-  var ROOT_REGISTRY = new WeakMap();
+  var ROOT_REGISTRY = new WeakMap<CustomNode, unknown>();
   // registry object -> {definitions, constructors, waiting, roots}
-  var REGISTRIES = new WeakMap();
+  var REGISTRIES = new WeakMap<object, CustomRegistryRecord>();
   // constructor -> definition, for `new MyElement()`
-  var CTOR_DEFS = new Map();
+  var CTOR_DEFS = new Map<unknown, CustomDefinition>();
 
-  function report(error) {
+  function report(error: unknown): void {
     if (typeof globalThis.reportError === 'function') {
       try {
         globalThis.reportError(error);
@@ -63,7 +63,7 @@
   }
 
   // Returns the state record of one registry object.
-  function recordOf(registry) {
+  function recordOf(registry: object): CustomRegistryRecord {
     var record = REGISTRIES.get(registry);
     if (record === undefined) {
       throw new TypeError('Illegal invocation');
@@ -78,17 +78,17 @@
     }
   }
 
-  function CustomElementRegistry() {
+  function CustomElementRegistry(this: object) {
     if (new.target === undefined) {
       throw new TypeError(
         "Class constructor CustomElementRegistry cannot be invoked without 'new'");
     }
-    var record = {
+    var record: CustomRegistryRecord = {
       registry: this,
-      definitions: new Map(),
-      constructors: new Map(),
-      waiting: new Map(),
-      roots: new Set()
+      definitions: new Map<string, CustomDefinition>(),
+      constructors: new Map<unknown, CustomDefinition>(),
+      waiting: new Map<string, ((ctor: unknown) => void)[]>(),
+      roots: new Set<CustomNode>()
     };
     REGISTRIES.set(this, record);
   }
@@ -96,7 +96,7 @@
     value: 'CustomElementRegistry', configurable: true
   });
 
-  CustomElementRegistry.prototype.define = function define(name, constructor, options) {
+  CustomElementRegistry.prototype.define = function define(this: object, name: unknown, constructor: unknown, options?: unknown) {
     if (arguments.length < 2) {
       throw new TypeError(
         "Failed to execute 'define': 2 arguments required.");
@@ -119,7 +119,7 @@
     }
     var extendsName = null;
     if (options !== undefined && options !== null) {
-      var ext = options['extends'];
+      var ext = (options as Record<string, unknown>)['extends'];
       if (ext !== undefined) {
         var extName = String(ext);
         if (BUILTIN[extName] !== true) {
@@ -130,18 +130,18 @@
         extendsName = extName;
       }
     }
-    var prototype = constructor.prototype;
+    var prototype = (constructor as { prototype: unknown }).prototype;
     if (prototype === null ||
         (typeof prototype !== 'object' && typeof prototype !== 'function')) {
       throw new TypeError('The constructor has no prototype');
     }
-    function callback(name) {
-      var value = prototype[name];
-      return typeof value === 'function' ? value : null;
+    function callback(name: string): CustomCallback | null {
+      var value = (prototype as Record<string, unknown>)[name];
+      return typeof value === 'function' ? value as CustomCallback : null;
     }
-    var definition = {
+    var definition: CustomDefinition = {
       name: key,
-      ctor: constructor,
+      ctor: constructor as CustomDefinition['ctor'],
       extends: extendsName,
       registry: this,
       callbacks: {
@@ -162,22 +162,22 @@
 
     // Upgrade the elements that already exist in the document, or in a shadow
     // root whose registry this one is.
-    var found = [];
+    var found: CustomNode[] = [];
     if (this === GLOBAL) {
-      collectUpgrades(globalThis.document, definition, this, found);
+      collectUpgrades(globalThis.document as unknown as CustomNode, definition, this, found);
     }
-    record.roots.forEach(function (root) {
+    record.roots.forEach(function (this: object, root: CustomNode) {
       collectUpgrades(root, definition, this, found);
     }, this);
     var upgraded = [];
     for (var index = 0; index < found.length; index++) {
-      var element = found[index];
+      var element = found[index]!;
       if (upgrade(element, definition, this) === true) {
         upgraded.push(element);
       }
     }
     for (var second = 0; second < upgraded.length; second++) {
-      var connected = upgraded[second];
+      var connected = upgraded[second]!;
       if (connected.isConnected === true) {
         callCallback(definition.callbacks.connected, connected);
       }
@@ -187,24 +187,24 @@
     if (waiting !== undefined) {
       record.waiting.delete(key);
       for (var waiter = 0; waiter < waiting.length; waiter++) {
-        waiting[waiter](constructor);
+        waiting[waiter]!(constructor);
       }
     }
   };
 
-  CustomElementRegistry.prototype.get = function get(name) {
+  CustomElementRegistry.prototype.get = function get(this: object, name: unknown) {
     var record = recordOf(this);
     var definition = record.definitions.get(String(name));
     return definition === undefined ? undefined : definition.ctor;
   };
 
-  CustomElementRegistry.prototype.getName = function getName(constructor) {
+  CustomElementRegistry.prototype.getName = function getName(this: object, constructor: unknown) {
     var record = recordOf(this);
     var definition = record.constructors.get(constructor);
     return definition === undefined ? null : definition.name;
   };
 
-  CustomElementRegistry.prototype.whenDefined = function whenDefined(name) {
+  CustomElementRegistry.prototype.whenDefined = function whenDefined(this: object, name: unknown) {
     var record = recordOf(this);
     var key = String(name);
     if (!isValidName(key)) {
@@ -215,7 +215,7 @@
     if (defined !== undefined) {
       return Promise.resolve(defined.ctor);
     }
-    return new Promise(function (resolve) {
+    return new Promise(function (resolve: (value: unknown) => void) {
       var waiting = record.waiting.get(key);
       if (waiting === undefined) {
         waiting = [];

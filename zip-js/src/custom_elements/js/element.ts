@@ -15,7 +15,7 @@
     }
     var localName = definition.extends !== null ? definition.extends : definition.name;
     var element = typeof globalThis.__zipCustomCreate === 'function'
-      ? globalThis.__zipCustomCreate(localName) as unknown as { setAttribute: (name: string, value: string) => void } : undefined;
+      ? globalThis.__zipCustomCreate(localName) as unknown as CustomNode : undefined;
     if (element === undefined || element === null) {
       throw new TypeError('Illegal constructor');
     }
@@ -38,9 +38,9 @@
     // `HTMLElement` must still read the node kind when `this` is the wrapper
     // below. A subclass keeps the prototype-chain check.
     Object.defineProperty(HTMLElement, Symbol.hasInstance, {
-      value: function (value) {
+      value: function (this: unknown, value: unknown) {
         if (this === HTMLElement || this === NativeHTMLElement) {
-          return hasInstance.value.call(NativeHTMLElement, value);
+          return hasInstance!.value.call(NativeHTMLElement, value);
         }
         return Function.prototype[Symbol.hasInstance].call(this, value);
       },
@@ -59,7 +59,7 @@
     if (unknownInstance !== undefined && typeof unknownInstance.value === 'function') {
       var previousInstance = unknownInstance.value;
       Object.defineProperty(Unknown, Symbol.hasInstance, {
-        value: function (value) {
+        value: function (this: unknown, value: CustomNode) {
           var state = STATES.get(value);
           if (state !== undefined && state.state === 'custom') {
             return false;

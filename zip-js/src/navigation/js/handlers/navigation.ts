@@ -31,7 +31,7 @@
     get transition() {
       return transitionState;
     }
-    updateCurrentEntry(options) {
+    updateCurrentEntry(options: UpdateCurrentEntryOptions) {
       if (options === null || typeof options !== 'object' || !('state' in options)) {
         throw new TypeError("Failed to execute 'updateCurrentEntry': state is required");
       }
@@ -61,8 +61,8 @@
           throw new DOMException('The state could not be cloned', 'DataCloneError');
         }
       }
-      var entry = entries[current];
+      var entry = entries[current]!;
       var before = entry;
-      RECORDS.get(entry).state = cloned;
+      RECORDS.get(entry)!.state = cloned;
       dispatchCurrentEntryChange(this, null, before);
     }

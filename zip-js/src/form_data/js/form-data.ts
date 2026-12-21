@@ -1,4 +1,4 @@
-  function FormData(form, submitter) {
+  function FormData(this: object, form: FormControlLike | null | undefined, submitter: FormControlLike | null | undefined) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'FormData': use 'new'");
     }
@@ -11,30 +11,31 @@
     }
     var encoding = arguments.length > 2 && typeof arguments[2] === 'string'
       ? arguments[2] : 'UTF-8';
-    var entries = [];
-    var controls = [];
+    var entries: FormEntry[] = [];
+    var controls: FormControlLike[] = [];
     if (form !== undefined && form !== null) {
       // `form.elements` also holds a control outside the form that names it
       // through its `form` attribute, which a descendant query misses.
-      var found = form.elements !== undefined && form.elements !== null
+      var found: ArrayLike<FormControlLike> | null | undefined = form.elements !== undefined && form.elements !== null
         ? form.elements
         : (typeof form.querySelectorAll === 'function'
           ? form.querySelectorAll('input, select, textarea, button')
           : null);
       if (found !== null && found !== undefined) {
         for (var index = 0; index < found.length; index++) {
-          var tag = String(found[index].nodeName === undefined
-            ? '' : found[index].nodeName).toUpperCase();
+          var foundControl = found[index]!;
+          var tag = String(foundControl.nodeName === undefined
+            ? '' : foundControl.nodeName).toUpperCase();
           if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') {
-            controls.push(found[index]);
+            controls.push(foundControl);
           }
         }
       }
     }
-    var submitterEntries = null;
+    var submitterEntries: FormEntry[] | null = null;
     if (submitter !== undefined && submitter !== null) {
       var owner = submitter.form;
-      var owned;
+      var owned: boolean | undefined;
       if (owner === undefined || owner === null) {
         // A submit button that names the form from outside it owns it too.
         var named = typeof submitter.getAttribute === 'function'
@@ -68,22 +69,22 @@
       if (submitterEntries !== null && submitterEntries.length > 0 &&
           controls[index] === submitter) {
         for (var position = 0; position < submitterEntries.length; position++) {
-          entries.push(submitterEntries[position]);
+          entries.push(submitterEntries[position]!);
         }
-        if (submitterEntries[0][0] === String(submitter.name)) {
-          appendDirname(entries, submitter, 'submit', controlValue(submitter));
+        if (submitterEntries[0]![0] === String(submitter!.name)) {
+          appendDirname(entries, submitter!, 'submit', controlValue(submitter!));
         }
         submitterEntries = null;
       }
-      appendControl(entries, controls[index], form, encoding);
+      appendControl(entries, controls[index]!, form, encoding);
     }
     // A button that names the form from outside it comes before the controls.
     if (submitterEntries !== null && submitterEntries.length > 0) {
       for (var before = submitterEntries.length - 1; before >= 0; before--) {
-        entries.unshift(submitterEntries[before]);
+        entries.unshift(submitterEntries[before]!);
       }
-      if (submitterEntries[0][0] === String(submitter.name)) {
-        appendDirname(entries, submitter, 'submit', controlValue(submitter));
+      if (submitterEntries[0]![0] === String(submitter!.name)) {
+        appendDirname(entries, submitter!, 'submit', controlValue(submitter!));
       }
     }
     ENTRIES.set(this, entries);
@@ -96,20 +97,22 @@
       var eventData = copyOf(entries);
       fireFormData(form, eventData);
       var collected = entriesOf(eventData);
-      var finished = [];
+      var finished: FormEntry[] = [];
       for (var index = 0; index < collected.length; index++) {
-        finished.push([collected[index][0], collected[index][1]]);
+        var collectedEntry = collected[index]!;
+        finished.push([collectedEntry[0], collectedEntry[1]]);
       }
       ENTRIES.set(this, finished);
     }
   }
 
   // A FormData that shares the entries of `entries` as a copy of each pair.
-  function copyOf(entries) {
-    var copy = Object.create(FormData.prototype);
-    var list = [];
+  function copyOf(entries: FormEntry[]): FormDataLike {
+    var copy = Object.create(FormData.prototype) as FormDataLike;
+    var list: FormEntry[] = [];
     for (var index = 0; index < entries.length; index++) {
-      list.push([entries[index][0], entries[index][1]]);
+      var entry = entries[index]!;
+      list.push([entry[0], entry[1]]);
     }
     ENTRIES.set(copy, list);
     return copy;
@@ -117,14 +120,14 @@
 
   // The `formdata` event. `FormDataEvent` and `Event` are installed after this
   // module, so the call reads them when a page constructs the data.
-  function fireFormData(form, data) {
+  function fireFormData(form: FormControlLike, data: FormDataLike): void {
     if (typeof globalThis.FormDataEvent !== 'function' ||
         typeof form.dispatchEvent !== 'function') {
       return;
     }
     FIRING_FORM.add(form);
     try {
-      form.dispatchEvent(new globalThis.FormDataEvent('formdata', {
+      form.dispatchEvent!(new (globalThis.FormDataEvent as unknown as new (type: string, init: unknown) => unknown)('formdata', {
         formData: data, bubbles: true, cancelable: false
       }));
     } finally {

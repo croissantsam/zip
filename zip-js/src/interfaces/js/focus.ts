@@ -1,32 +1,32 @@
   // Focus is a state of the realm, not of the tree: one element per document is
   // active, and `document.activeElement` falls back to `body`. The map is a
   // WeakMap so a document that no script keeps can go away.
-  var ACTIVE = new WeakMap();
-  var FOCUS_VALUE = new WeakMap();
-  var USER_EDIT = new WeakSet();
-  var USER_MODIFIED = new WeakSet();
-  var BAD_INPUT = new WeakSet();
+  var ACTIVE = new WeakMap<Doc, El>();
+  var FOCUS_VALUE = new WeakMap<El, string>();
+  var USER_EDIT = new WeakSet<El>();
+  var USER_MODIFIED = new WeakSet<El>();
+  var BAD_INPUT = new WeakSet<El>();
   // A script of another realm reads `activeElement` of this document, and its
   // getter uses the map of its own realm. The symbol property carries the
   // active element across the realms of the page, like the event state.
   var ACTIVE_KEY = Symbol.for('zip.dom.focus.active');
   var focusGeneration = 0;
 
-  function defaultActive(document) {
+  function defaultActive(document: Doc) {
     if (document === null || document === undefined) return undefined;
     return document.body !== null && document.body !== undefined
       ? document.body : null;
   }
 
-  function activeOf(document) {
+  function activeOf(document: Doc) {
     var element = ACTIVE.get(document);
     if (element === undefined && document !== null &&
         (typeof document === 'object' || typeof document === 'function')) {
-      element = document[ACTIVE_KEY];
+      element = (document as unknown as { [key: symbol]: El | undefined })[ACTIVE_KEY];
     }
     if (element !== undefined && element.isConnected === false) {
       ACTIVE.delete(document);
-      try { document[ACTIVE_KEY] = undefined; } catch (error) {}
+      try { (document as unknown as { [key: symbol]: El | undefined })[ACTIVE_KEY] = undefined; } catch (error) {}
       focusGeneration += 1;
       return defaultActive(document);
     }
@@ -35,7 +35,7 @@
 
   globalThis.__zipFocusGeneration = function () { return focusGeneration; };
 
-  function fireFocusEvent(node, type, bubbles, related) {
+  function fireFocusEvent(node: El, type: string, bubbles: boolean, related: El | null) {
     var event;
     if (typeof FocusEvent === 'function') {
       event = new FocusEvent(type, {
@@ -51,26 +51,26 @@
     node.dispatchEvent(event);
   }
 
-  function finishValueChange(element) {
+  function finishValueChange(element: El) {
     if (!isTextControl(element)) return;
     var edited = USER_EDIT.has(element);
     var before = FOCUS_VALUE.get(element);
     USER_EDIT.delete(element);
     FOCUS_VALUE.delete(element);
     if (edited && before !== undefined && controlValue(element) !== before) {
-      element.dispatchEvent(trustedEvent('change', { bubbles: true, cancelable: false }));
+      element.dispatchEvent((trustedEvent('change', { bubbles: true, cancelable: false }) as unknown as Event));
     }
   }
 
-  function retargetToDocument(element) {
-    var current = element;
+  function retargetToDocument(element: El) {
+    var current: El | null = element;
     var guard = 0;
     while (current !== null && current !== undefined && guard < 256) {
-      var host = null;
-      var node = current.parentNode;
+      var host: El | null = null;
+      var node: El | null = current.parentNode;
       while (node !== null && node !== undefined) {
-        if (node.nodeType === 11 && node.host !== null && node.host !== undefined) {
-          host = node.host;
+        if (node.nodeType === 11 && node['host'] !== null && node['host'] !== undefined) {
+          host = node['host'];
           break;
         }
         if (node.nodeType === 11) break;
@@ -83,72 +83,72 @@
     return current;
   }
 
-  function shadowRootActive(root) {
+  function shadowRootActive(root: El) {
     if (root === null || root === undefined || root.nodeType !== 11) return null;
-    var document_ = root.ownerDocument || (root.host && root.host.ownerDocument);
+    var document_ = root.ownerDocument || (root['host'] && root['host'].ownerDocument);
     if (document_ === null || document_ === undefined) return null;
     var active = activeOf(document_);
     if (active === null || active === undefined) return null;
-    var current = active;
+    var current: El | null = active as El;
     var guard = 0;
     while (current !== null && current !== undefined && guard < 256) {
-      if (current.nodeType === 11 && current.host !== null && current.host !== undefined) {
-        current = current.host;
+      if (current.nodeType === 11 && (current as El).host !== null && (current as El).host !== undefined) {
+        current = (current as El).host!;
         guard++;
         continue;
       }
       if (current.parentNode === root) return current;
       if (current.parentNode === null || current.parentNode === undefined) break;
-      current = current.parentNode;
+      current = current.parentNode as El | null;
       guard++;
     }
     return null;
   }
-  globalThis.__zipShadowRootActiveElement = shadowRootActive;
+  globalThis.__zipShadowRootActiveElement = (shadowRootActive as unknown as (...args: unknown[]) => unknown);
 
-  function flatTreeChildren(element) {
+  function flatTreeChildren(element: El) {
     if (element === null || element === undefined) return [];
     var source = (element.nodeType === 1 && element.shadowRoot !== null &&
       element.shadowRoot !== undefined && element.shadowRoot.childNodes)
       ? element.shadowRoot : element;
     var nodes = source.childNodes;
-    var out = [];
+    var out: El[] = [];
     if (nodes === null || nodes === undefined) return out;
     for (var index = 0; index < nodes.length; index++) {
       var child = nodes[index];
-      if (child.nodeType !== 1) continue;
-      if (child.localName === 'slot' && typeof child.assignedNodes === 'function') {
-        var assigned = [];
-        try { assigned = child.assignedNodes({flatten: true}); } catch (error) { assigned = []; }
+      if (child!.nodeType !== 1) continue;
+      if ((child as unknown as El)!.localName === 'slot' && typeof (child as unknown as El)!['assignedNodes'] === 'function') {
+        var assigned: El[] = [];
+        try { assigned = (child as unknown as El)!['assignedNodes']!({flatten: true}) as El[]; } catch (error) { assigned = []; }
         for (var ai = 0; ai < assigned.length; ai++) {
-          if (assigned[ai].nodeType === 1) out.push(assigned[ai]);
+          if (assigned[ai]!.nodeType === 1) out.push((assigned[ai] as unknown as El));
         }
       } else {
-        out.push(child);
+        out.push((child as unknown as El));
       }
     }
     return out;
   }
 
-  function flatTreeDescendants(root, allowShadowHost) {
-    var out = [];
-    var stack = [];
+  function flatTreeDescendants(root: El, allowShadowHost: boolean) {
+    var out: El[] = [];
+    var stack: El[] = [];
     var children = flatTreeChildren(root);
-    for (var index = children.length - 1; index >= 0; index--) stack.push(children[index]);
+    for (var index = children.length - 1; index >= 0; index--) stack.push((children[index] as unknown as El));
     var guard = 0;
     while (stack.length > 0 && guard < 10000) {
       guard++;
       var element = stack.pop();
-      out.push(element);
-      var next = flatTreeChildren(element);
-      for (var ni = next.length - 1; ni >= 0; ni--) stack.push(next[ni]);
+      out.push((element as unknown as El));
+      var next = flatTreeChildren((element as unknown as El));
+      for (var ni = next.length - 1; ni >= 0; ni--) stack.push((next[ni] as unknown as El));
     }
     return out;
   }
 
-  function focusableInShadow(element, allowNegativeTabindex) {
+  function focusableInShadow(element: El, allowNegativeTabindex: boolean) {
     if (element === null || element === undefined || element.nodeType !== 1) return false;
-    if (element.disabled === true) return false;
+    if (element['disabled'] === true) return false;
     if (plainHas(element, 'hidden')) return false;
     if (plainHas(element, 'inert')) return false;
     var name = element.localName;
@@ -166,15 +166,15 @@
     return false;
   }
 
-  function shadowFocusDelegate(root, allowNegativeTabindex) {
+  function shadowFocusDelegate(root: El, allowNegativeTabindex: boolean) {
     var elements = flatTreeDescendants(root, true);
     for (var index = 0; index < elements.length; index++) {
       var element = elements[index];
-      if (typeof element.hasAttribute === 'function' && element.hasAttribute('autofocus') &&
-          focusableInShadow(element, true)) return element;
+      if (typeof element!.hasAttribute === 'function' && element!.hasAttribute('autofocus') &&
+          focusableInShadow((element as unknown as El), true)) return element;
     }
     for (var second = 0; second < elements.length; second++) {
-      if (focusableInShadow(elements[second], allowNegativeTabindex === true)) {
+      if (focusableInShadow((elements[second] as unknown as El), allowNegativeTabindex === true)) {
         return elements[second];
       }
     }
@@ -182,7 +182,7 @@
   }
 
   var FOCUS_SCROLL_SUPPRESS = 0;
-  function scrollFocusedIntoView(element) {
+  function scrollFocusedIntoView(element: El) {
     if (FOCUS_SCROLL_SUPPRESS > 0) return;
     if (element === null || element === undefined || typeof element.getBoundingClientRect !== 'function') return;
     var rect = element.getBoundingClientRect();
@@ -198,18 +198,18 @@
     if (typeof globalThis.scrollTo === 'function') globalThis.scrollTo(0, target);
     if (document_ !== null && document_ !== undefined && typeof document_.dispatchEvent === 'function') {
       try {
-        document_.dispatchEvent(trustedEvent('scroll', { bubbles: false, cancelable: false }));
+        document_.dispatchEvent((trustedEvent('scroll', { bubbles: false, cancelable: false }) as unknown as Event));
       } catch (error) {}
     }
   }
 
-  function focusElementCore(element) {
+  function focusElementCore(element: El) {
     if (element === null || element === undefined || element.nodeType !== 1) return;
     if (element.shadowRoot !== null && element.shadowRoot !== undefined &&
         element.shadowRoot.delegatesFocus === true) {
-      var delegate = shadowFocusDelegate(element.shadowRoot, true);
+      var delegate = shadowFocusDelegate((element.shadowRoot as unknown as El), true);
       if (delegate !== null && delegate !== element) {
-        focusElementCore(delegate);
+        focusElementCore((delegate as unknown as El));
         return;
       }
     }
@@ -217,46 +217,46 @@
     scrollFocusedIntoView(element);
   }
 
-  globalThis.__zipActiveElement = function (document_) {
-    return retargetToDocument(activeOf(document_));
-  };
+  globalThis.__zipActiveElement = (function (document_: Doc) {
+    return retargetToDocument((activeOf(document_) as unknown as El));
+  } as unknown as (...args: unknown[]) => unknown);
   interface ViewLike {
-    frameElement?: (Element & { ownerDocument?: Document | null }) | null;
+    frameElement?: (Element & { ownerDocument?: Doc | null }) | null;
     parent?: {
       __zipSetFocus?: (...args: unknown[]) => unknown;
       __zipActiveElement?: (...args: unknown[]) => unknown;
     } | null;
     [key: string]: unknown;
   }
-  globalThis.__zipSetFocus = function (element: object & { ownerDocument?: { defaultView?: ViewLike | null } }, focused: unknown) {
+  globalThis.__zipSetFocus = (function (element: object & { ownerDocument?: { defaultView?: ViewLike | null } }, focused: unknown) {
     var document = element.ownerDocument;
-    var previous = activeOf(document);
-    var fallback = defaultActive(document);
+    var previous = activeOf((document as unknown as Document));
+    var fallback = defaultActive((document as unknown as Document));
     if (focused) {
-      if (previous === element && ACTIVE.get(document) === element) return;
+      if (previous === element && ACTIVE.get((document! as unknown as Document)) === element) return;
       // The default active element is not focusable, so it does not get a
       // `blur` when the first element takes the focus.
       if (previous !== null && previous !== undefined && previous !== fallback) {
-        finishValueChange(previous);
-        fireFocusEvent(previous, 'blur', false, element);
-        fireFocusEvent(previous, 'focusout', true, element);
+        finishValueChange((previous as unknown as El));
+        fireFocusEvent((previous as unknown as El), 'blur', false, (element as unknown as El | null));
+        fireFocusEvent((previous as unknown as El), 'focusout', true, (element as unknown as El | null));
       }
-      if (isTextControl(element)) {
-        FOCUS_VALUE.set(element, controlValue(element));
-        USER_EDIT.delete(element);
+      if (isTextControl((element as unknown as El))) {
+        FOCUS_VALUE.set((element as unknown as El), controlValue((element as unknown as El)));
+        USER_EDIT.delete((element as unknown as El));
       }
-      ACTIVE.set(document, element);
+      ACTIVE.set((document! as unknown as Document), (element as unknown as El));
       try {
         Object.defineProperty(document, ACTIVE_KEY, {
           value: element, writable: true, configurable: true
         });
       } catch (error) {}
       focusGeneration += 1;
-      fireFocusEvent(element, 'focus', false, previous === fallback ? null : previous);
-      fireFocusEvent(element, 'focusin', true, previous === fallback ? null : previous);
+      fireFocusEvent((element as unknown as El), 'focus', false, (previous === fallback ? null : previous as unknown as El | null));
+      fireFocusEvent((element as unknown as El), 'focusin', true, (previous === fallback ? null : previous as unknown as El | null));
       // A focused element of a child browsing context also focuses its
       // browsing context container in the parent document.
-      var view = document.defaultView;
+      var view = document!.defaultView;
       if (view !== null && view !== undefined &&
           view.frameElement !== null && view.frameElement !== undefined) {
         var parentView = view.parent;
@@ -284,15 +284,15 @@
       return;
     }
     if (previous !== element) return;
-    ACTIVE.delete(document);
-    try { document[ACTIVE_KEY] = undefined; } catch (error) {}
+    ACTIVE.delete((document! as unknown as Document));
+    try { (document as unknown as { [key: symbol]: El | undefined })[ACTIVE_KEY] = undefined; } catch (error) {}
     focusGeneration += 1;
-    fireFocusEvent(element, 'blur', false, null);
-    fireFocusEvent(element, 'focusout', true, null);
-    finishValueChange(element);
-  };
+    fireFocusEvent((element as unknown as El), 'blur', false, null);
+    fireFocusEvent((element as unknown as El), 'focusout', true, null);
+    finishValueChange((element as unknown as El));
+  } as unknown as (...args: unknown[]) => unknown);
 
-  function focus() {
+  function focus(this: El) {
     var document = this.ownerDocument;
     // An element outside the document cannot take the focus. A node in a
     // shadow tree of a connected host is connected even though the document
@@ -304,13 +304,13 @@
       var control = null;
       var forId = plainGet(this, 'for');
       if (forId !== null && forId !== '') {
-        control = elementById(document, forId);
+        control = elementById((document as unknown as El), (forId as unknown as string));
       }
       if (control === null && typeof this.querySelector === 'function') {
         control = this.querySelector('button, input, select, textarea');
       }
       if (control !== null && control !== undefined && control !== this) {
-        control.focus();
+        (control as unknown as El)['focus']!();
         return;
       }
     }
@@ -323,7 +323,7 @@
     focusElementCore(this);
   }
 
-  function blur() {
+  function blur(this: El) {
     globalThis.__zipSetFocus(this, false);
   }
 
@@ -332,32 +332,32 @@
   define(Element.prototype, 'focus', focus);
   define(Element.prototype, 'blur', blur);
   var POINTER_CAPTURE = new Map();
-  function pointerCaptureKey(pointerId) {
+  function pointerCaptureKey(pointerId: number) {
     var id = Number(pointerId);
     return Number.isFinite(id) ? id : 0;
   }
-  define(Element.prototype, 'setPointerCapture', function setPointerCapture(pointerId) {
+  define(Element.prototype, 'setPointerCapture', function setPointerCapture(pointerId: number) {
     if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
       throw new TypeError('Illegal invocation');
     }
     POINTER_CAPTURE.set(pointerCaptureKey(pointerId), this);
   });
-  define(Element.prototype, 'releasePointerCapture', function releasePointerCapture(pointerId) {
+  define(Element.prototype, 'releasePointerCapture', function releasePointerCapture(pointerId: number) {
     if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
       throw new TypeError('Illegal invocation');
     }
     var key = pointerCaptureKey(pointerId);
     if (POINTER_CAPTURE.get(key) === this) POINTER_CAPTURE.delete(key);
   });
-  define(Element.prototype, 'hasPointerCapture', function hasPointerCapture(pointerId) {
+  define(Element.prototype, 'hasPointerCapture', function hasPointerCapture(pointerId: number) {
     if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
       throw new TypeError('Illegal invocation');
     }
     return POINTER_CAPTURE.get(pointerCaptureKey(pointerId)) === this;
   });
-  globalThis.__zipPointerCaptureTarget = function (pointerId) {
+  globalThis.__zipPointerCaptureTarget = (function (pointerId: number) {
     return POINTER_CAPTURE.get(pointerCaptureKey(pointerId)) || null;
-  };
-  globalThis.__zipReleasePointerCapture = function (pointerId) {
+  } as unknown as (...args: unknown[]) => unknown);
+  globalThis.__zipReleasePointerCapture = (function (pointerId: number) {
     POINTER_CAPTURE.delete(pointerCaptureKey(pointerId));
-  };
+  } as unknown as (...args: unknown[]) => unknown);

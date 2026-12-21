@@ -1,17 +1,17 @@
-  function htmlHitTest(doc, x, y, boxes) {
+  function htmlHitTest(doc: Document, x: number, y: number, boxes: Map<Element, Box>): Element | Document | null {
     var root = doc.documentElement;
     if (root === null || root === undefined) return null;
     var topLayer = globalThis.__zipDialogTopLayer;
     if (Array.isArray(topLayer)) {
       for (var ti = topLayer.length - 1; ti >= 0; ti--) {
-        var dialog = topLayer[ti];
+        var dialog = topLayer[ti] as Element | null | undefined;
         if (dialog === null || dialog === undefined || dialog.nodeType !== 1) continue;
         if (isInertElement(dialog)) continue;
         var dialogBox = boxes.get(dialog);
         if (dialogBox === undefined) continue;
         var inDialog = dialogBox !== undefined && x >= dialogBox.x && y >= dialogBox.y &&
           x < dialogBox.x + dialogBox.width && y < dialogBox.y + dialogBox.height;
-        var best = inDialog ? dialog : null;
+        var best: Element | null = inDialog ? dialog : null;
         var descendants = flatDescendants(dialog, [], 0);
         for (var di = 0; di < descendants.length; di++) {
           var child = descendants[di];
@@ -31,7 +31,7 @@
     }
     if (Array.isArray(topLayer)) {
       for (var mi = topLayer.length - 1; mi >= 0; mi--) {
-        var modal = topLayer[mi];
+        var modal = topLayer[mi] as Element | null | undefined;
         if (modal === null || modal === undefined || modal.nodeType !== 1) continue;
         if (typeof modal.matches === 'function' && modal.matches(':modal') !== true) continue;
         if (isInertElement(modal)) continue;
@@ -44,7 +44,7 @@
       }
     }
     var all = flatDescendants(root, [], 0);
-    var hit = null;
+    var hit: Element | null = null;
     for (var index = 0; index < all.length; index++) {
       var element = all[index];
       if (element === null || element === undefined || element.nodeType !== 1) continue;
@@ -52,41 +52,41 @@
       if (isInertElement(element)) continue;
       var box = boxes.get(element);
       if (box === undefined) continue;
-      if (styleValue(element, 'display').toLowerCase() === 'none') continue;
-      if (styleValue(element, 'visibility').toLowerCase() === 'hidden') continue;
-      if (styleValue(element, 'pointer-events').toLowerCase() === 'none') continue;
+      if ((styleValue(element, 'display') as string).toLowerCase() === 'none') continue;
+      if ((styleValue(element, 'visibility') as string).toLowerCase() === 'hidden') continue;
+      if ((styleValue(element, 'pointer-events') as string).toLowerCase() === 'none') continue;
       if (x < box.x || y < box.y ||
           x >= box.x + box.width || y >= box.y + box.height) continue;
       hit = element;
     }
     return hit;
   }
-  function documentHitTest(doc, x, y) {
-    var previousHitStyles = (globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> }).__zipSvgHitStyles;
-    (globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> }).__zipSvgHitStyles = new Map();
+  function documentHitTest(doc: Document, x: number, y: number): Element | Document | null {
+    var previousHitStyles = (globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | undefined }).__zipSvgHitStyles;
+    (globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | undefined }).__zipSvgHitStyles = new Map();
     try {
       return documentHitTestWithCache(doc, x, y);
     } finally {
-      (globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> }).__zipSvgHitStyles = previousHitStyles;
+      (globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | undefined }).__zipSvgHitStyles = previousHitStyles;
     }
   }
-  function backdropCatches(dialog) {
+  function backdropCatches(dialog: Element): boolean {
     var doc = dialog.ownerDocument;
     if (doc === null || doc === undefined || typeof doc.querySelectorAll !== 'function') return false;
     var styles = doc.querySelectorAll('style');
-    var pointerEvents = null;
-    var visibility = null;
+    var pointerEvents: string | null = null;
+    var visibility: string | null = null;
     for (var index = 0; index < styles.length; index++) {
-      var text = styles[index].textContent;
+      var text = styles[index]!.textContent;
       if (!text) continue;
       var rulePattern = /([^{}]+)\{([^{}]*)\}/g;
       var rule = rulePattern.exec(text);
       while (rule !== null) {
-        if (rule[1].indexOf('::backdrop') >= 0) {
-          var selectors = rule[1].split(',');
+        if (rule[1]!.indexOf('::backdrop') >= 0) {
+          var selectors = rule[1]!.split(',');
           var matchesDialog = false;
           for (var si = 0; si < selectors.length; si++) {
-            var selector = selectors[si].trim();
+            var selector = selectors[si]!.trim();
             var at = selector.indexOf('::backdrop');
             if (at < 0) continue;
             var base = selector.slice(0, at).trim();
@@ -97,12 +97,12 @@
             }
           }
           if (matchesDialog) {
-            var declarations = rule[2].split(';');
+            var declarations = rule[2]!.split(';');
             for (var di = 0; di < declarations.length; di++) {
-              var colon = declarations[di].indexOf(':');
+              var colon = declarations[di]!.indexOf(':');
               if (colon < 0) continue;
-              var name = declarations[di].slice(0, colon).trim().toLowerCase();
-              var value = declarations[di].slice(colon + 1).trim().toLowerCase();
+              var name = declarations[di]!.slice(0, colon).trim().toLowerCase();
+              var value = declarations[di]!.slice(colon + 1).trim().toLowerCase();
               if (name === 'pointer-events') pointerEvents = value;
               else if (name === 'visibility') visibility = value;
             }
@@ -115,7 +115,7 @@
     if (pointerEvents === null) return true;
     return pointerEvents !== 'none' && pointerEvents !== 'hidden';
   }
-  function documentHitTestWithCache(doc, x, y) {
+  function documentHitTestWithCache(doc: Document | null | undefined, x: number, y: number): Element | Document | null {
     if (doc === null || doc === undefined) return null;
     var clientX = Number(x);
     var clientY = Number(y);
@@ -130,7 +130,7 @@
     var modalLayer = globalThis.__zipDialogTopLayer;
     if (Array.isArray(modalLayer)) {
       for (var mti = modalLayer.length - 1; mti >= 0; mti--) {
-        var modalDialog = modalLayer[mti];
+        var modalDialog = modalLayer[mti] as Element | null | undefined;
         if (modalDialog === null || modalDialog === undefined || modalDialog.nodeType !== 1) continue;
         if (typeof modalDialog.matches === 'function' && modalDialog.matches(':modal') !== true) continue;
         var modalDialogBox = boxes.get(modalDialog);
@@ -158,32 +158,32 @@
         return doc;
       }
     }
-    var result = null;
+    var result: Element | Document | null = null;
     if (root.namespaceURI === SVG_NS && root.localName === 'svg') {
       result = svgHitTest(root, clientX, clientY, boxes);
       if (result !== null) return result;
       return root;
     }
-    var svgRoots = [];
+    var svgRoots: Element[] = [];
     if (typeof root.querySelectorAll === 'function') {
       var all = root.querySelectorAll('svg');
       for (var i = 0; i < all.length; i++) {
-        var candidate = all[i];
+        var candidate = all[i]!;
         if (candidate.namespaceURI !== SVG_NS) continue;
-        var parent = candidate.parentNode;
+        var parent = candidate.parentNode as Element | null | undefined;
         var nested = false;
         while (parent !== null && parent !== undefined && parent.nodeType === 1) {
           if (parent.namespaceURI === SVG_NS && parent.localName === 'svg') {
             nested = true;
             break;
           }
-          parent = parent.parentNode;
+          parent = parent.parentNode as Element | null | undefined;
         }
         if (!nested) svgRoots.push(candidate);
       }
     }
     for (var s = 0; s < svgRoots.length; s++) {
-      var hit = svgHitTest(svgRoots[s], clientX, clientY, boxes);
+      var hit = svgHitTest(svgRoots[s]!, clientX, clientY, boxes);
       if (hit !== null) result = hit;
     }
     if (result !== null) return result;
@@ -192,8 +192,8 @@
     if (doc.body) return doc.body;
     return root;
   }
-  globalThis.__zipSvgElementFromPoint = documentHitTest;
-  globalThis.__zipSvgElementsFromPoint = function (doc, x, y) {
+  (globalThis as unknown as { __zipSvgElementFromPoint: (doc: Document, x: number, y: number) => Element | Document | null }).__zipSvgElementFromPoint = documentHitTest;
+  (globalThis as unknown as { __zipSvgElementsFromPoint: (doc: Document, x: number, y: number) => Array<Element | Document> }).__zipSvgElementsFromPoint = function (doc: Document, x: number, y: number) {
     var hit = documentHitTest(doc, x, y);
     return hit === null ? [] : [hit];
   };

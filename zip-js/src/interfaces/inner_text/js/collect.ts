@@ -1,11 +1,11 @@
-  function collectChildren(builder, element) {
+  function collectChildren(builder: BuilderState, element: InnerNode) {
     var children = element.childNodes;
     for (var index = 0; index < children.length; index++) {
-      collectNode(builder, children[index]);
+      collectNode(builder, children[index]!);
     }
   }
 
-  function collectNode(builder, node) {
+  function collectNode(builder: BuilderState, node: InnerNode) {
     if (node.nodeType === 3) {
       var parent = node.parentNode;
       if (parent === null || parent === undefined || parent.nodeType !== 1) return;
@@ -19,34 +19,34 @@
     }
   }
 
-  function isCaption(tag, display) {
+  function isCaption(tag: string, display: string) {
     return tag === 'caption' || display === 'table-caption';
   }
 
-  function isRow(tag, display) {
+  function isRow(tag: string, display: string) {
     return tag === 'tr' || display === 'table-row';
   }
 
-  function isRowGroup(tag, display) {
+  function isRowGroup(tag: string, display: string) {
     return tag === 'thead' || tag === 'tbody' || tag === 'tfoot' ||
       display === 'table-row-group';
   }
 
-  function isCell(tag, display) {
+  function isCell(tag: string, display: string) {
     return tag === 'td' || tag === 'th' || display === 'table-cell';
   }
 
-  function cellText(cell) {
-    var builder = new Builder();
+  function cellText(cell: InnerNode) {
+    var builder = new (Builder as unknown as new () => BuilderState)();
     collectChildren(builder, cell);
     return trimEnds(builder.text);
   }
 
-  function rowText(row) {
-    var cells = [];
+  function rowText(row: InnerNode) {
+    var cells: string[] = [];
     var children = row.childNodes;
     for (var index = 0; index < children.length; index++) {
-      var child = children[index];
+      var child = children[index]!;
       if (child.nodeType !== 1 || child.namespaceURI !== HTML) continue;
       var tag = String(child.localName || '').toLowerCase();
       var display = displayOf(child);
@@ -56,9 +56,9 @@
     return cells.join('\t');
   }
 
-  function collectTableRows(element, rows) {
+  function collectTableRows(element: InnerNode, rows: string[]) {
     var children = element.childNodes;
-    var anonymousCells = [];
+    var anonymousCells: string[] = [];
     function flushAnonymousCells() {
       if (anonymousCells.length > 0) {
         rows.push(anonymousCells.join('\t'));
@@ -66,7 +66,7 @@
       }
     }
     for (var index = 0; index < children.length; index++) {
-      var child = children[index];
+      var child = children[index]!;
       if (child.nodeType !== 1 || child.namespaceURI !== HTML) continue;
       var tag = String(child.localName || '').toLowerCase();
       var display = displayOf(child);
@@ -93,16 +93,16 @@
     flushAnonymousCells();
   }
 
-  function tableContent(table) {
-    var rows = [];
+  function tableContent(table: InnerNode) {
+    var rows: string[] = [];
     collectTableRows(table, rows);
     return rows.join('\n');
   }
 
-  function collectSelectChildren(builder, parent) {
+  function collectSelectChildren(builder: BuilderState, parent: InnerNode) {
     var children = parent.childNodes;
     for (var index = 0; index < children.length; index++) {
-      var child = children[index];
+      var child = children[index]!;
       if (child.nodeType !== 1 || child.namespaceURI !== HTML) continue;
       var tag = String(child.localName || '').toLowerCase();
       if (tag === 'option') {
@@ -119,17 +119,17 @@
     }
   }
 
-  function collectSelect(builder, element) {
+  function collectSelect(builder: BuilderState, element: InnerNode) {
     collectSelectChildren(builder, element);
   }
 
-  function collectDetails(builder, element) {
+  function collectDetails(builder: BuilderState, element: InnerNode) {
     var open = element.hasAttribute && element.hasAttribute('open');
-    var summary = null;
+    var summary: InnerNode | null = null;
     if (!open) {
       var children = element.childNodes;
       for (var index = 0; index < children.length; index++) {
-        var child = children[index];
+        var child = children[index]!;
         if (child.nodeType === 1 && child.namespaceURI === HTML &&
             String(child.localName || '').toLowerCase() === 'summary') {
           summary = child;
@@ -146,7 +146,7 @@
     builder.softBreak(1);
   }
 
-  function collectElement(builder, element) {
+  function collectElement(builder: BuilderState, element: InnerNode) {
     if (element.namespaceURI !== HTML) {
       var svgTag = String(element.localName || '');
       if (SVG_NO_DISPLAY[svgTag] === true) return;
@@ -213,7 +213,7 @@
       if (visible) builder.softBreak(1);
       var items = element.childNodes;
       for (var at = 0; at < items.length; at++) {
-        var item = items[at];
+        var item = items[at]!;
         if (item.nodeType !== 1) continue;
         if (visible) builder.softBreak(1);
         collectElement(builder, item);
@@ -231,7 +231,7 @@
     }
 
     if (isAtomicDisplay(display)) {
-      var inner = new Builder();
+      var inner = new (Builder as unknown as new () => BuilderState)();
       collectChildren(inner, element);
       builder.atomic(trimEnds(inner.text));
       return;
@@ -253,12 +253,12 @@
     collectChildren(builder, element);
   }
 
-  function rawText(element) {
+  function rawText(element: InnerNode) {
     var text = element.textContent;
     return text === null || text === undefined ? '' : String(text);
   }
 
-  function renderedText(element) {
+  function renderedText(element: InnerNode) {
     if (!isHtml(element)) return undefined;
     var display = displayOf(element);
     if (display === 'none') return rawText(element);
@@ -266,7 +266,7 @@
     if (tag === 'source') return rawText(element);
     if (tag === 'br') return '';
     if (isRow(tag, display)) return rowText(element);
-    var builder = new Builder();
+    var builder = new (Builder as unknown as new () => BuilderState)();
     builder.firstLetterTransform = pseudoTextTransform(element, 'first-letter');
     builder.firstLineTransform = pseudoTextTransform(element, 'first-line');
     var width = inlineDeclaration(element, 'width');

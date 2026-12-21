@@ -1,6 +1,6 @@
 // --- sizes ---
 
-function allowsAutoSizes(img) {
+function allowsAutoSizes(img: ImageElement | null | undefined): boolean {
   if (img === null || img === undefined) return false;
   var loading = img.getAttribute('loading');
   if (loading === null || asciiLower(String(loading)) !== 'lazy') return false;
@@ -9,15 +9,15 @@ function allowsAutoSizes(img) {
   return /^auto(?:\s*,|\s*$)/i.test(sizes);
 }
 
-var LAST_AUTO_WIDTH = new WeakMap();
+var LAST_AUTO_WIDTH = new WeakMap<ImageElement, number>();
 
-function isBeingRendered(img) {
+function isBeingRendered(img: ImageElement | null | undefined): boolean {
   if (img === null || img === undefined || img.isConnected !== true) return false;
   var document = img.ownerDocument;
-  var view = document && document.defaultView ? document.defaultView : globalThis;
-  var getter = view && typeof view.getComputedStyle === 'function'
+  var view: ImageView = document && document.defaultView ? document.defaultView : (globalThis as unknown as ImageView);
+  var getter: ((element: unknown) => ImageStyle | null) | null = view && typeof view.getComputedStyle === 'function'
     ? view.getComputedStyle : null;
-  var element = img;
+  var element: ImageElement | null | undefined = img;
   while (element !== null && element !== undefined && element.nodeType === 1) {
     var style = null;
     if (getter !== null) {
@@ -37,12 +37,12 @@ function isBeingRendered(img) {
   return true;
 }
 
-function computedStyleFor(element, document) {
+function computedStyleFor(element: ImageElement | null | undefined, document: ImageDocument | null | undefined): ImageStyle | null {
   if (element === null || element === undefined || element.nodeType !== 1) return null;
-  var view = document && document.defaultView ? document.defaultView : globalThis;
-  var getter = view && typeof view.getComputedStyle === 'function'
+  var view: ImageView = document && document.defaultView ? document.defaultView : (globalThis as unknown as ImageView);
+  var getter: ((element: unknown) => ImageStyle | null) | null = view && typeof view.getComputedStyle === 'function'
     ? view.getComputedStyle
-    : (typeof globalThis.getComputedStyle === 'function' ? globalThis.getComputedStyle : null);
+    : (typeof globalThis.getComputedStyle === 'function' ? globalThis.getComputedStyle as unknown as (element: unknown) => ImageStyle | null : null);
   if (getter === null) return null;
   try {
     var style = getter.call(view, element);
@@ -52,14 +52,14 @@ function computedStyleFor(element, document) {
   }
 }
 
-function styleTextOf(img, property) {
+function styleTextOf(img: ImageElement, property: string): string | null {
   var document = img.ownerDocument;
   var style = computedStyleFor(img, document);
   var text = null;
   if (style !== null) {
     try { text = style.getPropertyValue(property); } catch (error) { text = null; }
     if (text === null || text === undefined || text === '') {
-      try { text = style[property]; } catch (error) { text = null; }
+      try { text = style[property] as string | null | undefined; } catch (error) { text = null; }
     }
   }
   if (text === null || text === undefined || text === '') {
@@ -67,7 +67,7 @@ function styleTextOf(img, property) {
     if (inline !== null && inline !== undefined) {
       var re = new RegExp('(?:^|;)\\s*' + property + '\\s*:\\s*([^;]+)', 'i');
       var match = re.exec(String(inline));
-      if (match !== null) text = match[1].trim();
+      if (match !== null) text = match[1]!.trim();
     }
   }
   if (text === null || text === undefined) return null;
@@ -79,13 +79,13 @@ function styleTextOf(img, property) {
   return text;
 }
 
-function resolveCssLength(text, img, axis, depth) {
+function resolveCssLength(text: unknown, img: ImageElement, axis: string, depth: number): number | null {
   if (text === null || text === undefined) return null;
   var value = String(text).trim();
   if (value === '') return null;
   var varMatch = /^var\(\s*(--[^,)]+)/.exec(value);
   if (varMatch !== null && depth < 4) {
-    var custom = styleTextOf(img, varMatch[1].trim());
+    var custom = styleTextOf(img, varMatch[1]!.trim());
     if (custom !== null) return resolveCssLength(custom, img, axis, depth + 1);
     return null;
   }
@@ -93,31 +93,31 @@ function resolveCssLength(text, img, axis, depth) {
   if (percent !== null) {
     var baseWidth = containingBlockWidth(img, depth + 1);
     var base = baseWidth === null ? viewportSizeGlobal().width : baseWidth;
-    return base * parseFloat(percent[1]) / 100;
+    return base * parseFloat(percent[1]!) / 100;
   }
   var px = /^([+-]?(?:\d+\.?\d*|\.\d+))px$/i.exec(value);
-  if (px !== null) return parseFloat(px[1]);
+  if (px !== null) return parseFloat(px[1]!);
   var plain = /^([+-]?(?:\d+\.?\d*|\.\d+))$/.exec(value);
-  if (plain !== null) return parseFloat(plain[1]);
+  if (plain !== null) return parseFloat(plain[1]!);
   var tokens = cssTokens(value);
   var trimmed = trimTokens(tokens);
   if (trimmed.length === 1) {
     var viewport = viewportSizeGlobal();
-    var length = lengthValue(trimmed[0], viewport, 16, 16);
+    var length = lengthValue(trimmed[0]!, viewport, 16, 16);
     if (length !== null) {
       if (!length.percent) return length.px;
       var base2 = containingBlockWidth(img, depth + 1);
       return (base2 === null ? viewport.width : base2) * length.percent / 100;
     }
-    if (trimmed[0].kind === 'function' && trimmed[0].name === 'calc') {
-      var result = mathValue(trimmed[0], viewport, 16, 16);
-      if (result !== null && result.unit === 'length') return result.value;
+    if (trimmed[0]!.kind === 'function' && trimmed[0]!.name === 'calc') {
+      var result = mathValue(trimmed[0]!, viewport, 16, 16);
+      if (result !== null && (result as CalcValue).unit === 'length') return (result as CalcValue).value;
     }
   }
   return null;
 }
 
-function containingBlockWidth(element, depth) {
+function containingBlockWidth(element: ImageElement, depth: number): number | null {
   if (depth > 8) return null;
   var parent = element.parentElement;
   if (parent === null || parent === undefined) return viewportSizeGlobal().width;
@@ -132,12 +132,12 @@ function containingBlockWidth(element, depth) {
   return containingBlockWidth(parent, depth + 1);
 }
 
-function aspectRatioOf(img) {
+function aspectRatioOf(img: ImageElement): number | null {
   var ratioText = styleTextOf(img, 'aspect-ratio');
   if (ratioText === null) return null;
   var parts = String(ratioText).split('/');
-  var numerator = parseFloat(parts[0]);
-  var denominator = parts.length > 1 ? parseFloat(parts[1]) : 1;
+  var numerator = parseFloat(parts[0]!);
+  var denominator = parts.length > 1 ? parseFloat(parts[1]!) : 1;
   if (!isFinite(numerator) || !isFinite(denominator) || denominator === 0 ||
       numerator <= 0) {
     return null;
@@ -145,7 +145,7 @@ function aspectRatioOf(img) {
   return numerator / denominator;
 }
 
-function concreteWidth(img) {
+function concreteWidth(img: ImageElement | null | undefined): number | null {
   // A layout approximation from the computed style: the width and height in
   // use (including CSS widths, logical sizes, aspect ratios and percentages).
   if (img === null || img === undefined) return null;
@@ -224,8 +224,8 @@ function concreteWidth(img) {
   return width;
 }
 
-function viewportSizeGlobal() {
-  var view = globalThis;
+function viewportSizeGlobal(): Viewport {
+  var view: { innerWidth?: number; innerHeight?: number } = globalThis;
   try {
     if (globalThis.document && globalThis.document.defaultView) {
       view = globalThis.document.defaultView;
@@ -234,19 +234,19 @@ function viewportSizeGlobal() {
   return viewportSize(view);
 }
 
-function parseSizesAttribute(sizes, img) {
+function parseSizesAttribute(sizes: unknown, img: ImageElement | null | undefined): number {
   var globalViewport = viewportSizeGlobal();
   if (sizes === null || sizes === undefined) return globalViewport.width;
   var tokens = cssTokens(String(sizes));
   var entries = splitCommaList(tokens);
   if (entries.length === 0) return globalViewport.width;
-  var size = null;
-  var lastAutoWidth = null;
+  var size: number | null = null;
+  var lastAutoWidth: number | null = null;
   for (var index = 0; index < entries.length; index++) {
-    var entry = trimTokens(entries[index]);
+    var entry = trimTokens(entries[index]!);
     if (entry.length === 0) continue;
-    if (entry.length === 1 && entry[0].kind === 'ident' &&
-        asciiLower(entry[0].value) === 'auto') {
+    if (entry.length === 1 && entry[0]!.kind === 'ident' &&
+        asciiLower(entry[0]!.value!) === 'auto') {
       if (img === null || img === undefined || !allowsAutoSizes(img)) continue;
       if (img.isConnected !== true) {
         LAST_AUTO_WIDTH.delete(img);
@@ -254,7 +254,7 @@ function parseSizesAttribute(sizes, img) {
       }
       if (!isBeingRendered(img)) {
         if (LAST_AUTO_WIDTH.has(img)) {
-          lastAutoWidth = LAST_AUTO_WIDTH.get(img);
+          lastAutoWidth = LAST_AUTO_WIDTH.get(img)!;
           return lastAutoWidth;
         }
         continue;
@@ -267,7 +267,7 @@ function parseSizesAttribute(sizes, img) {
       LAST_AUTO_WIDTH.set(img, width);
       return width;
     }
-    var value = sourceSizeValue([entry[entry.length - 1]], globalViewport);
+    var value = sourceSizeValue([entry[entry.length - 1]!], globalViewport);
     if (value === null) continue;
     var conditionTokens = trimTokens(entry.slice(0, entry.length - 1));
     if (conditionTokens.length === 0) return value;

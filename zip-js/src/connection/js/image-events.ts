@@ -1,7 +1,7 @@
-  function fireImageEvent(node, type) {
-    var document = node.ownerDocument || globalThis.document;
+  function fireImageEvent(node: ConnNode, type: string): void {
+    var document = (node.ownerDocument || globalThis.document) as ConnDocument;
     var view = document === null || document === undefined
-      ? null : document.defaultView;
+      ? null : document.defaultView as unknown as ConnView | null;
     if (typeof node.dispatchEvent === 'function') {
       node.dispatchEvent(new Event(type));
     }
@@ -12,7 +12,7 @@
           if (typeof globalThis.__zipInvokeEventHandler === 'function') {
             globalThis.__zipInvokeEventHandler(handler, node, new Event('load'));
           } else {
-            handler.call(node, new Event('load'));
+            (handler as (...args: unknown[]) => unknown).call(node, new Event('load'));
           }
         } catch (error) {
           report(error, view);
@@ -22,7 +22,7 @@
   }
   // Reports whether a `loading=lazy` image is not rendered or lies below the
   // viewport, so its request waits for a later scroll or render change.
-  function lazyImageDeferred(node) {
+  function lazyImageDeferred(node: ConnNode): boolean {
     var loading = node.getAttribute('loading');
     if (loading === null || String(loading).trim().toLowerCase() !== 'lazy') {
       return false;
@@ -31,32 +31,35 @@
     if (node.isConnected !== true) {
       return true;
     }
-    var document = node.ownerDocument || globalThis.document;
-    var view = document && document.defaultView ? document.defaultView : globalThis;
-    function styleOf(el) {
+    var document = (node.ownerDocument || globalThis.document) as ConnDocument;
+    var view = (document && document.defaultView
+      ? document.defaultView : globalThis) as unknown as ConnView;
+    function styleOf(el: ConnNode): CSSStyleDeclaration | null {
       try {
         var getter = view && typeof view.getComputedStyle === 'function'
           ? view.getComputedStyle : globalThis.getComputedStyle;
-        return typeof getter === 'function' ? getter.call(view, el) : null;
+        return typeof getter === 'function'
+          ? (getter as (this: unknown, el: ConnNode) => CSSStyleDeclaration | null).call(view, el)
+          : null;
       } catch (error) {
         return null;
       }
     }
-    function notRendered(el) {
+    function notRendered(el: ConnNode | null | undefined): boolean {
       if (el === null || el === undefined || el.nodeType !== 1) return false;
       var style = styleOf(el);
       return style !== null && String(style.display).toLowerCase() === 'none';
     }
-    var current = node;
+    var current: ConnNode | null | undefined = node;
     while (current && current.nodeType === 1) {
       if (notRendered(current)) return true;
       current = current.parentElement;
     }
     var frame = view && view.frameElement;
     while (frame && frame.nodeType === 1) {
-      var frameView = frame.ownerDocument && frame.ownerDocument.defaultView;
+      var frameView = (frame.ownerDocument && frame.ownerDocument.defaultView) as unknown as ConnView | null;
       if (frameView && frameView !== view && typeof frameView.getComputedStyle === 'function') {
-        var frameStyle = null;
+        var frameStyle: CSSStyleDeclaration | null = null;
         try { frameStyle = frameView.getComputedStyle(frame); } catch (error) {}
         if (frameStyle !== null && String(frameStyle.display).toLowerCase() === 'none') {
           return true;
@@ -66,7 +69,7 @@
       frame = frameView && frameView.frameElement;
     }
     var offset = 0;
-    var element = node;
+    var element: ConnNode | null | undefined = node;
     while (element && element.nodeType === 1) {
       var sibling = element.previousElementSibling;
       while (sibling) {
@@ -88,12 +91,12 @@
     var viewport = view && typeof view.innerHeight === 'number' ? view.innerHeight : 768;
     return offset > viewport;
   }
-  function loadedImageMap() {
-    var root = globalThis;
+  function loadedImageMap(): Record<string, Uint8Array> {
+    var root = globalThis as unknown as { __zipLoadedImages?: unknown };
     try {
       if ((globalThis as unknown as { top?: unknown }).top &&
           (globalThis as unknown as { top?: typeof globalThis }).top !== globalThis) {
-        root = (globalThis as unknown as { top: typeof globalThis }).top;
+        root = (globalThis as unknown as { top: typeof globalThis }).top as unknown as { __zipLoadedImages?: unknown };
       }
     } catch (error) {}
     var map = root.__zipLoadedImages;
@@ -101,14 +104,14 @@
       map = Object.create(null);
       try { root.__zipLoadedImages = map; } catch (error) {}
     }
-    return map;
+    return map as Record<string, Uint8Array>;
   }
   // SVG `use` external references: a local `#id` reference reports nothing,
   // while an external SVG that parses reports `load` and a missing or broken
   // one reports `error`.
-  var USE_STATE = new WeakMap();
+  var USE_STATE = new WeakMap<object, number>();
   var USE_SEQ = 0;
-  function svgUseHref(node) {
+  function svgUseHref(node: ConnNode): string | null {
     var href = null;
     try { href = node.getAttribute('href'); } catch (error) { href = null; }
     if (href === null || href === undefined) {
@@ -122,27 +125,27 @@
     if (href === null || href === undefined) return null;
     return String(href).trim();
   }
-  function fireUseEvent(node, type) {
-    var document_ = node.ownerDocument || globalThis.document;
+  function fireUseEvent(node: ConnNode, type: string): void {
+    var document_ = (node.ownerDocument || globalThis.document) as ConnDocument;
     var view = document_ === null || document_ === undefined
-      ? null : document_.defaultView;
+      ? null : document_.defaultView as unknown as ConnView | null;
     try {
       if (typeof node.dispatchEvent === 'function') {
         node.dispatchEvent(new Event(type));
       }
     } catch (error) { report(error, view); }
-    var handler = node['on' + type];
+    var handler = (node as unknown as Record<string, unknown>)['on' + type];
     if (typeof handler === 'function') {
       try {
         if (typeof globalThis.__zipInvokeEventHandler === 'function') {
           globalThis.__zipInvokeEventHandler(handler, node, new Event(type));
         } else {
-          handler.call(node, new Event(type));
+          (handler as (...args: unknown[]) => unknown).call(node, new Event(type));
         }
       } catch (error) { report(error, view); }
     }
   }
-  function startUseLoad(node) {
+  function startUseLoad(node: ConnNode): void {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
         node.localName !== 'use' || node.namespaceURI !== SVG) {
       return;
@@ -156,22 +159,22 @@
     if (href === null || href === '' || href.charAt(0) === '#') {
       return;
     }
-    var document_ = node.ownerDocument || globalThis.document;
+    var document_ = (node.ownerDocument || globalThis.document) as ConnDocument;
     var base = document_ && document_.baseURI ? document_.baseURI :
       (globalThis.location && globalThis.location.href ? globalThis.location.href : '');
-    function scheduleEvent(type) {
+    function scheduleEvent(type: string): void {
       // A document that changes the reference in the same task cancels the
       // event of the request that was in flight.
       setTimeout(function () {
         if (current()) fireUseEvent(node, type);
       }, 0);
     }
-    var url = null;
+    var url: string | null = null;
     try { url = new URL(href, base).href; } catch (error) {
       scheduleEvent('error');
       return;
     }
-    if (url.indexOf('data:') === 0) {
+    if (url!.indexOf('data:') === 0) {
       Promise.resolve().then(function () { scheduleEvent('error'); });
       return;
     }
@@ -180,7 +183,7 @@
       return;
     }
     try {
-      fetch(url).then(function (response) {
+      fetch(url as string).then(function (response): void | Promise<void> {
         if (!current()) return;
         if (!response || !response.ok) {
           scheduleEvent('error');

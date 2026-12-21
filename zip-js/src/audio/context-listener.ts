@@ -1,7 +1,22 @@
+interface AudioListenerLike {
+  _context: BaseAudioContext;
+  _params: AudioParam[];
+  _positionX: AudioParam;
+  _positionY: AudioParam;
+  _positionZ: AudioParam;
+  _forwardX: AudioParam;
+  _forwardY: AudioParam;
+  _forwardZ: AudioParam;
+  _upX: AudioParam;
+  _upY: AudioParam;
+  _upZ: AudioParam;
+  [key: string]: unknown;
+}
+
 // ---------------------------------------------------------------------------
 // The listener
 
-function AudioListener(context, token) {
+function AudioListener(this: AudioListenerLike, context: BaseAudioContext, token: unknown) {
   if (token !== __audioInternal) {
     throw audioTypeError("Illegal constructor");
   }
@@ -20,11 +35,11 @@ function AudioListener(context, token) {
 ['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].forEach(function (name) {
   var key = '_' + name;
   Object.defineProperty(AudioListener.prototype, name, {
-    get: function () { return this[key]; }, configurable: true, enumerable: true
+    get: function (this: AudioListenerLike) { return this[key]; }, configurable: true, enumerable: true
   });
 });
 AudioListener.prototype.constructor = AudioListener;
-AudioListener.prototype.setPosition = function (x, y, z) {
+AudioListener.prototype.setPosition = function (this: AudioListenerLike, x: unknown, y: unknown, z: unknown) {
   var px = toFloat(x, 'The position is not a valid float');
   var py = toFloat(y, 'The position is not a valid float');
   var pz = toFloat(z, 'The position is not a valid float');
@@ -32,7 +47,7 @@ AudioListener.prototype.setPosition = function (x, y, z) {
   this._positionY.value = py;
   this._positionZ.value = pz;
 };
-AudioListener.prototype.setOrientation = function (x, y, z, xUp, yUp, zUp) {
+AudioListener.prototype.setOrientation = function (this: AudioListenerLike, x: unknown, y: unknown, z: unknown, xUp: unknown, yUp: unknown, zUp: unknown) {
   var fx = toFloat(x, 'The orientation is not a valid float');
   var fy = toFloat(y, 'The orientation is not a valid float');
   var fz = toFloat(z, 'The orientation is not a valid float');
@@ -55,12 +70,12 @@ function AudioSinkInfo() {
   throw audioTypeError("Illegal constructor");
 }
 Object.defineProperty(AudioSinkInfo.prototype, 'type', {
-  get: function () { return this._type; }, configurable: true
+  get: function (this: { _type?: unknown }) { return this._type; }, configurable: true
 });
 Object.defineProperty(AudioSinkInfo.prototype, Symbol.toStringTag, {
   value: 'AudioSinkInfo', configurable: true
 });
-function createAudioSinkInfo(type) {
+function createAudioSinkInfo(type: unknown): { _type?: unknown } {
   var info = Object.create(AudioSinkInfo.prototype);
   Object.defineProperty(info, '_type', { value: type, writable: true, configurable: true });
   return info;

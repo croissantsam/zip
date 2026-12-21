@@ -1,11 +1,11 @@
 // The channel mixing rules of the specification, in place.
-function computeNumberOfChannels(connections, channelCount, mode) {
+function computeNumberOfChannels(connections: number[], channelCount: number, mode: string): number {
   if (mode === 'explicit') {
     return channelCount;
   }
   var computed = 1;
   for (var index = 0; index < connections.length; ++index) {
-    computed = Math.max(computed, connections[index]);
+    computed = Math.max(computed, connections[index]!!);
   }
   if (mode === 'clamped-max') {
     computed = Math.min(computed, channelCount);
@@ -13,18 +13,18 @@ function computeNumberOfChannels(connections, channelCount, mode) {
   return computed;
 }
 
-function discreteSum(input, output) {
+function discreteSum(input: AudioBufferInstance, output: AudioBufferInstance): void {
   var count = Math.min(input.numberOfChannels, output.numberOfChannels);
   for (var channel = 0; channel < count; ++channel) {
     var from = input.getChannelData(channel);
     var into = output.getChannelData(channel);
     for (var index = 0; index < into.length; ++index) {
-      into[index] = f32(into[index] + from[index]);
+      into[index] = f32(into[index]! + from[index]!);
     }
   }
 }
 
-function speakersSum(input, output) {
+function speakersSum(input: AudioBufferInstance, output: AudioBufferInstance): void {
   var inCount = input.numberOfChannels;
   var outCount = output.numberOfChannels;
   var length = output.length;
@@ -34,7 +34,7 @@ function speakersSum(input, output) {
       var from = input.getChannelData(channel);
       var into = output.getChannelData(channel);
       for (index = 0; index < length; ++index) {
-        into[index] = f32(into[index] + from[index]);
+        into[index] = f32(into[index]! + from[index]!);
       }
     }
     return;
@@ -46,8 +46,8 @@ function speakersSum(input, output) {
       var left = output.getChannelData(0);
       var right = output.getChannelData(1);
       for (index = 0; index < length; ++index) {
-        left[index] = f32(left[index] + mono[index]);
-        right[index] = f32(right[index] + mono[index]);
+        left[index] = f32(left[index]! + mono[index]!);
+        right[index] = f32(right[index]! + mono[index]!);
       }
       return;
     }
@@ -55,7 +55,7 @@ function speakersSum(input, output) {
       var center = input.getChannelData(0);
       var middle = output.getChannelData(2);
       for (index = 0; index < length; ++index) {
-        middle[index] = f32(middle[index] + center[index]);
+        middle[index] = f32(middle[index]! + center[index]!);
       }
       return;
     }
@@ -65,8 +65,8 @@ function speakersSum(input, output) {
       var outLeft = output.getChannelData(0);
       var outRight = output.getChannelData(1);
       for (index = 0; index < length; ++index) {
-        outLeft[index] = f32(outLeft[index] + inLeft[index]);
-        outRight[index] = f32(outRight[index] + inRight[index]);
+        outLeft[index] = f32(outLeft[index]! + inLeft[index]!);
+        outRight[index] = f32(outRight[index]! + inRight[index]!);
       }
       return;
     }
@@ -80,10 +80,10 @@ function speakersSum(input, output) {
       var six4 = output.getChannelData(4);
       var six5 = output.getChannelData(5);
       for (index = 0; index < length; ++index) {
-        six0[index] = f32(six0[index] + quad0[index]);
-        six1[index] = f32(six1[index] + quad1[index]);
-        six4[index] = f32(six4[index] + quad2[index]);
-        six5[index] = f32(six5[index] + quad3[index]);
+        six0[index] = f32(six0[index]! + quad0[index]!);
+        six1[index] = f32(six1[index]! + quad1[index]!);
+        six4[index] = f32(six4[index]! + quad2[index]!);
+        six5[index] = f32(six5[index]! + quad3[index]!);
       }
       return;
     }
@@ -96,7 +96,7 @@ function speakersSum(input, output) {
     var pair1 = input.getChannelData(1);
     var monoOut = output.getChannelData(0);
     for (index = 0; index < length; ++index) {
-      monoOut[index] = f32(monoOut[index] + 0.5 * (pair0[index] + pair1[index]));
+      monoOut[index] = f32(monoOut[index]! + 0.5 * (pair0[index]! + pair1[index]!));
     }
     return;
   }
@@ -107,7 +107,7 @@ function speakersSum(input, output) {
     var four3 = input.getChannelData(3);
     var fourOut = output.getChannelData(0);
     for (index = 0; index < length; ++index) {
-      fourOut[index] = f32(fourOut[index] + 0.25 * (four0[index] + four1[index] + four2[index] + four3[index]));
+      fourOut[index] = f32(fourOut[index]! + 0.25 * (four0[index]! + four1[index]! + four2[index]! + four3[index]!));
     }
     return;
   }
@@ -120,7 +120,7 @@ function speakersSum(input, output) {
     var sixOut = output.getChannelData(0);
     var scale = Math.sqrt(0.5);
     for (index = 0; index < length; ++index) {
-      sixOut[index] = f32(sixOut[index] + scale * (sixIn0[index] + sixIn1[index]) + sixIn2[index] + 0.5 * (sixIn4[index] + sixIn5[index]));
+      sixOut[index] = f32(sixOut[index]! + scale * (sixIn0[index]! + sixIn1[index]!) + sixIn2[index]! + 0.5 * (sixIn4[index]! + sixIn5[index]!));
     }
     return;
   }
@@ -132,8 +132,8 @@ function speakersSum(input, output) {
     var quadOutL = output.getChannelData(0);
     var quadOutR = output.getChannelData(1);
     for (index = 0; index < length; ++index) {
-      quadOutL[index] = f32(quadOutL[index] + 0.5 * (quadTo2L[index] + quadTo2SL[index]));
-      quadOutR[index] = f32(quadOutR[index] + 0.5 * (quadTo2R[index] + quadTo2SR[index]));
+      quadOutL[index] = f32(quadOutL[index]! + 0.5 * (quadTo2L[index]! + quadTo2SL[index]!));
+      quadOutR[index] = f32(quadOutR[index]! + 0.5 * (quadTo2R[index]! + quadTo2SR[index]!));
     }
     return;
   }
@@ -147,8 +147,8 @@ function speakersSum(input, output) {
     var surroundR = output.getChannelData(1);
     var surroundScale = Math.sqrt(0.5);
     for (index = 0; index < length; ++index) {
-      surroundL[index] = f32(surroundL[index] + surround0[index] + surroundScale * (surround2[index] + surround4[index]));
-      surroundR[index] = f32(surroundR[index] + surround1[index] + surroundScale * (surround2[index] + surround5[index]));
+      surroundL[index] = f32(surroundL[index]! + surround0[index]! + surroundScale * (surround2[index]! + surround4[index]!));
+      surroundR[index] = f32(surroundR[index]! + surround1[index]! + surroundScale * (surround2[index]! + surround5[index]!));
     }
     return;
   }
@@ -164,10 +164,10 @@ function speakersSum(input, output) {
     var surroundOut3 = output.getChannelData(3);
     var quadScale = Math.sqrt(0.5);
     for (index = 0; index < length; ++index) {
-      surroundOut0[index] = f32(surroundOut0[index] + surroundQuad0[index] + quadScale * surroundQuad2[index]);
-      surroundOut1[index] = f32(surroundOut1[index] + surroundQuad1[index] + quadScale * surroundQuad2[index]);
-      surroundOut2[index] = f32(surroundOut2[index] + surroundQuad4[index]);
-      surroundOut3[index] = f32(surroundOut3[index] + surroundQuad5[index]);
+      surroundOut0[index] = f32(surroundOut0[index]! + surroundQuad0[index]! + quadScale * surroundQuad2[index]!);
+      surroundOut1[index] = f32(surroundOut1[index]! + surroundQuad1[index]! + quadScale * surroundQuad2[index]!);
+      surroundOut2[index] = f32(surroundOut2[index]! + surroundQuad4[index]!);
+      surroundOut3[index] = f32(surroundOut3[index]! + surroundQuad5[index]!);
     }
     return;
   }
@@ -176,7 +176,7 @@ function speakersSum(input, output) {
 
 // Sums one rendered input into an output of the node's computed channel
 // count, honouring the node's interpretation.
-function mixInto(input, output, interpretation) {
+function mixInto(input: AudioBufferInstance, output: AudioBufferInstance, interpretation: string): void {
   if (input.numberOfChannels === output.numberOfChannels) {
     if (interpretation === 'discrete') {
       discreteSum(input, output);

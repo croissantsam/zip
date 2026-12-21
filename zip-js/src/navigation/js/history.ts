@@ -1,21 +1,21 @@
 
-  globalThis.Navigation = Navigation;
+  (globalThis as unknown as { Navigation: unknown }).Navigation = Navigation;
   (globalThis as unknown as { NavigationHistoryEntry: unknown }).NavigationHistoryEntry = NavigationHistoryEntry;
-  globalThis.NavigateEvent = NavigateEvent;
-  globalThis.NavigationCurrentEntryChangeEvent = NavigationCurrentEntryChangeEvent;
-  globalThis.NavigationDestination = NavigationDestination;
-  globalThis.NavigationTransition = NavigationTransition;
+  (globalThis as unknown as { NavigateEvent: unknown }).NavigateEvent = NavigateEvent;
+  (globalThis as unknown as { NavigationCurrentEntryChangeEvent: unknown }).NavigationCurrentEntryChangeEvent = NavigationCurrentEntryChangeEvent;
+  (globalThis as unknown as { NavigationDestination: unknown }).NavigationDestination = NavigationDestination;
+  (globalThis as unknown as { NavigationTransition: unknown }).NavigationTransition = NavigationTransition;
 
   var instance = new Navigation();
 
-  function syncHistoryEntry(url, state, type) {
+  function syncHistoryEntry(url: unknown, state: unknown, type: string) {
     if (typeof globalThis.__zipHistorySync !== 'function') return;
     try {
       globalThis.__zipHistorySync(url, state === undefined ? null : state, type);
     } catch (error) {}
   }
 
-  function dispatchHashChange(oldURL, newURL) {
+  function dispatchHashChange(oldURL: string, newURL: string) {
     if (typeof setTimeout !== 'function') return;
     setTimeout(function () {
       var EventCtor = typeof globalThis.HashChangeEvent === 'function'
@@ -31,7 +31,7 @@
     }, 0);
   }
 
-  function navigateFrameElement(frameElement, url, options) {
+  function navigateFrameElement(frameElement: Element | null | undefined, url: string, options: unknown) {
     var parentGlobal = (globalThis as unknown as { parent?: typeof globalThis }).parent;
     if (parentGlobal !== null && parentGlobal !== undefined &&
         parentGlobal !== globalThis &&
@@ -46,7 +46,7 @@
     return false;
   }
 
-  function navigateFromEnvironment(url, state, type, userInitiated, flags) {
+  function navigateFromEnvironment(url: unknown, state: unknown, type: string, userInitiated: boolean, flags: NavFlags) {
     abortOngoing();
     var generation = ++navigationGeneration;
     flags = flags || {};
@@ -85,8 +85,8 @@
     var hashChange = flags.hashChange === false
       ? false
       : (sameDocument && fragmentOf(target) !== fragmentOf(here));
-    var before = entries[current];
-    var beforeRecord = RECORDS.get(before);
+    var before = entries[current]!;
+    var beforeRecord = RECORDS.get(before)!;
     var entryState = state;
     if (entryState === undefined && flags.carryState === true && sameDocument) {
       entryState = copyState(beforeRecord.state);
@@ -165,7 +165,7 @@
         sourceElement.ownerDocument) {
       try {
         var sourceView = sourceElement.ownerDocument.defaultView;
-        if (sourceView && (sourceView.__zipOpaqueOrigin === true ||
+        if (sourceView && ((sourceView as unknown as { __zipOpaqueOrigin?: unknown }).__zipOpaqueOrigin === true ||
             sourceView.origin === 'null' ||
             (sourceView.location && sourceView.location.origin === 'null'))) {
           sourceElement = null;
@@ -242,7 +242,7 @@
           beforeRecord.scrollY = currentScrollY();
         }
         var crossEntry = createEntry(finalURL, finalKey, finalId, finalState, intercepted);
-        var crossRemoved = [];
+        var crossRemoved: NavigationHistoryEntry[] = [];
         if (finalType === 'replace') {
           beforeRecord.index = -1;
           entries[current] = crossEntry;
@@ -262,14 +262,14 @@
           disposeEntries(crossRemoved);
         }
         prepareScroll(event, finalURL, undefined, intercepted);
-        self.__finishIntercept(event, entries[current]);
+        self.__finishIntercept(event, entries[current]!);
         return intercepted ? 'intercepted' : true;
       }
       if (flags.noScroll !== true) {
         beforeRecord.scrollY = currentScrollY();
       }
       var entry = createEntry(finalURL, finalKey, finalId, finalState, true);
-      var removed = [];
+      var removed: NavigationHistoryEntry[] = [];
       if (finalType === 'replace') {
         beforeRecord.index = -1;
         entries[current] = entry;
@@ -293,7 +293,7 @@
         dispatchCurrentEntryChange(self, finalType, before);
         disposeEntries(removed);
       }
-      self.__finishIntercept(event, entries[current]);
+      self.__finishIntercept(event, entries[current]!);
       if (hashChange && flags.noHashChangeEvent !== true) {
         dispatchHashChange(here, finalURL);
       }

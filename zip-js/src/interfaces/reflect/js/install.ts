@@ -1,18 +1,18 @@
-  var NAMES = Object.create(null);
+  var NAMES: Record<string, boolean> = Object.create(null);
   for (var tagName in TABLE) {
-    var entries = TABLE[tagName];
+    var entries = TABLE[tagName]!;
     for (var key in entries) {
       NAMES[key] = true;
     }
   }
 
-  function installAccessor(prototype, name) {
+  function installAccessor(prototype: object, name: string): void {
     var old = Object.getOwnPropertyDescriptor(prototype, name);
     PREVIOUS[name] = old === undefined ? null : old;
     Object.defineProperty(prototype, name, {
       configurable: true,
       enumerable: old !== undefined && old.enumerable === true,
-      get: function () {
+      get: function (this: ReflectElement) {
         if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
           if (NAMES[name] === true) throw new TypeError('Illegal invocation');
           return undefined;
@@ -26,7 +26,7 @@
         if (old !== undefined && typeof old.get === 'function') return old.get.call(this);
         return undefined;
       },
-      set: function (value) {
+      set: function (this: ReflectElement, value: unknown) {
         if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
           if (NAMES[name] === true) throw new TypeError('Illegal invocation');
           return;
@@ -71,13 +71,13 @@
   Object.defineProperty(Element.prototype, 'nonce', {
     configurable: true,
     enumerable: true,
-    get: function () {
+    get: function (this: ReflectElement) {
       if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
         throw new TypeError('Illegal invocation');
       }
       return nonceRead(this);
     },
-    set: function (value) {
+    set: function (this: ReflectElement, value: unknown) {
       if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
         throw new TypeError('Illegal invocation');
       }
@@ -108,10 +108,10 @@
     installAccessor(globalThis.HTMLBodyElement.prototype, 'text');
   }
   ['HTMLSourceElement', 'HTMLLinkElement', 'HTMLMetaElement',
-   'HTMLStyleElement'].forEach(function (interfaceName) {
-    var constructor = globalThis[interfaceName];
+   'HTMLStyleElement'].forEach(function (interfaceName: string) {
+    var constructor = (globalThis as unknown as Record<string, unknown>)[interfaceName];
     if (typeof constructor === 'function') {
-      installAccessor(constructor.prototype, 'media');
+      installAccessor((constructor as { prototype: object }).prototype, 'media');
     }
   });
 

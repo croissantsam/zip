@@ -7,8 +7,14 @@
   }
   (globalThis as unknown as { __zipPartialUpdateClasses: boolean }).__zipPartialUpdateClasses = true;
 
-  function make(name) {
-    return function (html) {
+  interface PositionalNode {
+    parentNode?: PositionalNode | null;
+    nodeType?: number;
+    __zipIsTemplateContents?: boolean;
+  }
+
+  function make(name: string): (this: PositionalNode, html: unknown) => unknown {
+    return function (this: PositionalNode, html: unknown) {
       var options = arguments.length > 1 ? arguments[1] : undefined;
       if (name.slice(-6) === 'Unsafe' &&
           typeof globalThis.__zipResolvePartialInput === 'function') {
@@ -21,13 +27,13 @@
         rejectPlainFragment(this);
       }
       return globalThis.__zipPartialUpdate(this, name, html, options);
-    };
+    } as (this: PositionalNode, html: unknown) => unknown;
   }
 
   // A sibling position on a node whose parent is a plain document fragment is a
   // hierarchy error. The content of a template and a shadow root are fragments
   // with a host, and they accept the insert.
-  function rejectPlainFragment(receiver) {
+  function rejectPlainFragment(receiver: PositionalNode): void {
     var parent = receiver.parentNode;
     if (parent === null || parent === undefined || parent.nodeType !== 11) {
       return;
@@ -42,9 +48,9 @@
       'The parent is a document fragment', 'HierarchyRequestError');
   }
 
-  function install(target, names) {
+  function install(target: object, names: string[]): void {
     for (var index = 0; index < names.length; index++) {
-      var name = names[index];
+      var name = names[index]!;
       var method = make(name);
       Object.defineProperty(method, 'name', {value: name, configurable: true});
       Object.defineProperty(target, name, {
@@ -78,7 +84,7 @@
   // not one of the partial-update methods: a sibling position on a node with no
   // parent, or on a node whose parent is a document, throws instead of doing
   // nothing.
-  var insertAdjacentHTML = function (position, text) {
+  var insertAdjacentHTML = function (this: Element, position: string, text: string) {
     if (arguments.length < 2) {
       throw new TypeError(
         "Failed to execute 'insertAdjacentHTML': 2 arguments required, but only " +

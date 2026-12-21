@@ -18,7 +18,7 @@
   });
 
   method(elementProto, 'getAttributeNames', function () {
-    return requireElement(this).map(function (row) { return row[0]; });
+    return requireElement(this).map(function (row: AttributeRow) { return row[0]; });
   });
 
   method(elementProto, 'getAttributeNode', function (name) {
@@ -59,18 +59,19 @@
   method(elementProto, 'toggleAttribute', function (qualifiedName, force) {
     var qualified = attributeName(this, checkNewAttributeName(qualifiedName));
     var rows = requireElement(this);
-    var stored = null;
+    var stored: string | null = null;
     for (var index = 0; index < rows.length; index++) {
-      if (rows[index][0] === qualified) {
-        stored = rows[index][0];
+      var row = rows[index]!;
+      if (row[0] === qualified) {
+        stored = row[0];
         break;
       }
     }
     var present = stored !== null;
     if (force === undefined) {
       if (present) {
-        surrender(this, stored);
-        globalThis.__zipAttributeRemove(this, stored);
+        surrender(this, stored!);
+        globalThis.__zipAttributeRemove(this, stored!);
         return false;
       }
       globalThis.__zipAttributeSet(this, qualified, '');
@@ -83,8 +84,8 @@
       return true;
     }
     if (present) {
-      surrender(this, stored);
-      globalThis.__zipAttributeRemove(this, stored);
+      surrender(this, stored!);
+      globalThis.__zipAttributeRemove(this, stored!);
     }
     return false;
   });

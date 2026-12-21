@@ -1,5 +1,5 @@
   Object.defineProperty(view, 'open', {
-    value: function open(url, target, features) {
+    value: function open(url: unknown, target: unknown, features: unknown) {
       if (typeof globalThis.__zipUnloading === 'function' &&
           globalThis.__zipUnloading()) {
         return null;
@@ -118,7 +118,7 @@
       }
       // A reserved target such as `_blank` never names a window.
       var windowName = lowered === '_blank' ? '' : name;
-      var proxy = windowProxy(new WindowProxy(id, href, windowName, view));
+      var proxy = windowProxy(new (WindowProxy as unknown as new (...args: unknown[]) => WindowProxyState)(id, href, windowName, view));
       if (lowered !== '_blank') OPENED[name] = proxy;
       return proxy;
     },

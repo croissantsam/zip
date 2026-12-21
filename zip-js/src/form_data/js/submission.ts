@@ -1,11 +1,11 @@
-  function submitterAttribute(submitter, name) {
+  function submitterAttribute(submitter: FormControlLike | null | undefined, name: string): string | null {
     if (submitter === null || submitter === undefined ||
         typeof submitter.getAttribute !== 'function') return null;
     var value = submitter.getAttribute(name);
     return value === null ? null : String(value);
   }
 
-  function submissionMethod(form, submitter) {
+  function submissionMethod(form: FormControlLike, submitter: FormControlLike | null | undefined): string {
     var override = submitterAttribute(submitter, 'formmethod');
     var text = override !== null
       ? override
@@ -14,7 +14,7 @@
     return text === 'post' || text === 'dialog' ? text : 'get';
   }
 
-  function submissionTarget(form, submitter) {
+  function submissionTarget(form: FormControlLike, submitter: FormControlLike | null | undefined): string {
     var override = submitterAttribute(submitter, 'formtarget');
     if (override !== null) return override;
     return String(form.target === undefined || form.target === null ? '' : form.target);
@@ -23,10 +23,10 @@
   // The address of a submission, as the page writes it. A relative action
   // stays relative, so the frame loader resolves it against the address of the
   // page, as a browser does. A missing or empty action is the document itself.
-  function submissionAddress(form, submitter) {
+  function submissionAddress(form: FormControlLike, submitter: FormControlLike | null | undefined): string {
     var attribute = submitterAttribute(submitter, 'formaction');
     if (attribute === null && typeof form.getAttribute === 'function') {
-      attribute = form.getAttribute('action');
+      attribute = form.getAttribute!('action') as string | null;
       if (attribute !== null) attribute = String(attribute);
     }
     if (attribute !== null && attribute !== '') return attribute;
@@ -38,7 +38,7 @@
   // A window needs an absolute address. A relative action resolves against the
   // base URL of the document, while an empty or missing action is already the
   // absolute URL of the document from `submissionAddress`.
-  function absoluteAddress(form, url) {
+  function absoluteAddress(form: FormControlLike, url: string): string {
     var document = form.ownerDocument;
     var base = document === null || document === undefined ? null : document.baseURI;
     if (typeof base !== 'string' || base === '') {
@@ -52,7 +52,7 @@
     }
   }
 
-  function canonicalEncoding(label) {
+  function canonicalEncoding(label: unknown): string {
     var lower = asciiLowerText(String(label).trim());
     if (lower === '' || lower === 'utf-8' || lower === 'utf8' ||
         lower === 'unicode-1-1-utf-8') return 'UTF-8';
@@ -62,12 +62,13 @@
     return String(label).trim();
   }
 
-  function submissionEncoding(form) {
+  function submissionEncoding(form: FormControlLike | null | undefined): string {
     if (form === null || form === undefined) return 'UTF-8';
     var raw = typeof form.acceptCharset === 'string' ? form.acceptCharset : '';
     var labels = raw.split(',');
     for (var index = 0; index < labels.length; index++) {
-      if (labels[index].trim() !== '') return canonicalEncoding(labels[index]);
+      var label = labels[index]!;
+      if (label.trim() !== '') return canonicalEncoding(label);
     }
     var document_ = form.ownerDocument;
     if (document_ !== null && document_ !== undefined &&
@@ -77,7 +78,7 @@
     return 'UTF-8';
   }
 
-  var CP1252_HIGH = {
+  var CP1252_HIGH: Record<number, number> = {
     0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85,
     0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A,
     0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92,
@@ -86,7 +87,7 @@
     0x017E: 0x9E, 0x0178: 0x9F
   };
 
-  function encodingKey(encoding) {
+  function encodingKey(encoding: unknown): string {
     var lower = asciiLowerText(String(encoding === undefined || encoding === null
       ? 'UTF-8' : encoding).trim());
     if (lower === 'windows-1252' || lower === 'iso-8859-1' || lower === 'latin1' ||
@@ -94,15 +95,15 @@
     return 'utf-8';
   }
 
-  function normalizeLineEndings(text) {
+  function normalizeLineEndings(text: unknown): string {
     return String(text).replace(/\r\n|\r|\n/g, '\r\n');
   }
 
-  function utf8Bytes(text) {
+  function utf8Bytes(text: unknown): number[] {
     var value = usvString(text);
-    var bytes = [];
+    var bytes: number[] = [];
     for (var index = 0; index < value.length; index++) {
-      var code = value.codePointAt(index);
+      var code = value.codePointAt(index)!;
       if (code > 0xFFFF) index += 1;
       if (code < 0x80) {
         bytes.push(code);
@@ -119,16 +120,16 @@
     return bytes;
   }
 
-  function charsetBytes(text, encoding) {
+  function charsetBytes(text: unknown, encoding: unknown): number[] {
     if (encodingKey(encoding) === 'utf-8') return utf8Bytes(text);
     var value = usvString(text);
-    var bytes = [];
+    var bytes: number[] = [];
     for (var index = 0; index < value.length; index++) {
-      var code = value.codePointAt(index);
+      var code = value.codePointAt(index)!;
       if (code > 0xFFFF) index += 1;
       var byte = null;
       if (code <= 0xFF) byte = code;
-      else if (CP1252_HIGH[code] !== undefined) byte = CP1252_HIGH[code];
+      else if (CP1252_HIGH[code] !== undefined) byte = CP1252_HIGH[code]!;
       if (byte === null) {
         var reference = '&#' + code + ';';
         for (var at = 0; at < reference.length; at++) {
@@ -141,7 +142,7 @@
     return bytes;
   }
 
-  function binaryString(bytes) {
+  function binaryString(bytes: number[]): string {
     var out = '';
     for (var index = 0; index < bytes.length; index += 0x2000) {
       var chunk = bytes.slice(index, Math.min(index + 0x2000, bytes.length));
@@ -151,11 +152,11 @@
   }
 
   // One component of a urlencoded body. A space is a `+`, as the encoding says.
-  function encodeComponent(text, encoding) {
+  function encodeComponent(text: unknown, encoding: unknown): string {
     var bytes = charsetBytes(normalizeLineEndings(String(text)), encoding);
     var out = '';
     for (var index = 0; index < bytes.length; index++) {
-      var byte = bytes[index];
+      var byte = bytes[index]!;
       if (byte === 0x20) {
         out += '+';
       } else if ((byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) ||
@@ -170,10 +171,10 @@
   }
 
   // A file entry travels as its name in the urlencoded form.
-  function entryText(value) {
+  function entryText(value: unknown): string {
     if (value !== null && typeof value === 'object' &&
-        typeof value.name === 'string' && typeof value.size === 'number') {
-      return String(value.name);
+        typeof (value as { name?: unknown }).name === 'string' && typeof (value as { size?: unknown }).size === 'number') {
+      return String((value as { name?: unknown }).name);
     }
     return String(value);
   }

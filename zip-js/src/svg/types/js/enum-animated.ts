@@ -1,7 +1,9 @@
   // ----- SVGAnimatedEnumeration ------------------------------------------
 
-  var ENUM_STATE = new WeakMap();
-  function enumBaseValue(state) {
+  interface EnumOptions { initial: number; orient?: boolean; values?: Record<string, string>; }
+  interface EnumState { element: Element; attr: string; options: EnumOptions; }
+  var ENUM_STATE = new WeakMap<object, EnumState>();
+  function enumBaseValue(state: EnumState): number {
     var raw = state.element.getAttribute(state.attr);
     if (state.options.orient) {
       if (raw === null) return 2;
@@ -12,12 +14,12 @@
     }
     if (raw === null) return state.options.initial;
     var keyword = String(raw).replace(TRIM, '');
-    for (var key in state.options.values) {
-      if (state.options.values[key] === keyword) return Number(key);
+    for (var key in state.options.values ?? {}) {
+      if (state.options.values![key] === keyword) return Number(key);
     }
     return state.options.initial;
   }
-  function enumSetter(state, value) {
+  function enumSetter(state: EnumState, value: unknown): void {
     var number = Number(value);
     if (!Number.isFinite(number)) number = 0;
     number = Math.trunc(number);
@@ -40,18 +42,18 @@
       }
       throw new TypeError('The provided value is not a valid enumeration value.');
     }
-    var keyword = state.options.values[number];
+    var keyword = state.options.values![number];
     if (keyword === undefined) {
       throw new TypeError('The provided value is not a valid enumeration value.');
     }
     state.element.setAttribute(state.attr, keyword);
   }
   accessor(SVGAnimatedEnumeration.prototype, 'baseVal',
-    function () { return enumBaseValue(ENUM_STATE.get(this)); },
-    function (value) { enumSetter(ENUM_STATE.get(this), value); });
+    function () { return enumBaseValue(ENUM_STATE.get(this)!); },
+    function (value) { enumSetter(ENUM_STATE.get(this)!, value); });
   accessor(SVGAnimatedEnumeration.prototype, 'animVal',
     function () {
-      var state = ENUM_STATE.get(this);
+      var state = ENUM_STATE.get(this)!;
       var animated = animatedValue(state.element, state.attr);
       if (animated !== null) {
         var trimmed = animated.replace(TRIM, '');
@@ -60,13 +62,13 @@
           if (trimmed === 'auto-start-reverse') return 3;
           return 2;
         }
-        for (var key in state.options.values) {
-          if (state.options.values[key] === trimmed) return Number(key);
+        for (var key in state.options.values ?? {}) {
+          if (state.options.values![key] === trimmed) return Number(key);
         }
       }
       return enumBaseValue(state);
     });
-  globalThis.__zipSvgAnimatedEnumeration = function (element, attr, options: { initial: number; orient?: boolean; values?: Record<string, string> }) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedEnumeration'] = function (element: Element, attr: string, options: EnumOptions) {
     var key = 'enum:' + attr + ':' + options.initial;
     return cachedValue(element, key, function () {
       var object = Object.create(SVGAnimatedEnumeration.prototype);
@@ -76,27 +78,27 @@
   };
 
   // Expose the factories for the list and element modules.
-  globalThis.__zipSvgInterfaceNamed = interfaceNamed;
-  globalThis.__zipSvgParseNumber = parseNumber;
-  globalThis.__zipSvgParseInteger = parseInteger;
-  globalThis.__zipSvgParseLength = parseLength;
-  globalThis.__zipSvgFormatNumber = formatNumber;
-  globalThis.__zipSvgAnimatedNumberPrototype = SVGAnimatedNumber.prototype;
-  globalThis.__zipSvgAnimatedIntegerPrototype = SVGAnimatedInteger.prototype;
-  globalThis.__zipSvgAngleRead = function (object) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgInterfaceNamed'] = interfaceNamed;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgParseNumber'] = parseNumber;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgParseInteger'] = parseInteger;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgParseLength'] = parseLength;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgFormatNumber'] = formatNumber;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedNumberPrototype'] = SVGAnimatedNumber.prototype;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedIntegerPrototype'] = SVGAnimatedInteger.prototype;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAngleRead'] = function (object: object) {
     var state = angleState(object);
     return {unitType: state.unitType, valueInSpecifiedUnits: state.valueInSpecifiedUnits};
   };
-  globalThis.__zipSvgAngleText = function (raw) {
-    return angleText(raw);
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAngleText'] = function (raw: unknown) {
+    return angleText(raw as AngleState);
   };
-  globalThis.__zipSvgMakeLength = makeLength;
-  globalThis.__zipSvgMakeNumber = makeNumber;
-  globalThis.__zipSvgMakeAngle = makeAngle;
-  globalThis.__zipSvgMakeRect = makeRect;
-  globalThis.__zipSvgMakePoint = makePoint;
-  globalThis.__zipSvgMakeMatrix = makeMatrix;
-  globalThis.__zipSvgMakeTransform = function (matrix) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgMakeLength'] = makeLength;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgMakeNumber'] = makeNumber;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgMakeAngle'] = makeAngle;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgMakeRect'] = makeRect;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgMakePoint'] = makePoint;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgMakeMatrix'] = makeMatrix;
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgMakeTransform'] = function (matrix: object | null | undefined) {
     var object = makeTransform();
     if (matrix !== undefined && matrix !== null) {
       var values = matrixState(matrix);

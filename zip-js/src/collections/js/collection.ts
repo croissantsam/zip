@@ -3,16 +3,40 @@
   var MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
   var INDEX_LIMIT = 4294967295;
 
-  var BRAND = new WeakSet();
-  var ITEMS = new WeakMap();
-  var NAMED = new WeakMap();
-  var ELEMENT_CHILDREN = new WeakMap();
+  interface CollectionNode {
+    nodeType: number;
+    namespaceURI: string | null;
+    localName: string;
+    prefix?: string | null;
+    firstChild: CollectionNode | null;
+    nextSibling: CollectionNode | null;
+    previousSibling?: CollectionNode | null;
+    parentNode?: CollectionNode | null;
+    ownerDocument?: CollectionNode | null;
+    getAttribute(name: string): string | null;
+    hasAttribute(name: string): boolean;
+    contentType?: string;
+    contentWindow?: unknown;
+  }
+  interface CollectionLookup {
+    (list: CollectionNode[], name: string): CollectionNode | null;
+  }
+  interface CollectionIterator {
+    next(): { value: CollectionNode | undefined; done: boolean };
+    [Symbol.iterator]?: () => CollectionIterator;
+  }
+
+  var BRAND = new WeakSet<object>();
+  var ITEMS = new WeakMap<object, () => CollectionNode[]>();
+  var NAMED = new WeakMap<object, CollectionLookup>();
+  var ELEMENT_CHILDREN = new WeakMap<object, object>();
   // Reads an intrinsic getter without going through a form named property.
   // Properties without a hidden alias, such as `nextSibling`, fall back to the
   // normal getter.
-  function intrinsic(object, name) {
-    var value = object['__zip$' + name];
-    return value === undefined ? object[name] : value;
+  function intrinsic(object: object, name: string): unknown {
+    var record = object as Record<string, unknown>;
+    var value = record['__zip$' + name];
+    return value === undefined ? record[name] : value;
   }
 
   function HTMLCollection() { throw new TypeError('Illegal constructor'); }
@@ -20,7 +44,7 @@
     value: 'HTMLCollection', configurable: true
   });
 
-  function toUnsignedLong(value) {
+  function toUnsignedLong(value: unknown): number {
     var number = Number(value);
     if (!isFinite(number)) {
       return 0;
@@ -29,7 +53,7 @@
     return number < 0 ? number + 4294967296 : number;
   }
 
-  function requireArgument(name, given) {
+  function requireArgument(name: string, given: number): void {
     if (given < 1) {
       throw new TypeError(
         "Failed to execute '" + name + "': 1 argument required, but only 0 present."
@@ -37,7 +61,7 @@
     }
   }
 
-  function itemsOf(collection) {
+  function itemsOf(collection: object): CollectionNode[] {
     var items = ITEMS.get(collection);
     if (!items) {
       throw new TypeError('Illegal invocation');
@@ -45,7 +69,7 @@
     return items();
   }
 
-  function namedOf(collection) {
+  function namedOf(collection: object): CollectionLookup {
     var named = NAMED.get(collection);
     if (!named) {
       throw new TypeError('Illegal invocation');
@@ -53,7 +77,7 @@
     return named;
   }
 
-  function isIndex(key) {
+  function isIndex(key: unknown): boolean {
     if (typeof key !== 'string') {
       return false;
     }
@@ -67,14 +91,14 @@
     return String(number) === key;
   }
 
-  function isHtmlElement(element) {
+  function isHtmlElement(element: CollectionNode): boolean {
     return intrinsic(element, 'nodeType') === 1 && intrinsic(element, 'namespaceURI') === XHTML_NS;
   }
 
-  function supportedNames(list) {
-    var names = [];
+  function supportedNames(list: CollectionNode[]): string[] {
+    var names: string[] = [];
     for (var index = 0; index < list.length; index++) {
-      var element = list[index];
+      var element = list[index]!;
       var id = element.getAttribute('id');
       if (id && names.indexOf(id) === -1) {
         names.push(id);
@@ -89,27 +113,27 @@
     return names;
   }
 
-  function findNamed(list, name) {
+  function findNamed(list: CollectionNode[], name: unknown): CollectionNode | null {
     if (typeof name !== 'string' || name === '') {
       return null;
     }
     for (var index = 0; index < list.length; index++) {
-      if (list[index].getAttribute('id') === name) {
-        return list[index];
+      if (list[index]!.getAttribute('id') === name) {
+        return list[index]!;
       }
     }
     for (var other = 0; other < list.length; other++) {
-      if (isHtmlElement(list[other]) && list[other].getAttribute('name') === name) {
-        return list[other];
+      if (isHtmlElement(list[other]!) && list[other]!.getAttribute('name') === name) {
+        return list[other]!;
       }
     }
     return null;
   }
 
-  function collectionFrom(items, proto?, named?) {
-    var prototype = proto || HTMLCollection.prototype;
-    var lookup = named || findNamed;
-    var target = Object.create(prototype);
+  function collectionFrom(items: () => CollectionNode[], proto?: object, named?: CollectionLookup) {
+    var prototype: object = proto || HTMLCollection.prototype;
+    var lookup: CollectionLookup = named || findNamed;
+    var target: object = Object.create(prototype) as object;
     var proxy = new Proxy(target, {
       get: function (object, key, receiver) {
         if (receiver !== proxy) {
@@ -119,7 +143,7 @@
           }
         }
         if (key === Symbol.iterator) {
-          return prototype[Symbol.iterator];
+          return (prototype as { [key: symbol]: unknown })[Symbol.iterator];
         }
         if (!isIndex(key) && Reflect.getOwnPropertyDescriptor(object, key)) {
           return Reflect.get(object, key, receiver);
@@ -136,7 +160,7 @@
           return index < list.length ? list[index] : undefined;
         }
         if (typeof key === 'string' && key !== '') {
-          var found = lookup(items(), key);
+          var found = lookup(items(), key as string);
           if (found !== null) {
             return found;
           }
@@ -157,7 +181,7 @@
       },
       set: function (object, key, value, receiver) {
         var supported = isIndex(key) ||
-          (typeof key === 'string' && lookup(items(), key) !== null);
+          (typeof key === 'string' && lookup(items(), key as string) !== null);
         if (supported && receiver === proxy) {
           return false;
         }
@@ -178,26 +202,26 @@
         if (isIndex(key) && Number(key) < items().length) {
           return false;
         }
-        if (typeof key === 'string' && lookup(items(), key) !== null) {
+        if (typeof key === 'string' && lookup(items(), key as string) !== null) {
           return false;
         }
         return Reflect.deleteProperty(object, key);
       },
       ownKeys: function (object) {
         var list = items();
-        var keys = [];
-        var index;
+        var keys: (string | symbol)[] = [];
+        var index: number;
         for (index = 0; index < list.length; index++) {
           keys.push(String(index));
         }
         var names = supportedNames(list);
         for (index = 0; index < names.length; index++) {
-          keys.push(names[index]);
+          keys.push(names[index]!);
         }
         var extra = Reflect.ownKeys(object);
         for (index = 0; index < extra.length; index++) {
-          if (keys.indexOf(extra[index]) === -1) {
-            keys.push(extra[index]);
+          if (keys.indexOf(extra[index]!) === -1) {
+            keys.push(extra[index]!);
           }
         }
         return keys;
@@ -217,9 +241,9 @@
             value: list[index], writable: false, enumerable: true, configurable: true
           };
         }
-        if (typeof key === 'string' && lookup(items(), key) !== null) {
+        if (typeof key === 'string' && lookup(items(), key as string) !== null) {
           return {
-            value: lookup(items(), key), writable: false, enumerable: false,
+            value: lookup(items(), key as string), writable: false, enumerable: false,
             configurable: true
           };
         }
@@ -229,7 +253,7 @@
         if (isIndex(key)) {
           return false;
         }
-        if (typeof key === 'string' && lookup(items(), key) !== null) {
+        if (typeof key === 'string' && lookup(items(), key as string) !== null) {
           return false;
         }
         return Reflect.defineProperty(object, key, descriptor);
@@ -242,11 +266,11 @@
   }
 
   Object.defineProperty(HTMLCollection.prototype, 'length', {
-    get: function () { return itemsOf(this).length; },
+    get: function (this: object) { return itemsOf(this).length; },
     enumerable: true, configurable: true
   });
   Object.defineProperty(HTMLCollection.prototype, 'item', {
-    value: function (index) {
+    value: function (this: object, index: unknown) {
       var list = itemsOf(this);
       var number = toUnsignedLong(index);
       return number < list.length ? list[number] : null;
@@ -254,17 +278,17 @@
     writable: true, enumerable: true, configurable: true
   });
   Object.defineProperty(HTMLCollection.prototype, 'namedItem', {
-    value: function (name) { return namedOf(this)(itemsOf(this), String(name)); },
+    value: function (this: object, name: unknown) { return namedOf(this)(itemsOf(this), String(name)); },
     writable: true, enumerable: true, configurable: true
   });
   // The iterator reads the live list on every step, so an element inserted
   // after the iterator was made is still visited.
   Object.defineProperty(HTMLCollection.prototype, Symbol.iterator, {
-    value: function () {
-      var collection = this;
+    value: function (this: object) {
+      var collection: object = this;
       var index = 0;
       itemsOf(collection);
-      var iterator = {
+      var iterator: CollectionIterator = {
         next: function () {
           var list = itemsOf(collection);
           if (index < list.length) {
@@ -281,28 +305,28 @@
     writable: true, configurable: true
   });
 
-  function elementChildren(node) {
-    var children = [];
-    var child = intrinsic(node, 'firstChild');
+  function elementChildren(node: CollectionNode): CollectionNode[] {
+    var children: CollectionNode[] = [];
+    var child = intrinsic(node, 'firstChild') as CollectionNode | null;
     while (child !== null) {
       if (intrinsic(child, 'nodeType') === 1) {
         children.push(child);
       }
-      child = intrinsic(child, 'nextSibling');
+      child = intrinsic(child, 'nextSibling') as CollectionNode | null;
     }
     return children;
   }
 
-  function descendants(root, test) {
-    var found = [];
-    function walk(node) {
-      var child = intrinsic(node, 'firstChild');
+  function descendants(root: CollectionNode, test: (node: CollectionNode) => boolean): CollectionNode[] {
+    var found: CollectionNode[] = [];
+    function walk(node: CollectionNode): void {
+      var child = intrinsic(node, 'firstChild') as CollectionNode | null;
       while (child !== null) {
         if (intrinsic(child, 'nodeType') === 1 && test(child)) {
           found.push(child);
         }
         walk(child);
-        child = intrinsic(child, 'nextSibling');
+        child = intrinsic(child, 'nextSibling') as CollectionNode | null;
       }
     }
     walk(root);
@@ -311,17 +335,17 @@
 
   // `nodeName` uppercases an HTML name, so the qualified name comes from the
   // local name and the prefix.
-  function qualifiedName(element) {
-    var prefix = intrinsic(element, 'prefix');
+  function qualifiedName(element: CollectionNode): string {
+    var prefix = intrinsic(element, 'prefix') as string | null | undefined;
     if (prefix === null || prefix === undefined || prefix === '') {
-      return intrinsic(element, 'localName');
+      return intrinsic(element, 'localName') as string;
     }
-    return prefix + ':' + intrinsic(element, 'localName');
+    return prefix + ':' + (intrinsic(element, 'localName') as string);
   }
 
   // Only ASCII letters fold: a name such as `aÇ` keeps its `Ç`.
-  function asciiLowercase(value) {
-    return value.replace(/[A-Z]/g, function (letter) {
+  function asciiLowercase(value: string): string {
+    return value.replace(/[A-Z]/g, function (letter: string) {
       return letter.toLowerCase();
     });
   }
@@ -329,7 +353,7 @@
   // In an HTML document the argument is lowercased and an element in the HTML
   // namespace matches that name. An element in another namespace must match the
   // argument exactly, so a query keeps the case an SVG or MathML tree uses.
-  function matchesTag(element, wanted, htmlness) {
+  function matchesTag(element: CollectionNode, wanted: string, htmlness: boolean): boolean {
     var name = qualifiedName(element);
     if (typeof name !== 'string') {
       return false;
@@ -347,7 +371,7 @@
 
   // An empty namespace string means the null namespace, and an element with no
   // namespace reports null.
-  function matchesNamespace(element, namespace) {
+  function matchesNamespace(element: CollectionNode, namespace: unknown): boolean {
     if (namespace === '*') {
       return true;
     }
@@ -364,14 +388,14 @@
     return actual === String(namespace);
   }
 
-  function matchesClasses(element, tokens) {
+  function matchesClasses(element: CollectionNode, tokens: string[]): boolean {
     var attribute = element.getAttribute('class');
     if (attribute === null) {
       return false;
     }
     var parts = String(attribute).split(/[\t\n\f\r ]+/);
     for (var index = 0; index < tokens.length; index++) {
-      if (parts.indexOf(tokens[index]) === -1) {
+      if (parts.indexOf(tokens[index]!) === -1) {
         return false;
       }
     }
@@ -379,11 +403,11 @@
   }
 
   var queries = {
-    getElementsByTagName: function (name) {
+    getElementsByTagName: function (this: CollectionNode, name: unknown) {
       requireArgument('getElementsByTagName', arguments.length);
       var root = this;
       var wanted = String(name);
-      var document = intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument');
+      var document = (intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument')) as CollectionNode | null;
       var htmlness = document !== null && document !== undefined
         && document.contentType === 'text/html';
       return collectionFrom(function () {
@@ -395,7 +419,7 @@
         });
       });
     },
-    getElementsByTagNameNS: function (namespace, localName) {
+    getElementsByTagNameNS: function (this: CollectionNode, namespace: unknown, localName: unknown) {
       requireArgument('getElementsByTagNameNS', arguments.length);
       var root = this;
       var space = namespace === undefined ? null : namespace;
@@ -407,10 +431,10 @@
         });
       });
     },
-    getElementsByClassName: function (names) {
+    getElementsByClassName: function (this: CollectionNode, names: unknown) {
       requireArgument('getElementsByClassName', arguments.length);
       var root = this;
-      var tokens = String(names).split(/[\t\n\f\r ]+/).filter(function (token) {
+      var tokens = String(names).split(/[\t\n\f\r ]+/).filter(function (token: string) {
         return token !== '';
       });
       return collectionFrom(function () {
@@ -424,7 +448,7 @@
     }
   };
 
-  globalThis.__zipLiveCollection = function (items) {
+  (globalThis as unknown as { __zipLiveCollection: unknown }).__zipLiveCollection = function (items: () => CollectionNode[]) {
     return collectionFrom(items);
   };
 

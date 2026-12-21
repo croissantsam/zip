@@ -2,16 +2,16 @@
     if (!isDialog(this)) throw new TypeError('Illegal invocation');
     showDialog(this, false);
   });
-  define(Element.prototype, 'showModal', function showModal(options) {
+  define(Element.prototype, 'showModal', function showModal(options: unknown) {
     if (!isDialog(this)) throw new TypeError('Illegal invocation');
-    var source = options !== null && typeof options === 'object' ? options.source : undefined;
+    var source = options !== null && typeof options === 'object' ? (options as { source?: unknown }).source : undefined;
     showDialog(this, true, source === undefined ? null : source);
   });
-  define(Element.prototype, 'close', function close(result) {
+  define(Element.prototype, 'close', function close(result: unknown) {
     if (!isDialog(this)) throw new TypeError('Illegal invocation');
     closeDialog(this, result, arguments.length > 0 && result !== undefined);
   });
-  define(Element.prototype, 'requestClose', function requestClose(result) {
+  define(Element.prototype, 'requestClose', function requestClose(result: unknown) {
     if (!isDialog(this)) throw new TypeError('Illegal invocation');
     requestDialogClose(this, result, arguments.length > 0 && result !== undefined, false);
   });
@@ -43,7 +43,7 @@
     }
     hidePopoverFor(this);
   });
-  define(Element.prototype, 'togglePopover', function togglePopover(force) {
+  define(Element.prototype, 'togglePopover', function togglePopover(force: unknown) {
     if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
       throw new TypeError('Illegal invocation');
     }

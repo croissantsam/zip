@@ -686,7 +686,7 @@
         return out.join(' ');
     }
     globalThis.__zipSvgPathSpecifiedString = specifiedPathString;
-    globalThis.__zipSvgArcCubics = function (x1, y1, rawRx, rawRy, rotation, large, sweep, x2, y2) {
+    globalThis.__zipSvgArcCubics = (function (x1, y1, rawRx, rawRy, rotation, large, sweep, x2, y2) {
         var arc = arcSegmentTop(x1, y1, rawRx, rawRy, rotation, large, sweep, x2, y2);
         if (arc === null)
             return [];
@@ -723,7 +723,7 @@
             });
         }
         return result;
-    };
+    });
     function pathVertices(data) {
         var geometry = pathGeometry(data);
         if (geometry === null)

@@ -1,4 +1,4 @@
-  function notSupported(name) {
+  function notSupported(name: unknown) {
     var message = "The interface '" + name + "' is not supported.";
     if (typeof DOMException === 'function') {
       return new DOMException(message, 'NotSupportedError');
@@ -12,6 +12,7 @@
   // requires. The legacy aliases name an interface that this engine may not
   // implement: the test only reads the type and dispatches, so an alias with
   // no class falls back to `Event` under the same name.
+  type EventCtor = new (type: string, init?: EventInitDict | null) => EventLike;
   var CREATE_EVENT = {
     Event: Event, Events: Event, HTMLEvents: Event, SVGEvents: Event,
     CustomEvent: CustomEvent,
@@ -26,14 +27,14 @@
     MessageEvent: Event, StorageEvent: Event, HashChangeEvent: Event,
     BeforeUnloadEvent: Event, DeviceMotionEvent: Event,
     DeviceOrientationEvent: Event
-  };
+  } as unknown as Record<string, EventCtor | undefined>;
 
-  function createEvent(interfaceName) {
+  function createEvent(interfaceName: unknown) {
     var name = String(interfaceName);
     var constructor = CREATE_EVENT[name];
     if (constructor === undefined) throw notSupported(name);
     var event = new constructor('');
-    states.get(event).initialized = false;
+    states.get(event)!.initialized = false;
     return event;
   }
 
@@ -42,12 +43,12 @@
   // a port to check the listener order of such a target.
   var PORT_PEERS = new WeakMap();
 
-  function laterTask(callback) {
+  function laterTask(callback: unknown) {
     if (typeof globalThis.setTimeout === 'function') {
-      globalThis.setTimeout(callback, 0);
+      globalThis.setTimeout(callback as () => void, 0);
       return;
     }
-    Promise.resolve().then(callback);
+    Promise.resolve().then(callback as () => void);
   }
 
   function MessagePort() {
@@ -60,10 +61,10 @@
   });
   // A message reaches the other port in a later task, as the HTML standard has
   // it, so a listener of the sending script does not see it during the call.
-  MessagePort.prototype.postMessage = function (message) {
+  MessagePort.prototype.postMessage = function (this: object, message: unknown) {
     var peer = PORT_PEERS.get(this);
     if (peer === undefined) return;
-    var event = new MessageEvent('message', { data: message });
+    var event = new (MessageEvent as unknown as new (type: string, init?: EventInitDict) => EventLike)('message', { data: message });
     laterTask(function () {
       peer.dispatchEvent(event);
     });
@@ -71,7 +72,7 @@
   MessagePort.prototype.start = function () {};
   MessagePort.prototype.close = function () {};
 
-  function MessageChannel() {
+  function MessageChannel(this: MessageChannelInstance) {
     if (!(this instanceof MessageChannel)) {
       throw new TypeError("Failed to construct 'MessageChannel': constructor requires 'new'.");
     }
@@ -83,14 +84,14 @@
     this.port2 = second;
   }
 
-  function MessageEvent(type, eventInitDict?: unknown) {
+  function MessageEvent(this: object, type: unknown, eventInitDict?: EventInitDict | null) {
     if (!(this instanceof MessageEvent)) {
       throw new TypeError("Failed to construct 'MessageEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('MessageEvent');
     var init = dictionary(eventInitDict);
     Event.call(this, type, init);
-    var state = states.get(this);
+    var state = states.get(this)!;
     state.data = Object.prototype.hasOwnProperty.call(init, 'data')
       ? init.data : null;
     state.origin = String(member(init, 'origin', ''));
@@ -107,14 +108,14 @@
     getter(MessageEvent.prototype, name, field(name));
   });
 
-  function ToggleEvent(type, eventInitDict?: unknown) {
+  function ToggleEvent(this: object, type: unknown, eventInitDict?: EventInitDict | null) {
     if (!(this instanceof ToggleEvent)) {
       throw new TypeError("Failed to construct 'ToggleEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('ToggleEvent');
     var init = dictionary(eventInitDict);
     Event.call(this, type, init);
-    var state = states.get(this);
+    var state = states.get(this)!;
     state.oldState = String(member(init, 'oldState', ''));
     state.newState = String(member(init, 'newState', ''));
     state.source = member(init, 'source', null);
@@ -134,7 +135,7 @@
   (globalThis as unknown as { Event: unknown }).Event = Event;
   // The realm keeps its own constructor, so a page that deletes the global
   // `Event` still receives the events the engine makes.
-  globalThis.__zipEventClass = Event;
+  (globalThis as unknown as { __zipEventClass: unknown }).__zipEventClass = Event;
   (globalThis as unknown as { CustomEvent: unknown }).CustomEvent = CustomEvent;
   (globalThis as unknown as { ToggleEvent: unknown }).ToggleEvent = ToggleEvent;
 
@@ -142,7 +143,7 @@
   // its progress events here so that a page can check them with `instanceof`.
   // The second argument is optional, so the constructor reports one required
   // argument, as `ProgressEvent.length === 1` in the interface test.
-  function ProgressEvent(type) {
+  function ProgressEvent(this: object, type: unknown) {
     if (!(this instanceof ProgressEvent)) {
       throw new TypeError("Failed to construct 'ProgressEvent': constructor requires 'new'.");
     }
@@ -174,7 +175,7 @@
   // `PopStateEvent` is the event of a history traversal. Its state is already a
   // JavaScript value: the realm parses the serialized state of the entry before
   // it builds the event.
-  function PopStateEvent(type, eventInitDict) {
+  function PopStateEvent(this: object, type: unknown, eventInitDict: unknown) {
     if (!(this instanceof PopStateEvent)) {
       throw new TypeError("Failed to construct 'PopStateEvent': constructor requires 'new'.");
     }
@@ -197,10 +198,13 @@
   // The modules of this crate build the events they dispatch: a progress event
   // for a transfer, a plain event for a state change, both trusted.
   Object.defineProperty(globalThis, '__zipTrustedEvent', {
-    value: function (kind, type, init, target) {
+    value: function (kind: unknown, type: unknown, init: unknown, target: unknown) {
+      var EventCtor = Event as unknown as new (type: unknown, init?: EventInitDict | null) => EventLike;
+      var ToggleCtor = ToggleEvent as unknown as new (type: unknown, init?: EventInitDict | null) => EventLike;
+      var ProgressCtor = ProgressEvent as unknown as new (type: unknown, init?: unknown) => EventLike;
       var event = kind === 'progress'
-        ? new (ProgressEvent as unknown as { new (type: string, init?: unknown): unknown })(type, init)
-        : (kind === 'toggle' ? new ToggleEvent(type, init) : new Event(type, init));
+        ? new ProgressCtor(type, init)
+        : (kind === 'toggle' ? new ToggleCtor(type, init as EventInitDict | null) : new EventCtor(type, init as EventInitDict | null));
       var state = stateOf(event);
       state.trusted = true;
       state.freshTrust = true;
@@ -215,7 +219,7 @@
   // passive-listener rule of a wheel or touch event applies. The harness sends
   // its input events through this.
   Object.defineProperty(globalThis, '__zipTrustEvent', {
-    value: function (event) {
+    value: function (event: unknown) {
       if (event !== null && typeof event === 'object') {
         var eventState = states.get(event);
         if (eventState !== undefined) {
@@ -231,8 +235,8 @@
   // The traversal event a page gets from its own history: trusted, and its
   // target is the window.
   Object.defineProperty(globalThis, '__zipTrustedPopState', {
-    value: function (state, target) {
-      var event = new PopStateEvent('popstate', {state: state});
+    value: function (state: unknown, target: unknown) {
+      var event = new (PopStateEvent as unknown as new (type: string, init?: EventInitDict) => EventLike)('popstate', {state: state});
       var eventState = stateOf(event);
       eventState.trusted = true;
       eventState.freshTrust = true;

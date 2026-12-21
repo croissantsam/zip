@@ -140,16 +140,16 @@
         if (typeof state.onChange === 'function')
             state.onChange();
     });
-    globalThis.__zipSvgNumberRead = function (object) {
+    globalThis['__zipSvgNumberRead'] = function (object) {
         return numberState(object).value;
     };
-    globalThis.__zipSvgNumberWriteRaw = function (object, value) {
+    globalThis['__zipSvgNumberWriteRaw'] = function (object, value) {
         numberState(object).value = value;
     };
-    globalThis.__zipSvgNumberClone = function (object) {
+    globalThis['__zipSvgNumberClone'] = function (object) {
         return makeNumber(numberState(object).value);
     };
-    globalThis.__zipSvgNumberBind = function (object, guard, onChange) {
+    globalThis['__zipSvgNumberBind'] = function (object, guard, onChange) {
         var state = numberState(object);
         state.guard = guard;
         state.onChange = onChange;
@@ -248,7 +248,7 @@
     function makeLength(initial) {
         var object = Object.create(SVGLength.prototype);
         var state = { unitType: 1, valueInSpecifiedUnits: 0, element: null, attr: null,
-            defaultText: '0', lastRaw: undefined, guard: null, onChange: null,
+            defaultText: "0", lastRaw: undefined, guard: null, onChange: null,
             readOnly: false, contextElement: null, contextAttr: null,
             unitSuffix: '', invalidText: null };
         if (initial && initial.element) {
@@ -490,12 +490,12 @@
         state.unitType = type;
         changedLength(state);
     });
-    globalThis.__zipSvgLengthRead = function (object) {
+    globalThis['__zipSvgLengthRead'] = function (object) {
         var state = lengthState(object);
         return { unitType: state.unitType, valueInSpecifiedUnits: state.valueInSpecifiedUnits,
             unitSuffix: state.unitSuffix, invalidText: state.invalidText };
     };
-    globalThis.__zipSvgLengthWriteRaw = function (object, raw) {
+    globalThis['__zipSvgLengthWriteRaw'] = function (object, raw) {
         var state = lengthState(object);
         state.unitType = raw.unitType;
         state.valueInSpecifiedUnits = raw.valueInSpecifiedUnits;
@@ -504,22 +504,21 @@
             ((lengthUnitForType(raw.unitType) || LENGTH_UNITS['']).suffix) : rawSuffix;
         state.invalidText = raw.invalidText === undefined ? null : raw.invalidText;
     };
-    globalThis.__zipSvgLengthClone = function (object) {
+    globalThis['__zipSvgLengthClone'] = function (object) {
         return makeLength(lengthState(object));
     };
-    globalThis.__zipSvgLengthSetContext = function (object, element, attr) {
+    globalThis['__zipSvgLengthSetContext'] = function (object, element, attr) {
         var state = LENGTH_STATE.get(object);
         if (state === undefined)
             return;
         state.contextElement = element || null;
         state.contextAttr = attr || null;
     };
-    globalThis.__zipSvgLengthBind = function (object, guard, onChange) {
+    globalThis['__zipSvgLengthBind'] = function (object, guard, onChange) {
         var state = lengthState(object);
         state.guard = guard;
         state.onChange = onChange;
     };
-    // ----- Angle units -----------------------------------------------------
     var ANGLE_UNITS = {
         1: { factor: 1, suffix: '' },
         2: { factor: 1, suffix: 'deg' },
@@ -717,25 +716,25 @@
         state.y = number;
         changedPoint(state);
     });
-    globalThis.__zipSvgPointRead = function (object) {
+    globalThis['__zipSvgPointRead'] = function (object) {
         var state = pointState(object);
         return { x: state.x, y: state.y };
     };
-    globalThis.__zipSvgPointWriteRaw = function (object, raw) {
+    globalThis['__zipSvgPointWriteRaw'] = function (object, raw) {
         var state = pointState(object);
         state.x = raw.x;
         state.y = raw.y;
     };
-    globalThis.__zipSvgPointClone = function (object) {
+    globalThis['__zipSvgPointClone'] = function (object) {
         var state = pointState(object);
         return makePoint(state.x, state.y);
     };
-    globalThis.__zipSvgPointBind = function (object, guard, onChange) {
+    globalThis['__zipSvgPointBind'] = function (object, guard, onChange) {
         var state = pointState(object);
         state.guard = guard;
         state.onChange = onChange;
     };
-    define(SVGPoint.prototype, 'matrixTransform', function (matrix) {
+    define(SVGPoint.prototype, "matrixTransform", function (matrix) {
         if (arguments.length < 1)
             throw new TypeError('matrixTransform needs 1 argument.');
         var state = pointState(this);
@@ -849,7 +848,7 @@
         state.f += state.b * tx + state.d * ty;
         return this;
     });
-    define(SVGMatrix.prototype, 'scale', function (scaleFactor) {
+    define(SVGMatrix.prototype, "scale", function (scaleFactor) {
         return this.scaleNonUniform(scaleFactor, scaleFactor);
     });
     define(SVGMatrix.prototype, 'scaleNonUniform', function (scaleX, scaleY) {
@@ -861,7 +860,7 @@
         state.d *= sy;
         return this;
     });
-    define(SVGMatrix.prototype, 'rotate', function (angle) {
+    define(SVGMatrix.prototype, "rotate", function (angle) {
         return this.rotateFromVector(Math.cos(Number(angle) * Math.PI / 180), Math.sin(Number(angle) * Math.PI / 180));
     });
     define(SVGMatrix.prototype, 'rotateFromVector', function (x, y) {
@@ -1042,13 +1041,13 @@
         state.type = 6;
         changedTransform(state);
     });
-    globalThis.__zipSvgTransformRead = function (object) {
+    globalThis['__zipSvgTransformRead'] = function (object) {
         var state = transformState(object);
         var m = matrixState(state.matrix);
         return { type: state.type, angle: state.angle,
             a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f };
     };
-    globalThis.__zipSvgTransformWriteRaw = function (object, raw) {
+    globalThis['__zipSvgTransformWriteRaw'] = function (object, raw) {
         var state = transformState(object);
         state.type = raw.type;
         state.angle = raw.angle;
@@ -1060,12 +1059,12 @@
         m.e = raw.e;
         m.f = raw.f;
     };
-    globalThis.__zipSvgTransformClone = function (object) {
+    globalThis['__zipSvgTransformClone'] = function (object) {
         var copy = makeTransform();
         globalThis.__zipSvgTransformWriteRaw(copy, globalThis.__zipSvgTransformRead(object));
         return copy;
     };
-    globalThis.__zipSvgTransformBind = function (object, guard, onChange) {
+    globalThis['__zipSvgTransformBind'] = function (object, guard, onChange) {
         var state = transformState(object);
         state.guard = guard;
         state.onChange = onChange;
@@ -1292,37 +1291,36 @@
             table[key] = make();
         return table[key];
     }
-    globalThis.__zipSvgAnimatedLength = function (element, attr, defaultValue) {
+    globalThis['__zipSvgAnimatedLength'] = function (element, attr, defaultValue) {
         return cachedValue(element, 'length:' + attr + ':' + (defaultValue || '0'), function () {
             return makeAnimated(SVGAnimatedLength.prototype, 0, 'length', element, attr, { defaultValue: defaultValue });
         });
     };
-    globalThis.__zipSvgAnimatedAngle = function (element, attr, defaultValue) {
+    globalThis['__zipSvgAnimatedAngle'] = function (element, attr, defaultValue) {
         return cachedValue(element, 'angle:' + attr + ':' + (defaultValue || '0'), function () {
             return makeAnimated(SVGAnimatedAngle.prototype, 0, 'angle', element, attr, { defaultValue: defaultValue });
         });
     };
-    globalThis.__zipSvgAnimatedNumber = function (element, attr, defaultValue) {
+    globalThis['__zipSvgAnimatedNumber'] = function (element, attr, defaultValue) {
         return cachedValue(element, 'number:' + attr + ':' + (defaultValue || 0), function () {
             return makeAnimated(SVGAnimatedNumber.prototype, 0, 'number', element, attr, { defaultValue: defaultValue });
         });
     };
-    globalThis.__zipSvgAnimatedInteger = function (element, attr, defaultValue) {
+    globalThis['__zipSvgAnimatedInteger'] = function (element, attr, defaultValue) {
         return cachedValue(element, 'integer:' + attr + ':' + (defaultValue || 0), function () {
             return makeAnimated(SVGAnimatedInteger.prototype, 0, 'integer', element, attr, { defaultValue: defaultValue });
         });
     };
-    globalThis.__zipSvgAnimatedString = function (element, attr) {
+    globalThis['__zipSvgAnimatedString'] = function (element, attr) {
         return cachedValue(element, 'string:' + attr, function () {
             return makeAnimated(SVGAnimatedString.prototype, 0, 'string', element, attr, {});
         });
     };
-    globalThis.__zipSvgAnimatedBoolean = function (element, attr) {
+    globalThis['__zipSvgAnimatedBoolean'] = function (element, attr) {
         return cachedValue(element, 'boolean:' + attr, function () {
             return makeAnimated(SVGAnimatedBoolean.prototype, 0, 'boolean', element, attr, {});
         });
     };
-    // ----- Reflected rectangle (viewBox) -----------------------------------
     var RECT_REF_STATE = new WeakMap();
     function parseViewBox(text) {
         var result = { x: 0, y: 0, width: 0, height: 0 };
@@ -1390,10 +1388,10 @@
     }
     accessor(SVGAnimatedRect.prototype, 'baseVal', function () { return animatedState(this).baseVal; });
     accessor(SVGAnimatedRect.prototype, 'animVal', function () { return animatedState(this).animVal; });
-    globalThis.__zipSvgAnimatedRect = function (element, attr) {
+    globalThis['__zipSvgAnimatedRect'] = function (element, attr) {
         return cachedValue(element, 'rect:' + attr, function () {
             var object = Object.create(SVGAnimatedRect.prototype);
-            ANIMATED.set(object, { kind: 'rect', element: element, attr: attr,
+            ANIMATED.set(object, { kind: "rect", element: element, attr: attr,
                 baseVal: makeReflectedRect(element, attr, false),
                 animVal: makeReflectedRect(element, attr, true) });
             return object;
@@ -1486,7 +1484,7 @@
     var PAR_ANIMATED_STATE = new WeakMap();
     accessor(SVGAnimatedPreserveAspectRatio.prototype, 'baseVal', function () { return PAR_ANIMATED_STATE.get(this).baseVal; });
     accessor(SVGAnimatedPreserveAspectRatio.prototype, 'animVal', function () { return PAR_ANIMATED_STATE.get(this).animVal; });
-    globalThis.__zipSvgAnimatedPreserveAspectRatio = function (element, attr) {
+    globalThis['__zipSvgAnimatedPreserveAspectRatio'] = function (element, attr) {
         return cachedValue(element, 'par:' + attr, function () {
             var object = Object.create(SVGAnimatedPreserveAspectRatio.prototype);
             PAR_ANIMATED_STATE.set(object, { baseVal: makePreserveAspectRatio(element, attr),
@@ -1494,7 +1492,6 @@
             return object;
         });
     };
-    // ----- SVGAnimatedEnumeration ------------------------------------------
     var ENUM_STATE = new WeakMap();
     function enumBaseValue(state) {
         var raw = state.element.getAttribute(state.attr);
@@ -1511,7 +1508,7 @@
         if (raw === null)
             return state.options.initial;
         var keyword = String(raw).replace(TRIM, '');
-        for (var key in state.options.values) {
+        for (var key in state.options.values ?? {}) {
             if (state.options.values[key] === keyword)
                 return Number(key);
         }
@@ -1562,14 +1559,14 @@
                     return 3;
                 return 2;
             }
-            for (var key in state.options.values) {
+            for (var key in state.options.values ?? {}) {
                 if (state.options.values[key] === trimmed)
                     return Number(key);
             }
         }
         return enumBaseValue(state);
     });
-    globalThis.__zipSvgAnimatedEnumeration = function (element, attr, options) {
+    globalThis['__zipSvgAnimatedEnumeration'] = function (element, attr, options) {
         var key = 'enum:' + attr + ':' + options.initial;
         return cachedValue(element, key, function () {
             var object = Object.create(SVGAnimatedEnumeration.prototype);
@@ -1578,27 +1575,27 @@
         });
     };
     // Expose the factories for the list and element modules.
-    globalThis.__zipSvgInterfaceNamed = interfaceNamed;
-    globalThis.__zipSvgParseNumber = parseNumber;
-    globalThis.__zipSvgParseInteger = parseInteger;
-    globalThis.__zipSvgParseLength = parseLength;
-    globalThis.__zipSvgFormatNumber = formatNumber;
-    globalThis.__zipSvgAnimatedNumberPrototype = SVGAnimatedNumber.prototype;
-    globalThis.__zipSvgAnimatedIntegerPrototype = SVGAnimatedInteger.prototype;
-    globalThis.__zipSvgAngleRead = function (object) {
+    globalThis['__zipSvgInterfaceNamed'] = interfaceNamed;
+    globalThis['__zipSvgParseNumber'] = parseNumber;
+    globalThis['__zipSvgParseInteger'] = parseInteger;
+    globalThis['__zipSvgParseLength'] = parseLength;
+    globalThis['__zipSvgFormatNumber'] = formatNumber;
+    globalThis['__zipSvgAnimatedNumberPrototype'] = SVGAnimatedNumber.prototype;
+    globalThis['__zipSvgAnimatedIntegerPrototype'] = SVGAnimatedInteger.prototype;
+    globalThis['__zipSvgAngleRead'] = function (object) {
         var state = angleState(object);
         return { unitType: state.unitType, valueInSpecifiedUnits: state.valueInSpecifiedUnits };
     };
-    globalThis.__zipSvgAngleText = function (raw) {
+    globalThis['__zipSvgAngleText'] = function (raw) {
         return angleText(raw);
     };
-    globalThis.__zipSvgMakeLength = makeLength;
-    globalThis.__zipSvgMakeNumber = makeNumber;
-    globalThis.__zipSvgMakeAngle = makeAngle;
-    globalThis.__zipSvgMakeRect = makeRect;
-    globalThis.__zipSvgMakePoint = makePoint;
-    globalThis.__zipSvgMakeMatrix = makeMatrix;
-    globalThis.__zipSvgMakeTransform = function (matrix) {
+    globalThis['__zipSvgMakeLength'] = makeLength;
+    globalThis['__zipSvgMakeNumber'] = makeNumber;
+    globalThis['__zipSvgMakeAngle'] = makeAngle;
+    globalThis['__zipSvgMakeRect'] = makeRect;
+    globalThis['__zipSvgMakePoint'] = makePoint;
+    globalThis['__zipSvgMakeMatrix'] = makeMatrix;
+    globalThis['__zipSvgMakeTransform'] = function (matrix) {
         var object = makeTransform();
         if (matrix !== undefined && matrix !== null) {
             var values = matrixState(matrix);

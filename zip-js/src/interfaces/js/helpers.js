@@ -49,7 +49,7 @@
             return false;
         return true;
     }
-    globalThis.__zipIsNodeInert = function (node) {
+    globalThis.__zipIsNodeInert = (function (node) {
         var current = node;
         while (current !== null && current !== undefined && current.nodeType !== 1) {
             current = current.parentNode;
@@ -57,7 +57,7 @@
         if (current === null || current === undefined)
             return false;
         return isInertForFocus(current);
-    };
+    });
     var SELECTION_DRAG = null;
     function selectionUserSelectNone(element) {
         var current = element;
@@ -96,10 +96,10 @@
         var textNode = null;
         var text = '';
         for (var child = element.firstChild; child !== null && child !== undefined; child = child.nextSibling) {
-            if (child.nodeType === 3 && typeof child.data === 'string') {
+            if (child.nodeType === 3 && typeof child['data'] === 'string') {
                 if (textNode === null)
                     textNode = child;
-                text += child.data;
+                text += child['data'];
             }
         }
         if (textNode === null || text.length === 0)
@@ -507,7 +507,7 @@
     PROTOTYPES.__unknown = HTMLUnknownElement.prototype;
     PROTOTYPES.__htmlelement = HTMLElement.prototype;
     function getSVGDocument() {
-        var document_ = this.contentDocument;
+        var document_ = this['contentDocument'];
         if (document_ === null || document_ === undefined)
             return null;
         var root = document_.documentElement;
@@ -747,8 +747,8 @@
             var host = null;
             var node = current.parentNode;
             while (node !== null && node !== undefined) {
-                if (node.nodeType === 11 && node.host !== null && node.host !== undefined) {
-                    host = node.host;
+                if (node.nodeType === 11 && node['host'] !== null && node['host'] !== undefined) {
+                    host = node['host'];
                     break;
                 }
                 if (node.nodeType === 11)
@@ -765,7 +765,7 @@
     function shadowRootActive(root) {
         if (root === null || root === undefined || root.nodeType !== 11)
             return null;
-        var document_ = root.ownerDocument || (root.host && root.host.ownerDocument);
+        var document_ = root.ownerDocument || (root['host'] && root['host'].ownerDocument);
         if (document_ === null || document_ === undefined)
             return null;
         var active = activeOf(document_);
@@ -803,10 +803,10 @@
             var child = nodes[index];
             if (child.nodeType !== 1)
                 continue;
-            if (child.localName === 'slot' && typeof child.assignedNodes === 'function') {
+            if (child.localName === 'slot' && typeof child['assignedNodes'] === 'function') {
                 var assigned = [];
                 try {
-                    assigned = child.assignedNodes({ flatten: true });
+                    assigned = child['assignedNodes']({ flatten: true });
                 }
                 catch (error) {
                     assigned = [];
@@ -842,7 +842,7 @@
     function focusableInShadow(element, allowNegativeTabindex) {
         if (element === null || element === undefined || element.nodeType !== 1)
             return false;
-        if (element.disabled === true)
+        if (element['disabled'] === true)
             return false;
         if (plainHas(element, 'hidden'))
             return false;
@@ -955,8 +955,8 @@
             }
             catch (error) { }
             focusGeneration += 1;
-            fireFocusEvent(element, 'focus', false, previous === fallback ? null : previous);
-            fireFocusEvent(element, 'focusin', true, previous === fallback ? null : previous);
+            fireFocusEvent(element, 'focus', false, (previous === fallback ? null : previous));
+            fireFocusEvent(element, 'focusin', true, (previous === fallback ? null : previous));
             // A focused element of a child browsing context also focuses its
             // browsing context container in the parent document.
             var view = document.defaultView;
@@ -1017,7 +1017,7 @@
                 control = this.querySelector('button, input, select, textarea');
             }
             if (control !== null && control !== undefined && control !== this) {
-                control.focus();
+                control['focus']();
                 return;
             }
         }
@@ -1096,7 +1096,7 @@
         }
         if (LISTED_FORM[name] !== true)
             return true;
-        if (element.willValidate !== true)
+        if (element['willValidate'] !== true)
             return true;
         return isValidControl(element);
     }
@@ -1133,13 +1133,13 @@
             if (parent === null || parent === undefined) {
                 var parentNode = current.parentNode;
                 if (parentNode !== null && parentNode !== undefined &&
-                    parentNode.nodeType === 11 && parentNode.host) {
-                    parent = parentNode.host;
+                    parentNode.nodeType === 11 && parentNode['host']) {
+                    parent = parentNode['host'];
                 }
             }
             current = parent;
         }
-        var document_ = element.ownerDocument || globalThis.document;
+        var document_ = (element.ownerDocument || globalThis.document);
         if (document_ !== null && document_ !== undefined &&
             typeof document_.__zipContentLanguage === 'string') {
             return document_.__zipContentLanguage;
@@ -1218,7 +1218,7 @@
                     return nested;
             }
             else if (child.nodeType === 3 || child.nodeType === 4) {
-                var direction = strongDirectionOfText(child.data);
+                var direction = strongDirectionOfText(child['data']);
                 if (direction !== null)
                     return direction;
             }
@@ -1232,7 +1232,7 @@
     };
     function slotHostOf(slot) {
         try {
-            var root = typeof slot.getRootNode === 'function' ? slot.getRootNode() : null;
+            var root = (typeof slot.getRootNode === 'function' ? slot.getRootNode() : null);
             if (root !== null && root !== undefined && root.host !== null &&
                 root.host !== undefined)
                 return root.host;
@@ -1242,11 +1242,11 @@
     }
     function slotDirectionality(slot) {
         var assigned = null;
-        if (typeof slot.assignedNodes === 'function') {
+        if (typeof slot['assignedNodes'] === 'function') {
             try {
-                assigned = slot.assignedNodes({ flatten: true });
+                assigned = slot['assignedNodes']({ flatten: true });
                 if (assigned === null || assigned === undefined || assigned.length === 0) {
-                    assigned = slot.assignedNodes();
+                    assigned = slot['assignedNodes']();
                 }
             }
             catch (error) {
@@ -1279,10 +1279,10 @@
         if (isTextarea(element)) {
             return strongDirectionOfText(controlValue(element)) || 'ltr';
         }
-        if (isHtmlTag(element, 'slot') && typeof element.assignedNodes === 'function') {
+        if (isHtmlTag(element, 'slot') && typeof element['assignedNodes'] === 'function') {
             var assigned = null;
             try {
-                assigned = element.assignedNodes();
+                assigned = element['assignedNodes']();
             }
             catch (error) {
                 assigned = null;
@@ -1364,8 +1364,8 @@
             }
             var parent = current.parentNode;
             if (parent !== null && parent !== undefined && parent.nodeType === 11 &&
-                parent.host !== null && parent.host !== undefined) {
-                current = parent.host;
+                parent['host'] !== null && parent['host'] !== undefined) {
+                current = parent['host'];
                 continue;
             }
             if (parent === null || parent === undefined || parent.nodeType !== 1)
@@ -1417,8 +1417,8 @@
             if (node.parentNode !== null && node.parentNode !== undefined) {
                 node = node.parentNode;
             }
-            else if (node.nodeType === 11 && node.host !== null && node.host !== undefined) {
-                node = node.host;
+            else if (node.nodeType === 11 && node['host'] !== null && node['host'] !== undefined) {
+                node = node['host'];
             }
             else {
                 break;
@@ -1728,7 +1728,7 @@
         while (node.parentNode !== null && node.parentNode !== undefined) {
             node = node.parentNode;
         }
-        var host = node.host;
+        var host = node['host'];
         return host !== null && host !== undefined && host.isConnected === true;
     }
     function treeRoot(node) {
@@ -1830,7 +1830,7 @@
         if (name === null || name === '' || document === null || document === undefined) {
             return group;
         }
-        var root = element.getRootNode === undefined ? document : element.getRootNode();
+        var root = (element.getRootNode === undefined ? document : element.getRootNode());
         if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') {
             root = document;
         }
@@ -1893,7 +1893,7 @@
         var id = plainGet(label, 'for');
         if (id !== null && id !== '') {
             var document = label.ownerDocument;
-            var root = label.getRootNode === undefined ? document : label.getRootNode();
+            var root = (label.getRootNode === undefined ? document : label.getRootNode());
             var named = root === null || root === undefined || root.getElementById === undefined
                 ? null : root.getElementById(id);
             if (named !== null && named !== undefined && LABELABLE[named.localName] === true) {
@@ -1930,7 +1930,7 @@
         var element = this;
         function collect() {
             var found = [];
-            var root = element.getRootNode === undefined ? element.ownerDocument : element.getRootNode();
+            var root = (element.getRootNode === undefined ? element.ownerDocument : element.getRootNode());
             if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') {
                 return found;
             }
@@ -1994,7 +1994,7 @@
         if (id === '')
             return null;
         var target = null;
-        var root = typeof element.getRootNode === 'function' ? element.getRootNode() : null;
+        var root = (typeof element.getRootNode === 'function' ? element.getRootNode() : null);
         if (root !== null && root !== undefined && typeof root.getElementById === 'function') {
             target = root.getElementById(id);
         }
@@ -2051,8 +2051,8 @@
         var value = plainGet(element, 'href');
         if (value !== null)
             return String(value);
-        if (typeof element.href === 'string') {
-            return element.href === '' ? null : element.href;
+        if (typeof element['href'] === 'string') {
+            return element['href'] === '' ? null : element['href'];
         }
         return null;
     }
@@ -2308,7 +2308,7 @@
         }
         var sourceElement = element;
         try {
-            var root = typeof element.getRootNode === 'function' ? element.getRootNode() : null;
+            var root = (typeof element.getRootNode === 'function' ? element.getRootNode() : null);
             if (root !== null && root !== undefined && root.host !== undefined &&
                 root.host !== null) {
                 sourceElement = root.host;
@@ -2420,7 +2420,7 @@
         var id = element.getAttribute('commandfor');
         if (id === null || id === undefined || id === '')
             return null;
-        var root = typeof element.getRootNode === 'function' ? element.getRootNode() : null;
+        var root = (typeof element.getRootNode === 'function' ? element.getRootNode() : null);
         if (root !== null && root !== undefined && typeof root.getElementById === 'function') {
             var found = root.getElementById(String(id));
             if (found !== null && found !== undefined)
@@ -2463,14 +2463,14 @@
                     showDialog(target, true, button);
             }
         }
-        if (name === 'show-popover' && typeof target.showPopover === 'function') {
-            target.showPopover();
+        if (name === 'show-popover' && typeof target['showPopover'] === 'function') {
+            target['showPopover']();
         }
-        else if (name === 'hide-popover' && typeof target.hidePopover === 'function') {
-            target.hidePopover();
+        else if (name === 'hide-popover' && typeof target['hidePopover'] === 'function') {
+            target['hidePopover']();
         }
-        else if (name === 'toggle-popover' && typeof target.togglePopover === 'function') {
-            target.togglePopover();
+        else if (name === 'toggle-popover' && typeof target['togglePopover'] === 'function') {
+            target['togglePopover']();
         }
         if (name === 'toggle' && target.localName === 'details') {
             DETAILS_TOGGLE_SOURCE.set(target, button);
@@ -2910,10 +2910,10 @@
     // second submission or validation of the same form.
     var SUBMITTING = new WeakSet();
     function formValidates(form, submitter) {
-        if (form.noValidate === true)
+        if (form['noValidate'] === true)
             return false;
         if (submitter !== null && submitter !== undefined &&
-            submitter.formNoValidate === true)
+            submitter['formNoValidate'] === true)
             return false;
         return true;
     }
@@ -3382,7 +3382,7 @@
             var child = children[index];
             if (child !== null && child !== undefined &&
                 (child.nodeType === 3 || child.nodeType === 4)) {
-                text += String(child.data);
+                text += String(child['data']);
             }
         }
         return text;
@@ -3667,8 +3667,8 @@
     }
     function queueSelectEvent(element, before) {
         var after = selectionOf(element);
-        if (before.start === after.start && before.end === after.end &&
-            before.direction === after.direction) {
+        if (before['start'] === after.start && before['end'] === after.end &&
+            before['direction'] === after.direction) {
             return;
         }
         if (SELECT_PENDING.get(element) === true)
@@ -3696,7 +3696,7 @@
         for (var index = 0; index < children.length; index++) {
             var child = children[index];
             if (child.nodeType === 3 || child.nodeType === 4) {
-                text += String(child.data === undefined ? child.nodeValue : child.data);
+                text += String(child['data'] === undefined ? child.nodeValue : child['data']);
                 continue;
             }
             if (child.nodeType !== 1)
@@ -4209,7 +4209,7 @@
         for (var index = 0; index < children.length; index++) {
             var child = children[index];
             if (child.nodeType === 3 || child.nodeType === 4) {
-                text += String(child.data);
+                text += String(child['data']);
             }
         }
         return text;
@@ -5676,32 +5676,32 @@
             if (memo.has(key))
                 return memo.get(key);
             var result = new Set();
-            if (node.type === 'empty') {
+            if (node['type'] === 'empty') {
                 result.add(position);
             }
-            else if (node.type === 'start') {
+            else if (node['type'] === 'start') {
                 if (position === 0)
                     result.add(position);
             }
-            else if (node.type === 'end') {
+            else if (node['type'] === 'end') {
                 if (position === length)
                     result.add(position);
             }
-            else if (node.type === 'literal') {
-                if (position < length && chars[position] === node.text)
+            else if (node['type'] === 'literal') {
+                if (position < length && chars[position] === node['text'])
                     result.add(position + 1);
             }
-            else if (node.type === 'class') {
+            else if (node['type'] === 'class') {
                 if (position < length && node.regex.test(chars[position]))
                     result.add(position + 1);
             }
-            else if (node.type === 'alt') {
+            else if (node['type'] === 'alt') {
                 for (var branch = 0; branch < node.branches.length; branch++) {
                     var branchEnds = ends(node.branches[branch], position);
                     branchEnds.forEach(function (end) { result.add(end); });
                 }
             }
-            else if (node.type === 'seq') {
+            else if (node['type'] === 'seq') {
                 var positions = new Set([position]);
                 for (var item = 0; item < node.items.length && positions.size > 0; item++) {
                     var next = new Set();
@@ -5712,7 +5712,7 @@
                 }
                 positions.forEach(function (end) { result.add(end); });
             }
-            else if (node.type === 'repeat') {
+            else if (node['type'] === 'repeat') {
                 var limit = node.max === Infinity ? length - position + node.min + 2 : node.max;
                 var frontier = new Set([position]);
                 for (var count = 0; count <= limit && frontier.size > 0; count++) {
@@ -6284,7 +6284,7 @@
             return undefined;
         if (LISTED_FORM[this.localName] !== true)
             return undefined;
-        if (this.willValidate !== true)
+        if (this['willValidate'] !== true)
             return '';
         var custom = CUSTOM_ERRORS.get(this);
         if (custom !== undefined && custom !== '')
@@ -6357,9 +6357,9 @@
         }
         if (LISTED_FORM[element.localName] !== true)
             return true;
-        if (element.willValidate !== true)
+        if (element['willValidate'] !== true)
             return true;
-        if (element.validity.valid === true)
+        if (element['validity'].valid === true)
             return true;
         fireInvalid(element);
         return false;
@@ -6382,7 +6382,7 @@
             return;
         // A disabled form control does not dispatch (HTML standard). A disabled
         // fieldset itself still dispatches click events.
-        if (this.disabled === true && this.localName !== 'fieldset')
+        if (this['disabled'] === true && this.localName !== 'fieldset')
             return;
         // A click() call during the click event of this element is ignored.
         if (CLICKING.has(this))
@@ -6750,8 +6750,8 @@
             return node.assignedSlot;
         var parent = node.parentNode;
         if (parent !== null && parent !== undefined && parent.nodeType === 11 &&
-            parent.host !== null && parent.host !== undefined)
-            return parent.host;
+            parent['host'] !== null && parent['host'] !== undefined)
+            return parent['host'];
         return parent;
     }
     function composedContains(ancestor, node) {
@@ -6875,7 +6875,7 @@
         var init = {
             bubbles: false, cancelable: cancelable === true,
             oldState: oldState, newState: newState,
-            source: source === undefined ? null : source
+            source: (source === undefined ? null : source)
         };
         if (typeof globalThis.__zipTrustedEvent === 'function') {
             var trusted = globalThis.__zipTrustedEvent('toggle', type, init);
@@ -7004,7 +7004,7 @@
                 requestDialogClose(top, undefined, false, true);
             });
         };
-        var keyView = document_.defaultView || globalThis;
+        var keyView = (document_.defaultView || globalThis);
         if (keyView && keyView !== document_ && typeof keyView.addEventListener === 'function') {
             keyView.addEventListener('keydown', keyHandler, false);
         }
@@ -7067,7 +7067,7 @@
     function dialogAutofocusCandidate(candidate, dialog) {
         if (candidate === null || candidate === undefined || candidate.nodeType !== 1)
             return false;
-        if (candidate.disabled === true)
+        if (candidate['disabled'] === true)
             return false;
         if (plainHas(candidate, 'hidden'))
             return false;
@@ -7110,7 +7110,7 @@
                 ? dialog.querySelectorAll('*') : [];
             for (var index = 0; index < candidates.length; index++) {
                 var candidate = candidates[index];
-                if (candidate.disabled === true)
+                if (candidate['disabled'] === true)
                     continue;
                 if (isDialog(candidate) && !dialogOpen(candidate))
                     continue;
@@ -7255,8 +7255,8 @@
                 typeof framePrevious.view.__zipSetFocus === 'function') {
                 framePrevious.view.__zipSetFocus(framePrevious.element, true);
             }
-            else if (typeof framePrevious.element.focus === 'function') {
-                framePrevious.element.focus();
+            else if (typeof framePrevious.element['focus'] === 'function') {
+                framePrevious.element['focus']();
             }
             return;
         }
@@ -7444,7 +7444,7 @@
                 submitter.hasAttribute('value')) {
                 hasValue = true;
                 value = submitter.value === undefined
-                    ? plainGet(submitter, 'value') : String(submitter.value);
+                    ? plainGet(submitter, 'value') : submitter.value;
             }
         }
         closeDialog(dialog, value, hasValue);

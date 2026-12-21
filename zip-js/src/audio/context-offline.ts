@@ -1,7 +1,48 @@
 // ---------------------------------------------------------------------------
 // OfflineAudioContext
 
-function OfflineAudioContext(options, length, sampleRate) {
+interface RenderRequest {
+  start: number;
+  end: number;
+  size: number;
+  resolve: ((value: AudioBuffer) => void) | null;
+  reject: ((reason?: unknown) => void) | null;
+  settled: boolean;
+  buffer: AudioBuffer | null;
+}
+interface SuspendEntry {
+  frame: number;
+  done: boolean;
+  resolve: () => void;
+  reject: (reason?: unknown) => void;
+}
+interface OfflineContext extends BaseAudioContext {
+  _requestedQuantum?: number;
+  _length: number;
+  _lengthWasNull: boolean;
+  _reserved: number;
+  _renderQueue: RenderRequest[];
+  _renderProcessing: boolean;
+  _activeRender: RenderRequest | null;
+  _buffer: AudioBuffer | null;
+  _interfaceName: string;
+  _suspends: SuspendEntry[];
+  _documentDetached?: boolean;
+  _state: string;
+  _rendering: boolean;
+  _drainRenderQueueYielded?: boolean;
+  _closeForDocumentUnload(): void;
+  _setState(state: string): void;
+  _processRenderQueue(): void;
+  _drainRenderQueue(): void;
+  _rejectSuspends(): void;
+  _abortRenders(name: string): void;
+  _destinationView(start: number, count: number): Float32Array[] | null;
+  _dueSuspend(): SuspendEntry | null;
+  dispatchEvent(event: Event): boolean;
+}
+
+function OfflineAudioContext(this: OfflineContext, options: unknown, length?: unknown, sampleRate?: unknown) {
   var realmGlobal = (new.target && new.target.__zipRealmGlobal) || globalThis;
   if (!audioRealmIsFullyActive(realmGlobal)) {
     throw audioDomError('InvalidStateError', 'The document is not fully active');
@@ -16,8 +57,8 @@ function OfflineAudioContext(options, length, sampleRate) {
     channels = toULong(dictMember(options, 'numberOfChannels') === undefined ? 1 : dictMember(options, 'numberOfChannels'));
     frames = dictMember(options, 'length') === undefined || dictMember(options, 'length') === null
         ? null
-        : toULong(options.length);
-    rate = Number(options.sampleRate);
+        : toULong((options as { length?: unknown }).length);
+    rate = Number((options as { sampleRate?: unknown }).sampleRate);
     if (channels < 1 || channels > MAX_CHANNELS || (frames !== null && frames < 1) || !(rate >= MIN_SAMPLE_RATE && rate <= MAX_SAMPLE_RATE)) {
       throw audioDomError('NotSupportedError', 'The context options are not supported');
     }
@@ -43,13 +84,13 @@ function OfflineAudioContext(options, length, sampleRate) {
       throw audioDomError('NotSupportedError', 'The context arguments are not supported');
     }
   }
-  BaseAudioContext.call(this, channels === null ? 1 : channels);
+  BaseAudioContext.call(this as unknown as BaseAudioContextInternal, channels === null ? 1 : channels);
   this._sampleRate = rate;
   if (this._requestedQuantum !== undefined) {
     this._quantum = this._requestedQuantum;
   }
   this._channels = channels === null ? 1 : channels;
-  this._length = frames;
+  this._length = frames as number;
   this._lengthWasNull = frames === null;
   this._reserved = 0;
   this._renderQueue = [];
@@ -61,7 +102,7 @@ function OfflineAudioContext(options, length, sampleRate) {
 OfflineAudioContext.prototype = Object.create(BaseAudioContext.prototype);
 OfflineAudioContext.prototype.constructor = OfflineAudioContext;
 Object.defineProperty(OfflineAudioContext.prototype, 'length', {
-  get: function () {
+  get: function (this: OfflineContext) {
     if (this._lengthWasNull) {
       return null;
     }
@@ -70,13 +111,13 @@ Object.defineProperty(OfflineAudioContext.prototype, 'length', {
   configurable: true
 });
 
-OfflineAudioContext.prototype._destinationView = function (start, count) {
+OfflineAudioContext.prototype._destinationView = function (this: OfflineContext, start: number, count: number): Float32Array[] | null {
   var active = this._activeRender;
-  if (active === null || active === undefined) {
+  if (active === null || active === undefined || active.buffer === null) {
     return null;
   }
   var offset = start - active.start;
-  var channels = [];
+  var channels: Float32Array[] = [];
   for (var channel = 0; channel < active.buffer.numberOfChannels; ++channel) {
     var data = active.buffer.getChannelData(channel);
     channels.push(data.subarray(offset, offset + count));
@@ -84,19 +125,19 @@ OfflineAudioContext.prototype._destinationView = function (start, count) {
   return channels;
 };
 
-OfflineAudioContext.prototype._rejectSuspends = function () {
+OfflineAudioContext.prototype._rejectSuspends = function (this: OfflineContext) {
   var list = this._suspends;
   this._suspends = [];
   for (var index = 0; index < list.length; ++index) {
-    if (!list[index].done) {
-      list[index].done = true;
-      list[index].reject(audioDomError('InvalidStateError', 'The suspend request was canceled'));
+    if (!list[index]!.done) {
+      list[index]!.done = true;
+      list[index]!.reject(audioDomError('InvalidStateError', 'The suspend request was canceled'));
     }
   }
 };
 
-OfflineAudioContext.prototype.startRendering = function (chunkSize) {
-  var context = this;
+OfflineAudioContext.prototype.startRendering = function (this: OfflineContext, chunkSize?: unknown) {
+  var context: OfflineContext = this;
   if (context._documentDetached || context._state === 'closed' || !audioRealmIsFullyActive()) {
     if (!context._documentDetached) {
       context._closeForDocumentUnload();
@@ -112,7 +153,7 @@ OfflineAudioContext.prototype.startRendering = function (chunkSize) {
     }
     requested = Math.ceil(sizeValue / quantum) * quantum;
   }
-  var remaining = context._lengthWasNull ? Infinity : context._length - context._reserved;
+  var remaining = context._lengthWasNull ? Infinity : context._length! - context._reserved;
   if (!context._lengthWasNull && remaining <= 0) {
     return Promise.reject(audioDomError('InvalidStateError', 'All frames are committed'));
   }
@@ -125,7 +166,7 @@ OfflineAudioContext.prototype.startRendering = function (chunkSize) {
   if (!(size > 0)) {
     return Promise.reject(audioDomError('InvalidStateError', 'All frames are committed'));
   }
-  var request = {
+  var request: RenderRequest = {
     start: context._reserved,
     end: context._reserved + size,
     size: size,
@@ -135,7 +176,7 @@ OfflineAudioContext.prototype.startRendering = function (chunkSize) {
     buffer: null
   };
   context._reserved += size;
-  var promise = new Promise(function (resolve, reject) {
+  var promise = new Promise<AudioBuffer>(function (resolve, reject) {
     request.resolve = resolve;
     request.reject = reject;
   });
@@ -148,12 +189,12 @@ OfflineAudioContext.prototype.startRendering = function (chunkSize) {
   return promise;
 };
 
-OfflineAudioContext.prototype._processRenderQueue = function () {
-  var context = this;
+OfflineAudioContext.prototype._processRenderQueue = function (this: OfflineContext) {
+  var context: OfflineContext = this;
   if (context._renderProcessing) {
     return;
   }
-  if (context._state !== 'running' || context._documentDetached || context._state === 'closed') {
+  if (context._state !== 'running' || context._documentDetached || (context._state as string) === 'closed') {
     return;
   }
   if (context._renderQueue.length === 0) {
@@ -165,9 +206,9 @@ OfflineAudioContext.prototype._processRenderQueue = function () {
   });
 };
 
-OfflineAudioContext.prototype._dueSuspend = function () {
+OfflineAudioContext.prototype._dueSuspend = function (this: OfflineContext): SuspendEntry | null {
   for (var index = 0; index < this._suspends.length; ++index) {
-    var entry = this._suspends[index];
+    var entry = this._suspends[index]!;
     if (!entry.done && entry.frame <= this._frame) {
       return entry;
     }
@@ -175,8 +216,8 @@ OfflineAudioContext.prototype._dueSuspend = function () {
   return null;
 };
 
-OfflineAudioContext.prototype._drainRenderQueue = function () {
-  var context = this;
+OfflineAudioContext.prototype._drainRenderQueue = function (this: OfflineContext): void {
+  var context: OfflineContext = this;
   // Process the entire render queue synchronously, but yield once at the start
   // to allow the 'running' statechange handler to run before rendering completes.
   var yielded = context._drainRenderQueueYielded === true;
@@ -188,7 +229,7 @@ OfflineAudioContext.prototype._drainRenderQueue = function () {
   // After the initial yield, process the entire queue synchronously
   try {
     while (true) {
-      if (context._documentDetached || context._state === 'closed') {
+      if (context._documentDetached || (context._state as string) === 'closed') {
         return;
       }
       if (context._state !== 'running') {
@@ -198,13 +239,13 @@ OfflineAudioContext.prototype._drainRenderQueue = function () {
         context._renderProcessing = false;
         return;
       }
-      var request = context._renderQueue[0];
+      var request = context._renderQueue[0]!;
       if (request.settled) {
         context._renderQueue.shift();
         continue;
       }
       if (request.buffer === null) {
-        request.buffer = new AudioBuffer({
+        request.buffer = new (AudioBuffer as unknown as new (options: { numberOfChannels: number; length: number; sampleRate: number }) => AudioBuffer)({
           numberOfChannels: context._channels,
           length: request.size,
           sampleRate: context._sampleRate
@@ -229,10 +270,10 @@ OfflineAudioContext.prototype._drainRenderQueue = function () {
       context._renderQueue.shift();
       request.settled = true;
       var buffer = request.buffer;
-      request.resolve(buffer);
-      var finished = !context._lengthWasNull && context._frame >= context._length &&
-          context._reserved >= context._length;
-      if (finished && context._state !== 'closed') {
+      request.resolve!(buffer);
+      var finished = !context._lengthWasNull && context._frame >= context._length! &&
+          context._reserved >= context._length!;
+      if (finished && (context._state as string) !== 'closed') {
         context._rendering = false;
         context._state = 'closed';
         context._rejectSuspends();
@@ -241,7 +282,7 @@ OfflineAudioContext.prototype._drainRenderQueue = function () {
           context.dispatchEvent(new Event('statechange'));
         });
         try {
-          context.dispatchEvent(new (OfflineAudioCompletionEvent as unknown as { new (type: string, init: { renderedBuffer: unknown }): object })('complete', { renderedBuffer: buffer }));
+          context.dispatchEvent(new (OfflineAudioCompletionEvent as unknown as { new (type: string, init: { renderedBuffer: unknown }): Event })('complete', { renderedBuffer: buffer }));
         } catch (error) {}
       }
     }
@@ -254,21 +295,21 @@ OfflineAudioContext.prototype._drainRenderQueue = function () {
   context._drainRenderQueueYielded = false;
 };
 
-OfflineAudioContext.prototype._abortRenders = function (name) {
+OfflineAudioContext.prototype._abortRenders = function (this: OfflineContext, name: string) {
   var queue = this._renderQueue || [];
   this._renderQueue = [];
   this._activeRender = null;
   this._renderProcessing = false;
   for (var index = 0; index < queue.length; ++index) {
-    if (!queue[index].settled) {
-      queue[index].settled = true;
-      queue[index].reject(audioDomError(name, 'The rendering was aborted'));
+    if (!queue[index]!.settled) {
+      queue[index]!.settled = true;
+      queue[index]!.reject!(audioDomError(name, 'The rendering was aborted'));
     }
   }
 };
 
-OfflineAudioContext.prototype.suspend = function (when) {
-  var context = this;
+OfflineAudioContext.prototype.suspend = function (this: OfflineContext, when: unknown) {
+  var context: OfflineContext = this;
   if (arguments.length < 1) {
     return Promise.reject(audioTypeError("Failed to execute 'suspend': 1 argument required, but only 0 present"));
   }
@@ -283,19 +324,19 @@ OfflineAudioContext.prototype.suspend = function (when) {
   if ((context._rendering || context._frame > 0) && frame < context._frame) {
     return Promise.reject(audioDomError('InvalidStateError', 'The suspend time is in the past'));
   }
-  var resolveSuspend;
-  var rejectSuspend;
-  var promise = new Promise(function (resolve, reject) {
+  var resolveSuspend!: () => void;
+  var rejectSuspend!: (reason?: unknown) => void;
+  var promise = new Promise<void>(function (resolve, reject) {
     resolveSuspend = resolve;
     rejectSuspend = reject;
   });
   context._suspends.push({ frame: frame, done: false, resolve: resolveSuspend, reject: rejectSuspend });
-  context._suspends.sort(function (a, b) { return a.frame - b.frame; });
+  context._suspends.sort(function (a: SuspendEntry, b: SuspendEntry) { return a.frame - b.frame; });
   return promise;
 };
 
-OfflineAudioContext.prototype.resume = function () {
-  var context = this;
+OfflineAudioContext.prototype.resume = function (this: OfflineContext) {
+  var context: OfflineContext = this;
   if (!context._rendering || context._state === 'closed' || context._documentDetached) {
     return Promise.reject(audioDomError('InvalidStateError', 'The context is not rendering'));
   }
@@ -304,8 +345,8 @@ OfflineAudioContext.prototype.resume = function () {
   return Promise.resolve();
 };
 
-OfflineAudioContext.prototype.close = function () {
-  var context = this;
+OfflineAudioContext.prototype.close = function (this: OfflineContext) {
+  var context: OfflineContext = this;
   if (context._state === 'closed') {
     return Promise.reject(audioDomError('InvalidStateError', 'The context is closed'));
   }

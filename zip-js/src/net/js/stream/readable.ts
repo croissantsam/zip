@@ -1,4 +1,4 @@
-  function stateOf(stream) {
+  function stateOf(stream: object): ReadableState {
     var state = STREAMS.get(stream);
     if (state === undefined) {
       throw new TypeError('Illegal invocation');
@@ -6,7 +6,7 @@
     return state;
   }
 
-  function readerState(reader) {
+  function readerState(reader: object): ReaderEntry {
     var state = READERS.get(reader);
     if (state === undefined) {
       throw new TypeError('Illegal invocation');
@@ -16,7 +16,7 @@
 
   // A read result carries an own `then` set to undefined so that a page
   // setting Object.prototype.then cannot turn a result into a thenable.
-  function iterResult(value, done) {
+  function iterResult(value: unknown, done: boolean) {
     var result = { value: value, done: done };
     Object.defineProperty(result, 'then', {
       value: undefined, writable: true, configurable: true
@@ -24,7 +24,7 @@
     return result;
   }
 
-  function domException(message, name) {
+  function domException(message: string, name: string) {
     if (typeof globalThis.DOMException === 'function') {
       return new globalThis.DOMException(message, name);
     }
@@ -35,10 +35,10 @@
 
   // Copies the next queued chunk into a BYOB view and returns the filled part
   // of that view. Bytes that do not fit stay at the front of the queue.
-  function byobDeliver(state, view) {
+  function byobDeliver(state: ReadableState, view: StreamView) {
     var target = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
     var chunk = state.queue.shift();
-    var bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+    var bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk as ArrayBufferLike);
     var count = Math.min(bytes.length, target.length);
     target.set(bytes.subarray(0, count));
     if (count < bytes.length) {
@@ -49,19 +49,19 @@
 
   // Resolves the reader that waits for the next chunk, or rejects it when the
   // stream errored.
-  function settle(state) {
+  function settle(state: ReadableState) {
     if (state.errored) {
       var reason = state.error;
       var waiters = state.waiters;
       state.waiters = [];
       for (var index = 0; index < waiters.length; index++) {
-        waiters[index].reject(reason);
+        waiters[index]!.reject(reason);
       }
       return;
     }
     if (state.queue.length > 0) {
       while (state.waiters.length > 0 && state.queue.length > 0) {
-        var waiter = state.waiters.shift();
+        var waiter = state.waiters.shift()!;
         if (waiter.view === undefined) {
           waiter.resolve(iterResult(state.queue.shift(), false));
         } else {
@@ -72,7 +72,7 @@
     }
     if (state.closed) {
       while (state.waiters.length > 0) {
-        var done = state.waiters.shift();
+        var done = state.waiters.shift()!;
         if (done.view === undefined) {
           done.resolve(iterResult(undefined, true));
         } else {
@@ -83,7 +83,7 @@
     }
   }
 
-  function pull(state) {
+  function pull(state: ReadableState) {
     if (state.pulling || state.closed || state.errored) {
       return;
     }
@@ -91,7 +91,7 @@
       return;
     }
     state.pulling = true;
-    var result;
+    var result: unknown;
     try {
       result = state.source.pull(state.controller);
     } catch (error) {
@@ -100,11 +100,11 @@
       return;
     }
     if (result !== null && result !== undefined &&
-        typeof result.then === 'function') {
-      result.then(function () {
+        typeof (result as { then?: unknown }).then === 'function') {
+      (result as { then: (ok: () => void, fail: (error: unknown) => void) => void }).then(function () {
         state.pulling = false;
         pull(state);
-      }, function (error) {
+      }, function (error: unknown) {
         state.pulling = false;
         state.controller.error(error);
       });
@@ -113,7 +113,7 @@
     }
   }
 
-  function readFrom(state) {
+  function readFrom(state: ReadableState): Promise<unknown> {
     state.disturbed = true;
     if (state.errored) {
       return Promise.reject(state.error);
@@ -131,7 +131,7 @@
     return promise;
   }
 
-  function byobRead(state, view) {
+  function byobRead(state: ReadableState, view: StreamView): Promise<unknown> {
     state.disturbed = true;
     if (!ArrayBuffer.isView(view)) {
       return Promise.reject(new TypeError('The view is not an ArrayBufferView'));
@@ -156,15 +156,15 @@
     return promise;
   }
 
-  function ReadableStream(source, strategy?) {
+  function ReadableStream(this: object, source?: UnderlyingSource, strategy?: unknown) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'ReadableStream': use 'new'");
     }
     if (source !== undefined && (source === null || typeof source !== 'object')) {
       throw new TypeError('The underlying source is not an object');
     }
-    var state = {
-      source: source === undefined ? {} : source,
+    var state: ReadableState = {
+      source: (source === undefined ? {} : source) as UnderlyingSource,
       queue: [],
       waiters: [],
       closed: false,
@@ -173,12 +173,12 @@
       closeWaiters: [],
       pulling: false,
       reader: null,
-      controller: null,
+      controller: null as unknown as StreamController,
       disturbed: false
     };
-    STREAMS.set(this, state);
+    STREAMS.set(this as object, state);
     state.controller = {
-      enqueue: function (chunk) {
+      enqueue: function (chunk: unknown) {
         if (state.closed || state.errored) {
           throw new TypeError('The stream is closed');
         }
@@ -193,11 +193,11 @@
         var watchers = state.closeWaiters;
         state.closeWaiters = [];
         for (var index = 0; index < watchers.length; index++) {
-          watchers[index].resolve(undefined);
+          watchers[index]!.resolve(undefined);
         }
         settle(state);
       },
-      error: function (reason) {
+      error: function (reason?: unknown) {
         if (state.closed || state.errored) {
           return;
         }
@@ -207,7 +207,7 @@
         var watchers = state.closeWaiters;
         state.closeWaiters = [];
         for (var index = 0; index < watchers.length; index++) {
-          watchers[index].reject(state.error);
+          watchers[index]!.reject(state.error);
         }
         settle(state);
       },
@@ -242,7 +242,7 @@
   var READER = ReadableStreamDefaultReader.prototype;
   var BYOB_READER = ReadableStreamBYOBReader.prototype;
 
-  function makeReader(stream, state, prototype) {
+  function makeReader(stream: object, state: ReadableState, prototype: object) {
     if (state.reader !== null) {
       throw new TypeError('The stream is locked to another reader');
     }
@@ -261,9 +261,9 @@
     return reader;
   }
 
-  ReadableStream.prototype.getReader = function getReader(options) {
+  ReadableStream.prototype.getReader = function getReader(this: ReadableStreamLike, options?: unknown) {
     var state = stateOf(this);
-    var mode = options === undefined || options === null ? undefined : options.mode;
+    var mode = options === undefined || options === null ? undefined : (options as { mode?: unknown }).mode;
     if (mode === undefined) {
       return makeReader(this, state, READER);
     }
@@ -274,13 +274,13 @@
   };
 
   Object.defineProperty(ReadableStream.prototype, 'locked', {
-    get: function () {
+    get: function (this: object) {
       return stateOf(this).reader !== null;
     },
     configurable: true
   });
 
-  function cancelStream(state, reason) {
+  function cancelStream(state: ReadableState, reason: unknown): Promise<unknown> {
     state.disturbed = true;
     if (!state.closed && !state.errored) {
       state.closed = true;
@@ -296,7 +296,7 @@
     return Promise.resolve(undefined);
   }
 
-  ReadableStream.prototype.cancel = function cancel(reason) {
+  ReadableStream.prototype.cancel = function cancel(this: ReadableStreamLike, reason?: unknown) {
     var state = stateOf(this);
     if (state.reader !== null) {
       return Promise.reject(new TypeError('The stream is locked'));
@@ -304,7 +304,7 @@
     return cancelStream(state, reason);
   };
 
-  function defineReaderMethod(prototype, name, method) {
+  function defineReaderMethod(prototype: object, name: string, method: unknown) {
     Object.defineProperty(prototype, name, {
       value: method,
       writable: true,
@@ -313,28 +313,28 @@
     });
   }
 
-  function defineReaderPrototype(prototype, tag, withView) {
+  function defineReaderPrototype(prototype: object, tag: string, withView: boolean) {
     defineReaderMethod(prototype, 'read', withView
-      ? function read(view) {
+      ? function read(this: object, view: StreamView) {
           var state = readerState(this);
           return byobRead(state.state, view);
         }
-      : function read() {
+      : function read(this: object) {
           var state = readerState(this);
           return readFrom(state.state);
         });
-    defineReaderMethod(prototype, 'cancel', function cancel(reason) {
+    defineReaderMethod(prototype, 'cancel', function cancel(this: object, reason?: unknown) {
       var entry = readerState(this);
       return cancelStream(entry.state, reason);
     });
-    defineReaderMethod(prototype, 'releaseLock', function releaseLock() {
+    defineReaderMethod(prototype, 'releaseLock', function releaseLock(this: object) {
       var entry = readerState(this);
       if (entry.state.reader === entry.reader) {
         entry.state.reader = null;
       }
     });
     Object.defineProperty(prototype, 'closed', {
-      get: function () {
+      get: function (this: object) {
         return readerState(this).closed;
       },
       configurable: true
@@ -352,14 +352,16 @@
     configurable: true
   });
 
-  globalThis.__zipReadableDisturbed = function (stream) {
-    var state = STREAMS.get(stream as WeakKey);
+  (globalThis as unknown as {
+    __zipReadableDisturbed: (stream: object) => boolean;
+  }).__zipReadableDisturbed = function (stream: object) {
+    var state = STREAMS.get(stream);
     return state !== undefined && state.disturbed === true;
   };
 
   // Copies a chunk the way structured clone does for the second branch of a
   // tee: buffers and views get fresh storage with the same type and offset.
-  function cloneChunk(chunk) {
+  function cloneChunk(chunk: unknown): unknown {
     if (chunk instanceof ArrayBuffer) {
       return chunk.slice(0);
     }
@@ -368,24 +370,24 @@
       if (chunk instanceof DataView) {
         return new DataView(copy, chunk.byteOffset, chunk.byteLength);
       }
-      return new (chunk.constructor as new (buffer: ArrayBuffer | SharedArrayBuffer, byteOffset: number, length: number) => ArrayBufferView)(copy, chunk.byteOffset, (chunk as unknown as { length: number }).length);
+      return new ((chunk as unknown as { constructor: new (buffer: ArrayBufferLike, byteOffset: number, length: number) => ArrayBufferView }).constructor)(copy, chunk.byteOffset, (chunk as unknown as { length: number }).length);
     }
     return chunk;
   }
 
   // Splits the stream into two branches that receive the same chunks.
-  ReadableStream.prototype.tee = function tee() {
+  ReadableStream.prototype.tee = function tee(this: ReadableStreamLike) {
     var state = stateOf(this);
     if (state.reader !== null) {
       throw new TypeError('The stream is locked');
     }
-    var controllers = [null, null];
+    var controllers: (StreamController | null)[] = [null, null];
     var cancelled = [false, false];
     var reader = this.getReader();
-    function branch(index) {
-      return new ReadableStream({
+    function branch(index: number) {
+      return new (ReadableStream as unknown as new (source?: UnderlyingSource, strategy?: unknown) => object)({
         start: function (controller) { controllers[index] = controller; },
-        cancel: function (reason) {
+        cancel: function (reason: unknown) {
           cancelled[index] = true;
           if (cancelled[0] && cancelled[1]) {
             return reader.cancel(reason);
@@ -399,27 +401,27 @@
     function pump() {
       reader.read().then(function (result) {
         if (result.done) {
-          controllers[0].close();
-          controllers[1].close();
+          controllers[0]!.close();
+          controllers[1]!.close();
           return;
         }
         if (!cancelled[0]) {
           try {
-            controllers[0].enqueue(result.value);
+            controllers[0]!.enqueue(result.value);
           } catch (error) {}
         }
         if (!cancelled[1]) {
           try {
-            controllers[1].enqueue(cloneChunk(result.value));
+            controllers[1]!.enqueue(cloneChunk(result.value));
           } catch (error) {}
         }
         if (cancelled[0] && cancelled[1]) {
           return;
         }
         pump();
-      }, function (error) {
-        controllers[0].error(error);
-        controllers[1].error(error);
+      }, function (error: unknown) {
+        controllers[0]!.error(error);
+        controllers[1]!.error(error);
       });
     }
     pump();
@@ -447,7 +449,7 @@
     preventCancel?: boolean;
     preventClose?: boolean;
   }
-  ReadableStream.prototype.pipeTo = function pipeTo(destination: PipeDestination, options?: PipeOptions) {
+  ReadableStream.prototype.pipeTo = function pipeTo(this: ReadableStreamLike, destination: PipeDestination, options?: PipeOptions) {
     var sourceState = stateOf(this);
     if (sourceState.reader !== null) {
       return Promise.reject(new TypeError('The stream is locked'));
@@ -465,22 +467,22 @@
     var reader = this.getReader();
     var writer = destination.getWriter();
     var aborted = false;
-    var unlisten = null;
+    var unlisten: (() => void) | null = null;
     if (signal !== undefined) {
       if (signal.aborted) {
         reader.releaseLock();
         writer.releaseLock();
         return Promise.reject(signal.reason);
       }
-      unlisten = globalThis.__zipAddAbortAlgorithm(signal, function () {
+      unlisten = globalThis.__zipAddAbortAlgorithm(signal, function (this: ReadableStreamLike) {
         aborted = true;
         if (!preventAbort) {
-          destination.abort(signal.reason).catch(function () {});
+          destination.abort(signal!.reason).catch(function () {});
         }
         if (!preventCancel) {
-          this.cancel(signal.reason).catch(function () {});
+          this.cancel(signal!.reason).catch(function () {});
         }
-      }.bind(this));
+      }.bind(this)) as () => void;
     }
     function cleanup() {
       if (unlisten !== null) {
@@ -488,7 +490,7 @@
         unlisten = null;
       }
     }
-    function step() {
+    function step(): Promise<unknown> {
       return reader.read().then(function (result) {
         if (result.done) {
           if (preventClose) {
@@ -502,14 +504,14 @@
             return undefined;
           });
         }
-        return writer.write(result.value).then(step, function (error) {
+        return writer.write(result.value).then(step, function (error: unknown) {
           cleanup();
           if (!preventCancel) {
             reader.cancel(error).catch(function () {});
           }
           throw error;
         });
-      }, function (error) {
+      }, function (error: unknown) {
         cleanup();
         if (!preventAbort) {
           return writer.abort(error).then(function () {
@@ -526,25 +528,26 @@
     }
     return step().then(function () {
       if (aborted) {
-        throw signal.reason;
+        throw signal!.reason;
       }
     });
   };
 
-  ReadableStream.prototype.pipeThrough = function pipeThrough(transform, options) {
+  ReadableStream.prototype.pipeThrough = function pipeThrough(this: ReadableStreamLike, transform: unknown, options?: PipeOptions) {
     if (transform === null || typeof transform !== 'object' ||
-        transform.readable === undefined || transform.writable === undefined) {
+        (transform as { readable?: unknown }).readable === undefined ||
+        (transform as { writable?: unknown }).writable === undefined) {
       throw new TypeError('The transform is not a TransformStream');
     }
     var source = this;
-    var pipe = source.pipeTo(transform.writable, options);
-    pipe.catch(function (error) {
+    var pipe = source.pipeTo((transform as { writable: PipeDestination }).writable, options);
+    pipe.catch(function (error: unknown) {
       try {
-        if (transform.readable && typeof transform.readable.cancel === 'function') {
-          transform.readable.cancel(error);
+        if ((transform as { readable?: { cancel?: (reason: unknown) => unknown } }).readable && typeof (transform as { readable?: { cancel?: unknown } }).readable!.cancel === 'function') {
+          (transform as { readable: { cancel: (reason: unknown) => unknown } }).readable.cancel(error);
         }
       } catch (ignored) {}
     });
-    return transform.readable;
+    return (transform as { readable: unknown }).readable;
   };
 

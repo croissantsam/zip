@@ -434,7 +434,7 @@
                         sums[termUnit] = 0;
                         order.push(termUnit);
                     }
-                    sums[termUnit] += termValue;
+                    sums[termUnit] = sums[termUnit] + termValue;
                     firstTerm = false;
                 }
                 if (order.length === 0)
@@ -854,7 +854,7 @@
             parts.push(current);
         if (parts.length === 0)
             return null;
-        var def = { kind: 'length', unitless: 'number', nonneg: true };
+        var def = { kind: 'length', unitless: 'number', nonneg: true, initial: 'none' };
         var out = [];
         for (var index = 0; index < parts.length; index++) {
             var value = normalizeLength(def, parts[index], mode, ctx);
@@ -1070,7 +1070,7 @@
             var spacingParts = String(raw).trim().split(/\s+/);
             if (spacingParts.length < 1 || spacingParts.length > 2)
                 return null;
-            var spacingDef = { kind: 'length', unitless: 'number', nonneg: true };
+            var spacingDef = { kind: 'length', unitless: 'number', nonneg: true, initial: 'none' };
             var spacingOut = [];
             for (var si = 0; si < spacingParts.length; si++) {
                 var spacingItem = normalizeLength(spacingDef, spacingParts[si], mode, ctx);
@@ -1657,7 +1657,8 @@
         throw new TypeError('Illegal constructor');
     }
     function counterData(rule) {
-        if (rule === null || typeof rule !== 'object' || rule.__zipCounter === undefined) {
+        if (rule === null || typeof rule !== 'object' ||
+            rule.__zipCounter === undefined) {
             throw new TypeError('Illegal invocation');
         }
         return rule.__zipCounter;
@@ -2462,10 +2463,11 @@
             var answer = globalThis.__zipFetchSync('GET', current, '', null, 'manual', referrer || '', policy || '', '', 'omit', 'no-cors', false, false, referrer || '');
             if (!answer)
                 return null;
-            var status = answer[1];
+            var answerRow = answer;
+            var status = answerRow[1];
             if (status >= 300 && status <= 399) {
                 var location = '';
-                var rows = String(answer[3] || '').split('\n');
+                var rows = String(answerRow[3] || '').split('\n');
                 for (var row = 0; row < rows.length; row++) {
                     var parts = rows[row].split('\u0000');
                     if (parts.length >= 2 && parts[0].toLowerCase() === 'location') {
@@ -2489,7 +2491,7 @@
             if (status < 200 || status >= 300)
                 return null;
             return {
-                text: String(answer[4] || ''),
+                text: String(answerRow[4] || ''),
                 url: current,
                 policy: policy || ''
             };
@@ -3027,10 +3029,6 @@
         return [];
     }
     function stylesheetKey(document_) {
-        if (document_ === null || document_ === undefined ||
-            typeof document_.querySelectorAll !== 'function') {
-            return '';
-        }
         if (COMPUTED_SCOPE_KEYS !== null) {
             var scopedKey = COMPUTED_SCOPE_KEYS.get(document_);
             if (scopedKey !== undefined)
@@ -3114,10 +3112,6 @@
     // presentation block of `computedItems` runs for an HTML element only when
     // that element can carry an animated SVG property.
     function documentHasAnimations(document_) {
-        if (document_ === null || document_ === undefined ||
-            typeof document_.querySelectorAll !== 'function') {
-            return false;
-        }
         var key = stylesheetKey(document_);
         var cached = ANIMATION_SHEETS.get(document_);
         if (cached !== undefined && cached.key === key) {
@@ -3174,7 +3168,7 @@
         for (var index = 0; index < rules.length; index++) {
             if (typeof rules[index].selectorText !== 'string')
                 continue;
-            var selectors = rules[index].selectorText.split(',');
+            var selectors = (rules[index].selectorText).split(',');
             var matched = false;
             for (var at = 0; at < selectors.length; at++) {
                 var selector = selectors[at].trim();
@@ -4097,7 +4091,7 @@
             return { width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768 };
         }
         function dimension(name, fallback) {
-            if (typeof svg.getAttribute !== 'function')
+            if (svg === null || typeof svg.getAttribute !== 'function')
                 return fallback;
             var raw = svg.getAttribute(name);
             if (raw === null || raw === undefined)
@@ -4537,7 +4531,8 @@
             var directionParent = element.assignedSlot !== null &&
                 element.assignedSlot !== undefined ? element.assignedSlot : element.parentNode;
             if (directionParent !== null && directionParent !== undefined &&
-                directionParent.nodeType === 11 && directionParent.host !== null &&
+                directionParent.nodeType === 11 &&
+                directionParent.host !== null &&
                 directionParent.host !== undefined) {
                 directionParent = directionParent.host;
             }
@@ -5611,7 +5606,8 @@
         return map;
     }
     function styleMapElement(map) {
-        if (!map || typeof map !== 'object' || map._element === undefined) {
+        if (!map || typeof map !== 'object' ||
+            map._element === undefined) {
             throw new TypeError('Illegal invocation');
         }
         return map._element;
@@ -5624,9 +5620,12 @@
         set: {
             value: function (property, value) {
                 var element = styleMapElement(this);
-                var text = value !== null && typeof value === 'object' && value.value !== undefined
-                    ? (value.unit !== undefined && value.unit !== null
-                        ? String(value.value) + String(value.unit)
+                var text = value !== null && typeof value === 'object' &&
+                    value.value !== undefined
+                    ? (value.unit !== undefined &&
+                        value.unit !== null
+                        ? String(value.value) +
+                            String(value.unit)
                         : String(value.value))
                     : String(value);
                 element.style.setProperty(String(property), text);

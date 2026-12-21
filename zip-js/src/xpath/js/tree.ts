@@ -1,6 +1,6 @@
   // ---- the tree, read through the bindings -------------------------------
 
-  function parentOf(node) {
+  function parentOf(node: XNode): XNode | null {
     if (node.nodeType === 2) {
       var owner = node.ownerElement;
       return owner === undefined ? null : owner;
@@ -9,8 +9,8 @@
     return parent === undefined ? null : parent;
   }
 
-  function childrenOf(node) {
-    var out = [];
+  function childrenOf(node: XNode): XNode[] {
+    var out: XNode[] = [];
     if (node.nodeType === 2) {
       return out;
     }
@@ -22,8 +22,8 @@
     return out;
   }
 
-  function attributesOf(node) {
-    var out = [];
+  function attributesOf(node: XNode): XNode[] {
+    var out: XNode[] = [];
     if (node.nodeType !== 1) {
       return out;
     }
@@ -40,8 +40,8 @@
     return out;
   }
 
-  function rootOf(node) {
-    var current = node;
+  function rootOf(node: XNode): XNode {
+    var current: XNode = node;
     for (;;) {
       var parent = parentOf(current);
       if (parent === null) {
@@ -51,7 +51,7 @@
     }
   }
 
-  function documentOf(node) {
+  function documentOf(node: XNode): XNode {
     if (node.nodeType === 9) {
       return node;
     }
@@ -60,23 +60,27 @@
 
   // ---- document order ----------------------------------------------------
 
-  var orderState = null;
+  var orderState: XOrderState | null = null;
 
-  function orderStateOf() {
+  function orderStateOf(): XOrderState {
     if (orderState === null) {
-      orderState = {indexes: new Map(), roots: new Map(), nextRoot: 0};
+      orderState = {
+        indexes: new Map<XNode, Map<XNode, number>>(),
+        roots: new Map<XNode, number>(),
+        nextRoot: 0
+      };
     }
     return orderState;
   }
 
-  function indexInParent(state, node) {
+  function indexInParent(state: XOrderState, node: XNode): number {
     var parent = parentOf(node);
     if (parent === null) {
       return 0;
     }
     var table = state.indexes.get(parent);
     if (table === undefined) {
-      table = new Map();
+      table = new Map<XNode, number>();
       var index = 0;
       var child = parent.firstChild;
       while (child !== null && child !== undefined) {
@@ -90,7 +94,7 @@
     return found === undefined ? 0 : found;
   }
 
-  function rootId(state, root) {
+  function rootId(state: XOrderState, root: XNode): number {
     var id = state.roots.get(root);
     if (id === undefined) {
       id = state.nextRoot;
@@ -104,11 +108,11 @@
   // children of its element: the path of an attribute is the path of its
   // element, so a shorter path sorts first, and the rank orders the attributes
   // of one element.
-  function orderKey(node) {
+  function orderKey(node: XNode): XKey {
     var state = orderStateOf();
-    var path = [];
+    var path: number[] = [];
     var rank = 0;
-    var current = node;
+    var current: XNode = node;
     if (node.nodeType === 2) {
       rank = 1;
       var owner = node.ownerElement;
@@ -128,14 +132,14 @@
     return {root: rootId(state, current), path: path, rank: rank};
   }
 
-  function compareKeys(a, b) {
+  function compareKeys(a: XKey, b: XKey): number {
     if (a.root !== b.root) {
       return a.root - b.root;
     }
     var shared = Math.min(a.path.length, b.path.length);
     for (var index = 0; index < shared; index += 1) {
       if (a.path[index] !== b.path[index]) {
-        return a.path[index] - b.path[index];
+        return a.path[index]! - b.path[index]!;
       }
     }
     if (a.path.length !== b.path.length) {
@@ -144,9 +148,9 @@
     return a.rank - b.rank;
   }
 
-  function nodeSet(items) {
-    var unique = [];
-    var seen = new Set();
+  function nodeSet(items: XNode[]): XValue {
+    var unique: XNode[] = [];
+    var seen = new Set<XNode>();
     for (var index = 0; index < items.length; index += 1) {
       var node = items[index];
       if (node && !seen.has(node)) {
@@ -154,12 +158,12 @@
         unique.push(node);
       }
     }
-    var keys = new Map();
+    var keys = new Map<XNode, XKey>();
     unique.forEach(function (item) {
       keys.set(item, orderKey(item));
     });
-    unique.sort(function (left, right) {
-      return compareKeys(keys.get(left), keys.get(right));
+    unique.sort(function (left: XNode, right: XNode) {
+      return compareKeys(keys.get(left)!, keys.get(right)!);
     });
     return {k: 'nodes', items: unique};
   }

@@ -4,7 +4,7 @@
     __zipAnimationHook?: boolean;
   }
 
-  var DISCRETE_PROPERTIES = {
+  var DISCRETE_PROPERTIES: Record<string, boolean> = {
     'fill-rule': true, 'clip-rule': true, 'color-interpolation': true,
     'color-interpolation-filters': true, 'stroke-linecap': true,
     'stroke-linejoin': true, 'pointer-events': true, 'text-anchor': true,
@@ -16,11 +16,11 @@
     'text-orientation': true, 'visibility': true, 'paint-order': true
   };
 
-  function transitionValue(element, prop) {
+  function transitionValue(element: BasicElement, prop: string): string | null {
     var list = TRANSITIONS.get(element);
     if (list === undefined) return null;
     for (var i = list.length - 1; i >= 0; i--) {
-      var record = list[i];
+      var record = list[i]!;
       if (record.property !== prop) continue;
       var elapsed = 0;
       var fraction = record.duration > 0 ? (elapsed - record.delay) / record.duration : 1;
@@ -37,7 +37,7 @@
   function installTransitionHook() {
     var original = globalThis.__zipAttributeSet as unknown as AttributeSetBridge;
     if (typeof original !== 'function' || original.__zipAnimationHook === true) return;
-    var wrapped = function (element, name, value) {
+    var wrapped = function (this: unknown, element: BasicElement | null | undefined, name: string, value: unknown) {
       if (name === 'style' && element && typeof element === 'object' &&
           element.nodeType === 1) {
         try {
@@ -70,14 +70,14 @@
                 TRANSITIONS.set(element, list);
               }
               list.push({
-                property: prop, from: from, to: newMap[prop],
+                property: prop, from: from, to: newMap[prop]!,
                 start: now(), duration: duration, delay: delay, easing: easing
               });
             }
           }
         } catch (error) {}
       }
-      return original.apply(this, arguments);
+      return original.apply(this, arguments as unknown as unknown[]);
     };
     (wrapped as unknown as { __zipAnimationHook?: boolean }).__zipAnimationHook = true;
     (globalThis as unknown as { __zipAttributeSet: unknown }).__zipAttributeSet = wrapped;

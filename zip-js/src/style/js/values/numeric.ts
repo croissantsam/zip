@@ -1,16 +1,18 @@
-  function fmtNum(value) {
+  interface StyleCtx { fontSize?: number; rootFontSize?: number; viewport?: { width: number; height: number }; resolvePercent?: boolean; }
+  interface CalcValue { length: boolean; num?: number; px?: number; pct?: number; }
+  function fmtNum(value: number): string {
     if (!isFinite(value)) return '0';
     var rounded = Math.round(value * 1000000) / 1000000;
     if (Object.is(rounded, -0)) rounded = 0;
     return String(rounded);
   }
-  function numericToken(text) {
+  function numericToken(text: string): RegExpExecArray | null {
     return /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i.exec(text);
   }
-  function lengthFactor(unit, ctx) {
+  function lengthFactor(unit: unknown, ctx: StyleCtx | null | undefined): number | null {
     var lower = String(unit).toLowerCase();
     if (lower === '' || lower === 'px') return 1;
-    if (LENGTH_FACTORS[lower] !== undefined) return LENGTH_FACTORS[lower];
+    if (LENGTH_FACTORS[lower] !== undefined) return LENGTH_FACTORS[lower]!;
     var font = ctx && ctx.fontSize ? ctx.fontSize : 16;
     if (lower === 'em') return font;
     if (lower === 'ex') return font * 0.52;
@@ -33,8 +35,8 @@
     }
     return null;
   }
-  function calcExpression(expression, numeric, ctx) {
-    var tokens = [];
+  function calcExpression(expression: unknown, numeric: boolean, ctx: StyleCtx): CalcValue | null {
+    var tokens: (string | { literal: boolean; number: number; unit: string })[] = [];
     var index = 0;
     var source = String(expression);
     while (index < source.length) {
@@ -52,17 +54,17 @@
       var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)/i
         .exec(source.slice(index));
       if (match === null) return null;
-      tokens.push({literal: true, number: Number(match[1]),
-        unit: match[2].toLowerCase()});
+      tokens.push({literal: true, number: Number(match[1]!),
+        unit: match[2]!.toLowerCase()});
       index += match[0].length;
     }
     if (tokens.length === 0) return null;
     var pos = 0;
-    function scaleValue(value, factor) {
-      if (!value.length) return {length: false, num: value.num * factor};
-      return {length: true, px: value.px * factor, pct: value.pct * factor};
+    function scaleValue(value: CalcValue, factor: number): CalcValue {
+      if (!value.length) return {length: false, num: value.num! * factor};
+      return {length: true, px: value.px! * factor, pct: value.pct! * factor};
     }
-    function primary() {
+    function primary(): CalcValue | null {
       var token = tokens[pos];
       if (token === undefined) return null;
       if (token === '(') {
@@ -91,7 +93,7 @@
       }
       return null;
     }
-    function multiply() {
+    function multiply(): CalcValue | null {
       var value = primary();
       if (value === null) return null;
       while (tokens[pos] === '*' || tokens[pos] === '/') {
@@ -99,16 +101,16 @@
         var right = primary();
         if (right === null) return null;
         if (operator === '*') {
-          if (!right.length) { value = scaleValue(value, right.num); continue; }
-          if (!value.length) { value = scaleValue(right, value.num); continue; }
+          if (!right.length) { value = scaleValue(value, right.num!); continue; }
+          if (!value.length) { value = scaleValue(right, value.num!); continue; }
           return null;
         }
         if (right.length || right.num === 0) return null;
-        value = scaleValue(value, 1 / right.num);
+        value = scaleValue(value, 1 / right.num!);
       }
       return value;
     }
-    function add() {
+    function add(): CalcValue | null {
       var value = multiply();
       if (value === null) return null;
       while (tokens[pos] === '+' || tokens[pos] === '-') {
@@ -117,10 +119,10 @@
         if (right === null || right.length !== value.length) return null;
         var sign = operator === '-' ? -1 : 1;
         if (!value.length) {
-          value = {length: false, num: value.num + sign * right.num};
+          value = {length: false, num: value.num! + sign * right.num!};
         } else {
-          value = {length: true, px: value.px + sign * right.px,
-            pct: value.pct + sign * right.pct};
+          value = {length: true, px: value.px! + sign * right.px!,
+            pct: value.pct! + sign * right.pct!};
         }
       }
       return value;
@@ -129,10 +131,10 @@
     if (result === null || pos !== tokens.length) return null;
     return result;
   }
-  function formatComputedLength(value, def, ctx) {
-    if (!value.length) return 'calc(' + fmtNum(value.num) + ')';
-    var px = value.px;
-    var pct = value.pct;
+  function formatComputedLength(value: CalcValue, def: SvgDef, ctx: StyleCtx | null | undefined): string {
+    if (!value.length) return 'calc(' + fmtNum(value.num!) + ')';
+    var px = value.px!;
+    var pct = value.pct!;
     if (def.resolvePercent && ctx && ctx.resolvePercent && ctx.viewport) {
       var basis = def.axis === 'height' ? ctx.viewport.height : ctx.viewport.width;
       px += pct * basis / 100;
@@ -146,7 +148,7 @@
     if (def.nonneg && px < 0) px = 0;
     return fmtNum(px) + 'px';
   }
-  function normalizeLength(def, raw, mode, ctx) {
+  function normalizeLength(def: SvgDef, raw: unknown, mode: string, ctx?: StyleCtx | null): string | null {
     var text = String(raw).trim();
     if (text === '') return null;
     var lower = text.toLowerCase();
@@ -157,13 +159,13 @@
       if (text.charAt(text.length - 1) !== ')') return null;
       if (mode !== 'computed' && def.allowPercent === false) {
         var calcText = text.slice(5, -1).trim();
-        var sums = Object.create(null);
-        var order = [];
+        var sums: Record<string, number> = Object.create(null);
+        var order: string[] = [];
         var pos = 0;
         var firstTerm = true;
         while (pos < calcText.length) {
           var beforeSpace = /\s*/.exec(calcText.slice(pos));
-          pos += beforeSpace[0].length;
+          pos += beforeSpace![0].length;
           if (pos >= calcText.length) break;
           var sign = 1;
           var ch = calcText.charAt(pos);
@@ -183,16 +185,16 @@
           var termMatch = termRegex.exec(calcText.slice(pos));
           if (termMatch === null) return null;
           pos += termMatch[0].length;
-          var termUnit = termMatch[2].toLowerCase();
+          var termUnit = termMatch[2]!.toLowerCase();
           if (termUnit === '' || termUnit === '%' ||
               lengthFactor(termUnit, {fontSize: 16}) === null) return null;
-          var termValue = Number(termMatch[1]) * sign;
+          var termValue = Number(termMatch[1]!) * sign;
           if (sums[termUnit] === undefined) { sums[termUnit] = 0; order.push(termUnit); }
-          sums[termUnit] += termValue;
+          sums[termUnit] = sums[termUnit]! + termValue;
           firstTerm = false;
         }
         if (order.length === 0) return null;
-        var priority = {em: 0, rem: 1, ex: 2, ch: 3, cap: 4, ic: 5, lh: 6, rlh: 7,
+        var priority: Record<string, number> = {em: 0, rem: 1, ex: 2, ch: 3, cap: 4, ic: 5, lh: 6, rlh: 7,
           vw: 8, vh: 9, vmin: 10, vmax: 11, cm: 12, mm: 13, q: 14, 'in': 15,
           pt: 16, pc: 17, px: 18};
         order.sort(function (a, b) {
@@ -200,10 +202,10 @@
           var pb = priority[b] === undefined ? 50 : priority[b];
           return pa - pb;
         });
-        var calcParts = [];
+        var calcParts: string[] = [];
         for (var oi = 0; oi < order.length; oi++) {
-          var unitName = order[oi];
-          var amount = sums[unitName];
+          var unitName = order[oi]!;
+          var amount = sums[unitName]!;
           calcParts.push(fmtNum(amount) + unitName);
         }
         return 'calc(' + calcParts.join(' + ') + ')';
@@ -212,15 +214,15 @@
       var value = calcExpression(text.slice(5, -1), numeric, ctx || {fontSize: 16});
       if (value === null) return null;
       if (!numeric) {
-        if (!value.length) return 'calc(' + fmtNum(value.num) + ')';
+        if (!value.length) return 'calc(' + fmtNum(value.num!) + ')';
         return text;
       }
       return formatComputedLength(value, def, ctx);
     }
     var match = numericToken(text);
     if (match === null) return null;
-    var number = Number(match[1]);
-    var unit = match[2].toLowerCase();
+    var number = Number(match[1]!);
+    var unit = match[2]!.toLowerCase();
     if (unit === '') {
       if (mode === 'attribute' && def.geom) {
         if (def.nonneg && number < 0) return null;
@@ -251,11 +253,11 @@
       }
       return fmtNum(number) + '%';
     }
-    var px = number * lengthFactor(unit, ctx || {fontSize: 16});
+    var px = number * lengthFactor(unit, ctx || {fontSize: 16})!;
     if (def.nonneg && px < 0) px = 0;
     return fmtNum(px) + 'px';
   }
-  function normalizeAlpha(raw, mode) {
+  function normalizeAlpha(raw: unknown, mode: string): string | null {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
     if (CMS_KEYWORDS[lower] === true) return lower;
@@ -275,7 +277,7 @@
     }
     return fmtNum(number);
   }
-  function normalizeNumber(def, raw, mode) {
+  function normalizeNumber(def: SvgDef, raw: unknown, mode: string): string | null {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
     if (CMS_KEYWORDS[lower] === true) return lower;
@@ -285,9 +287,9 @@
     if (!isFinite(number) || (def.nonneg && number < 0)) return null;
     return fmtNum(number);
   }
-  function normalizeEnum(def, raw) {
+  function normalizeEnum(def: SvgDef, raw: unknown): string | null {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
     if (CMS_KEYWORDS[lower] === true) return lower;
-    return def.values.indexOf(lower) === -1 ? null : lower;
+    return def.values!.indexOf(lower) === -1 ? null : lower;
   }

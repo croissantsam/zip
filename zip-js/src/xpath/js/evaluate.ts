@@ -1,6 +1,6 @@
   // ---- evaluation --------------------------------------------------------
 
-  function stringOf(node) {
+  function stringOf(node: XNode): string {
     if (node.nodeType === 2) {
       var attribute = node.value === undefined ? node.nodeValue : node.value;
       return attribute === null || attribute === undefined ? '' : String(attribute);
@@ -9,7 +9,7 @@
       return node.nodeValue === null || node.nodeValue === undefined ? '' : String(node.nodeValue);
     }
     var out = '';
-    var walk = function (parent) {
+    var walk = function (parent: XNode): void {
       var child = parent.firstChild;
       while (child !== null && child !== undefined) {
         if (child.nodeType === 3 || child.nodeType === 4) {
@@ -24,22 +24,22 @@
     return out;
   }
 
-  function truthOf(value) {
+  function truthOf(value: XValue): boolean {
     if (value.k === 'nodes') {
-      return value.items.length > 0;
+      return value.items!.length > 0;
     }
     if (value.k === 'string') {
-      return value.v.length > 0;
+      return (value.v as string).length > 0;
     }
     if (value.k === 'number') {
-      return value.v !== 0 && !isNaN(value.v);
+      return value.v !== 0 && !isNaN(value.v as number);
     }
-    return value.v;
+    return value.v as boolean;
   }
 
-  function stringOfValue(value) {
+  function stringOfValue(value: XValue): string {
     if (value.k === 'nodes') {
-      return value.items.length === 0 ? '' : stringOf(value.items[0]);
+      return value.items!.length === 0 ? '' : stringOf(value.items![0]!);
     }
     if (value.k === 'number') {
       return String(value.v);
@@ -47,17 +47,17 @@
     if (value.k === 'boolean') {
       return value.v ? 'true' : 'false';
     }
-    return value.v;
+    return value.v as string;
   }
 
-  function nodesOf(value) {
+  function nodesOf(value: XValue): XNode[] {
     if (value.k !== 'nodes') {
       throw typeError('the expression is not a node-set');
     }
-    return value.items;
+    return value.items!;
   }
 
-  function testNode(node, test, axis) {
+  function testNode(node: XNode, test: XTest, axis: string): boolean {
     if (test.k === 'any') {
       return axis === 'attribute' ? node.nodeType === 2 : node.nodeType === 1;
     }
@@ -81,9 +81,9 @@
     }
   }
 
-  function axisNodes(node, axis) {
-    var out = [];
-    var index;
+  function axisNodes(node: XNode, axis: string): XNode[] {
+    var out: XNode[] = [];
+    var index: number;
     switch (axis) {
       case 'self':
         out.push(node);
@@ -117,7 +117,7 @@
         break;
       }
       case 'descendant': {
-        var gather = function (parent) {
+        var gather = function (parent: XNode): void {
           var child = parent.firstChild;
           while (child !== null && child !== undefined) {
             out.push(child);
@@ -130,7 +130,7 @@
       }
       case 'descendant-or-self': {
         out.push(node);
-        var descend = function (parent) {
+        var descend = function (parent: XNode): void {
           var child = parent.firstChild;
           while (child !== null && child !== undefined) {
             out.push(child);
@@ -159,16 +159,16 @@
       }
       case 'following':
       case 'preceding': {
-        var all = axisNodes(rootOf(node), 'descendant-or-self');
+        var all: XNode[] = axisNodes(rootOf(node), 'descendant-or-self');
         var position = all.indexOf(node);
         if (position < 0) {
           return out;
         }
         var self = node;
         for (index = 0; index < all.length; index += 1) {
-          var candidate = all[index];
+          var candidate = all[index]!;
           var inside = candidate === self;
-          var walkUp = candidate;
+          var walkUp: XNode | null = candidate;
           while (!inside && walkUp !== null) {
             walkUp = parentOf(walkUp);
             inside = walkUp === self;
@@ -191,24 +191,24 @@
     return out;
   }
 
-  function applyPredicates(nodes, predicates, context) {
+  function applyPredicates(nodes: XNode[], predicates: XAst[], context: XContext): XNode[] {
     var current = nodes;
     for (var outer = 0; outer < predicates.length; outer += 1) {
-      var kept = [];
+      var kept: XNode[] = [];
       var size = current.length;
       for (var index = 0; index < current.length; index += 1) {
-        var value = evaluate(predicates[outer], {
-          node: current[index],
+        var value = evaluate(predicates[outer]!, {
+          node: current[index]!,
           position: index + 1,
           size: size,
           document: context.document
         });
         if (value.k === 'number') {
           if (value.v === index + 1) {
-            kept.push(current[index]);
+            kept.push(current[index]!);
           }
         } else if (truthOf(value)) {
-          kept.push(current[index]);
+          kept.push(current[index]!);
         }
       }
       current = kept;
@@ -216,13 +216,13 @@
     return current;
   }
 
-  function idNodes(document, argument) {
+  function idNodes(document: XNode | null | undefined, argument: unknown): XValue {
     if (document === null || document === undefined) {
       return nodeSet([]);
     }
     var wanted = String(argument).split(/\s+/);
-    var set = new Set();
-    wanted.forEach(function (token) {
+    var set = new Set<string>();
+    wanted.forEach(function (token: string) {
       if (token.length > 0) {
         set.add(token);
       }
@@ -230,8 +230,8 @@
     if (set.size === 0) {
       return nodeSet([]);
     }
-    var found = [];
-    var walk = function (node) {
+    var found: XNode[] = [];
+    var walk = function (node: XNode): void {
       if (node.nodeType === 1) {
         var id = node.getAttribute ? node.getAttribute('id') : null;
         if (id !== null && set.has(id)) {
@@ -248,9 +248,9 @@
     return nodeSet(found);
   }
 
-  function numbersOf(value) {
+  function numbersOf(value: XValue): number {
     if (value.k === 'number') {
-      return value.v;
+      return value.v as number;
     }
     if (value.k === 'boolean') {
       return value.v ? 1 : 0;
@@ -258,26 +258,26 @@
     return Number(stringOfValue(value));
   }
 
-  function compareValues(op, left, right) {
+  function compareValues(op: string, left: XValue, right: XValue): XValue {
     if (op === '=' || op === '!=') {
-      var equal;
+      var equal: boolean;
       if (left.k === 'nodes' && right.k === 'nodes') {
         equal = false;
-        for (var outer = 0; outer < left.items.length && !equal; outer += 1) {
-          for (var inner = 0; inner < right.items.length; inner += 1) {
-            if (stringOf(left.items[outer]) === stringOf(right.items[inner])) {
+        for (var outer = 0; outer < left.items!.length && !equal; outer += 1) {
+          for (var inner = 0; inner < right.items!.length; inner += 1) {
+            if (stringOf(left.items![outer]!) === stringOf(right.items![inner]!)) {
               equal = true;
               break;
             }
           }
         }
       } else if (left.k === 'nodes' || right.k === 'nodes') {
-        var nodes = left.k === 'nodes' ? left : right;
-        var other = left.k === 'nodes' ? right : left;
+        var nodes: XValue = left.k === 'nodes' ? left : right;
+        var other: XValue = left.k === 'nodes' ? right : left;
         var wanted = stringOfValue(other);
         equal = false;
-        for (var index = 0; index < nodes.items.length; index += 1) {
-          if (stringOf(nodes.items[index]) === wanted) {
+        for (var index = 0; index < nodes.items!.length; index += 1) {
+          if (stringOf(nodes.items![index]!) === wanted) {
             equal = true;
             break;
           }
@@ -305,11 +305,11 @@
     }
   }
 
-  function callFunction(ast, context) {
-    var name = ast.name;
-    var args = ast.args;
-    var argument = function (index) {
-      return evaluate(args[index], context);
+  function callFunction(ast: XAst, context: XContext): XValue {
+    var name = ast.name!;
+    var args = ast.args!;
+    var argument = function (index: number): XValue {
+      return evaluate(args[index]!, context);
     };
     switch (name) {
       case 'last':
@@ -322,7 +322,7 @@
         return {k: 'number', v: args.length === 0 ? Number(stringOf(context.node)) : numbersOf(argument(0))};
       case 'sum': {
         var total = 0;
-        nodesOf(argument(0)).forEach(function (node) {
+        nodesOf(argument(0)).forEach(function (node: XNode) {
           total += Number(stringOf(node));
         });
         return {k: 'number', v: total};
@@ -331,7 +331,7 @@
         return {k: 'string', v: args.length === 0 ? stringOf(context.node) : stringOfValue(argument(0))};
       case 'concat': {
         var text = '';
-        args.forEach(function (_, index) {
+        args.forEach(function (_: XAst, index: number) {
           text += stringOfValue(argument(index));
         });
         return {k: 'string', v: text};
@@ -366,11 +366,11 @@
         return idNodes(context.document, stringOfValue(argument(0)));
       case 'name':
       case 'local-name': {
-        var nodes = args.length === 0 ? [context.node] : nodesOf(argument(0));
+        var nodes: XNode[] = args.length === 0 ? [context.node] : nodesOf(argument(0));
         if (nodes.length === 0) {
           return {k: 'string', v: ''};
         }
-        var node = nodes[0];
+        var node = nodes[0]!;
         if (name === 'name') {
           return {k: 'string', v: node.nodeName === undefined ? '' : String(node.nodeName)};
         }
@@ -384,69 +384,69 @@
     }
   }
 
-  function applyStep(nodes, step, context) {
-    var collected = [];
+  function applyStep(nodes: XNode[], step: XStep, context: XContext): XNode[] {
+    var collected: XNode[] = [];
     for (var index = 0; index < nodes.length; index += 1) {
-      var candidates = axisNodes(nodes[index], step.axis);
-      var matched = [];
+      var candidates = axisNodes(nodes[index]!, step.axis);
+      var matched: XNode[] = [];
       for (var inner = 0; inner < candidates.length; inner += 1) {
-        if (testNode(candidates[inner], step.test, step.axis)) {
-          matched.push(candidates[inner]);
+        if (testNode(candidates[inner]!, step.test, step.axis)) {
+          matched.push(candidates[inner]!);
         }
       }
       if (step.predicates.length > 0) {
         matched = applyPredicates(matched, step.predicates, context);
       }
       for (var kept = 0; kept < matched.length; kept += 1) {
-        collected.push(matched[kept]);
+        collected.push(matched[kept]!);
       }
     }
-    return nodeSet(collected).items;
+    return nodeSet(collected).items!;
   }
 
-  function evaluate(ast, context) {
+  function evaluate(ast: XAst, context: XContext): XValue {
     switch (ast.k) {
       case 'union': {
-        var gathered = [];
-        ast.parts.forEach(function (part) {
+        var gathered: XNode[] = [];
+        ast.parts!.forEach(function (part: XAst) {
           gathered = gathered.concat(nodesOf(evaluate(part, context)));
         });
         return nodeSet(gathered);
       }
       case 'path': {
-        var current;
+        var current: XNode[];
         if (ast.absolute) {
-          var root = context.document;
+          var root: XNode | null | undefined = context.document;
           if (root === null || root === undefined) {
             root = rootOf(context.node);
           }
           current = [root];
-        } else if (ast.base !== null) {
+        } else if (ast.base !== null && ast.base !== undefined) {
           current = nodesOf(evaluate(ast.base, context));
         } else {
           current = [context.node];
         }
-        for (var index = 0; index < ast.steps.length; index += 1) {
-          current = applyStep(current, ast.steps[index], context);
+        for (var index = 0; index < ast.steps!.length; index += 1) {
+          current = applyStep(current, ast.steps![index]!, context);
         }
         return {k: 'nodes', items: current};
       }
       case 'filter': {
-        var nodes = nodesOf(evaluate(ast.expr, context));
-        return nodeSet(applyPredicates(nodes, ast.predicates, context));
+        var nodes = nodesOf(evaluate(ast.expr!, context));
+        return nodeSet(applyPredicates(nodes, ast.predicates!, context));
       }
       case 'call':
         return callFunction(ast, context);
       case 'string':
-        return {k: 'string', v: ast.v};
+        return {k: 'string', v: ast.v as string};
       case 'number':
-        return {k: 'number', v: ast.v};
+        return {k: 'number', v: ast.v as number};
       case 'or':
-        return {k: 'boolean', v: truthOf(evaluate(ast.l, context)) || truthOf(evaluate(ast.r, context))};
+        return {k: 'boolean', v: truthOf(evaluate(ast.l!, context)) || truthOf(evaluate(ast.r!, context))};
       case 'and':
-        return {k: 'boolean', v: truthOf(evaluate(ast.l, context)) && truthOf(evaluate(ast.r, context))};
+        return {k: 'boolean', v: truthOf(evaluate(ast.l!, context)) && truthOf(evaluate(ast.r!, context))};
       case 'compare':
-        return compareValues(ast.op, evaluate(ast.l, context), evaluate(ast.r, context));
+        return compareValues(ast.op!, evaluate(ast.l!, context), evaluate(ast.r!, context));
       default:
         throw typeError('unsupported expression');
     }

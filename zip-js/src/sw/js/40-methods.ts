@@ -1,10 +1,10 @@
-  function defineMethod(prototype, name, method) {
+  function defineMethod(prototype: object, name: string, method: (...args: unknown[]) => unknown): void {
     Object.defineProperty(prototype, name, {
       value: method, writable: true, configurable: true
     });
   }
 
-  defineMethod(Cache.prototype, 'match', function match(request, options) {
+  defineMethod(Cache.prototype, 'match', function match(this: unknown, request: unknown, options: unknown) {
     var record = cacheRecordOf(this);
     var blocked = denied();
     if (blocked !== null) {
@@ -27,23 +27,23 @@
       return Promise.resolve(undefined);
     }
     for (var index = 0; index < record.entries.length; index++) {
-      if (entryMatches(record.entries[index], query, settings)) {
-        return Promise.resolve(bridge.responseFrom(record.entries[index].response));
+      if (entryMatches(record.entries[index]!, query, settings)) {
+        return Promise.resolve(bridge.responseFrom(record.entries[index]!.response));
       }
     }
     return Promise.resolve(undefined);
   });
 
-  defineMethod(Cache.prototype, 'matchAll', function matchAll(request, options) {
+  defineMethod(Cache.prototype, 'matchAll', function matchAll(this: unknown, request: unknown, options: unknown) {
     var record = cacheRecordOf(this);
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
     }
     if (request === undefined) {
-      var all = [];
+      var all: unknown[] = [];
       for (var index = 0; index < record.entries.length; index++) {
-        all.push(bridge.responseFrom(record.entries[index].response));
+        all.push(bridge.responseFrom(record.entries[index]!.response));
       }
       return Promise.resolve(all);
     }
@@ -60,16 +60,16 @@
     if (!isHttpUrl(query.url)) {
       return Promise.resolve([]);
     }
-    var results = [];
+    var results: unknown[] = [];
     for (var index = 0; index < record.entries.length; index++) {
-      if (entryMatches(record.entries[index], query, settings)) {
-        results.push(bridge.responseFrom(record.entries[index].response));
+      if (entryMatches(record.entries[index]!, query, settings)) {
+        results.push(bridge.responseFrom(record.entries[index]!.response));
       }
     }
     return Promise.resolve(results);
   });
 
-  defineMethod(Cache.prototype, 'add', function add(request) {
+  defineMethod(Cache.prototype, 'add', function add(this: unknown, request: unknown) {
     var record = cacheRecordOf(this);
     var blocked = denied();
     if (blocked !== null) {
@@ -78,8 +78,8 @@
     if (request === undefined) {
       return Promise.reject(new TypeError('Cache.add requires a request'));
     }
-    var parsed;
-    var info;
+    var parsed: Request;
+    var info: SwBridgeInfo;
     try {
       parsed = toRequest(request);
       info = bridge.requestInfo(parsed);
@@ -92,12 +92,12 @@
     if (!isHttpUrl(info.url)) {
       return Promise.reject(new TypeError('Cache.add requires an HTTP(S) URL'));
     }
-    return fetchForAdd(parsed).then(function (response) {
+    return fetchForAdd(parsed).then(function (response: Response) {
       return putInto(record, parsed, response);
     });
   });
 
-  defineMethod(Cache.prototype, 'addAll', function addAll(requests) {
+  defineMethod(Cache.prototype, 'addAll', function addAll(this: unknown, requests: unknown) {
     var record = cacheRecordOf(this);
     var blocked = denied();
     if (blocked !== null) {
@@ -106,7 +106,7 @@
     return addAllInto(record, requests);
   });
 
-  defineMethod(Cache.prototype, 'put', function put(request, response) {
+  defineMethod(Cache.prototype, 'put', function put(this: unknown, request: unknown, response: unknown) {
     var record = cacheRecordOf(this);
     var blocked = denied();
     if (blocked !== null) {
@@ -115,7 +115,7 @@
     return putInto(record, request, response);
   });
 
-  defineMethod(Cache.prototype, 'delete', function deleteEntry(request, options) {
+  defineMethod(Cache.prototype, 'delete', function deleteEntry(this: unknown, request: unknown, options: unknown) {
     var record = cacheRecordOf(this);
     var blocked = denied();
     if (blocked !== null) {
@@ -137,13 +137,13 @@
     if (!isHttpUrl(query.url)) {
       return Promise.resolve(false);
     }
-    var kept = [];
+    var kept: Array<{ request: SwRequestInfo; response: SwResponseInfo }> = [];
     var removed = false;
     for (var index = 0; index < record.entries.length; index++) {
-      if (entryMatches(record.entries[index], query, settings)) {
+      if (entryMatches(record.entries[index]!, query, settings)) {
         removed = true;
       } else {
-        kept.push(record.entries[index]);
+        kept.push(record.entries[index]!);
       }
     }
     if (removed) {
@@ -152,16 +152,16 @@
     return Promise.resolve(removed);
   });
 
-  defineMethod(Cache.prototype, 'keys', function keys(request, options) {
+  defineMethod(Cache.prototype, 'keys', function keys(this: unknown, request: unknown, options: unknown) {
     var record = cacheRecordOf(this);
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
     }
     if (request === undefined) {
-      var all = [];
+      var all: unknown[] = [];
       for (var index = 0; index < record.entries.length; index++) {
-        all.push(bridge.requestFrom(record.entries[index].request));
+        all.push(bridge.requestFrom(record.entries[index]!.request));
       }
       return Promise.resolve(all);
     }
@@ -178,10 +178,10 @@
     if (!isHttpUrl(query.url)) {
       return Promise.resolve([]);
     }
-    var results = [];
+    var results: unknown[] = [];
     for (var position = 0; position < record.entries.length; position++) {
-      if (entryMatches(record.entries[position], query, settings)) {
-        results.push(bridge.requestFrom(record.entries[position].request));
+      if (entryMatches(record.entries[position]!, query, settings)) {
+        results.push(bridge.requestFrom(record.entries[position]!.request));
       }
     }
     return Promise.resolve(results);

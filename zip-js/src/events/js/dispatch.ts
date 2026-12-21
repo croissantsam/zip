@@ -1,4 +1,4 @@
-  function invoke(event, state, currentTarget, phase, shows) {
+  function invoke(event: EventLike, state: EventState, currentTarget: unknown, phase: unknown, shows: unknown) {
     var key = keyOf(currentTarget);
     if (key === null) return;
     var list = listFor(key, state.type, false);
@@ -14,7 +14,7 @@
       state.currentTarget = currentTarget;
       var inlineRestore = null;
       if (shows) {
-        var hidden = state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget);
+        var hidden = state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget as object);
         inlineRestore = setEventForRealm(
           realmGlobalOf(inline), hidden ? undefined : event);
       }
@@ -43,7 +43,7 @@
     if (list === null || list.length === 0) return;
     var snapshot = list.slice();
     for (var i = 0; i < snapshot.length; i += 1) {
-      var listener = snapshot[i];
+      var listener = snapshot[i]!;
       if (listener.removed) continue;
       if (phase === 1 && !listener.capture) continue;
       if (phase === 3 && listener.capture) continue;
@@ -54,7 +54,7 @@
       state.passive = listener.passive;
       var listenerRestore = null;
       if (shows) {
-        var hiddenTarget = state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget);
+        var hiddenTarget = state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget as object);
         listenerRestore = setEventForRealm(
           listener.realm, hiddenTarget ? undefined : event);
       }
@@ -90,8 +90,8 @@
             // `window.event` of its own realm. Keep that value until the
             // microtasks run, then clear it in the next task.
             var restoreRealm = listener.realm === undefined ? globalThis : listener.realm;
-            if (typeof restoreRealm.setTimeout === 'function') {
-              restoreRealm.setTimeout(listenerRestore, 0);
+            if (typeof (restoreRealm as { setTimeout?: unknown }).setTimeout === 'function') {
+              (restoreRealm as { setTimeout: (callback: () => void, ms: number) => unknown }).setTimeout(listenerRestore, 0);
             }
           } else {
             listenerRestore();
@@ -106,29 +106,31 @@
   // A `submit` or `reset` event that a form fires stays out of a form around it:
   // an inner form submits or resets on its own (HTML standard). Nested forms are
   // invalid markup, but the tree can hold them.
-  function stopsAtAncestorForm(currentTarget, state) {
+  function stopsAtAncestorForm(currentTarget: unknown, state: EventState) {
     if (state.type !== 'submit' && state.type !== 'reset') return false;
     if (currentTarget === null || currentTarget === undefined) return false;
     if (currentTarget === state.target) return false;
-    if (currentTarget.nodeType !== 1) return false;
-    return currentTarget.localName === 'form';
+    var currentRecord = currentTarget as NodeLike;
+    if (currentRecord.nodeType !== 1) return false;
+    return currentRecord.localName === 'form';
   }
 
   var SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
   var USE_POINTER_OVER = new WeakMap();
 
-  function useTargetForEvent(use) {
-    if (use === null || use === undefined || use.nodeType !== 1 ||
-        use.namespaceURI !== SVG_NAMESPACE || use.localName !== 'use') {
+  function useTargetForEvent(use: unknown) {
+    var useRecord = use as NodeLike;
+    if (use === null || use === undefined || useRecord.nodeType !== 1 ||
+        useRecord.namespaceURI !== SVG_NAMESPACE || useRecord.localName !== 'use') {
       return null;
     }
-    var href = typeof use.getAttribute === 'function' ? use.getAttribute('href') : null;
+    var href = typeof useRecord.getAttribute === 'function' ? useRecord.getAttribute('href') : null;
     if ((href === null || href === undefined || href === '') &&
-        typeof use.getAttributeNS === 'function') {
-      href = use.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+        typeof useRecord.getAttributeNS === 'function') {
+      href = useRecord.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
     }
     if (typeof href !== 'string' || href.charAt(0) !== '#') return null;
-    var document_ = use.ownerDocument;
+    var document_ = useRecord.ownerDocument as NodeLike | null | undefined;
     if (document_ === null || document_ === undefined ||
         typeof document_.getElementById !== 'function') {
       return null;
@@ -136,7 +138,7 @@
     return document_.getElementById(href.slice(1));
   }
 
-  function useHandlesEvent(use, type) {
+  function useHandlesEvent(use: unknown, type: string) {
     if (contentHandler(use, type) !== null) return true;
     var key = keyOf(use);
     if (key === null) return false;
@@ -144,34 +146,34 @@
     return list !== null && list.length > 0;
   }
 
-  function forwardUsePointerEvent(target, state) {
+  function forwardUsePointerEvent(target: unknown, state: EventState) {
     if (state.type !== 'click' && state.type !== 'mouseover') return;
     if (useHandlesEvent(target, state.type)) return;
     var referenced = useTargetForEvent(target);
     if (referenced === null) return;
     try {
-      function dispatchCopy(type) {
-        var copy = new Event(type, {
+      function dispatchCopy(type: string) {
+        var copy = new (Event as unknown as new (type: string, init?: EventInitDict) => object)(type, {
           bubbles: false,
           cancelable: state.cancelable
         });
         var copyState = states.get(copy);
         if (copyState !== undefined) copyState.trusted = state.trusted;
-        referenced.dispatchEvent(copy);
+        (referenced as { dispatchEvent: (event: unknown) => boolean }).dispatchEvent(copy);
       }
-      if (state.type === 'click' && USE_POINTER_OVER.get(target) !== true) {
+      if (state.type === 'click' && USE_POINTER_OVER.get(target as object) !== true) {
         dispatchCopy('mouseover');
       }
-      if (state.type === 'mouseover') USE_POINTER_OVER.set(target, true);
+      if (state.type === 'mouseover') USE_POINTER_OVER.set(target as object, true);
       dispatchCopy(state.type);
-      if (state.type === 'click') USE_POINTER_OVER.delete(target);
+      if (state.type === 'click') USE_POINTER_OVER.delete(target as object);
     } catch (error) {}
   }
 
-  function dispatchEvent(event) {
+  function dispatchEvent(this: unknown, event: EventLike) {
     var state = states.get(event);
     if (state === undefined && event !== null && typeof event === 'object') {
-      state = event[STATE];
+      state = (event as unknown as Record<symbol, EventState>)[STATE];
     }
     if (state === undefined) {
       throw new TypeError("Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'.");
@@ -233,7 +235,7 @@
     }
     // The window is the last target of the page document, as the DOM path has
     // it. A document a script made has no window of its own.
-    if (path[path.length - 1] === documentTarget) path.push(globalThis);
+    if (path[path.length - 1]! === documentTarget) path.push(globalThis);
     // A wheel or touch event from the input pipeline is not cancelable when a
     // passive listener on its path handles it, because the browser cannot wait
     // for that listener to cancel. A script-made event keeps its own flag.
@@ -245,7 +247,7 @@
         var scanList = listFor(scanKey, state.type, false);
         if (scanList === null) continue;
         for (var at = 0; at < scanList.length; at += 1) {
-          if (scanList[at].passive && !scanList[at].removed) {
+          if (scanList[at]!.passive && !scanList[at]!.removed) {
             state.cancelable = false;
             break;
           }
@@ -287,7 +289,7 @@
       var pathNode = path[hiddenIndex];
       if (pathNode !== null && (typeof pathNode === 'object' || typeof pathNode === 'function') &&
           insideShadowTree(pathNode)) {
-        state.shadowHidden.add(pathNode);
+        state.shadowHidden.add(pathNode as object);
       }
     }
     state.phase = 0;
@@ -297,18 +299,18 @@
       var index;
       for (index = root; index > 0 && !state.stop; index -= 1) {
         state.phase = 1;
-        invoke(event, state, path[index], 1, showsDispatch);
+        invoke(event, state, path[index]!, 1, showsDispatch);
       }
       if (!state.stop) {
         // At the target the capture listeners run before the bubble listeners,
         // and a stopped capture listener also stops the bubble listeners.
         state.phase = 2;
-        invoke(event, state, path[0], 1, showsDispatch);
-        if (!state.stop) invoke(event, state, path[0], 3, showsDispatch);
+        invoke(event, state, path[0]!, 1, showsDispatch);
+        if (!state.stop) invoke(event, state, path[0]!, 3, showsDispatch);
         for (index = 1; index <= root && state.bubbles && !state.stop; index += 1) {
-          if (stopsAtAncestorForm(path[index], state)) break;
+          if (stopsAtAncestorForm(path[index]!, state)) break;
           state.phase = 3;
-          invoke(event, state, path[index], 3, showsDispatch);
+          invoke(event, state, path[index]!, 3, showsDispatch);
         }
       }
     } finally {

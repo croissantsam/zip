@@ -1,10 +1,10 @@
-  var HANDLERS = new WeakMap();
-  var HANDLER_LISTENERS = new WeakMap();
-  var HANDLER_ATTRS = new Map();
-  var FORWARDED_TAGS = { body: true, frameset: true };
+  var HANDLERS = new WeakMap<object, Map<string, unknown>>();
+  var HANDLER_LISTENERS = new WeakMap<object, Map<string, ListenerEntry>>();
+  var HANDLER_ATTRS = new Map<string, { element: unknown; value: unknown; fn: HandlerFn }>();
+  var FORWARDED_TAGS: Record<string, boolean> = { body: true, frameset: true };
   // `load` on an element is driven by the frame module, which calls `onload`
   // itself; a second listener would run the handler twice.
-  var NO_HANDLER_LISTENER = { onload: true };
+  var NO_HANDLER_LISTENER: Record<string, boolean> = { onload: true };
 
   var HANDLER_NAMES = [
     'onabort', 'onafterprint', 'onbegin', 'onbeforeinput', 'onbeforeprint', 'onbeforeunload',
@@ -29,13 +29,13 @@
     'oncanplaythrough', 'onloadedmetadata'
   ];
 
-  var WINDOW_HANDLERS = new Map();
-  function handlerMap(target) {
+  var WINDOW_HANDLERS = new Map<string, unknown>();
+  function handlerMap(target: unknown) {
     if (target === globalThis) return WINDOW_HANDLERS;
-    var map = HANDLERS.get(target);
+    var map = HANDLERS.get(target as object);
     if (map === undefined) {
       map = new Map();
-      HANDLERS.set(target, map);
+      HANDLERS.set(target as object, map);
     }
     return map;
   }
@@ -43,36 +43,38 @@
   // The body and frameset elements a script created, newest last. A window
   // handler reads the content attribute of one of them, as the HTML standard
   // forwards the handlers of those two elements to the window.
-  var RECENT_FORWARD = [];
+  var RECENT_FORWARD: unknown[] = [];
 
-  function noteForwarding(element) {
+  function noteForwarding(element: unknown) {
     if (element === null || typeof element !== 'object') return;
-    if (typeof element.localName !== 'string') return;
-    if (FORWARDED_TAGS[element.localName] !== true) return;
+    var elementRecord = element as NodeLike;
+    if (typeof elementRecord.localName !== 'string') return;
+    if (FORWARDED_TAGS[elementRecord.localName] !== true) return;
     RECENT_FORWARD.push(element);
     if (RECENT_FORWARD.length > 8) RECENT_FORWARD.shift();
   }
 
-  function recentAttributeHandler(name) {
+  function recentAttributeHandler(name: string) {
     for (var index = RECENT_FORWARD.length - 1; index >= 0; index -= 1) {
-      var fn = attributeHandler(RECENT_FORWARD[index], name);
+      var fn = attributeHandler(RECENT_FORWARD[index]!, name);
       if (fn !== null) return fn;
     }
     return null;
   }
 
   // A body or a frameset forwards its event handlers to the window.
-  function forwards(target) {
+  function forwards(target: unknown) {
     if (target === null || typeof target !== 'object') return false;
-    return typeof target.localName === 'string' && FORWARDED_TAGS[target.localName] === true;
+    var targetRecord = target as NodeLike;
+    return typeof targetRecord.localName === 'string' && FORWARDED_TAGS[targetRecord.localName] === true;
   }
 
   // The function a content attribute names. It is rebuilt from its text, so a
   // later change of the attribute gives another function.
-  function compiledHandler(source, name, element) {
-    var fn;
+  function compiledHandler(source: unknown, name: string, element: unknown): HandlerFn {
+    var fn: HandlerFn;
     var allowed = true;
-    if (element !== null && element !== undefined && element.nodeType === 1 &&
+    if (element !== null && element !== undefined && (element as NodeLike).nodeType === 1 &&
         typeof globalThis.__zipCSPHandlerAllowed === 'function') {
       try {
         allowed = globalThis.__zipCSPHandlerAllowed(
@@ -87,9 +89,9 @@
       try {
         var trusted = globalThis.__zipEvalTrusted;
         if (typeof trusted === 'function') {
-          fn = trusted('(function(event){' + String(source) + '\n})');
+          fn = trusted('(function(event){' + String(source) + '\n})') as HandlerFn;
         } else {
-          fn = new Function('event', String(source));
+          fn = new Function('event', String(source)) as HandlerFn;
         }
       } catch (error) {
         fn = function () {};
@@ -102,8 +104,8 @@
 
   // The handler a body or frameset element reflects from its content
   // attribute, or null. The window shares it, so both read the same function.
-  function attributeHandler(element, name) {
-    var value = element.getAttribute(name);
+  function attributeHandler(element: unknown, name: string): HandlerFn | null {
+    var value = (element as { getAttribute: (name: string) => string | null }).getAttribute(name);
     if (value === null) return null;
     var known = HANDLER_ATTRS.get(name);
     if (known === undefined || known.element !== element || known.value !== value) {
@@ -113,32 +115,29 @@
     return known.fn;
   }
 
-  function ensureHandlerListener(target, name) {
-    var known = HANDLER_LISTENERS.get(target);
+  function ensureHandlerListener(target: unknown, name: string): ListenerEntry | undefined {
+    var known = HANDLER_LISTENERS.get(target as object);
     if (known === undefined) {
       known = new Map();
-      HANDLER_LISTENERS.set(target, known);
+      HANDLER_LISTENERS.set(target as object, known);
     }
     if (known.has(name)) return known.get(name);
     var type = name === 'onbegin' ? 'beginEvent' : name === 'onend' ? 'endEvent' :
       name === 'onrepeat' ? 'repeatEvent' : name.slice(2);
-    var entry: {
-      capture: boolean;
-      once: boolean;
-      passive: boolean;
-      removed: boolean;
-      realm?: unknown;
+    var entry: ListenerEntry & {
       callback: (event: {message?: unknown; error?: unknown} | null) => void;
     } = {
       capture: false,
       once: false,
       passive: false,
       removed: false,
-      callback: function (event) {
+      callback: function (this: unknown, event) {
         var map = handlerMap(target);
         var fn = map === undefined ? null : map.get(name);
-        if (typeof fn === 'function' && target.nodeType === 1 &&
-            ATTRIBUTE_HANDLERS.has(fn) && target.getAttribute(name) === null) {
+        var targetRecord = target as NodeLike;
+        if (typeof fn === 'function' && targetRecord.nodeType === 1 &&
+            ATTRIBUTE_HANDLERS.has(fn) &&
+            (target as { getAttribute: (name: string) => string | null }).getAttribute(name) === null) {
           fn = null;
         }
         if (typeof fn !== 'function') return;
@@ -166,22 +165,22 @@
       }
     };
     known.set(name, entry);
-    listFor(keyOf(target), type, true).push(entry);
+    listFor(keyOf(target), type, true)!.push(entry);
     return entry;
   }
 
-  function canonicalHandlerTarget(value) {
+  function canonicalHandlerTarget(value: unknown) {
     if (value === null || value === undefined || typeof value !== 'object' ||
-        value.nodeType !== undefined) return value;
+        (value as NodeLike).nodeType !== undefined) return value;
     try {
-      var canonical = value.__zipCanonicalWindow;
+      var canonical = (value as NodeLike).__zipCanonicalWindow;
       if (canonical !== undefined && canonical !== null) return canonical;
     } catch (error) {}
     return value;
   }
 
-  var ATTRIBUTE_HANDLERS = new WeakSet();
-  function installHandler(proto, name) {
+  var ATTRIBUTE_HANDLERS = new WeakSet<object>();
+  function installHandler(proto: unknown, name: string) {
     var globalWindow = proto === globalThis;
     Object.defineProperty(proto, name, {
       configurable: true,
@@ -193,8 +192,11 @@
         var target = canonicalHandlerTarget(forwarding ? globalThis : this);
         var known = (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).get(name);
         if (known !== undefined && known !== null) {
-          if (target.nodeType === 1 && ATTRIBUTE_HANDLERS.has(known) &&
-              target.getAttribute(name) === null) return null;
+          var knownTarget = target as NodeLike;
+          if (knownTarget.nodeType === 1 && ATTRIBUTE_HANDLERS.has(known as object) &&
+              (target as { getAttribute: (name: string) => string | null }).getAttribute(name) === null) {
+            return null;
+          }
           return known;
         }
         if (forwarding) return reflectedOrRecent(this, name);
@@ -208,17 +210,17 @@
           }
           return null;
         }
-        if (target.nodeType === 1) return attributeHandler(target, name);
+        if ((target as NodeLike).nodeType === 1) return attributeHandler(target, name);
         return null;
       },
-      set: function (value) {
+      set: function (this: unknown, value: unknown) {
         var target = canonicalHandlerTarget(forwards(this) ? globalThis : this);
         var fn = typeof value === 'function' ? value : null;
         (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).set(name, fn);
         // An element's `load` listener is driven by the frame module, except
         // on a non-element event target such as `XMLHttpRequest`.
         var drivenByFrame = NO_HANDLER_LISTENER[name] === true &&
-            (globalWindow || target === globalThis || target.nodeType === 1);
+            (globalWindow || target === globalThis || (target as NodeLike).nodeType === 1);
         if (fn !== null && !drivenByFrame) {
           var entry = ensureHandlerListener(target, name);
           if (entry !== undefined) {
@@ -234,7 +236,7 @@
 
   // The element getter reads its own content attribute, and it remembers the
   // element so the window reads the same function.
-  function reflectedOrRecent(element, name) {
+  function reflectedOrRecent(element: unknown, name: string): HandlerFn | null {
     return attributeHandler(element, name);
   }
 
@@ -244,8 +246,9 @@
     var createElementKnown = documentTarget.createElement;
     if (typeof createElementKnown === 'function') {
       Object.defineProperty(documentTarget, 'createElement', {
-        value: function () {
-          var element = createElementKnown.apply(this, arguments);
+        value: function (this: object) {
+          var element = (createElementKnown as (...args: unknown[]) => unknown).apply(
+            this, arguments as unknown as unknown[]);
           noteForwarding(element);
           return element;
         },
@@ -267,13 +270,13 @@
   // A content attribute such as `onclick` is a handler as soon as it is
   // written, not only when a script reads the property: the attribute methods
   // note the name, and the listener exists before the event is dispatched.
-  function noteContentHandler(target, name, value) {
-    if (target === null || target === undefined || target.nodeType !== 1) return;
+  function noteContentHandler(target: unknown, name: unknown, value: unknown) {
+    if (target === null || target === undefined || (target as NodeLike).nodeType !== 1) return;
     var lowered = String(name).toLowerCase();
     if (HANDLER_NAMES.indexOf(lowered) === -1) return;
     if (NO_HANDLER_LISTENER[lowered] === true) return;
     if (value === undefined || value === null) {
-      var map = HANDLERS.get(target);
+      var map = HANDLERS.get(target as object);
       if (map !== undefined) {
         map.delete(lowered);
       }
@@ -289,7 +292,7 @@
   globalThis.__zipNoteContentHandler = function (name, value) {
     noteContentHandler(this, name, value);
   };
-  var SVG_ELEMENT_HANDLERS = {
+  var SVG_ELEMENT_HANDLERS: Record<string, boolean> = {
     oncopy: true, oncut: true, onpaste: true, oncontextmenu: true
   };
   HANDLER_NAMES.forEach(function (name) {

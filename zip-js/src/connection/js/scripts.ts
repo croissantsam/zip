@@ -1,4 +1,4 @@
-  function externalSource(node) {
+  function externalSource(node: ConnNode): string | null {
     var src = node.getAttribute('src');
     if ((src === null || String(src).trim() === '') &&
         node.namespaceURI === SVG && node.localName === 'script') {
@@ -15,7 +15,7 @@
     }
     var source = String(src).trim();
     try {
-      var document = node.ownerDocument || globalThis.document;
+      var document = (node.ownerDocument || globalThis.document) as ConnDocument;
       var base = document === null || document === undefined
         ? undefined : document.baseURI;
       if (typeof base !== 'string' || base === '') {
@@ -35,14 +35,8 @@
   //
   // Returns an object with { text, isModule } for module scripts, or just the
   // text string for classic scripts, or null if the script doesn't run.
-  interface ZipScriptNode {
-    nodeType: number; localName: string | null; namespaceURI: string | null; isConnected: boolean;
-    hasAttribute: (name: string) => boolean; getAttribute: (name: string) => string | null;
-    ownerDocument?: Document | null; getRootNode?: () => ZipScriptNode;
-    __zipParserInserted?: boolean; __zipCSPInlinePosition?: unknown;
-    [key: string]: unknown;
-  }
-  globalThis.__zipParserScriptText = function (node: ZipScriptNode | null) {
+  type ZipScriptNode = ConnNode;
+  (globalThis as unknown as { __zipParserScriptText: (node: ZipScriptNode | null) => { text: string | null; isModule: boolean } | null }).__zipParserScriptText = function (node: ZipScriptNode | null) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
         node.localName !== 'script') {
       return null;
@@ -91,11 +85,11 @@
         }
         return null;
       }
-      var scriptDocument = node.ownerDocument || globalThis.document;
-      var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
+      var scriptDocument = (node.ownerDocument || globalThis.document) as ConnDocument;
+      var loaded = (typeof globalThis.__zipLoadScriptSource === 'function'
         ? globalThis.__zipLoadScriptSource(external,
             policyPageUrl(scriptDocument), referrerPolicyFor(node))
-        : undefined;
+        : undefined) as [unknown, unknown, unknown?, unknown?] | null | undefined;
       if (loaded === null || loaded === undefined) {
         return null;
       }
@@ -124,7 +118,7 @@
       fireScriptErrorLater(node);
       return null;
     }
-    var scriptDocument = node.ownerDocument || globalThis.document;
+    var scriptDocument = (node.ownerDocument || globalThis.document) as ConnDocument;
     if (scriptDocument !== null && scriptDocument !== undefined) {
       var position = node.__zipCSPInlinePosition;
       if (!position && typeof globalThis.__zipCSPInlinePosition === 'function') {
@@ -138,7 +132,7 @@
   // The fetch options of a subresource whose element reflects `crossorigin`.
   // An element without the attribute makes a no-cors request; the attribute
   // names a cors request, with credentials only for `use-credentials`.
-  function corsRequestInit(node) {
+  function corsRequestInit(node: ConnNode): { mode: string; credentials: string; referrerPolicy: string } {
     var crossorigin = typeof node.getAttribute === 'function'
       ? node.getAttribute('crossorigin') : null;
     var referrerPolicy = referrerPolicyFor(node);
@@ -157,20 +151,20 @@
   // Loads the text of an external script without blocking. The host loader
   // serves a data: URL; a network URL goes through fetch, so a slow reply
   // never holds back a script that already arrived.
-  function loadExternalScript(url, callback, options, node) {
+  function loadExternalScript(url: string, callback: (text: string | null, contentType: unknown, nosniff: unknown, finalUrl?: string) => void, options: { referrerPolicy?: string } | undefined, node: ConnNode): void {
     var settled = false;
-    var done = function (text, contentType, nosniff, finalUrl?: string) {
+    var done = function (text: string | null, contentType: unknown, nosniff: unknown, finalUrl?: string) {
       if (settled) return;
       settled = true;
       callback(text, contentType, nosniff, finalUrl);
     };
     if (url.indexOf('data:') === 0 || typeof globalThis.fetch !== 'function') {
-      var scriptDocument = node && (node.ownerDocument || globalThis.document);
-      var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
+      var scriptDocument = node && (node.ownerDocument || globalThis.document) as ConnDocument;
+      var loaded = (typeof globalThis.__zipLoadScriptSource === 'function'
         ? globalThis.__zipLoadScriptSource(url, policyPageUrl(scriptDocument),
             options && options.referrerPolicy ? options.referrerPolicy :
             referrerPolicyFor(node))
-        : undefined;
+        : undefined) as [unknown, unknown, unknown?, unknown?] | null | undefined;
       if (loaded === null || loaded === undefined) {
         Promise.resolve().then(function () { done(null, null, false); });
         return;
@@ -188,13 +182,17 @@
       // node, so its fetch and its referrer come from that document's realm.
       var scriptView = node && node.ownerDocument
         ? node.ownerDocument.defaultView : null;
-      var realm = scriptView && scriptView !== globalThis
-        ? scriptView : globalThis;
-      var fetcher = typeof realm.__zipFetchScript === 'function'
+      var realm = (scriptView && scriptView !== globalThis
+        ? scriptView : globalThis) as unknown as {
+          __zipFetchScript?: (...args: unknown[]) => Promise<Response>;
+          __zipFetchReadable?: (...args: unknown[]) => Promise<Response>;
+          fetch: (...args: unknown[]) => Promise<Response>;
+        };
+      var fetcher: (...args: unknown[]) => Promise<Response> = typeof realm.__zipFetchScript === 'function'
         ? realm.__zipFetchScript
         : (typeof realm.__zipFetchReadable === 'function'
           ? realm.__zipFetchReadable : realm.fetch);
-      var redirectCheck = function (nextUrl) {
+      var redirectCheck = function (nextUrl: string) {
         if (typeof globalThis.__zipCSPAllowScript === 'function' &&
             globalThis.__zipCSPAllowScript(node, nextUrl, null) === false) {
           return false;
@@ -204,12 +202,12 @@
       var request = typeof realm.__zipFetchScript === 'function'
         ? fetcher(url, options, redirectCheck)
         : fetcher(url, options);
-      request.then(function (response) {
+      request.then(function (response: Response) {
         if (!response || response.ok === false) {
           done(null, null, false);
           return;
         }
-        var contentType = null;
+        var contentType: string | null = null;
         var nosniff = false;
         try {
           if (response.headers && response.headers.get) {
@@ -218,7 +216,7 @@
           }
         } catch (ignored) {}
         var finalUrl = typeof response.url === 'string' ? response.url : '';
-        response.arrayBuffer().then(function (buffer) {
+        response.arrayBuffer().then(function (buffer: ArrayBuffer) {
           done(decodeScriptBytes(new Uint8Array(buffer), contentType), contentType, nosniff, finalUrl);
         }, function () {
           done(null, null, false, '');
@@ -232,7 +230,7 @@
   }
 
   // Returns the task that loads and runs the external source of `node`.
-  function externalTask(node) {
+  function externalTask(node: ConnNode): () => void {
     return function () {
       var external = externalSource(node);
       if (external === null) {
@@ -242,7 +240,7 @@
       // destroys the document and its script thread when the frame goes.
       var scriptDocument = node.ownerDocument;
       var scriptView = scriptDocument === null || scriptDocument === undefined
-        ? null : scriptDocument.defaultView;
+        ? null : scriptDocument.defaultView as unknown as ConnView | null;
       if (scriptView !== null && scriptView !== undefined &&
           scriptView.frameElement !== null && scriptView.frameElement !== undefined &&
           scriptView.frameElement.isConnected === false) {
@@ -252,7 +250,7 @@
           scriptView.__zipFrameActive === false) {
         return;
       }
-      loadExternalScript(external, function (text, contentType, nosniff, finalUrl) {
+      loadExternalScript(external, function (text: string | null, contentType: unknown, nosniff: unknown, finalUrl?: string) {
         if (externalSource(node) === null) {
           return;
         }
@@ -271,8 +269,8 @@
           return;
         }
         if (scriptDocument !== null && scriptDocument !== undefined) {
-          scriptDocument.__zipCurrentScriptURL = external;
-          var externalSourceFile = external;
+          scriptDocument.__zipCurrentScriptURL = external as string;
+          var externalSourceFile = external as string;
           if (externalSourceFile.slice(0, 5) === 'data:') externalSourceFile = 'data';
           else if (externalSourceFile.slice(0, 5) === 'blob:') externalSourceFile = 'blob';
           scriptDocument.__zipCurrentScriptPosition = {
@@ -292,7 +290,7 @@
 
   // Runs a connected script element that has not started yet: a source from
   // the host when it has a `src`, and its own text otherwise.
-  function prepare(node) {
+  function prepare(node: ConnNode): void {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1) {
       return;
     }
@@ -349,7 +347,7 @@
       fireScriptErrorLater(node);
       return;
     }
-    var inlineDocument = node.ownerDocument || globalThis.document;
+    var inlineDocument = (node.ownerDocument || globalThis.document) as ConnDocument;
     if (inlineDocument !== null && inlineDocument !== undefined) {
       inlineDocument.__zipCurrentScriptURL = '';
     }
@@ -362,19 +360,19 @@
 
   // Runs the text as a module script of the realm of the document of `node`.
   // A module script that throws leaves the rest of the insertion alone.
-  function runModule(node, text, document) {
+  function runModule(node: ConnNode, text: string, document: ConnDocument | null | undefined): void {
     var view = document === null || document === undefined
-      ? null : document.defaultView;
-    var savedImportPolicy = globalThis.__zipScriptImportPolicy;
+      ? null : document.defaultView as unknown as ConnView | null;
+    var savedImportPolicy = globalThis.__zipScriptImportPolicy as unknown as string | undefined;
     var ownImportPolicy = '';
     try {
       ownImportPolicy = referrerPolicyFor(node);
     } catch (error) {}
     (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy = ownImportPolicy;
-    var scriptDocument = null;
+    var scriptDocument: ConnDocument | null = null;
     if (document !== null && document !== undefined &&
         typeof globalThis.__zipEnterCurrentScript === 'function') {
-      scriptDocument = globalThis.__zipEnterCurrentScript(node);
+      scriptDocument = globalThis.__zipEnterCurrentScript(node) as ConnDocument | null;
     }
     try {
       // Get the base URL for resolving imports
@@ -404,9 +402,9 @@
         globalThis.__zipLeaveCurrentScript(scriptDocument);
       }
       if (savedImportPolicy === undefined) {
-        delete globalThis.__zipScriptImportPolicy;
+        delete (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy;
       } else {
-        globalThis.__zipScriptImportPolicy = savedImportPolicy;
+        (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy = savedImportPolicy;
       }
     }
   }

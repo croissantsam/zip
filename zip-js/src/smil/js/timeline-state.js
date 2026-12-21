@@ -193,7 +193,6 @@
         }
         return { count: count, indefiniteCount: indefiniteCount, repeatDur: repeatDur };
     }
-    // ----- Begin/end resolution --------------------------------------------
     function findById(animation, id) {
         var document_ = animation.ownerDocument || globalThis.document;
         if (document_ && typeof document_.getElementById === 'function') {
@@ -274,7 +273,7 @@
             if (!isFinite(dur) || info.start === Infinity)
                 return null;
             var targetRepeat = parseRepeat(target);
-            if (reference.repeat <= 0)
+            if (reference.repeat === null || reference.repeat <= 0)
                 return null;
             if (isFinite(targetRepeat.count) && reference.repeat >= targetRepeat.count)
                 return null;
@@ -507,7 +506,7 @@
                         }
                         var candidate = null;
                         if (ref.event === 'repeat') {
-                            if (!isFinite(dur) || dur <= 0 || ref.repeat <= 0)
+                            if (!isFinite(dur) || dur <= 0 || ref.repeat === null || ref.repeat <= 0)
                                 continue;
                             if (isFinite(repeat.count) && ref.repeat >= repeat.count)
                                 continue;
@@ -1055,10 +1054,10 @@
                 if (raw !== '')
                     return resolveColor(raw, node);
                 var map = H.inlineMap(node);
-                if (map.fill !== undefined)
-                    return resolveColor(map.fill, node);
-                if (map.color !== undefined)
-                    return resolveColor(map.color, node);
+                if (map['fill'] !== undefined)
+                    return resolveColor(map['fill'], node);
+                if (map['color'] !== undefined)
+                    return resolveColor(map['color'], node);
                 node = node.parentNode;
                 depth++;
             }
@@ -1070,8 +1069,8 @@
                 var colorRaw = directAttribute(node, 'color');
                 if (colorRaw === '') {
                     var map2 = H.inlineMap(node);
-                    if (map2.color !== undefined)
-                        colorRaw = map2.color;
+                    if (map2['color'] !== undefined)
+                        colorRaw = map2['color'];
                 }
                 if (colorRaw !== '') {
                     var lowerColor = String(colorRaw).trim().toLowerCase();
@@ -1746,8 +1745,8 @@
                 if (typeof node.getAttribute === 'function')
                     raw = node.getAttribute('d');
                 var map = H.inlineMap(node);
-                if (map.d !== undefined && String(map.d).trim() !== '')
-                    raw = map.d;
+                if (map['d'] !== undefined && String(map['d']).trim() !== '')
+                    raw = map['d'];
                 if (raw !== null && raw !== undefined) {
                     var candidate = String(raw).trim();
                     var cLower = candidate.toLowerCase();
@@ -3227,17 +3226,17 @@
         });
         onAnimation('getTargetElement', function () { return targetOf(this); });
         globalThis.__zipSmilMethods = {
-            pauseAnimations: proto.pauseAnimations,
-            unpauseAnimations: proto.unpauseAnimations,
-            animationsPaused: proto.animationsPaused,
-            getCurrentTime: proto.getCurrentTime,
-            setCurrentTime: proto.setCurrentTime,
-            beginElement: proto.beginElement,
-            beginElementAt: proto.beginElementAt,
-            endElement: proto.endElement,
-            endElementAt: proto.endElementAt,
-            getStartTime: proto.getStartTime,
-            getSimpleDuration: proto.getSimpleDuration
+            pauseAnimations: proto['pauseAnimations'],
+            unpauseAnimations: proto['unpauseAnimations'],
+            animationsPaused: proto['animationsPaused'],
+            getCurrentTime: proto['getCurrentTime'],
+            setCurrentTime: proto['setCurrentTime'],
+            beginElement: proto['beginElement'],
+            beginElementAt: proto['beginElementAt'],
+            endElement: proto['endElement'],
+            endElementAt: proto['endElementAt'],
+            getStartTime: proto['getStartTime'],
+            getSimpleDuration: proto['getSimpleDuration']
         };
         globalThis.__zipSmilTargetOf = targetOf;
     }

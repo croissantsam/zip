@@ -1,8 +1,4 @@
-  interface CustomHookElement {
-    nodeType?: number;
-    namespaceURI?: string;
-    setAttribute: (name: string, value: string) => void;
-    isConnected?: boolean;
+  interface CustomHookElement extends CustomNode {
   }
   interface CustomHookOptions {
     customElementRegistry?: unknown;
@@ -12,7 +8,7 @@
     length: number;
     [index: number]: CustomHookElement | object | null | undefined;
   }
-  globalThis.__zipCustomConstruct = function (target, localName) {
+  (globalThis as unknown as { __zipCustomConstruct: unknown }).__zipCustomConstruct = function (target: unknown, localName: unknown) {
     if (CONSTRUCTING !== null && CONSTRUCTING.ctor === target &&
         CONSTRUCTING.used === false) {
       CONSTRUCTING.used = true;
@@ -38,7 +34,7 @@
   };
 
   // Creates the global registry.
-  var GLOBAL = new CustomElementRegistry();
+  var GLOBAL: object = new (CustomElementRegistry as unknown as new () => object)();
   Object.defineProperty(globalThis, 'customElements', {
     value: GLOBAL, writable: false, enumerable: true, configurable: true
   });
@@ -46,7 +42,7 @@
 
   // Element.customElementRegistry.
   Object.defineProperty(Element.prototype, 'customElementRegistry', {
-    get: function () {
+    get: function (this: CustomNode) {
       if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
         return undefined;
       }
@@ -58,7 +54,7 @@
   // ShadowRoot.customElementRegistry.
   if (globalThis.ShadowRoot !== undefined) {
     Object.defineProperty(globalThis.ShadowRoot.prototype, 'customElementRegistry', {
-      get: function () {
+      get: function (this: CustomNode) {
         if (this === null || typeof this !== 'object') {
           return undefined;
         }
@@ -68,13 +64,13 @@
     });
   }
 
-  globalThis.__zipCustomElementUpgradeCandidate = function (element) {
+  (globalThis as unknown as { __zipCustomElementUpgradeCandidate: unknown }).__zipCustomElementUpgradeCandidate = function (element: CustomNode) {
     return upgradeCandidateLocal(element);
   };
 
   // The hook of `document.createElement` and `createElementNS`: an element the
   // creator made takes its `is` and registry options and upgrades at once.
-  globalThis.__zipCustomElementCreated = function (element: CustomHookElement | null, options?: CustomHookOptions | null) {
+  (globalThis as unknown as { __zipCustomElementCreated: unknown }).__zipCustomElementCreated = function (element: CustomHookElement | null, options?: CustomHookOptions | null): void {
     if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
       return;
     }
@@ -94,25 +90,25 @@
       }
     }
     ELEMENT_REGISTRY.set(element,
-      registryOption === undefined ? documentRegistry(element) : registryOption);
+      registryOption === undefined ? documentRegistry(element) : registryOption as object);
     upgradeCandidate(element);
   };
 
   // The hook of `attachShadow`: a shadow root with a scoped registry.
-  globalThis.__zipCustomElementShadowRoot = function (root: object | null, registry?: object) {
+  (globalThis as unknown as { __zipCustomElementShadowRoot: unknown }).__zipCustomElementShadowRoot = function (root: object | null, registry?: object): void {
     if (root === null || typeof root !== 'object') {
       return;
     }
-    ROOT_REGISTRY.set(root, registry === undefined ? null : registry);
-    var record = REGISTRIES.get(registry);
+    ROOT_REGISTRY.set(root as CustomNode, registry === undefined ? null : registry);
+    var record = REGISTRIES.get(registry as object);
     if (record !== undefined) {
-      record.roots.add(root);
+      record.roots.add(root as CustomNode);
     }
   };
 
   // The hook after an insertion: a newly connected element upgrades and runs
   // its `connectedCallback`.
-  globalThis.__zipCustomElementConnected = function (nodes: CustomHookNodes | null | undefined, connectedFlag?: unknown) {
+  (globalThis as unknown as { __zipCustomElementConnected: unknown }).__zipCustomElementConnected = function (nodes: CustomHookNodes | null | undefined, connectedFlag?: unknown): void {
     if ((globalThis as unknown as { __zipCustomElementsActive?: boolean }).__zipCustomElementsActive !== true) {
       return;
     }
@@ -121,7 +117,7 @@
     }
     var hasFlag = arguments.length > 1;
     for (var index = 0; index < nodes.length; index++) {
-      walk(nodes[index], function (element: CustomHookElement) {
+      walk(nodes[index] as CustomNode | null | undefined, function (element: CustomHookElement) {
         if (element.nodeType !== 1) {
           return;
         }
@@ -133,19 +129,19 @@
         if (state !== undefined && state.state === 'custom' &&
             state.connected !== true) {
           state.connected = true;
-          callCallback(state.def.callbacks.connected, element);
+          callCallback(state.def!.callbacks.connected, element);
         }
       });
     }
   };
 
   // Upgrades candidate elements even while their target is disconnected.
-  globalThis.__zipCustomElementUpgrade = function (nodes: CustomHookNodes | null | undefined) {
+  (globalThis as unknown as { __zipCustomElementUpgrade: unknown }).__zipCustomElementUpgrade = function (nodes: CustomHookNodes | null | undefined): void {
     if (nodes === null || nodes === undefined) {
       return;
     }
     for (var index = 0; index < nodes.length; index++) {
-      walk(nodes[index], function (element: CustomHookElement) {
+      walk(nodes[index] as CustomNode | null | undefined, function (element: CustomHookElement) {
         if (element.nodeType !== 1) {
           return;
         }
@@ -159,7 +155,7 @@
 
   // Calls the disconnected callbacks of a subtree that was connected when the
   // parser unlinked it, even though it is already detached now.
-  globalThis.__zipCustomElementDisconnectForced = function (nodes: CustomHookNodes | null | undefined) {
+  (globalThis as unknown as { __zipCustomElementDisconnectForced: unknown }).__zipCustomElementDisconnectForced = function (nodes: CustomHookNodes | null | undefined): void {
     if (nodes === null || nodes === undefined) {
       return;
     }
@@ -176,7 +172,7 @@
         if (state !== undefined && state.state === 'custom' &&
             state.connected === true) {
           state.connected = false;
-          callCallback(state.def.callbacks.disconnected, element);
+          callCallback(state.def!.callbacks.disconnected, element);
         }
       });
     }
@@ -184,7 +180,7 @@
 
   // The hook before a removal: the disconnected callbacks of a connected
   // subtree run while the subtree is still connected, as the standard says.
-  globalThis.__zipCustomElementDisconnect = function (nodes: CustomHookNodes | null | undefined) {
+  (globalThis as unknown as { __zipCustomElementDisconnect: unknown }).__zipCustomElementDisconnect = function (nodes: CustomHookNodes | null | undefined): void {
     if ((globalThis as unknown as { __zipSuppressConnection?: boolean }).__zipSuppressConnection === true ||
         (globalThis as unknown as { __zipCustomElementsActive?: boolean }).__zipCustomElementsActive !== true) {
       return;
@@ -204,7 +200,7 @@
         var state = STATES.get(element);
         if (state !== undefined && state.state === 'custom') {
           state.connected = false;
-          callCallback(state.def.callbacks.disconnected, element);
+          callCallback(state.def!.callbacks.disconnected, element);
         }
       });
     }
@@ -213,7 +209,7 @@
   // The hook after `moveBefore`: the moved node stays connected, and each
   // custom element in its shadow-including subtree runs `connectedMoveCallback`
   // when it has one, otherwise `disconnectedCallback` then `connectedCallback`.
-  globalThis.__zipCustomElementMoved = function (node: CustomHookElement | null) {
+  (globalThis as unknown as { __zipCustomElementMoved: unknown }).__zipCustomElementMoved = function (node: CustomHookElement | null): void {
     if (node === null || typeof node !== 'object' || node.isConnected !== true) {
       return;
     }
@@ -226,7 +222,7 @@
         return;
       }
       state.connected = true;
-      var callbacks = state.def.callbacks;
+      var callbacks = state.def!.callbacks;
       try {
         if (callbacks.connectedMove !== null) {
           callbacks.connectedMove.call(element);
@@ -245,17 +241,17 @@
   };
 
   // Kept for the registry surface: the callbacks of a definition.
-  globalThis.__zipCustomElementCallbacks = function (element: object) {
+  (globalThis as unknown as { __zipCustomElementCallbacks: unknown }).__zipCustomElementCallbacks = function (element: CustomNode) {
     var state = STATES.get(element);
-    return state === undefined || state.state !== 'custom' ? null : state.def.callbacks;
+    return state === undefined || state.state !== 'custom' ? null : state.def!.callbacks;
   };
-  globalThis.__zipCustomElementFormAssociated = function (element: CustomHookElement | null) {
+  (globalThis as unknown as { __zipCustomElementFormAssociated: unknown }).__zipCustomElementFormAssociated = function (element: CustomHookElement | null): boolean {
     if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
       return false;
     }
     var state = STATES.get(element);
     var definition = state !== undefined && state.def !== undefined
-      ? state.def : definitionFor(element);
+      ? state.def! : definitionFor(element);
     if (definition === undefined) return false;
     try {
       return definition.ctor.formAssociated === true;

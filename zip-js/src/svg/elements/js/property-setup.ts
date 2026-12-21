@@ -1,72 +1,94 @@
   // ----- Element property reflection ------------------------------------
 
-  var ELEMENT_PROPS = Object.create(null);
-  function props(localName) {
+  interface PropertySpec {
+    kind: string;
+    attr?: string | undefined;
+    defaultValue?: unknown;
+    index?: number | undefined;
+    integer?: boolean | undefined;
+    defaultX?: unknown;
+    defaultY?: unknown;
+    initial?: unknown;
+    values?: unknown;
+    orient?: boolean | undefined;
+  }
+  type PropertyTable = Record<string, PropertySpec>;
+  interface PairEntry {
+    attr: string;
+    x: string;
+    y: string;
+    integer?: boolean | undefined;
+    defaultX?: unknown;
+    defaultY?: unknown;
+  }
+
+  var ELEMENT_PROPS: Record<string, PropertyTable> = Object.create(null) as Record<string, PropertyTable>;
+  function props(localName: string): PropertyTable {
     var table = ELEMENT_PROPS[localName];
     if (table === undefined) {
-      table = Object.create(null);
+      table = Object.create(null) as PropertyTable;
       ELEMENT_PROPS[localName] = table;
     }
     return table;
   }
-  function addProps(localNames, entries) {
-    localNames.forEach(function (localName) {
+  function addProps(localNames: string[], entries: Record<string, PropertySpec>) {
+    localNames.forEach(function (localName: string) {
       var table = props(localName);
-      for (var name in entries) table[name] = entries[name];
+      for (var name in entries) table[name] = entries[name]!;
     });
   }
-  function addLengths(localNames, values) {
-    localNames.forEach(function (localName) {
+  function addLengths(localNames: string[], values: Record<string, unknown>) {
+    localNames.forEach(function (localName: string) {
       var table = props(localName);
       for (var name in values) {
         table[name] = {kind: 'length', attr: name, defaultValue: values[name]};
       }
     });
   }
-  function addNumbers(localNames, values) {
-    localNames.forEach(function (localName) {
+  function addNumbers(localNames: string[], values: Record<string, unknown>) {
+    localNames.forEach(function (localName: string) {
       var table = props(localName);
       for (var name in values) {
         table[name] = {kind: 'number', attr: name, defaultValue: values[name]};
       }
     });
   }
-  function addInteger(localNames, values) {
-    localNames.forEach(function (localName) {
+  function addInteger(localNames: string[], values: Record<string, unknown>) {
+    localNames.forEach(function (localName: string) {
       var table = props(localName);
       for (var name in values) {
         table[name] = {kind: 'integer', attr: name, defaultValue: values[name]};
       }
     });
   }
-  function addAngles(localNames, values) {
-    localNames.forEach(function (localName) {
+  function addAngles(localNames: string[], values: Record<string, { attr: string; defaultValue?: unknown }>) {
+    localNames.forEach(function (localName: string) {
       var table = props(localName);
       for (var name in values) {
-        var entry = values[name];
+        var entry = values[name]!;
         table[name] = {kind: 'angle', attr: entry.attr, defaultValue: entry.defaultValue || '0'};
       }
     });
   }
-  function addStrings(localNames, values) {
-    localNames.forEach(function (localName) {
+  function addStrings(localNames: string[], values: Record<string, unknown>) {
+    localNames.forEach(function (localName: string) {
       var table = props(localName);
       for (var name in values) {
-        var attr = typeof values[name] === 'string' ? values[name] : name;
+        var attr = typeof values[name] === 'string' ? values[name] as string : name;
         table[name] = {kind: 'string', attr: attr};
       }
     });
   }
-  function addEnums(localNames, entries) {
-    localNames.forEach(function (localName) {
+  function addEnums(localNames: string[], entries: Record<string, PropertySpec>) {
+    localNames.forEach(function (localName: string) {
       var table = props(localName);
-      for (var name in entries) table[name] = entries[name];
+      for (var name in entries) table[name] = entries[name]!;
     });
   }
-  function addPairs(localNames, entries) {
-    localNames.forEach(function (localName) {
+  function addPairs(localNames: string[], entries: PairEntry[]) {
+    localNames.forEach(function (localName: string) {
       var table = props(localName);
-      entries.forEach(function (entry) {
+      entries.forEach(function (entry: PairEntry) {
         var kind = entry.integer ? 'pairInteger' : 'pair';
         var integer = entry.integer === true;
         table[entry.x] = {kind: kind, attr: entry.attr, index: 0, integer: integer,
@@ -90,7 +112,7 @@
   addLengths(['linearGradient'], {x1: '0%', y1: '0%', x2: '100%', y2: '0%'});
   addLengths(['radialGradient'], {cx: '50%', cy: '50%', r: '50%',
                                   fx: '50%', fy: '50%', fr: '0%'});
-  var UNIT_VALUES = {1: 'userSpaceOnUse', 2: 'objectBoundingBox'};
+  var UNIT_VALUES: Record<number, string> = {1: 'userSpaceOnUse', 2: 'objectBoundingBox'};
   addEnums(['clipPath'], {clipPathUnits: {kind: 'enum', attr: 'clipPathUnits',
     initial: 1, values: UNIT_VALUES}});
   addEnums(['feFuncA', 'feFuncB', 'feFuncG', 'feFuncR'], {type: {kind: 'enum', attr: 'type',
@@ -164,7 +186,7 @@
     {slope: 1, intercept: 0, amplitude: 1, exponent: 1, offset: 0});
   addNumbers(['feComposite'], {k1: 0, k2: 0, k3: 0, k4: 0});
   addNumbers(['feConvolveMatrix'], {divisor: 1, bias: 0});
-  props('feConvolveMatrix').kernelMatrix = {kind: 'numberList', attr: 'kernelMatrix'};
+  props('feConvolveMatrix')['kernelMatrix'] = {kind: 'numberList', attr: 'kernelMatrix'};
   addInteger(['feConvolveMatrix'], {targetX: 0, targetY: 0});
   addInteger(['feTurbulence'], {numOctaves: 1});
   addNumbers(['feDiffuseLighting'], {surfaceScale: 1, diffuseConstant: 1});
@@ -181,8 +203,8 @@
   addNumbers(['feOffset'], {dx: 0, dy: 0});
   addAngles(['marker'], {orientAngle: {attr: 'orient', defaultValue: '0'}});
   ['svg', 'symbol', 'marker', 'pattern', 'view', 'image', 'feImage'].forEach(function (localName) {
-    props(localName).viewBox = {kind: 'rect', attr: 'viewBox'};
-    props(localName).preserveAspectRatio = {kind: 'preserveAspectRatio',
+    props(localName)['viewBox'] = {kind: 'rect', attr: 'viewBox'};
+    props(localName)['preserveAspectRatio'] = {kind: 'preserveAspectRatio',
                                             attr: 'preserveAspectRatio'};
   });
   addPairs(['feGaussianBlur'], [{attr: 'stdDeviation', x: 'stdDeviationX', y: 'stdDeviationY',
@@ -199,32 +221,32 @@
     [{attr: 'kernelUnitLength', x: 'kernelUnitLengthX', y: 'kernelUnitLengthY',
       defaultX: 0, defaultY: 0}]);
 
-  props('a').target = {kind: 'string', attr: 'target'};
-  props('a').hreflang = {kind: 'plain', attr: 'hreflang'};
-  props('a').type = {kind: 'plain', attr: 'type'};
-  props('a').rel = {kind: 'plain', attr: 'rel'};
-  props('a').ping = {kind: 'plain', attr: 'ping'};
-  props('a').download = {kind: 'plain', attr: 'download'};
-  props('a').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
-  props('marker').orient = {kind: 'plain', attr: 'orient'};
+  props('a')['target'] = {kind: 'string', attr: 'target'};
+  props('a')['hreflang'] = {kind: 'plain', attr: 'hreflang'};
+  props('a')['type'] = {kind: 'plain', attr: 'type'};
+  props('a')['rel'] = {kind: 'plain', attr: 'rel'};
+  props('a')['ping'] = {kind: 'plain', attr: 'ping'};
+  props('a')['download'] = {kind: 'plain', attr: 'download'};
+  props('a')['referrerPolicy'] = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
+  props('marker')['orient'] = {kind: 'plain', attr: 'orient'};
   addStrings(['a', 'script'], {href: 'href'});
-  props('script').type = {kind: 'plain', attr: 'type'};
-  props('script').async = {kind: 'reflectedBoolean', attr: 'async'};
-  props('script').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
-  props('script').crossOrigin = {kind: 'crossOrigin', attr: 'crossorigin'};
-  props('style').media = {kind: 'plain', attr: 'media'};
-  props('style').title = {kind: 'plain', attr: 'title'};
-  props('style').type = {kind: 'plain', attr: 'type'};
-  props('style').disabled = {kind: 'reflectedBoolean', attr: 'disabled'};
-  props('image').referrerPolicy = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
-  props('image').fetchPriority = {kind: 'fetchPriority', attr: 'fetchpriority'};
-  props('image').crossOrigin = {kind: 'crossOrigin', attr: 'crossorigin'};
+  props('script')['type'] = {kind: 'plain', attr: 'type'};
+  props('script')['async'] = {kind: 'reflectedBoolean', attr: 'async'};
+  props('script')['referrerPolicy'] = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
+  props('script')['crossOrigin'] = {kind: 'crossOrigin', attr: 'crossorigin'};
+  props('style')['media'] = {kind: 'plain', attr: 'media'};
+  props('style')['title'] = {kind: 'plain', attr: 'title'};
+  props('style')['type'] = {kind: 'plain', attr: 'type'};
+  props('style')['disabled'] = {kind: 'reflectedBoolean', attr: 'disabled'};
+  props('image')['referrerPolicy'] = {kind: 'referrerPolicy', attr: 'referrerpolicy'};
+  props('image')['fetchPriority'] = {kind: 'fetchPriority', attr: 'fetchpriority'};
+  props('image')['crossOrigin'] = {kind: 'crossOrigin', attr: 'crossorigin'};
   addStrings(['image', 'use', 'feImage', 'linearGradient', 'radialGradient',
               'pattern', 'filter', 'textPath', 'animate', 'set',
               'animateMotion', 'animateTransform', 'mpath'], {href: 'href'});
 
   ['feConvolveMatrix'].forEach(function (localName) {
-    props(localName).preserveAlpha = {kind: 'boolean', attr: 'preserveAlpha'};
+    props(localName)['preserveAlpha'] = {kind: 'boolean', attr: 'preserveAlpha'};
   });
 
   // className is an SVGAnimatedString on every SVG element.
@@ -234,59 +256,59 @@
     ['x', 'y', 'dx', 'dy'].forEach(function (name) {
       table[name] = {kind: 'lengthList', attr: name};
     });
-    table.rotate = {kind: 'numberList', attr: 'rotate'};
+    table['rotate'] = {kind: 'numberList', attr: 'rotate'};
   });
   ['polyline', 'polygon'].forEach(function (localName) {
-    props(localName).points = {kind: 'points', attr: 'points'};
-    props(localName).animatedPoints = {kind: 'animatedPoints', attr: 'points'};
+    props(localName)['points'] = {kind: 'points', attr: 'points'};
+    props(localName)['animatedPoints'] = {kind: 'animatedPoints', attr: 'points'};
   });
   Object.keys(ELEMENT_MAP).forEach(function (localName) {
     var table = props(localName);
-    if (table.transform === undefined) {
-      table.transform = {kind: 'transformList', attr: 'transform'};
+    if (table['transform'] === undefined) {
+      table['transform'] = {kind: 'transformList', attr: 'transform'};
     }
-    if (table.requiredExtensions === undefined) {
-      table.requiredExtensions = {kind: 'stringList', attr: 'requiredExtensions'};
+    if (table['requiredExtensions'] === undefined) {
+      table['requiredExtensions'] = {kind: 'stringList', attr: 'requiredExtensions'};
     }
-    if (table.systemLanguage === undefined) {
-      table.systemLanguage = {kind: 'stringList', attr: 'systemLanguage'};
+    if (table['systemLanguage'] === undefined) {
+      table['systemLanguage'] = {kind: 'stringList', attr: 'systemLanguage'};
     }
   });
-  props('linearGradient').gradientTransform = {kind: 'transformList', attr: 'gradientTransform'};
-  props('radialGradient').gradientTransform = {kind: 'transformList', attr: 'gradientTransform'};
-  props('pattern').patternTransform = {kind: 'transformList', attr: 'patternTransform'};
+  props('linearGradient')['gradientTransform'] = {kind: 'transformList', attr: 'gradientTransform'};
+  props('radialGradient')['gradientTransform'] = {kind: 'transformList', attr: 'gradientTransform'};
+  props('pattern')['patternTransform'] = {kind: 'transformList', attr: 'patternTransform'};
 
-  function findProperty(element, name) {
+  function findProperty(element: Element, name: string): PropertySpec | undefined {
     var table = ELEMENT_PROPS[element.localName];
     if (table === undefined) return undefined;
     return table[name];
   }
 
-  function parseNumber(text) {
+  function parseNumber(text: string) {
     return globalThis.__zipSvgParseNumber(text) as number | null;
   }
-  function parseInteger(text) {
+  function parseInteger(text: string) {
     return globalThis.__zipSvgParseInteger(text) as number | null;
   }
-  function parsePair(raw, spec, animatedOnly) {
-    var defaults = [spec.defaultX, spec.defaultY];
+  function parsePair(raw: unknown, spec: PropertySpec, animatedOnly: boolean) {
+    var defaults: unknown[] = [spec.defaultX, spec.defaultY];
     if (raw === null) return defaults;
     var text = String(raw).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
     if (text === '') return defaults;
     var parts = text.split(/[\s,]+/);
     if (parts.length > 2) return defaults;
     var strictInteger = spec.integer && !animatedOnly;
-    var first = strictInteger ? parseInteger(parts[0]) : parseNumber(parts[0]);
+    var first: number | null = strictInteger ? parseInteger(parts[0]!) : parseNumber(parts[0]!);
     if (first === null) return defaults;
     if (spec.integer && animatedOnly) first = Math.round(first);
     if (parts.length === 1) return [first, first];
-    var second = strictInteger ? parseInteger(parts[1]) : parseNumber(parts[1]);
+    var second: number | null = strictInteger ? parseInteger(parts[1]!) : parseNumber(parts[1]!);
     if (second === null) return defaults;
     if (spec.integer && animatedOnly) second = Math.round(second);
     return [first, second];
   }
 
-  var READONLY_ATTRIBUTES = {
+  var READONLY_ATTRIBUTES: Record<string, boolean> = {
     animatedPoints: true, className: true, currentTranslate: true, cx: true,
     cy: true, dx: true, dy: true, fr: true, fx: true, fy: true,
     gradientTransform: true, gradientUnits: true, height: true, href: true,
@@ -301,88 +323,88 @@
     viewBox: true, viewportElement: true, width: true, x: true, x1: true,
     x2: true, y: true, y1: true, y2: true
   };
-  var PREVIOUS = Object.create(null);
-  function namedFunction(name, length, body) {
-    var wrapper = function () { return body.apply(this, arguments); };
+  var PREVIOUS: Record<string, PropertyDescriptor | null> = Object.create(null) as Record<string, PropertyDescriptor | null>;
+  function namedFunction(name: string, length: number, body: { apply(thisArg: unknown, args: ArrayLike<unknown>): unknown }) {
+    var wrapper = function (this: unknown) { return body.apply(this, arguments); };
     Object.defineProperty(wrapper, 'name', {value: name, configurable: true});
     Object.defineProperty(wrapper, 'length', {value: length, configurable: true});
     return wrapper;
   }
-  var PROPERTY_OWNERS = Object.create(null);
-  Object.keys(ELEMENT_PROPS).forEach(function (localName) {
-    Object.keys(ELEMENT_PROPS[localName]).forEach(function (name) {
+  var PROPERTY_OWNERS: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
+  Object.keys(ELEMENT_PROPS).forEach(function (localName: string) {
+    Object.keys(ELEMENT_PROPS[localName]!).forEach(function (name: string) {
       var owners = PROPERTY_OWNERS[name];
       if (owners === undefined) {
         owners = [];
         PROPERTY_OWNERS[name] = owners;
       }
-      var iface = interfaceOf(localName);
+      var iface: string | undefined = interfaceOf(localName);
       while (iface && iface !== 'Element') {
         if (owners.indexOf(iface) < 0) owners.push(iface);
         iface = PARENTS[iface];
       }
     });
   });
-  if (PROPERTY_OWNERS.pathLength !== undefined) {
-    PROPERTY_OWNERS.pathLength = ['SVGGeometryElement'];
+  if (PROPERTY_OWNERS['pathLength'] !== undefined) {
+    PROPERTY_OWNERS['pathLength'] = ['SVGGeometryElement'];
   }
-  function installAccessor(name) {
+  function installAccessor(name: string) {
     if (PREVIOUS[name] !== undefined) return;
     var previous = Object.getOwnPropertyDescriptor(Element.prototype, name);
     PREVIOUS[name] = previous || null;
     var descriptor: PropertyDescriptor = {configurable: true, enumerable: true};
-    descriptor.get = function () {
+    descriptor.get = function (this: Element) {
       if (isSvg(this)) {
         var spec = findProperty(this, name);
         if (spec !== undefined) {
           if (spec.kind === 'length') {
-            return globalThis.__zipSvgAnimatedLength(this, spec.attr, spec.defaultValue);
+            return globalThis.__zipSvgAnimatedLength(this, spec.attr!, spec.defaultValue);
           }
           if (spec.kind === 'angle') {
-            return globalThis.__zipSvgAnimatedAngle(this, spec.attr, spec.defaultValue);
+            return globalThis.__zipSvgAnimatedAngle(this, spec.attr!, spec.defaultValue);
           }
           if (spec.kind === 'rect') {
-            return globalThis.__zipSvgAnimatedRect(this, spec.attr);
+            return globalThis.__zipSvgAnimatedRect(this, spec.attr!);
           }
           if (spec.kind === 'preserveAspectRatio') {
-            return globalThis.__zipSvgAnimatedPreserveAspectRatio(this, spec.attr);
+            return globalThis.__zipSvgAnimatedPreserveAspectRatio(this, spec.attr!);
           }
           if (spec.kind === 'number') {
-            return globalThis.__zipSvgAnimatedNumber(this, spec.attr, spec.defaultValue);
+            return globalThis.__zipSvgAnimatedNumber(this, spec.attr!, spec.defaultValue);
           }
           if (spec.kind === 'integer') {
-            return globalThis.__zipSvgAnimatedInteger(this, spec.attr, spec.defaultValue);
+            return globalThis.__zipSvgAnimatedInteger(this, spec.attr!, spec.defaultValue);
           }
           if (spec.kind === 'string') {
-            return globalThis.__zipSvgAnimatedString(this, spec.attr);
+            return globalThis.__zipSvgAnimatedString(this, spec.attr!);
           }
           if (spec.kind === 'boolean') {
-            return globalThis.__zipSvgAnimatedBoolean(this, spec.attr);
+            return globalThis.__zipSvgAnimatedBoolean(this, spec.attr!);
           }
           if (spec.kind === 'reflectedBoolean') {
-            return this.hasAttribute(spec.attr);
+            return this.hasAttribute(spec.attr!);
           }
           if (spec.kind === 'lengthList') {
-            return globalThis.__zipSvgAnimatedLengthList(this, spec.attr);
+            return globalThis.__zipSvgAnimatedLengthList(this, spec.attr!);
           }
           if (spec.kind === 'numberList') {
-            return globalThis.__zipSvgAnimatedNumberList(this, spec.attr);
+            return globalThis.__zipSvgAnimatedNumberList(this, spec.attr!);
           }
           if (spec.kind === 'transformList') {
-            return globalThis.__zipSvgAnimatedTransformList(this, spec.attr);
+            return globalThis.__zipSvgAnimatedTransformList(this, spec.attr!);
           }
           if (spec.kind === 'points') {
-            var points = globalThis.__zipSvgPointList(this, spec.attr);
+            var points = globalThis.__zipSvgPointList(this, spec.attr!);
             globalThis.__zipSvgSyncList(points);
             return points;
           }
           if (spec.kind === 'animatedPoints') {
-            var animatedPoints = globalThis.__zipSvgAnimatedPointList(this, spec.attr);
+            var animatedPoints = globalThis.__zipSvgAnimatedPointList(this, spec.attr!);
             globalThis.__zipSvgSyncList(animatedPoints);
             return animatedPoints;
           }
           if (spec.kind === 'stringList') {
-            var strings = globalThis.__zipSvgStringList(this, spec.attr);
+            var strings = globalThis.__zipSvgStringList(this, spec.attr!);
             globalThis.__zipSvgSyncList(strings);
             return strings;
           }
@@ -390,16 +412,16 @@
             return globalThis.__zipSvgPairNumber(this, spec);
           }
           if (spec.kind === 'enum') {
-            return globalThis.__zipSvgAnimatedEnumeration(this, spec.attr, spec);
+            return globalThis.__zipSvgAnimatedEnumeration(this, spec.attr!, spec);
           }
           if (spec.kind === 'crossOrigin') {
-            var cross = this.getAttribute(spec.attr);
+            var cross = this.getAttribute(spec.attr!);
             if (cross === null || cross === undefined) return null;
             var loweredCross = String(cross).trim().toLowerCase();
             return loweredCross === 'use-credentials' ? 'use-credentials' : 'anonymous';
           }
           if (spec.kind === 'fetchPriority') {
-            var priority = this.getAttribute(spec.attr);
+            var priority = this.getAttribute(spec.attr!);
             if (priority === null || priority === undefined) return 'auto';
             var loweredPriority = String(priority).trim().toLowerCase();
             if (loweredPriority === 'high' || loweredPriority === 'low' ||
@@ -407,7 +429,7 @@
             return 'auto';
           }
           if (spec.kind === 'referrerPolicy') {
-            var policy = this.getAttribute(spec.attr);
+            var policy = this.getAttribute(spec.attr!);
             if (policy === null || policy === undefined) return '';
             var lowered = String(policy).replace(/[\t\n\f\r ]+/g, ' ').trim().toLowerCase();
             var known = ['', 'no-referrer', 'no-referrer-when-downgrade',
@@ -416,7 +438,7 @@
             return known.indexOf(lowered) === -1 ? '' : lowered;
           }
           if (spec.kind === 'plain') {
-            var raw = this.getAttribute(spec.attr);
+            var raw = this.getAttribute(spec.attr!);
             return raw === null ? '' : String(raw);
           }
         }
@@ -426,31 +448,31 @@
       }
       return undefined;
     };
-    descriptor.set = function (value) {
+    descriptor.set = function (this: Element, value: unknown) {
       if (isSvg(this)) {
         var spec = findProperty(this, name);
         if (spec !== undefined) {
           if (spec.kind === 'plain' || spec.kind === 'referrerPolicy' ||
               spec.kind === 'fetchPriority') {
-            this.setAttribute(spec.attr, String(value));
+            this.setAttribute(spec.attr!, String(value));
             return;
           }
           if (spec.kind === 'reflectedBoolean') {
-            if (value) this.setAttribute(spec.attr, '');
-            else this.removeAttribute(spec.attr);
+            if (value) this.setAttribute(spec.attr!, '');
+            else this.removeAttribute(spec.attr!);
             return;
           }
           if (spec.kind === 'crossOrigin') {
-            if (value === null || value === undefined) this.removeAttribute(spec.attr);
-            else this.setAttribute(spec.attr, String(value));
+            if (value === null || value === undefined) this.removeAttribute(spec.attr!);
+            else this.setAttribute(spec.attr!, String(value));
             return;
           }
           if (spec.kind === 'string') {
-            (globalThis.__zipSvgAnimatedString(this, spec.attr) as { baseVal: unknown }).baseVal = value;
+            (globalThis.__zipSvgAnimatedString(this, spec.attr!) as { baseVal: unknown }).baseVal = value;
             return;
           }
           if (spec.kind === 'number') {
-            (globalThis.__zipSvgAnimatedNumber(this, spec.attr, spec.defaultValue) as { baseVal: unknown }).baseVal = value;
+            (globalThis.__zipSvgAnimatedNumber(this, spec.attr!, spec.defaultValue) as { baseVal: unknown }).baseVal = value;
             return;
           }
         }
@@ -467,46 +489,46 @@
     };
     var rawGet = descriptor.get;
     var rawSet = descriptor.set;
-    descriptor.get = namedFunction('get ' + name, 0, function () {
+    descriptor.get = namedFunction('get ' + name, 0, function (this: Element) {
       if (!isSvg(this)) throw new TypeError('Illegal invocation');
-      return rawGet.call(this);
+      return rawGet!.call(this);
     });
     if (READONLY_ATTRIBUTES[name] !== true) {
-      descriptor.set = namedFunction('set ' + name, 1, function (value) {
+      descriptor.set = namedFunction('set ' + name, 1, function (this: Element, value: unknown) {
         if (!isSvg(this)) throw new TypeError('Illegal invocation');
-        return rawSet.call(this, value);
+        return rawSet!.call(this, value);
       });
     } else {
       delete descriptor.set;
     }
     var owners = PROPERTY_OWNERS[name] || [];
     for (var index = 0; index < owners.length; index++) {
-      var constructor = CONSTRUCTORS[owners[index]];
+      var constructor = CONSTRUCTORS[owners[index]!];
       if (constructor !== undefined) {
         Object.defineProperty(constructor.prototype, name, descriptor);
       }
     }
   }
-  function installNamed(accessors) {
+  function installNamed(accessors: Record<string, boolean>) {
     for (var name in accessors) installAccessor(name);
   }
-  var names = Object.create(null);
+  var names: Record<string, boolean> = Object.create(null) as Record<string, boolean>;
   Object.keys(ELEMENT_PROPS).forEach(function (localName) {
-    Object.keys(ELEMENT_PROPS[localName]).forEach(function (name) { names[name] = true; });
+    Object.keys(ELEMENT_PROPS[localName]!).forEach(function (name) { names[name] = true; });
   });
   installNamed(names);
 
   // Members that the SVG2 draft moved to SVGGeometryElement live on its own
   // prototype object, while their implementation stays on Element.prototype.
-  var geometryPrototype = CONSTRUCTORS.SVGGeometryElement &&
-    CONSTRUCTORS.SVGGeometryElement.prototype;
+  var geometryPrototype = CONSTRUCTORS['SVGGeometryElement'] &&
+    CONSTRUCTORS['SVGGeometryElement'].prototype;
   if (geometryPrototype !== undefined) {
-    ['getPointAtLength', 'getTotalLength'].forEach(function (methodName) {
+    ['getPointAtLength', 'getTotalLength'].forEach(function (methodName: string) {
       Object.defineProperty(geometryPrototype, methodName, {
         configurable: true, enumerable: true, writable: true,
-        value: function () {
-          var method = Element.prototype[methodName];
-          return typeof method === 'function' ? method.apply(this, arguments) : undefined;
+        value: function (this: Element) {
+          var method = (Element.prototype as unknown as Record<string, unknown>)[methodName];
+          return typeof method === 'function' ? (method as (...args: unknown[]) => unknown).apply(this, arguments as unknown as unknown[]) : undefined;
         }
       });
     });
@@ -514,8 +536,8 @@
     if (pathLengthDescriptor !== undefined) {
       Object.defineProperty(geometryPrototype, 'pathLength', {
         configurable: true, enumerable: true,
-        get: function () { return pathLengthDescriptor.get.call(this); },
-        set: function (value) { pathLengthDescriptor.set.call(this, value); }
+        get: function (this: Element) { return pathLengthDescriptor!.get!.call(this); },
+        set: function (this: Element, value: unknown) { pathLengthDescriptor!.set!.call(this, value); }
       });
     }
   }

@@ -1,38 +1,38 @@
   // The reflected attributes of a form control. Each accessor lives on
   // `Element.prototype` and checks the tags that own the property, because a
   // parsed element keeps that prototype.
-  function booleanAttribute(name, attribute, tags) {
+  function booleanAttribute(name: string, attribute: string, tags: Record<string, boolean> | null) {
     getter(Element.prototype, name, function () {
       if (this === null || typeof this !== 'object') return undefined;
-      if (tags !== null && tags[this.localName] !== true) return undefined;
+      if (tags !== null && tags![this.localName] !== true) return undefined;
       return this.hasAttribute(attribute);
     });
     setter(Element.prototype, name, function (value) {
       if (this === null || typeof this !== 'object') return;
-      if (tags !== null && tags[this.localName] !== true) return;
+      if (tags !== null && tags![this.localName] !== true) return;
       if (value) this.setAttribute(attribute, '');
       else this.removeAttribute(attribute);
     });
   }
 
-  function stringAttribute(name, attribute, tags, fallback) {
+  function stringAttribute(name: string, attribute: string, tags: Record<string, boolean> | null, fallback: unknown) {
     getter(Element.prototype, name, function () {
       if (this === null || typeof this !== 'object') return undefined;
-      if (tags !== null && tags[this.localName] !== true) return undefined;
+      if (tags !== null && tags![this.localName] !== true) return undefined;
       var value = this.getAttribute(attribute);
       return value === null ? fallback : String(value);
     });
     setter(Element.prototype, name, function (value) {
       if (this === null || typeof this !== 'object') return;
-      if (tags !== null && tags[this.localName] !== true) return;
+      if (tags !== null && tags![this.localName] !== true) return;
       this.setAttribute(attribute, String(value));
     });
   }
 
-  function lengthAttribute(name, attribute, tags) {
+  function lengthAttribute(name: string, attribute: string, tags: Record<string, boolean> | null) {
     getter(Element.prototype, name, function () {
       if (this === null || typeof this !== 'object') return undefined;
-      if (tags[this.localName] !== true) return undefined;
+      if (tags![this.localName] !== true) return undefined;
       var value = this.getAttribute(attribute);
       if (value === null) return -1;
       var match = /^[ \t\n\f\r]*(\d+)/.exec(String(value));
@@ -40,7 +40,7 @@
     });
     setter(Element.prototype, name, function (value) {
       if (this === null || typeof this !== 'object') return;
-      if (tags[this.localName] !== true) return;
+      if (tags![this.localName] !== true) return;
       this.setAttribute(attribute, String(value));
     });
   }

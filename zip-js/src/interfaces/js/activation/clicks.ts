@@ -1,40 +1,40 @@
   interface ClickToken {
-    target: Element & { disabled?: boolean };
+    target: El & { disabled?: boolean };
     kind?: string;
     before?: unknown;
     beforeIndeterminate?: unknown;
-    previousChecked?: Element | null;
+    previousChecked?: El | null;
   }
-  function hasActivation(element) {
+  function hasActivation(element: El) {
     return checkable(element) || submitButton(element) || resetButton(element) ||
       toggles(element) || forwardsToControl(element) || followsLink(element) ||
       isCommandButton(element);
   }
 
-  function forwardsToControl(element) {
+  function forwardsToControl(element: El) {
     return element.localName === 'label' && labeledControl(element) !== null;
   }
 
   // The target itself, and its ancestors only when the event bubbles.
-  function activationTarget(path, bubbles) {
+  function activationTarget(path: El[], bubbles: boolean) {
     for (var index = 0; index < path.length; index += 1) {
       if (index > 0 && bubbles !== true) break;
       var node = path[index];
       if (node === null || typeof node !== 'object') continue;
       if (typeof node.localName !== 'string') continue;
-      if (DISABLEABLE[node.localName] === true && isDisabledControl(node)) return null;
+      if ((DISABLEABLE as Record<string, boolean>)[node.localName] === true && isDisabledControl(node)) return null;
       if (hasActivation(node)) return node;
     }
     return null;
   }
 
-  function fire(target, type, bubbles, cancelable) {
+  function fire(target: El, type: string, bubbles: boolean, cancelable: boolean) {
     target.dispatchEvent(trustedEvent(type, {
       bubbles: bubbles, cancelable: cancelable
     }));
   }
 
-  globalThis.__zipClickSetup = function (path, bubbles, event) {
+  globalThis.__zipClickSetup = (function (path: El[], bubbles: boolean, event: Event) {
     if (typeof globalThis.MouseEvent !== 'function') return null;
     if (!(event instanceof globalThis.MouseEvent)) return null;
     var target = activationTarget(path, bubbles);
@@ -48,7 +48,7 @@
       else if (toggles(target)) kind = 'toggle';
       else if (forwardsToControl(target)) {
         // A click on interactive content inside the label does nothing.
-        kind = interactiveContent(path[0]) && path[0] !== target ? 'none' : 'label';
+        kind = interactiveContent((path[0] as unknown as El)) && path[0] !== target ? 'none' : 'label';
       }
       return { target: target, kind: kind, before: false };
     }
@@ -60,8 +60,8 @@
     if (kind === 'radio') {
       var group = radioGroup(target);
       for (var index = 0; index < group.length; index += 1) {
-        if (checkedOf(group[index]) && previousChecked === null) previousChecked = group[index];
-        CHECKED.set(group[index], false);
+        if (checkedOf((group[index] as unknown as El)) && previousChecked === null) previousChecked = group[index];
+        CHECKED.set((group[index] as unknown as El), false);
       }
     }
     setChecked(target, kind === 'checkbox' ? before !== true : true, true);
@@ -73,9 +73,9 @@
       target: target, kind: 'checkable', before: before,
       beforeIndeterminate: beforeIndeterminate, previousChecked: previousChecked
     };
-  };
+  } as unknown as (...args: unknown[]) => unknown);
 
-  globalThis.__zipClickFinish = function (token: ClickToken | null | undefined, event: unknown, canceled: unknown) {
+  globalThis.__zipClickFinish = (function (token: ClickToken | null | undefined, event: Event, canceled: unknown) {
     if (token === null || token === undefined) return;
     var target = token.target;
     if (token.kind === 'checkable') {
@@ -126,15 +126,15 @@
     if (token.kind === 'label') {
       if (canceled) return;
       var control = labeledControl(target);
-      if (control !== null && control !== undefined && typeof control.click === 'function') {
-        control.click();
+      if (control !== null && control !== undefined && typeof (control as unknown as El).click === 'function') {
+        (control as unknown as El).click!();
       }
       return;
     }
     if (token.kind !== 'submit' || canceled) return;
     if (target.disabled === true) return;
     submitFormFrom(formOwner(target), target, true);
-  };
+  } as unknown as (...args: unknown[]) => unknown);
 
   // `hidden` reflects the `hidden` attribute: `until-found` in any ASCII case
   // is that string, another value is true, and an absent attribute is false.
@@ -142,7 +142,7 @@
     if (this === null || typeof this !== 'object') return undefined;
     var value = plainGet(this, 'hidden');
     if (value === null) return false;
-    if (asciiLower(value) === 'until-found') return 'until-found';
+    if (asciiLower((value! as unknown as string)) === 'until-found') return 'until-found';
     return true;
   });
   setter(Element.prototype, 'hidden', function (value) {
@@ -185,7 +185,7 @@
   });
   // `Option` builds an option element, as the HTML standard says, so a test
   // can fill a select before the validation API runs.
-  function Option(text, value, defaultSelected, selected) {
+  function Option(text: string, value: unknown, defaultSelected: boolean, selected: boolean) {
     var document = globalThis.document;
     if (document === null || document === undefined) {
       throw new TypeError('Option needs a document');
@@ -206,7 +206,7 @@
   (globalThis as unknown as { Option: unknown }).Option = Option;
 
   var selectPrototype = PROTOTYPES.select;
-  define(selectPrototype, 'add', function add(element, before) {
+  define(selectPrototype, 'add', function add(element: El, before: El | null) {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') {
       throw new TypeError('Illegal invocation');
     }
@@ -215,27 +215,27 @@
     }
     addOptionToSelect(this, element, before);
   });
-  define(selectPrototype, 'namedItem', function namedItem(name) {
+  define(selectPrototype, 'namedItem', function namedItem(name: string) {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') {
       return null;
     }
     return optionsCollection(this).namedItem(name);
   });
-  define(selectPrototype, 'item', function item(index) {
+  define(selectPrototype, 'item', function item(index: number) {
     if (this === null || typeof this !== 'object' || this.localName !== 'select') {
       return null;
     }
     return optionsCollection(this).item(index);
   });
   var previousRemove = Element.prototype.remove;
-  define(Element.prototype, 'remove', function remove(index) {
+  define(Element.prototype, 'remove', function remove(index: number) {
     if (this !== null && typeof this === 'object' && this.localName === 'select' &&
         arguments.length > 0) {
       optionsCollection(this).remove(index);
       return;
     }
     if (typeof previousRemove === 'function') {
-      previousRemove.apply(this, arguments);
+      previousRemove.apply(this, (arguments as unknown as []));
       return;
     }
     var parent = this.parentNode;
@@ -263,7 +263,7 @@
       return;
     }
     var before = inputType(this);
-    var wasSelectable = NON_SELECTABLE[before] !== true;
+    var wasSelectable = (NON_SELECTABLE as Record<string, boolean>)[before] !== true;
     this.setAttribute('type', String(value));
     var after = inputType(this);
     if (before === after) return;
@@ -319,18 +319,18 @@
     button: true, fieldset: true, input: true, optgroup: true, option: true,
     select: true, textarea: true
   };
-  function isCustomFormAssociated(element) {
+  function isCustomFormAssociated(element: El) {
     return typeof globalThis.__zipCustomElementFormAssociated === 'function' &&
       globalThis.__zipCustomElementFormAssociated(element) === true;
   }
   getter(Element.prototype, 'disabled', function () {
     if (this === null || typeof this !== 'object') return undefined;
-    if (DISABLEABLE[this.localName] !== true && !isCustomFormAssociated(this)) return undefined;
+    if ((DISABLEABLE as Record<string, boolean>)[this.localName] !== true && !isCustomFormAssociated(this)) return undefined;
     return plainHas(this, 'disabled');
   });
   setter(Element.prototype, 'disabled', function (value) {
     if (this === null || typeof this !== 'object') return;
-    if (DISABLEABLE[this.localName] !== true && !isCustomFormAssociated(this)) return;
+    if ((DISABLEABLE as Record<string, boolean>)[this.localName] !== true && !isCustomFormAssociated(this)) return;
     if (value) this.setAttribute('disabled', '');
     else this.removeAttribute('disabled');
   });
@@ -342,7 +342,7 @@
     }
     var value = plainGet(this, 'draggable');
     if (value !== null) {
-      var lowered = asciiLower(value);
+      var lowered = asciiLower((value! as unknown as string));
       if (lowered === 'true') return true;
       if (lowered === 'false') return false;
     }

@@ -3,7 +3,7 @@
         typeof document_ !== 'object') {
       return;
     }
-    function walk(node) {
+    function walk(node: Node): void {
       if (node === null || node === undefined || typeof node !== 'object') {
         return;
       }
@@ -12,9 +12,9 @@
         return;
       }
       if (node.nodeType === 1) {
-        if (node.localName === 'style') {
+        if ((node as Element).localName === 'style') {
           globalThis.__zipProcessStyle(node);
-        } else if (node.localName === 'link' && isStylesheetLink(node)) {
+        } else if ((node as Element).localName === 'link' && isStylesheetLink(node as Element)) {
           globalThis.__zipProcessLink(node);
         }
       }
@@ -23,12 +23,12 @@
         walk(child);
       }
     }
-    walk(document_);
+    walk(document_ as Node);
   };
 
   var BACKGROUND_CHECKS = typeof WeakMap === 'function' ? new WeakMap() : null;
 
-  function checkBackgroundImageCSP(element) {
+  function checkBackgroundImageCSP(element: Element | null | undefined): void {
     if (element === null || element === undefined || element.nodeType !== 1 ||
         element.isConnected !== true ||
         typeof globalThis.__zipCSPAllowFetch !== 'function') {
@@ -39,7 +39,7 @@
     var items = computedItems(element, '');
     var position = find(items, 'background-image');
     if (position === -1) return;
-    var value = absolutizeCssUrls(items[position].value, element);
+    var value = absolutizeCssUrls(items[position]!.value, element);
     var pattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi;
     var urls = [];
     var match;
@@ -62,7 +62,7 @@
     }
   }
 
-  function triggerStyleAttribute(element, name, value) {
+  function triggerStyleAttribute(element: Element | null | undefined, name: unknown, value: unknown): void {
     if (element === null || typeof element !== 'object' ||
         element.nodeType !== 1) {
       return;
@@ -95,10 +95,10 @@
       if ((globalThis as unknown as { __zipCSPBypassStyleAttribute: boolean | undefined }).__zipCSPBypassStyleAttribute !== true &&
           typeof globalThis.__zipCSPAllowStyle === 'function' &&
           globalThis.__zipCSPAllowStyle(element, null, text, 'style-attr') === false) {
-        element.__zipCSPBlockedStyleAttr = text;
+        (element as unknown as { __zipCSPBlockedStyleAttr?: string | null }).__zipCSPBlockedStyleAttr = text;
         return;
       }
-      element.__zipCSPBlockedStyleAttr = null;
+      (element as unknown as { __zipCSPBlockedStyleAttr?: string | null }).__zipCSPBlockedStyleAttr = null;
       globalThis.__zipTriggerInlineStyle(element, text);
       try { checkBackgroundImageCSP(element); } catch (error) {}
       try {
@@ -117,33 +117,33 @@
     globalThis.__zipTriggerInlineStyle(element, text);
   }
 
-  globalThis.__zipStyleAttributeSet = triggerStyleAttribute;
+  globalThis.__zipStyleAttributeSet = triggerStyleAttribute as unknown as (...args: unknown[]) => unknown;
   var previousAttributeSet = globalThis.__zipAttributeSet;
   if (typeof previousAttributeSet === 'function') {
     globalThis.__zipAttributeSet = function (element, name, value) {
-      var result = previousAttributeSet.apply(this, arguments);
-      try { triggerStyleAttribute(element, name, value); } catch (error) {}
+      var result = previousAttributeSet.apply(this, arguments as unknown as unknown[]);
+      try { triggerStyleAttribute(element as Element | null | undefined, name, value); } catch (error) {}
       return result;
     };
   }
   var previousAttributeSetNS = globalThis.__zipAttributeSetNS;
   if (typeof previousAttributeSetNS === 'function') {
     globalThis.__zipAttributeSetNS = function (element, namespace, prefix, localName, value) {
-      var result = previousAttributeSetNS.apply(this, arguments);
-      try { triggerStyleAttribute(element, localName, value); } catch (error) {}
+      var result = previousAttributeSetNS.apply(this, arguments as unknown as unknown[]);
+      try { triggerStyleAttribute(element as Element | null | undefined, localName, value); } catch (error) {}
       return result;
     };
   }
 
-  function rulesKey(rules) {
-    var parts = [];
+  function rulesKey(rules: unknown[]): string {
+    var parts: string[] = [];
     for (var index = 0; index < rules.length; index++) {
-      parts.push(String(rules[index].cssText || ''));
+      parts.push(String((rules[index] as { cssText?: string }).cssText || ''));
     }
     return parts.join('\u0002');
   }
 
-  function sheetRulesForNode(node) {
+  function sheetRulesForNode(node: Element): unknown[] {
     if (node.localName === 'style') {
       var sheet = styleSheetFor(node);
       if (sheet === null) return [];
@@ -161,35 +161,31 @@
     return [];
   }
 
-  function stylesheetKey(document_) {
-    if (document_ === null || document_ === undefined ||
-        typeof document_.querySelectorAll !== 'function') {
-      return '';
-    }
+  function stylesheetKey(document_: Document): string {
     if (COMPUTED_SCOPE_KEYS !== null) {
       var scopedKey = COMPUTED_SCOPE_KEYS.get(document_);
       if (scopedKey !== undefined) return scopedKey;
     }
     var nodes = document_.querySelectorAll('style,link');
-    var parts = ['t=' + String(document_.__zipDefaultStyleTitle === undefined
-      ? '' : document_.__zipDefaultStyleTitle)];
+    var parts: string[] = ['t=' + String((document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle === undefined
+      ? '' : (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle)];
     for (var index = 0; index < nodes.length; index++) {
       var node = nodes[index];
-      if (node.localName === 'style') {
-        parts.push('s' + (styleElementTypeIsCss(node) ? '1' : '0') +
-          '\u0001' + (node.getAttribute('media') || '') +
-          '\u0001' + (styleMediaMatches(node) ? '1' : '0') +
-          '\u0001' + (typeof node.textContent === 'string' ? node.textContent : '') +
-          '\u0001' + rulesKey(sheetRulesForNode(node)));
-      } else if (node.localName === 'link') {
-        parts.push('l' + (linkActive(node) ? '1' : '0') +
-          '\u0001' + (node.getAttribute('media') || '') +
-          '\u0001' + (styleMediaMatches(node) ? '1' : '0') +
-          '\u0001' + (node.getAttribute('rel') || '') +
-          '\u0001' + (node.getAttribute('title') || '') +
-          '\u0001' + (node.getAttribute('href') || '') +
-          '\u0001' + linkCssText(node) +
-          '\u0001' + rulesKey(sheetRulesForNode(node)));
+      if (node!.localName === 'style') {
+        parts.push('s' + (styleElementTypeIsCss(node!) ? '1' : '0') +
+          '\u0001' + (node!.getAttribute('media') || '') +
+          '\u0001' + (styleMediaMatches(node!) ? '1' : '0') +
+          '\u0001' + (typeof node!.textContent === 'string' ? node!.textContent : '') +
+          '\u0001' + rulesKey(sheetRulesForNode(node!)));
+      } else if (node!.localName === 'link') {
+        parts.push('l' + (linkActive(node!) ? '1' : '0') +
+          '\u0001' + (node!.getAttribute('media') || '') +
+          '\u0001' + (styleMediaMatches(node!) ? '1' : '0') +
+          '\u0001' + (node!.getAttribute('rel') || '') +
+          '\u0001' + (node!.getAttribute('title') || '') +
+          '\u0001' + (node!.getAttribute('href') || '') +
+          '\u0001' + linkCssText(node!) +
+          '\u0001' + rulesKey(sheetRulesForNode(node!)));
       }
     }
     var key = parts.join('\u0000');
@@ -197,7 +193,7 @@
     return key;
   }
 
-  function styleRulesFor(node) {
+  function styleRulesFor(node: Element): unknown[] {
     var text = typeof node.textContent === 'string' ? node.textContent : '';
     var cached = STYLE_RULES.get(node);
     if (cached !== undefined && cached.text === text) {
@@ -208,7 +204,7 @@
     return rules;
   }
 
-  function documentStylesheets(element) {
+  function documentStylesheets(element: Element): unknown[] {
     var document_ = element.ownerDocument || globalThis.document;
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') {
@@ -223,15 +219,15 @@
     var nodes = document_.querySelectorAll('style,link');
     for (var index = 0; index < nodes.length; index++) {
       var node = nodes[index];
-      if (node.localName === 'style') {
-        if (!styleElementTypeIsCss(node) || !styleMediaMatches(node)) continue;
-        var styleRules = sheetRulesForNode(node);
+      if (node!.localName === 'style') {
+        if (!styleElementTypeIsCss(node!) || !styleMediaMatches(node!)) continue;
+        var styleRules = sheetRulesForNode(node!);
         for (var at = 0; at < styleRules.length; at++) {
           rules.push(styleRules[at]);
         }
-      } else if (node.localName === 'link' && linkActive(node) &&
-          styleMediaMatches(node)) {
-        var linkRules = sheetRulesForNode(node);
+      } else if (node!.localName === 'link' && linkActive(node!) &&
+          styleMediaMatches(node!)) {
+        var linkRules = sheetRulesForNode(node!);
         for (var pos = 0; pos < linkRules.length; pos++) {
           rules.push(linkRules[pos]);
         }
@@ -246,11 +242,7 @@
   // transition. The answer is cached by the stylesheet key, so the SVG
   // presentation block of `computedItems` runs for an HTML element only when
   // that element can carry an animated SVG property.
-  function documentHasAnimations(document_) {
-    if (document_ === null || document_ === undefined ||
-        typeof document_.querySelectorAll !== 'function') {
-      return false;
-    }
+  function documentHasAnimations(document_: Document): boolean {
     var key = stylesheetKey(document_);
     var cached = ANIMATION_SHEETS.get(document_);
     if (cached !== undefined && cached.key === key) {
@@ -260,9 +252,9 @@
     var nodes = document_.querySelectorAll('style,link');
     for (var index = 0; index < nodes.length; index++) {
       var node = nodes[index];
-      var text = node.localName === 'style'
-        ? (typeof node.textContent === 'string' ? node.textContent : '')
-        : linkCssText(node);
+      var text = node!.localName === 'style'
+        ? (typeof node!.textContent === 'string' ? node!.textContent : '')
+        : linkCssText(node!);
       if (text && /@keyframes|animation\s*:|transition\s*:/i.test(String(text))) {
         value = true;
         break;
@@ -272,7 +264,7 @@
     return value;
   }
 
-  function elementHasAnimations(element) {
+  function elementHasAnimations(element: Element | null | undefined): boolean {
     if (element === null || element === undefined || element.nodeType !== 1) {
       return false;
     }
@@ -287,8 +279,8 @@
     return document_ ? documentHasAnimations(document_) : false;
   }
 
-  var SNAPSHOT_SHEETS = null;
-  function stylesheetItems(element) {
+  var SNAPSHOT_SHEETS: Map<Element, StyleItem[]> | null = null;
+  function stylesheetItems(element: Element): StyleItem[] {
     if (SNAPSHOT_SHEETS !== null) {
       var snapshotCached = SNAPSHOT_SHEETS.get(element);
       if (snapshotCached !== undefined) return snapshotCached;
@@ -297,17 +289,17 @@
       var scopedItems = COMPUTED_SCOPE_SHEET_ITEMS.get(element);
       if (scopedItems !== undefined) return scopedItems;
     }
-    var items = [];
+    var items: StyleItem[] = [];
     var animated = !SKIP_ANIMATED_LOOKUP &&
       typeof globalThis.__zipSvgAnimatedValue === 'function' &&
       elementHasAnimations(element);
     var rules = documentStylesheets(element);
     for (var index = 0; index < rules.length; index++) {
-      if (typeof rules[index].selectorText !== 'string') continue;
-      var selectors = rules[index].selectorText.split(',');
+      if (typeof (rules[index] as { selectorText?: unknown }).selectorText !== 'string') continue;
+      var selectors = ((rules[index] as { selectorText: string }).selectorText).split(',');
       var matched = false;
       for (var at = 0; at < selectors.length; at++) {
-        var selector = selectors[at].trim();
+        var selector = selectors[at]!.trim();
         if (selector === '') continue;
         try {
           var selectorMatched = false;
@@ -355,10 +347,10 @@
         } catch (error) {}
       }
       if (!matched) continue;
-      var declarations = rules[index].declarations;
+      var declarations = (rules[index] as { declarations?: StyleItem[] }).declarations!;
       for (var pos = 0; pos < declarations.length; pos++) {
-        put(items, declarations[pos].name, declarations[pos].value,
-          declarations[pos].important);
+        put(items, declarations[pos]!.name, declarations[pos]!.value,
+          declarations[pos]!.important);
       }
     }
     if (COMPUTED_SCOPE_SHEET_ITEMS !== null) {

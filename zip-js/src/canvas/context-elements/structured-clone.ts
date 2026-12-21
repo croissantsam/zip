@@ -1,4 +1,4 @@
-function cloneStructuredValue(value, seen, transferSet) {
+function cloneStructuredValue(value: unknown, seen: WeakMap<object, unknown>, transferSet: WeakSet<object>): unknown {
   if (value === null || typeof value !== 'object') {
     if (typeof value === 'function' || typeof value === 'symbol') {
       throw domError('DataCloneError', 'the value cannot be cloned');
@@ -11,14 +11,14 @@ function cloneStructuredValue(value, seen, transferSet) {
       throw domError('DataCloneError', 'the OffscreenCanvas cannot be cloned');
     }
     var info = OFFSCREEN_DATA.get(value);
-    var copy = new OffscreenCanvas(info.width, info.height);
+    var copy = new (OffscreenCanvas as unknown as new (width: number, height: number) => object)(info.width, info.height);
     DETACHED_OFFSCREENS.add(value);
     seen.set(value, copy);
     var originalContext = CONTEXTS.get(value);
     if (originalContext !== undefined) {
       var originalData = originalContext.__zipData;
       if (originalData !== undefined) {
-        var copied = newContext(copy, originalData.alpha !== false);
+        var copied = newContext(copy as unknown as CanvasOwner, originalData.alpha !== false);
         var copiedData = ensureSurface(copied);
         copiedData.state = copyState(originalData.state);
         copiedData.matrix = originalData.matrix.slice();
@@ -39,7 +39,7 @@ function cloneStructuredValue(value, seen, transferSet) {
       new Uint8ClampedArray(bitmapInfo.data));
   }
   if (value instanceof (ImageData as unknown as ImageSourceConstructor)) {
-    return new ImageData(new Uint8ClampedArray(value.data), value.width, value.height);
+    return new (ImageData as unknown as new (data: Uint8ClampedArray, width: number, height: number) => object)(new Uint8ClampedArray(value.data), value.width, value.height);
   }
   if (value instanceof ArrayBuffer) {
     if (transferSet.has(value)) {
@@ -87,34 +87,34 @@ function cloneStructuredValue(value, seen, transferSet) {
     return set;
   }
   if (Array.isArray(value)) {
-    var array = [];
+    var array: unknown[] = [];
     seen.set(value, array);
     for (var i = 0; i < value.length; i++) {
-      array.push(cloneStructuredValue(value[i], seen, transferSet));
+      array.push(cloneStructuredValue(value[i]!, seen, transferSet));
     }
     return array;
   }
-  if (typeof value.getAttribute === 'function' && typeof value.localName === 'string') {
+  if (typeof (value as { getAttribute?: unknown }).getAttribute === 'function' && typeof (value as { localName?: unknown }).localName === 'string') {
     throw domError('DataCloneError', 'a DOM node cannot be cloned');
   }
-  var object = {};
+  var object: Record<string, unknown> = {};
   seen.set(value, object);
   for (var key in value) {
     if (Object.prototype.hasOwnProperty.call(value, key)) {
-      object[key] = cloneStructuredValue(value[key], seen, transferSet);
+      object[key] = cloneStructuredValue((value as Record<string, unknown>)[key]!, seen, transferSet);
     }
   }
   return object;
 }
 
 if (typeof globalThis.structuredClone !== 'function') {
-  (globalThis as unknown as Record<string, unknown>).structuredClone = function structuredClone(value, options) {
+  (globalThis as unknown as Record<string, unknown>)['structuredClone'] = function structuredClone(value: unknown, options?: { transfer?: unknown } | null) {
     var transferSet = new Set();
     if (options !== undefined && options !== null && options.transfer !== undefined) {
       var list = options.transfer;
       if (list !== null && typeof list === 'object') {
-        for (var i = 0; i < list.length; i++) {
-          var item = list[i];
+        for (var i = 0; i < (list as ArrayLike<unknown>).length; i++) {
+          var item = (list as ArrayLike<unknown>)[i]!;
           if (transferSet.has(item)) {
             throw domError('DataCloneError', 'the transfer list holds a duplicate value');
           }

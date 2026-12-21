@@ -1,6 +1,6 @@
   // ----- The SVG hook -----------------------------------------------------
 
-  function animatedValue(element, name) {
+  function animatedValue(element: BasicElement | null | undefined, name: unknown): string | null {
     if (!element || typeof element !== 'object' || element.nodeType !== 1) return null;
     var prop = hookName(name);
     var value = webAnimationValue(element, prop);
@@ -12,15 +12,15 @@
     if (value !== null && value !== undefined) return value;
     var last = LAST.get(element);
     if (last === undefined) {
-      last = Object.create(null);
+      last = Object.create(null) as Record<string, string>;
       LAST.set(element, last);
     }
-    last[prop] = attributeOrInline(element, prop);
+    last![prop] = attributeOrInline(element, prop);
     return null;
   }
 
-  globalThis.__zipSvgAnimatedValue = animatedValue;
-  globalThis.__zipElementHasAnimations = function (element: object) {
+  (globalThis as unknown as { __zipSvgAnimatedValue: unknown }).__zipSvgAnimatedValue = animatedValue;
+  (globalThis as unknown as { __zipElementHasAnimations: unknown }).__zipElementHasAnimations = function (element: object) {
     if (WA.get(element) !== undefined) return true;
     if (TRANSITIONS.get(element) !== undefined) return true;
     return false;

@@ -1,17 +1,17 @@
 // Builds the edge list of a path in device coordinates.
-function pathEdges(subs) {
-  var edges = [];
+function pathEdges(subs: SubPath[]): number[][] {
+  var edges: number[][] = [];
   for (var i = 0; i < subs.length; i++) {
-    var sub = subs[i];
+    var sub = subs[i]!;
     var pts = sub.pts;
     var count = pts.length / 2;
     if (count < 2) continue;
     for (var j = 0; j + 1 < count; j++) {
-      edges.push([pts[j * 2], pts[j * 2 + 1], pts[j * 2 + 2], pts[j * 2 + 3]]);
+      edges.push([pts[j * 2]!, pts[j * 2 + 1]!, pts[j * 2 + 2]!, pts[j * 2 + 3]!]);
     }
     var last = (count - 1) * 2;
-    if (pts[last] !== pts[0] || pts[last + 1] !== pts[1]) {
-      edges.push([pts[last], pts[last + 1], pts[0], pts[1]]);
+    if (pts[last]! !== pts[0]! || pts[last + 1]! !== pts[1]!) {
+      edges.push([pts[last]!, pts[last + 1]!, pts[0]!, pts[1]!]);
     }
   }
   return edges;
@@ -21,12 +21,12 @@ var SCANLINE_SAMPLES = 4;
 
 // Rasterizes subpaths into a coverage buffer. `mode` is 'add' for a fresh
 // fill and 'max' to union a piece of a stroke into the buffer.
-function rasterizeInto(subs, rule, coverage, width, height, mode) {
+function rasterizeInto(subs: SubPath[], rule: string, coverage: Float32Array, width: number, height: number, mode: string): Float32Array {
   if (mode === 'max') {
     var scratch = new Float32Array(coverage.length);
     rasterizeInto(subs, rule, scratch, width, height, 'add');
     for (var merge = 0; merge < coverage.length; merge++) {
-      if (scratch[merge] > coverage[merge]) coverage[merge] = scratch[merge];
+      if (scratch[merge]! > coverage[merge]!) coverage[merge] = scratch[merge]!;
     }
     return coverage;
   }
@@ -34,7 +34,7 @@ function rasterizeInto(subs, rule, coverage, width, height, mode) {
   if (edges.length === 0) return coverage;
   var minY = Infinity, maxY = -Infinity;
   for (var e = 0; e < edges.length; e++) {
-    var ey0 = edges[e][1], ey1 = edges[e][3];
+    var ey0 = edges[e]![1]!, ey1 = edges[e]![3]!;
     if (ey0 < minY) minY = ey0;
     if (ey0 > maxY) maxY = ey0;
     if (ey1 < minY) minY = ey1;
@@ -44,28 +44,28 @@ function rasterizeInto(subs, rule, coverage, width, height, mode) {
   var lastRow = Math.min(height, Math.ceil(maxY));
   if (firstRow >= lastRow) return coverage;
   var evenOdd = rule === 'evenodd';
-  var crossings = [];
+  var crossings: number[][] = [];
   for (var py = firstRow; py < lastRow; py++) {
     for (var s = 0; s < SCANLINE_SAMPLES; s++) {
       var ys = py + (s + 0.5) / SCANLINE_SAMPLES;
       crossings.length = 0;
       for (var i = 0; i < edges.length; i++) {
-        var edge = edges[i];
-        var y0 = edge[1], y1 = edge[3];
+        var edge = edges[i]!;
+        var y0 = edge[1]!, y1 = edge[3]!;
         if ((y0 <= ys && ys < y1) || (y1 <= ys && ys < y0)) {
-          var x0 = edge[0], x1 = edge[2];
+          var x0 = edge[0]!, x1 = edge[2]!;
           var x = x0 + (ys - y0) * (x1 - x0) / (y1 - y0);
           crossings.push([x, y1 > y0 ? 1 : -1]);
         }
       }
       if (crossings.length < 2) continue;
-      crossings.sort(function (a, b) { return a[0] - b[0]; });
+      crossings.sort(function (a: number[], b: number[]): number { return a[0]! - b[0]!; });
       var winding = 0;
       var spanStart = 0;
       var inside = false;
       for (var c = 0; c < crossings.length; c++) {
-        var cx = crossings[c][0];
-        var dir = crossings[c][1];
+        var cx = crossings[c]![0]!;
+        var dir = crossings[c]![1]!;
         if (evenOdd) {
           if (!inside) {
             spanStart = cx;
@@ -86,7 +86,7 @@ function rasterizeInto(subs, rule, coverage, width, height, mode) {
   return coverage;
 }
 
-function paintSpan(coverage, width, row, from, to, mode) {
+function paintSpan(coverage: Float32Array, width: number, row: number, from: number, to: number, mode: string) {
   var start = Math.max(0, from);
   var end = Math.min(width, to);
   if (end <= start) return;
@@ -99,18 +99,18 @@ function paintSpan(coverage, width, row, from, to, mode) {
     var index = row * width + x;
     var value = cover * share;
     if (mode === 'max') {
-      if (value > coverage[index]) coverage[index] = value;
+      if (value > coverage[index]!) coverage[index] = value;
     } else {
-      coverage[index] += value;
-      if (coverage[index] > 1) coverage[index] = 1;
+      coverage[index]! += value;
+      if (coverage[index]! > 1) coverage[index] = 1;
     }
   }
 }
 
-function circlePolygon(cx, cy, radius, extraScale) {
+function circlePolygon(cx: number, cy: number, radius: number, extraScale?: number): SubPath {
   var scale = extraScale === undefined ? 1 : extraScale;
   var steps = Math.max(12, Math.min(180, Math.ceil(radius * scale * 4)));
-  var pts = [];
+  var pts: number[] = [];
   for (var i = 0; i < steps; i++) {
     var angle = i * TWO_PI / steps;
     pts.push(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
@@ -118,48 +118,48 @@ function circlePolygon(cx, cy, radius, extraScale) {
   return { closed: true, pts: pts };
 }
 
-function rectPolygon(x0, y0, x1, y1, x2, y2, x3, y3) {
+function rectPolygon(x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): SubPath {
   return { closed: true, pts: [x0, y0, x1, y1, x2, y2, x3, y3] };
 }
 
 // Transforms one stroke piece into canvas coordinates and adds it.
-function stampPiece(piece, matrix, coverage, width, height) {
+function stampPiece(piece: SubPath[], matrix: number[] | null, coverage: Float32Array, width: number, height: number) {
   var subs = matrix ? transformSubs(piece, matrix) : piece;
   rasterizeInto(subs, 'nonzero', coverage, width, height, 'add');
 }
 
 // Rasterizes a stroke of the subpaths into a coverage buffer. The subpaths are
 // in user coordinates and the pen shape is mapped by `matrix`.
-function rasterizeStroke(subs, lineWidth, cap, join, miterLimit, matrix, coverage, width, height) {
+function rasterizeStroke(subs: SubPath[], lineWidth: number, cap: string, join: string, miterLimit: number, matrix: number[] | null, coverage: Float32Array, width: number, height: number) {
   if (!(lineWidth > 0)) return;
   var half = lineWidth / 2;
   var deviceScale = matrix ? matScale(matrix) : 1;
-  var piece = [null];
+  var piece: SubPath[] = [null as unknown as SubPath];
   for (var i = 0; i < subs.length; i++) {
-    var sub = subs[i];
+    var sub = subs[i]!;
     var pts = sub.pts;
     var count = pts.length / 2;
     if (count === 0) continue;
     // Drop repeated points so a zero-length segment adds no direction.
-    var clean = [];
+    var clean: number[] = [];
     for (var p = 0; p < count; p++) {
-      var x = pts[p * 2], y = pts[p * 2 + 1];
+      var x = pts[p * 2]!, y = pts[p * 2 + 1]!;
       var n = clean.length;
-      if (n >= 2 && clean[n - 2] === x && clean[n - 1] === y) continue;
+      if (n >= 2 && clean[n - 2]! === x && clean[n - 1]! === y) continue;
       clean.push(x, y);
     }
     var total = clean.length / 2;
     if (total < 2) continue;
     var closed = sub.closed;
-    if (closed && total > 2 && clean[0] === clean[(total - 1) * 2] &&
-        clean[1] === clean[(total - 1) * 2 + 1]) {
+    if (closed && total > 2 && clean[0]! === clean[(total - 1) * 2]! &&
+        clean[1]! === clean[(total - 1) * 2 + 1]!) {
       clean.length -= 2;
       total -= 1;
     }
     var segments = closed ? total : total - 1;
     for (var s = 0; s < segments; s++) {
-      var ax = clean[s * 2], ay = clean[s * 2 + 1];
-      var bx = clean[((s + 1) % total) * 2], by = clean[((s + 1) % total) * 2 + 1];
+      var ax = clean[s * 2]!, ay = clean[s * 2 + 1]!;
+      var bx = clean[((s + 1) % total) * 2]!, by = clean[((s + 1) % total) * 2 + 1]!;
       var dx = bx - ax, dy = by - ay;
       var length = Math.sqrt(dx * dx + dy * dy);
       if (length === 0) continue;
@@ -171,26 +171,26 @@ function rasterizeStroke(subs, lineWidth, cap, join, miterLimit, matrix, coverag
     var joinStart = closed ? 0 : 1;
     var joinEnd = closed ? total : total - 1;
     for (var j = joinStart; j < joinEnd; j++) {
-      var ix = clean[((j - 1 + total) % total) * 2], iy = clean[((j - 1 + total) % total) * 2 + 1];
-      var vx = clean[j * 2], vy = clean[j * 2 + 1];
-      var wx = clean[((j + 1) % total) * 2], wy = clean[((j + 1) % total) * 2 + 1];
+      var ix = clean[((j - 1 + total) % total) * 2]!, iy = clean[((j - 1 + total) % total) * 2 + 1]!;
+      var vx = clean[j * 2]!, vy = clean[j * 2 + 1]!;
+      var wx = clean[((j + 1) % total) * 2]!, wy = clean[((j + 1) % total) * 2 + 1]!;
       addJoin(piece, matrix, deviceScale, coverage, width, height, ix, iy, vx, vy, wx, wy, half, join, miterLimit);
     }
     if (!closed) {
-      var sx = clean[0], sy = clean[1];
-      var sdx = clean[2] - sx, sdy = clean[3] - sy;
+      var sx = clean[0]!, sy = clean[1]!;
+      var sdx = clean[2]! - sx, sdy = clean[3]! - sy;
       var sl = Math.sqrt(sdx * sdx + sdy * sdy);
       // The start cap extends behind the first point, against the line.
       if (sl > 0) addCap(piece, matrix, deviceScale, coverage, width, height, sx, sy, -sdx / sl, -sdy / sl, half, cap);
-      var ex = clean[(total - 1) * 2], ey = clean[(total - 1) * 2 + 1];
-      var edx = ex - clean[(total - 2) * 2], edy = ey - clean[(total - 2) * 2 + 1];
+      var ex = clean[(total - 1) * 2]!, ey = clean[(total - 1) * 2 + 1]!;
+      var edx = ex - clean[(total - 2) * 2]!, edy = ey - clean[(total - 2) * 2 + 1]!;
       var el = Math.sqrt(edx * edx + edy * edy);
       if (el > 0) addCap(piece, matrix, deviceScale, coverage, width, height, ex, ey, edx / el, edy / el, half, cap);
     }
   }
 }
 
-function addJoin(piece, matrix, deviceScale, coverage, width, height, ax, ay, bx, by, cx, cy, half, join, miterLimit) {
+function addJoin(piece: SubPath[], matrix: number[] | null, deviceScale: number, coverage: Float32Array, width: number, height: number, ax: number, ay: number, bx: number, by: number, cx: number, cy: number, half: number, join: string, miterLimit: number) {
   var u1x = bx - ax, u1y = by - ay;
   var u2x = cx - bx, u2y = cy - by;
   var l1 = Math.sqrt(u1x * u1x + u1y * u1y);
@@ -232,7 +232,7 @@ function addJoin(piece, matrix, deviceScale, coverage, width, height, ax, ay, bx
   stampPiece(piece, matrix, coverage, width, height);
 }
 
-function addCap(piece, matrix, deviceScale, coverage, width, height, x, y, ux, uy, half, cap) {
+function addCap(piece: SubPath[], matrix: number[] | null, deviceScale: number, coverage: Float32Array, width: number, height: number, x: number, y: number, ux: number, uy: number, half: number, cap: string) {
   if (cap === 'round') {
     piece[0] = circlePolygon(x, y, half, deviceScale);
     stampPiece(piece, matrix, coverage, width, height);

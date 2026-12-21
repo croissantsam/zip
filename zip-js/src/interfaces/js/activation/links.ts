@@ -35,7 +35,7 @@
     return HASH;
   }
 
-  function setHash(value) {
+  function setHash(value: unknown) {
     var text = value === null || value === undefined ? '' : String(value);
     if (text !== '' && text.charAt(0) !== '#') text = '#' + text;
     if (text === '#') text = '';
@@ -65,7 +65,7 @@
 
   // Sends one POST `PING` request for each URL of an anchor's `ping` list and
   // records a resource timing entry of type `ping` when the request settles.
-  function sendPings(value) {
+  function sendPings(value: unknown) {
     if (typeof globalThis.fetch !== 'function') return;
     var urls = String(value).split(/[\t\n\f\r ]+/);
     for (var index = 0; index < urls.length; index += 1) {
@@ -73,7 +73,7 @@
       if (raw === '') continue;
       var resolved = null;
       try {
-        resolved = typeof URL === 'function' ? new URL(raw, baseURL()).href : raw;
+        resolved = typeof URL === 'function' ? new URL(raw!, baseURL()).href : raw;
       } catch (error) {
         continue;
       }
@@ -89,7 +89,7 @@
           } catch (error) {}
         }
         try {
-          globalThis.fetch(target, {
+          globalThis.fetch(target!, {
             method: 'POST',
             body: 'PING',
             headers: { 'Content-Type': 'text/ping' },
@@ -105,13 +105,13 @@
   // The activation of a link: a `javascript:` URL runs as a script, and any
   // other URL sends a navigate event to the window that owns the link or to
   // the frame its `target` names.
-  function followLink(element) {
+  function followLink(element: El) {
     var linkElement = element;
     if (element.namespaceURI === 'http://www.w3.org/2000/svg' &&
         element.localName === 'use') {
       var anchor = useLinkAnchor(element);
       if (anchor === null) return;
-      linkElement = anchor;
+      linkElement = anchor as unknown as El;
     }
     var href = linkHref(linkElement);
     if (href === null) return;
@@ -181,9 +181,9 @@
         String(pingValue).trim() !== '') {
       sendPings(String(pingValue));
     }
-    var sourceElement = element;
+    var sourceElement: El | null = element;
     try {
-      var root = typeof element.getRootNode === 'function' ? element.getRootNode() : null;
+      var root = (typeof element.getRootNode === 'function' ? element.getRootNode() : null) as unknown as El;
       if (root !== null && root !== undefined && root.host !== undefined &&
           root.host !== null) {
         sourceElement = root.host;
@@ -231,8 +231,8 @@
         var frames = document_.querySelectorAll('iframe,frame');
         for (var index = 0; index < frames.length; index++) {
           var frame = frames[index];
-          var name = typeof frame.getAttribute === 'function'
-            ? frame.getAttribute('name') : null;
+          var name = typeof frame!.getAttribute === 'function'
+            ? frame!.getAttribute('name') : null;
           if (name !== null && String(name) === targetName &&
               (frame as Element & { contentWindow?: unknown }).contentWindow !== null &&
               (frame as Element & { contentWindow?: unknown }).contentWindow !== undefined) {
@@ -273,7 +273,7 @@
     }
   }
 
-  function isCommandButton(element) {
+  function isCommandButton(element: El) {
     if (element === null || element === undefined || typeof element.getAttribute !== 'function') {
       return false;
     }
@@ -285,11 +285,11 @@
       command !== null && command !== '';
   }
 
-  function commandTarget(element) {
+  function commandTarget(element: El) {
     if (typeof element.getAttribute !== 'function') return null;
     var id = element.getAttribute('commandfor');
     if (id === null || id === undefined || id === '') return null;
-    var root = typeof element.getRootNode === 'function' ? element.getRootNode() : null;
+    var root = (typeof element.getRootNode === 'function' ? element.getRootNode() : null) as unknown as El;
     if (root !== null && root !== undefined && typeof root.getElementById === 'function') {
       var found = root.getElementById(String(id));
       if (found !== null && found !== undefined) return found;
@@ -303,11 +303,11 @@
     return null;
   }
 
-  function performCommand(button) {
+  function performCommand(button: El) {
     var name = button.getAttribute('command');
     if (name === null || name === undefined) return;
     name = asciiLower(String(name).trim());
-    var target = commandTarget(button);
+    var target = commandTarget(button) as unknown as El | null;
     if (target === null || target === undefined) return;
     if (target.localName === 'dialog') {
       if (name === 'show-modal') {
@@ -321,12 +321,12 @@
         else if (target.isConnected === true) showDialog(target, true, button);
       }
     }
-    if (name === 'show-popover' && typeof target.showPopover === 'function') {
-      target.showPopover();
-    } else if (name === 'hide-popover' && typeof target.hidePopover === 'function') {
-      target.hidePopover();
-    } else if (name === 'toggle-popover' && typeof target.togglePopover === 'function') {
-      target.togglePopover();
+    if (name === 'show-popover' && typeof target['showPopover'] === 'function') {
+      target['showPopover']();
+    } else if (name === 'hide-popover' && typeof target['hidePopover'] === 'function') {
+      target['hidePopover']();
+    } else if (name === 'toggle-popover' && typeof target['togglePopover'] === 'function') {
+      target['togglePopover']();
     }
     if (name === 'toggle' && target.localName === 'details') {
       DETAILS_TOGGLE_SOURCE.set(target, button);

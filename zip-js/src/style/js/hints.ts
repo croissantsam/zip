@@ -1,13 +1,13 @@
   // Maps the presentational HTML attributes of one element to declarations.
   // They come from the rendering section of the HTML standard: dimension
   // attributes, pixel lengths and the spacing attributes.
-  function presentationalHints(element) {
+  function presentationalHints(element: Element): [string, unknown][] {
     var tag = String(element.localName || '');
-    var hints = [];
-    function add(name, value) {
-      if (value !== null && value !== undefined) hints.push([name, value]);
+    var hints: [string, unknown][] = [];
+    function add(name: string, value: unknown): void {
+      if (value !== null && value !== undefined) hints.push([name, value] as unknown as [string, unknown]);
     }
-    if (element.namespaceURI === MATHML_NS) return mathmlHints(element);
+    if (element.namespaceURI === MATHML_NS) return mathmlHints(element) as [string, unknown][];
     if ((tag === 'a' || tag === 'area') &&
         typeof element.hasAttribute === 'function' && element.hasAttribute('href')) {
       add('cursor', 'pointer');
@@ -19,7 +19,7 @@
     }
     if (tag === 'del') add('text-decoration-line', 'line-through');
     if (tag === 'ins') add('text-decoration-line', 'underline');
-    var DIMENSIONS = {
+    var DIMENSIONS: Record<string, Record<string, boolean>> = {
       hr: {width: true},
       iframe: {width: true, height: true},
       marquee: {width: true, height: true},
@@ -36,7 +36,7 @@
     if (dimensions !== undefined) {
       for (var property in dimensions) {
         var raw = htmlAttribute(element, property);
-        if (raw !== null) add(property, dimensionValue(raw, dimensions[property]));
+        if (raw !== null) add(property, dimensionValue(raw, dimensions[property]!));
       }
     }
     var inputImage = tag === 'input' &&
@@ -50,7 +50,7 @@
     // A `<source width|height>` inside `<picture>` maps to the image beside
     // it when the image has no own value for the property.
     if (tag === 'img' && element.parentNode !== null &&
-        element.parentNode !== undefined && element.parentNode.localName === 'picture') {
+        element.parentNode !== undefined && (element.parentNode as Element).localName === 'picture') {
       var sibling = element.previousElementSibling;
       while (sibling !== null && sibling !== undefined && sibling.localName === 'source') {
         if (htmlAttribute(element, 'width') === null) {
@@ -135,19 +135,19 @@
     return hints;
   }
 
-  function parentElementOf(element) {
+  function parentElementOf(element: Element | null | undefined): Element | null {
     var parent = element ? element.parentNode : null;
     return parent !== null && parent !== undefined && parent.nodeType === 1
-      ? parent : null;
+      ? parent as Element : null;
   }
-  function resolveAttrFunction(element, raw) {
+  function resolveAttrFunction(element: Element, raw: string): string | null {
     var match = /^attr\(\s*([^,\s)]+)(?:\s+([^,)]+))?(?:\s*,\s*([^)]+))?\s*\)$/i.exec(String(raw).trim());
     if (match === null) return raw;
     var attrName = match[1];
     var unit = match[2] === undefined ? '' : String(match[2]).trim();
     var fallback = match[3] === undefined ? null : String(match[3]).trim();
     var value = typeof element.getAttribute === 'function'
-      ? element.getAttribute(attrName) : null;
+      ? element.getAttribute(attrName!) : null;
     if (value === null || value === undefined || String(value).trim() === '') {
       return fallback;
     }
@@ -156,7 +156,7 @@
     return value;
   }
   var SKIP_ANIMATED_LOOKUP = false;
-  function elementRaw(element, name, includeAttribute) {
+  function elementRaw(element: Element | null | undefined, name: string, includeAttribute: boolean): { raw: string; source: string } | null {
     if (element === null || element === undefined || element.nodeType !== 1) return null;
     if (!SKIP_ANIMATED_LOOKUP && typeof globalThis.__zipSvgAnimatedValue === 'function' &&
         elementHasAnimations(element)) {
@@ -186,7 +186,7 @@
     var inlineItems = inlineItemsFor(element);
     var inlinePosition = find(inlineItems, name);
     if (inlinePosition !== -1) {
-      var inlineValue = inlineItems[inlinePosition].value;
+      var inlineValue: string | null = inlineItems[inlinePosition]!.value;
       if (/^attr\(/i.test(inlineValue.trim())) {
         inlineValue = resolveAttrFunction(element, inlineValue);
         if (inlineValue === null) return null;
@@ -196,7 +196,7 @@
     var sheetItems = stylesheetItems(element);
     var sheetPosition = find(sheetItems, name);
     if (sheetPosition !== -1) {
-      var sheetValue = sheetItems[sheetPosition].value;
+      var sheetValue: string | null = sheetItems[sheetPosition]!.value;
       if (/^attr\(/i.test(sheetValue.trim())) {
         sheetValue = resolveAttrFunction(element, sheetValue);
         if (sheetValue === null) return null;
@@ -205,12 +205,12 @@
     }
     return attribute;
   }
-  function metaColorSchemeValue(element) {
+  function metaColorSchemeValue(element: Element): string {
     var document_ = element && element.ownerDocument
       ? element.ownerDocument : globalThis.document;
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') return 'light';
-    var metas;
+    var metas: NodeListOf<Element>;
     try { metas = document_.querySelectorAll('meta'); } catch (error) { return 'light'; }
     for (var index = 0; index < metas.length; index++) {
       var meta = metas[index];
@@ -236,13 +236,13 @@
     }
     return 'light';
   }
-  function colorSchemeOf(element) {
-    var node = element;
+  function colorSchemeOf(element: Element): string {
+    var node: Node | null = element;
     while (node !== null && node !== undefined && node.nodeType === 1) {
-      var found = elementRaw(node, 'color-scheme', false);
+      var found = elementRaw(node as Element, 'color-scheme', false);
       if (found !== null) {
         var lower = String(found.raw).trim().toLowerCase();
-        if (lower === 'normal') return metaColorSchemeValue(node);
+        if (lower === 'normal') return metaColorSchemeValue(node as Element);
         if (lower.indexOf('dark') !== -1 && lower.indexOf('light') === -1) return 'dark';
         if (lower.indexOf('light') !== -1) return 'light';
       }
@@ -250,15 +250,15 @@
     }
     return metaColorSchemeValue(element);
   }
-  function canvasTextColor(element) {
+  function canvasTextColor(element: Element): string {
     return colorSchemeOf(element) === 'dark'
       ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)';
   }
-  function canvasColor(element) {
+  function canvasColor(element: Element): string {
     return colorSchemeOf(element) === 'dark'
       ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)';
   }
-  function computedColorOf(element, depth) {
+  function computedColorOf(element: Element | null | undefined, depth: number): string {
     if (element === null || element === undefined || element.nodeType !== 1 || depth > 64) {
       return 'rgb(0, 0, 0)';
     }
@@ -269,14 +269,14 @@
       if (lower === 'initial') return 'rgb(0, 0, 0)';
       if (lower === 'inherit' || lower === 'unset' || lower === 'revert' ||
           lower === 'currentcolor') {
-        return computedColorOf(element.parentNode, depth + 1);
+        return computedColorOf(element.parentNode as Element | null, depth + 1);
       }
       if (typeof globalThis.__zipParseColorValue === 'function' &&
           typeof globalThis.__zipSerializeCssColor === 'function' &&
           /\bfrom\b/i.test(String(found.raw))) {
         var relative = globalThis.__zipParseColorValue(String(found.raw), element);
         if (relative !== null) {
-          return globalThis.__zipSerializeCssColor(relative, true);
+          return globalThis.__zipSerializeCssColor(relative, true) as string;
         }
       }
       var normalized = normalizeColor(found.raw);
@@ -312,9 +312,9 @@
         parentColorNode.nodeType !== 1) {
       return canvasTextColor(element);
     }
-    return computedColorOf(parentColorNode, depth + 1);
+    return computedColorOf(parentColorNode as Element, depth + 1);
   }
-  function fontSizeValue(raw, parentSize) {
+  function fontSizeValue(raw: unknown, parentSize: number): number | null {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
     if (lower === 'inherit' || lower === 'unset') return parentSize;
@@ -322,7 +322,7 @@
     var match = numericToken(text);
     if (match === null) return null;
     var number = Number(match[1]);
-    var unit = match[2].toLowerCase();
+    var unit = match[2]!.toLowerCase();
     if (unit === '' || unit === 'px') return number;
     if (unit === '%') return parentSize * number / 100;
     if (unit === 'em') return parentSize * number;
@@ -332,29 +332,29 @@
     if (factor !== undefined) return number * factor;
     return null;
   }
-  function computedFontSizeFor(element) {
-    var chain = [];
-    var node = element;
+  function computedFontSizeFor(element: Element): number {
+    var chain: Element[] = [];
+    var node: Node | null = element;
     var depth = 0;
     while (node !== null && node !== undefined && node.nodeType === 1 && depth < 64) {
-      chain.push(node);
+      chain.push(node as Element);
       node = node.parentNode;
       depth++;
     }
     var size = 16;
     for (var index = chain.length - 1; index >= 0; index--) {
       var current = chain[index];
-      var found = elementRaw(current, 'font-size', current.namespaceURI === SVG_NS);
+      var found = elementRaw(current, 'font-size', current!.namespaceURI === SVG_NS);
       var rawSize = found === null ? null : found.raw;
       if (rawSize === null) {
-        var shorthandFound = elementRaw(current, 'font', current.namespaceURI === SVG_NS);
+        var shorthandFound = elementRaw(current, 'font', current!.namespaceURI === SVG_NS);
         if (shorthandFound !== null) {
           var shorthandText = String(shorthandFound.raw).trim();
           var sizeMatch = /(?:^|\s)([0-9.]+(?:px|pt|pc|cm|mm|in|em|rem|%))(?:\s|\/|$)/i.exec(shorthandText);
-          if (sizeMatch !== null) rawSize = sizeMatch[1];
+          if (sizeMatch !== null) rawSize = sizeMatch[1]!;
         }
       }
-      var mathmlNode = current.namespaceURI === MATHML_NS;
+      var mathmlNode = current!.namespaceURI === MATHML_NS;
       if (rawSize === null && mathmlNode) {
         var mathsize = mathmlAttribute(current, 'mathsize');
         if (mathsize !== null && mathsize !== '') {
@@ -363,9 +363,9 @@
       }
       if (rawSize === null) {
         if (mathmlNode) {
-          var nodeDepth = mathDepthFor(current);
-          var parentDepth = isMathmlElement(current.parentNode)
-            ? mathDepthFor(current.parentNode) : 0;
+          var nodeDepth = mathDepthFor(current!);
+          var parentDepth = isMathmlElement(current!.parentNode as Element)
+            ? mathDepthFor(current!.parentNode as Element) : 0;
           var depthDelta = nodeDepth - parentDepth;
           if (depthDelta !== 0) size = size * Math.pow(0.71, depthDelta);
         }
@@ -376,7 +376,7 @@
     }
     return size;
   }
-  function computedMathLength(raw, fontSize, allowNormal) {
+  function computedMathLength(raw: unknown, fontSize: number, allowNormal: boolean): string | null {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
     if (lower === 'normal') return allowNormal ? 'normal' : null;
@@ -384,17 +384,17 @@
     var match = /^(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([a-zA-Z%]*)$/.exec(text);
     if (match === null) return null;
     var number = Number(match[1]);
-    var unit = match[2].toLowerCase();
+    var unit = match[2]!.toLowerCase();
     var factor = 1;
     if (unit === '' || unit === 'px') factor = 1;
     else if (unit === 'em') factor = fontSize;
     else if (unit === 'rem') factor = 16;
     else if (unit === '%') factor = fontSize / 100;
-    else if (LENGTH_FACTORS[unit] !== undefined) factor = LENGTH_FACTORS[unit];
+    else if (LENGTH_FACTORS[unit] !== undefined) factor = LENGTH_FACTORS[unit]!;
     else return null;
     return fmtNum(number * factor) + 'px';
   }
-  function mathRootProperty(name, raw, fontSize) {
+  function mathRootProperty(name: string, raw: unknown, fontSize: number): string | null {
     var text = String(raw).trim();
     var lower = text.toLowerCase();
     if (name === 'font-family') return text === '' ? null : text;
@@ -420,8 +420,8 @@
     return computedMathLength(text, fontSize,
       name === 'letter-spacing' || name === 'word-spacing');
   }
-  function mathRootDefaults(items, fontSize) {
-    var defaults = {
+  function mathRootDefaults(items: StyleItem[], fontSize: number): void {
+    var defaults: Record<string, string> = {
       'direction': 'ltr',
       'writing-mode': 'horizontal-tb',
       'font-family': 'math',
@@ -435,24 +435,24 @@
     var names = Object.keys(defaults);
     for (var index = 0; index < names.length; index++) {
       var name = names[index];
-      var value = defaults[name];
-      var position = find(items, name);
+      var value = defaults[name!];
+      var position = find(items, name!);
       if (position !== -1) {
-        var computed = mathRootProperty(name, items[position].value, fontSize);
+        var computed = mathRootProperty(name!, items[position]!.value, fontSize);
         if (computed !== null) value = computed;
-        put(items, name, value, items[position].important);
+        put(items, name!, value!, items[position]!.important);
       } else {
-        put(items, name, value, false);
+        put(items, name!, value!, false);
       }
     }
   }
-  function svgViewportSize(element) {
-    var node = element;
-    var svg = null;
+  function svgViewportSize(element: Element): { width: number; height: number } {
+    var node: Node | null = element;
+    var svg: Element | null = null;
     var depth = 0;
     while (node !== null && node !== undefined && node.nodeType === 1 && depth < 64) {
-      if (node.namespaceURI === SVG_NS && node.localName === 'svg') {
-        svg = node;
+      if ((node as Element).namespaceURI === SVG_NS && (node as Element).localName === 'svg') {
+        svg = node as Element;
         break;
       }
       node = node.parentNode;
@@ -461,14 +461,14 @@
     if (svg === null) {
       return {width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768};
     }
-    function dimension(name, fallback) {
-      if (typeof svg.getAttribute !== 'function') return fallback;
+    function dimension(name: string, fallback: number): number {
+      if (svg === null || typeof svg.getAttribute !== 'function') return fallback;
       var raw = svg.getAttribute(name);
       if (raw === null || raw === undefined) return fallback;
       var match = numericToken(String(raw).trim());
       if (match === null) return fallback;
       var number = Number(match[1]);
-      var unit = match[2].toLowerCase();
+      var unit = match[2]!.toLowerCase();
       if (unit === '' || unit === 'px') return number > 0 ? number : fallback;
       if (unit === '%') {
         var extent = name === 'width' ? (globalThis.innerWidth || 1024)
@@ -481,34 +481,34 @@
     }
     return {width: dimension('width', 300), height: dimension('height', 150)};
   }
-  function sizingResolved(element, name) {
+  function sizingResolved(element: Element, name: string): boolean {
     if (name !== 'width' && name !== 'height') return false;
     var local = String(element.localName || '');
     return local === 'rect' || local === 'image' || local === 'foreignObject';
   }
-  var SVG_NON_RENDERED = {
+  var SVG_NON_RENDERED: Record<string, boolean> = {
     defs: true, title: true, desc: true, metadata: true, symbol: true,
     marker: true, clipPath: true, mask: true, linearGradient: true,
     radialGradient: true, pattern: true, script: true, style: true, filter: true
   };
-  function inNonRenderedSvg(element) {
-    var node = element;
+  function inNonRenderedSvg(element: Element): boolean {
+    var node: Node | null = element;
     while (node !== null && node !== undefined && node.nodeType === 1) {
-      if (node.namespaceURI === SVG_NS &&
-          SVG_NON_RENDERED[String(node.localName || '')] === true) return true;
+      if ((node as Element).namespaceURI === SVG_NS &&
+          SVG_NON_RENDERED[String((node as Element).localName || '')] === true) return true;
       node = node.parentNode;
     }
     return false;
   }
-  function sizingDefFor(element, name) {
+  function sizingDefFor(element: Element, name: string): SvgDef {
     if (name === 'width' || name === 'height') {
-      if (sizingResolved(element, name)) return SVG_DEFS[name];
+      if (sizingResolved(element, name)) return SVG_DEFS[name]!;
       return {kind: 'length', allowAuto: true, resolvePercent: false,
         initial: 'auto', axis: name === 'height' ? 'height' : 'width'};
     }
-    return SVG_DEFS[name];
+    return SVG_DEFS[name]!;
   }
-  function specifiedSvgValue(element, name, depth) {
+  function specifiedSvgValue(element: Element, name: string, depth: number): string {
     var def = sizingDefFor(element, name);
     if (element === null || element === undefined || element.nodeType !== 1 || depth > 64) {
       return def.initial;
@@ -535,13 +535,13 @@
     }
     var found = elementRaw(element, name, includeAttribute);
     if (found === null && name === 'font-family') {
-      var fontNode = element;
+      var fontNode: Element | null = element;
       while (fontNode !== null && fontNode !== undefined && fontNode.nodeType === 1) {
         var fontFound = elementRaw(fontNode, 'font', fontNode.namespaceURI === SVG_NS);
         if (fontFound !== null) {
           var fontText = String(fontFound.raw).trim();
           var familyMatch = /(?:^|\s)(?:[0-9.]+(?:px|pt|pc|cm|mm|in|em|rem|%))(?:\s*\/\s*[^\s]+)?\s+([\s\S]+)$/i.exec(fontText);
-          if (familyMatch !== null) return familyMatch[1].trim();
+          if (familyMatch !== null) return familyMatch[1]!.trim();
         }
         fontNode = parentElementOf(fontNode);
       }
@@ -587,7 +587,7 @@
     }
     return def.initial;
   }
-  function absolutizeCssUrls(value, element) {
+  function absolutizeCssUrls(value: string, element: Element): string {
     if (typeof value !== 'string' || value.toLowerCase().indexOf('url(') === -1) return value;
     var base = '';
     try {
@@ -597,13 +597,13 @@
     } catch (error) { base = ''; }
     if (base === '' || typeof globalThis.URL !== 'function') return value;
     return value.replace(/url\(\s*([\"']?)([^\"')]*)\1\s*\)/gi,
-      function (whole, quote, href) {
+      function (whole: string, quote: string, href: string): string {
         if (href === '' || href.charAt(0) === '#') return whole;
         try { return 'url(\"' + new globalThis.URL(href, base).href + '\")'; }
         catch (error) { return whole; }
       });
   }
-  function absolutizeUrlValue(value, element) {
+  function absolutizeUrlValue(value: string, element: Element): string {
     if (typeof value !== 'string' || value.indexOf('url(') !== 0) return value;
     var match = /^url\(\s*(['"]?)([^'")]*)\1\s*\)/i.exec(value);
     if (match === null) return value;
@@ -614,13 +614,13 @@
       var base = document_ && typeof document_.baseURI === 'string'
         ? document_.baseURI : (globalThis.location ? globalThis.location.href : '');
       if (base !== '' && typeof globalThis.URL === 'function') {
-        var resolved = new globalThis.URL(href, base).href;
+        var resolved = new globalThis.URL(href!, base).href;
         return 'url("' + resolved + '")' + value.slice(match[0].length);
       }
     } catch (error) {}
     return value;
   }
-  function computedSvgValue(name, specified, element, ctx, colorValue) {
+  function computedSvgValue(name: string, specified: string, element: Element, ctx: { resolvePercent?: boolean; fontSize?: number; rootFontSize?: number; viewport?: { width: number; height: number } }, colorValue: string): string {
     if (name === 'baseline-source') return 'auto';
     var def = sizingDefFor(element, name);
     if (def.kind === 'transform') {
@@ -630,7 +630,7 @@
       if (specified === 'none' || specified === '') return 'none';
       var pathText = specified;
       var wrapped = /^path\(\s*"([\s\S]*)"\s*\)$/i.exec(specified);
-      if (wrapped !== null) pathText = wrapped[1];
+      if (wrapped !== null) pathText = wrapped[1]!;
       var formatted = typeof globalThis.__zipSvgPathAbsoluteString === 'function'
         ? (globalThis.__zipSvgPathAbsoluteString(pathText) as string | null) : null;
       if (formatted === null || formatted === undefined || formatted === '') return 'none';
@@ -641,16 +641,16 @@
       if (specified === 'auto' && sizingResolved(element, name)) {
         return ctx.resolvePercent ? '0px' : 'auto';
       }
-      return normalizeLength(def, specified, 'computed', ctx);
+      return normalizeLength(def, specified, 'computed', ctx) as string;
     }
-    if (def.kind === 'alpha') return normalizeAlpha(specified, 'computed');
+    if (def.kind === 'alpha') return normalizeAlpha(specified, 'computed') as string;
     if (def.kind === 'spacing') {
-      return normalizeSvgSpecified(name, specified, 'computed');
+      return normalizeSvgSpecified(name, specified, 'computed') as string;
     }
-    if (def.kind === 'dasharray') return normalizeDasharray(specified, 'computed', ctx);
+    if (def.kind === 'dasharray') return normalizeDasharray(specified, 'computed', ctx) as string;
     if (def.kind === 'paint') {
       var paint = specified === 'currentcolor' ? colorValue : specified;
-      if (COLOR_NAMES[paint] !== undefined) return COLOR_NAMES[paint];
+      if (COLOR_NAMES[paint] !== undefined) return COLOR_NAMES[paint]!;
       return absolutizeUrlValue(paint, element);
     }
     if (def.kind === 'color') {
@@ -663,7 +663,7 @@
     return specified;
   }
 
-  function computedBackgroundColor(raw) {
+  function computedBackgroundColor(raw: string): string | null {
     var normalized = normalizeColor(raw);
     if (normalized === null) return null;
     var named = namedColorToRgb(normalized);
@@ -672,7 +672,7 @@
     return normalized;
   }
 
-  function backgroundShorthandImage(raw) {
+  function backgroundShorthandImage(raw: unknown): string {
     var text = String(raw);
     var depth = 0;
     var head = text;
@@ -686,7 +686,7 @@
     if (match !== null) return match[0];
     if (/gradient\s*\(/i.test(head)) {
       var gradient = /([a-z-]*gradient\s*\([^)]*\))/i.exec(head);
-      if (gradient !== null) return gradient[1];
+      if (gradient !== null) return gradient[1]!;
     }
     return 'none';
   }

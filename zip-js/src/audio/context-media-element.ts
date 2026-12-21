@@ -1,19 +1,58 @@
 // ---------------------------------------------------------------------------
 // HTMLMediaElement playback and MediaElementAudioSourceNode input
 
-var MEDIA_ELEMENT_RECORDS = new WeakMap();
-var MEDIA_ELEMENT_RECORD_LIST = [];
+interface MediaElementLike {
+  localName?: string;
+  getAttribute?(name: string): unknown;
+  setAttribute?(name: string, value: string): void;
+  dispatchEvent(event: Event): boolean;
+}
+interface MediaPlayResolver { resolve: (...args: never[]) => void; reject: (reason: unknown) => void }
+interface MediaElementDecoded { sampleRate: number; channels: Float32Array[] }
+interface MediaElementRecord {
+  element: MediaElementLike;
+  src: string | undefined;
+  crossOrigin: string | null | undefined;
+  volume: number;
+  muted: boolean;
+  loop: boolean;
+  autoplay: boolean;
+  paused: boolean;
+  ended: boolean;
+  readyState: number;
+  duration: number;
+  networkState: number;
+  currentTime: number;
+  sinkId: unknown;
+  srcObject: unknown;
+  data: MediaElementDecoded | null;
+  channels: number;
+  sampleRate: number;
+  position: number;
+  loading: boolean;
+  loaded: boolean;
+  loadToken: number;
+  playRequested: boolean;
+  playResolvers: MediaPlayResolver[];
+  playEventScheduled: boolean;
+  endedScheduled: boolean;
+  sources: { _outputChannels: number }[];
+  error: unknown;
+  pendingDuration: number;
+}
+var MEDIA_ELEMENT_RECORDS = new WeakMap<object, MediaElementRecord>();
+var MEDIA_ELEMENT_RECORD_LIST: MediaElementRecord[] = [];
 
-function mediaElementIs(value) {
+function mediaElementIs(value: unknown): boolean {
   try {
     return value !== null && typeof value === 'object' &&
-      (value.localName === 'audio' || value.localName === 'video');
+      ((value as { localName?: string }).localName === 'audio' || (value as { localName?: string }).localName === 'video');
   } catch (error) {
     return false;
   }
 }
 
-function mediaElementRecord(element) {
+function mediaElementRecord(element: MediaElementLike): MediaElementRecord {
   var record = MEDIA_ELEMENT_RECORDS.get(element);
   if (record === undefined) {
     record = {
@@ -44,7 +83,8 @@ function mediaElementRecord(element) {
       playEventScheduled: false,
       endedScheduled: false,
       sources: [],
-      error: null
+      error: null,
+      pendingDuration: NaN
     };
     MEDIA_ELEMENT_RECORDS.set(element, record);
     MEDIA_ELEMENT_RECORD_LIST.push(record);
@@ -52,7 +92,7 @@ function mediaElementRecord(element) {
   return record;
 }
 
-function mediaElementEnsure(element) {
+function mediaElementEnsure(element: MediaElementLike): MediaElementRecord {
   var record = mediaElementRecord(element);
   if (record.src === undefined) {
     var attribute = null;
@@ -67,19 +107,19 @@ function mediaElementEnsure(element) {
   return record;
 }
 
-function mediaElementResolvePlay(record, ok) {
+function mediaElementResolvePlay(record: MediaElementRecord, ok: boolean) {
   var pending = record.playResolvers;
   record.playResolvers = [];
   for (var index = 0; index < pending.length; ++index) {
     if (ok) {
-      pending[index].resolve();
+      pending[index]!.resolve();
     } else {
-      pending[index].reject(audioDomError('NotSupportedError', 'The media resource is not supported'));
+      pending[index]!.reject(audioDomError('NotSupportedError', 'The media resource is not supported'));
     }
   }
 }
 
-function mediaElementSchedulePlay(element, record) {
+function mediaElementSchedulePlay(element: MediaElementLike, record: MediaElementRecord) {
   if (record.playEventScheduled) {
     return;
   }
@@ -95,13 +135,13 @@ function mediaElementSchedulePlay(element, record) {
   }, 0);
 }
 
-function mediaElementDecode(buffer) {
+function mediaElementDecode(buffer: ArrayBuffer): MediaElementDecoded | null {
   var bytes = new Uint8Array(buffer);
   var view = new DataView(buffer);
   if (bytes.length >= 12 && view.getUint32(0, false) === 0x52494646 &&
       view.getUint32(8, false) === 0x57415645) {
-    var wav = decodeWav(view, bytes.length, undefined);
-    var wavChannels = [];
+    var wav = decodeWav(view, bytes.length, undefined) as unknown as { numberOfChannels: number; sampleRate: number; getChannelData(channel: number): Float32Array };
+    var wavChannels: Float32Array[] = [];
     for (var channel = 0; channel < wav.numberOfChannels; ++channel) {
       wavChannels.push(wav.getChannelData(channel));
     }
@@ -113,9 +153,9 @@ function mediaElementDecode(buffer) {
       sampleRate?: unknown;
     } | null | undefined;
     if (decoded !== null && decoded !== undefined && decoded.channels) {
-      var channels = [];
+      var channels: Float32Array[] = [];
       for (var index = 0; index < decoded.channels.length; ++index) {
-        channels.push(new Float32Array(decoded.channels[index]));
+        channels.push(new Float32Array(decoded.channels[index]!));
       }
       return { sampleRate: Number(decoded.sampleRate), channels: channels };
     }
@@ -123,7 +163,7 @@ function mediaElementDecode(buffer) {
   return null;
 }
 
-function mediaElementFinishLoad(element, record, token, decoded, ok) {
+function mediaElementFinishLoad(element: MediaElementLike, record: MediaElementRecord, token: number, decoded: MediaElementDecoded | null, ok: boolean) {
   if (token !== record.loadToken) {
     return;
   }
@@ -138,14 +178,14 @@ function mediaElementFinishLoad(element, record, token, decoded, ok) {
     record.channels = decoded.channels.length;
     record.sampleRate = decoded.sampleRate;
     for (var index = 0; index < record.sources.length; ++index) {
-      record.sources[index]._outputChannels = record.channels;
+      record.sources[index]!._outputChannels = record.channels;
     }
   } else {
     record.data = null;
     record.channels = 0;
     record.sampleRate = 0;
     for (var sourceIndex = 0; sourceIndex < record.sources.length; ++sourceIndex) {
-      record.sources[sourceIndex]._outputChannels = 1;
+      record.sources[sourceIndex]!._outputChannels = 1;
     }
     if (!ok) {
       record.error = true;
@@ -162,7 +202,7 @@ function mediaElementFinishLoad(element, record, token, decoded, ok) {
     } else if (decoded !== null && decoded.sampleRate > 0 && decoded.channels.length > 0) {
       var frames = 0;
       for (var channel = 0; channel < decoded.channels.length; ++channel) {
-        frames = Math.max(frames, decoded.channels[channel].length);
+        frames = Math.max(frames, decoded.channels[channel]!.length);
       }
       if (frames > 0) record.duration = frames / decoded.sampleRate;
     }
@@ -170,7 +210,7 @@ function mediaElementFinishLoad(element, record, token, decoded, ok) {
       'canplay', 'canplaythrough'];
     for (var eventIndex = 0; eventIndex < timeline.length; ++eventIndex) {
       try {
-        element.dispatchEvent(new Event(timeline[eventIndex]));
+        element.dispatchEvent(new Event(timeline[eventIndex]!));
       } catch (error) {}
     }
   }
@@ -182,7 +222,7 @@ function mediaElementFinishLoad(element, record, token, decoded, ok) {
   mediaElementResolvePlay(record, true);
 }
 
-function mediaElementStartLoad(element, record) {
+function mediaElementStartLoad(element: MediaElementLike, record: MediaElementRecord) {
   record.loadToken += 1;
   var token = record.loadToken;
   record.loading = false;
@@ -206,8 +246,8 @@ function mediaElementStartLoad(element, record) {
   record.networkState = 2;
   record.loading = true;
   var mode = record.crossOrigin === null || record.crossOrigin === undefined ? 'no-cors' : 'cors';
-  var fetcher = typeof globalThis.__zipFetchMedia === 'function'
-    ? globalThis.__zipFetchMedia : globalThis.fetch;
+  var fetcher = (typeof globalThis.__zipFetchMedia === 'function'
+    ? globalThis.__zipFetchMedia : globalThis.fetch) as unknown as (...args: unknown[]) => Promise<{ type?: string; status: number; arrayBuffer(): Promise<ArrayBuffer> }>;
   if (typeof fetcher !== 'function') {
     mediaElementFinishLoad(element, record, token, null, true);
     return;
@@ -230,11 +270,11 @@ function mediaElementStartLoad(element, record) {
         mediaElementFinishLoad(element, record, token, null, false);
         return;
       }
-      return response.arrayBuffer().then(function (buffer) {
+      return response.arrayBuffer().then(function (buffer: ArrayBuffer) {
         if (token !== record.loadToken) {
           return;
         }
-        var decoded = null;
+        var decoded: MediaElementDecoded | null = null;
         try {
           decoded = mediaElementDecode(buffer);
         } catch (error) {
@@ -243,7 +283,7 @@ function mediaElementStartLoad(element, record) {
         try {
           if (typeof globalThis.__zipParseMediaDuration === 'function') {
             record.pendingDuration = globalThis.__zipParseMediaDuration(
-              new Uint8Array(buffer));
+              new Uint8Array(buffer)) as number;
           }
         } catch (error) {}
         mediaElementFinishLoad(element, record, token, decoded, true);
@@ -262,7 +302,7 @@ function mediaElementStartLoad(element, record) {
   }
 }
 
-function mediaElementPlay(element) {
+function mediaElementPlay(element: MediaElementLike) {
   var record = mediaElementEnsure(element);
   if (record.srcObject !== null) {
     record.loaded = true;
@@ -290,14 +330,14 @@ function mediaElementPlay(element) {
   });
 }
 
-function mediaElementPause(element) {
+function mediaElementPause(element: MediaElementLike) {
   var record = mediaElementEnsure(element);
   record.paused = true;
   record.playRequested = false;
   try { element.dispatchEvent(new Event('pause')); } catch (error) {}
 }
 
-function mediaElementSetSrc(element, value) {
+function mediaElementSetSrc(element: MediaElementLike, value: unknown) {
   var record = mediaElementEnsure(element);
   var text = value === null || value === undefined ? '' : String(value);
   record.src = text;
@@ -313,7 +353,7 @@ function mediaElementSetSrc(element, value) {
   mediaElementStartLoad(element, record);
 }
 
-function mediaElementSetSrcObject(element, value) {
+function mediaElementSetSrcObject(element: MediaElementLike, value: unknown) {
   var record = mediaElementEnsure(element);
   record.srcObject = value === undefined ? null : value;
   if (record.srcObject !== null) {
@@ -328,7 +368,7 @@ function mediaElementSetSrcObject(element, value) {
     record.position = 0;
     record.ended = false;
     for (var index = 0; index < record.sources.length; ++index) {
-      record.sources[index]._outputChannels = 2;
+      record.sources[index]!._outputChannels = 2;
     }
     if (!record.paused || record.autoplay) {
       record.paused = false;
@@ -343,15 +383,15 @@ function mediaElementSetSrcObject(element, value) {
   }
 }
 
-function mediaElementSetSinkId(element, value) {
+function mediaElementSetSinkId(element: MediaElementLike, value: unknown) {
   var record = mediaElementEnsure(element);
   if (arguments.length < 2) {
     return Promise.reject(audioTypeError("Failed to execute 'setSinkId': 1 argument required, but only 0 present"));
   }
-  var next;
+  var next: unknown;
   try {
     if (typeof value === 'object' && value !== null) {
-      if (value.type !== 'none') {
+      if ((value as { type?: unknown }).type !== 'none') {
         throw audioTypeError("Failed to execute 'setSinkId': The provided value is not a valid AudioSinkOptions type");
       }
       next = value;
@@ -373,7 +413,7 @@ function mediaElementSetSinkId(element, value) {
 
 function mediaElementPlaybackPending() {
   for (var index = 0; index < MEDIA_ELEMENT_RECORD_LIST.length; ++index) {
-    var record = MEDIA_ELEMENT_RECORD_LIST[index];
+    var record = MEDIA_ELEMENT_RECORD_LIST[index]!;
     if (record.loading && (record.playRequested || record.autoplay)) {
       return true;
     }
@@ -381,12 +421,12 @@ function mediaElementPlaybackPending() {
   return false;
 }
 
-function mediaElementProcess(node, outputs, start, count) {
-  var out = outputs[0];
+function mediaElementProcess(node: MediaElementSourceState, outputs: Float32Array[][], start: number, count: number) {
+  var out = outputs[0]!;
   if (!out) {
     return;
   }
-  var element = node._mediaElement;
+  var element = node._mediaElement as MediaElementLike;
   var record = mediaElementEnsure(element);
   var gain = record.muted ? 0 : record.volume;
   if (!(gain > 0)) {
@@ -394,7 +434,7 @@ function mediaElementProcess(node, outputs, start, count) {
   }
   function silence() {
     for (var channel = 0; channel < out.length; ++channel) {
-      out[channel].fill(0);
+      out[channel]!.fill(0);
     }
   }
   if (record.paused || !record.loaded) {
@@ -402,7 +442,7 @@ function mediaElementProcess(node, outputs, start, count) {
     return;
   }
   if (record.srcObject !== null) {
-    var stream = record.srcObject;
+    var stream = record.srcObject as { getAudioTracks?: () => MediaTrackLike[] } | null;
     var tracks = stream && typeof stream.getAudioTracks === 'function' ? stream.getAudioTracks() : [];
     var track = tracks[0];
     if (!track || track.readyState === 'ended' || track.enabled === false ||
@@ -422,12 +462,12 @@ function mediaElementProcess(node, outputs, start, count) {
       silence();
       return;
     }
-    var ring = destination._ring;
+    var ring = destination._ring!;
     var ring2 = destination._ring2;
     var ringSize = destination._ringSize;
     var sameContext = node._context === destContext;
     for (var channel = 0; channel < out.length; ++channel) {
-      var target = out[channel];
+      var target = out[channel]!;
       var sourceRing = channel > 0 && ring2 ? ring2 : ring;
       for (var index = 0; index < count; ++index) {
         var destFrame;
@@ -443,7 +483,7 @@ function mediaElementProcess(node, outputs, start, count) {
           continue;
         }
         var slot = destFrame % ringSize;
-        target[index] = f32(target[index] + sourceRing[slot] * gain);
+        target[index] = f32(target[index]! + sourceRing[slot]! * gain);
       }
     }
     return;
@@ -454,7 +494,7 @@ function mediaElementProcess(node, outputs, start, count) {
     return;
   }
   var channels = data.channels;
-  var length = channels[0].length;
+  var length = channels[0]!.length;
   if (length === 0) {
     silence();
     return;
@@ -463,8 +503,8 @@ function mediaElementProcess(node, outputs, start, count) {
   var position = record.position;
   var endedNow = false;
   for (var channel = 0; channel < out.length; ++channel) {
-    var source = channels[Math.min(channel, channels.length - 1)];
-    var target = out[channel];
+    var source = channels[Math.min(channel, channels.length - 1)]!;
+    var target = out[channel]!;
     for (var index = 0; index < count; ++index) {
       var p = position + index * step;
       if (p >= length) {
@@ -479,8 +519,8 @@ function mediaElementProcess(node, outputs, start, count) {
       var lower = Math.floor(p);
       var upper = Math.min(lower + 1, length - 1);
       var fraction = p - lower;
-      var sample = source[lower] + (source[upper] - source[lower]) * fraction;
-      target[index] = f32(target[index] + sample * gain);
+      var sample = source[lower]! + (source[upper]! - source[lower]!) * fraction;
+      target[index] = f32(target[index]! + sample * gain);
     }
   }
   if (record.loop) {
@@ -504,11 +544,11 @@ function mediaElementProcess(node, outputs, start, count) {
   }
 }
 
-function mediaDefineAccessor(name, getter, setter) {
-  function install(prototype) {
+function mediaDefineAccessor(name: string, getter: (this: MediaElementLike) => unknown, setter: (this: MediaElementLike, value: unknown) => void) {
+  function install(prototype: object) {
     var existing = Object.getOwnPropertyDescriptor(prototype, name);
     Object.defineProperty(prototype, name, {
-      get: function () {
+      get: function (this: MediaElementLike) {
         if (mediaElementIs(this)) {
           return getter.call(this);
         }
@@ -517,7 +557,7 @@ function mediaDefineAccessor(name, getter, setter) {
         }
         return undefined;
       },
-      set: function (value) {
+      set: function (this: MediaElementLike, value: unknown) {
         if (mediaElementIs(this)) {
           setter.call(this, value);
           return;
@@ -538,17 +578,17 @@ function mediaDefineAccessor(name, getter, setter) {
   }
 }
 
-function mediaDefineMethod(name, method) {
-  function install(prototype) {
+function mediaDefineMethod(name: string, method: (...args: never[]) => unknown) {
+  function install(prototype: object) {
     var existing = Object.getOwnPropertyDescriptor(prototype, name);
     Object.defineProperty(prototype, name, {
-      value: function () {
+      value: function (this: MediaElementLike) {
         if (mediaElementIs(this)) {
-          var args = [this];
+          var args: unknown[] = [this];
           for (var index = 0; index < arguments.length; ++index) {
             args.push(arguments[index]);
           }
-          return method.apply(this, args);
+          return (method as unknown as (...args: unknown[]) => unknown).apply(this, args);
         }
         if (existing && typeof existing.value === 'function') {
           return existing.value.apply(this, arguments);
@@ -640,7 +680,7 @@ if (typeof globalThis.HTMLMediaElement === 'function' && globalThis.HTMLMediaEle
     function (value) { mediaElementSetSrcObject(this, value); });
   mediaDefineMethod('play', mediaElementPlay);
   mediaDefineMethod('pause', mediaElementPause);
-  mediaDefineMethod('load', function () {
+  mediaDefineMethod('load', function (this: MediaElementLike) {
     var record = mediaElementEnsure(this);
     mediaElementStartLoad(this, record);
   });

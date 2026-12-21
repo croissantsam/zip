@@ -25,11 +25,11 @@
     0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
   ]);
 
-  function rotr(value, bits) {
+  function rotr(value: number, bits: number): number {
     return (value >>> bits) | (value << (32 - bits));
   }
 
-  function sha256(data) {
+  function sha256(data: Uint8Array): Uint8Array {
     var length = data.length;
     var paddedLength = ((length + 9 + 63) >> 6) << 6;
     var padded = new Uint8Array(paddedLength);
@@ -60,15 +60,15 @@
     for (var offset = 0; offset < paddedLength; offset += 64) {
       for (var i = 0; i < 16; i++) {
         var at = offset + i * 4;
-        w[i] = ((padded[at] << 24) | (padded[at + 1] << 16) |
-                (padded[at + 2] << 8) | padded[at + 3]) >>> 0;
+        w[i] = ((padded[at]! << 24) | (padded[at + 1]! << 16) |
+                (padded[at + 2]! << 8) | padded[at + 3]!) >>> 0;
       }
       for (var i = 16; i < 64; i++) {
-        var x = w[i - 15];
-        var y = w[i - 2];
+        var x = w[i - 15]!;
+        var y = w[i - 2]!;
         var s0 = (rotr(x, 7) ^ rotr(x, 18) ^ (x >>> 3)) >>> 0;
         var s1 = (rotr(y, 17) ^ rotr(y, 19) ^ (y >>> 10)) >>> 0;
-        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+        w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) >>> 0;
       }
       var a = h0;
       var b = h1;
@@ -81,7 +81,7 @@
       for (var i = 0; i < 64; i++) {
         var s1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
         var ch = ((e & f) ^ (~e & g)) >>> 0;
-        var t1 = (h + s1 + ch + K[i] + w[i]) >>> 0;
+        var t1 = (h + s1 + ch + K[i]! + w[i]!) >>> 0;
         var s0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
         var maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
         var t2 = (s0 + maj) >>> 0;
@@ -107,7 +107,7 @@
     var out = new Uint8Array(32);
     var words = [h0, h1, h2, h3, h4, h5, h6, h7];
     for (var index = 0; index < 8; index++) {
-      var value = words[index];
+      var value = words[index]!;
       out[index * 4] = (value >>> 24) & 0xff;
       out[index * 4 + 1] = (value >>> 16) & 0xff;
       out[index * 4 + 2] = (value >>> 8) & 0xff;
@@ -116,7 +116,7 @@
     return out;
   }
 
-  function toBytes(data) {
+  function toBytes(data: unknown): Uint8Array {
     if (data instanceof ArrayBuffer) {
       return new Uint8Array(data);
     }
@@ -126,18 +126,18 @@
     throw new TypeError('The data is not a BufferSource');
   }
 
-  function algorithmName(algorithm) {
+  function algorithmName(algorithm: unknown): string {
     if (typeof algorithm === 'string') {
       return algorithm;
     }
     if (algorithm !== null && typeof algorithm === 'object' &&
-        typeof algorithm.name === 'string') {
-      return algorithm.name;
+        (algorithm as { name?: unknown }).name === 'string') {
+      return (algorithm as { name: string }).name;
     }
     throw new TypeError('The algorithm is not an AlgorithmIdentifier');
   }
 
-  function unsupported(message) {
+  function unsupported(message: string): Error {
     if (typeof globalThis.DOMException === 'function') {
       return new globalThis.DOMException(message, 'NotSupportedError');
     }
@@ -147,7 +147,7 @@
   }
 
   var subtle = {
-    digest: function digest(algorithm, data) {
+    digest: function digest(algorithm: unknown, data: unknown): Promise<ArrayBufferLike> {
       return new Promise(function (resolve, reject) {
         try {
           var name = algorithmName(algorithm).toUpperCase().replace(/-/g, '');

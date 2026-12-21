@@ -1,4 +1,4 @@
-function blurPasses(source, target, width, height, radius) {
+function blurPasses(source: Float32Array, target: Float32Array, width: number, height: number, radius: number) {
   // Three box blurs approximate a Gaussian of the same radius.
   var scratch = new Float32Array(source.length);
   var sum, count;
@@ -9,9 +9,9 @@ function blurPasses(source, target, width, height, radius) {
       sum = 0;
       count = 0;
       for (var x = 0; x < width + radius; x++) {
-        if (x < width) { sum += source[row + x]; count++; }
+        if (x < width) { sum += source[row + x]!; count++; }
         if (x - radius * 2 - 1 >= 0 && x - radius * 2 - 1 < width) {
-          sum -= source[row + x - radius * 2 - 1];
+          sum -= source[row + x - radius * 2 - 1]!;
           count--;
         }
         var out = x - radius;
@@ -25,9 +25,9 @@ function blurPasses(source, target, width, height, radius) {
       sum = 0;
       count = 0;
       for (var y = 0; y < height + radius; y++) {
-        if (y < height) { sum += scratch[y * width + x]; count++; }
+        if (y < height) { sum += scratch[y * width + x]!; count++; }
         if (y - radius * 2 - 1 >= 0 && y - radius * 2 - 1 < height) {
-          sum -= scratch[(y - radius * 2 - 1) * width + x];
+          sum -= scratch[(y - radius * 2 - 1) * width + x]!;
           count--;
         }
         var outY = y - radius;
@@ -41,7 +41,7 @@ function blurPasses(source, target, width, height, radius) {
   void target;
 }
 
-function blurCoverage(coverage, width, height, blur) {
+function blurCoverage(coverage: Float32Array, width: number, height: number, blur: number) {
   var radius = Math.max(1, Math.round(blur / 2));
   var target = new Float32Array(coverage.length);
   blurPasses(coverage, target, width, height, radius);
@@ -85,14 +85,14 @@ function paintCoverage(
   void skipShadow;
   var clearUncovered = op === 'copy' || op === 'source-in' || op === 'clear' ||
     op === 'source-out' || op === 'destination-atop' || op === 'destination-in';
-  var color = null;
+  var color: PaintColor | null = null;
   var lastIndex = -1;
   for (var y = 0; y < height; y++) {
     for (var x = 0; x < width; x++) {
       var index = y * width + x;
-      var cover = coverage[index];
+      var cover = coverage[index]!;
       if (clip !== null) {
-        var clipValue = clip[index] / 255;
+        var clipValue = clip[index]! / 255;
         if (clipValue <= 0) continue;
         cover *= clipValue;
       }
@@ -101,12 +101,12 @@ function paintCoverage(
         continue;
       }
       if (paint.kind === 'color') {
-        if (lastIndex !== -2) { color = paint.color; lastIndex = -2; }
+        if (lastIndex !== -2) { color = paint.color as PaintColor; lastIndex = -2; }
       } else {
-        var user = matApply(inverse, x + 0.5, y + 0.5);
+        var user = matApply(inverse!, x + 0.5, y + 0.5);
         color = paint.kind === 'gradient'
-          ? evaluateGradient(paint.gradient, user[0], user[1])
-          : evaluatePattern(paint.pattern, user[0], user[1]);
+          ? evaluateGradient(paint.gradient as PaintGradient, user[0]!, user[1]!)
+          : evaluatePattern(paint.pattern as PaintPattern, user[0]!, user[1]!);
       }
       if (color === null) {
         if (clearUncovered) compositePixel(data, index * 4, 0, 0, 0, 0, op);

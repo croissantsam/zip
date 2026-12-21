@@ -1,4 +1,4 @@
-  function fireViolation(document_, policy, effective, blockedURI, extra) {
+  function fireViolation(document_: ZipCspDoc | null | undefined, policy: ZipCspPolicy, effective: unknown, blockedURI: unknown, extra: ZipCspExtra | null | undefined): void {
     if (document_ === null || document_ === undefined ||
         typeof document_.dispatchEvent !== 'function') {
       return;
@@ -16,8 +16,8 @@
       (Object.prototype.hasOwnProperty.call(extra, 'lineNumber') ||
        Object.prototype.hasOwnProperty.call(extra, 'columnNumber'));
     if (explicit) {
-      if (extra.lineNumber !== undefined) lineNumber = Number(extra.lineNumber) || 0;
-      if (extra.columnNumber !== undefined) columnNumber = Number(extra.columnNumber) || 0;
+      if (extra!.lineNumber !== undefined) lineNumber = Number(extra!.lineNumber) || 0;
+      if (extra!.columnNumber !== undefined) columnNumber = Number(extra!.columnNumber) || 0;
       hasPosition = lineNumber > 0 || columnNumber > 0;
     } else if (!(extra && extra.noPosition === true)) {
       var position = stackPosition(document_, extra);
@@ -25,8 +25,8 @@
         if (!(extra && extra.sourceFile !== undefined)) {
           sourceFile = position.sourceFile;
         }
-        lineNumber = position.lineNumber;
-        columnNumber = position.columnNumber;
+        lineNumber = position.lineNumber!;
+        columnNumber = position.columnNumber!;
         hasPosition = true;
       }
     }
@@ -36,7 +36,7 @@
       sample = String(extra.sample).slice(0, 40);
     }
     var disposition = policy.disposition === 'report-only' ? 'report' : 'enforce';
-    var cleanDocumentURI = (documentUrl(document_) || (document_.URL || '')).split('#')[0];
+    var cleanDocumentURI = (documentUrl(document_) || (document_.URL || '')).split('#')[0]!;
     var init = {
       documentURI: cleanDocumentURI,
       referrer: referrer,
@@ -54,7 +54,7 @@
       cancelable: false,
       composed: true
     };
-    var event = null;
+    var event: Event | null = null;
     try {
       var Ctor = globalThis.SecurityPolicyViolationEvent;
       if (typeof Ctor === 'function') {
@@ -66,12 +66,12 @@
       try { event = new Event('securitypolicyviolation', init); }
       catch (fallback) { event = new Event('securitypolicyviolation'); }
     }
-    eventProperty(event, 'referrerPolicy', document_.__zipReferrerPolicy || '');
-    eventProperty(event, 'urlHash',
+    eventProperty(event!, 'referrerPolicy', document_!.__zipReferrerPolicy || '');
+    eventProperty(event!, 'urlHash',
       extra && typeof extra.urlHash === 'string' ? extra.urlHash : '');
-    eventProperty(event, 'evalHash',
+    eventProperty(event!, 'evalHash',
       extra && typeof extra.evalHash === 'string' ? extra.evalHash : '');
-    var violationFields = {
+    var violationFields: ZipCspFields = {
       documentURI: init.documentURI, referrer: init.referrer,
       effectiveDirective: init.effectiveDirective,
       blockedURI: init.blockedURI, sourceFile: init.sourceFile,
@@ -80,7 +80,7 @@
       dedupeSample: extra && extra.sample !== undefined
         ? String(extra.sample) : ''
     };
-    var reportPosition = {
+    var reportPosition: ZipCspReportPosition = {
       sourceFile: hasPosition ? sourceFile : null,
       lineNumber: hasPosition && lineNumber > 0 ? lineNumber : null,
       columnNumber: hasPosition && columnNumber > 0 ? columnNumber : null
@@ -106,13 +106,13 @@
     var view = null;
     try { view = document_.defaultView || null; } catch (error) { view = null; }
     var dispatch = function () {
-      var target = document_;
+      var target: ZipCspDoc | ZipCspNode = document_;
       if (element !== null && element.isConnected === true &&
           element.ownerDocument === document_ &&
           typeof element.dispatchEvent === 'function') {
         target = element;
       }
-      try { target.dispatchEvent(event); } catch (error) {}
+      try { (target as ZipCspDoc).dispatchEvent!(event!); } catch (error) {}
     };
     try {
       var timer = null;
@@ -131,14 +131,14 @@
     dispatch();
   }
 
-  function checkUrl(document_, kind, rawUrl, extra) {
+  function checkUrl(document_: ZipCspDoc | null | undefined, kind: unknown, rawUrl: unknown, extra: ZipCspExtra | null | undefined): boolean {
     var url = absoluteUrl(rawUrl, document_);
-    var names = fetchDirectivesFor(kind);
-    var effective = extra && extra.effective ? String(extra.effective) : names[0];
+    var names = fetchDirectivesFor(kind as string);
+    var effective = extra && extra.effective ? String(extra.effective) : names[0]!;
     var policies = policiesOf(document_);
     var blocked = false;
     for (var index = 0; index < policies.length; index++) {
-      var policy = policies[index];
+      var policy = policies[index]!;
       var directive = controllingDirective(policy, names);
       if (directive === null) continue;
       var list = directive.list;
@@ -154,10 +154,10 @@
         } catch (error) { integrity = null; }
         if (typeof integrity === 'string' && integrity.trim() !== '') {
           var metadata = integrity.trim().split(/\s+/);
-          var hashes = [];
+          var hashes: string[] = [];
           for (var item = 0; item < metadata.length; item++) {
-            if (/^sha(256|384|512)-/i.test(metadata[item])) {
-              hashes.push(metadata[item].toLowerCase());
+            if (/^sha(256|384|512)-/i.test(metadata[item]!)) {
+              hashes.push(metadata[item]!.toLowerCase());
             }
           }
           if (hashes.length > 0) {
@@ -218,7 +218,7 @@
         }
       }
       if (!allowed) {
-        var violationExtra = extra || {};
+        var violationExtra: ZipCspExtra = extra || {};
         violationExtra.directiveName = directive.name;
         if (kind === 'script' || kind === 'script-src' ||
             kind === 'script-src-elem' || kind === 'worker-src') {
@@ -248,12 +248,12 @@
     return !blocked;
   }
 
-  function inlineAllowedForDocument(document_, kind, node, text, extra) {
+  function inlineAllowedForDocument(document_: ZipCspDoc | null | undefined, kind: unknown, node: unknown, text: unknown, extra: ZipCspExtra | null | undefined): boolean {
     if (document_ === null || document_ === undefined) return true;
     var policies = policiesOf(document_);
     if (policies.length === 0) return true;
     var isElement = kind === 'script' || kind === 'style';
-    var names = kind === 'style-attr'
+    var names: string[] = kind === 'style-attr'
       ? ['style-src-attr', 'style-src', 'default-src']
       : kind === 'script-attr'
         ? ['script-src-attr', 'script-src', 'default-src']
@@ -265,7 +265,7 @@
       : kind === 'style' ? 'style-src-elem' : 'script-src-elem';
     var blocked = false;
     for (var index = 0; index < policies.length; index++) {
-      var policy = policies[index];
+      var policy = policies[index]!;
       var directive = controllingDirective(policy, names);
       if (directive === null) continue;
       var list = directive.list;
@@ -275,11 +275,11 @@
       var unsafeHashes = hasToken(list, "'unsafe-hashes'");
       var hashOk = typeof text === 'string' && inlineHashMatches(list, text);
       if (isElement) {
-        if (nonceMatches(list, node)) allowed = true;
+        if (nonceMatches(list, node as ZipCspNode | null | undefined)) allowed = true;
         if (!allowed && hashOk) allowed = true;
         if (!allowed && kind === 'script' && hasStrictDynamic(list)) {
           var parserInserted = node !== null && node !== undefined &&
-            node.nodeType === 1 && node.__zipParserInserted === true;
+            (node as ZipCspNode).nodeType === 1 && (node as ZipCspNode).__zipParserInserted === true;
           if (!parserInserted) allowed = true;
         }
         if (!allowed && unsafeInline && !hasNonceOrHash) allowed = true;
@@ -288,8 +288,8 @@
         if (!allowed && unsafeHashes && hashOk) allowed = true;
       }
       if (!allowed) {
-        var violationExtra = extra || {};
-        violationExtra.element = node;
+        var violationExtra: ZipCspExtra = extra || {};
+        violationExtra.element = node as ZipCspNode | null | undefined;
         violationExtra.directiveName = directive.name;
         if ((!violationExtra.sample || violationExtra.sample === '') &&
             typeof text === 'string') {
@@ -305,20 +305,20 @@
     return !blocked;
   }
 
-  globalThis.__zipCSPAllowInline = function (document_, kind, node, text, extra) {
-    return inlineAllowedForDocument(document_, kind, node, text || '', extra || {});
+  (globalThis as unknown as ZipCspAssign).__zipCSPAllowInline = function (document_: ZipCspDoc | null | undefined, kind: unknown, node: unknown, text: unknown, extra: unknown) {
+    return inlineAllowedForDocument(document_, kind, node, text || '', (extra || {}) as ZipCspExtra);
   };
 
-  globalThis.__zipCSPAllowScript = function (node: ZipCspNode | null | undefined, url, text) {
+  (globalThis as unknown as ZipCspAssign).__zipCSPAllowScript = function (node: ZipCspNode | null | undefined, url: unknown, text: unknown) {
     if (node === null || node === undefined || node.nodeType !== 1) return true;
-    var document_ = node.ownerDocument || globalThis.document;
+    var document_: ZipCspDoc | null | undefined = node.ownerDocument || globalThis.document;
     if (document_ === null || document_ === undefined) return true;
     if (policiesOf(document_).length === 0) return true;
     if (url === null || url === undefined) {
       var inlineExtra: CSPInlineExtra = inlinePosition(document_, text || '');
       inlineExtra.element = node;
       try { node.__zipCSPInlinePosition = inlineExtra; } catch (error) {}
-      return inlineAllowedForDocument(document_, 'script', node, text || '', inlineExtra);
+      return inlineAllowedForDocument(document_, 'script', node, text || '', inlineExtra as ZipCspExtra);
     }
     var rawURL = String(url);
     try {
@@ -345,9 +345,9 @@
     });
   };
 
-  globalThis.__zipCSPAllowStyle = function (node: ZipCspNode | null | undefined, url, text, kind) {
+  (globalThis as unknown as ZipCspAssign).__zipCSPAllowStyle = function (node: ZipCspNode | null | undefined, url: unknown, text: unknown, kind: unknown) {
     if (node === null || node === undefined || node.nodeType !== 1) return true;
-    var document_ = node.ownerDocument || globalThis.document;
+    var document_: ZipCspDoc | null | undefined = node.ownerDocument || globalThis.document;
     if (document_ === null || document_ === undefined) return true;
     if (policiesOf(document_).length === 0) return true;
     if (url === null || url === undefined) {
@@ -356,7 +356,7 @@
           (inlineKind === 'style' && node.__zipParserInserted === true)
         ? inlinePosition(document_, text || '') : {};
       inlineStyleExtra.element = node;
-      return inlineAllowedForDocument(document_, inlineKind, node, text || '', inlineStyleExtra);
+      return inlineAllowedForDocument(document_, inlineKind, node, text || '', inlineStyleExtra as ZipCspExtra);
     }
     return checkUrl(document_, 'style', url, {
       effective: 'style-src-elem',

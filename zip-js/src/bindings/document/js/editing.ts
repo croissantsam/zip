@@ -1,6 +1,6 @@
   // API reads it, and an editing command runs only while it is on.
   var DESIGN_MODE = new WeakMap();
-  var COMMANDS = {
+  var COMMANDS: Record<string, boolean> = {
     delete: true, forwarddelete: true, inserthtml: true, inserttext: true,
     insertparagraph: true, insertlinebreak: true, undo: true, redo: true,
     selectall: true, bold: true, italic: true, underline: true,
@@ -9,30 +9,30 @@
     copy: true, cut: true, paste: true
   };
   Object.defineProperty(Document.prototype, 'designMode', {
-    get: function () { return DESIGN_MODE.get(this) === true ? 'on' : 'off'; },
-    set: function (value) {
+    get: function (this: Document) { return DESIGN_MODE.get(this) === true ? 'on' : 'off'; },
+    set: function (this: Document, value: unknown) {
       var text = String(value).toLowerCase();
       if (text === 'on') DESIGN_MODE.set(this, true);
       else if (text === 'off') DESIGN_MODE.set(this, false);
     },
     configurable: true
   });
-  globalThis.__zipDesignMode = function (document: Document) {
+  globalThis.__zipDesignMode = (function (document: Document): boolean {
     return DESIGN_MODE.get(document) === true;
-  };
+  }) as unknown as (...args: unknown[]) => unknown;
   // The command API belongs to an HTML document alone: another document
   // throws `InvalidStateError`, as the standard says.
-  function requireHtmlDocument(document) {
+  function requireHtmlDocument(document: Document): void {
     if (document.contentType !== 'text/html') {
       throw new DOMException(
         'The document is not an HTML document', 'InvalidStateError');
     }
   }
-  Document.prototype.queryCommandSupported = function (command) {
+  Document.prototype.queryCommandSupported = function (this: Document, command: unknown) {
     requireHtmlDocument(this);
     return COMMANDS[String(command).toLowerCase()] === true;
   };
-  Document.prototype.queryCommandEnabled = function (command) {
+  Document.prototype.queryCommandEnabled = function (this: Document, command: unknown) {
     requireHtmlDocument(this);
     var name = String(command).toLowerCase();
     if (COMMANDS[name] !== true) return false;
@@ -42,7 +42,10 @@
 
   // The text control that has the focus of a document, or null. The focus
   // state belongs to `interfaces`, so the read goes through its hook.
-  function focusedControl(document) {
+  function focusedControl(document: Document): (Element & {
+      value?: unknown; selectionStart?: number | null; selectionEnd?: number | null;
+      setRangeText?: (...args: unknown[]) => unknown; select?: () => unknown;
+    }) | null {
     var active = (typeof globalThis.__zipActiveElement === 'function'
       ? globalThis.__zipActiveElement(document) : null) as (Element & {
         value?: unknown; selectionStart?: number | null; selectionEnd?: number | null;
@@ -54,33 +57,33 @@
 
   // `execCommand('delete')`: the selection goes, or the character before the
   // caret of a focused text control.
-  globalThis.__zipDeleteSelection = function (document: Document) {
-    var selection = typeof globalThis.getSelection === 'function'
-      ? globalThis.getSelection() : null;
+  globalThis.__zipDeleteSelection = (function (document: Document): boolean {
+    var selection = (typeof globalThis.getSelection === 'function'
+      ? globalThis.getSelection() : null) as Selection | null | undefined;
     if (selection === null || selection === undefined) return false;
     if (selection.isCollapsed === true) {
       var control = focusedControl(document);
       if (control === null) return false;
       var value = String(control.value);
-      var start = control.selectionStart === null ? value.length : control.selectionStart;
-      var end = control.selectionEnd === null ? value.length : control.selectionEnd;
+      var start = control.selectionStart === null ? value.length : control.selectionStart!;
+      var end = control.selectionEnd === null ? value.length : control.selectionEnd!;
       if (start === end) {
         if (start === 0) return false;
-        control.setRangeText('', start - 1, end, 'end');
+        control.setRangeText!('', start - 1, end, 'end');
       } else {
-        control.setRangeText('', start, end, 'end');
+        control.setRangeText!('', start, end, 'end');
       }
       return true;
     }
     selection.deleteFromDocument();
     return true;
-  };
+  }) as unknown as (...args: unknown[]) => unknown;
 
   // `execCommand('insertHTML')`: a focused text control takes the text of the
   // markup, and a design-mode document takes its nodes at the selection.
-  globalThis.__zipInsertHTML = function (document: Document, html: unknown) {
+  globalThis.__zipInsertHTML = (function (document: Document, html: unknown): unknown {
     var text = String(html);
-    var parsed = null;
+    var parsed: Document | null = null;
     try {
       if (typeof globalThis.DOMParser === 'function') {
         parsed = new globalThis.DOMParser().parseFromString(text, 'text/html');
@@ -94,8 +97,8 @@
       return globalThis.__zipInsertText(control, plain === null ? '' : String(plain));
     }
     if (DESIGN_MODE.get(document) !== true) return false;
-    var selection = typeof globalThis.getSelection === 'function'
-      ? globalThis.getSelection() : null;
+    var selection = (typeof globalThis.getSelection === 'function'
+      ? globalThis.getSelection() : null) as Selection | null | undefined;
     if (selection === null || selection === undefined || selection.rangeCount === 0) return false;
     var body = parsed === null ? null : parsed.body;
     if (body === null) return false;
@@ -105,29 +108,29 @@
     while (body.firstChild !== null) fragment.appendChild(body.firstChild);
     range.insertNode(fragment);
     return true;
-  };
+  }) as unknown as (...args: unknown[]) => unknown;
 
   // `execCommand('selectAll')`: the value of a focused text control, or the
   // contents of the topmost modal dialog, or the body of the document.
-  globalThis.__zipSelectAll = function (document: Document) {
+  globalThis.__zipSelectAll = (function (document: Document): boolean {
     var control = focusedControl(document);
     if (control !== null) {
-      control.select();
+      control.select!();
       return true;
     }
-    var selection = typeof globalThis.getSelection === 'function'
-      ? globalThis.getSelection() : null;
+    var selection = (typeof globalThis.getSelection === 'function'
+      ? globalThis.getSelection() : null) as Selection | null | undefined;
     var body = document.body;
     if (selection === null || selection === undefined || body === null) return false;
     var target = body;
     var topLayer = globalThis.__zipDialogTopLayer;
     if (Array.isArray(topLayer)) {
       for (var index = topLayer.length - 1; index >= 0; index--) {
-        var dialog = topLayer[index];
+        var dialog = topLayer[index] as Element | null | undefined;
         if (dialog !== null && dialog !== undefined && dialog.isConnected === true &&
             dialog.ownerDocument === document && typeof dialog.matches === 'function' &&
             dialog.matches(':modal') === true) {
-          target = dialog;
+          target = dialog as HTMLElement;
           break;
         }
       }
@@ -137,5 +140,5 @@
     selection.removeAllRanges();
     selection.addRange(range);
     return true;
-  };
+  }) as unknown as (...args: unknown[]) => unknown;
 

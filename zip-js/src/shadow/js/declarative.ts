@@ -2,43 +2,44 @@
   // becomes the shadow root of its parent element, and the template leaves the
   // tree. A root inside the new shadow tree is attached too, because the walk
   // continues over the moved children.
-  function attachDeclarativeChildren(parent) {
+  function attachDeclarativeChildren(parent: ShadowElement): void {
     var children = parent.childNodes;
     for (var index = 0; index < children.length; index++) {
-      attachDeclarativeIn(children[index]);
+      attachDeclarativeIn(children[index]!);
     }
   }
 
-  function attachDeclarativeIn(node, skipHost?: boolean) {
+  function attachDeclarativeIn(node: ShadowElement | null | undefined, skipHost?: boolean): void {
     if (node === null || typeof node !== 'object') {
       return;
     }
-    if (skipHost !== true && node.nodeType === 1 && node.localName === 'template') {
-      var mode = node.getAttribute('shadowrootmode');
-      var host = node.parentNode;
+    var el = node as ShadowElement;
+    if (skipHost !== true && el.nodeType === 1 && el.localName === 'template') {
+      var mode = el.getAttribute('shadowrootmode');
+      var host = el.parentNode;
       if ((mode === OPEN || mode === CLOSED) &&
           host !== null && host !== undefined && host.nodeType === 1) {
         if (hostRecord(host) !== undefined) {
           return;
         }
         var init: { mode: unknown; delegatesFocus?: boolean; clonable?: boolean; serializable?: boolean; slotAssignment?: string } = { mode: mode };
-        if (node.hasAttribute('shadowrootdelegatesfocus')) init.delegatesFocus = true;
-        if (node.hasAttribute('shadowrootclonable')) init.clonable = true;
-        if (node.hasAttribute('shadowrootserializable')) init.serializable = true;
-        var assignment = node.getAttribute('shadowrootslotassignment');
+        if (el.hasAttribute('shadowrootdelegatesfocus')) init.delegatesFocus = true;
+        if (el.hasAttribute('shadowrootclonable')) init.clonable = true;
+        if (el.hasAttribute('shadowrootserializable')) init.serializable = true;
+        var assignment = el.getAttribute('shadowrootslotassignment');
         if (assignment !== null && templateLower(assignment) === 'manual') {
           init.slotAssignment = 'manual';
         }
-        var root = null;
+        var root: ShadowElement | null = null;
         try {
-          root = host.attachShadow(init);
+          root = host.attachShadow(init as unknown);
         } catch (error) {
           root = null;
         }
         if (root === null) {
           return;
         }
-        if (node.hasAttribute('shadowrootcustomelementregistry') &&
+        if (el.hasAttribute('shadowrootcustomelementregistry') &&
             typeof globalThis.__zipCustomElementShadowRoot === 'function') {
           globalThis.__zipCustomElementShadowRoot(root, null);
         }
@@ -52,27 +53,27 @@
           createdRoot.declarative = true;
           createdRoot.availableToInternals = true;
         }
-        if (node.content !== null && node.content !== undefined) {
-          root.appendChild(node.content);
+        if (el.content !== null && el.content !== undefined) {
+          root.appendChild(el.content);
         }
         if (typeof globalThis.__zipAdoptTree === 'function') {
           globalThis.__zipAdoptTree(root);
         }
-        node.__zipDeclarativeRoot = root;
-        node.__zipDeclarativeHost = host;
-        host.removeChild(node);
+        el.__zipDeclarativeRoot = root;
+        el.__zipDeclarativeHost = host;
+        host.removeChild(el);
         attachDeclarativeChildren(root);
         return;
       }
     }
-    attachDeclarativeChildren(node);
-    if (node.nodeType === 1 && node.localName === 'template' &&
-        node.content !== null && node.content !== undefined) {
-      attachDeclarativeChildren(node.content);
+    attachDeclarativeChildren(el);
+    if (el.nodeType === 1 && el.localName === 'template' &&
+        el.content !== null && el.content !== undefined) {
+      attachDeclarativeChildren(el.content);
     }
   }
 
-  globalThis.__zipAttachDeclarativeShadowRoots = function (nodes: ArrayLike<unknown>) {
+  (globalThis as unknown as { __zipAttachDeclarativeShadowRoots: unknown }).__zipAttachDeclarativeShadowRoots = function (nodes: ArrayLike<ShadowElement>) {
     for (var index = 0; index < nodes.length; index++) {
       attachDeclarativeIn(nodes[index], true);
     }

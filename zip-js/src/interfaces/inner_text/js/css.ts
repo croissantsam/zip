@@ -11,7 +11,7 @@
   // The one CSS interface question the suite asks: whether `display` takes a
   // value of this engine. The values the collection steps handle are listed.
   if (globalThis.CSS === undefined || globalThis.CSS === null) {
-    var DISPLAY_VALUES = {
+    var DISPLAY_VALUES: Record<string, boolean> = {
       none: true, block: true, 'inline': true, 'inline-block': true,
       flex: true, 'inline-flex': true, grid: true, 'inline-grid': true,
       contents: true, table: true, 'inline-table': true,
@@ -19,7 +19,7 @@
       'table-caption': true, 'flow-root': true, 'list-item': true
     };
     globalThis.CSS = ({
-      supports: function (property, value) {
+      supports: function (property: unknown, value: unknown) {
         var name = String(property).toLowerCase();
         if (name === 'display') {
           return DISPLAY_VALUES[String(value).trim().toLowerCase()] === true;
@@ -34,7 +34,7 @@
 
   if (globalThis.CSS !== undefined && globalThis.CSS !== null &&
       typeof globalThis.CSS.escape !== 'function') {
-    globalThis.CSS.escape = function escape(value) {
+    globalThis.CSS.escape = function escape(value: unknown) {
       var string = String(value);
       var length = string.length;
       var result = '';

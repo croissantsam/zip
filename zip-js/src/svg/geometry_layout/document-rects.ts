@@ -1,11 +1,11 @@
   interface RectList extends Array<unknown> {
     item?: (index: number) => unknown;
   }
-  function layoutHtmlChildren(parent, parentBox, positionedAncestor, boxes, viewport) {
+  function layoutHtmlChildren(parent: TreeNode, parentBox: FlowBox, positionedAncestor: FlowBox | null, boxes: Map<TreeNode, FlowBox>, viewport: ViewportSize) {
     var flowY = parentBox.contentY;
     var previousBottom = 0;
     var havePrevious = false;
-    var line = {cursor: 0, ascent: 0, descent: 0, items: []};
+    var line: LineState = {cursor: 0, ascent: 0, descent: 0, items: []};
     function flushLine() {
       var height = line.ascent + line.descent;
       if (height > 0) flowY += height;
@@ -14,7 +14,7 @@
     var children = flatElementChildren(parent);
     if (!children) return flowY;
     for (var index = 0; index < children.length; index++) {
-      var child = children[index];
+      var child = children[index]!;
       if (!isRendered(child)) continue;
       if (child.namespaceURI === SVG_NS && child.localName === 'svg') {
         flushLine();
@@ -24,7 +24,7 @@
         if (svgPosition === 'absolute' || svgPosition === 'fixed') {
           var svgCb = svgPosition === 'fixed'
             ? viewport
-            : (positionedAncestor ? positionedAncestor.paddingBox : viewport);
+            : (positionedAncestor ? positionedAncestor.paddingBox! : viewport);
           var svgLeft = parseLength(styleValue(child, 'left'), svgCb.width);
           var svgTop = parseLength(styleValue(child, 'top'), svgCb.height);
           svgX = svgCb.x + (svgLeft === null ? 0 : svgLeft);
@@ -54,7 +54,7 @@
             var mathExtra = mathAvailable - mathChildNode.width;
             if (mathExtra > 0) {
               for (var mathShift = 0; mathShift < mathChildNode.children.length; mathShift++) {
-                mathChildNode.children[mathShift].dx += mathExtra / 2;
+                mathChildNode.children[mathShift]!.dx += mathExtra / 2;
               }
               mathChildNode.innerWidth = (mathChildNode.innerWidth === undefined
                 ? mathChildNode.width : mathChildNode.innerWidth) + mathExtra;
@@ -69,7 +69,7 @@
           if (mathAscent > line.ascent) {
             var mathDelta = mathAscent - line.ascent;
             for (var mi = 0; mi < line.items.length; mi++) {
-              shiftBoxY(line.items[mi], mathDelta, boxes);
+              shiftBoxY(line.items[mi]!, mathDelta, boxes);
             }
             line.ascent = mathAscent;
           }
@@ -123,7 +123,7 @@
     var directText = false;
     if (parent.namespaceURI === HTML_NS && parent.childNodes) {
       for (var ti = 0; ti < parent.childNodes.length; ti++) {
-        var textNode = parent.childNodes[ti];
+        var textNode = parent.childNodes[ti]!;
         if (textNode.nodeType === 3 && /\S/.test(String(textNode.data || textNode.textContent || ''))) {
           directText = true;
           break;
@@ -154,13 +154,13 @@
     'displaystyle', 'scriptlevel', 'mathsize', 'mathvariant', 'movablelimits',
     'accent', 'accentunder', 'linethickness', 'stretchy', 'symmetric',
     'largeop', 'maxsize', 'minsize', 'voffset'];
-  function layoutSignature(root) {
-    var parts = [];
-    function walk(element) {
+  function layoutSignature(root: TreeNode) {
+    var parts: string[] = [];
+    function walk(element: TreeNode) {
       if (element === null || element === undefined || element.nodeType !== 1) return;
       var name = element.localName || '';
-      if (element.namespaceURI === HTML_NS && SKIP_HTML[name] && name !== 'style') return;
-      if (element.namespaceURI === SVG_NS && SKIP_SVG[name] && name !== 'style') return;
+      if (element.namespaceURI === HTML_NS && SKIP_HTML[name]! && name !== 'style') return;
+      if (element.namespaceURI === SVG_NS && SKIP_SVG[name]! && name !== 'style') return;
       if (element !== root) {
         var inlineStyle = element.getAttribute ? element.getAttribute('style') : null;
         if (inlineStyle && /(?:^|;)\s*display\s*:\s*none\b/i.test(String(inlineStyle))) return;
@@ -169,8 +169,8 @@
       parts.push(name);
       if (typeof element.getAttribute === 'function') {
         for (var a = 0; a < LAYOUT_ATTRS.length; a++) {
-          var value = element.getAttribute(LAYOUT_ATTRS[a]);
-          if (value !== null && value !== undefined) parts.push(LAYOUT_ATTRS[a] + '=' + value);
+          var value = element.getAttribute(LAYOUT_ATTRS[a]!);
+          if (value !== null && value !== undefined) parts.push(LAYOUT_ATTRS[a]! + '=' + value);
         }
       }
       if (name === 'dialog' && typeof element.matches === 'function') {
@@ -193,18 +193,18 @@
       }
       var children = flatElementChildren(element);
       parts.push('[');
-      for (var c = 0; c < children.length; c++) walk(children[c]);
+      for (var c = 0; c < children.length; c++) walk(children[c]!);
       parts.push(']');
     }
     walk(root);
     return parts.join('\u0001');
   }
-  function layoutDocumentBoxes(target) {
+  function layoutDocumentBoxes(target: TreeNode) {
     var document_ = target.ownerDocument || globalThis.document;
     var root = document_ && document_.documentElement;
     if (!root) return new Map();
     var viewport = viewportRect();
-    var signature = viewport.width + 'x' + viewport.height + '|' + layoutSignature(root);
+    var signature = viewport.width + 'x' + viewport.height + '|' + layoutSignature(root as unknown as TreeNode);
     var layoutCached = LAYOUT_CACHE.get(root);
     if (layoutCached !== undefined && layoutCached.signature === signature) {
       return layoutCached.boxes;
@@ -224,11 +224,11 @@
           paddingBox: {x: 0, y: 0, width: viewport.width, height: viewport.height}
         };
       } else {
-        rootBox = makeSvgBox(root, 0, 0, viewport.width, viewport.height,
+        rootBox = makeSvgBox(root as unknown as TreeNode, 0, 0, viewport.width, viewport.height,
           viewport, true);
       }
-      boxes.set(root, rootBox);
-      layoutSvgChildren(root, rootBox, boxes, viewport);
+      boxes.set(root as unknown as TreeNode, rootBox);
+      layoutSvgChildren(root as unknown as TreeNode, rootBox as unknown as FlowBox, boxes, viewport);
       LAYOUT_CACHE.set(root, {signature: signature, boxes: boxes});
       return boxes;
     }
@@ -242,17 +242,17 @@
       border: {top: 0, right: 0, bottom: 0, left: 0},
       paddingBox: {x: 0, y: 0, width: viewport.width, height: viewport.height}
     };
-    boxes.set(root, htmlBox);
-    layoutHtmlChildren(root, htmlBox, null, boxes, viewport);
+    boxes.set(root as unknown as TreeNode, htmlBox as unknown as FlowBox);
+    layoutHtmlChildren(root as unknown as TreeNode, htmlBox as unknown as FlowBox, null, boxes, viewport);
     LAYOUT_CACHE.set(root, {signature: signature, boxes: boxes});
     return boxes;
   }
 
-  function inSkippedSubtree(element) {
-    var node = element;
+  function inSkippedSubtree(element: TreeNode) {
+    var node: TreeNode | null = element;
     while (node && node.nodeType === 1) {
       var name = node.localName || '';
-      if (node.namespaceURI === SVG_NS && SKIP_SVG[name]) return true;
+      if (node.namespaceURI === SVG_NS && SKIP_SVG[name]!) return true;
       var display = styleValue(node, 'display').toLowerCase();
       if (display === 'none') return true;
       if (typeof API.presentation === 'function') {
@@ -264,7 +264,7 @@
     }
     return false;
   }
-  function clientRect(x, y, width, height) {
+  function clientRect(x: number, y: number, width: number, height: number) {
     return {
       x: x, y: y, width: width, height: height,
       top: y, left: x, right: x + width, bottom: y + height,
@@ -274,8 +274,8 @@
       }
     };
   }
-  function transformedRect(box, matrix) {
-    var points = [
+  function transformedRect(box: { x: number; y: number; width: number; height: number }, matrix: { a: number; b: number; c: number; d: number; e: number; f: number }) {
+    var points: Array<[number, number]> = [
       [box.x, box.y],
       [box.x + box.width, box.y],
       [box.x, box.y + box.height],
@@ -283,8 +283,8 @@
     ];
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (var index = 0; index < points.length; index++) {
-      var x = matrix.a * points[index][0] + matrix.c * points[index][1] + matrix.e;
-      var y = matrix.b * points[index][0] + matrix.d * points[index][1] + matrix.f;
+      var x = matrix.a * points[index]![0] + matrix.c * points[index]![1] + matrix.e;
+      var y = matrix.b * points[index]![0] + matrix.d * points[index]![1] + matrix.f;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
@@ -292,10 +292,10 @@
     }
     return boxOf(minX, minY, maxX - minX, maxY - minY);
   }
-  function boxOf(x, y, width, height) {
+  function boxOf(x: number, y: number, width: number, height: number) {
     return {x: x, y: y, width: width, height: height};
   }
-  function elementClientRect(element) {
+  function elementClientRect(element: TreeNode) {
     if (element.isConnected !== true) return null;
     if (inSkippedSubtree(element)) return null;
     var boxes = layoutDocumentBoxes(element);
@@ -306,10 +306,10 @@
       var transformText = styleValue(element, 'transform');
       if (transformText !== '' && transformText.toLowerCase() !== 'none' &&
           typeof API.parseCssTransform === 'function') {
-        var matrix = API.parseCssTransform(transformText, resultBox);
+        var matrix: { a: number; b: number; c: number; d: number; e: number; f: number } | number[] | null = API.parseCssTransform(transformText, resultBox);
         if (Array.isArray(matrix)) {
-          matrix = {a: matrix[0], b: matrix[1], c: matrix[2],
-                    d: matrix[3], e: matrix[4], f: matrix[5]};
+          matrix = {a: matrix[0]!, b: matrix[1]!, c: matrix[2]!,
+                    d: matrix[3]!, e: matrix[4]!, f: matrix[5]!};
         }
         if (matrix !== null) {
           resultBox = transformedRect(resultBox, matrix);
@@ -324,8 +324,8 @@
           var svgMatrix = API.parseTransform(transformAttribute);
           if (svgMatrix !== null) {
             resultBox = transformedRect(resultBox,
-              {a: svgMatrix[0], b: svgMatrix[1], c: svgMatrix[2],
-               d: svgMatrix[3], e: svgMatrix[4], f: svgMatrix[5]});
+              {a: svgMatrix[0]!, b: svgMatrix[1]!, c: svgMatrix[2]!,
+               d: svgMatrix[3]!, e: svgMatrix[4]!, f: svgMatrix[5]!});
           }
         }
       }
@@ -337,9 +337,9 @@
     if (bbox === null || bbox === undefined) return null;
     var local = boxOf(bbox.x, bbox.y, bbox.width, bbox.height);
     if (typeof element.getScreenCTM === 'function') {
-      var matrix: { a: number; b: number; c: number; d: number; e: number; f: number } | number[] = element.getScreenCTM();
+      var matrix: { a: number; b: number; c: number; d: number; e: number; f: number } | number[] | null = element.getScreenCTM();
       if (matrix !== null && matrix !== undefined) {
-        return transformedRect(local, matrix);
+        return transformedRect(local, matrix as unknown as { a: number; b: number; c: number; d: number; e: number; f: number });
       }
     }
     return local;
@@ -368,12 +368,12 @@
           var box = elementClientRect(this);
           if (box === null) {
             var empty: RectList = [];
-            empty.item = function (index) { return this[index] || null; };
+            empty.item = function (index) { return this[index]! || null; };
             return empty;
           }
           var rect = clientRect(box.x, box.y, box.width, box.height);
           var list: RectList = [rect];
-          list.item = function (index) { return this[index] || null; };
+          list.item = function (index) { return this[index]! || null; };
           return list;
         }
       }
@@ -381,12 +381,12 @@
         return previousRects.value.apply(this, arguments);
       }
       var list: RectList = [clientRect(0, 0, 0, 0)];
-      list.item = function (index) { return this[index] || null; };
+      list.item = function (index) { return this[index]! || null; };
       return list;
     }
   });
 
-  function offsetBox(element) {
+  function offsetBox(element: TreeNode) {
     if (!element || typeof element.getBoundingClientRect !== 'function') {
       return {left: 0, top: 0, width: 0, height: 0};
     }
@@ -422,34 +422,34 @@
     }
   });
   ['offsetWidth', 'offsetHeight', 'offsetLeft', 'offsetTop'].forEach(function (name) {
-    var prop = name === 'offsetWidth' ? 'width' : name === 'offsetHeight' ? 'height'
+    var prop: keyof { left: number; top: number; width: number; height: number } = name === 'offsetWidth' ? 'width' : name === 'offsetHeight' ? 'height'
       : name === 'offsetLeft' ? 'left' : 'top';
     Object.defineProperty(Element.prototype, name, {
       configurable: true, enumerable: true,
       get: function () {
         if (this === null || typeof this !== 'object' || this.nodeType !== 1) return 0;
         var box = offsetBox(this);
-        return Math.round(box[prop]);
+        return Math.round(box[prop]!);
       }
     });
   });
 
-  function clientSize(element, axis) {
+  function clientSize(element: TreeNode, axis: string) {
     if (element === null || typeof element !== 'object' || element.nodeType !== 1) return 0;
     if (element.localName === 'img' &&
         typeof globalThis.__zipImageNaturalSize === 'function') {
-      var natural = null;
-      try { natural = globalThis.__zipImageNaturalSize(element); } catch (error) { natural = null; }
-      if (natural !== null && natural !== undefined && natural[axis] > 0) {
+      var natural: Record<string, number> | null = null;
+      try { natural = globalThis.__zipImageNaturalSize(element) as Record<string, number> | null; } catch (error) { natural = null; }
+      if (natural !== null && natural !== undefined && natural[axis]! > 0) {
         var attribute = element.getAttribute(axis === 'width' ? 'width' : 'height');
         if (attribute === null || String(attribute).trim() === '') {
-          return Math.round(natural[axis]);
+          return Math.round(natural[axis]!);
         }
       }
     }
     var box = elementClientRect(element);
     if (box === null) return 0;
-    return Math.round(box[axis] || 0);
+    return Math.round(box[axis as keyof typeof box]! || 0);
   }
   ['clientWidth', 'clientHeight'].forEach(function (name) {
     var axis = name === 'clientWidth' ? 'width' : 'height';
@@ -512,22 +512,22 @@
       }
     });
   }
-  function scrollExtent(element, axis) {
+  function scrollExtent(element: TreeNode, axis: string) {
     var row = tableRow(element);
     var own = row.get(element);
     if (!own) return 0;
     return {x: own.x, y: own.y, width: 0, height: 0};
   }
-  function tableRow(element) { return new Map(); }
-  function scrollSize(element, horizontal) {
+  function tableRow(element: TreeNode) { return new Map(); }
+  function scrollSize(element: TreeNode, horizontal: boolean) {
     var origin = layoutDocumentBoxes(element).get(element);
     var baseWidth = origin !== undefined ? origin.width : 0;
     var baseHeight = origin !== undefined ? origin.height : 0;
     var extent = 0;
-    var all = typeof element.querySelectorAll === 'function'
+    var all: ArrayLike<TreeNode> = typeof element.querySelectorAll === 'function'
       ? element.querySelectorAll('*') : [];
     for (var index = 0; index < all.length; index++) {
-      var childBox = elementClientRect(all[index]);
+      var childBox = elementClientRect(all[index]!);
       if (childBox === null) continue;
       if (horizontal) {
         var right = childBox.x + childBox.width;
@@ -578,7 +578,7 @@
     });
   }
 
-  API.styleValue = styleValue;
+  API.styleValue = styleValue as unknown as SvgGeometryAPI['styleValue'];
   API.parseCssLength = parseLength;
   API.layoutBoxes = layoutDocumentBoxes;
   API.viewportRect = viewportRect;

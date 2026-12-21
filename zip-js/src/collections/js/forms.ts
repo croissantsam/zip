@@ -1,4 +1,13 @@
-  globalThis.__zipDocumentForms = function (document: object) {
+  interface FormNode extends CollectionNode {
+    type?: string;
+    checked?: boolean;
+    value?: string;
+    form?: unknown;
+    ownerDocument?: FormNode | null;
+    getRootNode?: () => FormNode | null;
+    querySelectorAll?: (selector: string) => ArrayLike<FormNode>;
+  }
+  (globalThis as unknown as { __zipDocumentForms: unknown }).__zipDocumentForms = function (document: CollectionNode) {
     return collectionFrom(function () {
       return descendants(document, function (element) {
         return intrinsic(element, 'localName') === 'form' && intrinsic(element, 'namespaceURI') === XHTML_NS;
@@ -30,13 +39,13 @@
   });
   (globalThis as unknown as { RadioNodeList: unknown }).RadioNodeList = RadioNodeList;
 
-  function radioNodeListFrom(items) {
-    var target = Object.create(RadioNodeList.prototype);
+  function radioNodeListFrom(items: () => FormNode[]) {
+    var target: object = Object.create(RadioNodeList.prototype) as object;
     var proxy = new Proxy(target, {
       get: function (object, key, receiver) {
         if (key === 'length') return items().length;
         if (key === 'item') {
-          return function item(index) {
+          return function item(index: unknown) {
             var list = items();
             var number = toUnsignedLong(index);
             return number < list.length ? list[number] : null;
@@ -45,7 +54,7 @@
         if (key === 'value') {
           var list = items();
           for (var index = 0; index < list.length; index++) {
-            var element = list[index];
+            var element = list[index]!;
             if (intrinsic(element, 'localName') === 'input' &&
                 element.type === 'radio' && element.checked === true) {
               return element.value;
@@ -66,7 +75,7 @@
           var list = items();
           var wanted = String(value);
           for (var index = 0; index < list.length; index++) {
-            var element = list[index];
+            var element = list[index]!;
             if (intrinsic(element, 'localName') === 'input' &&
                 element.type === 'radio' && element.value === wanted) {
               element.checked = true;
@@ -75,7 +84,7 @@
           }
           return true;
         }
-        object[key] = value;
+        (object as Record<PropertyKey, unknown>)[key] = value;
         return true;
       },
       has: function (object, key) {
@@ -107,20 +116,20 @@
   // `form.elements`: the live collection of the listed elements whose form
   // owner is the form, in tree order. A parsed form keeps `Element.prototype`,
   // so the accessor goes there and checks the tag.
-  var LISTED = {
+  var LISTED: Record<string, boolean> = {
     button: true, fieldset: true, input: true, object: true, output: true,
     select: true, textarea: true
   };
-  var FORM_COLLECTIONS = new WeakMap();
-  var RADIO_LISTS = new WeakMap();
-  var PAST_NAMES = new WeakMap();
-  var PAST_ENTRIES = new WeakMap();
+  var FORM_COLLECTIONS = new WeakMap<object, object>();
+  var RADIO_LISTS = new WeakMap<object, Record<string, unknown>>();
+  var PAST_NAMES = new WeakMap<object, Map<string, FormNode>>();
+  var PAST_ENTRIES = new WeakMap<FormNode, { form: object; name: string }[]>();
 
-  function rememberPastName(form, element, name) {
+  function rememberPastName(form: FormNode, element: FormNode, name: unknown): void {
     if (typeof name !== 'string' || name === '') return;
     var map = PAST_NAMES.get(form);
     if (map === undefined) {
-      map = new Map();
+      map = new Map<string, FormNode>();
       PAST_NAMES.set(form, map);
     }
     if (map.get(name) === element) return;
@@ -133,19 +142,19 @@
     entries.push({ form: form, name: name });
   }
 
-  function recordPastNames(form, list) {
+  function recordPastNames(form: FormNode, list: FormNode[]): void {
     for (var index = 0; index < list.length; index++) {
-      var element = list[index];
+      var element = list[index]!;
       rememberPastName(form, element, element.getAttribute('name'));
       rememberPastName(form, element, element.getAttribute('id'));
     }
   }
 
-  function forgetPastNamesForElement(element) {
+  function forgetPastNamesForElement(element: FormNode): void {
     var entries = PAST_ENTRIES.get(element);
     if (entries === undefined) return;
     for (var index = 0; index < entries.length; index++) {
-      var entry = entries[index];
+      var entry = entries[index]!;
       var map = PAST_NAMES.get(entry.form);
       if (map !== undefined && map.get(entry.name) === element) {
         map.delete(entry.name);
@@ -154,20 +163,20 @@
     PAST_ENTRIES.delete(element);
   }
 
-  globalThis.__zipPastNamesForget = function (node: { querySelectorAll?: (selector: string) => ArrayLike<object> } | null) {
+  (globalThis as unknown as { __zipPastNamesForget: unknown }).__zipPastNamesForget = function (node: FormNode | null) {
     if (node === null || typeof node !== 'object') return;
     if (intrinsic(node, 'nodeType') === 1) forgetPastNamesForElement(node);
     if (typeof node.querySelectorAll === 'function') {
       var found = node.querySelectorAll('*');
       for (var index = 0; index < found.length; index++) {
-        forgetPastNamesForElement(found[index]);
+        forgetPastNamesForElement(found[index]!);
       }
     }
   };
-  function namedRadioList(form, name, items) {
+  function namedRadioList(form: FormNode, name: string, items: () => FormNode[]): unknown {
     var table = RADIO_LISTS.get(form);
     if (table === undefined) {
-      table = Object.create(null);
+      table = Object.create(null) as Record<string, unknown>;
       RADIO_LISTS.set(form, table);
     }
     var list = table[name];
@@ -177,7 +186,7 @@
     }
     return list;
   }
-  function formItems(form) {
+  function formItems(form: FormNode): FormNode[] {
     // A control belongs to the form through its `form` attribute too, so the
     // walk covers the whole tree of the form, not only its descendants.
     var root = form.getRootNode === undefined ? form.ownerDocument : form.getRootNode();
@@ -187,36 +196,36 @@
     if (root === null || root === undefined) {
       return [];
     }
-    var all = typeof root.querySelectorAll === 'function'
+    var all: ArrayLike<FormNode> = typeof root.querySelectorAll === 'function'
       ? root.querySelectorAll('button, fieldset, input, object, output, select, textarea')
       : descendants(root, function (element) {
-        return intrinsic(element, 'namespaceURI') === XHTML_NS && LISTED[intrinsic(element, 'localName')] === true;
+        return intrinsic(element, 'namespaceURI') === XHTML_NS && LISTED[intrinsic(element, 'localName') as string] === true;
       });
-    var found = [];
+    var found: FormNode[] = [];
     for (var index = 0; index < all.length; index += 1) {
-      var element = all[index];
+      var element = all[index]!;
       if (intrinsic(element, 'namespaceURI') !== XHTML_NS) continue;
-      if (LISTED[intrinsic(element, 'localName')] !== true) continue;
+      if (LISTED[intrinsic(element, 'localName') as string] !== true) continue;
       if (intrinsic(element, 'localName') === 'input' && element.type === 'image') continue;
       if (element.form !== form) continue;
       found.push(element);
     }
     return found;
   }
-  globalThis.__zipFormLength = function (form: object) {
+  (globalThis as unknown as { __zipFormLength: unknown }).__zipFormLength = function (form: FormNode) {
     return formItems(form).length;
   };
-  function formMatches(form, name) {
+  function formMatches(form: FormNode, name: string): FormNode[] {
     var all = formItems(form);
-    var found = [];
+    var found: FormNode[] = [];
     for (var at = 0; at < all.length; at += 1) {
-      if (all[at].getAttribute('id') === name ||
-          all[at].getAttribute('name') === name) found.push(all[at]);
+      if (all[at]!.getAttribute('id') === name ||
+          all[at]!.getAttribute('name') === name) found.push(all[at]!);
     }
     return found;
   }
-  function formNamed(form) {
-    return function (list, name) {
+  function formNamed(form: FormNode) {
+    return function (list: FormNode[], name: unknown) {
       if (typeof name !== 'string' || name === '') return null;
       var matches = formMatches(form, name);
       if (matches.length === 0) return null;
@@ -226,28 +235,28 @@
       });
     };
   }
-  globalThis.__zipFormElements = function (form: object) {
+  (globalThis as unknown as { __zipFormElements: unknown }).__zipFormElements = function (form: FormNode) {
     var cached = FORM_COLLECTIONS.get(form);
     if (cached !== undefined) return cached;
     var collection = collectionFrom(function () {
       return formItems(form);
-    }, HTMLFormControlsCollection.prototype, formNamed(form));
+    }, HTMLFormControlsCollection.prototype, formNamed(form) as unknown as CollectionLookup);
     FORM_COLLECTIONS.set(form, collection);
     return collection;
   };
-  var FIELDSET_COLLECTIONS = new WeakMap();
-  globalThis.__zipFieldsetElements = function (fieldset: { querySelectorAll?: (selector: string) => ArrayLike<object> }) {
+  var FIELDSET_COLLECTIONS = new WeakMap<object, object>();
+  (globalThis as unknown as { __zipFieldsetElements: unknown }).__zipFieldsetElements = function (fieldset: FormNode) {
     var cached = FIELDSET_COLLECTIONS.get(fieldset);
     if (cached !== undefined) return cached;
     var collection = collectionFrom(function () {
-      var found = typeof fieldset.querySelectorAll === 'function'
+      var found: ArrayLike<FormNode> = typeof fieldset.querySelectorAll === 'function'
         ? fieldset.querySelectorAll('button, fieldset, input, object, output, select, textarea')
         : [];
-      var list = [];
+      var list: FormNode[] = [];
       for (var index = 0; index < found.length; index++) {
-        var element = found[index];
+        var element = found[index]!;
         if (intrinsic(element, 'namespaceURI') !== XHTML_NS) continue;
-        if (LISTED[intrinsic(element, 'localName')] !== true) continue;
+        if (LISTED[intrinsic(element, 'localName') as string] !== true) continue;
         list.push(element);
       }
       return list;
@@ -255,12 +264,12 @@
     FIELDSET_COLLECTIONS.set(fieldset, collection);
     return collection;
   };
-  var DATALIST_COLLECTIONS = new WeakMap();
-  globalThis.__zipDatalistOptions = function (datalist: object) {
+  var DATALIST_COLLECTIONS = new WeakMap<object, object>();
+  (globalThis as unknown as { __zipDatalistOptions: unknown }).__zipDatalistOptions = function (datalist: CollectionNode) {
     var cached = DATALIST_COLLECTIONS.get(datalist);
     if (cached !== undefined) return cached;
     var collection = collectionFrom(function () {
-      var found = descendants(datalist, function (element) {
+      var found = descendants(datalist as CollectionNode, function (element) {
         return intrinsic(element, 'localName') === 'option' &&
           intrinsic(element, 'namespaceURI') === XHTML_NS;
       });
@@ -288,10 +297,10 @@
     configurable: true
   });
 
-  function formNamedImages(form) {
+  function formNamedImages(form: FormNode): FormNode[] {
     var root = form;
     while (true) {
-      var parent = intrinsic(root, 'parentNode');
+      var parent = intrinsic(root, 'parentNode') as FormNode | null | undefined;
       if (parent === null || parent === undefined) break;
       root = parent;
     }
@@ -299,29 +308,29 @@
       return [];
     }
     var all = root.querySelectorAll('img');
-    var found = [];
+    var found: FormNode[] = [];
     if (typeof globalThis.__zipFormOwnerFor !== 'function') return found;
     for (var index = 0; index < all.length; index++) {
-      if (globalThis.__zipFormOwnerFor(all[index]) === form) found.push(all[index]);
+      if ((globalThis.__zipFormOwnerFor as unknown as (el: FormNode) => unknown)(all[index]!) === form) found.push(all[index]!);
     }
     return found;
   }
 
-  function formNamedValue(form, name) {
+  function formNamedValue(form: FormNode, name: unknown): unknown {
     if (typeof name !== 'string' || name === '') return undefined;
     var list = formItems(form);
     recordPastNames(form, list);
     for (var index = 0; index < list.length; index++) {
-      if (list[index].getAttribute('id') === name) return list[index];
+      if (list[index]!.getAttribute('id') === name) return list[index]!;
     }
-    var matches = [];
+    var matches: FormNode[] = [];
     for (var at = 0; at < list.length; at++) {
-      if (list[at].getAttribute('name') === name) matches.push(list[at]);
+      if (list[at]!.getAttribute('name') === name) matches.push(list[at]!);
     }
     var images = formNamedImages(form);
     for (var image = 0; image < images.length; image++) {
-      if (images[image].getAttribute('id') === name || images[image].getAttribute('name') === name) {
-        matches.push(images[image]);
+      if (images[image]!.getAttribute('id') === name || images[image]!.getAttribute('name') === name) {
+        matches.push(images[image]!);
       }
     }
     if (matches.length === 0) {
@@ -335,13 +344,13 @@
     if (matches.length === 1) return matches[0];
     return namedRadioList(form, name, function () {
       var current = formItems(form);
-      var named = [];
+      var named: FormNode[] = [];
       for (var position = 0; position < current.length; position++) {
-        if (current[position].getAttribute('name') === name) named.push(current[position]);
+        if (current[position]!.getAttribute('name') === name) named.push(current[position]!);
       }
       var more = formNamedImages(form);
       for (var moreIndex = 0; moreIndex < more.length; moreIndex++) {
-        var image = more[moreIndex];
+        var image = more[moreIndex]!;
         if ((image.getAttribute('id') === name || image.getAttribute('name') === name) &&
             named.indexOf(image) === -1) {
           named.push(image);
@@ -350,21 +359,21 @@
       return named;
     });
   }
-  globalThis.__zipFormNamedGet = function (form, name) {
+  (globalThis as unknown as { __zipFormNamedGet: unknown }).__zipFormNamedGet = function (form: FormNode, name: unknown) {
     try {
       return formNamedValue(form, name);
     } catch (error) {
       return undefined;
     }
   };
-  globalThis.__zipFormHasNamed = function (form, name) {
+  (globalThis as unknown as { __zipFormHasNamed: unknown }).__zipFormHasNamed = function (form: FormNode, name: unknown) {
     try {
       return formNamedValue(form, name) !== undefined;
     } catch (error) {
       return false;
     }
   };
-  globalThis.__zipFormIndexedGet = function (form, index) {
+  (globalThis as unknown as { __zipFormIndexedGet: unknown }).__zipFormIndexedGet = function (form: FormNode, index: unknown) {
     var list = formItems(form);
     var number = Number(index);
     if (number < 0 || number >= list.length || number !== Math.floor(number)) {
@@ -372,7 +381,7 @@
     }
     return list[number];
   };
-  globalThis.__zipFormHasIndexed = function (form, index) {
+  (globalThis as unknown as { __zipFormHasIndexed: unknown }).__zipFormHasIndexed = function (form: FormNode, index: unknown) {
     var list = formItems(form);
     var number = Number(index);
     return number >= 0 && number < list.length && number === Math.floor(number);

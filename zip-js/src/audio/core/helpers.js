@@ -76,9 +76,6 @@
     function isObject(value) {
         return value !== null && (typeof value === 'object' || typeof value === 'function');
     }
-    // Installs an event handler IDL attribute, such as `onended`, on one
-    // prototype. The setter keeps the handler as a listener of `type` so the
-    // shared event dispatcher runs it.
     function installEventHandlerAttribute(prototype, name, type) {
         var slot = '__handler_' + name;
         Object.defineProperty(prototype, name, {
@@ -147,8 +144,6 @@
         }
         return copy;
     }
-    // An `AudioBuffer`: the channels are `Float32Array`s the page holds, so a
-    // write through `getChannelData` is visible to the renderer at once.
     function AudioBuffer(options) {
         if (!isObject(options)) {
             throw audioTypeError("Failed to construct 'AudioBuffer': the provided value is not of type 'AudioBufferOptions'");
@@ -1204,7 +1199,7 @@
     GainNode.prototype._process = function (inputs, outputs, start, count) {
         var input = inputs[0];
         var output = outputs[0];
-        if (input === null) {
+        if (input === null || input === undefined) {
             for (var channel = 0; channel < output.length; ++channel) {
                 output[channel].fill(0);
             }
@@ -1249,8 +1244,6 @@
             output[0][index] = f32(output[0][index] + value);
         }
     };
-    // ---------------------------------------------------------------------------
-    // Buffer source
     function AudioBufferSourceNode(context, options) {
         requireContext(context, 'AudioBufferSourceNode');
         AudioScheduledSourceNode.call(this, context, 1);
@@ -1270,22 +1263,22 @@
         applyNodeOptions(this, options);
         if (options !== undefined && isObject(options)) {
             if (hasMember(options, 'buffer')) {
-                this.buffer = options.buffer;
+                this.buffer = options['buffer'];
             }
             if (hasMember(options, 'loop')) {
-                this.loop = options.loop;
+                this.loop = options['loop'];
             }
             if (hasMember(options, 'loopStart')) {
-                this.loopStart = options.loopStart;
+                this.loopStart = options['loopStart'];
             }
             if (hasMember(options, 'loopEnd')) {
-                this.loopEnd = options.loopEnd;
+                this.loopEnd = options['loopEnd'];
             }
             if (hasMember(options, 'playbackRate')) {
-                this.playbackRate.value = options.playbackRate;
+                this.playbackRate.value = options['playbackRate'];
             }
             if (hasMember(options, 'detune')) {
-                this.detune.value = options.detune;
+                this.detune.value = options['detune'];
             }
         }
     }
@@ -1573,20 +1566,20 @@
         applyNodeOptions(this, options);
         if (options !== undefined && isObject(options)) {
             if (hasMember(options, 'periodicWave')) {
-                if (options.periodicWave === null || options.periodicWave === undefined) {
+                if (options['periodicWave'] === null || options['periodicWave'] === undefined) {
                     throw audioTypeError('The wave is not a PeriodicWave');
                 }
-                this.setPeriodicWave(options.periodicWave);
+                this.setPeriodicWave(options['periodicWave']);
             }
             if (hasMember(options, 'type')) {
-                checkEnum(options.type, { sine: true, square: true, sawtooth: true, triangle: true, custom: true }, 'oscillator type');
-                this.type = options.type;
+                checkEnum(options['type'], { sine: true, square: true, sawtooth: true, triangle: true, custom: true }, 'oscillator type');
+                this.type = options['type'];
             }
             if (hasMember(options, 'frequency')) {
-                this.frequency.value = options.frequency;
+                this.frequency.value = options['frequency'];
             }
             if (hasMember(options, 'detune')) {
-                this.detune.value = options.detune;
+                this.detune.value = options['detune'];
             }
         }
     }
@@ -1683,7 +1676,7 @@
         this._cyclePending = false;
         applyNodeOptions(this, options);
         if (options !== undefined && isObject(options) && hasMember(options, 'delayTime')) {
-            this.delayTime.value = options.delayTime;
+            this.delayTime.value = options['delayTime'];
         }
     }
     DelayNode.prototype = Object.create(AudioNode.prototype);
@@ -1809,7 +1802,7 @@
         this['__param_pan'] = audioNewParam(this, 'pan', 0, -1, 1, 'a-rate', false);
         applyNodeOptions(this, options);
         if (options !== undefined && isObject(options) && hasMember(options, 'pan')) {
-            this.pan.value = options.pan;
+            this.pan.value = options['pan'];
         }
     }
     StereoPannerNode.prototype = Object.create(AudioNode.prototype);
@@ -1888,20 +1881,20 @@
         applyNodeOptions(this, options);
         if (options !== undefined && isObject(options)) {
             if (hasMember(options, 'type')) {
-                checkEnum(options.type, BIQUAD_TYPES, 'biquad filter type');
-                this.type = options.type;
+                checkEnum(options['type'], BIQUAD_TYPES, 'biquad filter type');
+                this.type = options['type'];
             }
             if (hasMember(options, 'frequency')) {
-                this.frequency.value = options.frequency;
+                this.frequency.value = options['frequency'];
             }
             if (hasMember(options, 'detune')) {
-                this.detune.value = options.detune;
+                this.detune.value = options['detune'];
             }
             if (hasMember(options, 'Q')) {
-                this.Q.value = options.Q;
+                this.Q.value = options['Q'];
             }
             if (hasMember(options, 'gain')) {
-                this.gain.value = options.gain;
+                this.gain.value = options['gain'];
             }
         }
     }
@@ -2657,8 +2650,6 @@
             array[index] = Math.round((value + 1) * 127.5);
         }
     };
-    // ---------------------------------------------------------------------------
-    // Convolver
     function ConvolverNode(context, options) {
         requireContext(context, 'ConvolverNode');
         this._maxChannelCount = 2;
@@ -3045,22 +3036,22 @@
                 }
             }
             if (hasMember(options, 'refDistance')) {
-                this.refDistance = options.refDistance;
+                this.refDistance = options['refDistance'];
             }
             if (hasMember(options, 'maxDistance')) {
-                this.maxDistance = options.maxDistance;
+                this.maxDistance = options['maxDistance'];
             }
             if (hasMember(options, 'rolloffFactor')) {
-                this.rolloffFactor = options.rolloffFactor;
+                this.rolloffFactor = options['rolloffFactor'];
             }
             if (hasMember(options, 'coneInnerAngle')) {
-                this.coneInnerAngle = options.coneInnerAngle;
+                this.coneInnerAngle = options['coneInnerAngle'];
             }
             if (hasMember(options, 'coneOuterAngle')) {
-                this.coneOuterAngle = options.coneOuterAngle;
+                this.coneOuterAngle = options['coneOuterAngle'];
             }
             if (hasMember(options, 'coneOuterGain')) {
-                this.coneOuterGain = options.coneOuterGain;
+                this.coneOuterGain = options['coneOuterGain'];
             }
         }
     }
@@ -3282,8 +3273,8 @@
                 var elevation = ry / distance;
                 hrtfElevation = 1 + 0.05 * elevation;
             }
-            var left;
-            var rightGain;
+            var left = 0;
+            var rightGain = 0;
             if (input.length === 1) {
                 var position = (azimuth + 90) / 180;
                 if (position < 0) {
@@ -3330,8 +3321,6 @@
             }
         }
     };
-    // ---------------------------------------------------------------------------
-    // Script processor
     function ScriptProcessorNode(context, bufferSize, numberOfInputChannels, numberOfOutputChannels, token) {
         if (token !== __audioInternal) {
             throw audioTypeError("Illegal constructor");
@@ -3787,11 +3776,11 @@
         return result;
     }
     function asBuffer(channels) {
-        return {
+        return ({
             numberOfChannels: channels.length,
             length: channels.length === 0 ? 0 : channels[0].length,
             getChannelData: function (index) { return channels[index]; }
-        };
+        });
     }
     function outputChannelCount(context, node, inputs, index) {
         var name = node._interfaceName;
@@ -3814,7 +3803,7 @@
         }
         if (name === 'AudioBufferSourceNode') {
             var buffer = node._buffer;
-            if (buffer === null || !sourceIsActive(node, context)) {
+            if (buffer === null || buffer === undefined || !sourceIsActive(node, context)) {
                 return 0;
             }
             return buffer.numberOfChannels;
@@ -3832,12 +3821,12 @@
         if (name === 'ConvolverNode') {
             var inputChannels = inputs[0] === null || inputs[0] === undefined ? 0 : inputs[0].length;
             if (inputChannels === 0) {
-                if (!(node._tailRemaining > 0)) {
+                if (!((node._tailRemaining || 0) > 0)) {
                     return 0;
                 }
                 inputChannels = node._lastInputChannels || 1;
             }
-            var impulseChannels = node._buffer === null ? 1 : node._buffer.numberOfChannels;
+            var impulseChannels = node._buffer === null || node._buffer === undefined ? 1 : node._buffer.numberOfChannels;
             if (impulseChannels >= 2) {
                 return 2;
             }
@@ -3959,11 +3948,12 @@
             var counts = [];
             var rendered = [];
             for (var index = 0; index < connections.length; ++index) {
-                if (node._interfaceName === 'DelayNode' && memo.has(connections[index].node) &&
-                    memo.get(connections[index].node) === null) {
+                var connection = connections[index];
+                if (node._interfaceName === 'DelayNode' && memo.has(connection.node) &&
+                    memo.get(connection.node) === null) {
                     node._cyclePending = true;
                 }
-                var channels = renderNodeBus(context, connections[index].node, memo, start, count, connections[index].output);
+                var channels = renderNodeBus(context, connection.node, memo, start, count, connection.output);
                 rendered.push(channels);
                 if (channels !== null && channels !== undefined && channels.length > 0) {
                     counts.push(channels.length);
@@ -4026,7 +4016,8 @@
             var rendered = [];
             var counts = [];
             for (var item = 0; item < connections.length; ++item) {
-                var channels = renderNodeBus(context, connections[item].node, memo, start, count, connections[item].output);
+                var connection = connections[item];
+                var channels = renderNodeBus(context, connection.node, memo, start, count, connection.output);
                 rendered.push(channels);
                 if (channels !== null && channels !== undefined) {
                     counts.push(channels.length);
@@ -4222,8 +4213,6 @@
             catch (error) { }
         }
     };
-    // ---------------------------------------------------------------------------
-    // BaseAudioContext
     function BaseAudioContext(channels) {
         if (new.target !== undefined) {
             throw audioTypeError("Illegal constructor");
@@ -4596,8 +4585,6 @@
         }
         return resampled;
     }
-    // ---------------------------------------------------------------------------
-    // OfflineAudioContext
     function OfflineAudioContext(options, length, sampleRate) {
         var realmGlobal = (new.target && new.target.__zipRealmGlobal) || globalThis;
         if (!audioRealmIsFullyActive(realmGlobal)) {
@@ -4670,7 +4657,7 @@
     });
     OfflineAudioContext.prototype._destinationView = function (start, count) {
         var active = this._activeRender;
-        if (active === null || active === undefined) {
+        if (active === null || active === undefined || active.buffer === null) {
             return null;
         }
         var offset = start - active.start;
@@ -4910,8 +4897,6 @@
     Object.defineProperty(OfflineAudioContext.prototype, Symbol.toStringTag, {
         value: 'OfflineAudioContext', configurable: true
     });
-    // ---------------------------------------------------------------------------
-    // AudioContext
     function AudioContext(options) {
         var realmGlobal = (new.target && new.target.__zipRealmGlobal) || globalThis;
         if (!audioRealmIsFullyActive(realmGlobal)) {
@@ -5199,7 +5184,7 @@
             return Promise.reject(error);
         }
         var same = false;
-        if (typeof nextSink === 'object') {
+        if (typeof nextSink === 'object' && nextSink !== null) {
             same = typeof context._sinkId === 'object' && context._sinkId !== null &&
                 context._sinkId.type === nextSink.type;
         }
@@ -5462,8 +5447,6 @@
         });
     }
     installMediaDevices();
-    // ---------------------------------------------------------------------------
-    // HTMLMediaElement playback and MediaElementAudioSourceNode input
     var MEDIA_ELEMENT_RECORDS = new WeakMap();
     var MEDIA_ELEMENT_RECORD_LIST = [];
     function mediaElementIs(value) {
@@ -5506,7 +5489,8 @@
                 playEventScheduled: false,
                 endedScheduled: false,
                 sources: [],
-                error: null
+                error: null,
+                pendingDuration: NaN
             };
             MEDIA_ELEMENT_RECORDS.set(element, record);
             MEDIA_ELEMENT_RECORD_LIST.push(record);
@@ -5669,8 +5653,8 @@
         record.networkState = 2;
         record.loading = true;
         var mode = record.crossOrigin === null || record.crossOrigin === undefined ? 'no-cors' : 'cors';
-        var fetcher = typeof globalThis.__zipFetchMedia === 'function'
-            ? globalThis.__zipFetchMedia : globalThis.fetch;
+        var fetcher = (typeof globalThis.__zipFetchMedia === 'function'
+            ? globalThis.__zipFetchMedia : globalThis.fetch);
         if (typeof fetcher !== 'function') {
             mediaElementFinishLoad(element, record, token, null, true);
             return;
@@ -6213,6 +6197,7 @@
     function workletMakePort() {
         var prototype = typeof MessagePort === 'function' ? MessagePort.prototype : EventTarget.prototype;
         var port = Object.create(prototype);
+        var typedPort = port;
         port.onmessage = null;
         port.onmessageerror = null;
         port._peer = null;
@@ -6382,8 +6367,6 @@
         }
         return cloned;
     }
-    // ---------------------------------------------------------------------------
-    // Scope and processor registration
     function workletValidateDescriptors(constructor) {
         var value;
         try {
@@ -6759,8 +6742,6 @@
             workletCheckOptionsClone(value[keys[index]], isolated);
         }
     }
-    // ---------------------------------------------------------------------------
-    // AudioWorkletNode
     function AudioWorkletNode(context, name, options) {
         requireContext(context, 'AudioWorkletNode');
         if (typeof name !== 'string') {
@@ -6936,7 +6917,7 @@
             column = 1;
         return {
             message: message,
-            filename: filename || '',
+            filename: String(filename || ''),
             lineno: line,
             colno: column
         };

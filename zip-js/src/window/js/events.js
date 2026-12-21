@@ -60,15 +60,16 @@
             return false;
         }
         var ns = element.namespaceURI;
+        var localName = element.localName;
         if (ns === 'http://www.w3.org/2000/svg' &&
-            SVG_NEVER_RENDERED[element.localName] === true) {
+            SVG_NEVER_RENDERED[localName] === true) {
             return false;
         }
         if (typeof element.hasAttribute === 'function' &&
             element.hasAttribute('tabindex')) {
             return true;
         }
-        var name = element.localName;
+        var name = localName;
         if (name === 'a' || name === 'area') {
             return typeof element.hasAttribute === 'function' &&
                 element.hasAttribute('href');

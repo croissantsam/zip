@@ -1,6 +1,6 @@
 // --- srcset ---
 
-function validInteger(text) {
+function validInteger(text: string): boolean {
   if (text.length === 0) return false;
   for (var index = 0; index < text.length; index++) {
     var code = text.charCodeAt(index);
@@ -9,7 +9,7 @@ function validInteger(text) {
   return true;
 }
 
-function parseDescriptorNumber(text) {
+function parseDescriptorNumber(text: string): number | null {
   if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) {
     return null;
   }
@@ -18,11 +18,11 @@ function parseDescriptorNumber(text) {
   return value;
 }
 
-function parseSrcsetAttribute(input) {
+function parseSrcsetAttribute(input: unknown): SrcsetCandidate[] {
   var text = String(input);
   var length = text.length;
   var position = 0;
-  var candidates = [];
+  var candidates: SrcsetCandidate[] = [];
   while (position < length) {
     while (position < length &&
            (isAsciiWhitespace(text[position]) || text[position] === ',')) {
@@ -32,7 +32,7 @@ function parseSrcsetAttribute(input) {
     var start = position;
     while (position < length && !isAsciiWhitespace(text[position])) position++;
     var url = text.slice(start, position);
-    var descriptors = [];
+    var descriptors: string[] = [];
     if (url.endsWith(',')) {
       url = url.replace(/,+$/, '');
     } else {
@@ -83,13 +83,13 @@ function parseSrcsetAttribute(input) {
         }
       }
     }
-    var width = null;
-    var density = null;
-    var height = null;
+    var width: number | null = null;
+    var density: number | null = null;
+    var height: number | null = null;
     var error = false;
     for (var index = 0; index < descriptors.length && !error; index++) {
-      var descriptor = descriptors[index];
-      var last = descriptor[descriptor.length - 1];
+      var descriptor = descriptors[index]!;
+      var last = descriptor[descriptor.length - 1]!;
       var head = descriptor.slice(0, -1);
       if (last === 'w') {
         if (!validInteger(head)) { error = true; break; }

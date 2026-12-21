@@ -1,4 +1,3 @@
-
 (function () {
   'use strict';
 
@@ -8,7 +7,7 @@
   });
   NodeIterator.prototype.toString = function () { return '[object NodeIterator]'; };
 
-  function toUnsignedLong(value) {
+  function toUnsignedLong(value: unknown) {
     var number = Number(value);
     if (!isFinite(number)) {
       return 0;
@@ -22,7 +21,38 @@
     frameElement?: { isConnected?: boolean } | null;
   }
 
-  function realmGlobalOf(value): RealmGlobal {
+  interface TraversalNode {
+    nodeType: number;
+    parentNode: TraversalNode | null;
+    firstChild: TraversalNode | null;
+    lastChild: TraversalNode | null;
+    nextSibling: TraversalNode | null;
+    previousSibling: TraversalNode | null;
+  }
+
+  interface Pointer {
+    node: TraversalNode;
+    before: boolean;
+  }
+
+  type FilterFunction = (node: TraversalNode) => unknown;
+  type FilterValue = FilterFunction | { acceptNode: FilterFunction };
+
+  interface IteratorState {
+    __root: TraversalNode;
+    __reference: TraversalNode;
+    __pointerBefore: boolean;
+    __candidate: Pointer | null;
+    __active: boolean;
+    __whatToShow: number;
+    __filter: FilterValue | null;
+  }
+
+  interface IteratorRef {
+    deref(): IteratorState | undefined;
+  }
+
+  function realmGlobalOf(value: unknown): RealmGlobal {
     if (typeof globalThis.__zipRealmGlobalOf === 'function') {
       try {
         var global = globalThis.__zipRealmGlobalOf(value);
@@ -34,18 +64,20 @@
     return globalThis as unknown as RealmGlobal;
   }
 
-  function inRealm(error, realm) {
-    if (realm === null || realm === undefined || realm === globalThis) return error;
+  function inRealm(error: unknown, realm: RealmGlobal): unknown {
+    if (realm === null || realm === undefined ||
+        (realm as unknown) === globalThis) return error;
     if (!(error instanceof TypeError)) return error;
     try {
-      if (error instanceof realm.TypeError) return error;
-      return new realm.TypeError(String(error.message));
+      if (error instanceof (realm.TypeError as new (message: string) => Error)) return error;
+      return new (realm.TypeError as new (message: string) => Error)(
+        String((error as { message?: unknown }).message));
     } catch (ignored) {
       return error;
     }
   }
 
-  function filterNode(iterator, node) {
+  function filterNode(iterator: IteratorState, node: TraversalNode): number {
     if (iterator.__active) {
       throw new DOMException('The filter is already active.', 'InvalidStateError');
     }
@@ -60,9 +92,11 @@
     // A filter of a document that is not fully active is not called: the
     // realm of a removed frame has no active browsing context.
     var realm = realmGlobalOf(filter);
-    var callback;
+    var callback: FilterFunction | undefined;
     try {
-      callback = typeof filter === 'function' ? filter : filter.acceptNode;
+      callback = typeof filter === 'function'
+        ? filter
+        : (filter as { acceptNode: FilterFunction }).acceptNode;
     } catch (error) {
       throw inRealm(error, realm);
     }
@@ -77,17 +111,18 @@
         throw new DOMException('The document is not fully active.', 'InvalidStateError');
       }
     } catch (error) {
-      if (error !== null && typeof error === 'object' && error.name === 'InvalidStateError') {
+      if (error !== null && typeof error === 'object' &&
+          (error as { name?: unknown }).name === 'InvalidStateError') {
         throw error;
       }
     }
     iterator.__active = true;
     try {
-      var result;
+      var result: unknown;
       try {
         result = typeof filter === 'function'
-          ? filter(node)
-          : filter.acceptNode(node);
+          ? (filter as FilterFunction)(node)
+          : (filter as { acceptNode: FilterFunction }).acceptNode(node);
       } catch (error) {
         throw inRealm(error, realm);
       }
@@ -100,8 +135,8 @@
     }
   }
 
-  function isInclusiveAncestor(ancestor, node) {
-    var current = node;
+  function isInclusiveAncestor(ancestor: TraversalNode, node: TraversalNode): boolean {
+    var current: TraversalNode | null | undefined = node;
     while (current !== null && current !== undefined) {
       if (current === ancestor) {
         return true;
@@ -111,19 +146,19 @@
     return false;
   }
 
-  function lastDescendant(node) {
+  function lastDescendant(node: TraversalNode): TraversalNode {
     var current = node;
     while (current.lastChild) {
-      current = current.lastChild;
+      current = current.lastChild!;
     }
     return current;
   }
 
-  function firstFollowing(node, root) {
+  function firstFollowing(node: TraversalNode, root: TraversalNode): TraversalNode | null {
     if (node.firstChild) {
       return node.firstChild;
     }
-    var current = node;
+    var current: TraversalNode | null | undefined = node;
     while (current !== null && current !== root) {
       if (current.nextSibling) {
         return current.nextSibling;
@@ -133,21 +168,21 @@
     return null;
   }
 
-  function firstPreceding(node, root) {
+  function firstPreceding(node: TraversalNode, root: TraversalNode): TraversalNode | null {
     if (node === root) {
       return null;
     }
     if (node.previousSibling) {
-      return lastDescendant(node.previousSibling);
+      return lastDescendant(node.previousSibling!);
     }
     var parent = node.parentNode;
-    if (parent === null) {
+    if (parent === null || parent === undefined) {
       return null;
     }
     return parent === root ? root : parent;
   }
 
-  function firstFollowingOutside(node, root) {
+  function firstFollowingOutside(node: TraversalNode, root: TraversalNode): TraversalNode | null {
     var next = node.firstChild ? firstFollowing(lastDescendant(node), root) : firstFollowing(node, root);
     while (next !== null && isInclusiveAncestor(node, next)) {
       next = firstFollowing(next, root);
@@ -155,7 +190,7 @@
     return next;
   }
 
-  function firstPrecedingOutside(node, root) {
+  function firstPrecedingOutside(node: TraversalNode, root: TraversalNode): TraversalNode | null {
     var previous = firstPreceding(node, root);
     while (previous !== null && isInclusiveAncestor(node, previous)) {
       previous = firstPreceding(previous, root);
@@ -163,7 +198,7 @@
     return previous;
   }
 
-  function adjustPointer(pointer, iterator, removed) {
+  function adjustPointer(pointer: Pointer, iterator: IteratorState, removed: TraversalNode): Pointer {
     if (!isInclusiveAncestor(removed, pointer.node) || isInclusiveAncestor(removed, iterator.__root)) {
       return pointer;
     }
@@ -174,17 +209,18 @@
       }
       var fallback = removed.previousSibling === null
         ? removed.parentNode
-        : lastDescendant(removed.previousSibling);
-      return fallback === null ? pointer : { node: fallback, before: false };
+        : lastDescendant(removed.previousSibling!);
+      return fallback === null || fallback === undefined ? pointer : { node: fallback, before: false };
     }
     var previous = firstPrecedingOutside(removed, iterator.__root);
     if (previous !== null) {
       return { node: previous, before: false };
     }
-    return removed.parentNode === null ? pointer : { node: removed.parentNode, before: false };
+    return removed.parentNode === null || removed.parentNode === undefined
+      ? pointer : { node: removed.parentNode, before: false };
   }
 
-  function adjustForRemoval(iterator, removed) {
+  function adjustForRemoval(iterator: IteratorState, removed: TraversalNode): void {
     var reference = adjustPointer(
       { node: iterator.__reference, before: iterator.__pointerBefore },
       iterator, removed
@@ -198,73 +234,73 @@
 
   // A traversal of a document that is not fully active throws before it
   // calls the filter: the realm of a removed frame is no longer active.
-  function requireActive() {
-    var frame = globalThis.frameElement;
+  function requireActive(): void {
+    var frame = (globalThis as unknown as { frameElement?: { isConnected?: boolean } | null }).frameElement;
     if (frame !== null && frame !== undefined && frame.isConnected === false) {
       throw new DOMException('The document is not fully active.', 'InvalidStateError');
     }
   }
 
-  function traverse(iterator, type) {
+  function traverse(iterator: IteratorState, type: string): TraversalNode | null {
     requireActive();
     iterator.__candidate = { node: iterator.__reference, before: iterator.__pointerBefore };
-    var result = null;
-    var filtered = null;
+    var result: number | null = null;
+    var filtered: TraversalNode | null = null;
     while (true) {
       if (type === 'next') {
-        if (iterator.__candidate.before) {
-          iterator.__candidate = { node: iterator.__candidate.node, before: false };
+        if (iterator.__candidate!.before) {
+          iterator.__candidate = { node: iterator.__candidate!.node, before: false };
         } else {
-          var following = firstFollowing(iterator.__candidate.node, iterator.__root);
+          var following = firstFollowing(iterator.__candidate!.node, iterator.__root);
           if (following === null) {
             break;
           }
           iterator.__candidate = { node: following, before: false };
         }
-      } else if (iterator.__candidate.before) {
-        var preceding = firstPreceding(iterator.__candidate.node, iterator.__root);
+      } else if (iterator.__candidate!.before) {
+        var preceding = firstPreceding(iterator.__candidate!.node, iterator.__root);
         if (preceding === null) {
           break;
         }
         iterator.__candidate = { node: preceding, before: true };
       } else {
-        iterator.__candidate = { node: iterator.__candidate.node, before: true };
+        iterator.__candidate = { node: iterator.__candidate!.node, before: true };
       }
-      filtered = iterator.__candidate.node;
+      filtered = iterator.__candidate!.node;
       result = filterNode(iterator, filtered);
       if (result === 1) {
         break;
       }
     }
     if (result === 1) {
-      iterator.__reference = iterator.__candidate.node;
-      iterator.__pointerBefore = iterator.__candidate.before;
+      iterator.__reference = iterator.__candidate!.node;
+      iterator.__pointerBefore = iterator.__candidate!.before;
     }
     iterator.__candidate = null;
     return result === 1 ? filtered : null;
   }
 
   Object.defineProperty(NodeIterator.prototype, 'root', {
-    get: function () { return this.__root; }, configurable: true
+    get: function (this: IteratorState) { return this.__root; }, configurable: true
   });
   Object.defineProperty(NodeIterator.prototype, 'referenceNode', {
-    get: function () { return this.__reference; }, configurable: true
+    get: function (this: IteratorState) { return this.__reference; }, configurable: true
   });
   Object.defineProperty(NodeIterator.prototype, 'pointerBeforeReferenceNode', {
-    get: function () { return this.__pointerBefore; }, configurable: true
+    get: function (this: IteratorState) { return this.__pointerBefore; }, configurable: true
   });
   Object.defineProperty(NodeIterator.prototype, 'whatToShow', {
-    get: function () { return this.__whatToShow; }, configurable: true
+    get: function (this: IteratorState) { return this.__whatToShow; }, configurable: true
   });
   Object.defineProperty(NodeIterator.prototype, 'filter', {
-    get: function () { return this.__filter; }, configurable: true
+    get: function (this: IteratorState) { return this.__filter; }, configurable: true
   });
   Object.defineProperty(NodeIterator.prototype, 'nextNode', {
-    value: function () { return traverse(this, 'next'); },
+    value: function (this: IteratorState) { return traverse(this, 'next'); },
     writable: true, configurable: true
   });
   Object.defineProperty(NodeIterator.prototype, 'previousNode', {
-    value: function () { return traverse(this, 'previous'); },
+    value: function (this: IteratorState) { return traverse(this, 'previous'); },
     writable: true, configurable: true
   });
   Object.defineProperty(NodeIterator.prototype, 'detach', {
@@ -272,37 +308,39 @@
   });
 
   (globalThis as unknown as { __zipIterators: unknown[] }).__zipIterators = [];
-  globalThis.__zipNotifyRemoval = function (removed) {
+  (globalThis as unknown as { __zipNotifyRemoval: (removed: TraversalNode | null | undefined) => void }).__zipNotifyRemoval = function (removed: TraversalNode | null | undefined): void {
     if (removed === null || removed === undefined) {
       return;
     }
-    var list = globalThis.__zipIterators;
-    var kept = [];
+    var list = (globalThis as unknown as { __zipIterators: IteratorRef[] }).__zipIterators;
+    var kept: IteratorRef[] = [];
     for (var index = 0; index < list.length; index++) {
-      var iterator = list[index].deref();
+      var iterator = list[index]!.deref();
       if (!iterator) {
         continue;
       }
-      kept.push(list[index]);
+      kept.push(list[index]!);
       adjustForRemoval(iterator, removed);
     }
-    (globalThis as unknown as { __zipIterators: unknown[] }).__zipIterators = kept;
+    (globalThis as unknown as { __zipIterators: IteratorRef[] }).__zipIterators = kept;
   };
 
-  globalThis.__zipCreateNodeIterator = function (root, whatToShow, filter) {
+  globalThis.__zipCreateNodeIterator = function (
+    root: unknown, whatToShow: unknown, filter: unknown
+  ): unknown {
     if (!(root instanceof Node)) {
       throw new TypeError(
         "Failed to execute 'createNodeIterator' on 'Document': The root must be a node."
       );
     }
-    var iterator = Object.create(NodeIterator.prototype);
-    iterator.__root = root;
-    iterator.__reference = root;
+    var iterator = Object.create(NodeIterator.prototype) as IteratorState;
+    iterator.__root = (root as unknown as TraversalNode);
+    iterator.__reference = (root as unknown as TraversalNode);
     iterator.__pointerBefore = true;
     iterator.__candidate = null;
     iterator.__active = false;
     iterator.__whatToShow = whatToShow === undefined ? 0xFFFFFFFF : toUnsignedLong(whatToShow);
-    iterator.__filter = filter === undefined ? null : filter;
+    iterator.__filter = filter === undefined ? null : (filter as FilterValue);
     (globalThis.__zipIterators as unknown as unknown[]).push(
       typeof WeakRef === 'function'
         ? new WeakRef(iterator)

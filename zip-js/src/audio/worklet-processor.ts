@@ -1,10 +1,21 @@
+interface WorkletConstruction {
+  used: boolean;
+  port: MessagePort;
+}
+interface WorkletProcessorState {
+  _port: MessagePort;
+}
+interface AudioParamMapState {
+  _map: Map<string, AudioParam>;
+}
+
 // The AudioWorklet: its global scope, processors, ports and parameter map.
 // The processor code runs in the page realm through a scope object, so no V8
 // context or host bridge beyond the module loader is needed.
 
-var __workletConstruction = null;
+var __workletConstruction: WorkletConstruction | null = null;
 
-function AudioWorkletProcessor() {
+function AudioWorkletProcessor(this: WorkletProcessorState) {
   if (!(this instanceof AudioWorkletProcessor)) {
     throw audioTypeError("Failed to construct 'AudioWorkletProcessor': constructor requires 'new'.");
   }
@@ -20,37 +31,37 @@ function AudioWorkletProcessor() {
 AudioWorkletProcessor.prototype = Object.create(Object.prototype);
 AudioWorkletProcessor.prototype.constructor = AudioWorkletProcessor;
 Object.defineProperty(AudioWorkletProcessor.prototype, 'port', {
-  get: function () { return this._port; }, configurable: true
+  get: function (this: WorkletProcessorState) { return this._port; }, configurable: true
 });
 Object.defineProperty(AudioWorkletProcessor.prototype, Symbol.toStringTag, {
   value: 'AudioWorkletProcessor', configurable: true
 });
 
-function AudioParamMap(entries, token) {
+function AudioParamMap(this: AudioParamMapState, entries: Iterable<[string, AudioParam]>, token: unknown) {
   if (token !== __audioInternal) {
     throw audioTypeError("Illegal constructor");
   }
   this._map = new Map(entries);
 }
 Object.defineProperty(AudioParamMap.prototype, 'size', {
-  get: function () { return this._map.size; }, configurable: true
+  get: function (this: AudioParamMapState) { return this._map.size; }, configurable: true
 });
-AudioParamMap.prototype.get = function (key) {
+AudioParamMap.prototype.get = function (this: AudioParamMapState, key: unknown) {
   return this._map.get(String(key));
 };
-AudioParamMap.prototype.has = function (key) {
+AudioParamMap.prototype.has = function (this: AudioParamMapState, key: unknown) {
   return this._map.has(String(key));
 };
-AudioParamMap.prototype.keys = function () { return this._map.keys(); };
-AudioParamMap.prototype.values = function () { return this._map.values(); };
-AudioParamMap.prototype.entries = function () { return this._map.entries(); };
-AudioParamMap.prototype.forEach = function (callback, thisArg) {
+AudioParamMap.prototype.keys = function (this: AudioParamMapState) { return this._map.keys(); };
+AudioParamMap.prototype.values = function (this: AudioParamMapState) { return this._map.values(); };
+AudioParamMap.prototype.entries = function (this: AudioParamMapState) { return this._map.entries(); };
+AudioParamMap.prototype.forEach = function (this: AudioParamMapState, callback: (value: AudioParam, key: string, map: Map<string, AudioParam>) => void, thisArg: unknown): void {
   var map = this._map;
-  map.forEach(function (value, key) {
+  map.forEach(function (this: Map<string, AudioParam>, value: AudioParam, key: string) {
     callback.call(thisArg, value, key, this);
   }, this);
 };
-AudioParamMap.prototype[Symbol.iterator] = function () {
+AudioParamMap.prototype[Symbol.iterator] = function (this: AudioParamMapState) {
   return this._map[Symbol.iterator]();
 };
 Object.defineProperty(AudioParamMap.prototype, Symbol.toStringTag, {

@@ -122,7 +122,7 @@
             return algorithm;
         }
         if (algorithm !== null && typeof algorithm === 'object' &&
-            typeof algorithm.name === 'string') {
+            algorithm.name === 'string') {
             return algorithm.name;
         }
         throw new TypeError('The algorithm is not an AlgorithmIdentifier');

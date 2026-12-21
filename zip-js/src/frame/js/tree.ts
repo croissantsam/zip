@@ -1,14 +1,14 @@
   // True for a frame element: an `iframe`, an obsolete `frame`, and the
   // embedded browsing contexts of `object` and `embed`.
-  function isFrame(frame) {
-    var tag = frame.localName;
+  function isFrame(frame: unknown): frame is FrameElement {
+    var tag = (frame as Element).localName;
     return tag === 'iframe' || tag === 'frame' || tag === 'object' || tag === 'embed';
   }
 
   // Runs the insertion steps of one frame, in the order of the tree write.
-  (globalThis as unknown as Record<string, unknown>).__zipFrameInsert = function (frame) {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameInsert'] = function (frame: unknown): void {
     if (frame === null || frame === undefined || typeof frame !== 'object' ||
-        frame.nodeType !== 1 || !isFrame(frame)) {
+        (frame as Node).nodeType !== 1 || !isFrame(frame)) {
       return;
     }
     schedule(frame);
@@ -17,22 +17,22 @@
   // Runs the unload events of the frames a tree write removes from the
   // document. The write has not run yet, so the frame is still connected and
   // its window can run the handlers a page gave it.
-  (globalThis as unknown as Record<string, unknown>).__zipFrameDisconnect = function (node) {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameDisconnect'] = function (node: unknown): void {
     if ((globalThis.__zipSuppressFrameDisconnect as unknown) === true) {
       return;
     }
     if (node === null || node === undefined || typeof node !== 'object') {
       return;
     }
-    var frames = [];
-    collectTree(node, frames);
-    var leaving = [];
+    var frames: FrameElement[] = [];
+    collectTree(node as Node, frames);
+    var leaving: FrameWindow[] = [];
     for (var index = 0; index < frames.length; index++) {
-      var frame = frames[index];
+      var frame = frames[index]!;
       if (frame.isConnected !== true || frame.parentNode === null) {
         continue;
       }
-      var window_ = WINDOWS.get(frame);
+      var window_ = WINDOWS.get(frame) as FrameWindow | undefined;
       if (window_ === undefined || window_ === null ||
           window_.__zipFrameActive === false) {
         continue;
@@ -45,11 +45,11 @@
     // A navigation the frame intercepted fails as soon as the frame leaves the
     // document, before the tree write runs.
     for (var abortAt = 0; abortAt < leaving.length; abortAt++) {
-      if (typeof leaving[abortAt].__zipNavigationAbort === 'function') {
-        leaving[abortAt].__zipNavigationAbort();
+      if (typeof leaving[abortAt]!.__zipNavigationAbort === 'function') {
+        leaving[abortAt]!.__zipNavigationAbort!();
       }
-      if (typeof leaving[abortAt].__zipNavigationDetach === 'function') {
-        leaving[abortAt].__zipNavigationDetach();
+      if (typeof leaving[abortAt]!.__zipNavigationDetach === 'function') {
+        leaving[abortAt]!.__zipNavigationDetach!();
       }
     }
     // A move keeps the document of the frame, so it aborts the navigation
@@ -58,7 +58,7 @@
       return;
     }
     for (var pendingAt = 0; pendingAt < leaving.length; pendingAt++) {
-      var detachedWindow = leaving[pendingAt];
+      var detachedWindow = leaving[pendingAt]!;
       try {
         var registry = globalThis.__zipDetachedWindows as unknown as unknown[] | undefined;
         if (!Array.isArray(registry)) {
@@ -75,28 +75,28 @@
     }
   };
   // Fires the pending unload events after the tree write removed the frame.
-  (globalThis as unknown as Record<string, unknown>).__zipFrameDisconnectAfter = function () {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameDisconnectAfter'] = function (): void {
     if (PENDING_UNLOAD.length === 0) return;
     var leaving = PENDING_UNLOAD;
     PENDING_UNLOAD = [];
     globalThis.__zipSetUnloading(true);
     try {
       for (var at = 0; at < leaving.length; at++) {
-        var window_ = leaving[at];
+        var window_ = leaving[at]!;
         if (window_.__zipFrameActive === false) {
           continue;
         }
-        fireUnload(window_, window_.document);
+        fireUnload(window_ as unknown as LifecycleTarget, window_.document as unknown as LifecycleTarget | null | undefined);
         window_.__zipFrameActive = false;
       }
     } finally {
       globalThis.__zipSetUnloading(false);
     }
   };
-  var PENDING_UNLOAD = [];
+  var PENDING_UNLOAD: FrameWindow[] = [];
 
   // Collects the frames a tree write brings into the document, in tree order.
-  function collectTree(node, into) {
+  function collectTree(node: Node | null, into: FrameElement[]): void {
     if (node === null || typeof node !== 'object') {
       return;
     }
@@ -119,30 +119,30 @@
   // The tree methods are installed after the modules, so the wrapper of this
   // module is written first and reaches the current function when it runs: the
   // wrapper of the other modules still applies, and none is lost.
-  function wrapTree(target, name) {
+  function wrapTree(target: Record<string, unknown>, name: string): void {
     var known = target[name];
-    if (typeof known === 'function' && known.__zipFrameWrap) {
+    if (typeof known === 'function' && (known as { __zipFrameWrap?: boolean }).__zipFrameWrap) {
       return;
     }
     var original = typeof known === 'function' ? known : null;
-    var wrapped = function () {
+    var wrapped = function (this: unknown) {
       // A fragment is empty once its children move, so its frames are read
       // before the call, in tree order. All frames are connected before any
       // insertion steps run, so a frame whose turn has not come yet stays out
       // of the frame tree.
-      var brought = [];
+      var brought: FrameElement[] = [];
       var count = name === 'append' || name === 'prepend'
         ? arguments.length : Math.min(1, arguments.length);
       for (var index = 0; index < count; index++) {
-        collectTree(arguments[index], brought);
+        collectTree(arguments[index] as Node, brought);
       }
       for (index = 0; index < brought.length; index++) {
         // A move keeps the document of a frame: only a plain
         // `insertBefore` of a connected frame reloads it.
-        if (name !== 'moveBefore' && brought[index].isConnected === true) {
-          MOVED.add(brought[index]);
+        if (name !== 'moveBefore' && brought[index]!.isConnected === true) {
+          MOVED.add(brought[index]!);
         }
-        INSERTING.add(brought[index]);
+        INSERTING.add(brought[index]!);
       }
       var current = TREE[name];
       var call = typeof current === 'function' ? current : original;
@@ -151,7 +151,7 @@
       }
       var result = call.apply(this, arguments);
       for (index = 0; index < brought.length; index++) {
-        schedule(brought[index]);
+        schedule(brought[index]!);
       }
       return result;
     };
@@ -176,35 +176,35 @@
   // `src` and `srcdoc` of a frame are attributes; other elements keep their
   // current surface, where neither property exists.
   Object.defineProperty(ELEMENT, 'src', {
-    get: function () {
+    get: function (this: Element) {
       return isFrame(this) ? plainGet(this, 'src') || '' : undefined;
     },
-    set: function (value) {
+    set: function (this: Element, value: unknown) {
       if (!isFrame(this)) {
         return;
       }
       this.setAttribute('src', String(value));
-      try { this.__zipForceReload = true; } catch (error) {}
-      schedule(this);
+      try { (this as FrameElement).__zipForceReload = true; } catch (error) {}
+      schedule(this as FrameElement);
     },
     configurable: true
   });
   Object.defineProperty(ELEMENT, 'srcdoc', {
-    get: function () {
+    get: function (this: Element) {
       return this.localName === 'iframe' ? plainGet(this, 'srcdoc') || '' : undefined;
     },
-    set: function (value) {
+    set: function (this: Element, value: unknown) {
       if (this.localName !== 'iframe') {
         return;
       }
       this.setAttribute('srcdoc', String(value));
-      try { this.__zipForceReload = true; } catch (error) {}
-      schedule(this);
+      try { (this as FrameElement).__zipForceReload = true; } catch (error) {}
+      schedule(this as FrameElement);
     },
     configurable: true
   });
 
-  function hasBrowsingContext(frame) {
+  function hasBrowsingContext(frame: FrameElement): boolean {
     var owner = frame.ownerDocument;
     return owner !== null && owner !== undefined &&
       owner.defaultView !== null && owner.defaultView !== undefined;
@@ -213,7 +213,7 @@
   // A removed frame keeps its window and document while its unload handlers
   // run, so those handlers can still read `contentWindow` and
   // `contentDocument`; it has no browsing context after that dispatch.
-  function frameHasContext(frame) {
+  function frameHasContext(frame: FrameElement): boolean {
     if (INSERTING.has(frame) || !hasBrowsingContext(frame)) {
       return false;
     }
@@ -229,7 +229,7 @@
   }
 
   Object.defineProperty(ELEMENT, 'contentDocument', {
-    get: function () {
+    get: function (this: Element) {
       if (!isFrame(this)) {
         return null;
       }
@@ -238,27 +238,27 @@
         return null;
       }
       // A cross-origin document is not exposed to the page that holds it.
-      if (frameIsCrossOrigin(this)) {
+      if (frameIsCrossOrigin(this as FrameElement)) {
         return null;
       }
       // A frame that reads no resource has its document; a frame with a `src`
       // reports the one its load built, or null while it loads.
-      return immediate(this) ? documentOf(this) : built(this);
+      return immediate(this as FrameElement) ? documentOf(this as FrameElement) : built(this as FrameElement);
     },
     configurable: true
   });
   Object.defineProperty(ELEMENT, 'contentWindow', {
-    get: function () {
+    get: function (this: Element) {
       if (!isFrame(this)) {
         return null;
       }
       // A frame outside a document has no browsing context. A frame that is
       // connected but waits for its insertion steps has none yet either.
-      if (!frameHasContext(this)) {
+      if (!frameHasContext(this as FrameElement)) {
         return null;
       }
-      if (this.__zipCspOpaqueBlocked === true) {
-        var blocked = BLOCKED_WINDOWS.get(this);
+      if ((this as FrameElement).__zipCspOpaqueBlocked === true) {
+        var blocked = BLOCKED_WINDOWS.get(this) as Record<string, unknown> | undefined;
         if (blocked === undefined) {
           blocked = {};
           var securityThrow = function () {
@@ -281,15 +281,15 @@
       if (NAVIGATING.has(this) && WINDOWS.has(this)) {
         return WINDOWS.get(this);
       }
-      if (immediate(this)) {
-        documentOf(this);
+      if (immediate(this as FrameElement)) {
+        documentOf(this as FrameElement);
       }
-      return windowOf(this);
+      return windowOf(this as FrameElement);
     },
     configurable: true
   });
 
-  (globalThis as unknown as Record<string, unknown>).__zipFrameWindowByName = function (name) {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameWindowByName'] = function (name: unknown): unknown {
     var document_ = globalThis.document;
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') {
@@ -298,7 +298,7 @@
     var wanted = String(name);
     var frames = document_.querySelectorAll('iframe,frame,object,embed');
     for (var index = 0; index < frames.length; index++) {
-      var frame = frames[index] as unknown as { contentWindow?: unknown };
+      var frame = frames[index] as unknown as FrameElement;
       var frameName = plainGet(frame, 'name');
       if (frameName === null || String(frameName) !== wanted) continue;
       var view = frame.contentWindow;
@@ -311,7 +311,7 @@
   // with a frame target does. The frame resets its document and fires `load`,
   // so the address of the frame window follows the new source. Returns whether
   // a frame of the page took the navigation.
-  (globalThis as unknown as Record<string, unknown>).__zipNavigateFrame = function (name, url) {
+  (globalThis as unknown as Record<string, unknown>)['__zipNavigateFrame'] = function (name: unknown, url: unknown): boolean {
     var document_ = globalThis.document;
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') {
@@ -320,7 +320,7 @@
     var wanted = String(name);
     var frames = document_.querySelectorAll('iframe');
     for (var index = 0; index < frames.length; index++) {
-      var frame = frames[index];
+      var frame = frames[index]!;
       if (String(plainGet(frame, 'name') || '') !== wanted) {
         continue;
       }
@@ -336,8 +336,8 @@
 
   // `document.defaultView` of a frame document is the window of its frame. The
   // getter in `bindings` asks here, because only this module knows the frame.
-  (globalThis as unknown as Record<string, unknown>).__zipDefaultViewOf = function (viewDocument) {
-    var frame = FRAMES_OF.get(viewDocument);
+  (globalThis as unknown as Record<string, unknown>)['__zipDefaultViewOf'] = function (viewDocument: unknown): FrameWindow | null {
+    var frame = FRAMES_OF.get(viewDocument as object) as FrameElement | undefined;
     if (frame === undefined) {
       return null;
     }
@@ -346,7 +346,7 @@
 
   // A direct attribute write of `src` or `srcdoc` starts a frame navigation,
   // as the wrapped attribute bridges do for reflected properties.
-  (globalThis as unknown as Record<string, unknown>).__zipFrameAttributeChanged = function (element, name) {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameAttributeChanged'] = function (element: unknown, name: unknown): void {
     noteAttribute(element, name);
   };
 
@@ -370,11 +370,11 @@
   // comes from the property, from `setAttribute` or from the reflection of a
   // content attribute. The attribute bridges exist before this module, and the
   // reflection module reads them after it, so it sees these wrappers.
-  function noteAttribute(element, name) {
-    if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
+  function noteAttribute(element: unknown, name: unknown): void {
+    if (element === null || typeof element !== 'object' || (element as Node).nodeType !== 1) {
       return;
     }
-    var sourceName = element.localName === 'object' ? 'data' : 'src';
+    var sourceName = (element as Element).localName === 'object' ? 'data' : 'src';
     if (!isFrame(element) || (name !== sourceName && name !== 'srcdoc')) {
       return;
     }
@@ -382,7 +382,7 @@
       if (plainGet(element, 'srcdoc') === null) {
         return;
       }
-      var window_ = WINDOWS.get(element);
+      var window_ = WINDOWS.get(element) as FrameWindow | undefined;
       if (window_ !== undefined && window_ !== null &&
           typeof window_.__zipNavigationSrcdoc === 'function') {
         if (window_.__zipNavigationSrcdoc('about:srcdoc') === false) {
@@ -397,22 +397,22 @@
     try { element.__zipForceReload = true; } catch (error) {}
     schedule(element);
   }
-  function wrapAttribute(name, read) {
-    var original = globalThis[name];
-    if (typeof original !== 'function' || original.__zipFrameAttribute === true) {
+  function wrapAttribute(name: string, read: (args: unknown[]) => unknown): void {
+    var original = (globalThis as unknown as Record<string, unknown>)[name];
+    if (typeof original !== 'function' || (original as { __zipFrameAttribute?: boolean }).__zipFrameAttribute === true) {
       return;
     }
-    var wrapped = function () {
-      var result = original.apply(this, arguments);
-      noteAttribute(arguments[0], read(arguments));
+    var wrapped = function (this: unknown) {
+      var result = (original as (...args: unknown[]) => unknown).apply(this, arguments as unknown as unknown[]);
+      noteAttribute(arguments[0], read(arguments as unknown as unknown[]));
       return result;
     };
     (wrapped as unknown as { __zipFrameAttribute?: boolean }).__zipFrameAttribute = true;
-    globalThis[name] = wrapped;
+    (globalThis as unknown as Record<string, unknown>)[name] = wrapped;
   }
-  wrapAttribute('__zipAttributeSet', function (args) { return args[1]; });
-  wrapAttribute('__zipAttributeSetNS', function (args) { return args[3]; });
-  wrapAttribute('__zipAttributeSetNode', function (args) { return args[1]; });
-  wrapAttribute('__zipAttributeRemove', function (args) { return args[1]; });
+  wrapAttribute('__zipAttributeSet', function (args: unknown[]) { return args[1]; });
+  wrapAttribute('__zipAttributeSetNS', function (args: unknown[]) { return args[3]; });
+  wrapAttribute('__zipAttributeSetNode', function (args: unknown[]) { return args[1]; });
+  wrapAttribute('__zipAttributeRemove', function (args: unknown[]) { return args[1]; });
 })();
 

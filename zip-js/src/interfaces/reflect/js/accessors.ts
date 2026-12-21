@@ -1,4 +1,4 @@
-  function reflectRead(element, name, spec) {
+  function reflectRead(element: ReflectElement, name: string, spec: ReflectSpec | string): unknown {
     if (typeof spec === 'string') spec = {t: spec};
     if (name === 'nonce' && NONCE.has(element)) {
       return NONCE.get(element);
@@ -41,9 +41,9 @@
         var fallback = spec.d !== undefined ? spec.d : '';
         if (fallback === null) return null;
         if (typeof fallback === 'object') {
-          return spec.k.length > 0 ? spec.k[spec.k.length - 1] : '';
+          return spec.k!.length > 0 ? spec.k![spec.k!.length - 1] : '';
         }
-        if (spec.nc !== undefined && spec.nc !== null && spec.nc[fallback] !== undefined) {
+        if (typeof fallback === 'string' && spec.nc !== undefined && spec.nc !== null && spec.nc[fallback] !== undefined) {
           return spec.nc[fallback];
         }
         return fallback;
@@ -88,8 +88,8 @@
     if (kind === 'c') {
       var parsed = raw === null ? null : parseNonnegative(raw);
       if (parsed === null) return spec.d !== undefined ? spec.d : spec.lo;
-      if (parsed < spec.lo) return spec.lo;
-      if (parsed > spec.hi) return spec.hi;
+      if (parsed < spec.lo!) return spec.lo;
+      if (parsed > spec.hi!) return spec.hi;
       return parsed;
     }
     if (kind === 'd') {
@@ -106,7 +106,7 @@
     return undefined;
   }
 
-  function reflectWrite(element, name, spec, value) {
+  function reflectWrite(element: ReflectElement, name: string, spec: ReflectSpec | string, value: unknown): void {
     if (typeof spec === 'string') spec = {t: spec};
     if (name === 'nonce') {
       NONCE.set(element, String(value));
@@ -137,7 +137,7 @@
       writeReflected(element, attr, String(value));
       if (element.localName === 'img' && attr === 'src' &&
           typeof globalThis.__zipImageSourceChanged === 'function') {
-        globalThis.__zipImageSourceChanged(element);
+        (globalThis.__zipImageSourceChanged as unknown as (el: ReflectElement) => void)(element);
       }
       return;
     }
@@ -168,19 +168,19 @@
     }
     if (kind === 'n') {
       var number = toUnsignedLong(value);
-      if (number > MAX_INT) number = spec.d !== undefined ? spec.d : 0;
+      if (number > MAX_INT) number = (spec.d !== undefined ? spec.d : 0) as number;
       writeReflected(element, attr, String(number));
       return;
     }
     if (kind === 'N') {
       var number = toUnsignedLong(value);
       if (number === 0) throw new DOMException('The value is zero.', 'IndexSizeError');
-      if (number > MAX_INT) number = spec.d !== undefined ? spec.d : 1;
+      if (number > MAX_INT) number = (spec.d !== undefined ? spec.d : 1) as number;
       writeReflected(element, attr, String(number));
       return;
     }
     if (kind === 'F') {
-      var fallback = spec.d !== undefined ? spec.d : 1;
+      var fallback: number = spec.d !== undefined ? (spec.d as number) : 1;
       var number = toUnsignedLong(value);
       if (number < 1 || number > MAX_INT) number = fallback;
       writeReflected(element, attr, String(number));
@@ -188,7 +188,7 @@
     }
     if (kind === 'c') {
       var number = toUnsignedLong(value);
-      if (number > MAX_INT) number = spec.d !== undefined ? spec.d : spec.lo;
+      if (number > MAX_INT) number = (spec.d !== undefined ? spec.d : spec.lo) as number;
       writeReflected(element, attr, String(number));
       return;
     }
@@ -202,12 +202,12 @@
   }
 
   var MATHML = 'http://www.w3.org/1998/Math/MathML';
-  function entryFor(element, name) {
+  function entryFor(element: ReflectElement, name: string): ReflectSpec | string | undefined {
     if (element === null || typeof element !== 'object') return undefined;
     if (element.nodeType !== 1) return undefined;
     if (element.namespaceURI === MATHML) {
-      if (element.localName === 'a') return TABLE.a[name];
-      if (name === 'autofocus') return COMMON.autofocus;
+      if (element.localName === 'a') return TABLE['a']![name];
+      if (name === 'autofocus') return COMMON['autofocus'];
       return undefined;
     }
     if (element.namespaceURI !== XHTML) return undefined;

@@ -3,13 +3,29 @@
   'use strict';
 
   interface GeometryPoint { x: number; y: number; }
+  interface Segment {
+    type: string; x0: number; y0: number; x1: number; y1: number;
+    cx: number; cy: number; c1x: number; c1y: number; c2x: number; c2y: number;
+    rx: number; ry: number; theta1: number; delta: number; phi: number;
+    cosPhi?: number; sinPhi?: number;
+  }
   interface PathGeometry {
     commands?: Array<{ type: string; values: number[] }>;
     subpaths?: Array<{
       points?: GeometryPoint[];
-      segments?: Array<{ x1: number; y1: number }>;
+      segments?: Segment[];
     }>;
     point?: GeometryPoint | null;
+  }
+  interface SvgNode {
+    nodeType: number;
+    localName: string;
+    textContent: string | null;
+    childNodes: ArrayLike<SvgNode> | null | undefined;
+    getAttribute(name: string): string | null;
+    setAttribute(name: string, value: string): void;
+    removeAttribute(name: string): void;
+    ownerDocument?: Document | null;
   }
   interface SvgGeometryApi {
     geometryPointAt: unknown;
@@ -18,8 +34,8 @@
     segmentLength: unknown;
     segmentAt: unknown;
     segmentRangeLength: unknown;
-    installMethod(name: string, ...rest: unknown[]): void;
-    shapeGeometry(element: unknown): PathGeometry | null;
+    installMethod(name: string, test: (element: SvgNode) => boolean, action: (this: SvgNode, ...args: unknown[]) => unknown): void;
+    shapeGeometry(element: SvgNode): PathGeometry | null;
   }
   interface TextChar {
     x: number;
@@ -27,13 +43,14 @@
     endX: number;
     endY: number;
     rotation: number;
+    length?: number;
     advance?: number;
     run?: { font?: TextFont } | null;
     box: { x: number; y: number; width: number; height: number };
   }
   interface TextFont { size: number; advance: number; }
   var API = globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi;
-  var GEOMETRY = {
+  var GEOMETRY: Record<string, boolean> = {
     rect: true, circle: true, ellipse: true, line: true, path: true,
     polygon: true, polyline: true
   };
@@ -47,7 +64,7 @@
     0.1495959888165767, 0.1246289712555339, 0.0951585116824928,
     0.0622535239386479, 0.0271524594117541
   ];
-  var ARITY = {
+  var ARITY: Record<string, number> = {
     M: 2, m: 2, L: 2, l: 2, H: 1, h: 1, V: 1, v: 1,
     C: 6, c: 6, S: 4, s: 4, Q: 4, q: 4, T: 2, t: 2,
     A: 7, a: 7, Z: 0, z: 0
@@ -55,18 +72,18 @@
 
   // SVG returns lengths as single-precision floats and accumulates them in
   // path order; matching that rounding keeps long polylines stable.
-  function f32(value) {
+  function f32(value: number): number {
     return typeof Math.fround === 'function' ? Math.fround(value) : value;
   }
-  function gauss(fn) {
+  function gauss(fn: (t: number) => number): number {
     var sum = 0;
     for (var index = 0; index < NODES.length; index++) {
-      var offset = 0.5 * NODES[index];
-      sum += WEIGHTS[index] * (fn(0.5 + offset) + fn(0.5 - offset));
+      var offset = 0.5 * NODES[index]!;
+      sum += WEIGHTS[index]! * (fn(0.5 + offset) + fn(0.5 - offset));
     }
     return sum * 0.5;
   }
-  function curveSpeed(segment, t) {
+  function curveSpeed(segment: Segment, t: number): number {
     if (segment.type === 'quad') {
       var u = 1 - t;
       var dx = 2 * u * (segment.cx - segment.x0) +
@@ -84,23 +101,23 @@
       3 * t * t * (segment.y1 - segment.c2y);
     return Math.hypot(dx1, dy1);
   }
-  function curveLengthRange(segment, start, end) {
+  function curveLengthRange(segment: Segment, start: number, end: number): number {
     var span = end - start;
     if (!(span > 0)) return 0;
-    return span * gauss(function (t) {
+    return span * gauss(function (t: number) {
       return curveSpeed(segment, start + span * t);
     });
   }
-  function arcLengthRange(segment, start, end) {
+  function arcLengthRange(segment: Segment, start: number, end: number): number {
     var span = end - start;
     if (!(span > 0)) return 0;
-    return span * Math.abs(segment.delta) * gauss(function (t) {
+    return span * Math.abs(segment.delta) * gauss(function (t: number) {
       var angle = segment.theta1 + segment.delta * (start + span * t);
       return Math.hypot(segment.rx * Math.sin(angle),
                         segment.ry * Math.cos(angle));
     });
   }
-  function segmentLength(segment) {
+  function segmentLength(segment: Segment): number {
     if (segment.type === 'line') {
       var dx = f32(segment.x1 - segment.x0);
       var dy = f32(segment.y1 - segment.y0);
@@ -109,7 +126,7 @@
     if (segment.type === 'arc') return f32(arcLengthRange(segment, 0, 1));
     return f32(curveLengthRange(segment, 0, 1));
   }
-  function curvePoint(segment, t) {
+  function curvePoint(segment: Segment, t: number): GeometryPoint {
     var u = 1 - t;
     if (segment.type === 'quad') {
       return {
@@ -124,7 +141,7 @@
          3 * u * t * t * segment.c2y + t * t * t * segment.y1
     };
   }
-  function arcPoint(segment, t) {
+  function arcPoint(segment: Segment, t: number): GeometryPoint {
     var angle = segment.theta1 + segment.delta * t;
     var cosA = Math.cos(angle), sinA = Math.sin(angle);
     var cosPhi = segment.cosPhi !== undefined ? segment.cosPhi :
@@ -138,7 +155,7 @@
          segment.ry * sinA * cosPhi
     };
   }
-  function segmentPoint(segment, distance, length) {
+  function segmentPoint(segment: Segment, distance: number, length: number): GeometryPoint {
     if (segment.type === 'line') {
       if (!(length > 0)) return {x: segment.x0, y: segment.y0};
       var t = Math.min(1, Math.max(0, distance / length));
@@ -168,42 +185,42 @@
     return segment.type === 'arc' ? arcPoint(segment, parameter) :
       curvePoint(segment, parameter);
   }
-  function geometryTotal(geometry) {
+  function geometryTotal(geometry: PathGeometry | null | undefined): number {
     if (geometry === null || geometry === undefined) return 0;
     var total = 0;
     var subpaths = geometry.subpaths || [];
     for (var s = 0; s < subpaths.length; s++) {
-      var segments = subpaths[s].segments || [];
+      var segments = subpaths[s]!.segments || [];
       for (var index = 0; index < segments.length; index++) {
-        var value = segmentLength(segments[index]);
+        var value = segmentLength(segments[index]!);
         if (Number.isFinite(value)) total = f32(total + value);
       }
     }
     return total;
   }
-  function startPointOf(geometry) {
+  function startPointOf(geometry: PathGeometry | null | undefined): GeometryPoint | null {
     if (geometry === null || geometry === undefined) return null;
     var subpaths = geometry.subpaths || [];
     for (var s = 0; s < subpaths.length; s++) {
-      var points = subpaths[s].points || [];
-      if (points.length > 0) return {x: points[0].x, y: points[0].y};
+      var points = subpaths[s]!.points || [];
+      if (points.length > 0) return {x: points[0]!.x, y: points[0]!.y};
     }
     if (geometry.point !== undefined && geometry.point !== null) {
       return {x: geometry.point.x, y: geometry.point.y};
     }
     return null;
   }
-  function geometryPoint(geometry, distance) {
+  function geometryPoint(geometry: PathGeometry | null | undefined, distance: number): GeometryPoint | null {
     var total = geometryTotal(geometry);
     var start = startPointOf(geometry);
     if (!(total > 0)) return start;
     var remaining = Math.min(total, Math.max(0, distance));
-    var last = start;
-    var subpaths = geometry.subpaths || [];
+    var last: GeometryPoint | null = start;
+    var subpaths = geometry?.subpaths || [];
     for (var s = 0; s < subpaths.length; s++) {
-      var segments = subpaths[s].segments || [];
+      var segments = subpaths[s]!.segments || [];
       for (var index = 0; index < segments.length; index++) {
-        var segment = segments[index];
+        var segment = segments[index]!;
         var length = segmentLength(segment);
         if (!(length > 0)) continue;
         last = {x: segment.x1, y: segment.y1};
@@ -214,14 +231,14 @@
       }
     }
     if (last !== null) return {x: last.x, y: last.y};
-    var subpathsAgain = geometry.subpaths || [];
+    var subpathsAgain = geometry?.subpaths || [];
     for (var a = subpathsAgain.length - 1; a >= 0; a--) {
-      var points = subpathsAgain[a].points || [];
-      if (points.length > 0) return points[points.length - 1];
+      var points = subpathsAgain[a]!.points || [];
+      if (points.length > 0) return points[points.length - 1]!;
     }
     return start;
   }
-  function invalidState() {
+  function invalidState(): Error {
     var text = 'The geometry element has no path to measure.';
     if (typeof globalThis.DOMException === 'function') {
       return new globalThis.DOMException(text, 'InvalidStateError');
@@ -230,18 +247,18 @@
     error.name = 'InvalidStateError';
     return error;
   }
-  function normalizedCommands(geometry) {
+  function normalizedCommands(geometry: PathGeometry): Array<{ type: string; values: number[] }> {
     var commands = geometry.commands || [];
-    var result = [];
+    var result: Array<{ type: string; values: number[] }> = [];
     var cx = 0, cy = 0, sx = 0, sy = 0;
     var lastCubicX = 0, lastCubicY = 0, lastQuadX = 0, lastQuadY = 0;
     var lastType = '';
-    function push(type, values) { result.push({type: type, values: values}); }
+    function push(type: string, values: number[]): void { result.push({type: type, values: values}); }
     for (var index = 0; index < commands.length; index++) {
-      var letter = commands[index].type;
+      var letter = commands[index]!.type;
       var upper = letter.toUpperCase();
       var relative = letter !== upper;
-      var v = commands[index].values || [];
+      var v = commands[index]!.values || [];
       if (upper === 'Z') {
         push('Z', []);
         cx = sx; cy = sy;
@@ -249,39 +266,39 @@
         continue;
       }
       if (upper === 'M') {
-        var mx = relative ? cx + v[0] : v[0];
-        var my = relative ? cy + v[1] : v[1];
+        var mx = relative ? cx + v[0]! : v[0]!;
+        var my = relative ? cy + v[1]! : v[1]!;
         push('M', [mx, my]);
         cx = sx = mx; cy = sy = my;
         lastType = 'M';
         continue;
       }
       if (upper === 'L') {
-        var lx = relative ? cx + v[0] : v[0];
-        var ly = relative ? cy + v[1] : v[1];
+        var lx = relative ? cx + v[0]! : v[0]!;
+        var ly = relative ? cy + v[1]! : v[1]!;
         push('L', [lx, ly]);
         cx = lx; cy = ly;
         lastType = 'L';
         continue;
       }
       if (upper === 'H') {
-        var hx = relative ? cx + v[0] : v[0];
+        var hx = relative ? cx + v[0]! : v[0]!;
         push('L', [hx, cy]);
         cx = hx;
         lastType = 'H';
         continue;
       }
       if (upper === 'V') {
-        var vy = relative ? cy + v[0] : v[0];
+        var vy = relative ? cy + v[0]! : v[0]!;
         push('L', [cx, vy]);
         cy = vy;
         lastType = 'V';
         continue;
       }
       if (upper === 'C') {
-        var c1x = relative ? cx + v[0] : v[0], c1y = relative ? cy + v[1] : v[1];
-        var c2x = relative ? cx + v[2] : v[2], c2y = relative ? cy + v[3] : v[3];
-        var ex = relative ? cx + v[4] : v[4], ey = relative ? cy + v[5] : v[5];
+        var c1x = relative ? cx + v[0]! : v[0]!, c1y = relative ? cy + v[1]! : v[1]!;
+        var c2x = relative ? cx + v[2]! : v[2]!, c2y = relative ? cy + v[3]! : v[3]!;
+        var ex = relative ? cx + v[4]! : v[4]!, ey = relative ? cy + v[5]! : v[5]!;
         push('C', [c1x, c1y, c2x, c2y, ex, ey]);
         lastCubicX = c2x; lastCubicY = c2y;
         cx = ex; cy = ey;
@@ -289,8 +306,8 @@
         continue;
       }
       if (upper === 'S') {
-        var s2x = relative ? cx + v[0] : v[0], s2y = relative ? cy + v[1] : v[1];
-        var sex = relative ? cx + v[2] : v[2], sey = relative ? cy + v[3] : v[3];
+        var s2x = relative ? cx + v[0]! : v[0]!, s2y = relative ? cy + v[1]! : v[1]!;
+        var sex = relative ? cx + v[2]! : v[2]!, sey = relative ? cy + v[3]! : v[3]!;
         var s1x = (lastType === 'C' || lastType === 'S') ? 2 * cx - lastCubicX : cx;
         var s1y = (lastType === 'C' || lastType === 'S') ? 2 * cy - lastCubicY : cy;
         push('C', [s1x, s1y, s2x, s2y, sex, sey]);
@@ -302,15 +319,15 @@
       if (upper === 'Q' || upper === 'T') {
         var qx, qy, qex, qey;
         if (upper === 'Q') {
-          qx = relative ? cx + v[0] : v[0];
-          qy = relative ? cy + v[1] : v[1];
-          qex = relative ? cx + v[2] : v[2];
-          qey = relative ? cy + v[3] : v[3];
+          qx = relative ? cx + v[0]! : v[0]!;
+          qy = relative ? cy + v[1]! : v[1]!;
+          qex = relative ? cx + v[2]! : v[2]!;
+          qey = relative ? cy + v[3]! : v[3]!;
         } else {
           qx = (lastType === 'Q' || lastType === 'T') ? 2 * cx - lastQuadX : cx;
           qy = (lastType === 'Q' || lastType === 'T') ? 2 * cy - lastQuadY : cy;
-          qex = relative ? cx + v[0] : v[0];
-          qey = relative ? cy + v[1] : v[1];
+          qex = relative ? cx + v[0]! : v[0]!;
+          qey = relative ? cy + v[1]! : v[1]!;
         }
         var qc1x = cx + 2 / 3 * (qx - cx), qc1y = cy + 2 / 3 * (qy - cy);
         var qc2x = qex + 2 / 3 * (qx - qex), qc2y = qey + 2 / 3 * (qy - qey);
@@ -321,15 +338,15 @@
         continue;
       }
       if (upper === 'A') {
-        var ax = relative ? cx + v[5] : v[5];
-        var ay = relative ? cy + v[6] : v[6];
-        var cubics = globalThis.__zipSvgArcCubics(cx, cy, v[0], v[1], v[2],
-          v[3] ? 1 : 0, v[4] ? 1 : 0, ax, ay) as Array<{
+        var ax = relative ? cx + v[5]! : v[5]!;
+        var ay = relative ? cy + v[6]! : v[6]!;
+        var cubics = globalThis.__zipSvgArcCubics(cx, cy, v[0]!, v[1]!, v[2]!,
+          v[3]! ? 1 : 0, v[4]! ? 1 : 0, ax, ay) as Array<{
             type?: string; c1x: number; c1y: number; c2x: number;
             c2y: number; x1: number; y1: number;
           }>;
         for (var c = 0; c < cubics.length; c++) {
-          var cubic = cubics[c];
+          var cubic = cubics[c]!;
           if (cubic.type === 'line') push('L', [ax, ay]);
           else push('C', [cubic.c1x, cubic.c1y, cubic.c2x, cubic.c2y, cubic.x1, cubic.y1]);
         }
@@ -340,43 +357,43 @@
     }
     return result;
   }
-  function pathCommands(element, options) {
+  function pathCommands(element: SvgNode, options: unknown): Array<{ type: string; values: number[] }> {
     if (element.localName !== 'path') return [];
     var geometry = globalThis.__zipSvgPathGeometry(element.getAttribute('d')) as PathGeometry | null;
     if (geometry === null || geometry.commands === undefined) return [];
-    if (options && options.normalize) return normalizedCommands(geometry);
-    var result = [];
+    if (options && (options as { normalize?: boolean }).normalize) return normalizedCommands(geometry);
+    var result: Array<{ type: string; values: number[] }> = [];
     for (var index = 0; index < geometry.commands.length; index++) {
-      var command = geometry.commands[index];
+      var command = geometry.commands[index]!;
       result.push({type: command.type, values: command.values.slice()});
     }
     return result;
   }
-  function sequenceOf(value, message) {
+  function sequenceOf(value: unknown, message: string): unknown[] {
     if (value === null || value === undefined) throw new TypeError(message);
     if (Array.isArray(value)) return value;
     if (typeof value === 'string') throw new TypeError(message);
-    if (typeof value[Symbol.iterator] === 'function') return Array.from(value);
-    if (typeof value.length === 'number') {
-      var copy = [];
-      for (var index = 0; index < value.length; index++) copy.push(value[index]);
+    if (typeof (value as Record<symbol, unknown>)[Symbol.iterator] === 'function') return Array.from(value as Iterable<unknown>);
+    if (typeof (value as ArrayLike<unknown>).length === 'number') {
+      var copy: unknown[] = [];
+      for (var index = 0; index < (value as ArrayLike<unknown>).length; index++) copy.push((value as ArrayLike<unknown>)[index]);
       return copy;
     }
     throw new TypeError(message);
   }
-  function serializePathData(input) {
+  function serializePathData(input: unknown): string {
     var data = sequenceOf(input, 'The path data is not a sequence.');
-    var parts = [];
+    var parts: string[] = [];
     for (var index = 0; index < data.length; index++) {
       var segment = data[index];
       if (segment === null || typeof segment !== 'object') {
         throw new TypeError('The path segment is not an object.');
       }
-      var type = segment.type;
+      var type = (segment as { type?: unknown }).type;
       if (typeof type !== 'string') {
         throw new TypeError('The path segment type is invalid.');
       }
-      var values = sequenceOf(segment.values, 'The segment values are not a sequence.');
+      var values = sequenceOf((segment as { values?: unknown }).values, 'The segment values are not a sequence.');
       if (!Object.prototype.hasOwnProperty.call(ARITY, type)) break;
       if (values.length !== ARITY[type]) break;
       if (index === 0 && !/^[Mm]$/.test(type)) break;
@@ -384,7 +401,7 @@
         parts.push('Z');
         continue;
       }
-      var numbers = [];
+      var numbers: string[] = [];
       var valid = true;
       for (var pos = 0; pos < values.length; pos++) {
         var value = Number(values[pos]);
@@ -406,15 +423,15 @@
     }
     return parts.join(' ');
   }
-  function setPathData(element, data) {
+  function setPathData(element: SvgNode, data: unknown): void {
     var text = serializePathData(data);
     if (text === '') element.removeAttribute('d');
     else element.setAttribute('d', text);
   }
-  function supportedGeometry(element) {
+  function supportedGeometry(element: SvgNode): boolean {
     return GEOMETRY[element.localName] === true;
   }
-  function segmentAt(segment, t) {
+  function segmentAt(segment: Segment, t: number): GeometryPoint {
     if (segment.type === 'line') {
       return {
         x: segment.x0 + (segment.x1 - segment.x0) * t,
@@ -424,14 +441,14 @@
     if (segment.type === 'arc') return arcPoint(segment, t);
     return curvePoint(segment, t);
   }
-  function segmentRangeLength(segment, start, end) {
+  function segmentRangeLength(segment: Segment, start: number, end: number): number {
     if (!(end > start)) return 0;
     if (segment.type === 'line') return segmentLength(segment) * (end - start);
     if (segment.type === 'arc') return arcLengthRange(segment, start, end);
     return curveLengthRange(segment, start, end);
   }
 
-  function segmentAngle(segment, distance, length) {
+  function segmentAngle(segment: Segment, distance: number, length: number): number {
     if (segment.type === 'line') {
       return Math.atan2(segment.y1 - segment.y0, segment.x1 - segment.x0) * 180 / Math.PI;
     }
@@ -446,7 +463,7 @@
     }
     return Math.atan2(after.y - before.y, after.x - before.x) * 180 / Math.PI;
   }
-  function geometryPointAt(geometry, fraction) {
+  function geometryPointAt(geometry: PathGeometry | null | undefined, fraction: unknown): { x: number; y: number; angle: number } | null {
     if (geometry === null || geometry === undefined) return null;
     var start = startPointOf(geometry);
     if (start === null) return null;
@@ -456,13 +473,13 @@
     if (!(total > 0)) return {x: start.x, y: start.y, angle: 0};
     var target = Math.min(1, Math.max(0, amount)) * total;
     var remaining = target;
-    var lastSegment = null;
+    var lastSegment: Segment | null = null;
     var lastLength = 0;
-    var subpaths = geometry.subpaths || [];
+    var subpaths = geometry!.subpaths || [];
     for (var s = 0; s < subpaths.length; s++) {
-      var segments = subpaths[s].segments || [];
+      var segments = subpaths[s]!.segments || [];
       for (var index = 0; index < segments.length; index++) {
-        var segment = segments[index];
+        var segment = segments[index]!;
         var length = segmentLength(segment);
         if (!(length > 0)) continue;
         lastSegment = segment;
@@ -483,7 +500,7 @@
     return {x: start.x, y: start.y, angle: 0};
   }
   API.geometryPointAt = geometryPointAt;
-  API.pathPointAt = function (data, fraction) {
+  API.pathPointAt = function (data: unknown, fraction: unknown) {
     var geometry = globalThis.__zipSvgPathGeometry(data) as PathGeometry | null;
     return geometryPointAt(geometry, fraction);
   };
@@ -496,7 +513,7 @@
   API.installMethod('getTotalLength', supportedGeometry, function () {
     return geometryTotal(API.shapeGeometry(this));
   });
-  API.installMethod('getPointAtLength', supportedGeometry, function (distance) {
+  API.installMethod('getPointAtLength', supportedGeometry, function (distance: unknown) {
     var geometry = API.shapeGeometry(this);
     if (geometry === null) throw invalidState();
     var total = geometryTotal(geometry);
@@ -510,19 +527,19 @@
   });
   API.installMethod('getPathData', function (element) {
     return element.localName === 'path';
-  }, function (options) {
+  }, function (options: unknown) {
     return pathCommands(this, options);
   });
   API.installMethod('setPathData', function (element) {
     return element.localName === 'path';
-  }, function (data) {
+  }, function (data: unknown) {
     setPathData(this, data);
   });
 
-  function copyCommand(command) {
+  function copyCommand(command: { type: string; values: number[] }): { type: string; values: number[] } {
     return {type: command.type, values: command.values.slice()};
   }
-  function segmentCommandAtLength(element, distance) {
+  function segmentCommandAtLength(element: SvgNode, distance: unknown): { type: string; values: number[] } | null {
     var amount = Number(distance);
     if (!Number.isFinite(amount)) {
       throw new TypeError('The distance must be a finite number.');
@@ -533,23 +550,23 @@
     if (geometry === null) return null;
     var commands = geometry.commands || [];
     if (commands.length === 0) return null;
-    var DRAWING = {L: true, l: true, H: true, h: true, V: true, v: true,
+    var DRAWING: Record<string, boolean> = {L: true, l: true, H: true, h: true, V: true, v: true,
       C: true, c: true, S: true, s: true, Q: true, q: true,
       T: true, t: true, A: true, a: true};
-    var segments = [];
+    var segments: Segment[] = [];
     var subpaths = geometry.subpaths || [];
     for (var s = 0; s < subpaths.length; s++) {
-      var list = subpaths[s].segments || [];
-      for (var j = 0; j < list.length; j++) segments.push(list[j]);
+      var list = subpaths[s]!.segments || [];
+      for (var j = 0; j < list.length; j++) segments.push(list[j]!);
     }
     var drawingCount = 0;
     for (var index = 0; index < commands.length; index++) {
-      if (DRAWING[commands[index].type] === true) drawingCount++;
+      if (DRAWING[commands[index]!.type] === true) drawingCount++;
     }
     var extra = segments.length - drawingCount;
-    var owners = [];
+    var owners: number[] = [];
     for (var index2 = 0; index2 < commands.length; index2++) {
-      var letter = commands[index2].type;
+      var letter = commands[index2]!.type;
       if (DRAWING[letter] === true) {
         owners.push(index2);
       } else if ((letter === 'Z' || letter === 'z') && extra > 0) {
@@ -557,48 +574,48 @@
         extra--;
       }
     }
-    if (amount <= 0) return copyCommand(commands[0]);
+    if (amount <= 0) return copyCommand(commands[0]!);
     var remaining = amount;
     for (var k = 0; k < segments.length; k++) {
-      var length = segmentLength(segments[k]);
+      var length = segmentLength(segments[k]!);
       if (!(length > 0)) continue;
       if (remaining <= length || k === segments.length - 1) {
-        var owner = k < owners.length ? owners[k] : commands.length - 1;
-        return copyCommand(commands[owner]);
+        var owner = k < owners.length ? owners[k]! : commands.length - 1;
+        return copyCommand(commands[owner]!);
       }
       remaining -= length;
     }
-    return copyCommand(commands[commands.length - 1]);
+    return copyCommand(commands[commands.length - 1]!);
   }
   API.installMethod('getPathSegmentAtLength', function (element) {
     return element.localName === 'path';
-  }, function (distance) {
+  }, function (distance: unknown) {
     return segmentCommandAtLength(this, distance);
   });
 
   // ----- SVGTextContentElement ------------------------------------------
-  function textElements(element) {
+  function textElements(element: SvgNode): boolean {
     var name = element.localName;
     return name === 'text' || name === 'tspan' || name === 'textPath' ||
       name === 'tref' || name === 'altGlyph';
   }
-  function textContentOf(element) {
+  function textContentOf(element: SvgNode): string {
     var text = element.textContent;
     return text === null || text === undefined ? '' : String(text);
   }
-  var SKIP_TEXT_CHARS = {desc: true, title: true, metadata: true};
-  function notRendered(element) {
+  var SKIP_TEXT_CHARS: Record<string, boolean> = {desc: true, title: true, metadata: true};
+  function notRendered(element: SvgNode): boolean {
     return typeof globalThis.__zipSvgNotRendered === 'function' &&
       globalThis.__zipSvgNotRendered(element) === true;
   }
-  function charLength(character) {
+  function charLength(character: TextChar): number {
     return typeof character.length === 'number'
-      ? character.length : character.advance;
+      ? character.length : character.advance as number;
   }
-  function numberOfChars(element) {
+  function numberOfChars(element: SvgNode): number {
     if (notRendered(element)) return 0;
     var total = 0;
-    function walk(node) {
+    function walk(node: SvgNode | null | undefined): void {
       if (node === null || node === undefined) return;
       if (node.nodeType === 3) {
         var data = node.textContent;
@@ -609,35 +626,35 @@
       if (node.nodeType === 1 && SKIP_TEXT_CHARS[node.localName] === true) return;
       var children = node.childNodes;
       if (children !== null && children !== undefined) {
-        for (var i = 0; i < children.length; i++) walk(children[i]);
+        for (var i = 0; i < children.length; i++) walk(children[i]!);
       }
     }
     walk(element);
     return total;
   }
-  function textFontSize(element) {
+  function textFontSize(element: SvgNode): TextFont {
     if (typeof globalThis.__zipSvgTextFont === 'function') {
       var font = globalThis.__zipSvgTextFont(element) as TextFont | null | undefined;
       if (font !== null && font !== undefined) return font;
     }
     return {size: 16, advance: 9.6};
   }
-  function textCharsOf(element) {
+  function textCharsOf(element: SvgNode): TextChar[] {
     if (typeof globalThis.__zipSvgTextChars === 'function') {
       var chars = globalThis.__zipSvgTextChars(element) as TextChar[] | null | undefined;
       if (chars !== null && chars !== undefined) return chars;
     }
     return [];
   }
-  function indexSizeError(message) {
+  function indexSizeError(message: string): Error {
     return new globalThis.DOMException(message, 'IndexSizeError');
   }
-  function unsignedLong(value) {
+  function unsignedLong(value: unknown): number {
     var number = Number(value);
     if (!Number.isFinite(number)) return 0;
     return number >>> 0;
   }
-  function validateCharIndex(element, charnum) {
+  function validateCharIndex(element: SvgNode, charnum: unknown): number {
     var index = unsignedLong(charnum);
     var count = numberOfChars(element);
     if (index >= count) {
@@ -645,7 +662,7 @@
     }
     return index;
   }
-  function validateSubstring(element, charnum, nchars) {
+  function validateSubstring(element: SvgNode, charnum: unknown, nchars: unknown): { index: number; length: number } {
     var index = validateCharIndex(element, charnum);
     var count = unsignedLong(nchars);
     var total = numberOfChars(element);
@@ -663,50 +680,50 @@
     if (notRendered(this)) return 0;
     var chars = textCharsOf(this);
     var total = 0;
-    for (var index = 0; index < chars.length; index++) total += charLength(chars[index]);
+    for (var index = 0; index < chars.length; index++) total += charLength(chars[index]!);
     return total;
   });
   API.installMethod('getSubStringLength', function (element) {
     return textElements(element);
-  }, function (charnum, nchars) {
+  }, function (charnum: unknown, nchars: unknown) {
     var span = validateSubstring(this, charnum, nchars);
     if (span.length === 0) return 0;
     var chars = textCharsOf(this);
     var total = 0;
     for (var index = span.index; index < span.index + span.length && index < chars.length; index++) {
-      total += charLength(chars[index]);
+      total += charLength(chars[index]!);
     }
     return total;
   });
   API.installMethod('getStartPositionOfChar', function (element) {
     return textElements(element);
-  }, function (charnum) {
+  }, function (charnum: unknown) {
     var index = validateCharIndex(this, charnum);
     var chars = textCharsOf(this);
     if (index < chars.length) {
-      return globalThis.__zipSvgMakePoint(chars[index].x, chars[index].y);
+      return globalThis.__zipSvgMakePoint(chars[index]!.x, chars[index]!.y);
     }
     var font = textFontSize(this);
     return globalThis.__zipSvgMakePoint(index * font.advance, 0);
   });
   API.installMethod('getEndPositionOfChar', function (element) {
     return textElements(element);
-  }, function (charnum) {
+  }, function (charnum: unknown) {
     var index = validateCharIndex(this, charnum);
     var chars = textCharsOf(this);
     if (index < chars.length) {
-      return globalThis.__zipSvgMakePoint(chars[index].endX, chars[index].endY);
+      return globalThis.__zipSvgMakePoint(chars[index]!.endX, chars[index]!.endY);
     }
     var font = textFontSize(this);
     return globalThis.__zipSvgMakePoint((index + 1) * font.advance, 0);
   });
   API.installMethod('getExtentOfChar', function (element) {
     return textElements(element);
-  }, function (charnum) {
+  }, function (charnum: unknown) {
     var index = validateCharIndex(this, charnum);
     var chars = textCharsOf(this);
     if (index < chars.length) {
-      var box = chars[index].box;
+      var box = chars[index]!.box;
       if (typeof globalThis.DOMRect === 'function') {
         return new globalThis.DOMRect(box.x, box.y, box.width, box.height);
       }
@@ -722,17 +739,17 @@
   });
   API.installMethod('getRotationOfChar', function (element) {
     return textElements(element);
-  }, function (charnum) {
+  }, function (charnum: unknown) {
     var index = validateCharIndex(this, charnum);
     var chars = textCharsOf(this);
-    return index < chars.length ? chars[index].rotation : 0;
+    return index < chars.length ? chars[index]!.rotation : 0;
   });
   API.installMethod('selectSubString', function (element) {
     return textElements(element);
-  }, function (charnum, nchars) {
+  }, function (charnum: unknown, nchars: unknown) {
     var span = validateSubstring(this, charnum, nchars);
-    var nodes = [];
-    function collect(node) {
+    var nodes: SvgNode[] = [];
+    function collect(node: SvgNode | null | undefined): void {
       if (node === null || node === undefined) return;
       if (node.nodeType === 3) { nodes.push(node); return; }
       if (node.nodeType !== 1 && node.nodeType !== 11) return;
@@ -741,21 +758,21 @@
            node.localName === 'metadata')) return;
       var children = node.childNodes;
       if (children !== null && children !== undefined) {
-        for (var i = 0; i < children.length; i++) collect(children[i]);
+        for (var i = 0; i < children.length; i++) collect(children[i]!);
       }
     }
     collect(this);
-    function locate(index) {
+    function locate(index: number): { node: SvgNode; offset: number } | null {
       var seen = 0;
       for (var i = 0; i < nodes.length; i++) {
-        var length = String(nodes[i].textContent || '').length;
+        var length = String(nodes[i]!.textContent || '').length;
         if (index <= seen + length) {
-          return {node: nodes[i], offset: Math.max(0, index - seen)};
+          return {node: nodes[i]!, offset: Math.max(0, index - seen)};
         }
         seen += length;
       }
       if (nodes.length > 0) {
-        var last = nodes[nodes.length - 1];
+        var last = nodes[nodes.length - 1]!;
         return {node: last, offset: String(last.textContent || '').length};
       }
       return null;
@@ -770,19 +787,19 @@
       selection = globalThis.getSelection();
     }
     if (selection && typeof selection.setBaseAndExtent === 'function') {
-      selection.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
+      selection.setBaseAndExtent(start.node as unknown as Node, start.offset, end.node as unknown as Node, end.offset);
     }
   });
   API.installMethod('getCharNumAtPosition', function (element) {
     return textElements(element);
-  }, function (point) {
+  }, function (point: unknown) {
     if (point === null || point === undefined) return -1;
-    var x = Number(point.x), y = Number(point.y);
+    var x = Number((point as { x?: unknown }).x), y = Number((point as { y?: unknown }).y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return -1;
     var chars = textCharsOf(this);
     var fallbackFont = textFontSize(this);
     for (var index = 0; index < chars.length; index++) {
-      var character = chars[index];
+      var character = chars[index]!;
       var box = character.box;
       if (character.endX !== undefined && character.endY !== undefined &&
           (character.rotation || 0) !== 0) {
@@ -795,7 +812,7 @@
         var relX = x - character.x, relY = y - character.y;
         var along = relX * dirX + relY * dirY;
         var normal = relX * normalX + relY * normalY;
-        var advance = character.advance;
+        var advance = character.advance as number;
         if (!(advance > 0)) {
           var deltaX = character.endX - character.x;
           var deltaY = character.endY - character.y;

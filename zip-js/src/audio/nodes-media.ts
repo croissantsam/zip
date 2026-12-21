@@ -1,7 +1,51 @@
 // ---------------------------------------------------------------------------
 // Script processor
 
-function ScriptProcessorNode(context, bufferSize, numberOfInputChannels, numberOfOutputChannels, token) {
+interface ScriptProcessorState extends AudioNode {
+  _bufferSize: number;
+  _inputChannels: number;
+  _outputChannels: number;
+  _inputBuffers: Float32Array[];
+  _position: number;
+  _blocks: { start: number; channels: Float32Array[] }[];
+}
+interface MediaElementSourceState extends AudioNode {
+  _mediaElement: unknown;
+}
+interface MediaTrackLike {
+  kind?: string;
+  readyState?: string;
+  enabled?: boolean;
+  muted?: boolean;
+  _source?: MediaDestinationState | null;
+}
+interface MediaDestinationState extends AudioNode {
+  _stream: unknown;
+  _track: unknown;
+  _ringSize: number;
+  _ring: Float32Array | null;
+  _ring2: Float32Array | null;
+  _writtenUntil: number;
+}
+interface MediaStreamAudioSourceState extends AudioNode {
+  _mediaStream: unknown;
+  _track: MediaTrackLike | null;
+}
+interface MediaStreamTrackSourceState extends AudioNode {
+  _track: MediaTrackLike;
+  _mediaStream: null;
+}
+interface MediaStreamAudioDestinationState extends AudioNode {
+  _stream: { addTrack(track: unknown): void };
+  _track: unknown;
+  _ringSize: number;
+  _ring: Float32Array;
+  _ring2: Float32Array;
+  _writtenUntil: number;
+}
+interface MediaNodeCtor { new (...args: unknown[]): unknown }
+
+function ScriptProcessorNode(this: ScriptProcessorState, context: BaseAudioContext, bufferSize: unknown, numberOfInputChannels: unknown, numberOfOutputChannels: unknown, token: unknown) {
   if (token !== __audioInternal) {
     throw audioTypeError("Illegal constructor");
   }
@@ -19,7 +63,7 @@ function ScriptProcessorNode(context, bufferSize, numberOfInputChannels, numberO
   if (inputs > MAX_CHANNELS || outputs > MAX_CHANNELS || (inputs === 0 && outputs === 0)) {
     throw audioDomError('NotSupportedError', 'The channel counts are not supported');
   }
-  AudioNode.call(this, context, 1, 1, inputs > 0 ? inputs : outputs, 'explicit', 'speakers');
+  (AudioNode as unknown as (this: AudioNode, context: BaseAudioContext, ni: number, no: number, cc: number, mode: string, interp: string) => void).call(this, context, 1, 1, inputs > 0 ? inputs : outputs, 'explicit', 'speakers');
   this._interfaceName = 'ScriptProcessorNode';
   this._bufferSize = size;
   this._inputChannels = inputs;
@@ -35,25 +79,25 @@ ScriptProcessorNode.prototype = Object.create(AudioNode.prototype);
 ScriptProcessorNode.prototype.constructor = ScriptProcessorNode;
 installEventHandlerAttribute(ScriptProcessorNode.prototype, 'onaudioprocess', 'audioprocess');
 Object.defineProperty(ScriptProcessorNode.prototype, 'bufferSize', {
-  get: function () { return this._bufferSize; }, configurable: true
+  get: function (this: ScriptProcessorState) { return this._bufferSize; }, configurable: true
 });
-ScriptProcessorNode.prototype._process = function (inputs, outputs, start, count) {
-  var input = inputs[0];
-  var output = outputs[0];
+ScriptProcessorNode.prototype._process = function (this: ScriptProcessorState, inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number) {
+  var input = inputs[0]!;
+  var output = outputs[0]!;
   var size = this._bufferSize;
   for (var index = 0; index < count; ++index) {
     var frame = start + index;
-    while (this._blocks.length > 0 && frame >= this._blocks[0].start + size) {
+    while (this._blocks.length > 0 && frame >= this._blocks[0]!.start + size) {
       this._blocks.shift();
     }
     if (this._blocks.length > 0) {
-      var block = this._blocks[0];
+      var block = this._blocks[0]!;
       var offset = frame - block.start;
       if (offset >= 0 && offset < size) {
         for (var channel = 0; channel < output.length; ++channel) {
           var sourceChannel = block.channels[Math.min(channel, block.channels.length - 1)];
           if (sourceChannel !== undefined) {
-            output[channel][index] = f32(output[channel][index] + sourceChannel[offset]);
+            output[channel]![index] = f32(output[channel]![index]! + sourceChannel[offset]!);
           }
         }
       }
@@ -61,26 +105,26 @@ ScriptProcessorNode.prototype._process = function (inputs, outputs, start, count
     for (var channel = 0; channel < this._inputChannels; ++channel) {
       var value = 0;
       if (input !== null && input.length > 0) {
-        value = input[Math.min(channel, input.length - 1)][index];
+        value = input[Math.min(channel, input.length - 1)]![index]!;
       }
-      this._inputBuffers[channel][this._position] = value;
+      this._inputBuffers[channel]![this._position] = value;
     }
     this._position = (this._position + 1) % size;
     if (this._position !== 0) {
       continue;
     }
-    var inputBuffer = new AudioBuffer({ numberOfChannels: this._inputChannels, length: size, sampleRate: this._context._sampleRate });
-    var outputBuffer = new AudioBuffer({ numberOfChannels: this._outputChannels, length: size, sampleRate: this._context._sampleRate });
+    var inputBuffer = new (AudioBuffer as unknown as MediaNodeCtor)({ numberOfChannels: this._inputChannels, length: size, sampleRate: this._context._sampleRate }) as { getChannelData(channel: number): Float32Array };
+    var outputBuffer = new (AudioBuffer as unknown as MediaNodeCtor)({ numberOfChannels: this._outputChannels, length: size, sampleRate: this._context._sampleRate }) as { getChannelData(channel: number): Float32Array };
     for (var channel = 0; channel < this._inputChannels; ++channel) {
-      inputBuffer.getChannelData(channel).set(this._inputBuffers[channel]);
+      inputBuffer.getChannelData(channel).set(this._inputBuffers[channel]!);
     }
     var event = new (AudioProcessingEvent as unknown as { new (type: string, init: Record<string, unknown>): object })('audioprocess', {
       playbackTime: (frame + 1) / this._context._sampleRate,
       inputBuffer: inputBuffer,
       outputBuffer: outputBuffer
     });
-    this.dispatchEvent(event);
-    var produced = [];
+    this.dispatchEvent(event as unknown as Event);
+    var produced: Float32Array[] = [];
     for (var channel = 0; channel < this._outputChannels; ++channel) {
       produced.push(new Float32Array(outputBuffer.getChannelData(channel)));
     }
@@ -92,18 +136,18 @@ ScriptProcessorNode.prototype._process = function (inputs, outputs, start, count
 // Media sources: the constructors validate, the pipelines live in the media
 // areas of the engine and render silence until they land.
 
-function MediaElementAudioSourceNode(context, options) {
+function MediaElementAudioSourceNode(this: MediaElementSourceState, context: BaseAudioContext, options: unknown) {
   requireContext(context, 'MediaElementAudioSourceNode');
-  if (!isObject(options) || options.mediaElement === undefined) {
+  if (!isObject(options) || (options as { mediaElement?: unknown }).mediaElement === undefined) {
     throw audioTypeError("Failed to construct 'MediaElementAudioSourceNode': required member is not present");
   }
-  AudioNode.call(this, context, 0, 1, 2, 'max', 'speakers');
+  (AudioNode as unknown as (this: AudioNode, context: BaseAudioContext, ni: number, no: number, cc: number, mode: string, interp: string) => void).call(this, context, 0, 1, 2, 'max', 'speakers');
   this._interfaceName = 'MediaElementAudioSourceNode';
-  this._mediaElement = options.mediaElement;
+  this._mediaElement = (options as { mediaElement?: unknown }).mediaElement;
   this._fixedChannelCount = true;
   this._outputChannels = 1;
   if (typeof mediaElementEnsure === 'function') {
-    var record = mediaElementEnsure(options.mediaElement);
+    var record = mediaElementEnsure((options as { mediaElement?: unknown }).mediaElement) as { sources: unknown[]; channels: number; srcObject: unknown };
     record.sources.push(this);
     if (record.channels > 0) {
       this._outputChannels = record.channels;
@@ -115,48 +159,48 @@ function MediaElementAudioSourceNode(context, options) {
 MediaElementAudioSourceNode.prototype = Object.create(AudioNode.prototype);
 MediaElementAudioSourceNode.prototype.constructor = MediaElementAudioSourceNode;
 Object.defineProperty(MediaElementAudioSourceNode.prototype, 'mediaElement', {
-  get: function () { return this._mediaElement; }, configurable: true
+  get: function (this: MediaElementSourceState) { return this._mediaElement; }, configurable: true
 });
-MediaElementAudioSourceNode.prototype._process = function (inputs, outputs, start, count) {
+MediaElementAudioSourceNode.prototype._process = function (this: MediaElementSourceState, inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number) {
   if (typeof mediaElementProcess === 'function') {
     mediaElementProcess(this, outputs, start, count);
     return;
   }
-  for (var channel = 0; channel < outputs[0].length; ++channel) {
-    outputs[0][channel].fill(0);
+  for (var channel = 0; channel < outputs[0]!.length; ++channel) {
+    outputs[0]![channel]!.fill(0);
   }
 };
 
-function MediaStreamAudioSourceNode(context, options) {
+function MediaStreamAudioSourceNode(this: MediaStreamAudioSourceState, context: BaseAudioContext, options: unknown) {
   requireContext(context, 'MediaStreamAudioSourceNode');
-  if (!isObject(options) || options.mediaStream === undefined) {
+  if (!isObject(options) || (options as { mediaStream?: unknown }).mediaStream === undefined) {
     throw audioTypeError("Failed to construct 'MediaStreamAudioSourceNode': required member is not present");
   }
-  var stream = options.mediaStream;
+  var stream = (options as { mediaStream?: { getAudioTracks?: () => MediaTrackLike[] } }).mediaStream;
   var audioTracks = stream !== null && stream !== undefined &&
     typeof stream.getAudioTracks === 'function' ? stream.getAudioTracks() : [];
   if (audioTracks.length === 0) {
     throw audioDomError('InvalidStateError', 'The MediaStream has no audio track');
   }
-  AudioNode.call(this, context, 0, 1, 2, 'max', 'speakers');
+  (AudioNode as unknown as (this: AudioNode, context: BaseAudioContext, ni: number, no: number, cc: number, mode: string, interp: string) => void).call(this, context, 0, 1, 2, 'max', 'speakers');
   this._interfaceName = 'MediaStreamAudioSourceNode';
   this._mediaStream = stream;
-  this._track = audioTracks[0];
+  this._track = audioTracks[0]!;
 }
 MediaStreamAudioSourceNode.prototype = Object.create(AudioNode.prototype);
 MediaStreamAudioSourceNode.prototype.constructor = MediaStreamAudioSourceNode;
 Object.defineProperty(MediaStreamAudioSourceNode.prototype, 'mediaStream', {
-  get: function () { return this._mediaStream; }, configurable: true
+  get: function (this: MediaStreamAudioSourceState) { return this._mediaStream; }, configurable: true
 });
-MediaStreamAudioSourceNode.prototype._process = function (inputs, outputs, start, count) {
-  var out = outputs[0];
+MediaStreamAudioSourceNode.prototype._process = function (this: MediaStreamAudioSourceState, inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number) {
+  var out = outputs[0]!;
   var track = this._track;
   if (!track || track.kind !== 'audio' || track.readyState === 'ended' ||
       track.enabled === false || track.muted === true || !track._source) {
     out.length = 0;
     return;
   }
-  var destination = track._source;
+  var destination = track._source!;
   var destContext = destination._context;
   if (!destContext || destContext._state !== 'running' || destContext._closing ||
       !destination._ring) {
@@ -168,7 +212,7 @@ MediaStreamAudioSourceNode.prototype._process = function (inputs, outputs, start
     out.length = 0;
     return;
   }
-  var ring = destination._ring;
+  var ring = destination._ring!;
   var ring2 = destination._ring2;
   var ringSize = destination._ringSize;
   var sameContext = this._context === destContext;
@@ -191,7 +235,7 @@ MediaStreamAudioSourceNode.prototype._process = function (inputs, outputs, start
       startFrame = 0;
     }
     for (var channel = 0; channel < out.length; ++channel) {
-      var target = out[channel];
+      var target = out[channel]!;
       var sourceRing = channel > 0 && ring2 ? ring2 : ring;
       for (var index = 0; index < count; ++index) {
         var position = startFrame + index * sourceCount / count;
@@ -203,14 +247,14 @@ MediaStreamAudioSourceNode.prototype._process = function (inputs, outputs, start
         var lowerSlot = lower % ringSize;
         var upperSlot = upper % ringSize;
         var fraction = position - lower;
-        var sample = sourceRing[lowerSlot] + (sourceRing[upperSlot] - sourceRing[lowerSlot]) * fraction;
-        target[index] = f32(target[index] + sample);
+        var sample = sourceRing[lowerSlot]! + (sourceRing[upperSlot]! - sourceRing[lowerSlot]!) * fraction;
+        target[index] = f32(target[index]! + sample);
       }
     }
     return;
   }
   for (var channel = 0; channel < out.length; ++channel) {
-    var target = out[channel];
+    var target = out[channel]!;
     var sourceRing = channel > 0 && ring2 ? ring2 : ring;
     for (var index = 0; index < count; ++index) {
       var destFrame = start + index;
@@ -221,38 +265,38 @@ MediaStreamAudioSourceNode.prototype._process = function (inputs, outputs, start
         continue;
       }
       var slot = destFrame % ringSize;
-      target[index] = f32(target[index] + sourceRing[slot]);
+      target[index] = f32(target[index]! + sourceRing[slot]!);
     }
   }
 };
 
-function MediaStreamTrackAudioSourceNode(context, options) {
+function MediaStreamTrackAudioSourceNode(this: MediaStreamTrackSourceState, context: BaseAudioContext, options: unknown) {
   requireContext(context, 'MediaStreamTrackAudioSourceNode');
-  if (!isObject(options) || options.mediaStreamTrack === undefined) {
+  if (!isObject(options) || (options as { mediaStreamTrack?: unknown }).mediaStreamTrack === undefined) {
     throw audioTypeError("Failed to construct 'MediaStreamTrackAudioSourceNode': required member is not present");
   }
-  var track = options.mediaStreamTrack;
-  if (track === null || typeof track !== 'object' || track.kind !== 'audio') {
+  var track = (options as { mediaStreamTrack?: unknown }).mediaStreamTrack;
+  if (track === null || typeof track !== 'object' || (track as { kind?: string }).kind !== 'audio') {
     throw audioTypeError("Failed to construct 'MediaStreamTrackAudioSourceNode': the track is not an audio track");
   }
-  AudioNode.call(this, context, 0, 1, 2, 'max', 'speakers');
+  (AudioNode as unknown as (this: AudioNode, context: BaseAudioContext, ni: number, no: number, cc: number, mode: string, interp: string) => void).call(this, context, 0, 1, 2, 'max', 'speakers');
   this._interfaceName = 'MediaStreamTrackAudioSourceNode';
-  this._track = track;
+  this._track = track as MediaTrackLike;
   this._mediaStream = null;
 }
 MediaStreamTrackAudioSourceNode.prototype = Object.create(AudioNode.prototype);
 MediaStreamTrackAudioSourceNode.prototype.constructor = MediaStreamTrackAudioSourceNode;
 Object.defineProperty(MediaStreamTrackAudioSourceNode.prototype, 'mediaStreamTrack', {
-  get: function () { return this._track; }, configurable: true
+  get: function (this: MediaStreamTrackSourceState) { return this._track; }, configurable: true
 });
 MediaStreamTrackAudioSourceNode.prototype._process = MediaStreamAudioSourceNode.prototype._process;
 
-function MediaStreamAudioDestinationNode(context: BaseAudioContext, options?: Record<string, unknown>) {
+function MediaStreamAudioDestinationNode(this: MediaStreamAudioDestinationState, context: BaseAudioContext, options?: Record<string, unknown>) {
   requireContext(context, 'MediaStreamAudioDestinationNode');
-  AudioNode.call(this, context, 1, 0, 2, 'explicit', 'speakers');
+  (AudioNode as unknown as (this: AudioNode, context: BaseAudioContext, ni: number, no: number, cc: number, mode: string, interp: string) => void).call(this, context, 1, 0, 2, 'explicit', 'speakers');
   this._interfaceName = 'MediaStreamAudioDestinationNode';
-  this._stream = new MediaStream();
-  this._track = new MediaStreamTrack('audio', this);
+  this._stream = new (MediaStream as unknown as MediaNodeCtor)() as { addTrack(track: unknown): void };
+  this._track = new (MediaStreamTrack as unknown as MediaNodeCtor)('audio', this);
   this._stream.addTrack(this._track);
   this._ringSize = 16384;
   this._ring = new Float32Array(this._ringSize);
@@ -263,25 +307,25 @@ function MediaStreamAudioDestinationNode(context: BaseAudioContext, options?: Re
 MediaStreamAudioDestinationNode.prototype = Object.create(AudioNode.prototype);
 MediaStreamAudioDestinationNode.prototype.constructor = MediaStreamAudioDestinationNode;
 Object.defineProperty(MediaStreamAudioDestinationNode.prototype, 'stream', {
-  get: function () { return this._stream; }, configurable: true
+  get: function (this: MediaStreamAudioDestinationState) { return this._stream; }, configurable: true
 });
-MediaStreamAudioDestinationNode.prototype._process = function (inputs, outputs, start, count) {
-  var input = inputs[0];
+MediaStreamAudioDestinationNode.prototype._process = function (this: MediaStreamAudioDestinationState, inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number) {
+  var input = inputs[0]!;
   if (!this._ring) {
     this._ringSize = 16384;
     this._ring = new Float32Array(this._ringSize);
     this._ring2 = new Float32Array(this._ringSize);
   }
-  var ring = this._ring;
-  var ring2 = this._ring2;
+  var ring = this._ring!;
+  var ring2 = this._ring2!;
   var size = this._ringSize;
   for (var index = 0; index < count; ++index) {
     var slot = (start + index) % size;
     var left = 0;
     var right = 0;
     if (input !== null && input !== undefined && input.length > 0) {
-      left = input[0][index];
-      right = input.length > 1 ? input[1][index] : left;
+      left = input[0]![index]!;
+      right = input.length > 1 ? input[1]![index]! : left;
     }
     ring[slot] = left;
     ring2[slot] = right;

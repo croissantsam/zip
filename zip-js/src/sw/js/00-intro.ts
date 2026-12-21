@@ -24,9 +24,20 @@
     responseFrom(stored: unknown): Response;
     requestFrom(stored: unknown): Request;
   }
+  interface SwRequestInfo {
+    url: string; method: string; mode: string; keepalive: boolean; redirect: string;
+    referrer: string; referrerPolicy: string; cache: string; credentials: string;
+    duplex: string; integrity: string; destination: string;
+    isReloadNavigation: boolean; isHistoryNavigation: boolean; nullBody: boolean;
+    headers: unknown[][]; signal?: { aborted?: boolean; reason?: unknown } | null | undefined;
+  }
+  interface SwResponseInfo {
+    status: number; statusText: string; type: string; url: string;
+    redirected: boolean; nullBody: boolean; headers: unknown[][]; body?: unknown;
+  }
   interface SwCacheRecord {
     name: string;
-    entries: Array<{ request: unknown; response: unknown }>;
+    entries: Array<{ request: SwRequestInfo; response: SwResponseInfo }>;
   }
   interface SwCacheStore {
     records: SwCacheRecord[];
@@ -46,5 +57,5 @@
     store.records = [];
   }
 
-  var CACHE_RECORDS = new WeakMap();
+  var CACHE_RECORDS = new WeakMap<object, SwCacheRecord>();
 

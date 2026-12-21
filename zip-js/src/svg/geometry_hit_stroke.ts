@@ -3,26 +3,64 @@
   'use strict';
 
   interface SvgPoint { x: number; y: number; }
-  interface SvgStrokeGeometry { box?: { x: number; y: number } | null; subpaths?: unknown[]; }
+  type SvgMatrix = [number, number, number, number, number, number];
+  interface SvgSegment {
+    type: string;
+    x0: number; y0: number; x1: number; y1: number;
+    cx: number; cy: number;
+    c1x: number; c1y: number; c2x: number; c2y: number;
+    rx: number; ry: number;
+    theta1: number; delta: number;
+    cosPhi: number; sinPhi: number;
+  }
+  interface SvgSubpath { segments?: SvgSegment[]; closed?: boolean; }
+  interface SvgStrokeGeometry {
+    box?: { x: number; y: number } | null;
+    subpaths?: SvgSubpath[];
+  }
+  interface SvgDash { values: number[]; period: number; offset: number; }
+  interface SvgSegmentInfo {
+    distance: number; t: number; along: number; interior: boolean;
+  }
+  interface SvgStrokeConfig {
+    half: number;
+    linecap: string;
+    linejoin: string;
+    miterLimit: number;
+    dash: SvgDash | null;
+    dashScale: number;
+    tolerance: number;
+  }
+  interface SvgStrokeElement {
+    nodeType?: number;
+    namespaceURI?: string | null;
+    localName?: string;
+    parentNode?: SvgStrokeElement | null;
+    getAttribute(name: string): string | null;
+  }
   interface SvgStrokeAPI {
     SVG_NS: string;
-    parseNumberText(text: unknown, basis?: unknown): number | null;
+    parseNumberText(text: unknown, basis?: number): number | null;
     hitSupported: (value: unknown) => boolean;
     hitProperty: (element: unknown, name: string, fallback: string) => string;
     hitReadPoint: (value: unknown) => SvgPoint | null;
     hitPointSegmentDistanceSquared: (point: SvgPoint, a: SvgPoint, b: SvgPoint) => number;
-    segmentLength(segment: unknown): number;
-    segmentRangeLength(segment: unknown, start: number, end: number): number;
-    segmentAt(segment: unknown, t: number): SvgPoint;
+    segmentLength(segment: SvgSegment): number;
+    segmentRangeLength(segment: SvgSegment, start: number, end: number): number;
+    segmentAt(segment: SvgSegment, t: number): SvgPoint;
     viewportSize(element: unknown): { width: number; height: number };
-    screenMatrixFor: (element: unknown) => number[] | null;
-    elementTransform(element: unknown): number[] | null;
-    multiplyMatrix(first: number[], second: number[]): number[];
-    geometryTotal(geometry: unknown): number;
-    installMethod(name: string, supported: (value: unknown) => boolean, method: (value: unknown) => boolean): void;
+    screenMatrixFor?: (element: unknown) => SvgMatrix | null;
+    elementTransform(element: unknown): SvgMatrix | null;
+    multiplyMatrix(first: SvgMatrix, second: SvgMatrix): SvgMatrix;
+    geometryTotal(geometry: SvgStrokeGeometry): number;
+    installMethod(
+      name: string,
+      supported: (value: unknown) => boolean,
+      method: (this: SvgStrokeElement, value: unknown) => boolean
+    ): void;
     shapeGeometry(element: unknown): SvgStrokeGeometry | null;
-    pointInStrokeElement?: unknown;
-    pointInStrokeArea?: unknown;
+    pointInStrokeElement: (element: SvgStrokeElement, point: SvgPoint) => boolean;
+    pointInStrokeArea: (element: SvgStrokeElement, point: SvgPoint) => boolean;
   }
   var API = globalThis.__zipSvgGeometryAPI as unknown as SvgStrokeAPI;
   var SVG_NS = API.SVG_NS;
@@ -33,7 +71,7 @@
   var pointSegmentDistanceSquared = API.hitPointSegmentDistanceSquared;
   var TWO_PI = 2 * Math.PI;
 
-  function tangentAt(segment, t) {
+  function tangentAt(segment: SvgSegment, t: number): SvgPoint {
     if (segment.type === 'line') {
       return {x: segment.x1 - segment.x0, y: segment.y1 - segment.y0};
     }
@@ -66,7 +104,7 @@
           segment.ry * cosA * segment.cosPhi) * segment.delta
     };
   }
-  function unit(vector, fallback) {
+  function unit(vector: SvgPoint, fallback?: SvgPoint): SvgPoint {
     var length = Math.hypot(vector.x, vector.y);
     if (length < 1e-12) {
       vector = fallback || {x: 0, y: 0};
@@ -75,22 +113,22 @@
     }
     return {x: vector.x / length, y: vector.y / length};
   }
-  function directionAt(segment, t) {
+  function directionAt(segment: SvgSegment, t: number): SvgPoint {
     return unit(tangentAt(segment, t),
       {x: segment.x1 - segment.x0, y: segment.y1 - segment.y0});
   }
-  function positiveModulo(value, period) {
+  function positiveModulo(value: number, period: number): number {
     var result = value % period;
     return result < 0 ? result + period : result;
   }
-  function isFullArc(segment) {
+  function isFullArc(segment: SvgSegment): boolean {
     return Math.abs(segment.delta) >= TWO_PI - 1e-7;
   }
-  function isCircularArc(segment) {
+  function isCircularArc(segment: SvgSegment): boolean {
     var scale = Math.max(1, Math.abs(segment.rx), Math.abs(segment.ry));
     return Math.abs(segment.rx - segment.ry) <= 1e-9 * scale;
   }
-  function lineInfo(segment, point) {
+  function lineInfo(segment: SvgSegment, point: SvgPoint): SvgSegmentInfo {
     var dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0;
     var lengthSquared = dx * dx + dy * dy;
     if (!(lengthSquared > 0)) {
@@ -109,7 +147,7 @@
       interior: raw >= 0 && raw <= 1
     };
   }
-  function circleInfo(segment, point) {
+  function circleInfo(segment: SvgSegment, point: SvgPoint): SvgSegmentInfo {
     var dx = point.x - segment.cx, dy = point.y - segment.cy;
     var phase = Math.atan2(dy, dx) - segment.theta1;
     phase = segment.delta >= 0
@@ -122,10 +160,10 @@
       interior: true
     };
   }
-  function numericInfo(segment, point) {
+  function numericInfo(segment: SvgSegment, point: SvgPoint): SvgSegmentInfo {
     var steps = segment.type === 'arc' ? 96 :
       (segment.type === 'cubic' ? 48 : 32);
-    function squared(t) {
+    function squared(t: number): number {
       var sample = API.segmentAt(segment, t);
       var dx = point.x - sample.x, dy = point.y - sample.y;
       return dx * dx + dy * dy;
@@ -173,7 +211,7 @@
       interior: interior
     };
   }
-  function segmentInfo(segment, point) {
+  function segmentInfo(segment: SvgSegment, point: SvgPoint): SvgSegmentInfo {
     if (segment.type === 'line') return lineInfo(segment, point);
     if (segment.type === 'arc' && isFullArc(segment) &&
         isCircularArc(segment)) {
@@ -182,51 +220,51 @@
     return numericInfo(segment, point);
   }
 
-  function normalizedDiagonal(element) {
+  function normalizedDiagonal(element: unknown): number {
     var viewport = API.viewportSize(element);
     return Math.hypot(viewport.width, viewport.height) / Math.sqrt(2);
   }
-  function dashDetails(element) {
+  function dashDetails(element: SvgStrokeElement): SvgDash | null {
     var text = property(element, 'stroke-dasharray', 'none');
     if (/^none$/i.test(text)) return null;
     var basis = normalizedDiagonal(element);
-    var tokens = text.split(/[\s,]+/).filter(function (item) {
+    var tokens = text.split(/[\s,]+/).filter(function (item: string) {
       return item !== '';
     });
     if (tokens.length === 0) return null;
-    var values = [];
+    var values: number[] = [];
     for (var index = 0; index < tokens.length; index++) {
-      var value = parseNumberText(tokens[index], basis);
+      var value = parseNumberText(tokens[index]!, basis);
       if (value === null || !Number.isFinite(value) || value < 0) return null;
       values.push(value);
     }
     if (values.length % 2 === 1) values = values.concat(values);
     var period = 0;
-    for (var pos = 0; pos < values.length; pos++) period += values[pos];
+    for (var pos = 0; pos < values.length; pos++) period += values[pos]!;
     if (!(period > 0)) return null;
     var offset = parseNumberText(property(element, 'stroke-dashoffset', '0'),
                                  basis);
     return {values: values, period: period,
             offset: offset === null ? 0 : offset};
   }
-  function dashIsOn(dash, distance) {
+  function dashIsOn(dash: SvgDash, distance: number): boolean {
     var position = positiveModulo(distance + dash.offset, dash.period);
     var sum = 0;
     for (var index = 0; index < dash.values.length; index++) {
-      var length = dash.values[index];
+      var length = dash.values[index]!;
       if (position < sum + length) return index % 2 === 0;
       sum += length;
     }
     return false;
   }
-  function transformScale(element) {
+  function transformScale(element: SvgStrokeElement): number {
     if (typeof API.screenMatrixFor === 'function') {
-      var screen = API.screenMatrixFor(element);
+      var screen = API.screenMatrixFor(element)!;
       var screenDet = Math.abs(screen[0] * screen[3] - screen[1] * screen[2]);
       if (screenDet > 1e-12) return Math.sqrt(screenDet);
     }
-    var matrix = [1, 0, 0, 1, 0, 0];
-    var node = element;
+    var matrix: SvgMatrix = [1, 0, 0, 1, 0, 0];
+    var node: SvgStrokeElement | null | undefined = element;
     while (node && node.nodeType === 1 && node.namespaceURI === SVG_NS) {
       var transform = API.elementTransform(node);
       if (transform !== null) matrix = API.multiplyMatrix(matrix, transform);
@@ -236,7 +274,11 @@
     var determinant = Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]);
     return determinant > 1e-12 ? Math.sqrt(determinant) : 1;
   }
-  function strokeConfig(element, geometry, ignorePaint?: boolean) {
+  function strokeConfig(
+    element: SvgStrokeElement,
+    geometry: SvgStrokeGeometry,
+    ignorePaint?: boolean
+  ): SvgStrokeConfig | null {
     var stroke = property(element, 'stroke', '');
     if (!ignorePaint && (stroke === '' || /^none$/i.test(stroke))) return null;
     var basis = normalizedDiagonal(element);
@@ -270,11 +312,15 @@
     };
   }
 
-  function pointInClosedPolygon(points, point, tolerance) {
+  function pointInClosedPolygon(
+    points: SvgPoint[],
+    point: SvgPoint,
+    tolerance: number
+  ): boolean {
     var inside = false;
     for (var index = 0; index < points.length; index++) {
-      var first = points[index];
-      var second = points[(index + 1) % points.length];
+      var first = points[index]!;
+      var second = points[(index + 1) % points.length]!;
       if (pointSegmentDistanceSquared(point, first, second) <=
           tolerance * tolerance) {
         return true;
@@ -287,7 +333,13 @@
     }
     return inside;
   }
-  function joinHit(vertex, entering, leaving, point, config) {
+  function joinHit(
+    vertex: SvgPoint,
+    entering: SvgPoint,
+    leaving: SvgPoint,
+    point: SvgPoint,
+    config: SvgStrokeConfig
+  ): boolean {
     var cross = entering.x * leaving.y - entering.y * leaving.x;
     if (Math.abs(cross) < 1e-12) return false;
     var half = config.half;
@@ -314,7 +366,13 @@
     }
     return pointInClosedPolygon(polygon, point, config.tolerance);
   }
-  function capHit(vertex, tangent, outwardSign, point, config) {
+  function capHit(
+    vertex: SvgPoint,
+    tangent: SvgPoint,
+    outwardSign: number,
+    point: SvgPoint,
+    config: SvgStrokeConfig
+  ): boolean {
     if (config.linecap === 'butt') return false;
     var dx = point.x - vertex.x, dy = point.y - vertex.y;
     var length = Math.hypot(tangent.x, tangent.y);
@@ -333,12 +391,16 @@
     }
     return dx * dx + dy * dy <= limit * limit;
   }
-  function strokeSubpath(subpath, point, config) {
+  function strokeSubpath(
+    subpath: SvgSubpath,
+    point: SvgPoint,
+    config: SvgStrokeConfig
+  ): boolean {
     var segments = subpath.segments || [];
     if (segments.length === 0) return false;
     var cumulative = 0;
     for (var index = 0; index < segments.length; index++) {
-      var segment = segments[index];
+      var segment = segments[index]!;
       var info = segmentInfo(segment, point);
       if (info.interior && info.distance <= config.half + config.tolerance) {
         var distance = (cumulative + info.along) * config.dashScale;
@@ -350,8 +412,8 @@
     }
     if (config.dash !== null) return false;
     if (!subpath.closed) {
-      var firstSegment = segments[0];
-      var lastSegment = segments[segments.length - 1];
+      var firstSegment = segments[0]!;
+      var lastSegment = segments[segments.length - 1]!;
       if (capHit({x: firstSegment.x0, y: firstSegment.y0},
                  directionAt(firstSegment, 0), -1, point, config)) {
         return true;
@@ -362,7 +424,7 @@
       }
     }
     for (var join = 0; join < segments.length - 1; join++) {
-      var previous = segments[join], next = segments[join + 1];
+      var previous = segments[join]!, next = segments[join + 1]!;
       if (joinHit({x: previous.x1, y: previous.y1},
                   directionAt(previous, 1), directionAt(next, 0),
                   point, config)) {
@@ -370,8 +432,8 @@
       }
     }
     if (subpath.closed && segments.length > 1) {
-      var last = segments[segments.length - 1];
-      var first = segments[0];
+      var last = segments[segments.length - 1]!;
+      var first = segments[0]!;
       if (joinHit({x: last.x1, y: last.y1},
                   directionAt(last, 1), directionAt(first, 0),
                   point, config)) {
@@ -380,15 +442,22 @@
     }
     return false;
   }
-  function pointInStrokeGeometry(geometry, config, point) {
+  function pointInStrokeGeometry(
+    geometry: SvgStrokeGeometry,
+    config: SvgStrokeConfig,
+    point: SvgPoint
+  ): boolean {
     var subpaths = geometry.subpaths || [];
     for (var index = 0; index < subpaths.length; index++) {
-      if (strokeSubpath(subpaths[index], point, config)) return true;
+      if (strokeSubpath(subpaths[index]!, point, config)) return true;
     }
     return false;
   }
 
-  API.installMethod('isPointInStroke', supported, function (value) {
+  API.installMethod('isPointInStroke', supported, function (
+    this: SvgStrokeElement,
+    value: unknown
+  ) {
     var point = readPoint(value);
     if (point === null) return false;
     var geometry = API.shapeGeometry(this);
@@ -397,14 +466,14 @@
     if (config === null) return false;
     return pointInStrokeGeometry(geometry, config, point);
   });
-  API.pointInStrokeElement = function (element, point) {
+  API.pointInStrokeElement = function (element: SvgStrokeElement, point: SvgPoint) {
     var geometry = API.shapeGeometry(element);
     if (geometry === null) return false;
     var config = strokeConfig(element, geometry, false);
     if (config === null) return false;
     return pointInStrokeGeometry(geometry, config, point);
   };
-  API.pointInStrokeArea = function (element, point) {
+  API.pointInStrokeArea = function (element: SvgStrokeElement, point: SvgPoint) {
     var geometry = API.shapeGeometry(element);
     if (geometry === null) return false;
     var config = strokeConfig(element, geometry, true);

@@ -1,15 +1,19 @@
   // ----- SVGAnimationElement attributes and timing methods --------------
 
-  var ANIMATION_HANDLERS = new WeakMap();
-  function animationBrand(element) {
+  interface AnimationSetup {
+    construct?: (this: unknown, first: unknown, second: unknown) => unknown;
+    members?: (ctor: object, proto: object) => void;
+  }
+  var ANIMATION_HANDLERS = new WeakMap<object, Record<string, unknown>>();
+  function animationBrand(element: Element) {
     if (!isSvg(element) || ANIMATE_ELEMENTS.indexOf(element.localName) === -1) {
       throw new TypeError('Illegal invocation');
     }
   }
-  var ANIMATION_PROTO = CONSTRUCTORS.SVGAnimationElement.prototype;
+  var ANIMATION_PROTO = CONSTRUCTORS['SVGAnimationElement']!.prototype;
   Object.defineProperty(ANIMATION_PROTO, 'targetElement', {
     configurable: true, enumerable: true,
-    get: namedFunction('get targetElement', 0, function () {
+    get: namedFunction('get targetElement', 0, function (this: Element) {
       animationBrand(this);
       if (typeof globalThis.__zipSmilTargetOf === 'function') {
         return globalThis.__zipSmilTargetOf(this);
@@ -22,7 +26,7 @@
       return null;
     })
   });
-  function inheritedAccessor(name) {
+  function inheritedAccessor(name: string): PropertyDescriptor | null {
     var proto = Object.getPrototypeOf(ANIMATION_PROTO);
     while (proto !== null && proto !== undefined) {
       var descriptor = Object.getOwnPropertyDescriptor(proto, name);
@@ -31,10 +35,10 @@
     }
     return null;
   }
-  ['onbegin', 'onend', 'onrepeat'].forEach(function (name) {
+  ['onbegin', 'onend', 'onrepeat'].forEach(function (name: string) {
     Object.defineProperty(ANIMATION_PROTO, name, {
       configurable: true, enumerable: true,
-      get: namedFunction('get ' + name, 0, function () {
+      get: namedFunction('get ' + name, 0, function (this: Element) {
         animationBrand(this);
         var descriptor = inheritedAccessor(name);
         if (descriptor && typeof descriptor.get === 'function') {
@@ -44,7 +48,7 @@
         var value = handlers === undefined ? undefined : handlers[name];
         return value === undefined ? null : value;
       }),
-      set: namedFunction('set ' + name, 1, function (value) {
+      set: namedFunction('set ' + name, 1, function (this: Element, value: unknown) {
         animationBrand(this);
         var descriptor = inheritedAccessor(name);
         if (descriptor && typeof descriptor.set === 'function') {
@@ -53,7 +57,7 @@
         }
         var handlers = ANIMATION_HANDLERS.get(this);
         if (handlers === undefined) {
-          handlers = Object.create(null);
+          handlers = Object.create(null) as Record<string, unknown>;
           ANIMATION_HANDLERS.set(this, handlers);
         }
         handlers[name] = typeof value === 'function' ? value : null;
@@ -62,22 +66,22 @@
   });
   installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS,
     'getStartTime', 0, function () {
-      if (globalThis.__zipSmilMethods) {
+      if (globalThis.__zipSmilMethods as unknown) {
         return smilMethod('getStartTime', this, arguments);
       }
       return 0;
     });
   installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS,
     'getCurrentTime', 0, function () {
-      var root = this.ownerSVGElement;
-      if (root && typeof root.getCurrentTime === 'function') {
-        return root.getCurrentTime();
+      var root = (this as unknown as { ownerSVGElement?: Element | null }).ownerSVGElement;
+      if (root && typeof (root as unknown as { getCurrentTime?: () => unknown }).getCurrentTime === 'function') {
+        return (root as unknown as { getCurrentTime: () => unknown }).getCurrentTime();
       }
       return 0;
     });
   installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS,
     'getSimpleDuration', 0, function () {
-      if (globalThis.__zipSmilMethods) {
+      if (globalThis.__zipSmilMethods as unknown) {
         return smilMethod('getSimpleDuration', this, arguments);
       }
       return 0;
@@ -85,9 +89,9 @@
 
   // ----- TimeEvent and ShadowAnimation ----------------------------------
 
-  function defineStubInterface(name, length, parentName, setup) {
-    var parent = parentName === null ? null : globalThis[parentName];
-    var ctor = function (first, second) {
+  function defineStubInterface(name: string, length: number, parentName: string | null, setup?: AnimationSetup) {
+    var parent = (parentName === null ? null : (globalThis as unknown as Record<string, unknown>)[parentName]) as { prototype?: object } | null | undefined;
+    var ctor = function (this: unknown, first: unknown, second: unknown) {
       if (!new.target) throw new TypeError('Illegal constructor');
       if (setup && typeof setup.construct === 'function') {
         return setup.construct.call(this, first, second);
@@ -114,33 +118,33 @@
     if (setup && typeof setup.members === 'function') setup.members(ctor, proto);
     return ctor;
   }
-  if (typeof globalThis.Event === 'function' && !globalThis.TimeEvent) {
+  if (typeof globalThis.Event === 'function' && !(globalThis as unknown as Record<string, unknown>)['TimeEvent']) {
     defineStubInterface('TimeEvent', 0, 'Event', {
-      members: function (ctor, proto) {
-        function stateOf(object) {
+      members: function (ctor: object, proto: object) {
+        function stateOf(object: unknown) {
           throw new TypeError('Illegal invocation');
         }
         Object.defineProperty(proto, 'view', {
           configurable: true, enumerable: true,
-          get: namedFunction('get view', 0, function () { return stateOf(this); })
+          get: namedFunction('get view', 0, function (this: unknown) { return stateOf(this); })
         });
         Object.defineProperty(proto, 'detail', {
           configurable: true, enumerable: true,
-          get: namedFunction('get detail', 0, function () { return stateOf(this); })
+          get: namedFunction('get detail', 0, function (this: unknown) { return stateOf(this); })
         });
         Object.defineProperty(proto, 'initTimeEvent', {
           configurable: true, enumerable: true, writable: true,
-          value: namedFunction('initTimeEvent', 1, function () {
+          value: namedFunction('initTimeEvent', 1, function (this: unknown) {
             throw new TypeError('Illegal invocation');
           })
         });
       }
     });
   }
-  var SHADOW_STATE = new WeakMap();
-  if (typeof globalThis.Animation === 'function' && !globalThis.ShadowAnimation) {
+  var SHADOW_STATE = new WeakMap<object, unknown>();
+  if (typeof globalThis.Animation === 'function' && !(globalThis as unknown as Record<string, unknown>)['ShadowAnimation']) {
     defineStubInterface('ShadowAnimation', 2, 'Animation', {
-      construct: function (source, newTarget) {
+      construct: function (this: unknown, source: unknown, newTarget: unknown) {
         if (!source || typeof source !== 'object' ||
             !(source instanceof globalThis.Animation)) {
           throw new TypeError('source must be an Animation');
@@ -148,12 +152,12 @@
         if (!newTarget || typeof newTarget !== 'object') {
           throw new TypeError('newTarget must be an Element or CSSPseudoElement');
         }
-        SHADOW_STATE.set(this, source);
+        SHADOW_STATE.set(this as object, source);
       },
-      members: function (ctor, proto) {
+      members: function (ctor: object, proto: object) {
         Object.defineProperty(proto, 'sourceAnimation', {
           configurable: true, enumerable: true,
-          get: namedFunction('get sourceAnimation', 0, function () {
+          get: namedFunction('get sourceAnimation', 0, function (this: object) {
             if (!SHADOW_STATE.has(this)) throw new TypeError('Illegal invocation');
             return SHADOW_STATE.get(this);
           })

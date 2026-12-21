@@ -1,7 +1,7 @@
-  function pointerEventsOf(element) {
+  function pointerEventsOf(element: Element): string {
     return styleOf(element, 'pointer-events', 'auto').toLowerCase();
   }
-  function paintedAreas(element, inFill, inStroke) {
+  function paintedAreas(element: Element, inFill: boolean, inStroke: boolean): boolean {
     var pointerEvents = pointerEventsOf(element);
     if (pointerEvents === 'none') return false;
     var visible = styleOf(element, 'visibility', 'visible').toLowerCase() === 'visible';
@@ -29,16 +29,16 @@
         return false;
     }
   }
-  function ancestorDisplayNone(element, stop) {
-    var node = element;
+  function ancestorDisplayNone(element: Element, stop: Element | null | undefined): boolean {
+    var node: Element | null | undefined = element;
     while (node !== null && node !== undefined && node.nodeType === 1) {
       if (!isDisplayed(node)) return true;
       if (node === stop) break;
-      node = node.parentNode;
+      node = node.parentNode as Element | null;
     }
     return false;
   }
-  function hitBoundingBox(element, clientX, clientY, boxes) {
+  function hitBoundingBox(element: Element, clientX: number, clientY: number, boxes: unknown): boolean {
     if (ancestorDisplayNone(element, null)) return false;
     var box = localBBox(element);
     if (box === null || box === undefined) return false;
@@ -46,7 +46,7 @@
     if (local === null) return false;
     return pointInBox(local, box);
   }
-  function hitShape(element, clientX, clientY, boxes) {
+  function hitShape(element: Element, clientX: number, clientY: number, boxes: unknown): boolean {
     if (ancestorDisplayNone(element, null)) return false;
     var pointerEvents = pointerEventsOf(element);
     if (pointerEvents === 'none') return false;
@@ -84,46 +84,46 @@
     }
     return paintedAreas(element, inFill, inStroke);
   }
-  function textOrderMap(root) {
-    var map = new Map();
+  function textOrderMap(root: Element): Map<Element, number> {
+    var map = new Map<Element, number>();
     var index = 0;
-    function walk(node) {
+    function walk(node: Element): void {
       if (node.nodeType === 1) {
         map.set(node, index++);
         var children = node.children;
         if (children !== null && children !== undefined) {
-          for (var i = 0; i < children.length; i++) walk(children[i]);
+          for (var i = 0; i < children.length; i++) walk(children[i]!);
         }
       }
     }
     walk(root);
     return map;
   }
-  function textCandidateHit(element, local, order, best) {
+  function textCandidateHit(element: Element | null | undefined, local: Point, order: Map<Element, number>, best: { element: Element; position: number } | null): { element: Element; position: number } | null {
     if (element === null || element === undefined || element.nodeType !== 1) return best;
     if (ancestorDisplayNone(element, null)) return best;
     var pointerEvents = pointerEventsOf(element);
     if (pointerEvents === 'none') return best;
     if (pointerEvents === 'bounding-box') return best;
     if (!paintedAreas(element, true, true)) return best;
-    var position = order.has(element) ? order.get(element) : 0;
+    var position = order.has(element) ? order.get(element)! : 0;
     if (best === null || position >= best.position) {
       return {element: element, position: position};
     }
     return best;
   }
-  function hitTextElement(textElement, clientX, clientY, boxes) {
+  function hitTextElement(textElement: Element, clientX: number, clientY: number, boxes: unknown): Element | null {
     if (ancestorDisplayNone(textElement, null)) return null;
     var local = localPointOf(textElement, clientX, clientY, boxes);
     if (local === null) return null;
     var order = textOrderMap(textElement);
-    var best = null;
-    function considerBBox(element) {
+    var best: { element: Element; position: number } | null = null;
+    function considerBBox(element: Element): void {
       if (ancestorDisplayNone(element, null)) return;
       if (pointerEventsOf(element) !== 'bounding-box') return;
       var box = localBBox(element);
-      if (!pointInBox(local, box)) return;
-      var position = order.has(element) ? order.get(element) : 0;
+      if (!pointInBox(local!, box)) return;
+      var position = order.has(element) ? order.get(element)! : 0;
       if (best === null || position >= best.position) {
         best = {element: element, position: position};
       }
@@ -131,12 +131,12 @@
     considerBBox(textElement);
     if (typeof textElement.querySelectorAll === 'function') {
       var descendants = textElement.querySelectorAll('tspan,a');
-      for (var d = 0; d < descendants.length; d++) considerBBox(descendants[d]);
+      for (var d = 0; d < descendants.length; d++) considerBBox(descendants[d]!);
     }
     var chars = typeof globalThis.__zipSvgTextChars === 'function'
-      ? globalThis.__zipSvgTextChars(textElement) as Array<{ box: unknown; run?: { element?: unknown } }> : [];
+      ? globalThis.__zipSvgTextChars(textElement) as Array<{ box: Box | null | undefined; run?: { element?: Element } }> : [];
     for (var c = 0; c < chars.length; c++) {
-      var glyph = chars[c];
+      var glyph = chars[c]!;
       if (!pointInBox(local, glyph.box)) continue;
       var candidate = glyph.run && glyph.run.element ? glyph.run.element : textElement;
       best = textCandidateHit(candidate, local, order, best);

@@ -79,8 +79,8 @@
         }
         if (children !== undefined && children !== null) {
             for (var index = 0; index < children.length; index++) {
-                var child = typeof children.item === 'function'
-                    ? children.item(index) : children[index];
+                var child = (typeof children.item === 'function'
+                    ? children.item(index) : children[index]);
                 if (child === null || child === undefined || child.nodeType !== 1 ||
                     child.localName !== 'source') {
                     continue;
@@ -96,8 +96,8 @@
         return null;
     }
     function u32(bytes, offset) {
-        return (bytes[offset] | (bytes[offset + 1] << 8) |
-            (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
+        return ((bytes[offset]) | ((bytes[offset + 1]) << 8) |
+            ((bytes[offset + 2]) << 16) | ((bytes[offset + 3]) << 24)) >>> 0;
     }
     function parseDuration(bytes) {
         if (bytes.length >= 44 &&
@@ -129,10 +129,10 @@
                 for (var cursor = index + 4; cursor + 2 < limit; cursor++) {
                     if (bytes[cursor] === 0x2a && bytes[cursor + 1] === 0xd7 &&
                         bytes[cursor + 2] === 0xb1 && cursor + 4 < limit) {
-                        var scaleSize = bytes[cursor + 3] & 0x7f;
+                        var scaleSize = (bytes[cursor + 3]) & 0x7f;
                         var scaleValue = 0;
                         for (var s = 0; s < scaleSize; s++) {
-                            scaleValue = scaleValue * 256 + bytes[cursor + 4 + s];
+                            scaleValue = scaleValue * 256 + (bytes[cursor + 4 + s]);
                         }
                         if (scaleValue > 0)
                             scale = scaleValue;

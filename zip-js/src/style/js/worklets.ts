@@ -14,7 +14,7 @@
     configurable: true
   });
 
-  function workletDataText(href) {
+  function workletDataText(href: string): string | null {
     var comma = href.indexOf(',');
     if (comma < 0) return null;
     var meta = href.slice(5, comma);
@@ -31,7 +31,7 @@
     return new DOMException('The worklet module could not be loaded', 'AbortError');
   }
 
-  function workletImportsAllowed(text, base, doc) {
+  function workletImportsAllowed(text: unknown, base: string, doc: Document | null): boolean {
     if (typeof text !== 'string' || !doc) {
       return true;
     }
@@ -40,7 +40,7 @@
     while ((match = pattern.exec(text)) !== null) {
       var target;
       try {
-        target = new URL(match[1], base).href;
+        target = new URL(match[1]!, base).href;
       } catch (error) {
         continue;
       }
@@ -56,8 +56,8 @@
     return true;
   }
 
-  function workletFetch(href, doc) {
-    var check = function (next) {
+  function workletFetch(href: string, doc: Document | null): PromiseLike<unknown> {
+    var check = function (next: string): boolean {
       if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
           globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false) {
         return false;
@@ -91,11 +91,11 @@
     return Promise.resolve();
   }
 
-  function workletAddModule(url) {
+  function workletAddModule(url: unknown): PromiseLike<unknown> {
     var doc = typeof document === 'undefined' ? null : document;
     var base = doc && (doc.URL || doc.baseURI) ||
       (typeof location === 'object' && location && location.href) || '';
-    var href;
+    var href: string;
     try {
       href = new URL(String(url), base).href;
     } catch (error) {
@@ -120,7 +120,7 @@
       if (!match) return Promise.resolve();
       var target;
       try {
-        target = new URL(match[1], base).href;
+        target = new URL(match[1]!, base).href;
       } catch (error) {
         return Promise.reject(new TypeError('Failed to load worklet module'));
       }
@@ -150,9 +150,9 @@
     return workletFetch(href, doc);
   }
 
-  function makeWorklet(name) {
+  function makeWorklet(name: string): { addModule: (url: unknown) => PromiseLike<unknown> } {
     var worklet = {
-      addModule: function addModule(url) { return workletAddModule(url); }
+      addModule: function addModule(url: unknown) { return workletAddModule(url); }
     };
     Object.defineProperty(worklet, Symbol.toStringTag, {
       value: name, configurable: true

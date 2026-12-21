@@ -1,18 +1,18 @@
 // --- HTMLCanvasElement methods and size ---
 
-function canvasElementOf(value) {
-  return value !== null && typeof value === 'object' && value.localName === 'canvas';
+function canvasElementOf(value: unknown): boolean {
+  return value !== null && typeof value === 'object' && (value as { localName?: unknown }).localName === 'canvas';
 }
 
-function installCanvasMethods(prototype) {
+function installCanvasMethods(prototype: object) {
   Object.defineProperty(prototype, 'transferControlToOffscreen', {
-    value: function transferControlToOffscreen() {
+    value: function transferControlToOffscreen(this: CanvasOwner) {
       if (!canvasElementOf(this)) return undefined;
       if (PLACEHOLDERS.has(this) || CONTEXTS.has(this) || BITMAP_CONTEXTS.has(this)) {
         throw domError('InvalidStateError', 'the canvas already has a context or placeholder');
       }
       var size = ownerSize(this);
-      var offscreen = new OffscreenCanvas(size[0], size[1]);
+      var offscreen = new (OffscreenCanvas as unknown as new (width: number, height: number) => CanvasOwner)(size[0]!, size[1]!);
       PLACEHOLDERS.set(this, offscreen);
       return offscreen;
     },
@@ -20,7 +20,7 @@ function installCanvasMethods(prototype) {
     configurable: true
   });
   Object.defineProperty(prototype, 'captureStream', {
-    value: function captureStream(rate) {
+    value: function captureStream(this: CanvasOwner, rate: unknown) {
       void rate;
       if (!canvasElementOf(this)) return undefined;
       return typeof globalThis.MediaStream === 'function'
@@ -30,7 +30,7 @@ function installCanvasMethods(prototype) {
     configurable: true
   });
   Object.defineProperty(prototype, 'getContext', {
-    value: function getContext(type, options) {
+    value: function getContext(this: CanvasOwner, type: unknown, options: unknown) {
       if (!canvasElementOf(this)) return undefined;
       return requestContext(this, type, options, arguments.length);
     },
@@ -38,7 +38,7 @@ function installCanvasMethods(prototype) {
     configurable: true
   });
   Object.defineProperty(prototype, 'toDataURL', {
-    value: function toDataURL(type, quality) {
+    value: function toDataURL(this: CanvasOwner, type: unknown, quality: unknown) {
       if (!canvasElementOf(this)) return undefined;
       if (hasOpenLayer(this)) {
         throw domError('InvalidStateError', 'a layer is open');
@@ -58,7 +58,7 @@ function installCanvasMethods(prototype) {
     configurable: true
   });
   Object.defineProperty(prototype, 'toBlob', {
-    value: function toBlob(callback, type, quality) {
+    value: function toBlob(this: CanvasOwner, callback: unknown, type: unknown, quality: unknown) {
       if (!canvasElementOf(this)) return undefined;
       if (typeof callback !== 'function') {
         throw new TypeError("Failed to execute 'toBlob': the callback is not a function");
@@ -80,12 +80,12 @@ function installCanvasMethods(prototype) {
           if (typeof globalThis.Blob === 'function') {
             var snapshot = surfaceSnapshot(owner);
             var png = encodePng(snapshot.width, snapshot.height, snapshot.data);
-            blob = new globalThis.Blob([png], { type: 'image/png' });
+            blob = new globalThis.Blob([png as unknown as BlobPart], { type: 'image/png' });
           }
         } catch (error) {
           blob = null;
         }
-        callback(blob);
+        (callback as (blob: unknown) => void)(blob);
       });
       return undefined;
     },
@@ -108,13 +108,13 @@ function installCanvasReset() {
       configurable: true,
       enumerable: descriptor.enumerable === true,
       get: function () {
-        return descriptor.get.call(this);
+        return descriptor!.get!.call(this);
       },
       set: function (value) {
         if (canvasElementOf(this) && PLACEHOLDERS.has(this)) {
           throw domError('InvalidStateError', 'the canvas is a placeholder for an OffscreenCanvas');
         }
-        descriptor.set.call(this, value);
+        descriptor!.set!.call(this, value);
         if (canvasElementOf(this)) resetOwnerContext(this);
       }
     });
@@ -124,7 +124,7 @@ function installCanvasReset() {
 // methods below read their arguments loosely, so the count check sits in
 // front of them and covers every prototype that carries the method.
 (function enforceRequiredArguments() {
-  var required = {
+  var required: Record<string, number> = {
     scale: 2, rotate: 1, translate: 2, transform: 6, setTransform: 6,
     createLinearGradient: 4, createRadialGradient: 6, createPattern: 2,
     clearRect: 4, fillRect: 4, strokeRect: 4, moveTo: 2, lineTo: 2,
@@ -133,15 +133,15 @@ function installCanvasReset() {
     measureText: 1, drawImage: 3, getImageData: 4,
     putImageData: 3, addColorStop: 2
   };
-  function wrap(prototype) {
+  function wrap(prototype: object) {
     for (var name in required) {
       var descriptor = Object.getOwnPropertyDescriptor(prototype, name);
       if (descriptor === undefined || typeof descriptor.value !== 'function') continue;
-      var original = descriptor.value;
+      var original = descriptor.value as Function & { __zipRequiredArguments?: boolean };
       if (original.__zipRequiredArguments === true) continue;
-      var count = required[name];
-      var wrapped = (function (method, methodName, needed) {
-        return function () {
+      var count = required[name]!;
+      var wrapped = (function (method: Function, methodName: string, needed: number) {
+        return function (this: unknown) {
           // setTransform() with no argument is the overload that resets the
           // transform; one to five arguments are not a valid overload.
           if (methodName === 'setTransform' && arguments.length === 0) {

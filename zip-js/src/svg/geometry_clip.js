@@ -58,7 +58,8 @@
         return element.getAttribute('xlink:href');
     }
     function findById(element, id) {
-        var doc = element.ownerDocument || globalThis.document;
+        var doc = element.ownerDocument ||
+            globalThis.document;
         if (doc !== null && doc !== undefined && typeof doc.getElementById === 'function') {
             var found = doc.getElementById(id);
             if (found !== null && found !== undefined)

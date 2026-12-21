@@ -12,8 +12,9 @@
     // Properties without a hidden alias, such as `nextSibling`, fall back to the
     // normal getter.
     function intrinsic(object, name) {
-        var value = object['__zip$' + name];
-        return value === undefined ? object[name] : value;
+        var record = object;
+        var value = record['__zip$' + name];
+        return value === undefined ? record[name] : value;
     }
     function HTMLCollection() { throw new TypeError('Illegal constructor'); }
     Object.defineProperty(HTMLCollection.prototype, Symbol.toStringTag, {
@@ -363,7 +364,7 @@
             requireArgument('getElementsByTagName', arguments.length);
             var root = this;
             var wanted = String(name);
-            var document = intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument');
+            var document = (intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument'));
             var htmlness = document !== null && document !== undefined
                 && document.contentType === 'text/html';
             return collectionFrom(function () {
@@ -466,7 +467,7 @@
     // `getElementsByName` belongs to `Document` alone, so it stays out of the
     // table that becomes the method set of `Element.prototype`.
     var documentQueries = Object.create(queries);
-    documentQueries.getElementsByName = function (name) {
+    documentQueries['getElementsByName'] = function (name) {
         requireArgument('getElementsByName', arguments.length);
         var root = this;
         var wanted = String(name);
@@ -478,8 +479,6 @@
         });
     };
     globalThis.__zipCollectionDocumentMethods = documentQueries;
-    // `document.forms`: the live collection of the forms of the document. The
-    // document module installs the getter, because it owns `Document.prototype`.
     globalThis.__zipDocumentForms = function (document) {
         return collectionFrom(function () {
             return descendants(document, function (element) {

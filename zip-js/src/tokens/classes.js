@@ -240,7 +240,8 @@
     var ITERABLE = ['entries', 'forEach', 'keys', 'values'];
     ITERABLE.forEach(function (name) {
         Object.defineProperty(DOMTokenList.prototype, name, {
-            value: Array.prototype[name], writable: true, configurable: true
+            value: Array.prototype[name],
+            writable: true, configurable: true
         });
     });
     Object.defineProperty(DOMTokenList.prototype, Symbol.iterator, {

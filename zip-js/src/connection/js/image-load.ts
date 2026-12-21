@@ -1,13 +1,5 @@
-  interface ZipImageNode {
-    nodeType?: number; localName?: string; namespaceURI?: string | null; isConnected?: boolean;
-    ownerDocument?: Document | null;
-    getAttribute?: (name: string) => string | null;
-    getAttributeNS?: (ns: string, name: string) => string | null;
-    getRootNode?: () => ZipImageNode;
-    parentNode?: ZipImageNode | null; parentElement?: ZipImageNode | null;
-    __zipCSPBlockedStyleAttr?: unknown; __zipCSSOMStyleAttr?: unknown;
-  }
-  function startImageLoad(node, retried?: boolean, reuse?: boolean) {
+  type ZipImageNode = ConnNode;
+  function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolean): void {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1) {
       return;
     }
@@ -30,7 +22,7 @@
         return;
       }
     }
-    var selected = null;
+    var selected: { url: string; fromSrcset?: boolean } | null | undefined = null;
     if (reuse === true) {
       var kept = IMAGE_CURRENT_SRC.get(node);
       if (typeof kept === 'string' && kept !== '') {
@@ -53,7 +45,7 @@
       }
     }
     if (selected === null && typeof globalThis.__zipImageSelectSource === 'function') {
-      selected = globalThis.__zipImageSelectSource(node);
+      selected = globalThis.__zipImageSelectSource(node) as { url: string; fromSrcset?: boolean } | null | undefined;
     }
     if (selected === null || selected === undefined ||
         typeof selected.url !== 'string' || selected.url === '') {
@@ -63,9 +55,9 @@
     }
     var source = selected.url;
     var fromSrcset = selected.fromSrcset === true;
-    var rawSource = null;
+    var rawSource: string | null = null;
     try { rawSource = node.getAttribute('src'); } catch (error) { rawSource = null; }
-    var cspStack = null;
+    var cspStack: unknown = null;
     try { cspStack = (new Error()).stack; } catch (error) { cspStack = null; }
     IMAGE_CURRENT_SRC.set(node, source);
     // A source set on a detached element waits one microtask, so a script can
@@ -80,7 +72,7 @@
           ? pendingDocument.__zipLoadEpoch : 0;
         Promise.resolve().then(function () {
           IMAGE_PENDING.delete(node);
-          var owner = node.ownerDocument || globalThis.document;
+          var owner = (node.ownerDocument || globalThis.document) as ConnDocument;
           var epoch = owner && typeof owner.__zipLoadEpoch === 'number'
             ? owner.__zipLoadEpoch : 0;
           if (owner !== pendingDocument || epoch !== pendingEpoch) return;
@@ -91,8 +83,8 @@
     }
     var url = source;
     try {
-      var document = node.ownerDocument || globalThis.document;
-      var base = document === null || document === undefined
+      var document = (node.ownerDocument || globalThis.document) as ConnDocument;
+      var base: string | null | undefined = document === null || document === undefined
         ? undefined : document.baseURI;
       if (typeof base !== 'string' || base === '') {
         base = globalThis.location && globalThis.location.href;
@@ -108,11 +100,11 @@
     if (lazyImageDeferred(node)) {
       return;
     }
-    var document = node.ownerDocument || globalThis.document;
+    var document = (node.ownerDocument || globalThis.document) as ConnDocument;
     var fetchUrl = url;
     var srcsetBlocked = false;
     if (fromSrcset && typeof globalThis.__zipMixedContentURL === 'function') {
-      var mixedSrcset = globalThis.__zipMixedContentURL(url, 'image-srcset', document);
+      var mixedSrcset = globalThis.__zipMixedContentURL(url, 'image-srcset', document) as string | null;
       if (mixedSrcset === null) {
         srcsetBlocked = true;
       } else {
@@ -125,7 +117,7 @@
         typeof document.querySelectorAll === 'function') {
       var upgradeMetas = document.querySelectorAll('meta');
       for (var upgradeIndex = 0; upgradeIndex < upgradeMetas.length; upgradeIndex++) {
-        var upgradeMeta = upgradeMetas[upgradeIndex];
+        var upgradeMeta = upgradeMetas[upgradeIndex]!;
         var upgradeEquiv = upgradeMeta.getAttribute('http-equiv');
         if (upgradeEquiv === null || String(upgradeEquiv).trim().toLowerCase() !==
             'content-security-policy') continue;
@@ -139,11 +131,11 @@
     }
     var epoch = document && typeof document.__zipLoadEpoch === 'number'
       ? document.__zipLoadEpoch : 0;
-    var state = {url: url, complete: false, document: document, epoch: epoch};
+    var state = {url: url, complete: false, document: document as ConnDocument | null | undefined, epoch: epoch};
     IMAGE_STATE.set(node, state);
-    function current() {
+    function current(): boolean {
       if (IMAGE_STATE.get(node) !== state) return false;
-      var owner = node.ownerDocument || globalThis.document;
+      var owner = (node.ownerDocument || globalThis.document) as ConnDocument;
       if (state.document !== null && state.document !== undefined &&
           owner !== state.document) return false;
       var now = owner && typeof owner.__zipLoadEpoch === 'number'
@@ -177,8 +169,8 @@
             return globalThis.__zipFetchImage(target, init, node, cspStack) as Promise<Response>;
           }
         : (typeof globalThis.__zipFetchReadable === 'function'
-          ? globalThis.__zipFetchReadable as unknown as (target: string, init: unknown) => Promise<Response> : globalThis.fetch);
-      fetcher(fetchUrl, corsRequestInit(node)).then(function (response) {
+          ? globalThis.__zipFetchReadable as unknown as (target: string, init: unknown) => Promise<Response> : globalThis.fetch as unknown as (target: string, init: unknown) => Promise<Response>);
+      fetcher(fetchUrl, corsRequestInit(node)).then(function (response: Response): void | Promise<void> {
         if (!current()) return;
         var loaded = response && (response.ok || response.type === 'opaque');
         if (!loaded) {
@@ -187,7 +179,7 @@
           return;
         }
         if (typeof response.arrayBuffer === 'function') {
-          return response.arrayBuffer().then(function (buffer) {
+          return response.arrayBuffer().then(function (buffer: ArrayBuffer) {
             if (!current()) return;
             state.complete = true;
             try {
@@ -216,22 +208,22 @@
       if (current()) fireImageEvent(node, 'error');
     }
   }
-  globalThis.__zipImageSourceChanged = function (node) {
+  (globalThis as unknown as { __zipImageSourceChanged: (node: ConnNode) => void }).__zipImageSourceChanged = function (node: ConnNode) {
     startImageLoad(node);
   };
-  globalThis.__zipUseSourceChanged = function (node) {
+  (globalThis as unknown as { __zipUseSourceChanged: (node: ConnNode) => void }).__zipUseSourceChanged = function (node: ConnNode) {
     startUseLoad(node);
   };
-  globalThis.__zipImageResume = function (node) {
+  (globalThis as unknown as { __zipImageResume: (node: ConnNode) => void }).__zipImageResume = function (node: ConnNode) {
     startImageLoad(node, true, true);
   };
-  globalThis.__zipImageStoredCurrentSrc = function (node: object) {
+  (globalThis as unknown as { __zipImageStoredCurrentSrc: (node: object) => string | null | undefined }).__zipImageStoredCurrentSrc = function (node: object) {
     return IMAGE_CURRENT_SRC.has(node) ? IMAGE_CURRENT_SRC.get(node) : null;
   };
-  globalThis.__zipImageReload = function (node) {
+  (globalThis as unknown as { __zipImageReload: (node: ConnNode) => void }).__zipImageReload = function (node: ConnNode) {
     startImageLoad(node);
   };
-  globalThis.__zipImageComplete = function (node: ZipImageNode | null) {
+  (globalThis as unknown as { __zipImageComplete: (node: ZipImageNode | null) => boolean }).__zipImageComplete = function (node: ZipImageNode | null) {
     if (node === null || typeof node !== 'object' || node.localName !== 'img') {
       return true;
     }
@@ -243,7 +235,7 @@
     var state = IMAGE_STATE.get(node);
     return state === undefined ? false : state.complete === true;
   };
-  globalThis.__zipImageConnected = function (nodes: ArrayLike<ZipImageNode> | null | undefined) {
+  (globalThis as unknown as { __zipImageConnected: (nodes: ArrayLike<ZipImageNode> | null | undefined) => void }).__zipImageConnected = function (nodes: ArrayLike<ZipImageNode> | null | undefined) {
     if (nodes === null || nodes === undefined) return;
     for (var index = 0; index < nodes.length; index++) {
       walk(nodes[index], function (child) {
@@ -258,7 +250,7 @@
       });
     }
   };
-  globalThis.__zipDocumentConnected = function (document_: Document | null | undefined) {
+  (globalThis as unknown as { __zipDocumentConnected: (document_: ConnDocument | null | undefined) => void }).__zipDocumentConnected = function (document_: ConnDocument | null | undefined) {
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') {
       return;
@@ -266,14 +258,14 @@
     if (typeof globalThis.__zipDetailsParse === 'function') {
       globalThis.__zipDetailsParse(document_);
     }
-    var nodes;
+    var nodes: ArrayLike<ConnNode>;
     try {
-      nodes = document_.querySelectorAll('iframe,frame,object,embed');
+      nodes = document_.querySelectorAll('iframe,frame,object,embed') as unknown as ArrayLike<ConnNode>;
     } catch (error) {
       return;
     }
     for (var index = 0; index < nodes.length; index++) {
-      var child = nodes[index];
+      var child = nodes[index]!;
       if (child.nodeType !== 1) continue;
       var name = child.localName;
       var styleValue = typeof child.getAttribute === 'function'
@@ -308,7 +300,7 @@
   };
   // `document.open` replaces the document contents and cancels its pending
   // image requests, so a request started before the call fires no event.
-  globalThis.__zipDocumentOpened = function (document: (Document & { __zipLoadEpoch?: number }) | null) {
+  (globalThis as unknown as { __zipDocumentOpened: (document: (Document & { __zipLoadEpoch?: number }) | null) => void }).__zipDocumentOpened = function (document: (Document & { __zipLoadEpoch?: number }) | null) {
     if (document !== null && typeof document === 'object') {
       var epoch = document.__zipLoadEpoch;
       document.__zipLoadEpoch = (typeof epoch === 'number' ? epoch : 0) + 1;

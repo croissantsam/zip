@@ -1,17 +1,31 @@
-  function isHtml(element) {
+  interface InnerNode {
+    nodeType: number;
+    localName: string | null;
+    namespaceURI: string | null;
+    parentNode: InnerNode | null | undefined;
+    childNodes: ArrayLike<InnerNode>;
+    ownerDocument: Document | null | undefined;
+    textContent: string | null | undefined;
+    data: string | null | undefined;
+    getAttribute: (name: string) => string | null;
+    hasAttribute: (name: string) => boolean;
+    matches: (selector: string) => boolean;
+  }
+
+  function isHtml(element: InnerNode) {
     return element !== null && typeof element === 'object' &&
       element.nodeType === 1 && element.namespaceURI === HTML;
   }
 
   // The last declaration of `name` in the style attribute of `element`.
-  function inlineDeclaration(element, name) {
+  function inlineDeclaration(element: InnerNode, name: string) {
     if (typeof element.getAttribute !== 'function') return '';
     var text = element.getAttribute('style');
     if (text === null || text === undefined) return '';
     var parts = String(text).split(';');
     var value = '';
     for (var index = 0; index < parts.length; index++) {
-      var part = parts[index];
+      var part = parts[index]!;
       var colon = part.indexOf(':');
       if (colon < 1) continue;
       var key = part.slice(0, colon).replace(/^\s+|\s+$/g, '').toLowerCase();
@@ -22,8 +36,8 @@
     return value;
   }
 
-  function inheritedInline(element, name, fallback) {
-    var node = element;
+  function inheritedInline(element: InnerNode, name: string, fallback: string) {
+    var node: InnerNode | null | undefined = element;
     for (var depth = 0; depth < 64 && node !== null && node !== undefined; depth++) {
       if (node.nodeType !== 1) break;
       var value = inlineDeclaration(node, name);
@@ -34,7 +48,7 @@
     return fallback;
   }
 
-  var BLOCK_TAGS = {
+  var BLOCK_TAGS: Record<string, boolean> = {
     html: true, body: true, div: true, p: true, h1: true, h2: true,
     h3: true, h4: true, h5: true, h6: true, ul: true, ol: true, li: true,
     dl: true, dt: true, dd: true, blockquote: true, figure: true,
@@ -45,26 +59,26 @@
     dir: true, center: true, option: true, optgroup: true, search: true,
     listing: true, plaintext: true, xmp: true, frameset: true, marquee: true
   };
-  var NO_DISPLAY_TAGS = {
+  var NO_DISPLAY_TAGS: Record<string, boolean> = {
     head: true, script: true, style: true, meta: true, link: true, title: true,
     template: true, base: true, param: true, source: true, track: true,
     datalist: true, area: true, noscript: true, rp: true
   };
-  var TABLE_TAGS = {
+  var TABLE_TAGS: Record<string, string> = {
     table: 'table', tr: 'table-row', td: 'table-cell', th: 'table-cell',
     thead: 'table-row-group', tbody: 'table-row-group', tfoot: 'table-row-group',
     caption: 'table-caption', colgroup: 'table-column-group', col: 'table-column'
   };
-  var SVG_NO_DISPLAY = {
+  var SVG_NO_DISPLAY: Record<string, boolean> = {
     defs: true, stop: true, metadata: true, title: true, desc: true,
     style: true, script: true, symbol: true, clipPath: true, mask: true,
     pattern: true, marker: true
   };
-  var PRE_TAGS = {
+  var PRE_TAGS: Record<string, boolean> = {
     pre: true, listing: true, plaintext: true, xmp: true, textarea: true
   };
 
-  function defaultDisplay(element) {
+  function defaultDisplay(element: InnerNode) {
     if (element.hasAttribute && element.hasAttribute('hidden')) {
       var hidden = element.getAttribute('hidden');
       if (hidden === null || String(hidden).toLowerCase() !== 'until-found') {
@@ -77,14 +91,14 @@
     }
     tag = tag.toLowerCase();
     if (NO_DISPLAY_TAGS[tag] === true) return 'none';
-    if (TABLE_TAGS[tag] !== undefined) return TABLE_TAGS[tag];
+    if (TABLE_TAGS[tag] !== undefined) return TABLE_TAGS[tag]!;
     if (BLOCK_TAGS[tag] === true) return 'block';
     return 'inline';
   }
 
-  function displayOf(element) {
+  function displayOf(element: InnerNode) {
     var value = inlineDeclaration(element, 'display');
-    var node = element;
+    var node: InnerNode | null | undefined = element;
     for (var depth = 0; depth < 64 && value === 'inherit'; depth++) {
       node = node.parentNode;
       if (node === null || node === undefined || node.nodeType !== 1) break;
@@ -98,12 +112,12 @@
     return value;
   }
 
-  function visibilityOf(element) {
+  function visibilityOf(element: InnerNode) {
     return inheritedInline(element, 'visibility', 'visible');
   }
 
-  function whiteSpaceOf(element) {
-    var node = element;
+  function whiteSpaceOf(element: InnerNode) {
+    var node: InnerNode | null | undefined = element;
     for (var depth = 0; depth < 64 && node !== null && node !== undefined; depth++) {
       if (node.nodeType !== 1) break;
       var value = inlineDeclaration(node, 'white-space');
@@ -118,12 +132,12 @@
     return 'normal';
   }
 
-  function textTransformOf(element) {
+  function textTransformOf(element: InnerNode) {
     return inheritedInline(element, 'text-transform', 'none');
   }
 
-  function langOf(element) {
-    var node = element;
+  function langOf(element: InnerNode) {
+    var node: InnerNode | null | undefined = element;
     for (var depth = 0; depth < 64 && node !== null && node !== undefined; depth++) {
       if (node.nodeType !== 1) break;
       if (typeof node.getAttribute === 'function') {
@@ -135,30 +149,30 @@
     return '';
   }
 
-  function stylesheetDeclaration(element, name) {
+  function stylesheetDeclaration(element: InnerNode, name: string) {
     var document_ = element.ownerDocument || globalThis.document;
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') return '';
     var result = '';
     var styles = document_.querySelectorAll('style');
     for (var index = 0; index < styles.length; index++) {
-      var sheet = String(styles[index].textContent || '');
+      var sheet = String(styles[index]!.textContent || '');
       var rules = sheet.match(/[^{}]+\{[^{}]*\}/g) || [];
       for (var ruleIndex = 0; ruleIndex < rules.length; ruleIndex++) {
-        var rule = rules[ruleIndex];
+        var rule = rules[ruleIndex]!;
         var open = rule.indexOf('{');
         if (open < 0) continue;
         var selectors = rule.slice(0, open).split(',');
         var body = rule.slice(open + 1, rule.lastIndexOf('}'));
         for (var selectorIndex = 0; selectorIndex < selectors.length; selectorIndex++) {
-          var selector = selectors[selectorIndex].trim();
+          var selector = selectors[selectorIndex]!.trim();
           if (selector === '' || selector.indexOf('::') !== -1 || /:first-/.test(selector)) continue;
           var matches = false;
           try { matches = element.matches(selector); } catch (error) { matches = false; }
           if (!matches) continue;
           var declarations = body.split(';');
           for (var declarationIndex = 0; declarationIndex < declarations.length; declarationIndex++) {
-            var declaration = declarations[declarationIndex];
+            var declaration = declarations[declarationIndex]!;
             var colon = declaration.indexOf(':');
             if (colon < 0) continue;
             if (declaration.slice(0, colon).trim().toLowerCase() !== name) continue;
@@ -171,22 +185,22 @@
     return result;
   }
 
-  function pseudoTextTransform(element, pseudo) {
+  function pseudoTextTransform(element: InnerNode, pseudo: string) {
     var document_ = element.ownerDocument || globalThis.document;
     if (document_ === null || document_ === undefined ||
         typeof document_.querySelectorAll !== 'function') return '';
     var styles = document_.querySelectorAll('style');
     for (var index = 0; index < styles.length; index++) {
-      var sheet = String(styles[index].textContent || '');
+      var sheet = String(styles[index]!.textContent || '');
       var rules = sheet.match(/[^{}]+\{[^{}]*\}/g) || [];
       for (var ruleIndex = 0; ruleIndex < rules.length; ruleIndex++) {
-        var rule = rules[ruleIndex];
+        var rule = rules[ruleIndex]!;
         var open = rule.indexOf('{');
         if (open < 0) continue;
         var selectors = rule.slice(0, open).split(',');
         var body = rule.slice(open + 1, rule.lastIndexOf('}'));
         for (var selectorIndex = 0; selectorIndex < selectors.length; selectorIndex++) {
-          var selector = selectors[selectorIndex].trim();
+          var selector = selectors[selectorIndex]!.trim();
           var pseudoPattern = new RegExp('::?' + pseudo + '\\s*$');
           if (!pseudoPattern.test(selector)) continue;
           var base = selector.replace(pseudoPattern, '').trim();
@@ -196,7 +210,7 @@
           if (!matches) continue;
           var declarations = body.split(';');
           for (var declarationIndex = 0; declarationIndex < declarations.length; declarationIndex++) {
-            var declaration = declarations[declarationIndex];
+            var declaration = declarations[declarationIndex]!;
             var colon = declaration.indexOf(':');
             if (colon < 0) continue;
             var name = declaration.slice(0, colon).trim().toLowerCase();
@@ -210,7 +224,7 @@
     return '';
   }
 
-  function transformText(text, transform, element) {
+  function transformText(text: string, transform: string, element: InnerNode) {
     if (transform === 'uppercase') {
       var lang = langOf(element);
       if (/^(tr|az)\b/i.test(lang)) {

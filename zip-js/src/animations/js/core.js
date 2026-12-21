@@ -186,7 +186,6 @@
             return 0;
         return (match[2] === 'ms') ? number : number * 1000;
     }
-    // ----- Values -----------------------------------------------------------
     var NAMED_COLORS = {
         black: [0, 0, 0], white: [255, 255, 255], red: [255, 0, 0],
         green: [0, 128, 0], blue: [0, 0, 255], yellow: [255, 255, 0],
@@ -491,7 +490,6 @@
         var local = (progress - left.offset) / (right.offset - left.offset);
         return interpolateValues(effective(left), effective(right), local, prop);
     }
-    // ----- CSS @keyframes ---------------------------------------------------
     var KEYFRAMES_CACHE = new WeakMap();
     function parseKeyframes(text, wanted) {
         var source = String(text || '');
@@ -982,8 +980,8 @@
                 animation._time = 0;
                 animation._duration = Number(settings.duration) || 0;
                 animation._delay = Number(settings.delay) || 0;
-                animation._easing = settings.easing || 'linear';
-                animation._fill = settings.fill || 'none';
+                animation._easing = (settings.easing || 'linear');
+                animation._fill = (settings.fill || 'none');
                 animation._playState = 'running';
                 animation._byProperty = keyframesByProperty(keyframes);
                 var records = WA.get(this);

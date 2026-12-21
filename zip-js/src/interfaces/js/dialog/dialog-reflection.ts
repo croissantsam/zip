@@ -1,4 +1,4 @@
-  function dialogAttributeChanged(dialog, attribute) {
+  function dialogAttributeChanged(dialog: El, attribute: string) {
     if (attribute !== 'open' || DIALOG_CHANGING.has(dialog)) return;
     if (dialogOpen(dialog)) {
       ensureDialogDocument(dialog);
@@ -12,7 +12,7 @@
     if (DIALOG_SHOWN.has(dialog)) {
       DIALOG_SHOWN.delete(dialog);
       queueDialogTask(function () {
-        dialog.dispatchEvent(trustedEvent('close', { bubbles: false, cancelable: false }));
+        dialog.dispatchEvent((trustedEvent('close', { bubbles: false, cancelable: false }) as unknown as Event));
       });
     }
   }

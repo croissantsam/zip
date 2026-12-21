@@ -1,16 +1,11 @@
-  interface ZipConnectionNode {
-    nodeType?: number; localName?: string; isConnected?: boolean;
-    getAttribute?: (name: string) => string | null;
-    namespaceURI?: string | null; parentNode?: ZipConnectionNode | null;
-    __zipCSPBlockedStyleAttr?: unknown; __zipCSSOMStyleAttr?: unknown;
-  }
-  type ZipConnectionNodeList = ArrayLike<ZipConnectionNode>;
+  type ZipConnectionNode = ConnNode;
+  type ZipConnectionNodeList = ArrayLike<ConnNode>;
   type ZipConnectionGlobals = { __zipSuppressConnection?: boolean; __zipCustomElementsActive?: boolean };
   (globalThis as unknown as ZipConnectionGlobals).__zipSuppressConnection = false;
 
   // Prepares the scripts under `nodes` after an insertion other than a plain
   // tree write. A disconnected script waits for its connection.
-  globalThis.__zipPrepareScripts = function (nodes: ZipConnectionNodeList | null | undefined) {
+  (globalThis as unknown as { __zipPrepareScripts: (nodes: ZipConnectionNodeList | null | undefined) => void }).__zipPrepareScripts = function (nodes: ZipConnectionNodeList | null | undefined) {
     if (nodes === null || nodes === undefined) return;
     for (var index = 0; index < nodes.length; index++) {
       walk(nodes[index], function (child) {
@@ -21,7 +16,7 @@
     }
   };
 
-  globalThis.__zipPostConnection = function (parent: ZipConnectionNode | null | undefined, nodes: ZipConnectionNodeList | null | undefined) {
+  (globalThis as unknown as { __zipPostConnection: (parent: ZipConnectionNode | null | undefined, nodes: ZipConnectionNodeList | null | undefined) => void }).__zipPostConnection = function (parent: ZipConnectionNode | null | undefined, nodes: ZipConnectionNodeList | null | undefined) {
     if ((globalThis as unknown as ZipConnectionGlobals).__zipSuppressConnection === true) {
       return;
     }
@@ -104,7 +99,7 @@
   // An attribute change of a script element can make it runnable: removing a
   // data-block `type` turns a connected script with a source into a classic
   // one, and the standard prepares that script now.
-  globalThis.__zipScriptAttributeChanged = function (node, name) {
+  (globalThis as unknown as { __zipScriptAttributeChanged: (node: ConnNode, name?: unknown) => void }).__zipScriptAttributeChanged = function (node: ConnNode, name?: unknown) {
     var attribute = name === undefined || name === null ? '' : String(name).toLowerCase();
     if ((attribute === 'type' || attribute === 'language') &&
         externalSource(node) === null) {
@@ -117,7 +112,7 @@
 
   // Changing `name` or `content` of a connected referrer meta updates the
   // policy of its own document, as a new insertion does.
-  globalThis.__zipMetaAttributeChanged = function (node: ZipConnectionNode | null) {
+  (globalThis as unknown as { __zipMetaAttributeChanged: (node: ZipConnectionNode | null) => void }).__zipMetaAttributeChanged = function (node: ZipConnectionNode | null) {
     if (node !== null && typeof node === 'object' && node.nodeType === 1 &&
         node.localName === 'meta' && node.isConnected === true) {
       processMeta(node);
@@ -133,8 +128,8 @@
   // (The accessor is installed after the node surface, so it reads the
   // `textContent` accessor that the bindings installed.)
   var previousText = Object.getOwnPropertyDescriptor(Element.prototype, 'text');
-  var scriptTextDescriptor = {
-    get: function () {
+  var scriptTextDescriptor: PropertyDescriptor = {
+    get: function (this: ConnNode) {
       if (this.localName !== 'script') {
         if (previousText !== undefined && typeof previousText.get === 'function') {
           return previousText.get.call(this);
@@ -144,7 +139,7 @@
       var text = globalThis.__zipNodeRead(this, 'textContent');
       return typeof text === 'string' ? text : '';
     },
-    set: function (value) {
+    set: function (this: ConnNode, value: unknown) {
       if (this.localName !== 'script') {
         if (previousText !== undefined && typeof previousText.set === 'function') {
           previousText.set.call(this, value);

@@ -40,7 +40,8 @@
             return;
         var message = '';
         try {
-            message = thrown !== null && thrown !== undefined && thrown.message !== undefined
+            message = thrown !== null && thrown !== undefined &&
+                thrown.message !== undefined
                 ? String(thrown.message)
                 : String(thrown);
         }
@@ -355,11 +356,6 @@
         }
         throw new TypeError('The value passed to Observable.from is not observable');
     };
-    // Calls the iterator method of `value` for the given protocol, and reports a
-    // throw to the subscriber. The protocol is sampled again here, at the
-    // subscription, so a getter that changes between the two reads decides.
-    // Returns null when the call was made and failed, and undefined when the
-    // protocol is absent now.
     function iteratorOf(value, protocol, subscriber) {
         var method;
         try {
@@ -1143,12 +1139,19 @@
     }
     function inspect(source, inspector) {
         return operator(source, function (observable, subscriber) {
-            var view = isObject(inspector) && typeof inspector !== 'function' ? inspector : { next: inspector };
-            var subscribe = typeof view.subscribe === 'function' ? view.subscribe : null;
-            var next = typeof view.next === 'function' ? view.next : null;
-            var error = typeof view.error === 'function' ? view.error : null;
-            var complete = typeof view.complete === 'function' ? view.complete : null;
-            var abort = typeof view.abort === 'function' ? view.abort : null;
+            var view = isObject(inspector) && typeof inspector !== 'function'
+                ? inspector
+                : { next: inspector };
+            var subscribe = typeof view.subscribe === 'function'
+                ? view.subscribe : null;
+            var next = typeof view.next === 'function'
+                ? view.next : null;
+            var error = typeof view.error === 'function'
+                ? view.error : null;
+            var complete = typeof view.complete === 'function'
+                ? view.complete : null;
+            var abort = typeof view.abort === 'function'
+                ? view.abort : null;
             if (subscribe !== null) {
                 try {
                     subscribe();
@@ -1237,7 +1240,9 @@
     Observable.prototype.reduce = reduce;
     Observable.prototype.flatMap = function (mapper) { return flatMap(this, mapper); };
     Observable.prototype.switchMap = function (mapper) { return switchMap(this, mapper); };
-    Observable.prototype.inspect = function (inspector) { return inspect(this, inspector); };
+    Observable.prototype.inspect = function (inspector) {
+        return inspect(this, inspector);
+    };
     if (typeof EVENT_TARGET.prototype.when !== 'function') {
         EVENT_TARGET.prototype.when = function (type, options) {
             var target = this;

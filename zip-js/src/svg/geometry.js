@@ -563,8 +563,10 @@
     function rectOf(value) {
         if (value === null || value === undefined)
             return null;
-        return { x: Number(value.x) || 0, y: Number(value.y) || 0,
-            width: Number(value.width) || 0, height: Number(value.height) || 0 };
+        return { x: Number(value.x) || 0,
+            y: Number(value.y) || 0,
+            width: Number(value.width) || 0,
+            height: Number(value.height) || 0 };
     }
     function collectIntersections(node, rect, matrix, reference, result) {
         if (node === null || node === undefined || node.namespaceURI !== SVG_NS)
@@ -625,7 +627,8 @@
     }
     function svgRoot(element) {
         if (element === null || typeof element !== 'object' ||
-            element.namespaceURI !== SVG_NS || element.localName !== 'svg') {
+            element.namespaceURI !== SVG_NS ||
+            element.localName !== 'svg') {
             throw new TypeError('Illegal invocation');
         }
         return element;

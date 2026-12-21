@@ -22,16 +22,21 @@
     // type other than `application/wasm`, a body already used or locked, or
     // a chunk that is not a Uint8Array.
     async function readResponse(response) {
-        if (response === null || typeof response !== 'object' ||
-            response.headers === null || typeof response.headers !== 'object' ||
+        if (response === null || typeof response !== 'object') {
+            throw new TypeError('WebAssembly compilation: expected a Response');
+        }
+        if ((response.headers ?? null) === null ||
+            typeof response.headers !== 'object' ||
             typeof response.headers.get !== 'function' ||
             !('body' in response) || !('bodyUsed' in response)) {
             throw new TypeError('WebAssembly compilation: expected a Response');
         }
-        if (response.type === 'error' || response.type === 'opaque') {
+        if (response.type === 'error' ||
+            response.type === 'opaque') {
             throw new TypeError('WebAssembly compilation: opaque or error response');
         }
-        if (response.status < 200 || response.status >= 300) {
+        if (response.status < 200 ||
+            response.status >= 300) {
             throw new TypeError('WebAssembly compilation: HTTP status ' + response.status);
         }
         // The bare type, exactly: any parameter — a trailing `;`, a charset —
@@ -42,7 +47,8 @@
             throw new TypeError('WebAssembly compilation: invalid MIME type');
         }
         if (response.bodyUsed === true ||
-            (response.body !== null && response.body.locked === true)) {
+            (response.body !== null &&
+                response.body.locked === true)) {
             throw new TypeError('WebAssembly compilation: body already used');
         }
         if (response.body === null) {

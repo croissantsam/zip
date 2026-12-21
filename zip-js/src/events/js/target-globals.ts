@@ -28,7 +28,7 @@
     // `createEvent` belongs to a document, and a document a script made is a
     // node wrapper, so the node prototype carries the method and the call checks
     // the node kind.
-    function documentCreateEvent(interfaceName) {
+    function documentCreateEvent(this: { nodeType?: number }, interfaceName: unknown) {
       if (this === null || this === undefined || this.nodeType !== 9) {
         throw new TypeError('Illegal invocation');
       }
@@ -47,7 +47,7 @@
   // `window.postMessage` delivers a `message` event to the window in a later
   // task, as the HTML standard has it.
   Object.defineProperty(globalThis, 'postMessage', {
-    value: function postMessage(message, targetOrigin) {
+    value: function postMessage(message: unknown, targetOrigin: unknown) {
       // The event source is the realm that called `postMessage`, not the
       // realm of the window that received it. The entered context is the
       // caller when a script of another realm calls this method.
@@ -71,7 +71,7 @@
         source: source
       };
       laterTask(function () {
-        globalThis.dispatchEvent(new MessageEvent('message', init));
+        globalThis.dispatchEvent(new (MessageEvent as unknown as new (type: string, init: unknown) => Event)('message', init));
       });
     },
     writable: true,
@@ -83,38 +83,38 @@
     // `window.event` belongs to one global: a frame window is an object of its
     // own, and its `event` stays undefined even while the page dispatches.
     get: function () { return this === globalThis ? windowEvent : undefined; },
-    set: function (value) {
+    set: function (value: unknown) {
       Object.defineProperty(globalThis, 'event', {
         value: value, writable: true, enumerable: true, configurable: true
       });
     },
     configurable: true
   };
-  Object.defineProperty(globalThis, 'event', eventAccessor);
+  Object.defineProperty(globalThis, 'event', eventAccessor!);
 
   function windowEventIsOurs() {
     var descriptor = Object.getOwnPropertyDescriptor(globalThis, 'event');
-    return descriptor !== undefined && descriptor.get === eventAccessor.get;
+    return descriptor !== undefined && eventAccessor !== null && descriptor.get === eventAccessor.get;
   }
 
   // A listener sees the event through the `event` property of its own realm,
   // not the realm of the object it was registered on. The restore function
   // puts the previous event of that realm back after the call.
-  function setEventForRealm(realm, value) {
-    var global = realm === null || realm === undefined ? globalThis : realm;
+  function setEventForRealm(realm: unknown, value: unknown) {
+    var global: unknown = realm === null || realm === undefined ? globalThis : realm;
     if (global === globalThis) {
       if (!windowEventIsOurs()) return function () {};
       var previous = windowEvent;
       windowEvent = value;
       return function () { windowEvent = previous; };
     }
-    if (typeof global.__zipSetEventForRealm === 'function') {
-      return global.__zipSetEventForRealm(value);
+    if (typeof (global as { __zipSetEventForRealm?: (value: unknown) => () => void }).__zipSetEventForRealm === 'function') {
+      return (global as { __zipSetEventForRealm: (value: unknown) => () => void }).__zipSetEventForRealm(value);
     }
     return function () {};
   }
   Object.defineProperty(globalThis, '__zipSetEventForRealm', {
-    value: function (value) {
+    value: function (value: unknown) {
       if (!windowEventIsOurs()) return function () {};
       var previous = windowEvent;
       windowEvent = value;
@@ -126,7 +126,7 @@
   // The frame module calls the `onload` properties itself, as a browser's
   // frame load does, and those calls sit outside a dispatch of the event.
   Object.defineProperty(globalThis, '__zipInvokeEventHandler', {
-    value: function (callback, thisArg, event) {
+    value: function (callback: { call: (thisArg: unknown, ...args: unknown[]) => unknown }, thisArg: unknown, event: unknown) {
       var realm = realmGlobalOf(callback);
       var restore = setEventForRealm(
         realm, insideShadowTree(thisArg) ? undefined : event);

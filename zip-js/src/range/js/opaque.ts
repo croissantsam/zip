@@ -6,6 +6,22 @@
   }
   (globalThis as unknown as { __zipOpaqueRanges: unknown }).__zipOpaqueRanges = true;
 
+  interface OpaqueElement {
+    localName: string;
+    type?: string | null;
+    value?: unknown;
+    ownerDocument: unknown;
+    isConnected?: boolean;
+  }
+  interface OpaqueRangeState {
+    __element: OpaqueElement | null;
+    __start: number;
+    __end: number;
+    __document: unknown;
+    __type: string | null;
+    __connected: boolean;
+  }
+
   var elementProto = globalThis.Element.prototype;
   var rangeProto = globalThis.Range.prototype;
   var staticProto = globalThis.StaticRange === undefined
@@ -38,9 +54,9 @@
 
   // The input types that carry a selection, from the HTML standard.
   var TYPES = ['text', 'search', 'url', 'tel', 'password'];
-  var ELEMENT_RANGES = new WeakMap();
+  var ELEMENT_RANGES = new WeakMap<OpaqueElement, OpaqueRangeState[]>();
 
-  function controlType(element) {
+  function controlType(element: OpaqueElement): string | null {
     var local = element.localName;
     if (local === 'textarea') {
       return 'textarea';
@@ -53,12 +69,12 @@
     return TYPES.indexOf(type) >= 0 ? type : null;
   }
 
-  function lengthOf(element) {
+  function lengthOf(element: OpaqueElement): number {
     var value = element.value;
     return value === undefined || value === null ? 0 : String(value).length;
   }
 
-  function toIndex(value) {
+  function toIndex(value: unknown): number {
     var index = Math.floor(Number(value));
     if (index !== index || index < 0) {
       return 0;
@@ -66,7 +82,7 @@
     return index;
   }
 
-  function rangesOf(element) {
+  function rangesOf(element: OpaqueElement): OpaqueRangeState[] {
     var list = ELEMENT_RANGES.get(element);
     if (list === undefined) {
       list = [];
@@ -76,7 +92,7 @@
   }
 
   // Drops a range from its control and puts it back at the empty value.
-  function forget(range) {
+  function forget(range: OpaqueRangeState): void {
     range.__element = null;
     range.__start = 0;
     range.__end = 0;
@@ -84,7 +100,7 @@
 
   // Reads the state of the control the range measures, and disconnects the
   // range when that control is gone, adopted or no longer a text control.
-  function refresh(range) {
+  function refresh(range: OpaqueRangeState): void {
     var element = range.__element;
     if (element === null || element === undefined) {
       return;
@@ -121,17 +137,17 @@
     get: function () { return undefined; }, configurable: true
   });
   Object.defineProperty(OpaqueRange.prototype, 'startOffset', {
-    get: function () { refresh(this); return this.__start; }, configurable: true
+    get: function (this: OpaqueRangeState) { refresh(this); return this.__start; }, configurable: true
   });
   Object.defineProperty(OpaqueRange.prototype, 'endOffset', {
-    get: function () { refresh(this); return this.__end; }, configurable: true
+    get: function (this: OpaqueRangeState) { refresh(this); return this.__end; }, configurable: true
   });
   Object.defineProperty(OpaqueRange.prototype, 'collapsed', {
-    get: function () { refresh(this); return this.__start === this.__end; },
+    get: function (this: OpaqueRangeState) { refresh(this); return this.__start === this.__end; },
     configurable: true
   });
   Object.defineProperty(OpaqueRange.prototype, 'disconnect', {
-    value: function () { forget(this); },
+    value: function (this: OpaqueRangeState) { forget(this); },
     writable: true, enumerable: true, configurable: true
   });
   Object.defineProperty(OpaqueRange.prototype, 'getClientRects', {
@@ -147,10 +163,10 @@
     },
     writable: true, enumerable: true, configurable: true
   });
-  globalThis.OpaqueRange = OpaqueRange;
+  (globalThis as unknown as { OpaqueRange: unknown }).OpaqueRange = OpaqueRange;
 
   Object.defineProperty(elementProto, 'createValueRange', {
-    value: function createValueRange(start, end) {
+    value: function createValueRange(this: OpaqueElement, start?: unknown, end?: unknown) {
       if (this === null || typeof this !== 'object') {
         throw new TypeError('Illegal invocation');
       }
@@ -169,7 +185,7 @@
       if (last < first) {
         last = first;
       }
-      var range = Object.create(OpaqueRange.prototype);
+      var range = Object.create(OpaqueRange.prototype) as OpaqueRangeState;
       range.__element = this;
       range.__start = first;
       range.__end = last;
@@ -183,25 +199,25 @@
   });
 
   var valueDescriptor = Object.getOwnPropertyDescriptor(elementProto, 'value');
-  var readValue = valueDescriptor !== undefined && typeof valueDescriptor.get === 'function'
-    ? function (element) { return valueDescriptor.get.call(element); }
+  var readValue: (element: unknown) => unknown = valueDescriptor !== undefined && typeof valueDescriptor.get === 'function'
+    ? function (element: unknown) { return (valueDescriptor!.get as (this: unknown) => unknown).call(element); }
     : function () { return undefined; };
 
   // A `value` assignment replaces the whole text of the control.
-  function collapsedByValue(element) {
+  function collapsedByValue(element: OpaqueElement): void {
     var list = ELEMENT_RANGES.get(element);
     if (list === undefined) {
       return;
     }
     for (var index = 0; index < list.length; index += 1) {
-      forget(list[index]);
+      forget(list[index]!);
     }
   }
 
   // An offset that sits after the replaced segment shifts by the net delta, and
   // one that sits inside it moves to the start of the segment, as a data change
   // moves the boundary point of a `Range`.
-  function shifted(offset, start, oldEnd, delta) {
+  function shifted(offset: number, start: number, oldEnd: number, delta: number): number {
     if (offset > oldEnd) {
       return offset + delta;
     }
@@ -211,7 +227,7 @@
     return offset;
   }
 
-  function moved(element, before, after) {
+  function moved(element: OpaqueElement, before: string, after: string): void {
     var list = ELEMENT_RANGES.get(element);
     if (list === undefined) {
       return;
@@ -230,7 +246,7 @@
     var oldEnd = before.length - tail;
     var delta = (after.length - tail) - oldEnd;
     for (var index = 0; index < list.length; index += 1) {
-      var range = list[index];
+      var range = list[index]!;
       if (range.__element === null) {
         continue;
       }
@@ -241,57 +257,57 @@
 
   if (valueDescriptor !== undefined && typeof valueDescriptor.set === 'function') {
     Object.defineProperty(elementProto, 'value', {
-      get: valueDescriptor.get,
-      set: function (value) {
+      get: valueDescriptor.get!,
+      set: function (this: OpaqueElement, value: unknown) {
         var before = readValue(this);
-        valueDescriptor.set.call(this, value);
+        (valueDescriptor!.set as (this: unknown, value: unknown) => void).call(this, value);
         var after = readValue(this);
         if (before !== after) {
           collapsedByValue(this);
         }
       },
-      enumerable: valueDescriptor.enumerable,
+      enumerable: valueDescriptor.enumerable!,
       configurable: true
     });
   }
 
   var textDescriptor = Object.getOwnPropertyDescriptor(elementProto, 'setRangeText');
   if (textDescriptor !== undefined && typeof textDescriptor.value === 'function') {
-    var setRangeText = textDescriptor.value;
+    var setRangeText = textDescriptor.value as (...args: unknown[]) => unknown;
     Object.defineProperty(elementProto, 'setRangeText', {
-      value: function () {
+      value: function (this: OpaqueElement) {
         var before = readValue(this);
-        var result = setRangeText.apply(this, arguments);
+        var result = setRangeText.apply(this, arguments as unknown as unknown[]);
         var after = readValue(this);
         if (typeof before === 'string' && typeof after === 'string' && before !== after) {
           moved(this, before, after);
         }
         return result;
       },
-      writable: textDescriptor.writable,
-      enumerable: textDescriptor.enumerable,
+      writable: textDescriptor.writable!,
+      enumerable: textDescriptor.enumerable!,
       configurable: true
     });
   }
 
   // Highlights and the CSS.highlights registry.
-  var HIGHLIGHT_RANGES = new WeakMap();
-  function Highlight() {
+  var HIGHLIGHT_RANGES = new WeakMap<object, Set<OpaqueRangeState>>();
+  function Highlight(this: unknown) {
     if (!(this instanceof Highlight)) {
       throw new TypeError("Failed to construct 'Highlight': constructor requires 'new'.");
     }
-    var ranges = new Set();
+    var ranges = new Set<OpaqueRangeState>();
     for (var index = 0; index < arguments.length; index++) {
       var range = arguments[index];
       if (!(range instanceof AbstractRange)) {
         throw new TypeError('The value is not an AbstractRange');
       }
-      ranges.add(range);
+      ranges.add(range as OpaqueRangeState);
     }
-    HIGHLIGHT_RANGES.set(this, ranges);
+    HIGHLIGHT_RANGES.set(this as object, ranges);
   }
-  function highlightSet(highlight) {
-    var set = HIGHLIGHT_RANGES.get(highlight);
+  function highlightSet(highlight: unknown): Set<OpaqueRangeState> {
+    var set = HIGHLIGHT_RANGES.get(highlight as object);
     if (set === undefined) {
       throw new TypeError('Illegal invocation');
     }
@@ -301,35 +317,36 @@
     value: 'Highlight', configurable: true
   });
   Object.defineProperty(Highlight.prototype, 'size', {
-    get: function () { return highlightSet(this).size; },
+    get: function (this: object) { return highlightSet(this).size; },
     configurable: true
   });
-  Highlight.prototype.add = function (range) {
+  Highlight.prototype.add = function (this: object, range: unknown) {
     if (!(range instanceof AbstractRange)) {
       throw new TypeError('The value is not an AbstractRange');
     }
-    highlightSet(this).add(range);
+    highlightSet(this).add(range as OpaqueRangeState);
     return this;
   };
-  Highlight.prototype.delete = function (range) {
-    return highlightSet(this).delete(range);
+  Highlight.prototype.delete = function (this: object, range: unknown) {
+    return highlightSet(this).delete(range as OpaqueRangeState);
   };
-  Highlight.prototype.has = function (range) {
-    return highlightSet(this).has(range);
+  Highlight.prototype.has = function (this: object, range: unknown) {
+    return highlightSet(this).has(range as OpaqueRangeState);
   };
-  Highlight.prototype.clear = function () {
+  Highlight.prototype.clear = function (this: object) {
     highlightSet(this).clear();
   };
-  Highlight.prototype.forEach = function (callback, thisArg) {
-    highlightSet(this).forEach(callback, thisArg);
+  Highlight.prototype.forEach = function (this: object, callback: unknown, thisArg?: unknown) {
+    (highlightSet(this) as Set<unknown>).forEach(
+      callback as (value: unknown, value2: unknown, set: Set<unknown>) => void, thisArg);
   };
-  Highlight.prototype.values = function () {
+  Highlight.prototype.values = function (this: object) {
     return highlightSet(this).values();
   };
-  Highlight.prototype.keys = function () {
+  Highlight.prototype.keys = function (this: object) {
     return highlightSet(this).keys();
   };
-  Highlight.prototype.entries = function () {
+  Highlight.prototype.entries = function (this: object) {
     return highlightSet(this).entries();
   };
   Highlight.prototype[Symbol.iterator] = Highlight.prototype.values;
@@ -338,41 +355,41 @@
   function HighlightRegistry() {
     throw new TypeError('Illegal constructor');
   }
-  var HIGHLIGHTS = new Map();
+  var HIGHLIGHTS = new Map<string, OpaqueRangeState>();
   Object.defineProperty(HighlightRegistry.prototype, Symbol.toStringTag, {
     value: 'HighlightRegistry', configurable: true
   });
   Object.defineProperty(HighlightRegistry.prototype, 'size', {
-    get: function () { return HIGHLIGHTS.size; },
+    get: function (this: unknown) { return HIGHLIGHTS.size; },
     configurable: true
   });
-  HighlightRegistry.prototype.set = function (name, highlight) {
+  HighlightRegistry.prototype.set = function (this: unknown, name: unknown, highlight: unknown) {
     if (!(highlight instanceof Highlight)) {
       throw new TypeError('The value is not a Highlight');
     }
-    HIGHLIGHTS.set(String(name), highlight);
+    HIGHLIGHTS.set(String(name), highlight as OpaqueRangeState);
     return this;
   };
-  HighlightRegistry.prototype.clear = function () { HIGHLIGHTS.clear(); };
-  HighlightRegistry.prototype.delete = function (name) {
+  HighlightRegistry.prototype.clear = function (this: unknown) { HIGHLIGHTS.clear(); };
+  HighlightRegistry.prototype.delete = function (this: unknown, name: unknown) {
     return HIGHLIGHTS.delete(String(name));
   };
-  HighlightRegistry.prototype.get = function (name) {
+  HighlightRegistry.prototype.get = function (this: unknown, name: unknown) {
     return HIGHLIGHTS.get(String(name));
   };
-  HighlightRegistry.prototype.has = function (name) {
+  HighlightRegistry.prototype.has = function (this: unknown, name: unknown) {
     return HIGHLIGHTS.has(String(name));
   };
-  HighlightRegistry.prototype.forEach = function (callback, thisArg) {
-    HIGHLIGHTS.forEach(function (highlight, name) {
-      callback.call(thisArg, highlight, name, this);
+  HighlightRegistry.prototype.forEach = function (this: unknown, callback: unknown, thisArg?: unknown) {
+    HIGHLIGHTS.forEach(function (this: unknown, highlight: OpaqueRangeState, name: string) {
+      (callback as (this: unknown, h: unknown, n: string, r: unknown) => void).call(thisArg, highlight, name, this);
     }, this);
   };
-  HighlightRegistry.prototype.keys = function () { return HIGHLIGHTS.keys(); };
-  HighlightRegistry.prototype.values = function () { return HIGHLIGHTS.values(); };
-  HighlightRegistry.prototype.entries = function () { return HIGHLIGHTS.entries(); };
+  HighlightRegistry.prototype.keys = function (this: unknown) { return HIGHLIGHTS.keys(); };
+  HighlightRegistry.prototype.values = function (this: unknown) { return HIGHLIGHTS.values(); };
+  HighlightRegistry.prototype.entries = function (this: unknown) { return HIGHLIGHTS.entries(); };
   HighlightRegistry.prototype[Symbol.iterator] = HighlightRegistry.prototype.entries;
-  HighlightRegistry.prototype.highlightsFromPoint = function () { return []; };
+  HighlightRegistry.prototype.highlightsFromPoint = function (this: unknown) { return []; };
   (globalThis as unknown as { HighlightRegistry: unknown }).HighlightRegistry = HighlightRegistry;
   if (globalThis.CSS === undefined || globalThis.CSS === null) {
     (globalThis as unknown as { CSS: unknown }).CSS = {};

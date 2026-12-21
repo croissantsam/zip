@@ -1,7 +1,7 @@
-  function findRecord(name) {
+  function findRecord(name: unknown): SwCacheRecord | null {
     for (var index = 0; index < store.records.length; index++) {
-      if (store.records[index].name === name) {
-        return store.records[index];
+      if (store.records[index]!.name === name) {
+        return store.records[index]!;
       }
     }
     return null;
@@ -14,7 +14,7 @@
     value: 'CacheStorage', configurable: true
   });
 
-  defineMethod(CacheStorage.prototype, 'open', function open(name) {
+  defineMethod(CacheStorage.prototype, 'open', function open(this: unknown, name: unknown) {
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
@@ -31,7 +31,7 @@
     return Promise.resolve(createCache(record));
   });
 
-  defineMethod(CacheStorage.prototype, 'has', function has(name) {
+  defineMethod(CacheStorage.prototype, 'has', function has(this: unknown, name: unknown) {
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
@@ -42,7 +42,7 @@
     return Promise.resolve(findRecord(String(name)) !== null);
   });
 
-  defineMethod(CacheStorage.prototype, 'delete', function remove(name) {
+  defineMethod(CacheStorage.prototype, 'delete', function remove(this: unknown, name: unknown) {
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
@@ -52,7 +52,7 @@
     }
     var key = String(name);
     for (var index = 0; index < store.records.length; index++) {
-      if (store.records[index].name === key) {
+      if (store.records[index]!.name === key) {
         store.records.splice(index, 1);
         return Promise.resolve(true);
       }
@@ -60,19 +60,19 @@
     return Promise.resolve(false);
   });
 
-  defineMethod(CacheStorage.prototype, 'keys', function keys() {
+  defineMethod(CacheStorage.prototype, 'keys', function keys(this: unknown) {
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
     }
-    var names = [];
+    var names: string[] = [];
     for (var index = 0; index < store.records.length; index++) {
-      names.push(store.records[index].name);
+      names.push(store.records[index]!.name);
     }
     return Promise.resolve(names);
   });
 
-  defineMethod(CacheStorage.prototype, 'match', function match(request, options) {
+  defineMethod(CacheStorage.prototype, 'match', function match(this: unknown, request: unknown, options: unknown) {
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
@@ -94,15 +94,15 @@
     }
     var settings = queryOptions(options);
     var cacheName = options !== undefined && options !== null &&
-      options.cacheName !== undefined ? String(options.cacheName) : null;
+      (options as { cacheName?: unknown }).cacheName !== undefined ? String((options as { cacheName?: unknown }).cacheName) : null;
     for (var cacheIndex = 0; cacheIndex < store.records.length; cacheIndex++) {
-      if (cacheName !== null && store.records[cacheIndex].name !== cacheName) {
+      if (cacheName !== null && store.records[cacheIndex]!.name !== cacheName) {
         continue;
       }
-      var entries = store.records[cacheIndex].entries;
+      var entries = store.records[cacheIndex]!.entries;
       for (var entryIndex = 0; entryIndex < entries.length; entryIndex++) {
-        if (entryMatches(entries[entryIndex], query, settings)) {
-          return Promise.resolve(bridge.responseFrom(entries[entryIndex].response));
+        if (entryMatches(entries[entryIndex]!, query, settings)) {
+          return Promise.resolve(bridge.responseFrom(entries[entryIndex]!.response));
         }
       }
     }

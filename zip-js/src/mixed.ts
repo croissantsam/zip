@@ -1,21 +1,36 @@
-
 (function () {
   'use strict';
+
+  interface MixedDocument {
+    URL?: string;
+    __zipBaseURL?: string;
+    __zipSecureContext?: boolean;
+    __zipUpgradeInsecureRequests?: boolean;
+    defaultView?: MixedView | null;
+    querySelectorAll?: (selector: string) => ArrayLike<MixedElement>;
+  }
+  interface MixedView {
+    __zipSecureContext?: boolean;
+    document?: MixedDocument | null;
+  }
+  interface MixedElement {
+    getAttribute(name: string): string | null;
+  }
 
   if ((globalThis.__zipMixedClasses as unknown) === true) {
     return;
   }
   (globalThis as unknown as { __zipMixedClasses: unknown }).__zipMixedClasses = true;
 
-  function currentDocument() {
+  function currentDocument(): MixedDocument | null {
     if (typeof document !== 'undefined' && document !== null &&
         document !== undefined) {
-      return document;
+      return document as unknown as MixedDocument;
     }
-    return globalThis.__zipCSPWorkerDocument || null;
+    return (globalThis.__zipCSPWorkerDocument as MixedDocument | null | undefined) || null;
   }
 
-  function documentUrl(doc) {
+  function documentUrl(doc: MixedDocument | null | undefined): string {
     if (doc !== null && doc !== undefined) {
       if (typeof doc.URL === 'string' && doc.URL !== '' &&
           doc.URL !== 'about:blank' && doc.URL !== 'about:srcdoc') {
@@ -33,16 +48,16 @@
       return globalThis.location.href;
     }
     if (typeof globalThis.__zipRealmDocumentUrl === 'string' &&
-        globalThis.__zipRealmDocumentUrl !== '' &&
-        globalThis.__zipRealmDocumentUrl !== 'about:blank' &&
-        globalThis.__zipRealmDocumentUrl !== 'about:srcdoc') {
-      return globalThis.__zipRealmDocumentUrl;
+        (globalThis.__zipRealmDocumentUrl as string) !== '' &&
+        (globalThis.__zipRealmDocumentUrl as string) !== 'about:blank' &&
+        (globalThis.__zipRealmDocumentUrl as string) !== 'about:srcdoc') {
+      return globalThis.__zipRealmDocumentUrl as string;
     }
     var here = globalThis.location && globalThis.location.href;
     return typeof here === 'string' && here !== '' ? here : '';
   }
 
-  function secureFromUrl(url) {
+  function secureFromUrl(url: unknown): boolean {
     if (typeof url !== 'string' || url === '') return false;
     if (typeof globalThis.__zipTrustworthyURL === 'function') {
       return globalThis.__zipTrustworthyURL(url) === true;
@@ -60,28 +75,31 @@
     return false;
   }
 
-  function inheritedView() {
+  function inheritedView(): MixedView | null {
     try {
       if (globalThis.parent && (globalThis.parent as unknown) !== globalThis) {
-        return globalThis.parent;
+        return globalThis.parent as unknown as MixedView;
       }
     } catch (error) {}
     try {
       if (globalThis.opener && globalThis.opener !== globalThis) {
-        return globalThis.opener;
+        return globalThis.opener as unknown as MixedView;
       }
     } catch (error) {}
     return null;
   }
 
-  function secureContextOf(doc, view) {
+  function secureContextOf(
+    doc: MixedDocument | null | undefined,
+    view?: MixedView | Window | null
+  ): boolean | null {
     if (doc === undefined) doc = null;
     if (doc !== null && typeof doc.__zipSecureContext === 'boolean') {
       return doc.__zipSecureContext;
     }
-    if (view === undefined) view = globalThis;
-    if (view && typeof view.__zipSecureContext === 'boolean') {
-      return view.__zipSecureContext;
+    if (view === undefined) view = globalThis as unknown as MixedView;
+    if (view && typeof (view as MixedView).__zipSecureContext === 'boolean') {
+      return (view as MixedView).__zipSecureContext as boolean;
     }
     var url = documentUrl(doc);
     if (url !== '' && url !== 'about:blank' && url !== 'about:srcdoc' &&
@@ -106,7 +124,7 @@
     return false;
   }
 
-  function hasUpgradeInsecure(doc) {
+  function hasUpgradeInsecure(doc: MixedDocument | null | undefined): boolean {
     if (doc !== null && doc !== undefined &&
         doc.__zipUpgradeInsecureRequests === true) {
       return true;
@@ -126,7 +144,7 @@
       try {
         var metas = source.querySelectorAll('meta');
         for (var index = 0; index < metas.length; index++) {
-          var meta = metas[index];
+          var meta = metas[index] as MixedElement;
           var equiv = meta.getAttribute('http-equiv');
           if (equiv === null || String(equiv).trim().toLowerCase() !==
               'content-security-policy') {
@@ -143,7 +161,7 @@
     return false;
   }
 
-  function resolveTarget(url, base) {
+  function resolveTarget(url: unknown, base: string): string {
     var text = String(url);
     if (text === '') return '';
     if (typeof globalThis.URL === 'function' && base !== '') {
@@ -154,23 +172,23 @@
     return text;
   }
 
-  globalThis.__zipSecureContextFromUrl = function (url) {
+  (globalThis as unknown as { __zipSecureContextFromUrl: (url: unknown) => boolean }).__zipSecureContextFromUrl = function (url: unknown) {
     return secureFromUrl(url);
   };
 
-  globalThis.__zipSecureContextOf = function (doc) {
-    return secureContextOf(doc === undefined ? currentDocument() : doc, globalThis);
+  (globalThis as unknown as { __zipSecureContextOf: (doc?: unknown) => boolean | null }).__zipSecureContextOf = function (doc?: unknown) {
+    return secureContextOf(doc === undefined ? currentDocument() : doc as MixedDocument | null, globalThis as unknown as MixedView);
   };
 
   // Returns the URL to request for `url` in `destination`, or null when mixed
   // content rules block it. An optionally blockable or upgrade-insecure
   // request returns the secure-scheme URL.
-  globalThis.__zipMixedContentURL = function (url, destination, doc) {
-    var source = doc === undefined || doc === null ? currentDocument() : doc;
+  (globalThis as unknown as { __zipMixedContentURL: (url: unknown, destination: unknown, doc?: unknown) => unknown }).__zipMixedContentURL = function (url: unknown, destination: unknown, doc?: unknown) {
+    var source = doc === undefined || doc === null ? currentDocument() : doc as MixedDocument | null;
     var base = documentUrl(source);
     var target = resolveTarget(url, base);
     if (target === '') return url;
-    var secure = secureContextOf(source, globalThis);
+    var secure = secureContextOf(source, globalThis as unknown as MixedView);
     if (secure === true && /^blob:/i.test(target)) {
       var inner = target.slice(5);
       if (inner.indexOf('null/') !== 0) {

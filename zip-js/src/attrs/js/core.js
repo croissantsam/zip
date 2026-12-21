@@ -17,7 +17,7 @@
     // the case it is given.
     function inHtmlDocument(node) {
         var doc = node.nodeType === 9 ? node : node.ownerDocument;
-        if (!doc || doc.documentElement === null) {
+        if (doc === null || doc === undefined || doc.documentElement === null) {
             return false;
         }
         return doc.documentElement.namespaceURI === XHTML_NS;
@@ -110,10 +110,11 @@
         var namespace = state.namespaceURI === null || state.namespaceURI === undefined
             ? '' : String(state.namespaceURI);
         for (var index = 0; index < rows.length; index++) {
-            var rowNamespace = rows[index][4] === null || rows[index][4] === undefined
-                ? '' : String(rows[index][4]);
-            if (rows[index][1] === local && rowNamespace === namespace) {
-                return rows[index];
+            var row = rows[index];
+            var rowNamespace = row[4] === null || row[4] === undefined
+                ? '' : String(row[4]);
+            if (row[1] === local && rowNamespace === namespace) {
+                return row;
             }
         }
         return null;
@@ -128,7 +129,7 @@
             return row[3];
         }
         var stored = globalThis.__zipAttributeGet(state.element, infoOf(attr).name, true);
-        return stored === null ? '' : stored;
+        return stored === null ? '' : String(stored);
     }
     function setValue(attr, value) {
         var state = stateOf(attr);
@@ -177,13 +178,15 @@
             }
             var index;
             for (index = 0; index < rows.length; index++) {
-                if (rows[index][0] === state.name) {
-                    return storedRow(rows[index]);
+                var row = rows[index];
+                if (row[0] === state.name) {
+                    return storedRow(row);
                 }
             }
             for (index = 0; index < rows.length; index++) {
-                if (rows[index][1] === state.name) {
-                    return storedRow(rows[index]);
+                var row = rows[index];
+                if (row[1] === state.name) {
+                    return storedRow(row);
                 }
             }
         }
@@ -328,11 +331,16 @@
     // that realm. A `null` answer keeps the current realm.
     function realmGlobalOf(object) {
         try {
-            var constructors = object.constructor;
+            var target = object;
+            var constructors = target.constructor;
             if (constructors === null || constructors === undefined) {
                 return null;
             }
-            var realm = constructors.constructor('return this')();
+            var ctor = constructors.constructor;
+            if (typeof ctor !== 'function') {
+                return null;
+            }
+            var realm = ctor('return this')();
             return realm === null || realm === undefined ? null : realm;
         }
         catch (error) {
@@ -344,7 +352,8 @@
     // the same map.
     var ATTR_REALM_KEY = Symbol.for('zip.attributeRealms');
     function realmMapOf(element) {
-        var map = element[ATTR_REALM_KEY];
+        var holder = element;
+        var map = holder[ATTR_REALM_KEY];
         if (map === undefined || map === null) {
             map = new Map();
             try {
@@ -433,20 +442,25 @@
                 found = { attr: attr, key: key };
             }
         });
-        if (found === null) {
+        var hit = found;
+        if (hit === null) {
             return;
         }
-        var state = STATE.get(found.attr);
-        state.value = valueOf(found.attr);
+        var state = STATE.get(hit.attr);
+        if (state === undefined) {
+            return;
+        }
+        state.value = valueOf(hit.attr);
         state.element = null;
-        map.delete(found.key);
+        map.delete(hit.key);
     }
     function findAttribute(element, rows, qualified, exact) {
         var wanted = exact ? qualified : qualified.toLowerCase();
         for (var index = 0; index < rows.length; index++) {
-            var name = exact ? rows[index][0] : rows[index][0].toLowerCase();
+            var row = rows[index];
+            var name = exact ? row[0] : row[0].toLowerCase();
             if (name === wanted) {
-                return attributeFor(element, rows[index]);
+                return attributeFor(element, row);
             }
         }
         return null;
@@ -697,7 +711,7 @@
     };
     function proxyOf(target) {
         var element = ELEMENTS.get(target);
-        return element === undefined ? null : MAPS.get(element);
+        return element === undefined ? null : MAPS.get(element) ?? null;
     }
     function isIndexKey(target, key) {
         if (!isIndex(key)) {
@@ -751,14 +765,16 @@
         }
         var names = nameKeys(element);
         for (index = 0; index < names.length; index++) {
-            if (keys.indexOf(names[index]) === -1) {
-                keys.push(names[index]);
+            var name = names[index];
+            if (keys.indexOf(name) === -1) {
+                keys.push(name);
             }
         }
         var extra = Reflect.ownKeys(target);
         for (index = 0; index < extra.length; index++) {
-            if (keys.indexOf(extra[index]) === -1) {
-                keys.push(extra[index]);
+            var extraKey = extra[index];
+            if (typeof extraKey === 'string' && keys.indexOf(extraKey) === -1) {
+                keys.push(extraKey);
             }
         }
         return keys;
@@ -828,8 +844,9 @@
         var rows = requireElement(this);
         var stored = null;
         for (var index = 0; index < rows.length; index++) {
-            if (rows[index][0] === qualified) {
-                stored = rows[index][0];
+            var row = rows[index];
+            if (row[0] === qualified) {
+                stored = row[0];
                 break;
             }
         }
@@ -866,9 +883,10 @@
             ? null
             : String(namespace);
         for (var index = 0; index < rows.length; index++) {
-            var stored = rows[index][4] === '' ? null : rows[index][4];
-            if (rows[index][1] === String(local) && stored === wanted) {
-                return attributeFor(element, rows[index]);
+            var row = rows[index];
+            var stored = row[4] === '' ? null : row[4];
+            if (row[1] === String(local) && stored === wanted) {
+                return attributeFor(element, row);
             }
         }
         return null;
@@ -876,11 +894,15 @@
     // An HTML document without its own element is still an HTML document: the
     // content type says so, and `inHtmlDocument` reads the tree, which is empty.
     function isHtmlDocument(doc) {
-        return doc !== null && doc !== undefined && doc.nodeType === 9
-            && doc.contentType === 'text/html';
+        if (doc === null || doc === undefined) {
+            return false;
+        }
+        var value = doc;
+        return value.nodeType === 9 && value.contentType === 'text/html';
     }
     function documentOfCall(receiver) {
-        if (receiver !== null && receiver !== undefined && receiver.nodeType === 9) {
+        if (receiver !== null && receiver !== undefined &&
+            receiver.nodeType === 9) {
             return receiver;
         }
         return globalThis.document;
@@ -889,7 +911,7 @@
         var attr = Object.create(Attr.prototype);
         STATE.set(attr, {
             element: null,
-            name: info.prefix === null ? info.localName : info.prefix + ':' + info.localName,
+            name: info.prefix === null ? String(info.localName) : info.prefix + ':' + String(info.localName),
             value: '',
             localName: info.localName,
             prefix: info.prefix,

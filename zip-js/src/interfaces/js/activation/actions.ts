@@ -6,23 +6,23 @@
     textarea: true, video: true
   };
 
-  function interactiveContent(node) {
+  function interactiveContent(node: El) {
     return node !== null && typeof node === 'object' &&
-      typeof node.localName === 'string' && INTERACTIVE[node.localName] === true;
+      typeof node.localName === 'string' && (INTERACTIVE as Record<string, boolean>)[node.localName] === true;
   }
 
   // A click on the summary of a details, or on the details itself, opens or
   // closes it, and the `toggle` event follows.
-  function toggles(element) {
+  function toggles(element: El) {
     return element.localName === 'details';
   }
 
-  function toggleDetails(element) {
+  function toggleDetails(element: El) {
     if (plainHas(element, 'open')) element.removeAttribute('open');
     else element.setAttribute('open', '');
   }
 
-  function submitButton(element) {
+  function submitButton(element: El) {
     if (element.localName === 'button') {
       return buttonTypeOf(element) === 'submit';
     }
@@ -37,7 +37,7 @@
   // the engine does not navigate, so another URL changes nothing.
   // The SVG `<a>` an SVG `<use>` element instantiates, when its `href` is a
   // local `#id` reference. A click on the `<use>` element follows that link.
-  function useLinkAnchor(element) {
+  function useLinkAnchor(element: El) {
     if (element.namespaceURI !== 'http://www.w3.org/2000/svg') return null;
     if (element.localName !== 'a' && element.localName !== 'use') return null;
     if (element.localName !== 'use') return null;
@@ -46,7 +46,7 @@
     var id = href.slice(1);
     if (id === '') return null;
     var target = null;
-    var root = typeof element.getRootNode === 'function' ? element.getRootNode() : null;
+    var root = (typeof element.getRootNode === 'function' ? element.getRootNode() : null) as unknown as El;
     if (root !== null && root !== undefined && typeof root.getElementById === 'function') {
       target = root.getElementById(id);
     }
@@ -61,7 +61,7 @@
     return target;
   }
 
-  function svgLinkHref(element) {
+  function svgLinkHref(element: El) {
     if (element.namespaceURI !== 'http://www.w3.org/2000/svg') return null;
     var value = null;
     if (typeof element.getAttribute === 'function') {
@@ -77,12 +77,12 @@
     return value === '' ? null : value;
   }
 
-  function followsLink(element) {
+  function followsLink(element: El) {
     if (element.namespaceURI === 'http://www.w3.org/2000/svg') {
       if (element.localName === 'a') return svgLinkHref(element) !== null;
       if (element.localName === 'use') {
         var anchor = useLinkAnchor(element);
-        return anchor !== null && svgLinkHref(anchor) !== null;
+        return anchor !== null && svgLinkHref(anchor as unknown as El) !== null;
       }
       return false;
     }
@@ -93,14 +93,14 @@
   // The `href` of a link. The attribute is the usual source. A script can leave
   // an own `href` property on an element of another namespace, and that value
   // counts too; an empty one names no link.
-  function linkHref(element) {
+  function linkHref(element: El) {
     if (element.namespaceURI === 'http://www.w3.org/2000/svg') {
       return svgLinkHref(element);
     }
     var value = plainGet(element, 'href');
     if (value !== null) return String(value);
-    if (typeof element.href === 'string') {
-      return element.href === '' ? null : element.href;
+    if (typeof element['href'] === 'string') {
+      return element['href'] === '' ? null : element['href'];
     }
     return null;
   }
@@ -109,7 +109,7 @@
   // document (HTML standard). A parsed element keeps `Element.prototype`, so the
   // accessors live there and check the tag, as `form` and `checked` do.
   var SVG_HREF = new WeakMap();
-  function svgHrefObject(element) {
+  function svgHrefObject(element: El) {
     var existing = SVG_HREF.get(element);
     if (existing !== undefined) return existing;
     var object = {

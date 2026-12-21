@@ -1,4 +1,4 @@
-  function sourceExpressionSubsumes(expressionA, expressionB, origin?: unknown) {
+  function sourceExpressionSubsumes(expressionA: string, expressionB: string, origin?: unknown): boolean {
     if (isNonceToken(expressionB)) {
       return isNonceToken(expressionA);
     }
@@ -69,7 +69,7 @@
     return true;
   }
 
-  function intersectSchemes(schemeA, schemeB) {
+  function intersectSchemes(schemeA: string | null, schemeB: string | null): string | null {
     if (schemeA === null) return schemeB;
     if (schemeB === null) return schemeA;
     if (schemeA === schemeB) return schemeA;
@@ -78,7 +78,7 @@
     if (pair === 'ws|wss' || pair === 'wss|ws') return 'wss';
     return null;
   }
-  function intersectHosts(hostA, hostB) {
+  function intersectHosts(hostA: string, hostB: string): string | null {
     var wildcardA = hostA.indexOf('*.') === 0;
     var wildcardB = hostB.indexOf('*.') === 0;
     var baseA = wildcardA ? hostA.slice(2) : hostA;
@@ -107,7 +107,7 @@
     }
     return null;
   }
-  function intersectPorts(portA, wildcardA, schemeA, portB, wildcardB, schemeB) {
+  function intersectPorts(portA: string | null, wildcardA: boolean, schemeA: string | null, portB: string | null, wildcardB: boolean, schemeB: string | null): { ok: boolean; wildcard?: boolean; port?: string | null } {
     if (wildcardA && wildcardB) return { ok: true, wildcard: true, port: null };
     if (wildcardA) return { ok: true, wildcard: false, port: portB };
     if (wildcardB) return { ok: true, wildcard: false, port: portA };
@@ -130,11 +130,11 @@
     }
     return { ok: false };
   }
-  function pathString(path) {
+  function pathString(path: unknown): string | null {
     if (path === null || path === undefined || path === '/' || path === '') return null;
     return String(path);
   }
-  function intersectPaths(pathA, pathB) {
+  function intersectPaths(pathA: unknown, pathB: unknown): { ok: boolean; path?: string | null } {
     var a = pathString(pathA);
     var b = pathString(pathB);
     if (a === null) return { ok: true, path: b };
@@ -150,7 +150,7 @@
     }
     return { ok: false };
   }
-  function formatHostSource(scheme, host, wildcardPort, port, path) {
+  function formatHostSource(scheme: string | null, host: string, wildcardPort: boolean, port: string | null | undefined, path: string | null | undefined): string {
     var text = scheme ? scheme + '://' : '//';
     text += host;
     if (wildcardPort) text += ':*';
@@ -158,7 +158,7 @@
     if (path !== null && path !== undefined && path !== '/') text += path;
     return text;
   }
-  function sourceExpressionIntersection(expressionA, expressionB) {
+  function sourceExpressionIntersection(expressionA: string, expressionB: string): string | null {
     var parsedA = parseHostSource(expressionA);
     var parsedB = parseHostSource(expressionB);
     if (parsedA === null || parsedB === null) return null;
@@ -168,10 +168,10 @@
       return scheme + ':';
     }
     if (parsedA.kind === 'scheme') {
-      var portInfoB = { ok: true, wildcard: parsedB.wildcardPort, port: parsedB.port };
-      var pathInfoB = intersectPaths(null, parsedB.path);
+      var portInfoB = { ok: true, wildcard: (parsedB as HostSourceHost).wildcardPort, port: (parsedB as HostSourceHost).port };
+      var pathInfoB = intersectPaths(null, (parsedB as HostSourceHost).path);
       if (!pathInfoB.ok) return null;
-      return formatHostSource(scheme, parsedB.host, portInfoB.wildcard, portInfoB.port, pathInfoB.path);
+      return formatHostSource(scheme, (parsedB as HostSourceHost).host, portInfoB.wildcard, portInfoB.port, pathInfoB.path);
     }
     if (parsedB.kind === 'scheme') {
       var pathInfoA = intersectPaths(parsedA.path, null);
@@ -185,32 +185,32 @@
     if (!ports.ok) return null;
     var paths = intersectPaths(parsedA.path, parsedB.path);
     if (!paths.ok) return null;
-    return formatHostSource(scheme, host, ports.wildcard, ports.port, paths.path);
+    return formatHostSource(scheme, host, ports.wildcard!, ports.port, paths.path);
   }
 
-  function sourceListIntersection(listA, listB, name, origin) {
-    if ((listA.length === 1 && listA[0].toLowerCase() === "'none'") ||
-        (listB.length === 1 && listB[0].toLowerCase() === "'none'")) {
+  function sourceListIntersection(listA: string[], listB: string[], name: string, origin: string | undefined): string[] {
+    if ((listA.length === 1 && listA[0]!.toLowerCase() === "'none'") ||
+        (listB.length === 1 && listB[0]!.toLowerCase() === "'none'")) {
       return ["'none'"];
     }
-    var schemes = {};
+    var schemes: Record<string, boolean> = {};
     for (var indexA = 0; indexA < listA.length; indexA++) {
-      var tokenA = listA[indexA];
+      var tokenA = listA[indexA]!;
       if (!isSchemeSource(tokenA)) continue;
       for (var indexB = 0; indexB < listB.length; indexB++) {
-        if (tokenA.toLowerCase() === listB[indexB].toLowerCase()) {
+        if (tokenA.toLowerCase() === listB[indexB]!.toLowerCase()) {
           schemes[tokenA.toLowerCase()] = true;
           break;
         }
       }
     }
-    var intersection = [];
-    var addUnique = function (value) {
+    var intersection: string[] = [];
+    var addUnique = function (value: unknown) {
       if (value === null || value === undefined) return;
       for (var i = 0; i < intersection.length; i++) {
-        if (intersection[i].toLowerCase() === String(value).toLowerCase()) return;
+        if (intersection[i]!.toLowerCase() === String(value).toLowerCase()) return;
       }
-      intersection.push(value);
+      intersection.push(value as string);
     };
     for (var scheme in schemes) {
       if (!hasOwn(schemes, scheme)) continue;
@@ -219,11 +219,11 @@
       addUnique(scheme);
     }
     for (var aIndex = 0; aIndex < listA.length; aIndex++) {
-      var a = listA[aIndex];
+      var a = listA[aIndex]!;
       var aLower = a.toLowerCase();
       if (isSchemeSource(a) && hasOwn(schemes, aLower)) continue;
       for (var bIndex = 0; bIndex < listB.length; bIndex++) {
-        var b = listB[bIndex];
+        var b = listB[bIndex]!;
         var bLower = b.toLowerCase();
         if (!isSchemeSource(a) || !isSchemeSource(b)) {
           var aKey = isKeywordToken(a) ? 'keyword' :

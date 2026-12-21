@@ -26,7 +26,8 @@
         return globalThis;
     }
     function inRealm(error, realm) {
-        if (realm === null || realm === undefined || realm === globalThis)
+        if (realm === null || realm === undefined ||
+            realm === globalThis)
             return error;
         if (!(error instanceof TypeError))
             return error;
@@ -56,7 +57,9 @@
         var realm = realmGlobalOf(filter);
         var callback;
         try {
-            callback = typeof filter === 'function' ? filter : filter.acceptNode;
+            callback = typeof filter === 'function'
+                ? filter
+                : filter.acceptNode;
         }
         catch (error) {
             throw inRealm(error, realm);
@@ -73,7 +76,8 @@
             }
         }
         catch (error) {
-            if (error !== null && typeof error === 'object' && error.name === 'InvalidStateError') {
+            if (error !== null && typeof error === 'object' &&
+                error.name === 'InvalidStateError') {
                 throw error;
             }
         }
@@ -135,7 +139,7 @@
             return lastDescendant(node.previousSibling);
         }
         var parent = node.parentNode;
-        if (parent === null) {
+        if (parent === null || parent === undefined) {
             return null;
         }
         return parent === root ? root : parent;
@@ -166,13 +170,14 @@
             var fallback = removed.previousSibling === null
                 ? removed.parentNode
                 : lastDescendant(removed.previousSibling);
-            return fallback === null ? pointer : { node: fallback, before: false };
+            return fallback === null || fallback === undefined ? pointer : { node: fallback, before: false };
         }
         var previous = firstPrecedingOutside(removed, iterator.__root);
         if (previous !== null) {
             return { node: previous, before: false };
         }
-        return removed.parentNode === null ? pointer : { node: removed.parentNode, before: false };
+        return removed.parentNode === null || removed.parentNode === undefined
+            ? pointer : { node: removed.parentNode, before: false };
     }
     function adjustForRemoval(iterator, removed) {
         var reference = adjustPointer({ node: iterator.__reference, before: iterator.__pointerBefore }, iterator, removed);

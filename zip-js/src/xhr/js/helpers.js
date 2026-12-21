@@ -133,10 +133,12 @@
         // A Document body is serialized to markup before it is encoded, so a lone
         // surrogate becomes U+FFFD instead of a broken UTF-8 sequence.
         if (typeof body === 'object' && body !== null && body.nodeType === 9 &&
-            body.documentElement !== null && body.documentElement !== undefined &&
+            body.documentElement !== null &&
+            body.documentElement !== undefined &&
             typeof body.documentElement.outerHTML === 'string') {
             var markup = body.documentElement.outerHTML;
-            var htmlDocument = body.contentType === undefined || body.contentType === null ||
+            var htmlDocument = body.contentType === undefined ||
+                body.contentType === null ||
                 String(body.contentType).toLowerCase() === 'text/html';
             return {
                 text: utf8Bytes(toUSVString(markup)),
@@ -1748,7 +1750,8 @@
             copy === null || copy === undefined || typeof copy !== 'object') {
             return;
         }
-        if (source.nodeType === 1 && source.localName === 'script' &&
+        if (source.nodeType === 1 &&
+            source.localName === 'script' &&
             typeof globalThis.__zipScriptHasStarted === 'function' &&
             typeof globalThis.__zipScriptMarkStarted === 'function' &&
             globalThis.__zipScriptHasStarted(source) === true) {

@@ -7,7 +7,11 @@ Object.defineProperty(CanvasRenderingContext2D.prototype, Symbol.toStringTag, {
   value: 'CanvasRenderingContext2D', configurable: true
 });
 
-function defineAccessor(name, getter, setter, enumerable) {
+type BivariantGetter = { bivarianceHack(this: CanvasContextLike): unknown }['bivarianceHack'];
+type BivariantSetter = { bivarianceHack(this: CanvasContextLike, value: unknown): void }['bivarianceHack'];
+type CanvasMethod = { bivarianceHack(this: CanvasContextLike, ...args: unknown[]): unknown }['bivarianceHack'];
+
+function defineAccessor(name: string, getter: BivariantGetter, setter: BivariantSetter, enumerable?: boolean) {
   Object.defineProperty(CanvasRenderingContext2D.prototype, name, {
     get: getter,
     set: setter,
@@ -16,15 +20,15 @@ function defineAccessor(name, getter, setter, enumerable) {
   });
 }
 
-function defineMethod(name, method) {
+function defineMethod(name: string, method: CanvasMethod) {
   Object.defineProperty(CanvasRenderingContext2D.prototype, name, {
     value: method, writable: true, configurable: true
   });
 }
 
-function simpleAccessor(name) {
+function simpleAccessor(name: string) {
   defineAccessor(name, function () {
-    return ensureSurface(this).state[name];
+    return ensureSurface(this).state[name]!;
   }, function (value) {
     ensureSurface(this).state[name] = value;
   }, true);
@@ -37,38 +41,39 @@ defineAccessor('canvas', function () {
 // Reads the settings dictionary in the order of its members in the
 // specification. A getter can run script, so the context mode may change
 // while this runs; the caller checks the mode after the read.
-function readContextSettings(options) {
-  var settings = {
+function readContextSettings(options: unknown): ContextSettings {
+  var settings: ContextSettings = {
     alpha: true, colorSpace: 'srgb', desynchronized: false,
     willReadFrequently: false, colorType: 'unorm8', toneMapping: 'standard'
   };
   if (options === undefined || options === null) return settings;
   if (typeof options !== 'object' && typeof options !== 'function') return settings;
-  var alpha = options.alpha;
+  var source = options as { alpha?: unknown; colorSpace?: unknown; desynchronized?: unknown; willReadFrequently?: unknown; colorType?: unknown; toneMapping?: unknown };
+  var alpha = source.alpha;
   if (alpha !== undefined) settings.alpha = Boolean(alpha);
-  var colorSpace = options.colorSpace;
+  var colorSpace = source.colorSpace;
   if (colorSpace !== undefined) {
     var text = String(colorSpace);
     settings.colorSpace = text === 'display-p3' || text === 'srgb-linear' ||
       text === 'display-p3-linear' ? text : 'srgb';
   }
-  var desynchronized = options.desynchronized;
+  var desynchronized = source.desynchronized;
   if (desynchronized !== undefined) settings.desynchronized = Boolean(desynchronized);
-  var willReadOften = options.willReadFrequently;
+  var willReadOften = source.willReadFrequently;
   if (willReadOften !== undefined) settings.willReadFrequently = Boolean(willReadOften);
-  var colorType = options.colorType;
+  var colorType = source.colorType;
   if (colorType !== undefined) {
     settings.colorType = String(colorType) === 'float16' ? 'float16' : 'unorm8';
   }
-  var toneMapping = options.toneMapping;
+  var toneMapping = source.toneMapping;
   if (toneMapping !== undefined && toneMapping !== null) {
-    var mode = String(toneMapping.mode === undefined ? 'standard' : toneMapping.mode);
+    var mode = String((toneMapping as { mode?: unknown }).mode === undefined ? 'standard' : (toneMapping as { mode?: unknown }).mode);
     settings.toneMapping = mode === 'extended' ? 'extended' : 'standard';
   }
   return settings;
 }
 
-function requestContext(owner: object, type: unknown, options: unknown, count: number, throwUnknown?: unknown) {
+function requestContext(owner: CanvasOwner, type: unknown, options: unknown, count: number, throwUnknown?: unknown) {
   if (count === 0) throw new TypeError('the context type is required');
   var contextId = String(type);
   var known = contextId === '2d' || contextId === 'bitmaprenderer' ||
@@ -94,7 +99,7 @@ function requestContext(owner: object, type: unknown, options: unknown, count: n
   if (contextId !== '2d') return null;
   var ctx = newContext(owner, true);
   ensureSurface(ctx);
-  var data = ctx.__zipData;
+  var data = ctx.__zipData as CanvasData;
   data.settings = settings;
   if (!settings.alpha) {
     data.alpha = false;
@@ -137,13 +142,13 @@ defineAccessor('strokeStyle', function () {
   setPaint(this, 'stroke', value);
 }, true);
 
-function paintValue(paint) {
-  if (paint.kind === 'color') return serializeColor(paint.color);
+function paintValue(paint: CanvasPaint) {
+  if (paint.kind === 'color') return serializeColor(paint.color as ColorValue);
   if (paint.kind === 'gradient') return paint.gradient;
   return paint.pattern;
 }
 
-function setPaint(ctx, which, value) {
+function setPaint(ctx: CanvasContextLike, which: string, value: unknown) {
   var data = ensureSurface(ctx);
   if (value instanceof CanvasGradient) {
     data.state[which] = { kind: 'gradient', gradient: value };
@@ -164,14 +169,14 @@ function setPaint(ctx, which, value) {
   data.state[which] = { kind: 'color', color: color };
 }
 
-function clampFraction(value) {
+function clampFraction(value: number): number {
   if (!(value > 0)) return 0;
   if (value > 1) return 1;
   return value;
 }
 
 // A component of CSSRGB or CSSHSL: a number, or a CSS unit value.
-function cssFraction(value) {
+function cssFraction(value: unknown): number | null {
   if (typeof value === 'number') return isFinite(value) ? value : null;
   if (typeof value === 'string') {
     var text = value.trim();
@@ -183,26 +188,26 @@ function cssFraction(value) {
     var plain = Number(text);
     return isFinite(plain) ? plain : null;
   }
-  if (value !== null && typeof value === 'object' && typeof value.value === 'number' &&
-      isFinite(value.value)) {
-    return value.unit === '%' ? value.value / 100 : value.value;
+  if (value !== null && typeof value === 'object' && typeof (value as { value?: unknown }).value === 'number' &&
+      isFinite((value as { value: number }).value)) {
+    return (value as { unit?: unknown }).unit === '%' ? (value as { value: number }).value / 100 : (value as { value: number }).value;
   }
   return null;
 }
 
-function cssAngle(value) {
+function cssAngle(value: unknown): number | null {
   if (typeof value === 'number') return isFinite(value) ? value : null;
-  if (value !== null && typeof value === 'object' && typeof value.value === 'number' &&
-      isFinite(value.value)) {
-    if (value.unit === 'turn') return value.value * 360;
-    if (value.unit === 'grad') return value.value * 0.9;
-    if (value.unit === 'rad') return value.value * 180 / Math.PI;
-    return value.value;
+  if (value !== null && typeof value === 'object' && typeof (value as { value?: unknown }).value === 'number' &&
+      isFinite((value as { value: number }).value)) {
+    if ((value as { unit?: unknown }).unit === 'turn') return (value as { value: number }).value * 360;
+    if ((value as { unit?: unknown }).unit === 'grad') return (value as { value: number }).value * 0.9;
+    if ((value as { unit?: unknown }).unit === 'rad') return (value as { value: number }).value * 180 / Math.PI;
+    return (value as { value: number }).value;
   }
   return cssFraction(value) === null ? null : Number(value);
 }
 
-function colorFromColorObject(value) {
+function colorFromColorObject(value: unknown): ColorValue | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   if (value instanceof (CSSRGB as unknown as CSSColorConstructor)) {
     var red = cssFraction(value.r), green = cssFraction(value.g), blue = cssFraction(value.b);
@@ -223,9 +228,10 @@ function colorFromColorObject(value) {
     return { r: Math.min(255, Math.max(0, rgb.r)), g: Math.min(255, Math.max(0, rgb.g)),
       b: Math.min(255, Math.max(0, rgb.b)), a: clampFraction(hslAlpha) };
   }
-  var r = value.r, g = value.g, b = value.b;
+  var plain = value as { r?: unknown; g?: unknown; b?: unknown; a?: unknown };
+  var r = plain.r, g = plain.g, b = plain.b;
   if (typeof r !== 'number' || typeof g !== 'number' || typeof b !== 'number') return null;
-  var a = value.a === undefined ? 1 : value.a;
+  var a = plain.a === undefined ? 1 : plain.a;
   if (typeof a !== 'number') return null;
   if (!isFinite(r) || !isFinite(g) || !isFinite(b) || !isFinite(a)) return null;
   return { r: clampFraction(r) * 255, g: clampFraction(g) * 255,
@@ -333,7 +339,7 @@ defineAccessor('globalCompositeOperation', function () {
   var data = ensureSurface(this);
   var text = String(value);
   for (var i = 0; i < COMPOSITE_OPERATIONS.length; i++) {
-    if (COMPOSITE_OPERATIONS[i] === text) { data.state.globalCompositeOperation = text; return; }
+    if (COMPOSITE_OPERATIONS[i]! === text) { data.state.globalCompositeOperation = text; return; }
   }
 }, true);
 
@@ -376,7 +382,7 @@ defineAccessor('shadowOffsetY', function () {
 // The syntax of a CSS filter list for `ctx.filter`: one or more filter
 // functions. Returns the text with its outer spaces removed, or null when the
 // text is not a filter list.
-function validFilterText(text) {
+function validFilterText(text: unknown): string | null {
   var trimmed = String(text).trim();
   if (trimmed === 'none') return 'none';
   if (trimmed === '') return null;
@@ -385,15 +391,15 @@ function validFilterText(text) {
   while (rest.length > 0) {
     var match = /^\s*([a-z-]+)\(([^()]*)\)/i.exec(rest);
     if (match === null) return null;
-    var name = match[1].toLowerCase();
-    var argument = match[2].trim();
+    var name = match[1]!.toLowerCase();
+    var argument = match[2]!.trim();
     if (argument === '') return null;
     var number = '[+-]?(?:\\d+\\.?\\d*|\\.\\d+)';
     if (name === 'blur' || name === 'hue-rotate') {
       var unit = /^(?:px|em|rem|ex|ch|vw|vh|vmin|vmax|cm|mm|in|pt|pc|q|deg|rad|grad|turn)$/i;
       if (!new RegExp('^' + number + '([a-z]+)$', 'i').test(argument)) return null;
       var parts = new RegExp('^' + number + '([a-z]+)$', 'i').exec(argument);
-      if (!unit.test(parts[1])) return null;
+      if (parts === null || !unit.test(parts[1]!)) return null;
     } else if (name === 'brightness' || name === 'contrast' || name === 'grayscale' ||
         name === 'invert' || name === 'opacity' || name === 'saturate' || name === 'sepia') {
       if (!new RegExp('^' + number + '%?$', 'i').test(argument)) return null;
@@ -404,8 +410,8 @@ function validFilterText(text) {
     } else {
       return null;
     }
-    length += match[0].length;
-    rest = rest.slice(match[0].length);
+    length += match[0]!.length;
+    rest = rest.slice(match[0]!.length);
     if (rest.length > 0 && !/^\s/.test(rest)) return null;
   }
   return length > 0 ? trimmed : null;
@@ -437,15 +443,15 @@ defineAccessor('imageSmoothingQuality', function () {
   if (text === 'low' || text === 'medium' || text === 'high') data.state.imageSmoothingQuality = text;
 }, true);
 
-function normalizeSpacing(value) {
+function normalizeSpacing(value: unknown): string | null {
   var text = String(value).trim().replace(/\s+/g, ' ').toLowerCase();
   if (text === 'normal') return null;
   var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))([a-z%]+)$/.exec(text);
   if (match === null) return null;
   var units = ['px', 'ex', 'em', 'rem', 'ch', 'ic', 'cap', 'lh', 'rlh', '%',
     'vw', 'vh', 'vmin', 'vmax', 'cm', 'mm', 'q', 'in', 'pt', 'pc'];
-  if (units.indexOf(match[2]) < 0) return null;
-  return match[1] + match[2];
+  if (units.indexOf(match[2]!) < 0) return null;
+  return match[1]! + match[2]!;
 }
 
 defineAccessor('letterSpacing', function () {

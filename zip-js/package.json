@@ -7,7 +7,8 @@
     "build": "node scripts/build.mjs",
     "dev": "node scripts/build.mjs --watch",
     "check": "node scripts/build.mjs --check",
-    "typecheck": "node scripts/typecheck.mjs"
+    "typecheck": "node scripts/typecheck.mjs",
+    "webidl": "node scripts/webidl-dts.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.0"

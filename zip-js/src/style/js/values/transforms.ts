@@ -1,4 +1,4 @@
-  function transformAngle(text) {
+  function transformAngle(text: string): number | null {
     var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(deg|rad|grad|turn)?$/i.exec(text);
     if (match === null) return null;
     var value = Number(match[1]);
@@ -9,7 +9,7 @@
     if (unit === 'turn') return value * 360;
     return value;
   }
-  function transformLength(text) {
+  function transformLength(text: string): number | null {
     if (text === '0') return 0;
     var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(px|in|cm|mm|q|pt|pc)?$/i.exec(text);
     if (match === null) return null;
@@ -20,63 +20,63 @@
     var factor = LENGTH_FACTORS[unit];
     return factor === undefined ? null : value * factor;
   }
-  function multiplyTransform(first, second) {
+  function multiplyTransform(first: number[], second: number[]): number[] {
     return [
-      first[0] * second[0] + first[2] * second[1],
-      first[1] * second[0] + first[3] * second[1],
-      first[0] * second[2] + first[2] * second[3],
-      first[1] * second[2] + first[3] * second[3],
-      first[0] * second[4] + first[2] * second[5] + first[4],
-      first[1] * second[4] + first[3] * second[5] + first[5]
+      first[0]! * second[0]! + first[2]! * second[1]!,
+      first[1]! * second[0]! + first[3]! * second[1]!,
+      first[0]! * second[2]! + first[2]! * second[3]!,
+      first[1]! * second[2]! + first[3]! * second[3]!,
+      first[0]! * second[4]! + first[2]! * second[5]! + first[4]!,
+      first[1]! * second[4]! + first[3]! * second[5]! + first[5]!
     ];
   }
-  function parseTransformList(text, mode) {
+  function parseTransformList(text: unknown, mode: string): string | null {
     var source = String(text).trim();
     if (source === '' || source.toLowerCase() === 'none') {
       return mode === 'computed' ? 'none' : 'none';
     }
     var pattern = /([A-Za-z]+)\s*\(([^)]*)\)/g;
-    var matrix = [1, 0, 0, 1, 0, 0];
+    var matrix: number[] = [1, 0, 0, 1, 0, 0];
     var found = false;
     var rest = source;
     var match;
     while ((match = pattern.exec(source)) !== null) {
       rest = rest.replace(match[0], '').trim();
-      var name = match[1].toLowerCase();
-      var args = match[2].trim().split(/[\s,]+/).filter(function (item) { return item !== ''; });
+      var name = match[1]!.toLowerCase();
+      var args = match[2]!.trim().split(/[\s,]+/).filter(function (item: string) { return item !== ''; });
       var next = null;
       if (name === 'matrix' && args.length === 6) {
         var values = args.map(Number);
         if (values.every(isFinite)) next = values;
       } else if (name === 'translate' && (args.length === 1 || args.length === 2)) {
-        var tx = transformLength(args[0]);
-        var ty = args.length === 2 ? transformLength(args[1]) : 0;
+        var tx = transformLength(args[0]!);
+        var ty = args.length === 2 ? transformLength(args[1]!) : 0;
         if (tx !== null && ty !== null) next = [1, 0, 0, 1, tx, ty];
       } else if (name === 'translatex' && args.length === 1) {
-        var txOnly = transformLength(args[0]);
+        var txOnly = transformLength(args[0]!);
         if (txOnly !== null) next = [1, 0, 0, 1, txOnly, 0];
       } else if (name === 'translatey' && args.length === 1) {
-        var tyOnly = transformLength(args[0]);
+        var tyOnly = transformLength(args[0]!);
         if (tyOnly !== null) next = [1, 0, 0, 1, 0, tyOnly];
       } else if (name === 'scale' && (args.length === 1 || args.length === 2)) {
-        var sx = Number(args[0]);
-        var sy = args.length === 2 ? Number(args[1]) : sx;
+        var sx = Number(args[0]!);
+        var sy = args.length === 2 ? Number(args[1]!) : sx;
         if (isFinite(sx) && isFinite(sy)) next = [sx, 0, 0, sy, 0, 0];
       } else if (name === 'scalex' && args.length === 1) {
-        var sxOnly = Number(args[0]);
+        var sxOnly = Number(args[0]!);
         if (isFinite(sxOnly)) next = [sxOnly, 0, 0, 1, 0, 0];
       } else if (name === 'scaley' && args.length === 1) {
-        var syOnly = Number(args[0]);
+        var syOnly = Number(args[0]!);
         if (isFinite(syOnly)) next = [1, 0, 0, syOnly, 0, 0];
       } else if (name === 'rotate' && (args.length === 1 || args.length === 3)) {
-        var angle = transformAngle(args[0]);
+        var angle = transformAngle(args[0]!);
         if (angle !== null) {
           var radians = angle * Math.PI / 180;
           var cos = Math.cos(radians), sin = Math.sin(radians);
           next = [cos, sin, -sin, cos, 0, 0];
           if (args.length === 3) {
-            var cx = transformLength(args[1]);
-            var cy = transformLength(args[2]);
+            var cx = transformLength(args[1]!);
+            var cy = transformLength(args[2]!);
             if (cx === null || cy === null) next = null;
             else {
               next = multiplyTransform([1, 0, 0, 1, cx, cy],
@@ -85,10 +85,10 @@
           }
         }
       } else if (name === 'skewx' && args.length === 1) {
-        var ax = transformAngle(args[0]);
+        var ax = transformAngle(args[0]!);
         if (ax !== null) next = [1, 0, Math.tan(ax * Math.PI / 180), 1, 0, 0];
       } else if (name === 'skewy' && args.length === 1) {
-        var ay = transformAngle(args[0]);
+        var ay = transformAngle(args[0]!);
         if (ay !== null) next = [1, Math.tan(ay * Math.PI / 180), 0, 1, 0, 0];
       }
       if (next === null) return null;
@@ -97,11 +97,11 @@
     }
     if (!found || rest !== '') return null;
     if (mode !== 'computed') return source;
-    return 'matrix(' + fmtNum(matrix[0]) + ', ' + fmtNum(matrix[1]) + ', ' +
-      fmtNum(matrix[2]) + ', ' + fmtNum(matrix[3]) + ', ' +
-      fmtNum(matrix[4]) + ', ' + fmtNum(matrix[5]) + ')';
+    return 'matrix(' + fmtNum(matrix[0]!) + ', ' + fmtNum(matrix[1]!) + ', ' +
+      fmtNum(matrix[2]!) + ', ' + fmtNum(matrix[3]!) + ', ' +
+      fmtNum(matrix[4]!) + ', ' + fmtNum(matrix[5]!) + ')';
   }
-  function normalizeSvgSpecified(name, raw, mode) {
+  function normalizeSvgSpecified(name: string, raw: unknown, mode: string): string | null {
     var def = SVG_DEFS[name];
     if (def === undefined) return String(raw).trim();
     var ctx = {fontSize: 16};
@@ -116,11 +116,11 @@
         if (tdSingle === 'none' || tdSingle === 'spelling-error' ||
             tdSingle === 'grammar-error') return tdSingle;
       }
-      var tdAllowed = {underline: true, overline: true, 'line-through': true,
+      var tdAllowed: Record<string, boolean> = {underline: true, overline: true, 'line-through': true,
         blink: true};
-      var tdSeen = Object.create(null);
+      var tdSeen: Record<string, boolean> = Object.create(null);
       for (var tdi = 0; tdi < tdParts.length; tdi++) {
-        var tdWord = tdParts[tdi];
+        var tdWord = tdParts[tdi]!;
         if (tdAllowed[tdWord] !== true || tdSeen[tdWord] === true) return null;
         tdSeen[tdWord] = true;
       }
@@ -131,16 +131,16 @@
     if (def.kind === 'spacing') {
       var spacingParts = String(raw).trim().split(/\s+/);
       if (spacingParts.length < 1 || spacingParts.length > 2) return null;
-      var spacingDef = {kind: 'length', unitless: 'number', nonneg: true};
-      var spacingOut = [];
+      var spacingDef: SvgDef = {kind: 'length', unitless: 'number', nonneg: true, initial: 'none'};
+      var spacingOut: string[] = [];
       for (var si = 0; si < spacingParts.length; si++) {
-        var spacingItem = normalizeLength(spacingDef, spacingParts[si], mode, ctx);
+        var spacingItem = normalizeLength(spacingDef, spacingParts[si]!, mode, ctx);
         if (spacingItem === null) return null;
         spacingOut.push(spacingItem);
       }
       return spacingOut.join(' ');
     }
-    if (def.kind === 'marker') return normalizePaint(raw, {single: true});
+    if (def.kind === 'marker') return normalizePaint(raw, {single: true} as SvgDef);
     if (def.kind === 'dasharray') return normalizeDasharray(raw, mode, ctx);
     if (def.kind === 'paintOrder') return normalizePaintOrder(raw);
     if (def.kind === 'color') return normalizeColor(raw);
@@ -151,7 +151,7 @@
       if (mode === 'attribute') return text;
       var pathMatch = /^path\(\s*(['"])([\s\S]*)\1\s*\)$/i.exec(text);
       if (pathMatch === null) return null;
-      var pathBody = pathMatch[2];
+      var pathBody = pathMatch[2]!;
       if (typeof globalThis.__zipSvgPathSpecifiedString === 'function') {
         var canonical = globalThis.__zipSvgPathSpecifiedString(pathBody) as string | null | undefined;
         if (canonical === null || canonical === undefined) return null;

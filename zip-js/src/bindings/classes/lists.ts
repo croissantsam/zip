@@ -1,7 +1,7 @@
       if (node.nodeType === 1) {
         var found = typeof node.getAttributeNS === 'function'
-          ? node.getAttributeNS(null, 'id')
-          : node.getAttribute('id');
+          ? node.getAttributeNS!(null, 'id')
+          : node.getAttribute!('id');
         if (found === id) {
           return node;
         }
@@ -19,7 +19,7 @@
   }
 
   Object.defineProperty(DocumentFragment.prototype, 'getElementById', {
-    value: function getElementById(id) {
+    value: function getElementById(id: unknown) {
       if (arguments.length < 1) {
         throw new TypeError("Failed to execute 'getElementById': 1 argument required.");
       }
@@ -52,7 +52,7 @@
   var UNSCOPABLE = ['before', 'after', 'replaceWith', 'remove', 'prepend', 'append'];
   var unscopables = Object.create(null);
   for (var slot = 0; slot < UNSCOPABLE.length; slot++) {
-    unscopables[UNSCOPABLE[slot]] = true;
+    unscopables[UNSCOPABLE[slot]!] = true;
   }
   Object.defineProperty(Element.prototype, Symbol.unscopables, {
     value: Object.freeze(unscopables), configurable: true
@@ -82,7 +82,7 @@
     value: 'CDATASection', configurable: true
   });
 
-  function rememberCharacterData(node, text, stored) {
+  function rememberCharacterData(node: NodeRecord, text: unknown, stored: unknown): void {
     Object.defineProperty(node, '__zipData', {
       value: text, writable: true, enumerable: false, configurable: true
     });
@@ -90,23 +90,23 @@
       value: stored, writable: true, enumerable: false, configurable: true
     });
   }
-  function characterData(node) {
-    var stored = globalThis.__zipNodeRead(node, 'nodeValue');
+  function characterData(node: NodeRecord): string {
+    var stored: unknown = globalThis.__zipNodeRead(node, 'nodeValue');
     if (stored === undefined || stored === null) {
       stored = '';
     }
     if (Object.prototype.hasOwnProperty.call(node, '__zipData') && node.__zipStored === stored) {
-      return node.__zipData;
+      return node.__zipData as string;
     }
     rememberCharacterData(node, stored, stored);
-    return stored;
+    return stored as string;
   }
-  function setCharacterData(node, text) {
+  function setCharacterData(node: NodeRecord, text: string): void {
     globalThis.__zipSetData(node, text);
-    var stored = globalThis.__zipNodeRead(node, 'nodeValue');
-    rememberCharacterData(node, text, stored === undefined || stored === null ? '' : stored);
+    var stored: unknown = globalThis.__zipNodeRead(node, 'nodeValue');
+    rememberCharacterData(node, text, stored === undefined || stored === null ? '' : stored as string);
   }
-  function toUnsignedLong(value) {
+  function toUnsignedLong(value: unknown): number {
     var number = Number(value);
     if (!isFinite(number)) {
       return 0;
@@ -114,12 +114,12 @@
     number = Math.trunc(number) % 4294967296;
     return number < 0 ? number + 4294967296 : number;
   }
-  function indexSizeError() {
-    return new DOMException(
+  function indexSizeError(): Error {
+    return new (DOMException as unknown as new (message: string, name: string) => Error)(
       'The offset is larger than the data length.', 'IndexSizeError'
     );
   }
-  function editData(node, offset, count, data) {
+  function editData(node: NodeRecord, offset: number, count: number, data: string): void {
     var text = characterData(node);
     if (offset > text.length) {
       throw indexSizeError();
@@ -127,4 +127,4 @@
     var end = Math.min(offset + count, text.length);
     setCharacterData(node, text.substring(0, offset) + data + text.substring(end));
   }
-  function requireArguments(name, required, given) {
+  function requireArguments(name: string, required: number, given: number): void {

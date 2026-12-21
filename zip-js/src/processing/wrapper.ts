@@ -8,8 +8,8 @@
     return;
   }
   Object.defineProperty(document, 'createProcessingInstruction', {
-    value: function (target, data) {
-      var checked = globalThis.__zipValidateProcessingInstruction(target, data);
+    value: function (this: unknown, target: string, data: string) {
+      var checked = globalThis.__zipValidateProcessingInstruction(target, data) as [string, string];
       return create.call(this, checked[0], checked[1]);
     },
     writable: true,

@@ -26,6 +26,7 @@ npm run build  # transpile every bundle and write the .js files
 npm run dev    # watch src/ and bundles.json, rebuild on each change
 npm run check  # fail if a .js file is missing or out of date
 npm run typecheck # typecheck every bundle; no `any` type allowed
+npm run webidl # print the DOM declarations generated from WPT WebIDL
 ```
 
 `npm run typecheck -- <substring>` checks only the bundles whose output path
@@ -34,12 +35,42 @@ contains `<substring>`, for example `npm run typecheck -- src/attrs/js/core.js`.
 `npm run check` is the guard for a commit: a changed `.ts` must be followed by
 a rebuilt `.js`.
 
+## Browser types from WebIDL
+
+- The DOM types are generated from the pinned WebIDL in
+  `tests/wpt/interfaces/*.idl` with the `webidl2` parser that ships in
+  `tests/wpt/resources/webidl2`. `scripts/webidl-dts.mjs` builds them in memory
+  on every `npm run typecheck`, so the checked signatures follow the same
+  specification version as the conformance suite. No `.d.ts` is committed.
+- `scripts/webidl-supplement.d.ts` holds the TypeScript helpers that TypeScript's
+  DOM library adds and WebIDL does not model: generic `NodeListOf` and
+  `HTMLCollectionOf`, generic selector and `createElement` overloads, the tag
+  name maps, CSS property accessors, `Transferable`, `WebAssembly` and the
+  `WindowProxy`/`EventListenerObject` names. Keep it small and say why a block
+  cannot be generated.
+- The generator also applies a few compatibility rules so code does not need
+  casts: Trusted Types in a union with a string collapse to `string`; `parent`
+  and `ownerDocument` are non-null as in `lib.dom`; `getComputedStyle` returns
+  `CSSStyleDeclaration`; callback interfaces with one operation are callable
+  interfaces; an argument marked `[LegacyNullToEmptyString]` accepts `null`;
+  `[LegacyFactoryFunction]` emits a global constructor such as `Audio`; the
+  `URL` constructor accepts `URL` objects.
+- `npm run webidl -- <file>` writes the generated declarations to a file for
+  inspection. `scripts/typecheck.mjs` checks the generated declarations once
+  before the bundles and stops with their errors if they do not compile.
+
 ## Typechecking
 
-- Each bundle is typechecked in memory as one module against the standard DOM
-  types (`lib.esnext.d.ts`, `lib.dom.d.ts`, `lib.dom.iterable.d.ts`), with
-  `strict: true` and `noImplicitAny: true`. Every parameter, `this` in a
-  method, and local value must have a real type or a contextual type.
+- The compiler options come from `tsconfig.json` (ESNext target, ESNext
+  module, bundler resolution, `strict`, `noUncheckedIndexedAccess`,
+  `exactOptionalPropertyTypes`, `noImplicitOverride`,
+  `noPropertyAccessFromIndexSignature`, `useUnknownInCatchVariables`,
+  `noImplicitReturns`, `noFallthroughCasesInSwitch`). `typecheck.mjs` only forces
+  the in-memory single-bundle loader and disables `incremental`. The TypeScript
+  library is `lib.esnext.d.ts` plus the generated WebIDL declarations; the
+  TypeScript DOM library is not loaded.
+- Each bundle is typechecked in memory as one module. Every parameter, `this`
+  in a method, and local value must have a real type or a contextual type.
 - The `any` type is forbidden. `npm run typecheck` walks the syntax tree of
   every bundle and fails on every `any` with its fragment file, line and
   column.
@@ -51,10 +82,14 @@ a rebuilt `.js`.
   `scripts/typecheck.mjs`. Cast the result of a bridge call
   (`(__zipFoo(x) as string)`) and cast an object-like bridge before a property
   access. Declare no local `declare var` for a bridge.
-- Browser globals come from `lib.dom`. Our own classes can differ from the
-  standard DOM signatures: when assigning our class to a global API fails,
-  cast the target (`(globalThis as unknown as { Event: unknown }).Event = Event;`).
-- For a `lib.dom` method called with fewer arguments than its signature, cast
+- Browser globals come from the generated WebIDL declarations. Their
+  signatures follow the WebIDL in `tests/wpt/interfaces`, not `lib.dom`; when
+  our own behavior differs, fix the source or record the rule in
+  `scripts/webidl-supplement.d.ts` when it is a TypeScript helper that WebIDL
+  cannot express. Do not reintroduce `lib.dom` through a local declaration.
+- When assigning our class to a global API fails, cast the target
+  (`(globalThis as unknown as { Event: unknown }).Event = Event;`).
+- For a generated method called with fewer arguments than its signature, cast
   the callee to a function type with optional parameters.
 
 ## Type-only fixes and emitted JavaScript

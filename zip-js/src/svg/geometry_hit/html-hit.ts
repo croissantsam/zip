@@ -1,7 +1,7 @@
-  function borderRadiusAllows(element, box, clientX, clientY) {
+  function borderRadiusAllows(element: Element, box: Box, clientX: number, clientY: number): boolean {
     var raw = styleOf(element, 'border-radius', '');
     if (!raw || raw === '0' || raw === '0px' || raw === '0%') return true;
-    var first = raw.split('/')[0].trim().split(/\s+/)[0];
+    var first = raw.split('/')[0]!.trim().split(/\s+/)[0]!;
     if (!first || first === '0' || first === '0px' || first === '0%') return true;
     var value = parseFloat(first);
     if (!Number.isFinite(value) || value <= 0) return true;
@@ -24,7 +24,7 @@
       {x: right - rx, y: bottom - ry, ox: right, oy: bottom}
     ];
     for (var i = 0; i < corners.length; i++) {
-      var corner = corners[i];
+      var corner = corners[i]!;
       var inCornerX = corner.ox < corner.x
         ? clientX < corner.x : clientX > corner.x;
       var inCornerY = corner.oy < corner.y
@@ -37,7 +37,7 @@
     }
     return true;
   }
-  function svgHitTest(root, clientX, clientY, boxes) {
+  function svgHitTest(root: Element, clientX: number, clientY: number, boxes: Map<Element, Box>): Element | null {
     var box = boxes.get(root);
     if (box === undefined) return null;
     if (clientX < box.x || clientX > box.x + box.width ||
@@ -45,8 +45,8 @@
     if (!isDisplayed(root)) return null;
     if (!borderRadiusAllows(root, box, clientX, clientY)) return null;
     if (pointerEventsOf(root) === 'none') return null;
-    var state = {hit: null};
-    function walk(node) {
+    var state: { hit: Element | null } = {hit: null};
+    function walk(node: Element): void {
       if (node === null || node === undefined || node.nodeType !== 1) return;
       if (node.namespaceURI !== SVG_NS) return;
       var name = node.localName;
@@ -59,7 +59,7 @@
         }
         var children = node.children;
         if (children !== null && children !== undefined) {
-          for (var i = 0; i < children.length; i++) walk(children[i]);
+          for (var i = 0; i < children.length; i++) walk(children[i]!);
         }
         return;
       }
@@ -82,20 +82,20 @@
     }
     var rootChildren = root.children;
     if (rootChildren !== null && rootChildren !== undefined) {
-      for (var i = 0; i < rootChildren.length; i++) walk(rootChildren[i]);
+      for (var i = 0; i < rootChildren.length; i++) walk(rootChildren[i]!);
     }
     return state.hit === null ? root : state.hit;
   }
-  function composedParent(node) {
+  function composedParent(node: Element | null | undefined): Element | null | undefined {
     if (node === null || node === undefined) return null;
     if (node.assignedSlot !== null && node.assignedSlot !== undefined) return node.assignedSlot;
     var parent = node.parentNode;
     if (parent !== null && parent !== undefined && parent.nodeType === 11 &&
-        parent.host !== null && parent.host !== undefined) return parent.host;
-    return parent;
+        (parent as ShadowRoot).host !== null && (parent as ShadowRoot).host !== undefined) return (parent as ShadowRoot).host;
+    return parent as Element | null;
   }
-  function isInertElement(element) {
-    var node = element;
+  function isInertElement(element: Element): boolean {
+    var node: Element | null | undefined = element;
     var depth = 0;
     while (node !== null && node !== undefined && node.nodeType === 1 && depth < 256) {
       if (typeof node.hasAttribute === 'function' && node.hasAttribute('inert')) return true;
@@ -104,33 +104,33 @@
     }
     return false;
   }
-  function flatChildren(element) {
-    var root = element.shadowRoot !== null && element.shadowRoot !== undefined &&
+  function flatChildren(element: Element): Element[] {
+    var root: Element | ShadowRoot = element.shadowRoot !== null && element.shadowRoot !== undefined &&
       element.shadowRoot.childNodes ? element.shadowRoot : element;
     var nodes = root.childNodes;
-    var out = [];
+    var out: Element[] = [];
     if (!nodes) return out;
     for (var index = 0; index < nodes.length; index++) {
-      var node = nodes[index];
+      var node = nodes[index]!;
       if (node.nodeType !== 1) continue;
-      if (node.localName === 'slot' && typeof node.assignedNodes === 'function') {
-        var assigned = [];
-        try { assigned = node.assignedNodes({flatten: true}); } catch (error) { assigned = []; }
+      if ((node as Element).localName === 'slot' && typeof (node as unknown as HTMLSlotElement).assignedNodes === 'function') {
+        var assigned: Node[] = [];
+        try { assigned = (node as unknown as HTMLSlotElement).assignedNodes({flatten: true}); } catch (error) { assigned = []; }
         for (var ai = 0; ai < assigned.length; ai++) {
-          if (assigned[ai].nodeType === 1) out.push(assigned[ai]);
+          if (assigned[ai]!.nodeType === 1) out.push(assigned[ai]! as Element);
         }
       } else {
-        out.push(node);
+        out.push(node as Element);
       }
     }
     return out;
   }
-  function flatDescendants(root, out, depth) {
+  function flatDescendants(root: Element | null | undefined, out: Element[], depth: number): Element[] {
     if (root === null || root === undefined || depth > 64) return out;
     var children = flatChildren(root);
     for (var index = 0; index < children.length; index++) {
-      out.push(children[index]);
-      flatDescendants(children[index], out, depth + 1);
+      out.push(children[index]!);
+      flatDescendants(children[index]!, out, depth + 1);
     }
     return out;
   }

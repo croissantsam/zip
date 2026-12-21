@@ -11,7 +11,7 @@
     reload?: () => void;
     toString?: () => string | undefined;
   }
-  function installLocation(window_, frame, initial, base) {
+  function installLocation(window_: FrameWindow, frame: FrameElement, initial: UrlLike, base: unknown): LocationObject {
     var here = initial;
     var hashValue = here.hash;
     var searchValue = here.search;
@@ -27,7 +27,7 @@
         configurable: true
       });
     } catch (error) {}
-    function sync(url) {
+    function sync(url: UrlLike) {
       object.origin = url.origin;
       object.protocol = url.protocol;
       object.host = url.host;
@@ -37,10 +37,10 @@
       searchValue = url.search;
       hashValue = url.hash;
     }
-    function sameDocument(next) {
+    function sameDocument(next: UrlLike) {
       return next.href.split('#')[0] === here.href.split('#')[0];
     }
-    function fragmentChange(next) {
+    function fragmentChange(next: UrlLike) {
       var allowed = true;
       if (typeof window_.__zipNavigationHashChange === 'function') {
         allowed = window_.__zipNavigationHashChange(
@@ -54,7 +54,7 @@
         window_.dispatchEvent(new window_.Event('hashchange'));
       } catch (error) {}
     }
-    function go(value, kind) {
+    function go(value: unknown, kind: string) {
       var base = here.href;
       try {
         var text = String(value).trim();
@@ -134,13 +134,13 @@
     }
     Object.defineProperty(object, 'href', {
       get: function () { return here.href; },
-      set: function (value) { go(value, 'push'); },
+      set: function (value: unknown) { go(value, 'push'); },
       enumerable: true,
       configurable: true
     });
     Object.defineProperty(object, 'hash', {
       get: function () { return hashValue; },
-      set: function (value) {
+      set: function (value: unknown) {
         var text = String(value);
         if (text !== '' && text.charAt(0) !== '#') text = '#' + text;
         var base = here.href.split('#')[0];
@@ -152,21 +152,21 @@
     });
     Object.defineProperty(object, 'search', {
       get: function () { return searchValue; },
-      set: function (value) {
+      set: function (value: unknown) {
         var text = String(value);
         if (text !== '' && text.charAt(0) !== '?') text = '?' + text;
-        var url = null;
+        var url: URL | null = null;
         try {
           url = new globalThis.URL(here.href);
           url.search = text;
         } catch (error) { return; }
-        go(url.href, 'push');
+        go(url!.href, 'push');
       },
       enumerable: true,
       configurable: true
     });
     Object.defineProperty(object, '__zipSetCommittedURL', {
-      value: function (value) {
+      value: function (value: unknown) {
         var next = parseLocation(value, here.href);
         here = next;
         sync(next);
@@ -191,20 +191,20 @@
       navigateFrame(frame, here.href, { mode: 'reload' });
     };
     object.toString = function () { return object.href; };
-    window_.location = object;
+    window_.location = object as unknown as Location;
     return object;
   }
 
   // A timer of a frame that left the document never runs: a browser discards
   // the timers of a detached frame, so a callback of its realm does nothing.
-  function timerFor(name, window_) {
-    var original = globalThis[name];
+  function timerFor(name: string, window_: FrameWindow) {
+    var original = (globalThis as unknown as Record<string, unknown>)[name];
     if (name !== 'setTimeout' && name !== 'setInterval') {
       return original;
     }
-    return function (handler) {
-      var receiver = this && this.document ? this : window_;
-      var rest = Array.prototype.slice.call(arguments);
+    return function (this: FrameWindow | undefined, handler: unknown) {
+      var receiver: FrameWindow = this && this.document ? this : window_;
+      var rest: unknown[] = Array.prototype.slice.call(arguments);
       var blocked = false;
       if (typeof handler !== 'function') {
         var text = String(handler);
@@ -231,7 +231,7 @@
           (0, receiver.eval)(String(handler));
         }
       };
-      return original.apply(receiver, rest);
+      return (original as (...args: unknown[]) => unknown).apply(receiver, rest);
     };
   }
 

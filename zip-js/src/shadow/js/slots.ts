@@ -1,10 +1,10 @@
   // The slot names of HTML are the null-namespace attributes only.
-  interface SlotElement {
-    querySelectorAll(selector: string): { [index: number]: SlotElement; length: number };
-    childNodes: { [index: number]: SlotElement; length: number };
+  interface SlotElement extends ShadowElement {
+    querySelectorAll(selector: string): ArrayLike<SlotElement>;
+    childNodes: ArrayLike<SlotElement>;
     dispatchEvent(event: unknown): unknown;
   }
-  function plainAttribute(element, name) {
+  function plainAttribute(element: SlotElement, name: string): unknown {
     if (globalThis.__zipGetAttributeNS !== undefined) {
       return globalThis.__zipGetAttributeNS(element, '', name);
     }
@@ -12,12 +12,12 @@
   }
 
   // Finds the first slot with `name` in tree order below `root`.
-  function firstNamedSlot(root, name) {
+  function firstNamedSlot(root: SlotElement, name: string): SlotElement | null {
     var slots = root.querySelectorAll('slot');
     for (var index = 0; index < slots.length; index++) {
-      var value = plainAttribute(slots[index], 'name');
+      var value = plainAttribute(slots[index]!, 'name');
       if ((value === null ? '' : String(value)) === name) {
-        return slots[index];
+        return slots[index]!;
       }
     }
     return null;
@@ -25,7 +25,7 @@
 
   // Runs the assign slottables algorithm for every shadow root of the realm.
   // A slot whose assigned node list changed is noted for one `slotchange`.
-  function sameList(first, second) {
+  function sameList(first: readonly unknown[], second: readonly unknown[]): boolean {
     if (first.length !== second.length) {
       return false;
     }
@@ -37,8 +37,8 @@
     return true;
   }
 
-  function recompute() {
-    var present = new Set();
+  function recompute(): void {
+    var present = new Set<SlotElement>();
     ROOT_LIST.forEach(function (root: SlotElement) {
       var record = rootRecord(root);
       if (record === undefined) {
@@ -46,10 +46,10 @@
         return;
       }
       var slots = root.querySelectorAll('slot');
-      var assigned = new Map();
-      var byName = new Map();
+      var assigned = new Map<SlotElement, SlotElement[]>();
+      var byName = new Map<string, SlotElement>();
       for (var index = 0; index < slots.length; index++) {
-        var slot = slots[index];
+        var slot = slots[index]!;
         present.add(slot);
         KNOWN_SLOTS.add(slot);
         var manualNodes = record.slotAssignment === 'manual' ? (MANUAL.get(slot) || []) : [];
@@ -61,9 +61,9 @@
         }
 
       }
-      var children = record.slotAssignment === 'manual' ? [] : record.host.childNodes;
+      var children: ArrayLike<ShadowElement> = record.slotAssignment === 'manual' ? [] : record.host!.childNodes;
       for (var childIndex = 0; childIndex < children.length; childIndex++) {
-        var child = children[childIndex];
+        var child = children[childIndex]!;
         var wanted = null;
         if (child.nodeType === 1) {
           var value = plainAttribute(child, 'slot');
@@ -76,20 +76,20 @@
         }
         var target = byName.get(wanted);
         if (target !== undefined) {
-          assigned.get(target).push(child);
+          assigned.get(target)!.push(child);
         }
       }
       for (var slotIndex = 0; slotIndex < slots.length; slotIndex++) {
-        var current = slots[slotIndex];
-        var next = assigned.get(current);
+        var current = slots[slotIndex]!;
+        var next = assigned.get(current) || [];
         var old = ASSIGNED.get(current);
         if (old === undefined) {
           old = [];
         }
-        var fallbackNow = [];
+        var fallbackNow: ShadowElement[] = [];
         var currentChildren = current.childNodes;
         for (var c = 0; c < currentChildren.length; c++) {
-          fallbackNow.push(currentChildren[c]);
+          fallbackNow.push(currentChildren[c]!);
         }
         var oldFallback = FALLBACK.get(current);
         if (oldFallback === undefined) {
@@ -99,13 +99,13 @@
                       sameList(oldFallback, fallbackNow) === false;
         FALLBACK.set(current, fallbackNow);
         for (var oldIndex = 0; oldIndex < old.length; oldIndex++) {
-          if (NODE_SLOT.get(old[oldIndex]) === current) {
-            NODE_SLOT.delete(old[oldIndex]);
+          if (NODE_SLOT.get(old[oldIndex]!) === current) {
+            NODE_SLOT.delete(old[oldIndex]!);
           }
         }
         ASSIGNED.set(current, next);
         for (var nextIndex = 0; nextIndex < next.length; nextIndex++) {
-          NODE_SLOT.set(next[nextIndex], current);
+          NODE_SLOT.set(next[nextIndex]!, current);
         }
         if (changed) {
           CHANGED.add(current);
@@ -122,8 +122,8 @@
         return;
       }
       for (var index = 0; index < old.length; index++) {
-        if (NODE_SLOT.get(old[index]) === slot) {
-          NODE_SLOT.delete(old[index]);
+        if (NODE_SLOT.get(old[index]!) === slot) {
+          NODE_SLOT.delete(old[index]!);
         }
       }
       if (old.length > 0) {
@@ -134,7 +134,7 @@
   }
 
   // Schedules one assignment pass and its `slotchange` events as a microtask.
-  function scheduleSlotChange() {
+  function scheduleSlotChange(): void {
     if (SCHEDULED || ROOT_LIST.size === 0) {
       return;
     }
@@ -145,20 +145,20 @@
       var changed = Array.from(CHANGED) as SlotElement[];
       CHANGED.clear();
       for (var index = 0; index < changed.length; index++) {
-        var slot = changed[index];
+        var slot = changed[index]!;
         slot.dispatchEvent(new Event('slotchange', { bubbles: true }));
       }
     });
   }
 
   // A tree write calls this hook: a slot assignment may change.
-  globalThis.__zipSlotMutation = function () {
+  (globalThis as unknown as { __zipSlotMutation: unknown }).__zipSlotMutation = function () {
     scheduleSlotChange();
   };
 
   Object.defineProperty(Node.prototype, 'isConnected', {
-    get: function () {
-      var node = this;
+    get: function (this: ShadowElement) {
+      var node: ShadowElement | null | undefined = this;
       for (;;) {
         if (node === null || node === undefined) {
           return false;
@@ -168,7 +168,7 @@
           node = record.host;
           continue;
         }
-        var parent = node.parentNode;
+        var parent: ShadowElement | null | undefined = node.parentNode;
         if (parent === null || parent === undefined) {
           return node.nodeType === 9;
         }
@@ -178,13 +178,13 @@
     configurable: true
   });
 
-  globalThis.__zipShadowHost = function (node) {
+  (globalThis as unknown as { __zipShadowHost: unknown }).__zipShadowHost = function (node: unknown) {
     var record = rootRecord(node);
     return record === undefined ? null : record.host;
   };
 
   // The shadow root of a host, open or closed, for the post-connection walk.
-  globalThis.__zipShadowRootOf = function (node) {
+  (globalThis as unknown as { __zipShadowRootOf: unknown }).__zipShadowRootOf = function (node: unknown) {
     var record = hostRecord(node);
     return record === undefined ? null : record.root;
   };

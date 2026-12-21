@@ -1,4 +1,4 @@
-  function selectorReadOnly(element) {
+  function selectorReadOnly(element: El) {
     var name = element.localName;
     if (name === 'input' || name === 'textarea') {
       return isDisabledControl(element) || plainHas(element, 'readonly');
@@ -9,7 +9,7 @@
     return true;
   }
 
-  function selectorValid(element) {
+  function selectorValid(element: El) {
     var name = element.localName;
     if (name === 'form' || name === 'fieldset') {
       var controls = name === 'form' ? formValidationControls(element)
@@ -17,33 +17,33 @@
           ? element.querySelectorAll('button, input, object, output, select, textarea') : []);
       for (var index = 0; index < controls.length; index++) {
         var control = controls[index];
-        if (LISTED_FORM[control.localName] !== true) continue;
-        if (control.willValidate !== true) continue;
-        if (isValidControl(control) !== true) return false;
+        if ((LISTED_FORM as Record<string, boolean>)[control!.localName] !== true) continue;
+        if ((control as unknown as El).willValidate !== true) continue;
+        if (isValidControl((control! as unknown as El)) !== true) return false;
       }
       return true;
     }
-    if (LISTED_FORM[name] !== true) return true;
-    if (element.willValidate !== true) return true;
+    if ((LISTED_FORM as Record<string, boolean>)[name] !== true) return true;
+    if (element['willValidate'] !== true) return true;
     return isValidControl(element);
   }
 
-  function valueMatchesValid(element) {
+  function valueMatchesValid(element: El) {
     return element.localName !== 'output' && selectorValid(element);
   }
 
-  function valueMatchesInvalid(element) {
+  function valueMatchesInvalid(element: El) {
     return element.localName !== 'output' && !selectorValid(element);
   }
 
-  function languageMatches(value, language) {
+  function languageMatches(value: unknown, language: unknown) {
     var actual = String(value).toLowerCase();
     var wanted = String(language).trim().toLowerCase();
     if (wanted === '' || actual === wanted) return actual === wanted;
     return actual.indexOf(wanted + '-') === 0;
   }
 
-  function elementLanguage(element) {
+  function elementLanguage(element: El) {
     var current = element;
     while (current !== null && current !== undefined && current.nodeType === 1) {
       var value = null;
@@ -60,17 +60,17 @@
       if (value !== null && value !== undefined) {
         return String(value);
       }
-      var parent = current.parentElement;
+      var parent: El | null = current.parentElement as unknown as El | null;
       if (parent === null || parent === undefined) {
         var parentNode = current.parentNode;
         if (parentNode !== null && parentNode !== undefined &&
-            parentNode.nodeType === 11 && parentNode.host) {
-          parent = parentNode.host;
+            parentNode.nodeType === 11 && parentNode['host']) {
+          parent = parentNode['host'] as unknown as El;
         }
       }
-      current = parent;
+      current = parent as unknown as El;
     }
-    var document_ = element.ownerDocument || globalThis.document;
+    var document_ = (element.ownerDocument || globalThis.document) as unknown as Doc;
     if (document_ !== null && document_ !== undefined &&
         typeof document_.__zipContentLanguage === 'string') {
       return document_.__zipContentLanguage;
@@ -78,25 +78,25 @@
     return null;
   }
 
-  function languageCondition(element, argument) {
+  function languageCondition(element: El, argument: unknown) {
     var language = elementLanguage(element);
     if (language === null) return false;
     var parts = String(argument).split(',');
     for (var index = 0; index < parts.length; index++) {
-      var part = parts[index].trim();
+      var part = parts[index]!.trim();
       if (part.length >= 2 &&
           ((part.charAt(0) === '"' && part.charAt(part.length - 1) === '"') ||
            (part.charAt(0) === "'" && part.charAt(part.length - 1) === "'"))) {
         part = part.slice(1, -1);
       } else {
-        part = part.split(/\s+/)[0];
+        part = part.split(/\s+/)[0]!;
       }
       if (languageMatches(language, part)) return true;
     }
     return false;
   }
 
-  function strongDirectionOfText(text) {
+  function strongDirectionOfText(text: string) {
     var value = String(text);
     for (var index = 0; index < value.length; index++) {
       var code = value.charCodeAt(index);
@@ -113,33 +113,33 @@
     return null;
   }
 
-  function firstStrongInChildren(element) {
+  function firstStrongInChildren(element: El): string | null {
     var children = element.childNodes;
     if (!children) return null;
     for (var index = 0; index < children.length; index++) {
       var child = children[index];
       if (child === null || child === undefined) continue;
       if (child.nodeType === 1) {
-        var name = String(child.localName || '').toLowerCase();
-        var namespace = child.namespaceURI;
+        var name = String((child as unknown as El).localName || '').toLowerCase();
+        var namespace = (child as unknown as El).namespaceURI;
         if (name === 'template') continue;
         if (namespace === 'http://www.w3.org/1999/xhtml' &&
             (name === 'script' || name === 'style' || name === 'textarea' ||
              name === 'bdi')) {
           continue;
         }
-        var childDir = plainGet(child, 'dir');
+        var childDir = plainGet((child as unknown as Element), 'dir');
         var childDirValue = null;
         if (childDir !== null && childDir !== undefined) {
           childDirValue = String(childDir).trim().toLowerCase();
           if (childDirValue === 'ltr' || childDirValue === 'rtl' ||
               childDirValue === 'auto') continue;
         }
-        if (isHtmlTag(child, 'slot')) return slotDirectionality(child);
-        var nested = firstStrongInChildren(child);
+        if (isHtmlTag((child as unknown as El), 'slot')) return slotDirectionality((child as unknown as El));
+        var nested: string | null = firstStrongInChildren((child as unknown as El));
         if (nested !== null) return nested;
       } else if (child.nodeType === 3 || child.nodeType === 4) {
-        var direction = strongDirectionOfText(child.data);
+        var direction = strongDirectionOfText(((child as unknown as El)['data'] as unknown as string));
         if (direction !== null) return direction;
       }
     }
@@ -152,28 +152,28 @@
     file: true, image: true
   };
 
-  function slotHostOf(slot) {
+  function slotHostOf(slot: El) {
     try {
-      var root = typeof slot.getRootNode === 'function' ? slot.getRootNode() : null;
+      var root = (typeof slot.getRootNode === 'function' ? slot.getRootNode() : null) as unknown as El;
       if (root !== null && root !== undefined && root.host !== null &&
           root.host !== undefined) return root.host;
     } catch (error) {}
     return null;
   }
 
-  function slotDirectionality(slot) {
-    var assigned = null;
-    if (typeof slot.assignedNodes === 'function') {
+  function slotDirectionality(slot: El): string | null {
+    var assigned: El[] | null = null;
+    if (typeof slot['assignedNodes'] === 'function') {
       try {
-        assigned = slot.assignedNodes({ flatten: true });
+        assigned = slot['assignedNodes']({ flatten: true });
         if (assigned === null || assigned === undefined || assigned.length === 0) {
-          assigned = slot.assignedNodes();
+          assigned = slot['assignedNodes']();
         }
       } catch (error) { assigned = null; }
     }
     if (assigned !== null && assigned !== undefined) {
       for (var index = 0; index < assigned.length; index++) {
-        var node = assigned[index];
+        var node = assigned[index]!;
         if (node.nodeType === 1) {
           if (isHtmlTag(node, 'slot')) return slotDirectionality(node);
           return directionalityOf(node);
@@ -188,33 +188,33 @@
     return fallbackHost === null ? 'ltr' : directionalityOf(fallbackHost);
   }
 
-  function autoDirectionality(element) {
+  function autoDirectionality(element: El): string | null {
     if (isInput(element)) {
-      if (DIRECTIONLESS_INPUT_TYPES[inputType(element)] === true) return 'ltr';
+      if ((DIRECTIONLESS_INPUT_TYPES as Record<string, boolean>)[inputType(element)] === true) return 'ltr';
       return strongDirectionOfText(controlValue(element)) || 'ltr';
     }
     if (isTextarea(element)) {
       return strongDirectionOfText(controlValue(element)) || 'ltr';
     }
-    if (isHtmlTag(element, 'slot') && typeof element.assignedNodes === 'function') {
-      var assigned = null;
-      try { assigned = element.assignedNodes(); } catch (error) { assigned = null; }
+    if (isHtmlTag(element, 'slot') && typeof element['assignedNodes'] === 'function') {
+      var assigned: El[] | null = null;
+      try { assigned = element['assignedNodes']!(); } catch (error) { assigned = null; }
       if (assigned === null || assigned === undefined || assigned.length === 0) {
         assigned = [];
         var fallbackChildren = element.childNodes;
         if (fallbackChildren) {
           for (var fallbackIndex = 0; fallbackIndex < fallbackChildren.length; fallbackIndex++) {
             var fallbackChild = fallbackChildren[fallbackIndex];
-            if (fallbackChild.nodeType === 1 && isHtmlTag(fallbackChild, 'slot')) continue;
-            assigned.push(fallbackChild);
+            if (fallbackChild!.nodeType === 1 && isHtmlTag((fallbackChild! as unknown as El), 'slot')) continue;
+            assigned.push(fallbackChild as unknown as El);
           }
         }
       }
       if (assigned !== null && assigned !== undefined) {
         for (var index = 0; index < assigned.length; index++) {
-          var node = assigned[index];
+          var node = assigned[index]!;
           if (node.nodeType === 3 || node.nodeType === 4) {
-            var direction = strongDirectionOfText(node.data);
+            var direction = strongDirectionOfText(node.data!);
             if (direction !== null) return direction;
           } else if (node.nodeType === 1) {
             if (isHtmlTag(node, 'bdi')) continue;
@@ -226,10 +226,10 @@
                   assignedDirValue === 'auto') continue;
             }
             if (isHtmlTag(node, 'slot')) {
-              var slotDirection = slotDirectionality(node);
+              var slotDirection: string | null = slotDirectionality(node);
               if (slotDirection !== null) return slotDirection;
             }
-            var nested = firstStrongInChildren(node);
+            var nested: string | null = firstStrongInChildren(node);
             if (nested !== null) return nested;
           }
         }
@@ -239,8 +239,8 @@
     return firstStrongInChildren(element) || 'ltr';
   }
 
-  function directionalityOf(element) {
-    var current = element;
+  function directionalityOf(element: El): string | null {
+    var current: El | null = element;
     while (current !== null && current !== undefined && current.nodeType === 1) {
       var raw = null;
       try { raw = plainGet(current, 'dir'); } catch (error) { raw = null; }
@@ -253,13 +253,13 @@
       if (isHtmlTag(current, 'bdi')) return autoDirectionality(current);
       if (isInput(current) && inputType(current) === 'tel') return 'ltr';
       if (isHtmlTag(current, 'slot')) {
-        var slotDirection = slotDirectionality(current);
+        var slotDirection: string | null = slotDirectionality(current);
         if (slotDirection !== null) return slotDirection;
       }
-      var parent = current.parentNode;
+      var parent: El | null = current.parentNode;
       if (parent !== null && parent !== undefined && parent.nodeType === 11 &&
-          parent.host !== null && parent.host !== undefined) {
-        current = parent.host;
+          parent['host'] !== null && parent['host'] !== undefined) {
+        current = parent['host'] as unknown as El;
         continue;
       }
       if (parent === null || parent === undefined || parent.nodeType !== 1) break;
@@ -267,7 +267,7 @@
     }
     return 'ltr';
   }
-  globalThis.__zipDirectionality = directionalityOf;
+  globalThis.__zipDirectionality = (directionalityOf as unknown as (...args: unknown[]) => unknown);
 
   getter(Element.prototype, 'dir', function () {
     var raw = plainGet(this, 'dir');
@@ -281,14 +281,14 @@
     else this.setAttribute('dir', text);
   });
 
-  function headingOffsetOf(element) {
+  function headingOffsetOf(element: El) {
     var raw = plainGet(element, 'headingoffset');
     if (raw === null || raw === undefined || String(raw).trim() === '') return 0;
     var number = parseInt(String(raw).trim(), 10);
     if (!isFinite(number) || number < 1) return 0;
     return number;
   }
-  function headingLevelOf(element) {
+  function headingLevelOf(element: El) {
     if (element === null || element === undefined || element.nodeType !== 1) return null;
     if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return null;
     var name = element.localName;
@@ -303,8 +303,8 @@
       chain.push(node);
       if (node.parentNode !== null && node.parentNode !== undefined) {
         node = node.parentNode;
-      } else if (node.nodeType === 11 && node.host !== null && node.host !== undefined) {
-        node = node.host;
+      } else if (node.nodeType === 11 && node['host'] !== null && node['host'] !== undefined) {
+        node = node['host'];
       } else {
         break;
       }
@@ -342,7 +342,7 @@
     else this.removeAttribute('headingreset');
   });
 
-  function pseudoCondition(element, pseudo, argument) {
+  function pseudoCondition(element: El, pseudo: unknown, argument: unknown) {
     if (pseudo === 'heading') {
       var noHeading = headingLevelOf(element);
       if (noHeading === null) return false;
@@ -367,7 +367,7 @@
   var DIR_TOKEN = /:dir\(([^)]*)\)/i;
   var HEADING_TOKEN = /:heading(?:\(([^)]*)\))?(?![\w-])/i;
 
-  function parsePseudoSelector(selector) {
+  function parsePseudoSelector(selector: string) {
     var text = String(selector).trim();
     var match = PSEUDO_TOKEN.exec(text);
     if (match !== null) {
@@ -401,16 +401,16 @@
 
   var previousMatches = Element.prototype.matches;
   if (typeof previousMatches === 'function') {
-    define(Element.prototype, 'matches', function (selector) {
+    define(Element.prototype, 'matches', function (selector: string) {
       var text = String(selector).trim();
       if (text === ':focus') {
         var document_ = this.ownerDocument;
         if (document_ === null || document_ === undefined) return false;
         var active = activeOf(document_);
-        return active === this || retargetToDocument(active) === this;
+        return active === this || retargetToDocument((active as unknown as El)) === this;
       }
       if (text === ':active') {
-        return this === globalThis.__zipActivePointerTarget;
+        return (this as unknown) === (globalThis.__zipActivePointerTarget as unknown);
       }
       if (text === ':modal') {
         return isDialog(this) && dialogOpen(this) && this.isConnected === true &&
@@ -438,18 +438,18 @@
         return previousMatches.call(this, parsed.base) &&
           pseudoCondition(this, parsed.pseudo, parsed.argument);
       }
-      return previousMatches.apply(this, arguments);
+      return previousMatches.apply(this, (arguments as unknown as [selectors: string]));
     });
   }
 
-  function selectWithPseudo(root, selector, queryAll) {
+  function selectWithPseudo(root: El, selector: string, queryAll: (this: El, selector: string) => NodeListOf<Element>) {
     var text = String(selector);
     var parts = text.split(',');
     var parsedParts = [];
     var hasPseudo = false;
     var sanitized = [];
     for (var index = 0; index < parts.length; index++) {
-      var parsed = parsePseudoSelector(parts[index]);
+      var parsed = parsePseudoSelector(parts[index]!);
       if (parsed !== null) {
         hasPseudo = true;
         parsedParts.push(parsed);
@@ -465,13 +465,13 @@
     var candidates = queryAll.call(root, '*');
     var found = [];
     for (var at = 0; at < candidates.length; at++) {
-      var element = candidates[at];
+      var element = candidates[at]!;
       for (var branch = 0; branch < parts.length; branch++) {
         var rule = parsedParts[branch];
         var matched = rule !== null
-          ? (previousMatches.call(element, rule.base) &&
-             pseudoCondition(element, rule.pseudo, rule.argument))
-          : previousMatches.call(element, parts[branch]);
+          ? (previousMatches.call(element, rule!.base) &&
+             pseudoCondition((element as unknown as El), rule!.pseudo, rule!.argument))
+          : previousMatches.call(element, parts[branch]!);
         if (matched) {
           found.push(element);
           break;
@@ -482,21 +482,21 @@
   }
 
   if (typeof globalThis.__zipLiveNodeList === 'function') {
-    var wrapSelectors = function (prototype) {
+    var wrapSelectors = function (prototype: object) {
       if (prototype === null || prototype === undefined) return;
-      var all = prototype.querySelectorAll;
-      var one = prototype.querySelector;
+      var all = (prototype as Element).querySelectorAll;
+      var one = (prototype as Element).querySelector;
       if (typeof all === 'function') {
-        define(prototype, 'querySelectorAll', function (selector) {
+        define(prototype, 'querySelectorAll', function (selector: string) {
           var found = selectWithPseudo(this, selector, all);
-          if (found === null) return all.apply(this, arguments);
+          if (found === null) return all.apply(this, arguments as unknown as [selector: string]);
           return globalThis.__zipLiveNodeList(function () { return found; });
         });
       }
       if (typeof one === 'function') {
-        define(prototype, 'querySelector', function (selector) {
+        define(prototype, 'querySelector', function (selector: string) {
           var found = selectWithPseudo(this, selector, all);
-          if (found === null) return one.apply(this, arguments);
+          if (found === null) return one.apply(this, arguments as unknown as [selector: string]);
           return found.length === 0 ? null : found[0];
         });
       }
@@ -515,10 +515,10 @@
   }
 
   globalThis.__zipAdoptInterfaces = function (document) {
-    wrap(document, 'createElement', 'createElement', 1);
-    wrap(document, 'createElementNS', 'createElementNS', 2);
+    wrap((document as unknown as Document), 'createElement', 'createElement', 1);
+    wrap((document as unknown as Document), 'createElementNS', 'createElementNS', 2);
   };
 
-  globalThis.__zipAdoptElement = adopt;
-  globalThis.__zipAdoptTree = adoptTree;
+  globalThis.__zipAdoptElement = (adopt as unknown as (...args: unknown[]) => unknown);
+  globalThis.__zipAdoptTree = (adoptTree as unknown as (...args: unknown[]) => unknown);
 

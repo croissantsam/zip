@@ -1,8 +1,8 @@
 // --- the source set ---
 
-function normalizeSourceDensities(sourceSet, sourceSize) {
+function normalizeSourceDensities(sourceSet: SrcsetCandidate[], sourceSize: number): SrcsetCandidate[] {
   for (var index = 0; index < sourceSet.length; index++) {
-    var candidate = sourceSet[index];
+    var candidate = sourceSet[index]!;
     if (candidate.density !== null) continue;
     if (candidate.width !== null) {
       candidate.density = candidate.width / sourceSize;
@@ -13,7 +13,7 @@ function normalizeSourceDensities(sourceSet, sourceSize) {
   return sourceSet;
 }
 
-function imageSourcesSupportedType(value) {
+function imageSourcesSupportedType(value: unknown): boolean {
   var text = trimAsciiWhitespace(String(value));
   if (text === '') return true;
   var semi = text.indexOf(';');
@@ -25,27 +25,27 @@ function imageSourcesSupportedType(value) {
     lower === 'image/x-icon';
 }
 
-function createSourceSet(defaultSource, srcset, sizes, img) {
-  var sourceSet = [];
+function createSourceSet(defaultSource: string | null | undefined, srcset: string | null | undefined, sizes: unknown, img: ImageElement | null | undefined): SrcsetCandidate[] {
+  var sourceSet: SrcsetCandidate[] = [];
   if (srcset !== null && srcset !== '') {
     sourceSet = parseSrcsetAttribute(srcset);
     for (var index = 0; index < sourceSet.length; index++) {
-      sourceSet[index].fromSrcset = true;
+      sourceSet[index]!.fromSrcset = true;
     }
   }
   var sourceSize = parseSizesAttribute(sizes, img);
-  if (defaultSource !== '' && sourceSet.every(function (candidate) {
+  if (defaultSource !== '' && sourceSet.every(function (candidate: SrcsetCandidate) {
     return candidate.density !== 1 && candidate.width === null;
   })) {
-    sourceSet.push({url: defaultSource, width: null, density: 1, height: null,
+    sourceSet.push({url: defaultSource as string, width: null, density: 1, height: null,
       fromSrcset: false});
   }
   return normalizeSourceDensities(sourceSet, sourceSize);
 }
 
-function updateSourceSetFor(img) {
+function updateSourceSetFor(img: ImageElement): SrcsetCandidate[] {
   var document = img.ownerDocument;
-  var view = document && document.defaultView ? document.defaultView : globalThis;
+  var view: ImageView = document && document.defaultView ? document.defaultView : (globalThis as unknown as ImageView);
   var viewport = viewportSize(view);
   var parent = img.parentNode;
   var html = 'http://www.w3.org/1999/xhtml';
@@ -59,7 +59,7 @@ function updateSourceSetFor(img) {
             child.hasAttribute('srcset')) {
           var sourceSet = parseSrcsetAttribute(child.getAttribute('srcset'));
           for (var sourceIndex = 0; sourceIndex < sourceSet.length; sourceIndex++) {
-            sourceSet[sourceIndex].fromSrcset = true;
+            sourceSet[sourceIndex]!.fromSrcset = true;
           }
           if (sourceSet.length > 0) {
             var matches = true;
@@ -87,45 +87,45 @@ function updateSourceSetFor(img) {
   return createSourceSet(defaultSource, srcset, sizes, img);
 }
 
-function selectImageSource(img) {
+function selectImageSource(img: ImageElement | null | undefined): { url: string; density: number | null; fromSrcset: boolean } | null {
   if (img === null || img === undefined || img.localName !== 'img') return null;
   var document = img.ownerDocument || globalThis.document;
   var sourceSet = updateSourceSetFor(img);
   if (sourceSet.length === 0) return null;
-  var candidates = [];
+  var candidates: SrcsetCandidate[] = [];
   for (var index = 0; index < sourceSet.length; index++) {
-    var entry = sourceSet[index];
+    var entry = sourceSet[index]!;
     var seen = false;
     for (var other = 0; other < candidates.length; other++) {
-      if (candidates[other].density === entry.density) {
+      if (candidates[other]!.density === entry.density) {
         seen = true;
         break;
       }
     }
     if (!seen) candidates.push(entry);
   }
-  candidates.sort(function (a, b) { return a.density - b.density; });
+  candidates.sort(function (a: SrcsetCandidate, b: SrcsetCandidate) { return a.density! - b.density!; });
   // The device pixel ratio used for selection is internal: a page can
   // replace `window.devicePixelRatio`, and that must not move the choice.
   var ratio = 1;
-  var selected = null;
+  var selected: SrcsetCandidate | null = null;
   for (var at = 0; at < candidates.length; at++) {
-    if (candidates[at].density >= ratio) {
-      selected = candidates[at];
+    if (candidates[at]!.density! >= ratio) {
+      selected = candidates[at]!;
       break;
     }
   }
-  if (selected === null) selected = candidates[candidates.length - 1];
+  if (selected === null) selected = candidates[candidates.length - 1]!;
   if (selected.url === '') return null;
   var url = selected.url;
   try {
-    var base = document && typeof document.baseURI === 'string' &&
+    var base: string | null = document && typeof document.baseURI === 'string' &&
       document.baseURI !== '' ? document.baseURI : null;
     if (base === null) {
       base = globalThis.location && typeof globalThis.location.href === 'string'
         ? globalThis.location.href : null;
     }
-    var resolved = base === null ? null : new URL(url, base);
+    var resolved: URL | null = base === null ? null : new URL(url, base);
     if (resolved !== null) url = resolved.href;
   } catch (error) {
     // A source that cannot resolve still selects the raw URL; the loader
@@ -135,9 +135,9 @@ function selectImageSource(img) {
     fromSrcset: selected.fromSrcset === true};
 }
 
-(globalThis as unknown as Record<string, unknown>).__zipImageParseSrcset = parseSrcsetAttribute;
-(globalThis as unknown as Record<string, unknown>).__zipImageSelectSource = selectImageSource;
-(globalThis as unknown as Record<string, unknown>).__zipImageCurrentSrc = function (node) {
+(globalThis as unknown as Record<string, unknown>)['__zipImageParseSrcset'] = parseSrcsetAttribute;
+(globalThis as unknown as Record<string, unknown>)['__zipImageSelectSource'] = selectImageSource;
+(globalThis as unknown as Record<string, unknown>)['__zipImageCurrentSrc'] = function (node: ImageElement | null | undefined) {
   if (node === null || typeof node !== 'object' || node.localName !== 'img') {
     return '';
   }
@@ -148,7 +148,7 @@ function selectImageSource(img) {
   var selected = selectImageSource(node);
   return selected === null ? '' : selected.url;
 };
-(globalThis as unknown as Record<string, unknown>).__zipImageSourceChanged = function (node) {
+(globalThis as unknown as Record<string, unknown>)['__zipImageSourceChanged'] = function (node: ImageElement | null | undefined): void {
   if (node === null || typeof node !== 'object' || node.nodeType !== 1) return;
   if (node.localName === 'image' &&
       node.namespaceURI === 'http://www.w3.org/2000/svg') {
@@ -157,7 +157,7 @@ function selectImageSource(img) {
     }
     return;
   }
-  var target = node;
+  var target: ImageElement | null | undefined = node;
   if (node.localName === 'source') {
     target = node.nextElementSibling;
     while (target !== null && target !== undefined && target.localName !== 'img') {

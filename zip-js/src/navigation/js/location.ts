@@ -1,6 +1,24 @@
-  var LOCATION = null;
+  interface NavLocationObject {
+    href?: string;
+    hash?: string;
+    search?: string;
+    origin?: string;
+    protocol?: string;
+    host?: string;
+    hostname?: string;
+    port?: string;
+    pathname?: string;
+    __zipLocationWrapped?: boolean;
+    __zipSetCommittedURL?: (value: unknown) => void;
+    assign?: (value: unknown) => void;
+    replace?: (value: unknown) => void;
+    reload?: () => void;
+    toString?: () => string;
+    [key: string]: unknown;
+  }
+  var LOCATION: NavLocationObject | null = null;
 
-  function wrapLocation(object) {
+  function wrapLocation(object: NavLocationObject | null | undefined) {
     if (object === null || typeof object !== 'object') return object;
     if (object.__zipLocationWrapped === true) return object;
     if (typeof object.__zipSetCommittedURL === 'function') {
@@ -18,22 +36,22 @@
     var hereHref = initial.href;
     var hereUrl = initial.url;
     var searchValue = hereUrl.search;
-    function sync(value) {
+    function sync(value: unknown) {
       var resolved = resolveTarget(value, hereHref);
       if (resolved === null) return;
       hereHref = resolved.href;
       hereUrl = resolved.url;
       searchValue = hereUrl.search;
       try {
-        object.origin = hereUrl.origin;
-        object.protocol = hereUrl.protocol;
-        object.host = hereUrl.host;
-        object.hostname = hereUrl.hostname;
-        object.port = hereUrl.port;
-        object.pathname = hereUrl.pathname;
+        object!.origin = hereUrl.origin;
+        object!.protocol = hereUrl.protocol;
+        object!.host = hereUrl.host;
+        object!.hostname = hereUrl.hostname;
+        object!.port = hereUrl.port;
+        object!.pathname = hereUrl.pathname;
       } catch (error) {}
     }
-    function go(value, kind) {
+    function go(value: unknown, kind: string) {
       var resolved = resolveTarget(value, hereHref);
       if (resolved === null) return;
       var nextHref = resolved.href;
@@ -44,12 +62,12 @@
           return;
         }
         sync(nextHref);
-        globalThis.__zipRealmDocumentUrl = nextHref;
+        (globalThis as unknown as { __zipRealmDocumentUrl: string }).__zipRealmDocumentUrl = nextHref;
         return;
       }
       if ((globalThis as unknown as { __zipSuppressLocationNavigation?: boolean }).__zipSuppressLocationNavigation === true) {
         sync(nextHref);
-        globalThis.__zipRealmDocumentUrl = nextHref;
+        (globalThis as unknown as { __zipRealmDocumentUrl: string }).__zipRealmDocumentUrl = nextHref;
         return;
       }
       navigateFromEnvironment(nextHref, undefined, kind, false, { carryState: true });
@@ -89,7 +107,7 @@
       configurable: true
     });
     Object.defineProperty(object, '__zipSetCommittedURL', {
-      value: function (value) { sync(value); },
+      value: function (value: unknown) { sync(value); },
       configurable: true
     });
     try {
@@ -97,8 +115,8 @@
         value: true, configurable: true
       });
     } catch (error) {}
-    object.assign = function (value) { go(value, 'push'); };
-    object.replace = function (value) { go(value, 'replace'); };
+    object.assign = function (value: unknown) { go(value, 'push'); };
+    object.replace = function (value: unknown) { go(value, 'replace'); };
     object.reload = function () {
       if (instance && typeof instance.reload === 'function') {
         instance.reload();
@@ -109,7 +127,7 @@
     return object;
   }
 
-  function adoptLocation(value) {
+  function adoptLocation(value: unknown) {
     if (typeof value === 'string') {
       if (LOCATION !== null && typeof LOCATION === 'object') {
         try {
@@ -119,23 +137,23 @@
       }
       var resolved = resolveTarget(value, address());
       var href = resolved === null ? address() : resolved.href;
-      LOCATION = wrapLocation({ href: href });
+      LOCATION = wrapLocation({ href: href })!;
       return;
     }
     if (value !== null && typeof value === 'object') {
-      LOCATION = wrapLocation(value);
+      LOCATION = wrapLocation(value as NavLocationObject)!;
     }
   }
 
-  var existingLocation = null;
-  var locationDescriptor = null;
+  var existingLocation: Location | null = null;
+  var locationDescriptor: PropertyDescriptor | null | undefined = null;
   try {
     existingLocation = globalThis.location;
     locationDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'location');
   } catch (error) {}
-  if (locationDescriptor === undefined || locationDescriptor.configurable !== false) {
+  if (locationDescriptor === undefined || locationDescriptor!.configurable !== false) {
     if (existingLocation !== undefined && existingLocation !== null) {
-      LOCATION = wrapLocation(existingLocation);
+      LOCATION = wrapLocation(existingLocation as unknown as NavLocationObject)!;
     }
     Object.defineProperty(globalThis, 'location', {
       get: function () { return LOCATION; },

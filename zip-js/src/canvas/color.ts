@@ -1,7 +1,108 @@
 (function () {
 'use strict';
 if ((globalThis.__zipCanvasClasses as unknown) === true) { return; }
-(globalThis as unknown as Record<string, unknown>).__zipCanvasClasses = true;
+(globalThis as unknown as Record<string, unknown>)['__zipCanvasClasses'] = true;
+// Shared types of the canvas bundle.
+interface ColorValue { r: number; g: number; b: number; a: number; current?: boolean; srgb?: { r: number; g: number; b: number }; }
+interface CanvasOwner {
+  __zipOffscreen?: boolean;
+  getAttribute(name: string): string | null;
+  getAttributeNS?(namespace: string, name: string): string | null;
+  ownerDocument?: { baseURI?: string; [key: string]: unknown };
+  localName?: string;
+  getContext?: (...args: unknown[]) => unknown;
+  [key: string]: unknown;
+}
+interface CanvasState {
+  fill: CanvasPaint;
+  stroke: CanvasPaint;
+  lineWidth: number;
+  lineCap: string;
+  lineJoin: string;
+  miterLimit: number;
+  lineDash: number[];
+  lineDashOffset: number;
+  font: string;
+  textAlign: string;
+  textBaseline: string;
+  direction: string;
+  globalAlpha: number;
+  globalCompositeOperation: string;
+  shadowColor: string;
+  shadowColorValue: ColorValue;
+  shadowBlur: number;
+  shadowOffsetX: number;
+  shadowOffsetY: number;
+  filter: string | CanvasFilter;
+  imageSmoothingEnabled: boolean;
+  imageSmoothingQuality: string;
+  letterSpacing: string;
+  wordSpacing: string;
+  fontKerning: string;
+  fontStretch: string;
+  fontVariantCaps: string;
+  textRendering: string;
+  lang: string;
+  [key: string]: unknown;
+}
+interface CanvasPaint {
+  kind: string;
+  color?: ColorValue;
+  gradient?: unknown;
+  pattern?: unknown;
+}
+interface DrawablePattern {
+  source: ImageSourceData;
+  repetition: string;
+  sampleInverse: number[] | null | undefined;
+}
+interface SurfaceData {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+  invalid?: boolean;
+  tainted?: boolean;
+}
+interface SubPath {
+  closed: boolean;
+  pts: number[];
+  start?: number[];
+  startUser?: number[] | null;
+}
+interface SaveEntry {
+  state: CanvasState;
+  matrix: number[];
+  clip: Uint8Array | null;
+}
+interface LayerEntry {
+  state: CanvasState;
+  saveDepth: number;
+}
+interface ContextSettings {
+  alpha: boolean;
+  colorSpace: string;
+  desynchronized: boolean;
+  willReadFrequently: boolean;
+  colorType: string;
+  toneMapping: string;
+}
+interface CanvasData {
+  owner: CanvasOwner;
+  alpha: boolean;
+  state: CanvasState;
+  matrix: number[];
+  clip: Uint8Array | null;
+  surface: SurfaceData;
+  pen: Pen;
+  stack: SaveEntry[];
+  layer: LayerEntry | null;
+  settings?: ContextSettings;
+}
+interface CanvasContextLike {
+  __zipData?: CanvasData;
+  [key: string]: unknown;
+}
+
 // CSS color parsing and serialization for the canvas module.
 //
 // The parser covers the syntaxes a canvas test uses: named colors, hex with
@@ -57,14 +158,14 @@ var NAMED_COLORS = {
   yellow: 'ffff00', yellowgreen: '9acd32'
 };
 
-function colorHexDigit(code) {
+function colorHexDigit(code: number): number {
   if (code >= 48 && code <= 57) return code - 48;
   if (code >= 97 && code <= 102) return code - 87;
   if (code >= 65 && code <= 70) return code - 55;
   return -1;
 }
 
-function parseHexColor(text) {
+function parseHexColor(text: string): ColorValue | null {
   var body = text.slice(1);
   var length = body.length;
   if (length !== 3 && length !== 4 && length !== 6 && length !== 8) return null;
@@ -89,18 +190,18 @@ function parseHexColor(text) {
 
 var NUMBER_TOKEN = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
-function parseNumberToken(token) {
+function parseNumberToken(token: string): number | null {
   if (!NUMBER_TOKEN.test(token)) return null;
   return Number(token);
 }
 
-function parsePercentToken(token) {
+function parsePercentToken(token: string): number | null {
   if (token.length < 2 || token.charAt(token.length - 1) !== '%') return null;
   return parseNumberToken(token.slice(0, -1));
 }
 
 // Reads a component in 0..255: a percentage or a plain number. `none` is 0.
-function parseColorComponent(token) {
+function parseColorComponent(token: string): number | null {
   if (token === 'none') return 0;
   var percent = parsePercentToken(token);
   if (percent !== null) return percent / 100 * 255;
@@ -108,14 +209,14 @@ function parseColorComponent(token) {
 }
 
 // Reads an alpha in 0..1: a percentage or a plain number. `none` is 0.
-function parseAlphaComponent(token) {
+function parseAlphaComponent(token: string): number | null {
   if (token === 'none') return 0;
   var percent = parsePercentToken(token);
   if (percent !== null) return percent / 100;
   return parseNumberToken(token);
 }
 
-function parseAngleToken(token) {
+function parseAngleToken(token: string): number | null {
   if (token === 'none') return 0;
   var unit = '';
   if (token.slice(-3) === 'deg') unit = 'deg';
@@ -133,20 +234,21 @@ function parseAngleToken(token) {
 
 // Splits the inside of a function into its components and its alpha part.
 // `legacy` is true when a comma separates the arguments.
-function splitColorArguments(inner) {
+interface ColorArguments { parts: string[]; alpha: string | null; legacy: boolean; }
+function splitColorArguments(inner: string): ColorArguments | null {
   var text = inner.trim();
   if (text === '') return null;
   if (text.indexOf(',') >= 0) {
     if (text.indexOf('/') >= 0) return null;
     var pieces = text.split(',');
     if (pieces.length !== 3 && pieces.length !== 4) return null;
-    var parts = [];
+    var parts: string[] = [];
     for (var i = 0; i < pieces.length; i++) {
-      var piece = pieces[i].trim();
+      var piece = pieces[i]!.trim();
       if (piece === '' || /\s/.test(piece)) return null;
       parts.push(piece);
     }
-    return { parts: parts.slice(0, 3), alpha: parts.length === 4 ? parts[3] : null, legacy: true };
+    return { parts: parts.slice(0, 3), alpha: parts.length === 4 ? parts[3]! : null, legacy: true };
   }
   var slash = text.indexOf('/');
   if (slash >= 0) {
@@ -163,23 +265,23 @@ function splitColorArguments(inner) {
   return { parts: spaced, alpha: null, legacy: false };
 }
 
-function parseRgbColor(inner) {
+function parseRgbColor(inner: string): ColorValue | null {
   var args = splitColorArguments(inner);
   if (args === null) return null;
-  var red = parseColorComponent(args.parts[0]);
-  var green = parseColorComponent(args.parts[1]);
-  var blue = parseColorComponent(args.parts[2]);
+  var red = parseColorComponent(args.parts[0]!);
+  var green = parseColorComponent(args.parts[1]!);
+  var blue = parseColorComponent(args.parts[2]!);
   if (red === null || green === null || blue === null) return null;
   if (args.legacy) {
     var percentCount = 0;
     for (var i = 0; i < 3; i++) {
-      var token = args.parts[i];
+      var token = args.parts[i]!;
       if (token !== 'none' && token.charAt(token.length - 1) === '%') percentCount++;
       else if (parseNumberToken(token) === null) return null;
     }
     if (percentCount !== 0 && percentCount !== 3) return null;
   }
-  var alpha = 1;
+  var alpha: number | null = 1;
   if (args.alpha !== null) {
     alpha = parseAlphaComponent(args.alpha);
     if (alpha === null) return null;
@@ -188,11 +290,11 @@ function parseRgbColor(inner) {
     r: Math.min(255, Math.max(0, red)),
     g: Math.min(255, Math.max(0, green)),
     b: Math.min(255, Math.max(0, blue)),
-    a: Math.min(1, Math.max(0, alpha))
+    a: Math.min(1, Math.max(0, alpha as number))
   };
 }
 
-function hslToRgb(hue, saturation, lightness) {
+function hslToRgb(hue: number, saturation: number, lightness: number) {
   var h = ((hue % 360) + 360) % 360;
   var s = Math.min(1, Math.max(0, saturation));
   var l = Math.min(1, Math.max(0, lightness));
@@ -210,15 +312,15 @@ function hslToRgb(hue, saturation, lightness) {
   return { r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 };
 }
 
-function parseHslColor(inner) {
+function parseHslColor(inner: string): ColorValue | null {
   var args = splitColorArguments(inner);
   if (args === null) return null;
-  var hue = parseAngleToken(args.parts[0]);
+  var hue = parseAngleToken(args.parts[0]!);
   if (hue === null) return null;
-  var saturation = args.parts[1] === 'none' ? 0 : parsePercentToken(args.parts[1]);
-  var lightness = args.parts[2] === 'none' ? 0 : parsePercentToken(args.parts[2]);
+  var saturation = args.parts[1]! === 'none' ? 0 : parsePercentToken(args.parts[1]!);
+  var lightness = args.parts[2]! === 'none' ? 0 : parsePercentToken(args.parts[2]!);
   if (saturation === null || lightness === null) return null;
-  var alpha = 1;
+  var alpha: number | null = 1;
   if (args.alpha !== null) {
     alpha = parseAlphaComponent(args.alpha);
     if (alpha === null) return null;
@@ -228,19 +330,19 @@ function parseHslColor(inner) {
     r: Math.min(255, Math.max(0, rgb.r)),
     g: Math.min(255, Math.max(0, rgb.g)),
     b: Math.min(255, Math.max(0, rgb.b)),
-    a: Math.min(1, Math.max(0, alpha))
+    a: Math.min(1, Math.max(0, alpha as number))
   };
 }
 
-function parseHwbColor(inner) {
+function parseHwbColor(inner: string): ColorValue | null {
   var args = splitColorArguments(inner);
   if (args === null) return null;
-  var hue = parseAngleToken(args.parts[0]);
+  var hue = parseAngleToken(args.parts[0]!);
   if (hue === null) return null;
-  var whiteness = args.parts[1] === 'none' ? 0 : parsePercentToken(args.parts[1]);
-  var blackness = args.parts[2] === 'none' ? 0 : parsePercentToken(args.parts[2]);
+  var whiteness = args.parts[1]! === 'none' ? 0 : parsePercentToken(args.parts[1]!);
+  var blackness = args.parts[2]! === 'none' ? 0 : parsePercentToken(args.parts[2]!);
   if (whiteness === null || blackness === null) return null;
-  var alpha = 1;
+  var alpha: number | null = 1;
   if (args.alpha !== null) {
     alpha = parseAlphaComponent(args.alpha);
     if (alpha === null) return null;
@@ -249,7 +351,7 @@ function parseHwbColor(inner) {
   var bl = blackness / 100;
   if (w + bl >= 1) {
     var grey = w / (w + bl) * 255;
-    return { r: grey, g: grey, b: grey, a: Math.min(1, Math.max(0, alpha)) };
+    return { r: grey, g: grey, b: grey, a: Math.min(1, Math.max(0, alpha as number)) };
   }
   var rgb = hslToRgb(hue, 1, 0.5);
   var factor = 1 - w - bl;
@@ -257,13 +359,13 @@ function parseHwbColor(inner) {
     r: Math.min(255, (rgb.r / 255 * factor + w) * 255),
     g: Math.min(255, (rgb.g / 255 * factor + w) * 255),
     b: Math.min(255, (rgb.b / 255 * factor + w) * 255),
-    a: Math.min(1, Math.max(0, alpha))
+    a: Math.min(1, Math.max(0, alpha as number))
   };
 }
 
 // Splits text at commas that are not inside parentheses.
-function splitTopLevelCommas(text) {
-  var parts = [];
+function splitTopLevelCommas(text: string): string[] {
+  var parts: string[] = [];
   var depth = 0;
   var start = 0;
   for (var index = 0; index < text.length; index++) {
@@ -280,8 +382,8 @@ function splitTopLevelCommas(text) {
 }
 
 // Splits text at spaces that are not inside parentheses.
-function splitTopLevelWords(text) {
-  var words = [];
+function splitTopLevelWords(text: string): string[] {
+  var words: string[] = [];
   var depth = 0;
   var token = '';
   for (var index = 0; index < text.length; index++) {
@@ -303,14 +405,14 @@ function splitTopLevelWords(text) {
   return words;
 }
 
-function clampUnit(value) {
+function clampUnit(value: number): number {
   if (!(value > 0)) return 0;
   if (value > 1) return 1;
   return value;
 }
 
 // An sRGB color in the CSS color() form: channels 0..1, alpha 0..1.
-function makeSrgbColor(red, green, blue, alpha) {
+function makeSrgbColor(red: number, green: number, blue: number, alpha?: number): ColorValue {
   var r = clampUnit(red), g = clampUnit(green), b = clampUnit(blue);
   var a = clampUnit(alpha === undefined ? 1 : alpha);
   return {
@@ -319,7 +421,7 @@ function makeSrgbColor(red, green, blue, alpha) {
   };
 }
 
-function srgbChannelValue(token) {
+function srgbChannelValue(token: string): number | null {
   if (token === 'none') return 0;
   var percent = token.charAt(token.length - 1) === '%';
   var number = Number(percent ? token.slice(0, -1) : token);
@@ -327,16 +429,16 @@ function srgbChannelValue(token) {
   return percent ? number / 100 : number;
 }
 
-function parseColorSpaceColor(inner) {
+function parseColorSpaceColor(inner: string): ColorValue | null {
   var words = splitTopLevelWords(inner.trim().toLowerCase());
-  if (words.length < 4 || words[0] !== 'srgb') return null;
-  var red = srgbChannelValue(words[1]);
-  var green = srgbChannelValue(words[2]);
-  var blue = srgbChannelValue(words[3]);
+  if (words.length < 4 || words[0]! !== 'srgb') return null;
+  var red = srgbChannelValue(words[1]!);
+  var green = srgbChannelValue(words[2]!);
+  var blue = srgbChannelValue(words[3]!);
   if (red === null || green === null || blue === null) return null;
   var alpha = 1;
-  if (words.length >= 6 && words[4] === '/') {
-    var slashAlpha = srgbChannelValue(words[5]);
+  if (words.length >= 6 && words[4]! === '/') {
+    var slashAlpha = srgbChannelValue(words[5]!);
     if (slashAlpha === null) return null;
     alpha = slashAlpha;
   } else if (words.length !== 4) {
@@ -347,12 +449,12 @@ function parseColorSpaceColor(inner) {
 
 // Parses a CSS color string. Returns a color object, { current: true },
 // or null when the text is not a color this module supports.
-function parseColor(text) {
+function parseColor(text: unknown): ColorValue | null {
   if (typeof text !== 'string') return null;
   var body = text.trim().toLowerCase();
   if (body === '') return null;
   if (body === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
-  if (body === 'currentcolor') return { current: true };
+  if (body === 'currentcolor') return { current: true } as unknown as ColorValue;
   if (body.charAt(0) === '#') return parseHexColor(body);
   var open = body.indexOf('(');
   if (open > 0 && body.indexOf(')', open) < 0) body += ')';
@@ -365,10 +467,10 @@ function parseColor(text) {
     if (name === 'color') return parseColorSpaceColor(inner);
     return null;
   }
-  var hex = NAMED_COLORS[body];
+  var hex = (NAMED_COLORS as Record<string, string | undefined>)[body]!;
   if (typeof hex === 'string') return parseHexColor('#' + hex);
-  var system = SYSTEM_COLORS[body];
-  if (system !== undefined) return { r: system[0], g: system[1], b: system[2], a: 1 };
+  var system = (SYSTEM_COLORS as Record<string, number[] | undefined>)[body]!;
+  if (system !== undefined) return { r: system[0]!, g: system[1]!, b: system[2]!, a: 1 };
   return null;
 }
 
@@ -390,24 +492,24 @@ var SYSTEM_COLORS = {
   windowtext: [0, 0, 0]
 };
 
-function roundByte(value) {
+function roundByte(value: number): number {
   if (!(value > 0)) return 0;
   if (value >= 255) return 255;
   return Math.round(value);
 }
 
-function colorHexByte(value) {
+function colorHexByte(value: number): string {
   var text = roundByte(value).toString(16);
   return text.length === 1 ? '0' + text : text;
 }
 
-function numberText(value) {
+function numberText(value: number): string {
   var rounded = Math.round(value * 1000000) / 1000000;
   if (rounded === 0) rounded = 0;
   return String(rounded);
 }
 
-function serializeColor(color) {
+function serializeColor(color: ColorValue): string {
   if (color.srgb !== undefined) {
     var text = 'color(srgb ' + numberText(color.srgb.r) + ' ' + numberText(color.srgb.g) +
       ' ' + numberText(color.srgb.b);
@@ -422,14 +524,14 @@ function serializeColor(color) {
 }
 
 // Resolves `currentcolor` against the element that owns the canvas.
-function resolveCurrentColor(element) {
+function resolveCurrentColor(element: unknown): ColorValue {
   // An element outside the document has no parent to take the color from.
-  if (element !== undefined && element !== null && element.isConnected === false) {
+  if (element !== undefined && element !== null && (element as Element).isConnected === false) {
     return { r: 0, g: 0, b: 0, a: 1 };
   }
   try {
     if (typeof getComputedStyle === 'function' && element !== undefined && element !== null) {
-      var computed = getComputedStyle(element, null);
+      var computed = getComputedStyle(element as Element, null);
       if (computed && typeof computed.getPropertyValue === 'function') {
         var text = computed.getPropertyValue('color');
         var color = parseColor(text);
@@ -442,7 +544,7 @@ function resolveCurrentColor(element) {
   return { r: 0, g: 0, b: 0, a: 1 };
 }
 
-function colorChannels(color) {
+function colorChannels(color: ColorValue): { r: number; g: number; b: number; a: number } {
   if (color.srgb !== undefined) {
     return {
       r: color.srgb.r, g: color.srgb.g, b: color.srgb.b,
@@ -455,7 +557,7 @@ function colorChannels(color) {
   };
 }
 
-function parseLightDark(text, element) {
+function parseLightDark(text: string, element: unknown): ColorValue | null {
   var open = text.indexOf('(');
   var close = text.lastIndexOf(')');
   if (open < 0 || close !== text.length - 1) return null;
@@ -465,11 +567,11 @@ function parseLightDark(text, element) {
   if (element !== null && element !== undefined) {
     try {
       if (typeof getComputedStyle === 'function') {
-        var computed = getComputedStyle(element, null);
+        var computed = getComputedStyle(element as Element, null);
         if (computed && typeof computed.getPropertyValue === 'function') {
           var found = String(computed.getPropertyValue('color-scheme') || '').trim().toLowerCase();
           if (found !== '' && found !== 'normal') {
-            scheme = found.split(/\s+/)[0] === 'dark' ? 'dark' : 'light';
+            scheme = found.split(/\s+/)[0]! === 'dark' ? 'dark' : 'light';
           }
         }
       }
@@ -477,18 +579,18 @@ function parseLightDark(text, element) {
       scheme = 'light';
     }
   }
-  var light = parseElementColor(parts[0].trim(), element);
-  var dark = parseElementColor(parts[1].trim(), element);
+  var light = parseElementColor(parts[0]!.trim(), element);
+  var dark = parseElementColor(parts[1]!.trim(), element);
   if (light === null || dark === null) return null;
   return scheme === 'dark' ? dark : light;
 }
 
-function parseMixComponent(part, element) {
+function parseMixComponent(part: string, element: unknown) {
   var words = splitTopLevelWords(part.trim());
   if (words.length === 0) return null;
   var percent = null;
   if (words.length > 1) {
-    var last = words[words.length - 1];
+    var last = words[words.length - 1]!;
     if (last.charAt(last.length - 1) === '%') {
       var number = Number(last.slice(0, -1));
       if (!isFinite(number) || number < 0 || number > 100) return null;
@@ -501,24 +603,24 @@ function parseMixComponent(part, element) {
   return { color: colorChannels(color), percent: percent };
 }
 
-function parseColorMix(text, element) {
+function parseColorMix(text: string, element: unknown): ColorValue | null {
   var open = text.indexOf('(');
   var close = text.lastIndexOf(')');
   if (open < 0 || close !== text.length - 1) return null;
   var args = splitTopLevelCommas(text.slice(open + 1, close));
   if (args.length !== 3) return null;
-  var space = args[0].trim().toLowerCase().replace(/\s+/g, ' ');
+  var space = args[0]!.trim().toLowerCase().replace(/\s+/g, ' ');
   if (space !== 'in srgb') return null;
-  var first = parseMixComponent(args[1], element);
-  var second = parseMixComponent(args[2], element);
+  var first = parseMixComponent(args[1]!, element);
+  var second = parseMixComponent(args[2]!, element);
   if (first === null || second === null) return null;
   var p1 = first.percent, p2 = second.percent;
   if (p1 === null && p2 === null) { p1 = 50; p2 = 50; }
-  else if (p1 === null) p1 = 100 - p2;
+  else if (p1 === null) p1 = 100 - (p2 as number);
   else if (p2 === null) p2 = 100 - p1;
-  var sum = p1 + p2;
+  var sum = (p1 as number) + (p2 as number);
   if (sum <= 0) return null;
-  var w1 = p1 / sum, w2 = p2 / sum;
+  var w1 = (p1 as number) / sum, w2 = (p2 as number) / sum;
   var c1 = first.color, c2 = second.color;
   var alpha = c1.a * w1 + c2.a * w2;
   var red = 0, green = 0, blue = 0;
@@ -530,7 +632,7 @@ function parseColorMix(text, element) {
   return makeSrgbColor(red, green, blue, alpha);
 }
 
-function parseRelativeChannel(token, channels) {
+function parseRelativeChannel(token: string, channels: { r: number; g: number; b: number; a: number }): number | null {
   var lower = token.toLowerCase();
   if (lower === 'r') return channels.r;
   if (lower === 'g') return channels.g;
@@ -541,40 +643,40 @@ function parseRelativeChannel(token, channels) {
   return value === null ? null : value;
 }
 
-function parseRelativeColor(text, element) {
+function parseRelativeColor(text: string, element: unknown): ColorValue | null {
   var open = text.indexOf('(');
   var close = text.lastIndexOf(')');
   if (open <= 0 || close !== text.length - 1) return null;
   var name = text.slice(0, open).trim().toLowerCase();
   if (name !== 'rgb' && name !== 'color') return null;
   var words = splitTopLevelWords(text.slice(open + 1, close));
-  if (words.length < 2 || words[0].toLowerCase() !== 'from') return null;
-  var origin = parseElementColor(words[1], element);
+  if (words.length < 2 || words[0]!.toLowerCase() !== 'from') return null;
+  var origin = parseElementColor(words[1]!, element);
   if (origin === null) return null;
   var channels = colorChannels(origin);
-  var rest;
+  var rest: string[];
   if (name === 'rgb') {
     rest = words.slice(2);
   } else {
-    if (words.length < 3 || words[2].toLowerCase() !== 'srgb') return null;
+    if (words.length < 3 || words[2]!.toLowerCase() !== 'srgb') return null;
     rest = words.slice(3);
   }
   if (rest.length < 3) return null;
-  var red = parseRelativeChannel(rest[0], channels);
-  var green = parseRelativeChannel(rest[1], channels);
-  var blue = parseRelativeChannel(rest[2], channels);
+  var red = parseRelativeChannel(rest[0]!, channels);
+  var green = parseRelativeChannel(rest[1]!, channels);
+  var blue = parseRelativeChannel(rest[2]!, channels);
   if (red === null || green === null || blue === null) return null;
-  var alpha = channels.a;
+  var alpha: number | null = channels.a;
   if (rest.length > 3) {
-    if (rest[3] !== '/' || rest.length < 5) return null;
-    alpha = parseRelativeChannel(rest[4], channels);
+    if (rest[3]! !== '/' || rest.length < 5) return null;
+    alpha = parseRelativeChannel(rest[4]!, channels);
     if (alpha === null) return null;
   }
-  return makeSrgbColor(red, green, blue, alpha);
+  return makeSrgbColor(red, green, blue, alpha as number);
 }
 
 // Parses a color string against an element. Returns null when invalid.
-function parseElementColor(text, element) {
+function parseElementColor(text: unknown, element: unknown): ColorValue | null {
   if (typeof text !== 'string') return null;
   var trimmed = text.trim();
   if (/^light-dark\s*\(/i.test(trimmed)) return parseLightDark(trimmed, element);

@@ -1,7 +1,27 @@
+  interface BuilderState {
+    text: string;
+    space: boolean;
+    breaks: number;
+    repeat: boolean;
+    anchor: boolean;
+    firstLineTransform: string;
+    firstLineWidthZero: boolean;
+    firstLineDone: boolean;
+    firstLetterTransform: string;
+    firstLetterDone: boolean;
+    flushSpace(): void;
+    flushBreaks(): void;
+    softBreak(count: number): void;
+    hardBreak(): void;
+    character(character: string): void;
+    raw(text: string): void;
+    atomic(text: string): void;
+  }
+
   // The builder of one rendered text: it keeps a pending collapsible space and
   // a pending block break, so whitespace collapses across element boundaries
   // and blank lines merge with the break of the next block.
-  function Builder() {
+  function Builder(this: BuilderState) {
     this.text = '';
     this.space = false;
     this.breaks = 0;
@@ -14,7 +34,7 @@
     this.firstLetterDone = false;
   }
 
-  Builder.prototype.flushSpace = function () {
+  Builder.prototype.flushSpace = function (this: BuilderState) {
     if (!this.space) return;
     this.space = false;
     if (this.breaks > 0) return;
@@ -32,7 +52,7 @@
     this.repeat = false;
   };
 
-  Builder.prototype.flushBreaks = function () {
+  Builder.prototype.flushBreaks = function (this: BuilderState) {
     if (this.breaks > 0) {
       var count = this.breaks;
       this.breaks = 0;
@@ -44,14 +64,14 @@
     this.repeat = false;
   };
 
-  Builder.prototype.softBreak = function (count) {
+  Builder.prototype.softBreak = function (this: BuilderState, count: number) {
     this.space = false;
     this.anchor = false;
     if (this.text === '') return;
     if (count > this.breaks) this.breaks = count;
   };
 
-  Builder.prototype.hardBreak = function () {
+  Builder.prototype.hardBreak = function (this: BuilderState) {
     this.space = false;
     this.flushBreaks();
     this.text += '\n';
@@ -59,7 +79,7 @@
     this.anchor = false;
   };
 
-  Builder.prototype.character = function (character) {
+  Builder.prototype.character = function (this: BuilderState, character: string) {
     this.flushSpace();
     this.flushBreaks();
     this.text += character;
@@ -67,7 +87,7 @@
     this.anchor = false;
   };
 
-  Builder.prototype.raw = function (text) {
+  Builder.prototype.raw = function (this: BuilderState, text: string) {
     this.space = false;
     this.flushBreaks();
     this.text += text;
@@ -75,7 +95,7 @@
     this.anchor = text === '';
   };
 
-  Builder.prototype.atomic = function (text) {
+  Builder.prototype.atomic = function (this: BuilderState, text: string) {
     this.flushSpace();
     this.flushBreaks();
     if (text !== '') {
@@ -88,12 +108,12 @@
     this.repeat = true;
   };
 
-  function addText(builder, raw, mode, transform, element) {
+  function addText(builder: BuilderState, raw: unknown, mode: string, transform: string, element: InnerNode) {
     var text = String(raw);
     if (builder.firstLetterTransform !== '' && !builder.firstLetterDone && text !== '') {
       var letterMatch = /^(\s*)([\s\S])/.exec(text);
       if (letterMatch !== null) {
-        var firstLetter = letterMatch[2];
+        var firstLetter = letterMatch[2]!;
         text = letterMatch[1] +
           transformText(firstLetter, builder.firstLetterTransform, element) + text.slice(letterMatch[0].length);
         builder.firstLetterDone = true;
@@ -155,16 +175,16 @@
     }
   }
 
-  function trimEnds(text) {
+  function trimEnds(text: string) {
     return text.replace(/^[ \t\n]+/, '').replace(/[ \t\n]+$/, '');
   }
 
-  function isAtomicDisplay(display) {
+  function isAtomicDisplay(display: string) {
     return display === 'inline-block' || display === 'inline-flex' ||
       display === 'inline-grid';
   }
 
-  function isBlockDisplay(display) {
+  function isBlockDisplay(display: string) {
     return display === 'block' || display === 'list-item' ||
       display === 'flow-root' || display === 'table-row' ||
       display === 'table-row-group' || display === 'table-cell' ||
@@ -172,15 +192,15 @@
       display === 'table-column' || display === 'table';
   }
 
-  function isTableDisplay(display) {
+  function isTableDisplay(display: string) {
     return display === 'table' || display === 'inline-table';
   }
 
-  function isFlexDisplay(display) {
+  function isFlexDisplay(display: string) {
     return display === 'flex' || display === 'grid';
   }
 
-  var IGNORED_CONTENT = {
+  var IGNORED_CONTENT: Record<string, boolean> = {
     input: true, textarea: true, iframe: true, audio: true, video: true,
     canvas: true, object: true, img: true, embed: true, applet: true,
     noscript: true, template: true, param: true, track: true, source: true,

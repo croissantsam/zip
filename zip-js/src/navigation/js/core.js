@@ -11,9 +11,11 @@
     function isUnserializableState(state) {
         if (state === null || typeof state !== 'object')
             return false;
-        if (typeof state.nodeType === 'number' && typeof state.nodeName === 'string')
+        if (typeof state.nodeType === 'number' &&
+            typeof state.nodeName === 'string')
             return true;
-        if (typeof state.window === 'object' && typeof state.document === 'object')
+        if (typeof state.window === 'object' &&
+            typeof state.document === 'object')
             return true;
         if (typeof WritableStream === 'function' && state instanceof WritableStream)
             return true;
@@ -919,13 +921,13 @@
     function resolveTransitionCommitted(event, entry) {
         if (event !== null && event !== undefined &&
             typeof event.__transitionResolveCommitted === 'function') {
-            event.__transitionResolveCommitted(entry);
+            (event.__transitionResolveCommitted)(entry);
         }
     }
     function rejectTransitionCommitted(event, error) {
         if (event !== null && event !== undefined &&
             typeof event.__transitionRejectCommitted === 'function') {
-            event.__transitionRejectCommitted(error);
+            (event.__transitionRejectCommitted)(error);
         }
     }
     function clearTransition(event) {
@@ -1186,7 +1188,7 @@
                 }
                 if (result !== undefined && result !== null &&
                     (typeof result === 'object' || typeof result === 'function') &&
-                    typeof result.then === 'function') {
+                    typeof result.then === "function") {
                     return Promise.resolve(result).then(next);
                 }
             }

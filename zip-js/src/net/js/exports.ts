@@ -1,7 +1,43 @@
   interface FetchInitBag {
     [key: string]: unknown;
     redirect?: string;
+    blockedURI?: unknown;
     __zipCSPElement?: unknown;
+  }
+  interface ResponseLike {
+    status: number;
+    statusText: string;
+    ok: boolean;
+    type: string;
+    url: string;
+    headers: HeadersLike;
+  }
+  interface NetResponseInfo {
+    status: number;
+    statusText: string;
+    type: string;
+    url?: string;
+    redirected?: boolean;
+    nullBody?: boolean;
+    headers: [string, string][];
+    body?: unknown;
+  }
+  interface NetRequestInfo {
+    url: string;
+    method?: string;
+    mode?: string;
+    keepalive?: boolean;
+    redirect?: string;
+    referrer?: string;
+    referrerPolicy?: string;
+    cache?: string;
+    credentials?: string;
+    integrity?: string;
+    destination?: string;
+    isReloadNavigation?: boolean;
+    isHistoryNavigation?: boolean;
+    nullBody?: boolean;
+    headers: [string, string][];
   }
   interface FetchNodeLike {
     ownerDocument?: unknown;
@@ -12,14 +48,14 @@
   (globalThis as unknown as { Headers: unknown }).Headers = Headers;
   (globalThis as unknown as { Request: unknown }).Request = Request;
   (globalThis as unknown as { Response: unknown }).Response = Response;
-  globalThis.fetch = fetch;
-  globalThis.__zipFetchReadable = function (input, init) {
+  (globalThis as unknown as { fetch: unknown }).fetch = fetch;
+  globalThis.__zipFetchReadable = function (input: unknown, init: RequestInitLike | null | undefined) {
     return fetchInternal(input, init, true, false, 'none', undefined, false, 'fetch');
-  };
+  } as unknown as (...args: unknown[]) => unknown;
   globalThis.__zipFetchImage = function (input: string | FetchInputLike | null | undefined, init: FetchInitBag | null | undefined, node: FetchNodeLike | null | undefined, stack: unknown) {
     var initial = typeof input === 'string' ? absoluteUrl(input)
       : (input && typeof input.url === 'string' ? input.url : absoluteUrl(String(input)));
-    var options: Record<string, unknown> = {};
+    var options: FetchInitBag = {};
     if (init) {
       for (var key in init) options[key] = init[key];
     }
@@ -27,9 +63,9 @@
     var doc = node && node.ownerDocument ? node.ownerDocument
       : (typeof document !== 'undefined' ? document : null);
     var started = Date.now();
-    function step(current, hops) {
+    function step(current: string, hops: number): Promise<ResponseLike> {
       return fetchInternal(current, options, true, false, 'none', undefined, true, 'image')
-        .then(function (response) {
+        .then(function (response: ResponseLike) {
           if (response.status >= 300 && response.status <= 399) {
             if (hops >= 20) throw new TypeError('Failed to fetch');
             var location = response.headers.get('location');
@@ -58,18 +94,18 @@
         });
     }
     return step(initial, 0);
-  };
+  } as unknown as (...args: unknown[]) => unknown;
   globalThis.__zipFetchScript = function (input: string | FetchInputLike | null | undefined, init: FetchInitBag | null | undefined, check: ((url: string) => unknown) | null | undefined) {
     var base = typeof input === 'string' ? input
       : (input && typeof input.url === 'string' ? input.url : String(input));
-    var options: Record<string, unknown> = {};
+    var options: FetchInitBag = {};
     if (init) {
       for (var key in init) options[key] = init[key];
     }
     options.redirect = 'manual';
-    function step(url, hops) {
+    function step(url: string, hops: number): Promise<ResponseLike> {
       return fetchInternal(url, options, true, false, 'none', undefined, true, 'script')
-        .then(function (response) {
+        .then(function (response: ResponseLike) {
           if (response.status >= 300 && response.status <= 399) {
             if (hops >= 20) throw new TypeError('Failed to fetch');
             var location = response.headers.get('location');
@@ -84,14 +120,14 @@
         });
     }
     return step(base, 0);
-  };
+  } as unknown as (...args: unknown[]) => unknown;
   // Loads a style sheet or a resource that a style sheet names. The request
   // keeps the referrer of the style sheet and its policy.
   globalThis.__zipFetchCss = function (input: unknown, init: FetchInitBag | null | undefined) {
-    var extra: Record<string, unknown> = {};
+    var extra: { element?: unknown } = {};
     if (init && init.__zipCSPElement) extra.element = init.__zipCSPElement;
     return fetchInternal(input, init, true, true, 'style-src', extra, false, 'style');
-  };
+  } as unknown as (...args: unknown[]) => unknown;
   globalThis.__zipFetchMedia = function (input: unknown, kind: unknown, mode: unknown) {
     var destination = kind === 'video' ? 'video' : 'audio';
     return fetchInternal(input, {
@@ -127,17 +163,17 @@
     }
     return true;
   };
-  globalThis.__zipFromByteStringBody = fromByteStringBody;
-  globalThis.__zipToByteStringBody = toByteStringBody;
+  (globalThis as unknown as { __zipFromByteStringBody: unknown }).__zipFromByteStringBody = fromByteStringBody;
+  (globalThis as unknown as { __zipToByteStringBody: unknown }).__zipToByteStringBody = toByteStringBody;
   // The internal view of a Request and a Response that the Cache Storage
   // classes of `sw.js` read and rebuild without exposing the records.
   (globalThis as unknown as { __zipNetBridge: unknown }).__zipNetBridge = {
-    requestInfo: function (request) {
+    requestInfo: function (request: object) {
       var record = REQUESTS.get(request);
       if (record === undefined) throw new TypeError('Illegal invocation');
-      var list = [];
+      var list: [string, string][] = [];
       for (var index = 0; index < record.state.list.length; index++) {
-        list.push([record.state.list[index][0], record.state.list[index][1]]);
+        list.push([record.state.list[index]![0], record.state.list[index]![1]]);
       }
       return {
         url: record.url, method: record.method, mode: record.mode,
@@ -152,12 +188,12 @@
         signal: record.signal
       };
     },
-    responseInfo: function (response) {
+    responseInfo: function (response: object) {
       var record = RESPONSES.get(response);
       if (record === undefined) throw new TypeError('Illegal invocation');
-      var list = [];
+      var list: [string, string][] = [];
       for (var index = 0; index < record.state.list.length; index++) {
-        list.push([record.state.list[index][0], record.state.list[index][1]]);
+        list.push([record.state.list[index]![0], record.state.list[index]![1]]);
       }
       return {
         status: record.status, statusText: record.statusText,
@@ -166,32 +202,32 @@
         nullBody: record.nullBody === true, headers: list
       };
     },
-    responseBody: function (response) {
-      return bodyBytes(bodyRecord(response));
+    responseBody: function (response: object) {
+      return bodyBytes(bodyRecord(response as BodyOwner));
     },
-    responseFrom: function (info) {
-      var list = [];
+    responseFrom: function (info: NetResponseInfo) {
+      var list: [string, string][] = [];
       for (var index = 0; index < info.headers.length; index++) {
-        list.push([info.headers[index][0], info.headers[index][1]]);
+        list.push([info.headers[index]![0], info.headers[index]![1]]);
       }
       var nullBody = info.nullBody === true;
-      var record = {
+      var record: ResponseState = {
         status: info.status, statusText: info.statusText, type: info.type,
         url: info.url || '', redirected: info.redirected === true,
         nullBody: nullBody, signal: undefined,
         state: { list: list, guard: 'immutable' }, bodyUsed: false,
         buffer: nullBody || info.body === null || info.body === undefined
-          ? null : fromByteStringBody(info.body),
+          ? null : fromByteStringBody(info.body as string),
         stream: null
       };
       return responseFor(record);
     },
-    requestFrom: function (info) {
-      var list = [];
+    requestFrom: function (info: NetRequestInfo) {
+      var list: [string, string][] = [];
       for (var index = 0; index < info.headers.length; index++) {
-        list.push([info.headers[index][0], info.headers[index][1]]);
+        list.push([info.headers[index]![0], info.headers[index]![1]]);
       }
-      var record = {
+      var record: RequestState = {
         url: info.url, method: info.method || 'GET', mode: info.mode || 'cors',
         keepalive: info.keepalive === true, redirect: info.redirect || 'follow',
         referrer: info.referrer || '',
@@ -217,7 +253,7 @@
   // The XHR body path serializes a FormData through the same function as a
   // fetch body, so both send the same bytes.
   globalThis.__zipSerializeFormData = function (form) {
-    return toByteStringBody(serializeFormData(form));
+    return toByteStringBody(serializeFormData(form as unknown as FormData));
   };
   (globalThis as unknown as { __zipFormBoundary: unknown }).__zipFormBoundary = FORM_BOUNDARY;
 })();

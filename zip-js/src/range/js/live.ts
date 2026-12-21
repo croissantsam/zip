@@ -3,10 +3,27 @@
 
   interface MarkedFunction { __zipRangeWrap?: boolean; }
   type LiveFunction = ((...args: unknown[]) => unknown) & MarkedFunction;
-  interface MoveState { index?: number; replaced?: unknown; removed: unknown[]; moved: unknown[]; }
+  interface LiveNode {
+    nodeType: number;
+    parentNode: LiveNode | null;
+    firstChild: LiveNode | null;
+    lastChild: LiveNode | null;
+    nextSibling: LiveNode | null;
+    childNodes: { length: number; [index: number]: LiveNode };
+    length: number;
+    data: string;
+    ownerDocument: { createTextNode(data: string): LiveNode };
+    removeChild(node: LiveNode): unknown;
+    insertBefore(node: LiveNode, ref: LiveNode | null): unknown;
+  }
+  interface MovedRecord { parent: LiveNode; index: number; node: LiveNode; }
+  interface MoveState { index?: number; replaced?: unknown; removed: MovedRecord[]; moved: LiveNode[]; }
+  interface RemovalState { index: number; node: LiveNode; }
+  interface NodeRemovalState { parent: LiveNode; index: number; node: LiveNode; }
+  interface DataState { offset: number; count: number; added: number; }
   interface LivePrototypes {
-    node: Record<string, unknown>;
-    text: Record<string, unknown>;
+    node: { normalize?: unknown; [key: string]: unknown };
+    text: { splitText?: unknown; [key: string]: unknown };
   }
   interface LiveUpdates {
     active: () => boolean;
@@ -25,7 +42,7 @@
   var characterProto = Object.getPrototypeOf(prototypes.text);
   var textProto = prototypes.text;
 
-  function indexOf(node) {
+  function indexOf(node: LiveNode): number {
     var parent = node.parentNode;
     if (parent === null) {
       return -1;
@@ -42,7 +59,7 @@
   // `indexOf` walks the live child list, so a node that is first or last costs
   // one read instead. Appending 10 000 children one by one otherwise walks
   // every earlier sibling for each of them.
-  function fastIndexOf(parent, node) {
+  function fastIndexOf(parent: LiveNode, node: LiveNode): number {
     if (parent.firstChild === node) {
       return 0;
     }
@@ -52,13 +69,13 @@
     return indexOf(node);
   }
 
-  function movingNodes(node) {
+  function movingNodes(node: LiveNode): LiveNode[] {
     if (!node || typeof node !== 'object') {
       return [];
     }
     if (node.nodeType === 11) {
-      var children = [];
-      var child = node.firstChild;
+      var children: LiveNode[] = [];
+      var child: LiveNode | null = node.firstChild;
       while (child !== null) {
         children.push(child);
         child = child.nextSibling;
@@ -68,21 +85,21 @@
     return [node];
   }
 
-  function wrapTree(name, before, after) {
+  function wrapTree<T>(name: string, before: ((self: LiveNode, args: IArguments) => T) | null, after: ((self: LiveNode, args: IArguments, state: T) => void) | null): void {
     var original = nodeProto[name] as unknown as LiveFunction;
     if (typeof original !== 'function' || original.__zipRangeWrap) {
       return;
     }
-    var wrapped = function () {
+    var wrapped = function (this: LiveNode) {
       // A page that never read a range has no range to update, so the wrappers
       // stay out of the way and a large move costs no bookkeeping.
       if (typeof updates.active === 'function' && !updates.active()) {
-        return original.apply(this, arguments);
+        return original.apply(this, arguments as unknown as unknown[]);
       }
       var state = before ? before(this, arguments) : null;
-      var result = original.apply(this, arguments);
+      var result = original.apply(this, arguments as unknown as unknown[]);
       if (after) {
-        after(this, arguments, state);
+        after(this, arguments, state as T);
       }
       return result;
     };
@@ -108,25 +125,25 @@
   // only a parent that loses several children pays for one walk of its child
   // list. A fragment of n children used to ask for each position on its own,
   // which cost n squared steps of `nextSibling`.
-  function movingState(node) {
+  function movingState(node: LiveNode): MoveState {
     var moved = movingNodes(node);
-    var removed = [];
-    var counts = new Map();
+    var removed: MovedRecord[] = [];
+    var counts = new Map<LiveNode, number>();
     for (var index = 0; index < moved.length; index++) {
-      var parent = moved[index].parentNode;
+      var parent = moved[index]!.parentNode;
       if (parent !== null) {
         counts.set(parent, (counts.get(parent) || 0) + 1);
       }
     }
-    var positions = new Map();
+    var positions = new Map<LiveNode, Map<LiveNode, number>>();
     for (var index = 0; index < moved.length; index++) {
-      var parent = moved[index].parentNode;
+      var parent = moved[index]!.parentNode;
       if (parent === null) {
         continue;
       }
-      var at;
+      var at: number | undefined;
       if (counts.get(parent) === 1) {
-        at = fastIndexOf(parent, moved[index]);
+        at = fastIndexOf(parent, moved[index]!);
       } else {
         var inParent = positions.get(parent);
         if (inParent === undefined) {
@@ -138,57 +155,57 @@
           }
           positions.set(parent, inParent);
         }
-        at = inParent.get(moved[index]);
+        at = inParent.get(moved[index]!);
         if (at === undefined) {
-          at = fastIndexOf(parent, moved[index]);
+          at = fastIndexOf(parent, moved[index]!);
         }
       }
-      removed.push({ parent: parent, index: at, node: moved[index] });
+      removed.push({ parent: parent, index: at!, node: moved[index]! });
     }
     return { moved: moved, removed: removed };
   }
 
-  function afterInsert(self, args, state) {
+  function afterInsert(self: LiveNode, args: IArguments, state: MoveState) {
     if (!state) {
       return;
     }
     for (var step = 0; step < state.removed.length; step++) {
-      var record = state.removed[step];
+      var record = state.removed[step]!;
       updates.removed(record.parent, record.index, record.node);
     }
     if (state.moved.length === 0) {
       return;
     }
-    var index = fastIndexOf(self, state.moved[0]);
+    var index = fastIndexOf(self, state.moved[0]!);
     if (index >= 0) {
       updates.inserted(self, index, state.moved.length);
     }
   }
 
-  wrapTree('appendChild', function (self, args) {
+  wrapTree('appendChild', function (self: LiveNode, args: IArguments): MoveState {
     return movingState(args[0]);
   }, afterInsert);
-  wrapTree('insertBefore', function (self, args) {
+  wrapTree('insertBefore', function (self: LiveNode, args: IArguments): MoveState {
     return movingState(args[0]);
   }, afterInsert);
-  wrapTree('removeChild', function (self, args) {
+  wrapTree('removeChild', function (self: LiveNode, args: IArguments): RemovalState {
     return { index: fastIndexOf(self, args[0]), node: args[0] };
-  }, function (self, args, state) {
+  }, function (self: LiveNode, args: IArguments, state: RemovalState) {
     if (state.index >= 0) {
       updates.removed(self, state.index, state.node);
     }
   });
-  wrapTree('remove', function (self) {
+  wrapTree('remove', function (self: LiveNode): NodeRemovalState | null {
     var parent = self.parentNode;
     return parent === null
       ? null
       : { parent: parent, index: fastIndexOf(parent, self), node: self };
-  }, function (self, args, state) {
+  }, function (self: LiveNode, args: IArguments, state: NodeRemovalState | null) {
     if (state) {
       updates.removed(state.parent, state.index, state.node);
     }
   });
-  wrapTree('replaceChild', function (self, args) {
+  wrapTree('replaceChild', function (self: LiveNode, args: IArguments): MoveState {
     var index = fastIndexOf(self, args[1]);
     // A replacement removes the old child and then inserts the new one, even
     // when both are the same node: the removal collapses the points inside it
@@ -202,23 +219,23 @@
       state.removed = [];
     }
     return state;
-  }, function (self, args, state) {
-    if (state.index < 0) {
+  }, function (self: LiveNode, args: IArguments, state: MoveState) {
+    if (state.index! < 0) {
       return;
     }
     // The replaced child leaves first, then the inserted node leaves its old
     // parent, then it arrives.
-    updates.removed(self, state.index, state.replaced);
+    updates.removed(self, state.index!, state.replaced);
     for (var step = 0; step < state.removed.length; step++) {
-      var record = state.removed[step];
+      var record = state.removed[step]!;
       updates.removed(record.parent, record.index, record.node);
     }
     if (state.moved.length > 0) {
-      updates.inserted(self, state.index, state.moved.length);
+      updates.inserted(self, state.index!, state.moved.length);
     }
   });
 
-  function toCount(value) {
+  function toCount(value: unknown): number {
     var number = Number(value);
     if (!isFinite(number) || number <= 0) {
       return 0;
@@ -226,14 +243,14 @@
     return Math.floor(number);
   }
 
-  function wrapData(name, describe) {
+  function wrapData(name: string, describe: (self: LiveNode, args: IArguments) => DataState): void {
     var original = characterProto[name];
-    if (typeof original !== 'function' || original.__zipRangeWrap) {
+    if (typeof original !== 'function' || (original as unknown as MarkedFunction).__zipRangeWrap) {
       return;
     }
-    var wrapped = function () {
+    var wrapped = function (this: LiveNode) {
       var state = describe(this, arguments);
-      var result = original.apply(this, arguments);
+      var result = original.apply(this, arguments as unknown as unknown[]);
       updates.replacedData(this, state.offset, state.count, state.added);
       return result;
     };
@@ -243,20 +260,20 @@
     });
   }
 
-  wrapData('insertData', function (self, args) {
+  wrapData('insertData', function (self: LiveNode, args: IArguments): DataState {
     return { offset: toCount(args[0]), count: 0, added: String(args[1]).length };
   });
-  wrapData('deleteData', function (self, args) {
+  wrapData('deleteData', function (self: LiveNode, args: IArguments): DataState {
     return { offset: toCount(args[0]), count: toCount(args[1]), added: 0 };
   });
-  wrapData('replaceData', function (self, args) {
+  wrapData('replaceData', function (self: LiveNode, args: IArguments): DataState {
     return {
       offset: toCount(args[0]),
       count: toCount(args[1]),
       added: String(args[2]).length
     };
   });
-  wrapData('appendData', function (self) {
+  wrapData('appendData', function (self: LiveNode): DataState {
     return { offset: self.length, count: 0, added: String(arguments[1]).length };
   });
 
@@ -264,14 +281,14 @@
   // data node, so the journal needs the old length and the new one. Each one is
   // an own accessor of `CharacterData.prototype`, so each one is wrapped: a
   // write through `nodeValue` or `textContent` used to move no range.
-  function wrapDataAccessor(name) {
+  function wrapDataAccessor(name: string): void {
     var descriptor = Object.getOwnPropertyDescriptor(characterProto, name);
     if (!descriptor || typeof descriptor.set !== 'function' || (descriptor.set as unknown as MarkedFunction).__zipRangeWrap) {
       return;
     }
-    var setter = function (value) {
+    var setter = function (this: LiveNode, value: unknown) {
       var before = this.length;
-      descriptor.set.call(this, value);
+      descriptor!.set!.call(this, value);
       updates.replacedData(this, 0, before, value === null ? 0 : String(value).length);
     };
     (setter as unknown as MarkedFunction).__zipRangeWrap = true;
@@ -280,7 +297,7 @@
       set: setter,
       enumerable: descriptor.enumerable,
       configurable: true
-    });
+    } as PropertyDescriptor);
   }
   wrapDataAccessor('data');
   wrapDataAccessor('nodeValue');
@@ -292,7 +309,7 @@
     // document of the node can always make: a section made by another document
     // can sit in an HTML tree, where `createCDATASection` throws.
     Object.defineProperty(textProto, 'splitText', {
-      value: function (offset) {
+      value: function (this: LiveNode, offset: unknown): LiveNode {
         if (this.nodeType !== 3 && this.nodeType !== 4) {
           throw new TypeError('The node is not a text node.');
         }
@@ -306,7 +323,7 @@
         var tail = this.ownerDocument.createTextNode(text.slice(index));
         globalThis.__zipSetData(this, text.slice(0, index));
         if (parent !== null) {
-          this.parentNode.insertBefore(tail, this.nextSibling);
+          this.parentNode!.insertBefore(tail, this.nextSibling);
           updates.splitted(this, index, tail, parent, position);
         } else {
           updates.splitted(this, index, null, null, 0);
@@ -317,7 +334,7 @@
   }
 
   if (typeof nodeProto.normalize !== 'function') {
-    var normalizeNode = function (context) {
+    var normalizeNode = function (context: LiveNode): void {
       var node = context.firstChild;
       while (node !== null) {
         if (node.nodeType === 3) {

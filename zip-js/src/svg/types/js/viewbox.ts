@@ -1,8 +1,12 @@
   // ----- SVGTransform ----------------------------------------------------
 
   var SVGTransform = interfaceNamed('SVGTransform');
-  var TRANSFORM_STATE = new WeakMap();
-  var TRANSFORM_CONSTANTS = {
+  interface MatrixValues { a: number; b: number; c: number; d: number; e: number; f: number; }
+  interface TransformState { type: number; matrix: object; angle: number; guard: unknown; onChange: unknown; }
+  interface AnimatedOptions { defaultValue?: string; }
+  interface AnimatedState { kind: string; element: Element; attr: string; options: AnimatedOptions; baseVal: unknown; animVal: unknown; }
+  var TRANSFORM_STATE = new WeakMap<object, TransformState>();
+  var TRANSFORM_CONSTANTS: Record<string, number> = {
     SVG_TRANSFORM_UNKNOWN: 0, SVG_TRANSFORM_MATRIX: 1,
     SVG_TRANSFORM_TRANSLATE: 2, SVG_TRANSFORM_SCALE: 3,
     SVG_TRANSFORM_ROTATE: 4, SVG_TRANSFORM_SKEWX: 5,
@@ -12,7 +16,7 @@
     define(SVGTransform, transformConstant, TRANSFORM_CONSTANTS[transformConstant]);
     define(SVGTransform.prototype, transformConstant, TRANSFORM_CONSTANTS[transformConstant]);
   }
-  function transformState(object) {
+  function transformState(object: object): TransformState {
     var state = TRANSFORM_STATE.get(object);
     if (state === undefined) throw new TypeError('Illegal invocation');
     return state;
@@ -23,10 +27,10 @@
                                  guard: null, onChange: null});
     return object;
   }
-  function guardTransform(state) {
+  function guardTransform(state: TransformState): void {
     if (typeof state.guard === 'function') state.guard();
   }
-  function changedTransform(state) {
+  function changedTransform(state: TransformState): void {
     if (typeof state.onChange === 'function') state.onChange();
   }
   accessor(SVGTransform.prototype, 'type', function () { return transformState(this).type; });
@@ -103,13 +107,13 @@
     state.type = 6;
     changedTransform(state);
   });
-  globalThis.__zipSvgTransformRead = function (object) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgTransformRead'] = function (object: object) {
     var state = transformState(object);
     var m = matrixState(state.matrix);
     return {type: state.type, angle: state.angle,
             a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f};
   };
-  globalThis.__zipSvgTransformWriteRaw = function (object: unknown, raw: { type: number; angle: number; a: number; b: number; c: number; d: number; e: number; f: number }) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgTransformWriteRaw'] = function (object: object, raw: { type: number; angle: number; a: number; b: number; c: number; d: number; e: number; f: number }) {
     var state = transformState(object);
     state.type = raw.type;
     state.angle = raw.angle;
@@ -117,12 +121,12 @@
     m.a = raw.a; m.b = raw.b; m.c = raw.c;
     m.d = raw.d; m.e = raw.e; m.f = raw.f;
   };
-  globalThis.__zipSvgTransformClone = function (object) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgTransformClone'] = function (object: object) {
     var copy = makeTransform();
-    globalThis.__zipSvgTransformWriteRaw(copy, globalThis.__zipSvgTransformRead(object));
+    globalThis.__zipSvgTransformWriteRaw(copy, globalThis.__zipSvgTransformRead(object) as { type: number; angle: number; a: number; b: number; c: number; d: number; e: number; f: number });
     return copy;
   };
-  globalThis.__zipSvgTransformBind = function (object, guard, onChange) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgTransformBind'] = function (object: object, guard: unknown, onChange: unknown) {
     var state = transformState(object);
     state.guard = guard;
     state.onChange = onChange;
@@ -143,22 +147,22 @@
   var SVGAnimatedNumberList = interfaceNamed('SVGAnimatedNumberList');
   var SVGAnimatedPreserveAspectRatio = interfaceNamed('SVGAnimatedPreserveAspectRatio');
 
-  var ANIMATED = new WeakMap();
-  function animatedState(object) {
+  var ANIMATED = new WeakMap<object, AnimatedState>();
+  function animatedState(object: object): AnimatedState {
     var state = ANIMATED.get(object);
     if (state === undefined) throw new TypeError('Illegal invocation');
     return state;
   }
-  function makeAnimated(prototype, length, kind, element, attr, options) {
+  function makeAnimated(prototype: object, length: number, kind: string, element: Element, attr: string, options: AnimatedOptions) {
     var object = Object.create(prototype);
-    var state = {kind: kind, element: element, attr: attr,
+    var state: AnimatedState = {kind: kind, element: element, attr: attr,
                  options: options || {}, baseVal: null, animVal: null};
     state.baseVal = makeBaseValue(state);
     state.animVal = makeAnimValue(state);
     ANIMATED.set(object, state);
     return object;
   }
-  function makeBaseValue(state) {
+  function makeBaseValue(state: AnimatedState): unknown {
     if (state.kind === 'length') {
       return makeLength({element: state.element, attr: state.attr,
                          defaultText: state.options.defaultValue || '0'});
@@ -169,7 +173,7 @@
     }
     return null;
   }
-  function makeAnimValue(state) {
+  function makeAnimValue(state: AnimatedState): unknown {
     if (state.kind === 'length') {
       return makeLength({element: state.element, attr: state.attr,
                          defaultText: state.options.defaultValue || '0',
@@ -197,13 +201,13 @@
       return state.animVal === null ? state.baseVal : state.animVal;
     });
 
-  function numberValue(state) {
+  function numberValue(state: AnimatedState): number {
     var raw = state.element.getAttribute(state.attr);
     var parsed = raw === null ? null : parseNumber(raw);
-    if (parsed === null) return state.options.defaultValue || 0;
+    if (parsed === null) return (state.options.defaultValue as unknown as number) || 0;
     return parsed;
   }
-  function animatedNumberValue(state) {
+  function animatedNumberValue(state: AnimatedState): number {
     var animated = animatedValue(state.element, state.attr);
     if (animated !== null) {
       var parsed = parseNumber(animated);
@@ -211,12 +215,12 @@
     }
     return numberValue(state);
   }
-  function pairRead(object, animated) {
+  function pairRead(object: object, animated: boolean): unknown {
     var hook = globalThis.__zipSvgPairRead;
     if (typeof hook !== 'function') return undefined;
     return hook(object, animated);
   }
-  function pairWrite(object, value) {
+  function pairWrite(object: object, value: unknown): boolean {
     var hook = globalThis.__zipSvgPairWrite;
     if (typeof hook !== 'function') return false;
     return hook(object, value) === true;
@@ -241,7 +245,7 @@
     });
 
   var XLINK_NS = 'http://www.w3.org/1999/xlink';
-  function stringValue(state) {
+  function stringValue(state: AnimatedState): string {
     if (state.attr === 'href' && state.element.namespaceURI === SVG_NS) {
       var own = typeof state.element.getAttributeNS === 'function'
         ? state.element.getAttributeNS(null, 'href')
@@ -254,7 +258,7 @@
     var raw = state.element.getAttribute(state.attr);
     return raw === null ? '' : String(raw);
   }
-  function writeString(state, value) {
+  function writeString(state: AnimatedState, value: unknown): void {
     var text = String(value);
     if (state.attr === 'href' && state.element.namespaceURI === SVG_NS) {
       var hasOwn = typeof state.element.hasAttributeNS === 'function'
@@ -282,12 +286,12 @@
       return stringValue(state);
     });
 
-  function booleanValue(state) {
+  function booleanValue(state: AnimatedState): boolean {
     var raw = state.element.getAttribute(state.attr);
     if (raw === null) return false;
     return String(raw).toLowerCase() !== 'false';
   }
-  function animatedBooleanValue(state) {
+  function animatedBooleanValue(state: AnimatedState): boolean {
     var animated = animatedValue(state.element, state.attr);
     if (animated !== null) return animated.toLowerCase() !== 'false';
     return booleanValue(state);
@@ -302,13 +306,13 @@
   accessor(SVGAnimatedBoolean.prototype, 'animVal',
     function () { return animatedBooleanValue(animatedState(this)); });
 
-  function integerValue(state) {
+  function integerValue(state: AnimatedState): number {
     var raw = state.element.getAttribute(state.attr);
     var parsed = raw === null ? null : parseInteger(raw);
-    if (parsed === null) return state.options.defaultValue || 0;
+    if (parsed === null) return (state.options.defaultValue as unknown as number) || 0;
     return parsed;
   }
-  function animatedIntegerValue(state) {
+  function animatedIntegerValue(state: AnimatedState): number {
     var animated = animatedValue(state.element, state.attr);
     if (animated !== null) {
       var parsed = parseInteger(animated);
@@ -340,42 +344,42 @@
 
   // The wrappers are created once per element and property, so reading a
   // property twice returns the same object (WebIDL [SameObject]).
-  var ELEMENT_VALUES = new WeakMap();
-  function cachedValue(element, key, make) {
+  var ELEMENT_VALUES = new WeakMap<object, Record<string, unknown>>();
+  function cachedValue(element: object, key: string, make: () => unknown): unknown {
     var table = ELEMENT_VALUES.get(element);
     if (table === undefined) {
-      table = Object.create(null);
+      table = Object.create(null) as Record<string, unknown>;
       ELEMENT_VALUES.set(element, table);
     }
     if (table[key] === undefined) table[key] = make();
     return table[key];
   }
-  globalThis.__zipSvgAnimatedLength = function (element, attr, defaultValue) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedLength'] = function (element: Element, attr: string, defaultValue: string | undefined) {
     return cachedValue(element, 'length:' + attr + ':' + (defaultValue || '0'),
       function () { return makeAnimated(SVGAnimatedLength.prototype, 0, 'length',
-                                        element, attr, {defaultValue: defaultValue}); });
+                                        element, attr, {defaultValue: defaultValue as unknown as string}); });
   };
-  globalThis.__zipSvgAnimatedAngle = function (element, attr, defaultValue) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedAngle'] = function (element: Element, attr: string, defaultValue: string | undefined) {
     return cachedValue(element, 'angle:' + attr + ':' + (defaultValue || '0'),
       function () { return makeAnimated(SVGAnimatedAngle.prototype, 0, 'angle',
-                                        element, attr, {defaultValue: defaultValue}); });
+                                        element, attr, {defaultValue: defaultValue as unknown as string}); });
   };
-  globalThis.__zipSvgAnimatedNumber = function (element, attr, defaultValue) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedNumber'] = function (element: Element, attr: string, defaultValue: number | undefined) {
     return cachedValue(element, 'number:' + attr + ':' + (defaultValue || 0),
       function () { return makeAnimated(SVGAnimatedNumber.prototype, 0, 'number',
-                                        element, attr, {defaultValue: defaultValue}); });
+                                        element, attr, {defaultValue: defaultValue as unknown as string}); });
   };
-  globalThis.__zipSvgAnimatedInteger = function (element, attr, defaultValue) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedInteger'] = function (element: Element, attr: string, defaultValue: number | undefined) {
     return cachedValue(element, 'integer:' + attr + ':' + (defaultValue || 0),
       function () { return makeAnimated(SVGAnimatedInteger.prototype, 0, 'integer',
-                                        element, attr, {defaultValue: defaultValue}); });
+                                        element, attr, {defaultValue: defaultValue as unknown as string}); });
   };
-  globalThis.__zipSvgAnimatedString = function (element, attr) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedString'] = function (element: Element, attr: string) {
     return cachedValue(element, 'string:' + attr,
       function () { return makeAnimated(SVGAnimatedString.prototype, 0, 'string',
                                         element, attr, {}); });
   };
-  globalThis.__zipSvgAnimatedBoolean = function (element, attr) {
+  (globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedBoolean'] = function (element: Element, attr: string) {
     return cachedValue(element, 'boolean:' + attr,
       function () { return makeAnimated(SVGAnimatedBoolean.prototype, 0, 'boolean',
                                         element, attr, {}); });

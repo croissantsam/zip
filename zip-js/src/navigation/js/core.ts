@@ -11,10 +11,77 @@
 
   var INTERNAL = Symbol('NavigationHistoryEntry');
 
-  function isUnserializableState(state) {
+  interface ScrollAnchor { element: Element | null; delta: number; }
+  interface NavActiveIntercept {
+    done: boolean;
+    event: NavigateEvent | null;
+    pending?: boolean | undefined;
+    scheduled?: boolean | undefined;
+    traverseIndex?: number | undefined;
+    committed?: Promise<unknown> | undefined;
+    finished?: Promise<unknown> | undefined;
+    resolve?: ((value: unknown) => void) | undefined;
+    reject?: ((error: unknown) => void) | undefined;
+    rejectCommitted?: ((error: unknown) => void) | undefined;
+  }
+  interface NavigateOptions {
+    history?: string;
+    info?: unknown;
+    state?: unknown;
+    userInitiated?: unknown;
+    sourceElement?: Element | null | undefined;
+    downloadRequest?: unknown;
+    formData?: unknown;
+    [key: string]: unknown;
+  }
+  interface NavigateEventFields {
+    cancelable?: boolean | undefined;
+    canIntercept?: boolean | undefined;
+    userInitiated?: boolean | undefined;
+    hashChange?: boolean | undefined;
+    info?: unknown;
+    sourceElement?: Element | null | undefined;
+    downloadRequest?: unknown;
+    formData?: unknown;
+    fresh?: boolean | undefined;
+  }
+  interface FinishPre {
+    committed: Promise<unknown>;
+    finished: Promise<unknown>;
+    resolveCommitted?: ((value: unknown) => void) | undefined;
+    rejectCommitted?: ((error: unknown) => void) | undefined;
+    resolveFinished?: ((value: unknown) => void) | undefined;
+    rejectFinished?: ((error: unknown) => void) | undefined;
+    record: NavActiveIntercept;
+  }
+  interface UpdateCurrentEntryOptions {
+    state?: unknown;
+    [key: string]: unknown;
+  }
+  interface NavFlags {
+    sourceElement?: Element | null | undefined;
+    crossDocument?: boolean | undefined;
+    sameDocument?: boolean | undefined;
+    historyAPI?: boolean | undefined;
+    forcePush?: boolean | undefined;
+    replace?: boolean | undefined;
+    hashChange?: boolean | undefined;
+    carryState?: boolean | undefined;
+    noScroll?: boolean | undefined;
+    skipHistorySync?: boolean | undefined;
+    noHashChangeEvent?: boolean | undefined;
+    info?: unknown;
+    downloadRequest?: unknown;
+    formData?: unknown;
+    formSubmission?: unknown;
+  }
+
+  function isUnserializableState(state: unknown) {
     if (state === null || typeof state !== 'object') return false;
-    if (typeof state.nodeType === 'number' && typeof state.nodeName === 'string') return true;
-    if (typeof state.window === 'object' && typeof state.document === 'object') return true;
+    if (typeof (state as { nodeType?: unknown }).nodeType === 'number' &&
+        typeof (state as { nodeName?: unknown }).nodeName === 'string') return true;
+    if (typeof (state as { window?: unknown }).window === 'object' &&
+        typeof (state as { document?: unknown }).document === 'object') return true;
     if (typeof WritableStream === 'function' && state instanceof WritableStream) return true;
     if (typeof SharedArrayBuffer === 'function' && state instanceof SharedArrayBuffer) return true;
     var tag = Object.prototype.toString.call(state);
@@ -22,7 +89,7 @@
       tag === '[object SharedArrayBuffer]';
   }
 
-  function copyState(state) {
+  function copyState(state: unknown) {
     if (state === undefined) {
       return undefined;
     }
@@ -51,26 +118,26 @@
     return 'about:blank';
   }
 
-  function stripHash(url) {
+  function stripHash(url: string) {
     var hash = url.indexOf('#');
     return hash < 0 ? url : url.slice(0, hash);
   }
 
-  function fragmentOf(url) {
+  function fragmentOf(url: string) {
     var hash = url.indexOf('#');
     return hash < 0 ? '' : url.slice(hash);
   }
 
-  function fragmentText(url) {
+  function fragmentText(url: string) {
     var hash = url.indexOf('#');
     return hash < 0 ? '' : url.slice(hash + 1);
   }
 
-  function sameDocumentURL(left, right) {
+  function sameDocumentURL(left: unknown, right: unknown) {
     return stripHash(String(left)) === stripHash(String(right));
   }
 
-  function originOf(url) {
+  function originOf(url: unknown) {
     try {
       return new URL(String(url)).origin;
     } catch (error) {
@@ -78,14 +145,14 @@
     }
   }
 
-  function sameOrigin(left, right) {
+  function sameOrigin(left: unknown, right: unknown) {
     return originOf(left) === originOf(right);
   }
 
   // Resolves a URL and keeps a trailing empty fragment marker, as the URL
   // parser of the engine drops it and navigating to an empty fragment must
   // differ from the current URL without a fragment.
-  function resolveTarget(value, base) {
+  function resolveTarget(value: unknown, base?: string) {
     var text = String(value);
     var url = null;
     try {
@@ -124,13 +191,13 @@
   }
 
   function uuid() {
-    var bytes = [];
+    var bytes: number[] = [];
     if (typeof crypto !== 'undefined' && crypto !== null &&
         typeof crypto.getRandomValues === 'function') {
       try {
         var raw = new Uint8Array(16);
         crypto.getRandomValues(raw);
-        for (var at = 0; at < 16; at++) bytes.push(raw[at]);
+        for (var at = 0; at < 16; at++) bytes.push(raw[at]!);
       } catch (error) {
         bytes = [];
       }
@@ -138,11 +205,11 @@
     while (bytes.length < 16) {
       bytes.push(Math.floor(Math.random() * 256));
     }
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
     var hex = '';
     for (var index = 0; index < 16; index++) {
-      var part = bytes[index].toString(16);
+      var part = bytes[index]!.toString(16);
       if (part.length < 2) part = '0' + part;
       hex += part;
       if (index === 3 || index === 5 || index === 7 || index === 9) hex += '-';
@@ -150,7 +217,7 @@
     return hex;
   }
 
-  function trustEvent(event) {
+  function trustEvent<T>(event: T): T {
     if (typeof globalThis.__zipTrustEvent === 'function') {
       try {
         globalThis.__zipTrustEvent(event);
@@ -159,10 +226,10 @@
     return event;
   }
 
-  function navigateErrorEvent(error, filename?: unknown) {
+  function navigateErrorEvent(error: unknown, filename?: unknown) {
     var message = error !== null && error !== undefined &&
-      error.name !== undefined && error.message !== undefined
-      ? String(error.name) + ': ' + String(error.message)
+      (error as { name?: unknown }).name !== undefined && (error as { message?: unknown }).message !== undefined
+      ? String((error as { name?: unknown }).name) + ': ' + String((error as { message?: unknown }).message)
       : String(error);
     return trustEvent(new ErrorEvent('navigateerror', {
       message: message,
@@ -173,7 +240,7 @@
     }));
   }
 
-  function hashTextOf(href) {
+  function hashTextOf(href: string) {
     var fragment = fragmentOf(href);
     return fragment === '#' ? '' : fragment;
   }
@@ -182,9 +249,9 @@
   // of a fragment target comes from the heights of the siblings before it.
   var scrollX = 0;
   var scrollY = 0;
-  var scrollAnchor = null;
+  var scrollAnchor: ScrollAnchor | null = null;
   var scrollGeneration = 0;
-  var targetFragment = null;
+  var targetFragment: string | null = null;
 
   function overflowAnchorNone() {
     try {
@@ -195,7 +262,7 @@
       }
       var styles = document_.querySelectorAll('style');
       for (var index = 0; index < styles.length; index++) {
-        var text = String(styles[index].textContent || '');
+        var text = String(styles[index]!.textContent || '');
         if (/overflow-anchor\s*:\s*none/i.test(text)) {
           return true;
         }
@@ -204,14 +271,14 @@
     return false;
   }
 
-  function heightPx(element) {
+  function heightPx(element: Element) {
     try {
       var style = typeof element.getAttribute === 'function'
         ? element.getAttribute('style') : null;
       if (typeof style !== 'string') return 0;
       var match = /(?:^|;)\s*height\s*:\s*([0-9.]+)(px|vh|vw|%)?/i.exec(style);
       if (match === null) return 0;
-      var number = parseFloat(match[1]);
+      var number = parseFloat(match[1]!);
       var unit = match[2] || 'px';
       var vh = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
       var vw = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
@@ -223,9 +290,9 @@
     }
   }
 
-  function offsetTop(element) {
+  function offsetTop(element: Element) {
     var total = 0;
-    var node = element;
+    var node: Element | null = element;
     while (node !== null && node !== undefined && node.nodeType === 1) {
       var name = String(node.localName || '').toLowerCase();
       if (name === 'body' || name === 'html') break;
@@ -242,17 +309,17 @@
     if (scrollAnchor !== null && scrollAnchor.element !== null &&
         scrollAnchor.element !== undefined && scrollAnchor.element.isConnected !== false &&
         !overflowAnchorNone()) {
-      return Math.max(0, offsetTop(scrollAnchor.element) + scrollAnchor.delta);
+      return Math.max(0, offsetTop(scrollAnchor.element) + scrollAnchor!.delta);
     }
     return Math.max(0, scrollY);
   }
 
-  function setScrollY(value, anchor) {
+  function setScrollY(value: unknown, anchor: ScrollAnchor | null) {
     scrollY = Number(value) || 0;
     scrollAnchor = anchor || null;
   }
 
-  function scrollToFragment(fragment) {
+  function scrollToFragment(fragment: string) {
     var decoded = fragment;
     try {
       decoded = decodeURIComponent(fragment);
@@ -272,17 +339,17 @@
     scrollGeneration += 1;
   }
 
-  function setTargetFragment(url) {
+  function setTargetFragment(url: unknown) {
     var fragment = fragmentText(String(url));
     var decoded = fragment;
     try {
       decoded = decodeURIComponent(fragment);
     } catch (error) {}
     targetFragment = decoded;
-    globalThis.__zipTargetFragment = decoded;
+    (globalThis as unknown as { __zipTargetFragment: string }).__zipTargetFragment = decoded;
   }
 
-  function applyScrollForURL(url, restoreY) {
+  function applyScrollForURL(url: unknown, restoreY: unknown) {
     if (restoreY !== undefined && restoreY !== null) {
       setScrollY(restoreY, null);
       scrollGeneration += 1;
@@ -293,14 +360,14 @@
   }
 
   function installScrollSurface() {
-    function define(name, value) {
+    function define(name: string, value: unknown) {
       try {
         Object.defineProperty(globalThis, name, {
           value: value, writable: true, configurable: true
         });
       } catch (error) {}
     }
-    function defineGetter(name, getter) {
+    function defineGetter(name: string, getter: () => unknown) {
       try {
         Object.defineProperty(globalThis, name, {
           get: getter, configurable: true
@@ -311,7 +378,7 @@
     defineGetter('scrollY', function () { return currentScrollY(); });
     defineGetter('pageXOffset', function () { return scrollX; });
     defineGetter('pageYOffset', function () { return currentScrollY(); });
-    define('scrollTo', function scrollTo(x, y) {
+    define('scrollTo', function scrollTo(x: { left?: number; top?: number } | string | number | null | undefined, y: unknown) {
       if (x !== null && typeof x === 'object') {
         if (typeof x.left === 'number') scrollX = x.left;
         if (typeof x.top === 'number') scrollY = x.top;
@@ -322,7 +389,7 @@
       scrollAnchor = null;
       scrollGeneration += 1;
     });
-    define('scrollBy', function scrollBy(x, y) {
+    define('scrollBy', function scrollBy(x: { left?: number; top?: number } | string | number | null | undefined, y: unknown) {
       var dx = 0;
       var dy = 0;
       if (x !== null && typeof x === 'object') {
@@ -334,18 +401,18 @@
       }
       scrollX += dx;
       if (scrollAnchor !== null && !overflowAnchorNone()) {
-        scrollAnchor.delta += dy;
+        scrollAnchor!.delta += dy;
       } else {
         scrollY += dy;
       }
       scrollGeneration += 1;
     });
-    define('scroll', function scroll(x, y) {
-      globalThis.scrollTo(x, y);
+    define('scroll', function scroll(x: unknown, y: unknown) {
+      (globalThis.scrollTo as unknown as (x: unknown, y: unknown) => void)(x, y);
     });
   }
 
-  function commitLocation(url) {
+  function commitLocation(url: unknown) {
     var resolved = resolveTarget(url, address());
     var href = resolved === null ? String(url) : resolved.href;
     var location = globalThis.location;
@@ -363,7 +430,7 @@
   class NavigationHistoryEntry extends EventTarget {
     declare __zipOnDispose: ((event: Event) => void) | null;
     declare __zipDisposeHandler: ((event: Event) => void) | null;
-    constructor(token) {
+    constructor(token: symbol) {
       if (token !== INTERNAL) {
         throw new TypeError('Illegal constructor');
       }

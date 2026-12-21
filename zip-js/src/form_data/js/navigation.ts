@@ -1,4 +1,4 @@
-  function encodeActionUrl(address, encoding) {
+  function encodeActionUrl(address: unknown, encoding: unknown): string {
     if (encodingKey(encoding) === 'utf-8') return String(address);
     // Percent-encoded UTF-8 bytes of the action URL decode to characters and
     // encode again in the submission encoding.
@@ -13,14 +13,15 @@
     var text = usvString(source);
     var out = '';
     for (var index = 0; index < text.length; index++) {
-      var code = text.codePointAt(index);
+      var code = text.codePointAt(index)!;
       if (code > 0xFFFF) index += 1;
       if (code < 0x80) {
         out += String.fromCharCode(code);
       } else {
         var bytes = charsetBytes(String.fromCodePoint(code), encoding);
         for (var at = 0; at < bytes.length; at++) {
-          out += '%' + (bytes[at] < 16 ? '0' : '') + bytes[at].toString(16).toUpperCase();
+          var byte = bytes[at]!;
+          out += '%' + (byte < 16 ? '0' : '') + byte.toString(16).toUpperCase();
         }
       }
     }
@@ -30,7 +31,7 @@
   // The query goes before the fragment, and joins the query of the action.
   // A GET submission replaces the query of the action URL with the entry list,
   // even when the action URL already carries a query.
-  function withQuery(address, query) {
+  function withQuery(address: string, query: string): string {
     var hash = address.indexOf('#');
     var fragment = hash < 0 ? '' : address.slice(hash);
     var base = hash < 0 ? address : address.slice(0, hash);
@@ -42,7 +43,7 @@
   // The encoding a submission declares. A form with no attribute answers
   // `application/x-www-form-urlencoded`, which is also the default of the IDL
   // attribute, so the entry list below is always urlencoded.
-  function enctypeOf(form) {
+  function enctypeOf(form: FormControlLike): string {
     var value = form.enctype;
     return typeof value === 'string' && value !== ''
       ? value : 'application/x-www-form-urlencoded';
@@ -50,13 +51,13 @@
 
   // A submission the realm cannot perform alone reaches the host through this
   // hook. A host with no navigation refuses, and the realm keeps the fallbacks.
-  function submitToHost(form, data, method, target, url, encoding) {
+  function submitToHost(form: FormControlLike, data: FormDataLike, method: string, target: string, url: string, encoding: unknown): boolean {
     if (typeof globalThis.__zipFormSubmitRequest !== 'function') return false;
     return globalThis.__zipFormSubmitRequest(
       url, method, target, enctypeOf(form), queryOf(data, encoding)) === true;
   }
 
-  function formNavigationWindow(target) {
+  function formNavigationWindow(target: string): unknown {
     if (target === '' || target === '_self' || target === '_top' ||
         target === '_parent' || target === '_blank') {
       return globalThis;
@@ -84,7 +85,7 @@
 
   // The referrer that a form submission sends, as the policy of the form's
   // document gives it.
-  function submissionReferrer(form, address) {
+  function submissionReferrer(form: FormControlLike, address: string): string {
     var document_ = form.ownerDocument;
     var page = '';
     if (document_ && typeof document_.URL === 'string' &&
@@ -112,7 +113,7 @@
 
   // A submission whose target names no frame opens a new top-level window of
   // that name, as a browser does, with the referrer of the form's document.
-  function openNamedTarget(form, target, address) {
+  function openNamedTarget(form: FormControlLike, target: string, address: string): boolean {
     if (target === '' || target === '_self' || target === '_parent' ||
         target === '_top' || target === '_blank') {
       return false;

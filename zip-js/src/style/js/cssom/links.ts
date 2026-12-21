@@ -1,18 +1,18 @@
-  function makeSheet(text) {
+  function makeSheet(text: unknown): CSSStyleSheet {
     var sheet = Object.create(CSSStyleSheet.prototype);
     var rawRules = parseRules(text);
     var rules = [];
     for (var index = 0; index < rawRules.length; index++) {
       var rawRule = rawRules[index];
-      if (rawRule.importPrelude !== undefined) {
-        var importMatch = /^@import\s+(?:url\(\s*)?(['"]?)([^'\"\)\s]+)\1/i.exec(rawRule.importPrelude);
+      if (rawRule!.importPrelude !== undefined) {
+        var importMatch = /^@import\s+(?:url\(\s*)?(['"]?)([^'\"\)\s]+)\1/i.exec(rawRule!.importPrelude);
         if (importMatch === null) continue;
         var importHref = importMatch[2];
         var importRule = Object.create(CSSImportRule.prototype);
         var importSheet = Object.create(CSSStyleSheet.prototype);
         Object.defineProperty(importRule, 'type', {value: 3, enumerable: true, configurable: true});
         Object.defineProperty(importRule, 'cssText', {
-          value: rawRule.importPrelude + ';', enumerable: true, configurable: true
+          value: rawRule!.importPrelude + ';', enumerable: true, configurable: true
         });
         Object.defineProperty(importRule, '__zipImportSheet', {
           value: importSheet, configurable: true
@@ -28,7 +28,7 @@
         rules.push(importRule);
         continue;
       }
-      if (rawRule.__zipCounter !== undefined) {
+      if (rawRule!.__zipCounter !== undefined) {
         Object.defineProperty(rawRule, '__zipSheet', {
           value: sheet, configurable: true
         });
@@ -46,18 +46,18 @@
     return sheet;
   }
 
-  function styleElementBlockedByCSP(element) {
+  function styleElementBlockedByCSP(element: Element | null | undefined): boolean {
     return element !== null && element !== undefined &&
-      element.__zipCSPBlockedStyle === true;
+      (element as unknown as { __zipCSPBlockedStyle?: boolean }).__zipCSPBlockedStyle === true;
   }
-  function styleElementTypeIsCss(element) {
+  function styleElementTypeIsCss(element: Element): boolean {
     if (styleElementBlockedByCSP(element)) return false;
     var raw = typeof element.getAttribute === 'function'
       ? element.getAttribute('type') : null;
     if (raw === null || raw === undefined || String(raw).trim() === '') return true;
     return String(raw).trim().toLowerCase() === 'text/css';
   }
-  function mediaQueryMatches(query) {
+  function mediaQueryMatches(query: string): boolean {
     var text = String(query).trim().toLowerCase();
     if (text === '' || text === 'all' || text === 'screen' || text === 'only screen') {
       return true;
@@ -69,21 +69,21 @@
     if (text.slice(0, 4) === 'all ') return true;
     return false;
   }
-  function styleMediaMatches(element) {
+  function styleMediaMatches(element: Element): boolean {
     var raw = typeof element.getAttribute === 'function'
       ? element.getAttribute('media') : null;
     if (raw === null || raw === undefined || String(raw).trim() === '') return true;
     var queries = String(raw).split(',');
     for (var index = 0; index < queries.length; index++) {
-      if (mediaQueryMatches(queries[index])) return true;
+      if (mediaQueryMatches(queries[index]!)) return true;
     }
     return false;
   }
-  function styleSheetFor(element) {
+  function styleSheetFor(element: Element): CSSStyleSheet | null {
     if (element.isConnected !== true) {
       return null;
     }
-    if (element.__zipStylePending === true) {
+    if ((element as unknown as { __zipStylePending?: boolean }).__zipStylePending === true) {
       return null;
     }
     if (!styleElementTypeIsCss(element)) return null;
@@ -102,7 +102,7 @@
     return sheet;
   }
 
-  function relTokens(element) {
+  function relTokens(element: Element): string[] {
     var raw = typeof element.getAttribute === 'function'
       ? element.getAttribute('rel') : null;
     if (raw === null || raw === undefined) return [];
@@ -111,15 +111,15 @@
     });
   }
 
-  function isStylesheetLink(element) {
+  function isStylesheetLink(element: Element): boolean {
     return relTokens(element).indexOf('stylesheet') !== -1;
   }
 
-  function isAlternateLink(element) {
+  function isAlternateLink(element: Element): boolean {
     return relTokens(element).indexOf('alternate') !== -1;
   }
 
-  function linkActive(element) {
+  function linkActive(element: Element): boolean {
     if (element.isConnected !== true || !isStylesheetLink(element)) {
       return false;
     }
@@ -131,10 +131,10 @@
     if (name === '') return false;
     var document_ = element.ownerDocument || globalThis.document;
     return document_ !== null && document_ !== undefined &&
-      document_.__zipDefaultStyleTitle === name;
+      (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle === name;
   }
 
-  function linkCssText(element) {
+  function linkCssText(element: Element): string {
     var href = typeof element.getAttribute === 'function'
       ? element.getAttribute('href') : null;
     if (href === null || href === undefined) return '';
@@ -158,7 +158,7 @@
     localName?: string;
     __zipStylePending?: boolean;
   }
-  globalThis.__zipSetStylePending = function (element: StylePendingElement, pending) {
+  globalThis.__zipSetStylePending = function (element: StylePendingElement, pending: unknown) {
     if (element === null || typeof element !== 'object' ||
         element.localName !== 'style') {
       return;
@@ -168,8 +168,8 @@
     } else if (element.__zipStylePending === true) {
       delete element.__zipStylePending;
     }
-  };
-  function cssPageInfo(element) {
+  } as unknown as (...args: unknown[]) => unknown;
+  function cssPageInfo(element: Element | Document | null | undefined): { doc: Document | null; page: string; policy: string; base: string } {
     var doc = element && element.ownerDocument
       ? element.ownerDocument
       : (typeof document === 'undefined' ? null : document);
@@ -183,8 +183,8 @@
     var policy = '';
     if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
       policy = globalThis.__zipReferrerPolicyOf(doc) as string;
-    } else if (doc && typeof doc.__zipReferrerPolicy === 'string') {
-      policy = doc.__zipReferrerPolicy;
+    } else if (doc && typeof (doc as unknown as { __zipReferrerPolicy?: unknown }).__zipReferrerPolicy === 'string') {
+      policy = (doc as unknown as { __zipReferrerPolicy?: string }).__zipReferrerPolicy!;
     }
     if (page === '' || page === 'about:blank' || page === 'about:srcdoc') {
       try {

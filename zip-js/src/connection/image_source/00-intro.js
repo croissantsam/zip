@@ -503,7 +503,7 @@ function mathValue(token, viewport, fontSize, rootFontSize) {
     var font = fontSize;
     var root = rootFontSize;
     var position = { index: 0 };
-    var tokens = token.tokens;
+    var tokens = token.tokens ?? [];
     function skipWs() {
         while (position.index < tokens.length && tokens[position.index].kind === 'ws') {
             position.index++;
@@ -609,7 +609,7 @@ function mathValue(token, viewport, fontSize, rootFontSize) {
         if (current.kind === 'block' && current.open === '(') {
             var saved = tokens;
             var savedPos = position.index;
-            tokens = current.tokens;
+            tokens = current.tokens ?? [];
             position.index = 0;
             var value = parseSum();
             skipWs();
@@ -1421,9 +1421,9 @@ function selectImageSource(img) {
     return { url: url, density: selected.density,
         fromSrcset: selected.fromSrcset === true };
 }
-globalThis.__zipImageParseSrcset = parseSrcsetAttribute;
-globalThis.__zipImageSelectSource = selectImageSource;
-globalThis.__zipImageCurrentSrc = function (node) {
+globalThis['__zipImageParseSrcset'] = parseSrcsetAttribute;
+globalThis['__zipImageSelectSource'] = selectImageSource;
+globalThis['__zipImageCurrentSrc'] = function (node) {
     if (node === null || typeof node !== 'object' || node.localName !== 'img') {
         return '';
     }
@@ -1435,7 +1435,7 @@ globalThis.__zipImageCurrentSrc = function (node) {
     var selected = selectImageSource(node);
     return selected === null ? '' : selected.url;
 };
-globalThis.__zipImageSourceChanged = function (node) {
+globalThis['__zipImageSourceChanged'] = function (node) {
     if (node === null || typeof node !== 'object' || node.nodeType !== 1)
         return;
     if (node.localName === 'image' &&

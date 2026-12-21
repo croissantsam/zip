@@ -42,7 +42,7 @@
         return typeof name === 'string' && VALID.test(name) && RESERVED[name] !== true;
     }
     function syntaxError(message) {
-        return new DOMException(message, 'SyntaxError');
+        return new DOMException(String(message), 'SyntaxError');
     }
     // element -> {state: 'custom' | 'undefined' | 'failed', def, registry}
     var STATES = new WeakMap();

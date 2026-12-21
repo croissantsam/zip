@@ -1,9 +1,9 @@
-  function TouchList(items) {
+  function TouchList(this: TouchListLike, items: unknown[]) {
     for (var index = 0; index < items.length; index += 1) this[index] = items[index];
     this.length = items.length;
   }
 
-  TouchList.prototype.item = function (index) {
+  TouchList.prototype.item = function (this: TouchListLike, index: unknown) {
     if (arguments.length < 1) {
       throw new TypeError("Failed to execute 'item' on 'TouchList': 1 argument required, but only 0 present.");
     }
@@ -11,7 +11,7 @@
     return item === undefined ? null : item;
   };
 
-  function Touch(init) {
+  function Touch(this: object, init: unknown) {
     if (!(this instanceof Touch)) {
       throw new TypeError("Failed to construct 'Touch': constructor requires 'new'.");
     }
@@ -38,7 +38,7 @@
       azimuthAngle: numberMember(dict, 'azimuthAngle'),
       touchType: String(member(dict, 'touchType', 'direct'))
     };
-    states.set(this, touch);
+    states.set(this, touch as unknown as EventState);
   }
 
   ['identifier', 'target', 'clientX', 'clientY', 'pageX', 'pageY', 'screenX',
@@ -48,20 +48,23 @@
     getter(Touch.prototype, name, field(name));
   });
 
-  function touchListOf(init, name) {
+  function touchListOf(init: EventInitDict, name: string) {
     var value = init[name];
-    if (value === undefined || value === null) return new TouchList([]);
-    return new TouchList(Array.prototype.slice.call(value));
+    if (value === undefined || value === null) {
+      return new (TouchList as unknown as new (items: unknown[]) => TouchListLike)([]);
+    }
+    return new (TouchList as unknown as new (items: unknown[]) => TouchListLike)(
+      Array.prototype.slice.call(value));
   }
 
-  function TouchEvent(type, eventInitDict) {
+  function TouchEvent(this: object, type: unknown, eventInitDict: unknown) {
     if (!(this instanceof TouchEvent)) {
       throw new TypeError("Failed to construct 'TouchEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('TouchEvent');
     var init = dictionary(eventInitDict);
     UIEvent.call(this, type, init);
-    var state = states.get(this);
+    var state = states.get(this)!;
     modifiers(init, state);
     state.touches = touchListOf(init, 'touches');
     state.targetTouches = touchListOf(init, 'targetTouches');
@@ -83,18 +86,18 @@
     Object.defineProperty((pair[1] as {prototype: object}).prototype, 'constructor', {
       value: pair[1], writable: true, configurable: true
     });
-    globalThis[pair[0] as string] = pair[1];
+    (globalThis as unknown as Record<string, unknown>)[pair[0] as string] = pair[1];
   });
 
   // The legacy init methods of the same interfaces. A call during a dispatch
   // changes nothing, as the DOM standard says of `initEvent`.
-  function editableState(event, name) {
+  function editableState(event: unknown, name: unknown): EventState | null {
     if (arguments.length < 1) throw noType(name);
     var state = stateOf(event);
     return state.dispatching ? null : state;
   }
 
-  UIEvent.prototype.initUIEvent = function (type, bubbles, cancelable, view, detail) {
+  UIEvent.prototype.initUIEvent = function (this: EventMethodHost, type: unknown, bubbles: unknown, cancelable: unknown, view: unknown, detail: unknown) {
     var state = editableState(this, 'initUIEvent');
     if (state === null) return;
     this.initEvent(type, bubbles, cancelable);
@@ -102,9 +105,9 @@
     state.detail = detail === undefined ? 0 : Number(detail);
   };
 
-  MouseEvent.prototype.initMouseEvent = function (type, bubbles, cancelable, view,
-      detail, screenX, screenY, clientX, clientY, ctrlKey, altKey, shiftKey,
-      metaKey, button, relatedTarget) {
+  MouseEvent.prototype.initMouseEvent = function (this: EventMethodHost, type: unknown, bubbles: unknown, cancelable: unknown, view: unknown,
+      detail: unknown, screenX: unknown, screenY: unknown, clientX: unknown, clientY: unknown, ctrlKey: unknown, altKey: unknown, shiftKey: unknown,
+      metaKey: unknown, button: unknown, relatedTarget: unknown) {
     var state = editableState(this, 'initMouseEvent');
     if (state === null) return;
     this.initUIEvent(type, bubbles, cancelable, view, detail);
@@ -120,8 +123,8 @@
     state.relatedTarget = relatedTarget === undefined ? null : relatedTarget;
   };
 
-  KeyboardEvent.prototype.initKeyboardEvent = function (type, bubbles, cancelable,
-      view, key, location, modifiers, repeat) {
+  KeyboardEvent.prototype.initKeyboardEvent = function (this: EventMethodHost, type: unknown, bubbles: unknown, cancelable: unknown,
+      view: unknown, key: unknown, location: unknown, modifiers: unknown, repeat: unknown) {
     var state = editableState(this, 'initKeyboardEvent');
     if (state === null) return;
     this.initUIEvent(type, bubbles, cancelable, view, location);
@@ -138,14 +141,14 @@
 
   // `ErrorEvent` carries the message and the thrown value of a reported
   // exception, and never bubbles.
-  function ErrorEvent(type, eventInitDict) {
+  function ErrorEvent(this: object, type: unknown, eventInitDict: unknown) {
     if (!(this instanceof ErrorEvent)) {
       throw new TypeError("Failed to construct 'ErrorEvent': constructor requires 'new'.");
     }
     if (arguments.length < 1) throw noType('ErrorEvent');
     var init = dictionary(eventInitDict);
     Event.call(this, type, init);
-    var state = states.get(this);
+    var state = states.get(this)!;
     state.message = String(member(init, 'message', ''));
     state.filename = String(member(init, 'filename', ''));
     state.lineno = numberMember(init, 'lineno');
@@ -162,14 +165,14 @@
     getter(ErrorEvent.prototype, name, field(name));
   });
 
-  function ClipboardEvent(type, eventInitDict) {
+  function ClipboardEvent(this: object, type: unknown, eventInitDict: unknown) {
     if (!(this instanceof ClipboardEvent)) {
       throw new TypeError("Failed to construct 'ClipboardEvent': Please use the 'new' operator.");
     }
     if (arguments.length < 1) throw noType('ClipboardEvent');
     var init = dictionary(eventInitDict);
     Event.call(this, type, init);
-    var state = states.get(this);
+    var state = states.get(this)!;
     state.clipboardData = member(init, 'clipboardData', null);
   }
 
@@ -180,7 +183,7 @@
   Object.defineProperty(ClipboardEvent.prototype, Symbol.toStringTag, {
     value: 'ClipboardEvent', configurable: true
   });
-  getter(ClipboardEvent.prototype, 'clipboardData', function () {
+  getter(ClipboardEvent.prototype, 'clipboardData', function (this: object) {
     return stateOf(this).clipboardData;
   });
   (globalThis as unknown as { ClipboardEvent: unknown }).ClipboardEvent = ClipboardEvent;
@@ -189,10 +192,10 @@
   Object.defineProperty(CustomEvent.prototype, 'constructor', {
     value: CustomEvent, writable: true, configurable: true
   });
-  getter(CustomEvent.prototype, 'detail', function () {
+  getter(CustomEvent.prototype, 'detail', function (this: object) {
     return stateOf(this).detail;
   });
-  CustomEvent.prototype.initCustomEvent = function (type, bubbles, cancelable, detail) {
+  CustomEvent.prototype.initCustomEvent = function (this: EventMethodHost, type: unknown, bubbles: unknown, cancelable: unknown, detail: unknown) {
     if (arguments.length < 1) throw noType('initCustomEvent');
     var state = stateOf(this);
     if (state.dispatching) return;

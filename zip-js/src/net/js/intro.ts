@@ -12,16 +12,122 @@
   }
   (globalThis as unknown as { __zipNetworkClasses: boolean }).__zipNetworkClasses = true;
 
-  var HEADERS = new WeakMap();
-  var REQUESTS = new WeakMap();
-  var RESPONSES = new WeakMap();
-  var ITERATORS = new WeakMap();
+  interface HeaderState {
+    list: [string, string][];
+    guard: string;
+    names?: Record<string, string>;
+  }
+  interface HeadersLike {
+    get(name: string): string | null;
+    has(name: string): boolean;
+    set(name: unknown, value: unknown): void;
+    append(name: unknown, value: unknown): void;
+  }
+  interface IteratorLike {
+    next(): { done?: boolean; value?: unknown };
+  }
+  interface BodySource {
+    buffer: Uint8Array | null;
+    stream: StreamLike | null;
+  }
+  interface BodyRecord {
+    [key: string]: unknown;
+    buffer: Uint8Array | null;
+    stream: StreamLike | null;
+    bodyUsed?: boolean;
+    nullBody?: boolean;
+    signal?: AbortSignalLike | undefined;
+    state?: HeaderState;
+    headers?: HeadersLike | undefined;
+  }
+  interface BodyOwner {
+    __zipBody?: BodyRecord;
+    headers?: HeadersLike;
+    text(): Promise<string>;
+  }
+  interface StreamControllerLike {
+    close(): void;
+    enqueue(chunk: Uint8Array): void;
+  }
+  interface BodyReaderResult {
+    done?: boolean;
+    value?: unknown;
+  }
+  interface BodyReader {
+    read(): Promise<BodyReaderResult>;
+    releaseLock?: () => void;
+  }
+  interface ChunkReader {
+    getReader(): BodyReader;
+  }
+  interface MimeType {
+    essence: string;
+    parameters: [string, string][];
+  }
+
+  var HEADERS = new WeakMap<object, HeaderState>();
+  var REQUESTS = new WeakMap<object, RequestState>();
+  var RESPONSES = new WeakMap<object, ResponseState>();
+  interface AbortSignalLike { aborted: boolean; reason?: unknown; addEventListener?: (type: string, listener: EventListenerOrEventListenerObject, options?: unknown) => void; removeEventListener?: (type: string, listener: EventListenerOrEventListenerObject) => void; }
+  interface StreamLike {
+    locked?: boolean;
+    getReader?: () => { read(): Promise<{ done?: boolean; value?: unknown }>; releaseLock?: () => void };
+    tee?: () => StreamLike[];
+    pipeThrough?: (transform: unknown) => unknown;
+    cancel?: (reason?: unknown) => Promise<void> | void;
+  }
+  interface RequestState {
+    [key: string]: unknown;
+    url: string;
+    method: string;
+    mode: string;
+    keepalive: boolean;
+    redirect: string;
+    referrer: string;
+    referrerPolicy: string;
+    cache: string;
+    credentials: string;
+    duplex: string;
+    integrity: string;
+    destination: string;
+    isReloadNavigation: boolean;
+    isHistoryNavigation: boolean;
+    signal: AbortSignalLike | undefined;
+    state: HeaderState;
+    bodyUsed: boolean;
+    nullBody: boolean;
+    buffer: Uint8Array | null;
+    stream: StreamLike | null;
+    headers?: HeadersLike;
+  }
+  interface ResponseState {
+    [key: string]: unknown;
+    status: number;
+    statusText: string;
+    type: string;
+    url: string;
+    redirected: boolean;
+    nullBody?: boolean;
+    state: HeaderState;
+    bodyUsed?: boolean;
+    buffer: Uint8Array | null;
+    stream: StreamLike | null;
+    signal?: AbortSignalLike | undefined;
+    headers?: HeadersLike;
+  }
+  interface IteratorState {
+    list: [string, string][];
+    kind: string;
+    index: number;
+  }
+
+  var ITERATORS = new WeakMap<object, IteratorState>();
 
   // ---------------------------------------------------------------- bytes --
 
   // A header name or value is a byte string in the standard. A code point above
   // 255 has no byte, so the conversion throws, as WebIDL says.
-  function toByteString(value) {
+  function toByteString(value: unknown): string {
     var text = String(value);
     for (var index = 0; index < text.length; index++) {
       if (text.charCodeAt(index) > 0xff) {
@@ -33,7 +139,7 @@
 
   // The content type a body implies, or null when it implies none. A Blob
   // with no type and a buffer impose none.
-  function bodyContentType(body) {
+  function bodyContentType(body: unknown): string | null {
     if (body === null || body === undefined) {
       return null;
     }
@@ -64,16 +170,16 @@
   // Response body, and `formData()` reads it back.
   var FORM_BOUNDARY = '----ZipFormBoundary7MA4YWxkTrZu0gW';
 
-  function escapeMultipartName(text) {
+  function escapeMultipartName(text: unknown): string {
     return String(text).replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/"/g, '%22');
   }
 
-  function unescapeMultipartName(text) {
+  function unescapeMultipartName(text: unknown): string {
     return String(text).replace(/%22/g, '"').replace(/%0D/g, '\r').replace(/%0A/g, '\n');
   }
 
-  function serializeFormData(form) {
-    var parts = [];
+  function serializeFormData(form: FormData): Uint8Array {
+    var parts: Uint8Array[] = [];
     var iterator = form.entries();
     for (;;) {
       var step = iterator.next();
@@ -106,13 +212,13 @@
     parts.push(encodeUtf8('--' + FORM_BOUNDARY + '--\r\n'));
     var total = 0;
     for (var index = 0; index < parts.length; index++) {
-      total += parts[index].length;
+      total += parts[index]!.length;
     }
     var out = new Uint8Array(total);
     var at = 0;
     for (index = 0; index < parts.length; index++) {
-      out.set(parts[index], at);
-      at += parts[index].length;
+      out.set(parts[index]!, at);
+      at += parts[index]!.length;
     }
     return out;
   }
@@ -120,10 +226,10 @@
   // The bytes of a body source, and the stream when the body is one. A
   // `FormData` is serialized here so the host and `formData()` see the same
   // bytes.
-  function bodySource(body) {
+  function bodySource(body: unknown): BodySource {
     if (typeof globalThis.ReadableStream === 'function' &&
         body instanceof globalThis.ReadableStream) {
-      return { buffer: null, stream: body };
+      return { buffer: null, stream: body as unknown as StreamLike };
     }
     if (typeof FormData === 'function' && body instanceof FormData) {
       return { buffer: serializeFormData(body), stream: null };
@@ -133,7 +239,7 @@
 
   // UTF-8 without TextEncoder: a lone surrogate becomes U+FFFD, as the
   // standard encoder does.
-  function encodeUtf8(text) {
+  function encodeUtf8(text: string): Uint8Array {
     var bytes = [];
     for (var index = 0; index < text.length; index++) {
       var code = text.charCodeAt(index);
@@ -165,35 +271,35 @@
   // UTF-8 without TextDecoder. A malformed sequence becomes U+FFFD. One
   // leading byte order mark is not part of the text, as the UTF-8 decode
   // algorithm of the Encoding standard says.
-  function decodeUtf8(bytes, keepBom) {
+  function decodeUtf8(bytes: Uint8Array, keepBom: boolean): string {
     var text = '';
     var index = 0;
-    if (!keepBom && bytes.length >= 3 && bytes[0] === 0xef &&
-        bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    if (!keepBom && bytes.length >= 3 && bytes[0]! === 0xef &&
+        bytes[1]! === 0xbb && bytes[2]! === 0xbf) {
       index = 3;
     }
     while (index < bytes.length) {
-      var byte = bytes[index];
+      var byte = bytes[index]!;
       var code = 0xfffd;
       var width = 1;
       if (byte < 0x80) {
         code = byte;
       } else if (byte >= 0xc2 && byte <= 0xdf && index + 1 < bytes.length &&
-                 (bytes[index + 1] & 0xc0) === 0x80) {
-        code = ((byte & 0x1f) << 6) | (bytes[index + 1] & 0x3f);
+                 (bytes[index + 1]! & 0xc0) === 0x80) {
+        code = ((byte & 0x1f) << 6) | (bytes[index + 1]! & 0x3f);
         width = 2;
       } else if (byte >= 0xe0 && byte <= 0xef && index + 2 < bytes.length &&
-                 (bytes[index + 1] & 0xc0) === 0x80 &&
-                 (bytes[index + 2] & 0xc0) === 0x80) {
-        code = ((byte & 0x0f) << 12) | ((bytes[index + 1] & 0x3f) << 6) |
-               (bytes[index + 2] & 0x3f);
+                 (bytes[index + 1]! & 0xc0) === 0x80 &&
+                 (bytes[index + 2]! & 0xc0) === 0x80) {
+        code = ((byte & 0x0f) << 12) | ((bytes[index + 1]! & 0x3f) << 6) |
+               (bytes[index + 2]! & 0x3f);
         width = 3;
       } else if (byte >= 0xf0 && byte <= 0xf4 && index + 3 < bytes.length &&
-                 (bytes[index + 1] & 0xc0) === 0x80 &&
-                 (bytes[index + 2] & 0xc0) === 0x80 &&
-                 (bytes[index + 3] & 0xc0) === 0x80) {
-        code = ((byte & 0x07) << 18) | ((bytes[index + 1] & 0x3f) << 12) |
-               ((bytes[index + 2] & 0x3f) << 6) | (bytes[index + 3] & 0x3f);
+                 (bytes[index + 1]! & 0xc0) === 0x80 &&
+                 (bytes[index + 2]! & 0xc0) === 0x80 &&
+                 (bytes[index + 3]! & 0xc0) === 0x80) {
+        code = ((byte & 0x07) << 18) | ((bytes[index + 1]! & 0x3f) << 12) |
+               ((bytes[index + 2]! & 0x3f) << 6) | (bytes[index + 3]! & 0x3f);
         width = 4;
       }
       if (code > 0xffff) {
@@ -208,7 +314,7 @@
   }
 
   // A body is bytes. A string is encoded as UTF-8, a buffer is copied.
-  function toBodyBytes(body) {
+  function toBodyBytes(body: unknown): Uint8Array | null {
     if (body === null || body === undefined) {
       return null;
     }
@@ -232,7 +338,7 @@
         typeof (Blob as unknown as { __bytes?: unknown }).__bytes === 'function') {
       return new Uint8Array((Blob as unknown as { __bytes: (blob: unknown) => ArrayBufferLike }).__bytes(body));
     }
-    if (typeof body === 'object' && typeof body.arrayBuffer === 'function') {
+    if (typeof body === 'object' && typeof (body as { arrayBuffer?: unknown }).arrayBuffer === 'function') {
       return null;
     }
     if (typeof globalThis.ReadableStream === 'function' &&
@@ -243,17 +349,17 @@
   }
 
   // The bytes of one string, one byte per character: the host form.
-  function toByteStringBody(bytes) {
+  function toByteStringBody(bytes: Uint8Array): string {
     var text = '';
     for (var index = 0; index < bytes.length; index += 0x2000) {
       text += String.fromCharCode.apply(
-        null, bytes.subarray(index, Math.min(index + 0x2000, bytes.length)));
+        null, bytes.subarray(index, Math.min(index + 0x2000, bytes.length)) as unknown as number[]);
     }
     return text;
   }
 
   // The reverse: a string with one code point per byte.
-  function fromByteStringBody(text) {
+  function fromByteStringBody(text: string): Uint8Array {
     var bytes = new Uint8Array(text.length);
     for (var index = 0; index < text.length; index++) {
       bytes[index] = text.charCodeAt(index) & 0xff;
@@ -266,7 +372,7 @@
   // An HTTP token: the name rule of the Fetch standard.
   var TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
-  function normalizeName(name) {
+  function normalizeName(name: unknown): string {
     var text = toByteString(name);
     if (text === '' || !TOKEN.test(text)) {
       throw new TypeError("Invalid header name: '" + text + "'");
@@ -276,7 +382,7 @@
 
   // The value rule of the Fetch standard: trim HTTP whitespace, refuse a NUL,
   // a CR or an LF that is not part of an obs-fold, then unfold.
-  function normalizeValue(value) {
+  function normalizeValue(value: unknown): string {
     var text = toByteString(value).replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
     if (/[\0\r\n]/.test(text.replace(/\r\n[\t ]+/g, ''))) {
       throw new TypeError('Invalid header value');

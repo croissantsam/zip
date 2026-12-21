@@ -12,7 +12,7 @@
     urlList?: unknown;
     [key: string]: unknown;
   }
-  interface FrameWindow {
+  interface BuiltFrameWindow {
     [key: string]: unknown;
     document: Record<string, unknown>;
     location?: unknown;
@@ -21,17 +21,18 @@
     requestAnimationFrame?: unknown;
     cancelAnimationFrame?: unknown;
   }
+  interface BuiltFrameWindowExtras {}
   interface ParsedDocument { __node: unknown }
 
   // Parses the source into a document of the session store and opens the realm
   // of the frame over it. A frame owns one realm per document, as a browser
   // gives one realm per window, so its scripts, its globals and its node
   // wrappers belong to the frame and not to the page.
-  function buildFrame(frame, source) {
+  function buildFrame(frame: FrameElement, source: string): FrameDocument | boolean | null {
     var url = source.slice(0, 4) === 'src:' ? source.slice(4) : '';
     var isSrcdoc = source.slice(0, 7) === 'srcdoc:';
     var isJavascript = source.slice(0, 4) === 'src:' && /^javascript:/i.test(url);
-    var path = url.split('?')[0].split('#')[0];
+    var path = url.split('?')[0]!.split('#')[0]!;
     var loadUrl = url;
     if (url !== '' && url !== 'about:blank' &&
         !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url)) {
@@ -69,7 +70,7 @@
       if (mixedFrameUrl === null) {
         frameMixedBlocked = true;
       } else {
-        loadUrl = mixedFrameUrl;
+        loadUrl = mixedFrameUrl as string;
       }
     } else if (!popupNavigation && /^http:\/\//i.test(loadUrl) &&
         upgradesInsecureRequests(globalThis.document)) {
@@ -84,7 +85,7 @@
     }
     var submission = SUBMISSIONS.get(frame);
     SUBMISSIONS.delete(frame);
-    var parentCspDocument = frame.ownerDocument || globalThis.document;
+    var parentCspDocument = (frame.ownerDocument || globalThis.document) as FrameDocument;
     var parentRequiredCsp = '';
     if (parentCspDocument !== null && parentCspDocument !== undefined &&
         typeof parentCspDocument.__zipRequiredCSP === 'string') {
@@ -145,7 +146,7 @@
     var text;
     var finalUrl = '';
     var responseType = null;
-    var responseCharset = null;
+    var responseCharset: string | null = null;
     var responsePolicy = null;
     var responseRefresh = null;
     var responseCsp = null;
@@ -205,8 +206,8 @@
       }
       if (typeof content.contentType === 'string') {
         responseCharset = typeof globalThis.__zipMimeCharset === 'function'
-          ? globalThis.__zipMimeCharset(content.contentType) : null;
-        responseType = content.contentType.split(';')[0].trim().toLowerCase();
+          ? globalThis.__zipMimeCharset(content.contentType) as string | null : null;
+        responseType = content.contentType.split(';')[0]!.trim().toLowerCase();
       }
       var redirectDirective = submission !== undefined && submission !== null
         ? 'form-action' : frameDirective;
@@ -263,8 +264,8 @@
       if (responseCsp !== null) {
         var rawPolicies = responseCsp.split('\n');
         for (var rawIndex = 0; rawIndex < rawPolicies.length; rawIndex++) {
-          if (rawPolicies[rawIndex].trim() !== '') {
-            enforcementTexts.push(rawPolicies[rawIndex]);
+          if (rawPolicies[rawIndex]!.trim() !== '') {
+            enforcementTexts.push(rawPolicies[rawIndex]!);
           }
         }
       }
@@ -298,7 +299,7 @@
       var ancestorGuard = 0;
       while (ancestorWindow && ancestorGuard < 32) {
         ancestorGuard += 1;
-        if (((ancestorWindow as Record<string, unknown>).__zipOpaqueOrigin as unknown) === true) {
+        if (((ancestorWindow as Record<string, unknown>)['__zipOpaqueOrigin'] as unknown) === true) {
           ancestors.push('null');
         } else {
           var ancestorUrl = '';
@@ -306,7 +307,7 @@
             ancestorUrl = (ancestorWindow as unknown as { location?: { href?: string } }).location && (ancestorWindow as unknown as { location: { href?: string } }).location.href || '';
           } catch (error) {}
           if (ancestorUrl === '') {
-            try { ancestorUrl = ((ancestorWindow as Record<string, unknown>).__zipRealmDocumentUrl as string | undefined) || ''; } catch (error) {}
+            try { ancestorUrl = ((ancestorWindow as Record<string, unknown>)['__zipRealmDocumentUrl'] as string | undefined) || ''; } catch (error) {}
           }
           ancestors.push(ancestorUrl || 'null');
         }
@@ -354,7 +355,7 @@
     // source that the XML parser rejects falls back to HTML, which gives the
     // document a `body` that a test can still walk.
     var xmlType = responseType !== null &&
-      /(^|\/)([a-z0-9.+-]*\+)?xml$/.test(responseType);
+      /(^|\/)([a-z0-9.+-]*\+)?xml$/.test(responseType as string);
     var wantsXml = xmlType || /\.(xml|svg|xhtml)$/i.test(path);
     if (parsed === null && wantsXml) {
       parsed = globalThis.__zipParseXML(text) as ParsedDocument | null;
@@ -411,15 +412,15 @@
     });
     window_.frameElement = frame;
     for (var index = 0; index < TIMERS.length; index++) {
-      var name = TIMERS[index];
-      if (typeof globalThis[name] === 'function' && typeof window_[name] !== 'function') {
-        window_[name] = timerFor(name, window_);
+      var name = TIMERS[index]!;
+      if (typeof (globalThis as unknown as Record<string, unknown>)[name] === 'function' && typeof (window_ as unknown as Record<string, unknown>)[name] !== 'function') {
+        (window_ as unknown as Record<string, unknown>)[name] = timerFor(name, window_);
       }
     }
     if (typeof window_.requestAnimationFrame !== 'function') {
-      window_.requestAnimationFrame = function (callback) {
-        var frameWindow = window_;
-        var run = function (time) {
+      window_.requestAnimationFrame = function (callback: (this: FrameWindow, time: number) => unknown) {
+        var frameWindow = window_ as FrameWindow;
+        var run = function (time: number) {
           try {
             if (typeof globalThis.__zipProcessAutofocus === 'function') {
               globalThis.__zipProcessAutofocus(frameWindow.document);
@@ -436,9 +437,9 @@
         run(Date.now());
         return 0;
       };
-      window_.cancelAnimationFrame = function (id) {
+      window_.cancelAnimationFrame = function (id: unknown) {
         if (typeof globalThis.cancelAnimationFrame === 'function') {
-          globalThis.cancelAnimationFrame(id);
+          globalThis.cancelAnimationFrame(id as number);
         }
       };
     }
@@ -488,7 +489,7 @@
         source.slice(0, 4) === 'src:') {
       document_.__zipReferrerPolicy = responsePolicy === null ? '' : responsePolicy;
     } else {
-      var parentDocument = frame.ownerDocument || globalThis.document;
+      var parentDocument = (frame.ownerDocument || globalThis.document) as FrameDocument;
       var inheritedPolicy = parentDocument &&
         typeof parentDocument.__zipReferrerPolicy === 'string'
         ? parentDocument.__zipReferrerPolicy : '';
@@ -527,10 +528,10 @@
           measure: function () {},
           getEntries: function () { return []; },
           getEntriesByName: function () { return []; },
-          getEntriesByType: function (type) {
+          getEntriesByType: function (type: unknown) {
             if (type === 'navigation') {
               return [{
-                name: window_.__zipRealmDocumentUrl || '',
+                name: (window_ as FrameWindow).__zipRealmDocumentUrl || '',
                 entryType: 'navigation',
                 type: performanceType
               }];
@@ -545,7 +546,7 @@
     if (transfer !== undefined && transfer !== null &&
         typeof window_.__zipNavigationImport === 'function') {
       var importUrl = finalUrl !== '' ? finalUrl : url;
-      if (importUrl === '') importUrl = window_.__zipRealmDocumentUrl || 'about:blank';
+      if (importUrl === '') importUrl = (window_.__zipRealmDocumentUrl as string) || 'about:blank';
       window_.__zipNavigationImport(transfer, importUrl,
         transfer.mode || 'push', transfer.targetIndex);
       try {

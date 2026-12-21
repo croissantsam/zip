@@ -8,11 +8,11 @@ interface SvgGeometryApi {
   parseNumbers: (text: string) => number[];
   elementTransform: (node: unknown) => number[] | null;
   layoutBoxes: (element: unknown) => Map<unknown, LayoutBox>;
-  installMethod: (name: string, test: () => boolean, fn: (this: unknown) => unknown) => void;
+  installMethod: (name: string, test: () => boolean, fn: (this: Element) => unknown) => void;
   parseCssTransform?: (text: string, box: LayoutBox) => number[] | null;
-  viewBoxMatrix?: (root: unknown, box: LayoutBox) => number[];
-  screenMatrixFor?: (element: unknown, boxes?: Map<unknown, LayoutBox>) => number[];
-  ctmFor?: (element: unknown) => number[];
+  viewBoxMatrix?: (root: Element, box: LayoutBox) => number[];
+  screenMatrixFor?: (element: Element, boxes?: Map<unknown, LayoutBox>) => number[];
+  ctmFor?: (element: Element) => number[];
 }
 (function () {
   'use strict';
@@ -21,42 +21,42 @@ interface SvgGeometryApi {
   var SVG_NS = API.SVG_NS;
   var IDENTITY = [1, 0, 0, 1, 0, 0];
   var multiply = API.multiplyMatrix;
-  function translate(x, y) {
+  function translate(x: number, y: number): number[] {
     return [1, 0, 0, 1, x, y];
   }
-  function scale(sx, sy) {
+  function scale(sx: number, sy: number): number[] {
     return [sx, 0, 0, sy, 0, 0];
   }
-  function rotate(radians) {
+  function rotate(radians: number): number[] {
     var cos = Math.cos(radians), sin = Math.sin(radians);
     return [cos, sin, -sin, cos, 0, 0];
   }
-  function about(matrix, originX, originY) {
+  function about(matrix: number[], originX: number, originY: number): number[] {
     return multiply(translate(originX, originY),
       multiply(matrix, translate(-originX, -originY)));
   }
-  function clean(value) {
+  function clean(value: number): number {
     if (!Number.isFinite(value)) return value;
     var rounded = Math.round(value);
     return Math.abs(value - rounded) < 1e-12 ? (rounded === 0 ? 0 : rounded) : value;
   }
-  function toMatrix(values) {
-    var m = values.length >= 6 ? values : IDENTITY;
-    return {a: clean(m[0]), b: clean(m[1]), c: clean(m[2]),
-            d: clean(m[3]), e: clean(m[4]), f: clean(m[5])};
+  function toMatrix(values: number[]): { a: number; b: number; c: number; d: number; e: number; f: number } {
+    var m: number[] = values.length >= 6 ? values : IDENTITY;
+    return {a: clean(m[0]!), b: clean(m[1]!), c: clean(m[2]!),
+            d: clean(m[3]!), e: clean(m[4]!), f: clean(m[5]!)};
   }
-  function matrixAngle(text) {
+  function matrixAngle(text: string): number {
     var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(deg|rad|grad|turn)?$/i
       .exec(String(text).replace(/^\s+|\s+$/g, ''));
     if (match === null) return 0;
-    var value = Number(match[1]);
+    var value = Number(match[1]!);
     var unit = (match[2] || 'deg').toLowerCase();
     if (unit === 'rad') return value;
     if (unit === 'grad') return value * Math.PI / 200;
     if (unit === 'turn') return value * 2 * Math.PI;
     return value * Math.PI / 180;
   }
-  function parseCssTransform(text, box) {
+  function parseCssTransform(text: string, box: LayoutBox): number[] | null {
     if (text === null || text === undefined) return null;
     var source = String(text).replace(/^\s+|\s+$/g, '');
     if (source === '' || source.toLowerCase() === 'none') return null;
@@ -65,22 +65,22 @@ interface SvgGeometryApi {
     var found = false;
     var match;
     while ((match = pattern.exec(source)) !== null) {
-      var name = match[1].toLowerCase();
-      var args = match[2].replace(/^\s+|\s+$/g, '').split(/[\s,]+/)
-        .filter(function (item) { return item !== ''; });
+      var name = match[1]!.toLowerCase();
+      var args = match[2]!.replace(/^\s+|\s+$/g, '').split(/[\s,]+/)
+        .filter(function (item: string) { return item !== ''; });
       var next = null;
       if (name === 'matrix' && args.length >= 6) {
         var values = args.slice(0, 6).map(Number);
         if (values.every(Number.isFinite)) next = values;
       } else if (name === 'translate' && args.length >= 1) {
-        var tx = API.parseCssLength(args[0], box.width);
-        var ty = args.length > 1 ? API.parseCssLength(args[1], box.height) : 0;
+        var tx = API.parseCssLength(args[0]!, box.width);
+        var ty = args.length > 1 ? API.parseCssLength(args[1]!, box.height) : 0;
         if (tx !== null && ty !== null) next = translate(tx, ty);
       } else if (name === 'translatex' && args.length >= 1) {
-        var txOnly = API.parseCssLength(args[0], box.width);
+        var txOnly = API.parseCssLength(args[0]!, box.width);
         if (txOnly !== null) next = translate(txOnly, 0);
       } else if (name === 'translatey' && args.length >= 1) {
-        var tyOnly = API.parseCssLength(args[0], box.height);
+        var tyOnly = API.parseCssLength(args[0]!, box.height);
         if (tyOnly !== null) next = translate(0, tyOnly);
       } else if (name === 'scale' && args.length >= 1) {
         var sx = Number(args[0]);
@@ -93,14 +93,14 @@ interface SvgGeometryApi {
         var syOnly = Number(args[0]);
         if (Number.isFinite(syOnly)) next = scale(1, syOnly);
       } else if (name === 'rotate' && args.length >= 1) {
-        next = rotate(matrixAngle(args[0]));
+        next = rotate(matrixAngle(args[0]!));
       } else if (name === 'skewx' && args.length >= 1) {
-        next = [1, 0, Math.tan(matrixAngle(args[0])), 1, 0, 0];
+        next = [1, 0, Math.tan(matrixAngle(args[0]!)), 1, 0, 0];
       } else if (name === 'skewy' && args.length >= 1) {
-        next = [1, Math.tan(matrixAngle(args[0])), 0, 1, 0, 0];
+        next = [1, Math.tan(matrixAngle(args[0]!)), 0, 1, 0, 0];
       } else if (name === 'skew' && args.length >= 1) {
-        var ax = Math.tan(matrixAngle(args[0]));
-        var ay = args.length > 1 ? Math.tan(matrixAngle(args[1])) : 0;
+        var ax = Math.tan(matrixAngle(args[0]!));
+        var ay = args.length > 1 ? Math.tan(matrixAngle(args[1]!)) : 0;
         next = [1, ay, ax, 1, 0, 0];
       }
       if (next !== null) {
@@ -110,7 +110,7 @@ interface SvgGeometryApi {
     }
     return found ? result : null;
   }
-  function transformOrigin(element, reference) {
+  function transformOrigin(element: Element, reference: { x: number; y: number; width: number; height: number }): number[] {
     var text = API.styleValue(element, 'transform-origin');
     var centerX = reference.x + reference.width / 2;
     var centerY = reference.y + reference.height / 2;
@@ -120,7 +120,7 @@ interface SvgGeometryApi {
     }
     if (text === '') return [centerX, centerY];
     var words = text.split(/\s+/);
-    function coordinate(word, start, size, horizontal) {
+    function coordinate(word: string, start: number, size: number, horizontal: boolean): number {
       var lower = String(word).toLowerCase();
       if (lower === 'center') return start + size / 2;
       if (horizontal) {
@@ -133,12 +133,12 @@ interface SvgGeometryApi {
       var value = API.parseCssLength(word, size);
       return value === null ? start + size / 2 : start + value;
     }
-    var x = coordinate(words[0], reference.x, reference.width, true);
+    var x = coordinate(words[0]!, reference.x, reference.width, true);
     var y = words.length > 1
-      ? coordinate(words[1], reference.y, reference.height, false) : centerY;
+      ? coordinate(words[1]!, reference.y, reference.height, false) : centerY;
     return [x, y];
   }
-  function cssScaleMatrix(element) {
+  function cssScaleMatrix(element: Element): number[] | null {
     if (!hasCssTransformHint(element)) return null;
     var text = API.styleValue(element, 'scale');
     if (text === '' || text.toLowerCase() === 'none') return null;
@@ -146,11 +146,11 @@ interface SvgGeometryApi {
     var sx = Number(String(parts[0]).replace(/%$/, ''));
     var sy = parts.length > 1 ? Number(String(parts[1]).replace(/%$/, '')) : sx;
     if (parts[0] && parts[0].indexOf('%') >= 0) sx /= 100;
-    if (parts.length > 1 && parts[1].indexOf('%') >= 0) sy /= 100;
+    if (parts.length > 1 && parts[1]!.indexOf('%') >= 0) sy /= 100;
     if (!Number.isFinite(sx) || !Number.isFinite(sy)) return null;
     return scale(sx, sy);
   }
-  function hasCssTransformHint(element) {
+  function hasCssTransformHint(element: Element): boolean {
     var style = element.getAttribute ? element.getAttribute('style') : null;
     if (style !== null && style !== undefined &&
         /(?:^|;)\s*(?:transform|scale|rotate|translate)\s*:/i.test(String(style))) {
@@ -160,7 +160,7 @@ interface SvgGeometryApi {
     if (doc && typeof doc.querySelectorAll === 'function') {
       var styles = doc.querySelectorAll('style');
       for (var index = 0; index < styles.length; index++) {
-        var content = styles[index].textContent;
+        var content = styles[index]!.textContent;
         if (content && /(?:^|[;{\s])(?:transform|scale|rotate|translate)\s*:/i.test(String(content))) {
           return true;
         }
@@ -168,7 +168,7 @@ interface SvgGeometryApi {
     }
     return false;
   }
-  function cssTransform(element, box) {
+  function cssTransform(element: Element, box: LayoutBox): number[] | null {
     if (!hasCssTransformHint(element)) return null;
     var text = API.styleValue(element, 'transform');
     var base = parseCssTransform(text, box);
@@ -179,15 +179,15 @@ interface SvgGeometryApi {
          height: box.contentHeight}
       : {x: box.x, y: box.y, width: box.width, height: box.height};
     var origin = transformOrigin(element, reference);
-    return about(base, origin[0], origin[1]);
+    return about(base, origin[0]!, origin[1]!);
   }
-  function viewBoxMatrix(element, box) {
+  function viewBoxMatrix(element: Element, box: LayoutBox): number[] {
     var text = element.getAttribute('viewBox');
     if (text === null || text === undefined) return IDENTITY.slice();
     var values = API.parseNumbers(text);
     if (values.length < 4) return IDENTITY.slice();
-    var viewX = values[0], viewY = values[1];
-    var viewWidth = values[2], viewHeight = values[3];
+    var viewX = values[0]!, viewY = values[1]!;
+    var viewWidth = values[2]!, viewHeight = values[3]!;
     if (!(viewWidth > 0) || !(viewHeight > 0)) return IDENTITY.slice();
     if (!(box.contentWidth > 0) || !(box.contentHeight > 0)) return IDENTITY.slice();
     var scaleX = box.contentWidth / viewWidth;
@@ -196,7 +196,7 @@ interface SvgGeometryApi {
     var trimmed = String(aspect).replace(/^\s+|\s+$/g, '').replace(/^defer\s+/i, '');
     var words = trimmed.split(/\s+/);
     var align = words[0] || 'xMidYMid';
-    var slice = words.length > 1 && words[1].toLowerCase() === 'slice';
+    var slice = words.length > 1 && words[1]!.toLowerCase() === 'slice';
     if (align.toLowerCase() === 'none') {
       return [scaleX, 0, 0, scaleY, -viewX * scaleX, -viewY * scaleY];
     }
@@ -208,25 +208,26 @@ interface SvgGeometryApi {
     return [factor, 0, 0, factor,
       alignX - viewX * factor, alignY - viewY * factor];
   }
-  function nearestSvg(element) {
-    var node = element;
+  function nearestSvg(element: Element): Element | null {
+    var node: Element | null = element;
     while (node && node.nodeType === 1) {
       if (node.namespaceURI === SVG_NS && node.localName === 'svg') return node;
-      node = node.parentNode;
+      node = node.parentNode as Element | null;
     }
     return null;
   }
-  function animatedTransform(node, box) {
+  function animatedTransform(node: Element, box: LayoutBox | undefined): number[] | null {
     if (typeof globalThis.__zipSvgAnimatedValue !== 'function') return null;
     var raw = null;
     try { raw = globalThis.__zipSvgAnimatedValue(node, 'transform'); } catch (error) { return null; }
     if (raw === null || raw === undefined || String(raw).trim() === '' ||
         String(raw).trim().toLowerCase() === 'none') return null;
-    return parseCssTransform(String(raw), box || {x: 0, y: 0, width: 0, height: 0});
+    return parseCssTransform(String(raw), (box || {x: 0, y: 0, width: 0, height: 0}) as LayoutBox);
   }
-  function attributeChain(target, svgRoot, boxes) {
+  function attributeChain(target: Element, svgRoot: Element, boxes: Map<unknown, LayoutBox>): number[] {
     var chain = IDENTITY.slice();
-    var node = target;
+    var node: Element | null = target;
+    var box: LayoutBox | undefined;
     while (node && node !== svgRoot && node.nodeType === 1) {
       if (node.namespaceURI === SVG_NS) {
         var lower = chain;
@@ -242,12 +243,12 @@ interface SvgGeometryApi {
         }
         var transform = null;
         if (boxes) {
-          var box = boxes.get(node);
-          transform = animatedTransform(node, box !== undefined ? box : {x: 0, y: 0, width: 0, height: 0});
+          box = boxes.get(node);
+          transform = animatedTransform(node, (box !== undefined ? box : {x: 0, y: 0, width: 0, height: 0}) as LayoutBox);
         }
         var attributeTransform = API.elementTransform(node);
         if (transform === null && attributeTransform === null) {
-          var css = cssTransform(node, box !== undefined ? box : {x: 0, y: 0, width: 0, height: 0});
+          var css = cssTransform(node, (box !== undefined ? box : {x: 0, y: 0, width: 0, height: 0}) as LayoutBox);
           var cssScale = cssScaleMatrix(node);
           if (css !== null && cssScale !== null) transform = multiply(css, cssScale);
           else if (css !== null) transform = css;
@@ -257,24 +258,24 @@ interface SvgGeometryApi {
         if (transform !== null) lower = multiply(transform, lower);
         chain = lower;
       }
-      node = node.parentNode;
+      node = node.parentNode as Element | null;
     }
     return chain;
   }
-  function cssChain(svgRoot, boxes) {
+  function cssChain(svgRoot: Element, boxes: Map<unknown, LayoutBox>): number[] {
     var chain = IDENTITY.slice();
-    var node = svgRoot;
+    var node: Element | null = svgRoot;
     while (node && node.nodeType === 1) {
       var box = boxes.get(node);
       if (box !== undefined) {
         var transform = cssTransform(node, box);
         if (transform !== null) chain = multiply(transform, chain);
       }
-      node = node.parentNode;
+      node = node.parentNode as Element | null;
     }
     return chain;
   }
-  function screenMatrixFor(element, providedBoxes?: Map<unknown, LayoutBox>) {
+  function screenMatrixFor(element: Element, providedBoxes?: Map<unknown, LayoutBox>): number[] {
     var svgRoot = nearestSvg(element);
     if (svgRoot === null) return IDENTITY.slice();
     var boxes: Map<unknown, LayoutBox> = providedBoxes || API.layoutBoxes(element);
@@ -285,7 +286,7 @@ interface SvgGeometryApi {
     var svgMatrix = multiply(cssChain(svgRoot, boxes), local);
     return multiply(svgMatrix, attributeChain(element, svgRoot, boxes));
   }
-  function ctmFor(element) {
+  function ctmFor(element: Element): number[] {
     var svgRoot = nearestSvg(element);
     if (svgRoot === null) return IDENTITY.slice();
     var boxes = API.layoutBoxes(element);
@@ -295,16 +296,16 @@ interface SvgGeometryApi {
       attributeChain(element, svgRoot, boxes));
   }
 
-  function makeMatrix(values) {
-    return globalThis.__zipSvgMakeMatrix(toMatrix(values));
+  function makeMatrix(values: number[]): unknown {
+    return (globalThis.__zipSvgMakeMatrix as unknown as (matrix: unknown) => unknown)(toMatrix(values));
   }
   function always() {
     return true;
   }
-  API.installMethod('getCTM', always, function () {
+  API.installMethod('getCTM', always, function (this: Element) {
     return makeMatrix(ctmFor(this));
   });
-  API.installMethod('getScreenCTM', always, function () {
+  API.installMethod('getScreenCTM', always, function (this: Element) {
     return makeMatrix(screenMatrixFor(this));
   });
 

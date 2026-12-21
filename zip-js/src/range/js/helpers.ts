@@ -2,19 +2,35 @@
 (function () {
   'use strict';
 
-  function isCharacter(node) {
+  interface RangeBoundaryPoint { node: Node; offset: number; }
+  interface RangeStateLike { __start: RangeBoundaryPoint; __end: RangeBoundaryPoint; __sync?: number; }
+  interface RangeLogRecord {
+    kind: number;
+    parent?: Node | null;
+    index?: number;
+    count?: number;
+    node?: Node;
+    offset?: number;
+    added?: number;
+    tail?: Node | null;
+    sibling?: Node;
+  }
+  interface TextNode extends Node { splitText?: (offset: number) => Node; }
+  interface DocumentNode extends Node { createTextNode(text: string): Node; }
+
+  function isCharacter(node: Node) {
     var type = node.nodeType;
     return type === 3 || type === 4 || type === 7 || type === 8;
   }
-  function isText(node) {
+  function isText(node: Node) {
     return node.nodeType === 3 || node.nodeType === 4;
   }
-  function data(node) {
+  function data(node: Node) {
     return node.nodeValue === null ? '' : node.nodeValue;
   }
   // Replaces the data through the binding, so the mutation is announced even
   // when the page has replaced a data accessor on a node or its prototype.
-  function replaceData(node, text) {
+  function replaceData(node: Node, text: string) {
     var before = data(node).length;
     globalThis.__zipSetData(node, text);
     (globalThis.__zipRangeUpdates as unknown as { replacedData: (node: unknown, start: number, oldEnd: number, newEnd: number) => void }).replacedData(node, 0, before, text.length);
@@ -22,17 +38,17 @@
   // A processing instruction and a comment are character data too, and their
   // `length` is the length of their data. A document type has none, so the
   // data read is the one that every character-data node shares.
-  function nodeLength(node) {
+  function nodeLength(node: Node) {
     return isCharacter(node) ? data(node).length : node.childNodes.length;
   }
-  function rootOf(node) {
-    var current = node;
+  function rootOf(node: Node): Node {
+    var current: Node = node;
     while (current.parentNode !== null) {
       current = current.parentNode;
     }
     return current;
   }
-  function indexOf(node) {
+  function indexOf(node: Node) {
     var parent = node.parentNode;
     if (parent === null) {
       return -1;
@@ -45,22 +61,22 @@
     }
     return -1;
   }
-  function childAt(node, index) {
+  function childAt(node: Node, index: number): Node | null {
     var children = node.childNodes;
-    return index < children.length ? children[index] : null;
+    return index < children.length ? (children[index] ?? null) : null;
   }
-  function isElement(node) {
+  function isElement(node: Node) {
     return node.nodeType === 1;
   }
-  function isDoctype(node) {
+  function isDoctype(node: Node) {
     return node.nodeType === 10;
   }
-  function childrenWhere(node, test) {
+  function childrenWhere(node: Node, test: (node: Node) => boolean): Node[] {
     var children = node.childNodes;
-    var found = [];
+    var found: Node[] = [];
     for (var i = 0; i < children.length; i++) {
-      if (test(children[i])) {
-        found.push(children[i]);
+      if (test(children[i]!)) {
+        found.push(children[i]!);
       }
     }
     return found;
@@ -69,7 +85,7 @@
   // happens before the tree changes. `insertBefore` runs the same checks in the
   // same order; this copy exists only because `insertNode` splits a text node
   // before it inserts, and a split is a change.
-  function preInsertFailure(node, parent, child) {
+  function preInsertFailure(node: Node, parent: Node, child: Node | null): string | null {
     var parentType = parent.nodeType;
     if (parentType !== 1 && parentType !== 9 && parentType !== 11) {
       return 'HierarchyRequestError';
@@ -91,14 +107,14 @@
     if (parentType !== 9) {
       return null;
     }
-    var trailing = function () {
+    var trailing = function (): Node[] {
       if (child === null) {
         return [];
       }
       var siblings = parent.childNodes;
-      var after = [];
+      var after: Node[] = [];
       for (var i = indexOf(child) + 1; i < siblings.length; i++) {
-        after.push(siblings[i]);
+        after.push(siblings[i]!);
       }
       return after;
     };
@@ -140,8 +156,8 @@
     }
     return null;
   }
-  function isInclusiveAncestor(ancestor, node) {
-    var current = node;
+  function isInclusiveAncestor(ancestor: Node, node: Node) {
+    var current: Node | null = node;
     while (current !== null) {
       if (current === ancestor) {
         return true;
@@ -150,16 +166,16 @@
     }
     return false;
   }
-  function pathOf(node) {
-    var path = [];
-    var current = node;
+  function pathOf(node: Node): Node[] {
+    var path: Node[] = [];
+    var current: Node | null = node;
     while (current !== null) {
       path.unshift(current);
       current = current.parentNode;
     }
     return path;
   }
-  function isPreceding(nodeA, nodeB) {
+  function isPreceding(nodeA: Node, nodeB: Node) {
     var pathA = pathOf(nodeA);
     var pathB = pathOf(nodeB);
     if (pathA[0] !== pathB[0]) {
@@ -172,9 +188,9 @@
     if (depth === pathA.length || depth === pathB.length) {
       return false;
     }
-    return indexOf(pathA[depth]) < indexOf(pathB[depth]);
+    return indexOf(pathA[depth]!) < indexOf(pathB[depth]!);
   }
-  function comparePoints(nodeA, offsetA, nodeB, offsetB) {
+  function comparePoints(nodeA: Node, offsetA: number, nodeB: Node, offsetB: number) {
     if (nodeA === nodeB) {
       if (offsetA === offsetB) {
         return 0;
@@ -182,26 +198,26 @@
       return offsetA < offsetB ? -1 : 1;
     }
     if (isInclusiveAncestor(nodeA, nodeB)) {
-      var child = nodeB;
+      var child: Node = nodeB;
       while (child.parentNode !== nodeA) {
-        child = child.parentNode;
+        child = child.parentNode!;
       }
       return indexOf(child) < offsetA ? 1 : -1;
     }
     if (isInclusiveAncestor(nodeB, nodeA)) {
-      var container = nodeA;
+      var container: Node = nodeA;
       while (container.parentNode !== nodeB) {
-        container = container.parentNode;
+        container = container.parentNode!;
       }
       return offsetB > indexOf(container) ? -1 : 1;
     }
     return isPreceding(nodeA, nodeB) ? -1 : 1;
   }
-  function nextInTreeOrder(node, root) {
+  function nextInTreeOrder(node: Node, root: Node): Node | null {
     if (node.firstChild !== null) {
       return node.firstChild;
     }
-    var current = node;
+    var current: Node | null = node;
     while (current !== null && current !== root) {
       if (current.nextSibling !== null) {
         return current.nextSibling;
@@ -210,7 +226,7 @@
     }
     return null;
   }
-  function toUnsignedLong(value) {
+  function toUnsignedLong(value: unknown): number {
     var number = Number(value);
     if (!isFinite(number)) {
       return 0;
@@ -220,7 +236,7 @@
   }
   // WebIDL converts an `unsigned short` argument this way: NaN, the zeros and
   // the infinities become +0, and the other numbers wrap modulo 2^16.
-  function toUnsignedShort(value) {
+  function toUnsignedShort(value: unknown): number {
     var number = Number(value);
     if (!isFinite(number) || number === 0) {
       return 0;
@@ -228,30 +244,30 @@
     number = Math.trunc(number) % 65536;
     return number < 0 ? number + 65536 : number;
   }
-  function fail(name, message) {
+  function fail(name: string, message: string) {
     return new DOMException(message, name);
   }
   // A node is a node in every realm: a page that holds a node of a frame, or a
   // frame that holds a node of the page, gets the wrapper of the other realm,
   // and `instanceof` answers false for it. The node type is the portable test.
-  function isNodeValue(value) {
+  function isNodeValue(value: unknown): value is Node {
     if (value === null || typeof value !== 'object') {
       return false;
     }
     if (value instanceof Node) {
       return true;
     }
-    var type = value.nodeType;
+    var type = (value as { nodeType?: unknown }).nodeType;
     return typeof type === 'number' && type >= 1 && type <= 12;
   }
-  function classify(what) {
+  function classify(what: unknown): Node {
     var node = what;
     if (!isNodeValue(node)) {
       throw new TypeError('The value must be a node.');
     }
     return node;
   }
-  function checkBoundaryPoint(node, offset) {
+  function checkBoundaryPoint(node: Node, offset: number) {
     if (node.nodeType === 10) {
       throw fail('InvalidNodeTypeError', 'The node is a doctype.');
     }
@@ -259,28 +275,28 @@
       throw fail('IndexSizeError', 'The offset is larger than the node.');
     }
   }
-  function cutAfter(node, offset) {
+  function cutAfter(node: Node, offset: number) {
     if (isCharacter(node)) {
       replaceData(node, data(node).slice(0, offset));
       return;
     }
     var children = node.childNodes;
     for (var i = children.length - 1; i >= offset; i--) {
-      node.removeChild(children[i]);
+      node.removeChild(children[i]!);
     }
   }
-  function cutBefore(node, offset) {
+  function cutBefore(node: Node, offset: number) {
     if (isCharacter(node)) {
       replaceData(node, data(node).slice(offset));
       return;
     }
     var children = node.childNodes;
     for (var i = offset - 1; i >= 0; i--) {
-      node.removeChild(children[i]);
+      node.removeChild(children[i]!);
     }
   }
-  function precedingSiblings(node) {
-    var siblings = [];
+  function precedingSiblings(node: Node): Node[] {
+    var siblings: Node[] = [];
     var previous = node.previousSibling;
     while (previous !== null) {
       siblings.unshift(previous);
@@ -288,8 +304,8 @@
     }
     return siblings;
   }
-  function followingSiblings(node) {
-    var siblings = [];
+  function followingSiblings(node: Node): Node[] {
+    var siblings: Node[] = [];
     var next = node.nextSibling;
     while (next !== null) {
       siblings.push(next);
@@ -297,7 +313,7 @@
     }
     return siblings;
   }
-  function cloneWithData(node, text) {
+  function cloneWithData(node: Node, text: string): Node {
     var copy = node.cloneNode(false);
     replaceData(copy, text);
     return copy;

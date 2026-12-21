@@ -5,9 +5,15 @@
     var Base = globalThis.Event;
     if (typeof Base !== 'function') return;
     (globalThis as unknown as ZipCspGlobals).__zipCSPViolationInstalled = true;
-    var VALUES = new WeakMap();
-    function fieldValues(receiver) {
-      var values = VALUES.get(receiver);
+    interface ZipCspEventValues {
+      [key: string]: string | number;
+      documentURI: string; referrer: string; blockedURI: string; effectiveDirective: string;
+      violatedDirective: string; originalPolicy: string; sourceFile: string; sample: string;
+      disposition: string; statusCode: number; lineNumber: number; columnNumber: number;
+    }
+    var VALUES = new WeakMap<object, ZipCspEventValues>();
+    function fieldValues(receiver: unknown): ZipCspEventValues {
+      var values = VALUES.get(receiver as object);
       if (values === undefined) {
         throw new TypeError('Illegal invocation');
       }
@@ -17,7 +23,7 @@
       'effectiveDirective', 'violatedDirective', 'originalPolicy', 'sourceFile',
       'sample'];
     var NUMBER_FIELDS = ['statusCode', 'lineNumber', 'columnNumber'];
-    function SecurityPolicyViolationEvent(type, init) {
+    function SecurityPolicyViolationEvent(type: unknown, init: unknown) {
       if (arguments.length < 1) {
         throw new TypeError("Failed to construct 'SecurityPolicyViolationEvent': " +
           "1 argument required, but only 0 present.");
@@ -83,8 +89,8 @@
     Object.defineProperty(SecurityPolicyViolationEvent, 'length', {
       value: 1, configurable: true
     });
-    function namedAccessor(field, reader) {
-      var getter = function () { return reader(this); };
+    function namedAccessor(field: string, reader: (receiver: unknown) => unknown): PropertyDescriptor {
+      var getter = function (this: unknown) { return reader(this); };
       Object.defineProperty(getter, 'name', {
         value: 'get ' + field, configurable: true
       });
@@ -95,23 +101,23 @@
       };
     }
     for (var index = 0; index < TEXT_FIELDS.length; index++) {
-      (function (field) {
+      (function (field: string) {
         Object.defineProperty(SecurityPolicyViolationEvent.prototype, field,
-          namedAccessor(field, function (receiver) {
+          namedAccessor(field, function (receiver: unknown) {
             return fieldValues(receiver)[field];
           }));
-      })(TEXT_FIELDS[index]);
+      })(TEXT_FIELDS[index]!);
     }
     for (var numberIndex = 0; numberIndex < NUMBER_FIELDS.length; numberIndex++) {
-      (function (field) {
+      (function (field: string) {
         Object.defineProperty(SecurityPolicyViolationEvent.prototype, field,
-          namedAccessor(field, function (receiver) {
+          namedAccessor(field, function (receiver: unknown) {
             return fieldValues(receiver)[field];
           }));
-      })(NUMBER_FIELDS[numberIndex]);
+      })(NUMBER_FIELDS[numberIndex]!);
     }
     Object.defineProperty(SecurityPolicyViolationEvent.prototype, 'disposition',
-      namedAccessor('disposition', function (receiver) {
+      namedAccessor('disposition', function (receiver: unknown) {
         return fieldValues(receiver).disposition;
       }));
     try {

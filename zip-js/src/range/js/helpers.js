@@ -45,7 +45,7 @@
     }
     function childAt(node, index) {
         var children = node.childNodes;
-        return index < children.length ? children[index] : null;
+        return index < children.length ? (children[index] ?? null) : null;
     }
     function isElement(node) {
         return node.nodeType === 1;
@@ -1154,7 +1154,7 @@
                 throw fail('HierarchyRequestError', 'The node is the start node.');
             }
             var referenceNode = isText(startNode) ? startNode : childAt(startNode, startOffset);
-            var parent = referenceNode !== null ? referenceNode.parentNode : startNode;
+            var parent = (referenceNode !== null ? referenceNode.parentNode : startNode);
             var failure = preInsertFailure(inserted, parent, referenceNode);
             if (failure !== null) {
                 throw fail(failure, 'The node cannot be inserted there.');

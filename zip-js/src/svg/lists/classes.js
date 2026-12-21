@@ -399,7 +399,8 @@
     }
     function makeList(kind, prototype, element, attr, readonly) {
         var list = Object.create(prototype);
-        var state = { kind: kind, object: list, element: element || null,
+        var state = { kind: kind, object: list,
+            element: element || null,
             attr: attr || null, readonly: !!readonly,
             lastRaw: undefined, items: [], indexCount: 0, registered: false };
         LIST_STATE.set(list, state);
@@ -563,7 +564,7 @@
         for (var old = 0; old < state.items.length; old++) {
             detachItem(state, state.items[old]);
         }
-        var item = KINDS.transform.make({ type: 1, angle: 0, a: matrix.a, b: matrix.b,
+        var item = KINDS['transform'].make({ type: 1, angle: 0, a: matrix.a, b: matrix.b,
             c: matrix.c, d: matrix.d, e: matrix.e,
             f: matrix.f });
         bindItem(state, item);

@@ -25,14 +25,14 @@
       if (!(id >= 0)) {
         return null;
       }
-      return windowProxy(new WindowProxy(id, '', '', null));
+      return windowProxy(new (WindowProxy as unknown as new (...args: unknown[]) => WindowProxyState)(id, '', '', null));
     },
     configurable: true
   });
 
   // `window.length` is [Replaceable]: a page may assign to it and read the
   // value back, as the SVGLength cases do to keep a length in a short name.
-  var lengthOverride;
+  var lengthOverride: unknown;
   Object.defineProperty(view, 'length', {
     get: function () {
       if (lengthOverride !== undefined) return lengthOverride;
@@ -41,16 +41,16 @@
       }
       return count(globalThis.__zipFrameCount());
     },
-    set: function (value) { lengthOverride = value; },
+    set: function (value: unknown) { lengthOverride = value; },
     configurable: true
   });
 
   // The four target keywords, and only them: any other name that starts with
   // `_` names a window, so `_current` is a normal name.
-  var RESERVED_TARGETS = {
+  var RESERVED_TARGETS: Record<string, boolean> = {
     '_blank': true, '_self': true, '_parent': true, '_top': true
   };
   // A named window that this page opened answers the same proxy object on a
   // later call with the same name, as a browsing context group does.
-  var OPENED = Object.create(null);
+  var OPENED: Record<string, WindowProxyState> = Object.create(null) as Record<string, WindowProxyState>;
 

@@ -35,6 +35,28 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+  typescript:
+    name: TypeScript bindings
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: zip-js
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: zip-js/package-lock.json
+      - name: Install TypeScript
+        run: npm ci
+      - name: Check generated JavaScript is fresh
+        run: npm run check
+      - name: Typecheck bundles
+        run: npm run typecheck
+
   conformance:
     name: Conformance expectations
     runs-on: ubuntu-latest

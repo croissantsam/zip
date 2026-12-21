@@ -1,30 +1,12 @@
-  interface StyleDocument {
-    defaultView?: unknown | null;
-    documentElement?: StyleElement | null;
-    querySelectorAll?: (selector: string) => ArrayLike<StyleElement>;
-  }
-  interface StyleElement {
-    nodeType?: number;
-    localName?: string;
-    namespaceURI?: string | null;
-    isConnected?: boolean;
-    textContent?: string | null;
-    getAttribute?: (name: string) => string | null;
-    dispatchEvent?: (event: Event) => boolean;
-    ownerDocument?: StyleDocument | null;
-    defaultView?: unknown | null;
+  type StyleDocument = Document;
+  type StyleElement = Element & {
     __zipParserInserted?: boolean;
     __zipCSPInlineChecked?: string;
     __zipCSPBlockedStyle?: boolean;
     onload?: ((this: unknown, event: Event) => unknown) | null;
     onerror?: ((this: unknown, event: Event) => unknown) | null;
-  }
-  interface StyleProcessingInstruction {
-    nodeType?: number;
-    target?: string | null;
-    nodeValue?: string | null;
-    ownerDocument?: StyleDocument | null;
-  }
+  };
+  type StyleProcessingInstruction = ProcessingInstruction;
   interface CssFetchResponse {
     ok?: boolean;
     url?: string;
@@ -33,20 +15,20 @@
   }
   type CssFetcher = (url: string, init: unknown) => Promise<CssFetchResponse>;
 
-  function cssResolve(value, base) {
+  function cssResolve(value: unknown, base: unknown): string | null {
     var text = String(value).trim();
     if (text === '' || text.charAt(0) === '#' ||
         /^(?:data|blob|about|javascript):/i.test(text)) {
       return null;
     }
     try {
-      return new globalThis.URL(text, base || undefined).href;
+      return new globalThis.URL(text, (base as string) || undefined).href;
     } catch (error) {
       return null;
     }
   }
 
-  function cssResponsePolicy(response, fallback) {
+  function cssResponsePolicy(response: CssFetchResponse | null | undefined, fallback: string | null | undefined): string {
     try {
       if (response && response.headers &&
           typeof response.headers.get === 'function') {
@@ -54,12 +36,12 @@
         if (typeof raw === 'string' && raw !== '' &&
             typeof globalThis.__zipParseReferrerPolicy === 'function') {
           var parts = raw.split(',');
-          var chosen = null;
+          var chosen: unknown = null;
           for (var index = 0; index < parts.length; index++) {
             var parsed = globalThis.__zipParseReferrerPolicy(parts[index]);
             if (parsed !== null && parsed !== undefined) chosen = parsed;
           }
-          if (chosen !== null) return chosen;
+          if (chosen !== null) return chosen as string;
         }
       }
     } catch (error) {}
@@ -70,15 +52,15 @@
     if (typeof globalThis.__zipFetchCss === 'function') {
       return globalThis.__zipFetchCss as unknown as CssFetcher;
     }
-    return typeof globalThis.fetch === 'function' ? globalThis.fetch : null;
+    return typeof globalThis.fetch === 'function' ? globalThis.fetch as unknown as CssFetcher : null;
   }
 
-  function loadCssResource(url, referrer, policy) {
+  function loadCssResource(url: string, referrer: unknown, policy: unknown): Promise<unknown> {
     var fetcher = cssFetcher();
     if (fetcher === null) return Promise.resolve();
     var init = {
       method: 'GET', mode: 'no-cors', credentials: 'omit',
-      referrer: referrer || '', referrerPolicy: policy || ''
+      referrer: (referrer as string) || '', referrerPolicy: (policy as string) || ''
     };
     try {
       return fetcher(url, init).then(function (response) {
@@ -92,7 +74,7 @@
     }
   }
 
-  function loadCssSheet(url, referrer, policy, element?) {
+  function loadCssSheet(url: string, referrer: unknown, policy: unknown, element?: StyleElement | null): Promise<{ text: string; url: string; policy: string } | null> {
     var fetcher = cssFetcher();
     if (fetcher === null) return Promise.resolve(null);
     interface CssFetchInit {
@@ -105,7 +87,7 @@
     }
     var init: CssFetchInit = {
       method: 'GET', mode: 'no-cors', credentials: 'omit',
-      referrer: referrer || '', referrerPolicy: policy || ''
+      referrer: (referrer as string) || '', referrerPolicy: (policy as string) || ''
     };
     if (element !== undefined && element !== null) {
       init.__zipCSPElement = element;
@@ -113,10 +95,10 @@
     try {
       return fetcher(url, init).then(function (response) {
         if (!response || response.ok === false) return null;
-        var sheetPolicy = cssResponsePolicy(response, policy);
+        var sheetPolicy = cssResponsePolicy(response, policy as string | null | undefined);
         var finalUrl = typeof response.url === 'string' && response.url !== ''
           ? response.url : url;
-        return response.text().then(function (text) {
+        return response.text!().then(function (text) {
           return {
             text: text === null || text === undefined ? '' : String(text),
             url: finalUrl,
@@ -131,7 +113,7 @@
     }
   }
 
-  function loadCssSheetSync(url, referrer, policy, element) {
+  function loadCssSheetSync(url: string, referrer: unknown, policy: unknown, element: unknown): { text: string; url: string; policy: string } | null {
     if (typeof globalThis.__zipFetchSync !== 'function') return null;
     var current = url;
     for (var hops = 0; hops < 20; hops++) {
@@ -139,14 +121,15 @@
         'manual', referrer || '', policy || '', '', 'omit', 'no-cors',
         false, false, referrer || '');
       if (!answer) return null;
-      var status = answer[1];
+      var answerRow = answer as unknown[];
+      var status = answerRow[1] as number;
       if (status >= 300 && status <= 399) {
         var location = '';
-        var rows = String(answer[3] || '').split('\n');
+        var rows = String(answerRow[3] || '').split('\n');
         for (var row = 0; row < rows.length; row++) {
-          var parts = rows[row].split('\u0000');
-          if (parts.length >= 2 && parts[0].toLowerCase() === 'location') {
-            location = parts[1];
+          var parts = rows[row]!.split('\u0000');
+          if (parts.length >= 2 && parts[0]!.toLowerCase() === 'location') {
+            location = parts[1]!;
             break;
           }
         }
@@ -163,19 +146,19 @@
       }
       if (status < 200 || status >= 300) return null;
       return {
-        text: String(answer[4] || ''),
+        text: String(answerRow[4] || ''),
         url: current,
-        policy: policy || ''
+        policy: (policy as string) || ''
       };
     }
     return null;
   }
 
-  function triggerCssText(text, base, referrer, policy, depth) {
+  function triggerCssText(text: unknown, base: unknown, referrer: unknown, policy: unknown, depth: number): Promise<unknown> {
     if (typeof text !== 'string' || text === '') return Promise.resolve();
     var level = depth === undefined ? 0 : depth;
     if (level > 6) return Promise.resolve();
-    var tasks = [];
+    var tasks: Promise<unknown>[] = [];
     var importPattern = /@import\s+(?:url\(\s*(?:'([^']*)'|"([^"]*)"|([^)\s]*))\s*\)|'([^']*)'|"([^"]*)")/gi;
     var match;
     while ((match = importPattern.exec(text)) !== null) {
@@ -191,7 +174,7 @@
       })(imported);
     }
     var rest = text.replace(/@import[^;]*(?:;|$)/gi, ' ');
-    var fontFaces = [];
+    var fontFaces: string[] = [];
     var fontPattern = /@font-face\s*\{[^}]*\}/gi;
     var fontMatch;
     while ((fontMatch = fontPattern.exec(rest)) !== null) {
@@ -200,7 +183,7 @@
     var fontUrlPattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi;
     for (var fontIndex = 0; fontIndex < fontFaces.length; fontIndex++) {
       var fontUrlMatch;
-      while ((fontUrlMatch = fontUrlPattern.exec(fontFaces[fontIndex])) !== null) {
+      while ((fontUrlMatch = fontUrlPattern.exec(fontFaces[fontIndex]!)) !== null) {
         var fontRaw = fontUrlMatch[1] !== undefined ? fontUrlMatch[1]
           : (fontUrlMatch[2] !== undefined ? fontUrlMatch[2] : fontUrlMatch[3]);
         var fontResolved = cssResolve(fontRaw, base);
@@ -223,7 +206,7 @@
     return Promise.all(tasks).then(function () {});
   }
 
-  function dispatchLinkEvent(link, type) {
+  function dispatchLinkEvent(link: StyleElement, type: string): void {
     try {
       var event = new Event(type);
       if (typeof link.dispatchEvent === 'function') {
@@ -240,7 +223,7 @@
     } catch (error) {}
   }
 
-  function dispatchLinkLoad(link) {
+  function dispatchLinkLoad(link: StyleElement): void {
     dispatchLinkEvent(link, 'load');
   }
 
@@ -281,7 +264,7 @@
           return;
         }
         Promise.resolve().then(function () {
-          return globalThis.fetch(prefetchUrl, {
+          return globalThis.fetch(prefetchUrl as string, {
             method: 'GET', mode: 'no-cors', credentials: 'omit'
           });
         }).then(function () {
@@ -335,7 +318,7 @@
     if (LINK_STATE.has(link)) {
       return;
     }
-    var state = {scheduled: true, sheet: null, done: false};
+    var state: { scheduled: boolean; sheet: CSSStyleSheet | null; done: boolean } = {scheduled: true, sheet: null, done: false};
     LINK_STATE.set(link, state);
     var info = cssPageInfo(link);
     var href = typeof link.getAttribute === 'function'
@@ -360,7 +343,7 @@
       } catch (error) {}
       return;
     }
-    var finish = function (text, finalUrl, sheetPolicy) {
+    var finish = function (text: unknown, finalUrl: string, sheetPolicy: string) {
       if (state.done) return;
       state.done = true;
       if (link.isConnected !== true) return;
@@ -415,15 +398,15 @@
         if (typeof link.dispatchEvent === 'function') link.dispatchEvent(failure);
       } catch (error) {}
     });
-  };
+  } as unknown as (...args: unknown[]) => unknown;
 
   globalThis.__zipTriggerInlineStyle = function (element: StyleElement, text: string) {
     if (element === null || typeof element !== 'object') return;
     var info = cssPageInfo(element);
     triggerCssText(String(text), info.base, info.page, info.policy, 0);
-  };
+  } as unknown as (...args: unknown[]) => unknown;
 
-  function dispatchStyleEvent(element, type) {
+  function dispatchStyleEvent(element: StyleElement, type: string): void {
     try {
       var event = new Event(type);
       if (typeof element.dispatchEvent === 'function') {
@@ -461,11 +444,11 @@
       return;
     }
     globalThis.__zipTriggerInlineStyle(element, text);
-  };
+  } as unknown as (...args: unknown[]) => unknown;
 
-  function decodeXmlEntities(text) {
+  function decodeXmlEntities(text: unknown): string {
     return String(text).replace(/&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|apos));/g,
-      function (match, hex, dec, name) {
+      function (match: string, hex: string, dec: string, name: string): string {
         if (hex !== undefined) {
           try { return String.fromCodePoint(parseInt(hex, 16)); } catch (error) { return match; }
         }
@@ -499,5 +482,5 @@
       if (loaded === null) return;
       triggerCssText(loaded.text, loaded.url, loaded.url, loaded.policy, 0);
     });
-  };
+  } as unknown as (...args: unknown[]) => unknown;
 

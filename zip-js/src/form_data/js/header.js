@@ -220,8 +220,8 @@
         name = usvString(name);
         var type = control.type;
         if (type === undefined || type === null) {
-            type = typeof control.getAttribute === 'function'
-                ? control.getAttribute('type') : '';
+            type = (typeof control.getAttribute === 'function'
+                ? control.getAttribute('type') : '');
         }
         type = String(type || '').toLowerCase();
         // The default type of a `button` is `submit`.
@@ -267,8 +267,9 @@
             var options = control.options;
             if (options !== null && options !== undefined) {
                 for (var option = 0; option < options.length; option++) {
-                    if (options[option].selected === true) {
-                        entries.push([String(name), usvString(options[option].value)]);
+                    var selectOption = options[option];
+                    if (selectOption.selected === true) {
+                        entries.push([String(name), usvString(selectOption.value)]);
                     }
                 }
             }
@@ -325,10 +326,11 @@
                     : null);
             if (found !== null && found !== undefined) {
                 for (var index = 0; index < found.length; index++) {
-                    var tag = String(found[index].nodeName === undefined
-                        ? '' : found[index].nodeName).toUpperCase();
+                    var foundControl = found[index];
+                    var tag = String(foundControl.nodeName === undefined
+                        ? '' : foundControl.nodeName).toUpperCase();
                     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON') {
-                        controls.push(found[index]);
+                        controls.push(foundControl);
                     }
                 }
             }
@@ -402,7 +404,8 @@
             var collected = entriesOf(eventData);
             var finished = [];
             for (var index = 0; index < collected.length; index++) {
-                finished.push([collected[index][0], collected[index][1]]);
+                var collectedEntry = collected[index];
+                finished.push([collectedEntry[0], collectedEntry[1]]);
             }
             ENTRIES.set(this, finished);
         }
@@ -412,7 +415,8 @@
         var copy = Object.create(FormData.prototype);
         var list = [];
         for (var index = 0; index < entries.length; index++) {
-            list.push([entries[index][0], entries[index][1]]);
+            var entry = entries[index];
+            list.push([entry[0], entry[1]]);
         }
         ENTRIES.set(copy, list);
         return copy;
@@ -512,8 +516,9 @@
         var raw = typeof form.acceptCharset === 'string' ? form.acceptCharset : '';
         var labels = raw.split(',');
         for (var index = 0; index < labels.length; index++) {
-            if (labels[index].trim() !== '')
-                return canonicalEncoding(labels[index]);
+            var label = labels[index];
+            if (label.trim() !== '')
+                return canonicalEncoding(label);
         }
         var document_ = form.ownerDocument;
         if (document_ !== null && document_ !== undefined &&
@@ -733,7 +738,8 @@
             else {
                 var bytes = charsetBytes(String.fromCodePoint(code), encoding);
                 for (var at = 0; at < bytes.length; at++) {
-                    out += '%' + (bytes[at] < 16 ? '0' : '') + bytes[at].toString(16).toUpperCase();
+                    var byte = bytes[at];
+                    out += '%' + (byte < 16 ? '0' : '') + byte.toString(16).toUpperCase();
                 }
             }
         }
@@ -895,7 +901,7 @@
         }
         var replace = method === 'get' &&
             (actionAttribute === null || String(actionAttribute) === '');
-        var navigationWindow = target === '_blank' ? null : formNavigationWindow(target);
+        var navigationWindow = (target === '_blank' ? null : formNavigationWindow(target));
         if (navigationWindow !== null && navigationWindow !== undefined &&
             typeof navigationWindow.__zipNavigationNavigate === 'function') {
             var sourceElement = submitter !== null && submitter !== undefined
@@ -1079,8 +1085,9 @@
         if (arguments.length < 2 || init === null || typeof init !== 'object') {
             throw new TypeError("Failed to construct 'FormDataEvent': a dictionary is required");
         }
-        if (init.formData === null || init.formData === undefined ||
-            !(init.formData instanceof FormData)) {
+        var dict = init;
+        if (dict.formData === null || dict.formData === undefined ||
+            !(dict.formData instanceof FormData)) {
             throw new TypeError("Failed to construct 'FormDataEvent': formData is not a FormData");
         }
         if (Object.getPrototypeOf(FormDataEvent.prototype) !== Event.prototype) {
@@ -1088,7 +1095,7 @@
         }
         var event = Reflect.construct(Event, [type, init], new.target);
         Object.defineProperty(event, 'formData', {
-            value: init.formData, enumerable: true, configurable: true
+            value: dict.formData, enumerable: true, configurable: true
         });
         return event;
     }
@@ -1107,12 +1114,14 @@
             Object.setPrototypeOf(SubmitEvent.prototype, Event.prototype);
         }
         var submitter = null;
-        if (init !== null && init !== undefined && typeof init === 'object' &&
-            init.submitter !== null && init.submitter !== undefined) {
-            if (typeof init.submitter !== 'object' || init.submitter.nodeType !== 1) {
+        var dict = init;
+        if (dict !== null && dict !== undefined && typeof dict === 'object' &&
+            dict.submitter !== null && dict.submitter !== undefined) {
+            var candidate = dict.submitter;
+            if (typeof candidate !== 'object' || candidate.nodeType !== 1) {
                 throw new TypeError("Failed to construct 'SubmitEvent': submitter is not an element");
             }
-            submitter = init.submitter;
+            submitter = dict.submitter;
         }
         var event = Reflect.construct(Event, [type, init], new.target);
         Object.defineProperty(event, 'submitter', {

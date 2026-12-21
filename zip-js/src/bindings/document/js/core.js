@@ -112,7 +112,7 @@
         if (raw === '' || raw.slice(0, 5).toLowerCase() === 'data:')
             return null;
         var doc = face.__zipDocument || globalThis.document;
-        var base = doc && (doc.baseURI || doc.URL) || (globalThis.location && globalThis.location.href) || '';
+        var base = (doc && (doc.baseURI || doc.URL) || (globalThis.location && globalThis.location.href) || '');
         try {
             return new URL(raw, base).href;
         }
@@ -299,8 +299,8 @@
                     (urlMatch[2] !== undefined ? urlMatch[2] : urlMatch[3])).trim();
                 if (raw === '')
                     continue;
-                var base = doc.baseURI || doc.URL ||
-                    (globalThis.location && globalThis.location.href) || '';
+                var base = (doc.baseURI || doc.URL ||
+                    (globalThis.location && globalThis.location.href) || '');
                 var resolved;
                 try {
                     resolved = new URL(raw, base).href;
@@ -441,9 +441,9 @@
         },
         configurable: true
     });
-    globalThis.__zipDesignMode = function (document) {
+    globalThis.__zipDesignMode = (function (document) {
         return DESIGN_MODE.get(document) === true;
-    };
+    });
     // The command API belongs to an HTML document alone: another document
     // throws `InvalidStateError`, as the standard says.
     function requireHtmlDocument(document) {
@@ -475,9 +475,9 @@
     }
     // `execCommand('delete')`: the selection goes, or the character before the
     // caret of a focused text control.
-    globalThis.__zipDeleteSelection = function (document) {
-        var selection = typeof globalThis.getSelection === 'function'
-            ? globalThis.getSelection() : null;
+    globalThis.__zipDeleteSelection = (function (document) {
+        var selection = (typeof globalThis.getSelection === 'function'
+            ? globalThis.getSelection() : null);
         if (selection === null || selection === undefined)
             return false;
         if (selection.isCollapsed === true) {
@@ -499,10 +499,10 @@
         }
         selection.deleteFromDocument();
         return true;
-    };
+    });
     // `execCommand('insertHTML')`: a focused text control takes the text of the
     // markup, and a design-mode document takes its nodes at the selection.
-    globalThis.__zipInsertHTML = function (document, html) {
+    globalThis.__zipInsertHTML = (function (document, html) {
         var text = String(html);
         var parsed = null;
         try {
@@ -520,8 +520,8 @@
         }
         if (DESIGN_MODE.get(document) !== true)
             return false;
-        var selection = typeof globalThis.getSelection === 'function'
-            ? globalThis.getSelection() : null;
+        var selection = (typeof globalThis.getSelection === 'function'
+            ? globalThis.getSelection() : null);
         if (selection === null || selection === undefined || selection.rangeCount === 0)
             return false;
         var body = parsed === null ? null : parsed.body;
@@ -534,17 +534,17 @@
             fragment.appendChild(body.firstChild);
         range.insertNode(fragment);
         return true;
-    };
+    });
     // `execCommand('selectAll')`: the value of a focused text control, or the
     // contents of the topmost modal dialog, or the body of the document.
-    globalThis.__zipSelectAll = function (document) {
+    globalThis.__zipSelectAll = (function (document) {
         var control = focusedControl(document);
         if (control !== null) {
             control.select();
             return true;
         }
-        var selection = typeof globalThis.getSelection === 'function'
-            ? globalThis.getSelection() : null;
+        var selection = (typeof globalThis.getSelection === 'function'
+            ? globalThis.getSelection() : null);
         var body = document.body;
         if (selection === null || selection === undefined || body === null)
             return false;
@@ -566,7 +566,7 @@
         selection.removeAllRanges();
         selection.addRange(range);
         return true;
-    };
+    });
     globalThis.Document = Document;
     // The HTML standard keeps HTMLDocument as a legacy alias of Document.
     globalThis.HTMLDocument = Document;
@@ -618,9 +618,6 @@
             return result;
         };
     });
-    // The document of a node is the root of its tree. A node that hangs under no
-    // document root keeps the document that created it, which the creators below
-    // record on the wrapper, and the page document is the last fallback.
     function documentOf(node) {
         if (node.nodeType === 9) {
             return null;
@@ -642,7 +639,7 @@
         if (current !== null && current !== undefined && current.nodeType === 9) {
             return globalThis.__zipDocumentObject(current);
         }
-        var owner = current === null || current === undefined ? undefined : current.__zipOwner;
+        var owner = (current === null || current === undefined ? undefined : current.__zipOwner);
         if (owner === undefined) {
             owner = node.__zipOwner;
         }
@@ -687,8 +684,8 @@
         }
     }
     function documentBaseURL(document) {
-        var fallback = typeof document.__zipFallbackBaseURL === 'string'
-            ? document.__zipFallbackBaseURL : document.URL;
+        var fallback = (typeof document.__zipFallbackBaseURL === 'string'
+            ? document.__zipFallbackBaseURL : document.URL);
         var copied = document.__zipBaseURL;
         var baseFallback = typeof copied === 'string' ? copied : fallback;
         if (typeof document.getElementsByTagName === 'function') {
@@ -724,7 +721,7 @@
     }
     Object.defineProperty(Node.prototype, 'baseURI', {
         get: function () {
-            var document = this.nodeType === 9 ? this : this.ownerDocument;
+            var document = (this.nodeType === 9 ? this : this.ownerDocument);
             return !document ? null : documentBaseURL(document);
         },
         configurable: true

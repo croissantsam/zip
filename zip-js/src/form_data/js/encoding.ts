@@ -1,5 +1,5 @@
-  function queryOf(data, encoding) {
-    var parts = [];
+  function queryOf(data: FormDataLike, encoding: unknown): string {
+    var parts: string[] = [];
     var list = data.entries();
     for (var step = list.next(); step.done !== true; step = list.next()) {
       parts.push(encodeComponent(step.value[0], encoding) + '=' +
@@ -8,25 +8,25 @@
     return parts.join('&');
   }
 
-  function normalizeEntryText(value) {
+  function normalizeEntryText(value: unknown): string {
     if (value !== null && typeof value === 'object' &&
-        typeof value.name === 'string' && typeof value.size === 'number') {
-      return normalizeLineEndings(String(value.name));
+        typeof (value as { name?: unknown }).name === 'string' && typeof (value as { size?: unknown }).size === 'number') {
+      return normalizeLineEndings(String((value as { name?: unknown }).name));
     }
     return normalizeLineEndings(String(value));
   }
 
-  function escapeMultipartName(text, normalize) {
+  function escapeMultipartName(text: unknown, normalize: boolean): string {
     var value = normalize ? normalizeLineEndings(String(text)) : String(text);
     return value.replace(/\r/g, '%0D').replace(/\n/g, '%0A').replace(/"/g, '%22');
   }
 
-  function multipartBody(data, encoding) {
+  function multipartBody(data: FormDataLike, encoding: unknown): { contentType: string; body: string } {
     var boundary = '----ZipFormBoundary7MA4YWxkTrZu0gW';
-    var bytes = [];
-    function pushText(text) {
+    var bytes: number[] = [];
+    function pushText(text: unknown): void {
       var encoded = charsetBytes(String(text), encoding);
-      for (var at = 0; at < encoded.length; at++) bytes.push(encoded[at]);
+      for (var at = 0; at < encoded.length; at++) bytes.push(encoded[at]!);
     }
     var list = data.entries();
     for (var step = list.next(); step.done !== true; step = list.next()) {
@@ -62,11 +62,11 @@
     };
   }
 
-  function submissionPayload(form, data, encoding) {
+  function submissionPayload(form: FormControlLike, data: FormDataLike, encoding: unknown): { contentType: string; body: string } {
     var enctype = String(enctypeOf(form)).toLowerCase();
     if (enctype === 'multipart/form-data') return multipartBody(data, encoding);
     if (enctype === 'text/plain') {
-      var lines = [];
+      var lines: string[] = [];
       var list = data.entries();
       for (var step = list.next(); step.done !== true; step = list.next()) {
         var name = normalizeEntryText(step.value[0]);
