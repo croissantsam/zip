@@ -147,7 +147,7 @@ function MediaElementAudioSourceNode(this: MediaElementSourceState, context: Bas
   this._fixedChannelCount = true;
   this._outputChannels = 1;
   if (typeof mediaElementEnsure === 'function') {
-    var record = mediaElementEnsure((options as { mediaElement?: unknown }).mediaElement) as { sources: unknown[]; channels: number; srcObject: unknown };
+    var record = mediaElementEnsure((options as { mediaElement?: unknown }).mediaElement as MediaElementLike) as { sources: unknown[]; channels: number; srcObject: unknown };
     record.sources.push(this);
     if (record.channels > 0) {
       this._outputChannels = record.channels;
@@ -336,7 +336,7 @@ MediaStreamAudioDestinationNode.prototype._process = function (this: MediaStream
 // AudioWorkletNode is in worklet.js.
 // AudioParam attributes live on the prototypes as enumerable accessors, as
 // WebIDL says. The constructors keep the AudioParam object in a backing slot.
-[
+([
   [GainNode, ['gain']],
   [ConstantSourceNode, ['offset']],
   [AudioBufferSourceNode, ['playbackRate', 'detune']],
@@ -346,7 +346,7 @@ MediaStreamAudioDestinationNode.prototype._process = function (this: MediaStream
   [BiquadFilterNode, ['frequency', 'detune', 'Q', 'gain']],
   [DynamicsCompressorNode, ['threshold', 'knee', 'ratio', 'attack', 'release', 'makeupGain']],
   [PannerNode, ['positionX', 'positionY', 'positionZ', 'orientationX', 'orientationY', 'orientationZ']]
-].forEach(function (entry) {
+] as [unknown, string[]][]).forEach(function (entry) {
   var prototype = (entry as [{ prototype: Record<string, unknown> }, string[]])[0].prototype;
   (entry as [{ prototype: Record<string, unknown> }, string[]])[1].forEach(function (name: string) {
     var key = '__param_' + name;
@@ -362,12 +362,15 @@ MediaStreamAudioDestinationNode.prototype._process = function (this: MediaStream
 // `makeupGain` split: it iterates Object.keys(DynamicsCompressorNode.prototype)
 // and fails on parameters without configured limits. Keep makeupGain visible
 // to property access and WebIDL reflection, but out of ordinary enumeration.
-if (typeof Proxy === 'function' && DynamicsCompressorNode.prototype !== undefined) {
-  DynamicsCompressorNode.prototype = new Proxy(DynamicsCompressorNode.prototype, {
-    ownKeys: function (target) {
-      return Reflect.ownKeys(target).filter(function (key) {
-        return key !== 'makeupGain';
-      });
-    }
-  });
+if (typeof Proxy === 'function') {
+  var compressorPrototype: object = DynamicsCompressorNode.prototype;
+  if (compressorPrototype !== undefined) {
+    DynamicsCompressorNode.prototype = new Proxy(compressorPrototype, {
+      ownKeys: function (target) {
+        return Reflect.ownKeys(target).filter(function (key) {
+          return key !== 'makeupGain';
+        });
+      }
+    });
+  }
 }

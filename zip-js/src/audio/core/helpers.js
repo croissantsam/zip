@@ -2223,15 +2223,13 @@
             phaseResponse[index] = Math.atan2(imag, real) - Math.atan2(aImag, aReal);
         }
     };
-    // ---------------------------------------------------------------------------
-    // IIR filter
     function IIRFilterNode(context, options) {
         requireContext(context, 'IIRFilterNode');
         if (!isObject(options)) {
             throw audioTypeError("Failed to construct 'IIRFilterNode': the provided value is not of type 'IIRFilterOptions'");
         }
-        var feedforward = options.feedforward;
-        var feedback = options.feedback;
+        var feedforward = options['feedforward'];
+        var feedback = options['feedback'];
         if (feedforward === undefined || feedback === undefined || feedforward === null || feedback === null) {
             throw audioTypeError("Failed to construct 'IIRFilterNode': required member is not present");
         }
@@ -2284,13 +2282,13 @@
             this._states.push({ x: new Float64Array(ff.length), y: new Float64Array(fb.length) });
         }
         for (var channel = 0; channel < output.length; ++channel) {
-            var from = input === null ? null : input[Math.min(channel, input.length - 1)];
+            var from = input === null || input === undefined ? null : input[Math.min(channel, input.length - 1)];
             var into = output[channel];
             var state = this._states[channel];
             var x = state.x;
             var y = state.y;
             for (var index = 0; index < into.length; ++index) {
-                var dry = from === null ? 0 : from[index];
+                var dry = from === null || from === undefined ? 0 : from[index];
                 for (var shift = x.length - 1; shift > 0; --shift) {
                     x[shift] = x[shift - 1];
                 }
@@ -2360,11 +2358,11 @@
         applyNodeOptions(this, options);
         if (options !== undefined && isObject(options)) {
             if (hasMember(options, 'curve')) {
-                this.curve = options.curve;
+                this.curve = options['curve'];
             }
             if (hasMember(options, 'oversample')) {
-                checkEnum(options.oversample, { none: true, '2x': true, '4x': true }, 'oversample type');
-                this.oversample = options.oversample;
+                checkEnum(options['oversample'], { none: true, '2x': true, '4x': true }, 'oversample type');
+                this.oversample = options['oversample'];
             }
         }
     }
@@ -2397,9 +2395,9 @@
         var curve = this._curve;
         for (var channel = 0; channel < output.length; ++channel) {
             var into = output[channel];
-            var from = input === null ? null : input[Math.min(channel, input.length - 1)];
+            var from = input === null || input === undefined ? null : input[Math.min(channel, input.length - 1)];
             for (var index = 0; index < into.length; ++index) {
-                var dry = from === null ? 0 : from[index];
+                var dry = from === null || from === undefined ? 0 : from[index];
                 var value;
                 if (curve === null || curve.length < 2) {
                     value = dry;
@@ -2436,8 +2434,8 @@
         this._magnitudes = new Float32Array(1024);
         applyNodeOptions(this, options);
         if (options !== undefined && isObject(options)) {
-            var minDecibels = hasMember(options, 'minDecibels') ? Number(options.minDecibels) : this._minDecibels;
-            var maxDecibels = hasMember(options, 'maxDecibels') ? Number(options.maxDecibels) : this._maxDecibels;
+            var minDecibels = hasMember(options, 'minDecibels') ? Number(options['minDecibels']) : this._minDecibels;
+            var maxDecibels = hasMember(options, 'maxDecibels') ? Number(options['maxDecibels']) : this._maxDecibels;
             if (!isFinite(minDecibels) || !isFinite(maxDecibels)) {
                 throw audioTypeError('The provided value is not finite');
             }
@@ -2445,12 +2443,12 @@
                 throw audioDomError('IndexSizeError', 'maxDecibels must be greater than minDecibels');
             }
             if (hasMember(options, 'fftSize')) {
-                this.fftSize = options.fftSize;
+                this.fftSize = options['fftSize'];
             }
             this._minDecibels = minDecibels;
             this._maxDecibels = maxDecibels;
             if (hasMember(options, 'smoothingTimeConstant')) {
-                this.smoothingTimeConstant = options.smoothingTimeConstant;
+                this.smoothingTimeConstant = options['smoothingTimeConstant'];
             }
         }
     }
@@ -2557,12 +2555,14 @@
     AnalyserNode.prototype._process = function (inputs, outputs, start, count) {
         var input = inputs[0];
         var output = outputs[0];
-        var active = input !== null && input !== undefined && input.length > 0;
-        var length = count === undefined ? (active ? input[0].length : 128) : count;
-        if (active) {
+        var activeInput = input !== null && input !== undefined && input.length > 0 ? input : null;
+        var active = activeInput !== null;
+        var first = activeInput !== null ? activeInput[0] : undefined;
+        var length = count === undefined ? (first !== undefined ? first.length : 128) : count;
+        if (activeInput !== null) {
             for (var channel = 0; channel < output.length; ++channel) {
                 var into = output[channel];
-                var source = input[Math.min(channel, input.length - 1)];
+                var source = activeInput[Math.min(channel, activeInput.length - 1)];
                 for (var index = 0; index < length; ++index) {
                     into[index] = source[index];
                 }
@@ -2573,9 +2573,9 @@
                 output[silentChannel].fill(0);
             }
         }
-        var from = active ? input[0] : null;
+        var from = active ? activeInput[0] : null;
         for (var sample = 0; sample < length; ++sample) {
-            this._ring[this._write] = from === null ? 0 : from[sample];
+            this._ring[this._write] = from === null || from === undefined ? 0 : from[sample];
             this._write = (this._write + 1) % this._ring.length;
         }
         var size = this._fftSize;
@@ -3633,14 +3633,17 @@
     // `makeupGain` split: it iterates Object.keys(DynamicsCompressorNode.prototype)
     // and fails on parameters without configured limits. Keep makeupGain visible
     // to property access and WebIDL reflection, but out of ordinary enumeration.
-    if (typeof Proxy === 'function' && DynamicsCompressorNode.prototype !== undefined) {
-        DynamicsCompressorNode.prototype = new Proxy(DynamicsCompressorNode.prototype, {
-            ownKeys: function (target) {
-                return Reflect.ownKeys(target).filter(function (key) {
-                    return key !== 'makeupGain';
-                });
-            }
-        });
+    if (typeof Proxy === 'function') {
+        var compressorPrototype = DynamicsCompressorNode.prototype;
+        if (compressorPrototype !== undefined) {
+            DynamicsCompressorNode.prototype = new Proxy(compressorPrototype, {
+                ownKeys: function (target) {
+                    return Reflect.ownKeys(target).filter(function (key) {
+                        return key !== 'makeupGain';
+                    });
+                }
+            });
+        }
     }
     // The audio contexts, the render loop and the events. A context owns its
     // nodes; an offline context renders quanta on demand and a realtime context
@@ -3826,7 +3829,8 @@
                 }
                 inputChannels = node._lastInputChannels || 1;
             }
-            var impulseChannels = node._buffer === null || node._buffer === undefined ? 1 : node._buffer.numberOfChannels;
+            var impulse = node._buffer;
+            var impulseChannels = impulse === null || impulse === undefined ? 1 : impulse.numberOfChannels;
             if (impulseChannels >= 2) {
                 return 2;
             }

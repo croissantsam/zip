@@ -6,14 +6,14 @@ interface ChannelMergerState extends AudioNode {
   _interfaceName: string;
   _fixedChannelCount: boolean;
   _fixedChannelCountMode: boolean;
-  _process(inputs: Float32Array[][], outputs: Float32Array[][]): void;
+  _process(inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number): void;
 }
 interface ChannelSplitterState extends AudioNode {
   _interfaceName: string;
   _fixedChannelCount: boolean;
   _fixedChannelCountMode: boolean;
   _fixedChannelInterpretation: boolean;
-  _process(inputs: Float32Array[][], outputs: Float32Array[][]): void;
+  _process(inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number): void;
 }
 interface StereoPannerState extends AudioNode {
   _interfaceName: string;
@@ -21,7 +21,7 @@ interface StereoPannerState extends AudioNode {
   _forbiddenChannelCountModes: Record<string, boolean>;
   pan: AudioParam;
   ['__param_pan']: AudioParam;
-  _process(inputs: Float32Array[][], outputs: Float32Array[][], start: number, count: number): void;
+  _process(inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number): void;
 }
 interface BiquadFilterState extends AudioNode {
   _interfaceName: string;
@@ -37,7 +37,7 @@ interface BiquadFilterState extends AudioNode {
   ['__param_Q']: AudioParam;
   ['__param_gain']: AudioParam;
   _coefficients(index: number, sampleRate: number): number[];
-  _process(inputs: Float32Array[][], outputs: Float32Array[][], start: number, count: number): void;
+  _process(inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number): void;
 }
 // ---------------------------------------------------------------------------
 // Channel merger and splitter

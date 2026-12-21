@@ -358,7 +358,7 @@ ConvolverNode.prototype._process = function (this: ConvolverState, inputs: (Floa
 // ---------------------------------------------------------------------------
 // Dynamics compressor
 
-function DynamicsCompressorNode(this: CompressorState, context: BaseAudioContext, options?: Record<string, unknown>) {
+function DynamicsCompressorNode(this: CompressorState, context: BaseAudioContext, options?: Record<string, unknown>): void {
   requireContext(context, 'DynamicsCompressorNode');
   this._maxChannelCount = 2;
   this._forbiddenChannelCountModes = { max: true };

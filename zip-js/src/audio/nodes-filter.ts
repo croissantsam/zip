@@ -1,18 +1,44 @@
 // ---------------------------------------------------------------------------
 // IIR filter
 
-function IIRFilterNode(context, options) {
+interface IIRFilterState extends AudioNode {
+  _feedforward: number[];
+  _feedback: number[];
+  _states: { x: Float64Array; y: Float64Array }[];
+}
+interface WaveShaperState extends AudioNode {
+  _curve: Float32Array | null;
+  _oversample: string;
+  curve: Float32Array | null;
+  oversample: string;
+}
+interface AnalyserState extends AudioNode {
+  _fftSize: number;
+  _minDecibels: number;
+  _maxDecibels: number;
+  _smoothing: number;
+  _ring: Float32Array;
+  _write: number;
+  _magnitudes: Float32Array;
+  fftSize: number;
+  frequencyBinCount: number;
+  minDecibels: number;
+  maxDecibels: number;
+  smoothingTimeConstant: number;
+}
+
+function IIRFilterNode(this: IIRFilterState, context: BaseAudioContext, options?: unknown): void {
   requireContext(context, 'IIRFilterNode');
   if (!isObject(options)) {
     throw audioTypeError("Failed to construct 'IIRFilterNode': the provided value is not of type 'IIRFilterOptions'");
   }
-  var feedforward = options.feedforward;
-  var feedback = options.feedback;
+  var feedforward = options['feedforward'];
+  var feedback = options['feedback'];
   if (feedforward === undefined || feedback === undefined || feedforward === null || feedback === null) {
     throw audioTypeError("Failed to construct 'IIRFilterNode': required member is not present");
   }
-  var ff = Array.from(feedforward, Number);
-  var fb = Array.from(feedback, Number);
+  var ff = Array.from(feedforward as ArrayLike<unknown>, Number);
+  var fb = Array.from(feedback as ArrayLike<unknown>, Number);
   if (ff.length < 1 || fb.length < 1) {
     throw audioDomError('NotSupportedError', 'The filter coefficients are empty');
   }
@@ -20,12 +46,12 @@ function IIRFilterNode(context, options) {
     throw audioDomError('NotSupportedError', 'The filter has too many coefficients');
   }
   for (var coefficient = 0; coefficient < ff.length; ++coefficient) {
-    if (!isFinite(ff[coefficient])) {
+    if (!isFinite(ff[coefficient]!)) {
       throw audioTypeError('The feedforward coefficients must be finite');
     }
   }
   for (var coefficient = 0; coefficient < fb.length; ++coefficient) {
-    if (!isFinite(fb[coefficient])) {
+    if (!isFinite(fb[coefficient]!)) {
       throw audioTypeError('The feedback coefficients must be finite');
     }
   }
@@ -50,46 +76,46 @@ function IIRFilterNode(context, options) {
 }
 IIRFilterNode.prototype = Object.create(AudioNode.prototype);
 IIRFilterNode.prototype.constructor = IIRFilterNode;
-IIRFilterNode.prototype._process = function (inputs, outputs) {
+IIRFilterNode.prototype._process = function (this: IIRFilterState, inputs: (Float32Array[] | null)[], outputs: Float32Array[][]) {
   var input = inputs[0];
-  var output = outputs[0];
+  var output = outputs[0]!;
   var ff = this._feedforward;
   var fb = this._feedback;
-  var a0 = fb[0];
+  var a0 = fb[0]!;
   while (this._states.length < output.length) {
     this._states.push({ x: new Float64Array(ff.length), y: new Float64Array(fb.length) });
   }
   for (var channel = 0; channel < output.length; ++channel) {
-    var from = input === null ? null : input[Math.min(channel, input.length - 1)];
-    var into = output[channel];
-    var state = this._states[channel];
+    var from = input === null || input === undefined ? null : input[Math.min(channel, input.length - 1)];
+    var into = output[channel]!;
+    var state = this._states[channel]!;
     var x = state.x;
     var y = state.y;
     for (var index = 0; index < into.length; ++index) {
-      var dry = from === null ? 0 : from[index];
+      var dry = from === null || from === undefined ? 0 : from[index]!;
       for (var shift = x.length - 1; shift > 0; --shift) {
-        x[shift] = x[shift - 1];
+        x[shift] = x[shift - 1]!;
       }
       x[0] = dry;
       var value = 0;
       for (var term = 0; term < ff.length; ++term) {
-        value += ff[term] * x[term];
+        value += ff[term]! * x[term]!;
       }
       for (var feedbackTerm = 1; feedbackTerm < fb.length; ++feedbackTerm) {
-        value -= fb[feedbackTerm] * y[feedbackTerm - 1];
+        value -= fb[feedbackTerm]! * y[feedbackTerm - 1]!;
       }
       if (a0 !== 1) {
         value = value / a0;
       }
       for (var shift = y.length - 1; shift > 0; --shift) {
-        y[shift] = y[shift - 1];
+        y[shift] = y[shift - 1]!;
       }
       y[0] = value;
-      into[index] = f32(into[index] + value);
+      into[index] = f32(into[index]! + value);
     }
   }
 };
-IIRFilterNode.prototype.getFrequencyResponse = function (frequencyHz, magResponse, phaseResponse) {
+IIRFilterNode.prototype.getFrequencyResponse = function (this: IIRFilterState, frequencyHz: Float32Array, magResponse: Float32Array, phaseResponse: Float32Array) {
   if (!(frequencyHz instanceof Float32Array) || !(magResponse instanceof Float32Array) ||
       !(phaseResponse instanceof Float32Array)) {
     throw audioTypeError('The response arrays must be Float32Array');
@@ -101,7 +127,7 @@ IIRFilterNode.prototype.getFrequencyResponse = function (frequencyHz, magRespons
   var ff = this._feedforward;
   var fb = this._feedback;
   for (var index = 0; index < frequencyHz.length; ++index) {
-    var frequency = frequencyHz[index];
+    var frequency = frequencyHz[index]!;
     if (!(frequency >= 0 && frequency <= rate / 2)) {
       magResponse[index] = NaN;
       phaseResponse[index] = NaN;
@@ -111,14 +137,14 @@ IIRFilterNode.prototype.getFrequencyResponse = function (frequencyHz, magRespons
     var real = 0;
     var imag = 0;
     for (var term = 0; term < ff.length; ++term) {
-      real += ff[term] * Math.cos(-w * term);
-      imag += ff[term] * Math.sin(-w * term);
+      real += ff[term]! * Math.cos(-w * term);
+      imag += ff[term]! * Math.sin(-w * term);
     }
     var aReal = 0;
     var aImag = 0;
     for (var term = 0; term < fb.length; ++term) {
-      aReal += fb[term] * Math.cos(-w * term);
-      aImag += fb[term] * Math.sin(-w * term);
+      aReal += fb[term]! * Math.cos(-w * term);
+      aImag += fb[term]! * Math.sin(-w * term);
     }
     var denominator = aReal * aReal + aImag * aImag;
     magResponse[index] = Math.sqrt((real * real + imag * imag) / denominator);
@@ -129,7 +155,7 @@ IIRFilterNode.prototype.getFrequencyResponse = function (frequencyHz, magRespons
 // ---------------------------------------------------------------------------
 // Wave shaper
 
-function WaveShaperNode(context: BaseAudioContext, options?: Record<string, unknown>) {
+function WaveShaperNode(this: WaveShaperState, context: BaseAudioContext, options?: Record<string, unknown>): void {
   requireContext(context, 'WaveShaperNode');
   AudioNode.call(this, context, 1, 1, 2, 'max', 'speakers');
   this._interfaceName = 'WaveShaperNode';
@@ -138,19 +164,19 @@ function WaveShaperNode(context: BaseAudioContext, options?: Record<string, unkn
   applyNodeOptions(this, options);
   if (options !== undefined && isObject(options)) {
     if (hasMember(options, 'curve')) {
-      this.curve = options.curve;
+      this.curve = options['curve'] as Float32Array | null;
     }
     if (hasMember(options, 'oversample')) {
-      checkEnum(options.oversample, { none: true, '2x': true, '4x': true }, 'oversample type');
-      this.oversample = options.oversample;
+      checkEnum(options['oversample'] as string, { none: true, '2x': true, '4x': true }, 'oversample type');
+      this.oversample = options['oversample'] as string;
     }
   }
 }
 WaveShaperNode.prototype = Object.create(AudioNode.prototype);
 WaveShaperNode.prototype.constructor = WaveShaperNode;
 Object.defineProperty(WaveShaperNode.prototype, 'curve', {
-  get: function () { return this._curve; },
-  set: function (value) {
+  get: function (this: WaveShaperState) { return this._curve; },
+  set: function (this: WaveShaperState, value: unknown) {
     if (value === null) {
       this._curve = null;
       return;
@@ -160,8 +186,8 @@ Object.defineProperty(WaveShaperNode.prototype, 'curve', {
   configurable: true
 });
 Object.defineProperty(WaveShaperNode.prototype, 'oversample', {
-  get: function () { return this._oversample; },
-  set: function (value) {
+  get: function (this: WaveShaperState) { return this._oversample; },
+  set: function (this: WaveShaperState, value: unknown) {
     if (value !== 'none' && value !== '2x' && value !== '4x') {
       return;
     }
@@ -169,16 +195,16 @@ Object.defineProperty(WaveShaperNode.prototype, 'oversample', {
   },
   configurable: true
 });
-WaveShaperNode.prototype._process = function (inputs, outputs) {
+WaveShaperNode.prototype._process = function (this: WaveShaperState, inputs: (Float32Array[] | null)[], outputs: Float32Array[][]) {
   var input = inputs[0];
-  var output = outputs[0];
+  var output = outputs[0]!;
   var curve = this._curve;
   for (var channel = 0; channel < output.length; ++channel) {
-    var into = output[channel];
-    var from = input === null ? null : input[Math.min(channel, input.length - 1)];
+    var into = output[channel]!;
+    var from = input === null || input === undefined ? null : input[Math.min(channel, input.length - 1)];
     for (var index = 0; index < into.length; ++index) {
-      var dry = from === null ? 0 : from[index];
-      var value;
+      var dry = from === null || from === undefined ? 0 : from[index]!;
+      var value: number;
       if (curve === null || curve.length < 2) {
         value = dry;
       } else {
@@ -192,9 +218,9 @@ WaveShaperNode.prototype._process = function (inputs, outputs) {
         var lower = Math.floor(position);
         var upper = Math.min(lower + 1, curve.length - 1);
         var fraction = position - lower;
-        value = curve[lower] + (curve[upper] - curve[lower]) * fraction;
+        value = curve[lower]! + (curve[upper]! - curve[lower]!) * fraction;
       }
-      into[index] = f32(into[index] + value);
+      into[index] = f32(into[index]! + value);
     }
   }
 };
@@ -202,7 +228,7 @@ WaveShaperNode.prototype._process = function (inputs, outputs) {
 // ---------------------------------------------------------------------------
 // Analyser
 
-function AnalyserNode(context: BaseAudioContext, options?: Record<string, unknown>) {
+function AnalyserNode(this: AnalyserState, context: BaseAudioContext, options?: Record<string, unknown>): void {
   requireContext(context, 'AnalyserNode');
   AudioNode.call(this, context, 1, 1, 2, 'max', 'speakers');
   this._interfaceName = 'AnalyserNode';
@@ -215,8 +241,8 @@ function AnalyserNode(context: BaseAudioContext, options?: Record<string, unknow
   this._magnitudes = new Float32Array(1024);
   applyNodeOptions(this, options);
   if (options !== undefined && isObject(options)) {
-    var minDecibels = hasMember(options, 'minDecibels') ? Number(options.minDecibels) : this._minDecibels;
-    var maxDecibels = hasMember(options, 'maxDecibels') ? Number(options.maxDecibels) : this._maxDecibels;
+    var minDecibels = hasMember(options, 'minDecibels') ? Number(options['minDecibels']) : this._minDecibels;
+    var maxDecibels = hasMember(options, 'maxDecibels') ? Number(options['maxDecibels']) : this._maxDecibels;
     if (!isFinite(minDecibels) || !isFinite(maxDecibels)) {
       throw audioTypeError('The provided value is not finite');
     }
@@ -224,20 +250,20 @@ function AnalyserNode(context: BaseAudioContext, options?: Record<string, unknow
       throw audioDomError('IndexSizeError', 'maxDecibels must be greater than minDecibels');
     }
     if (hasMember(options, 'fftSize')) {
-      this.fftSize = options.fftSize;
+      this.fftSize = options['fftSize'] as number;
     }
     this._minDecibels = minDecibels;
     this._maxDecibels = maxDecibels;
     if (hasMember(options, 'smoothingTimeConstant')) {
-      this.smoothingTimeConstant = options.smoothingTimeConstant;
+      this.smoothingTimeConstant = options['smoothingTimeConstant'] as number;
     }
   }
 }
 AnalyserNode.prototype = Object.create(AudioNode.prototype);
 AnalyserNode.prototype.constructor = AnalyserNode;
 Object.defineProperty(AnalyserNode.prototype, 'fftSize', {
-  get: function () { return this._fftSize; },
-  set: function (value) {
+  get: function (this: AnalyserState) { return this._fftSize; },
+  set: function (this: AnalyserState, value: unknown) {
     var size = toULong(value);
     if (size < 32 || size > 32768 || (size & (size - 1)) !== 0) {
       throw audioDomError('IndexSizeError', 'The FFT size is not a power of two in range');
@@ -248,11 +274,11 @@ Object.defineProperty(AnalyserNode.prototype, 'fftSize', {
   configurable: true
 });
 Object.defineProperty(AnalyserNode.prototype, 'frequencyBinCount', {
-  get: function () { return this._fftSize / 2; }, configurable: true
+  get: function (this: AnalyserState) { return this._fftSize / 2; }, configurable: true
 });
 Object.defineProperty(AnalyserNode.prototype, 'minDecibels', {
-  get: function () { return this._minDecibels; },
-  set: function (value) {
+  get: function (this: AnalyserState) { return this._minDecibels; },
+  set: function (this: AnalyserState, value: unknown) {
     var number = Number(value);
     if (!isFinite(number)) {
       throw audioTypeError('The provided value is not finite');
@@ -265,8 +291,8 @@ Object.defineProperty(AnalyserNode.prototype, 'minDecibels', {
   configurable: true
 });
 Object.defineProperty(AnalyserNode.prototype, 'maxDecibels', {
-  get: function () { return this._maxDecibels; },
-  set: function (value) {
+  get: function (this: AnalyserState) { return this._maxDecibels; },
+  set: function (this: AnalyserState, value: unknown) {
     var number = Number(value);
     if (!isFinite(number)) {
       throw audioTypeError('The provided value is not finite');
@@ -279,8 +305,8 @@ Object.defineProperty(AnalyserNode.prototype, 'maxDecibels', {
   configurable: true
 });
 Object.defineProperty(AnalyserNode.prototype, 'smoothingTimeConstant', {
-  get: function () { return this._smoothing; },
-  set: function (value) {
+  get: function (this: AnalyserState) { return this._smoothing; },
+  set: function (this: AnalyserState, value: unknown) {
     var number = Number(value);
     if (!isFinite(number)) {
       throw audioTypeError('The provided value is not finite');
@@ -294,7 +320,7 @@ Object.defineProperty(AnalyserNode.prototype, 'smoothingTimeConstant', {
 });
 
 // An in-place iterative radix-2 FFT.
-function fft(real, imag) {
+function fft(real: Float64Array, imag: Float64Array) {
   var size = real.length;
   for (var index = 1, reverse = 0; index < size; ++index) {
     var bit = size >> 1;
@@ -303,11 +329,11 @@ function fft(real, imag) {
     }
     reverse ^= bit;
     if (index < reverse) {
-      var swap = real[index];
-      real[index] = real[reverse];
+      var swap = real[index]!;
+      real[index] = real[reverse]!;
       real[reverse] = swap;
-      swap = imag[index];
-      imag[index] = imag[reverse];
+      swap = imag[index]!;
+      imag[index] = imag[reverse]!;
       imag[reverse] = swap;
     }
   }
@@ -321,12 +347,12 @@ function fft(real, imag) {
       for (var offset = 0; offset < length / 2; ++offset) {
         var upper = start + offset;
         var lower = upper + length / 2;
-        var realPart = real[lower] * currentReal - imag[lower] * currentImag;
-        var imagPart = real[lower] * currentImag + imag[lower] * currentReal;
-        real[lower] = real[upper] - realPart;
-        imag[lower] = imag[upper] - imagPart;
-        real[upper] += realPart;
-        imag[upper] += imagPart;
+        var realPart = real[lower]! * currentReal - imag[lower]! * currentImag;
+        var imagPart = real[lower]! * currentImag + imag[lower]! * currentReal;
+        real[lower] = real[upper]! - realPart;
+        imag[lower] = imag[upper]! - imagPart;
+        real[upper]! += realPart;
+        imag[upper]! += imagPart;
         var nextReal = currentReal * wReal - currentImag * wImag;
         currentImag = currentReal * wImag + currentImag * wReal;
         currentReal = nextReal;
@@ -335,27 +361,29 @@ function fft(real, imag) {
   }
 }
 
-AnalyserNode.prototype._process = function (inputs, outputs, start, count) {
+AnalyserNode.prototype._process = function (this: AnalyserState, inputs: (Float32Array[] | null)[], outputs: Float32Array[][], start: number, count: number) {
   var input = inputs[0];
-  var output = outputs[0];
-  var active = input !== null && input !== undefined && input.length > 0;
-  var length = count === undefined ? (active ? input[0].length : 128) : count;
-  if (active) {
+  var output = outputs[0]!;
+  var activeInput = input !== null && input !== undefined && input.length > 0 ? input : null;
+  var active = activeInput !== null;
+  var first = activeInput !== null ? activeInput[0] : undefined;
+  var length = count === undefined ? (first !== undefined ? first.length : 128) : count;
+  if (activeInput !== null) {
     for (var channel = 0; channel < output.length; ++channel) {
-      var into = output[channel];
-      var source = input[Math.min(channel, input.length - 1)];
+      var into = output[channel]!;
+      var source = activeInput[Math.min(channel, activeInput.length - 1)]!;
       for (var index = 0; index < length; ++index) {
-        into[index] = source[index];
+        into[index] = source[index]!;
       }
     }
   } else {
     for (var silentChannel = 0; silentChannel < output.length; ++silentChannel) {
-      output[silentChannel].fill(0);
+      output[silentChannel]!.fill(0);
     }
   }
-  var from = active ? input[0] : null;
+  var from = active ? activeInput![0] : null;
   for (var sample = 0; sample < length; ++sample) {
-    this._ring[this._write] = from === null ? 0 : from[sample];
+    this._ring[this._write] = from === null || from === undefined ? 0 : from[sample]!;
     this._write = (this._write + 1) % this._ring.length;
   }
   var size = this._fftSize;
@@ -364,24 +392,24 @@ AnalyserNode.prototype._process = function (inputs, outputs, start, count) {
   for (var index = 0; index < size; ++index) {
     var position = (this._write - size + index + this._ring.length) % this._ring.length;
     var window = 0.5 * (1 - Math.cos(2 * Math.PI * index / (size - 1)));
-    real[index] = this._ring[position] * window;
+    real[index] = this._ring[position]! * window;
   }
   fft(real, imag);
   var bins = this._magnitudes;
   var smoothing = this._smoothing;
   for (var index = 0; index < bins.length; ++index) {
-    var magnitude = Math.sqrt(real[index] * real[index] + imag[index] * imag[index]);
-    bins[index] = bins[index] * smoothing + magnitude * (1 - smoothing);
+    var magnitude = Math.sqrt(real[index]! * real[index]! + imag[index]! * imag[index]!);
+    bins[index] = bins[index]! * smoothing + magnitude * (1 - smoothing);
   }
 };
 
-AnalyserNode.prototype.getFloatFrequencyData = function (array) {
+AnalyserNode.prototype.getFloatFrequencyData = function (this: AnalyserState, array: Float32Array) {
   if (this._context && typeof this._context._advanceRealtimeForRead === 'function') {
     this._context._advanceRealtimeForRead();
   }
   var bins = this._magnitudes;
   for (var index = 0; index < array.length; ++index) {
-    var magnitude = index < bins.length ? bins[index] : 0;
+    var magnitude = index < bins.length ? bins[index]! : 0;
     if (!(magnitude > 0)) {
       array[index] = -Infinity;
       continue;
@@ -390,14 +418,14 @@ AnalyserNode.prototype.getFloatFrequencyData = function (array) {
     array[index] = db < this._minDecibels ? this._minDecibels : db;
   }
 };
-AnalyserNode.prototype.getByteFrequencyData = function (array) {
+AnalyserNode.prototype.getByteFrequencyData = function (this: AnalyserState, array: Uint8Array) {
   if (this._context && typeof this._context._advanceRealtimeForRead === 'function') {
     this._context._advanceRealtimeForRead();
   }
   var bins = this._magnitudes;
   var range = this._maxDecibels - this._minDecibels;
   for (var index = 0; index < array.length; ++index) {
-    var magnitude = index < bins.length ? bins[index] : 0;
+    var magnitude = index < bins.length ? bins[index]! : 0;
     var db = 20 * Math.log10(Math.max(magnitude, 1e-12));
     var normalized = (db - this._minDecibels) / range;
     if (normalized < 0) {
@@ -409,19 +437,19 @@ AnalyserNode.prototype.getByteFrequencyData = function (array) {
     array[index] = Math.round(normalized * 255);
   }
 };
-AnalyserNode.prototype.getFloatTimeDomainData = function (array) {
+AnalyserNode.prototype.getFloatTimeDomainData = function (this: AnalyserState, array: Float32Array) {
   if (this._context && typeof this._context._advanceRealtimeForRead === 'function') {
     this._context._advanceRealtimeForRead();
   }
   for (var index = 0; index < array.length; ++index) {
     var position = (this._write - array.length + index + this._ring.length) % this._ring.length;
-    array[index] = this._ring[position];
+    array[index] = this._ring[position]!;
   }
 };
-AnalyserNode.prototype.getByteTimeDomainData = function (array) {
+AnalyserNode.prototype.getByteTimeDomainData = function (this: AnalyserState, array: Uint8Array) {
   for (var index = 0; index < array.length; ++index) {
     var position = (this._write - array.length + index + this._ring.length) % this._ring.length;
-    var value = this._ring[position];
+    var value = this._ring[position]!;
     if (value < -1) {
       value = -1;
     }

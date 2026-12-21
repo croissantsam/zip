@@ -37,7 +37,7 @@ function outputChannelCount(context: BaseAudioContext, node: AudioNode, inputs: 
     return sourceIsActive(node as AudioScheduledSourceNode, context) ? 1 : 0;
   }
   if (name === 'AudioBufferSourceNode') {
-    var buffer = node._buffer;
+    var buffer = node._buffer as { numberOfChannels: number } | null | undefined;
     if (buffer === null || buffer === undefined || !sourceIsActive(node as AudioScheduledSourceNode, context)) {
       return 0;
     }
@@ -61,7 +61,8 @@ function outputChannelCount(context: BaseAudioContext, node: AudioNode, inputs: 
       }
       inputChannels = node._lastInputChannels || 1;
     }
-    var impulseChannels = node._buffer === null || node._buffer === undefined ? 1 : node._buffer.numberOfChannels;
+    var impulse = node._buffer as { numberOfChannels: number } | null | undefined;
+    var impulseChannels = impulse === null || impulse === undefined ? 1 : impulse.numberOfChannels;
     if (impulseChannels >= 2) {
       return 2;
     }

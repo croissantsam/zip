@@ -62,7 +62,7 @@ interface AudioNode {
   _fixedChannelInterpretation: boolean;
   _interfaceName: string;
   _forbiddenChannelCountModes?: Record<string, boolean>;
-  _buffer?: { numberOfChannels: number } | null;
+  _buffer?: unknown;
   _tailRemaining?: number;
   _lastInputChannels?: number;
   _outputChannelCounts?: number[];
