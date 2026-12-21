@@ -159,6 +159,17 @@ int main(void) {
     check(zip_engine_set_page_default_font(engine, page, NULL, 0) ==
               ZIP_STATUS_INVALID_ARGUMENT,
           "empty default font status");
+    check(zip_engine_set_page_font(engine, page, ZIP_FONT_BOLD, invalid_font,
+                                   sizeof(invalid_font)) ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "bad bold font status");
+    check(zip_engine_set_page_font(engine, page, ZIP_FONT_FALLBACK, NULL, 0) ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "empty fallback font status");
+    check(zip_engine_set_page_font(engine, 0, ZIP_FONT_REGULAR, invalid_font,
+                                   sizeof(invalid_font)) ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "zero page font status");
 
     check(zip_engine_close_page(engine, 0) == ZIP_STATUS_INVALID_ARGUMENT,
           "zero page identifier");

@@ -5,6 +5,8 @@ mod loaders;
 mod realm;
 mod render;
 
+pub use loaders::FontKind;
+
 use crate::blob::BlobStore;
 use crate::error::EngineError;
 use crate::frame::FrameDocuments;

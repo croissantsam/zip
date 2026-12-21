@@ -10,6 +10,9 @@ import { imageIntrinsic } from './image';
 import { caretPositionFromPoint } from './caret';
 import { boxToClient } from './box';
 
+(
+  globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | null }
+).__zipSvgHitStyles ??= null;
 (globalThis as unknown as { __zipSvgStyleSnapshot: unknown }).__zipSvgStyleSnapshot = styleSnapshot;
 (globalThis as unknown as { __zipSvgNotRendered: unknown }).__zipSvgNotRendered = notRendered;
 (globalThis as unknown as { __zipSvgHtmlTextLayout: unknown }).__zipSvgHtmlTextLayout =

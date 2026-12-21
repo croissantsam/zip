@@ -75,6 +75,14 @@ typedef struct ZipPageState {
     size_t url_length;
 } ZipPageState;
 
+typedef enum ZipFontKind {
+    ZIP_FONT_REGULAR = 0,
+    ZIP_FONT_BOLD = 1,
+    ZIP_FONT_ITALIC = 2,
+    ZIP_FONT_BOLD_ITALIC = 3,
+    ZIP_FONT_FALLBACK = 4
+} ZipFontKind;
+
 /* Returns the ABI version of the linked library. */
 uint32_t zip_abi_version(void);
 
@@ -174,12 +182,40 @@ ZipStatus zip_engine_copy_page_pixels(ZipEngine *engine,
  * Sets the default font of a page from a TrueType or OpenType file. The engine
  * copies the bytes. Text that names no font, and any generic family, draws
  * with this font instead of the synthetic test squares. Returns
- * ZIP_STATUS_INVALID_ARGUMENT when the bytes do not parse.
+ * ZIP_STATUS_INVALID_ARGUMENT when the bytes do not parse. Shorthand for
+ * zip_engine_set_page_font with ZIP_FONT_REGULAR.
  */
 ZipStatus zip_engine_set_page_default_font(ZipEngine *engine,
                                            uint64_t page_id,
                                            const uint8_t *data,
                                            size_t length);
+
+/*
+ * Registers a font file on a page for one role. The engine copies the bytes.
+ * A regular, bold, italic or bold italic face draws the default font at that
+ * weight and style; a style without its own face uses the nearest registered
+ * one. A fallback face draws each character that the selected face has no
+ * glyph for, in registration order. Returns ZIP_STATUS_INVALID_ARGUMENT when
+ * the bytes do not parse.
+ */
+ZipStatus zip_engine_set_page_font(ZipEngine *engine,
+                                   uint64_t page_id,
+                                   ZipFontKind kind,
+                                   const uint8_t *data,
+                                   size_t length);
+
+/*
+ * Registers a font file on a page under a family name. The engine copies the
+ * bytes. Each face inside a collection is registered under its own family name,
+ * or under `family` when it is not empty. A page that names that family in
+ * CSS draws with the face that matches the requested weight and style. Returns
+ * ZIP_STATUS_INVALID_ARGUMENT when the bytes do not parse.
+ */
+ZipStatus zip_engine_set_page_font_family(ZipEngine *engine,
+                                          uint64_t page_id,
+                                          const char *family,
+                                          const uint8_t *data,
+                                          size_t length);
 
 /*
  * Copies the pixels of the whole page: same layout and buffer rules as

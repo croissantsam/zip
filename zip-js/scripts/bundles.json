@@ -1,7 +1,7 @@
 [
   {
     "out": "src/animations/js/core.js",
-    "entry": "src/animations/js/core.ts"
+    "entry": "src/animations/js/core/index.ts"
   },
   {
     "out": "src/attrs/js/core.js",
@@ -109,7 +109,7 @@
   },
   {
     "out": "src/net/js/stream/preamble.js",
-    "entry": "src/net/js/stream/preamble.ts"
+    "entry": "src/net/js/stream/preamble/index.ts"
   },
   {
     "out": "src/observable/observable.js",
@@ -157,7 +157,7 @@
   },
   {
     "out": "src/style/js/values/core.js",
-    "entry": "src/style/js/values/core.ts"
+    "entry": "src/style/js/values/core/index.ts"
   },
   {
     "out": "src/svg/elements/js/interfaces.js",
@@ -185,7 +185,7 @@
   },
   {
     "out": "src/svg/geometry_layout/box-helpers.js",
-    "entry": "src/svg/geometry_layout/box-helpers.ts"
+    "entry": "src/svg/geometry_layout/box-helpers/index.ts"
   },
   {
     "out": "src/svg/geometry_length.js",

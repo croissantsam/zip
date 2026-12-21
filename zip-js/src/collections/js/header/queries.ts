@@ -21,9 +21,6 @@ export function descendants(
   var found: CollectionNode[] = [];
   function walk(node: CollectionNode): void {
     var child = intrinsic(node, 'firstChild') as CollectionNode | null;
-    if (child === undefined) {
-      throw new Error('UNDEF firstChild node=' + node + ' root=' + root + ' nt=' + intrinsic(node, 'nodeType'));
-    }
     while (child !== null) {
       if (intrinsic(child, 'nodeType') === 1 && test(child)) {
         found.push(child);

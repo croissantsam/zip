@@ -1,6 +1,13 @@
 import type { CollectionLookup, CollectionNode } from './types';
 import { XHTML_NS } from './state';
-import { HTMLCollection, collectionFrom, intrinsic, isIndex, requireArgument, toUnsignedLong } from './collection';
+import {
+  HTMLCollection,
+  collectionFrom,
+  intrinsic,
+  isIndex,
+  requireArgument,
+  toUnsignedLong,
+} from './collection';
 import { ELEMENT, descendants, queries } from './queries';
 
 export var documentQueries: Record<string, unknown> = Object.create(queries) as Record<

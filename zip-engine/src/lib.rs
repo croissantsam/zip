@@ -73,7 +73,7 @@ pub use frame::FrameDocuments;
 pub use history::HistoryEntry;
 pub use ids::{ContextId, NavigationId, PageId};
 pub use net::{HttpNetwork, SharedNetwork};
-pub use page::{DocumentLifecycle, Page};
+pub use page::{DocumentLifecycle, FontKind, Page};
 pub use window_host::{FormSubmission, WindowRequest};
 pub use zip_base::ViewportSize;
 pub use zip_js::{

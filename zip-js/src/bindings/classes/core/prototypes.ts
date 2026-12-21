@@ -10,6 +10,7 @@ import {
 import type { NodeRecord } from './types';
 
 export function installPrototypes(): void {
+  CharacterData.prototype = Object.create(Node.prototype);
   Object.defineProperty(CharacterData.prototype, 'constructor', {
     value: CharacterData,
     writable: true,

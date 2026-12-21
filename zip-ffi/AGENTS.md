@@ -24,7 +24,8 @@ Keep these rules:
 
 ## ABI rules
 
-- `ZipStatus`, `ZipEventKind` and `ZipDocumentLifecycle` are `int32` values.
+- `ZipStatus`, `ZipEventKind`, `ZipDocumentLifecycle` and `ZipFontKind` are
+  `int32` values.
 - `ZipEvent` and `ZipPageState` are `#[repr(C)]`; keep Rust and C field order
   identical.
 - ABI version 1 is reported by `zip_abi_version`. Change the version for any

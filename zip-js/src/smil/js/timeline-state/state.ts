@@ -45,6 +45,21 @@ export function isElement(value: unknown): value is SmilElement {
   );
 }
 
+var FIRST_SVG = new WeakMap<object, { revision: number; root: Element | null }>();
+
+// A node outside any SVG asks for the first SVG of its document, so SMIL
+// times reach its computed style. The answer is cached by DOM revision.
+function firstSvg(document_: Document): Element | null {
+  var revisionHook = (globalThis as unknown as { __zipDocumentRevision?: () => number })
+    .__zipDocumentRevision;
+  var revision = typeof revisionHook === 'function' ? revisionHook() : -1;
+  var cached = revision !== -1 ? FIRST_SVG.get(document_ as object) : undefined;
+  if (cached !== undefined && cached.revision === revision) return cached.root;
+  var root = document_.querySelector('svg') as Element | null;
+  if (revision !== -1) FIRST_SVG.set(document_ as object, { revision: revision, root: root });
+  return root;
+}
+
 export function svgRootFor(node: Node | null): Element | null {
   var current: Node | null = node;
   var found: SmilElement | null = null;
@@ -60,7 +75,7 @@ export function svgRootFor(node: Node | null): Element | null {
   if (found !== null) return found;
   var document_ = (node && node.ownerDocument) || globalThis.document;
   if (document_ && typeof document_.querySelector === 'function') {
-    return document_.querySelector('svg');
+    return firstSvg(document_);
   }
   return null;
 }

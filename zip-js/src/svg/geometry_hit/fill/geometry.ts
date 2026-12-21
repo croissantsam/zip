@@ -178,3 +178,11 @@ API.hitSupported = supported;
 API.hitProperty = property;
 API.hitReadPoint = readPoint;
 API.hitPointSegmentDistanceSquared = pointSegmentDistanceSquared;
+API.installMethod('isPointInFill', supported, function (this: Element, value: unknown) {
+  var point = readPoint(value);
+  if (point === null) return false;
+  var geometry = API.shapeGeometry(this);
+  if (geometry === null) return false;
+  var rule = property(this, 'fill-rule', 'nonzero');
+  return pointInFillGeometry(geometry, rule, point);
+});

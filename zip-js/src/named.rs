@@ -116,6 +116,25 @@ const NAMED: &str = r#"
     return list;
   }
 
+  // The elements that carry a `name` attribute, cached until the tree
+  // changes. A lookup of a name that names nothing happens for each absent
+  // global, so the scan of the document must not repeat.
+  var NAME_NODES = new WeakMap();
+  function namedNodes(doc) {
+    var revisionHook = globalThis.__zipDocumentRevision;
+    if (typeof revisionHook === 'function') {
+      var revision = revisionHook();
+      var cached = NAME_NODES.get(doc);
+      if (cached !== undefined && cached.revision === revision) {
+        return cached.nodes;
+      }
+      var found = Array.prototype.slice.call(doc.querySelectorAll('[name]'));
+      NAME_NODES.set(doc, { revision: revision, nodes: found });
+      return found;
+    }
+    return doc.querySelectorAll('[name]');
+  }
+
   // The first element of the document with this id, then with this name, both
   // in tree order. A name that no element carries names nothing.
   function lookup(doc, name) {
@@ -126,7 +145,7 @@ const NAMED: &str = r#"
     if (byId) {
       return valueOf(byId, false);
     }
-    var named = doc.querySelectorAll('[name]');
+    var named = namedNodes(doc);
     for (var index = 0; index < named.length; index++) {
       if (named[index].getAttribute('name') === name) {
         return valueOf(named[index], true);

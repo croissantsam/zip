@@ -94,9 +94,38 @@ export var STYLE_ATTRIBUTES = [
   'href',
 ];
 export function styleCacheSignature(element: Element) {
+  var scope = globalThis as unknown as {
+    __zipDocumentRevision?: () => number;
+    __zipStyleEpoch?: () => number;
+  };
   var parts: string[] = [];
   var node = element;
   var depth = 0;
+  var hasRevision = typeof scope.__zipDocumentRevision === 'function';
+  if (hasRevision) {
+    var epoch = typeof scope.__zipStyleEpoch === 'function' ? String(scope.__zipStyleEpoch()) : '0';
+    parts.push('r' + String(scope.__zipDocumentRevision!()), 'e' + epoch);
+    while (node !== null && node !== undefined && node.nodeType === 1 && depth < 32) {
+      if (node.localName === 'dialog' && typeof node.matches === 'function') {
+        try {
+          parts.push('modal=' + (node.matches(':modal') ? '1' : '0'));
+        } catch (error) {}
+      }
+      if (
+        typeof node.hasAttribute === 'function' &&
+        node.hasAttribute('popover') &&
+        typeof node.matches === 'function'
+      ) {
+        try {
+          parts.push('popoveropen=' + (node.matches(':popover-open') ? '1' : '0'));
+        } catch (error) {}
+      }
+      node = node.parentNode as Element;
+      depth++;
+    }
+    return parts.join('\u0001');
+  }
+  node = element;
   while (node !== null && node !== undefined && node.nodeType === 1 && depth < 32) {
     if (typeof node.getAttribute === 'function') {
       for (var a = 0; a < STYLE_ATTRIBUTES.length; a++) {
@@ -109,7 +138,11 @@ export function styleCacheSignature(element: Element) {
           parts.push('modal=' + (node.matches(':modal') ? '1' : '0'));
         } catch (error) {}
       }
-      if (typeof node.matches === 'function') {
+      if (
+        typeof node.hasAttribute === 'function' &&
+        node.hasAttribute('popover') &&
+        typeof node.matches === 'function'
+      ) {
         try {
           parts.push('popoveropen=' + (node.matches(':popover-open') ? '1' : '0'));
         } catch (error) {}

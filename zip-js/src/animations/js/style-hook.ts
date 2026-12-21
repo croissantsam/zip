@@ -26,21 +26,28 @@ interface HookFrames {
   props: Record<string, string>;
 }
 
-var KEYFRAMES_DOC = new WeakMap<object, { text: string; has: boolean }>();
+var KEYFRAMES_DOC = new WeakMap<object, { revision: number; text: string; has: boolean }>();
 
-// A CSS animation needs a `@keyframes` rule. The check is cached by the text
-// of the style elements, so a property lookup does not scan every rule of
-// every sheet for a document that has no keyframes at all.
+// A CSS animation needs a `@keyframes` rule. The check is cached by the DOM
+// revision, so a property lookup does not walk the document for every
+// element. The style text is the fallback when no revision hook exists.
 export function hasKeyframes(document_: StyleDocument): boolean {
+  var revisionHook = (globalThis as unknown as { __zipDocumentRevision?: () => number })
+    .__zipDocumentRevision;
+  var revision = typeof revisionHook === 'function' ? revisionHook() : -1;
+  var cached = KEYFRAMES_DOC.get(document_ as object);
+  if (revision !== -1 && cached !== undefined && cached.revision === revision) return cached.has;
   var nodes = document_.querySelectorAll('style');
   var text = '';
   for (var s = 0; s < nodes.length; s++) {
     text += (nodes[s]!.textContent || '') + '\u0000';
   }
-  var cached = KEYFRAMES_DOC.get(document_ as object);
-  if (cached !== undefined && cached.text === text) return cached.has;
+  if (cached !== undefined && cached.text === text) {
+    cached.revision = revision;
+    return cached.has;
+  }
   var has = text.indexOf('@keyframes') !== -1;
-  KEYFRAMES_DOC.set(document_ as object, { text: text, has: has });
+  KEYFRAMES_DOC.set(document_ as object, { revision: revision, text: text, has: has });
   return has;
 }
 

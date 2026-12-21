@@ -5,7 +5,7 @@ use crate::error::EngineError;
 use crate::event::EngineEvent;
 use crate::history::HistoryEntry;
 use crate::ids::PageId;
-use crate::page::Page;
+use crate::page::{FontKind, Page};
 use zip_base::ViewportSize;
 
 impl Engine {
@@ -97,10 +97,39 @@ impl Engine {
     /// the synthetic Ahem squares. Returns `false` when the bytes do not
     /// parse, which leaves the page unchanged.
     pub fn set_default_font(&mut self, page_id: PageId, data: &[u8]) -> Result<bool, EngineError> {
+        self.set_font(page_id, FontKind::Regular, data)
+    }
+
+    /// Registers a font file on a page for one role.
+    ///
+    /// The bytes must be a TrueType or OpenType file. A regular, bold, italic
+    /// or bold italic face draws the default font of the page at that weight
+    /// and style; a fallback face draws each character that the selected face
+    /// has no glyph for. Returns `false` when the bytes do not parse, which
+    /// leaves the page unchanged.
+    pub fn set_font(
+        &mut self,
+        page_id: PageId,
+        kind: FontKind,
+        data: &[u8],
+    ) -> Result<bool, EngineError> {
         if self.shutdown {
             return Err(EngineError::Shutdown);
         }
-        Ok(self.page_mut(page_id)?.set_default_font(data))
+        Ok(self.page_mut(page_id)?.set_font(kind, data))
+    }
+
+    /// Registers a font file on a page under a family name.
+    pub fn add_font_family(
+        &mut self,
+        page_id: PageId,
+        family: &str,
+        data: &[u8],
+    ) -> Result<bool, EngineError> {
+        if self.shutdown {
+            return Err(EngineError::Shutdown);
+        }
+        Ok(self.page_mut(page_id)?.add_font_family(family, data))
     }
 
     /// Removes and returns the oldest queued event.

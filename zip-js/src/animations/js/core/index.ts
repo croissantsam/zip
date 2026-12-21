@@ -1,0 +1,57 @@
+// Entry point of the animations bundle. The bundle is one IIFE script that the
+// Rust module embeds with `include_str!`.
+
+import { installAnimHook } from '../style-hook';
+import { TRANSITIONS, WA, attributeOrInline, inlineMap } from './state';
+import { parseEasing, parseTime } from './timing';
+import {
+  addValues,
+  formatColorValue,
+  formatNumber,
+  interpolateValues,
+  parseColorValue,
+  parseNumericList,
+  parseNumericValue,
+  splitList,
+  toPxToken,
+} from './values';
+import { cssKeyframesFor, expandAnimationShorthand, stylesheetAnimationMap } from './keyframes';
+import { installTransitionHook } from './transitions';
+import { defineAnimationAccessors, installAnimate } from './web-animations';
+import { animatedValue } from './svg-hook';
+
+installAnimHook(
+  inlineMap,
+  stylesheetAnimationMap,
+  expandAnimationShorthand,
+  cssKeyframesFor,
+  WA,
+  TRANSITIONS,
+);
+
+(globalThis as unknown as { __zipSvgAnimatedValue: unknown }).__zipSvgAnimatedValue = animatedValue;
+(globalThis as unknown as { __zipElementHasAnimations: unknown }).__zipElementHasAnimations =
+  function (element: object) {
+    if (WA.get(element) !== undefined) return true;
+    if (TRANSITIONS.get(element) !== undefined) return true;
+    return false;
+  };
+(globalThis as unknown as { __zipAnimationHelpers: unknown }).__zipAnimationHelpers = {
+  parseColorValue: parseColorValue,
+  formatColorValue: formatColorValue,
+  parseNumericValue: parseNumericValue,
+  parseNumericList: parseNumericList,
+  interpolateValues: interpolateValues,
+  addValues: addValues,
+  parseTime: parseTime,
+  parseEasing: parseEasing,
+  formatNumber: formatNumber,
+  splitList: splitList,
+  toPxToken: toPxToken,
+  inlineMap: inlineMap,
+  attributeOrInline: attributeOrInline,
+};
+
+defineAnimationAccessors();
+installAnimate();
+installTransitionHook();

@@ -1,5 +1,6 @@
 import CZip
 import CoreGraphics
+import CoreText
 import Foundation
 import SwiftUI
 
@@ -74,12 +75,26 @@ final class ZipEngine {
         guard status == ZIP_STATUS_OK else { throw failure(status) }
     }
 
-    /// Registers a system font as the default face of one page, so text draws
-    /// with real glyphs instead of the synthetic Ahem squares.
-    func setDefaultFont(page: UInt64, data: Data) throws {
+    /// Registers a system font on one page for one role, so text draws with
+    /// real glyphs instead of the synthetic Ahem squares.
+    func setFont(page: UInt64, kind: ZipFontKind, data: Data) throws {
         let status = data.withUnsafeBytes { raw in
-            zip_engine_set_page_default_font(
-                handle, page, raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
+            zip_engine_set_page_font(
+                handle, page, kind, raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
+        }
+        guard status == ZIP_STATUS_OK else { throw failure(status) }
+    }
+
+    /// Registers a font file on one page under a family name. The family name
+    /// is read from the font when `family` is empty, so a collection registers
+    /// every face it holds.
+    func setFontFamily(page: UInt64, family: String, data: Data) throws {
+        let status = family.withCString { familyPtr in
+            data.withUnsafeBytes { raw in
+                zip_engine_set_page_font_family(
+                    handle, page, familyPtr,
+                    raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
+            }
         }
         guard status == ZIP_STATUS_OK else { throw failure(status) }
     }
@@ -190,7 +205,8 @@ final class BrowserModel: ObservableObject {
     @Published private(set) var error: ZipError?
 
     private var engine: ZipEngine?
-    private var fontData: Data?
+    private var roleFonts: [(kind: ZipFontKind, data: Data)] = []
+    private var familyFonts: [(family: String, data: Data)] = []
     private var context: UInt64 = 0
     private var timer: Timer?
 
@@ -207,7 +223,9 @@ final class BrowserModel: ObservableObject {
         guard engine == nil else { return }
         do {
             let engine = try ZipEngine()
-            fontData = Self.loadSystemFont()
+            let (roles, families) = Self.loadSystemFonts()
+            roleFonts = roles
+            familyFonts = families
             context = try engine.createContext()
             self.engine = engine
             openTab(url: Self.startURL)
@@ -304,9 +322,16 @@ final class BrowserModel: ObservableObject {
         guard let engine else { return }
         do {
             let page = try engine.createPage(context: context, width: 900, height: 560)
-            if let fontData {
+            for font in roleFonts {
                 do {
-                    try engine.setDefaultFont(page: page, data: fontData)
+                    try engine.setFont(page: page, kind: font.kind, data: font.data)
+                } catch {
+                    // A missing or bad system font leaves the Ahem fallback.
+                }
+            }
+            for font in familyFonts {
+                do {
+                    try engine.setFontFamily(page: page, family: font.family, data: font.data)
                 } catch {
                     // A missing or bad system font leaves the Ahem fallback.
                 }
@@ -385,13 +410,76 @@ final class BrowserModel: ObservableObject {
             intent: .defaultIntent)
     }
 
-    /// Reads one system font file once, so pages draw real glyphs.
-    private static func loadSystemFont() -> Data? {
-        let paths = [
+    /// Reads the system fonts once, so pages draw real glyphs at every weight
+    /// and style and fall back to other scripts when Arial lacks a character.
+    private static func loadSystemFonts() -> (roles: [(kind: ZipFontKind, data: Data)], families: [(family: String, data: Data)]) {
+        var roles: [(kind: ZipFontKind, data: Data)] = []
+        let regularPaths = [
             "/System/Library/Fonts/Supplemental/Arial.ttf",
             "/System/Library/Fonts/Geneva.ttf",
             "/System/Library/Fonts/Helvetica.ttc",
         ]
+        if let data = firstFont(at: regularPaths) {
+            roles.append((ZIP_FONT_REGULAR, data))
+        }
+        let styled: [(ZipFontKind, [String])] = [
+            (
+                ZIP_FONT_BOLD,
+                ["/System/Library/Fonts/Supplemental/Arial Bold.ttf"]
+            ),
+            (
+                ZIP_FONT_ITALIC,
+                ["/System/Library/Fonts/Supplemental/Arial Italic.ttf"]
+            ),
+            (
+                ZIP_FONT_BOLD_ITALIC,
+                ["/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf"]
+            ),
+        ]
+        for (kind, paths) in styled {
+            if let data = firstFont(at: paths) {
+                roles.append((kind, data))
+            }
+        }
+        let fallbackPaths = [
+            "/System/Library/Fonts/Apple Symbols.ttf",
+            "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+        ]
+        for path in fallbackPaths {
+            if let data = FileManager.default.contents(atPath: path), !data.isEmpty {
+                roles.append((ZIP_FONT_FALLBACK, data))
+            }
+        }
+        // Register the common system font families so CSS `font-family`
+        // resolves to a real face. Each unique font file is loaded once; its
+        // family name comes from the font tables when left empty here.
+        var families: [(family: String, data: Data)] = []
+        var seen = Set<String>()
+        let commonFamilies: Set<String> = [
+            "Arial", "Helvetica", "Times", "Times New Roman", "Georgia",
+            "Courier", "Courier New", "Verdana", "Trebuchet MS", "Comic Sans MS",
+            "Impact", "Palatino", "Garamond", "Tahoma", "Lucida Grande",
+            "Monaco", "Menlo", "Consolas", "PingFang SC", "PingFang TC",
+            "Hiragino Sans", "Hiragino Mincho", "Yu Gothic", "Meiryo",
+            "Malgun Gothic", "Apple SD Gothic Neo", "Baskerville", "Cochin",
+            "Didot", "Futura", "Gill Sans", "Optima", "Avenir", "Helvetica Neue",
+        ]
+        for family in NSFontManager.shared.availableFontFamilies {
+            guard commonFamilies.contains(family) else { continue }
+            let descriptor = CTFontDescriptorCreateWithNameAndSize(family as CFString, 12.0)
+            let font = CTFontCreateWithFontDescriptor(descriptor, 12.0, nil)
+            guard let url = CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL else { continue }
+            let path = url.path
+            guard !seen.contains(path) else { continue }
+            seen.insert(path)
+            guard let data = try? Data(contentsOf: url), !data.isEmpty else { continue }
+            families.append((family, data))
+        }
+        return (roles, families)
+    }
+
+    /// Returns the bytes of the first readable font file in `paths`.
+    private static func firstFont(at paths: [String]) -> Data? {
         for path in paths {
             if let data = FileManager.default.contents(atPath: path), !data.isEmpty {
                 return data

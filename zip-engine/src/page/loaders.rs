@@ -1,9 +1,24 @@
-//! The loaders and network a host lends to a page.
+//! The loaders, fonts and network a host lends to a page.
 
 use super::{Page, ResourceLoader};
 use std::cell::RefCell;
 use std::rc::Rc;
 use zip_js::{FrameLoader, Network, ScriptLoader};
+
+/// The role of a font file that a host registers on a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontKind {
+    /// The upright face of the default font.
+    Regular,
+    /// The bold face of the default font.
+    Bold,
+    /// The italic face of the default font.
+    Italic,
+    /// The bold italic face of the default font.
+    BoldItalic,
+    /// A fallback face that draws characters the other faces lack.
+    Fallback,
+}
 
 impl Page {
     /// Sets the default font of the page from a font file.
@@ -11,9 +26,41 @@ impl Page {
     /// The bytes must be a TrueType or OpenType file. Text of the page that
     /// names no font, and any generic family, draws with this font instead of
     /// the synthetic Ahem squares. Returns false when the bytes do not parse,
-    /// which leaves the page unchanged.
+    /// which leaves the page unchanged. Shorthand for [`Page::set_font`] with
+    /// [`FontKind::Regular`].
     pub fn set_default_font(&mut self, data: &[u8]) -> bool {
-        self.fonts.borrow_mut().set_default(data)
+        self.set_font(FontKind::Regular, data)
+    }
+
+    /// Registers a font file on the page for one role.
+    ///
+    /// The bytes must be a TrueType or OpenType file. A regular, bold, italic
+    /// or bold italic face draws the default font of the page at that weight
+    /// and style; a style without its own face uses the nearest registered
+    /// one. A fallback face draws each character that the selected face has
+    /// no glyph for, in registration order. Returns false when the bytes do
+    /// not parse, which leaves the page unchanged.
+    pub fn set_font(&mut self, kind: FontKind, data: &[u8]) -> bool {
+        let mut fonts = self.fonts.borrow_mut();
+        match kind {
+            FontKind::Regular => fonts.set_default(data),
+            FontKind::Bold => fonts.set_default_variant(true, false, data),
+            FontKind::Italic => fonts.set_default_variant(false, true, data),
+            FontKind::BoldItalic => fonts.set_default_variant(true, true, data),
+            FontKind::Fallback => fonts.add_fallback(data),
+        }
+    }
+
+    /// Registers a font file under a family name.
+    ///
+    /// The bytes must be a TrueType or OpenType file, possibly a collection.
+    /// Each face inside is registered under its own family name, or under
+    /// `family` when it is not empty. A page that names that family in CSS
+    /// draws with the face that matches the requested weight and style.
+    /// Returns false when the bytes do not parse.
+    pub fn add_font_family(&mut self, family: &str, data: &[u8]) -> bool {
+        let mut fonts = self.fonts.borrow_mut();
+        fonts.add_face(family, data)
     }
 
     /// Sets the loader of local resources of the page.

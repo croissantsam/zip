@@ -143,52 +143,27 @@ fn transform(text: &str) -> TextTransform {
     }
 }
 
-/// Picks the face of a text style from its `font-family` list.
-///
-/// The list is tried in order: `Ahem` picks the synthetic test font, a generic
-/// family picks the default font of the page, and a family the page has no
-/// font for is skipped. When no family matches, the page default is used, or
-/// Ahem when the page has no default font.
-fn choose_face(families: &str, fonts: &FontSet) -> FaceKind {
-    let default = fonts.default_font();
-    for family in families.split(',') {
-        let family = family.trim().trim_matches(['"', '\'']).trim();
-        if family.eq_ignore_ascii_case("ahem")
-            || family.eq_ignore_ascii_case("monospace")
-            || family.eq_ignore_ascii_case("ui-monospace")
-        {
-            return FaceKind::Ahem;
-        }
-        if let Some(id) = fonts.face_for_family(family) {
-            return FaceKind::Face(id);
-        }
-        let generic = family.is_empty()
-            || matches!(
-                family.to_ascii_lowercase().as_str(),
-                "serif"
-                    | "sans-serif"
-                    | "monospace"
-                    | "cursive"
-                    | "fantasy"
-                    | "system-ui"
-                    | "ui-serif"
-                    | "ui-sans-serif"
-                    | "ui-monospace"
-                    | "ui-rounded"
-                    | "math"
-                    | "emoji"
-                    | "fangsong"
-                    | "initial"
-                    | "inherit"
-            );
-        if generic && let Some(id) = default {
-            return FaceKind::Face(id);
-        }
+/// Returns the numeric value of a computed `font-weight`.
+fn weight_value(weight: &str) -> u16 {
+    let weight = weight.trim();
+    if weight.eq_ignore_ascii_case("bold") || weight.eq_ignore_ascii_case("bolder") {
+        return 700;
     }
-    match default {
-        Some(id) => FaceKind::Face(id),
-        None => FaceKind::Ahem,
+    if weight.eq_ignore_ascii_case("normal")
+        || weight.eq_ignore_ascii_case("lighter")
+        || weight.is_empty()
+    {
+        return 400;
     }
+    weight.parse::<u16>().unwrap_or(400).clamp(1, 1000)
+}
+
+/// Reports whether a computed `font-style` asks for an italic or oblique face.
+fn style_is_italic(style: &str) -> bool {
+    let style = style.trim();
+    style.eq_ignore_ascii_case("italic")
+        || style.eq_ignore_ascii_case("oblique")
+        || style.to_ascii_lowercase().starts_with("oblique ")
 }
 
 impl TextStyle {
@@ -307,9 +282,14 @@ impl TextStyle {
                 .as_str(),
             "vertical-rl" | "vertical-lr" | "sideways-rl" | "sideways-lr"
         );
+        let weight = weight_value(style.get(PropertyId::FontWeight));
+        let italic = style_is_italic(style.get(PropertyId::FontStyle));
         Self {
             font_size,
-            face: choose_face(style.get(PropertyId::FontFamily), fonts),
+            face: match fonts.resolve(style.get(PropertyId::FontFamily), weight, italic) {
+                Some(id) => FaceKind::Face(id),
+                None => FaceKind::Ahem,
+            },
             line_height,
             letter_spacing: spacing(style.get(PropertyId::LetterSpacing), font_size),
             word_spacing: spacing(style.get(PropertyId::WordSpacing), font_size),

@@ -67,10 +67,10 @@ impl Page {
                     let mut styles = Vec::new();
                     collect_resources(document, document.root(), &mut urls, &mut styles);
                     for css in &styles {
-                        for (family, url) in font_faces(css) {
+                        for (family, url, weight, italic, oblique) in font_faces(css) {
                             let requested = resolve_resource(self.url.as_deref(), &url);
                             if let Some(bytes) = (loader.0)(&requested) {
-                                fonts.add_face(&family, &bytes);
+                                fonts.add_face_styled(&family, &bytes, weight, italic, oblique);
                             }
                         }
                         urls.extend(css_urls(css));
@@ -290,8 +290,9 @@ fn css_urls(css: &str) -> Vec<String> {
     urls
 }
 
-/// Returns the family name and URL of each `@font-face` rule of one sheet.
-fn font_faces(css: &str) -> Vec<(String, String)> {
+/// Returns the family name, URL and descriptors of each `@font-face` rule.
+#[allow(clippy::type_complexity)]
+fn font_faces(css: &str) -> Vec<(String, String, Option<u16>, Option<bool>, Option<bool>)> {
     let lower = css.to_ascii_lowercase();
     let mut faces = Vec::new();
     let mut start = 0;
@@ -336,7 +337,9 @@ fn font_faces(css: &str) -> Vec<(String, String)> {
                     .trim()
                     .to_owned();
                 if let Some(url) = css_urls(body).into_iter().next() {
-                    faces.push((family, url));
+                    let weight = parse_font_weight_descriptor(body);
+                    let (italic, oblique) = parse_font_style_descriptor(body);
+                    faces.push((family, url, weight, italic, oblique));
                 }
             }
         }
@@ -346,4 +349,49 @@ fn font_faces(css: &str) -> Vec<(String, String)> {
         }
     }
     faces
+}
+
+/// Parses a `font-weight` descriptor from an `@font-face` body.
+fn parse_font_weight_descriptor(body: &str) -> Option<u16> {
+    let lower = body.to_ascii_lowercase();
+    let at = lower.find("font-weight")?;
+    let rest = body.get(at + "font-weight".len()..)?;
+    let value = rest.split_once(':')?.1;
+    let value = value.split([';', '}']).next()?.trim();
+    if value.eq_ignore_ascii_case("bold") {
+        return Some(700);
+    }
+    if value.eq_ignore_ascii_case("normal") {
+        return Some(400);
+    }
+    value.split_whitespace().next()?.parse::<u16>().ok()
+}
+
+/// Parses a `font-style` descriptor from an `@font-face` body.
+fn parse_font_style_descriptor(body: &str) -> (Option<bool>, Option<bool>) {
+    let lower = body.to_ascii_lowercase();
+    let Some(at) = lower.find("font-style") else {
+        return (None, None);
+    };
+    let Some(rest) = body.get(at + "font-style".len()..) else {
+        return (None, None);
+    };
+    let Some((_, value)) = rest.split_once(':') else {
+        return (None, None);
+    };
+    let value = value
+        .split([';', '}'])
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if value.starts_with("italic") {
+        (Some(true), Some(false))
+    } else if value.starts_with("oblique") {
+        (Some(false), Some(true))
+    } else if value.starts_with("normal") {
+        (Some(false), Some(false))
+    } else {
+        (None, None)
+    }
 }
