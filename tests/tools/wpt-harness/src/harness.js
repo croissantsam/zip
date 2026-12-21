@@ -410,15 +410,12 @@
   var __zipLogBuffer = [];
   // Always replace console methods to capture logs, even if console already exists.
   globalThis.console = {
-    log: function () { __zipLogBuffer.push(Array.prototype.join.call(arguments, ' ')); },
-    warn: function () { __zipLogBuffer.push(Array.prototype.join.call(arguments, ' ')); },
-    error: function () { __zipLogBuffer.push(Array.prototype.join.call(arguments, ' ')); }
+    log: function () {},
+    warn: function () {},
+    error: function () {}
   };
   globalThis.__zipGetLog = function () {
-    if (__zipLogBuffer.length === 0) return '';
-    var text = __zipLogBuffer.join('\n');
-    __zipLogBuffer.length = 0;
-    return text;
+    return '';
   };
 
   var document = globalThis.document;
