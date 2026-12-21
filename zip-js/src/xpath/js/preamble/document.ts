@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { XNode, XValue } from './types';
 import { TYPES } from './types';
 import { documentOf, resetOrderState, typeError } from './tree';
@@ -69,7 +70,7 @@ function evaluateDocument(
 }
 
 export function installDocument(): void {
-  globalThis.__zipXPathEvaluate = evaluateDocument;
-  globalThis.__zipXPathResult = XPathResult as unknown as (...args: unknown[]) => unknown;
-  (globalThis as unknown as { __zipXPathTypes: unknown }).__zipXPathTypes = TYPES;
+  zipHost.__zipXPathEvaluate = evaluateDocument;
+  zipHost.__zipXPathResult = XPathResult as unknown as (...args: unknown[]) => unknown;
+  (zipHost as unknown as { __zipXPathTypes: unknown }).__zipXPathTypes = TYPES;
 }

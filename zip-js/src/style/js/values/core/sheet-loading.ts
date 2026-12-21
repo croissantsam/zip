@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { LINK_SHEETS, LINK_STATE } from './state';
 import { find } from './properties';
 import { isStylesheetLink } from './stylesheets';
@@ -18,8 +19,8 @@ export function cssPageInfo(element: Element | Document | null | undefined): {
         ? null
         : document;
   var page = '';
-  if (typeof globalThis.__zipPolicyPageUrl === 'function') {
-    page = globalThis.__zipPolicyPageUrl(doc) as string;
+  if (typeof zipHost.__zipPolicyPageUrl === 'function') {
+    page = zipHost.__zipPolicyPageUrl(doc) as string;
   } else if (
     doc &&
     typeof doc.URL === 'string' &&
@@ -29,8 +30,8 @@ export function cssPageInfo(element: Element | Document | null | undefined): {
     page = doc.URL;
   }
   var policy = '';
-  if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
-    policy = globalThis.__zipReferrerPolicyOf(doc) as string;
+  if (typeof zipHost.__zipReferrerPolicyOf === 'function') {
+    policy = zipHost.__zipReferrerPolicyOf(doc) as string;
   } else if (
     doc &&
     typeof (doc as unknown as { __zipReferrerPolicy?: unknown }).__zipReferrerPolicy === 'string'
@@ -101,12 +102,12 @@ export function cssResponsePolicy(
       if (
         typeof raw === 'string' &&
         raw !== '' &&
-        typeof globalThis.__zipParseReferrerPolicy === 'function'
+        typeof zipHost.__zipParseReferrerPolicy === 'function'
       ) {
         var parts = raw.split(',');
         var chosen: unknown = null;
         for (var index = 0; index < parts.length; index++) {
-          var parsed = globalThis.__zipParseReferrerPolicy(parts[index]);
+          var parsed = zipHost.__zipParseReferrerPolicy(parts[index]);
           if (parsed !== null && parsed !== undefined) chosen = parsed;
         }
         if (chosen !== null) return chosen as string;
@@ -117,8 +118,8 @@ export function cssResponsePolicy(
 }
 
 export function cssFetcher(): CssFetcher | null {
-  if (typeof globalThis.__zipFetchCss === 'function') {
-    return globalThis.__zipFetchCss as unknown as CssFetcher;
+  if (typeof zipHost.__zipFetchCss === 'function') {
+    return zipHost.__zipFetchCss as unknown as CssFetcher;
   }
   return typeof globalThis.fetch === 'function'
     ? (globalThis.fetch as unknown as CssFetcher)
@@ -203,10 +204,10 @@ export function loadCssSheetSync(
   policy: unknown,
   element: unknown,
 ): { text: string; url: string; policy: string } | null {
-  if (typeof globalThis.__zipFetchSync !== 'function') return null;
+  if (typeof zipHost.__zipFetchSync !== 'function') return null;
   var current = url;
   for (var hops = 0; hops < 20; hops++) {
-    var answer = globalThis.__zipFetchSync(
+    var answer = zipHost.__zipFetchSync(
       'GET',
       current,
       '',
@@ -240,8 +241,8 @@ export function loadCssSheetSync(
       if (
         element !== undefined &&
         element !== null &&
-        typeof globalThis.__zipCSPAllowStyle === 'function' &&
-        globalThis.__zipCSPAllowStyle(element, next, null) === false
+        typeof zipHost.__zipCSPAllowStyle === 'function' &&
+        zipHost.__zipCSPAllowStyle(element, next, null) === false
       ) {
         return null;
       }
@@ -305,10 +306,10 @@ export function triggerCssText(
       var fontResolved = cssResolve(fontRaw, base);
       if (
         fontResolved !== null &&
-        typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        typeof zipHost.__zipCSPAllowFetch === 'function' &&
         globalThis.document
       ) {
-        globalThis.__zipCSPAllowFetch(globalThis.document, 'font-src', fontResolved, {});
+        zipHost.__zipCSPAllowFetch(globalThis.document, 'font-src', fontResolved, {});
       }
     }
   }
@@ -397,7 +398,7 @@ export function checkBackgroundImageCSP(element: Element | null | undefined): vo
     element === undefined ||
     element.nodeType !== 1 ||
     element.isConnected !== true ||
-    typeof globalThis.__zipCSPAllowFetch !== 'function'
+    typeof zipHost.__zipCSPAllowFetch !== 'function'
   ) {
     return;
   }
@@ -425,7 +426,7 @@ export function checkBackgroundImageCSP(element: Element | null | undefined): vo
     BACKGROUND_CHECKS.set(element, key);
   }
   for (var index = 0; index < urls.length; index++) {
-    globalThis.__zipCSPAllowFetch(document_, 'img-src', urls[index], {
+    zipHost.__zipCSPAllowFetch(document_, 'img-src', urls[index], {
       effective: 'img-src',
       element: element,
       noPosition: true,
@@ -458,7 +459,7 @@ export function triggerStyleAttribute(
       LINK_SHEETS.delete(element);
     }
     if (isStylesheetLink(element)) {
-      globalThis.__zipProcessLink(element);
+      zipHost.__zipProcessLink(element);
     }
     return;
   }
@@ -470,10 +471,10 @@ export function triggerStyleAttribute(
   }
   if (key === 'style') {
     if (
-      (globalThis as unknown as { __zipCSPBypassStyleAttribute: boolean | undefined })
+      (zipHost as unknown as { __zipCSPBypassStyleAttribute: boolean | undefined })
         .__zipCSPBypassStyleAttribute !== true &&
-      typeof globalThis.__zipCSPAllowStyle === 'function' &&
-      globalThis.__zipCSPAllowStyle(element, null, text, 'style-attr') === false
+      typeof zipHost.__zipCSPAllowStyle === 'function' &&
+      zipHost.__zipCSPAllowStyle(element, null, text, 'style-attr') === false
     ) {
       (
         element as unknown as { __zipCSPBlockedStyleAttr?: string | null }
@@ -482,13 +483,13 @@ export function triggerStyleAttribute(
     }
     (element as unknown as { __zipCSPBlockedStyleAttr?: string | null }).__zipCSPBlockedStyleAttr =
       null;
-    globalThis.__zipTriggerInlineStyle(element, text);
+    zipHost.__zipTriggerInlineStyle(element, text);
     try {
       checkBackgroundImageCSP(element);
     } catch (error) {}
     try {
-      if (typeof globalThis.__zipNotifyFrameVisibilityChange === 'function') {
-        globalThis.__zipNotifyFrameVisibilityChange();
+      if (typeof zipHost.__zipNotifyFrameVisibilityChange === 'function') {
+        zipHost.__zipNotifyFrameVisibilityChange();
       }
     } catch (error) {}
     return;
@@ -509,5 +510,5 @@ export function triggerStyleAttribute(
   if (key === 'background' && text.indexOf('url(') === -1) {
     text = 'url(' + text + ')';
   }
-  globalThis.__zipTriggerInlineStyle(element, text);
+  zipHost.__zipTriggerInlineStyle(element, text);
 }

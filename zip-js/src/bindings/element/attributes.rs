@@ -253,11 +253,7 @@ pub(crate) fn notify_style_attribute(
     value: &str,
 ) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipStyleAttributeSet") else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipStyleAttributeSet")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;
@@ -289,12 +285,7 @@ pub(crate) fn note_content_handler(
     name: &str,
     value: &str,
 ) {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipNoteContentHandler") else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipNoteContentHandler")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;

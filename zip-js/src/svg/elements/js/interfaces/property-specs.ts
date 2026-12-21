@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { ELEMENT_MAP } from './core.ts';
 import type { PairEntry, PropertySpec, PropertyTable } from './constructors.ts';
 
@@ -447,10 +448,10 @@ export function findProperty(element: Element, name: string): PropertySpec | und
 }
 
 export function parseNumber(text: string) {
-  return globalThis.__zipSvgParseNumber(text) as number | null;
+  return zipHost.__zipSvgParseNumber(text) as number | null;
 }
 export function parseInteger(text: string) {
-  return globalThis.__zipSvgParseInteger(text) as number | null;
+  return zipHost.__zipSvgParseInteger(text) as number | null;
 }
 export function parsePair(raw: unknown, spec: PropertySpec, animatedOnly: boolean) {
   var defaults: unknown[] = [spec.defaultX, spec.defaultY];

@@ -1,5 +1,6 @@
 // Computed style reads and box side values for the layout helpers.
 
+import { host as zipHost } from 'zip:host';
 import type { SideValues, TreeNode } from './types';
 import { API, HTML_NS, MATHML_NS, SKIP_HTML, SKIP_SVG, SVG_NS, parseNumberText } from './context';
 export function getterOf(element: TreeNode) {
@@ -20,13 +21,13 @@ function styleStateToken(): string | null {
   return revision + ':' + epoch;
 }
 export function layoutSnapshot(element: TreeNode) {
-  var hitStyles = globalThis.__zipSvgHitStyles;
+  var hitStyles = zipHost.__zipSvgHitStyles;
   if (hitStyles instanceof Map) {
     var cachedHit = hitStyles.get(element);
     if (cachedHit !== undefined) return cachedHit;
   }
-  if (typeof globalThis.__zipSvgStyleSnapshot === 'function') {
-    var shared = globalThis.__zipSvgStyleSnapshot(element);
+  if (typeof zipHost.__zipSvgStyleSnapshot === 'function') {
+    var shared = zipHost.__zipSvgStyleSnapshot(element);
     if (hitStyles instanceof Map && shared !== null) hitStyles.set(element, shared);
     return shared;
   }
@@ -34,8 +35,8 @@ export function layoutSnapshot(element: TreeNode) {
   if (token !== null) {
     var tokenCached = LAYOUT_SNAPSHOT_CACHE.get(element);
     if (tokenCached !== undefined && tokenCached.token === token) return tokenCached.snapshot;
-    if (typeof globalThis.__zipComputedSnapshot !== 'function') return null;
-    var tokenSnapshot = globalThis.__zipComputedSnapshot(element);
+    if (typeof zipHost.__zipComputedSnapshot !== 'function') return null;
+    var tokenSnapshot = zipHost.__zipComputedSnapshot(element);
     LAYOUT_SNAPSHOT_CACHE.set(element, { token: token, snapshot: tokenSnapshot });
     return tokenSnapshot;
   }
@@ -57,8 +58,8 @@ export function layoutSnapshot(element: TreeNode) {
   }
   var cached = LAYOUT_SNAPSHOT_CACHE.get(element);
   if (cached !== undefined && cached.signature === signature) return cached.snapshot;
-  if (typeof globalThis.__zipComputedSnapshot !== 'function') return null;
-  var snapshot = globalThis.__zipComputedSnapshot(element);
+  if (typeof zipHost.__zipComputedSnapshot !== 'function') return null;
+  var snapshot = zipHost.__zipComputedSnapshot(element);
   LAYOUT_SNAPSHOT_CACHE.set(element, { signature: signature, snapshot: snapshot });
   return snapshot;
 }

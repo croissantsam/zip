@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { COMPUTED, COMPUTED_CACHE, ELEMENTS } from './state';
 import { CSSStyleDeclaration, handler, method } from './declaration';
 
@@ -122,14 +123,14 @@ export function workletImportsAllowed(text: unknown, base: string, doc: Document
       continue;
     }
     if (
-      typeof globalThis.__zipMixedContentURL === 'function' &&
-      globalThis.__zipMixedContentURL(target, 'script', doc) === null
+      typeof zipHost.__zipMixedContentURL === 'function' &&
+      zipHost.__zipMixedContentURL(target, 'script', doc) === null
     ) {
       return false;
     }
     if (
-      typeof globalThis.__zipCSPAllowFetch === 'function' &&
-      globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false
+      typeof zipHost.__zipCSPAllowFetch === 'function' &&
+      zipHost.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false
     ) {
       return false;
     }
@@ -141,8 +142,8 @@ export function workletFetch(href: string, doc: Document | null): PromiseLike<un
   var check = function (next: string): boolean {
     if (
       doc &&
-      typeof globalThis.__zipCSPAllowFetch === 'function' &&
-      globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false
+      typeof zipHost.__zipCSPAllowFetch === 'function' &&
+      zipHost.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false
     ) {
       return false;
     }
@@ -203,15 +204,15 @@ export function workletAddModule(url: unknown): PromiseLike<unknown> {
     }
   }
   if (
-    typeof globalThis.__zipMixedContentURL === 'function' &&
-    globalThis.__zipMixedContentURL(href, 'script', doc) === null
+    typeof zipHost.__zipMixedContentURL === 'function' &&
+    zipHost.__zipMixedContentURL(href, 'script', doc) === null
   ) {
     return Promise.reject(workletAbortError());
   }
   if (
     doc &&
-    typeof globalThis.__zipCSPAllowFetch === 'function' &&
-    globalThis.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false
+    typeof zipHost.__zipCSPAllowFetch === 'function' &&
+    zipHost.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false
   ) {
     return Promise.reject(new TypeError('Failed to load worklet module'));
   }
@@ -227,15 +228,15 @@ export function workletAddModule(url: unknown): PromiseLike<unknown> {
       return Promise.reject(new TypeError('Failed to load worklet module'));
     }
     if (
-      typeof globalThis.__zipMixedContentURL === 'function' &&
-      globalThis.__zipMixedContentURL(target, 'script', doc) === null
+      typeof zipHost.__zipMixedContentURL === 'function' &&
+      zipHost.__zipMixedContentURL(target, 'script', doc) === null
     ) {
       return Promise.reject(workletAbortError());
     }
     if (
       doc &&
-      typeof globalThis.__zipCSPAllowFetch === 'function' &&
-      globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false
+      typeof zipHost.__zipCSPAllowFetch === 'function' &&
+      zipHost.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false
     ) {
       return Promise.reject(new TypeError('Failed to load worklet module'));
     }

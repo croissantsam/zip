@@ -1,5 +1,6 @@
 // HTMLAllCollection and the legacy `document.all` collection.
 
+import { host as zipHost } from 'zip:host';
 import type { CollectionNode } from './types';
 import { collectionFrom, HTMLCollection, intrinsic, isHtmlElement, isIndex } from './collection';
 import { descendants } from './queries';
@@ -88,7 +89,7 @@ Object.defineProperty(HTMLAllCollection.prototype, 'namedItem', {
   writable: true,
   configurable: true,
 });
-(globalThis as unknown as { __zipDocumentAll: unknown }).__zipDocumentAll = function (
+(zipHost as unknown as { __zipDocumentAll: unknown }).__zipDocumentAll = function (
   doc: CollectionNode,
 ) {
   var cached = DOCUMENT_ALL.get(doc);

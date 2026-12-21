@@ -19,17 +19,7 @@
 use crate::ScriptError;
 use v8::PinScope;
 
-/// The JavaScript of the `innerText` and `outerText` surface.
-const CLASSES: &str = include_str!("js/css.js");
-
 /// Installs `innerText`, `outerText` and `CSS.supports` into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let error = || ScriptError {
-        name: "Error".to_owned(),
-        message: "cannot install innerText".to_owned(),
-    };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run(scope, "src/interfaces/inner_text/js/css.js")
 }

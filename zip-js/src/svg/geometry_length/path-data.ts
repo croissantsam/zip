@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { PathGeometry, SvgNode } from './types';
 import { ARITY, GEOMETRY } from './math';
 
@@ -120,7 +121,7 @@ export function normalizedCommands(
     if (upper === 'A') {
       var ax = relative ? cx + v[5]! : v[5]!;
       var ay = relative ? cy + v[6]! : v[6]!;
-      var cubics = globalThis.__zipSvgArcCubics(
+      var cubics = zipHost.__zipSvgArcCubics(
         cx,
         cy,
         v[0]!,
@@ -157,7 +158,7 @@ export function pathCommands(
   options: unknown,
 ): Array<{ type: string; values: number[] }> {
   if (element.localName !== 'path') return [];
-  var geometry = globalThis.__zipSvgPathGeometry(element.getAttribute('d')) as PathGeometry | null;
+  var geometry = zipHost.__zipSvgPathGeometry(element.getAttribute('d')) as PathGeometry | null;
   if (geometry === null || geometry.commands === undefined) return [];
   if (options && (options as { normalize?: boolean }).normalize)
     return normalizedCommands(geometry);

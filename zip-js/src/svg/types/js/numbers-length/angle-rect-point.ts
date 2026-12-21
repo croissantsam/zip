@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import {
   accessor,
   clampFloat,
@@ -289,13 +290,11 @@ accessor(
     changedPoint(state);
   },
 );
-(globalThis as unknown as Record<string, unknown>)['__zipSvgPointRead'] = function (
-  object: object,
-) {
+(zipHost as unknown as Record<string, unknown>)['__zipSvgPointRead'] = function (object: object) {
   var state = pointState(object);
   return { x: state.x, y: state.y };
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgPointWriteRaw'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgPointWriteRaw'] = function (
   object: object,
   raw: { x: number; y: number },
 ) {
@@ -303,13 +302,11 @@ accessor(
   state.x = raw.x;
   state.y = raw.y;
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgPointClone'] = function (
-  object: object,
-) {
+(zipHost as unknown as Record<string, unknown>)['__zipSvgPointClone'] = function (object: object) {
   var state = pointState(object);
   return makePoint(state.x, state.y);
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgPointBind'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgPointBind'] = function (
   object: object,
   guard: unknown,
   onChange: unknown,

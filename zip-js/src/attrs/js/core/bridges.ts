@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { AttributeRow, AttrLike } from './types';
 import { ATTR_BRAND, STATE, XHTML_NS, checkNewAttributeName, requireElement } from './state';
 import { Attr } from './attr';
@@ -11,7 +12,7 @@ export function installBridges(): void {
   // or null. The local name compares exactly, because a namespaced attribute
   // keeps its case.
 
-  (globalThis as unknown as { __zipAttributeNodeNS: unknown }).__zipAttributeNodeNS = function (
+  (zipHost as unknown as { __zipAttributeNodeNS: unknown }).__zipAttributeNodeNS = function (
     element: Element,
     namespace: unknown,
     local: unknown,
@@ -71,7 +72,7 @@ export function installBridges(): void {
 
   // `createAttribute` takes the name as it stands: it splits nothing and
   // applies no namespace rule, so `:` stays a local name.
-  (globalThis as unknown as { __zipCreateAttribute: unknown }).__zipCreateAttribute = function (
+  (zipHost as unknown as { __zipCreateAttribute: unknown }).__zipCreateAttribute = function (
     this: unknown,
     name: unknown,
   ) {
@@ -84,14 +85,14 @@ export function installBridges(): void {
 
   // A qualified name is checked against its namespace before the parts are
   // stored, so a bad name or a prefix without a namespace throws here.
-  (globalThis as unknown as { __zipCreateAttributeNS: unknown }).__zipCreateAttributeNS = function (
+  (zipHost as unknown as { __zipCreateAttributeNS: unknown }).__zipCreateAttributeNS = function (
     this: unknown,
     namespace: unknown,
     qualifiedName: unknown,
   ) {
     var uri = namespace === null || namespace === undefined ? '' : String(namespace);
     var document_ = documentOfCall(this);
-    var parts = globalThis.__zipQualifiedNameParts(uri, String(qualifiedName)) as unknown as [
+    var parts = zipHost.__zipQualifiedNameParts(uri, String(qualifiedName)) as unknown as [
       string,
       string | null,
       string | null,
@@ -107,7 +108,7 @@ export function installBridges(): void {
 
   // `document.importNode` refuses an attribute, because an attribute has no
   // identifier in the store. Its copy is a clone of the attribute.
-  (globalThis as unknown as { __zipWrapImportNode: unknown }).__zipWrapImportNode =
+  (zipHost as unknown as { __zipWrapImportNode: unknown }).__zipWrapImportNode =
     function (document_: {
       importNode: (this: unknown, node: unknown, options?: unknown) => unknown;
     }) {
@@ -122,7 +123,7 @@ export function installBridges(): void {
 
   // An attribute is a node outside the tree, so a tree write refuses it with
   // `HierarchyRequestError` instead of calling it no node at all.
-  (globalThis as unknown as { __zipIsAttribute: unknown }).__zipIsAttribute = function (
+  (zipHost as unknown as { __zipIsAttribute: unknown }).__zipIsAttribute = function (
     value: unknown,
   ) {
     return value !== null && typeof value === 'object' && ATTR_BRAND.has(value);

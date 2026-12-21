@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { RangeBoundaryPoint, RangeClientRectList, RangeSelf, RangeStateLike } from './types';
 import { at, sync } from './log';
 import { fail, indexOf } from './nodes';
@@ -117,7 +118,7 @@ Object.defineProperty(Range.prototype, 'createContextualFragment', {
     if (!(this instanceof Range)) {
       throw new TypeError('Illegal invocation');
     }
-    return globalThis.__zipContextualFragment(this.startContainer, String(html));
+    return zipHost.__zipContextualFragment(this.startContainer, String(html));
   },
   writable: true,
   enumerable: true,

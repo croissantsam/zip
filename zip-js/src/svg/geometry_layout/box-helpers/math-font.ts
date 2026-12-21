@@ -1,5 +1,6 @@
 // MathML font metrics and lengths.
 
+import { host as zipHost } from 'zip:host';
 import type { MathFontConstants, MathLayoutNode, TreeNode } from './types';
 import { MATHML_NS } from './context';
 import { parseLength, styleValue } from './style';
@@ -41,7 +42,7 @@ export function mathFirstFamily(element: TreeNode) {
 }
 export function mathFontConstants(element: TreeNode, fontSize: number): MathFontConstants {
   var family = mathFirstFamily(element);
-  var tables = (globalThis.__zipMathFonts || {}) as unknown as Record<
+  var tables = (zipHost.__zipMathFonts || {}) as unknown as Record<
     string,
     { hasMath?: boolean; unitsPerEm?: number; [key: string]: unknown }
   >;

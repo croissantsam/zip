@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { CollectionNode } from './types';
 import { ELEMENT_CHILDREN, XHTML_NS } from './state';
 import { collectionFrom, intrinsic, requireArgument } from './collection';
@@ -154,7 +155,7 @@ export var queries = {
   },
 };
 
-(globalThis as unknown as { __zipLiveCollection: unknown }).__zipLiveCollection = function (
+(zipHost as unknown as { __zipLiveCollection: unknown }).__zipLiveCollection = function (
   items: () => CollectionNode[],
 ) {
   return collectionFrom(items);

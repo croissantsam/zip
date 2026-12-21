@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { RangeSelf, RangeStateLike, StaticRangeInit } from './types';
 import { at, sync } from './log';
 import { Range } from './range';
@@ -64,7 +65,7 @@ Object.defineProperty(StaticRange.prototype, 'collapsed', {
 
 // `document.createRange` roots the range at the document it was called on,
 // which is not always the page document: a test makes one per document.
-globalThis.__zipCreateRange = function (this: unknown) {
+zipHost.__zipCreateRange = function (this: unknown) {
   var made = new (Range as unknown as new () => RangeStateLike)();
   var doc: unknown = this;
   if (

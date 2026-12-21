@@ -1,11 +1,12 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
-  globalThis.__zipSvgInterfaceNamed('SVGLengthList');
-  globalThis.__zipSvgInterfaceNamed('SVGNumberList');
-  globalThis.__zipSvgInterfaceNamed('SVGPointList');
-  globalThis.__zipSvgInterfaceNamed('SVGStringList');
-  globalThis.__zipSvgInterfaceNamed('SVGTransformList');
+  zipHost.__zipSvgInterfaceNamed('SVGLengthList');
+  zipHost.__zipSvgInterfaceNamed('SVGNumberList');
+  zipHost.__zipSvgInterfaceNamed('SVGPointList');
+  zipHost.__zipSvgInterfaceNamed('SVGStringList');
+  zipHost.__zipSvgInterfaceNamed('SVGTransformList');
 
   interface ListItem {
     [key: string]: unknown;
@@ -46,10 +47,10 @@
   }
 
   var formatNumber = function (value: number): string {
-    return globalThis.__zipSvgFormatNumber(value) as string;
+    return zipHost.__zipSvgFormatNumber(value) as string;
   };
   var parseNumber = function (text: unknown): number | null {
-    return globalThis.__zipSvgParseNumber(text) as number | null;
+    return zipHost.__zipSvgParseNumber(text) as number | null;
   };
 
   function domError(name: string, message: string): DOMException {
@@ -91,7 +92,7 @@
     var parts = tokens(raw);
     var values: SVGLength[] = [];
     for (var index = 0; index < parts.length; index++) {
-      var value = globalThis.__zipSvgParseLength(parts[index]!);
+      var value = zipHost.__zipSvgParseLength(parts[index]!);
       if (value === null) return [];
       values.push(value as SVGLength);
     }
@@ -279,19 +280,19 @@
         return globalThis.SVGNumber as unknown as new (...args: unknown[]) => object;
       },
       make: function (value: unknown) {
-        return globalThis.__zipSvgMakeNumber(value) as ListItem;
+        return zipHost.__zipSvgMakeNumber(value) as ListItem;
       },
       write: function (item: ListItem, value: unknown) {
-        globalThis.__zipSvgNumberWriteRaw(item, value);
+        zipHost.__zipSvgNumberWriteRaw(item, value);
       },
       clone: function (item: ListItem) {
-        return globalThis.__zipSvgNumberClone(item) as ListItem;
+        return zipHost.__zipSvgNumberClone(item) as ListItem;
       },
       bind: function (item: ListItem, guard: (() => void) | null, changed: (() => void) | null) {
-        globalThis.__zipSvgNumberBind(item, guard, changed);
+        zipHost.__zipSvgNumberBind(item, guard, changed);
       },
       format: function (item: ListItem) {
-        return formatNumber(globalThis.__zipSvgNumberRead(item) as number);
+        return formatNumber(zipHost.__zipSvgNumberRead(item) as number);
       },
     },
     length: {
@@ -300,16 +301,16 @@
         return globalThis.SVGLength as unknown as new (...args: unknown[]) => object;
       },
       make: function (value: unknown) {
-        return globalThis.__zipSvgMakeLength(value) as ListItem;
+        return zipHost.__zipSvgMakeLength(value) as ListItem;
       },
       write: function (item: ListItem, value: unknown) {
-        globalThis.__zipSvgLengthWriteRaw(item, value);
+        zipHost.__zipSvgLengthWriteRaw(item, value);
       },
       clone: function (item: ListItem) {
-        return globalThis.__zipSvgLengthClone(item) as ListItem;
+        return zipHost.__zipSvgLengthClone(item) as ListItem;
       },
       bind: function (item: ListItem, guard: (() => void) | null, changed: (() => void) | null) {
-        globalThis.__zipSvgLengthBind(item, guard, changed);
+        zipHost.__zipSvgLengthBind(item, guard, changed);
       },
       format: function (item: ListItem) {
         return String(item.valueAsString);
@@ -321,22 +322,22 @@
         return globalThis.SVGPoint as unknown as new (...args: unknown[]) => object;
       },
       make: function (value: unknown) {
-        return globalThis.__zipSvgMakePoint(
+        return zipHost.__zipSvgMakePoint(
           (value as { x: unknown; y: unknown }).x,
           (value as { x: unknown; y: unknown }).y,
         ) as ListItem;
       },
       write: function (item: ListItem, value: unknown) {
-        globalThis.__zipSvgPointWriteRaw(item, value);
+        zipHost.__zipSvgPointWriteRaw(item, value);
       },
       clone: function (item: ListItem) {
-        return globalThis.__zipSvgPointClone(item) as ListItem;
+        return zipHost.__zipSvgPointClone(item) as ListItem;
       },
       bind: function (item: ListItem, guard: (() => void) | null, changed: (() => void) | null) {
-        globalThis.__zipSvgPointBind(item, guard, changed);
+        zipHost.__zipSvgPointBind(item, guard, changed);
       },
       format: function (item: ListItem) {
-        var point = globalThis.__zipSvgPointRead(item) as { x: number; y: number };
+        var point = zipHost.__zipSvgPointRead(item) as { x: number; y: number };
         return formatNumber(point.x) + ',' + formatNumber(point.y);
       },
     },
@@ -346,21 +347,21 @@
         return globalThis.SVGTransform as unknown as new (...args: unknown[]) => object;
       },
       make: function (value: unknown) {
-        var item = globalThis.__zipSvgMakeTransform() as ListItem;
-        globalThis.__zipSvgTransformWriteRaw(item, value);
+        var item = zipHost.__zipSvgMakeTransform() as ListItem;
+        zipHost.__zipSvgTransformWriteRaw(item, value);
         return item;
       },
       write: function (item: ListItem, value: unknown) {
-        globalThis.__zipSvgTransformWriteRaw(item, value);
+        zipHost.__zipSvgTransformWriteRaw(item, value);
       },
       clone: function (item: ListItem) {
-        return globalThis.__zipSvgTransformClone(item) as ListItem;
+        return zipHost.__zipSvgTransformClone(item) as ListItem;
       },
       bind: function (item: ListItem, guard: (() => void) | null, changed: (() => void) | null) {
-        globalThis.__zipSvgTransformBind(item, guard, changed);
+        zipHost.__zipSvgTransformBind(item, guard, changed);
       },
       format: function (item: ListItem) {
-        var raw = globalThis.__zipSvgTransformRead(item) as {
+        var raw = zipHost.__zipSvgTransformRead(item) as {
           a: number;
           b: number;
           c: number;
@@ -414,9 +415,9 @@
     if (
       state.kind === 'length' &&
       state.element &&
-      typeof globalThis.__zipSvgLengthSetContext === 'function'
+      typeof zipHost.__zipSvgLengthSetContext === 'function'
     ) {
-      globalThis.__zipSvgLengthSetContext(item, state.element, state.attr);
+      zipHost.__zipSvgLengthSetContext(item, state.element, state.attr);
     }
     ATTACHED.set(item as unknown as object, state);
   }
@@ -653,7 +654,7 @@
     if (state.items.length === 0) return null;
     var matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
     for (var index = 0; index < state.items.length; index++) {
-      var raw = globalThis.__zipSvgTransformRead(state.items[index]!) as {
+      var raw = zipHost.__zipSvgTransformRead(state.items[index]!) as {
         a: number;
         b: number;
         c: number;
@@ -780,7 +781,7 @@
       define(prototype, 'createSVGTransformFromMatrix', function (this: unknown) {
         listState(this);
         var matrix = arguments.length > 0 ? arguments[0] : undefined;
-        return globalThis.__zipSvgMakeTransform(matrix);
+        return zipHost.__zipSvgMakeTransform(matrix);
       });
     }
   }
@@ -833,40 +834,40 @@
     };
   }
 
-  globalThis.__zipSvgAnimatedLengthList = installAnimatedList(
+  zipHost.__zipSvgAnimatedLengthList = installAnimatedList(
     globalThis.SVGAnimatedLengthList.prototype,
     'length',
     globalThis.SVGLengthList.prototype,
   );
-  globalThis.__zipSvgAnimatedNumberList = installAnimatedList(
+  zipHost.__zipSvgAnimatedNumberList = installAnimatedList(
     globalThis.SVGAnimatedNumberList.prototype,
     'number',
     globalThis.SVGNumberList.prototype,
   );
-  globalThis.__zipSvgAnimatedTransformList = installAnimatedList(
+  zipHost.__zipSvgAnimatedTransformList = installAnimatedList(
     globalThis.SVGAnimatedTransformList.prototype,
     'transform',
     globalThis.SVGTransformList.prototype,
   );
 
-  globalThis.__zipSvgPointList = function (element: unknown, attr: unknown) {
+  zipHost.__zipSvgPointList = function (element: unknown, attr: unknown) {
     return cacheFor(element, 'points:' + attr, function () {
       return makeList('point', globalThis.SVGPointList.prototype, element, attr, false);
     });
   };
-  globalThis.__zipSvgAnimatedPointList = function (element: unknown, attr: unknown) {
+  zipHost.__zipSvgAnimatedPointList = function (element: unknown, attr: unknown) {
     return cacheFor(element, 'animatedPoints:' + attr, function () {
       return makeList('point', globalThis.SVGPointList.prototype, element, attr, true);
     });
   };
-  globalThis.__zipSvgStringList = function (element: unknown, attr: unknown) {
+  zipHost.__zipSvgStringList = function (element: unknown, attr: unknown) {
     return cacheFor(element, 'stringList:' + attr, function () {
       return makeList('string', globalThis.SVGStringList.prototype, element, attr, false);
     });
   };
-  globalThis.__zipSvgSyncList = syncList;
+  zipHost.__zipSvgSyncList = syncList;
 
-  globalThis.__zipSvgAttributeChanged = function (element: unknown, name: unknown) {
+  zipHost.__zipSvgAttributeChanged = function (element: unknown, name: unknown) {
     var map = REGISTRY.get(element as object);
     if (map === undefined) return;
     var lists = map[String(name).toLowerCase()];

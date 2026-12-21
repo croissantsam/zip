@@ -1,10 +1,11 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
-  if ((globalThis.__zipOpaqueRanges as unknown) === true) {
+  if ((zipHost.__zipOpaqueRanges as unknown) === true) {
     return;
   }
-  (globalThis as unknown as { __zipOpaqueRanges: unknown }).__zipOpaqueRanges = true;
+  (zipHost as unknown as { __zipOpaqueRanges: unknown }).__zipOpaqueRanges = true;
 
   interface OpaqueElement {
     localName: string;

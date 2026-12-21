@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ZipXhrGlobals, ZipXhrRequest } from './types';
 import { ACTIVE, CREDENTIALS, TIMEOUT, domException, stateOf } from './state';
 import { parseMimeType } from './mime';
@@ -12,6 +13,7 @@ import {
 } from './events';
 import { fireUpload } from './upload';
 import { XMLHttpRequest } from './xhr';
+import { setXhrStopAll } from '../../../shared/xhr-stop';
 
 export var TYPES: Record<string, boolean> = {
   '': true,
@@ -35,10 +37,7 @@ Object.defineProperty(XMLHttpRequest.prototype, 'responseType', {
       return;
     }
     // A worker has no document, so the document response type is ignored.
-    if (
-      value === 'document' &&
-      (globalThis as unknown as ZipXhrGlobals).__zipWorkerRealm === true
-    ) {
+    if (value === 'document' && (zipHost as unknown as ZipXhrGlobals).__zipWorkerRealm === true) {
       return;
     }
     if (state.readyState === 3 || state.readyState === 4) {
@@ -132,7 +131,7 @@ XMLHttpRequest.prototype.overrideMimeType = function overrideMimeType(
 
 // `window.stop()` aborts every asynchronous request of the page in a later
 // task, so the page that calls it receives the abort events asynchronously.
-globalThis.__zipXhrStopAll = function () {
+setXhrStopAll(function () {
   var active: ZipXhrRequest[] = [];
   ACTIVE.forEach(function (request) {
     active.push(request);
@@ -175,4 +174,4 @@ globalThis.__zipXhrStopAll = function () {
       }, 0);
     })(active[index]!);
   }
-};
+});

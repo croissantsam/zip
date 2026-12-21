@@ -43,8 +43,7 @@ pub(super) fn parser_script_text(
     fallback: &str,
 ) -> Option<ParserScriptInfo> {
     let global = scope.get_current_context().global(scope);
-    let function = crate::bindings::string(scope, "__zipParserScriptText")
-        .and_then(|key| global.get(scope, key.into()))
+    let function = crate::js_modules::lookup(scope, "__zipParserScriptText")
         .filter(|value| value.is_function());
     let Some(function) = function else {
         return Some(ParserScriptInfo {
@@ -166,10 +165,7 @@ pub(super) fn flush_metas(scope: &mut PinScope<'_, '_>, metas: &mut Vec<NodeId>)
 /// Calls one argument-less global function when it exists.
 pub(super) fn call_global(scope: &mut PinScope<'_, '_>, name: &str) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = crate::bindings::string(scope, name) else {
-        return;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
+    let Some(value) = crate::js_modules::lookup(scope, name) else {
         return;
     };
     if !value.is_function() {
@@ -239,10 +235,7 @@ pub(super) fn hide_parser_nonces(scope: &mut PinScope<'_, '_>, sink: &mut LiveHt
 /// Calls one global function with the wrapper of a node, when it exists.
 pub(super) fn call_global_node(scope: &mut PinScope<'_, '_>, name: &str, node: NodeId) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = crate::bindings::string(scope, name) else {
-        return;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
+    let Some(value) = crate::js_modules::lookup(scope, name) else {
         return;
     };
     if !value.is_function() {
@@ -264,10 +257,7 @@ pub(super) fn sync_parser_forms(scope: &mut PinScope<'_, '_>, sink: &mut LiveHtm
     let pending: Vec<(NodeId, NodeId)> = sink.parser_forms[sink.synced_forms..].to_vec();
     sink.synced_forms = sink.parser_forms.len();
     let global = scope.get_current_context().global(scope);
-    let Some(key) = v8::String::new(scope, "__zipParserAssociate") else {
-        return;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
+    let Some(value) = crate::js_modules::lookup(scope, "__zipParserAssociate") else {
         return;
     };
     let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {

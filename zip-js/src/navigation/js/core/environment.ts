@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import {
   address,
   copyState,
@@ -28,9 +29,9 @@ import { prepareScroll, prepareTransition } from './transitions';
 import type { NavFlags } from './types';
 
 export function syncHistoryEntry(url: unknown, state: unknown, type: string) {
-  if (typeof globalThis.__zipHistorySync !== 'function') return;
+  if (typeof zipHost.__zipHistorySync !== 'function') return;
   try {
-    globalThis.__zipHistorySync(url, state === undefined ? null : state, type);
+    zipHost.__zipHistorySync(url, state === undefined ? null : state, type);
   } catch (error) {}
 }
 
@@ -97,19 +98,19 @@ export function navigateFromEnvironment(
   if (
     flags.sourceElement !== undefined &&
     flags.sourceElement !== null &&
-    typeof globalThis.__zipReferrerPolicyOf === 'function'
+    typeof zipHost.__zipReferrerPolicyOf === 'function'
   ) {
     try {
-      referrerPolicy = globalThis.__zipReferrerPolicyOf(flags.sourceElement) as string;
+      referrerPolicy = zipHost.__zipReferrerPolicyOf(flags.sourceElement) as string;
     } catch (error) {}
   }
   if (
     referrerPolicy === '' &&
     globalThis.frameElement &&
-    typeof globalThis.__zipReferrerPolicyOf === 'function'
+    typeof zipHost.__zipReferrerPolicyOf === 'function'
   ) {
     try {
-      referrerPolicy = globalThis.__zipReferrerPolicyOf(globalThis.document) as string;
+      referrerPolicy = zipHost.__zipReferrerPolicyOf(globalThis.document) as string;
     } catch (error) {}
   }
   var kind = type === 'replace' ? 'replace' : 'push';

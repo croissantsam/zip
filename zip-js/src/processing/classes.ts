@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -456,7 +457,7 @@
   (globalThis as unknown as { ProcessingInstruction: unknown }).ProcessingInstruction =
     ProcessingInstruction;
   (
-    globalThis as unknown as { __zipValidateProcessingInstruction: unknown }
+    zipHost as unknown as { __zipValidateProcessingInstruction: unknown }
   ).__zipValidateProcessingInstruction = function (
     target: unknown,
     data: unknown,

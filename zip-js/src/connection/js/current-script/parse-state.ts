@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { run } from './parser-scripts';
 import { report } from './report';
 
@@ -12,7 +13,7 @@ export function installParseState(): void {
   (globalThis as unknown as { __zipBeginParse: () => void }).__zipBeginParse = function () {
     PARSING += 1;
   };
-  (globalThis as unknown as { __zipIsParsing: () => boolean }).__zipIsParsing = function () {
+  (zipHost as unknown as { __zipIsParsing: () => boolean }).__zipIsParsing = function () {
     return PARSING > 0;
   };
   (globalThis as unknown as { __zipEndParse: () => void }).__zipEndParse = function () {

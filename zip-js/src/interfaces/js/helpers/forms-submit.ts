@@ -1,4 +1,5 @@
 // forms-submit module of the DOM interface helpers.
+import { host as zipHost } from 'zip:host';
 import { DISABLEABLE, baseURL, currentHash, sendPings, setHash } from './tables-data';
 import { trustedEvent } from './form-state';
 import type { El } from './focus-inert';
@@ -41,8 +42,8 @@ export function followLink(element: El) {
     var cspDocument = linkElement.ownerDocument || globalThis.document;
     if (
       cspDocument &&
-      typeof globalThis.__zipCSPAllowInline === 'function' &&
-      globalThis.__zipCSPAllowInline(cspDocument, 'javascript', linkElement, text, {
+      typeof zipHost.__zipCSPAllowInline === 'function' &&
+      zipHost.__zipCSPAllowInline(cspDocument, 'javascript', linkElement, text, {
         element: linkElement,
         sample: text,
       }) === false

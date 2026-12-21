@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -61,7 +62,7 @@
     ) => void;
     merged: (node: unknown, next: unknown, length: number, context: unknown, index: number) => void;
   }
-  var updates = globalThis.__zipRangeUpdates as unknown as LiveUpdates;
+  var updates = zipHost.__zipRangeUpdates as unknown as LiveUpdates;
   var prototypes = globalThis.__zipPrototypes as unknown as LivePrototypes;
   if (!updates || !prototypes) {
     return;
@@ -382,7 +383,7 @@
         var parent = this.parentNode;
         var position = indexOf(this);
         var tail = this.ownerDocument.createTextNode(text.slice(index));
-        globalThis.__zipSetData(this, text.slice(0, index));
+        zipHost.__zipSetData(this, text.slice(0, index));
         if (parent !== null) {
           this.parentNode!.insertBefore(tail, this.nextSibling);
           updates.splitted(this, index, tail, parent, position);
@@ -417,7 +418,7 @@
             }
             var length = node.length;
             var index = indexOf(next);
-            globalThis.__zipSetData(node, node.data + next.data);
+            zipHost.__zipSetData(node, node.data + next.data);
             updates.merged(node, next, length, context, index);
             context.removeChild(next);
             continue;

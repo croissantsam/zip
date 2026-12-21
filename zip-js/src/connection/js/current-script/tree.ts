@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ConnNode } from './types';
 
 export var shadowRootOf: null | ((node: ConnNode) => ConnNode | null | undefined) = null;
@@ -14,8 +15,8 @@ export function walk(node: ConnNode | null | undefined, visit: (node: ConnNode) 
     if (node.localName === 'template' && node.content !== null && node.content !== undefined) {
       return;
     }
-    if (shadowRootOf === null && typeof globalThis.__zipShadowRootOf === 'function') {
-      shadowRootOf = globalThis.__zipShadowRootOf as unknown as (
+    if (shadowRootOf === null && typeof zipHost.__zipShadowRootOf === 'function') {
+      shadowRootOf = zipHost.__zipShadowRootOf as unknown as (
         node: ConnNode,
       ) => ConnNode | null | undefined;
     }

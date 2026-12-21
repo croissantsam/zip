@@ -10,35 +10,25 @@
 //! attribute is removed. The element wrapper is the key, so a second wrapper
 //! of the same element gets its own `Attr` objects.
 
-use super::bindings::{error, set_function, string};
+use super::bindings::set_function;
 use crate::ScriptError;
 use v8::{Local, Object, PinScope};
-
-/// The `Attr` class, the `NamedNodeMap` proxy and the element methods.
-const CLASSES: &str = include_str!("js/core.js");
 
 /// Installs the attribute classes and globals into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipAttributeList", attribute_list);
-    set_function(scope, global, "__zipAttributeGet", attribute_get);
+    crate::js_modules::set_function(scope, "__zipAttributeGet", attribute_get);
     set_function(scope, global, "__zipAttributeSet", attribute_set);
-    set_function(scope, global, "__zipAttributeSetNS", attribute_set_ns);
+    crate::js_modules::set_function(scope, "__zipAttributeSetNS", attribute_set_ns);
     set_function(scope, global, "__zipAttributeSetNode", attribute_set_node);
     set_function(scope, global, "__zipAttributeRemove", attribute_remove);
-    set_function(
+    crate::js_modules::set_function(
         scope,
-        global,
         "__zipRealmGlobalOfDocument",
         realm_global_of_document,
     );
-    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the attributes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the attributes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the attributes"))?;
-    Ok(())
+    crate::js_modules::run(scope, "src/attrs/js/core.js")
 }
 
 /// Adds `createAttribute`, `createAttributeNS` and the `importNode` rule for an
@@ -60,11 +50,7 @@ pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_,
 /// node, because those copies belong to the store.
 fn wrap_import_node(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = v8::String::new(scope, "__zipWrapImportNode") else {
-        return;
-    };
-    let Some(wrapper) = global
-        .get(scope, key.into())
+    let Some(wrapper) = crate::js_modules::lookup(scope, "__zipWrapImportNode")
         .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
     else {
         return;

@@ -87,7 +87,7 @@ pub(crate) fn document_object_for<'s>(
     install_parent_node(scope, document);
     if !realm_installed {
         let global = scope.get_current_context().global(scope);
-        set_function(scope, global, "__zipNewDocument", document_new);
+        crate::js_modules::set_function(scope, "__zipNewDocument", document_new);
         set_function(scope, global, "__zipDocumentObject", document_of_node);
         set_function(
             scope,
@@ -96,8 +96,8 @@ pub(crate) fn document_object_for<'s>(
             create_html_document,
         );
         set_function(scope, global, "__zipCreateDocument", create_document);
-        set_function(scope, global, "__zipCloneDocument", clone_document);
-        set_function(scope, global, "__zipDoctypePart", doctype_part);
+        crate::js_modules::set_function(scope, "__zipCloneDocument", clone_document);
+        crate::js_modules::set_function(scope, "__zipDoctypePart", doctype_part);
         set_function(
             scope,
             global,

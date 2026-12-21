@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { AttributeRow } from './types';
 import { XHTML_NS, attributeName, checkName, checkNewAttributeName, requireElement } from './state';
 import { accessor, method } from './dom';
@@ -15,7 +16,7 @@ export function installElement(): void {
   method(elementProto, 'hasAttribute', function (name) {
     var qualified = attributeName(this, checkName(name));
     requireElement(this);
-    return globalThis.__zipAttributeGet(this, qualified, true) !== null;
+    return zipHost.__zipAttributeGet(this, qualified, true) !== null;
   });
 
   method(elementProto, 'hasAttributes', function () {

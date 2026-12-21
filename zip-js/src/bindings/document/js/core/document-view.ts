@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { Document } from './document-class';
 import type { DocumentHostLike } from './types';
 import { documentBaseURL } from './document-url';
@@ -16,7 +17,7 @@ export function installDocumentView(): void {
       if (this === globalThis.document) {
         return globalThis;
       }
-      var read = globalThis.__zipDefaultViewOf;
+      var read = zipHost.__zipDefaultViewOf;
       return typeof read === 'function' ? read(this) : null;
     },
     configurable: true,
@@ -75,7 +76,7 @@ export function installDocumentView(): void {
   // source leaves it alone, and a `<base>` inserted into the copy wins over it.
   Object.defineProperty(Document.prototype, 'cloneNode', {
     value: function (this: DocumentHostLike, deep: unknown) {
-      var copy = globalThis.__zipCloneDocument(this, Boolean(deep)) as
+      var copy = zipHost.__zipCloneDocument(this, Boolean(deep)) as
         | (DocumentHostLike & {
             __zipDocumentURL?: unknown;
             __zipBaseURL?: unknown;
@@ -135,8 +136,8 @@ export function installDocumentView(): void {
           configurable: true,
         });
         doc.__zipAllowDeclarativeShadowRoots = true;
-        if (typeof globalThis.__zipAttachDeclarativeShadowRoots === 'function') {
-          globalThis.__zipAttachDeclarativeShadowRoots([doc]);
+        if (typeof zipHost.__zipAttachDeclarativeShadowRoots === 'function') {
+          zipHost.__zipAttachDeclarativeShadowRoots([doc]);
         }
         return doc;
       },

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { address, copyState, resolveTarget, sameOrigin } from './url';
 import { rejectedResult } from './history';
 import type { NavigateEvent } from './navigate-event';
@@ -45,7 +46,7 @@ export function navigationBaseURL() {
 export function navigationBlocked() {
   if (detachedNavigationWindow()) return true;
   try {
-    return typeof globalThis.__zipUnloading === 'function' && globalThis.__zipUnloading() === true;
+    return typeof zipHost.__zipUnloading === 'function' && zipHost.__zipUnloading() === true;
   } catch (error) {
     return false;
   }
@@ -185,7 +186,7 @@ export function detachedRealmError(handler: unknown) {
     return new Error('The navigation window is detached');
   }
   try {
-    var list = globalThis.__zipDetachedWindows;
+    var list = zipHost.__zipDetachedWindows;
     if (!Array.isArray(list)) return null;
     for (var index = 0; index < list.length; index++) {
       var view = list[index];

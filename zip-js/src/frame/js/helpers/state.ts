@@ -1,6 +1,7 @@
+import { host as zipHost } from 'zip:host';
 export function plainGet(element: Element, name: string): string | null {
-  if (globalThis.__zipGetAttributeNS !== undefined) {
-    return globalThis.__zipGetAttributeNS(element, '', name) as string | null;
+  if (zipHost.__zipGetAttributeNS !== undefined) {
+    return zipHost.__zipGetAttributeNS(element, '', name) as string | null;
   }
   return element.getAttribute(name);
 }

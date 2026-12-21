@@ -54,11 +54,7 @@ pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId
     .flatten();
     if let Some(media_node) = media {
         let global = scope.get_current_context().global(scope);
-        let Some(key) = string(scope, "__zipStartMediaLoad") else {
-            return;
-        };
-        let Some(hook) = global
-            .get(scope, key.into())
+        let Some(hook) = crate::js_modules::lookup(scope, "__zipStartMediaLoad")
             .and_then(|value| Local::<v8::Function>::try_from(value).ok())
         else {
             return;
@@ -87,11 +83,7 @@ pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId
     } else {
         "__zipImageSourceChanged"
     };
-    let Some(key) = string(scope, hook_name) else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, hook_name)
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;
@@ -131,11 +123,7 @@ pub(crate) fn meta_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId,
 /// Calls the parser element hook with the wrapper of one node.
 pub(crate) fn parser_element_connected(scope: &mut PinScope<'_, '_>, node: NodeId) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipParserElementConnected") else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipParserElementConnected")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;
@@ -149,11 +137,7 @@ pub(crate) fn parser_element_connected(scope: &mut PinScope<'_, '_>, node: NodeI
 /// Calls the JavaScript meta hook with the wrapper of one node.
 pub(crate) fn invoke_meta_hook(scope: &mut PinScope<'_, '_>, node: NodeId) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipMetaAttributeChanged") else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipMetaAttributeChanged")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;
@@ -172,10 +156,8 @@ pub(crate) fn invoke_meta_hook(scope: &mut PinScope<'_, '_>, node: NodeId) {
 pub(crate) fn script_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId, name: &str) {
     if name.eq_ignore_ascii_case("nonce") {
         let global = scope.get_current_context().global(scope);
-        if let Some(key) = string(scope, "__zipSyncNonceFromAttribute")
-            && let Some(hook) = global
-                .get(scope, key.into())
-                .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+        if let Some(hook) = crate::js_modules::lookup(scope, "__zipSyncNonceFromAttribute")
+            .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
         {
             let object = node_object(scope, node);
             let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
@@ -203,11 +185,7 @@ pub(crate) fn script_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeI
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipScriptAttributeChanged") else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipScriptAttributeChanged")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;
@@ -231,11 +209,7 @@ pub(crate) fn prepare_scripts(scope: &mut PinScope<'_, '_>, nodes: &[NodeId]) {
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipPrepareScripts") else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipPrepareScripts")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;
@@ -336,11 +310,7 @@ pub(crate) fn post_connection(scope: &mut PinScope<'_, '_>, parent: NodeId, node
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipPostConnection") else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipPostConnection")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;

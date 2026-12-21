@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { policiesOf } from './policy';
 import type { ZipCspAssign, ZipCspDoc, ZipCspGlobals } from './types';
 import { base64ToHex, controllingDirective } from './url-helpers';
@@ -5,7 +6,7 @@ import { fireViolation } from './violation';
 // ----- eval and WebAssembly -----
 
 export function evalHashMatches(list: ArrayLike<unknown>, text: unknown): boolean {
-  if (typeof text !== 'string' || typeof globalThis.__zipCSPDigest !== 'function') {
+  if (typeof text !== 'string' || typeof zipHost.__zipCSPDigest !== 'function') {
     return false;
   }
   for (var index = 0; index < list.length; index++) {
@@ -24,7 +25,7 @@ export function evalHashMatches(list: ArrayLike<unknown>, text: unknown): boolea
     }
     var expected = base64ToHex(rest.slice(dash + 1));
     if (expected === null) continue;
-    var computed = String(globalThis.__zipCSPDigest(algorithm, text)).toLowerCase();
+    var computed = String(zipHost.__zipCSPDigest(algorithm, text)).toLowerCase();
     if (computed === expected) return true;
   }
   return false;
@@ -81,26 +82,26 @@ export function installEval(): void {
     return evalAllowed(document_, text, false);
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPAllowWasmEval = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPAllowWasmEval = function (
     document_: ZipCspDoc | null | undefined,
     text: unknown,
   ) {
     return evalAllowed(document_, text, true);
   };
 
-  (globalThis as unknown as ZipCspGlobals).__zipCSPBypassOnce = false;
+  (zipHost as unknown as ZipCspGlobals).__zipCSPBypassOnce = false;
 
   (globalThis as unknown as ZipCspAssign).__zipEvalTrusted = function (source: unknown) {
-    var native = globalThis.__zipEvalScriptSource;
+    var native = zipHost.__zipEvalScriptSource;
     if (typeof native === 'function') {
       return native(String(source));
     }
-    var previous = (globalThis as unknown as ZipCspGlobals).__zipCSPBypassOnce;
-    (globalThis as unknown as ZipCspGlobals).__zipCSPBypassOnce = true;
+    var previous = (zipHost as unknown as ZipCspGlobals).__zipCSPBypassOnce;
+    (zipHost as unknown as ZipCspGlobals).__zipCSPBypassOnce = true;
     try {
       return (0, eval)(String(source));
     } finally {
-      (globalThis as unknown as ZipCspGlobals).__zipCSPBypassOnce = previous;
+      (zipHost as unknown as ZipCspGlobals).__zipCSPBypassOnce = previous;
     }
   };
 }

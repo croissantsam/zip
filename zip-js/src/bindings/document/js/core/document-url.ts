@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { BaseElementLike, DocumentHostLike } from './types';
 
 export var XHTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
@@ -51,10 +52,10 @@ export function documentBaseURL(document: DocumentHostLike): string {
       var blockedKey = String(href);
       if (element.__zipCSPBlockedBase === blockedKey) continue;
       if (
-        typeof globalThis.__zipCSPAllowFetch === 'function' &&
-        typeof globalThis.__zipCSPHasPolicies === 'function' &&
-        (globalThis.__zipCSPHasPolicies(document) as boolean) === true &&
-        globalThis.__zipCSPAllowFetch(document, 'base-uri', resolved, {
+        typeof zipHost.__zipCSPAllowFetch === 'function' &&
+        typeof zipHost.__zipCSPHasPolicies === 'function' &&
+        (zipHost.__zipCSPHasPolicies(document) as boolean) === true &&
+        zipHost.__zipCSPAllowFetch(document, 'base-uri', resolved, {
           element: element,
           blockedURI: resolved,
         }) === false

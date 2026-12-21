@@ -41,13 +41,10 @@ pub(crate) fn attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId, name
         return;
     };
     let global = scope.get_current_context().global(scope);
-    let Some(key) = crate::bindings::string(scope, "__zipSvgAttributeChanged") else {
+    let Some(value) = crate::js_modules::lookup(scope, "__zipSvgAttributeChanged") else {
         return;
     };
-    let Some(hook) = global
-        .get(scope, key.into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
+    let Some(hook) = v8::Local::<v8::Function>::try_from(value).ok() else {
         return;
     };
     let Some(name) = crate::bindings::string(scope, name) else {
@@ -56,20 +53,4 @@ pub(crate) fn attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId, name
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
     hook.call(&try_catch, global.into(), &[object.into(), name.into()]);
-}
-
-/// Compiles and runs one script of the module.
-pub(crate) fn run_script(
-    scope: &mut PinScope<'_, '_>,
-    source: &str,
-    message: &str,
-) -> Result<(), ScriptError> {
-    let error = || ScriptError {
-        name: "Error".to_owned(),
-        message: message.to_owned(),
-    };
-    let code = v8::String::new(scope, source).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, code, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
 }

@@ -23,7 +23,7 @@
 //! write. `moveBefore` calls `__zipCustomElementMoved`, which runs
 //! `connectedMoveCallback` or the disconnected/connected pair.
 
-use super::bindings::{error, node_from_object, node_object, set_function, string};
+use super::bindings::{node_from_object, node_object, string};
 use super::realm;
 use super::with_session_mut;
 use crate::ScriptError;
@@ -68,8 +68,6 @@ pub(crate) fn builtin_defined(name: &str, local_name: &str) -> bool {
 }
 
 /// The registry, the custom element state and the hooks.
-const CLASSES: &str = include_str!("js/header.js");
-
 /// Runs the creation hook after `document.createElement` or
 /// `createElementNS` builds an element: the element takes its options and
 /// upgrades at once.
@@ -87,11 +85,7 @@ pub(crate) fn created(
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipCustomElementCreated") else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipCustomElementCreated")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;
@@ -101,17 +95,10 @@ pub(crate) fn created(
 
 /// Installs `customElements` into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, CLASSES)
-        .ok_or_else(|| error("cannot allocate the custom element registry"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the custom element registry"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the custom element registry"))?;
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipCustomCreate", host_create);
-    set_function(scope, global, "__zipMarkCustomElements", mark_active);
-    set_function(scope, global, "__zipCustomElementDefineNote", define_note);
+    crate::js_modules::run(scope, "src/custom_elements/js/header.js")?;
+    crate::js_modules::set_function(scope, "__zipCustomCreate", host_create);
+    crate::js_modules::set_function(scope, "__zipMarkCustomElements", mark_active);
+    crate::js_modules::set_function(scope, "__zipCustomElementDefineNote", define_note);
     Ok(())
 }
 
@@ -201,12 +188,9 @@ fn call_nodes_hook(scope: &mut PinScope<'_, '_>, name: &str, nodes: &[NodeId]) {
     hook.call(&try_catch, this.into(), &[array.into()]);
 }
 
-/// Returns the global hook function of the module, when it exists.
+/// Returns the hook function of the module, when it exists.
 fn hook<'s>(scope: &mut PinScope<'s, '_>, name: &str) -> Option<v8::Local<'s, v8::Function>> {
-    let global = scope.get_current_context().global(scope);
-    let key = string(scope, name)?;
-    global
-        .get(scope, key.into())
+    crate::js_modules::lookup(scope, name)
         .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
 }
 

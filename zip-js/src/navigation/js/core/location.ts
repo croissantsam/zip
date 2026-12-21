@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { address, hashTextOf, resolveTarget, sameDocumentURL, stripHash } from './url';
 import { navigateFromEnvironment } from './environment';
 import { S } from './state';
@@ -52,7 +53,7 @@ export function wrapLocation(object: NavLocationObject | null | undefined) {
       return;
     }
     if (
-      (globalThis as unknown as { __zipSuppressLocationNavigation?: boolean })
+      (zipHost as unknown as { __zipSuppressLocationNavigation?: boolean })
         .__zipSuppressLocationNavigation === true
     ) {
       sync(nextHref);

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ReflectSpec, ReflectElement } from './tables';
 import {
   TABLE,
@@ -23,10 +24,10 @@ import {
 (function () {
   'use strict';
 
-  if ((globalThis.__zipReflectInstalled as unknown) === true) {
+  if ((zipHost.__zipReflectInstalled as unknown) === true) {
     return;
   }
-  (globalThis as unknown as { __zipReflectInstalled: boolean }).__zipReflectInstalled = true;
+  (zipHost as unknown as { __zipReflectInstalled: boolean }).__zipReflectInstalled = true;
 
   var PREVIOUS: Record<string, PropertyDescriptor | null> = {};
   // A nonce lives in an internal slot: the IDL setter never writes the
@@ -39,7 +40,7 @@ import {
     return raw === null ? '' : String(raw);
   }
 
-  (globalThis as unknown as { __zipHideNonceElement: unknown }).__zipHideNonceElement = function (
+  (zipHost as unknown as { __zipHideNonceElement: unknown }).__zipHideNonceElement = function (
     element: ReflectElement | null | undefined,
   ) {
     if (element === null || typeof element !== 'object' || element.nodeType !== 1) return;
@@ -53,14 +54,14 @@ import {
     NONCE.set(element, value);
   };
 
-  (globalThis as unknown as { __zipSyncNonceFromAttribute: unknown }).__zipSyncNonceFromAttribute =
+  (zipHost as unknown as { __zipSyncNonceFromAttribute: unknown }).__zipSyncNonceFromAttribute =
     function (element: ReflectElement | null | undefined) {
       if (element === null || typeof element !== 'object' || element.nodeType !== 1) return;
       var raw = getAttr(element, 'nonce');
       NONCE.set(element, raw === null ? '' : String(raw));
     };
 
-  (globalThis as unknown as { __zipCopyNonce: unknown }).__zipCopyNonce = function (
+  (zipHost as unknown as { __zipCopyNonce: unknown }).__zipCopyNonce = function (
     source: unknown,
     copy: unknown,
   ) {
@@ -252,9 +253,9 @@ import {
       if (
         element.localName === 'img' &&
         attr === 'src' &&
-        typeof globalThis.__zipImageSourceChanged === 'function'
+        typeof zipHost.__zipImageSourceChanged === 'function'
       ) {
-        (globalThis.__zipImageSourceChanged as unknown as (el: ReflectElement) => void)(element);
+        (zipHost.__zipImageSourceChanged as unknown as (el: ReflectElement) => void)(element);
       }
       return;
     }

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { RECORDS, S } from './state';
 import { address, navigateErrorEvent, trustEvent, uuid } from './url';
 import { clearTransition, rejectTransitionCommitted } from './transitions';
@@ -151,8 +152,8 @@ export function reindex() {
 
 export function seed() {
   var length = 1;
-  if (typeof globalThis.__zipHistoryLength === 'function') {
-    length = Number(globalThis.__zipHistoryLength());
+  if (typeof zipHost.__zipHistoryLength === 'function') {
+    length = Number(zipHost.__zipHistoryLength());
     if (!(length >= 1)) {
       length = 1;
     }

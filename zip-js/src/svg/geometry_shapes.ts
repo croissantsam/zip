@@ -1,4 +1,5 @@
 // Shared SVG geometry helpers: boxes, transforms, shapes, stroke and image sizing.
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -347,13 +348,13 @@
     return { rx: rx!, ry: ry! };
   }
   function cssPathData(element: ShapeElement): { data: string } | null {
-    var hitStyles = globalThis.__zipSvgHitStyles;
+    var hitStyles = zipHost.__zipSvgHitStyles;
     if (hitStyles instanceof Map) {
       var snapshot: unknown = (hitStyles as Map<unknown, unknown>).get(element);
       if (snapshot === undefined) {
         snapshot =
-          typeof globalThis.__zipComputedSnapshot === 'function'
-            ? globalThis.__zipComputedSnapshot(element)
+          typeof zipHost.__zipComputedSnapshot === 'function'
+            ? zipHost.__zipComputedSnapshot(element)
             : null;
         if (snapshot !== null) (hitStyles as Map<unknown, unknown>).set(element, snapshot);
       }
@@ -477,7 +478,7 @@
   function shapeGeometry(element: ShapeElement): ShapeGeometry | null {
     var name = element.localName;
     if (name === 'line') {
-      return globalThis.__zipSvgLineGeometry(
+      return zipHost.__zipSvgLineGeometry(
         presentationLength(element, 'x1', 0),
         presentationLength(element, 'y1', 0),
         presentationLength(element, 'x2', 0),
@@ -485,13 +486,13 @@
       ) as ShapeGeometry | null;
     }
     if (name === 'polyline' || name === 'polygon') {
-      return globalThis.__zipSvgPolyGeometry(
+      return zipHost.__zipSvgPolyGeometry(
         pointsOf(element),
         name === 'polygon',
       ) as ShapeGeometry | null;
     }
     if (name === 'path')
-      return globalThis.__zipSvgPathGeometry(pathData(element)) as ShapeGeometry | null;
+      return zipHost.__zipSvgPathGeometry(pathData(element)) as ShapeGeometry | null;
     if (name === 'rect') {
       var viewport = viewportSize(element);
       var x = presentationLength(element, 'x', 0, viewport.width);
@@ -550,7 +551,7 @@
             ' ' +
             y +
             ' Z';
-          var rounded = globalThis.__zipSvgPathGeometry(data) as ShapeGeometry | null;
+          var rounded = zipHost.__zipSvgPathGeometry(data) as ShapeGeometry | null;
           if (rounded !== null) return rounded;
         }
       }
@@ -642,7 +643,7 @@
     var width: number = widthAuto ? 0 : rawWidth!;
     var height: number = heightAuto ? 0 : rawHeight!;
     if (widthAuto || heightAuto) {
-      var intrinsic = globalThis.__zipSvgImageIntrinsic(element) as {
+      var intrinsic = zipHost.__zipSvgImageIntrinsic(element) as {
         width: number;
         height: number;
         noRatio?: boolean;
@@ -687,7 +688,7 @@
       var geometry = shapeGeometry(element);
       var linecap = presentation(element, 'stroke-linecap');
       if (linecap === null || linecap === undefined) linecap = 'butt';
-      return globalThis.__zipSvgStrokePathBox(
+      return zipHost.__zipSvgStrokePathBox(
         geometry,
         half,
         String(linecap).trim().toLowerCase(),
@@ -771,9 +772,9 @@
   }
 
   var API: SvgShapesAPI = ((
-    globalThis as unknown as { __zipSvgGeometryAPI?: SvgShapesAPI }
+    zipHost as unknown as { __zipSvgGeometryAPI?: SvgShapesAPI }
   ).__zipSvgGeometryAPI =
-    (globalThis as unknown as { __zipSvgGeometryAPI?: SvgShapesAPI }).__zipSvgGeometryAPI ||
+    (zipHost as unknown as { __zipSvgGeometryAPI?: SvgShapesAPI }).__zipSvgGeometryAPI ||
     ({} as SvgShapesAPI));
   API.SVG_NS = SVG_NS;
   API.XLINK_NS = XLINK_NS;

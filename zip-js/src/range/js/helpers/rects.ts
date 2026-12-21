@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { RangeStateLike } from './types';
 import { sync } from './log';
 
@@ -18,7 +19,7 @@ function rangeZeroRect() {
 }
 function rangeClientRect(range: RangeStateLike) {
   sync(range);
-  var hook = globalThis.__zipSvgRangeClientRect as unknown as
+  var hook = zipHost.__zipSvgRangeClientRect as unknown as
     | ((
         ...args: unknown[]
       ) => { x: number; y: number; width: number; height: number } | null | undefined)

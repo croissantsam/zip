@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { GeometryPoint, PathGeometry, Segment, SvgNode } from './types';
 import {
   arcLengthRange,
@@ -100,7 +101,7 @@ export function segmentCommandAtLength(
   }
   var data = element.getAttribute('d');
   if (data === null) return null;
-  var geometry = globalThis.__zipSvgPathGeometry(data) as PathGeometry | null;
+  var geometry = zipHost.__zipSvgPathGeometry(data) as PathGeometry | null;
   if (geometry === null) return null;
   var commands = geometry.commands || [];
   if (commands.length === 0) return null;

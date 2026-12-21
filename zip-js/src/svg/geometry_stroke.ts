@@ -1,4 +1,5 @@
 // Path stroke outline bounds: offset samples for lines, curves and arcs.
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -217,7 +218,7 @@
   }
 
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipSvgStrokePathBox: (
         geometry: StrokeGeometry | null | undefined,
         half: number,

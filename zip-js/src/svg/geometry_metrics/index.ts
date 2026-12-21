@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { ADVANCE, UPEM } from './advance';
 import { KERNING_A } from './kerning-a';
 import { KERNING_B } from './kerning-b';
@@ -5,7 +6,7 @@ import { LIGATURES } from './ligatures';
 
 const KERNING: Record<string, number> = { ...KERNING_A, ...KERNING_B };
 
-(globalThis as unknown as { __zipSvgLatoMetrics: unknown }).__zipSvgLatoMetrics = {
+(zipHost as unknown as { __zipSvgLatoMetrics: unknown }).__zipSvgLatoMetrics = {
   advance: function (character: string) {
     var code = character.charCodeAt(0);
     if (code >= 32 && code <= 126) return ADVANCE[code - 32]! / UPEM;

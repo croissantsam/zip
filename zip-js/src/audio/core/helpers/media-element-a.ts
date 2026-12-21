@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { audioDomError } from './base';
 import { decodeWav } from './base-context';
 import type { MediaElementDecoded, MediaElementLike, MediaElementRecord } from './types';
@@ -122,8 +123,8 @@ export function mediaElementDecode(buffer: ArrayBuffer): MediaElementDecoded | n
     }
     return { sampleRate: wav.sampleRate, channels: wavChannels };
   }
-  if (typeof globalThis.__zipDecodeAudioBuffer === 'function') {
-    var decoded = globalThis.__zipDecodeAudioBuffer(bytes) as unknown as
+  if (typeof zipHost.__zipDecodeAudioBuffer === 'function') {
+    var decoded = zipHost.__zipDecodeAudioBuffer(bytes) as unknown as
       | {
           channels?: ArrayLike<ArrayLike<number>>;
           sampleRate?: unknown;
@@ -231,8 +232,8 @@ export function mediaElementStartLoad(element: MediaElementLike, record: MediaEl
   record.networkState = 2;
   record.loading = true;
   var mode = record.crossOrigin === null || record.crossOrigin === undefined ? 'no-cors' : 'cors';
-  var fetcher = (typeof globalThis.__zipFetchMedia === 'function'
-    ? globalThis.__zipFetchMedia
+  var fetcher = (typeof zipHost.__zipFetchMedia === 'function'
+    ? zipHost.__zipFetchMedia
     : globalThis.fetch) as unknown as (
     ...args: unknown[]
   ) => Promise<{ type?: string; status: number; arrayBuffer(): Promise<ArrayBuffer> }>;
@@ -242,7 +243,7 @@ export function mediaElementStartLoad(element: MediaElementLike, record: MediaEl
   }
   try {
     var requestPromise =
-      typeof globalThis.__zipFetchMedia === 'function'
+      typeof zipHost.__zipFetchMedia === 'function'
         ? fetcher.call(
             globalThis,
             record.src,
@@ -280,8 +281,8 @@ export function mediaElementStartLoad(element: MediaElementLike, record: MediaEl
               decoded = null;
             }
             try {
-              if (typeof globalThis.__zipParseMediaDuration === 'function') {
-                record.pendingDuration = globalThis.__zipParseMediaDuration(
+              if (typeof zipHost.__zipParseMediaDuration === 'function') {
+                record.pendingDuration = zipHost.__zipParseMediaDuration(
                   new Uint8Array(buffer),
                 ) as number;
               }

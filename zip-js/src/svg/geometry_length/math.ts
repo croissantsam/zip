@@ -1,6 +1,7 @@
+import { host as zipHost } from 'zip:host';
 import type { GeometryPoint, PathGeometry, Segment, SvgGeometryApi } from './types';
 
-export var API = globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi;
+export var API = zipHost.__zipSvgGeometryAPI as unknown as SvgGeometryApi;
 export var GEOMETRY: Record<string, boolean> = {
   rect: true,
   circle: true,

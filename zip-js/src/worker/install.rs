@@ -1,5 +1,5 @@
 use crate::ScriptError;
-use crate::bindings::{error, set_function, string};
+use crate::bindings::string;
 use v8::{
     Context, FunctionCallbackArguments, Global, Integer, Local, PinScope, ReturnValue, Value,
 };
@@ -9,7 +9,6 @@ use super::messaging::{
     worker_clear_timer, worker_close, worker_load_script, worker_post_message, worker_set_timer,
 };
 use super::state::{PageEvent, STATE, Worker};
-use super::{PREAMBLE, SURFACE};
 
 /// Runs `__zipWorkerCreate`: loads a worker script and opens its realm.
 pub(crate) fn worker_create(
@@ -258,13 +257,7 @@ fn install_worker(
     referrer_policy: Option<&str>,
     secure: bool,
 ) -> Result<(), ScriptError> {
-    let preamble =
-        string(scope, PREAMBLE).ok_or_else(|| error("cannot allocate the worker preamble"))?;
-    let script = v8::Script::compile(scope, preamble, None)
-        .ok_or_else(|| error("cannot compile the worker preamble"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the worker preamble"))?;
+    crate::js_modules::run(scope, "src/worker/js/preamble.js")?;
     crate::crypto::install(scope)?;
     crate::url_api::install(scope)?;
     crate::search_params::install(scope)?;
@@ -290,11 +283,14 @@ fn install_worker(
     let global = scope.get_current_context().global(scope);
     if let Some(value) = string(scope, url)
         && let Some(key) = string(scope, "__zipWorkerUrl")
+        && let Some(host) = crate::js_modules::host(scope)
     {
-        global.set(scope, key.into(), value.into());
+        host.set(scope, key.into(), value.into());
     }
     if shared && let Some(key) = string(scope, "__zipWorkerShared") {
-        global.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+        if let Some(host) = crate::js_modules::host(scope) {
+            host.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+        }
     }
     if let Some(policy) = referrer_policy
         && let Some(value) = string(scope, policy)
@@ -302,17 +298,10 @@ fn install_worker(
     {
         global.set(scope, key.into(), value.into());
     }
-    set_function(scope, global, "__zipWorkerPostMessage", worker_post_message);
-    set_function(scope, global, "__zipWorkerClose", worker_close);
-    set_function(scope, global, "__zipWorkerSetTimer", worker_set_timer);
-    set_function(scope, global, "__zipWorkerClearTimer", worker_clear_timer);
-    set_function(scope, global, "__zipWorkerLoadScript", worker_load_script);
-    let surface =
-        string(scope, SURFACE).ok_or_else(|| error("cannot allocate the worker surface"))?;
-    let script = v8::Script::compile(scope, surface, None)
-        .ok_or_else(|| error("cannot compile the worker surface"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the worker surface"))?;
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipWorkerPostMessage", worker_post_message);
+    crate::js_modules::set_function(scope, "__zipWorkerClose", worker_close);
+    crate::js_modules::set_function(scope, "__zipWorkerSetTimer", worker_set_timer);
+    crate::js_modules::set_function(scope, "__zipWorkerClearTimer", worker_clear_timer);
+    crate::js_modules::set_function(scope, "__zipWorkerLoadScript", worker_load_script);
+    crate::js_modules::run(scope, "src/worker/js/surface.js")
 }

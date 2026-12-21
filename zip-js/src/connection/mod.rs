@@ -14,7 +14,6 @@
 //! This module also carries `innerText`, which the insertion cases set on a
 //! script element: the write replaces the text of the element.
 
-use super::bindings::{error, string};
 use crate::ScriptError;
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -32,12 +31,6 @@ static FORCE_ASYNC_SCRIPTS: crate::realm_local::RealmLocal<RefCell<HashSet<u32>>
     crate::realm_local::RealmLocal::new(Default::default);
 
 /// The JavaScript side: the hook the host calls and the `innerText` accessor.
-const CLASSES: &str = include_str!("js/current-script.js");
-
-/// The image source selection: the `srcset` and `sizes` parser and the
-/// candidate selection used by the image loader above.
-const IMAGE_SOURCE: &str = include_str!("image_source/00-intro.js");
-
 /// Installs the post-connection hook into the realm.
 ///
 /// The `innerText` and `outerText` accessors belong to the `interfaces`
@@ -45,32 +38,14 @@ const IMAGE_SOURCE: &str = include_str!("image_source/00-intro.js");
 ///
 /// Compiles the JavaScript of the module. Called once per realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source =
-        string(scope, CLASSES).ok_or_else(|| error("cannot allocate the connection classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the connection classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the connection classes"))?;
-    let image_source = string(scope, IMAGE_SOURCE)
-        .ok_or_else(|| error("cannot allocate the image source module"))?;
-    let image_script = v8::Script::compile(scope, image_source, None)
-        .ok_or_else(|| error("cannot compile the image source module"))?;
-    image_script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the image source module"))?;
-    let global = scope.get_current_context().global(scope);
-    super::bindings::set_function(scope, global, "__zipScriptHasStarted", script_has_started);
-    super::bindings::set_function(scope, global, "__zipScriptMarkStarted", script_mark_started);
-    super::bindings::set_function(scope, global, "__zipScriptForceAsync", script_force_async);
-    super::bindings::set_function(
-        scope,
-        global,
-        "__zipScriptSetForceAsync",
-        script_set_force_async,
-    );
-    super::bindings::set_function(scope, global, "__zipLoadScriptSource", load_script_source);
-    super::bindings::set_function(scope, global, "__zipEvalModuleScript", eval_module_script);
+    crate::js_modules::run(scope, "src/connection/js/current-script.js")?;
+    crate::js_modules::run(scope, "src/connection/image_source/00-intro.js")?;
+    crate::js_modules::set_function(scope, "__zipScriptHasStarted", script_has_started);
+    crate::js_modules::set_function(scope, "__zipScriptMarkStarted", script_mark_started);
+    crate::js_modules::set_function(scope, "__zipScriptForceAsync", script_force_async);
+    crate::js_modules::set_function(scope, "__zipScriptSetForceAsync", script_set_force_async);
+    crate::js_modules::set_function(scope, "__zipLoadScriptSource", load_script_source);
+    crate::js_modules::set_function(scope, "__zipEvalModuleScript", eval_module_script);
     Ok(())
 }
 

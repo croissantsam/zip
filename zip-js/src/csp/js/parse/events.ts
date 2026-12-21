@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { checkUrl } from './checks';
 import { policiesOf } from './policy';
 import { reportingApiBody, reportingEndpointUrls, stripReportToken } from './reports';
@@ -159,10 +160,10 @@ export function installEvents(): void {
   // ----- SecurityPolicyViolationEvent -----
 
   globalThis.__zipCSPInstallViolationEvent = function () {
-    if ((globalThis as unknown as ZipCspGlobals).__zipCSPViolationInstalled === true) return;
+    if ((zipHost as unknown as ZipCspGlobals).__zipCSPViolationInstalled === true) return;
     var Base = globalThis.Event;
     if (typeof Base !== 'function') return;
-    (globalThis as unknown as ZipCspGlobals).__zipCSPViolationInstalled = true;
+    (zipHost as unknown as ZipCspGlobals).__zipCSPViolationInstalled = true;
     interface ZipCspEventValues {
       [key: string]: string | number;
       documentURI: string;
@@ -333,13 +334,13 @@ export function installEvents(): void {
     }
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPHasPolicies = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPHasPolicies = function (
     document_: ZipCspDoc | null | undefined,
   ) {
     return policiesOf(document_).length > 0;
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPAllowModule = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPAllowModule = function (
     url: unknown,
     kind: unknown,
   ) {
@@ -359,7 +360,7 @@ export function installEvents(): void {
       ZipReportingObserver;
   }
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPReportFrameAncestors = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPReportFrameAncestors = function (
     policyText: string,
     disposition: string,
     childUrl: string,
@@ -370,10 +371,10 @@ export function installEvents(): void {
     if (
       typeof policyText !== 'string' ||
       policyText.trim() === '' ||
-      typeof globalThis.__zipFetchSync !== 'function'
+      typeof zipHost.__zipFetchSync !== 'function'
     )
       return;
-    var policies = globalThis.__zipCSPParse(policyText, disposition || 'enforce') as ZipCspPolicy[];
+    var policies = zipHost.__zipCSPParse(policyText, disposition || 'enforce') as ZipCspPolicy[];
     var fakeDoc: ZipCspDoc = {
       URL: childUrl || '',
       baseURI: childUrl || '',
@@ -461,7 +462,7 @@ export function installEvents(): void {
       }
       for (var tokenIndex = 0; tokenIndex < targets.length; tokenIndex++) {
         try {
-          globalThis.__zipFetchSync(
+          zipHost.__zipFetchSync(
             'POST',
             targets[tokenIndex]!,
             headers,
@@ -481,14 +482,14 @@ export function installEvents(): void {
     }
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPFrameAncestorsAllowed = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPFrameAncestorsAllowed = function (
     policyText: string,
     ancestors: ArrayLike<unknown> | null | undefined,
     childUrl: string,
   ) {
     if (typeof policyText !== 'string' || policyText.trim() === '') return true;
     if (!ancestors || ancestors.length === 0) return true;
-    var policies = globalThis.__zipCSPParse(policyText, 'enforce') as ZipCspPolicy[];
+    var policies = zipHost.__zipCSPParse(policyText, 'enforce') as ZipCspPolicy[];
     var fakeDoc = { URL: childUrl || '', baseURI: childUrl || '' };
     for (var index = 0; index < policies.length; index++) {
       var policy = policies[index]!;

@@ -1,4 +1,6 @@
+import { host as zipHost } from 'zip:host';
 import { COMPUTED, LINK_SHEETS, S, SVG_DEFS } from './state';
+import { setCssSupports } from '../../../../shared/css-supports';
 import type { SvgDef } from './state';
 import { fmtNum, lengthFactor } from './normalize-length';
 import { normalizePaint } from './normalize-color';
@@ -121,7 +123,7 @@ export function installPart3(): void {
     });
   });
 
-  globalThis.__zipComputedSnapshot = function (element: Element) {
+  zipHost.__zipComputedSnapshot = function (element: Element) {
     if (!element || typeof element !== 'object' || element.nodeType !== 1) return null;
     var sheetMap: Map<Element, StyleItem[]> = new Map();
     var itemMap: Map<Element, StyleItem[]> = new Map();
@@ -147,8 +149,8 @@ export function installPart3(): void {
           break;
         }
         if (
-          typeof globalThis.__zipElementHasAnimations === 'function' &&
-          globalThis.__zipElementHasAnimations(node)
+          typeof zipHost.__zipElementHasAnimations === 'function' &&
+          zipHost.__zipElementHasAnimations(node)
         ) {
           animationsActiveCache = true;
           break;
@@ -294,10 +296,8 @@ export function installPart3(): void {
     configurable: true,
   });
 
-  globalThis.__zipComputedFontSize = computedFontSizeFor as unknown as (
-    ...args: unknown[]
-  ) => unknown;
-  globalThis.__zipLengthFactor = function (unit: unknown, element: Element | null | undefined) {
+  zipHost.__zipComputedFontSize = computedFontSizeFor as unknown as (...args: unknown[]) => unknown;
+  zipHost.__zipLengthFactor = function (unit: unknown, element: Element | null | undefined) {
     var font = 16;
     var root = 16;
     if (element && element.nodeType === 1) {
@@ -312,7 +312,7 @@ export function installPart3(): void {
       viewport: { width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768 },
     });
   } as unknown as (...args: unknown[]) => unknown;
-  globalThis.__zipCssSupports = function (property: unknown, value: unknown) {
+  setCssSupports(function (property: unknown, value: unknown) {
     var name = String(property).toLowerCase();
     var text = value === null || value === undefined ? '' : String(value).trim();
     if (text === '') return false;
@@ -320,7 +320,7 @@ export function installPart3(): void {
     if (SVG_DEFS[name] === undefined) return PROPERTIES.indexOf(name) !== -1;
     if (name === 'marker') return normalizePaint(text, { single: true } as SvgDef) !== null;
     return normalizeSvgSpecified(name, text, 'specified') !== null;
-  };
+  });
   (globalThis as unknown as { CSSStyleDeclaration: unknown }).CSSStyleDeclaration =
     CSSStyleDeclaration;
 

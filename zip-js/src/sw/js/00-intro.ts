@@ -5,6 +5,7 @@
 // of `{ name, entries }` in creation order, and each entry holds a snapshot of
 // its request and response (headers, metadata and body as a byte string).
 
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -76,13 +77,13 @@
     records: SwCacheRecord[];
   }
 
-  if ((globalThis as unknown as { __zipCacheClasses: unknown }).__zipCacheClasses === true) {
+  if ((zipHost as unknown as { __zipCacheClasses: unknown }).__zipCacheClasses === true) {
     return;
   }
-  (globalThis as unknown as { __zipCacheClasses: boolean }).__zipCacheClasses = true;
+  (zipHost as unknown as { __zipCacheClasses: boolean }).__zipCacheClasses = true;
 
-  var bridge = globalThis.__zipNetBridge as unknown as SwBridge;
-  var store = globalThis.__zipCacheStore as unknown as SwCacheStore;
+  var bridge = zipHost.__zipNetBridge as unknown as SwBridge;
+  var store = zipHost.__zipCacheStore as unknown as SwCacheStore;
   if (bridge === undefined || store === undefined) {
     return;
   }

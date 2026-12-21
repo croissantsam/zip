@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { RangeBoundaryPoint, RangeLogRecord, RangeStateLike } from './types';
 import { isInclusiveAncestor } from './nodes';
 
@@ -213,7 +214,7 @@ function at(range: RangeStateLike, which: string, node: Node, offset: number) {
   range.__sync = base + log.length;
 }
 
-(globalThis as unknown as { __zipRangeUpdates: unknown }).__zipRangeUpdates = {
+(zipHost as unknown as { __zipRangeUpdates: unknown }).__zipRangeUpdates = {
   // True while at least one range reads the log, so a wrapper can skip its
   // own bookkeeping when none does.
   active: function () {

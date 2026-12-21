@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { NodeRecord } from './types';
 import { Node, Element } from './constructors';
 import { convertNodes, nextNotIn, collectNodes, insertNodes, xmlOwner } from './helpers';
@@ -49,20 +50,20 @@ export function installNodeMutation(): void {
 
   Object.defineProperty(Element.prototype, 'innerHTML', {
     get: function (this: NodeRecord) {
-      return globalThis.__zipInnerHTML(this, xmlOwner(this));
+      return zipHost.__zipInnerHTML(this, xmlOwner(this));
     },
     set: function (this: NodeRecord, value: unknown) {
-      globalThis.__zipSetInnerHTML(this, value === null ? '' : String(value), xmlOwner(this));
+      zipHost.__zipSetInnerHTML(this, value === null ? '' : String(value), xmlOwner(this));
     },
     configurable: true,
   });
 
   Object.defineProperty(Element.prototype, 'outerHTML', {
     get: function (this: NodeRecord) {
-      return globalThis.__zipOuterHTML(this, xmlOwner(this));
+      return zipHost.__zipOuterHTML(this, xmlOwner(this));
     },
     set: function (this: NodeRecord, value: unknown) {
-      globalThis.__zipSetOuterHTML(this, value === null ? '' : String(value));
+      zipHost.__zipSetOuterHTML(this, value === null ? '' : String(value));
     },
     configurable: true,
   });

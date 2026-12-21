@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -19,13 +20,13 @@
     return String(value);
   }
 
-  var setAttributeNS = globalThis.__zipSetAttributeNS;
-  var getAttributeNS = globalThis.__zipGetAttributeNS;
-  var removeAttributeNS = globalThis.__zipRemoveAttributeNS;
-  var hasAttributeNS = globalThis.__zipHasAttributeNS;
-  var lookupNamespaceURI = globalThis.__zipLookupNamespaceURI;
-  var lookupPrefix = globalThis.__zipLookupPrefix;
-  var isDefaultNamespace = globalThis.__zipIsDefaultNamespace;
+  var setAttributeNS = zipHost.__zipSetAttributeNS;
+  var getAttributeNS = zipHost.__zipGetAttributeNS;
+  var removeAttributeNS = zipHost.__zipRemoveAttributeNS;
+  var hasAttributeNS = zipHost.__zipHasAttributeNS;
+  var lookupNamespaceURI = zipHost.__zipLookupNamespaceURI;
+  var lookupPrefix = zipHost.__zipLookupPrefix;
+  var isDefaultNamespace = zipHost.__zipIsDefaultNamespace;
 
   function define(target: object, name: string, value: unknown): void {
     Object.defineProperty(target, name, {
@@ -82,7 +83,7 @@
       if (getAttributeNS(node, uri, local) === null) {
         return null;
       }
-      var build = globalThis.__zipAttributeNodeNS;
+      var build = zipHost.__zipAttributeNodeNS;
       return build === undefined ? null : (build(node, uri, local) as NamespaceNode | null);
     },
   );

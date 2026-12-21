@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { CustomCallback, CustomDefinition, CustomNode, CustomRegistryRecord } from './types';
 import {
   BUILTIN,
@@ -91,8 +92,8 @@ CustomElementRegistry.prototype.define = function define(
   record.definitions.set(key, definition);
   record.constructors.set(constructor, definition);
   CTOR_DEFS.set(constructor, definition);
-  if (extendsName !== null && typeof globalThis.__zipCustomElementDefineNote === 'function') {
-    globalThis.__zipCustomElementDefineNote(key, extendsName);
+  if (extendsName !== null && typeof zipHost.__zipCustomElementDefineNote === 'function') {
+    zipHost.__zipCustomElementDefineNote(key, extendsName);
   }
 
   // Upgrade the elements that already exist in the document, or in a shadow

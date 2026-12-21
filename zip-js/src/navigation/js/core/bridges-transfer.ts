@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { address, copyState, navigateErrorEvent, originOf, uuid } from './url';
 import { RECORDS, S } from './state';
 import { NavigationActivation, createEntry, currentDocumentPolicy } from './entry';
@@ -226,7 +227,7 @@ export function installBridgeTransfer(): void {
       );
     }
     S.activationInitialized = true;
-    if (typeof globalThis.__zipHistoryRestore === 'function') {
+    if (typeof zipHost.__zipHistoryRestore === 'function') {
       var urls = [];
       var states = [];
       for (var slot = 0; slot < S.entries.length; slot++) {
@@ -235,7 +236,7 @@ export function installBridgeTransfer(): void {
         states.push(rec.state === undefined ? null : rec.state);
       }
       try {
-        globalThis.__zipHistoryRestore(urls, states, S.current);
+        zipHost.__zipHistoryRestore(urls, states, S.current);
       } catch (error) {}
     }
   };

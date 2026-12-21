@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { plainGet } from './state';
 import type { LifecycleTarget, PendingUnload } from './types';
 
@@ -25,7 +26,7 @@ export function textOf(source: string): string | null {
   if (url === '' || url === 'about:blank') {
     return '';
   }
-  var loaded = globalThis.__zipLoadFrameSource(url);
+  var loaded = zipHost.__zipLoadFrameSource(url);
   // A source the host does not have is not an empty document: the frame
   // keeps no document, and `contentDocument` reports null.
   return typeof loaded === 'string' ? loaded : null;
@@ -188,10 +189,10 @@ export function firePendingUnload(frame: Element, persisted?: boolean) {
   if (oldWindow === null || oldWindow === undefined || oldWindow.__zipFrameActive === false) {
     return;
   }
-  globalThis.__zipSetUnloading(true);
+  zipHost.__zipSetUnloading(true);
   try {
     fireUnload(oldWindow, pending.document, persisted);
   } finally {
-    globalThis.__zipSetUnloading(false);
+    zipHost.__zipSetUnloading(false);
   }
 }

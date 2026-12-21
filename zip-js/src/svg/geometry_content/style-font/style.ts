@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { FontSnapshot, SvgFont } from './types';
 import { parseNumberText, styleValue } from './api';
 
@@ -154,19 +155,19 @@ export function styleCacheSignature(element: Element) {
   return parts.join('\u0001');
 }
 export function styleSnapshot(element: Element) {
-  if (typeof globalThis.__zipComputedSnapshot !== 'function') return null;
+  if (typeof zipHost.__zipComputedSnapshot !== 'function') return null;
   var signature = styleCacheSignature(element);
   var cached = SNAPSHOT_CACHE.get(element) as FontSnapshot | undefined;
   if (cached !== undefined && cached.signature === signature) return cached.snapshot;
   var snapshot = (
-    globalThis.__zipComputedSnapshot as unknown as (el: Element) => Record<string, unknown> | null
+    zipHost.__zipComputedSnapshot as unknown as (el: Element) => Record<string, unknown> | null
   )(element);
   SNAPSHOT_CACHE.set(element, { signature: signature, snapshot: snapshot });
   return snapshot;
 }
 
 export function computedStyleValue(element: Element, name: string): string | null {
-  var hitStyles = globalThis.__zipSvgHitStyles;
+  var hitStyles = zipHost.__zipSvgHitStyles;
   if (hitStyles instanceof Map) {
     var snapshot = hitStyles.get(element) as Record<string, unknown> | null | undefined;
     if (snapshot === undefined) {

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { AttrLike, ElementLike, RealmBridge } from './types';
 import { OWNED } from './state';
 
@@ -64,16 +65,20 @@ export function realmMapOf(element: Element): Map<unknown, unknown> | null {
 }
 
 export function installRealmNote(): void {
-  (globalThis as unknown as { __zipNoteAttributeRealm: unknown }).__zipNoteAttributeRealm =
-    function (element: Element, namespace: unknown, local: unknown, realm: unknown) {
-      if (realm === null || realm === undefined) {
-        return;
-      }
-      var map = realmMapOf(element);
-      if (map === null) {
-        return;
-      }
-      var uri = namespace === null || namespace === undefined ? '' : String(namespace);
-      map.set(uri + '\u0000' + String(local), realm);
-    };
+  (zipHost as unknown as { __zipNoteAttributeRealm: unknown }).__zipNoteAttributeRealm = function (
+    element: Element,
+    namespace: unknown,
+    local: unknown,
+    realm: unknown,
+  ) {
+    if (realm === null || realm === undefined) {
+      return;
+    }
+    var map = realmMapOf(element);
+    if (map === null) {
+      return;
+    }
+    var uri = namespace === null || namespace === undefined ? '' : String(namespace);
+    map.set(uri + '\u0000' + String(local), realm);
+  };
 }

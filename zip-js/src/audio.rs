@@ -9,7 +9,7 @@
 //! Nothing here knows about a browser context, a page or the shell.
 
 use crate::ScriptError;
-use crate::bindings::{error, set_function, string};
+use crate::bindings::string;
 use std::io::Cursor;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::DecoderOptions;
@@ -20,22 +20,11 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use v8::{ArrayBufferView, FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
-/// The JavaScript of the audio module, joined into one scope.
-const CLASSES: &str = include_str!("audio/core/helpers.js");
-
 /// Installs the Web Audio classes into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipAudioWorkletLoad", worklet_load);
-    set_function(scope, global, "__zipDecodeAudioBuffer", decode_audio_buffer);
-    let source =
-        string(scope, CLASSES).ok_or_else(|| error("cannot allocate the audio classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the audio classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the audio classes"))?;
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipAudioWorkletLoad", worklet_load);
+    crate::js_modules::set_function(scope, "__zipDecodeAudioBuffer", decode_audio_buffer);
+    crate::js_modules::run(scope, "src/audio/core/helpers.js")
 }
 
 /// Runs `__zipAudioWorkletLoad`: the source of one worklet module, or

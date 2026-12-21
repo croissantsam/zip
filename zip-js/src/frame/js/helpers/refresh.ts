@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { fire, reset } from './frames';
 import { navigateFrame } from './history';
 import { lazyDeferred, sourceOf } from './lifecycle';
@@ -73,8 +74,8 @@ export function scheduleRefresh(
         resolved = new globalThis.URL(target, docUrl || undefined).href;
       } catch (error) {}
       var policy =
-        typeof globalThis.__zipReferrerPolicyOf === 'function'
-          ? globalThis.__zipReferrerPolicyOf(document_)
+        typeof zipHost.__zipReferrerPolicyOf === 'function'
+          ? zipHost.__zipReferrerPolicyOf(document_)
           : 'strict-origin-when-cross-origin';
       navigateFrame(frame, resolved, {
         mode: 'replace',

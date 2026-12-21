@@ -8,7 +8,6 @@
 //! out of the node tree on purpose: the light children of the host are the only
 //! children its `childNodes` reports, which is what the WPT range cases read.
 
-use super::bindings::{error, set_function, string};
 use crate::ScriptError;
 use std::cell::Cell;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
@@ -29,22 +28,12 @@ pub(crate) fn clear() {
     ACTIVE.clear_active();
 }
 
-/// The shadow classes and the `Element` methods of one realm.
-const CLASSES: &str = include_str!("js/core.js");
-
 /// Installs the shadow classes and the `Element` methods.
 ///
-/// Compiles the JavaScript of the module. Called once per realm.
+/// Installs the JavaScript of the module. Called once per realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source =
-        string(scope, CLASSES).ok_or_else(|| error("cannot allocate the shadow classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the shadow classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the shadow classes"))?;
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipMarkShadowRoot", mark_active);
+    crate::js_modules::run(scope, "src/shadow/js/core.js")?;
+    crate::js_modules::set_function(scope, "__zipMarkShadowRoot", mark_active);
     Ok(())
 }
 
@@ -62,14 +51,10 @@ fn mark_active(
 /// The JavaScript helper does the work, because only it knows the shadow roots
 /// of the realm; a host without a clonable shadow root does nothing.
 pub(crate) fn clone_shadow(scope: &mut PinScope<'_, '_>, original: NodeId, copy: NodeId) {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipCloneShadow") else {
+    let Some(value) = crate::js_modules::lookup(scope, "__zipCloneShadow") else {
         return;
     };
-    let Some(hook) = global
-        .get(scope, key.into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
+    let Some(hook) = v8::Local::<v8::Function>::try_from(value).ok() else {
         return;
     };
     let first = crate::bindings::node_object(scope, original);
@@ -87,11 +72,7 @@ pub(crate) fn attach_initial_roots(
     document: v8::Local<'_, v8::Object>,
 ) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipAttachDeclarativeShadowRoots") else {
-        return;
-    };
-    let Some(function) = global
-        .get(scope, key.into())
+    let Some(function) = crate::js_modules::lookup(scope, "__zipAttachDeclarativeShadowRoots")
         .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
     else {
         return;
@@ -109,14 +90,10 @@ pub(crate) fn notify(scope: &mut PinScope<'_, '_>, _node: NodeId) {
     if !active() {
         return;
     }
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipSlotMutation") else {
+    let Some(value) = crate::js_modules::lookup(scope, "__zipSlotMutation") else {
         return;
     };
-    let Some(hook) = global
-        .get(scope, key.into())
-        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
-    else {
+    let Some(hook) = v8::Local::<v8::Function>::try_from(value).ok() else {
         return;
     };
     let undefined = v8::undefined(scope);

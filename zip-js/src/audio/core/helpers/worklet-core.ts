@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { MOST_POSITIVE_FLOAT, __audioInternal, audioDomError, audioTypeError, f32 } from './base';
 import { BaseAudioContext } from './base-context';
 import type {
@@ -133,10 +134,10 @@ export function workletReadModuleSource(url: string): unknown {
       return undefined;
     }
   }
-  if (typeof globalThis.__zipAudioWorkletLoad !== 'function') {
+  if (typeof zipHost.__zipAudioWorkletLoad !== 'function') {
     return undefined;
   }
-  return globalThis.__zipAudioWorkletLoad(url);
+  return zipHost.__zipAudioWorkletLoad(url);
 }
 
 export function Worklet(this: unknown): never {
@@ -215,7 +216,7 @@ export function workletCheckModuleImports(
   base: string,
   doc: Document | null,
 ): boolean {
-  if (typeof source !== 'string' || typeof globalThis.__zipCSPAllowFetch !== 'function') {
+  if (typeof source !== 'string' || typeof zipHost.__zipCSPAllowFetch !== 'function') {
     return true;
   }
   var pattern = /import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]\s*(?:with\s*\{([^}]*)\})?/g;
@@ -231,8 +232,8 @@ export function workletCheckModuleImports(
       continue;
     }
     if (
-      typeof globalThis.__zipMixedContentURL === 'function' &&
-      globalThis.__zipMixedContentURL(target, 'script', doc) === null
+      typeof zipHost.__zipMixedContentURL === 'function' &&
+      zipHost.__zipMixedContentURL(target, 'script', doc) === null
     ) {
       return false;
     }
@@ -240,8 +241,8 @@ export function workletCheckModuleImports(
     var directive = kind === 'css' ? 'style-src-elem' : 'connect-src';
     if (
       doc &&
-      typeof globalThis.__zipCSPAllowFetch === 'function' &&
-      globalThis.__zipCSPAllowFetch(doc, directive, target, {}) === false
+      typeof zipHost.__zipCSPAllowFetch === 'function' &&
+      zipHost.__zipCSPAllowFetch(doc, directive, target, {}) === false
     ) {
       return false;
     }
@@ -271,15 +272,15 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
     return Promise.resolve();
   }
   if (
-    typeof globalThis.__zipMixedContentURL === 'function' &&
-    globalThis.__zipMixedContentURL(href, 'script', doc) === null
+    typeof zipHost.__zipMixedContentURL === 'function' &&
+    zipHost.__zipMixedContentURL(href, 'script', doc) === null
   ) {
     return Promise.reject(audioDomError('AbortError', 'The worklet module could not be loaded'));
   }
   if (
     doc &&
-    typeof globalThis.__zipCSPAllowFetch === 'function' &&
-    globalThis.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false
+    typeof zipHost.__zipCSPAllowFetch === 'function' &&
+    zipHost.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false
   ) {
     return Promise.reject(
       audioDomError('InvalidStateError', 'The worklet module could not be loaded'),
@@ -354,15 +355,15 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
       );
     }
     if (
-      typeof globalThis.__zipMixedContentURL === 'function' &&
-      globalThis.__zipMixedContentURL(target, 'script', doc) === null
+      typeof zipHost.__zipMixedContentURL === 'function' &&
+      zipHost.__zipMixedContentURL(target, 'script', doc) === null
     ) {
       return Promise.reject(audioDomError('AbortError', 'The worklet module could not be loaded'));
     }
     if (
       doc &&
-      typeof globalThis.__zipCSPAllowFetch === 'function' &&
-      globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false
+      typeof zipHost.__zipCSPAllowFetch === 'function' &&
+      zipHost.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false
     ) {
       return Promise.reject(
         audioDomError('InvalidStateError', 'The worklet module could not be loaded'),
@@ -372,8 +373,8 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
       var dataCheck = function (next: string): boolean {
         if (
           doc &&
-          typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false
+          typeof zipHost.__zipCSPAllowFetch === 'function' &&
+          zipHost.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false
         ) {
           return false;
         }
@@ -420,8 +421,8 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
   var check = function (next: string): boolean {
     if (
       doc &&
-      typeof globalThis.__zipCSPAllowFetch === 'function' &&
-      globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false
+      typeof zipHost.__zipCSPAllowFetch === 'function' &&
+      zipHost.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false
     ) {
       return false;
     }

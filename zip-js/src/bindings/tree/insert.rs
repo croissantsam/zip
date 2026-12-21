@@ -25,13 +25,8 @@ pub(crate) enum InsertionError {
 /// An attribute is a node, so a tree write that receives one refuses it with
 /// `HierarchyRequestError`, not with a `TypeError` of an argument that is no
 /// node.
-pub(crate) fn is_attribute(scope: &PinScope<'_, '_>, value: v8::Local<'_, Value>) -> bool {
-    let Some(key) = string(scope, "__zipIsAttribute") else {
-        return false;
-    };
-    let global = scope.get_current_context().global(scope);
-    let Some(hook) = global
-        .get(scope, key.into())
+pub(crate) fn is_attribute(scope: &mut PinScope<'_, '_>, value: v8::Local<'_, Value>) -> bool {
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipIsAttribute")
         .and_then(|result| v8::Local::<v8::Function>::try_from(result).ok())
     else {
         return false;
@@ -190,10 +185,7 @@ pub(crate) fn is_inclusive_ancestor(document: &Document, node: NodeId, of: NodeI
 /// carries the attribute changes.
 pub(crate) fn clear_nonce(scope: &mut PinScope<'_, '_>, node: NodeId) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipHideNonceElement") else {
-        return;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
+    let Some(value) = crate::js_modules::lookup(scope, "__zipHideNonceElement") else {
         return;
     };
     let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {

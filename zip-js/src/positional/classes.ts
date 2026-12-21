@@ -1,11 +1,11 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
-  if ((globalThis.__zipPartialUpdateClasses as unknown) === true) {
+  if ((zipHost.__zipPartialUpdateClasses as unknown) === true) {
     return;
   }
-  (globalThis as unknown as { __zipPartialUpdateClasses: boolean }).__zipPartialUpdateClasses =
-    true;
+  (zipHost as unknown as { __zipPartialUpdateClasses: boolean }).__zipPartialUpdateClasses = true;
 
   interface PositionalNode {
     parentNode?: PositionalNode | null;
@@ -16,11 +16,8 @@
   function make(name: string): (this: PositionalNode, html: unknown) => unknown {
     return function (this: PositionalNode, html: unknown) {
       var options = arguments.length > 1 ? arguments[1] : undefined;
-      if (
-        name.slice(-6) === 'Unsafe' &&
-        typeof globalThis.__zipResolvePartialInput === 'function'
-      ) {
-        var resolved = globalThis.__zipResolvePartialInput(this, name, html, options) as {
+      if (name.slice(-6) === 'Unsafe' && typeof zipHost.__zipResolvePartialInput === 'function') {
+        var resolved = zipHost.__zipResolvePartialInput(this, name, html, options) as {
           html: unknown;
           options: unknown;
         };
@@ -34,7 +31,7 @@
       ) {
         rejectPlainFragment(this);
       }
-      return globalThis.__zipPartialUpdate(this, name, html, options);
+      return zipHost.__zipPartialUpdate(this, name, html, options);
     } as (this: PositionalNode, html: unknown) => unknown;
   }
 
@@ -116,10 +113,10 @@
       );
     }
     var options =
-      typeof globalThis.__zipResolveParserOptions === 'function'
-        ? globalThis.__zipResolveParserOptions(this, 'insertAdjacentHTML', undefined)
+      typeof zipHost.__zipResolveParserOptions === 'function'
+        ? zipHost.__zipResolveParserOptions(this, 'insertAdjacentHTML', undefined)
         : undefined;
-    globalThis.__zipInsertAdjacentHTML(this, String(position), String(text), options);
+    zipHost.__zipInsertAdjacentHTML(this, String(position), String(text), options);
   };
   Object.defineProperty(insertAdjacentHTML, 'length', { value: 2, configurable: true });
   Object.defineProperty(Element.prototype, 'insertAdjacentHTML', {

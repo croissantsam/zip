@@ -11,22 +11,12 @@
 //! table does not name is not exposed as a camel-case accessor, as in a browser
 //! that does not implement it; `setProperty` still accepts any valid name.
 
-use super::bindings::{error, string};
 use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
-/// The `CSSStyleDeclaration` class and the `style` getter.
-const CLASSES: &str = include_str!("js/values/core.js");
-
 /// Installs the `CSSStyleDeclaration` class and the `style` getter.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the styles"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the styles"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the styles"))?;
-    Ok(())
+    crate::js_modules::run(scope, "src/style/js/values/core.js")
 }
 
 /// Adds the style hooks to the `document` object.

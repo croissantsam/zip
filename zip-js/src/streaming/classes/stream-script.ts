@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { DeferredItem, EventLikeObject, ScriptElementLike, StreamInfo } from './types';
 import { STREAM_CONTROLS, STREAM_PENDING_SCRIPTS } from './state';
 import { errorFor } from './streaming';
@@ -77,11 +78,11 @@ export function streamScriptInfo(node: Element): StreamInfo | null {
   };
 }
 (
-  globalThis as unknown as { __zipStreamScriptInfo: (node: Element) => StreamInfo | null }
+  zipHost as unknown as { __zipStreamScriptInfo: (node: Element) => StreamInfo | null }
 ).__zipStreamScriptInfo = streamScriptInfo;
 
 (
-  globalThis as unknown as {
+  zipHost as unknown as {
     __zipStreamNoteInserted: (nodes: ArrayLike<Element> | null | undefined) => void;
   }
 ).__zipStreamNoteInserted = function (nodes: ArrayLike<Element> | null | undefined) {
@@ -94,7 +95,7 @@ export function streamScriptInfo(node: Element): StreamInfo | null {
   }
 };
 (
-  globalThis as unknown as {
+  zipHost as unknown as {
     __zipStreamEvalScript: (
       node: ScriptElementLike,
       text: string,
@@ -109,15 +110,15 @@ export function streamScriptInfo(node: Element): StreamInfo | null {
   var doc = node && node.ownerDocument ? node.ownerDocument : globalThis.document;
   var view = doc && doc.defaultView ? doc.defaultView : globalThis;
   var scriptDoc = null;
-  if (doc && typeof globalThis.__zipEnterCurrentScript === 'function') {
-    scriptDoc = globalThis.__zipEnterCurrentScript(node);
+  if (doc && typeof zipHost.__zipEnterCurrentScript === 'function') {
+    scriptDoc = zipHost.__zipEnterCurrentScript(node);
   }
   var previousIgnore = (
-    globalThis as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }
+    zipHost as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }
   ).__zipIgnoreDestructiveWrites;
   if (ignoreWrites)
     (
-      globalThis as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }
+      zipHost as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }
     ).__zipIgnoreDestructiveWrites = true;
   try {
     var runner = globalThis.__zipEvalTrusted;
@@ -134,15 +135,15 @@ export function streamScriptInfo(node: Element): StreamInfo | null {
   } finally {
     if (ignoreWrites)
       (
-        globalThis as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }
+        zipHost as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }
       ).__zipIgnoreDestructiveWrites = previousIgnore;
-    if (scriptDoc !== null && typeof globalThis.__zipLeaveCurrentScript === 'function') {
-      globalThis.__zipLeaveCurrentScript(scriptDoc);
+    if (scriptDoc !== null && typeof zipHost.__zipLeaveCurrentScript === 'function') {
+      zipHost.__zipLeaveCurrentScript(scriptDoc);
     }
   }
 };
 (
-  globalThis as unknown as { __zipStreamReportError: (message: unknown) => void }
+  zipHost as unknown as { __zipStreamReportError: (message: unknown) => void }
 ).__zipStreamReportError = function (message: unknown) {
   var event: EventLikeObject;
   try {
@@ -158,31 +159,31 @@ export function streamScriptInfo(node: Element): StreamInfo | null {
   }
 };
 (
-  globalThis as unknown as { __zipStreamPrepareScript: (node: ScriptElementLike) => boolean }
+  zipHost as unknown as { __zipStreamPrepareScript: (node: ScriptElementLike) => boolean }
 ).__zipStreamPrepareScript = function (node: ScriptElementLike) {
   if (!STREAM_PENDING_SCRIPTS.has(node)) return false;
   STREAM_PENDING_SCRIPTS.delete(node);
-  if (globalThis.__zipScriptHasStarted(node) === true) return true;
+  if (zipHost.__zipScriptHasStarted(node) === true) return true;
   if (node.isConnected !== true) return true;
   var info = streamScriptInfo(node);
   if (info === null || (!info.classic && !info.module)) return true;
   if (!info.external) {
     var text = node.text;
     if (typeof text === 'string' && text !== '') {
-      globalThis.__zipScriptMarkStarted(node);
-      var message = globalThis.__zipStreamEvalScript(node, text, false);
-      if (message !== null) globalThis.__zipStreamReportError(message);
+      zipHost.__zipScriptMarkStarted(node);
+      var message = zipHost.__zipStreamEvalScript(node, text, false);
+      if (message !== null) zipHost.__zipStreamReportError(message);
     }
     return true;
   }
-  globalThis.__zipScriptMarkStarted(node);
+  zipHost.__zipScriptMarkStarted(node);
   loadStreamScript(
     info.url,
     function (text: string | null, contentType: string | null, nosniff: boolean) {
       if (text === null || text === undefined || text === '') return;
       if (node.isConnected !== true) return;
-      var message = globalThis.__zipStreamEvalScript(node, text, true);
-      if (message !== null) globalThis.__zipStreamReportError(message);
+      var message = zipHost.__zipStreamEvalScript(node, text, true);
+      if (message !== null) zipHost.__zipStreamReportError(message);
     },
   );
   return true;
@@ -205,8 +206,8 @@ function loadStreamScript(
   }, 1000);
   if (url.indexOf('data:') === 0) {
     var loaded =
-      typeof globalThis.__zipLoadScriptSource === 'function'
-        ? (globalThis.__zipLoadScriptSource(url) as unknown[] | null | undefined)
+      typeof zipHost.__zipLoadScriptSource === 'function'
+        ? (zipHost.__zipLoadScriptSource(url) as unknown[] | null | undefined)
         : undefined;
     var text = loaded && typeof loaded[0] === 'string' ? (loaded[0] as string) : null;
     var contentType = loaded && loaded[1] !== undefined ? (loaded[1] as string) : null;
@@ -255,26 +256,26 @@ function loadStreamScript(
 }
 
 (
-  globalThis as unknown as {
+  zipHost as unknown as {
     __zipStreamFetchScript: (handle: unknown, token: string, url: string) => void;
   }
 ).__zipStreamFetchScript = function (handle: unknown, token: string, url: string) {
   loadStreamScript(
     url,
     function (text: string | null, contentType: string | null, nosniff: boolean) {
-      if (typeof globalThis.__zipStreamScriptReady === 'function') {
-        globalThis.__zipStreamScriptReady(handle, token, text, contentType, nosniff);
+      if (typeof zipHost.__zipStreamScriptReady === 'function') {
+        zipHost.__zipStreamScriptReady(handle, token, text, contentType, nosniff);
       }
     },
   );
 };
 
 (
-  globalThis as unknown as { __zipStreamInlineReady: (handle: unknown, token: string) => void }
+  zipHost as unknown as { __zipStreamInlineReady: (handle: unknown, token: string) => void }
 ).__zipStreamInlineReady = function (handle: unknown, token: string) {
   queueMicrotask(function () {
-    if (typeof globalThis.__zipStreamInlineReadyNative === 'function') {
-      globalThis.__zipStreamInlineReadyNative(handle, token);
+    if (typeof zipHost.__zipStreamInlineReadyNative === 'function') {
+      zipHost.__zipStreamInlineReadyNative(handle, token);
     }
   });
 };
@@ -321,8 +322,8 @@ function runStreamModule(item: DeferredItem, done: () => void): void {
     var rewritten = streamRewriteImports(source, imports);
     var match = /import\s*\{([^}]*)\}\s*from\s*["']([^"']+)["'];?/.exec(rewritten);
     if (!match) {
-      var message = globalThis.__zipStreamEvalScript(item.node, rewritten, true);
-      if (message !== null) globalThis.__zipStreamReportError(message);
+      var message = zipHost.__zipStreamEvalScript(item.node, rewritten, true);
+      if (message !== null) zipHost.__zipStreamReportError(message);
       done();
       return;
     }
@@ -363,7 +364,7 @@ function runStreamModule(item: DeferredItem, done: () => void): void {
               '};',
           )();
         } catch (error) {
-          globalThis.__zipStreamReportError(
+          zipHost.__zipStreamReportError(
             error && (error as { message?: unknown }).message
               ? (error as { message?: unknown }).message
               : String(error),
@@ -378,9 +379,9 @@ function runStreamModule(item: DeferredItem, done: () => void): void {
           })
           .join('');
         var rest = rewritten.replace(match![0], '');
-        var result = globalThis.__zipStreamEvalScript(item.node, prefix + rest, true);
+        var result = zipHost.__zipStreamEvalScript(item.node, prefix + rest, true);
         delete (globalThis as unknown as { __zipModuleValues?: unknown }).__zipModuleValues;
-        if (result !== null) globalThis.__zipStreamReportError(result);
+        if (result !== null) zipHost.__zipStreamReportError(result);
         done();
       },
     );
@@ -397,7 +398,7 @@ function runStreamModule(item: DeferredItem, done: () => void): void {
   }
 }
 (
-  globalThis as unknown as { __zipStreamRunDeferred: (items: DeferredItem[]) => void }
+  zipHost as unknown as { __zipStreamRunDeferred: (items: DeferredItem[]) => void }
 ).__zipStreamRunDeferred = function (items: DeferredItem[]) {
   function next(index: number): void {
     if (index >= items.length) {
@@ -414,8 +415,8 @@ function runStreamModule(item: DeferredItem, done: () => void): void {
       loadStreamScript(
         item.url!,
         function (text: string | null, contentType: string | null, nosniff: boolean) {
-          if (typeof globalThis.__zipStreamDeferredReady === 'function') {
-            globalThis.__zipStreamDeferredReady(item.node, text, contentType, nosniff);
+          if (typeof zipHost.__zipStreamDeferredReady === 'function') {
+            zipHost.__zipStreamDeferredReady(item.node, text, contentType, nosniff);
           }
           next(index + 1);
         },
@@ -426,7 +427,7 @@ function runStreamModule(item: DeferredItem, done: () => void): void {
 };
 
 (
-  globalThis as unknown as {
+  zipHost as unknown as {
     __zipStreamFireScriptEvent: (node: Element | null | undefined, type: string) => void;
   }
 ).__zipStreamFireScriptEvent = function (node: Element | null | undefined, type: string) {
@@ -440,7 +441,7 @@ function runStreamModule(item: DeferredItem, done: () => void): void {
 };
 
 (
-  globalThis as unknown as { __zipStreamFinishClose: (handle: unknown, result: unknown) => void }
+  zipHost as unknown as { __zipStreamFinishClose: (handle: unknown, result: unknown) => void }
 ).__zipStreamFinishClose = function (handle: unknown, result: unknown) {
   var pending = STREAM_CONTROLS.get(handle);
   if (pending === undefined) {

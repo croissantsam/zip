@@ -1,4 +1,5 @@
 // Clip-path resolution and bounding-box clipping for SVG geometry.
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -55,7 +56,7 @@
     applyClipReference?: unknown;
     applyClipping?: unknown;
   }
-  var API = globalThis.__zipSvgGeometryAPI as unknown as SvgClipAPI;
+  var API = zipHost.__zipSvgGeometryAPI as unknown as SvgClipAPI;
   var SVG_NS = API.SVG_NS;
   var XLINK_NS = API.XLINK_NS;
   var boxOf = API.boxOf;

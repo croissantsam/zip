@@ -5,6 +5,7 @@
 // single file: the report hook, the event classes, the node and window targets,
 // the event handler IDL attributes, and the network event sources.
 
+import { host as zipHost } from 'zip:host';
 import { installReportHook, installWindowEventHooks } from './state';
 import './dispatch';
 import './file-reader';
@@ -18,6 +19,6 @@ import './sources';
 installReportHook();
 installWindowEventHooks();
 
-if (!(globalThis as unknown as { __zipEventsInstalled?: boolean }).__zipEventsInstalled) {
-  (globalThis as unknown as { __zipEventsInstalled: boolean }).__zipEventsInstalled = true;
+if (!(zipHost as unknown as { __zipEventsInstalled?: boolean }).__zipEventsInstalled) {
+  (zipHost as unknown as { __zipEventsInstalled: boolean }).__zipEventsInstalled = true;
 }

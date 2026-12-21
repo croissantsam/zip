@@ -1,9 +1,10 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
-  if ((globalThis.__zipWorkerRealm as unknown) === true) {
+  if ((zipHost.__zipWorkerRealm as unknown) === true) {
     return;
   }
-  (globalThis as unknown as { __zipWorkerRealm: unknown }).__zipWorkerRealm = true;
+  (zipHost as unknown as { __zipWorkerRealm: unknown }).__zipWorkerRealm = true;
   (globalThis as unknown as { self: unknown }).self = globalThis;
   if (typeof globalThis.console !== 'object' || globalThis.console === null) {
     (globalThis as unknown as { console: unknown }).console = {

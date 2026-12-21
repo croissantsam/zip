@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { NodeList } from './constructors';
 import { staticNodes, liveHosts, genericLiveNodes } from './state';
 import { listItem } from './helpers';
@@ -11,7 +12,7 @@ export function installNodeList(): void {
       }
       var host = liveHosts.get(this as object);
       if (host !== undefined) {
-        return globalThis.__zipChildCount(host);
+        return zipHost.__zipChildCount(host);
       }
       var items = genericLiveNodes.get(this as object);
       if (items !== undefined) {

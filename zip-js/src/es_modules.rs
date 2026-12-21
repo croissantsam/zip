@@ -91,10 +91,7 @@ fn module_allowed(
     kind: &str,
 ) -> bool {
     let global = context.global(scope);
-    let Some(key) = V8String::new(scope, "__zipCSPAllowModule") else {
-        return true;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
+    let Some(value) = crate::js_modules::lookup(scope, "__zipCSPAllowModule") else {
         return true;
     };
     let Ok(function) = Local::<v8::Function>::try_from(value) else {
@@ -118,10 +115,7 @@ fn module_allowed(
 /// Asks the current realm whether mixed-content rules allow a module URL.
 fn mixed_allowed(scope: &mut PinScope<'_, '_>, context: Local<'_, v8::Context>, url: &str) -> bool {
     let global = context.global(scope);
-    let Some(key) = V8String::new(scope, "__zipMixedContentURL") else {
-        return true;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
+    let Some(value) = crate::js_modules::lookup(scope, "__zipMixedContentURL") else {
         return true;
     };
     let Ok(function) = Local::<v8::Function>::try_from(value) else {
@@ -271,8 +265,7 @@ fn import_context(
     let global = context.global(scope);
     let mut page = String::new();
     let mut policy = "strict-origin-when-cross-origin".to_owned();
-    if let Some(key) = V8String::new(scope, "__zipModuleImportContext")
-        && let Some(value) = global.get(scope, key.into())
+    if let Some(value) = crate::js_modules::lookup(scope, "__zipModuleImportContext")
         && let Ok(function) = v8::Local::<v8::Function>::try_from(value)
         && let Some(value) = function.call(scope, global.into(), &[])
         && let Ok(array) = v8::Local::<v8::Array>::try_from(value)

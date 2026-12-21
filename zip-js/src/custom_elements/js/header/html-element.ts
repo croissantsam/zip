@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { CustomNode } from './types';
 import { CONSTRUCTING, CTOR_DEFS, STATES } from './state';
 
@@ -20,8 +21,8 @@ export function HTMLElement() {
   }
   var localName = definition.extends !== null ? definition.extends : definition.name;
   var element =
-    typeof globalThis.__zipCustomCreate === 'function'
-      ? (globalThis.__zipCustomCreate(localName) as unknown as CustomNode)
+    typeof zipHost.__zipCustomCreate === 'function'
+      ? (zipHost.__zipCustomCreate(localName) as unknown as CustomNode)
       : undefined;
   if (element === undefined || element === null) {
     throw new TypeError('Illegal constructor');

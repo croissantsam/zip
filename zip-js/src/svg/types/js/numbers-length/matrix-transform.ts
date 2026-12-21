@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { accessor, define, interfaceNamed, toFloat } from './helpers.ts';
 import { makePoint, pointState } from './angle-rect-point.ts';
 
@@ -423,14 +424,14 @@ define(SVGTransform.prototype, 'setSkewY', function (angle) {
   state.type = 6;
   changedTransform(state);
 });
-(globalThis as unknown as Record<string, unknown>)['__zipSvgTransformRead'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgTransformRead'] = function (
   object: object,
 ) {
   var state = transformState(object);
   var m = matrixState(state.matrix);
   return { type: state.type, angle: state.angle, a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f };
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgTransformWriteRaw'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgTransformWriteRaw'] = function (
   object: object,
   raw: {
     type: number;
@@ -454,13 +455,13 @@ define(SVGTransform.prototype, 'setSkewY', function (angle) {
   m.e = raw.e;
   m.f = raw.f;
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgTransformClone'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgTransformClone'] = function (
   object: object,
 ) {
   var copy = makeTransform();
-  globalThis.__zipSvgTransformWriteRaw(
+  zipHost.__zipSvgTransformWriteRaw(
     copy,
-    globalThis.__zipSvgTransformRead(object) as {
+    zipHost.__zipSvgTransformRead(object) as {
       type: number;
       angle: number;
       a: number;
@@ -473,7 +474,7 @@ define(SVGTransform.prototype, 'setSkewY', function (angle) {
   );
   return copy;
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgTransformBind'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgTransformBind'] = function (
   object: object,
   guard: unknown,
   onChange: unknown,

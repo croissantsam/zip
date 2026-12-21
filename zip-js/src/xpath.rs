@@ -11,32 +11,22 @@
 //! `last()`. An element sorts before its attributes, and an attribute before
 //! the children of its element.
 
-use super::bindings::error;
 use crate::ScriptError;
 use v8::PinScope;
-
-/// The evaluator, its parser and the `XPathResult` class.
-const XPATH: &str = include_str!("xpath/js/preamble.js");
 
 /// Installs `XPathResult` and `document.evaluate` in the realm.
 ///
 /// The caller runs this after [`super::bindings`], because the evaluator walks
 /// the document and the method goes on the document object.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = v8::String::new(scope, XPATH)
-        .ok_or_else(|| error("cannot allocate the XPath evaluator"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the XPath evaluator"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the XPath evaluator"))?;
+    crate::js_modules::run(scope, "src/xpath/js/preamble.js")?;
     install_evaluate(scope);
     Ok(())
 }
 
 /// Puts the evaluator on the document object as `evaluate`.
 ///
-/// The source leaves it on the global as `__zipXPathEvaluate`, because the
+/// The source leaves it on the host object as `__zipXPathEvaluate`, because the
 /// document is an object of the bindings and not a class of this module.
 fn install_evaluate(scope: &mut PinScope<'_, '_>) {
     let global = scope.get_current_context().global(scope);

@@ -16,23 +16,23 @@ pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), S
     set_function(scope, node, "isSameNode", node_is_same);
     set_function(scope, node, "replaceChild", node_replace_child);
     let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipNodeRead", node_read);
-    set_function(scope, global, "__zipSetData", node_set_data);
+    crate::js_modules::set_function(scope, "__zipNodeRead", node_read);
+    crate::js_modules::set_function(scope, "__zipSetData", node_set_data);
     set_function(scope, global, "__zipSetTextContent", node_set_text_content);
-    set_function(scope, global, "__zipReplaceAll", node_replace_all);
+    crate::js_modules::set_function(scope, "__zipReplaceAll", node_replace_all);
     set_function(scope, global, "__zipWholeText", node_whole_text);
-    set_function(scope, global, "__zipQuerySelector", node_query_selector);
-    set_function(scope, global, "__zipQueryAll", node_query_all);
-    set_function(scope, global, "__zipMatches", node_matches);
-    set_function(scope, global, "__zipClosest", node_closest);
-    set_function(scope, global, "__zipChildAt", child_at);
-    set_function(scope, global, "__zipChildCount", child_count);
+    crate::js_modules::set_function(scope, "__zipQuerySelector", node_query_selector);
+    crate::js_modules::set_function(scope, "__zipQueryAll", node_query_all);
+    crate::js_modules::set_function(scope, "__zipMatches", node_matches);
+    crate::js_modules::set_function(scope, "__zipClosest", node_closest);
+    crate::js_modules::set_function(scope, "__zipChildAt", child_at);
+    crate::js_modules::set_function(scope, "__zipChildCount", child_count);
     set_function(scope, global, "__zipDocumentRevision", document_revision);
-    set_function(scope, global, "__zipInnerHTML", inner_html);
-    set_function(scope, global, "__zipSetInnerHTML", set_inner_html);
-    set_function(scope, global, "__zipOuterHTML", outer_html);
-    set_function(scope, global, "__zipSetOuterHTML", set_outer_html);
-    set_function(scope, global, "__zipConstructNode", construct_node);
+    crate::js_modules::set_function(scope, "__zipInnerHTML", inner_html);
+    crate::js_modules::set_function(scope, "__zipSetInnerHTML", set_inner_html);
+    crate::js_modules::set_function(scope, "__zipOuterHTML", outer_html);
+    crate::js_modules::set_function(scope, "__zipSetOuterHTML", set_outer_html);
+    crate::js_modules::set_function(scope, "__zipConstructNode", construct_node);
     install_text_surface(scope)?;
     Ok(())
 }

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { StreamCreateResult, ViewGlobals } from './types';
 import { STREAM_CONTROLS } from './state';
 import { trustedOptionsFor } from './trusted-types';
@@ -44,7 +45,7 @@ export function makeMethod(name: string): (this: Element) => unknown {
     options = trustedOptionsFor(receiver, name, options).options;
     var result = check(
       receiver,
-      globalThis.__zipStreamCreate(receiver, name, options),
+      zipHost.__zipStreamCreate(receiver, name, options),
     ) as StreamCreateResult;
     if (result.clear === true && result.clearTarget !== null && result.clearTarget !== undefined) {
       var target = result.clearTarget;
@@ -75,14 +76,14 @@ export function makeMethod(name: string): (this: Element) => unknown {
           }
           text = String(chunk);
         } catch (error) {
-          globalThis.__zipStreamAbort(handle, error);
+          zipHost.__zipStreamAbort(handle, error);
           throw error;
         }
-        var outcome = globalThis.__zipStreamWrite(handle, text);
+        var outcome = zipHost.__zipStreamWrite(handle, text);
         check(receiver, outcome);
       },
       close: function (): Promise<unknown> | void {
-        var outcome = globalThis.__zipStreamClose(handle);
+        var outcome = zipHost.__zipStreamClose(handle);
         if (
           outcome !== null &&
           typeof outcome === 'object' &&
@@ -100,7 +101,7 @@ export function makeMethod(name: string): (this: Element) => unknown {
       },
       abort: function (reason: unknown) {
         STREAM_CONTROLS.delete(handle);
-        globalThis.__zipStreamAbort(handle, reason);
+        zipHost.__zipStreamAbort(handle, reason);
       },
     });
   };

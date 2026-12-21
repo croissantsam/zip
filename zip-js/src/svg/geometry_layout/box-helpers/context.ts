@@ -1,7 +1,8 @@
 // Constants and the geometry API shared by the layout helpers.
 
+import { host as zipHost } from 'zip:host';
 import type { SvgGeometryAPI } from './types';
-export var API = globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryAPI;
+export var API = zipHost.__zipSvgGeometryAPI as unknown as SvgGeometryAPI;
 export var SVG_NS = API.SVG_NS;
 export var HTML_NS = 'http://www.w3.org/1999/xhtml';
 export var parseNumberText = API.parseNumberText;

@@ -1,4 +1,5 @@
 // core-types module of the DOM interface helpers.
+import { host as zipHost } from 'zip:host';
 export interface TreeNodeLike {
   nodeType?: number;
   parentNode?: TreeNodeLike | null;
@@ -15,8 +16,8 @@ export interface Win extends Window {
 // HTML attributes of the reflection list are the null-namespace ones;
 // a namespaced attribute of the same name is not the HTML attribute.
 export function plainGet(element: Element, name: string): string | null {
-  if (globalThis.__zipGetAttributeNS !== undefined) {
-    return globalThis.__zipGetAttributeNS(element, '', name) as string | null;
+  if (zipHost.__zipGetAttributeNS !== undefined) {
+    return zipHost.__zipGetAttributeNS(element, '', name) as string | null;
   }
   return element.getAttribute(name);
 }
@@ -44,7 +45,7 @@ export function illegal(name: string) {
     if (
       target !== undefined &&
       target !== constructor &&
-      typeof globalThis.__zipCustomConstruct === 'function' &&
+      typeof zipHost.__zipCustomConstruct === 'function' &&
       typeof NAMES === 'object' &&
       NAMES !== null
     ) {
@@ -56,7 +57,7 @@ export function illegal(name: string) {
         }
       }
       if (tag !== null) {
-        var built = globalThis.__zipCustomConstruct(target, tag);
+        var built = zipHost.__zipCustomConstruct(target, tag);
         if (built !== undefined) return built;
       }
     }

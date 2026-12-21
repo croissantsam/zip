@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { fireBeforeUnload } from './lifecycle';
 import { schedule } from './refresh';
 import {
@@ -212,7 +213,7 @@ export function navigateFrame(frame: FrameElement, value: unknown, options?: Nav
     try {
       frame.__zipPendingUnload = { window: oldWindow, document: oldDocument };
     } catch (error) {}
-    globalThis.__zipSetUnloading(true);
+    zipHost.__zipSetUnloading(true);
     try {
       var alreadyPrompted = oldWindow.__zipBeforeUnloadFired === true;
       if (alreadyPrompted) {
@@ -226,7 +227,7 @@ export function navigateFrame(frame: FrameElement, value: unknown, options?: Nav
         );
       }
     } finally {
-      globalThis.__zipSetUnloading(false);
+      zipHost.__zipSetUnloading(false);
     }
   }
   if (typeof options.historySrcdoc === 'string') {
@@ -266,7 +267,7 @@ export function installHistory(): void {
     return restoreFrameHistoryEntry(frame, history.entries[target]!, target);
   };
 
-  (globalThis as unknown as Record<string, unknown>)['__zipFrameHistoryGo'] = function (
+  (zipHost as unknown as Record<string, unknown>)['__zipFrameHistoryGo'] = function (
     delta: unknown,
   ) {
     var frame = globalThis.frameElement as FrameElement;

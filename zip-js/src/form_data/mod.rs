@@ -11,11 +11,7 @@
 //! navigation of the page need the host, so they stop here.
 
 use crate::ScriptError;
-use crate::bindings::{error, set_function, string};
 use v8::PinScope;
-
-/// The `FormData` and `FormDataEvent` classes of one realm.
-const CLASSES: &str = include_str!("js/header.js");
 
 /// Runs `__zipFormSubmitRequest`: notes a form submission for the host.
 ///
@@ -41,14 +37,6 @@ fn form_submit_request(
 
 /// Installs `FormData` and `FormDataEvent` into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipFormSubmitRequest", form_submit_request);
-    let source =
-        string(scope, CLASSES).ok_or_else(|| error("cannot allocate the form data classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the form data classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the form data classes"))?;
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipFormSubmitRequest", form_submit_request);
+    crate::js_modules::run(scope, "src/form_data/js/header.js")
 }

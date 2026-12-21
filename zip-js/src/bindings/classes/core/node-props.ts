@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { Node } from './constructors';
 
 export function installNodeProps(): void {
@@ -16,37 +17,37 @@ export function installNodeProps(): void {
   });
   Object.defineProperty(Node.prototype, 'nodeValue', {
     get: function () {
-      return globalThis.__zipNodeRead(this, 'nodeValue');
+      return zipHost.__zipNodeRead(this, 'nodeValue');
     },
     configurable: true,
   });
   Object.defineProperty(Node.prototype, 'parentElement', {
     get: function () {
-      return globalThis.__zipNodeRead(this, 'parentElement');
+      return zipHost.__zipNodeRead(this, 'parentElement');
     },
     configurable: true,
   });
   Object.defineProperty(Node.prototype, 'previousSibling', {
     get: function () {
-      return globalThis.__zipNodeRead(this, 'previousSibling');
+      return zipHost.__zipNodeRead(this, 'previousSibling');
     },
     configurable: true,
   });
   Object.defineProperty(Node.prototype, 'nextSibling', {
     get: function () {
-      return globalThis.__zipNodeRead(this, 'nextSibling');
+      return zipHost.__zipNodeRead(this, 'nextSibling');
     },
     configurable: true,
   });
   Object.defineProperty(Node.prototype, 'textContent', {
     get: function () {
-      return globalThis.__zipNodeRead(this, 'textContent');
+      return zipHost.__zipNodeRead(this, 'textContent');
     },
     configurable: true,
   });
   Object.defineProperty(Node.prototype, 'isConnected', {
     get: function () {
-      return globalThis.__zipNodeRead(this, 'isConnected');
+      return zipHost.__zipNodeRead(this, 'isConnected');
     },
     configurable: true,
   });

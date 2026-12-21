@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { MATHML_NS } from './state';
 import {
   asciiLower,
@@ -245,9 +246,9 @@ export function presentationalHints(element: Element): [string, unknown][] {
   if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return hints;
   if (
     (tag === 'bdi' || htmlAttribute(element, 'dir') !== null) &&
-    typeof globalThis.__zipDirectionality === 'function'
+    typeof zipHost.__zipDirectionality === 'function'
   ) {
-    add('direction', globalThis.__zipDirectionality(element));
+    add('direction', zipHost.__zipDirectionality(element));
   }
   if (tag === 'del') add('text-decoration-line', 'line-through');
   if (tag === 'ins') add('text-decoration-line', 'underline');

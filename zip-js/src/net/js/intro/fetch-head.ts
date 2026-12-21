@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { FetchController, PendingEntry, ResponseState, StreamLike } from './types';
 import {
   PENDING,
@@ -72,7 +73,7 @@ export function startFetchHead(
 
 // Installs the host bridges that settle a response and deliver its parts.
 export function installFetchBridges(): void {
-  globalThis.__zipNetSettle = function (
+  zipHost.__zipNetSettle = function (
     id: number,
     ok: unknown,
     status: number,
@@ -90,7 +91,7 @@ export function installFetchBridges(): void {
     }
     // `XMLHttpRequest` starts through the same bridge, so it takes its own
     // identifiers first.
-    var xhr = globalThis.__zipXhrPending as unknown as
+    var xhr = zipHost.__zipXhrPending as unknown as
       | {
           get: (id: unknown) => ((...args: unknown[]) => void) | undefined;
           delete: (id: unknown) => unknown;
@@ -151,8 +152,8 @@ export function installFetchBridges(): void {
       pending.cspKind !== null &&
       pending.cspKind !== 'none' &&
       pending.cspDocument !== null &&
-      typeof globalThis.__zipCSPAllowFetch === 'function' &&
-      globalThis.__zipCSPAllowFetch(
+      typeof zipHost.__zipCSPAllowFetch === 'function' &&
+      zipHost.__zipCSPAllowFetch(
         pending.cspDocument,
         pending.cspKind,
         finalUrl,
@@ -271,7 +272,7 @@ export function installFetchBridges(): void {
     };
     pending.resolve(responseFor(record));
   } as unknown as (...args: unknown[]) => unknown;
-  globalThis.__zipNetPart = function (
+  zipHost.__zipNetPart = function (
     id: number,
     kind: number,
     status: number,
@@ -284,7 +285,7 @@ export function installFetchBridges(): void {
     if ((globalThis as unknown as { __zipFrameActive?: boolean }).__zipFrameActive === false) {
       return;
     }
-    var parts = globalThis.__zipXhrParts as unknown as
+    var parts = zipHost.__zipXhrParts as unknown as
       | { get: (id: unknown) => ((...args: unknown[]) => void) | undefined }
       | null
       | undefined;

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { CMS_KEYWORDS, COLOR_NAMES, LENGTH_FACTORS, MATHML_NS, S, SVG_DEFS, SVG_NS } from './state';
 import type { SvgDef } from './state';
 import { fmtNum, lengthFactor, normalizeLength, numericToken } from './normalize-length';
@@ -181,13 +182,13 @@ export function computedColorOf(element: Element | null | undefined, depth: numb
       return computedColorOf(element.parentNode as Element | null, depth + 1);
     }
     if (
-      typeof globalThis.__zipParseColorValue === 'function' &&
-      typeof globalThis.__zipSerializeCssColor === 'function' &&
+      typeof zipHost.__zipParseColorValue === 'function' &&
+      typeof zipHost.__zipSerializeCssColor === 'function' &&
       /\bfrom\b/i.test(String(found.raw))
     ) {
-      var relative = globalThis.__zipParseColorValue(String(found.raw), element);
+      var relative = zipHost.__zipParseColorValue(String(found.raw), element);
       if (relative !== null) {
-        return globalThis.__zipSerializeCssColor(relative, true) as string;
+        return zipHost.__zipSerializeCssColor(relative, true) as string;
       }
     }
     var normalized = normalizeColor(found.raw);
@@ -621,8 +622,8 @@ export function computedSvgValue(
     var wrapped = /^path\(\s*"([\s\S]*)"\s*\)$/i.exec(specified);
     if (wrapped !== null) pathText = wrapped[1]!;
     var formatted =
-      typeof globalThis.__zipSvgPathAbsoluteString === 'function'
-        ? (globalThis.__zipSvgPathAbsoluteString(pathText) as string | null)
+      typeof zipHost.__zipSvgPathAbsoluteString === 'function'
+        ? (zipHost.__zipSvgPathAbsoluteString(pathText) as string | null)
         : null;
     if (formatted === null || formatted === undefined || formatted === '') return 'none';
     return 'path("' + formatted.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';

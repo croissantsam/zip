@@ -1,5 +1,6 @@
 // form-state module of the DOM interface helpers.
 import { parseDateString } from './tables-data';
+import { hasTrustedEvent, makeTrustedEvent } from '../../../shared/trusted-event';
 
 export function parseTimeString(text: string) {
   var match = /^(\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,3}))?)?$/.exec(text);
@@ -74,8 +75,8 @@ export function selectionError() {
 }
 
 export function trustedEvent(type: string, init: unknown): Event {
-  if (typeof globalThis.__zipTrustedEvent === 'function') {
-    return globalThis.__zipTrustedEvent('event', type, init) as Event;
+  if (hasTrustedEvent()) {
+    return makeTrustedEvent('event', type, init) as Event;
   }
   return new Event(type, init as unknown as EventInit | undefined);
 }

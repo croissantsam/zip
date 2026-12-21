@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type {
   BodyOwner,
   FetchInitBag,
@@ -32,10 +33,10 @@ import { fetch } from './fetch-core';
 (function () {
   'use strict';
 
-  if ((globalThis as unknown as { __zipNetworkClasses: boolean }).__zipNetworkClasses === true) {
+  if ((zipHost as unknown as { __zipNetworkClasses: boolean }).__zipNetworkClasses === true) {
     return;
   }
-  (globalThis as unknown as { __zipNetworkClasses: boolean }).__zipNetworkClasses = true;
+  (zipHost as unknown as { __zipNetworkClasses: boolean }).__zipNetworkClasses = true;
 
   installGuardGlobals();
   installFetchBridges();
@@ -50,7 +51,7 @@ import { fetch } from './fetch-core';
   ) {
     return fetchInternal(input, init, true, false, 'none', undefined, false, 'fetch');
   } as unknown as (...args: unknown[]) => unknown;
-  globalThis.__zipFetchImage = function (
+  zipHost.__zipFetchImage = function (
     input: string | FetchInputLike | null | undefined,
     init: FetchInitBag | null | undefined,
     node: FetchNodeLike | null | undefined,
@@ -82,14 +83,14 @@ import { fetch } from './fetch-core';
             var location = response.headers.get('location');
             if (!location) throw new TypeError('Failed to fetch');
             var next = new URL(location, response.url || current).href;
-            if (doc && typeof globalThis.__zipCSPAllowFetch === 'function') {
+            if (doc && typeof zipHost.__zipCSPAllowFetch === 'function') {
               var extra = {
                 element: node,
                 stack: stack,
                 blockedURI: initial,
                 effective: 'img-src',
               };
-              if (globalThis.__zipCSPAllowFetch(doc, 'img-src', next, extra) === false) {
+              if (zipHost.__zipCSPAllowFetch(doc, 'img-src', next, extra) === false) {
                 throw new TypeError('Failed to fetch');
               }
             }
@@ -151,12 +152,12 @@ import { fetch } from './fetch-core';
   } as unknown as (...args: unknown[]) => unknown;
   // Loads a style sheet or a resource that a style sheet names. The request
   // keeps the referrer of the style sheet and its policy.
-  globalThis.__zipFetchCss = function (input: unknown, init: FetchInitBag | null | undefined) {
+  zipHost.__zipFetchCss = function (input: unknown, init: FetchInitBag | null | undefined) {
     var extra: { element?: unknown } = {};
     if (init && init.__zipCSPElement) extra.element = init.__zipCSPElement;
     return fetchInternal(input, init, true, true, 'style-src', extra, false, 'style');
   } as unknown as (...args: unknown[]) => unknown;
-  globalThis.__zipFetchMedia = function (input: unknown, kind: unknown, mode: unknown) {
+  zipHost.__zipFetchMedia = function (input: unknown, kind: unknown, mode: unknown) {
     var destination = kind === 'video' ? 'video' : 'audio';
     return fetchInternal(
       input,
@@ -173,7 +174,7 @@ import { fetch } from './fetch-core';
       destination,
     );
   };
-  globalThis.__zipSendBeacon = function (input: unknown) {
+  zipHost.__zipSendBeacon = function (input: unknown) {
     if (input === undefined || input === null) return false;
     var target;
     try {
@@ -182,15 +183,15 @@ import { fetch } from './fetch-core';
       return false;
     }
     var doc = cspDocument();
-    if (typeof globalThis.__zipMixedContentURL === 'function') {
-      var mixed = globalThis.__zipMixedContentURL(target, 'beacon', doc);
+    if (typeof zipHost.__zipMixedContentURL === 'function') {
+      var mixed = zipHost.__zipMixedContentURL(target, 'beacon', doc);
       if (mixed === null) return false;
       target = mixed;
     }
     if (
       doc !== null &&
-      typeof globalThis.__zipCSPAllowFetch === 'function' &&
-      globalThis.__zipCSPAllowFetch(doc, 'connect-src', target, {}) === false
+      typeof zipHost.__zipCSPAllowFetch === 'function' &&
+      zipHost.__zipCSPAllowFetch(doc, 'connect-src', target, {}) === false
     ) {
       return false;
     }
@@ -215,13 +216,13 @@ import { fetch } from './fetch-core';
     }
     return true;
   };
-  (globalThis as unknown as { __zipFromByteStringBody: unknown }).__zipFromByteStringBody =
+  (zipHost as unknown as { __zipFromByteStringBody: unknown }).__zipFromByteStringBody =
     fromByteStringBody;
-  (globalThis as unknown as { __zipToByteStringBody: unknown }).__zipToByteStringBody =
+  (zipHost as unknown as { __zipToByteStringBody: unknown }).__zipToByteStringBody =
     toByteStringBody;
   // The internal view of a Request and a Response that the Cache Storage
   // classes of `sw.js` read and rebuild without exposing the records.
-  (globalThis as unknown as { __zipNetBridge: unknown }).__zipNetBridge = {
+  (zipHost as unknown as { __zipNetBridge: unknown }).__zipNetBridge = {
     requestInfo: function (request: object) {
       var record = REQUESTS.get(request);
       if (record === undefined) throw new TypeError('Illegal invocation');
@@ -330,8 +331,8 @@ import { fetch } from './fetch-core';
   };
   // The XHR body path serializes a FormData through the same function as a
   // fetch body, so both send the same bytes.
-  globalThis.__zipSerializeFormData = function (form) {
+  zipHost.__zipSerializeFormData = function (form) {
     return toByteStringBody(serializeFormData(form as unknown as FormData));
   };
-  (globalThis as unknown as { __zipFormBoundary: unknown }).__zipFormBoundary = FORM_BOUNDARY;
+  (zipHost as unknown as { __zipFormBoundary: unknown }).__zipFormBoundary = FORM_BOUNDARY;
 })();

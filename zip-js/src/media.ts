@@ -1,10 +1,11 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
-  if ((globalThis.__zipMediaLoaded as unknown) === true) {
+  if ((zipHost.__zipMediaLoaded as unknown) === true) {
     return;
   }
-  (globalThis as unknown as { __zipMediaLoaded: boolean }).__zipMediaLoaded = true;
+  (zipHost as unknown as { __zipMediaLoaded: boolean }).__zipMediaLoaded = true;
 
   interface MediaElementLike {
     nodeType?: number;
@@ -67,9 +68,9 @@
         return;
       }
       this.setAttribute('src', String(value));
-      if (typeof globalThis.__zipStartMediaLoad === 'function') {
+      if (typeof zipHost.__zipStartMediaLoad === 'function') {
         (
-          globalThis.__zipStartMediaLoad as (
+          zipHost.__zipStartMediaLoad as (
             media: MediaElementLike & { setAttribute(name: string, value: string): void },
           ) => void
         )(this);
@@ -229,10 +230,10 @@
     return NaN;
   }
 
-  (globalThis as unknown as { __zipParseMediaDuration: unknown }).__zipParseMediaDuration =
+  (zipHost as unknown as { __zipParseMediaDuration: unknown }).__zipParseMediaDuration =
     parseDuration;
 
-  (globalThis as unknown as { __zipStartMediaLoad: unknown }).__zipStartMediaLoad = function (
+  (zipHost as unknown as { __zipStartMediaLoad: unknown }).__zipStartMediaLoad = function (
     media: MediaElementLike | null | undefined,
   ) {
     if (
@@ -270,8 +271,8 @@
     STATE.set(media, url);
     var kind = media.localName === 'video' ? 'video' : 'audio';
     var fetcher: ((url: string, kind: string) => unknown) | typeof globalThis.fetch =
-      typeof globalThis.__zipFetchMedia === 'function'
-        ? (globalThis.__zipFetchMedia as (url: string, kind: string) => unknown)
+      typeof zipHost.__zipFetchMedia === 'function'
+        ? (zipHost.__zipFetchMedia as (url: string, kind: string) => unknown)
         : globalThis.fetch;
     if (typeof fetcher !== 'function') {
       void Promise.resolve().then(function () {

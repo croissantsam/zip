@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { CollectionNode } from './types';
 import { XHTML_NS } from './state';
 import { collectionFrom, intrinsic, isHtmlElement } from './collection';
@@ -6,7 +7,7 @@ import { descendants } from './queries';
 // `document.scripts`: the live collection of the script elements of the
 // document. The document module installs the getter.
 
-(globalThis as unknown as { __zipDocumentScripts: unknown }).__zipDocumentScripts = function (
+(zipHost as unknown as { __zipDocumentScripts: unknown }).__zipDocumentScripts = function (
   document: CollectionNode,
 ) {
   return collectionFrom(function () {
@@ -21,7 +22,7 @@ import { descendants } from './queries';
 
 // `document.images`: the live collection of the image elements of the
 // document.
-(globalThis as unknown as { __zipDocumentImages: unknown }).__zipDocumentImages = function (
+(zipHost as unknown as { __zipDocumentImages: unknown }).__zipDocumentImages = function (
   document: CollectionNode,
 ) {
   return collectionFrom(function () {
@@ -36,7 +37,7 @@ import { descendants } from './queries';
 // `document.links`: the live collection of `a` and `area` elements that hold
 // an `href` attribute, in tree order.
 export var DOCUMENT_LINKS = new WeakMap<object, object>();
-(globalThis as unknown as { __zipDocumentLinks: unknown }).__zipDocumentLinks = function (
+(zipHost as unknown as { __zipDocumentLinks: unknown }).__zipDocumentLinks = function (
   document: CollectionNode,
 ) {
   var existing = DOCUMENT_LINKS.get(document);
@@ -59,7 +60,7 @@ export var DOCUMENT_LINKS = new WeakMap<object, object>();
 // `document.embeds` and `document.plugins`: the same live collection of the
 // embed elements of the document.
 export var DOCUMENT_EMBEDS = new WeakMap<object, object>();
-(globalThis as unknown as { __zipDocumentEmbeds: unknown }).__zipDocumentEmbeds = function (
+(zipHost as unknown as { __zipDocumentEmbeds: unknown }).__zipDocumentEmbeds = function (
   document: CollectionNode,
 ) {
   var existing = DOCUMENT_EMBEDS.get(document);
@@ -149,7 +150,7 @@ export function documentNamedCollection(doc: CollectionNode, name: string): obje
   perDocument.set(name, collection);
   return collection;
 }
-(globalThis as unknown as { __zipDocumentNamedGet: unknown }).__zipDocumentNamedGet = function (
+(zipHost as unknown as { __zipDocumentNamedGet: unknown }).__zipDocumentNamedGet = function (
   doc: CollectionNode,
   name: unknown,
 ) {
@@ -169,13 +170,13 @@ export function documentNamedCollection(doc: CollectionNode, name: string): obje
   }
   return documentNamedCollection(doc, String(name));
 };
-(globalThis as unknown as { __zipDocumentNamedHas: unknown }).__zipDocumentNamedHas = function (
+(zipHost as unknown as { __zipDocumentNamedHas: unknown }).__zipDocumentNamedHas = function (
   doc: CollectionNode,
   name: unknown,
 ) {
   return documentNamedElements(doc, name).length > 0;
 };
-(globalThis as unknown as { __zipDocumentNamedKeys: unknown }).__zipDocumentNamedKeys = function (
+(zipHost as unknown as { __zipDocumentNamedKeys: unknown }).__zipDocumentNamedKeys = function (
   doc: CollectionNode,
 ) {
   return documentNamedNames(doc);

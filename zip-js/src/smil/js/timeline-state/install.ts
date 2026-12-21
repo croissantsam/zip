@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { SmilElement } from './types';
 import {
   H,
@@ -114,15 +115,15 @@ export function install(): void {
     return PREVIOUS.apply(this, arguments as unknown as unknown[]);
   };
 
-  globalThis.__zipSvgInterpolatePathData = interpolatePathData as unknown as (
+  zipHost.__zipSvgInterpolatePathData = interpolatePathData as unknown as (
     ...args: unknown[]
   ) => unknown;
-  globalThis.__zipSmilTrackListeners = trackListeners;
+  zipHost.__zipSmilTrackListeners = trackListeners;
   globalThis.__zipSmilScheduleTicker = scheduleTicker;
-  globalThis.__zipSmilScheduleFor = function (target: unknown) {
+  zipHost.__zipSmilScheduleFor = function (target: unknown) {
     if (isAnimationElement(target as SmilElement)) scheduleTicker();
   };
-  globalThis.__zipSmilCacheKey = function (element: unknown) {
+  zipHost.__zipSmilCacheKey = function (element: unknown) {
     var root = svgRootFor(element as Node | null);
     if (root === null) return '';
     var animations = allAnimations(root);

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { fireUnload } from './lifecycle';
 import { primeFrames, schedule } from './refresh';
 import { INSERTING, MOVED, TREE, WINDOWS } from './state';
@@ -106,7 +107,7 @@ export function installTree(): void {
   // A style write in the page can hide an iframe or one of its ancestors, and
   // AudioContexts that the media-playback-while-not-visible policy covers
   // interrupt or resume when that happens.
-  (globalThis as unknown as Record<string, unknown>)['__zipNotifyFrameVisibilityChange'] =
+  (zipHost as unknown as Record<string, unknown>)['__zipNotifyFrameVisibilityChange'] =
     function () {
       function visit(window_: unknown) {
         if (window_ === null || window_ === undefined || typeof window_ !== 'object') {
@@ -143,7 +144,7 @@ export function installTree(): void {
     };
 
   // Runs the insertion steps of one frame, in the order of the tree write.
-  (globalThis as unknown as Record<string, unknown>)['__zipFrameInsert'] = function (
+  (zipHost as unknown as Record<string, unknown>)['__zipFrameInsert'] = function (
     frame: unknown,
   ): void {
     if (
@@ -205,10 +206,10 @@ export function installTree(): void {
     for (var pendingAt = 0; pendingAt < leaving.length; pendingAt++) {
       var detachedWindow = leaving[pendingAt]!;
       try {
-        var registry = globalThis.__zipDetachedWindows as unknown as unknown[] | undefined;
+        var registry = zipHost.__zipDetachedWindows as unknown as unknown[] | undefined;
         if (!Array.isArray(registry)) {
           registry = [];
-          Object.defineProperty(globalThis, '__zipDetachedWindows', {
+          Object.defineProperty(zipHost, '__zipDetachedWindows', {
             value: registry,
             configurable: true,
           });
@@ -227,7 +228,7 @@ export function installTree(): void {
       if (PENDING_UNLOAD.length === 0) return;
       var leaving = PENDING_UNLOAD;
       PENDING_UNLOAD = [];
-      globalThis.__zipSetUnloading(true);
+      zipHost.__zipSetUnloading(true);
       try {
         for (var at = 0; at < leaving.length; at++) {
           var window_ = leaving[at]!;
@@ -241,7 +242,7 @@ export function installTree(): void {
           window_.__zipFrameActive = false;
         }
       } finally {
-        globalThis.__zipSetUnloading(false);
+        zipHost.__zipSetUnloading(false);
       }
     };
 }

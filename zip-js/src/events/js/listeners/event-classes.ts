@@ -1,8 +1,10 @@
+import { host as zipHost } from 'zip:host';
 import { EventTarget, dispatchEvent } from './dispatch';
 import { getter, field, dictionary, member, numberMember, notSupported } from './event-helpers';
 import { Event } from './event';
 import { states, stateOf, noType } from './state';
 import type { EventLike, EventInitDict, MessageChannelInstance } from './types';
+import { setTrustedEvent } from '../../../shared/trusted-event';
 import {
   CustomEvent,
   UIEvent,
@@ -280,32 +282,25 @@ getter(PopStateEvent.prototype, 'hasUAVisualTransition', field('hasUAVisualTrans
 
 // The modules of this crate build the events they dispatch: a progress event
 // for a transfer, a plain event for a state change, both trusted.
-Object.defineProperty(globalThis, '__zipTrustedEvent', {
-  value: function (kind: unknown, type: unknown, init: unknown, target: unknown) {
-    var EventCtor = Event as unknown as new (
-      type: unknown,
-      init?: EventInitDict | null,
-    ) => EventLike;
-    var ToggleCtor = ToggleEvent as unknown as new (
-      type: unknown,
-      init?: EventInitDict | null,
-    ) => EventLike;
-    var ProgressCtor = ProgressEvent as unknown as new (type: unknown, init?: unknown) => EventLike;
-    var event =
-      kind === 'progress'
-        ? new ProgressCtor(type, init)
-        : kind === 'toggle'
-          ? new ToggleCtor(type, init as EventInitDict | null)
-          : new EventCtor(type, init as EventInitDict | null);
-    var state = stateOf(event);
-    state.trusted = true;
-    state.freshTrust = true;
-    state.target = target;
-    state.currentTarget = target;
-    return event;
-  },
-  writable: false,
-  configurable: true,
+setTrustedEvent(function (kind: unknown, type: unknown, init: unknown, target: unknown) {
+  var EventCtor = Event as unknown as new (type: unknown, init?: EventInitDict | null) => EventLike;
+  var ToggleCtor = ToggleEvent as unknown as new (
+    type: unknown,
+    init?: EventInitDict | null,
+  ) => EventLike;
+  var ProgressCtor = ProgressEvent as unknown as new (type: unknown, init?: unknown) => EventLike;
+  var event =
+    kind === 'progress'
+      ? new ProgressCtor(type, init)
+      : kind === 'toggle'
+        ? new ToggleCtor(type, init as EventInitDict | null)
+        : new EventCtor(type, init as EventInitDict | null);
+  var state = stateOf(event);
+  state.trusted = true;
+  state.freshTrust = true;
+  state.target = target;
+  state.currentTarget = target;
+  return event;
 });
 // Marks an event the host built as trusted, so `isTrusted` is true and the
 // passive-listener rule of a wheel or touch event applies. The harness sends
@@ -326,7 +321,7 @@ Object.defineProperty(globalThis, '__zipTrustEvent', {
 });
 // The traversal event a page gets from its own history: trusted, and its
 // target is the window.
-Object.defineProperty(globalThis, '__zipTrustedPopState', {
+Object.defineProperty(zipHost, '__zipTrustedPopState', {
   value: function (state: unknown, target: unknown) {
     var event = new (PopStateEvent as unknown as new (
       type: string,

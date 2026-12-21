@@ -10,7 +10,7 @@
 //! `require well-formed` is false, as `serializeToString` says, so the encoder
 //! never throws for a name or a value that XML would reject.
 
-use super::bindings::{error, set_function, string};
+use super::bindings::string;
 use super::with_session;
 use crate::ScriptError;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
@@ -21,9 +21,6 @@ mod prefix;
 
 use escape::{escape_attribute, escape_text, is_declaration_name, is_html_void, is_xml_chars};
 use prefix::{Context, Open, PrefixMap, State, close, default_context, record_namespace};
-
-/// The `XMLSerializer` class of one realm.
-const CLASSES: &str = include_str!("serializer/classes.js");
 
 /// The XML namespace, whose elements take the reserved `xml` prefix.
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
@@ -36,14 +33,8 @@ const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
 
 /// Installs the `XMLSerializer` class and its host function into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the serializer"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the serializer"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the serializer"))?;
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipSerializeXML", serialize_xml);
+    crate::js_modules::run(scope, "src/serializer/classes.js")?;
+    crate::js_modules::set_function(scope, "__zipSerializeXML", serialize_xml);
     Ok(())
 }
 

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { DOC_RULES, LINK_SHEETS, MATHML_NS, S, SHEETS, STYLE_RULES, SVG_NS } from './state';
 import { parse, put, textOf } from './properties';
 import { parseRules } from './counter-rules';
@@ -12,7 +13,7 @@ import type { StyleItem } from './computed-values';
 
 export var previousAttributeSet = globalThis.__zipAttributeSet;
 
-export var previousAttributeSetNS = globalThis.__zipAttributeSetNS;
+export var previousAttributeSetNS = zipHost.__zipAttributeSetNS;
 
 export function rulesKey(rules: unknown[]): string {
   var parts: string[] = [];
@@ -236,8 +237,8 @@ export function elementHasAnimations(element: Element | null | undefined): boole
   }
   if (element.namespaceURI === SVG_NS) return true;
   if (
-    typeof globalThis.__zipElementHasAnimations === 'function' &&
-    globalThis.__zipElementHasAnimations(element)
+    typeof zipHost.__zipElementHasAnimations === 'function' &&
+    zipHost.__zipElementHasAnimations(element)
   ) {
     return true;
   }

@@ -153,10 +153,7 @@ fn deliver_worker_message(scope: &mut PinScope<'_, '_>, worker: u64, data: Globa
     };
     let scope = &mut v8::ContextScope::new(scope, context);
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipWorkerOnMessage") else {
-        return;
-    };
-    let Some(function) = global.get(scope, key.into()) else {
+    let Some(function) = crate::js_modules::lookup(scope, "__zipWorkerOnMessage") else {
         return;
     };
     let Ok(function) = Local::<Function>::try_from(function) else {

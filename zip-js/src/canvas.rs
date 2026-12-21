@@ -14,17 +14,7 @@
 use crate::ScriptError;
 use v8::PinScope;
 
-/// The JavaScript of the canvas module, joined into one scope.
-const CLASSES: &str = include_str!("canvas/color.js");
-
 /// Installs the canvas element and its 2D context into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let error = || ScriptError {
-        name: "Error".to_owned(),
-        message: "cannot install the canvas".to_owned(),
-    };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run(scope, "src/canvas/color.js")
 }

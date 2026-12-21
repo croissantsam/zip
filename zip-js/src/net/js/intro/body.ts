@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { decodeUtf8, encodeUtf8, unescapeMultipartName } from './bytes';
 import type {
   AbortSignalLike,
@@ -126,8 +127,8 @@ export function streamUnusable(stream: StreamLike | null | undefined): boolean {
   if (stream === null || stream === undefined) return false;
   if (stream.locked === true) return true;
   return (
-    typeof globalThis.__zipReadableDisturbed === 'function' &&
-    globalThis.__zipReadableDisturbed(stream) === true
+    typeof zipHost.__zipReadableDisturbed === 'function' &&
+    zipHost.__zipReadableDisturbed(stream) === true
   );
 }
 
@@ -452,8 +453,8 @@ export function installBody(prototype: object) {
       return (
         stream !== null &&
         stream !== undefined &&
-        typeof globalThis.__zipReadableDisturbed === 'function' &&
-        globalThis.__zipReadableDisturbed(stream) === true
+        typeof zipHost.__zipReadableDisturbed === 'function' &&
+        zipHost.__zipReadableDisturbed(stream) === true
       );
     },
     configurable: true,

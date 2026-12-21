@@ -7,6 +7,7 @@
 // `releaseLock` and `closed`. A chunk is a `Uint8Array`; a value of another
 // type is passed to the page as it was enqueued, as the standard says.
 
+import { host as zipHost } from 'zip:host';
 import { ReadableStream, ReadableStreamBYOBReader, ReadableStreamDefaultReader } from './readable';
 import './readable-tee';
 import './readable-pipe';
@@ -14,10 +15,10 @@ import { WritableStream, WritableStreamDefaultWriter } from './writable';
 import { TextDecoderStream } from './text-decoder-stream';
 
 export function install(): void {
-  if ((globalThis.__zipStreamClasses as unknown) === true) {
+  if ((zipHost.__zipStreamClasses as unknown) === true) {
     return;
   }
-  (globalThis as unknown as { __zipStreamClasses: boolean }).__zipStreamClasses = true;
+  (zipHost as unknown as { __zipStreamClasses: boolean }).__zipStreamClasses = true;
 
   (globalThis as unknown as { ReadableStream: unknown }).ReadableStream = ReadableStream;
   (globalThis as unknown as { ReadableStreamDefaultReader: unknown }).ReadableStreamDefaultReader =

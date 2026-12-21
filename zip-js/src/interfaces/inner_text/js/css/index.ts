@@ -1,4 +1,6 @@
+import { host as zipHost } from 'zip:host';
 import type { InnerNode } from './helpers';
+import { cssSupports } from '../../../../shared/css-supports';
 import {
   HTML,
   isHtml,
@@ -26,12 +28,11 @@ import {
   var HTML = 'http://www.w3.org/1999/xhtml';
 
   if (
-    (globalThis as unknown as { __zipInnerTextInstalled?: boolean }).__zipInnerTextInstalled ===
-    true
+    (zipHost as unknown as { __zipInnerTextInstalled?: boolean }).__zipInnerTextInstalled === true
   ) {
     return;
   }
-  (globalThis as unknown as { __zipInnerTextInstalled?: boolean }).__zipInnerTextInstalled = true;
+  (zipHost as unknown as { __zipInnerTextInstalled?: boolean }).__zipInnerTextInstalled = true;
 
   // The one CSS interface question the suite asks: whether `display` takes a
   // value of this engine. The values the collection steps handle are listed.
@@ -61,10 +62,7 @@ import {
         if (name === 'display') {
           return DISPLAY_VALUES[String(value).trim().toLowerCase()] === true;
         }
-        if (typeof globalThis.__zipCssSupports === 'function') {
-          return globalThis.__zipCssSupports(name, value) as boolean;
-        }
-        return false;
+        return cssSupports(name, value);
       },
     } as unknown as typeof CSS;
   }

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { PositionState, SvgFont, SvgGeometry, SvgPoint, TextContext } from './types';
 import { API, SVG_NS, XLINK_NS, parseNumberText, styleValue } from './api';
 import { computedStyleValue, firstNumberList } from './style';
@@ -40,7 +41,7 @@ export function resolveElementById(element: Element, id: string): Element | null
 export function resolveTextPathGeometry(textPath: Element): SvgGeometry | null {
   var raw = attributeValue(textPath, 'path');
   if (raw !== null && raw !== undefined && String(raw).trim() !== '') {
-    var inline = (globalThis.__zipSvgPathGeometry as unknown as (p: string) => SvgGeometry | null)(
+    var inline = (zipHost.__zipSvgPathGeometry as unknown as (p: string) => SvgGeometry | null)(
       String(raw),
     );
     if (inline !== null) return inline;

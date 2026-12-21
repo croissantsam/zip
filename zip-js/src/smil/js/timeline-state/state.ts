@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type {
   AnimationHelpers,
   AnimationRuntime,
@@ -8,7 +9,7 @@ import type {
 
 export var SVG_NS = 'http://www.w3.org/2000/svg';
 export var XLINK_NS = 'http://www.w3.org/1999/xlink';
-export var H = globalThis.__zipAnimationHelpers as unknown as AnimationHelpers;
+export var H = zipHost.__zipAnimationHelpers as unknown as AnimationHelpers;
 
 // A node wrapper may be collected between two script tasks, so the state
 // of an animation lives by the stable node number, not by the wrapper.

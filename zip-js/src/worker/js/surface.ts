@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 type ZipWorkerScopeGlobals = {
   __zipWorkerShared?: boolean;
   __zipWorkerSharedPort?: ZipWorkerPort | null;
@@ -53,13 +54,13 @@ interface ZipWorkerPort {
     DedicatedWorkerGlobalScope;
   (globalThis as unknown as { SharedWorkerGlobalScope: unknown }).SharedWorkerGlobalScope =
     SharedWorkerGlobalScope;
-  if ((globalThis as unknown as ZipWorkerScopeGlobals).__zipWorkerShared === true) {
+  if ((zipHost as unknown as ZipWorkerScopeGlobals).__zipWorkerShared === true) {
     Object.setPrototypeOf(globalThis, SharedWorkerGlobalScope.prototype);
   } else {
     Object.setPrototypeOf(globalThis, DedicatedWorkerGlobalScope.prototype);
   }
 
-  var href = String(globalThis.__zipWorkerUrl || '');
+  var href = String(zipHost.__zipWorkerUrl || '');
   var workerOrigin = '';
   if (typeof globalThis.URL === 'function') {
     try {
@@ -113,8 +114,8 @@ interface ZipWorkerPort {
   (globalThis as unknown as { importScripts: unknown }).importScripts = function importScripts() {
     for (var index = 0; index < arguments.length; index += 1) {
       var resolved = new globalThis.URL(String(arguments[index]), href).href;
-      if (typeof globalThis.__zipMixedContentURL === 'function') {
-        var mixedScript = globalThis.__zipMixedContentURL(
+      if (typeof zipHost.__zipMixedContentURL === 'function') {
+        var mixedScript = zipHost.__zipMixedContentURL(
           resolved,
           'script',
           globalThis.__zipCSPWorkerDocument,
@@ -127,8 +128,8 @@ interface ZipWorkerPort {
       var cspDocument = globalThis.__zipCSPWorkerDocument || globalThis.__zipCSPOwnerDocument;
       if (
         cspDocument &&
-        typeof globalThis.__zipCSPAllowFetch === 'function' &&
-        globalThis.__zipCSPAllowFetch(cspDocument, 'worker-src', resolved, {}) === false
+        typeof zipHost.__zipCSPAllowFetch === 'function' &&
+        zipHost.__zipCSPAllowFetch(cspDocument, 'worker-src', resolved, {}) === false
       ) {
         throw new globalThis.DOMException('The script could not be loaded', 'NetworkError');
       }
@@ -136,44 +137,44 @@ interface ZipWorkerPort {
         typeof globalThis.__zipReferrerPolicy === 'string' && globalThis.__zipReferrerPolicy !== ''
           ? globalThis.__zipReferrerPolicy
           : 'strict-origin-when-cross-origin';
-      var text = globalThis.__zipWorkerLoadScript(resolved, href, policy);
+      var text = zipHost.__zipWorkerLoadScript(resolved, href, policy);
       if (typeof text !== 'string') {
         throw new globalThis.DOMException('The script could not be loaded', 'NetworkError');
       }
       (0, eval)(text);
     }
   };
-  globalThis.__zipModuleImportContext = function () {
+  zipHost.__zipModuleImportContext = function () {
     var policy =
       typeof globalThis.__zipReferrerPolicy === 'string' && globalThis.__zipReferrerPolicy !== ''
         ? globalThis.__zipReferrerPolicy
         : 'strict-origin-when-cross-origin';
-    return [String(globalThis.__zipWorkerUrl || href), policy];
+    return [String(zipHost.__zipWorkerUrl || href), policy];
   };
-  globalThis.__zipCSPAllowModule = function (url, kind) {
+  zipHost.__zipCSPAllowModule = function (url, kind) {
     var doc = globalThis.__zipCSPOwnerDocument || globalThis.__zipCSPWorkerDocument;
-    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function') {
+    if (doc && typeof zipHost.__zipCSPAllowFetch === 'function') {
       var moduleKind = kind ? String(kind).toLowerCase() : 'javascript';
       var directive = 'worker-src';
       if (moduleKind === 'css') directive = 'style-src-elem';
       else if (moduleKind === 'json' || moduleKind === 'text') directive = 'connect-src';
-      return globalThis.__zipCSPAllowFetch(doc, directive, url, {});
+      return zipHost.__zipCSPAllowFetch(doc, directive, url, {});
     }
     return true;
   };
   globalThis.postMessage = function postMessage(message, transfer) {
-    globalThis.__zipWorkerPostMessage(message, transfer);
+    zipHost.__zipWorkerPostMessage(message, transfer);
   };
   globalThis.close = function close() {
-    globalThis.__zipWorkerClose();
+    zipHost.__zipWorkerClose();
   };
-  globalThis.__zipWorkerOnMessage = function (data) {
+  zipHost.__zipWorkerOnMessage = function (data) {
     var event = new globalThis.MessageEvent('message', { data: data });
     if (
-      (globalThis as unknown as ZipWorkerScopeGlobals).__zipWorkerShared === true &&
-      (globalThis as unknown as ZipWorkerScopeGlobals).__zipWorkerSharedPort !== null
+      (zipHost as unknown as ZipWorkerScopeGlobals).__zipWorkerShared === true &&
+      (zipHost as unknown as ZipWorkerScopeGlobals).__zipWorkerSharedPort !== null
     ) {
-      var port = (globalThis as unknown as ZipWorkerScopeGlobals)
+      var port = (zipHost as unknown as ZipWorkerScopeGlobals)
         .__zipWorkerSharedPort as ZipWorkerPort;
       if (typeof port.dispatchEvent === 'function') {
         try {
@@ -194,7 +195,7 @@ interface ZipWorkerPort {
       } catch (error) {}
     }
   };
-  if ((globalThis as unknown as ZipWorkerScopeGlobals).__zipWorkerShared === true) {
+  if ((zipHost as unknown as ZipWorkerScopeGlobals).__zipWorkerShared === true) {
     (globalThis as unknown as { onconnect: unknown }).onconnect = null;
     var sharedPort = Object.create(
       typeof globalThis.EventTarget === 'function'
@@ -204,15 +205,15 @@ interface ZipWorkerPort {
     sharedPort.onmessage = null;
     sharedPort.onmessageerror = null;
     sharedPort.postMessage = function postMessage(message: unknown, transfer: unknown) {
-      globalThis.__zipWorkerPostMessage(message, transfer);
+      zipHost.__zipWorkerPostMessage(message, transfer);
     };
     sharedPort.start = function start() {};
     sharedPort.close = function close() {
-      globalThis.__zipWorkerClose();
+      zipHost.__zipWorkerClose();
     };
-    (globalThis as unknown as ZipWorkerScopeGlobals).__zipWorkerSharedPort =
+    (zipHost as unknown as ZipWorkerScopeGlobals).__zipWorkerSharedPort =
       sharedPort as unknown as ZipWorkerPort;
-    globalThis.__zipSharedWorkerConnect = function () {
+    zipHost.__zipSharedWorkerConnect = function () {
       var event = { type: 'connect', ports: [sharedPort] };
       if (typeof (globalThis as unknown as { onconnect?: unknown }).onconnect === 'function') {
         try {
@@ -226,13 +227,13 @@ interface ZipWorkerPort {
     };
   }
   globalThis.setTimeout = function (callback, delay) {
-    return globalThis.__zipWorkerSetTimer(callback, Number(delay) || 0, false) as number;
+    return zipHost.__zipWorkerSetTimer(callback, Number(delay) || 0, false) as number;
   };
   globalThis.setInterval = function (callback, delay) {
-    return globalThis.__zipWorkerSetTimer(callback, Number(delay) || 0, true) as number;
+    return zipHost.__zipWorkerSetTimer(callback, Number(delay) || 0, true) as number;
   };
   globalThis.clearTimeout = function (id) {
-    globalThis.__zipWorkerClearTimer(Number(id));
+    zipHost.__zipWorkerClearTimer(Number(id));
   };
   globalThis.clearInterval = globalThis.clearTimeout;
   globalThis.requestAnimationFrame = function (callback) {

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ScriptElementLike } from './types';
 
 // `async` and `defer` of a script element: a parser-created script whose
@@ -25,14 +26,14 @@ export function installScriptAccessors(proto: object): void {
       if (this.getAttribute('async') !== null) return true;
       if (this.isConnected !== true) return true;
       return (
-        typeof globalThis.__zipScriptForceAsync === 'function' &&
-        globalThis.__zipScriptForceAsync(this) === true
+        typeof zipHost.__zipScriptForceAsync === 'function' &&
+        zipHost.__zipScriptForceAsync(this) === true
       );
     },
     set: function (this: ScriptElementLike, value: unknown) {
       if (this.localName !== 'script') return;
-      if (typeof globalThis.__zipScriptSetForceAsync === 'function') {
-        globalThis.__zipScriptSetForceAsync(this, false);
+      if (typeof zipHost.__zipScriptSetForceAsync === 'function') {
+        zipHost.__zipScriptSetForceAsync(this, false);
       }
       if (value) this.setAttribute('async', '');
       else this.removeAttribute('async');

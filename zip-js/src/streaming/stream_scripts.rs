@@ -72,8 +72,7 @@ pub(super) struct ScriptInfo {
 
 pub(super) fn script_info(scope: &mut PinScope<'_, '_>, node: NodeId) -> Option<ScriptInfo> {
     let global = scope.get_current_context().global(scope);
-    let key = string(scope, "__zipStreamScriptInfo")?;
-    let value = global.get(scope, key.into())?;
+    let value = crate::js_modules::lookup(scope, "__zipStreamScriptInfo")?;
     if !value.is_function() {
         return None;
     }
@@ -119,10 +118,7 @@ pub(super) fn call_global_with_values(
     args: &[Local<'_, Value>],
 ) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, name) else {
-        return;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
+    let Some(value) = crate::js_modules::lookup(scope, name) else {
         return;
     };
     if !value.is_function() {
@@ -310,8 +306,7 @@ pub(super) fn eval_script_via_js(
     let object = node_object(scope, node);
     let text_value = string(scope, text)?;
     let global = scope.get_current_context().global(scope);
-    let key = string(scope, "__zipStreamEvalScript")?;
-    let value = global.get(scope, key.into())?;
+    let value = crate::js_modules::lookup(scope, "__zipStreamEvalScript")?;
     if !value.is_function() {
         return None;
     }

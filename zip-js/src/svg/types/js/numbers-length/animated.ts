@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import {
   SVG_NS,
   accessor,
@@ -122,12 +123,12 @@ export function animatedNumberValue(state: AnimatedState): number {
   return numberValue(state);
 }
 export function pairRead(object: object, animated: boolean): unknown {
-  var hook = globalThis.__zipSvgPairRead;
+  var hook = zipHost.__zipSvgPairRead;
   if (typeof hook !== 'function') return undefined;
   return hook(object, animated);
 }
 export function pairWrite(object: object, value: unknown): boolean {
-  var hook = globalThis.__zipSvgPairWrite;
+  var hook = zipHost.__zipSvgPairWrite;
   if (typeof hook !== 'function') return false;
   return hook(object, value) === true;
 }
@@ -281,7 +282,7 @@ export function cachedValue(element: object, key: string, make: () => unknown): 
   if (table[key] === undefined) table[key] = make();
   return table[key];
 }
-(globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedLength'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgAnimatedLength'] = function (
   element: Element,
   attr: string,
   defaultValue: string | undefined,
@@ -292,7 +293,7 @@ export function cachedValue(element: object, key: string, make: () => unknown): 
     });
   });
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedAngle'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgAnimatedAngle'] = function (
   element: Element,
   attr: string,
   defaultValue: string | undefined,
@@ -303,7 +304,7 @@ export function cachedValue(element: object, key: string, make: () => unknown): 
     });
   });
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedNumber'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgAnimatedNumber'] = function (
   element: Element,
   attr: string,
   defaultValue: number | undefined,
@@ -314,7 +315,7 @@ export function cachedValue(element: object, key: string, make: () => unknown): 
     });
   });
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedInteger'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgAnimatedInteger'] = function (
   element: Element,
   attr: string,
   defaultValue: number | undefined,
@@ -325,7 +326,7 @@ export function cachedValue(element: object, key: string, make: () => unknown): 
     });
   });
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedString'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgAnimatedString'] = function (
   element: Element,
   attr: string,
 ) {
@@ -333,7 +334,7 @@ export function cachedValue(element: object, key: string, make: () => unknown): 
     return makeAnimated(SVGAnimatedString.prototype, 0, 'string', element, attr, {});
   });
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedBoolean'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgAnimatedBoolean'] = function (
   element: Element,
   attr: string,
 ) {

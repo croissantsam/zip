@@ -11,25 +11,14 @@
 //! so no DOM type reaches the script. [`observing`] is the cheap guard: when no
 //! observer has a registration, a write pays one property read.
 
-use super::bindings::string;
 use crate::ScriptError;
 use v8::{Local, Object, PinScope};
-
-/// The `MutationObserver` classes and the record queue of one realm.
-const CLASSES: &str = include_str!("js/observer.js");
 
 mod announce;
 pub(crate) use announce::*;
 
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let error = || ScriptError {
-        name: "Error".to_owned(),
-        message: "cannot install the mutation classes".to_owned(),
-    };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run(scope, "src/mutation/js/observer.js")
 }
 
 /// Adds the observer methods to the `document` object.
@@ -39,13 +28,8 @@ pub(crate) fn install_document(_scope: &mut PinScope<'_, '_>, _document: Local<'
 ///
 /// A write path calls this once before it captures an old value, so a page
 /// without observers pays only this read.
-pub(crate) fn observing(scope: &PinScope<'_, '_>) -> bool {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipHasObservers") else {
-        return false;
-    };
-    global
-        .get(scope, key.into())
+pub(crate) fn observing(scope: &mut PinScope<'_, '_>) -> bool {
+    crate::js_modules::lookup(scope, "__zipHasObservers")
         .map(|value| value.boolean_value(scope))
         .unwrap_or(false)
 }

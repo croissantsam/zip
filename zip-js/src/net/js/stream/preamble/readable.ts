@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type {
   ReadableState,
   StreamController,
@@ -224,7 +225,7 @@ Object.defineProperty(ReadableStream.prototype, Symbol.toStringTag, {
 });
 
 (
-  globalThis as unknown as {
+  zipHost as unknown as {
     __zipReadableDisturbed: (stream: object) => boolean;
   }
 ).__zipReadableDisturbed = function (stream: object) {

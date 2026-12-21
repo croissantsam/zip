@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { checkUrl } from './checks';
 import { policiesOf } from './policy';
 import { nonceMatches } from './source-list';
@@ -48,7 +49,7 @@ export function installInline(): void {
     return inlinePosition(document_, text);
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPAllowFetch = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPAllowFetch = function (
     document_: ZipCspDoc | null | undefined,
     kind: unknown,
     url: unknown,
@@ -59,7 +60,7 @@ export function installInline(): void {
     return checkUrl(document_, kind, url, (extra || {}) as ZipCspExtra);
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPAllowInline = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPAllowInline = function (
     document_: ZipCspDoc | null | undefined,
     kind: unknown,
     node: unknown,
@@ -126,7 +127,7 @@ export function installInline(): void {
       try {
         node.__zipCSPInlinePosition = inlineExtra;
       } catch (error) {}
-      return globalThis.__zipCSPAllowInline(
+      return zipHost.__zipCSPAllowInline(
         document_,
         'script',
         node,
@@ -140,7 +141,7 @@ export function installInline(): void {
     });
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPAllowStyle = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPAllowStyle = function (
     node: ZipCspNode | null | undefined,
     url: unknown,
     text: unknown,
@@ -157,7 +158,7 @@ export function installInline(): void {
           ? inlinePosition(document_, text || '')
           : {};
       inlineStyleExtra.element = node;
-      return globalThis.__zipCSPAllowInline(
+      return zipHost.__zipCSPAllowInline(
         document_,
         inlineKind,
         node,

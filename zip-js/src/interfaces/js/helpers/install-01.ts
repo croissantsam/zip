@@ -1,5 +1,6 @@
 // Side-effect installation of the DOM interface helpers, part 2.
 // index.ts imports the parts in order, so each patch runs in source order.
+import { host as zipHost } from 'zip:host';
 import { PARSER_FORMS, plainGet, plainHas } from './core-types';
 import {
   FILES,
@@ -64,7 +65,7 @@ import { resetControls } from './validation-validity';
 import { selectWithPseudo, submitFormFrom } from './validity-details';
 import { performCommand } from './dialog-open';
 
-if (typeof globalThis.__zipLiveNodeList === 'function') {
+if (typeof zipHost.__zipLiveNodeList === 'function') {
   var wrapSelectors = function (prototype: object) {
     if (prototype === null || prototype === undefined) return;
     var all = (prototype as Element).querySelectorAll;
@@ -73,7 +74,7 @@ if (typeof globalThis.__zipLiveNodeList === 'function') {
       define(prototype, 'querySelectorAll', function (selector: string) {
         var found = selectWithPseudo(this, selector, all);
         if (found === null) return all.apply(this, arguments as unknown as [selector: string]);
-        return globalThis.__zipLiveNodeList(function () {
+        return zipHost.__zipLiveNodeList(function () {
           return found;
         });
       });
@@ -98,14 +99,14 @@ if (typeof globalThis.__zipLiveNodeList === 'function') {
   }
 }
 
-globalThis.__zipAdoptInterfaces = function (document) {
+zipHost.__zipAdoptInterfaces = function (document) {
   wrap(document as unknown as Document, 'createElement', 'createElement', 1);
   wrap(document as unknown as Document, 'createElementNS', 'createElementNS', 2);
 };
 
-globalThis.__zipAdoptElement = adopt as unknown as (...args: unknown[]) => unknown;
+zipHost.__zipAdoptElement = adopt as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipAdoptTree = adoptTree as unknown as (...args: unknown[]) => unknown;
+zipHost.__zipAdoptTree = adoptTree as unknown as (...args: unknown[]) => unknown;
 
 globalThis.__zipUserInputValue = function (element: El, raw: unknown) {
   if (element === null || typeof element !== 'object') return;
@@ -124,12 +125,12 @@ globalThis.__zipUserInputValue = function (element: El, raw: unknown) {
   USER_MODIFIED.add(element);
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipFormOwnerFor = function (element: El) {
+zipHost.__zipFormOwnerFor = function (element: El) {
   if (element === null || typeof element !== 'object') return null;
   return formOwner(element);
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipParserAssociate = function (control: El, form: El) {
+zipHost.__zipParserAssociate = function (control: El, form: El) {
   if (control === null || typeof control !== 'object') return;
   if (form === null || typeof form !== 'object') return;
   PARSER_FORMS.set(control, form);
@@ -166,8 +167,8 @@ getter(Element.prototype, 'labels', function () {
     }
     return found;
   }
-  return typeof globalThis.__zipLiveNodeList === 'function'
-    ? globalThis.__zipLiveNodeList(collect)
+  return typeof zipHost.__zipLiveNodeList === 'function'
+    ? zipHost.__zipLiveNodeList(collect)
     : collect();
 });
 
@@ -194,7 +195,7 @@ setter(Element.prototype, 'href', function (value) {
   this.setAttribute('href', String(value));
 });
 
-globalThis.__zipClickSetup = function (path: El[], bubbles: boolean, event: Event) {
+zipHost.__zipClickSetup = function (path: El[], bubbles: boolean, event: Event) {
   if (typeof globalThis.MouseEvent !== 'function') return null;
   if (!(event instanceof globalThis.MouseEvent)) return null;
   var target = activationTarget(path, bubbles);
@@ -239,7 +240,7 @@ globalThis.__zipClickSetup = function (path: El[], bubbles: boolean, event: Even
   };
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipClickFinish = function (
+zipHost.__zipClickFinish = function (
   token: ClickToken | null | undefined,
   event: Event,
   canceled: unknown,

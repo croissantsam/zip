@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { Document } from './document-class';
 
 export function installDesignMode(): void {
@@ -42,7 +43,7 @@ export function installDesignMode(): void {
     },
     configurable: true,
   });
-  globalThis.__zipDesignMode = function (document: Document): boolean {
+  zipHost.__zipDesignMode = function (document: Document): boolean {
     return DESIGN_MODE.get(document) === true;
   } as unknown as (...args: unknown[]) => unknown;
   // The command API belongs to an HTML document alone: another document
@@ -94,7 +95,7 @@ export function installDesignMode(): void {
 
   // `execCommand('delete')`: the selection goes, or the character before the
   // caret of a focused text control.
-  globalThis.__zipDeleteSelection = function (document: Document): boolean {
+  zipHost.__zipDeleteSelection = function (document: Document): boolean {
     var selection = (
       typeof globalThis.getSelection === 'function' ? globalThis.getSelection() : null
     ) as Selection | null | undefined;
@@ -119,7 +120,7 @@ export function installDesignMode(): void {
 
   // `execCommand('insertHTML')`: a focused text control takes the text of the
   // markup, and a design-mode document takes its nodes at the selection.
-  globalThis.__zipInsertHTML = function (document: Document, html: unknown): unknown {
+  zipHost.__zipInsertHTML = function (document: Document, html: unknown): unknown {
     var text = String(html);
     var parsed: Document | null = null;
     try {
@@ -132,7 +133,7 @@ export function installDesignMode(): void {
     var control = focusedControl(document);
     if (control !== null) {
       var plain = parsed === null || parsed.body === null ? text : parsed.body.textContent;
-      return globalThis.__zipInsertText(control, plain === null ? '' : String(plain));
+      return zipHost.__zipInsertText(control, plain === null ? '' : String(plain));
     }
     if (DESIGN_MODE.get(document) !== true) return false;
     var selection = (
@@ -151,7 +152,7 @@ export function installDesignMode(): void {
 
   // `execCommand('selectAll')`: the value of a focused text control, or the
   // contents of the topmost modal dialog, or the body of the document.
-  globalThis.__zipSelectAll = function (document: Document): boolean {
+  zipHost.__zipSelectAll = function (document: Document): boolean {
     var control = focusedControl(document);
     if (control !== null) {
       control.select!();
@@ -163,7 +164,7 @@ export function installDesignMode(): void {
     var body = document.body;
     if (selection === null || selection === undefined || body === null) return false;
     var target = body;
-    var topLayer = globalThis.__zipDialogTopLayer;
+    var topLayer = zipHost.__zipDialogTopLayer;
     if (Array.isArray(topLayer)) {
       for (var index = topLayer.length - 1; index >= 0; index--) {
         var dialog = topLayer[index] as Element | null | undefined;

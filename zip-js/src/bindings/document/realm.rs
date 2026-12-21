@@ -137,9 +137,7 @@ pub(crate) fn call_realm_factory(
     args: &[Local<'_, Value>],
     return_value: &mut ReturnValue<'_, Value>,
 ) {
-    let global = scope.get_current_context().global(scope);
-    let Some(function) = string(scope, global_name)
-        .and_then(|key| global.get(scope, key.into()))
+    let Some(function) = crate::js_modules::lookup(scope, global_name)
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;

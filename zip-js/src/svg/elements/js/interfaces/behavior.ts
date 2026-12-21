@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { SVG_NS, isSvg, plainGet } from './core.ts';
 import { CONSTRUCTORS } from './constructors.ts';
 import { namedFunction } from './accessors.ts';
@@ -396,28 +397,28 @@ export function installSvgMethod(
   );
 }
 installSvgMethod('createSVGLength', 0, function () {
-  return globalThis.__zipSvgMakeLength();
+  return zipHost.__zipSvgMakeLength();
 });
 installSvgMethod('createSVGNumber', 0, function () {
-  return globalThis.__zipSvgMakeNumber();
+  return zipHost.__zipSvgMakeNumber();
 });
 installSvgMethod('createSVGAngle', 0, function () {
-  return globalThis.__zipSvgMakeAngle();
+  return zipHost.__zipSvgMakeAngle();
 });
 installSvgMethod('createSVGRect', 0, function () {
-  return globalThis.__zipSvgMakeRect();
+  return zipHost.__zipSvgMakeRect();
 });
 installSvgMethod('createSVGPoint', 0, function () {
-  return globalThis.__zipSvgMakePoint();
+  return zipHost.__zipSvgMakePoint();
 });
 installSvgMethod('createSVGMatrix', 0, function () {
-  return globalThis.__zipSvgMakeMatrix();
+  return zipHost.__zipSvgMakeMatrix();
 });
 installSvgMethod('createSVGTransform', 0, function () {
-  return globalThis.__zipSvgMakeTransform();
+  return zipHost.__zipSvgMakeTransform();
 });
 installSvgMethod('createSVGTransformFromMatrix', 0, function (matrix: unknown) {
-  return globalThis.__zipSvgMakeTransform(matrix === undefined ? undefined : matrix);
+  return zipHost.__zipSvgMakeTransform(matrix === undefined ? undefined : matrix);
 });
 installSvgMethod('getElementById', 1, function (elementId: unknown) {
   var wanted = String(elementId);
@@ -485,8 +486,8 @@ installElementMethod(
   'setOrientToAngle',
   1,
   function (angle: unknown) {
-    var raw = globalThis.__zipSvgAngleRead(angle);
-    this.setAttribute('orient', globalThis.__zipSvgAngleText(raw) as string);
+    var raw = zipHost.__zipSvgAngleRead(angle);
+    this.setAttribute('orient', zipHost.__zipSvgAngleText(raw) as string);
   },
 );
 installElementMethod('SVGMarkerElement', ['marker'], 'setOrientToAuto', 0, function () {
@@ -498,7 +499,7 @@ export function smilMethod(
   receiver: unknown,
   arguments_: ArrayLike<unknown>,
 ): unknown {
-  var methods = globalThis.__zipSmilMethods as unknown as SmilMethods | undefined;
+  var methods = zipHost.__zipSmilMethods as unknown as SmilMethods | undefined;
   if (methods && typeof methods[name] === 'function') {
     return methods[name]!.apply(receiver, arguments_ as unknown as unknown[]);
   }
@@ -511,21 +512,21 @@ installElementMethod('SVGSVGElement', ['svg'], 'unpauseAnimations', 0, function 
   smilMethod('unpauseAnimations', this, arguments);
 });
 installElementMethod('SVGSVGElement', ['svg'], 'setCurrentTime', 1, function (seconds: unknown) {
-  if (globalThis.__zipSmilMethods as unknown) {
+  if (zipHost.__zipSmilMethods as unknown) {
     smilMethod('setCurrentTime', this, arguments);
     return;
   }
   ANIMATION_TIME.set(this, Number(seconds) || 0);
 });
 installElementMethod('SVGSVGElement', ['svg'], 'getCurrentTime', 0, function () {
-  if (globalThis.__zipSmilMethods as unknown) {
+  if (zipHost.__zipSmilMethods as unknown) {
     return smilMethod('getCurrentTime', this, arguments);
   }
   var time = ANIMATION_TIME.get(this);
   return time === undefined ? 0 : time;
 });
 installElementMethod('SVGSVGElement', ['svg'], 'animationsPaused', 0, function () {
-  if (globalThis.__zipSmilMethods as unknown) {
+  if (zipHost.__zipSmilMethods as unknown) {
     return smilMethod('animationsPaused', this, arguments) === true;
   }
   return false;

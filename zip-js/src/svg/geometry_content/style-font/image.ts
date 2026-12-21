@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { FetchAnswer, ImageSize } from './types';
 import { BASE64, XLINK_NS, parseNumberText } from './api';
 
@@ -126,12 +127,12 @@ export function loadText(element: Element, href: string, url: string): string | 
     }
     return null;
   }
-  if (typeof globalThis.__zipFetchSync !== 'function') return null;
+  if (typeof zipHost.__zipFetchSync !== 'function') return null;
   try {
     var doc = element.ownerDocument || globalThis.document;
     var referrer = doc && typeof doc.baseURI === 'string' ? doc.baseURI : '';
     var answer = (
-      globalThis.__zipFetchSync as unknown as (...args: unknown[]) => FetchAnswer | null | undefined
+      zipHost.__zipFetchSync as unknown as (...args: unknown[]) => FetchAnswer | null | undefined
     )('GET', url, '', null, 'follow', referrer, '', '', 'same-origin', 'cors', false);
     if (answer === null || answer === undefined) return null;
     var status = typeof answer[1] === 'number' ? answer[1] : 0;

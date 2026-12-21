@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { blockedResult, navigationBlocked } from './precommit';
 import { RECORDS, S } from './state';
 import {
@@ -152,8 +153,8 @@ export function traverseNavigation(self: Navigation, index: number, init: Naviga
       S.current = index;
       reindex();
       commitLocation(rec.url);
-      if (typeof globalThis.__zipHistorySetIndex === 'function') {
-        globalThis.__zipHistorySetIndex(index);
+      if (typeof zipHost.__zipHistorySetIndex === 'function') {
+        zipHost.__zipHistorySetIndex(index);
       }
       if (intercepted) {
         if (typeof pre.resolveCommitted === 'function') {
@@ -163,11 +164,11 @@ export function traverseNavigation(self: Navigation, index: number, init: Naviga
         dispatchCurrentEntryChange(self, 'traverse', before);
       }
       var stateText =
-        typeof globalThis.__zipHistoryCurrentStateText === 'function'
-          ? globalThis.__zipHistoryCurrentStateText()
+        typeof zipHost.__zipHistoryCurrentStateText === 'function'
+          ? zipHost.__zipHistoryCurrentStateText()
           : '';
-      if (typeof globalThis.__zipDispatchPopState === 'function') {
-        globalThis.__zipDispatchPopState(stateText);
+      if (typeof zipHost.__zipDispatchPopState === 'function') {
+        zipHost.__zipDispatchPopState(stateText);
       }
       prepareScroll(event, rec.url, rec.scrollY, intercepted);
       if (hashChange) {

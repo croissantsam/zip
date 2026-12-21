@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { NodeRecord } from './types';
 import { NodeList } from './constructors';
 import { DOMException } from './dom-exception';
@@ -14,7 +15,7 @@ export function listItem(list: unknown, index: unknown): NodeRecord | null {
   }
   var host = liveHosts.get(list as object);
   if (host !== undefined) {
-    return globalThis.__zipChildAt(host, Number(index)) as NodeRecord | null;
+    return zipHost.__zipChildAt(host, Number(index)) as NodeRecord | null;
   }
   var items = genericLiveNodes.get(list as object);
   if (items !== undefined) {
@@ -43,7 +44,7 @@ export function rememberCharacterData(node: NodeRecord, text: unknown, stored: u
   });
 }
 export function characterData(node: NodeRecord): string {
-  var stored: unknown = globalThis.__zipNodeRead(node, 'nodeValue');
+  var stored: unknown = zipHost.__zipNodeRead(node, 'nodeValue');
   if (stored === undefined || stored === null) {
     stored = '';
   }
@@ -54,8 +55,8 @@ export function characterData(node: NodeRecord): string {
   return stored as string;
 }
 export function setCharacterData(node: NodeRecord, text: string): void {
-  globalThis.__zipSetData(node, text);
-  var stored: unknown = globalThis.__zipNodeRead(node, 'nodeValue');
+  zipHost.__zipSetData(node, text);
+  var stored: unknown = zipHost.__zipNodeRead(node, 'nodeValue');
   rememberCharacterData(
     node,
     text,

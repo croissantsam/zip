@@ -22,22 +22,13 @@ pub(crate) use support::{dom_string, error, set_function, set_getter, string};
 pub(crate) use support::{throw_dom_error, throw_dom_exception, throw_type_error};
 pub(crate) use wrapper::{cached_node, node_from_object, node_object};
 
-/// The JavaScript classes behind the node wrappers.
-const CLASSES: &str = include_str!("classes/core.js");
-
 thread_local! {
     static REALM_IDS: std::cell::RefCell<i32> = const { std::cell::RefCell::new(0) };
 }
 
 /// Installs the JavaScript classes behind the node wrappers.
 fn install_classes(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the DOM classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the DOM classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the DOM classes"))?;
-    Ok(())
+    crate::js_modules::run(scope, "src/bindings/classes/core.js")
 }
 /// Installs the realm globals: the classes, the feature modules and the `document` object.
 pub(crate) fn install(

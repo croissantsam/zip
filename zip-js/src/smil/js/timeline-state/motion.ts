@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { SmilElement } from './types';
 import { H, XLINK_NS } from './state';
 import { computeMotionValue } from './motion-value';
@@ -214,13 +215,13 @@ export function motionPointAt(
         if (pathData === null) pathData = target.getAttribute('path');
         if (
           pathData === null &&
-          globalThis.__zipSvgGeometryAPI &&
-          typeof (globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi).shapeGeometry ===
+          zipHost.__zipSvgGeometryAPI &&
+          typeof (zipHost.__zipSvgGeometryAPI as unknown as SvgGeometryApi).shapeGeometry ===
             'function'
         ) {
           try {
             motionGeometry = (
-              globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi
+              zipHost.__zipSvgGeometryAPI as unknown as SvgGeometryApi
             ).shapeGeometry(target);
           } catch (error) {}
         }
@@ -229,10 +230,10 @@ export function motionPointAt(
   }
   if (motionGeometry !== null) {
     if (
-      typeof (globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi).geometryPointAt ===
+      typeof (zipHost.__zipSvgGeometryAPI as unknown as SvgGeometryApi).geometryPointAt ===
       'function'
     ) {
-      return (globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi).geometryPointAt(
+      return (zipHost.__zipSvgGeometryAPI as unknown as SvgGeometryApi).geometryPointAt(
         motionGeometry,
         progress,
       );
@@ -247,9 +248,9 @@ export function motionPointAt(
     if (
       calcMode === 'discrete' &&
       !hasMotionKeyPoints &&
-      typeof globalThis.__zipSvgPathVertices === 'function'
+      typeof zipHost.__zipSvgPathVertices === 'function'
     ) {
-      var vertices = globalThis.__zipSvgPathVertices(String(pathData)) as Array<{
+      var vertices = zipHost.__zipSvgPathVertices(String(pathData)) as Array<{
         x: number;
         y: number;
       }>;
@@ -271,8 +272,8 @@ export function motionPointAt(
         return { x: chosenVertex.x, y: chosenVertex.y, angle: direction };
       }
     }
-    if (typeof globalThis.__zipSvgPathPointAt === 'function') {
-      return globalThis.__zipSvgPathPointAt(
+    if (typeof zipHost.__zipSvgPathPointAt === 'function') {
+      return zipHost.__zipSvgPathPointAt(
         String(pathData),
         motionKeyPointFraction(animation, progress),
       ) as MotionPoint | null;

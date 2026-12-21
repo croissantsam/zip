@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { CustomDoc, CustomNode, CustomView } from './types';
 import { ELEMENT_REGISTRY, GLOBAL, ROOT_REGISTRY } from './state';
 
@@ -15,8 +16,8 @@ export function walk(node: CustomNode | null | undefined, visit: (node: CustomNo
     if (node.localName === 'template' && node.content !== null && node.content !== undefined) {
       return;
     }
-    if (shadowRootOf === null && typeof globalThis.__zipShadowRootOf === 'function') {
-      shadowRootOf = globalThis.__zipShadowRootOf as unknown as (
+    if (shadowRootOf === null && typeof zipHost.__zipShadowRootOf === 'function') {
+      shadowRootOf = zipHost.__zipShadowRootOf as unknown as (
         node: CustomNode,
       ) => CustomNode | null;
     }

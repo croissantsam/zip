@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { SVG } from './parse-state';
 import { report } from './report';
 import type { ConnDocument, ConnNode, ConnView } from './types';
@@ -106,8 +107,8 @@ export function javascriptMime(essence: string): boolean {
 // with nosniff and no usable MIME type blocks too.
 export function blockedByMime(contentType: unknown, nosniff: unknown): boolean {
   var extracted =
-    typeof globalThis.__zipExtractMimeType === 'function'
-      ? (globalThis.__zipExtractMimeType(contentType) as string)
+    typeof zipHost.__zipExtractMimeType === 'function'
+      ? (zipHost.__zipExtractMimeType(contentType) as string)
       : String(contentType || '');
   var essence = extracted.split(';')[0]!.trim().toLowerCase();
   if (nosniff === true && (essence === '' || !javascriptMime(essence))) {
@@ -141,8 +142,8 @@ export function determineNosniff(value: unknown): boolean {
 }
 
 export function scriptCharset(contentType: unknown): string | null | undefined {
-  if (typeof globalThis.__zipMimeCharset === 'function') {
-    return globalThis.__zipMimeCharset(contentType) as string | null;
+  if (typeof zipHost.__zipMimeCharset === 'function') {
+    return zipHost.__zipMimeCharset(contentType) as string | null;
   }
   var match = /;\s*charset\s*=\s*(?:"([^"]*)"|([^;\s]*))/i.exec(String(contentType || ''));
   return match === null ? null : match[1] !== undefined ? match[1] : match[2];

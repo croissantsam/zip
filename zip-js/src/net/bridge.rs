@@ -121,13 +121,9 @@ pub(crate) fn settle_in_realm(
     result: Result<Response, NetError>,
 ) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = v8::String::new(scope, "__zipNetSettle") else {
-        return;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
-        return;
-    };
-    let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {
+    let Some(function) = crate::js_modules::lookup(scope, "__zipNetSettle")
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
         return;
     };
     let (ok, status, status_text, headers, body, url, redirected, url_list) = match result {
@@ -208,13 +204,9 @@ pub(crate) fn part(scope: &mut PinScope<'_, '_>, id: RequestId, part: ResponsePa
 /// Reports one response piece in the realm of the current context.
 pub(crate) fn part_in_realm(scope: &mut PinScope<'_, '_>, id: RequestId, part: ResponsePart) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = v8::String::new(scope, "__zipNetPart") else {
-        return;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
-        return;
-    };
-    let Ok(function) = v8::Local::<v8::Function>::try_from(value) else {
+    let Some(function) = crate::js_modules::lookup(scope, "__zipNetPart")
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
+    else {
         return;
     };
     let (kind, status, second, third, fourth, redirected, url_list) = match part {

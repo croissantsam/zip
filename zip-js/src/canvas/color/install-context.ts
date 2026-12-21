@@ -9,18 +9,17 @@ import {
   setPaint,
 } from './context';
 import { elementImageEntry } from './element-image';
+import { setImageNaturalSizeReader } from '../../shared/image-natural-size';
 
 export function installContext(): void {
-  (globalThis as unknown as Record<string, unknown>)['__zipImageNaturalSize'] = function (
-    element: CanvasOwner,
-  ) {
-    var entry = elementImageEntry(element);
+  setImageNaturalSizeReader(function (element: unknown) {
+    var entry = elementImageEntry(element as CanvasOwner);
     if (entry.status !== 'ready' || entry.image === null) return null;
     return {
       width: (entry.image as ImageSourceData).width,
       height: (entry.image as ImageSourceData).height,
     };
-  };
+  });
 
   Object.defineProperty(CanvasRenderingContext2D.prototype, Symbol.toStringTag, {
     value: 'CanvasRenderingContext2D',

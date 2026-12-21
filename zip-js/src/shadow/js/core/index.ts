@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ShadowElement, ShadowInit } from './state';
 import {
   OPEN,
@@ -27,10 +28,10 @@ import {
 (function () {
   'use strict';
 
-  if ((globalThis.__zipShadowClasses as unknown as boolean) === true) {
+  if ((zipHost.__zipShadowClasses as unknown as boolean) === true) {
     return;
   }
-  (globalThis as unknown as { __zipShadowClasses: boolean }).__zipShadowClasses = true;
+  (zipHost as unknown as { __zipShadowClasses: boolean }).__zipShadowClasses = true;
 
   var SCHEDULED = false;
 
@@ -121,9 +122,9 @@ import {
       init !== null &&
       init!.customElementRegistry !== undefined &&
       init!.customElementRegistry !== null &&
-      typeof globalThis.__zipCustomElementShadowRoot === 'function'
+      typeof zipHost.__zipCustomElementShadowRoot === 'function'
     ) {
-      globalThis.__zipCustomElementShadowRoot(root, init!.customElementRegistry);
+      zipHost.__zipCustomElementShadowRoot(root, init!.customElementRegistry);
     }
     var rootRecordValue = {
       host: host,
@@ -152,8 +153,8 @@ import {
       configurable: true,
     });
     ROOT_LIST.add(root);
-    if (typeof globalThis.__zipMarkShadowRoot === 'function') {
-      globalThis.__zipMarkShadowRoot();
+    if (typeof zipHost.__zipMarkShadowRoot === 'function') {
+      zipHost.__zipMarkShadowRoot();
     }
     scheduleSlotChange();
     return root;
@@ -174,9 +175,9 @@ import {
         if (
           owner !== null &&
           owner !== undefined &&
-          typeof globalThis.__zipRealmGlobalOfDocument === 'function'
+          typeof zipHost.__zipRealmGlobalOfDocument === 'function'
         ) {
-          var ownerRealm = globalThis.__zipRealmGlobalOfDocument(owner) as unknown as {
+          var ownerRealm = zipHost.__zipRealmGlobalOfDocument(owner) as unknown as {
             __zipAttachShadowHere: (element: unknown, init: unknown) => unknown;
           } | null;
           if (
@@ -260,9 +261,9 @@ import {
         }
         if (
           el.hasAttribute('shadowrootcustomelementregistry') &&
-          typeof globalThis.__zipCustomElementShadowRoot === 'function'
+          typeof zipHost.__zipCustomElementShadowRoot === 'function'
         ) {
-          globalThis.__zipCustomElementShadowRoot(root, null);
+          zipHost.__zipCustomElementShadowRoot(root, null);
         }
         var created = hostRecord(host);
         if (created !== undefined) {
@@ -277,8 +278,8 @@ import {
         if (el.content !== null && el.content !== undefined) {
           root.appendChild(el.content);
         }
-        if (typeof globalThis.__zipAdoptTree === 'function') {
-          globalThis.__zipAdoptTree(root);
+        if (typeof zipHost.__zipAdoptTree === 'function') {
+          zipHost.__zipAdoptTree(root);
         }
         el.__zipDeclarativeRoot = root;
         el.__zipDeclarativeHost = host;
@@ -299,7 +300,7 @@ import {
   }
 
   (
-    globalThis as unknown as { __zipAttachDeclarativeShadowRoots: unknown }
+    zipHost as unknown as { __zipAttachDeclarativeShadowRoots: unknown }
   ).__zipAttachDeclarativeShadowRoots = function (nodes: ArrayLike<ShadowElement>) {
     for (var index = 0; index < nodes.length; index++) {
       attachDeclarativeIn(nodes[index], true);
@@ -313,8 +314,8 @@ import {
     dispatchEvent(event: unknown): unknown;
   }
   function plainAttribute(element: SlotElement, name: string): unknown {
-    if (globalThis.__zipGetAttributeNS !== undefined) {
-      return globalThis.__zipGetAttributeNS(element, '', name);
+    if (zipHost.__zipGetAttributeNS !== undefined) {
+      return zipHost.__zipGetAttributeNS(element, '', name);
     }
     return element.getAttribute(name);
   }
@@ -459,7 +460,7 @@ import {
   }
 
   // A tree write calls this hook: a slot assignment may change.
-  (globalThis as unknown as { __zipSlotMutation: unknown }).__zipSlotMutation = function () {
+  (zipHost as unknown as { __zipSlotMutation: unknown }).__zipSlotMutation = function () {
     scheduleSlotChange();
   };
 
@@ -493,7 +494,7 @@ import {
   };
 
   // The shadow root of a host, open or closed, for the post-connection walk.
-  (globalThis as unknown as { __zipShadowRootOf: unknown }).__zipShadowRootOf = function (
+  (zipHost as unknown as { __zipShadowRootOf: unknown }).__zipShadowRootOf = function (
     node: unknown,
   ) {
     var record = hostRecord(node);
@@ -548,7 +549,7 @@ import {
     }
   }
 
-  (globalThis as unknown as { __zipCloneShadow: unknown }).__zipCloneShadow = function (
+  (zipHost as unknown as { __zipCloneShadow: unknown }).__zipCloneShadow = function (
     original: unknown,
     copy: unknown,
   ) {
@@ -721,8 +722,8 @@ import {
     get: function () {
       var host = this.__zipInternalsHost;
       if (host === undefined) return null;
-      if (typeof globalThis.__zipFormOwnerFor === 'function') {
-        return globalThis.__zipFormOwnerFor(host);
+      if (typeof zipHost.__zipFormOwnerFor === 'function') {
+        return zipHost.__zipFormOwnerFor(host);
       }
       return null;
     },

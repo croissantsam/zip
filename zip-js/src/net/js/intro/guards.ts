@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { toByteString } from './bytes';
 import type { HeaderState, MimeType } from './types';
 // ---------------------------------------------------------------- names --
@@ -416,8 +417,8 @@ export function mimeTypeFromState(state: HeaderState): string {
 
 // Installs the MIME type globals the other script modules read.
 export function installGuardGlobals(): void {
-  globalThis.__zipExtractMimeType = extractMimeType;
-  globalThis.__zipMimeCharset = function (value: unknown) {
+  zipHost.__zipExtractMimeType = extractMimeType;
+  zipHost.__zipMimeCharset = function (value: unknown) {
     var mime = parseMimeType(extractMimeType(value));
     return mime === null ? null : mimeParameter(mime, 'charset');
   };

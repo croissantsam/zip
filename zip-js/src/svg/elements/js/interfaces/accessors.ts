@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { PARENTS, isSvg } from './core.ts';
 import { CONSTRUCTORS, interfaceOf } from './constructors.ts';
 import { ELEMENT_PROPS, findProperty, parsePair } from './property-specs.ts';
@@ -106,61 +107,61 @@ export function installAccessor(name: string) {
       var spec = findProperty(this, name);
       if (spec !== undefined) {
         if (spec.kind === 'length') {
-          return globalThis.__zipSvgAnimatedLength(this, spec.attr!, spec.defaultValue);
+          return zipHost.__zipSvgAnimatedLength(this, spec.attr!, spec.defaultValue);
         }
         if (spec.kind === 'angle') {
-          return globalThis.__zipSvgAnimatedAngle(this, spec.attr!, spec.defaultValue);
+          return zipHost.__zipSvgAnimatedAngle(this, spec.attr!, spec.defaultValue);
         }
         if (spec.kind === 'rect') {
-          return globalThis.__zipSvgAnimatedRect(this, spec.attr!);
+          return zipHost.__zipSvgAnimatedRect(this, spec.attr!);
         }
         if (spec.kind === 'preserveAspectRatio') {
-          return globalThis.__zipSvgAnimatedPreserveAspectRatio(this, spec.attr!);
+          return zipHost.__zipSvgAnimatedPreserveAspectRatio(this, spec.attr!);
         }
         if (spec.kind === 'number') {
-          return globalThis.__zipSvgAnimatedNumber(this, spec.attr!, spec.defaultValue);
+          return zipHost.__zipSvgAnimatedNumber(this, spec.attr!, spec.defaultValue);
         }
         if (spec.kind === 'integer') {
-          return globalThis.__zipSvgAnimatedInteger(this, spec.attr!, spec.defaultValue);
+          return zipHost.__zipSvgAnimatedInteger(this, spec.attr!, spec.defaultValue);
         }
         if (spec.kind === 'string') {
-          return globalThis.__zipSvgAnimatedString(this, spec.attr!);
+          return zipHost.__zipSvgAnimatedString(this, spec.attr!);
         }
         if (spec.kind === 'boolean') {
-          return globalThis.__zipSvgAnimatedBoolean(this, spec.attr!);
+          return zipHost.__zipSvgAnimatedBoolean(this, spec.attr!);
         }
         if (spec.kind === 'reflectedBoolean') {
           return this.hasAttribute(spec.attr!);
         }
         if (spec.kind === 'lengthList') {
-          return globalThis.__zipSvgAnimatedLengthList(this, spec.attr!);
+          return zipHost.__zipSvgAnimatedLengthList(this, spec.attr!);
         }
         if (spec.kind === 'numberList') {
-          return globalThis.__zipSvgAnimatedNumberList(this, spec.attr!);
+          return zipHost.__zipSvgAnimatedNumberList(this, spec.attr!);
         }
         if (spec.kind === 'transformList') {
-          return globalThis.__zipSvgAnimatedTransformList(this, spec.attr!);
+          return zipHost.__zipSvgAnimatedTransformList(this, spec.attr!);
         }
         if (spec.kind === 'points') {
-          var points = globalThis.__zipSvgPointList(this, spec.attr!);
-          globalThis.__zipSvgSyncList(points);
+          var points = zipHost.__zipSvgPointList(this, spec.attr!);
+          zipHost.__zipSvgSyncList(points);
           return points;
         }
         if (spec.kind === 'animatedPoints') {
-          var animatedPoints = globalThis.__zipSvgAnimatedPointList(this, spec.attr!);
-          globalThis.__zipSvgSyncList(animatedPoints);
+          var animatedPoints = zipHost.__zipSvgAnimatedPointList(this, spec.attr!);
+          zipHost.__zipSvgSyncList(animatedPoints);
           return animatedPoints;
         }
         if (spec.kind === 'stringList') {
-          var strings = globalThis.__zipSvgStringList(this, spec.attr!);
-          globalThis.__zipSvgSyncList(strings);
+          var strings = zipHost.__zipSvgStringList(this, spec.attr!);
+          zipHost.__zipSvgSyncList(strings);
           return strings;
         }
         if (spec.kind === 'pair' || spec.kind === 'pairInteger') {
-          return globalThis.__zipSvgPairNumber(this, spec);
+          return zipHost.__zipSvgPairNumber(this, spec);
         }
         if (spec.kind === 'enum') {
-          return globalThis.__zipSvgAnimatedEnumeration(this, spec.attr!, spec);
+          return zipHost.__zipSvgAnimatedEnumeration(this, spec.attr!, spec);
         }
         if (spec.kind === 'crossOrigin') {
           var cross = this.getAttribute(spec.attr!);
@@ -230,13 +231,13 @@ export function installAccessor(name: string) {
           return;
         }
         if (spec.kind === 'string') {
-          (globalThis.__zipSvgAnimatedString(this, spec.attr!) as { baseVal: unknown }).baseVal =
+          (zipHost.__zipSvgAnimatedString(this, spec.attr!) as { baseVal: unknown }).baseVal =
             value;
           return;
         }
         if (spec.kind === 'number') {
           (
-            globalThis.__zipSvgAnimatedNumber(this, spec.attr!, spec.defaultValue) as {
+            zipHost.__zipSvgAnimatedNumber(this, spec.attr!, spec.defaultValue) as {
               baseVal: unknown;
             }
           ).baseVal = value;
@@ -337,8 +338,9 @@ export interface SmilMethods {
 }
 
 export var PAIR_STATE = new WeakMap<object, PairState>();
-export var SVGAnimatedNumberPrototype: object | null =
-  globalThis.__zipSvgAnimatedNumberPrototype as object | null;
+export var SVGAnimatedNumberPrototype: object | null = zipHost.__zipSvgAnimatedNumberPrototype as
+  | object
+  | null;
 export function pairValue(object: object, animatedOnly: boolean): unknown {
   var state = PAIR_STATE.get(object)!;
   var spec = state.spec;
@@ -352,7 +354,7 @@ export function pairValue(object: object, animatedOnly: boolean): unknown {
   var pair = parsePair(raw, spec, animatedOnly);
   return pair[spec.index!];
 }
-(globalThis as unknown as { __zipSvgPairNumber: unknown }).__zipSvgPairNumber = function (
+(zipHost as unknown as { __zipSvgPairNumber: unknown }).__zipSvgPairNumber = function (
   element: Element,
   spec: PropertySpec,
 ) {
@@ -369,7 +371,7 @@ export function pairWrapper(element: Element, key: string, spec: PropertySpec): 
   if (table[key] === undefined) {
     var prototype =
       spec.kind === 'pairInteger'
-        ? (globalThis.__zipSvgAnimatedIntegerPrototype as object | null)
+        ? (zipHost.__zipSvgAnimatedIntegerPrototype as object | null)
         : SVGAnimatedNumberPrototype;
     var object = Object.create(prototype);
     PAIR_STATE.set(object, { element: element, spec: spec });
@@ -377,7 +379,7 @@ export function pairWrapper(element: Element, key: string, spec: PropertySpec): 
   }
   return table[key];
 }
-(globalThis as unknown as { __zipSvgPairRead: unknown }).__zipSvgPairRead = function (
+(zipHost as unknown as { __zipSvgPairRead: unknown }).__zipSvgPairRead = function (
   object: object,
   animated: unknown,
 ) {
@@ -385,7 +387,7 @@ export function pairWrapper(element: Element, key: string, spec: PropertySpec): 
   if (state === undefined) return undefined;
   return pairValue(object, animated === true);
 };
-(globalThis as unknown as { __zipSvgPairWrite: unknown }).__zipSvgPairWrite = function (
+(zipHost as unknown as { __zipSvgPairWrite: unknown }).__zipSvgPairWrite = function (
   object: object,
   value: unknown,
 ) {

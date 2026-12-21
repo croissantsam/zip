@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { NodeRecord } from './types';
 import { Element, DocumentFragment } from './constructors';
 import { requireArguments, staticList, convertNodes, collectNodes, insertNodes } from './helpers';
@@ -6,12 +7,12 @@ export function installParentNode(): void {
   var parentNodeMethods = {
     querySelector: function (this: NodeRecord, selector: unknown) {
       requireArguments('querySelector', 1, arguments.length);
-      var found = globalThis.__zipQuerySelector(this, String(selector));
+      var found = zipHost.__zipQuerySelector(this, String(selector));
       return found === undefined ? null : found;
     },
     querySelectorAll: function (this: NodeRecord, selector: unknown) {
       requireArguments('querySelectorAll', 1, arguments.length);
-      return staticList(globalThis.__zipQueryAll(this, String(selector)) as NodeRecord[]);
+      return staticList(zipHost.__zipQueryAll(this, String(selector)) as NodeRecord[]);
     },
     append: function (this: NodeRecord) {
       insertNodes(this, convertNodes(this, arguments), null);
@@ -30,7 +31,7 @@ export function installParentNode(): void {
       } else if (nodes.length > 1) {
         node = collectNodes(this, nodes);
       }
-      globalThis.__zipReplaceAll(this, node);
+      zipHost.__zipReplaceAll(this, node);
     },
   };
   (globalThis as unknown as { __zipParentNode: unknown }).__zipParentNode = parentNodeMethods;

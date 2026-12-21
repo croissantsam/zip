@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { BasicElement, EvalFrame, KeyframeFrame, KeyframeOwner } from './types';
 import { CSS_START, attributeOrInline, inlineMap, now, parseDeclarations } from './state';
 import { parseEasing, parseTime } from './timing';
@@ -225,7 +226,7 @@ export function expandAnimationShorthand(map: Record<string, string>): void {
   if (timing !== null) map['animation-timing-function'] = timing;
 }
 export function cssAnimationValue(element: KeyframeOwner, prop: string): string | null {
-  if ((globalThis.__zipSkipCssAnimationLookup as unknown as boolean) === true) return null;
+  if ((zipHost.__zipSkipCssAnimationLookup as unknown as boolean) === true) return null;
   if (!animationsApply(element)) return null;
   var map = animMap(element, inlineMap, stylesheetAnimationMap, expandAnimationShorthand);
   var names = animNames(map);

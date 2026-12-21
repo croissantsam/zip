@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { Box, HitElement } from './types';
 import { API, SVG_NS } from './state';
 import { flatDescendants, htmlHitTest, svgHitTest } from './hit-test';
@@ -67,7 +68,7 @@ export function documentHitTestWithCache(
   if (root === null || root === undefined) return null;
   if (typeof API.layoutBoxes !== 'function') return null;
   var boxes = API.layoutBoxes(root);
-  var modalLayer = globalThis.__zipDialogTopLayer;
+  var modalLayer = zipHost.__zipDialogTopLayer;
   if (Array.isArray(modalLayer)) {
     for (var mti = modalLayer.length - 1; mti >= 0; mti--) {
       var modalDialog = modalLayer[mti] as Element | null | undefined;

@@ -1,4 +1,5 @@
 // SVG stroke hit testing: isPointInStroke.
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -85,7 +86,7 @@
     pointInStrokeElement: (element: SvgStrokeElement, point: SvgPoint) => boolean;
     pointInStrokeArea: (element: SvgStrokeElement, point: SvgPoint) => boolean;
   }
-  var API = globalThis.__zipSvgGeometryAPI as unknown as SvgStrokeAPI;
+  var API = zipHost.__zipSvgGeometryAPI as unknown as SvgStrokeAPI;
   var SVG_NS = API.SVG_NS;
   var parseNumberText = API.parseNumberText;
   var supported = API.hitSupported;

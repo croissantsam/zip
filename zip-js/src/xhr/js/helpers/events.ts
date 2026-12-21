@@ -1,7 +1,9 @@
+import { host as zipHost } from 'zip:host';
 import type { XhrState, ZipXhrGlobals, ZipXhrRequest } from './types';
 import { ACTIVE, stateOf } from './state';
 import { fireUpload } from './upload';
 import { XMLHttpRequest } from './xhr';
+import { hasTrustedEvent, makeTrustedEvent } from '../../../shared/trusted-event';
 
 export function headerValue(state: XhrState, name: string): [string, string] | null {
   for (var index = 0; index < state.headers_sent.length; index++) {
@@ -164,11 +166,11 @@ export var PROGRESS: Record<string, boolean> = {
 };
 
 export function makeEvent(type: string, target: unknown, loaded: number, total: number): Event {
-  if (typeof globalThis.__zipTrustedEvent !== 'function') {
+  if (!hasTrustedEvent()) {
     return { type: type, target: target, currentTarget: target } as unknown as Event;
   }
   var kind = PROGRESS[type] === true ? 'progress' : 'event';
-  return globalThis.__zipTrustedEvent(
+  return makeTrustedEvent(
     kind,
     type,
     {
@@ -226,24 +228,24 @@ export function clearTimeoutTimer(state: XhrState): void {
 export function cancelNetwork(request: ZipXhrRequest): void {
   var state = stateOf(request);
   if (state.id >= 0) {
-    if (typeof globalThis.__zipFetchCancel === 'function') {
-      globalThis.__zipFetchCancel(state.id);
+    if (typeof zipHost.__zipFetchCancel === 'function') {
+      zipHost.__zipFetchCancel(state.id);
     }
     if (
-      (globalThis as unknown as ZipXhrGlobals).__zipXhrPending !== undefined &&
-      (globalThis as unknown as ZipXhrGlobals).__zipXhrPending !== null &&
-      typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrPending!.delete === 'function'
+      (zipHost as unknown as ZipXhrGlobals).__zipXhrPending !== undefined &&
+      (zipHost as unknown as ZipXhrGlobals).__zipXhrPending !== null &&
+      typeof (zipHost as unknown as ZipXhrGlobals).__zipXhrPending!.delete === 'function'
     ) {
-      (globalThis as unknown as { __zipXhrPending: Map<number, unknown> }).__zipXhrPending.delete(
+      (zipHost as unknown as { __zipXhrPending: Map<number, unknown> }).__zipXhrPending.delete(
         state.id,
       );
     }
     if (
-      (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
-      (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null &&
-      typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrParts!.delete === 'function'
+      (zipHost as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
+      (zipHost as unknown as ZipXhrGlobals).__zipXhrParts !== null &&
+      typeof (zipHost as unknown as ZipXhrGlobals).__zipXhrParts!.delete === 'function'
     ) {
-      (globalThis as unknown as { __zipXhrParts: Map<number, unknown> }).__zipXhrParts.delete(
+      (zipHost as unknown as { __zipXhrParts: Map<number, unknown> }).__zipXhrParts.delete(
         state.id,
       );
     }

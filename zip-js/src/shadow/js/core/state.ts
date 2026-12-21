@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 export interface ShadowRecord {
   host?: ShadowElement;
   root?: ShadowElement;
@@ -118,7 +119,7 @@ accessor(ShadowRoot.prototype, 'host', function () {
   return recordOf(this).host;
 });
 accessor(ShadowRoot.prototype, 'activeElement', function () {
-  var helper = globalThis.__zipShadowRootActiveElement;
+  var helper = zipHost.__zipShadowRootActiveElement;
   return typeof helper === 'function' ? helper(this) : null;
 });
 accessor(ShadowRoot.prototype, 'mode', function () {
@@ -141,11 +142,11 @@ accessor(
   'innerHTML',
   function () {
     recordOf(this);
-    return globalThis.__zipInnerHTML(this);
+    return zipHost.__zipInnerHTML(this);
   },
   function (value) {
     recordOf(this);
-    globalThis.__zipSetInnerHTML(this, String(value));
+    zipHost.__zipSetInnerHTML(this, String(value));
   },
 );
 

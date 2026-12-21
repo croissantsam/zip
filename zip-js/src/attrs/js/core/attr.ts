@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type {
   AttributeRow,
   AttributeRows,
@@ -68,7 +69,7 @@ export function valueOf(attr: object): string {
   if (row !== null) {
     return row[3];
   }
-  var stored = globalThis.__zipAttributeGet(state.element, infoOf(attr).name, true);
+  var stored = zipHost.__zipAttributeGet(state.element, infoOf(attr).name, true);
   return stored === null ? '' : String(stored);
 }
 
@@ -82,7 +83,7 @@ export function setValue(attr: object, value: unknown): void {
   var row = rowOf(state, rowsOf(state.element) || []);
   if (row !== null) {
     var namespace = row[4] === null || row[4] === undefined ? '' : String(row[4]);
-    globalThis.__zipAttributeSetNS(state.element, namespace, row[2], row[1], text);
+    zipHost.__zipAttributeSetNS(state.element, namespace, row[2], row[1], text);
     return;
   }
   globalThis.__zipAttributeSet(state.element, infoOf(attr).name, text);

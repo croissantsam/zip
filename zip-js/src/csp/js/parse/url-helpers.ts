@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ZipCspDoc, ZipCspNode, ZipCspPolicy } from './types';
 export function documentUrl(document_: ZipCspDoc | null | undefined): string {
   if (
@@ -131,7 +132,7 @@ export function base64ToHex(value: unknown): string | null {
 }
 
 export function inlineHashMatches(list: ArrayLike<unknown>, text: unknown): boolean {
-  if (typeof text !== 'string' || typeof globalThis.__zipCSPDigest !== 'function') {
+  if (typeof text !== 'string' || typeof zipHost.__zipCSPDigest !== 'function') {
     return false;
   }
   var computed: Record<string, string> = {};
@@ -150,7 +151,7 @@ export function inlineHashMatches(list: ArrayLike<unknown>, text: unknown): bool
     var expected = base64ToHex(inner.slice(dash + 1));
     if (expected === null) continue;
     if (computed[algorithm] === undefined) {
-      computed[algorithm] = String(globalThis.__zipCSPDigest(algorithm, text)).toLowerCase();
+      computed[algorithm] = String(zipHost.__zipCSPDigest(algorithm, text)).toLowerCase();
     }
     if (computed[algorithm] === expected) return true;
   }

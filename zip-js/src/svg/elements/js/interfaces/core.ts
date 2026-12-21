@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 export var SVG_NS = 'http://www.w3.org/2000/svg';
 export var HTML_NS = 'http://www.w3.org/1999/xhtml';
 
@@ -9,15 +10,12 @@ export function isSvg(value: unknown): boolean {
   return value !== null && typeof value === 'object' && (value as Element).namespaceURI === SVG_NS;
 }
 export function plainGet(element: Element, name: string): string | null {
-  if (typeof globalThis.__zipGetAttributeNS === 'function') {
-    var byNamespace = globalThis.__zipGetAttributeNS(element, '', name) as
-      | string
-      | null
-      | undefined;
+  if (typeof zipHost.__zipGetAttributeNS === 'function') {
+    var byNamespace = zipHost.__zipGetAttributeNS(element, '', name) as string | null | undefined;
     return byNamespace === undefined ? null : byNamespace;
   }
-  if (typeof globalThis.__zipAttributeGet === 'function') {
-    var byName = globalThis.__zipAttributeGet(element, name, false) as string | null | undefined;
+  if (typeof zipHost.__zipAttributeGet === 'function') {
+    var byName = zipHost.__zipAttributeGet(element, name, false) as string | null | undefined;
     return byName === undefined ? null : byName;
   }
   return typeof element.getAttribute === 'function' ? element.getAttribute(name) : null;

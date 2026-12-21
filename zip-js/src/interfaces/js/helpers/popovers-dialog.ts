@@ -2,6 +2,7 @@
 import { plainGet, plainHas } from './core-types';
 import { asciiLower } from './tables-data';
 import { trustedEvent } from './form-state';
+import { makeTrustedEvent } from '../../../shared/trusted-event';
 import { DIALOG_MODAL, DIALOG_RETURN } from './validity-state';
 import type { El } from './focus-inert';
 import { dialogOpen } from './focus-inert';
@@ -309,10 +310,8 @@ export function dialogToggleEvent(
     newState: newState,
     source: (source === undefined ? null : source) as Element | null,
   };
-  if (typeof globalThis.__zipTrustedEvent === 'function') {
-    var trusted = globalThis.__zipTrustedEvent('toggle', type, init);
-    if (trusted !== undefined && trusted !== null) return trusted as Event;
-  }
+  var trusted = makeTrustedEvent('toggle', type, init);
+  if (trusted !== undefined && trusted !== null) return trusted as Event;
   if (typeof globalThis.ToggleEvent === 'function') {
     return new globalThis.ToggleEvent(type, init);
   }

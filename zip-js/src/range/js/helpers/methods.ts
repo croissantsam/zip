@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { RangeBoundaryPoint, RangeSelf, RangeStateLike } from './types';
 import { at, sync } from './log';
 import { Range, makeRangeLike, selectNode } from './range';
@@ -481,10 +482,7 @@ var METHODS = {
     var node: Node | null = root;
     while (node !== null) {
       if (isText(node)) {
-        if (
-          typeof globalThis.__zipIsNodeInert === 'function' &&
-          globalThis.__zipIsNodeInert(node)
-        ) {
+        if (typeof zipHost.__zipIsNodeInert === 'function' && zipHost.__zipIsNodeInert(node)) {
           node = nextInTreeOrder(node, root);
           continue;
         }

@@ -30,25 +30,9 @@
 //! only if the host exposes a cancel bridge (the `fetch` path owns it).
 
 use crate::ScriptError;
-use crate::bindings::{error, string};
 use v8::PinScope;
-
-/// The `XMLHttpRequest` class of one realm.
-const CLASSES: &str = include_str!("js/helpers.js");
-
-/// The jis0208 index of the Encoding standard as base64, two little-endian
-/// bytes per pointer, for the Shift_JIS decoder of `XMLHttpRequest`.
-const SHIFT_JIS_INDEX: &str = include_str!("xhr_jis0208.txt");
 
 /// Installs the `XMLHttpRequest` class into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = CLASSES.replace("__SHIFT_JIS_INDEX__", SHIFT_JIS_INDEX);
-    let source =
-        string(scope, &source).ok_or_else(|| error("cannot allocate the XMLHttpRequest class"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the XMLHttpRequest class"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the XMLHttpRequest class"))?;
-    Ok(())
+    crate::js_modules::run(scope, "src/xhr/js/helpers.js")
 }

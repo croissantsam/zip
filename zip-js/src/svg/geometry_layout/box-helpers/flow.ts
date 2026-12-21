@@ -1,5 +1,6 @@
 // HTML, SVG and MathML flow layout inside a box.
 
+import { host as zipHost } from 'zip:host';
 import type { FlowBox, LineState, SideValues, TreeNode, ViewportSize } from './types';
 import { HTML_NS, MATHML_NS, SVG_NS } from './context';
 import {
@@ -44,11 +45,8 @@ export function outerHintWidth(element: TreeNode, basis: number | undefined) {
     var ownWidth = parseLength(styleValue(element, 'width'), basis);
     if (ownWidth === null) {
       ownWidth = 0;
-      if (
-        isInlineHtmlElement(element) &&
-        typeof globalThis.__zipSvgHtmlInlineWidth === 'function'
-      ) {
-        ownWidth = globalThis.__zipSvgHtmlInlineWidth(element) as number;
+      if (isInlineHtmlElement(element) && typeof zipHost.__zipSvgHtmlInlineWidth === 'function') {
+        ownWidth = zipHost.__zipSvgHtmlInlineWidth(element) as number;
       } else {
         var children = flatElementChildren(element);
         for (var index = 0; index < children.length; index++) {
@@ -506,8 +504,8 @@ export function placeInlineHtml(
   var padding = edges.padding;
   var border = edges.border;
   var layout = (
-    typeof globalThis.__zipSvgHtmlTextLayout === 'function'
-      ? globalThis.__zipSvgHtmlTextLayout(child)
+    typeof zipHost.__zipSvgHtmlTextLayout === 'function'
+      ? zipHost.__zipSvgHtmlTextLayout(child)
       : { width: 0, height: 0 }
   ) as { width?: number; height?: number };
   var contentWidth = Math.max(0, layout.width || 0);

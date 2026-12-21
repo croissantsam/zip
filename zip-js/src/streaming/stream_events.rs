@@ -10,16 +10,14 @@ pub(super) fn report_script_error(scope: &mut PinScope<'_, '_>, message: &str) {
         return;
     };
     let global = scope.get_current_context().global(scope);
-    if let Some(key) = string(scope, "__zipStreamReportError") {
-        if let Some(value) = global.get(scope, key.into()) {
-            if value.is_function() {
-                let function = value.cast::<v8::Function>();
-                let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-                let try_catch = try_catch.init();
-                let _ = function.call(&try_catch, global.into(), &[message_value.into()]);
-                return;
-            }
-        }
+    if let Some(value) = crate::js_modules::lookup(scope, "__zipStreamReportError")
+        && value.is_function()
+    {
+        let function = value.cast::<v8::Function>();
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let try_catch = try_catch.init();
+        let _ = function.call(&try_catch, global.into(), &[message_value.into()]);
+        return;
     }
     let Some(key) = string(scope, "__zipHarness") else {
         return;
@@ -51,8 +49,7 @@ pub(super) fn parser_script_text(
     fallback: &str,
 ) -> Option<String> {
     let global = scope.get_current_context().global(scope);
-    let function = string(scope, "__zipParserScriptText")
-        .and_then(|key| global.get(scope, key.into()))
+    let function = crate::js_modules::lookup(scope, "__zipParserScriptText")
         .filter(|value| value.is_function());
     let Some(function) = function else {
         return Some(fallback.to_owned());
@@ -78,13 +75,10 @@ pub(super) fn call_nodes_hook(scope: &mut PinScope<'_, '_>, name: &str, nodes: &
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, name) else {
+    let Some(value) = crate::js_modules::lookup(scope, name) else {
         return;
     };
-    let Some(function) = global
-        .get(scope, key.into())
-        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
-    else {
+    let Some(function) = Local::<v8::Function>::try_from(value).ok() else {
         return;
     };
     let array = Array::new(scope, nodes.len() as i32);
@@ -107,13 +101,10 @@ pub(super) fn call_nodes_hook_flag(
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, name) else {
+    let Some(value) = crate::js_modules::lookup(scope, name) else {
         return;
     };
-    let Some(function) = global
-        .get(scope, key.into())
-        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
-    else {
+    let Some(function) = Local::<v8::Function>::try_from(value).ok() else {
         return;
     };
     let array = Array::new(scope, nodes.len() as i32);
@@ -132,10 +123,7 @@ pub(super) fn call_nodes_hook_flag(
 
 pub(super) fn call_global(scope: &mut PinScope<'_, '_>, name: &str) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, name) else {
-        return;
-    };
-    let Some(value) = global.get(scope, key.into()) else {
+    let Some(value) = crate::js_modules::lookup(scope, name) else {
         return;
     };
     if !value.is_function() {
@@ -157,13 +145,10 @@ pub(super) fn update_style_pending(
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let Some(hook_key) = string(scope, "__zipSetStylePending") else {
+    let Some(value) = crate::js_modules::lookup(scope, "__zipSetStylePending") else {
         return;
     };
-    let Some(hook) = global
-        .get(scope, hook_key.into())
-        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
-    else {
+    let Some(hook) = Local::<v8::Function>::try_from(value).ok() else {
         return;
     };
     let open: HashSet<NodeId> = if clear_all {

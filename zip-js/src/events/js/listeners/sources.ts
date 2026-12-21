@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { EventTarget, dispatchEvent } from './dispatch';
 import { MessageEvent } from './event-classes';
 import { Event } from './event';
@@ -42,8 +43,8 @@ export function EventSource(
   var doc = cspDocumentForNetwork();
   if (
     doc &&
-    typeof globalThis.__zipCSPAllowFetch === 'function' &&
-    globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, {}) === false
+    typeof zipHost.__zipCSPAllowFetch === 'function' &&
+    zipHost.__zipCSPAllowFetch(doc, 'connect-src', href, {}) === false
   ) {
     this.readyState = 2;
     setTimeout(function () {
@@ -52,17 +53,15 @@ export function EventSource(
     return;
   }
   var redirected = false;
-  if (typeof globalThis.__zipFetchSync === 'function') {
+  if (typeof zipHost.__zipFetchSync === 'function') {
     try {
       var page =
-        typeof globalThis.__zipPolicyPageUrl === 'function'
-          ? globalThis.__zipPolicyPageUrl(doc)
-          : href;
+        typeof zipHost.__zipPolicyPageUrl === 'function' ? zipHost.__zipPolicyPageUrl(doc) : href;
       var policy =
-        typeof globalThis.__zipReferrerPolicyOf === 'function'
-          ? globalThis.__zipReferrerPolicyOf(doc)
+        typeof zipHost.__zipReferrerPolicyOf === 'function'
+          ? zipHost.__zipReferrerPolicyOf(doc)
           : 'strict-origin-when-cross-origin';
-      var answer = globalThis.__zipFetchSync(
+      var answer = zipHost.__zipFetchSync(
         'GET',
         href,
         '',
@@ -92,8 +91,8 @@ export function EventSource(
           var next = new URL(location as string, href).href;
           if (
             doc &&
-            typeof globalThis.__zipCSPAllowFetch === 'function' &&
-            globalThis.__zipCSPAllowFetch(doc, 'connect-src', next, { blockedURI: href }) === false
+            typeof zipHost.__zipCSPAllowFetch === 'function' &&
+            zipHost.__zipCSPAllowFetch(doc, 'connect-src', next, { blockedURI: href }) === false
           ) {
             this.readyState = 2;
             setTimeout(function () {
@@ -113,8 +112,8 @@ export function EventSource(
         var redirectTarget = new URL(locationParam, href).href;
         if (
           doc &&
-          typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          globalThis.__zipCSPAllowFetch(doc, 'connect-src', redirectTarget, {
+          typeof zipHost.__zipCSPAllowFetch === 'function' &&
+          zipHost.__zipCSPAllowFetch(doc, 'connect-src', redirectTarget, {
             blockedURI: href,
           }) === false
         ) {
@@ -177,8 +176,8 @@ export function WebSocket(this: WebSocketInstance, url: unknown, protocols: unkn
   this.binaryType = 'blob';
   var self = this;
   var doc = cspDocumentForNetwork();
-  if (typeof globalThis.__zipMixedContentURL === 'function') {
-    var mixedHref = globalThis.__zipMixedContentURL(href, 'websocket', doc) as string | null;
+  if (typeof zipHost.__zipMixedContentURL === 'function') {
+    var mixedHref = zipHost.__zipMixedContentURL(href, 'websocket', doc) as string | null;
     if (mixedHref === null) {
       this.readyState = 3;
       setTimeout(function () {
@@ -194,8 +193,8 @@ export function WebSocket(this: WebSocketInstance, url: unknown, protocols: unkn
   else if (checkUrl.slice(0, 6) === 'wss://') checkUrl = 'https://' + checkUrl.slice(6);
   if (
     doc &&
-    typeof globalThis.__zipCSPAllowFetch === 'function' &&
-    globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, { blockedURI: checkUrl }) === false
+    typeof zipHost.__zipCSPAllowFetch === 'function' &&
+    zipHost.__zipCSPAllowFetch(doc, 'connect-src', href, { blockedURI: checkUrl }) === false
   ) {
     this.readyState = 3;
     setTimeout(function () {
@@ -204,7 +203,7 @@ export function WebSocket(this: WebSocketInstance, url: unknown, protocols: unkn
     }, 0);
     return;
   }
-  if (/redirect\.py\?/.test(checkUrl) && typeof globalThis.__zipFetchSync === 'function') {
+  if (/redirect\.py\?/.test(checkUrl) && typeof zipHost.__zipFetchSync === 'function') {
     try {
       var locationValue = new URL(checkUrl).searchParams.get('location');
       if (locationValue) {
@@ -214,8 +213,8 @@ export function WebSocket(this: WebSocketInstance, url: unknown, protocols: unkn
         else if (nextHref.slice(0, 6) === 'wss://') nextHref = 'https://' + nextHref.slice(6);
         if (
           doc &&
-          typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          globalThis.__zipCSPAllowFetch(doc, 'connect-src', nextHref, {
+          typeof zipHost.__zipCSPAllowFetch === 'function' &&
+          zipHost.__zipCSPAllowFetch(doc, 'connect-src', nextHref, {
             blockedURI: nextHref,
           }) === false
         ) {
@@ -232,9 +231,9 @@ export function WebSocket(this: WebSocketInstance, url: unknown, protocols: unkn
   setTimeout(function () {
     if (self.readyState !== 0) return;
     var reply = null;
-    if (typeof globalThis.__zipWebSocketEcho === 'function') {
+    if (typeof zipHost.__zipWebSocketEcho === 'function') {
       try {
-        reply = globalThis.__zipWebSocketEcho(href, 'echo');
+        reply = zipHost.__zipWebSocketEcho(href, 'echo');
       } catch (error) {
         reply = null;
       }
@@ -313,8 +312,8 @@ export function WebTransport(this: WebTransportInstance, url: unknown, options: 
   }
   if (
     doc &&
-    typeof globalThis.__zipCSPAllowFetch === 'function' &&
-    globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, extra) === false
+    typeof zipHost.__zipCSPAllowFetch === 'function' &&
+    zipHost.__zipCSPAllowFetch(doc, 'connect-src', href, extra) === false
   ) {
     throw new DOMException('WebTransport connection blocked', 'WebTransportError');
   }

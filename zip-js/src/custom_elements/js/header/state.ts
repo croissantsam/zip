@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { CustomDefinition, CustomNode, CustomRegistryRecord, CustomState } from './types';
 
 export var XHTML = 'http://www.w3.org/1999/xhtml';
@@ -189,9 +190,8 @@ export function recordOf(registry: object): CustomRegistryRecord {
 }
 
 export function activateLocal() {
-  (globalThis as unknown as { __zipCustomElementsActive: boolean }).__zipCustomElementsActive =
-    true;
-  if (typeof globalThis.__zipMarkCustomElements === 'function') {
-    globalThis.__zipMarkCustomElements();
+  (zipHost as unknown as { __zipCustomElementsActive: boolean }).__zipCustomElementsActive = true;
+  if (typeof zipHost.__zipMarkCustomElements === 'function') {
+    zipHost.__zipMarkCustomElements();
   }
 }

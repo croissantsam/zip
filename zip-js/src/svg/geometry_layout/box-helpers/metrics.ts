@@ -5,6 +5,7 @@ import { API, HTML_NS, MATHML_NS, SVG_NS } from './context';
 import { parseLength, styleValue } from './style';
 import { viewportRect } from './viewport';
 import { inSkippedSubtree, layoutDocumentBoxes } from './layout';
+import { imageNaturalSize } from '../../../shared/image-natural-size';
 export function clientRect(x: number, y: number, width: number, height: number) {
   return {
     x: x,
@@ -255,10 +256,10 @@ Object.defineProperty(Element.prototype, 'offsetParent', {
 
 export function clientSize(element: TreeNode, axis: string) {
   if (element === null || typeof element !== 'object' || element.nodeType !== 1) return 0;
-  if (element.localName === 'img' && typeof globalThis.__zipImageNaturalSize === 'function') {
+  if (element.localName === 'img') {
     var natural: Record<string, number> | null = null;
     try {
-      natural = globalThis.__zipImageNaturalSize(element) as Record<string, number> | null;
+      natural = imageNaturalSize(element) as Record<string, number> | null;
     } catch (error) {
       natural = null;
     }

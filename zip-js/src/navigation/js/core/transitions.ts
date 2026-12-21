@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { S } from './state';
 import { applyScrollForURL } from './scroll';
 import type { NavigateEvent } from './navigate-event';
@@ -137,8 +138,8 @@ export function clearTransition(event: NavigateEvent) {
 }
 
 export function focusGenerationNow() {
-  if (typeof globalThis.__zipFocusGeneration === 'function') {
-    return Number(globalThis.__zipFocusGeneration()) || 0;
+  if (typeof zipHost.__zipFocusGeneration === 'function') {
+    return Number(zipHost.__zipFocusGeneration()) || 0;
   }
   return 0;
 }

@@ -28,7 +28,6 @@ mod messaging;
 mod state;
 
 use crate::ScriptError;
-use crate::bindings::{error, set_function, string};
 use v8::PinScope;
 
 pub(crate) use state::{clear, current_worker_id, pump, with_worker_context};
@@ -36,32 +35,11 @@ pub(crate) use state::{clear, current_worker_id, pump, with_worker_context};
 use install::worker_create;
 use messaging::{worker_post_to_worker, worker_terminate, worker_timer_fire};
 
-/// The minimal worker global, installed before the shared feature modules.
-const PREAMBLE: &str = include_str!("js/preamble.js");
-
-/// The worker-only classes and methods, installed after the shared modules.
-const SURFACE: &str = include_str!("js/surface.js");
-
-/// The page-side `Worker` class and the delivery hooks of one realm.
-const PAGE: &str = include_str!("js/page.js");
-
 /// Installs the page-side `Worker` class and its host bridge in one realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipWorkerCreate", worker_create);
-    set_function(
-        scope,
-        global,
-        "__zipWorkerPostToWorker",
-        worker_post_to_worker,
-    );
-    set_function(scope, global, "__zipWorkerTerminate", worker_terminate);
-    set_function(scope, global, "__zipWorkerTimerFire", worker_timer_fire);
-    let source = string(scope, PAGE).ok_or_else(|| error("cannot allocate the workers"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the workers"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the workers"))?;
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipWorkerCreate", worker_create);
+    crate::js_modules::set_function(scope, "__zipWorkerPostToWorker", worker_post_to_worker);
+    crate::js_modules::set_function(scope, "__zipWorkerTerminate", worker_terminate);
+    crate::js_modules::set_function(scope, "__zipWorkerTimerFire", worker_timer_fire);
+    crate::js_modules::run(scope, "src/worker/js/page.js")
 }

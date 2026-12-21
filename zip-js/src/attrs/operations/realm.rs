@@ -21,11 +21,7 @@ pub(crate) fn note_attribute_realm(
     };
     let realm = context.global(scope);
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipNoteAttributeRealm") else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipNoteAttributeRealm")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ZipCspAssign, ZipCspDocument, ZipCspPolicy } from './types';
 export function splitPolicyList(text: string): string[] {
   var parts: string[] = [];
@@ -97,7 +98,7 @@ export function policiesOf(document_: unknown): ZipCspPolicy[] {
 }
 
 export function installPolicy(): void {
-  (globalThis as unknown as ZipCspAssign).__zipCSPParse = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPParse = function (
     text: unknown,
     disposition: unknown,
   ) {
@@ -130,7 +131,7 @@ export function installPolicy(): void {
     if (source === 'header') document_.__zipCSPHasHeaderPolicy = true;
     var list = policiesOf(document_);
     if (!Array.isArray(list)) list = [];
-    var parsed = globalThis.__zipCSPParse(text, disposition) as ZipCspPolicy[];
+    var parsed = zipHost.__zipCSPParse(text, disposition) as ZipCspPolicy[];
     if (!Array.isArray(parsed)) parsed = [];
     for (var index = 0; index < parsed.length; index++) {
       var policy = parsed[index]!;

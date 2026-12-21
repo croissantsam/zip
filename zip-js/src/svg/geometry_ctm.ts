@@ -1,4 +1,5 @@
 // SVG transformation matrices: getCTM, getScreenCTM and CSS transforms.
+import { host as zipHost } from 'zip:host';
 interface LayoutBox {
   contentX: number;
   contentY: number;
@@ -26,7 +27,7 @@ interface SvgGeometryApi {
 (function () {
   'use strict';
 
-  var API = globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi;
+  var API = zipHost.__zipSvgGeometryAPI as unknown as SvgGeometryApi;
   var SVG_NS = API.SVG_NS;
   var IDENTITY = [1, 0, 0, 1, 0, 0];
   var multiply = API.multiplyMatrix;
@@ -358,7 +359,7 @@ interface SvgGeometryApi {
   }
 
   function makeMatrix(values: number[]): unknown {
-    return (globalThis.__zipSvgMakeMatrix as unknown as (matrix: unknown) => unknown)(
+    return (zipHost.__zipSvgMakeMatrix as unknown as (matrix: unknown) => unknown)(
       toMatrix(values),
     );
   }

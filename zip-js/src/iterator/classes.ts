@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -354,16 +355,16 @@
     configurable: true,
   });
 
-  (globalThis as unknown as { __zipIterators: unknown[] }).__zipIterators = [];
+  (zipHost as unknown as { __zipIterators: unknown[] }).__zipIterators = [];
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipNotifyRemoval: (removed: TraversalNode | null | undefined) => void;
     }
   ).__zipNotifyRemoval = function (removed: TraversalNode | null | undefined): void {
     if (removed === null || removed === undefined) {
       return;
     }
-    var list = (globalThis as unknown as { __zipIterators: IteratorRef[] }).__zipIterators;
+    var list = (zipHost as unknown as { __zipIterators: IteratorRef[] }).__zipIterators;
     var kept: IteratorRef[] = [];
     for (var index = 0; index < list.length; index++) {
       var iterator = list[index]!.deref();
@@ -373,10 +374,10 @@
       kept.push(list[index]!);
       adjustForRemoval(iterator, removed);
     }
-    (globalThis as unknown as { __zipIterators: IteratorRef[] }).__zipIterators = kept;
+    (zipHost as unknown as { __zipIterators: IteratorRef[] }).__zipIterators = kept;
   };
 
-  globalThis.__zipCreateNodeIterator = function (
+  zipHost.__zipCreateNodeIterator = function (
     root: unknown,
     whatToShow: unknown,
     filter: unknown,
@@ -394,7 +395,7 @@
     iterator.__active = false;
     iterator.__whatToShow = whatToShow === undefined ? 0xffffffff : toUnsignedLong(whatToShow);
     iterator.__filter = filter === undefined ? null : (filter as FilterValue);
-    (globalThis.__zipIterators as unknown as unknown[]).push(
+    (zipHost.__zipIterators as unknown as unknown[]).push(
       typeof WeakRef === 'function'
         ? new WeakRef(iterator)
         : {

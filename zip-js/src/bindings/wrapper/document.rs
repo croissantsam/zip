@@ -21,12 +21,8 @@ pub(crate) fn document_named_helper<'s>(
     key: Option<&str>,
 ) -> Option<Local<'s, Value>> {
     let holder = arguments.holder();
-    let context = holder
-        .get_creation_context(scope)
-        .unwrap_or_else(|| scope.get_current_context());
-    let global = context.global(scope);
-    let helper_key = string(scope, helper_name)?;
-    let helper = global.get(scope, helper_key.into())?;
+    let global = scope.get_current_context().global(scope);
+    let helper = crate::js_modules::lookup(scope, helper_name)?;
     if !helper.is_function() {
         return None;
     }

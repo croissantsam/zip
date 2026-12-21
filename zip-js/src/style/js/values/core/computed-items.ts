@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { animatedMayApply, svgBlockState } from '../animation-block';
 import { COMPUTED, COMPUTED_ITEMS, MATHML_NS, NODE_KEYS, S, SVG_DEFS, SVG_NS } from './state';
 import type { SvgDef } from './state';
@@ -154,7 +155,7 @@ export function computedItems(element: Element, pseudo: string): StyleItem[] {
     if (snapshotCached !== undefined) return snapshotCached;
   }
   var previousSkipAnimation = (
-    globalThis as unknown as { __zipSkipCssAnimationLookup: boolean | undefined }
+    zipHost as unknown as { __zipSkipCssAnimationLookup: boolean | undefined }
   ).__zipSkipCssAnimationLookup;
   var previousKeys = S.COMPUTED_SCOPE_KEYS;
   var previousSheetItems = S.COMPUTED_SCOPE_SHEET_ITEMS;
@@ -164,14 +165,14 @@ export function computedItems(element: Element, pseudo: string): StyleItem[] {
   if (S.COMPUTED_SCOPE_INLINE === null) S.COMPUTED_SCOPE_INLINE = new Map();
   var document_ = element.ownerDocument || globalThis.document;
   var styleText = textOf(element);
-  (globalThis as unknown as { __zipSkipCssAnimationLookup: boolean }).__zipSkipCssAnimationLookup =
+  (zipHost as unknown as { __zipSkipCssAnimationLookup: boolean }).__zipSkipCssAnimationLookup =
     !(styleText && /animation|transition/i.test(styleText)) && !documentHasAnimations(document_);
   var result: StyleItem[];
   try {
     result = computedItemsInner(element, pseudo);
   } finally {
     (
-      globalThis as unknown as { __zipSkipCssAnimationLookup: boolean | undefined }
+      zipHost as unknown as { __zipSkipCssAnimationLookup: boolean | undefined }
     ).__zipSkipCssAnimationLookup = previousSkipAnimation;
     S.COMPUTED_SCOPE_KEYS = previousKeys;
     S.COMPUTED_SCOPE_SHEET_ITEMS = previousSheetItems;
@@ -666,15 +667,15 @@ export function computedCacheKey(element: Element): string {
     } catch (error) {}
   }
   var focusState = '';
-  if (typeof globalThis.__zipFocusGeneration === 'function') {
+  if (typeof zipHost.__zipFocusGeneration === 'function') {
     try {
-      focusState = String(globalThis.__zipFocusGeneration());
+      focusState = String(zipHost.__zipFocusGeneration());
     } catch (error) {}
   }
   var directionState = '';
-  if (typeof globalThis.__zipDirectionality === 'function') {
+  if (typeof zipHost.__zipDirectionality === 'function') {
     try {
-      directionState = globalThis.__zipDirectionality(element) as string;
+      directionState = zipHost.__zipDirectionality(element) as string;
     } catch (error) {}
   }
   var parts: string[] = [
@@ -697,9 +698,9 @@ export function computedCacheKey(element: Element): string {
         : 0,
     ),
   ];
-  if (typeof globalThis.__zipSmilCacheKey === 'function') {
+  if (typeof zipHost.__zipSmilCacheKey === 'function') {
     try {
-      var smilKey = globalThis.__zipSmilCacheKey(element);
+      var smilKey = zipHost.__zipSmilCacheKey(element);
       if (smilKey !== '') parts.push(smilKey as string);
     } catch (error) {}
   }
@@ -739,15 +740,13 @@ export function commit(target: CSSStyleDeclaration, items: StyleItem[]): void {
   if (COMPUTED.has(target)) return;
   var element = elementOf(target);
   var serialized = serialize(items);
-  (
-    globalThis as unknown as { __zipCSPBypassStyleAttribute: boolean }
-  ).__zipCSPBypassStyleAttribute = true;
+  (zipHost as unknown as { __zipCSPBypassStyleAttribute: boolean }).__zipCSPBypassStyleAttribute =
+    true;
   try {
     globalThis.__zipAttributeSet(element, 'style', serialized);
   } finally {
-    (
-      globalThis as unknown as { __zipCSPBypassStyleAttribute: boolean }
-    ).__zipCSPBypassStyleAttribute = false;
+    (zipHost as unknown as { __zipCSPBypassStyleAttribute: boolean }).__zipCSPBypassStyleAttribute =
+      false;
   }
   (element as unknown as { __zipCSSOMStyleAttr?: string }).__zipCSSOMStyleAttr = serialized;
 }

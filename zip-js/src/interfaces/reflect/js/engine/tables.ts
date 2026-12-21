@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 export interface ReflectSpec {
   t: string;
   a?: string | undefined;
@@ -26,12 +27,12 @@ delete (globalThis as unknown as { __zipReflectTable?: unknown }).__zipReflectTa
 // The hidden attribute bridges of `attrs`: a reflected write never calls a
 // page method, so an overridden `getAttribute` or `setAttribute` has no
 // effect on the value, and every write still reaches the observers.
-export var attrGet = globalThis.__zipAttributeGet as unknown as (
+export var attrGet = zipHost.__zipAttributeGet as unknown as (
   element: ReflectElement,
   name: string,
   flag: boolean,
 ) => string | null | undefined;
-export var attrGetNS = globalThis.__zipGetAttributeNS as unknown as (
+export var attrGetNS = zipHost.__zipGetAttributeNS as unknown as (
   element: ReflectElement,
   ns: string,
   name: string,
@@ -49,10 +50,10 @@ export var attrRemove = globalThis.__zipAttributeRemove as unknown as (
 ) => void;
 export function writeReflected(element: ReflectElement, attr: string, text: string): void {
   reflectBaseAttrSet(element, attr, text);
-  if (typeof globalThis.__zipStyleAttributeSet === 'function') {
+  if (typeof zipHost.__zipStyleAttributeSet === 'function') {
     try {
       (
-        globalThis.__zipStyleAttributeSet as unknown as (
+        zipHost.__zipStyleAttributeSet as unknown as (
           e: ReflectElement,
           a: string,
           t: string,

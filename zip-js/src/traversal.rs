@@ -329,11 +329,7 @@ pub(crate) fn install_factory(
     name: &str,
     global_name: &str,
 ) {
-    let global = scope.get_current_context().global(scope);
-    let Some(global_key) = v8::String::new(scope, global_name) else {
-        return;
-    };
-    let Some(factory) = global.get(scope, global_key.into()) else {
+    let Some(factory) = crate::js_modules::lookup(scope, global_name) else {
         return;
     };
     let Some(key) = v8::String::new(scope, name) else {

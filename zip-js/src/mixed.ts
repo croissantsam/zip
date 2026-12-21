@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -17,10 +18,10 @@
     getAttribute(name: string): string | null;
   }
 
-  if ((globalThis.__zipMixedClasses as unknown) === true) {
+  if ((zipHost.__zipMixedClasses as unknown) === true) {
     return;
   }
-  (globalThis as unknown as { __zipMixedClasses: unknown }).__zipMixedClasses = true;
+  (zipHost as unknown as { __zipMixedClasses: unknown }).__zipMixedClasses = true;
 
   function currentDocument(): MixedDocument | null {
     if (typeof document !== 'undefined' && document !== null && document !== undefined) {
@@ -67,8 +68,8 @@
 
   function secureFromUrl(url: unknown): boolean {
     if (typeof url !== 'string' || url === '') return false;
-    if (typeof globalThis.__zipTrustworthyURL === 'function') {
-      return globalThis.__zipTrustworthyURL(url) === true;
+    if (typeof zipHost.__zipTrustworthyURL === 'function') {
+      return zipHost.__zipTrustworthyURL(url) === true;
     }
     try {
       if (typeof globalThis.URL === 'function') {
@@ -214,7 +215,7 @@
   // content rules block it. An optionally blockable or upgrade-insecure
   // request returns the secure-scheme URL.
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipMixedContentURL: (url: unknown, destination: unknown, doc?: unknown) => unknown;
     }
   ).__zipMixedContentURL = function (url: unknown, destination: unknown, doc?: unknown) {
@@ -228,16 +229,16 @@
       var inner = target.slice(5);
       if (inner.indexOf('null/') !== 0) {
         var innerTrustworthy =
-          typeof globalThis.__zipTrustworthyURL === 'function'
-            ? globalThis.__zipTrustworthyURL(inner) === true
+          typeof zipHost.__zipTrustworthyURL === 'function'
+            ? zipHost.__zipTrustworthyURL(inner) === true
             : /^https:/i.test(inner);
         if (!innerTrustworthy) return null;
       }
     }
     var upgradeAll = hasUpgradeInsecure(source);
     var action = 0;
-    if (typeof globalThis.__zipMixedContentAction === 'function') {
-      action = globalThis.__zipMixedContentAction(
+    if (typeof zipHost.__zipMixedContentAction === 'function') {
+      action = zipHost.__zipMixedContentAction(
         secure === true,
         target,
         String(destination || 'fetch'),

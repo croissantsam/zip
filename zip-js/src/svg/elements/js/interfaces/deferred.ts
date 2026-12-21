@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { isSvg } from './core.ts';
 import { CONSTRUCTORS } from './constructors.ts';
 import { namedFunction } from './accessors.ts';
@@ -11,15 +12,15 @@ Object.defineProperty(A_PROTO, 'relList', {
   enumerable: true,
   get: namedFunction('get relList', 0, function (this: Element) {
     if (!isSvg(this) || this.localName !== 'a') throw new TypeError('Illegal invocation');
-    return globalThis.__zipTokenListFor(this, 'rel');
+    return zipHost.__zipTokenListFor(this, 'rel');
   }),
   set: namedFunction('set relList', 1, function (this: Element, value: unknown) {
     if (!isSvg(this) || this.localName !== 'a') throw new TypeError('Illegal invocation');
-    var list = globalThis.__zipTokenListFor(this, 'rel');
+    var list = zipHost.__zipTokenListFor(this, 'rel');
     (list as { value: unknown }).value = String(value);
   }),
 });
-globalThis.__zipDefineSvgDeferredInterfaces = function () {
+zipHost.__zipDefineSvgDeferredInterfaces = function () {
   if (
     typeof globalThis.Document === 'function' &&
     globalThis.Document.prototype &&
@@ -56,8 +57,8 @@ globalThis.__zipDefineSvgDeferredInterfaces = function () {
     enumerable: true,
     get: namedFunction('get targetElement', 0, function (this: Element) {
       animationBrand(this);
-      if (typeof globalThis.__zipSmilTargetOf === 'function') {
-        return globalThis.__zipSmilTargetOf(this);
+      if (typeof zipHost.__zipSmilTargetOf === 'function') {
+        return zipHost.__zipSmilTargetOf(this);
       }
       var href = this.getAttribute('href') || this.getAttribute('xlink:href');
       if (href === null || href === undefined || String(href).charAt(0) !== '#') return null;
@@ -107,7 +108,7 @@ globalThis.__zipDefineSvgDeferredInterfaces = function () {
     });
   });
   installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS, 'getStartTime', 0, function () {
-    if (globalThis.__zipSmilMethods as unknown) {
+    if (zipHost.__zipSmilMethods as unknown) {
       return smilMethod('getStartTime', this, arguments);
     }
     return 0;
@@ -128,7 +129,7 @@ globalThis.__zipDefineSvgDeferredInterfaces = function () {
     'getSimpleDuration',
     0,
     function () {
-      if (globalThis.__zipSmilMethods as unknown) {
+      if (zipHost.__zipSmilMethods as unknown) {
         return smilMethod('getSimpleDuration', this, arguments);
       }
       return 0;
@@ -249,4 +250,4 @@ globalThis.__zipDefineSvgDeferredInterfaces = function () {
     });
   }
 };
-globalThis.__zipDefineSvgDeferredInterfaces();
+zipHost.__zipDefineSvgDeferredInterfaces();

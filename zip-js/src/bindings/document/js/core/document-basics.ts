@@ -1,4 +1,6 @@
+import { host as zipHost } from 'zip:host';
 import { Document } from './document-class';
+import { svgElementFromPoint, svgElementsFromPoint } from '../../../../shared/svg-hit';
 
 export function installDocumentBasics(): void {
   Object.setPrototypeOf(Document.prototype, Node.prototype);
@@ -10,16 +12,16 @@ export function installDocumentBasics(): void {
   // SVG text layout of the page when a text element is under the point.
   Object.defineProperty(Document.prototype, 'caretPositionFromPoint', {
     value: function (x: unknown, y: unknown) {
-      if (typeof globalThis.__zipSvgCaretFromPoint !== 'function') return null;
-      return globalThis.__zipSvgCaretFromPoint(Number(x), Number(y));
+      if (typeof zipHost.__zipSvgCaretFromPoint !== 'function') return null;
+      return zipHost.__zipSvgCaretFromPoint(Number(x), Number(y));
     },
     writable: true,
     configurable: true,
   });
   Object.defineProperty(Document.prototype, 'caretRangeFromPoint', {
     value: function (this: Document, x: unknown, y: unknown) {
-      if (typeof globalThis.__zipSvgCaretFromPoint !== 'function') return null;
-      var position = globalThis.__zipSvgCaretFromPoint(Number(x), Number(y)) as {
+      if (typeof zipHost.__zipSvgCaretFromPoint !== 'function') return null;
+      var position = zipHost.__zipSvgCaretFromPoint(Number(x), Number(y)) as {
         offsetNode: Node;
         offset: number;
       } | null;
@@ -34,16 +36,14 @@ export function installDocumentBasics(): void {
   });
   Object.defineProperty(Document.prototype, 'elementFromPoint', {
     value: function (this: Document, x: unknown, y: unknown) {
-      if (typeof globalThis.__zipSvgElementFromPoint !== 'function') return null;
-      return globalThis.__zipSvgElementFromPoint(this, Number(x), Number(y));
+      return svgElementFromPoint(this, Number(x), Number(y));
     },
     writable: true,
     configurable: true,
   });
   Object.defineProperty(Document.prototype, 'elementsFromPoint', {
     value: function (this: Document, x: unknown, y: unknown) {
-      if (typeof globalThis.__zipSvgElementsFromPoint !== 'function') return [];
-      return globalThis.__zipSvgElementsFromPoint(this, Number(x), Number(y));
+      return svgElementsFromPoint(this, Number(x), Number(y));
     },
     writable: true,
     configurable: true,
@@ -60,22 +60,22 @@ export function installDocumentBasics(): void {
   // `document.forms` is the live collection of the forms of the document.
   Object.defineProperty(Document.prototype, 'forms', {
     get: function (this: Document) {
-      return globalThis.__zipDocumentForms(this);
+      return zipHost.__zipDocumentForms(this);
     },
     configurable: true,
   });
   // `document.scripts` is the live collection of the script elements.
   Object.defineProperty(Document.prototype, 'scripts', {
     get: function (this: Document) {
-      return globalThis.__zipDocumentScripts(this);
+      return zipHost.__zipDocumentScripts(this);
     },
     configurable: true,
   });
   // `document.all` is the legacy HTMLAllCollection of the document.
   Object.defineProperty(Document.prototype, 'all', {
     get: function (this: Document) {
-      return typeof globalThis.__zipDocumentAll === 'function'
-        ? globalThis.__zipDocumentAll(this)
+      return typeof zipHost.__zipDocumentAll === 'function'
+        ? zipHost.__zipDocumentAll(this)
         : undefined;
     },
     enumerable: true,
@@ -84,8 +84,8 @@ export function installDocumentBasics(): void {
   // `document.currentScript` is the script that is running right now, or null.
   Object.defineProperty(Document.prototype, 'currentScript', {
     get: function (this: Document) {
-      return typeof globalThis.__zipCurrentScriptOf === 'function'
-        ? globalThis.__zipCurrentScriptOf(this)
+      return typeof zipHost.__zipCurrentScriptOf === 'function'
+        ? zipHost.__zipCurrentScriptOf(this)
         : null;
     },
     enumerable: true,
@@ -94,8 +94,8 @@ export function installDocumentBasics(): void {
   // `document.styleSheets` lists the active style sheets of the document.
   Object.defineProperty(Document.prototype, 'styleSheets', {
     get: function (this: Document) {
-      return typeof globalThis.__zipDocumentStyleSheets === 'function'
-        ? globalThis.__zipDocumentStyleSheets(this)
+      return typeof zipHost.__zipDocumentStyleSheets === 'function'
+        ? zipHost.__zipDocumentStyleSheets(this)
         : [];
     },
     enumerable: true,

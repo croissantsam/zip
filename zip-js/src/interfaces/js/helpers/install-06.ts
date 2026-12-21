@@ -1,5 +1,6 @@
 // Side-effect installation of the DOM interface helpers, part 7.
 // index.ts imports the parts in order, so each patch runs in source order.
+import { host as zipHost } from 'zip:host';
 import { PARSER_FORMS, plainGet, plainHas } from './core-types';
 import { VALUES } from './tables-data';
 import type { El } from './focus-inert';
@@ -16,10 +17,7 @@ import { dialogAttributeChanged } from './dialog-open';
 
 // A radio button that joins a group, or changes form owner while checked,
 // clears the checkedness of the other radios in its new group.
-globalThis.__zipFormControlAttributeChanged = function (
-  node: El | null | undefined,
-  name: unknown,
-) {
+zipHost.__zipFormControlAttributeChanged = function (node: El | null | undefined, name: unknown) {
   if (node === null || typeof node !== 'object' || node.nodeType !== 1) return;
   var attribute = String(name).toLowerCase();
   if (node.localName === 'dialog') {
@@ -37,8 +35,8 @@ globalThis.__zipFormControlAttributeChanged = function (
   }
   if (attribute === 'form') {
     PARSER_FORMS.delete(node);
-    if (typeof globalThis.__zipPastNamesForget === 'function') {
-      globalThis.__zipPastNamesForget(node);
+    if (typeof zipHost.__zipPastNamesForget === 'function') {
+      zipHost.__zipPastNamesForget(node);
     }
   }
   if (node.localName === 'input') {

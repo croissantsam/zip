@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { PathGeometry } from './types';
 import {
   API,
@@ -14,10 +15,10 @@ import { geometryPointAt, segmentCommandAtLength, segmentAt, segmentRangeLength 
 export function installPathMethods(): void {
   API.geometryPointAt = geometryPointAt;
   API.pathPointAt = function (data: unknown, fraction: unknown) {
-    var geometry = globalThis.__zipSvgPathGeometry(data) as PathGeometry | null;
+    var geometry = zipHost.__zipSvgPathGeometry(data) as PathGeometry | null;
     return geometryPointAt(geometry, fraction);
   };
-  (globalThis as unknown as { __zipSvgPathPointAt: unknown }).__zipSvgPathPointAt = API.pathPointAt;
+  (zipHost as unknown as { __zipSvgPathPointAt: unknown }).__zipSvgPathPointAt = API.pathPointAt;
   API.geometryTotal = geometryTotal;
   API.segmentLength = segmentLength;
   API.segmentAt = segmentAt;
@@ -36,7 +37,7 @@ export function installPathMethods(): void {
     if (!Number.isFinite(amount)) amount = 0;
     var point = geometryPoint(geometry, amount);
     if (point === null) throw invalidState();
-    return globalThis.__zipSvgMakePoint(point.x, point.y);
+    return zipHost.__zipSvgMakePoint(point.x, point.y);
   });
   API.installMethod(
     'getPathData',

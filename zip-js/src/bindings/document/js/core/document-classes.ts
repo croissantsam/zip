@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { Document } from './document-class';
 
 export function installDocumentClasses(): void {
@@ -31,7 +32,7 @@ export function installDocumentClasses(): void {
   ['name', 'publicId', 'systemId'].forEach(function (part) {
     Object.defineProperty(DocumentType.prototype, part, {
       get: function () {
-        return globalThis.__zipDoctypePart(this, part);
+        return zipHost.__zipDoctypePart(this, part);
       },
       configurable: true,
     });

@@ -1,5 +1,6 @@
 // Side-effect installation of the DOM interface helpers, part 6.
 // index.ts imports the parts in order, so each patch runs in source order.
+import { host as zipHost } from 'zip:host';
 import type { Doc } from './core-types';
 import { plainGet, plainHas } from './core-types';
 import {
@@ -219,7 +220,7 @@ define(Element.prototype, 'click', click);
 
 // Copies the state of form controls to their clones: value and its dirty
 // marker, selection, custom error, selected files and checkedness.
-globalThis.__zipCopyCloneState = function (source: FormNode | null, copy: FormNode | null) {
+zipHost.__zipCopyCloneState = function (source: FormNode | null, copy: FormNode | null) {
   if (source === null || typeof source !== 'object' || copy === null || typeof copy !== 'object')
     return;
   if (source.nodeType === 1 && copy.nodeType === 1) {
@@ -246,13 +247,13 @@ globalThis.__zipCopyCloneState = function (source: FormNode | null, copy: FormNo
   var from = source.firstChild;
   var to = copy.firstChild;
   while (from !== null && from !== undefined && to !== null && to !== undefined) {
-    globalThis.__zipCopyCloneState(from, to);
+    zipHost.__zipCopyCloneState(from, to);
     from = from.nextSibling;
     to = to.nextSibling;
   }
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipFormOwnerReset = function (node: FormNode | null | undefined) {
+zipHost.__zipFormOwnerReset = function (node: FormNode | null | undefined) {
   resetParserFormOwner(node! as unknown as El);
   if (typeof detailsInserted === 'function') detailsInserted(node! as unknown as El);
   if (node === null || typeof node !== 'object') return;
@@ -270,7 +271,7 @@ globalThis.__zipFormOwnerReset = function (node: FormNode | null | undefined) {
   }
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipFormTreeChanged = function (node: FormNode | null | undefined) {
+zipHost.__zipFormTreeChanged = function (node: FormNode | null | undefined) {
   if (node === null || typeof node !== 'object') return;
   if (node.nodeType === 1 && node.isConnected !== true) {
     if (node.ownerDocument !== null && node.ownerDocument !== undefined) {
@@ -289,8 +290,8 @@ globalThis.__zipFormTreeChanged = function (node: FormNode | null | undefined) {
     }
   }
   resetParserFormOwner(node as unknown as El);
-  if (typeof globalThis.__zipPastNamesForget === 'function') {
-    globalThis.__zipPastNamesForget(node);
+  if (typeof zipHost.__zipPastNamesForget === 'function') {
+    zipHost.__zipPastNamesForget(node);
   }
   var inputs = [];
   if (node.nodeType === 1 && node.localName === 'input') inputs.push(node);
@@ -321,7 +322,7 @@ globalThis.__zipFormTreeChanged = function (node: FormNode | null | undefined) {
   }
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipDetailsInserted = detailsInserted as unknown as (...args: unknown[]) => unknown;
+zipHost.__zipDetailsInserted = detailsInserted as unknown as (...args: unknown[]) => unknown;
 
 globalThis.__zipDetailsParse = function (
   document_: { querySelectorAll?: (selector: string) => ArrayLike<Element> } | null | undefined,
@@ -361,10 +362,9 @@ globalThis.__zipDetailsParse = function (
   }
 } as unknown as (...args: unknown[]) => unknown;
 
-(globalThis as unknown as { __zipDialogTopLayer: unknown }).__zipDialogTopLayer = DIALOG_TOP_LAYER;
+(zipHost as unknown as { __zipDialogTopLayer: unknown }).__zipDialogTopLayer = DIALOG_TOP_LAYER;
 
-(globalThis as unknown as { __zipPopoverTopLayer: unknown }).__zipPopoverTopLayer =
-  POPOVER_TOP_LAYER;
+(zipHost as unknown as { __zipPopoverTopLayer: unknown }).__zipPopoverTopLayer = POPOVER_TOP_LAYER;
 
 getter(Element.prototype, 'returnValue', function () {
   if (!isDialog(this)) return undefined;
@@ -453,7 +453,7 @@ define(Element.prototype, 'togglePopover', function togglePopover(force: unknown
   else showPopoverFor(this);
 });
 
-globalThis.__zipDialogSubmit = function (
+zipHost.__zipDialogSubmit = function (
   dialog: El | null | undefined,
   submitter: (Element & { value?: unknown }) | null | undefined,
 ) {
@@ -475,6 +475,6 @@ globalThis.__zipDialogSubmit = function (
   closeDialog(dialog!, value, hasValue);
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipDialogDocumentReady = function (document_: unknown) {
+zipHost.__zipDialogDocumentReady = function (document_: unknown) {
   ensureDialogDocumentFor(document_ as unknown as Doc);
 };

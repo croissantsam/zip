@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ColorValue, EvalFrame, NumericToken } from './types';
 
 export var NAMED_COLORS: Record<string, number[]> = {
@@ -216,13 +217,13 @@ export function interpolateValues(
     if (
       fromPath !== null &&
       toPath !== null &&
-      typeof globalThis.__zipSvgInterpolatePathData === 'function'
+      typeof zipHost.__zipSvgInterpolatePathData === 'function'
     ) {
-      var rawPath = globalThis.__zipSvgInterpolatePathData(fromPath, toPath, progress, null);
+      var rawPath = zipHost.__zipSvgInterpolatePathData(fromPath, toPath, progress, null);
       if (rawPath !== null && rawPath !== undefined) {
         var absolutePath =
-          typeof globalThis.__zipSvgPathAbsoluteString === 'function'
-            ? globalThis.__zipSvgPathAbsoluteString(rawPath)
+          typeof zipHost.__zipSvgPathAbsoluteString === 'function'
+            ? zipHost.__zipSvgPathAbsoluteString(rawPath)
             : rawPath;
         if (absolutePath === null || absolutePath === undefined || absolutePath === '') {
           return 'none';

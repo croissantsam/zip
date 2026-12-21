@@ -1,4 +1,5 @@
 // select-tables module of the DOM interface helpers.
+import { host as zipHost } from 'zip:host';
 import {
   DIRECTIONLESS_INPUT_TYPES,
   HTML_NAMESPACE,
@@ -365,7 +366,7 @@ export function tableCollection(element: El, kind: string, compute: unknown) {
     TABLE_COLLECTIONS.set(element, store);
   }
   if (store[kind] === undefined) {
-    store[kind] = globalThis.__zipLiveCollection(compute);
+    store[kind] = zipHost.__zipLiveCollection(compute);
   }
   return store[kind];
 }

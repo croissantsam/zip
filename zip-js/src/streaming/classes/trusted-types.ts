@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type {
   ParserOptionsArgument,
   PolicyCallbacks,
@@ -123,7 +124,7 @@ export var trustedTypesObject = {
 
 export function trustedTypesRequired(receiver: Element | null | undefined): boolean {
   if (
-    (globalThis as unknown as { __zipTrustedTypesRequired?: boolean }).__zipTrustedTypesRequired ===
+    (zipHost as unknown as { __zipTrustedTypesRequired?: boolean }).__zipTrustedTypesRequired ===
     true
   )
     return true;
@@ -150,7 +151,7 @@ export function trustedTypesRequired(receiver: Element | null | undefined): bool
     }
     var content = meta.getAttribute('content');
     if (content !== null && /require-trusted-types-for\s+'script'/i.test(String(content))) {
-      (globalThis as unknown as { __zipTrustedTypesRequired?: boolean }).__zipTrustedTypesRequired =
+      (zipHost as unknown as { __zipTrustedTypesRequired?: boolean }).__zipTrustedTypesRequired =
         true;
       return true;
     }
@@ -307,7 +308,7 @@ export function compliantHTMLInput(input: unknown, sink: string): string {
   return String(value);
 }
 (
-  globalThis as unknown as {
+  zipHost as unknown as {
     __zipResolvePartialInput: (
       receiver: Element,
       name: unknown,
@@ -337,7 +338,7 @@ export function compliantHTMLInput(input: unknown, sink: string): string {
   };
 };
 (
-  globalThis as unknown as {
+  zipHost as unknown as {
     __zipResolveParserOptions: (receiver: Element, name: string, options: unknown) => unknown;
   }
 ).__zipResolveParserOptions = function (receiver: Element, name: string, options: unknown) {

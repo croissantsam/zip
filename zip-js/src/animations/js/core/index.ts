@@ -1,6 +1,7 @@
 // Entry point of the animations bundle. The bundle is one IIFE script that the
 // Rust module embeds with `include_str!`.
 
+import { host as zipHost } from 'zip:host';
 import { installAnimHook } from '../style-hook';
 import { TRANSITIONS, WA, attributeOrInline, inlineMap } from './state';
 import { parseEasing, parseTime } from './timing';
@@ -30,13 +31,13 @@ installAnimHook(
 );
 
 (globalThis as unknown as { __zipSvgAnimatedValue: unknown }).__zipSvgAnimatedValue = animatedValue;
-(globalThis as unknown as { __zipElementHasAnimations: unknown }).__zipElementHasAnimations =
+(zipHost as unknown as { __zipElementHasAnimations: unknown }).__zipElementHasAnimations =
   function (element: object) {
     if (WA.get(element) !== undefined) return true;
     if (TRANSITIONS.get(element) !== undefined) return true;
     return false;
   };
-(globalThis as unknown as { __zipAnimationHelpers: unknown }).__zipAnimationHelpers = {
+(zipHost as unknown as { __zipAnimationHelpers: unknown }).__zipAnimationHelpers = {
   parseColorValue: parseColorValue,
   formatColorValue: formatColorValue,
   parseNumericValue: parseNumericValue,

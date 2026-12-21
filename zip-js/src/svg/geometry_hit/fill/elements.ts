@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { Box, HitElement, Matrix, Point } from './types';
 import { API, SVG_NS, presentation } from './state';
 import { pointInFillGeometry } from './geometry';
@@ -25,15 +26,15 @@ export var SKIP_HIT: Record<string, boolean> = {
 
 export function styleOf(element: Element, name: string, fallback: string): string {
   var value: string | null | undefined = '';
-  var hitStyles = globalThis.__zipSvgHitStyles;
+  var hitStyles = zipHost.__zipSvgHitStyles;
   if (hitStyles instanceof Map) {
     var snapshot = hitStyles.get(element);
     if (snapshot === undefined) {
       snapshot =
-        typeof globalThis.__zipSvgStyleSnapshot === 'function'
-          ? globalThis.__zipSvgStyleSnapshot(element)
-          : typeof globalThis.__zipComputedSnapshot === 'function'
-            ? globalThis.__zipComputedSnapshot(element)
+        typeof zipHost.__zipSvgStyleSnapshot === 'function'
+          ? zipHost.__zipSvgStyleSnapshot(element)
+          : typeof zipHost.__zipComputedSnapshot === 'function'
+            ? zipHost.__zipComputedSnapshot(element)
             : null;
       if (snapshot !== null) hitStyles.set(element, snapshot);
     }
@@ -117,8 +118,8 @@ export function pointInBox(point: Point, box: Box | null | undefined): boolean {
 export function localBBox(element: HitElement): Box | null {
   var name = element.localName;
   if (name === 'text' || name === 'tspan') {
-    if (typeof globalThis.__zipSvgTextBox === 'function') {
-      return globalThis.__zipSvgTextBox(element) as Box | null;
+    if (typeof zipHost.__zipSvgTextBox === 'function') {
+      return zipHost.__zipSvgTextBox(element) as Box | null;
     }
     return null;
   }

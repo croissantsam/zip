@@ -155,15 +155,16 @@ pub(crate) fn build_node_object<'s>(
             set_getter(scope, object, "localName", element_get_local_name);
             // The wrapper keeps `Element.prototype`, and its own `constructor`
             // names the interface of its tag.
-            if let Some(name) = string(scope, "__zipElementInterfaceConstructor")
-                && let Some(global) = Some(scope.get_current_context().global(scope))
-                && let Some(function) = global.get(scope, name.into())
+            if let Some(function) =
+                crate::js_modules::lookup(scope, "__zipElementInterfaceConstructor")
                 && function.is_function()
                 && let Some(constructor) = string(scope, "constructor")
-                && let Some(interface) =
+                && let Some(interface) = {
+                    let global = scope.get_current_context().global(scope);
                     function
                         .cast::<v8::Function>()
                         .call(scope, global.into(), &[object.into()])
+                }
                 && !interface.is_null_or_undefined()
             {
                 object.set(scope, constructor.into(), interface);

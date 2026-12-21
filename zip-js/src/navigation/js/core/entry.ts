@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { INTERNAL, RECORDS, S } from './state';
 import { copyState } from './url';
 import type { NavCurrentEntryChangeInit, NavigationRecord } from './types';
@@ -68,8 +69,8 @@ export function recordOf(entry: unknown): NavigationRecord {
 
 export function currentDocumentPolicy() {
   try {
-    if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
-      return globalThis.__zipReferrerPolicyOf(globalThis.document) as string;
+    if (typeof zipHost.__zipReferrerPolicyOf === 'function') {
+      return zipHost.__zipReferrerPolicyOf(globalThis.document) as string;
     }
     if (
       globalThis.document &&

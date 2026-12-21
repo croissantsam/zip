@@ -1,5 +1,6 @@
 // Path data geometry: fill boxes, segments, marker positions and command lists.
 // The helpers are installed on globalThis for the SVG geometry modules.
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -856,8 +857,8 @@
     }
     return out.join(' ');
   }
-  globalThis.__zipSvgPathSpecifiedString = specifiedPathString;
-  globalThis.__zipSvgArcCubics = function (
+  zipHost.__zipSvgPathSpecifiedString = specifiedPathString;
+  zipHost.__zipSvgArcCubics = function (
     x1: number,
     y1: number,
     rawRx: number,
@@ -965,9 +966,9 @@
     }
     return points;
   }
-  globalThis.__zipSvgPathVertices = pathVertices;
-  globalThis.__zipSvgPathAbsoluteString = absolutePathString;
-  globalThis.__zipSvgPathGeometry = pathGeometry;
-  globalThis.__zipSvgLineGeometry = lineGeometry as unknown as (...args: unknown[]) => unknown;
-  globalThis.__zipSvgPolyGeometry = polyGeometry as unknown as (...args: unknown[]) => unknown;
+  zipHost.__zipSvgPathVertices = pathVertices;
+  zipHost.__zipSvgPathAbsoluteString = absolutePathString;
+  zipHost.__zipSvgPathGeometry = pathGeometry;
+  zipHost.__zipSvgLineGeometry = lineGeometry as unknown as (...args: unknown[]) => unknown;
+  zipHost.__zipSvgPolyGeometry = polyGeometry as unknown as (...args: unknown[]) => unknown;
 })();

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 function isCharacter(node: Node) {
   var type = node.nodeType;
   return type === 3 || type === 4 || type === 7 || type === 8;
@@ -12,9 +13,9 @@ function data(node: Node) {
 // when the page has replaced a data accessor on a node or its prototype.
 function replaceData(node: Node, text: string) {
   var before = data(node).length;
-  globalThis.__zipSetData(node, text);
+  zipHost.__zipSetData(node, text);
   (
-    globalThis.__zipRangeUpdates as unknown as {
+    zipHost.__zipRangeUpdates as unknown as {
       replacedData: (node: unknown, start: number, oldEnd: number, newEnd: number) => void;
     }
   ).replacedData(node, 0, before, text.length);

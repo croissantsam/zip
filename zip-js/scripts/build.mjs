@@ -1,20 +1,19 @@
-// Compiles the TypeScript module graphs of zip-js into the JavaScript files
-// that the Rust modules embed with `include_str!`.
+// Compiles the TypeScript module graphs of zip-js into the private module
+// registry script that `src/js_modules.rs` embeds with `include_str!`.
 //
-// Each bundle in `scripts/bundles.json` is one entry module. Rolldown bundles
-// it and its imports into one IIFE script and writes it to `out`, beside the
-// source as `.js`, which keeps every `include_str!("...js")` in the Rust code
-// unchanged. Each bundle stays valid on its own for the editor and the
-// typechecker.
+// Each bundle in `scripts/bundles.json` is one entry module of a single module
+// graph. Shared modules are emitted once as chunks and required by every entry
+// that imports them. `src/generated/js_modules.js` holds the registry, and
+// `js_modules::run(scope, out)` runs one entry per realm.
 //
 // Modes (in zip-js):
-//   npm run build   bundle every entry and write the `.js` files
+//   npm run build   build the registry script
 //   npm run dev     rebuild on every change under `src/` (Ctrl+C stops)
-//   npm run check   fail if any `.js` file is missing or out of date
+//   npm run check   fail if the registry script is missing or out of date
 //
 // Syntax errors in a bundle stop the build.
 
-import { existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bundleAll, manifestPath, root } from './bundles.mjs';
 import { ensureEditorTypes } from './editor-types.mjs';
@@ -53,6 +52,7 @@ async function run(mode) {
       // The first build writes every file.
     }
     if (previous !== item.code) {
+      mkdirSync(join(path, '..'), { recursive: true });
       writeFileSync(path, item.code, 'utf8');
       changed += 1;
     }

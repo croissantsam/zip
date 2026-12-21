@@ -1,7 +1,7 @@
 # TypeScript bindings
 
 The JavaScript of `zip-js` is written in TypeScript under `src/`.
-The Rust modules embed the generated JavaScript with `include_str!`.
+The Rust modules embed the generated module registry with `include_str!`.
 
 ## Bundles
 
@@ -9,9 +9,35 @@ The Rust modules embed the generated JavaScript with `include_str!`.
   keeps its modules under its folder (for example `src/observable/js/`) and one
   entry module `src/<area>/index.ts` that calls its `install` function.
 - `scripts/bundles.json` lists every bundle with its entry module (`entry`) and
-  generated `.js` path (`out`). Rolldown bundles the module graph of the entry
-  into one IIFE script written to `out`; the Rust modules embed that script
-  with `include_str!`.
+  module id (`out`). Rolldown builds all entries as one CommonJS module graph;
+  `scripts/bundles.mjs` wraps the entries and shared chunks into one registry
+  script written to `src/generated/js_modules.js`. `src/js_modules.rs` embeds
+  it with `include_str!` and stores it on each realm's global under a V8 private
+  key. A Rust module installs its entry with
+  `crate::js_modules::run(scope, "src/.../out.js")`.
+- Shared modules are emitted once and cached per realm, so modules that import
+  the same helper share one instance and its state.
+- Each realm has a private host object: the registry creates it and gives it
+  only to engine modules through the virtual module `zip:host`
+  (`import { host as zipHost } from 'zip:host'`). Page scripts cannot reach it.
+  The engine state and hooks that used to live on `globalThis.__zip*` belong on
+  this object; do not add new `globalThis.__zip*` bridges between modules or
+  entries.
+- For a value or function one area owns and another reads, prefer a module
+  under `src/shared/` that exports getter/setter hooks (see
+  `src/shared/xhr-stop.ts`). The owning entry registers its hook at install; the
+  reader imports the shared module. Do not create cycles between entries
+  through side-effect imports.
+- Rust sets a function on the host object with
+  `crate::js_modules::set_function(scope, "__zip*", callback)` and reads a
+  hook with `crate::js_modules::lookup(scope, "__zip*")`. `lookup` checks the
+  host first and then `globalThis`, so a helper that takes a dynamic hook name
+  serves both. `crate::js_modules::host(scope)` returns the host object.
+- Some `globalThis.__zip*` references remain at the boundary: hooks called by
+  JavaScript that Rust evaluates in the page realm (for example inline code
+  built in `src/*.rs`), hooks called directly by the WPT harness, and
+  cross-realm properties read on another window object. Keep those names on
+  `globalThis`; do not add new ones.
 - No `.ts` file under `src/` or `scripts/` may exceed 1000 lines. `npm run size`
   fails on a file over the limit or over its entry in
   `scripts/file-size-baseline.json`. Remove a baseline entry once its file is
@@ -27,9 +53,9 @@ Run them in `zip-js/`:
 ```sh
 npm install    # once, installs tsrs and Oxc
 npm run types  # write generated-types/ for the editor
-npm run build  # transpile every bundle and write the .js files
+npm run build  # build the module registry script
 npm run dev    # watch src/, WebIDL and generators; rebuild and refresh types
-npm run check  # fail if a .js file is missing or out of date
+npm run check  # fail if the registry script is missing or out of date
 npm run lint   # lint every bundle with Oxc (oxlint), including no `any`
 npm run format # format src and scripts with Oxc (oxfmt)
 npm run format:check # fail if src or scripts need formatting
@@ -43,7 +69,7 @@ npm run webidl # print the DOM declarations generated from WPT WebIDL
 contains `<substring>`, for example `npm run typecheck -- src/attrs/js/core.js`.
 `npm run lint -- <substring>` filters the lint pass the same way.
 
-`npm run check` verifies that every generated `.js` matches the current `.ts`
+`npm run check` verifies that the generated registry matches the current `.ts`
 sources. Cargo runs the build automatically through `build.rs`, so a committed
 `.js` is never required.
 

@@ -1,4 +1,5 @@
 // interfaces-core module of the DOM interface helpers.
+import { host as zipHost } from 'zip:host';
 import type { Doc } from './core-types';
 import {
   HTML_NAMESPACE,
@@ -16,7 +17,7 @@ export function selectionPoint(element: El, x: number, y: number) {
   if (element === null || element === undefined) return null;
   if (element.nodeType !== 1) element = element.parentElement as unknown as El;
   if (element === null || element === undefined) return null;
-  if (typeof globalThis.__zipIsNodeInert === 'function' && globalThis.__zipIsNodeInert(element))
+  if (typeof zipHost.__zipIsNodeInert === 'function' && zipHost.__zipIsNodeInert(element))
     return null;
   if (selectionUserSelectNone(element)) return null;
   var textNode: El | null = null;
@@ -345,8 +346,8 @@ export function wrapClone(element: El) {
   }
   var wrapper = function (this: El, deep: boolean) {
     var copy = original.call(this, deep);
-    if (typeof globalThis.__zipCopyCloneState === 'function') {
-      globalThis.__zipCopyCloneState(this, copy);
+    if (typeof zipHost.__zipCopyCloneState === 'function') {
+      zipHost.__zipCopyCloneState(this, copy);
     }
     adoptTree(copy as unknown as El);
     return copy;

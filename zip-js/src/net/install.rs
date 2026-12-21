@@ -2,25 +2,13 @@ use super::*;
 
 /// Installs the network classes, `fetch` and the request bridge into a realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let stream = crate::bindings::string(scope, STREAM)
-        .ok_or_else(|| crate::bindings::error("cannot allocate the stream classes"))?;
-    let stream_script = v8::Script::compile(scope, stream, None)
-        .ok_or_else(|| crate::bindings::error("cannot compile the stream classes"))?;
-    stream_script
-        .run(scope)
-        .ok_or_else(|| crate::bindings::error("cannot install the stream classes"))?;
-    let source = crate::bindings::string(scope, NET)
-        .ok_or_else(|| crate::bindings::error("cannot allocate the network classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| crate::bindings::error("cannot compile the network classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| crate::bindings::error("cannot install the network classes"))?;
+    crate::js_modules::run(scope, "src/net/js/stream/preamble.js")?;
+    crate::js_modules::run(scope, "src/net/js/intro.js")?;
     let global = scope.get_current_context().global(scope);
-    crate::bindings::set_function(scope, global, "__zipFetchStart", fetch_start);
-    crate::bindings::set_function(scope, global, "__zipFetchCancel", fetch_cancel);
-    crate::bindings::set_function(scope, global, "__zipFetchSync", fetch_sync);
-    crate::bindings::set_function(scope, global, "__zipWebSocketEcho", websocket_echo_host);
+    crate::js_modules::set_function(scope, "__zipFetchStart", fetch_start);
+    crate::js_modules::set_function(scope, "__zipFetchCancel", fetch_cancel);
+    crate::js_modules::set_function(scope, "__zipFetchSync", fetch_sync);
+    crate::js_modules::set_function(scope, "__zipWebSocketEcho", websocket_echo_host);
     crate::bindings::set_function(
         scope,
         global,

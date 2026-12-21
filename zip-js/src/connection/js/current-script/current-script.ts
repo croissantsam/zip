@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ConnDocument, ConnNode } from './types';
 
 var CURRENT_SCRIPT_VALUES = new WeakMap<object, ConnNode | null | undefined>();
@@ -35,13 +36,13 @@ function leaveCurrentScript(doc: ConnDocument | null | undefined): void {
 
 export function installCurrentScript(): void {
   (
-    globalThis as unknown as { __zipEnterCurrentScript: typeof enterCurrentScript }
+    zipHost as unknown as { __zipEnterCurrentScript: typeof enterCurrentScript }
   ).__zipEnterCurrentScript = enterCurrentScript;
   (
-    globalThis as unknown as { __zipLeaveCurrentScript: typeof leaveCurrentScript }
+    zipHost as unknown as { __zipLeaveCurrentScript: typeof leaveCurrentScript }
   ).__zipLeaveCurrentScript = leaveCurrentScript;
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipCurrentScriptOf: (doc: ConnDocument | null | undefined) => ConnNode | null;
     }
   ).__zipCurrentScriptOf = function (doc: ConnDocument | null | undefined) {
@@ -50,11 +51,11 @@ export function installCurrentScript(): void {
     return value === undefined ? null : value;
   };
   (
-    globalThis as unknown as { __zipPushCurrentScript: (node: ConnNode) => void }
+    zipHost as unknown as { __zipPushCurrentScript: (node: ConnNode) => void }
   ).__zipPushCurrentScript = function (node: ConnNode) {
     CURRENT_SCRIPT_STACK.push(enterCurrentScript(node));
   };
-  (globalThis as unknown as { __zipPopCurrentScript: () => void }).__zipPopCurrentScript =
+  (zipHost as unknown as { __zipPopCurrentScript: () => void }).__zipPopCurrentScript =
     function () {
       leaveCurrentScript(CURRENT_SCRIPT_STACK.pop());
     };

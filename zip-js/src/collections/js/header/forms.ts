@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { CollectionLookup, CollectionNode } from './types';
 import { XHTML_NS } from './state';
 import {
@@ -18,7 +19,7 @@ documentQueries['getElementsByName'] = function (this: CollectionNode, name: unk
   requireArgument('getElementsByName', arguments.length);
   var root: CollectionNode = this;
   var wanted = String(name);
-  return (globalThis.__zipLiveNodeList as unknown as (items: () => CollectionNode[]) => unknown)(
+  return (zipHost.__zipLiveNodeList as unknown as (items: () => CollectionNode[]) => unknown)(
     function () {
       return descendants(root, function (element) {
         return (
@@ -28,9 +29,8 @@ documentQueries['getElementsByName'] = function (this: CollectionNode, name: unk
     },
   );
 };
-(
-  globalThis as unknown as { __zipCollectionDocumentMethods: unknown }
-).__zipCollectionDocumentMethods = documentQueries;
+(zipHost as unknown as { __zipCollectionDocumentMethods: unknown }).__zipCollectionDocumentMethods =
+  documentQueries;
 
 // `document.forms`: the live collection of the forms of the document. The
 // document module installs the getter, because it owns `Document.prototype`.
@@ -44,7 +44,7 @@ export interface FormNode extends CollectionNode {
   getRootNode?: () => FormNode | null;
   querySelectorAll?: (selector: string) => ArrayLike<FormNode>;
 }
-(globalThis as unknown as { __zipDocumentForms: unknown }).__zipDocumentForms = function (
+(zipHost as unknown as { __zipDocumentForms: unknown }).__zipDocumentForms = function (
   document: CollectionNode,
 ) {
   return collectionFrom(function () {
@@ -226,7 +226,7 @@ export function forgetPastNamesForElement(element: FormNode): void {
   PAST_ENTRIES.delete(element);
 }
 
-(globalThis as unknown as { __zipPastNamesForget: unknown }).__zipPastNamesForget = function (
+(zipHost as unknown as { __zipPastNamesForget: unknown }).__zipPastNamesForget = function (
   node: FormNode | null,
 ) {
   if (node === null || typeof node !== 'object') return;
@@ -281,9 +281,7 @@ export function formItems(form: FormNode): FormNode[] {
   }
   return found;
 }
-(globalThis as unknown as { __zipFormLength: unknown }).__zipFormLength = function (
-  form: FormNode,
-) {
+(zipHost as unknown as { __zipFormLength: unknown }).__zipFormLength = function (form: FormNode) {
   return formItems(form).length;
 };
 export function formMatches(form: FormNode, name: string): FormNode[] {
@@ -306,7 +304,7 @@ export function formNamed(form: FormNode) {
     });
   };
 }
-(globalThis as unknown as { __zipFormElements: unknown }).__zipFormElements = function (
+(zipHost as unknown as { __zipFormElements: unknown }).__zipFormElements = function (
   form: FormNode,
 ) {
   var cached = FORM_COLLECTIONS.get(form);
@@ -322,7 +320,7 @@ export function formNamed(form: FormNode) {
   return collection;
 };
 export var FIELDSET_COLLECTIONS = new WeakMap<object, object>();
-(globalThis as unknown as { __zipFieldsetElements: unknown }).__zipFieldsetElements = function (
+(zipHost as unknown as { __zipFieldsetElements: unknown }).__zipFieldsetElements = function (
   fieldset: FormNode,
 ) {
   var cached = FIELDSET_COLLECTIONS.get(fieldset);
@@ -345,7 +343,7 @@ export var FIELDSET_COLLECTIONS = new WeakMap<object, object>();
   return collection;
 };
 export var DATALIST_COLLECTIONS = new WeakMap<object, object>();
-(globalThis as unknown as { __zipDatalistOptions: unknown }).__zipDatalistOptions = function (
+(zipHost as unknown as { __zipDatalistOptions: unknown }).__zipDatalistOptions = function (
   datalist: CollectionNode,
 ) {
   var cached = DATALIST_COLLECTIONS.get(datalist);
@@ -365,8 +363,8 @@ export var DATALIST_COLLECTIONS = new WeakMap<object, object>();
 Object.defineProperty(ELEMENT, 'elements', {
   get: function () {
     var name = intrinsic(this, 'localName');
-    if (name === 'form') return globalThis.__zipFormElements(this);
-    if (name === 'fieldset') return globalThis.__zipFieldsetElements(this);
+    if (name === 'form') return zipHost.__zipFormElements(this);
+    if (name === 'fieldset') return zipHost.__zipFieldsetElements(this);
     return undefined;
   },
   configurable: true,
@@ -374,7 +372,7 @@ Object.defineProperty(ELEMENT, 'elements', {
 Object.defineProperty(ELEMENT, 'length', {
   get: function () {
     if (intrinsic(this, 'localName') === 'form') {
-      return (globalThis.__zipFormElements(this) as ArrayLike<object>).length;
+      return (zipHost.__zipFormElements(this) as ArrayLike<object>).length;
     }
     return undefined;
   },
@@ -393,11 +391,9 @@ export function formNamedImages(form: FormNode): FormNode[] {
   }
   var all = root.querySelectorAll('img');
   var found: FormNode[] = [];
-  if (typeof globalThis.__zipFormOwnerFor !== 'function') return found;
+  if (typeof zipHost.__zipFormOwnerFor !== 'function') return found;
   for (var index = 0; index < all.length; index++) {
-    if (
-      (globalThis.__zipFormOwnerFor as unknown as (el: FormNode) => unknown)(all[index]!) === form
-    )
+    if ((zipHost.__zipFormOwnerFor as unknown as (el: FormNode) => unknown)(all[index]!) === form)
       found.push(all[index]!);
   }
   return found;
@@ -451,7 +447,7 @@ export function formNamedValue(form: FormNode, name: unknown): unknown {
     return named;
   });
 }
-(globalThis as unknown as { __zipFormNamedGet: unknown }).__zipFormNamedGet = function (
+(zipHost as unknown as { __zipFormNamedGet: unknown }).__zipFormNamedGet = function (
   form: FormNode,
   name: unknown,
 ) {
@@ -461,7 +457,7 @@ export function formNamedValue(form: FormNode, name: unknown): unknown {
     return undefined;
   }
 };
-(globalThis as unknown as { __zipFormHasNamed: unknown }).__zipFormHasNamed = function (
+(zipHost as unknown as { __zipFormHasNamed: unknown }).__zipFormHasNamed = function (
   form: FormNode,
   name: unknown,
 ) {
@@ -471,7 +467,7 @@ export function formNamedValue(form: FormNode, name: unknown): unknown {
     return false;
   }
 };
-(globalThis as unknown as { __zipFormIndexedGet: unknown }).__zipFormIndexedGet = function (
+(zipHost as unknown as { __zipFormIndexedGet: unknown }).__zipFormIndexedGet = function (
   form: FormNode,
   index: unknown,
 ) {
@@ -482,7 +478,7 @@ export function formNamedValue(form: FormNode, name: unknown): unknown {
   }
   return list[number];
 };
-(globalThis as unknown as { __zipFormHasIndexed: unknown }).__zipFormHasIndexed = function (
+(zipHost as unknown as { __zipFormHasIndexed: unknown }).__zipFormHasIndexed = function (
   form: FormNode,
   index: unknown,
 ) {

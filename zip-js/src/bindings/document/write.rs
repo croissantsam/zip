@@ -44,13 +44,10 @@ pub(crate) fn document_write_text(
     }
     let bytes = text.len();
     let global = scope.get_current_context().global(scope);
-    if let Some(key) = string(scope, "__zipIgnoreDestructiveWrites") {
-        if global
-            .get(scope, key.into())
-            .is_some_and(|value| value.boolean_value(scope))
-        {
-            return;
-        }
+    if crate::js_modules::lookup(scope, "__zipIgnoreDestructiveWrites")
+        .is_some_and(|value| value.boolean_value(scope))
+    {
+        return;
     }
     let page = with_session(|session| session.page);
     let root = root_of_receiver(scope, arguments.this());
@@ -213,10 +210,8 @@ pub(crate) fn document_open(
     }
     let receiver = arguments.this();
     let global = scope.get_current_context().global(scope);
-    if let Some(key) = string(scope, "__zipDocumentOpened")
-        && let Some(hook) = global
-            .get(scope, key.into())
-            .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+    if let Some(hook) = crate::js_modules::lookup(scope, "__zipDocumentOpened")
+        .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     {
         let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
         let try_catch = try_catch.init();
@@ -299,11 +294,7 @@ pub(crate) fn call_document_helper(
     text: Option<&str>,
 ) -> bool {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = v8::String::new(scope, name) else {
-        return false;
-    };
-    let Some(function) = global
-        .get(scope, key.into())
+    let Some(function) = crate::js_modules::lookup(scope, name)
         .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
     else {
         return false;
@@ -333,14 +324,10 @@ pub(crate) fn insert_text(
     let Some(active_key) = v8::String::new(scope, "__zipActiveElement") else {
         return false;
     };
-    let Some(insert_key) = v8::String::new(scope, "__zipInsertText") else {
-        return false;
-    };
     let active = global
         .get(scope, active_key.into())
         .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok());
-    let insert = global
-        .get(scope, insert_key.into())
+    let insert = crate::js_modules::lookup(scope, "__zipInsertText")
         .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok());
     let (Some(active), Some(insert)) = (active, insert) else {
         return false;

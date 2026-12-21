@@ -10,26 +10,16 @@ use crate::ScriptError;
 use std::cell::RefCell;
 use v8::{FunctionCallbackArguments, Global, Local, Object, PinScope, ReturnValue, Value};
 
-/// The source of the event classes, installed once per realm.
-///
-/// Listeners are called through the JavaScript `call`, so a listener keeps the
-/// target's wrapper as `this`. A listener that throws is reported as zero
-/// effect: the dispatch continues with the next listener.
-const EVENTS: &str = include_str!("js/listeners.js");
-
 /// Installs the event classes and makes `document` an event target.
 ///
 /// The caller runs this after it installs the DOM classes and the `document`
 /// global, because the source reads `globalThis.document` and
-/// `globalThis.__zipPrototypes`.
+/// `globalThis.__zipPrototypes`. Listeners are called through the JavaScript
+/// `call`, so a listener keeps the target's wrapper as `this`. A listener that
+/// throws is reported as zero effect: the dispatch continues with the next
+/// listener.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source =
-        v8::String::new(scope, EVENTS).ok_or_else(|| error("cannot allocate the event classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the event classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the event classes"))?;
+    crate::js_modules::run(scope, "src/events/js/listeners.js")?;
     let global = scope.get_current_context().global(scope);
     let installer = v8::String::new(scope, "globalThis.__zipCSPInstallViolationEvent();")
         .ok_or_else(|| error("cannot allocate the violation event hook"))?;
@@ -37,17 +27,11 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         .and_then(|script| script.run(scope))
         .ok_or_else(|| error("cannot install the violation event class"))?;
     crate::bindings::set_function(scope, global, "__zipRealmGlobalOf", realm_global_of);
-    crate::bindings::set_function(
+    crate::js_modules::set_function(scope, "__zipEnteredRealmGlobal", entered_realm_global);
+    crate::js_modules::set_function(scope, "__zipPushRealmGlobal", push_realm_global);
+    crate::js_modules::set_function(scope, "__zipPopRealmGlobal", pop_realm_global);
+    crate::js_modules::set_function(
         scope,
-        global,
-        "__zipEnteredRealmGlobal",
-        entered_realm_global,
-    );
-    crate::bindings::set_function(scope, global, "__zipPushRealmGlobal", push_realm_global);
-    crate::bindings::set_function(scope, global, "__zipPopRealmGlobal", pop_realm_global);
-    crate::bindings::set_function(
-        scope,
-        global,
         "__zipPerformMicrotaskCheckpoint",
         perform_microtask_checkpoint,
     );

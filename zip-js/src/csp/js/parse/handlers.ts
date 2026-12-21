@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { inlineAllowedForDocument } from './checks';
 import { policiesOf } from './policy';
 import type { ZipCspAssign, ZipCspDoc, ZipCspExtra, ZipCspNode } from './types';
@@ -57,7 +58,7 @@ export function checkHandlerAttribute(
 }
 
 export function installHandlers(): void {
-  (globalThis as unknown as ZipCspAssign).__zipCSPHandlerAllowed = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPHandlerAllowed = function (
     element: ZipCspNode | null | undefined,
     name: unknown,
     source: unknown,
@@ -65,7 +66,7 @@ export function installHandlers(): void {
     return checkHandlerAttribute(element, name, false, source);
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPHandlerAttributeChanged = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPHandlerAttributeChanged = function (
     element: ZipCspNode | null | undefined,
     name: unknown,
   ) {
@@ -75,7 +76,7 @@ export function installHandlers(): void {
     checkHandlerAttribute(element, attribute, false);
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPCheckElementHandlers = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPCheckElementHandlers = function (
     element: ZipCspNode | null | undefined,
     parserPosition: unknown,
   ) {
@@ -103,11 +104,11 @@ export function installHandlers(): void {
     function visit(node: ZipCspNode | null | undefined): void {
       if (node === null || node === undefined) return;
       if (node.nodeType === 1) {
-        globalThis.__zipCSPCheckElementHandlers(node, true);
+        zipHost.__zipCSPCheckElementHandlers(node, true);
         var shadow: ZipCspNode | null | undefined = null;
         try {
-          if (typeof globalThis.__zipShadowRootOf === 'function') {
-            shadow = globalThis.__zipShadowRootOf(node) as ZipCspNode | null;
+          if (typeof zipHost.__zipShadowRootOf === 'function') {
+            shadow = zipHost.__zipShadowRootOf(node) as ZipCspNode | null;
           }
           if (!shadow) shadow = node.shadowRoot || null;
         } catch (error) {

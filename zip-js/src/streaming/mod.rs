@@ -39,8 +39,6 @@ use stream_scripts::*;
 use stream_state::*;
 
 /// The streaming classes and hooks of one realm.
-const CLASSES: &str = include_str!("classes.js");
-
 #[derive(Clone)]
 enum NestedOp {
     Write(String),
@@ -81,39 +79,38 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         name: "Error".to_owned(),
         message: "cannot install the streaming methods".to_owned(),
     };
-    let global = scope.get_current_context().global(scope);
+    let Some(host) = crate::js_modules::host(scope) else {
+        return Err(error());
+    };
     if let Some(key) = string(scope, "__zipStreamCreate") {
         let function = v8::Function::new(scope, stream_create).ok_or_else(error)?;
-        global.set(scope, key.into(), function.into());
+        host.set(scope, key.into(), function.into());
     }
     if let Some(key) = string(scope, "__zipStreamWrite") {
         let function = v8::Function::new(scope, stream_write).ok_or_else(error)?;
-        global.set(scope, key.into(), function.into());
+        host.set(scope, key.into(), function.into());
     }
     if let Some(key) = string(scope, "__zipStreamClose") {
         let function = v8::Function::new(scope, stream_close).ok_or_else(error)?;
-        global.set(scope, key.into(), function.into());
+        host.set(scope, key.into(), function.into());
     }
     if let Some(key) = string(scope, "__zipStreamAbort") {
         let function = v8::Function::new(scope, stream_abort).ok_or_else(error)?;
-        global.set(scope, key.into(), function.into());
+        host.set(scope, key.into(), function.into());
     }
     if let Some(key) = string(scope, "__zipStreamInlineReadyNative") {
         let function = v8::Function::new(scope, stream_inline_ready).ok_or_else(error)?;
-        global.set(scope, key.into(), function.into());
+        host.set(scope, key.into(), function.into());
     }
     if let Some(key) = string(scope, "__zipStreamScriptReady") {
         let function = v8::Function::new(scope, stream_script_ready).ok_or_else(error)?;
-        global.set(scope, key.into(), function.into());
+        host.set(scope, key.into(), function.into());
     }
     if let Some(key) = string(scope, "__zipStreamDeferredReady") {
         let function = v8::Function::new(scope, stream_deferred_ready).ok_or_else(error)?;
-        global.set(scope, key.into(), function.into());
+        host.set(scope, key.into(), function.into());
     }
-    let source = string(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run(scope, "src/streaming/classes.js")
 }
 
 /// A DOM error carried across the native boundary.

@@ -29,6 +29,5 @@ pub(crate) use properties::*;
 pub(crate) use realm::*;
 pub(crate) use write::*;
 
-/// The JavaScript side of the document: the `Document` interface, the
-/// `ownerDocument` getter and the tree roots.
-const CLASSES: &str = include_str!("js/core.js");
+// The JavaScript side of the document lives in `js/core/`: the `Document`
+// interface, the `ownerDocument` getter and the tree roots.

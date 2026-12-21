@@ -1,4 +1,5 @@
 // form-controls module of the DOM interface helpers.
+import { host as zipHost } from 'zip:host';
 import { plainGet, plainHas } from './core-types';
 import {
   AUTOCOMPLETE_TOKENS,
@@ -213,8 +214,8 @@ export function sanitizeInputValue(element: El, raw: unknown) {
     return String(Number(value.toFixed(10)));
   }
   if (kind === 'color') {
-    var parse = globalThis.__zipParseColorValue;
-    var format = globalThis.__zipFormatInputColor;
+    var parse = zipHost.__zipParseColorValue;
+    var format = zipHost.__zipFormatInputColor;
     if (typeof parse === 'function' && typeof format === 'function') {
       var parsed = parse(text, null);
       if (parsed === null) parsed = { space: 'srgb', r: 0, g: 0, b: 0, a: 1 };

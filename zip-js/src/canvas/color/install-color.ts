@@ -1,11 +1,12 @@
+import { host as zipHost } from 'zip:host';
 import { zipParseColorValue } from './color-input';
 import { zipFormatColor } from './color-modern';
 import type { ZipColor } from './color-modern';
 
 export function installColor(): void {
-  (globalThis as unknown as Record<string, unknown>)['__zipParseColorValue'] = zipParseColorValue;
+  (zipHost as unknown as Record<string, unknown>)['__zipParseColorValue'] = zipParseColorValue;
 
-  (globalThis as unknown as Record<string, unknown>)['__zipFormatInputColor'] = function (
+  (zipHost as unknown as Record<string, unknown>)['__zipFormatInputColor'] = function (
     color: ZipColor | null | undefined,
     space: string,
     withAlpha: boolean,
@@ -16,7 +17,7 @@ export function installColor(): void {
     return zipFormatColor(color, space, withAlpha === true, false);
   };
 
-  (globalThis as unknown as Record<string, unknown>)['__zipSerializeCssColor'] = function (
+  (zipHost as unknown as Record<string, unknown>)['__zipSerializeCssColor'] = function (
     color: ZipColor | null | undefined,
     forceColor: boolean,
   ) {

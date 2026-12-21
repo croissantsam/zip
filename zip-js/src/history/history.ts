@@ -1,12 +1,11 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
-  if (
-    (globalThis as unknown as { __zipHistoryInstalled?: boolean }).__zipHistoryInstalled === true
-  ) {
+  if ((zipHost as unknown as { __zipHistoryInstalled?: boolean }).__zipHistoryInstalled === true) {
     return;
   }
-  (globalThis as unknown as { __zipHistoryInstalled?: boolean }).__zipHistoryInstalled = true;
+  (zipHost as unknown as { __zipHistoryInstalled?: boolean }).__zipHistoryInstalled = true;
 
   function parseState(text: string): unknown {
     if (typeof text !== 'string' || text.length === 0) {
@@ -35,7 +34,7 @@
   var entries: unknown[] = [];
   var urls: string[] = [];
   var current = 0;
-  var length = Number(globalThis.__zipHistoryLength());
+  var length = Number(zipHost.__zipHistoryLength());
   if (!(length >= 1)) {
     length = 1;
   }
@@ -56,7 +55,7 @@
     urls.push(initialURL);
   }
   current = length - 1;
-  entries[current] = parseState(globalThis.__zipHistoryState() as string);
+  entries[current] = parseState(zipHost.__zipHistoryState() as string);
 
   function currentURL() {
     var location = globalThis.location;
@@ -205,7 +204,7 @@
     if (notifyNavigation(url, stored, 'push') === false) {
       return;
     }
-    globalThis.__zipHistoryPush(text, url);
+    zipHost.__zipHistoryPush(text, url);
     var target = resolveURL(url);
     entries.splice(current + 1);
     entries.push(stored);
@@ -250,7 +249,7 @@
       if (notifyNavigation(url, stored, 'replace') === false) {
         return;
       }
-      globalThis.__zipHistoryReplace(text, url);
+      zipHost.__zipHistoryReplace(text, url);
       entries[current] = stored;
       urls[current] = resolveURL(url);
     } finally {
@@ -259,9 +258,9 @@
   }
 
   function notifyNavigation(url: string, state: unknown, type: string): boolean {
-    if (typeof globalThis.__zipNavigationHistoryChange !== 'function') return true;
+    if (typeof zipHost.__zipNavigationHistoryChange !== 'function') return true;
     var target = resolveURL(url);
-    return globalThis.__zipNavigationHistoryChange(target, state, type) !== false;
+    return zipHost.__zipNavigationHistoryChange(target, state, type) !== false;
   }
 
   function go() {
@@ -273,16 +272,16 @@
     if (
       delta !== 0 &&
       globalThis.frameElement &&
-      typeof globalThis.__zipFrameHistoryGo === 'function' &&
-      globalThis.__zipFrameHistoryGo(delta) === true
+      typeof zipHost.__zipFrameHistoryGo === 'function' &&
+      zipHost.__zipFrameHistoryGo(delta) === true
     ) {
       return;
     }
     if (delta === 0) {
-      if (typeof globalThis.__zipNavigationHistoryReload === 'function') {
-        globalThis.__zipNavigationHistoryReload();
+      if (typeof zipHost.__zipNavigationHistoryReload === 'function') {
+        zipHost.__zipNavigationHistoryReload();
       } else {
-        globalThis.__zipHistoryGo(0);
+        zipHost.__zipHistoryGo(0);
       }
       return;
     }
@@ -291,13 +290,13 @@
       return;
     }
     current = target;
-    globalThis.__zipHistoryGo(delta);
-    if (typeof globalThis.__zipNavigationHistoryTraverse === 'function') {
+    zipHost.__zipHistoryGo(delta);
+    if (typeof zipHost.__zipNavigationHistoryTraverse === 'function') {
       var targetIndex = current;
       var targetUrl: string = urls[current] === undefined ? currentURL() : urls[current]!;
       var targetState = entries[current];
       var notify = function () {
-        globalThis.__zipNavigationHistoryTraverse(targetIndex, targetUrl, targetState);
+        zipHost.__zipNavigationHistoryTraverse(targetIndex, targetUrl, targetState);
       };
       if (typeof setTimeout === 'function') {
         setTimeout(notify, 0);
@@ -305,21 +304,21 @@
         notify();
       }
     }
-    globalThis.__zipDispatchPopState(
+    zipHost.__zipDispatchPopState(
       entries[current] === null ? '' : JSON.stringify(entries[current]),
     );
   }
 
-  globalThis.__zipHistorySync = function (url, state, type) {
+  zipHost.__zipHistorySync = function (url, state, type) {
     var text = serializeState(state);
     var target = resolveURL(url);
     if (type === 'replace') {
-      globalThis.__zipHistoryReplace(text, url);
+      zipHost.__zipHistoryReplace(text, url);
       entries[current] = state === undefined ? null : state;
       urls[current] = target;
       return;
     }
-    globalThis.__zipHistoryPush(text, url);
+    zipHost.__zipHistoryPush(text, url);
     entries.splice(current + 1);
     entries.push(state === undefined ? null : state);
     urls.splice(current + 1);
@@ -327,7 +326,7 @@
     current = entries.length - 1;
   };
 
-  (globalThis as unknown as { __zipHistorySetIndex: Function }).__zipHistorySetIndex = function (
+  (zipHost as unknown as { __zipHistorySetIndex: Function }).__zipHistorySetIndex = function (
     index: number,
   ): void {
     if (index >= 0 && index < entries.length) {
@@ -348,7 +347,7 @@
     current = count - 1;
   };
 
-  globalThis.__zipHistoryRestore = function (list: unknown, states: unknown, index: unknown) {
+  zipHost.__zipHistoryRestore = function (list: unknown, states: unknown, index: unknown) {
     if (!Array.isArray(list) || list.length === 0) return;
     entries.length = 0;
     urls.length = 0;
@@ -362,7 +361,7 @@
     current = at >= 0 && at < entries.length ? at : entries.length - 1;
   };
 
-  globalThis.__zipHistoryCurrentStateText = function () {
+  zipHost.__zipHistoryCurrentStateText = function () {
     if (
       current < 0 ||
       current >= entries.length ||
@@ -420,8 +419,8 @@
   function firePopState(text: string): void {
     var state = parseState(text);
     var event: Event;
-    if (typeof globalThis.__zipTrustedPopState === 'function') {
-      event = (globalThis.__zipTrustedPopState as unknown as (s: unknown, w: unknown) => Event)(
+    if (typeof zipHost.__zipTrustedPopState === 'function') {
+      event = (zipHost.__zipTrustedPopState as unknown as (s: unknown, w: unknown) => Event)(
         state,
         globalThis,
       );
@@ -430,7 +429,7 @@
     }
     globalThis.dispatchEvent(event);
   }
-  globalThis.__zipDispatchPopState = function (text) {
+  zipHost.__zipDispatchPopState = function (text) {
     if (typeof setTimeout === 'function') {
       setTimeout(function () {
         firePopState(text as string);
@@ -439,7 +438,7 @@
       firePopState(text as string);
     }
   };
-  (globalThis as unknown as { __zipDispatchPopStateSync: unknown }).__zipDispatchPopStateSync =
+  (zipHost as unknown as { __zipDispatchPopStateSync: unknown }).__zipDispatchPopStateSync =
     firePopState;
 
   Object.defineProperty(globalThis, 'history', {

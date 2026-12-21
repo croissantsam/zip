@@ -11,9 +11,6 @@ use crate::ScriptError;
 use std::cell::RefCell;
 use v8::{ContextScope, Global, Local, Object, PinScope};
 
-/// The JavaScript classes and functions of the Cache Storage API.
-const SW: &str = include_str!("js/00-intro.js");
-
 /// The shared cache store of the open page realm.
 static STORE: crate::realm_local::RealmLocal<RefCell<Option<Global<Object>>>> =
     crate::realm_local::RealmLocal::new(Default::default);
@@ -32,19 +29,13 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
             store
         }
     };
-    let global = scope.get_current_context().global(scope);
-    if let Some(key) = crate::bindings::string(scope, "__zipCacheStore") {
-        global.set(scope, key.into(), store.into());
+    if let Some(host) = crate::js_modules::host(scope)
+        && let Some(key) = crate::bindings::string(scope, "__zipCacheStore")
+    {
+        host.set(scope, key.into(), store.into());
     }
-    let source = crate::bindings::string(scope, SW)
-        .ok_or_else(|| crate::bindings::error("cannot allocate the cache classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| crate::bindings::error("cannot compile the cache classes"))?;
     let scope = &mut ContextScope::new(scope, scope.get_current_context());
-    script
-        .run(scope)
-        .ok_or_else(|| crate::bindings::error("cannot install the cache classes"))?;
-    Ok(())
+    crate::js_modules::run(scope, "src/sw/js/00-intro.js")
 }
 
 /// Releases the shared cache store when the page realm closes.

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { S } from './state';
 import { address, fragmentText, hashTextOf, resolveTarget } from './url';
 import type { ScrollAnchor } from './types';
@@ -110,7 +111,7 @@ export function setTargetFragment(url: unknown) {
     decoded = decodeURIComponent(fragment);
   } catch (error) {}
   S.targetFragment = decoded;
-  (globalThis as unknown as { __zipTargetFragment: string }).__zipTargetFragment = decoded;
+  (zipHost as unknown as { __zipTargetFragment: string }).__zipTargetFragment = decoded;
 }
 
 export function applyScrollForURL(url: unknown, restoreY: unknown) {

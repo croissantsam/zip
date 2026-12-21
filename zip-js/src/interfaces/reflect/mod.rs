@@ -25,9 +25,6 @@ mod reflect_table;
 use crate::ScriptError;
 use v8::{Function, Local, Object, PinScope};
 
-/// The engine of the reflection: parsers, accessors and link parts.
-const ENGINE: &str = include_str!("js/engine.js");
-
 /// Installs the reflection table and its accessors into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let error = || ScriptError {
@@ -37,10 +34,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let table = v8::String::new(scope, reflect_table::TABLE_JS).ok_or_else(error)?;
     let table_script = v8::Script::compile(scope, table, None).ok_or_else(error)?;
     table_script.run(scope).ok_or_else(error)?;
-    let source = v8::String::new(scope, ENGINE).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run(scope, "src/interfaces/reflect/js/engine.js")
 }
 
 /// Gives `document` its reflected properties: `dir`, `fgColor` and the rest.

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { SmilElement } from './types';
 import { beginTimes, intervalAt } from './timeline-graph';
 import { bumpTimeline, currentTime, isElement, now, runtimeOf, stateOf, svgRootFor } from './state';
@@ -177,7 +178,7 @@ export function installMethods(): void {
   onAnimation('getTargetElement', function (this: SmilElement) {
     return targetOf(this);
   });
-  (globalThis as unknown as { __zipSmilMethods: Record<string, unknown> }).__zipSmilMethods = {
+  (zipHost as unknown as { __zipSmilMethods: Record<string, unknown> }).__zipSmilMethods = {
     pauseAnimations: proto['pauseAnimations'],
     unpauseAnimations: proto['unpauseAnimations'],
     animationsPaused: proto['animationsPaused'],
@@ -190,5 +191,5 @@ export function installMethods(): void {
     getStartTime: proto['getStartTime'],
     getSimpleDuration: proto['getSimpleDuration'],
   };
-  globalThis.__zipSmilTargetOf = targetOf as unknown as (...args: unknown[]) => unknown;
+  zipHost.__zipSmilTargetOf = targetOf as unknown as (...args: unknown[]) => unknown;
 }

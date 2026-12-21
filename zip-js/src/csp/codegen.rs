@@ -12,17 +12,20 @@ pub(crate) fn eval_script_source(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let text = arguments.get(0).to_rust_string_lossy(scope);
-    let global = scope.get_current_context().global(scope);
+    let host = crate::js_modules::host(scope);
     let bypass_key = crate::bindings::string(scope, "__zipCSPBypassOnce");
     let previous = bypass_key.and_then(|key| {
-        let value = global.get(scope, key.into())?;
-        let _ = global.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+        let host = host?;
+        let value = host.get(scope, key.into())?;
+        let _ = host.set(scope, key.into(), v8::Boolean::new(scope, true).into());
         Some((key, value))
     });
     let compiled = crate::bindings::string(scope, &text)
         .and_then(|source| v8::Script::compile(scope, source, None));
-    if let Some((key, value)) = previous {
-        let _ = global.set(scope, key.into(), value);
+    if let Some((key, value)) = previous
+        && let Some(host) = host
+    {
+        let _ = host.set(scope, key.into(), value);
     }
     if let Some(value) = compiled.and_then(|script| script.run(scope)) {
         return_value.set(value);
@@ -67,10 +70,11 @@ extern "C" fn allow_wasm_code_generation(
 pub(crate) fn eval_decision(scope: &mut PinScope<'_, '_>, hook: &str, text: &str) -> Option<bool> {
     let global = scope.get_current_context().global(scope);
     let bypass_key = string(scope, "__zipCSPBypassOnce")?;
-    if let Some(value) = global.get(scope, bypass_key.into())
+    if let Some(host) = crate::js_modules::host(scope)
+        && let Some(value) = host.get(scope, bypass_key.into())
         && value.is_true()
     {
-        global.set(
+        host.set(
             scope,
             bypass_key.into(),
             v8::Boolean::new(scope, false).into(),
@@ -82,8 +86,7 @@ pub(crate) fn eval_decision(scope: &mut PinScope<'_, '_>, hook: &str, text: &str
     if document.is_null() || document.is_undefined() {
         return Some(true);
     }
-    let hook_key = string(scope, hook)?;
-    let function = global.get(scope, hook_key.into())?;
+    let function = crate::js_modules::lookup(scope, hook)?;
     let function = v8::Local::<v8::Function>::try_from(function).ok()?;
     let text_value = string(scope, text)?;
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
@@ -102,11 +105,7 @@ pub(crate) fn handler_attribute_changed(scope: &mut PinScope<'_, '_>, node: Node
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipCSPHandlerAttributeChanged") else {
-        return;
-    };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipCSPHandlerAttributeChanged")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;

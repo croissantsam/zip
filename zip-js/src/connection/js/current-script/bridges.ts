@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { startImageLoad, startUseLoad } from './images';
 import { SVG } from './parse-state';
 import { externalSource, prepare, run } from './parser-scripts';
@@ -18,7 +19,7 @@ export function installConnectionBridges(): void {
   // Prepares the scripts under `nodes` after an insertion other than a plain
   // tree write. A disconnected script waits for its connection.
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipPrepareScripts: (nodes: ZipConnectionNodeList | null | undefined) => void;
     }
   ).__zipPrepareScripts = function (nodes: ZipConnectionNodeList | null | undefined) {
@@ -33,7 +34,7 @@ export function installConnectionBridges(): void {
   };
 
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipPostConnection: (
         parent: ZipConnectionNode | null | undefined,
         nodes: ZipConnectionNodeList | null | undefined,
@@ -65,11 +66,11 @@ export function installConnectionBridges(): void {
           if (
             styleValue !== null &&
             styleValue !== undefined &&
-            typeof globalThis.__zipStyleAttributeSet === 'function' &&
+            typeof zipHost.__zipStyleAttributeSet === 'function' &&
             child.__zipCSPBlockedStyleAttr !== String(styleValue) &&
             child.__zipCSSOMStyleAttr !== String(styleValue)
           ) {
-            globalThis.__zipStyleAttributeSet(child, 'style', String(styleValue));
+            zipHost.__zipStyleAttributeSet(child, 'style', String(styleValue));
           }
         }
         if (
@@ -78,9 +79,9 @@ export function installConnectionBridges(): void {
             child.localName === 'frame' ||
             child.localName === 'object' ||
             child.localName === 'embed') &&
-          typeof globalThis.__zipFrameInsert === 'function'
+          typeof zipHost.__zipFrameInsert === 'function'
         ) {
-          globalThis.__zipFrameInsert(child);
+          zipHost.__zipFrameInsert(child);
         }
         if (child.nodeType === 1 && child.localName === 'meta') {
           processMeta(child);
@@ -88,25 +89,25 @@ export function installConnectionBridges(): void {
         if (
           child.nodeType === 1 &&
           child.localName === 'link' &&
-          typeof globalThis.__zipProcessLink === 'function'
+          typeof zipHost.__zipProcessLink === 'function'
         ) {
-          globalThis.__zipProcessLink(child);
+          zipHost.__zipProcessLink(child);
         }
         if (
           child.nodeType === 1 &&
           child.localName === 'style' &&
-          typeof globalThis.__zipProcessStyle === 'function'
+          typeof zipHost.__zipProcessStyle === 'function'
         ) {
-          globalThis.__zipProcessStyle(child);
+          zipHost.__zipProcessStyle(child);
         }
-        if (child.nodeType === 7 && typeof globalThis.__zipProcessStylesheetPI === 'function') {
-          globalThis.__zipProcessStylesheetPI(child);
+        if (child.nodeType === 7 && typeof zipHost.__zipProcessStylesheetPI === 'function') {
+          zipHost.__zipProcessStylesheetPI(child);
         }
         if (child.nodeType === 1 && child.localName === 'script') {
           prepare(child);
         }
-        if (child.nodeType === 1 && typeof globalThis.__zipCSPCheckElementHandlers === 'function') {
-          globalThis.__zipCSPCheckElementHandlers(child, false);
+        if (child.nodeType === 1 && typeof zipHost.__zipCSPCheckElementHandlers === 'function') {
+          zipHost.__zipCSPCheckElementHandlers(child, false);
         }
         if (
           child.nodeType === 1 &&
@@ -116,8 +117,8 @@ export function installConnectionBridges(): void {
           startImageLoad(child);
         }
         if (child.nodeType === 1 && (child.localName === 'audio' || child.localName === 'video')) {
-          if (typeof globalThis.__zipStartMediaLoad === 'function') {
-            globalThis.__zipStartMediaLoad(child);
+          if (typeof zipHost.__zipStartMediaLoad === 'function') {
+            zipHost.__zipStartMediaLoad(child);
           }
         } else if (
           child.nodeType === 1 &&
@@ -125,9 +126,9 @@ export function installConnectionBridges(): void {
           child.parentNode !== null &&
           child.parentNode !== undefined &&
           (child.parentNode.localName === 'audio' || child.parentNode.localName === 'video') &&
-          typeof globalThis.__zipStartMediaLoad === 'function'
+          typeof zipHost.__zipStartMediaLoad === 'function'
         ) {
-          globalThis.__zipStartMediaLoad(child.parentNode);
+          zipHost.__zipStartMediaLoad(child.parentNode);
         }
         if (
           child.nodeType === 1 &&
@@ -140,10 +141,10 @@ export function installConnectionBridges(): void {
     }
     // Elements that became connected upgrade and run `connectedCallback`.
     if (
-      (globalThis as unknown as ZipConnectionGlobals).__zipCustomElementsActive === true &&
-      typeof globalThis.__zipCustomElementConnected === 'function'
+      (zipHost as unknown as ZipConnectionGlobals).__zipCustomElementsActive === true &&
+      typeof zipHost.__zipCustomElementConnected === 'function'
     ) {
-      globalThis.__zipCustomElementConnected(nodes);
+      zipHost.__zipCustomElementConnected(nodes);
     }
   };
 
@@ -151,7 +152,7 @@ export function installConnectionBridges(): void {
   // data-block `type` turns a connected script with a source into a classic
   // one, and the standard prepares that script now.
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipScriptAttributeChanged: (node: ConnNode, name?: unknown) => void;
     }
   ).__zipScriptAttributeChanged = function (node: ConnNode, name?: unknown) {
@@ -167,7 +168,7 @@ export function installConnectionBridges(): void {
   // Changing `name` or `content` of a connected referrer meta updates the
   // policy of its own document, as a new insertion does.
   (
-    globalThis as unknown as { __zipMetaAttributeChanged: (node: ZipConnectionNode | null) => void }
+    zipHost as unknown as { __zipMetaAttributeChanged: (node: ZipConnectionNode | null) => void }
   ).__zipMetaAttributeChanged = function (node: ZipConnectionNode | null) {
     if (
       node !== null &&
@@ -197,7 +198,7 @@ export function installConnectionBridges(): void {
         }
         return undefined;
       }
-      var text = globalThis.__zipNodeRead(this, 'textContent');
+      var text = zipHost.__zipNodeRead(this, 'textContent');
       return typeof text === 'string' ? text : '';
     },
     set: function (this: ConnNode, value: unknown) {

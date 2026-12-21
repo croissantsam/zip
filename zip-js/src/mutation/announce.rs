@@ -249,11 +249,10 @@ fn call(scope: &mut PinScope<'_, '_>, record: Record<'_>) {
         namespace,
         old_value,
     } = record;
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipMutationRecord") else {
+    let Some(host) = crate::js_modules::host(scope) else {
         return;
     };
-    let Some(value) = global.get(scope, key.into()) else {
+    let Some(value) = crate::js_modules::lookup(scope, "__zipMutationRecord") else {
         return;
     };
     if !value.is_function() {
@@ -277,5 +276,5 @@ fn call(scope: &mut PinScope<'_, '_>, record: Record<'_>) {
         namespace.unwrap_or(missing),
         old_value.unwrap_or(missing),
     ];
-    function.call(&try_catch, global.into(), &arguments);
+    function.call(&try_catch, host.into(), &arguments);
 }

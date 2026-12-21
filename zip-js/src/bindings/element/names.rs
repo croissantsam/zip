@@ -197,22 +197,21 @@ pub(crate) fn element_get_class(
         session.document.element_namespace_uri(node) == Some("http://www.w3.org/2000/svg")
     })
     .unwrap_or(false);
-    if is_svg && let Some(key) = string(scope, "__zipSvgClassGet") {
+    if is_svg
+        && let Some(function) = crate::js_modules::lookup(scope, "__zipSvgClassGet")
+        && function.is_function()
+    {
         let global = scope.get_current_context().global(scope);
-        if let Some(function) = global.get(scope, key.into())
-            && function.is_function()
-        {
-            let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-            let try_catch = try_catch.init();
-            if let Some(result) = function.cast::<v8::Function>().call(
-                &try_catch,
-                global.into(),
-                &[arguments.holder().into()],
-            ) {
-                return_value.set(result);
-            }
-            return;
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let try_catch = try_catch.init();
+        if let Some(result) = function.cast::<v8::Function>().call(
+            &try_catch,
+            global.into(),
+            &[arguments.holder().into()],
+        ) {
+            return_value.set(result);
         }
+        return;
     }
     let value = with_session(|session| {
         session
@@ -241,21 +240,18 @@ pub(crate) fn element_set_class(
         session.document.element_namespace_uri(node) == Some("http://www.w3.org/2000/svg")
     })
     .unwrap_or(false);
-    if is_svg && let Some(key) = string(scope, "__zipSvgClassSet") {
+    if is_svg
+        && let Some(function) = crate::js_modules::lookup(scope, "__zipSvgClassSet")
+        && function.is_function()
+    {
         let global = scope.get_current_context().global(scope);
-        if let Some(function) = global.get(scope, key.into())
-            && function.is_function()
-        {
-            let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
-            let try_catch = try_catch.init();
-            let holder = arguments.holder();
-            function.cast::<v8::Function>().call(
-                &try_catch,
-                global.into(),
-                &[holder.into(), value],
-            );
-            return;
-        }
+        let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+        let try_catch = try_catch.init();
+        let holder = arguments.holder();
+        function
+            .cast::<v8::Function>()
+            .call(&try_catch, global.into(), &[holder.into(), value]);
+        return;
     }
     let value = value.to_rust_string_lossy(scope);
     write_attribute(scope, node, "class", &value, "class");

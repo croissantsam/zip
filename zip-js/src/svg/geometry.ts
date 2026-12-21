@@ -1,4 +1,5 @@
 // Marker geometry, container unions, use references and getBBox installation.
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -99,7 +100,7 @@
     applyClipping: (element: unknown, ...args: unknown[]) => SvgBox | null;
     transformGeometry: (geometry: ShapeGeometry, matrix: Matrix) => ShapeGeometry;
   }
-  var API = globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi;
+  var API = zipHost.__zipSvgGeometryAPI as unknown as SvgGeometryApi;
   var SVG_NS = API.SVG_NS;
   var NUMBER = API.NUMBER;
   var boxOf = API.boxOf;
@@ -314,7 +315,7 @@
     var name = element.localName;
     var fillBox: SvgBox | null = null;
     if (name === 'text' || name === 'tspan' || name === 'textPath') {
-      fillBox = globalThis.__zipSvgTextBox(element) as SvgBox | null;
+      fillBox = zipHost.__zipSvgTextBox(element) as SvgBox | null;
     } else if (name === 'image') {
       fillBox = imageBox(element);
     } else if (name === 'foreignObject') {
@@ -355,7 +356,7 @@
     };
     var box = computeBox(element, options, { useDepth: 0 });
     if (box === null) box = boxOf(0, 0, 0, 0);
-    return globalThis.__zipSvgMakeRect({
+    return zipHost.__zipSvgMakeRect({
       x: box.x,
       y: box.y,
       width: box.width,

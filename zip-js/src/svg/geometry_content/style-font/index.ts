@@ -1,6 +1,7 @@
 // Entry point of the SVG text layout and image intrinsic bundle. The globals
 // and the document hooks are installed in the original order.
 
+import { host as zipHost } from 'zip:host';
 import { inheritedFont, styleSnapshot } from './style';
 import { notRendered } from './attributes';
 import { htmlTextLayout } from './html-layout';
@@ -10,19 +11,17 @@ import { imageIntrinsic } from './image';
 import { caretPositionFromPoint } from './caret';
 import { boxToClient } from './box';
 
-(
-  globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | null }
-).__zipSvgHitStyles ??= null;
-(globalThis as unknown as { __zipSvgStyleSnapshot: unknown }).__zipSvgStyleSnapshot = styleSnapshot;
-(globalThis as unknown as { __zipSvgNotRendered: unknown }).__zipSvgNotRendered = notRendered;
-(globalThis as unknown as { __zipSvgHtmlTextLayout: unknown }).__zipSvgHtmlTextLayout =
-  htmlTextLayout;
-(globalThis as unknown as { __zipSvgHtmlInlineWidth: unknown }).__zipSvgHtmlInlineWidth = function (
+(zipHost as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | null }).__zipSvgHitStyles ??=
+  null;
+(zipHost as unknown as { __zipSvgStyleSnapshot: unknown }).__zipSvgStyleSnapshot = styleSnapshot;
+(zipHost as unknown as { __zipSvgNotRendered: unknown }).__zipSvgNotRendered = notRendered;
+(zipHost as unknown as { __zipSvgHtmlTextLayout: unknown }).__zipSvgHtmlTextLayout = htmlTextLayout;
+(zipHost as unknown as { __zipSvgHtmlInlineWidth: unknown }).__zipSvgHtmlInlineWidth = function (
   element: Element,
 ) {
   return htmlTextLayout(element).width;
 };
-(globalThis as unknown as { __zipSvgCaretFromPoint: unknown }).__zipSvgCaretFromPoint =
+(zipHost as unknown as { __zipSvgCaretFromPoint: unknown }).__zipSvgCaretFromPoint =
   caretPositionFromPoint;
 if (globalThis.document && typeof globalThis.document.caretPositionFromPoint !== 'function') {
   try {
@@ -42,17 +41,16 @@ if (
       configurable: true,
       writable: true,
       value: function (x: unknown, y: unknown) {
-        if (typeof globalThis.__zipSvgCaretFromPoint !== 'function') return null;
-        return globalThis.__zipSvgCaretFromPoint(Number(x), Number(y));
+        if (typeof zipHost.__zipSvgCaretFromPoint !== 'function') return null;
+        return zipHost.__zipSvgCaretFromPoint(Number(x), Number(y));
       },
     });
   } catch (error) {}
 }
-(globalThis as unknown as { __zipSvgBoxToClient: unknown }).__zipSvgBoxToClient = boxToClient;
-(globalThis as unknown as { __zipSvgTextBox: unknown }).__zipSvgTextBox = textBox;
-(globalThis as unknown as { __zipSvgTextChars: unknown }).__zipSvgTextChars = textChars;
-(globalThis as unknown as { __zipSvgTextFont: unknown }).__zipSvgTextFont = inheritedFont;
-(globalThis as unknown as { __zipSvgRangeClientRect: unknown }).__zipSvgRangeClientRect =
+(zipHost as unknown as { __zipSvgBoxToClient: unknown }).__zipSvgBoxToClient = boxToClient;
+(zipHost as unknown as { __zipSvgTextBox: unknown }).__zipSvgTextBox = textBox;
+(zipHost as unknown as { __zipSvgTextChars: unknown }).__zipSvgTextChars = textChars;
+(zipHost as unknown as { __zipSvgTextFont: unknown }).__zipSvgTextFont = inheritedFont;
+(zipHost as unknown as { __zipSvgRangeClientRect: unknown }).__zipSvgRangeClientRect =
   rangeClientRect;
-(globalThis as unknown as { __zipSvgImageIntrinsic: unknown }).__zipSvgImageIntrinsic =
-  imageIntrinsic;
+(zipHost as unknown as { __zipSvgImageIntrinsic: unknown }).__zipSvgImageIntrinsic = imageIntrinsic;

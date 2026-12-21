@@ -3,13 +3,14 @@
 // A digest takes a BufferSource (an ArrayBuffer or a view) and resolves to an
 // ArrayBuffer of the digest. SHA-256 is the one algorithm the cases ask for; a
 // different name rejects with a `NotSupportedError`.
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
-  if ((globalThis.__zipCrypto as unknown) === true) {
+  if ((zipHost.__zipCrypto as unknown) === true) {
     return;
   }
-  (globalThis as unknown as { __zipCrypto: unknown }).__zipCrypto = true;
+  (zipHost as unknown as { __zipCrypto: unknown }).__zipCrypto = true;
 
   var K = new Uint32Array([
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,

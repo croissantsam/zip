@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import {
   TRIM,
   accessor,
@@ -105,7 +106,7 @@ accessor(SVGAnimatedRect.prototype, 'baseVal', function () {
 accessor(SVGAnimatedRect.prototype, 'animVal', function () {
   return animatedState(this).animVal;
 });
-(globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedRect'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgAnimatedRect'] = function (
   element: Element,
   attr: string,
 ) {
@@ -252,17 +253,19 @@ accessor(SVGAnimatedPreserveAspectRatio.prototype, 'baseVal', function () {
 accessor(SVGAnimatedPreserveAspectRatio.prototype, 'animVal', function () {
   return PAR_ANIMATED_STATE.get(this)!.animVal;
 });
-(globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedPreserveAspectRatio'] =
-  function (element: Element, attr: string) {
-    return cachedValue(element, 'par:' + attr, function () {
-      var object = Object.create(SVGAnimatedPreserveAspectRatio.prototype);
-      PAR_ANIMATED_STATE.set(object, {
-        baseVal: makePreserveAspectRatio(element, attr),
-        animVal: makePreserveAspectRatio(element, attr),
-      });
-      return object;
+(zipHost as unknown as Record<string, unknown>)['__zipSvgAnimatedPreserveAspectRatio'] = function (
+  element: Element,
+  attr: string,
+) {
+  return cachedValue(element, 'par:' + attr, function () {
+    var object = Object.create(SVGAnimatedPreserveAspectRatio.prototype);
+    PAR_ANIMATED_STATE.set(object, {
+      baseVal: makePreserveAspectRatio(element, attr),
+      animVal: makePreserveAspectRatio(element, attr),
     });
-  };
+    return object;
+  });
+};
 
 // ----- SVGAnimatedEnumeration ------------------------------------------
 
@@ -348,7 +351,7 @@ accessor(SVGAnimatedEnumeration.prototype, 'animVal', function () {
   }
   return enumBaseValue(state);
 });
-(globalThis as unknown as Record<string, unknown>)['__zipSvgAnimatedEnumeration'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgAnimatedEnumeration'] = function (
   element: Element,
   attr: string,
   options: EnumOptions,

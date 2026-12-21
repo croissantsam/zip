@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -95,7 +96,7 @@
         active = true;
       }
     }
-    (globalThis as unknown as { __zipHasObservers: unknown }).__zipHasObservers = active;
+    (zipHost as unknown as { __zipHasObservers: unknown }).__zipHasObservers = active;
   }
 
   function observe(
@@ -319,7 +320,7 @@
     namespace: string | undefined,
     oldValue: string | null | undefined,
   ) {
-    if ((globalThis.__zipHasObservers as unknown) !== true) return;
+    if ((zipHost.__zipHasObservers as unknown) !== true) return;
     // A node removed from a subtree watched with `subtree` stays watched until
     // the observers are notified, so a write inside it still queues a record.
     // The registration is temporary: the notification drops it.
@@ -403,7 +404,7 @@
     }
   }
 
-  (globalThis as unknown as { __zipMutationRecord: unknown }).__zipMutationRecord = function (
+  (zipHost as unknown as { __zipMutationRecord: unknown }).__zipMutationRecord = function (
     type: string,
     target: Node,
     added: Node[],
@@ -420,20 +421,19 @@
   // observer receives the records of one parser step together. V8 runs a
   // microtask checkpoint when each call from Rust returns, so a batch keeps
   // the notification promise from being queued until the last record.
-  (globalThis as unknown as { __zipBeginMutationBatch: unknown }).__zipBeginMutationBatch =
+  (zipHost as unknown as { __zipBeginMutationBatch: unknown }).__zipBeginMutationBatch =
     function () {
       batching = true;
     };
-  (globalThis as unknown as { __zipEndMutationBatch: unknown }).__zipEndMutationBatch =
-    function () {
-      batching = false;
-      if (pendingNotifications) {
-        pendingNotifications = false;
-        queueNotification();
-      }
-    };
+  (zipHost as unknown as { __zipEndMutationBatch: unknown }).__zipEndMutationBatch = function () {
+    batching = false;
+    if (pendingNotifications) {
+      pendingNotifications = false;
+      queueNotification();
+    }
+  };
 
   (globalThis as unknown as { MutationObserver: unknown }).MutationObserver = MutationObserver;
   (globalThis as unknown as { MutationRecord: unknown }).MutationRecord = MutationRecord;
-  (globalThis as unknown as { __zipHasObservers: unknown }).__zipHasObservers = false;
+  (zipHost as unknown as { __zipHasObservers: unknown }).__zipHasObservers = false;
 })();

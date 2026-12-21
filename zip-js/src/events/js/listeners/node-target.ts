@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { EventTarget, dispatchEvent } from './dispatch';
 import { createEvent, laterTask, MessageEvent } from './event-classes';
 import { Event } from './event';
@@ -69,9 +70,9 @@ Object.defineProperty(globalThis, 'postMessage', {
     // realm of the window that received it. The entered context is the
     // caller when a script of another realm calls this method.
     var source = globalThis;
-    if (typeof globalThis.__zipEnteredRealmGlobal === 'function') {
+    if (typeof zipHost.__zipEnteredRealmGlobal === 'function') {
       try {
-        var entered = globalThis.__zipEnteredRealmGlobal();
+        var entered = zipHost.__zipEnteredRealmGlobal();
         if (entered !== null && entered !== undefined && typeof entered === 'object') {
           source = entered as unknown as typeof globalThis;
         }
@@ -79,9 +80,9 @@ Object.defineProperty(globalThis, 'postMessage', {
     }
     if (
       Object.prototype.toString.call(message) === '[object WebAssembly.Module]' &&
-      typeof globalThis.__zipCSPAllowWasmEval === 'function'
+      typeof zipHost.__zipCSPAllowWasmEval === 'function'
     ) {
-      globalThis.__zipCSPAllowWasmEval(globalThis.document, '');
+      zipHost.__zipCSPAllowWasmEval(globalThis.document, '');
     }
     var init = {
       data: message,

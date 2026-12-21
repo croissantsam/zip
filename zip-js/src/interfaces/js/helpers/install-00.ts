@@ -1,5 +1,6 @@
 // Side-effect installation of the DOM interface helpers, part 1.
 // index.ts imports the parts in order, so each patch runs in source order.
+import { host as zipHost } from 'zip:host';
 import type { Doc, TreeNodeLike, ViewLike } from './core-types';
 import {
   ACTIVE_KEY,
@@ -62,7 +63,7 @@ import { indeterminateOf } from './select-output';
 import { pseudoCondition, valueMatchesInvalid, valueMatchesValid } from './validity-details';
 import { POPOVER_OPEN, isDialog } from './popovers-dialog';
 
-globalThis.__zipIsNodeInert = function (node: TreeNodeLike) {
+zipHost.__zipIsNodeInert = function (node: TreeNodeLike) {
   var current: TreeNodeLike | null | undefined = node;
   while (current !== null && current !== undefined && current.nodeType !== 1) {
     current = current.parentNode;
@@ -218,7 +219,7 @@ Object.defineProperty(Element.prototype, 'getSVGDocument', {
   configurable: true,
 });
 
-globalThis.__zipElementInterfaceConstructor = function (
+zipHost.__zipElementInterfaceConstructor = function (
   element: { namespaceURI?: unknown; localName?: unknown } | null | undefined,
 ) {
   if (element === null || typeof element !== 'object') {
@@ -226,9 +227,9 @@ globalThis.__zipElementInterfaceConstructor = function (
   }
   if (
     element.namespaceURI === 'http://www.w3.org/2000/svg' &&
-    typeof globalThis.__zipSvgInterfaceConstructor === 'function'
+    typeof zipHost.__zipSvgInterfaceConstructor === 'function'
   ) {
-    return globalThis.__zipSvgInterfaceConstructor(element);
+    return zipHost.__zipSvgInterfaceConstructor(element);
   }
   if (element.namespaceURI === 'http://www.w3.org/1998/Math/MathML') {
     return element.localName === 'a' ? MathMLAnchorElement : MathMLElement;
@@ -251,11 +252,11 @@ globalThis.__zipElementInterfaceConstructor = function (
   return htmlInterface(name);
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipFocusGeneration = function () {
+zipHost.__zipFocusGeneration = function () {
   return focusGeneration;
 };
 
-globalThis.__zipShadowRootActiveElement = shadowRootActive as unknown as (
+zipHost.__zipShadowRootActiveElement = shadowRootActive as unknown as (
   ...args: unknown[]
 ) => unknown;
 
@@ -401,7 +402,7 @@ globalThis.__zipReleasePointerCapture = function (pointerId: number) {
   POINTER_CAPTURE.delete(pointerCaptureKey(pointerId));
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipDirectionality = directionalityOf as unknown as (...args: unknown[]) => unknown;
+zipHost.__zipDirectionality = directionalityOf as unknown as (...args: unknown[]) => unknown;
 
 getter(Element.prototype, 'dir', function () {
   var raw = plainGet(this, 'dir');

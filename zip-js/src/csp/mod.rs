@@ -5,24 +5,14 @@
 //! offers checks for scripts, styles, images and fetch requests, and fires
 //! `securitypolicyviolation` events for blocked loads.
 
-use super::bindings::{error, string};
 use crate::ScriptError;
 use v8::PinScope;
 
-/// The policy model, matching and violation events.
-const CLASSES: &str = include_str!("js/parse.js");
-
 /// Installs the CSP globals into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the CSP classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the CSP classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the CSP classes"))?;
-    let global = scope.get_current_context().global(scope);
-    crate::bindings::set_function(scope, global, "__zipCSPDigest", csp_digest);
-    crate::bindings::set_function(scope, global, "__zipEvalScriptSource", eval_script_source);
+    crate::js_modules::run(scope, "src/csp/js/parse.js")?;
+    crate::js_modules::set_function(scope, "__zipCSPDigest", csp_digest);
+    crate::js_modules::set_function(scope, "__zipEvalScriptSource", eval_script_source);
     Ok(())
 }
 

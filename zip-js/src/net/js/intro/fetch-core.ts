@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { RequestSnapshot } from './types';
 import type {
   AbortSignalLike,
@@ -59,9 +60,9 @@ export function fetchInternal(
   if (
     kind === 'none' ||
     cspDoc === null ||
-    typeof globalThis.__zipCSPAllowFetch !== 'function' ||
-    typeof globalThis.__zipCSPHasPolicies !== 'function' ||
-    (globalThis.__zipCSPHasPolicies(cspDoc) !== true && !upgradeable)
+    typeof zipHost.__zipCSPAllowFetch !== 'function' ||
+    typeof zipHost.__zipCSPHasPolicies !== 'function' ||
+    (zipHost.__zipCSPHasPolicies(cspDoc) !== true && !upgradeable)
   ) {
     return fetchInternalCore(
       input,
@@ -122,7 +123,7 @@ export function fetchInternal(
             redirectExtra[extraKey] = (extraCsp as Record<string, unknown>)[extraKey];
         }
         redirectExtra.blockedURI = initialUrl;
-        if (globalThis.__zipCSPAllowFetch(cspDoc, kind, next, redirectExtra) === false) {
+        if (zipHost.__zipCSPAllowFetch(cspDoc, kind, next, redirectExtra) === false) {
           throw new TypeError('Failed to fetch');
         }
         hops += 1;
@@ -219,8 +220,8 @@ export function fetchInternalCore(
     var target = absoluteUrl(record.url);
     if (kind === undefined || kind === null) kind = 'connect-src';
     var cspDoc = cspDocument();
-    if (typeof globalThis.__zipMixedContentURL === 'function') {
-      var mixedUrl = globalThis.__zipMixedContentURL(target, destination || 'fetch', cspDoc) as
+    if (typeof zipHost.__zipMixedContentURL === 'function') {
+      var mixedUrl = zipHost.__zipMixedContentURL(target, destination || 'fetch', cspDoc) as
         | string
         | null;
       if (mixedUrl === null) {
@@ -235,8 +236,8 @@ export function fetchInternalCore(
     if (
       kind !== 'none' &&
       cspDoc !== null &&
-      typeof globalThis.__zipCSPAllowFetch === 'function' &&
-      globalThis.__zipCSPAllowFetch(cspDoc, kind, target, extraCsp) === false
+      typeof zipHost.__zipCSPAllowFetch === 'function' &&
+      zipHost.__zipCSPAllowFetch(cspDoc, kind, target, extraCsp) === false
     ) {
       reject(new TypeError('Failed to fetch'));
       return;
@@ -250,7 +251,7 @@ export function fetchInternalCore(
       resolve(responseFor(local));
       return;
     }
-    if (typeof globalThis.__zipFetchStart !== 'function') {
+    if (typeof zipHost.__zipFetchStart !== 'function') {
       reject(new TypeError('fetch is not supported by this host'));
       return;
     }
@@ -296,7 +297,7 @@ export function fetchInternalCore(
         .__zipReferrerPolicy;
     }
     var wirePolicy = record.referrerPolicy === '' ? documentPolicy : record.referrerPolicy;
-    var id = globalThis.__zipFetchStart(
+    var id = zipHost.__zipFetchStart(
       record.method,
       record.url,
       flattenRequestHeaders(wire, record.state),
@@ -341,8 +342,8 @@ export function fetchInternalCore(
           return;
         }
         PENDING.delete(id as number);
-        if (typeof globalThis.__zipFetchCancel === 'function') {
-          globalThis.__zipFetchCancel(id as number);
+        if (typeof zipHost.__zipFetchCancel === 'function') {
+          zipHost.__zipFetchCancel(id as number);
         }
         if (pending.head === true) {
           if (pending.controller !== null) {

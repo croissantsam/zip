@@ -6,13 +6,10 @@
 //! synchronisation when the content attribute changes. This module owns those
 //! rules and the parsing and serialisation of the attribute grammars.
 
-use super::run_script;
 use crate::ScriptError;
 use v8::PinScope;
 
-const CLASSES: &str = include_str!("lists/classes.js");
-
 /// Installs the SVG list types in the open realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    run_script(scope, CLASSES, "cannot install the SVG list interfaces")
+    crate::js_modules::run(scope, "src/svg/lists/classes.js")
 }

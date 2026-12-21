@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { FormControlLike, FormDataLike } from './types';
 import {
   absoluteAddress,
@@ -19,9 +20,9 @@ function submitToHost(
   url: string,
   encoding: unknown,
 ): boolean {
-  if (typeof globalThis.__zipFormSubmitRequest !== 'function') return false;
+  if (typeof zipHost.__zipFormSubmitRequest !== 'function') return false;
   return (
-    globalThis.__zipFormSubmitRequest(
+    zipHost.__zipFormSubmitRequest(
       url,
       method,
       target,
@@ -93,14 +94,14 @@ function submissionReferrer(form: FormControlLike, address: string): string {
     page = globalThis.location.href;
   }
   var policy = '';
-  if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
+  if (typeof zipHost.__zipReferrerPolicyOf === 'function') {
     try {
-      policy = String(globalThis.__zipReferrerPolicyOf(form) || '');
+      policy = String(zipHost.__zipReferrerPolicyOf(form) || '');
     } catch (error) {}
   }
-  if (page !== '' && typeof globalThis.__zipReferrerFor === 'function') {
+  if (page !== '' && typeof zipHost.__zipReferrerFor === 'function') {
     return String(
-      globalThis.__zipReferrerFor(
+      zipHost.__zipReferrerFor(
         page,
         policy === '' ? 'strict-origin-when-cross-origin' : policy,
         address,
@@ -142,9 +143,9 @@ function openNamedTarget(form: FormControlLike, target: string, address: string)
     return false;
   }
   var policy = '';
-  if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
+  if (typeof zipHost.__zipReferrerPolicyOf === 'function') {
     try {
-      policy = String(globalThis.__zipReferrerPolicyOf(form) || '');
+      policy = String(zipHost.__zipReferrerPolicyOf(form) || '');
     } catch (error) {}
   }
   var referrer = submissionReferrer(form, address);
@@ -174,9 +175,9 @@ function submitForm(
     if (
       dialog !== null &&
       dialog !== undefined &&
-      typeof globalThis.__zipDialogSubmit === 'function'
+      typeof zipHost.__zipDialogSubmit === 'function'
     ) {
-      globalThis.__zipDialogSubmit(dialog, submitter || null);
+      zipHost.__zipDialogSubmit(dialog, submitter || null);
     }
     return;
   }
@@ -186,11 +187,11 @@ function submitForm(
   if (
     policyDocument !== null &&
     policyDocument !== undefined &&
-    typeof globalThis.__zipCSPAllowFetch === 'function'
+    typeof zipHost.__zipCSPAllowFetch === 'function'
   ) {
     var actionUrl = absoluteAddress(form, address);
     if (
-      globalThis.__zipCSPAllowFetch(policyDocument, 'form-action', actionUrl, {
+      zipHost.__zipCSPAllowFetch(policyDocument, 'form-action', actionUrl, {
         effective: 'form-action',
         element: form,
       }) === false
@@ -264,7 +265,7 @@ function submitForm(
 }
 
 export function installSubmit(): void {
-  (globalThis as unknown as { __zipFormSubmit: unknown }).__zipFormSubmit = function (
+  (zipHost as unknown as { __zipFormSubmit: unknown }).__zipFormSubmit = function (
     form: FormControlLike | null | undefined,
     submitter: FormControlLike | null | undefined,
   ) {

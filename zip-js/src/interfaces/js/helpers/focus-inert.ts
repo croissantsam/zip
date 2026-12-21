@@ -1,4 +1,5 @@
 // focus-inert module of the DOM interface helpers.
+import { host as zipHost } from 'zip:host';
 import { FOCUS_SCROLL_SUPPRESS, plainGet, plainHas } from './core-types';
 import { DISABLEABLE, INPUT_TYPES, asciiLower } from './tables-data';
 import { trustedEvent } from './form-state';
@@ -32,7 +33,7 @@ export function isInertNode(node: Element) {
 }
 
 export function modalTopDialog(document_: Document) {
-  var list = globalThis.__zipDialogTopLayer;
+  var list = zipHost.__zipDialogTopLayer;
   if (!Array.isArray(list)) return null;
   for (var index = list.length - 1; index >= 0; index--) {
     var dialog = list[index];
@@ -294,8 +295,8 @@ export function elementById(root: El, id: string) {
 
 export function isCustomFormAssociated(element: El) {
   return (
-    typeof globalThis.__zipCustomElementFormAssociated === 'function' &&
-    globalThis.__zipCustomElementFormAssociated(element) === true
+    typeof zipHost.__zipCustomElementFormAssociated === 'function' &&
+    zipHost.__zipCustomElementFormAssociated(element) === true
   );
 }
 
@@ -347,11 +348,11 @@ export function click(this: El) {
     composed: true,
   });
   CLICKING.add(this);
-  (globalThis as unknown as { __zipClickInProgress: unknown }).__zipClickInProgress = this;
+  (zipHost as unknown as { __zipClickInProgress: unknown }).__zipClickInProgress = this;
   try {
     this.dispatchEvent(event);
   } finally {
-    globalThis.__zipClickInProgress = null as unknown as (...args: unknown[]) => unknown;
+    zipHost.__zipClickInProgress = null as unknown as (...args: unknown[]) => unknown;
     CLICKING.delete(this);
   }
 }

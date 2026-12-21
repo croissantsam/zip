@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { hasParseableUrlHash, urlHashForReport, urlHashMatches } from './reports';
 import { inlinePosition } from './inline';
 import { policiesOf, reportCleanBlockedUrl } from './policy';
@@ -223,7 +224,7 @@ export function inlineAllowedForDocument(
 }
 
 export function installChecks(): void {
-  (globalThis as unknown as ZipCspAssign).__zipCSPAllowInline = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPAllowInline = function (
     document_: ZipCspDoc | null | undefined,
     kind: unknown,
     node: unknown,
@@ -287,7 +288,7 @@ export function installChecks(): void {
     });
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPAllowStyle = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPAllowStyle = function (
     node: ZipCspNode | null | undefined,
     url: unknown,
     text: unknown,

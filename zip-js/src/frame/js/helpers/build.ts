@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { requiredCspEnforced } from './csp-directive';
 import { combineRequiredCsp, originOfUrl, validRequiredCsp } from './csp-host';
 import { runScripts } from './frames';
@@ -65,11 +66,11 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   var popupNavigation = frame.__zipPopupOpener !== undefined && frame.__zipPopupOpener !== null;
   if (
     !popupNavigation &&
-    typeof globalThis.__zipMixedContentURL === 'function' &&
+    typeof zipHost.__zipMixedContentURL === 'function' &&
     loadUrl !== '' &&
     loadUrl !== 'about:blank'
   ) {
-    var mixedFrameUrl = globalThis.__zipMixedContentURL(
+    var mixedFrameUrl = zipHost.__zipMixedContentURL(
       loadUrl,
       'frame',
       frame.ownerDocument || globalThis.document,
@@ -92,9 +93,9 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     loadUrl !== '' &&
     loadUrl !== 'about:blank' &&
     pageUrl !== '' &&
-    typeof globalThis.__zipReferrerFor === 'function'
+    typeof zipHost.__zipReferrerFor === 'function'
   ) {
-    referrer = String(globalThis.__zipReferrerFor(pageUrl, requestPolicy, loadUrl));
+    referrer = String(zipHost.__zipReferrerFor(pageUrl, requestPolicy, loadUrl));
   }
   var submission = SUBMISSIONS.get(frame);
   SUBMISSIONS.delete(frame);
@@ -125,18 +126,18 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     url !== '' &&
     url !== 'about:blank' &&
     !isJavascript &&
-    typeof globalThis.__zipCSPAllowFetch === 'function' &&
+    typeof zipHost.__zipCSPAllowFetch === 'function' &&
     parentCspDocument !== null &&
     parentCspDocument !== undefined
   ) {
     var blockedOriginal =
-      globalThis.__zipCSPAllowFetch(parentCspDocument, frameDirective, originalLoadUrl, {
+      zipHost.__zipCSPAllowFetch(parentCspDocument, frameDirective, originalLoadUrl, {
         effective: frameDirective,
         element: frame,
       }) === false;
     if (originalLoadUrl !== loadUrl) {
       frameCspBlocked =
-        globalThis.__zipCSPAllowFetch(parentCspDocument, frameDirective, loadUrl, {
+        zipHost.__zipCSPAllowFetch(parentCspDocument, frameDirective, loadUrl, {
           effective: frameDirective,
           element: frame,
           blockedURI: originalLoadUrl,
@@ -162,10 +163,10 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     !isSrcdoc &&
     (frame.localName === 'object' || frame.localName === 'embed') &&
     (url === '' || url === 'about:blank') &&
-    typeof globalThis.__zipCSPAllowFetch === 'function' &&
+    typeof zipHost.__zipCSPAllowFetch === 'function' &&
     parentCspDocument !== null &&
     parentCspDocument !== undefined &&
-    globalThis.__zipCSPAllowFetch(parentCspDocument, 'object-src', url, {
+    zipHost.__zipCSPAllowFetch(parentCspDocument, 'object-src', url, {
       effective: 'object-src',
       element: frame,
     }) === false
@@ -177,12 +178,12 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   }
   var content =
     !frameCspBlocked &&
-    typeof globalThis.__zipLoadFrameResource === 'function' &&
+    typeof zipHost.__zipLoadFrameResource === 'function' &&
     source.slice(0, 4) === 'src:' &&
     url !== '' &&
     url !== 'about:blank'
       ? submission !== undefined && submission !== null
-        ? (globalThis.__zipLoadFrameResource(
+        ? (zipHost.__zipLoadFrameResource(
             loadUrl,
             pageUrl,
             requestPolicy,
@@ -191,7 +192,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
             submission.body,
             requiredCsp,
           ) as FrameResource)
-        : (globalThis.__zipLoadFrameResource(
+        : (zipHost.__zipLoadFrameResource(
             loadUrl,
             pageUrl,
             requestPolicy,
@@ -264,8 +265,8 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     }
     if (typeof content.contentType === 'string') {
       responseCharset =
-        typeof globalThis.__zipMimeCharset === 'function'
-          ? (globalThis.__zipMimeCharset(content.contentType) as string | null)
+        typeof zipHost.__zipMimeCharset === 'function'
+          ? (zipHost.__zipMimeCharset(content.contentType) as string | null)
           : null;
       responseType = content.contentType.split(';')[0]!.trim().toLowerCase();
     }
@@ -276,8 +277,8 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       finalUrl !== loadUrl &&
       parentCspDocument !== null &&
       parentCspDocument !== undefined &&
-      typeof globalThis.__zipCSPAllowFetch === 'function' &&
-      globalThis.__zipCSPAllowFetch(parentCspDocument, redirectDirective, finalUrl, {
+      typeof zipHost.__zipCSPAllowFetch === 'function' &&
+      zipHost.__zipCSPAllowFetch(parentCspDocument, redirectDirective, finalUrl, {
         effective: redirectDirective,
         element: frame,
         blockedURI: loadUrl,
@@ -369,7 +370,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   if (
     frame.__zipPopup !== true &&
     (responseCsp !== null || responseCspReportOnly !== null) &&
-    typeof globalThis.__zipCSPFrameAncestorsAllowed === 'function'
+    typeof zipHost.__zipCSPFrameAncestorsAllowed === 'function'
   ) {
     var ancestors = [];
     var ancestorWindow: unknown = globalThis;
@@ -409,14 +410,14 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       var reportAncestor = ancestors.length > 0 ? ancestors[0] : '';
       if (
         responseCsp !== null &&
-        !globalThis.__zipCSPFrameAncestorsAllowed(responseCsp, ancestors, finalUrl || loadUrl)
+        !zipHost.__zipCSPFrameAncestorsAllowed(responseCsp, ancestors, finalUrl || loadUrl)
       ) {
         frameAncestorsBlocked = true;
         try {
           frame.__zipCspBlocked = true;
         } catch (error) {}
-        if (typeof globalThis.__zipCSPReportFrameAncestors === 'function') {
-          globalThis.__zipCSPReportFrameAncestors(
+        if (typeof zipHost.__zipCSPReportFrameAncestors === 'function') {
+          zipHost.__zipCSPReportFrameAncestors(
             responseCsp,
             'enforce',
             finalUrl || loadUrl,
@@ -428,14 +429,14 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       }
       if (
         responseCspReportOnly !== null &&
-        !globalThis.__zipCSPFrameAncestorsAllowed(
+        !zipHost.__zipCSPFrameAncestorsAllowed(
           responseCspReportOnly,
           ancestors,
           finalUrl || loadUrl,
         ) &&
-        typeof globalThis.__zipCSPReportFrameAncestors === 'function'
+        typeof zipHost.__zipCSPReportFrameAncestors === 'function'
       ) {
-        globalThis.__zipCSPReportFrameAncestors(
+        zipHost.__zipCSPReportFrameAncestors(
           responseCspReportOnly,
           'report-only',
           finalUrl || loadUrl,
@@ -482,7 +483,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   // built in that realm. The page and the frame then read the same object,
   // and it carries the prototypes of the frame, as a browser gives one
   // wrapper per node whichever window reads it.
-  var window_ = globalThis.__zipOpenFrameRealm(parsed.__node) as FrameWindow | null | undefined;
+  var window_ = zipHost.__zipOpenFrameRealm(parsed.__node) as FrameWindow | null | undefined;
   if (window_ === undefined || window_ === null) {
     return false;
   }
@@ -542,8 +543,8 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       var frameWindow = window_ as FrameWindow;
       var run = function (time: number) {
         try {
-          if (typeof globalThis.__zipProcessAutofocus === 'function') {
-            globalThis.__zipProcessAutofocus(frameWindow.document);
+          if (typeof zipHost.__zipProcessAutofocus === 'function') {
+            zipHost.__zipProcessAutofocus(frameWindow.document);
           }
         } catch (error) {}
         if (typeof callback === 'function') callback.call(frameWindow, time);
@@ -730,7 +731,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     content !== null &&
     content !== undefined &&
     pageUrl !== '' &&
-    typeof globalThis.__zipReferrerFor === 'function'
+    typeof zipHost.__zipReferrerFor === 'function'
   ) {
     // Each hop of a redirect chain strips the referrer of the hop before,
     // as the network layer does, so `document.referrer` and the sent
@@ -743,7 +744,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     for (var hopIndex = 0; hopIndex < hopList.length; hopIndex++) {
       if (hopList[hopIndex] === '') continue;
       currentReferrer = String(
-        globalThis.__zipReferrerFor(currentReferrer, requestPolicy, hopList[hopIndex]) || '',
+        zipHost.__zipReferrerFor(currentReferrer, requestPolicy, hopList[hopIndex]) || '',
       );
       if (currentReferrer === '') break;
     }
@@ -804,8 +805,8 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       }
     }
   }
-  if (typeof globalThis.__zipProcessDocumentMetas === 'function') {
-    globalThis.__zipProcessDocumentMetas(document_);
+  if (typeof zipHost.__zipProcessDocumentMetas === 'function') {
+    zipHost.__zipProcessDocumentMetas(document_);
   }
   document_.__zipEntryReferrerPolicy = document_.__zipReferrerPolicy;
   if (typeof window_.__zipProcessDocumentStylesheets === 'function') {

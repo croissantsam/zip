@@ -12,16 +12,11 @@
 use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 
-/// The `Range` and `StaticRange` classes of one realm.
-const CLASSES: &str = include_str!("js/helpers.js");
-
 /// Wires the live range updates into the tree and data methods.
 ///
 /// The wrappers run after the real method, so a boundary point sees the tree
 /// as it is once the change happened. They chain over the wrappers that the
 /// iterator module installs, because `install_document` runs after it.
-const LIVE: &str = concat!(include_str!("js/live.js"),);
-
 /// The `OpaqueRange` of a text control, behind `element.createValueRange`.
 ///
 /// The range lives in the value of the control, not in the tree, so its two
@@ -34,8 +29,6 @@ const LIVE: &str = concat!(include_str!("js/live.js"),);
 /// An element that leaves the document, changes its owner document or stops
 /// being a text control drops its ranges on the next read, so a range never
 /// outlives the control it measures.
-const OPAQUE: &str = concat!(include_str!("js/opaque.js"),);
-
 /// Runs `Range.createContextualFragment`: the parsed nodes go into a new
 /// fragment of the reference node's document.
 fn contextual_fragment(
@@ -101,30 +94,21 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         name: "Error".to_owned(),
         message: "cannot install the range classes".to_owned(),
     };
-    let global = scope.get_current_context().global(scope);
+    let Some(host) = crate::js_modules::host(scope) else {
+        return Err(error());
+    };
     if let Some(name) = v8::String::new(scope, "__zipContextualFragment") {
         let function = v8::Function::new(scope, contextual_fragment).ok_or_else(error)?;
-        global.set(scope, name.into(), function.into());
+        host.set(scope, name.into(), function.into());
     }
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run(scope, "src/range/js/helpers.js")
 }
 
 /// Adds `document.createRange` to the `document` object.
 pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
-    if let Some(source) = v8::String::new(scope, LIVE) {
-        if let Some(script) = v8::Script::compile(scope, source, None) {
-            script.run(scope);
-        }
-    }
+    let _ = crate::js_modules::run(scope, "src/range/js/live.js");
     // The value range reads `Element.prototype.value` and `setRangeText`, which
     // the interface module installed before this call.
-    if let Some(source) = v8::String::new(scope, OPAQUE) {
-        if let Some(script) = v8::Script::compile(scope, source, None) {
-            script.run(scope);
-        }
-    }
+    let _ = crate::js_modules::run(scope, "src/range/js/opaque.js");
     super::traversal::install_factory(scope, document, "createRange", "__zipCreateRange");
 }

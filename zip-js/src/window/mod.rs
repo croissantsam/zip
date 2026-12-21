@@ -15,7 +15,7 @@
 //! `document` of another window stays absent.
 
 use crate::ScriptError;
-use crate::bindings::{error, set_function, string, throw_dom_exception};
+use crate::bindings::{set_function, string, throw_dom_exception};
 use std::cell::Cell;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
@@ -157,28 +157,19 @@ pub(crate) fn with_host<T>(read: impl FnOnce(&dyn WindowHost) -> T, fallback: T)
 /// ask it on every read, so a name the engine changes reaches the page. The
 /// object of an opened window is a proxy: it carries the reads that need no
 /// document, and its `document` stays absent.
-const WINDOW: &str = include_str!("js/events.js");
-
 /// Installs the window host functions and the window object. Called once per realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let global = scope.get_current_context().global(scope);
     set_function(scope, global, "__zipWindowName", window_name);
-    set_function(scope, global, "__zipSetWindowName", set_window_name);
+    crate::js_modules::set_function(scope, "__zipSetWindowName", set_window_name);
     set_function(scope, global, "__zipWindowOpener", window_opener);
-    set_function(scope, global, "__zipWindowClosed", window_closed);
-    set_function(scope, global, "__zipWindowClose", window_close);
-    set_function(scope, global, "__zipWindowOpen", window_open);
-    set_function(scope, global, "__zipSetUnloading", set_unloading_binding);
-    set_function(scope, global, "__zipUnloading", window_unloading);
-    set_function(scope, global, "__zipFrameCount", frame_count);
-    let source =
-        string(scope, WINDOW).ok_or_else(|| error("cannot allocate the window bindings"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the window bindings"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the window bindings"))?;
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipWindowClosed", window_closed);
+    crate::js_modules::set_function(scope, "__zipWindowClose", window_close);
+    crate::js_modules::set_function(scope, "__zipWindowOpen", window_open);
+    crate::js_modules::set_function(scope, "__zipSetUnloading", set_unloading_binding);
+    crate::js_modules::set_function(scope, "__zipUnloading", window_unloading);
+    crate::js_modules::set_function(scope, "__zipFrameCount", frame_count);
+    crate::js_modules::run(scope, "src/window/js/events.js")
 }
 
 /// Runs `__zipWindowName`.

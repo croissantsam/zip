@@ -1,6 +1,8 @@
 // Side-effect installation of the DOM interface helpers, part 3.
 // index.ts imports the parts in order, so each patch runs in source order.
+import { host as zipHost } from 'zip:host';
 import { plainGet, plainHas } from './core-types';
+import { imageNaturalSize } from '../../../shared/image-natural-size';
 import {
   AUTOCOMPLETE_TOKENS,
   AUTOCOMPLETE_WORDS,
@@ -119,7 +121,7 @@ define(Element.prototype, 'submit', function submit() {
   if (this.localName !== 'form') {
     throw new TypeError('Illegal invocation');
   }
-  globalThis.__zipFormSubmit(this);
+  zipHost.__zipFormSubmit(this);
 });
 
 Object.defineProperty(requestSubmit, 'length', { value: 0, configurable: true });
@@ -358,27 +360,27 @@ setter(Element.prototype, 'value', function (value) {
   else if (this.localName === 'output') outputValueSet(this, text);
 });
 
-globalThis.__zipSelectIndexedGet = function (select: El, key: string) {
+zipHost.__zipSelectIndexedGet = function (select: El, key: string) {
   return selectHook(select, key, false, false);
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipSelectHasIndexed = function (select: El, key: string) {
+zipHost.__zipSelectHasIndexed = function (select: El, key: string) {
   return selectHook(select, key, false, true);
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipSelectNamedGet = function (select: El, key: string) {
+zipHost.__zipSelectNamedGet = function (select: El, key: string) {
   return selectHook(select, key, true, false);
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipSelectHasNamed = function (select: El, key: string) {
+zipHost.__zipSelectHasNamed = function (select: El, key: string) {
   return selectHook(select, key, true, true);
 } as unknown as (...args: unknown[]) => unknown;
 
 getter(Element.prototype, 'options', function () {
   if (this === null || typeof this !== 'object') return undefined;
   if (this.localName === 'select') return optionsCollection(this);
-  if (this.localName === 'datalist' && typeof globalThis.__zipDatalistOptions === 'function') {
-    return globalThis.__zipDatalistOptions(this);
+  if (this.localName === 'datalist' && typeof zipHost.__zipDatalistOptions === 'function') {
+    return zipHost.__zipDatalistOptions(this);
   }
   return undefined;
 });
@@ -387,7 +389,7 @@ getter(Element.prototype, 'length', function () {
   if (this === null || typeof this !== 'object') return undefined;
   if (this.localName === 'select') return optionElements(this).length;
   if (this.localName === 'form') {
-    return typeof globalThis.__zipFormLength === 'function' ? globalThis.__zipFormLength(this) : 0;
+    return typeof zipHost.__zipFormLength === 'function' ? zipHost.__zipFormLength(this) : 0;
   }
   return undefined;
 });
@@ -405,12 +407,12 @@ getter(Element.prototype, 'selectedOptions', function () {
   var cached = SELECTED_OPTIONS.get(select);
   if (cached !== undefined) return cached;
   var collection =
-    typeof globalThis.__zipLiveCollection === 'function'
-      ? globalThis.__zipLiveCollection(function () {
+    typeof zipHost.__zipLiveCollection === 'function'
+      ? zipHost.__zipLiveCollection(function () {
           return selectedOptionsFor(select);
         })
       : selectedOptionsFor(select);
-  if (typeof globalThis.__zipLiveCollection === 'function') {
+  if (typeof zipHost.__zipLiveCollection === 'function') {
     SELECTED_OPTIONS.set(select, collection);
   }
   return collection;
@@ -429,8 +431,8 @@ getter(Element.prototype, 'currentSrc', function () {
   if (this === null || typeof this !== 'object' || this.localName !== 'img') {
     return undefined;
   }
-  return typeof globalThis.__zipImageCurrentSrc === 'function'
-    ? globalThis.__zipImageCurrentSrc(this)
+  return typeof zipHost.__zipImageCurrentSrc === 'function'
+    ? zipHost.__zipImageCurrentSrc(this)
     : '';
 });
 
@@ -438,10 +440,10 @@ getter(Element.prototype, 'naturalWidth', function () {
   if (this === null || typeof this !== 'object' || this.localName !== 'img') {
     return undefined;
   }
-  var size: { width?: unknown; height?: unknown } | null =
-    typeof globalThis.__zipImageNaturalSize === 'function'
-      ? (globalThis.__zipImageNaturalSize(this) as { width?: unknown; height?: unknown } | null)
-      : null;
+  var size: { width?: unknown; height?: unknown } | null = imageNaturalSize(this) as {
+    width?: unknown;
+    height?: unknown;
+  } | null;
   return size !== null && size !== undefined && typeof size.width === 'number' ? size.width : 0;
 });
 
@@ -449,9 +451,9 @@ getter(Element.prototype, 'naturalHeight', function () {
   if (this === null || typeof this !== 'object' || this.localName !== 'img') {
     return undefined;
   }
-  var size: { width?: unknown; height?: unknown } | null =
-    typeof globalThis.__zipImageNaturalSize === 'function'
-      ? (globalThis.__zipImageNaturalSize(this) as { width?: unknown; height?: unknown } | null)
-      : null;
+  var size: { width?: unknown; height?: unknown } | null = imageNaturalSize(this) as {
+    width?: unknown;
+    height?: unknown;
+  } | null;
   return size !== null && size !== undefined && typeof size.height === 'number' ? size.height : 0;
 });

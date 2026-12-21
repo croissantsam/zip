@@ -9,29 +9,14 @@
 use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
-/// The JavaScript classes, the collection proxy and the element getters.
-const CLASSES: &str = include_str!("js/header.js");
-
 /// Installs the collection classes and the element getters into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let error = || ScriptError {
-        name: "Error".to_owned(),
-        message: "cannot install the collection classes".to_owned(),
-    };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run(scope, "src/collections/js/header.js")
 }
 
 /// Adds the collection queries to the `document` object.
 pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
-    let global = scope.get_current_context().global(scope);
-    let Some(table_key) = v8::String::new(scope, "__zipCollectionDocumentMethods") else {
-        return;
-    };
-    let Some(table) = global
-        .get(scope, table_key.into())
+    let Some(table) = crate::js_modules::lookup(scope, "__zipCollectionDocumentMethods")
         .and_then(|it| it.to_object(scope))
     else {
         return;

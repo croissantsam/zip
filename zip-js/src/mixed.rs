@@ -5,26 +5,16 @@
 //! rules to it.
 
 use crate::ScriptError;
-use crate::bindings::{error, set_function, string};
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 use zip_net::{MixedContentAction, is_potentially_trustworthy_url, mixed_content_action};
 
-/// The JavaScript helper: source secure-context state and URL rewriting.
-const MIXED: &str = include_str!("mixed.js");
-
 /// Installs the mixed-content helper and the host bridge into one realm.
+///
+/// The JavaScript helper holds the secure-context state and the URL rewriting.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipTrustworthyURL", trustworthy_url);
-    set_function(scope, global, "__zipMixedContentAction", mixed_action);
-    let source =
-        string(scope, MIXED).ok_or_else(|| error("cannot allocate the mixed content helper"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the mixed content helper"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the mixed content helper"))?;
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipTrustworthyURL", trustworthy_url);
+    crate::js_modules::set_function(scope, "__zipMixedContentAction", mixed_action);
+    crate::js_modules::run(scope, "src/mixed.js")
 }
 
 /// Runs `__zipTrustworthyURL`: reports whether a URL is potentially trustworthy.

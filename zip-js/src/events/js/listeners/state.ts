@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type {
   EventInitDict,
   EventLike,
@@ -163,7 +164,7 @@ export function isActiveGlobal(global: unknown) {
   // An unload of a frame dispatches `pagehide` and `unload` after the frame
   // left the document, so its listeners still run during that dispatch.
   try {
-    if (typeof globalThis.__zipUnloading === 'function' && globalThis.__zipUnloading() === true) {
+    if (typeof zipHost.__zipUnloading === 'function' && zipHost.__zipUnloading() === true) {
       return true;
     }
   } catch (ignored) {}

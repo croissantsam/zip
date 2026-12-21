@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { NodeRecord } from './types';
 import {
   Node,
@@ -43,7 +44,7 @@ export function installGlobals(): void {
   // A live NodeList backed by an `items` function, such as the result of
   // `document.getElementsByName`. Every read walks `items()` again.
   (
-    globalThis as unknown as { __zipLiveNodeList: (items: () => NodeRecord[]) => unknown }
+    zipHost as unknown as { __zipLiveNodeList: (items: () => NodeRecord[]) => unknown }
   ).__zipLiveNodeList = function (items: () => NodeRecord[]) {
     function isIndex(key: unknown): boolean {
       return typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key);

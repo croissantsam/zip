@@ -1,6 +1,7 @@
 // The URL of the document that asks for a frame or a subresource, even when
 // that document is a `srcdoc` or empty frame: such a document uses the
 // address of the page that embeds it.
+import { host as zipHost } from 'zip:host';
 export function upgradesInsecureRequests(
   document_: (Document & { __zipUpgradeInsecureRequests?: boolean }) | null | undefined,
 ): boolean {
@@ -85,8 +86,8 @@ export function frameRequestPolicy(frame: Element): string {
       .__zipNavigationReferrerPolicy;
   } catch (error) {}
   if (typeof pending === 'string' && pending !== '') return pending;
-  if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
-    return globalThis.__zipReferrerPolicyOf(frame) as string;
+  if (typeof zipHost.__zipReferrerPolicyOf === 'function') {
+    return zipHost.__zipReferrerPolicyOf(frame) as string;
   }
   return 'strict-origin-when-cross-origin';
 }
@@ -99,10 +100,10 @@ export function javascriptUrlAllowed(
   urlText: string,
 ): boolean {
   if (document_ === null || document_ === undefined) return true;
-  if (typeof globalThis.__zipCSPAllowInline !== 'function') return true;
+  if (typeof zipHost.__zipCSPAllowInline !== 'function') return true;
   try {
     return (
-      globalThis.__zipCSPAllowInline(document_, 'javascript', element, urlText, {
+      zipHost.__zipCSPAllowInline(document_, 'javascript', element, urlText, {
         element: element,
         sample: urlText,
       }) !== false

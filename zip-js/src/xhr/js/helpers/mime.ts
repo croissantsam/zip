@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { XhrMimeRecord, XhrState, ZipXhrDocument } from './types';
 import { toUSVString, utf8Bytes } from './body';
 
@@ -65,12 +66,12 @@ export function bodyInit(
   if (
     typeof globalThis.FormData === 'function' &&
     body instanceof globalThis.FormData &&
-    typeof globalThis.__zipSerializeFormData === 'function'
+    typeof zipHost.__zipSerializeFormData === 'function'
   ) {
     return {
-      text: globalThis.__zipSerializeFormData(body) as string,
+      text: zipHost.__zipSerializeFormData(body) as string,
       contentType:
-        'multipart/form-data;boundary=' + (globalThis.__zipFormBoundary as unknown as string),
+        'multipart/form-data;boundary=' + (zipHost.__zipFormBoundary as unknown as string),
     };
   }
   // A Blob is its stored bytes. Its type is the content type it implies,
@@ -137,7 +138,7 @@ export function cspDocument(): ZipXhrDocument | null {
 
 export function cspAllowsConnect(url: string, original: unknown): boolean {
   var doc = cspDocument();
-  if (typeof globalThis.__zipCSPAllowFetch !== 'function' || doc === null) {
+  if (typeof zipHost.__zipCSPAllowFetch !== 'function' || doc === null) {
     return true;
   }
   var target = url;
@@ -146,7 +147,7 @@ export function cspAllowsConnect(url: string, original: unknown): boolean {
   } catch (ignored) {}
   var extra: { blockedURI?: string } = {};
   if (typeof original === 'string' && original !== '') extra.blockedURI = original;
-  return globalThis.__zipCSPAllowFetch(doc, 'connect-src', target, extra) !== false;
+  return zipHost.__zipCSPAllowFetch(doc, 'connect-src', target, extra) !== false;
 }
 
 export function referrerPolicy() {

@@ -123,7 +123,10 @@ pub(crate) fn initialize_v8() {
 }
 
 /// Reads the constructor name and message of a thrown value.
-fn describe_exception(scope: &PinScope<'_, '_>, exception: Local<'_, Value>) -> (String, String) {
+pub(crate) fn describe_exception(
+    scope: &PinScope<'_, '_>,
+    exception: Local<'_, Value>,
+) -> (String, String) {
     let Some(object) = exception.to_object(scope) else {
         return ("Error".to_owned(), exception.to_rust_string_lossy(scope));
     };

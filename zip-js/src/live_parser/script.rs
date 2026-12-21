@@ -28,8 +28,7 @@ pub(super) fn run_script_node(scope: &mut PinScope<'_, '_>, node: NodeId, source
         let node_obj = crate::bindings::node_object(scope, node);
         let text_val = crate::bindings::string(scope, &info.text);
         let global = scope.get_current_context().global(scope);
-        let key = crate::bindings::string(scope, "__zipEvalModuleScript");
-        let func = key.and_then(|k| global.get(scope, k.into()));
+        let func = crate::js_modules::lookup(scope, "__zipEvalModuleScript");
         match (text_val, func) {
             (Some(text_val), Some(func)) => {
                 if func.is_function() {

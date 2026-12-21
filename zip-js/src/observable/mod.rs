@@ -15,24 +15,13 @@
 //! subscriber signal is an `AbortSignal` and `EventTarget.when` patches the
 //! `EventTarget` prototype.
 
-use super::bindings::error;
 use crate::ScriptError;
 use v8::PinScope;
-
-/// The classes, their state and the operators.
-const OBSERVABLE: &str = include_str!("observable.js");
 
 /// Installs `Observable`, `Subscriber` and `EventTarget.when` in the realm.
 ///
 /// The caller runs this after [`super::events`] and [`super::abort`], because
 /// the source reads `globalThis.EventTarget` and `globalThis.AbortSignal`.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = v8::String::new(scope, OBSERVABLE)
-        .ok_or_else(|| error("cannot allocate the observable classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the observable classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the observable classes"))?;
-    Ok(())
+    crate::js_modules::run(scope, "src/observable/observable.js")
 }

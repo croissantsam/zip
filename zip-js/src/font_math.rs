@@ -6,15 +6,13 @@
 //! one host function, `__zipParseMathFont(bytes)`, that returns those numbers.
 
 use crate::ScriptError;
-use crate::bindings::set_function;
 use miniz_oxide::inflate::decompress_to_vec_zlib;
 use ttf_parser::Face;
 use v8::{ArrayBufferView, FunctionCallbackArguments, Object, PinScope, ReturnValue, Value};
 
 /// Installs `__zipParseMathFont` into a realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipParseMathFont", parse_math_font);
+    crate::js_modules::set_function(scope, "__zipParseMathFont", parse_math_font);
     Ok(())
 }
 

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { SVG, XHTML } from './parse-state';
 import { corsRequestInit } from './parser-scripts';
 import { report } from './report';
@@ -339,8 +340,8 @@ export function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolea
       selected = { url: String(svgHref).trim() };
     }
   }
-  if (selected === null && typeof globalThis.__zipImageSelectSource === 'function') {
-    selected = globalThis.__zipImageSelectSource(node) as
+  if (selected === null && typeof zipHost.__zipImageSelectSource === 'function') {
+    selected = zipHost.__zipImageSelectSource(node) as
       | { url: string; fromSrcset?: boolean }
       | null
       | undefined;
@@ -413,10 +414,8 @@ export function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolea
   var document = (node.ownerDocument || globalThis.document) as ConnDocument;
   var fetchUrl = url;
   var srcsetBlocked = false;
-  if (fromSrcset && typeof globalThis.__zipMixedContentURL === 'function') {
-    var mixedSrcset = globalThis.__zipMixedContentURL(url, 'image-srcset', document) as
-      | string
-      | null;
+  if (fromSrcset && typeof zipHost.__zipMixedContentURL === 'function') {
+    var mixedSrcset = zipHost.__zipMixedContentURL(url, 'image-srcset', document) as string | null;
     if (mixedSrcset === null) {
       srcsetBlocked = true;
     } else {
@@ -478,8 +477,8 @@ export function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolea
     delete node.__zipCSPPendingStack;
   }
   if (
-    typeof globalThis.__zipCSPAllowFetch === 'function' &&
-    globalThis.__zipCSPAllowFetch(document, 'img-src', url, {
+    typeof zipHost.__zipCSPAllowFetch === 'function' &&
+    zipHost.__zipCSPAllowFetch(document, 'img-src', url, {
       element: node,
       stack: cspStack,
     }) === false
@@ -495,9 +494,9 @@ export function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolea
   }
   try {
     var fetcher: (target: string, init: unknown) => Promise<Response> =
-      typeof globalThis.__zipFetchImage === 'function'
+      typeof zipHost.__zipFetchImage === 'function'
         ? function (target, init) {
-            return globalThis.__zipFetchImage(target, init, node, cspStack) as Promise<Response>;
+            return zipHost.__zipFetchImage(target, init, node, cspStack) as Promise<Response>;
           }
         : typeof globalThis.__zipFetchReadable === 'function'
           ? (globalThis.__zipFetchReadable as unknown as (
@@ -552,27 +551,27 @@ export function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolea
 
 export function installImageBridges(): void {
   (
-    globalThis as unknown as { __zipImageSourceChanged: (node: ConnNode) => void }
+    zipHost as unknown as { __zipImageSourceChanged: (node: ConnNode) => void }
   ).__zipImageSourceChanged = function (node: ConnNode) {
     startImageLoad(node);
   };
   (
-    globalThis as unknown as { __zipUseSourceChanged: (node: ConnNode) => void }
+    zipHost as unknown as { __zipUseSourceChanged: (node: ConnNode) => void }
   ).__zipUseSourceChanged = function (node: ConnNode) {
     startUseLoad(node);
   };
-  (globalThis as unknown as { __zipImageResume: (node: ConnNode) => void }).__zipImageResume =
+  (zipHost as unknown as { __zipImageResume: (node: ConnNode) => void }).__zipImageResume =
     function (node: ConnNode) {
       startImageLoad(node, true, true);
     };
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipImageStoredCurrentSrc: (node: object) => string | null | undefined;
     }
   ).__zipImageStoredCurrentSrc = function (node: object) {
     return IMAGE_CURRENT_SRC.has(node) ? IMAGE_CURRENT_SRC.get(node) : null;
   };
-  (globalThis as unknown as { __zipImageReload: (node: ConnNode) => void }).__zipImageReload =
+  (zipHost as unknown as { __zipImageReload: (node: ConnNode) => void }).__zipImageReload =
     function (node: ConnNode) {
       startImageLoad(node);
     };
@@ -591,7 +590,7 @@ export function installImageBridges(): void {
     return state === undefined ? false : state.complete === true;
   };
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipImageConnected: (nodes: ArrayLike<ZipImageNode> | null | undefined) => void;
     }
   ).__zipImageConnected = function (nodes: ArrayLike<ZipImageNode> | null | undefined) {
@@ -642,30 +641,30 @@ export function installImageBridges(): void {
       if (
         styleValue !== null &&
         styleValue !== undefined &&
-        typeof globalThis.__zipStyleAttributeSet === 'function' &&
+        typeof zipHost.__zipStyleAttributeSet === 'function' &&
         child.__zipCSPBlockedStyleAttr !== String(styleValue) &&
         child.__zipCSSOMStyleAttr !== String(styleValue)
       ) {
-        globalThis.__zipStyleAttributeSet(child, 'style', String(styleValue));
+        zipHost.__zipStyleAttributeSet(child, 'style', String(styleValue));
       }
       if (name === 'style') {
-        if (typeof globalThis.__zipProcessStyle === 'function') {
-          globalThis.__zipProcessStyle(child);
+        if (typeof zipHost.__zipProcessStyle === 'function') {
+          zipHost.__zipProcessStyle(child);
         }
       } else if (name === 'link') {
-        if (typeof globalThis.__zipProcessLink === 'function') {
-          globalThis.__zipProcessLink(child);
+        if (typeof zipHost.__zipProcessLink === 'function') {
+          zipHost.__zipProcessLink(child);
         }
       } else if (name === 'iframe' || name === 'frame' || name === 'object' || name === 'embed') {
-        if (typeof globalThis.__zipFrameInsert === 'function') {
-          globalThis.__zipFrameInsert(child);
+        if (typeof zipHost.__zipFrameInsert === 'function') {
+          zipHost.__zipFrameInsert(child);
         }
       } else {
         if (
           (name === 'audio' || name === 'video') &&
-          typeof globalThis.__zipStartMediaLoad === 'function'
+          typeof zipHost.__zipStartMediaLoad === 'function'
         ) {
-          globalThis.__zipStartMediaLoad(child);
+          zipHost.__zipStartMediaLoad(child);
         }
         startImageLoad(child);
       }
@@ -674,7 +673,7 @@ export function installImageBridges(): void {
   // `document.open` replaces the document contents and cancels its pending
   // image requests, so a request started before the call fires no event.
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipDocumentOpened: (document: (Document & { __zipLoadEpoch?: number }) | null) => void;
     }
   ).__zipDocumentOpened = function (document: (Document & { __zipLoadEpoch?: number }) | null) {

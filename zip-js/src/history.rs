@@ -15,32 +15,21 @@
 //! serialized state of the entry.
 
 use crate::ScriptError;
-use crate::bindings::{error, set_function, string};
+use crate::bindings::string;
 use crate::window::{throw_window_error, with_host};
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
-/// The JavaScript side of the history, installed once per realm.
+/// Installs the history host functions and the `history` object.
 ///
 /// The state crosses the host boundary as JSON text, so a value survives the
 /// round trip. A text that does not parse comes back as the string itself.
-const HISTORY: &str = include_str!("history/history.js");
-
-/// Installs the history host functions and the `history` object.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipHistoryLength", history_length);
-    set_function(scope, global, "__zipHistoryState", history_state);
-    set_function(scope, global, "__zipHistoryPush", push_state);
-    set_function(scope, global, "__zipHistoryReplace", replace_state);
-    set_function(scope, global, "__zipHistoryGo", go_history);
-    let source =
-        string(scope, HISTORY).ok_or_else(|| error("cannot allocate the history bindings"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the history bindings"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the history bindings"))?;
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipHistoryLength", history_length);
+    crate::js_modules::set_function(scope, "__zipHistoryState", history_state);
+    crate::js_modules::set_function(scope, "__zipHistoryPush", push_state);
+    crate::js_modules::set_function(scope, "__zipHistoryReplace", replace_state);
+    crate::js_modules::set_function(scope, "__zipHistoryGo", go_history);
+    crate::js_modules::run(scope, "src/history/history.js")
 }
 
 /// Runs `__zipHistoryLength`.

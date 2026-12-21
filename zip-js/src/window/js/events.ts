@@ -1,10 +1,13 @@
+import { host as zipHost } from 'zip:host';
+import { stopAllXhr } from '../../shared/xhr-stop';
+
 (function () {
   'use strict';
 
-  if ((globalThis as unknown as { __zipWindowInstalled: boolean }).__zipWindowInstalled === true) {
+  if ((zipHost as unknown as { __zipWindowInstalled: boolean }).__zipWindowInstalled === true) {
     return;
   }
-  (globalThis as unknown as { __zipWindowInstalled: boolean }).__zipWindowInstalled = true;
+  (zipHost as unknown as { __zipWindowInstalled: boolean }).__zipWindowInstalled = true;
 
   interface ListenerObject {
     handleEvent?: (event: unknown) => void;
@@ -160,7 +163,7 @@
     }
   }
 
-  (globalThis as unknown as { __zipProcessAutofocus: unknown }).__zipProcessAutofocus =
+  (zipHost as unknown as { __zipProcessAutofocus: unknown }).__zipProcessAutofocus =
     processAutofocus;
 
   // The text of a `data:text/html` address, or null for any other address.
@@ -424,7 +427,7 @@
   Object.defineProperty(WindowProxy.prototype, 'closed', {
     get: function (this: WindowProxyState) {
       if (this.__zipClosed === true) return true;
-      return globalThis.__zipWindowClosed(this.__zipWindowId) === true;
+      return zipHost.__zipWindowClosed(this.__zipWindowId) === true;
     },
     configurable: true,
   });
@@ -464,7 +467,7 @@
   Object.defineProperty(WindowProxy.prototype, 'close', {
     value: function close(this: WindowProxyState) {
       this.__zipClosed = true;
-      globalThis.__zipWindowClose(this.__zipWindowId);
+      zipHost.__zipWindowClose(this.__zipWindowId);
     },
     writable: true,
     configurable: true,
@@ -533,7 +536,7 @@
       return String(globalThis.__zipWindowName());
     },
     set: function (value) {
-      globalThis.__zipSetWindowName(String(value));
+      zipHost.__zipSetWindowName(String(value));
     },
     configurable: true,
   });
@@ -543,7 +546,7 @@
       if (closedHere) {
         return true;
       }
-      return globalThis.__zipWindowClosed(-1) === true;
+      return zipHost.__zipWindowClosed(-1) === true;
     },
     configurable: true,
   });
@@ -580,7 +583,7 @@
       if (typeof globalThis.__zipDocumentFrameCount === 'function') {
         return count(globalThis.__zipDocumentFrameCount());
       }
-      return count(globalThis.__zipFrameCount());
+      return count(zipHost.__zipFrameCount());
     },
     set: function (value: unknown) {
       lengthOverride = value;
@@ -605,7 +608,7 @@
 
   Object.defineProperty(view, 'open', {
     value: function open(url: unknown, target: unknown, features: unknown) {
-      if (typeof globalThis.__zipUnloading === 'function' && globalThis.__zipUnloading()) {
+      if (typeof zipHost.__zipUnloading === 'function' && zipHost.__zipUnloading()) {
         return null;
       }
       var href = url === undefined || url === null ? 'about:blank' : String(url);
@@ -617,8 +620,8 @@
         var cspDocument = globalThis.document || null;
         if (
           cspDocument &&
-          typeof globalThis.__zipCSPAllowInline === 'function' &&
-          globalThis.__zipCSPAllowInline(cspDocument, 'javascript', null, trimmedHref, {
+          typeof zipHost.__zipCSPAllowInline === 'function' &&
+          zipHost.__zipCSPAllowInline(cspDocument, 'javascript', null, trimmedHref, {
             sample: trimmedHref,
           }) === false
         ) {
@@ -698,8 +701,8 @@
       } else {
         var opened = OPENED[name];
         if (opened !== undefined && opened.closed !== true) return opened;
-        if (typeof globalThis.__zipFrameWindowByName === 'function') {
-          var frameWindow = globalThis.__zipFrameWindowByName(name) as unknown as
+        if (typeof zipHost.__zipFrameWindowByName === 'function') {
+          var frameWindow = zipHost.__zipFrameWindowByName(name) as unknown as
             | {
                 __zipNavigationNavigate?: (href: string, options: Record<string, unknown>) => void;
                 location?: { href: string };
@@ -733,7 +736,7 @@
           }
         }
       }
-      var id = Number(globalThis.__zipWindowOpen(href, name, windowFeatures));
+      var id = Number(zipHost.__zipWindowOpen(href, name, windowFeatures));
       if (!(id >= 0)) {
         return null;
       }
@@ -768,7 +771,7 @@
       var name = String(target);
       var opened = OPENED[name];
       if (opened !== undefined && opened.closed !== true) return opened;
-      var id = Number(globalThis.__zipWindowOpen(href, name, ''));
+      var id = Number(zipHost.__zipWindowOpen(href, name, ''));
       if (!(id >= 0)) return null;
       var proxy = windowProxy(
         new (WindowProxy as unknown as new (...args: unknown[]) => WindowProxyState)(
@@ -790,7 +793,7 @@
   Object.defineProperty(view, 'close', {
     value: function close() {
       closedHere = true;
-      globalThis.__zipWindowClose(-1);
+      zipHost.__zipWindowClose(-1);
     },
     writable: true,
     configurable: true,
@@ -815,8 +818,8 @@
   });
   Object.defineProperty(globalThis.navigator, 'sendBeacon', {
     value: function sendBeacon(url: string) {
-      if (typeof globalThis.__zipSendBeacon === 'function') {
-        return globalThis.__zipSendBeacon(url);
+      if (typeof zipHost.__zipSendBeacon === 'function') {
+        return zipHost.__zipSendBeacon(url);
       }
       return false;
     },
@@ -845,9 +848,7 @@
   // requests of the page receive their abort events in a later task.
   Object.defineProperty(view, 'stop', {
     value: function stop() {
-      if (typeof globalThis.__zipXhrStopAll === 'function') {
-        globalThis.__zipXhrStopAll();
-      }
+      stopAllXhr();
       if (typeof globalThis.__zipNavigationStop === 'function') {
         globalThis.__zipNavigationStop();
       }

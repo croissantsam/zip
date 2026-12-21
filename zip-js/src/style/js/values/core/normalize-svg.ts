@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { LENGTH_FACTORS, SVG_DEFS } from './state';
 import type { SvgDef } from './state';
 import { fmtNum, normalizeLength } from './normalize-length';
@@ -198,8 +199,8 @@ export function normalizeSvgSpecified(name: string, raw: unknown, mode: string):
     var pathMatch = /^path\(\s*(['"])([\s\S]*)\1\s*\)$/i.exec(text);
     if (pathMatch === null) return null;
     var pathBody = pathMatch[2]!;
-    if (typeof globalThis.__zipSvgPathSpecifiedString === 'function') {
-      var canonical = globalThis.__zipSvgPathSpecifiedString(pathBody) as string | null | undefined;
+    if (typeof zipHost.__zipSvgPathSpecifiedString === 'function') {
+      var canonical = zipHost.__zipSvgPathSpecifiedString(pathBody) as string | null | undefined;
       if (canonical === null || canonical === undefined) return null;
       pathBody = canonical;
     }

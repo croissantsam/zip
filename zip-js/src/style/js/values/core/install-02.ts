@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { COMPUTED, LINK_SHEETS, LINK_STATE, PREFETCH_STARTED, S } from './state';
 import {
   dashedName,
@@ -42,7 +43,7 @@ import {
 } from './declaration';
 
 export function installPart2(): void {
-  globalThis.__zipProcessLink = function (link: StyleElement) {
+  zipHost.__zipProcessLink = function (link: StyleElement) {
     if (
       link === null ||
       typeof link !== 'object' ||
@@ -145,10 +146,10 @@ export function installPart2(): void {
             preloadUrl !== '' &&
             preloadOwner !== null &&
             preloadOwner !== undefined &&
-            typeof globalThis.__zipCSPAllowFetch === 'function'
+            typeof zipHost.__zipCSPAllowFetch === 'function'
           ) {
             preloadAllowed =
-              globalThis.__zipCSPAllowFetch(preloadOwner, preloadDirective, preloadUrl, {
+              zipHost.__zipCSPAllowFetch(preloadOwner, preloadDirective, preloadUrl, {
                 element: link,
                 effective: preloadDirective,
               }) !== false;
@@ -183,14 +184,14 @@ export function installPart2(): void {
     var url = href === null || href === undefined ? '' : cssResolve(href, info.base);
     if (url === null) url = '';
     var policy = info.policy;
-    if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
-      var own = globalThis.__zipReferrerPolicyOf(link);
+    if (typeof zipHost.__zipReferrerPolicyOf === 'function') {
+      var own = zipHost.__zipReferrerPolicyOf(link);
       if (typeof own === 'string' && own !== '') policy = own;
     }
     if (
       url !== '' &&
-      typeof globalThis.__zipCSPAllowStyle === 'function' &&
-      globalThis.__zipCSPAllowStyle(link, url, null) === false
+      typeof zipHost.__zipCSPAllowStyle === 'function' &&
+      zipHost.__zipCSPAllowStyle(link, url, null) === false
     ) {
       state.done = true;
       var emptySheet = makeSheet('');
@@ -229,10 +230,10 @@ export function installPart2(): void {
       return;
     }
     var parsingNow =
-      typeof globalThis.__zipIsParsing === 'function' && globalThis.__zipIsParsing() === true;
+      typeof zipHost.__zipIsParsing === 'function' && zipHost.__zipIsParsing() === true;
     if (
       (link.__zipParserInserted === true || parsingNow) &&
-      typeof globalThis.__zipFetchSync === 'function'
+      typeof zipHost.__zipFetchSync === 'function'
     ) {
       var syncLoaded = loadCssSheetSync(url, info.page, policy, link);
       if (syncLoaded !== null) {
@@ -268,13 +269,13 @@ export function installPart2(): void {
     });
   } as unknown as (...args: unknown[]) => unknown;
 
-  globalThis.__zipTriggerInlineStyle = function (element: StyleElement, text: string) {
+  zipHost.__zipTriggerInlineStyle = function (element: StyleElement, text: string) {
     if (element === null || typeof element !== 'object') return;
     var info = cssPageInfo(element);
     void triggerCssText(String(text), info.base, info.page, info.policy, 0);
   } as unknown as (...args: unknown[]) => unknown;
 
-  globalThis.__zipProcessStyle = function (element: StyleElement) {
+  zipHost.__zipProcessStyle = function (element: StyleElement) {
     if (
       element === null ||
       typeof element !== 'object' ||
@@ -286,11 +287,11 @@ export function installPart2(): void {
     }
     var text = typeof element.textContent === 'string' ? element.textContent : '';
     if (
-      typeof globalThis.__zipCSPAllowStyle === 'function' &&
+      typeof zipHost.__zipCSPAllowStyle === 'function' &&
       element.__zipCSPInlineChecked !== text
     ) {
       element.__zipCSPInlineChecked = text;
-      if (globalThis.__zipCSPAllowStyle(element, null, text) === false) {
+      if (zipHost.__zipCSPAllowStyle(element, null, text) === false) {
         element.__zipCSPBlockedStyle = true;
         setTimeout(function () {
           dispatchStyleEvent(element, 'error');
@@ -298,16 +299,16 @@ export function installPart2(): void {
         return;
       }
       element.__zipCSPBlockedStyle = false;
-      globalThis.__zipTriggerInlineStyle(element, text);
+      zipHost.__zipTriggerInlineStyle(element, text);
       setTimeout(function () {
         dispatchStyleEvent(element, 'load');
       }, 0);
       return;
     }
-    globalThis.__zipTriggerInlineStyle(element, text);
+    zipHost.__zipTriggerInlineStyle(element, text);
   } as unknown as (...args: unknown[]) => unknown;
 
-  globalThis.__zipProcessStylesheetPI = function (node: StyleProcessingInstruction) {
+  zipHost.__zipProcessStylesheetPI = function (node: StyleProcessingInstruction) {
     if (
       node === null ||
       typeof node !== 'object' ||
@@ -345,14 +346,14 @@ export function installPart2(): void {
         return;
       }
       if (node.nodeType === 7) {
-        globalThis.__zipProcessStylesheetPI(node);
+        zipHost.__zipProcessStylesheetPI(node);
         return;
       }
       if (node.nodeType === 1) {
         if ((node as Element).localName === 'style') {
-          globalThis.__zipProcessStyle(node);
+          zipHost.__zipProcessStyle(node);
         } else if ((node as Element).localName === 'link' && isStylesheetLink(node as Element)) {
-          globalThis.__zipProcessLink(node);
+          zipHost.__zipProcessLink(node);
         }
       }
       for (
@@ -366,7 +367,7 @@ export function installPart2(): void {
     walk(document_ as Node);
   };
 
-  globalThis.__zipStyleAttributeSet = triggerStyleAttribute as unknown as (
+  zipHost.__zipStyleAttributeSet = triggerStyleAttribute as unknown as (
     ...args: unknown[]
   ) => unknown;
   if (typeof previousAttributeSet === 'function') {
@@ -379,7 +380,7 @@ export function installPart2(): void {
     };
   }
   if (typeof previousAttributeSetNS === 'function') {
-    globalThis.__zipAttributeSetNS = function (element, namespace, prefix, localName, value) {
+    zipHost.__zipAttributeSetNS = function (element, namespace, prefix, localName, value) {
       var result = previousAttributeSetNS.apply(this, arguments as unknown as unknown[]);
       try {
         triggerStyleAttribute(element as Element | null | undefined, localName, value);

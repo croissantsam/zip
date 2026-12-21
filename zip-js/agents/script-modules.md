@@ -56,7 +56,17 @@ responsibility: `support` (session reads, throws, property setters), `wrapper`
 (the object and the cache of one node), `document` (the `document` object and
 its creators), `node` (node reads and the `Node.prototype` table), `tree` (the
 tree writes), `query` (the selectors) and `element` (the accessors).
-`classes.ts` holds the TypeScript classes; `npm run build` transpiles the
-bundle listed in `scripts/bundles.json` to `classes.js`, which `include_str!`
-keeps a plain file. Only `lib.rs` re-exports a helper for a feature module.
+`classes.ts` holds the TypeScript classes as an entry of the module registry
+built from `scripts/bundles.json`; `src/js_modules.rs` embeds the registry and
+runs that entry. Only `lib.rs` re-exports a helper for a feature module.
+
+The registry keeps one private host object per realm. Engine modules import it
+as `zip:host` (`import { host as zipHost } from 'zip:host'`). Its type is
+declared in `src/zip-host.d.ts`. Cross-module state and hooks that are not read
+by the page realm, the WPT harness or another realm use this object instead of
+`globalThis.__zip*`. Cross-module hooks that need no host access use a module
+under `src/shared/`. Rust bindings put their functions on the same host object
+with `crate::js_modules::set_function(scope, name, callback)` and read a hook
+with `crate::js_modules::lookup(scope, name)`; `lookup` checks the host first,
+then `globalThis` for the names that must stay there.
 

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { BasicElement } from './types';
 import { LAST, attributeOrInline, hookName } from './state';
 import { cssAnimationValue } from './keyframes';
@@ -14,7 +15,7 @@ export function animatedValue(
   var prop = hookName(name);
   var value = webAnimationValue(element, prop);
   if (value !== null && value !== undefined) return value;
-  if ((globalThis.__zipSkipCssAnimationLookup as unknown as boolean) === true) return null;
+  if ((zipHost.__zipSkipCssAnimationLookup as unknown as boolean) === true) return null;
   value = cssAnimationValue(element, prop);
   if (value !== null && value !== undefined) return value;
   value = transitionValue(element, prop);

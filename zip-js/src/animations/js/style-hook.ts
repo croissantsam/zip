@@ -1,6 +1,7 @@
 // Helpers the style code asks for animated property values: whether a
 // document has keyframes, and which properties an element animates.
 
+import { host as zipHost } from 'zip:host';
 interface StyleDocument {
   querySelectorAll(selectors: string): NodeListOf<Element>;
 }
@@ -137,7 +138,7 @@ export function installAnimHook(
     if (activeTransitions !== undefined) {
       for (var t = 0; t < activeTransitions.length; t++) add(activeTransitions[t]!.property);
     }
-    var skip = (globalThis.__zipSkipCssAnimationLookup as unknown as boolean) === true;
+    var skip = (zipHost.__zipSkipCssAnimationLookup as unknown as boolean) === true;
     if (!skip && animationsApply(target)) {
       var list = animNames(animMap(target, inlineMap, sheetAnimationMap, expandAnimationShorthand));
       for (var a = 0; a < list.length; a++) {

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { Event } from './event';
 import { FileReader } from './file-reader';
 import {
@@ -73,14 +74,14 @@ export function invoke(
     }
     try {
       try {
-        if (typeof globalThis.__zipPushRealmGlobal === 'function') {
-          globalThis.__zipPushRealmGlobal(realmGlobalOf(inline));
+        if (typeof zipHost.__zipPushRealmGlobal === 'function') {
+          zipHost.__zipPushRealmGlobal(realmGlobalOf(inline));
         }
         try {
           inline.call(currentTarget, event);
         } finally {
-          if (typeof globalThis.__zipPopRealmGlobal === 'function') {
-            globalThis.__zipPopRealmGlobal();
+          if (typeof zipHost.__zipPopRealmGlobal === 'function') {
+            zipHost.__zipPopRealmGlobal();
           }
         }
       } catch (error) {
@@ -113,25 +114,23 @@ export function invoke(
     }
     try {
       try {
-        if (typeof globalThis.__zipPushRealmGlobal === 'function') {
-          globalThis.__zipPushRealmGlobal(
-            listener.realm === undefined ? globalThis : listener.realm,
-          );
+        if (typeof zipHost.__zipPushRealmGlobal === 'function') {
+          zipHost.__zipPushRealmGlobal(listener.realm === undefined ? globalThis : listener.realm);
         }
         try {
           callListener(listener, currentTarget, event);
         } finally {
-          if (typeof globalThis.__zipPopRealmGlobal === 'function') {
-            globalThis.__zipPopRealmGlobal();
+          if (typeof zipHost.__zipPopRealmGlobal === 'function') {
+            zipHost.__zipPopRealmGlobal();
           }
         }
       } catch (error) {
         state.errors += 1;
         reportException(realmError(error, listener.realm), listener.realm);
       }
-      if (typeof globalThis.__zipPerformMicrotaskCheckpoint === 'function') {
+      if (typeof zipHost.__zipPerformMicrotaskCheckpoint === 'function') {
         try {
-          globalThis.__zipPerformMicrotaskCheckpoint();
+          zipHost.__zipPerformMicrotaskCheckpoint();
         } catch (ignored) {}
       }
       // A browser runs the microtask checkpoint after a callback and before
@@ -291,19 +290,19 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   var clickFilterActive =
     state.trusted === true ||
     (state.type === 'click' &&
-      globalThis.__zipClickInProgress !== null &&
-      globalThis.__zipClickInProgress !== undefined);
+      zipHost.__zipClickInProgress !== null &&
+      zipHost.__zipClickInProgress !== undefined);
   if (
     clickFilterActive &&
     (state.type === 'mousedown' ||
       state.type === 'mouseup' ||
       state.type === 'click' ||
       state.type === 'dblclick') &&
-    typeof globalThis.__zipDisabledMouseTarget === 'function'
+    typeof zipHost.__zipDisabledMouseTarget === 'function'
   ) {
     var disabledAt = -1;
     for (var disabledIndex = 0; disabledIndex < path.length; disabledIndex += 1) {
-      if (globalThis.__zipDisabledMouseTarget(path[disabledIndex]) === true) {
+      if (zipHost.__zipDisabledMouseTarget(path[disabledIndex]) === true) {
         disabledAt = disabledIndex;
         break;
       }
@@ -346,9 +345,9 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   // target or the nearest ancestor that has one takes its new state before
   // the listeners run, and the rest of the behavior runs after them.
   var activation = null;
-  if (state.type === 'click' && typeof globalThis.__zipClickSetup === 'function') {
+  if (state.type === 'click' && typeof zipHost.__zipClickSetup === 'function') {
     try {
-      activation = globalThis.__zipClickSetup(path, state.bubbles, event);
+      activation = zipHost.__zipClickSetup(path, state.bubbles, event);
     } catch (error) {
       activation = null;
     }
@@ -417,9 +416,9 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   }
   // The rest of the activation behavior runs after the dispatch, so a
   // listener sees the event in its finished state.
-  if (activation !== null && typeof globalThis.__zipClickFinish === 'function') {
+  if (activation !== null && typeof zipHost.__zipClickFinish === 'function') {
     try {
-      globalThis.__zipClickFinish(activation, event, state.canceled);
+      zipHost.__zipClickFinish(activation, event, state.canceled);
     } catch (error) {
       state.errors += 1;
     }

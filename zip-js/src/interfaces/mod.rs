@@ -22,18 +22,9 @@ use zip_dom::NodeId;
 mod inner_text;
 mod reflect;
 
-/// The interface objects, their tag map and the two creator wrappers.
-const CLASSES: &str = include_str!("js/helpers.js");
-
 /// Installs the interface classes into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let error = || ScriptError {
-        name: "Error".to_owned(),
-        message: "cannot install the HTML interface classes".to_owned(),
-    };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
+    crate::js_modules::run(scope, "src/interfaces/js/helpers.js")?;
     reflect::install(scope)?;
     inner_text::install(scope)?;
     Ok(())
@@ -77,11 +68,10 @@ pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_,
         document_get_active_element,
     );
     reflect::install_document(scope, document);
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = v8::String::new(scope, "__zipAdoptInterfaces") else {
+    let Some(host) = crate::js_modules::host(scope) else {
         return;
     };
-    let Some(value) = global.get(scope, key.into()) else {
+    let Some(value) = crate::js_modules::lookup(scope, "__zipAdoptInterfaces") else {
         return;
     };
     if !value.is_function() {
@@ -90,17 +80,15 @@ pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_,
     let function = value.cast::<v8::Function>();
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
-    function.call(&try_catch, global.into(), &[document.into()]);
+    function.call(&try_catch, host.into(), &[document.into()]);
 }
 
 /// Calls one JavaScript hook with two node arguments.
 fn call_clone_hook(scope: &mut PinScope<'_, '_>, name: &str, source: NodeId, copy: NodeId) {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, name) else {
+    let Some(host) = crate::js_modules::host(scope) else {
         return;
     };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, name)
         .and_then(|value| Local::<Function>::try_from(value).ok())
     else {
         return;
@@ -109,7 +97,7 @@ fn call_clone_hook(scope: &mut PinScope<'_, '_>, name: &str, source: NodeId, cop
     let copy = node_object(scope, copy);
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
-    let _ = hook.call(&try_catch, global.into(), &[source.into(), copy.into()]);
+    let _ = hook.call(&try_catch, host.into(), &[source.into(), copy.into()]);
 }
 
 /// Copies form-control state from a node to its clone.
@@ -120,12 +108,10 @@ pub(crate) fn copy_clone_state(scope: &mut PinScope<'_, '_>, source: NodeId, cop
 
 /// Tells the details element hook that a node was inserted or moved.
 pub(crate) fn details_inserted(scope: &mut PinScope<'_, '_>, node: NodeId) {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipDetailsInserted") else {
+    let Some(host) = crate::js_modules::host(scope) else {
         return;
     };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipDetailsInserted")
         .and_then(|value| Local::<Function>::try_from(value).ok())
     else {
         return;
@@ -133,18 +119,16 @@ pub(crate) fn details_inserted(scope: &mut PinScope<'_, '_>, node: NodeId) {
     let object = node_object(scope, node);
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
-    let _ = hook.call(&try_catch, global.into(), &[object.into()]);
+    let _ = hook.call(&try_catch, host.into(), &[object.into()]);
 }
 
 /// Tells the form-control state hook that an attribute changed.
 /// Tells the form-control state hook that a node was inserted or moved.
 pub(crate) fn form_inserted(scope: &mut PinScope<'_, '_>, node: NodeId) {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipFormOwnerReset") else {
+    let Some(host) = crate::js_modules::host(scope) else {
         return;
     };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipFormOwnerReset")
         .and_then(|value| Local::<Function>::try_from(value).ok())
     else {
         return;
@@ -152,17 +136,15 @@ pub(crate) fn form_inserted(scope: &mut PinScope<'_, '_>, node: NodeId) {
     let object = node_object(scope, node);
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
-    let _ = hook.call(&try_catch, global.into(), &[object.into()]);
+    let _ = hook.call(&try_catch, host.into(), &[object.into()]);
 }
 
 /// Tells the form-control state hook that a subtree moved or left the tree.
 pub(crate) fn form_tree_changed(scope: &mut PinScope<'_, '_>, node: NodeId) {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipFormTreeChanged") else {
+    let Some(host) = crate::js_modules::host(scope) else {
         return;
     };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipFormTreeChanged")
         .and_then(|value| Local::<Function>::try_from(value).ok())
     else {
         return;
@@ -170,17 +152,16 @@ pub(crate) fn form_tree_changed(scope: &mut PinScope<'_, '_>, node: NodeId) {
     let object = node_object(scope, node);
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
-    let _ = hook.call(&try_catch, global.into(), &[object.into()]);
+    let _ = hook.call(&try_catch, host.into(), &[object.into()]);
 }
 
 /// Tells the form-control state hook that an attribute changed.
 pub(crate) fn document_installed(scope: &mut PinScope<'_, '_>) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipDialogDocumentReady") else {
+    let Some(host) = crate::js_modules::host(scope) else {
         return;
     };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipDialogDocumentReady")
         .and_then(|value| Local::<Function>::try_from(value).ok())
     else {
         return;
@@ -193,7 +174,7 @@ pub(crate) fn document_installed(scope: &mut PinScope<'_, '_>) {
     };
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
-    let _ = hook.call(&try_catch, global.into(), &[document]);
+    let _ = hook.call(&try_catch, host.into(), &[document]);
 }
 
 /// Tells the form-control state hook that an attribute changed.
@@ -202,12 +183,10 @@ pub(crate) fn form_control_attribute_changed(
     node: NodeId,
     name: &str,
 ) {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipFormControlAttributeChanged") else {
+    let Some(host) = crate::js_modules::host(scope) else {
         return;
     };
-    let Some(hook) = global
-        .get(scope, key.into())
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipFormControlAttributeChanged")
         .and_then(|value| Local::<Function>::try_from(value).ok())
     else {
         return;
@@ -218,5 +197,5 @@ pub(crate) fn form_control_attribute_changed(
     let object = node_object(scope, node);
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
-    let _ = hook.call(&try_catch, global.into(), &[object.into(), name.into()]);
+    let _ = hook.call(&try_catch, host.into(), &[object.into(), name.into()]);
 }

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { Document } from './document-class';
 import type { FontDescriptors, FontDocumentLike, FontFaceRecord, FontFaceSetRecord } from './types';
 
@@ -34,16 +35,16 @@ export function installFonts(): void {
     if (
       buffer === null ||
       buffer === undefined ||
-      typeof globalThis.__zipParseMathFont !== 'function'
+      typeof zipHost.__zipParseMathFont !== 'function'
     ) {
       return;
     }
     try {
-      var metrics = globalThis.__zipParseMathFont(new Uint8Array(buffer));
+      var metrics = zipHost.__zipParseMathFont(new Uint8Array(buffer));
       if (metrics === null || metrics === undefined) return;
-      if (!(globalThis as unknown as { __zipMathFonts?: unknown }).__zipMathFonts)
-        (globalThis as unknown as { __zipMathFonts: unknown }).__zipMathFonts = {};
-      (globalThis as unknown as { __zipMathFonts: Record<string, unknown> }).__zipMathFonts[
+      if (!(zipHost as unknown as { __zipMathFonts?: unknown }).__zipMathFonts)
+        (zipHost as unknown as { __zipMathFonts: unknown }).__zipMathFonts = {};
+      (zipHost as unknown as { __zipMathFonts: Record<string, unknown> }).__zipMathFonts[
         fontFamilyKey(face.family)
       ] = metrics;
       var url = fontSourceUrl(face);
@@ -64,9 +65,9 @@ export function installFonts(): void {
         if (settled) return;
         settled = true;
         face.status = 'loaded';
-        if (typeof globalThis.__zipFontFaceLoaded === 'function') {
+        if (typeof zipHost.__zipFontFaceLoaded === 'function') {
           try {
-            globalThis.__zipFontFaceLoaded(face);
+            zipHost.__zipFontFaceLoaded(face);
           } catch (error) {}
         }
         if (face.__zipResolveLoaded) face.__zipResolveLoaded(face);

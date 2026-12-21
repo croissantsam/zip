@@ -1,28 +1,29 @@
 // Installs the XMLHttpRequest classes and their document hooks in the realm.
 
+import { host as zipHost } from 'zip:host';
 import type { ZipXhrDocument, ZipXhrGlobals } from './types';
 import { XMLHttpRequest } from './xhr';
 import { XMLHttpRequestUpload } from './upload';
 
 export function install(): void {
-  if ((globalThis as unknown as ZipXhrGlobals).__zipXhrClasses === true) {
+  if ((zipHost as unknown as ZipXhrGlobals).__zipXhrClasses === true) {
     return;
   }
-  (globalThis as unknown as ZipXhrGlobals).__zipXhrClasses = true;
+  (zipHost as unknown as ZipXhrGlobals).__zipXhrClasses = true;
 
   // One table for the whole realm: `net` settles an identifier here first.
   if (
-    (globalThis as unknown as ZipXhrGlobals).__zipXhrPending === undefined ||
-    (globalThis as unknown as ZipXhrGlobals).__zipXhrPending === null
+    (zipHost as unknown as ZipXhrGlobals).__zipXhrPending === undefined ||
+    (zipHost as unknown as ZipXhrGlobals).__zipXhrPending === null
   ) {
-    (globalThis as unknown as ZipXhrGlobals).__zipXhrPending = new Map();
+    (zipHost as unknown as ZipXhrGlobals).__zipXhrPending = new Map();
   }
   // The requests that asked for the pieces of a streaming response.
   if (
-    (globalThis as unknown as ZipXhrGlobals).__zipXhrParts === undefined ||
-    (globalThis as unknown as ZipXhrGlobals).__zipXhrParts === null
+    (zipHost as unknown as ZipXhrGlobals).__zipXhrParts === undefined ||
+    (zipHost as unknown as ZipXhrGlobals).__zipXhrParts === null
   ) {
-    (globalThis as unknown as ZipXhrGlobals).__zipXhrParts = new Map();
+    (zipHost as unknown as ZipXhrGlobals).__zipXhrParts = new Map();
   }
 
   (globalThis as unknown as { XMLHttpRequestUpload?: unknown }).XMLHttpRequestUpload =
@@ -65,11 +66,11 @@ export function install(): void {
     if (
       (source as { nodeType?: number }).nodeType === 1 &&
       (source as { localName?: string }).localName === 'script' &&
-      typeof globalThis.__zipScriptHasStarted === 'function' &&
-      typeof globalThis.__zipScriptMarkStarted === 'function' &&
-      globalThis.__zipScriptHasStarted(source) === true
+      typeof zipHost.__zipScriptHasStarted === 'function' &&
+      typeof zipHost.__zipScriptMarkStarted === 'function' &&
+      zipHost.__zipScriptHasStarted(source) === true
     ) {
-      globalThis.__zipScriptMarkStarted(copy);
+      zipHost.__zipScriptMarkStarted(copy);
     }
     var from = (source as { childNodes?: { length: number; [index: number]: unknown } | null })
       .childNodes;

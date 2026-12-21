@@ -1,5 +1,6 @@
 // Viewport rectangles, SVG sizes and box constructors.
 
+import { host as zipHost } from 'zip:host';
 import type { SvgLayoutBox, TreeNode, ViewportSize } from './types';
 import { borderSides, parseLength, parseSides, styleValue } from './style';
 export function frameViewportRect() {
@@ -136,9 +137,9 @@ export function flatElementChildren(element: TreeNode) {
   return out;
 }
 export function htmlTextSize(element: TreeNode) {
-  if (typeof globalThis.__zipSvgHtmlTextLayout !== 'function') return { width: 0, height: 0 };
+  if (typeof zipHost.__zipSvgHtmlTextLayout !== 'function') return { width: 0, height: 0 };
   try {
-    var layout = globalThis.__zipSvgHtmlTextLayout(element) as
+    var layout = zipHost.__zipSvgHtmlTextLayout(element) as
       | { width?: number; height?: number }
       | null
       | undefined;

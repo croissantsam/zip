@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
@@ -42,12 +43,12 @@
     var wrapped = function (this: unknown) {
       // With no live NodeIterator there is nothing to adjust, so the wrapper
       // stays out of the way instead of walking every moved node.
-      if ((globalThis.__zipIterators as unknown as unknown[]).length === 0) {
+      if ((zipHost.__zipIterators as unknown as unknown[]).length === 0) {
         return original.apply(this, arguments);
       }
       var removed = collect(this, arguments);
       for (var index = 0; index < removed.length; index++) {
-        globalThis.__zipNotifyRemoval(removed[index]);
+        zipHost.__zipNotifyRemoval(removed[index]);
       }
       return original.apply(this, arguments);
     };

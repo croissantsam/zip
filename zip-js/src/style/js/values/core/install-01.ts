@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { CSS_COLOR_KEYWORDS, CSS_COLOR_SET, LINK_SHEETS, S, SHEETS } from './state';
 import { toUnsignedLong } from './properties';
 import {
@@ -359,7 +360,7 @@ export function installPart1(): void {
   (globalThis as unknown as { __zipStyleEpoch: () => number }).__zipStyleEpoch = function () {
     return S.CSSOM_EPOCH;
   };
-  globalThis.__zipDocumentStyleSheets = function (document: StyleSheetDocument) {
+  zipHost.__zipDocumentStyleSheets = function (document: StyleSheetDocument) {
     var nodes =
       document && typeof document.querySelectorAll === 'function'
         ? document.querySelectorAll('style,link')
@@ -383,7 +384,7 @@ export function installPart1(): void {
     return sheets;
   } as unknown as (...args: unknown[]) => unknown;
 
-  globalThis.__zipSetStylePending = function (element: StylePendingElement, pending: unknown) {
+  zipHost.__zipSetStylePending = function (element: StylePendingElement, pending: unknown) {
     if (element === null || typeof element !== 'object' || element.localName !== 'style') {
       return;
     }

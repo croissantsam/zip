@@ -85,10 +85,7 @@ pub(crate) fn form_named_getter(
         .get_creation_context(scope)
         .unwrap_or_else(|| scope.get_current_context());
     let global = context.global(scope);
-    let Some(helper_key) = string(scope, "__zipFormNamedGet") else {
-        return Intercepted::kNo;
-    };
-    let Some(helper) = global.get(scope, helper_key.into()) else {
+    let Some(helper) = crate::js_modules::lookup(scope, "__zipFormNamedGet") else {
         return Intercepted::kNo;
     };
     if !helper.is_function() {
@@ -123,8 +120,7 @@ pub(crate) fn form_boolean_hook(
         .get_creation_context(scope)
         .unwrap_or_else(|| scope.get_current_context());
     let global = context.global(scope);
-    let helper_key = string(scope, helper_name)?;
-    let helper = global.get(scope, helper_key.into())?;
+    let helper = crate::js_modules::lookup(scope, helper_name)?;
     if !helper.is_function() {
         return None;
     }

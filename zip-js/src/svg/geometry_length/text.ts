@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { SvgNode, TextChar, TextFont } from './types';
 import { API } from './math';
 
@@ -19,8 +20,8 @@ export function textContentOf(element: SvgNode): string {
 export var SKIP_TEXT_CHARS: Record<string, boolean> = { desc: true, title: true, metadata: true };
 export function notRendered(element: SvgNode): boolean {
   return (
-    typeof globalThis.__zipSvgNotRendered === 'function' &&
-    globalThis.__zipSvgNotRendered(element) === true
+    typeof zipHost.__zipSvgNotRendered === 'function' &&
+    zipHost.__zipSvgNotRendered(element) === true
   );
 }
 export function charLength(character: TextChar): number {
@@ -47,15 +48,15 @@ export function numberOfChars(element: SvgNode): number {
   return total;
 }
 export function textFontSize(element: SvgNode): TextFont {
-  if (typeof globalThis.__zipSvgTextFont === 'function') {
-    var font = globalThis.__zipSvgTextFont(element) as TextFont | null | undefined;
+  if (typeof zipHost.__zipSvgTextFont === 'function') {
+    var font = zipHost.__zipSvgTextFont(element) as TextFont | null | undefined;
     if (font !== null && font !== undefined) return font;
   }
   return { size: 16, advance: 9.6 };
 }
 export function textCharsOf(element: SvgNode): TextChar[] {
-  if (typeof globalThis.__zipSvgTextChars === 'function') {
-    var chars = globalThis.__zipSvgTextChars(element) as TextChar[] | null | undefined;
+  if (typeof zipHost.__zipSvgTextChars === 'function') {
+    var chars = zipHost.__zipSvgTextChars(element) as TextChar[] | null | undefined;
     if (chars !== null && chars !== undefined) return chars;
   }
   return [];
@@ -141,10 +142,10 @@ export function installTextMethods(): void {
       var index = validateCharIndex(this, charnum);
       var chars = textCharsOf(this);
       if (index < chars.length) {
-        return globalThis.__zipSvgMakePoint(chars[index]!.x, chars[index]!.y);
+        return zipHost.__zipSvgMakePoint(chars[index]!.x, chars[index]!.y);
       }
       var font = textFontSize(this);
-      return globalThis.__zipSvgMakePoint(index * font.advance, 0);
+      return zipHost.__zipSvgMakePoint(index * font.advance, 0);
     },
   );
   API.installMethod(
@@ -156,10 +157,10 @@ export function installTextMethods(): void {
       var index = validateCharIndex(this, charnum);
       var chars = textCharsOf(this);
       if (index < chars.length) {
-        return globalThis.__zipSvgMakePoint(chars[index]!.endX, chars[index]!.endY);
+        return zipHost.__zipSvgMakePoint(chars[index]!.endX, chars[index]!.endY);
       }
       var font = textFontSize(this);
-      return globalThis.__zipSvgMakePoint((index + 1) * font.advance, 0);
+      return zipHost.__zipSvgMakePoint((index + 1) * font.advance, 0);
     },
   );
   API.installMethod(

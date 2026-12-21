@@ -113,13 +113,9 @@ pub(crate) fn clone_document(
     }
 }
 
-/// Compiles the JavaScript side of the document once per realm.
+/// Runs the JavaScript side of the document once per realm.
 pub(crate) fn install_classes(scope: &mut PinScope<'_, '_>) {
-    let source = v8::String::new(scope, CLASSES);
-    let script = source.and_then(|source| v8::Script::compile(scope, source, None));
-    if let Some(script) = script {
-        script.run(scope);
-    }
+    let _ = crate::js_modules::run(scope, "src/bindings/document/js/core.js");
 }
 
 /// Gives a document wrapper the `Document` interface as its prototype.

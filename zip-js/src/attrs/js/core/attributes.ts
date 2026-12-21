@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { AttributeRow, AttributeRows, AttrLike, ElementLike, RealmBridge } from './types';
 import { ATTR_BRAND, OWNED, STATE, rowsOf } from './state';
 import { Attr, infoOf, stateOf, valueOf } from './attr';
@@ -28,9 +29,9 @@ export function attributeFor(
     if (
       ownerDocument !== null &&
       ownerDocument !== undefined &&
-      typeof globalThis.__zipRealmGlobalOfDocument === 'function'
+      typeof zipHost.__zipRealmGlobalOfDocument === 'function'
     ) {
-      var ownerRealm = globalThis.__zipRealmGlobalOfDocument(ownerDocument) as unknown as
+      var ownerRealm = zipHost.__zipRealmGlobalOfDocument(ownerDocument) as unknown as
         | RealmBridge
         | null
         | undefined;
@@ -136,7 +137,7 @@ export function adopt(element: Element, attr: unknown): AttrLike | null {
     info.namespaceURI === null || info.namespaceURI === undefined ? '' : info.namespaceURI;
   // The attribute it replaces is the one of the same namespace and local
   // name, compared exactly: `FOOBAR` and `foobar` are two attributes.
-  var previous = globalThis.__zipAttributeNodeNS(
+  var previous = zipHost.__zipAttributeNodeNS(
     element,
     namespace,
     info.localName,
@@ -185,7 +186,7 @@ export function adoptNS(element: Element, attr: unknown): AttrLike | null {
   var info = infoOf(attr as object);
   var namespace =
     info.namespaceURI === null || info.namespaceURI === undefined ? '' : info.namespaceURI;
-  var previous = globalThis.__zipAttributeNodeNS(
+  var previous = zipHost.__zipAttributeNodeNS(
     element,
     namespace,
     info.localName,
@@ -195,7 +196,7 @@ export function adoptNS(element: Element, attr: unknown): AttrLike | null {
   }
   var value = valueOf(attr as object);
   var previousValue = previous === null ? null : valueOf(previous);
-  globalThis.__zipAttributeSetNS(element, namespace, info.prefix, info.localName, value);
+  zipHost.__zipAttributeSetNS(element, namespace, info.prefix, info.localName, value);
   state.element = element;
   state.value = '';
   // The attribute belongs to the document of its new element.

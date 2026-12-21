@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { dispatchHashChange, navigateFrameElement, navigateFromEnvironment } from './environment';
 import { RECORDS, S } from './state';
 import { abortOngoing, dispatchCurrentEntryChange, fireBeforeUnload, reindex } from './history';
@@ -8,17 +9,16 @@ import { prepareScroll } from './transitions';
 import type { HistoryNavigateOptions, NavFlags } from './types';
 
 export function installBridges(): void {
-  (
-    globalThis as unknown as { __zipNavigationHistoryChange: unknown }
-  ).__zipNavigationHistoryChange = function (url: unknown, state: unknown, type: string) {
-    return navigateFromEnvironment(url, undefined, type, false, {
-      sameDocument: true,
-      hashChange: false,
-      skipHistorySync: true,
-      historyAPI: true,
-      noScroll: true,
-    });
-  };
+  (zipHost as unknown as { __zipNavigationHistoryChange: unknown }).__zipNavigationHistoryChange =
+    function (url: unknown, state: unknown, type: string) {
+      return navigateFromEnvironment(url, undefined, type, false, {
+        sameDocument: true,
+        hashChange: false,
+        skipHistorySync: true,
+        historyAPI: true,
+        noScroll: true,
+      });
+    };
 
   (globalThis as unknown as { __zipNavigationHashChange: unknown }).__zipNavigationHashChange =
     function (url: unknown, type: string, userInitiated: unknown, flags: NavFlags) {
@@ -50,7 +50,7 @@ export function installBridges(): void {
       );
     };
 
-  globalThis.__zipNavigationHistoryReload = function () {
+  zipHost.__zipNavigationHistoryReload = function () {
     return S.instance.reload();
   };
 
@@ -81,7 +81,7 @@ export function installBridges(): void {
   };
 
   (
-    globalThis as unknown as { __zipNavigationHistoryTraverse: Function }
+    zipHost as unknown as { __zipNavigationHistoryTraverse: Function }
   ).__zipNavigationHistoryTraverse = function (index: number, url: unknown, state: unknown) {
     abortOngoing();
     if (!(index >= 0 && index < S.entries.length)) return true;

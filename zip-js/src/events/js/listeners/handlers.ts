@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { dispatchEvent, setContentHandler } from './dispatch';
 import { getter } from './event-helpers';
 import { nodePrototype } from './node-target';
@@ -179,11 +180,11 @@ export function compiledHandler(source: unknown, name: string, element: unknown)
     element !== null &&
     element !== undefined &&
     (element as NodeLike).nodeType === 1 &&
-    typeof globalThis.__zipCSPHandlerAllowed === 'function'
+    typeof zipHost.__zipCSPHandlerAllowed === 'function'
   ) {
     try {
       allowed =
-        globalThis.__zipCSPHandlerAllowed(
+        zipHost.__zipCSPHandlerAllowed(
           element,
           name,
           typeof source === 'string' ? source : String(source),
@@ -358,9 +359,9 @@ export function installHandler(proto: unknown, name: string) {
           entry.realm = realmGlobalOf(fn);
         }
       }
-      if (typeof globalThis.__zipSmilScheduleFor === 'function') {
+      if (typeof zipHost.__zipSmilScheduleFor === 'function') {
         try {
-          globalThis.__zipSmilScheduleFor(target);
+          zipHost.__zipSmilScheduleFor(target);
         } catch (ignored) {}
       }
     },
@@ -428,7 +429,7 @@ export function noteContentHandler(target: unknown, name: unknown, value: unknow
 // The attribute methods are own properties of every node object, not members
 // of a prototype, so the write calls this hook from its one home in Rust: the
 // handler of a content attribute exists before the event is dispatched.
-globalThis.__zipNoteContentHandler = function (name, value) {
+zipHost.__zipNoteContentHandler = function (name, value) {
   noteContentHandler(this, name, value);
 };
 export var SVG_ELEMENT_HANDLERS: Record<string, boolean> = {
@@ -484,11 +485,11 @@ if (xhrProto !== undefined && xhrProto !== null) {
     installHandler(xhrProto, name);
   });
 }
-if (typeof globalThis.__zipSmilTrackListeners === 'function') {
-  globalThis.__zipSmilTrackListeners();
+if (typeof zipHost.__zipSmilTrackListeners === 'function') {
+  zipHost.__zipSmilTrackListeners();
 }
-if (typeof globalThis.__zipDefineSvgDeferredInterfaces === 'function') {
-  globalThis.__zipDefineSvgDeferredInterfaces();
+if (typeof zipHost.__zipDefineSvgDeferredInterfaces === 'function') {
+  zipHost.__zipDefineSvgDeferredInterfaces();
 }
 
 setContentHandler(contentHandler);

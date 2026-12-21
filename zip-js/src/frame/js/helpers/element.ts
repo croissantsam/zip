@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { built, documentOf, immediate, windowOf } from './frames';
 import { frameIsCrossOrigin } from './lifecycle';
 import { schedule } from './refresh';
@@ -36,7 +37,7 @@ export function frameHasContext(frame: FrameElement): boolean {
     return true;
   }
   try {
-    return typeof globalThis.__zipUnloading === 'function' && globalThis.__zipUnloading() === true;
+    return typeof zipHost.__zipUnloading === 'function' && zipHost.__zipUnloading() === true;
   } catch (ignored) {
     return false;
   }
@@ -205,7 +206,7 @@ export function installElement(): void {
     configurable: true,
   });
 
-  (globalThis as unknown as Record<string, unknown>)['__zipFrameWindowByName'] = function (
+  (zipHost as unknown as Record<string, unknown>)['__zipFrameWindowByName'] = function (
     name: unknown,
   ): unknown {
     var document_ = globalThis.document;
@@ -263,7 +264,7 @@ export function installElement(): void {
 
   // `document.defaultView` of a frame document is the window of its frame. The
   // getter in `bindings` asks here, because only this module knows the frame.
-  (globalThis as unknown as Record<string, unknown>)['__zipDefaultViewOf'] = function (
+  (zipHost as unknown as Record<string, unknown>)['__zipDefaultViewOf'] = function (
     viewDocument: unknown,
   ): FrameWindow | null {
     var frame = FRAMES_OF.get(viewDocument as object) as FrameElement | undefined;

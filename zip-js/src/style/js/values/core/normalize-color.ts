@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { CMS_KEYWORDS, COLOR_NAMES, CSS_COLOR_SET } from './state';
 import type { StyleCtx, SvgDef } from './state';
 import { fmtNum, normalizeLength, numericToken } from './normalize-length';
@@ -220,13 +221,13 @@ export function namedColorToRgb(name: string): string | null {
   if (COLOR_NAMES[name] !== undefined) return COLOR_NAMES[name];
   if (
     CSS_COLOR_SET[name] === true &&
-    typeof globalThis.__zipParseColorValue === 'function' &&
-    typeof globalThis.__zipSerializeCssColor === 'function'
+    typeof zipHost.__zipParseColorValue === 'function' &&
+    typeof zipHost.__zipSerializeCssColor === 'function'
   ) {
     try {
-      var parsed = globalThis.__zipParseColorValue(name, null);
+      var parsed = zipHost.__zipParseColorValue(name, null);
       if (parsed !== null && parsed !== undefined) {
-        var out = globalThis.__zipSerializeCssColor(parsed, true);
+        var out = zipHost.__zipSerializeCssColor(parsed, true);
         if (typeof out === 'string' && out !== '') {
           var srgb = /^color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\)$/.exec(out);
           if (srgb !== null) {

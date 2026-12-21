@@ -1,4 +1,5 @@
 // validity-details module of the DOM interface helpers.
+import { host as zipHost } from 'zip:host';
 import {
   PARSER_FORMS,
   parsePseudoSelector,
@@ -141,7 +142,7 @@ export function submitFormFrom(form: El, submitter: El | null, trusted: boolean)
       configurable: true,
     });
     if (form.dispatchEvent(event as unknown as Event)) {
-      globalThis.__zipFormSubmit(
+      zipHost.__zipFormSubmit(
         form,
         submitter === null || submitter === undefined ? null : submitter,
       );

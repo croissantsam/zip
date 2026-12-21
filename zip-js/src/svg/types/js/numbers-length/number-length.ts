@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import {
   SVG_NS,
   TRIM,
@@ -48,23 +49,19 @@ accessor(
     if (typeof state.onChange === 'function') state.onChange();
   },
 );
-(globalThis as unknown as Record<string, unknown>)['__zipSvgNumberRead'] = function (
-  object: object,
-) {
+(zipHost as unknown as Record<string, unknown>)['__zipSvgNumberRead'] = function (object: object) {
   return numberState(object).value;
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgNumberWriteRaw'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgNumberWriteRaw'] = function (
   object: object,
   value: number,
 ) {
   numberState(object).value = value;
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgNumberClone'] = function (
-  object: object,
-) {
+(zipHost as unknown as Record<string, unknown>)['__zipSvgNumberClone'] = function (object: object) {
   return makeNumber(numberState(object).value);
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgNumberBind'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgNumberBind'] = function (
   object: object,
   guard: unknown,
   onChange: unknown,
@@ -125,8 +122,8 @@ export function lengthUnitFactor(state: LengthState, suffix: unknown): number {
     return LENGTH_UNITS[key]!.factor;
   }
   var context = state.contextElement || state.element;
-  if (typeof globalThis.__zipLengthFactor === 'function') {
-    var dynamic = globalThis.__zipLengthFactor(key, context || null);
+  if (typeof zipHost.__zipLengthFactor === 'function') {
+    var dynamic = zipHost.__zipLengthFactor(key, context || null);
     if (dynamic !== null && dynamic !== undefined) return dynamic as number;
   }
   return LENGTH_UNITS[key]! === undefined ? 1 : LENGTH_UNITS[key]!.factor;
@@ -495,7 +492,7 @@ define(SVGLength.prototype, 'convertToSpecifiedUnits', function (unitType) {
     invalidText: state.invalidText,
   };
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgLengthWriteRaw'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgLengthWriteRaw'] = function (
   object: object,
   raw: {
     unitType: number;
@@ -515,12 +512,10 @@ define(SVGLength.prototype, 'convertToSpecifiedUnits', function (unitType) {
       : rawSuffix;
   state.invalidText = raw.invalidText === undefined ? null : raw.invalidText;
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgLengthClone'] = function (
-  object: object,
-) {
+(zipHost as unknown as Record<string, unknown>)['__zipSvgLengthClone'] = function (object: object) {
   return makeLength(lengthState(object));
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgLengthSetContext'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgLengthSetContext'] = function (
   object: object,
   element: Element | null | undefined,
   attr: string | null | undefined,
@@ -530,7 +525,7 @@ define(SVGLength.prototype, 'convertToSpecifiedUnits', function (unitType) {
   state.contextElement = element || null;
   state.contextAttr = attr || (null as unknown as string);
 };
-(globalThis as unknown as Record<string, unknown>)['__zipSvgLengthBind'] = function (
+(zipHost as unknown as Record<string, unknown>)['__zipSvgLengthBind'] = function (
   object: object,
   guard: unknown,
   onChange: unknown,

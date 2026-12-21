@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { Box, Point } from './types';
 import { API, SVG_NS } from './state';
 import { flattenSubpath, pointInFillGeometry, property, boxTolerance } from './geometry';
@@ -75,8 +76,8 @@ export function hitTextElement(
     for (var d = 0; d < descendants.length; d++) considerBBox(descendants[d]!);
   }
   var chars =
-    typeof globalThis.__zipSvgTextChars === 'function'
-      ? (globalThis.__zipSvgTextChars(textElement) as Array<{
+    typeof zipHost.__zipSvgTextChars === 'function'
+      ? (zipHost.__zipSvgTextChars(textElement) as Array<{
           box: Box | null | undefined;
           run?: { element?: Element };
         }>)

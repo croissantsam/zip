@@ -4,43 +4,21 @@
 //! transformation matrices, path lengths and path data, and tests points
 //! against fill and stroke geometry for the basic shapes and path data.
 
-use super::run_script;
 use crate::ScriptError;
 use v8::PinScope;
 
-const METRICS: &str = include_str!("geometry_metrics.js");
-const SHAPES: &str = include_str!("geometry_shapes.js");
-const LAYOUT: &str = include_str!("geometry_layout/box-helpers.js");
-const PATHS: &str = include_str!("geometry_path.js");
-const STROKE: &str = include_str!("geometry_stroke.js");
-const CONTENT: &str = include_str!("geometry_content/style-font.js");
-const LENGTH: &str = include_str!("geometry_length.js");
-const HIT: &str = include_str!("geometry_hit/fill.js");
-const HIT_STROKE: &str = include_str!("geometry_hit_stroke.js");
-const CTM: &str = include_str!("geometry_ctm.js");
-const CLIP: &str = include_str!("geometry_clip.js");
-const CLASSES: &str = include_str!("geometry.js");
-
 /// Installs the SVG geometry methods in the open realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    run_script(scope, METRICS, "cannot install the SVG font metrics")?;
-    run_script(scope, SHAPES, "cannot install the SVG shape geometry")?;
-    run_script(scope, LAYOUT, "cannot install the SVG layout geometry")?;
-    run_script(scope, PATHS, "cannot install the SVG path geometry")?;
-    run_script(scope, STROKE, "cannot install the SVG stroke geometry")?;
-    run_script(
-        scope,
-        CONTENT,
-        "cannot install the SVG text and image geometry",
-    )?;
-    run_script(scope, LENGTH, "cannot install the SVG path lengths")?;
-    run_script(scope, HIT, "cannot install the SVG fill hit testing")?;
-    run_script(
-        scope,
-        HIT_STROKE,
-        "cannot install the SVG stroke hit testing",
-    )?;
-    run_script(scope, CTM, "cannot install the SVG transformation matrices")?;
-    run_script(scope, CLIP, "cannot install the SVG clipping geometry")?;
-    run_script(scope, CLASSES, "cannot install the SVG geometry methods")
+    crate::js_modules::run(scope, "src/svg/geometry_metrics.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry_shapes.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry_layout/box-helpers.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry_path.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry_stroke.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry_content/style-font.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry_length.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry_hit/fill.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry_hit_stroke.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry_ctm.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry_clip.js")?;
+    crate::js_modules::run(scope, "src/svg/geometry.js")
 }

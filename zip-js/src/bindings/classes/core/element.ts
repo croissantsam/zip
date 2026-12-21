@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { NodeRecord } from './types';
 import { Element } from './constructors';
 import { DOMException } from './dom-exception';
@@ -52,7 +53,7 @@ export function installElement(): void {
   var elementMethods = {
     matches: function (this: NodeRecord, selector: unknown) {
       requireArguments('matches', 1, arguments.length);
-      return globalThis.__zipMatches(this, String(selector)) === true;
+      return zipHost.__zipMatches(this, String(selector)) === true;
     },
     insertAdjacentElement: function (this: NodeRecord, position: unknown, element: unknown) {
       requireArguments('insertAdjacentElement', 2, arguments.length);
@@ -72,7 +73,7 @@ export function installElement(): void {
     },
     closest: function (this: NodeRecord, selector: unknown) {
       requireArguments('closest', 1, arguments.length);
-      var found = globalThis.__zipClosest(this, String(selector));
+      var found = zipHost.__zipClosest(this, String(selector));
       return found === undefined ? null : found;
     },
   };

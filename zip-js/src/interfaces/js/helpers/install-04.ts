@@ -1,5 +1,6 @@
 // Side-effect installation of the DOM interface helpers, part 5.
 // index.ts imports the parts in order, so each patch runs in source order.
+import { host as zipHost } from 'zip:host';
 import { plainGet, plainHas } from './core-types';
 import { DISABLEABLE, FILES, FILE_LISTS, VALUES } from './tables-data';
 import {
@@ -297,7 +298,7 @@ define(Element.prototype, 'select', function select() {
 // `document.execCommand('insertText')` inserts at the caret of a text
 // control and fires a trusted `beforeinput` first. A listener that cancels
 // the event leaves the value alone, and the `input` event follows the write.
-globalThis.__zipInsertText = function (element: El, text: string) {
+zipHost.__zipInsertText = function (element: El, text: string) {
   if (!isTextControl(element)) return false;
   var value = controlValue(element);
   var selection = selectionOf(element);
@@ -402,7 +403,7 @@ stringAttribute('max', 'max', INPUT_ONLY, '');
 
 stringAttribute('step', 'step', INPUT_ONLY, '');
 
-globalThis.__zipDisabledMouseTarget = function (
+zipHost.__zipDisabledMouseTarget = function (
   element: { nodeType?: unknown; localName?: string } | null | undefined,
 ) {
   if (element === null || element === undefined || element.nodeType !== 1) return false;

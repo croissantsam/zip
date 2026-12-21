@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ZipXhrGlobals, ZipXhrRequest } from './types';
 import {
   ACTIVE,
@@ -206,20 +207,20 @@ XMLHttpRequest.prototype.send = function send(this: ZipXhrRequest, body?: unknow
   var cspBlocked = false;
   try {
     var cspDoc = cspDocument();
-    if (typeof globalThis.__zipMixedContentURL === 'function') {
-      var mixedTarget = globalThis.__zipMixedContentURL(state.url!, 'xhr', cspDoc);
+    if (typeof zipHost.__zipMixedContentURL === 'function') {
+      var mixedTarget = zipHost.__zipMixedContentURL(state.url!, 'xhr', cspDoc);
       if (mixedTarget === null) {
         cspBlocked = true;
       } else if (mixedTarget !== state.url) {
         state.url = mixedTarget as string | null;
       }
     }
-    if (typeof globalThis.__zipCSPAllowFetch === 'function' && cspDoc !== null) {
+    if (typeof zipHost.__zipCSPAllowFetch === 'function' && cspDoc !== null) {
       var cspTarget = state.url;
       try {
         cspTarget = new URL(state.url!, cspDoc.baseURI || cspDoc.URL).href;
       } catch (ignored) {}
-      if (globalThis.__zipCSPAllowFetch(cspDoc, 'connect-src', cspTarget, {}) === false) {
+      if (zipHost.__zipCSPAllowFetch(cspDoc, 'connect-src', cspTarget, {}) === false) {
         cspBlocked = true;
       }
     }
@@ -238,8 +239,8 @@ XMLHttpRequest.prototype.send = function send(this: ZipXhrRequest, body?: unknow
       throw domException('The request failed', 'NetworkError');
     }
     var answer =
-      typeof globalThis.__zipFetchSync === 'function'
-        ? (globalThis.__zipFetchSync(
+      typeof zipHost.__zipFetchSync === 'function'
+        ? (zipHost.__zipFetchSync(
             state.method,
             state.url,
             flat,
@@ -326,11 +327,11 @@ XMLHttpRequest.prototype.send = function send(this: ZipXhrRequest, body?: unknow
     ACTIVE.delete(request);
     clearTimeoutTimer(record);
     if (
-      (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
-      (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null &&
-      typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrParts!.delete === 'function'
+      (zipHost as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
+      (zipHost as unknown as ZipXhrGlobals).__zipXhrParts !== null &&
+      typeof (zipHost as unknown as ZipXhrGlobals).__zipXhrParts!.delete === 'function'
     ) {
-      (globalThis as unknown as { __zipXhrParts: Map<number, unknown> }).__zipXhrParts.delete(
+      (zipHost as unknown as { __zipXhrParts: Map<number, unknown> }).__zipXhrParts.delete(
         settleId,
       );
     }
@@ -510,13 +511,13 @@ XMLHttpRequest.prototype.send = function send(this: ZipXhrRequest, body?: unknow
     });
     return;
   }
-  if (typeof globalThis.__zipFetchStart !== 'function') {
+  if (typeof zipHost.__zipFetchStart !== 'function') {
     state.sent = false;
     fire(this, 'error');
     fire(this, 'loadend');
     return;
   }
-  var id = globalThis.__zipFetchStart(
+  var id = zipHost.__zipFetchStart(
     state.method,
     state.url,
     flat,
@@ -538,12 +539,12 @@ XMLHttpRequest.prototype.send = function send(this: ZipXhrRequest, body?: unknow
   state.id = id;
   settleId = id;
   ACTIVE.add(this);
-  (globalThis as unknown as ZipXhrGlobals).__zipXhrPending!.set(id, settle);
+  (zipHost as unknown as ZipXhrGlobals).__zipXhrPending!.set(id, settle);
   if (
-    (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
-    (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null
+    (zipHost as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
+    (zipHost as unknown as ZipXhrGlobals).__zipXhrParts !== null
   ) {
-    (globalThis as unknown as ZipXhrGlobals).__zipXhrParts!.set(id, receive);
+    (zipHost as unknown as ZipXhrGlobals).__zipXhrParts!.set(id, receive);
   }
   var timeout = TIMEOUT.get(this) || 0;
   if (timeout > 0) {

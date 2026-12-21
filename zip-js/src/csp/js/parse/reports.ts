@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { hasToken } from './source-list';
 import { base64ToHex } from './url-helpers';
 import type {
@@ -233,7 +234,7 @@ export function sendViolationReports(
     policy === null ||
     policy === undefined ||
     !policy.directives ||
-    typeof globalThis.__zipFetchSync !== 'function'
+    typeof zipHost.__zipFetchSync !== 'function'
   ) {
     return;
   }
@@ -327,7 +328,7 @@ export function sendViolationReports(
   }
   for (var index = 0; index < targets.length; index++) {
     try {
-      globalThis.__zipFetchSync(
+      zipHost.__zipFetchSync(
         'POST',
         targets[index]!,
         headers,
@@ -375,7 +376,7 @@ export function urlHashMatches(list: ArrayLike<unknown>, urlString: unknown): bo
   if (
     typeof urlString !== 'string' ||
     urlString === '' ||
-    typeof globalThis.__zipCSPDigest !== 'function'
+    typeof zipHost.__zipCSPDigest !== 'function'
   )
     return false;
   var computed: Record<string, string> = {};
@@ -384,7 +385,7 @@ export function urlHashMatches(list: ArrayLike<unknown>, urlString: unknown): bo
     if (parts === null) continue;
     if (computed[parts.algorithm] === undefined) {
       computed[parts.algorithm] = String(
-        globalThis.__zipCSPDigest(parts.algorithm, urlString),
+        zipHost.__zipCSPDigest(parts.algorithm, urlString),
       ).toLowerCase();
     }
     if (computed[parts.algorithm] === parts.hex) return true;
@@ -405,8 +406,8 @@ export function hexToBase64(hex: string): string {
 }
 
 export function urlHashForReport(urlString: string): string {
-  if (typeof globalThis.__zipCSPDigest !== 'function') return '';
-  var hex = String(globalThis.__zipCSPDigest('sha256', urlString)).toLowerCase();
+  if (typeof zipHost.__zipCSPDigest !== 'function') return '';
+  var hex = String(zipHost.__zipCSPDigest('sha256', urlString)).toLowerCase();
   return 'url-sha256-' + hexToBase64(hex);
 }
 

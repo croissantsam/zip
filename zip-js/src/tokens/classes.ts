@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 interface TokenElement {
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
@@ -491,7 +492,7 @@ interface TokenState {
   // through `classList`.
   (globalThis as unknown as { DOMTokenList: unknown }).DOMTokenList = DOMTokenList;
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipTokenListFor: (element: TokenElement, attribute: string) => object;
     }
   ).__zipTokenListFor = function (element: TokenElement, attribute: string) {

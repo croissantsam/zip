@@ -7,6 +7,7 @@
 // the singleton, install the host bridges, then wrap the location and scroll
 // surfaces.
 
+import { host as zipHost } from 'zip:host';
 import { S } from './state';
 import { address } from './url';
 import { installScrollSurface, setTargetFragment } from './scroll';
@@ -26,13 +27,13 @@ import { installBridgeTransfer } from './bridges-transfer';
 import { installLocation } from './location';
 
 function install(): void {
-  if ((globalThis.__zipNavigationInstalled as unknown as boolean) === true) {
+  if ((zipHost.__zipNavigationInstalled as unknown as boolean) === true) {
     return;
   }
   if (typeof EventTarget !== 'function' || typeof Event !== 'function') {
     return;
   }
-  (globalThis as unknown as { __zipNavigationInstalled: boolean }).__zipNavigationInstalled = true;
+  (zipHost as unknown as { __zipNavigationInstalled: boolean }).__zipNavigationInstalled = true;
 
   seed();
   setTargetFragment(address());

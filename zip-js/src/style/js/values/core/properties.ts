@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { ELEMENTS, MATHML_NS, S, SVG_NS } from './state';
 import { isMathmlElement } from './trees';
 import { childElementIndex } from './mathml';
@@ -174,9 +175,9 @@ export function textOf(element: Element): string {
   // Only the null-namespace `style` attribute is inline style; a namespaced
   // attribute of the same name stays out of it.
   var text = (
-    globalThis.__zipGetAttributeNS !== undefined
-      ? globalThis.__zipGetAttributeNS(element, '', 'style')
-      : globalThis.__zipAttributeGet(element, 'style', false)
+    zipHost.__zipGetAttributeNS !== undefined
+      ? zipHost.__zipGetAttributeNS(element, '', 'style')
+      : zipHost.__zipAttributeGet(element, 'style', false)
   ) as string | null | undefined;
   if (text === null) return '';
   if (

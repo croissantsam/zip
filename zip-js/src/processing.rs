@@ -15,19 +15,9 @@
 use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
-/// The processing instruction attribute methods of one realm.
-const CLASSES: &str = include_str!("processing/classes.js");
-
 /// Installs the processing instruction attribute methods into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let error = || ScriptError {
-        name: "Error".to_owned(),
-        message: "cannot install the processing instruction methods".to_owned(),
-    };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run(scope, "src/processing/classes.js")
 }
 
 /// Adds the processing instruction hooks to the `document` object.
@@ -47,17 +37,12 @@ pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_,
     let Some(create_key) = super::bindings::string(scope, "__zipProcessingCreate") else {
         return;
     };
-    let global = scope.get_current_context().global(scope);
-    global.set(scope, document_key.into(), document.into());
-    global.set(scope, create_key.into(), create);
-    if let Some(source) = v8::String::new(scope, WRAPPER) {
-        if let Some(script) = v8::Script::compile(scope, source, None) {
-            script.run(scope);
-        }
-    }
-    global.delete(scope, document_key.into());
-    global.delete(scope, create_key.into());
+    let Some(host) = crate::js_modules::host(scope) else {
+        return;
+    };
+    host.set(scope, document_key.into(), document.into());
+    host.set(scope, create_key.into(), create);
+    let _ = crate::js_modules::run(scope, "src/processing/wrapper.js");
+    host.delete(scope, document_key.into());
+    host.delete(scope, create_key.into());
 }
-
-/// Wraps the creator so it validates the target and the data.
-const WRAPPER: &str = include_str!("processing/wrapper.js");

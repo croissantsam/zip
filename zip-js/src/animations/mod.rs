@@ -7,19 +7,10 @@
 //! and `transition-*`. It covers the interpolation and composition rules the
 //! SVG WPT tests use.
 
-use super::bindings::{error, string};
 use crate::ScriptError;
 use v8::PinScope;
 
-const SOURCE: &str = include_str!("js/core.js");
-
 /// Installs the CSS animation, transition and Web Animations hook.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, SOURCE).ok_or_else(|| error("cannot allocate the animations"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the animations"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the animations"))?;
-    Ok(())
+    crate::js_modules::run(scope, "src/animations/js/core.js")
 }

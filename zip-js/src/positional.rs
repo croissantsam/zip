@@ -26,27 +26,24 @@ use sanitizer::{fragment_sanitizer, removed_elements};
 ///
 /// A wrapper takes one declared argument, because the cases read the length of
 /// the method, and reads the options from `arguments`.
-const CLASSES: &str = include_str!("positional/classes.js");
-
 /// Installs the partial-update methods and their hook. Called once per realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the partial-update methods".to_owned(),
     };
-    let global = scope.get_current_context().global(scope);
+    let Some(host) = crate::js_modules::host(scope) else {
+        return Err(error());
+    };
     if let Some(name) = string(scope, "__zipPartialUpdate") {
         let function = v8::Function::new(scope, partial_update).ok_or_else(error)?;
-        global.set(scope, name.into(), function.into());
+        host.set(scope, name.into(), function.into());
     }
     if let Some(name) = string(scope, "__zipInsertAdjacentHTML") {
         let function = v8::Function::new(scope, insert_adjacent_html).ok_or_else(error)?;
-        global.set(scope, name.into(), function.into());
+        host.set(scope, name.into(), function.into());
     }
-    let source = string(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run(scope, "src/positional/classes.js")
 }
 
 /// Runs one partial-update method.
@@ -137,10 +134,7 @@ fn call_nodes_hook(scope: &mut PinScope<'_, '_>, name: &str, nodes: &[NodeId]) {
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, name) else {
-        return;
-    };
-    let Some(function) = global.get(scope, key.into()) else {
+    let Some(function) = crate::js_modules::lookup(scope, name) else {
         return;
     };
     if !function.is_function() {
@@ -168,10 +162,8 @@ pub(crate) fn attach_declarative_shadow_roots(scope: &mut PinScope<'_, '_>, inse
         return;
     }
     let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipAttachDeclarativeShadowRoots") else {
-        return;
-    };
-    let Some(function) = global.get(scope, key.into()) else {
+    let Some(function) = crate::js_modules::lookup(scope, "__zipAttachDeclarativeShadowRoots")
+    else {
         return;
     };
     if !function.is_function() {
@@ -206,8 +198,7 @@ pub(crate) fn resolve_parser_options<'s>(
     options: Local<'_, Value>,
 ) -> Option<Local<'s, Value>> {
     let global = scope.get_current_context().global(scope);
-    let key = string(scope, "__zipResolveParserOptions")?;
-    let hook = global.get(scope, key.into())?;
+    let hook = crate::js_modules::lookup(scope, "__zipResolveParserOptions")?;
     if !hook.is_function() {
         return None;
     }

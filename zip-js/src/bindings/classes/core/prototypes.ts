@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import {
   Node,
   CharacterData,
@@ -95,7 +96,7 @@ export function installPrototypes(): void {
         this.namespaceURI !== 'http://www.w3.org/2000/svg'
       )
         return 'Element';
-      var lookup = globalThis.__zipElementInterfaceConstructor;
+      var lookup = zipHost.__zipElementInterfaceConstructor;
       if (typeof lookup !== 'function') return 'Element';
       var found = (lookup as (value: unknown) => { name?: unknown } | null)(this);
       return found === null ? 'Element' : String(found.name);

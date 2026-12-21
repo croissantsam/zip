@@ -112,8 +112,7 @@ impl XmlParseHooks for LiveXmlHooks<'_, '_, '_> {
                 let node_obj = crate::bindings::node_object(self.scope, element);
                 let text_val = crate::bindings::string(self.scope, &info.text);
                 let global = self.scope.get_current_context().global(self.scope);
-                let key = crate::bindings::string(self.scope, "__zipEvalModuleScript");
-                let func = key.and_then(|k| global.get(self.scope, k.into()));
+                let func = crate::js_modules::lookup(self.scope, "__zipEvalModuleScript");
                 match (text_val, func) {
                     (Some(text_val), Some(func)) => {
                         if func.is_function() {

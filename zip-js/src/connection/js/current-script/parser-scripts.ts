@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { DEFERRED_EXTERNAL, PARSING, SVG, XHTML } from './parse-state';
 import { policyPageUrl, referrerPolicyFor } from './referrer';
 import { report } from './report';
@@ -59,7 +60,7 @@ type ZipScriptNode = ConnNode;
 
 export function installParserScripts(): void {
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipParserScriptText: (
         node: ZipScriptNode | null,
       ) => { text: string | null; isModule: boolean } | null;
@@ -91,8 +92,8 @@ export function installParserScripts(): void {
         typeof globalThis.__zipCSPAllowScript === 'function' &&
         globalThis.__zipCSPAllowScript(node, external, null) === false
       ) {
-        if (typeof globalThis.__zipScriptMarkStarted === 'function') {
-          globalThis.__zipScriptMarkStarted(node);
+        if (typeof zipHost.__zipScriptMarkStarted === 'function') {
+          zipHost.__zipScriptMarkStarted(node);
         }
         fireScriptErrorLater(node);
         return null;
@@ -103,10 +104,10 @@ export function installParserScripts(): void {
       var hasAsync = typeof node.hasAttribute === 'function' && node.hasAttribute('async');
       var hasDefer = typeof node.hasAttribute === 'function' && node.hasAttribute('defer');
       if (hasAsync || hasDefer) {
-        if (globalThis.__zipScriptHasStarted(node) === true) {
+        if (zipHost.__zipScriptHasStarted(node) === true) {
           return null;
         }
-        globalThis.__zipScriptMarkStarted(node);
+        zipHost.__zipScriptMarkStarted(node);
         var task = externalTask(node);
         if (hasAsync) {
           task();
@@ -119,8 +120,8 @@ export function installParserScripts(): void {
       }
       var scriptDocument = (node.ownerDocument || globalThis.document) as ConnDocument;
       var loaded = (
-        typeof globalThis.__zipLoadScriptSource === 'function'
-          ? globalThis.__zipLoadScriptSource(
+        typeof zipHost.__zipLoadScriptSource === 'function'
+          ? zipHost.__zipLoadScriptSource(
               external,
               policyPageUrl(scriptDocument),
               referrerPolicyFor(node),
@@ -140,8 +141,8 @@ export function installParserScripts(): void {
         typeof globalThis.__zipCSPAllowScript === 'function' &&
         globalThis.__zipCSPAllowScript(node, loaded[3], null) === false
       ) {
-        if (typeof globalThis.__zipScriptMarkStarted === 'function') {
-          globalThis.__zipScriptMarkStarted(node);
+        if (typeof zipHost.__zipScriptMarkStarted === 'function') {
+          zipHost.__zipScriptMarkStarted(node);
         }
         fireScriptErrorLater(node);
         return null;
@@ -154,8 +155,8 @@ export function installParserScripts(): void {
       typeof globalThis.__zipCSPAllowScript === 'function' &&
       globalThis.__zipCSPAllowScript(node, null, inline) === false
     ) {
-      if (typeof globalThis.__zipScriptMarkStarted === 'function') {
-        globalThis.__zipScriptMarkStarted(node);
+      if (typeof zipHost.__zipScriptMarkStarted === 'function') {
+        zipHost.__zipScriptMarkStarted(node);
       }
       fireScriptErrorLater(node);
       return null;
@@ -226,8 +227,8 @@ export function loadExternalScript(
   if (url.indexOf('data:') === 0 || typeof globalThis.fetch !== 'function') {
     var scriptDocument = node && ((node.ownerDocument || globalThis.document) as ConnDocument);
     var loaded = (
-      typeof globalThis.__zipLoadScriptSource === 'function'
-        ? globalThis.__zipLoadScriptSource(
+      typeof zipHost.__zipLoadScriptSource === 'function'
+        ? zipHost.__zipLoadScriptSource(
             url,
             policyPageUrl(scriptDocument),
             options && options.referrerPolicy ? options.referrerPolicy : referrerPolicyFor(node),
@@ -405,15 +406,15 @@ export function prepare(node: ConnNode): void {
   if (space !== XHTML && space !== SVG) {
     return;
   }
-  if (globalThis.__zipScriptHasStarted(node) === true) {
+  if (zipHost.__zipScriptHasStarted(node) === true) {
     return;
   }
   if (node.isConnected !== true) {
     return;
   }
   if (
-    typeof globalThis.__zipStreamPrepareScript === 'function' &&
-    globalThis.__zipStreamPrepareScript(node) === true
+    typeof zipHost.__zipStreamPrepareScript === 'function' &&
+    zipHost.__zipStreamPrepareScript(node) === true
   ) {
     return;
   }
@@ -427,7 +428,7 @@ export function prepare(node: ConnNode): void {
       typeof globalThis.__zipCSPAllowScript === 'function' &&
       globalThis.__zipCSPAllowScript(node, external, null) === false
     ) {
-      globalThis.__zipScriptMarkStarted(node);
+      zipHost.__zipScriptMarkStarted(node);
       fireScriptErrorLater(node);
       return;
     }
@@ -436,7 +437,7 @@ export function prepare(node: ConnNode): void {
     // its end before the script runs. While the parser runs, the load waits
     // for the end of the parse so the body and the elements after the
     // script exist when it executes.
-    globalThis.__zipScriptMarkStarted(node);
+    zipHost.__zipScriptMarkStarted(node);
     var task = externalTask(node);
     if (PARSING > 0) {
       DEFERRED_EXTERNAL.push(task);
@@ -449,7 +450,7 @@ export function prepare(node: ConnNode): void {
   if (text === '') {
     return;
   }
-  globalThis.__zipScriptMarkStarted(node);
+  zipHost.__zipScriptMarkStarted(node);
   if (
     typeof globalThis.__zipCSPAllowScript === 'function' &&
     globalThis.__zipCSPAllowScript(node, null, text) === false
@@ -479,20 +480,20 @@ export function runModule(
     document === null || document === undefined
       ? null
       : (document.defaultView as unknown as ConnView | null);
-  var savedImportPolicy = globalThis.__zipScriptImportPolicy as unknown as string | undefined;
+  var savedImportPolicy = zipHost.__zipScriptImportPolicy as unknown as string | undefined;
   var ownImportPolicy = '';
   try {
     ownImportPolicy = referrerPolicyFor(node);
   } catch (error) {}
-  (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
+  (zipHost as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
     ownImportPolicy;
   var scriptDocument: ConnDocument | null = null;
   if (
     document !== null &&
     document !== undefined &&
-    typeof globalThis.__zipEnterCurrentScript === 'function'
+    typeof zipHost.__zipEnterCurrentScript === 'function'
   ) {
-    scriptDocument = globalThis.__zipEnterCurrentScript(node) as ConnDocument | null;
+    scriptDocument = zipHost.__zipEnterCurrentScript(node) as ConnDocument | null;
   }
   try {
     // Get the base URL for resolving imports
@@ -505,7 +506,7 @@ export function runModule(
     if (!page && typeof globalThis.location === 'object' && globalThis.location.href) {
       page = globalThis.location.href;
     }
-    var runner = globalThis.__zipEvalModuleScript;
+    var runner = zipHost.__zipEvalModuleScript;
     if (typeof runner === 'function') {
       var result = runner(node, text, base, page, ownImportPolicy);
       if (result !== undefined && result !== null) {
@@ -517,14 +518,13 @@ export function runModule(
   } catch (error) {
     report(error, view);
   } finally {
-    if (scriptDocument !== null && typeof globalThis.__zipLeaveCurrentScript === 'function') {
-      globalThis.__zipLeaveCurrentScript(scriptDocument);
+    if (scriptDocument !== null && typeof zipHost.__zipLeaveCurrentScript === 'function') {
+      zipHost.__zipLeaveCurrentScript(scriptDocument);
     }
     if (savedImportPolicy === undefined) {
-      delete (globalThis as unknown as { __zipScriptImportPolicy?: string })
-        .__zipScriptImportPolicy;
+      delete (zipHost as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy;
     } else {
-      (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
+      (zipHost as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
         savedImportPolicy;
     }
   }
@@ -539,20 +539,20 @@ export function run(node: ConnNode, text: string): void {
     document === null || document === undefined
       ? null
       : (document.defaultView as unknown as ConnView | null);
-  var savedImportPolicy = globalThis.__zipScriptImportPolicy as unknown as string | undefined;
+  var savedImportPolicy = zipHost.__zipScriptImportPolicy as unknown as string | undefined;
   var ownImportPolicy = '';
   try {
     ownImportPolicy = referrerPolicyFor(node);
   } catch (error) {}
-  (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
+  (zipHost as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
     ownImportPolicy;
   var scriptDocument: ConnDocument | null = null;
   if (
     document !== null &&
     document !== undefined &&
-    typeof globalThis.__zipEnterCurrentScript === 'function'
+    typeof zipHost.__zipEnterCurrentScript === 'function'
   ) {
-    scriptDocument = globalThis.__zipEnterCurrentScript(node) as ConnDocument | null;
+    scriptDocument = zipHost.__zipEnterCurrentScript(node) as ConnDocument | null;
   }
   try {
     var runner = globalThis.__zipEvalTrusted;
@@ -566,14 +566,13 @@ export function run(node: ConnNode, text: string): void {
   } catch (error) {
     report(error, view);
   } finally {
-    if (scriptDocument !== null && typeof globalThis.__zipLeaveCurrentScript === 'function') {
-      globalThis.__zipLeaveCurrentScript(scriptDocument);
+    if (scriptDocument !== null && typeof zipHost.__zipLeaveCurrentScript === 'function') {
+      zipHost.__zipLeaveCurrentScript(scriptDocument);
     }
     if (savedImportPolicy === undefined) {
-      delete (globalThis as unknown as { __zipScriptImportPolicy?: string })
-        .__zipScriptImportPolicy;
+      delete (zipHost as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy;
     } else {
-      (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
+      (zipHost as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
         savedImportPolicy;
     }
   }

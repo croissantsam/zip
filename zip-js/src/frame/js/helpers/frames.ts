@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { buildFrame } from './build';
 import { firePendingUnload, lazyDeferred, sourceOf } from './lifecycle';
 import { scheduleMetaRefresh } from './refresh';
@@ -60,7 +61,7 @@ export function immediate(frame: FrameElement): boolean {
   // A host that gave a loader has the resource at once, so the frame builds
   // its document when the page reads it. A host without one navigates the
   // frame, and the document arrives with the load.
-  if (typeof globalThis.__zipHasFrameLoader === 'function' && globalThis.__zipHasFrameLoader()) {
+  if (typeof zipHost.__zipHasFrameLoader === 'function' && zipHost.__zipHasFrameLoader()) {
     return true;
   }
   var src = plainGet(frame, 'src');
@@ -152,10 +153,10 @@ export function runScripts(frame: FrameElement): void {
       }
       var framePage = referrerPageUrl();
       var framePolicy =
-        typeof globalThis.__zipReferrerPolicyOf === 'function'
-          ? globalThis.__zipReferrerPolicyOf(document_)
+        typeof zipHost.__zipReferrerPolicyOf === 'function'
+          ? zipHost.__zipReferrerPolicyOf(document_)
           : 'strict-origin-when-cross-origin';
-      text = globalThis.__zipLoadFrameScriptSource(resolvedSource, framePage, framePolicy);
+      text = zipHost.__zipLoadFrameScriptSource(resolvedSource, framePage, framePolicy);
     }
     if (typeof text !== 'string' || text.replace(/\s/g, '') === '') {
       continue;
@@ -171,7 +172,7 @@ export function runScripts(frame: FrameElement): void {
       }
     }
     SCRIPTED_SCRIPTS.add(script);
-    globalThis.__zipEvalInFrame(root, text);
+    zipHost.__zipEvalInFrame(root, text);
   }
   for (var moduleIndex = 0; moduleIndex < modules.length; moduleIndex++) {
     var moduleScript = modules[moduleIndex]!;
@@ -189,8 +190,8 @@ export function runScripts(frame: FrameElement): void {
     }
     var modulePage = referrerPageUrl();
     var modulePolicy =
-      typeof globalThis.__zipReferrerPolicyOf === 'function'
-        ? globalThis.__zipReferrerPolicyOf(document_)
+      typeof zipHost.__zipReferrerPolicyOf === 'function'
+        ? zipHost.__zipReferrerPolicyOf(document_)
         : 'strict-origin-when-cross-origin';
     if (moduleSource === null) {
       moduleText = moduleScript.textContent;
@@ -218,13 +219,13 @@ export function runScripts(frame: FrameElement): void {
         continue;
       }
       moduleBase = resolvedModule;
-      moduleText = globalThis.__zipLoadFrameScriptSource(resolvedModule, modulePage, modulePolicy);
+      moduleText = zipHost.__zipLoadFrameScriptSource(resolvedModule, modulePage, modulePolicy);
     }
     if (typeof moduleText !== 'string' || moduleText.replace(/\s/g, '') === '') {
       continue;
     }
     SCRIPTED_SCRIPTS.add(moduleScript);
-    globalThis.__zipEvalModuleInFrame(root, moduleText, moduleBase, modulePage, modulePolicy);
+    zipHost.__zipEvalModuleInFrame(root, moduleText, moduleBase, modulePage, modulePolicy);
   }
 }
 

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { Box, HitElement, Matrix, Point, ShapeGeometry, Subpath } from './types';
 import { API, SVG_NS, styleValue } from './state';
 import { boxTolerance, flattenSubpath, pointInFillGeometry } from './geometry';
@@ -162,7 +163,7 @@ export function htmlHitTest(
 ): Element | Document | null {
   var root = doc.documentElement;
   if (root === null || root === undefined) return null;
-  var topLayer = globalThis.__zipDialogTopLayer;
+  var topLayer = zipHost.__zipDialogTopLayer;
   if (Array.isArray(topLayer)) {
     for (var ti = topLayer.length - 1; ti >= 0; ti--) {
       var dialog = topLayer[ti] as Element | null | undefined;
@@ -237,16 +238,16 @@ export function htmlHitTest(
 }
 export function documentHitTest(doc: Document, x: number, y: number): Element | Document | null {
   var previousHitStyles = (
-    globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | undefined }
+    zipHost as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | undefined }
   ).__zipSvgHitStyles;
   (
-    globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | undefined }
+    zipHost as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | undefined }
   ).__zipSvgHitStyles = new Map();
   try {
     return documentHitTestWithCache(doc, x, y);
   } finally {
     (
-      globalThis as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | undefined }
+      zipHost as unknown as { __zipSvgHitStyles?: Map<unknown, unknown> | undefined }
     ).__zipSvgHitStyles = previousHitStyles;
   }
 }

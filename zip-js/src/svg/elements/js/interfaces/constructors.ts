@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { ELEMENT_MAP, PARENTS, isSvg } from './core.ts';
 import type { SvgConstructor } from './core.ts';
 
@@ -228,23 +229,23 @@ Object.defineProperty(globalThis, 'SVGUnitTypes', {
 export function interfaceOf(localName: string): string {
   return ELEMENT_MAP[localName] || 'SVGElement';
 }
-(globalThis as unknown as { __zipSvgClassGet: unknown }).__zipSvgClassGet = function (
+(zipHost as unknown as { __zipSvgClassGet: unknown }).__zipSvgClassGet = function (
   element: Element,
 ) {
-  return globalThis.__zipSvgAnimatedString(element, 'class');
+  return zipHost.__zipSvgAnimatedString(element, 'class');
 };
-(globalThis as unknown as { __zipSvgClassSet: unknown }).__zipSvgClassSet = function (
+(zipHost as unknown as { __zipSvgClassSet: unknown }).__zipSvgClassSet = function (
   element: Element,
   value: unknown,
 ) {
-  (globalThis.__zipSvgAnimatedString(element, 'class') as { baseVal: unknown }).baseVal = value;
+  (zipHost.__zipSvgAnimatedString(element, 'class') as { baseVal: unknown }).baseVal = value;
 };
-(globalThis as unknown as { __zipSvgInterfaceConstructor: unknown }).__zipSvgInterfaceConstructor =
+(zipHost as unknown as { __zipSvgInterfaceConstructor: unknown }).__zipSvgInterfaceConstructor =
   function (element: { localName: string }) {
     if (!isSvg(element)) return null;
     return CONSTRUCTORS[interfaceOf(element.localName)] || CONSTRUCTORS['SVGElement'];
   };
-(globalThis as unknown as { __zipSvgInterfaceName: unknown }).__zipSvgInterfaceName =
+(zipHost as unknown as { __zipSvgInterfaceName: unknown }).__zipSvgInterfaceName =
   function (element: { localName: string }) {
     if (!isSvg(element)) return 'Element';
     return interfaceOf(element.localName);

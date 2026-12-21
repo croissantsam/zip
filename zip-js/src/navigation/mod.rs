@@ -10,20 +10,9 @@
 //! changes, and the two promises of the result resolve with the new entry.
 
 use crate::ScriptError;
-use crate::bindings::{error, string};
 use v8::PinScope;
-
-/// The JavaScript side of the Navigation API, installed once per realm.
-const NAVIGATION: &str = include_str!("js/core.js");
 
 /// Installs the Navigation API objects into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, NAVIGATION)
-        .ok_or_else(|| error("cannot allocate the navigation bindings"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the navigation bindings"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the navigation bindings"))?;
-    Ok(())
+    crate::js_modules::run(scope, "src/navigation/js/core.js")
 }

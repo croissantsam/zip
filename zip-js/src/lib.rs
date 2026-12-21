@@ -55,6 +55,7 @@ mod host;
 mod implementation;
 mod interfaces;
 mod iterator;
+mod js_modules;
 mod live_parser;
 mod media;
 mod mixed;
