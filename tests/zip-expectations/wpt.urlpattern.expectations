@@ -1,0 +1,12 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail urlpattern/urlpattern-compare.tentative.any.js @wpt.urlpattern 26 tests, 1 passed, 25 failed, 0 timed out, 0.2s
+fail urlpattern/urlpattern-compare.tentative.https.any.js @wpt.urlpattern 26 tests, 1 passed, 25 failed, 0 timed out, 0.2s
+fail urlpattern/urlpattern-constructor.any.js @wpt.urlpattern 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
+fail urlpattern/urlpattern-detached-frame-regexp.html @wpt.urlpattern 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
+fail urlpattern/urlpattern-empty-regexp-group.html @wpt.urlpattern 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
+fail urlpattern/urlpattern-generate.tentative.any.js @wpt.urlpattern 20 tests, 1 passed, 19 failed, 0 timed out, 0.2s
+fail urlpattern/urlpattern-hasregexpgroups.any.js @wpt.urlpattern 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail urlpattern/urlpattern.any.js @wpt.urlpattern 370 tests, 1 passed, 369 failed, 0 timed out, 0.2s
+fail urlpattern/urlpattern.https.any.js @wpt.urlpattern 370 tests, 1 passed, 369 failed, 0 timed out, 0.2s

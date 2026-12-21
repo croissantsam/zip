@@ -75,6 +75,13 @@ final class ZipEngine {
         guard status == ZIP_STATUS_OK else { throw failure(status) }
     }
 
+    /// Sets the device pixel ratio the engine paints the page at, so a Retina
+    /// window gets an image with two pixels per point.
+    func setDeviceScale(page: UInt64, scale: CGFloat) throws {
+        let status = zip_engine_set_page_device_scale(handle, page, Float(scale))
+        guard status == ZIP_STATUS_OK else { throw failure(status) }
+    }
+
     /// Registers a system font on one page for one role, so text draws with
     /// real glyphs instead of the synthetic Ahem squares.
     func setFont(page: UInt64, kind: ZipFontKind, data: Data) throws {
@@ -173,6 +180,7 @@ struct BrowserTab: Identifiable {
     var lifecycle: ZipDocumentLifecycle = ZIP_LIFECYCLE_EMPTY
     var viewportWidth: UInt32 = 0
     var viewportHeight: UInt32 = 0
+    var deviceScale: CGFloat = 1
     var error: ZipError?
     var frame: CGImage?
     var frameInfo = "none"
@@ -294,17 +302,22 @@ final class BrowserModel: ObservableObject {
         navigate(page: tabs[index].id, to: tabs[index].addressText)
     }
 
-    func setViewport(size: CGSize) {
+    func setViewport(size: CGSize, scale: CGFloat) {
         guard let engine, let index = selectedIndex else { return }
         let tab = tabs[index]
         let width = UInt32(max(size.width.rounded(), 1))
         let height = UInt32(max(size.height.rounded(), 1))
-        guard width != tab.viewportWidth || height != tab.viewportHeight else { return }
+        let ratio = max(scale, 1)
+        guard width != tab.viewportWidth || height != tab.viewportHeight
+            || ratio != tab.deviceScale
+        else { return }
         do {
             try engine.setViewport(page: tab.id, width: width, height: height)
+            try engine.setDeviceScale(page: tab.id, scale: ratio)
             error = nil
             tabs[index].viewportWidth = width
             tabs[index].viewportHeight = height
+            tabs[index].deviceScale = ratio
             refreshFrame(page: tab.id)
         } catch let error as ZipError {
             self.error = error
@@ -375,6 +388,13 @@ final class BrowserModel: ObservableObject {
         guard let engine,
             let index = tabs.firstIndex(where: { $0.id == page })
         else { return }
+        if tabs[index].deviceScale > 0 {
+            do {
+                try engine.setDeviceScale(page: page, scale: tabs[index].deviceScale)
+            } catch {
+                // An unsupported scale leaves the last painted frame in place.
+            }
+        }
         guard let snapshot = engine.pageFrame(page: page) else {
             tabs[index].frame = nil
             tabs[index].frameInfo = "none"
@@ -411,35 +431,33 @@ final class BrowserModel: ObservableObject {
     }
 
     /// Reads the system fonts once, so pages draw real glyphs at every weight
-    /// and style and fall back to other scripts when Arial lacks a character.
+    /// and style and fall back to other scripts when the default font lacks a
+    /// character.
+    ///
+    /// The default roles use the Arial faces, and the families below add
+    /// Helvetica Neue, Menlo, Times New Roman and the other common system
+    /// families so CSS generic names and named families find a real face.
     private static func loadSystemFonts() -> (roles: [(kind: ZipFontKind, data: Data)], families: [(family: String, data: Data)]) {
         var roles: [(kind: ZipFontKind, data: Data)] = []
-        let regularPaths = [
+        let regular = firstFont(at: [
             "/System/Library/Fonts/Supplemental/Arial.ttf",
             "/System/Library/Fonts/Geneva.ttf",
             "/System/Library/Fonts/Helvetica.ttc",
-        ]
-        if let data = firstFont(at: regularPaths) {
-            roles.append((ZIP_FONT_REGULAR, data))
+        ])
+        let italic = firstFont(at: [
+            "/System/Library/Fonts/Supplemental/Arial Italic.ttf",
+        ])
+        if let regular {
+            roles.append((ZIP_FONT_REGULAR, regular))
         }
-        let styled: [(ZipFontKind, [String])] = [
-            (
-                ZIP_FONT_BOLD,
-                ["/System/Library/Fonts/Supplemental/Arial Bold.ttf"]
-            ),
-            (
-                ZIP_FONT_ITALIC,
-                ["/System/Library/Fonts/Supplemental/Arial Italic.ttf"]
-            ),
-            (
-                ZIP_FONT_BOLD_ITALIC,
-                ["/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf"]
-            ),
-        ]
-        for (kind, paths) in styled {
-            if let data = firstFont(at: paths) {
-                roles.append((kind, data))
-            }
+        if let data = firstFont(at: ["/System/Library/Fonts/Supplemental/Arial Bold.ttf"]) {
+            roles.append((ZIP_FONT_BOLD, data))
+        }
+        if let italic {
+            roles.append((ZIP_FONT_ITALIC, italic))
+        }
+        if let data = firstFont(at: ["/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf"]) {
+            roles.append((ZIP_FONT_BOLD_ITALIC, data))
         }
         let fallbackPaths = [
             "/System/Library/Fonts/Apple Symbols.ttf",
@@ -451,8 +469,11 @@ final class BrowserModel: ObservableObject {
             }
         }
         // Register the common system font families so CSS `font-family`
-        // resolves to a real face. Each unique font file is loaded once; its
-        // family name comes from the font tables when left empty here.
+        // resolves to a real face at every weight and style. Each family is
+        // matched to all of its faces, because a family's regular face alone
+        // cannot draw bold or italic text. Each unique font file is loaded
+        // once; with an empty family name the engine reads the family, weight
+        // and style of every face from the font tables.
         var families: [(family: String, data: Data)] = []
         var seen = Set<String>()
         let commonFamilies: Set<String> = [
@@ -462,18 +483,23 @@ final class BrowserModel: ObservableObject {
             "Monaco", "Menlo", "Consolas", "PingFang SC", "PingFang TC",
             "Hiragino Sans", "Hiragino Mincho", "Yu Gothic", "Meiryo",
             "Malgun Gothic", "Apple SD Gothic Neo", "Baskerville", "Cochin",
-            "Didot", "Futura", "Gill Sans", "Optima", "Avenir", "Helvetica Neue",
+            "Didot", "Futura", "Gill Sans", "Optima", "Avenir", "Avenir Next",
+            "Helvetica Neue", "New York", "SF Pro", "SF Pro Text", "SF Mono",
         ]
         for family in NSFontManager.shared.availableFontFamilies {
             guard commonFamilies.contains(family) else { continue }
             let descriptor = CTFontDescriptorCreateWithNameAndSize(family as CFString, 12.0)
-            let font = CTFontCreateWithFontDescriptor(descriptor, 12.0, nil)
-            guard let url = CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL else { continue }
-            let path = url.path
-            guard !seen.contains(path) else { continue }
-            seen.insert(path)
-            guard let data = try? Data(contentsOf: url), !data.isEmpty else { continue }
-            families.append((family, data))
+            let matches = CTFontDescriptorCreateMatchingFontDescriptors(descriptor, nil)
+                as? [CTFontDescriptor] ?? []
+            for match in matches {
+                guard let url = CTFontDescriptorCopyAttribute(match, kCTFontURLAttribute) as? URL
+                else { continue }
+                let path = url.path
+                guard !seen.contains(path) else { continue }
+                seen.insert(path)
+                guard let data = try? Data(contentsOf: url), !data.isEmpty else { continue }
+                families.append(("", data))
+            }
         }
         return (roles, families)
     }
@@ -558,6 +584,7 @@ final class BrowserModel: ObservableObject {
 
 struct BrowserWindowView: View {
     @ObservedObject var model: BrowserModel
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         VStack(spacing: 0) {
@@ -646,12 +673,14 @@ struct BrowserWindowView: View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: .textBackgroundColor)
             if let frame = model.selectedTab?.frame {
+                let ratio = max(model.selectedTab?.deviceScale ?? 1, 1)
                 ScrollView(.vertical) {
-                    Image(decorative: frame, scale: 1)
+                    Image(decorative: frame, scale: ratio)
                         .resizable()
                         .interpolation(.none)
                         .frame(
-                            width: CGFloat(frame.width), height: CGFloat(frame.height),
+                            width: CGFloat(frame.width) / ratio,
+                            height: CGFloat(frame.height) / ratio,
                             alignment: .topLeading)
                 }
             } else {
@@ -662,8 +691,15 @@ struct BrowserWindowView: View {
         .background(
             GeometryReader { proxy in
                 Color.clear
-                    .onAppear { model.setViewport(size: proxy.size) }
-                    .onChange(of: proxy.size) { _, size in model.setViewport(size: size) }
+                    .onAppear {
+                        model.setViewport(size: proxy.size, scale: displayScale)
+                    }
+                    .onChange(of: proxy.size) { _, size in
+                        model.setViewport(size: size, scale: displayScale)
+                    }
+                    .onChange(of: displayScale) { _, scale in
+                        model.setViewport(size: proxy.size, scale: scale)
+                    }
             }
         )
         .id(model.selectedTabID)

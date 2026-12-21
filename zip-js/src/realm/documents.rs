@@ -64,17 +64,18 @@ pub(crate) fn node_document(node: NodeId) -> Option<NodeId> {
 ///
 /// `parent` is the node the write lands in and `child` the node it moves. A
 /// node that already has a wrapper keeps the realm of that wrapper.
-pub(crate) fn note_adoption(scope: &PinScope<'_, '_>, parent: NodeId, child: NodeId) {
-    let Some(target) = node_document(parent) else {
-        return;
-    };
-    let Some(current) = node_document(child) else {
-        return;
-    };
+pub(crate) fn note_adoption(
+    scope: &PinScope<'_, '_>,
+    parent: NodeId,
+    child: NodeId,
+) -> Option<(NodeId, NodeId)> {
+    let target = node_document(parent)?;
+    let current = node_document(child)?;
     if current == target {
-        return;
+        return None;
     }
     remember_adopted(scope, child, current);
+    Some((current, target))
 }
 
 /// Records the creation realm of a subtree that leaves the document `old`.

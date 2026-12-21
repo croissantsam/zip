@@ -172,6 +172,81 @@ pub(crate) fn disconnect_before(scope: &mut PinScope<'_, '_>, nodes: &[NodeId]) 
     call_nodes_hook(scope, "__zipCustomElementDisconnect", nodes);
 }
 
+/// Runs the attributeChangedCallback hook after one attribute write or
+/// removal. `old` and `new` are `None` when the attribute was absent.
+pub(crate) fn attribute_changed(
+    scope: &mut PinScope<'_, '_>,
+    node: NodeId,
+    name: &str,
+    old: Option<&str>,
+    new: Option<&str>,
+    namespace: Option<&str>,
+) {
+    if !active() {
+        return;
+    }
+    let Some(hook) = hook(scope, "__zipCustomElementAttributeChanged") else {
+        return;
+    };
+    let Some(name) = string(scope, name) else {
+        return;
+    };
+    let old_value = match old.and_then(|value| string(scope, value)) {
+        Some(value) => value.into(),
+        None => v8::null(scope).into(),
+    };
+    let new_value = match new.and_then(|value| string(scope, value)) {
+        Some(value) => value.into(),
+        None => v8::null(scope).into(),
+    };
+    let namespace_value = match namespace.and_then(|value| string(scope, value)) {
+        Some(value) => value.into(),
+        None => v8::null(scope).into(),
+    };
+    let object = node_object(scope, node);
+    let global = global(scope);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    hook.call(
+        &try_catch,
+        global.into(),
+        &[
+            object.into(),
+            name.into(),
+            old_value,
+            new_value,
+            namespace_value,
+        ],
+    );
+}
+
+/// Runs the adoptedCallback hook of a subtree that moved from `old_document`
+/// to `new_document`.
+pub(crate) fn adopted(
+    scope: &mut PinScope<'_, '_>,
+    node: NodeId,
+    old_document: NodeId,
+    new_document: NodeId,
+) {
+    if !active() {
+        return;
+    }
+    let Some(hook) = hook(scope, "__zipCustomElementAdopted") else {
+        return;
+    };
+    let object = node_object(scope, node);
+    let old_object = crate::bindings::document_object_for(scope, old_document);
+    let new_object = crate::bindings::document_object_for(scope, new_document);
+    let global = global(scope);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    hook.call(
+        &try_catch,
+        global.into(),
+        &[object.into(), old_object.into(), new_object.into()],
+    );
+}
+
 /// Calls one global hook with an array of node wrappers.
 fn call_nodes_hook(scope: &mut PinScope<'_, '_>, name: &str, nodes: &[NodeId]) {
     let Some(hook) = hook(scope, name) else {

@@ -26,6 +26,9 @@ export var STYLE_RULES = new WeakMap();
 export var DOC_RULES = new WeakMap();
 
 export var COMPUTED_ITEMS = new WeakMap();
+// Rule-backed declarations (CSSStyleRule.style and other rule styles).
+export var RULE_DECLS = new WeakMap();
+export var RULE_DECL_RULES = new WeakMap();
 
 export var NODE_KEYS = new WeakMap();
 

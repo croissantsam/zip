@@ -1,0 +1,8 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail webrtc-svc/RTCRtpParameters-scalability-av1.html @wpt.webrtc-svc 28 tests, 0 passed, 28 failed, 0 timed out, 0.2s
+fail webrtc-svc/RTCRtpParameters-scalability-h264.html @wpt.webrtc-svc 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
+fail webrtc-svc/RTCRtpParameters-scalability-vp8.html @wpt.webrtc-svc 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
+fail webrtc-svc/RTCRtpParameters-scalability-vp9.html @wpt.webrtc-svc 28 tests, 0 passed, 28 failed, 0 timed out, 0.2s
+fail webrtc-svc/RTCRtpParameters-scalability.html @wpt.webrtc-svc 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s

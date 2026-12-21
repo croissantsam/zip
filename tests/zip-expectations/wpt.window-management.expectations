@@ -1,0 +1,9 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail window-management/additional-windowing-controls.tentative.https.html @wpt.window-management 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
+fail window-management/always-on-top.tentative.https.window.js @wpt.window-management 11 tests, 0 passed, 11 failed, 0 timed out, 0.2s
+fail window-management/multi-screen-fullscreen-companion.tentative.https.html @wpt.window-management 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail window-management/multi-screen-fullscreen-enter.tentative.https.html @wpt.window-management 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail window-management/multi-screen-fullscreen-move.tentative.https.html @wpt.window-management 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail window-management/multi-screen-window-open.tentative.https.html @wpt.window-management 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s

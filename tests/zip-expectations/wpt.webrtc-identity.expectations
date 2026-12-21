@@ -1,0 +1,7 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail webrtc-identity/RTCPeerConnection-constructor.html @wpt.webrtc-identity 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
+fail webrtc-identity/RTCPeerConnection-getIdentityAssertion.sub.https.html @wpt.webrtc-identity 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
+fail webrtc-identity/RTCPeerConnection-peerIdentity.https.html @wpt.webrtc-identity 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
+fail webrtc-identity/idlharness.https.window.js @wpt.webrtc-identity 49 tests, 21 passed, 28 failed, 0 timed out, 0.3s

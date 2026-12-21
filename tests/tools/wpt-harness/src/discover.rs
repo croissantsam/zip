@@ -54,7 +54,9 @@ pub(crate) fn discover(suite: &Path, directory: &str) -> Result<Vec<Candidate>, 
                 .strip_prefix(suite)
                 .map_err(|_| format!("{} is outside the suite", path.display()))?;
             let relative = relative_path(relative);
-            if relative.split('/').any(|part| part == "resources") {
+            // Skip the support directories inside an area, but not the top-level
+            // `resources/` area itself, which holds the testharness self-tests.
+            if relative.split('/').skip(1).any(|part| part == "resources") {
                 continue;
             }
             candidates.push(Candidate {

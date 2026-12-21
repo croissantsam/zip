@@ -17,10 +17,10 @@ mod support;
 mod tree;
 mod wrapper;
 
-pub(crate) use document::document_object;
+pub(crate) use document::{document_object, document_object_for};
 pub(crate) use support::{dom_string, error, set_function, set_getter, string};
 pub(crate) use support::{throw_dom_error, throw_dom_exception, throw_type_error};
-pub(crate) use wrapper::{cached_node, node_from_object, node_object};
+pub(crate) use wrapper::{cached_node, clear_templates, node_from_object, node_object};
 
 thread_local! {
     static REALM_IDS: std::cell::RefCell<i32> = const { std::cell::RefCell::new(0) };

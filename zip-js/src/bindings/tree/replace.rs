@@ -94,9 +94,9 @@ pub(crate) fn node_replace_all(
         }
     }
     let observing = crate::mutation::observing(scope);
-    if let Some(node) = node {
-        crate::realm::note_adoption(scope, parent, node);
-    }
+    let adoption = node.and_then(|node| {
+        crate::realm::note_adoption(scope, parent, node).map(|pair| (node, pair))
+    });
     let landed = node.map(inserted_nodes).unwrap_or_default();
     let removed = if observing {
         with_session(|session| children_of(&session.document, parent)).unwrap_or_default()
@@ -157,6 +157,9 @@ pub(crate) fn node_replace_all(
             if observing && (!removed.is_empty() || !added.is_empty()) {
                 crate::mutation::announce_child_list(scope, parent, &added, &removed, None, None);
             }
+            if let Some((child, (old, new))) = adoption {
+                crate::custom_elements::adopted(scope, child, old, new);
+            }
             crate::connection::post_connection(scope, parent, &landed);
             for &node in &landed {
                 ensure_smil_lazy(scope, node);
@@ -206,7 +209,7 @@ pub(crate) fn node_replace_child(
         None => return,
     }
     let observing = crate::mutation::observing(scope);
-    crate::realm::note_adoption(scope, parent, new_child);
+    let adoption = crate::realm::note_adoption(scope, parent, new_child);
     let landed = inserted_nodes(new_child);
     let added = if observing {
         landed.clone()
@@ -281,6 +284,9 @@ pub(crate) fn node_replace_child(
                         None,
                     );
                 }
+            }
+            if let Some((old, new)) = adoption {
+                crate::custom_elements::adopted(scope, new_child, old, new);
             }
             crate::connection::post_connection(scope, parent, &landed);
             ensure_smil_lazy(scope, new_child);

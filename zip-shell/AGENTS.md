@@ -49,12 +49,16 @@ forward. The page area shows the pixels of `zip_engine_copy_page_full_pixels`
 title with a placeholder when no frame exists. The frame is copied after a
 navigation finishes and after a viewport change, not on every poll. The shell registers system fonts through `zip_engine_set_page_font` and
 `zip_engine_set_page_font_family`: the Arial regular, bold, italic and bold
-italic faces (`Arial.ttf` falls back to `Geneva.ttf`, then `Helvetica.ttc`),
-then `Apple Symbols.ttf` and `Arial Unicode.ttf` as fallback faces for
-characters Arial lacks, plus the common system font families enumerated from
-`NSFontManager`, each font file once, so CSS `font-family` resolves to a real
-face at any weight and style. With no font file the engine draws synthetic
-Ahem squares. The engine
+italic faces as the default roles (`Arial.ttf` falls back to `Geneva.ttf`, then
+`Helvetica.ttc`), then `Apple Symbols.ttf` and `Arial Unicode.ttf` as fallback
+faces for characters the default font lacks, plus every face of the common
+system font families enumerated from `NSFontManager`, each font file once, so
+CSS `font-family` resolves to a real face at any weight and style and the
+generic names pick Helvetica Neue, Times New Roman or Menlo. With no font file
+the engine draws synthetic Ahem squares. The engine
 paints block boxes, their background colours, borders, gradients, shadows and
-outlines. An image still gives an approximate result. Scrolling is vertical
-only; fixed and sticky boxes scroll with the content.
+outlines. An image still gives an approximate result. The shell sets the page device scale to the window's
+`displayScale` through `zip_engine_set_page_device_scale`, so a Retina window
+gets an image with two pixels per point and the view shows it at its point
+size with no interpolation. Scrolling is vertical only; fixed and sticky boxes
+scroll with the content.

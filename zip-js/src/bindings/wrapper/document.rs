@@ -54,7 +54,7 @@ pub(crate) fn document_named_getter(
     let _guard = DocumentResolving;
     DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
     let key = name.to_rust_string_lossy(scope);
-    if key.starts_with("__zip") {
+    if key == "__node" || key.starts_with("__zip") {
         return Intercepted::kNo;
     }
     if arguments
@@ -88,7 +88,7 @@ pub(crate) fn document_named_query(
     let _guard = DocumentResolving;
     DOCUMENT_RESOLVING.with(|flag| flag.set(flag.get() + 1));
     let key = name.to_rust_string_lossy(scope);
-    if key.starts_with("__zip") {
+    if key == "__node" || key.starts_with("__zip") {
         return Intercepted::kNo;
     }
     if arguments

@@ -1,0 +1,7 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail x-frame-options/get-decode-split.html @wpt.x-frame-options 8 tests, 4 passed, 0 failed, 4 timed out, 1.4s
+fail x-frame-options/multiple.html @wpt.x-frame-options 110 tests, 82 passed, 28 failed, 0 timed out, 10.6s
+fail x-frame-options/sameorigin-from-serviceworker.https.sub.html @wpt.x-frame-options 7 tests, 0 passed, 0 failed, 7 timed out, 0.5s
+fail x-frame-options/sameorigin.sub.html @wpt.x-frame-options 10 tests, 7 passed, 3 failed, 0 timed out, 1.5s

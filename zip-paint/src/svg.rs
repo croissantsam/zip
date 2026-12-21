@@ -7,7 +7,7 @@
 
 use crate::RgbaImage;
 use crate::rect::blend;
-use zip_layout::SvgShape;
+use zip_layout::{SvgGradient, SvgPattern, SvgShape};
 
 mod stroke;
 use stroke::{StrokeStyle, stroke_path};
@@ -15,8 +15,18 @@ use stroke::{StrokeStyle, stroke_path};
 /// Paints every SVG shape onto the canvas, in the order given.
 pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape]) {
     for shape in shapes {
-        if let Some(color) = shape.fill.filter(|color| color[3] > 0) {
-            fill(image, &shape.subpaths, color, shape.clip);
+        if let Some(gradient) = &shape.fill_gradient
+            && gradient.stops.iter().any(|stop| stop.color[3] > 0)
+        {
+            fill_with(image, &shape.subpaths, shape.clip, |x, y| {
+                gradient_color(gradient, x, y)
+            });
+        } else if let Some(pattern) = &shape.fill_pattern {
+            fill_with(image, &shape.subpaths, shape.clip, |x, y| {
+                pattern_color(pattern, x, y)
+            });
+        } else if let Some(color) = shape.fill.filter(|color| color[3] > 0) {
+            fill_with(image, &shape.subpaths, shape.clip, |_, _| color);
         }
         if let Some(stroke) = shape.stroke.filter(|color| color[3] > 0)
             && shape.stroke_width > 0.0
@@ -40,8 +50,67 @@ pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape]) {
     }
 }
 
-/// Fills all subpaths of one shape with the nonzero winding rule.
+/// Returns the color of one linear gradient at one pixel sample point.
+fn gradient_color(gradient: &SvgGradient, x: f32, y: f32) -> [u8; 4] {
+    let Some(first) = gradient.stops.first() else {
+        return [0, 0, 0, 0];
+    };
+    let t = gradient.a * x + gradient.b * y + gradient.c;
+    if t <= first.offset {
+        return first.color;
+    }
+    for pair in gradient.stops.windows(2) {
+        let (start, left) = (pair[0].offset, pair[0].color);
+        let (end, right) = (pair[1].offset, pair[1].color);
+        if t <= end {
+            let span = end - start;
+            let mix = if span <= 1.0e-6 {
+                1.0
+            } else {
+                ((t - start) / span).clamp(0.0, 1.0)
+            };
+            let mut color = [0_u8; 4];
+            for channel in 0..4 {
+                let a = f32::from(left[channel]);
+                let b = f32::from(right[channel]);
+                color[channel] = (a + (b - a) * mix).round().clamp(0.0, 255.0) as u8;
+            }
+            return color;
+        }
+    }
+    gradient.stops[gradient.stops.len() - 1].color
+}
+
+/// Returns the color of one rectangular pattern at one pixel sample point.
+fn pattern_color(pattern: &SvgPattern, x: f32, y: f32) -> [u8; 4] {
+    let local_x = pattern.a * x + pattern.c * y + pattern.e;
+    let local_y = pattern.b * x + pattern.d * y + pattern.f;
+    let tile_x = pattern.origin_x + (local_x - pattern.origin_x).rem_euclid(pattern.tile_width);
+    let tile_y = pattern.origin_y + (local_y - pattern.origin_y).rem_euclid(pattern.tile_height);
+    for rect in pattern.rects.iter().rev() {
+        if tile_x >= rect.x
+            && tile_x < rect.x + rect.width
+            && tile_y >= rect.y
+            && tile_y < rect.y + rect.height
+        {
+            return rect.color;
+        }
+    }
+    [0, 0, 0, 0]
+}
+
+/// Fills all subpaths of one shape with one plain color.
 fn fill(image: &mut RgbaImage, subpaths: &[Vec<[f32; 2]>], color: [u8; 4], clip: Option<[f32; 4]>) {
+    fill_with(image, subpaths, clip, |_, _| color);
+}
+
+/// Fills all subpaths of one shape with the nonzero winding rule.
+fn fill_with(
+    image: &mut RgbaImage,
+    subpaths: &[Vec<[f32; 2]>],
+    clip: Option<[f32; 4]>,
+    color: impl Fn(f32, f32) -> [u8; 4],
+) {
     let mut bounds: Option<(f32, f32, f32, f32)> = None;
     for point in subpaths.iter().flatten() {
         bounds = Some(match bounds {
@@ -85,7 +154,7 @@ fn fill(image: &mut RgbaImage, subpaths: &[Vec<[f32; 2]>], color: [u8; 4], clip:
             if inside(subpaths, sample_x, sample_y)
                 && let Some(under) = image.pixel(x, y)
             {
-                let result = blend(color, under);
+                let result = blend(color(sample_x, sample_y), under);
                 image.set_pixel(x, y, result);
             }
         }

@@ -1,0 +1,7 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail mst-content-hint/MediaStreamTrack-contentHint.html @wpt.mst-content-hint 7 tests, 1 passed, 6 failed, 0 timed out, 0.1s
+fail mst-content-hint/RTCRtpSendParameters-degradationEffect.html @wpt.mst-content-hint 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail mst-content-hint/RTCRtpSendParameters-degradationPreference.html @wpt.mst-content-hint 6 tests, 0 passed, 6 failed, 0 timed out, 0.1s
+fail mst-content-hint/idlharness.window.js @wpt.mst-content-hint 9 tests, 5 passed, 4 failed, 0 timed out, 0.1s

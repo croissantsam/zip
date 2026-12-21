@@ -198,40 +198,13 @@ impl FontSet {
                 continue;
             }
             let lower = family.to_ascii_lowercase();
-            if lower == "ahem" || lower == "monospace" || lower == "ui-monospace" {
+            if lower == "ahem" {
                 return None;
             }
-            let generic = matches!(
-                lower.as_str(),
-                "serif"
-                    | "sans-serif"
-                    | "monospace"
-                    | "cursive"
-                    | "fantasy"
-                    | "system-ui"
-                    | "ui-serif"
-                    | "ui-sans-serif"
-                    | "ui-monospace"
-                    | "ui-rounded"
-                    | "math"
-                    | "emoji"
-                    | "fangsong"
-                    | "initial"
-                    | "inherit"
-            );
-            if generic {
-                if let Some(id) = self.best_match(&self.default_faces(), weight, italic) {
-                    return Some(id);
-                }
-                continue;
+            if let Some(id) = self.generic_face(&lower, weight, italic) {
+                return Some(id);
             }
-            let ids: Vec<u16> = self
-                .faces
-                .iter()
-                .enumerate()
-                .filter(|(_, face)| face.family == lower)
-                .map(|(id, _)| id as u16)
-                .collect();
+            let ids = self.family_ids(&lower);
             if !ids.is_empty()
                 && let Some(id) = self.best_match(&ids, weight, italic)
             {
@@ -242,6 +215,59 @@ impl FontSet {
             return Some(id);
         }
         None
+    }
+
+    /// Returns the face for a CSS generic family name.
+    ///
+    /// The default font is the host's choice, so sans-serif and system-ui use
+    /// it first. The other generic names prefer a registered family with the
+    /// right shape (a monospace or a serif face) before falling back to the
+    /// default font. A name that is not generic returns `None` so the caller
+    /// can look it up as a family.
+    fn generic_face(&self, name: &str, weight: u16, italic: bool) -> Option<u16> {
+        let preferred: &[&str] = match name {
+            "serif" | "ui-serif" => &[
+                "times new roman",
+                "times",
+                "georgia",
+                "new york",
+                "palatino",
+                "baskerville",
+            ],
+            "monospace" | "ui-monospace" => &[
+                "sf mono",
+                "menlo",
+                "monaco",
+                "courier new",
+                "courier",
+                "consolas",
+                "dejavu sans mono",
+            ],
+            "sans-serif" | "ui-sans-serif" | "system-ui" | "ui-rounded" => {
+                &["helvetica neue", "helvetica", "arial"]
+            }
+            "cursive" | "fantasy" | "math" | "emoji" | "fangsong" | "initial" | "inherit" => {
+                return self.best_match(&self.default_faces(), weight, italic);
+            }
+            _ => return None,
+        };
+        for family in preferred {
+            let ids = self.family_ids(family);
+            if let Some(id) = self.best_match(&ids, weight, italic) {
+                return Some(id);
+            }
+        }
+        self.best_match(&self.default_faces(), weight, italic)
+    }
+
+    /// Returns the ids of every registered face with the given family name.
+    fn family_ids(&self, family: &str) -> Vec<u16> {
+        self.faces
+            .iter()
+            .enumerate()
+            .filter(|(_, face)| face.family == family)
+            .map(|(id, _)| id as u16)
+            .collect()
     }
 
     /// Returns the id of the default font, when one is registered.
@@ -272,7 +298,7 @@ impl FontSet {
                 .filter_map(|&id| self.faces.get(usize::from(id))),
         );
         for entry in candidates {
-            let Ok(face) = Face::parse(&entry.data, entry.face_index) else {
+            let Some(face) = parsed_face(entry) else {
                 continue;
             };
             if let Some(glyph) = face.glyph_index(character) {
@@ -292,7 +318,7 @@ impl FontSet {
             let advance = face.glyph_hor_advance(glyph).unwrap_or(0);
             return f32::from(advance) * font_size / entry.units_per_em;
         }
-        let Ok(face) = Face::parse(&primary.data, primary.face_index) else {
+        let Some(face) = parsed_face(primary) else {
             return 0.0;
         };
         let advance = face.glyph_hor_advance(GlyphId(0)).unwrap_or(0);
@@ -403,6 +429,25 @@ impl fmt::Debug for FontSet {
             .field("fallbacks", &self.fallbacks.len())
             .finish()
     }
+}
+
+/// Parses one face and applies its requested weight on the `wght` axis.
+///
+/// A variable font stores one set of outlines, so a bold role or a bold
+/// family face over a variable file gets the bold instance from the axis.
+fn parsed_face(entry: &FaceFont) -> Option<Face<'_>> {
+    let mut face = Face::parse(&entry.data, entry.face_index).ok()?;
+    if face
+        .variation_axes()
+        .into_iter()
+        .any(|axis| axis.tag == ttf_parser::Tag::from_bytes(b"wght"))
+    {
+        face.set_variation(
+            ttf_parser::Tag::from_bytes(b"wght"),
+            f32::from(entry.weight),
+        );
+    }
+    Some(face)
 }
 
 /// Returns the number of faces in a (possibly collection) font file.

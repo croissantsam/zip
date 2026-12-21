@@ -82,6 +82,7 @@ pub(crate) fn clear_realm_state() {
     ORIGIN_TOKEN.clear_active();
     PAGE_REALM.clear_active();
     NODE_WRAPPERS.clear_active();
+    crate::bindings::clear_templates();
     DOCUMENT_REALMS.clear_active();
     CREATION_REALMS.clear_active();
     OWNER_DOCUMENTS.clear_active();

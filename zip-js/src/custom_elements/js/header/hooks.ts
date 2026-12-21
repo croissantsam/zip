@@ -14,7 +14,13 @@ import {
   report,
 } from './state';
 import { documentRegistry, registryFor, walk } from './traversal';
-import { callCallback, definitionFor, upgradeCandidate, upgradeCandidateLocal } from './upgrade';
+import {
+  callCallback,
+  definitionFor,
+  notifyAttributeChanged,
+  upgradeCandidate,
+  upgradeCandidateLocal,
+} from './upgrade';
 import { CustomElementRegistry } from './registry';
 
 (zipHost as unknown as { __zipCustomConstruct: unknown }).__zipCustomConstruct = function (
@@ -276,6 +282,78 @@ windowState(globalThis)['customElementUpgradeCandidate'] = function (element: Cu
     }
   });
 };
+
+// Runs the attributeChangedCallback of one custom element after an attribute
+// write or removal.
+(
+  zipHost as unknown as { __zipCustomElementAttributeChanged: unknown }
+).__zipCustomElementAttributeChanged = function (
+  element: CustomHookElement | null,
+  name: unknown,
+  oldValue: unknown,
+  newValue: unknown,
+  namespace: unknown,
+): void {
+  if (
+    (zipHost as unknown as { __zipCustomElementsActive?: boolean }).__zipCustomElementsActive !==
+    true
+  ) {
+    return;
+  }
+  if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
+    return;
+  }
+  var state = STATES.get(element);
+  if (state === undefined || state.state !== 'custom' || state.def === undefined) {
+    return;
+  }
+  notifyAttributeChanged(
+    state.def,
+    element,
+    String(name),
+    oldValue === null || oldValue === undefined ? null : String(oldValue),
+    newValue === null || newValue === undefined ? null : String(newValue),
+    namespace === null || namespace === undefined || String(namespace) === ''
+      ? null
+      : String(namespace),
+  );
+};
+
+// Runs the adoptedCallback of every custom element in the adopted subtree.
+(zipHost as unknown as { __zipCustomElementAdopted: unknown }).__zipCustomElementAdopted =
+  function (nodes: CustomHookNodes | null | undefined, oldDocument: unknown, newDocument: unknown) {
+    if (
+      (zipHost as unknown as { __zipCustomElementsActive?: boolean }).__zipCustomElementsActive !==
+      true
+    ) {
+      return;
+    }
+    if (nodes === null || nodes === undefined) {
+      return;
+    }
+    var source = nodes as unknown as CustomHookElement;
+    if (source.nodeType === undefined && typeof nodes.length === 'number') {
+      for (var index = 0; index < nodes.length; index++) {
+        var entry = nodes[index] as CustomHookElement | null | undefined;
+        if (entry === null || entry === undefined) continue;
+        walk(entry, function (element: CustomHookElement) {
+          if (element.nodeType !== 1) return;
+          var state = STATES.get(element);
+          if (state !== undefined && state.state === 'custom' && state.def !== undefined) {
+            callCallback(state.def.callbacks.adopted, element, oldDocument, newDocument);
+          }
+        });
+      }
+      return;
+    }
+    walk(source, function (element: CustomHookElement) {
+      if (element.nodeType !== 1) return;
+      var state = STATES.get(element);
+      if (state !== undefined && state.state === 'custom' && state.def !== undefined) {
+        callCallback(state.def.callbacks.adopted, element, oldDocument, newDocument);
+      }
+    });
+  };
 
 // Kept for the registry surface: the callbacks of a definition.
 (zipHost as unknown as { __zipCustomElementCallbacks: unknown }).__zipCustomElementCallbacks =

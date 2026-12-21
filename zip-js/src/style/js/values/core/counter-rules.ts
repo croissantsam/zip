@@ -15,6 +15,8 @@ export interface StyleSheetListLike extends Array<unknown> {
 export interface ParsedRule {
   importPrelude?: string;
   importHref?: string;
+  atPrelude?: string;
+  atBody?: string;
   selectorText?: string;
   declarations?: StyleItem[];
   prelude?: string;
@@ -371,7 +373,9 @@ export function parseRules(text: unknown): ParsedRule[] {
     if (source.charAt(index) === ';') {
       var semiPrelude = source.slice(start, index).trim();
       if (/^@import\b/i.test(semiPrelude)) {
-        rules.push({ importPrelude: semiPrelude });
+        rules.push({ importPrelude: semiPrelude, cssText: semiPrelude + ';' });
+      } else if (/^@[a-z-]+/i.test(semiPrelude)) {
+        rules.push({ atPrelude: semiPrelude, cssText: semiPrelude + ';' });
       }
       index++;
       continue;
@@ -416,6 +420,12 @@ export function parseRules(text: unknown): ParsedRule[] {
         selectorText: prelude,
         cssText: prelude + ' {' + body + '}',
         declarations: parse(body),
+      });
+    } else if (/^@[a-z-]+/i.test(prelude)) {
+      rules.push({
+        atPrelude: prelude,
+        atBody: body,
+        cssText: prelude + ' {' + body + '}',
       });
     }
   }

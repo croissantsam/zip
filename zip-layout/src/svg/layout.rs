@@ -4,7 +4,7 @@ use super::length::{Matrix, parse_length, parse_transform};
 use super::rules::style_of;
 use super::values::{clip_bounds, parse_viewbox, transform_origin, viewbox_matrix};
 use super::{Rule, Walker};
-use crate::types::SvgShape;
+use crate::types::{SvgPattern, SvgShape};
 use std::collections::HashMap;
 use zip_dom::{Document, NodeId};
 
@@ -56,9 +56,43 @@ pub(super) fn ancestor_transform(document: &Document, root: NodeId, rules: &[Rul
 /// Maps every shape through the CSS transform of an HTML ancestor.
 pub(super) fn transform_shapes(shapes: &mut [SvgShape], matrix: &Matrix) {
     let scale = matrix.scale_factor();
+    let inverse = matrix.inverse();
     for shape in shapes {
         for point in shape.subpaths.iter_mut().flatten() {
             *point = matrix.apply(*point);
+        }
+        if let (Some(gradient), Some(inverse)) = (&mut shape.fill_gradient, &inverse) {
+            // The transformed parameter at p is the old parameter at M^-1 p.
+            let origin = inverse.apply([0.0, 0.0]);
+            let across = inverse.apply([1.0, 0.0]);
+            let down = inverse.apply([0.0, 1.0]);
+            let (a, b, c) = (gradient.a, gradient.b, gradient.c);
+            let parameter = |point: [f32; 2]| -> f32 { a * point[0] + b * point[1] + c };
+            let base = parameter(origin);
+            gradient.a = parameter(across) - base;
+            gradient.b = parameter(down) - base;
+            gradient.c = base;
+        }
+        if let (Some(pattern), Some(inverse)) = (&mut shape.fill_pattern, &inverse) {
+            // The transformed local point is the old local point at M^-1 p.
+            let origin = inverse.apply([0.0, 0.0]);
+            let across = inverse.apply([1.0, 0.0]);
+            let down = inverse.apply([0.0, 1.0]);
+            let mapping = |pattern: &SvgPattern, point: [f32; 2]| -> [f32; 2] {
+                [
+                    pattern.a * point[0] + pattern.c * point[1] + pattern.e,
+                    pattern.b * point[0] + pattern.d * point[1] + pattern.f,
+                ]
+            };
+            let base = mapping(pattern, origin);
+            let right = mapping(pattern, across);
+            let bottom = mapping(pattern, down);
+            pattern.a = right[0] - base[0];
+            pattern.c = bottom[0] - base[0];
+            pattern.e = base[0];
+            pattern.b = right[1] - base[1];
+            pattern.d = bottom[1] - base[1];
+            pattern.f = base[1];
         }
         shape.stroke_width *= scale;
         if let Some([left, top, right, bottom]) = shape.clip {

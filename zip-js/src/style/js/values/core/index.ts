@@ -8,6 +8,7 @@ import './normalize-svg';
 import './properties';
 import './counter-rules';
 import './stylesheets';
+import './cssom';
 import './sheet-loading';
 import './trees';
 import './mathml';
@@ -19,8 +20,10 @@ import { installPart1 } from './install-01';
 import { installPart2 } from './install-02';
 import { installPart3 } from './install-03';
 import { installPart4 } from './install-04';
+import { installCssom } from './cssom';
 
 installPart1();
 installPart2();
 installPart3();
 installPart4();
+installCssom();

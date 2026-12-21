@@ -28,7 +28,7 @@ harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of
 
 | Suite | Path | Revision | What runs today |
 |---|---|---|---|
-| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, `html/` and part of `fetch/` through `zip-wpt-harness`; the `conformance-checkers/` documents through `zip-wpt-validator`; the `css/` reftests through `zip-wpt-reftest` |
+| WPT | `tests/wpt` | `3d7a5a5ccb0373abe7072dab20be08072ac99753` | `html/syntax/parsing/resources/*.dat`; `url/`; `dom/`, `domparsing/`, `mathml/`, `html/`, part of `fetch/` and every other top-level area through `zip-wpt-harness` (`tests/tools/longtail-areas.txt`); the `conformance-checkers/` documents through `zip-wpt-validator`; the `css/` reftests through `zip-wpt-reftest` |
 
 A pin changes in three places together: the submodule checkout, the `revision`
 lines of the expectation files, and this table. `zip-conformance
@@ -127,6 +127,9 @@ cargo run -p zip-wpt-harness -- url --out target/wpt.url-harness.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.url-harness.expectations \
   --results target/wpt.url-harness.results --complete
+
+# Run every remaining top-level area and compare it with its expectations.
+tests/tools/run-longtail.sh
 
 # Render the css reftests and compare them with their expectations.
 cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results

@@ -1,10 +1,12 @@
 //! Page state exposed by the embedding API.
 
 mod construct;
+mod image_cache;
 mod loaders;
 mod realm;
 mod render;
 
+pub(crate) use image_cache::ImageCache;
 pub use loaders::FontKind;
 
 use crate::blob::BlobStore;
@@ -15,6 +17,7 @@ use crate::ids::{ContextId, PageId};
 use crate::navigation::{LoadedDocument, ResourceCache};
 use crate::window_host::{FormSubmission, WindowBridge, WindowRequest, WindowSlot};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -56,7 +59,7 @@ pub(crate) struct PendingReload {
 
 /// A host closure that resolves a resource URL to its bytes.
 #[allow(clippy::type_complexity)]
-struct ResourceLoader(Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync + 'static>);
+pub(crate) struct ResourceLoader(Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync + 'static>);
 
 impl fmt::Debug for ResourceLoader {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -93,6 +96,11 @@ pub struct Page {
     pub(crate) windows: Vec<WindowSlot>,
     pub(crate) next_window_id: u64,
     fonts: RefCell<FontSet>,
+    pub(crate) image_cache: Rc<RefCell<image_cache::ImageCache>>,
+    pub(crate) resource_bytes: RefCell<HashMap<String, Option<Vec<u8>>>>,
+    pub(crate) render_cache: RefCell<Option<render::RenderCache>>,
+    pub(crate) fonts_revision: u64,
+    pub(crate) device_scale: f32,
     resource_loader: Option<ResourceLoader>,
     frame_loader: Option<SharedFrameLoader>,
     script_loader: Option<SharedScriptLoader>,
@@ -213,6 +221,28 @@ impl Page {
     /// Returns the current viewport.
     pub fn viewport(&self) -> ViewportSize {
         self.viewport
+    }
+
+    /// Returns the device pixel ratio used for painting.
+    #[must_use]
+    pub fn device_scale(&self) -> f32 {
+        self.device_scale
+    }
+
+    /// Sets the device pixel ratio used for painting, such as 2.0 on a Retina
+    /// screen.
+    ///
+    /// The viewport stays in CSS pixels; each render then produces an image
+    /// whose width and height are the viewport multiplied by the ratio, and
+    /// text, borders and shadows paint at that resolution. Returns false when
+    /// the ratio is not finite or outside 0.5 to 4.0, which leaves the page
+    /// unchanged.
+    pub fn set_device_scale(&mut self, scale: f32) -> bool {
+        if !scale.is_finite() || !(0.5..=4.0).contains(&scale) {
+            return false;
+        }
+        self.device_scale = scale;
+        true
     }
 
     /// Returns the committed URL, or `None` before the first commit.

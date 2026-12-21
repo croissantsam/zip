@@ -112,7 +112,7 @@ pub(super) fn attribute_set(
     }
     let record_name = name.to_ascii_lowercase();
     let observing = mutation::observing(scope);
-    let old = if observing {
+    let old = if observing || crate::custom_elements::active() {
         with_session(|session| {
             find(&session.document, node, &name, false)
                 .map(|attribute| attribute.value().to_owned())
@@ -148,6 +148,14 @@ pub(super) fn attribute_set(
             crate::frame::attribute_changed(scope, node, &name);
             crate::svg::attribute_changed(scope, node, &name);
             crate::interfaces::form_control_attribute_changed(scope, node, &name);
+            crate::custom_elements::attribute_changed(
+                scope,
+                node,
+                &local_name,
+                old.as_deref(),
+                Some(&value),
+                None,
+            );
             if observing {
                 mutation::announce_attribute(scope, node, &record_name, old.as_deref());
             }
@@ -184,7 +192,7 @@ pub(super) fn attribute_set_ns(
     let local = arguments.get(3).to_rust_string_lossy(scope);
     let value = arguments.get(4).to_rust_string_lossy(scope);
     let observing = mutation::observing(scope);
-    let old = if observing {
+    let old = if observing || crate::custom_elements::active() {
         with_session(|session| {
             session
                 .document
@@ -214,6 +222,14 @@ pub(super) fn attribute_set_ns(
                 crate::connection::script_attribute_changed(scope, node, &local);
                 crate::connection::image_attribute_changed(scope, node, &local);
             }
+            crate::custom_elements::attribute_changed(
+                scope,
+                node,
+                &local,
+                old.as_deref(),
+                Some(&value),
+                (!namespace.is_empty()).then_some(namespace.as_str()),
+            );
             if observing {
                 mutation::announce_attribute(scope, node, &local, old.as_deref());
             }
@@ -249,7 +265,7 @@ pub(super) fn attribute_set_node(
         arguments.get(3).to_rust_string_lossy(scope)
     };
     let value = arguments.get(4).to_rust_string_lossy(scope);
-    let mut attribute = Attribute::new(local.as_str(), value);
+    let mut attribute = Attribute::new(local.as_str(), value.clone());
     if let Some(prefix) = prefix {
         attribute = attribute.with_prefix(prefix.into_boxed_str());
     }
@@ -257,7 +273,7 @@ pub(super) fn attribute_set_node(
         attribute = attribute.with_namespace(namespace.clone().into_boxed_str());
     }
     let observing = mutation::observing(scope);
-    let old = if observing {
+    let old = if observing || crate::custom_elements::active() {
         with_session(|session| {
             find(&session.document, node, &local, true)
                 .map(|attribute| attribute.value().to_owned())
@@ -278,6 +294,14 @@ pub(super) fn attribute_set_node(
                 crate::frame::attribute_changed(scope, node, &local);
                 crate::svg::attribute_changed(scope, node, &local);
             }
+            crate::custom_elements::attribute_changed(
+                scope,
+                node,
+                &local,
+                old.as_deref(),
+                Some(&value),
+                (!namespace.is_empty()).then_some(namespace.as_str()),
+            );
             if observing {
                 mutation::announce_attribute(scope, node, &local, old.as_deref());
             }
@@ -305,7 +329,7 @@ pub(super) fn attribute_remove(
         return;
     }
     let observing = mutation::observing(scope);
-    let old = if observing {
+    let old = if observing || crate::custom_elements::active() {
         with_session(|session| {
             find(&session.document, node, &name, exact)
                 .map(|attribute| attribute.value().to_owned())
@@ -333,10 +357,10 @@ pub(super) fn attribute_remove(
         return;
     };
     let plain = namespace.is_none();
-    let removed = with_session_mut(|session| match namespace {
+    let removed = with_session_mut(|session| match namespace.as_deref() {
         Some(namespace) => session
             .document
-            .remove_attribute_ns(node, &namespace, &local),
+            .remove_attribute_ns(node, namespace, &local),
         None => session.document.remove_attribute(node, &qualified),
     });
     match removed {
@@ -350,6 +374,14 @@ pub(super) fn attribute_remove(
                 crate::svg::attribute_changed(scope, node, &local);
                 crate::interfaces::form_control_attribute_changed(scope, node, &local);
             }
+            crate::custom_elements::attribute_changed(
+                scope,
+                node,
+                &local,
+                old.as_deref(),
+                None,
+                namespace.as_deref(),
+            );
             if observing {
                 mutation::announce_attribute(
                     scope,

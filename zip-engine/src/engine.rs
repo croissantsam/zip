@@ -8,9 +8,11 @@ use crate::navigation::{
     FinishedFetch, LoadedDocument, ResourceCache, fetch_document, frame_loader, script_loader,
 };
 use crate::net::{HttpNetwork, SharedNetwork};
-use crate::page::{DocumentLifecycle, Page};
+use crate::page::{DocumentLifecycle, ImageCache, Page};
 use crate::url::prepare_navigation;
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
@@ -76,6 +78,7 @@ pub struct Engine {
     closed: VecDeque<PageId>,
     network: SharedNetwork,
     resources: ResourceCache,
+    image_cache: Rc<RefCell<ImageCache>>,
     fetch_sender: Sender<FinishedFetch>,
     fetch_receiver: Receiver<FinishedFetch>,
     deferred_fetches: VecDeque<FinishedFetch>,
@@ -100,6 +103,7 @@ impl Engine {
             closed: VecDeque::new(),
             network,
             resources,
+            image_cache: Rc::new(RefCell::new(ImageCache::default())),
             fetch_sender,
             fetch_receiver,
             deferred_fetches: VecDeque::new(),
@@ -205,6 +209,7 @@ impl Engine {
         let raw = allocate(&mut self.next_page_id).ok_or(EngineError::IdSpaceExhausted)?;
         let id = PageId::from_non_zero(raw);
         let mut page = Page::new(id, context_id, config.viewport);
+        page.image_cache = Rc::clone(&self.image_cache);
         page.set_network(Some(Box::new(self.network.clone())));
         page.document_resources = Some(self.resources.clone());
         page.set_resource_loader(Some(self.resources.loader()));
@@ -353,6 +358,7 @@ impl Engine {
         if let Some(page) = self.pages.get_mut(&page_id) {
             page.title = loaded.document.title();
             page.document = Some(loaded.document);
+            page.clear_image_cache();
             page.url = Some(url.clone());
             page.commit_navigation(url.clone());
             page.navigation_error = None;
@@ -435,6 +441,7 @@ impl Engine {
                 if let Some(page) = self.pages.get_mut(&page_id) {
                     page.title = loaded.document.title();
                     page.document = Some(loaded.document);
+                    page.clear_image_cache();
                     page.url = Some(loaded.url);
                     page.navigation_error = None;
                     page.lifecycle = DocumentLifecycle::Complete;

@@ -253,10 +253,19 @@ export function namedRadioList(form: FormNode, name: string, items: () => FormNo
 }
 export function formItems(form: FormNode): FormNode[] {
   // A control belongs to the form through its `form` attribute too, so the
-  // walk covers the whole tree of the form, not only its descendants.
-  var root = form.getRootNode === undefined ? form.ownerDocument : form.getRootNode();
-  if (root === null || root === undefined) {
-    root = form.ownerDocument;
+  // walk covers the whole tree of the form, not only its descendants. That
+  // attribute names the id of the form, so a form without an id only owns
+  // controls inside its own subtree; walking the whole document in that case
+  // made every missing named property of a form scan every node of the page.
+  var formId = typeof form.getAttribute === 'function' ? form.getAttribute('id') : null;
+  var root: FormNode | null | undefined;
+  if (typeof formId === 'string' && formId !== '') {
+    root = form.getRootNode === undefined ? form.ownerDocument : form.getRootNode();
+    if (root === null || root === undefined) {
+      root = form.ownerDocument;
+    }
+  } else {
+    root = form;
   }
   if (root === null || root === undefined) {
     return [];
@@ -380,11 +389,18 @@ Object.defineProperty(ELEMENT, 'length', {
 });
 
 export function formNamedImages(form: FormNode): FormNode[] {
-  var root = form;
-  while (true) {
-    var parent = intrinsic(root, 'parentNode') as FormNode | null | undefined;
-    if (parent === null || parent === undefined) break;
-    root = parent;
+  // An image outside the form joins it only through a `form` attribute that
+  // names the id of the form. A form without an id therefore has no associated
+  // image outside its own subtree, and searching the whole document for one is
+  // wasted work on every missing named property of the form.
+  var formId = typeof form.getAttribute === 'function' ? form.getAttribute('id') : null;
+  var root: FormNode = form;
+  if (typeof formId === 'string' && formId !== '') {
+    while (true) {
+      var parent = intrinsic(root, 'parentNode') as FormNode | null | undefined;
+      if (parent === null || parent === undefined) break;
+      root = parent;
+    }
   }
   if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') {
     return [];

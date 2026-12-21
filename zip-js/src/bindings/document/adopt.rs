@@ -47,11 +47,13 @@ pub(crate) fn document_adopt_node(
     let old_document = crate::realm::node_document_of(node);
     let target_document =
         node_from_object(scope, receiver).and_then(crate::realm::node_document_of);
-    if let (Some(old), Some(target)) = (old_document, target_document)
-        && old != target
-    {
-        crate::realm::remember_adopted(scope, node, old);
-    }
+    let adoption = match (old_document, target_document) {
+        (Some(old), Some(target)) if old != target => {
+            crate::realm::remember_adopted(scope, node, old);
+            Some((old, target))
+        }
+        _ => None,
+    };
     if root.is_some() {
         with_session_mut(|session| {
             let template_contents = session
@@ -129,6 +131,9 @@ pub(crate) fn document_adopt_node(
                 }
             }
         }
+        if let Some((old, new)) = adoption {
+            crate::custom_elements::adopted(scope, node, old, new);
+        }
         return_value.set(object.into());
     });
 }
@@ -169,6 +174,7 @@ pub(crate) fn document_import_node(
             };
             crate::shadow::clone_shadow(scope, node, copy);
             crate::interfaces::copy_clone_state(scope, node, copy);
+            crate::custom_elements::upgrade_nodes(scope, &[copy]);
             remember_owner(scope, object, receiver);
             return_value.set(object.into());
         }

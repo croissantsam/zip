@@ -1,6 +1,16 @@
 import { host as zipHost } from 'zip:host';
 import { animatedMayApply, svgBlockState } from '../animation-block';
-import { COMPUTED, COMPUTED_ITEMS, MATHML_NS, NODE_KEYS, S, SVG_DEFS, SVG_NS } from './state';
+import {
+  COMPUTED,
+  COMPUTED_ITEMS,
+  MATHML_NS,
+  NODE_KEYS,
+  RULE_DECLS,
+  RULE_DECL_RULES,
+  S,
+  SVG_DEFS,
+  SVG_NS,
+} from './state';
 import type { SvgDef } from './state';
 import { fmtNum, normalizeLength } from './normalize-length';
 import {
@@ -732,12 +742,26 @@ export function itemsOf(target: CSSStyleDeclaration): StyleItem[] {
     COMPUTED_ITEMS.set(target, { key: key, items: items });
     return items;
   }
+  var ruleItems = RULE_DECLS.get(target);
+  if (ruleItems !== undefined) return ruleItems;
   return parse(textOf(elementOf(target)));
 }
 
 export function commit(target: CSSStyleDeclaration, items: StyleItem[]): void {
   // A computed declaration is read-only: a write does nothing.
   if (COMPUTED.has(target)) return;
+  var stored = RULE_DECLS.get(target);
+  if (stored !== undefined) {
+    if (stored !== items) {
+      stored.splice(0, stored.length);
+      for (var index = 0; index < items.length; index++) stored.push(items[index]!);
+    }
+    var rule = RULE_DECL_RULES.get(target);
+    if (rule !== undefined && typeof zipHost.__zipRuleDeclarationChanged === 'function') {
+      zipHost.__zipRuleDeclarationChanged(rule);
+    }
+    return;
+  }
   var element = elementOf(target);
   var serialized = serialize(items);
   (zipHost as unknown as { __zipCSPBypassStyleAttribute: boolean }).__zipCSPBypassStyleAttribute =

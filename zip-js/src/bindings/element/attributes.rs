@@ -162,7 +162,7 @@ pub(crate) fn write_attribute_ns(
     record_name: &str,
 ) {
     let observing = crate::mutation::observing(scope);
-    let old = if observing {
+    let old = if observing || crate::custom_elements::active() {
         with_session(|session| {
             session
                 .document
@@ -198,6 +198,14 @@ pub(crate) fn write_attribute_ns(
             if namespace.is_empty() {
                 note_content_handler(scope, node, record_name, value);
             }
+            crate::custom_elements::attribute_changed(
+                scope,
+                node,
+                local,
+                old.as_deref(),
+                Some(value),
+                (!namespace.is_empty()).then_some(namespace),
+            );
             if observing {
                 crate::mutation::announce_attribute(scope, node, record_name, old.as_deref());
             }
@@ -215,7 +223,7 @@ pub(crate) fn write_attribute(
     record_name: &str,
 ) {
     let observing = crate::mutation::observing(scope);
-    let old = if observing {
+    let old = if observing || crate::custom_elements::active() {
         with_session(|session| session.document.attribute(node, name).map(str::to_owned)).flatten()
     } else {
         None
@@ -235,6 +243,14 @@ pub(crate) fn write_attribute(
             crate::interfaces::form_control_attribute_changed(scope, node, name);
             notify_style_attribute(scope, node, name, value);
             note_content_handler(scope, node, name, value);
+            crate::custom_elements::attribute_changed(
+                scope,
+                node,
+                name,
+                old.as_deref(),
+                Some(value),
+                None,
+            );
             if observing {
                 crate::mutation::announce_attribute(scope, node, record_name, old.as_deref());
             }

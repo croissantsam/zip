@@ -141,6 +141,8 @@ cargo run -p zip-wpt-harness -- webaudio --out target/wpt.webaudio.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.webaudio.expectations \
   --results target/wpt.webaudio.results --complete
+# Every top-level area without a dedicated runner (tests/tools/longtail-areas.txt).
+tests/tools/run-longtail.sh
 cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
@@ -313,8 +315,12 @@ usual cause of a failure or a time out. The baselines live in
 `zip-wpt-reftest` owns the 283 MathML reftests in
 `wpt.mathml-reftest.expectations` (its harness skip lines for those reftests do
 not count as their final state). `zip-wpt-reftest` also renders the `css/`
-reftests and compares the pixels, with `wpt.reftest.expectations`. The counts
-live in `docs/conformance-status.md`.
+reftests and compares the pixels, with `wpt.reftest.expectations`. Every other
+top-level WPT area runs through `zip-wpt-harness` with its own expectation
+file; `tests/tools/run-longtail.sh` runs the areas in
+`tests/tools/longtail-areas.txt` with a 20 second per-file limit and records
+hardware, worker and WebDriver cases as failures or skips with their reason.
+The counts live in `docs/conformance-status.md`.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64
 `data:text/html` URLs. Network navigation arrives with M4. The first paint

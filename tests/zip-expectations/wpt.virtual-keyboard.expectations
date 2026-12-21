@@ -1,0 +1,8 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail virtual-keyboard/idlharness.https.window.js @wpt.virtual-keyboard 33 tests, 13 passed, 20 failed, 0 timed out, 0.3s
+fail virtual-keyboard/virtual-keyboard-css-env-manual.html @wpt.virtual-keyboard 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
+fail virtual-keyboard/virtual-keyboard-policy.html @wpt.virtual-keyboard 6 tests, 2 passed, 4 failed, 0 timed out, 0.2s
+fail virtual-keyboard/virtual-keyboard-show-hide-manual.html @wpt.virtual-keyboard 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
+fail virtual-keyboard/virtual-keyboard-type.https.html @wpt.virtual-keyboard 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s

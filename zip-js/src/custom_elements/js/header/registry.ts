@@ -76,6 +76,36 @@ CustomElementRegistry.prototype.define = function define(
     var value = (prototype as Record<string, unknown>)[name];
     return typeof value === 'function' ? (value as CustomCallback) : null;
   }
+  var observed: string[] = [];
+  var observedRaw = (constructor as { observedAttributes?: unknown }).observedAttributes;
+  if (observedRaw !== undefined && observedRaw !== null) {
+    if (typeof observedRaw !== 'object' && typeof observedRaw !== 'function') {
+      throw new TypeError('observedAttributes is not a sequence');
+    }
+    var iterable = observedRaw as {
+      [Symbol.iterator]?: () => Iterator<unknown>;
+      length?: unknown;
+    };
+    var makeIterator = iterable[Symbol.iterator];
+    if (typeof makeIterator === 'function') {
+      var iterator = makeIterator.call(iterable);
+      for (;;) {
+        var step = iterator.next();
+        if (step.done === true) break;
+        var entry = String(step.value);
+        if (observed.indexOf(entry) === -1) observed.push(entry);
+      }
+    } else {
+      var observedLength = Number(iterable.length);
+      if (!isFinite(observedLength) || observedLength < 0) {
+        throw new TypeError('observedAttributes has no valid length');
+      }
+      for (var observedIndex = 0; observedIndex < observedLength; observedIndex++) {
+        var item = String((observedRaw as Record<number, unknown>)[observedIndex]);
+        if (observed.indexOf(item) === -1) observed.push(item);
+      }
+    }
+  }
   var definition: CustomDefinition = {
     name: key,
     ctor: constructor as CustomDefinition['ctor'],
@@ -86,7 +116,9 @@ CustomElementRegistry.prototype.define = function define(
       disconnected: callback('disconnectedCallback'),
       connectedMove: callback('connectedMoveCallback'),
       attributeChanged: callback('attributeChangedCallback'),
+      adopted: callback('adoptedCallback'),
     },
+    observed: observed,
   };
   activateLocal();
   record.definitions.set(key, definition);

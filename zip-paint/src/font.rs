@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use zip_layout::{FontSet, Glyph};
 
 /// Number of sub-scanlines sampled per pixel row.
-const SUBSAMPLES: usize = 4;
+const SUBSAMPLES: usize = 16;
 
 /// One rasterized glyph mask, in pixels relative to the pen position.
 struct Mask {

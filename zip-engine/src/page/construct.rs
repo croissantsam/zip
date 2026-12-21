@@ -7,6 +7,7 @@ use crate::history::SessionHistory;
 use crate::ids::{ContextId, PageId};
 use std::cell::RefCell;
 use std::num::NonZeroU64;
+use std::rc::Rc;
 use std::sync::Arc;
 use zip_base::ViewportSize;
 use zip_dom::Document;
@@ -38,6 +39,11 @@ impl Page {
             windows: Vec::new(),
             next_window_id: 1,
             fonts: RefCell::new(FontSet::new()),
+            image_cache: Rc::new(RefCell::new(Default::default())),
+            resource_bytes: RefCell::new(std::collections::HashMap::new()),
+            render_cache: RefCell::new(None),
+            fonts_revision: 0,
+            device_scale: 1.0,
             resource_loader: None,
             frame_loader: None,
             script_loader: None,
@@ -80,6 +86,11 @@ impl Page {
             windows: Vec::new(),
             next_window_id: 1,
             fonts: RefCell::new(FontSet::new()),
+            image_cache: Rc::new(RefCell::new(Default::default())),
+            resource_bytes: RefCell::new(std::collections::HashMap::new()),
+            render_cache: RefCell::new(None),
+            fonts_revision: 0,
+            device_scale: 1.0,
             resource_loader: None,
             frame_loader: None,
             script_loader: None,
@@ -152,6 +163,11 @@ impl Page {
             windows: Vec::new(),
             next_window_id: 1,
             fonts: RefCell::new(FontSet::new()),
+            image_cache: Rc::new(RefCell::new(Default::default())),
+            resource_bytes: RefCell::new(std::collections::HashMap::new()),
+            render_cache: RefCell::new(None),
+            fonts_revision: 0,
+            device_scale: 1.0,
             resource_loader: None,
             frame_loader: None,
             script_loader: None,

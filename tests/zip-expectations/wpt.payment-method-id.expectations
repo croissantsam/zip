@@ -1,0 +1,4 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail payment-method-id/payment-request-ctor-pmi-handling.https.sub.html @wpt.payment-method-id 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s

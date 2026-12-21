@@ -91,6 +91,21 @@ export function installDocumentBasics(): void {
     enumerable: true,
     configurable: true,
   });
+  Object.defineProperty(Document.prototype, 'adoptedStyleSheets', {
+    get: function (this: Document) {
+      if (typeof zipHost.__zipGetAdoptedStyleSheets === 'function') {
+        return zipHost.__zipGetAdoptedStyleSheets(this);
+      }
+      return [];
+    },
+    set: function (this: Document, value: unknown) {
+      if (typeof zipHost.__zipSetAdoptedStyleSheets === 'function') {
+        zipHost.__zipSetAdoptedStyleSheets(this, value);
+      }
+    },
+    enumerable: true,
+    configurable: true,
+  });
   // `document.styleSheets` lists the active style sheets of the document.
   Object.defineProperty(Document.prototype, 'styleSheets', {
     get: function (this: Document) {

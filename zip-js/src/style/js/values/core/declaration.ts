@@ -1,4 +1,4 @@
-import { DECLS, ELEMENTS, SVG_DEFS, SVG_NS } from './state';
+import { DECLS, ELEMENTS, RULE_DECLS, RULE_DECL_RULES, SVG_DEFS, SVG_NS } from './state';
 import { normalizeSvgSpecified } from './normalize-svg';
 import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
@@ -82,7 +82,11 @@ export var handler: ProxyHandler<CSSStyleDeclaration> = {
   },
 };
 
-export function prepareDeclaration(name: string, raw: unknown, element: Element): string | null {
+export function prepareDeclaration(
+  name: string,
+  raw: unknown,
+  element: Element | null,
+): string | null {
   var text = String(raw).trim();
   if (text === '') return text;
   if (name === 'glyph-orientation-horizontal') return null;
@@ -135,6 +139,16 @@ export function setMarkerShorthand(items: StyleItem[], text: string): void {
   for (var index = 0; index < names.length; index++) {
     put(items, names[index]!, text, false);
   }
+}
+
+export function ruleDeclaration(rule: object, items: StyleItem[]): CSSStyleDeclaration {
+  var target = Object.create(CSSStyleDeclaration.prototype);
+  var proxy = new Proxy(target, handler);
+  RULE_DECLS.set(proxy, items);
+  RULE_DECLS.set(target, items);
+  RULE_DECL_RULES.set(proxy, rule);
+  RULE_DECL_RULES.set(target, rule);
+  return proxy;
 }
 
 export function declarationFor(element: Element): CSSStyleDeclaration {

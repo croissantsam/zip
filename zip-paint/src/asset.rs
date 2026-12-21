@@ -8,6 +8,7 @@
 use crate::RgbaImage;
 use crate::rect::{self, Rect};
 use std::collections::HashMap;
+use std::sync::Arc;
 use zip_layout::ImageLayer;
 
 /// The decoded images of one paint call, by URL.
@@ -15,14 +16,14 @@ pub(crate) struct Assets<'a> {
     /// URLs that layout image indices point at.
     pub(crate) urls: &'a [String],
     /// Decoded pixels of each URL present on the page.
-    pub(crate) images: &'a HashMap<String, RgbaImage>,
+    pub(crate) images: &'a HashMap<String, Arc<RgbaImage>>,
 }
 
 impl Assets<'_> {
     /// Returns the decoded image of one layer.
     fn resolve(&self, layer: &ImageLayer) -> Option<&RgbaImage> {
         let url = self.urls.get(layer.resource as usize)?;
-        self.images.get(url)
+        self.images.get(url).map(Arc::as_ref)
     }
 }
 
@@ -157,57 +158,99 @@ fn draw_tile(
     if visible.is_empty() || tile.width == 0 || tile.height == 0 {
         return;
     }
-    let tile_left = tile.x as f32;
-    let tile_top = tile.y as f32;
-    let tile_width = tile.width as f32;
-    let tile_height = tile.height as f32;
-    let source_width = source.width() as f32;
-    let source_height = source.height() as f32;
-    for row in 0..visible.height {
-        for column in 0..visible.width {
-            let x = i64::from(visible.x) + i64::from(column);
-            let y = i64::from(visible.y) + i64::from(row);
+    let columns = axis_weights(
+        visible.x,
+        visible.width,
+        tile.x,
+        tile.width as i32,
+        source.width(),
+    );
+    let rows = axis_weights(
+        visible.y,
+        visible.height,
+        tile.y,
+        tile.height as i32,
+        source.height(),
+    );
+    for (row_index, row_weights) in rows.iter().enumerate() {
+        for (column_index, column_weights) in columns.iter().enumerate() {
+            let x = i64::from(visible.x) + column_index as i64;
+            let y = i64::from(visible.y) + row_index as i64;
             if radius > 0.0 && !rect::inside_shaped(frame, radius, shape, x, y) {
                 continue;
             }
             let (Ok(px), Ok(py)) = (u32::try_from(x), u32::try_from(y)) else {
                 continue;
             };
-            let across = (x as f32 + 0.5 - tile_left) / tile_width * source_width - 0.5;
-            let down = (y as f32 + 0.5 - tile_top) / tile_height * source_height - 0.5;
-            let color = sample(source, across, down);
+            let color = sample(source, column_weights, row_weights);
             rect::set(image, px, py, color);
         }
     }
 }
 
-/// Samples an image bilinearly, with premultiplied alpha, clamping at the edge.
-fn sample(source: &RgbaImage, x: f32, y: f32) -> [u8; 4] {
-    let max_x = source.width().saturating_sub(1) as f32;
-    let max_y = source.height().saturating_sub(1) as f32;
-    let x = x.clamp(0.0, max_x);
-    let y = y.clamp(0.0, max_y);
-    let x0 = x.floor() as u32;
-    let y0 = y.floor() as u32;
-    let x1 = (x0 + 1).min(source.width().saturating_sub(1));
-    let y1 = (y0 + 1).min(source.height().saturating_sub(1));
-    let fx = x - x0 as f32;
-    let fy = y - y0 as f32;
+/// Returns the source index and weight of each visible destination pixel on
+/// one axis of a tile.
+///
+/// The destination pixel centre maps to the source centre and gathers source
+/// pixels under a tent. The tent radius is one source pixel when the image
+/// grows, which is bilinear sampling, and the shrink ratio when the image
+/// shrinks, so every source pixel a small tile skips still adds its weight to
+/// the result.
+fn axis_weights(
+    visible_start: i32,
+    visible_length: u32,
+    tile_start: i32,
+    tile_length: i32,
+    source_length: u32,
+) -> Vec<Vec<(u32, f32)>> {
+    let ratio = source_length as f32 / tile_length.max(1) as f32;
+    let radius = ratio.max(1.0);
+    let mut table = Vec::with_capacity(visible_length as usize);
+    for index in 0..visible_length {
+        let pixel = i64::from(visible_start) + i64::from(index);
+        let center = (pixel as f32 + 0.5 - tile_start as f32) / tile_length.max(1) as f32
+            * source_length as f32;
+        let first = ((center - radius - 0.5).floor().max(0.0)) as u32;
+        let last = ((center + radius - 0.5).ceil().min(source_length as f32)) as u32;
+        let mut weights = Vec::new();
+        let mut total = 0.0_f32;
+        for sample in first..last {
+            let distance = (sample as f32 + 0.5 - center).abs();
+            let weight = (1.0 - distance / radius).max(0.0);
+            if weight > 0.0 {
+                weights.push((sample, weight));
+                total += weight;
+            }
+        }
+        if total <= 0.0 {
+            let nearest = (center.floor().max(0.0) as u32).min(source_length.saturating_sub(1));
+            weights.push((nearest, 1.0));
+        } else {
+            for (_, weight) in &mut weights {
+                *weight /= total;
+            }
+        }
+        table.push(weights);
+    }
+    table
+}
+
+/// Samples an image with premultiplied alpha from one column table and one row
+/// table.
+fn sample(source: &RgbaImage, columns: &[(u32, f32)], rows: &[(u32, f32)]) -> [u8; 4] {
     let mut channels = [0.0_f32; 4];
-    for (sx, sy, weight) in [
-        (x0, y0, (1.0 - fx) * (1.0 - fy)),
-        (x1, y0, fx * (1.0 - fy)),
-        (x0, y1, (1.0 - fx) * fy),
-        (x1, y1, fx * fy),
-    ] {
-        let Some(pixel) = source.pixel(sx, sy) else {
-            continue;
-        };
-        let alpha = f32::from(pixel[3]);
-        channels[0] += f32::from(pixel[0]) * alpha * weight;
-        channels[1] += f32::from(pixel[1]) * alpha * weight;
-        channels[2] += f32::from(pixel[2]) * alpha * weight;
-        channels[3] += alpha * weight;
+    for &(sy, row_weight) in rows {
+        for &(sx, column_weight) in columns {
+            let Some(pixel) = source.pixel(sx, sy) else {
+                continue;
+            };
+            let weight = row_weight * column_weight;
+            let alpha = f32::from(pixel[3]) * weight;
+            channels[0] += f32::from(pixel[0]) * alpha;
+            channels[1] += f32::from(pixel[1]) * alpha;
+            channels[2] += f32::from(pixel[2]) * alpha;
+            channels[3] += alpha;
+        }
     }
     if channels[3] <= 0.0 {
         return [0, 0, 0, 0];

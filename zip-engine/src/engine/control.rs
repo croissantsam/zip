@@ -90,6 +90,18 @@ impl Engine {
         Ok(())
     }
 
+    /// Sets the device pixel ratio used to paint a page.
+    ///
+    /// The viewport stays in CSS pixels and the rendered image grows by the
+    /// ratio. Returns `false` when the ratio is not finite or outside 0.5 to
+    /// 4.0, which leaves the page unchanged.
+    pub fn set_device_scale(&mut self, page_id: PageId, scale: f32) -> Result<bool, EngineError> {
+        if self.shutdown {
+            return Err(EngineError::Shutdown);
+        }
+        Ok(self.page_mut(page_id)?.set_device_scale(scale))
+    }
+
     /// Sets the default font of a page from a font file.
     ///
     /// The bytes must be a TrueType or OpenType file. Text of the page that

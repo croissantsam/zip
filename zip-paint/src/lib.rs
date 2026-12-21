@@ -45,6 +45,7 @@ pub use image::RgbaImage;
 
 use canvas::paint_with_assets;
 use std::collections::HashMap;
+use std::sync::Arc;
 use zip_base::ViewportSize;
 use zip_layout::{FontSet, Layout};
 
@@ -98,7 +99,7 @@ pub fn paint_with_images(
     layout: &Layout,
     viewport: ViewportSize,
     fonts: &FontSet,
-    images: &HashMap<String, RgbaImage>,
+    images: &HashMap<String, Arc<RgbaImage>>,
 ) -> Option<RgbaImage> {
     paint_with_assets(
         layout,

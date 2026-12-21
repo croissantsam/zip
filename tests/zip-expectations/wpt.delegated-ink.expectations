@@ -1,0 +1,8 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail delegated-ink/delete-presentation-area.html @wpt.delegated-ink 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail delegated-ink/exception-thrown-bad-color.tentative.html @wpt.delegated-ink 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail delegated-ink/exception-thrown-diameter-less-than-or-equal-to-0.tentative.html @wpt.delegated-ink 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
+fail delegated-ink/exception-thrown-untrusted-event.tentative.window.js @wpt.delegated-ink 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
+fail delegated-ink/requestPresenter-returns-valid-promise.tentative.window.js @wpt.delegated-ink 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s

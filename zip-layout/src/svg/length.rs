@@ -139,44 +139,137 @@ impl Matrix {
 ///
 /// An empty or unreadable list gives the identity matrix.
 pub(crate) fn parse_transform(text: &str) -> Matrix {
+    parse_transform_checked(text).unwrap_or_else(Matrix::identity)
+}
+
+/// Parses a transform list and reports whether it is valid.
+///
+/// `None` means the declaration is invalid, so a caller can fall back to a
+/// presentation attribute. `none` and an empty list are the identity.
+pub(crate) fn parse_transform_checked(text: &str) -> Option<Matrix> {
+    let mut rest = text.trim();
+    if rest.is_empty() || rest.eq_ignore_ascii_case("none") {
+        return Some(Matrix::identity());
+    }
     let mut matrix = Matrix::identity();
-    let mut rest = text;
-    while let Some(open) = rest.find('(') {
+    while !rest.is_empty() {
+        let open = rest.find('(')?;
         let name = rest[..open].trim().to_ascii_lowercase();
-        let Some(close) = rest[open + 1..].find(')') else {
-            break;
-        };
-        let arguments = parse_numbers(&rest[open + 1..open + 1 + close]);
-        let part = match name.as_str() {
-            "matrix" if arguments.len() == 6 => Matrix {
+        if name.is_empty() || name.contains(char::is_whitespace) {
+            return None;
+        }
+        let close = rest[open + 1..].find(')')? + open + 1;
+        let arguments = unit_numbers(&rest[open + 1..close])?;
+        let part = transform_function(&name, &rest[open + 1..close], &arguments)?;
+        matrix = matrix.multiply(&part);
+        rest = rest[close + 1..].trim_start();
+    }
+    Some(matrix)
+}
+
+/// Builds the matrix of one transform function with its parsed arguments.
+fn transform_function(name: &str, text: &str, arguments: &[f32]) -> Option<Matrix> {
+    let part = match name {
+        "matrix" if arguments.len() == 6 => {
+            strict_numbers(text)?;
+            Matrix {
                 a: arguments[0],
                 b: arguments[1],
                 c: arguments[2],
                 d: arguments[3],
                 e: arguments[4],
                 f: arguments[5],
-            },
-            "translate" if !arguments.is_empty() => {
-                let y = arguments.get(1).copied().unwrap_or(0.0);
-                Matrix::translate(arguments[0], y)
             }
-            "scale" if !arguments.is_empty() => {
-                let y = arguments.get(1).copied().unwrap_or(arguments[0]);
-                Matrix::scale(arguments[0], y)
+        }
+        "matrix3d" if arguments.len() == 16 => {
+            strict_numbers(text)?;
+            Matrix::identity()
+        }
+        "translate" if (1..=2).contains(&arguments.len()) => {
+            let y = arguments.get(1).copied().unwrap_or(0.0);
+            Matrix::translate(arguments[0], y)
+        }
+        "translatex" if arguments.len() == 1 => Matrix::translate(arguments[0], 0.0),
+        "translatey" if arguments.len() == 1 => Matrix::translate(0.0, arguments[0]),
+        "translatez" if arguments.len() == 1 => Matrix::identity(),
+        "translate3d" if arguments.len() == 3 => Matrix::translate(arguments[0], arguments[1]),
+        "scale" if (1..=2).contains(&arguments.len()) => {
+            let y = arguments.get(1).copied().unwrap_or(arguments[0]);
+            Matrix::scale(arguments[0], y)
+        }
+        "scalex" if arguments.len() == 1 => Matrix::scale(arguments[0], 1.0),
+        "scaley" if arguments.len() == 1 => Matrix::scale(1.0, arguments[0]),
+        "scalez" if arguments.len() == 1 => Matrix::identity(),
+        "scale3d" if arguments.len() == 3 => Matrix::scale(arguments[0], arguments[1]),
+        "rotate" if (1..=3).contains(&arguments.len()) => {
+            let x = arguments.get(1).copied().unwrap_or(0.0);
+            let y = arguments.get(2).copied().unwrap_or(0.0);
+            Matrix::rotate(arguments[0], x, y)
+        }
+        "rotatez" if arguments.len() == 1 => Matrix::rotate(arguments[0], 0.0, 0.0),
+        "rotatex" | "rotatey" if arguments.len() == 1 => Matrix::identity(),
+        "skew" | "skewx" if arguments.len() == 1 => Matrix::skew_x(arguments[0]),
+        "skewy" if arguments.len() == 1 => Matrix::skew_y(arguments[0]),
+        "perspective" if arguments.len() == 1 => Matrix::identity(),
+        _ => return None,
+    };
+    Some(part)
+}
+
+/// Parses argument tokens that are numbers with an optional unit.
+fn unit_numbers(text: &str) -> Option<Vec<f32>> {
+    let mut numbers = Vec::new();
+    for token in text
+        .split([' ', '\t', '\n', '\r', ','])
+        .filter(|token| !token.is_empty())
+    {
+        let bytes = token.as_bytes();
+        let mut index = 0;
+        if index < bytes.len() && (bytes[index] == b'+' || bytes[index] == b'-') {
+            index += 1;
+        }
+        while index < bytes.len() && (bytes[index].is_ascii_digit() || bytes[index] == b'.') {
+            index += 1;
+        }
+        if index < bytes.len() && (bytes[index] == b'e' || bytes[index] == b'E') {
+            let exponent = index;
+            index += 1;
+            if index < bytes.len() && (bytes[index] == b'+' || bytes[index] == b'-') {
+                index += 1;
             }
-            "rotate" if !arguments.is_empty() => {
-                let x = arguments.get(1).copied().unwrap_or(0.0);
-                let y = arguments.get(2).copied().unwrap_or(0.0);
-                Matrix::rotate(arguments[0], x, y)
+            let digits = index;
+            while index < bytes.len() && bytes[index].is_ascii_digit() {
+                index += 1;
             }
-            "skewx" if !arguments.is_empty() => Matrix::skew_x(arguments[0]),
-            "skewy" if !arguments.is_empty() => Matrix::skew_y(arguments[0]),
-            _ => Matrix::identity(),
-        };
-        matrix = matrix.multiply(&part);
-        rest = &rest[open + 1 + close + 1..];
+            if digits == index {
+                index = exponent;
+            }
+        }
+        let number = token[..index].parse::<f32>().ok()?;
+        let unit = &token[index..];
+        if !unit
+            .chars()
+            .all(|character| character.is_ascii_alphabetic() || character == '%')
+        {
+            return None;
+        }
+        numbers.push(number);
     }
-    matrix
+    Some(numbers)
+}
+
+/// Parses a list of bare numbers separated by whitespace and commas.
+///
+/// Returns `None` when a token has a unit or is not a number.
+fn strict_numbers(text: &str) -> Option<Vec<f32>> {
+    let mut numbers = Vec::new();
+    for token in text
+        .split([' ', '\t', '\n', '\r', ','])
+        .filter(|token| !token.is_empty())
+    {
+        numbers.push(token.parse::<f32>().ok()?);
+    }
+    Some(numbers)
 }
 
 /// Parses a list of numbers separated by whitespace and commas.

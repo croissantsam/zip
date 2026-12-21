@@ -1,5 +1,6 @@
 import { SHEETS, STYLE_SHEETS } from './state';
 import { parseRules } from './counter-rules';
+import { makeRule } from './cssom';
 
 export function CSSImportRule() {
   throw new TypeError('Illegal constructor');
@@ -9,74 +10,35 @@ export function StyleSheet() {
   throw new TypeError('Illegal constructor');
 }
 
-export function CSSStyleSheet() {
-  throw new TypeError('Illegal constructor');
+export function CSSStyleSheet(this: unknown, options?: unknown) {
+  if (!(this instanceof CSSStyleSheet)) {
+    throw new TypeError('Illegal constructor');
+  }
+  var raw =
+    options !== null && typeof options === 'object' ? (options as Record<string, unknown>) : {};
+  var mediaValue = raw['media'] === undefined ? '' : String(raw['media']);
+  var baseURL = raw['baseURL'] === undefined ? null : String(raw['baseURL']);
+  SHEETS.set(this, {
+    rules: [],
+    disabled: Boolean(raw['disabled']),
+    ownerNode: null,
+    href: null,
+    title: null,
+    mediaValue: mediaValue,
+    parentStyleSheet: null,
+    ownerRule: null,
+    baseURL: baseURL,
+    constructed: true,
+  });
+  return this;
 }
 
 export type StyleSheetDocument = Document;
 
 export function makeSheet(text: unknown): CSSStyleSheet {
   var sheet = Object.create(CSSStyleSheet.prototype);
-  var rawRules = parseRules(text);
-  var rules = [];
-  for (var index = 0; index < rawRules.length; index++) {
-    var rawRule = rawRules[index];
-    if (rawRule!.importPrelude !== undefined) {
-      var importMatch = /^@import\s+(?:url\(\s*)?(['"]?)([^'\"\)\s]+)\1/i.exec(
-        rawRule!.importPrelude,
-      );
-      if (importMatch === null) continue;
-      var importHref = importMatch[2];
-      var importRule = Object.create(CSSImportRule.prototype);
-      var importSheet = Object.create(CSSStyleSheet.prototype);
-      Object.defineProperty(importRule, 'type', {
-        value: 3,
-        enumerable: true,
-        configurable: true,
-      });
-      Object.defineProperty(importRule, 'cssText', {
-        value: rawRule!.importPrelude + ';',
-        enumerable: true,
-        configurable: true,
-      });
-      Object.defineProperty(importRule, '__zipImportSheet', {
-        value: importSheet,
-        configurable: true,
-      });
-      Object.defineProperty(importRule, '__zipImportHref', {
-        value: importHref,
-        configurable: true,
-      });
-      SHEETS.set(importSheet, {
-        rules: [],
-        disabled: false,
-        ownerNode: null,
-        href: importHref,
-        title: null,
-        mediaValue: 'all',
-        parentStyleSheet: sheet,
-        ownerRule: importRule,
-      });
-      rules.push(importRule);
-      continue;
-    }
-    if (rawRule!.__zipCounter !== undefined) {
-      Object.defineProperty(rawRule, '__zipSheet', {
-        value: sheet,
-        configurable: true,
-      });
-      rules.push(rawRule);
-      continue;
-    }
-    Object.defineProperty(rawRule, 'type', {
-      value: 1,
-      enumerable: true,
-      configurable: true,
-    });
-    rules.push(rawRule);
-  }
   SHEETS.set(sheet, {
-    rules: rules,
+    rules: [],
     disabled: false,
     ownerNode: null,
     href: null,
@@ -85,6 +47,12 @@ export function makeSheet(text: unknown): CSSStyleSheet {
     parentStyleSheet: null,
     ownerRule: null,
   });
+  var state = SHEETS.get(sheet);
+  var rules = state.rules as object[];
+  var rawRules = parseRules(text);
+  for (var index = 0; index < rawRules.length; index++) {
+    rules.push(makeRule(rawRules[index]!, null, sheet));
+  }
   return sheet;
 }
 

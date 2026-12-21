@@ -1,10 +1,18 @@
 import { host as zipHost } from 'zip:host';
 import { windowState } from '../../../../shared/window-state';
 import { ensureSmilLazy } from '../../../../shared/smil-lazy';
-import { COMPUTED, LINK_SHEETS, LINK_STATE, PREFETCH_STARTED, S } from './state';
+import {
+  COMPUTED,
+  LINK_SHEETS,
+  SHEETS,
+  LINK_STATE,
+  PREFETCH_STARTED,
+  RULE_DECL_RULES,
+  S,
+} from './state';
 import {
   dashedName,
-  elementOf,
+  declarationElement,
   find,
   isName,
   parse,
@@ -199,6 +207,13 @@ export function installPart2(): void {
       var emptySheet = makeSheet('');
       state.sheet = emptySheet;
       LINK_SHEETS.set(link, emptySheet);
+      var linkedState = SHEETS.get(emptySheet);
+      if (linkedState !== undefined) {
+        linkedState.ownerNode = link;
+        linkedState.href = link.getAttribute('href') || null;
+        linkedState.title = link.getAttribute('title') || '';
+        linkedState.mediaValue = link.getAttribute('media') || 'all';
+      }
       S.LINK_EPOCH += 1;
       try {
         var denied = new Event('error');
@@ -213,6 +228,13 @@ export function installPart2(): void {
       var sheet = makeSheet(text);
       state.sheet = sheet;
       LINK_SHEETS.set(link, sheet);
+      var linkedState = SHEETS.get(sheet);
+      if (linkedState !== undefined) {
+        linkedState.ownerNode = link;
+        linkedState.href = link.getAttribute('href') || null;
+        linkedState.title = link.getAttribute('title') || '';
+        linkedState.mediaValue = link.getAttribute('media') || 'all';
+      }
       S.LINK_EPOCH += 1;
       void triggerCssText(text, finalUrl, finalUrl, sheetPolicy, 0).then(function () {
         if (link.isConnected === true) dispatchLinkLoad(link);
@@ -246,6 +268,13 @@ export function installPart2(): void {
       var syncFailed = makeSheet('');
       state.sheet = syncFailed;
       LINK_SHEETS.set(link, syncFailed);
+      var linkedState = SHEETS.get(syncFailed);
+      if (linkedState !== undefined) {
+        linkedState.ownerNode = link;
+        linkedState.href = link.getAttribute('href') || null;
+        linkedState.title = link.getAttribute('title') || '';
+        linkedState.mediaValue = link.getAttribute('media') || 'all';
+      }
       S.LINK_EPOCH += 1;
       try {
         var syncError = new Event('error');
@@ -263,6 +292,13 @@ export function installPart2(): void {
       var failedSheet = makeSheet('');
       state.sheet = failedSheet;
       LINK_SHEETS.set(link, failedSheet);
+      var linkedState = SHEETS.get(failedSheet);
+      if (linkedState !== undefined) {
+        linkedState.ownerNode = link;
+        linkedState.href = link.getAttribute('href') || null;
+        linkedState.title = link.getAttribute('title') || '';
+        linkedState.mediaValue = link.getAttribute('media') || 'all';
+      }
       S.LINK_EPOCH += 1;
       try {
         var failure = new Event('error');
@@ -417,7 +453,7 @@ export function installPart2(): void {
       return serialize(itemsOf(this));
     },
     function (text) {
-      elementOf(this);
+      declarationElement(this);
       if (COMPUTED.has(this)) return;
       commit(this, parse(String(text)));
     },
@@ -426,8 +462,9 @@ export function installPart2(): void {
     return itemsOf(this).length;
   });
   accessor('parentRule', function () {
-    elementOf(this);
-    return null;
+    declarationElement(this);
+    var owner = RULE_DECL_RULES.get(this);
+    return owner === undefined ? null : owner;
   });
   accessor(
     'overlay',
@@ -471,7 +508,7 @@ export function installPart2(): void {
     if (COMPUTED.has(this)) {
       return;
     }
-    var element = elementOf(this);
+    var element = declarationElement(this);
     var rawText = value === null || value === undefined ? '' : String(value).trim();
     var text = prepareDeclaration(property, rawText, element);
     if (text === null) {

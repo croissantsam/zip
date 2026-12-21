@@ -43,6 +43,77 @@ pub enum LineJoin {
     Bevel,
 }
 
+/// One color stop of an SVG linear gradient.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgStop {
+    /// Position along the gradient line, from 0 to 1.
+    pub offset: f32,
+    /// Stop color as 8-bit sRGB with straight alpha.
+    pub color: [u8; 4],
+}
+
+/// One linear gradient fill of an SVG shape, in viewport pixels.
+///
+/// The gradient parameter at a viewport point `(x, y)` is `a * x + b * y + c`,
+/// because every affine transform of a linear gradient stays affine.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgGradient {
+    /// Coefficient of the viewport x coordinate in the gradient parameter.
+    pub a: f32,
+    /// Coefficient of the viewport y coordinate in the gradient parameter.
+    pub b: f32,
+    /// Constant term of the gradient parameter.
+    pub c: f32,
+    /// Color stops in ascending offset order.
+    pub stops: Vec<SvgStop>,
+}
+
+/// One colored tile rectangle of an SVG pattern.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgPatternRect {
+    /// Left edge in pattern user space.
+    pub x: f32,
+    /// Top edge in pattern user space.
+    pub y: f32,
+    /// Width in pattern user space.
+    pub width: f32,
+    /// Height in pattern user space.
+    pub height: f32,
+    /// Fill color as 8-bit sRGB with straight alpha.
+    pub color: [u8; 4],
+}
+
+/// One rectangular SVG pattern fill.
+///
+/// The pattern maps a viewport point to pattern user space with the affine
+/// `[x, y] = [a * vx + c * vy + e, b * vx + d * vy + f]`, then tiles the
+/// pattern box of size `tile_width` by `tile_height` at `origin`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgPattern {
+    /// Horizontal scale of the viewport to pattern space map.
+    pub a: f32,
+    /// Vertical shear of the viewport to pattern space map.
+    pub b: f32,
+    /// Horizontal shear of the viewport to pattern space map.
+    pub c: f32,
+    /// Vertical scale of the viewport to pattern space map.
+    pub d: f32,
+    /// Horizontal translation of the viewport to pattern space map.
+    pub e: f32,
+    /// Vertical translation of the viewport to pattern space map.
+    pub f: f32,
+    /// Tile origin x in pattern space.
+    pub origin_x: f32,
+    /// Tile origin y in pattern space.
+    pub origin_y: f32,
+    /// Tile width in pattern space.
+    pub tile_width: f32,
+    /// Tile height in pattern space.
+    pub tile_height: f32,
+    /// Tile rectangles in paint order.
+    pub rects: Vec<SvgPatternRect>,
+}
+
 /// One painted SVG shape, in viewport pixels.
 ///
 /// A shape carries one or more subpaths of straight segments, in paint order,
@@ -56,6 +127,10 @@ pub struct SvgShape {
     pub closed: Vec<bool>,
     /// Fill color as 8-bit sRGB with straight alpha; `None` paints no fill.
     pub fill: Option<[u8; 4]>,
+    /// Linear gradient fill; `None` when the fill is a plain color or absent.
+    pub fill_gradient: Option<SvgGradient>,
+    /// Rectangular pattern fill; `None` when the fill is not a pattern.
+    pub fill_pattern: Option<SvgPattern>,
     /// Stroke color as 8-bit sRGB with straight alpha; `None` paints no stroke.
     pub stroke: Option<[u8; 4]>,
     /// Stroke width in viewport pixels. Zero when the stroke paints nothing.

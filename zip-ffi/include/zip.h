@@ -164,8 +164,9 @@ ZipStatus zip_engine_copy_page_error(ZipEngine *engine,
 
 /*
  * Copies the pixels of the current page into a caller buffer: 8-bit RGBA,
- * row-major from the top row, four bytes per pixel, at the page viewport size.
- * out_width and out_height receive that size, and out_length the byte count.
+ * row-major from the top row, four bytes per pixel, at the page viewport size
+ * multiplied by the device scale. out_width and out_height receive that size,
+ * and out_length the byte count.
  * A buffer of that many bytes is required; a null or too small buffer returns
  * ZIP_STATUS_BUFFER_TOO_SMALL after writing the size. The page document stays
  * private to the engine: only pixels leave.
@@ -177,6 +178,17 @@ ZipStatus zip_engine_copy_page_pixels(ZipEngine *engine,
                                       uint32_t *out_width,
                                       uint32_t *out_height,
                                       size_t *out_length);
+
+/*
+ * Sets the device pixel ratio used to paint a page, such as 2.0 on a Retina
+ * screen. The viewport stays in CSS pixels; the copied page image is the
+ * viewport multiplied by `scale` pixels wide and tall, and text, borders and
+ * shadows paint at that resolution. Returns ZIP_STATUS_INVALID_ARGUMENT when
+ * `scale` is not finite or outside 0.5 to 4.0, which leaves the page unchanged.
+ */
+ZipStatus zip_engine_set_page_device_scale(ZipEngine *engine,
+                                           uint64_t page_id,
+                                           float scale);
 
 /*
  * Sets the default font of a page from a TrueType or OpenType file. The engine

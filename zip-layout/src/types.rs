@@ -6,11 +6,14 @@
 
 mod box_model;
 mod layout;
+mod scale;
 mod text;
 
 pub use box_model::{
     BODY_MARGIN, Background, BlendMode, BlockBox, BoxShadow, Clip, ContainingBlock, CornerShape,
     FilterOp, ImageLayer, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, Transform, TransformBox,
 };
-pub use layout::{Layout, LineCap, LineJoin, SvgShape};
+pub use layout::{
+    Layout, LineCap, LineJoin, SvgGradient, SvgPattern, SvgPatternRect, SvgShape, SvgStop,
+};
 pub use text::{BorderStyle, Decoration, Glyph, InlinePaint, TextRun};

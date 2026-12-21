@@ -77,16 +77,39 @@ interface ZipWorkerPort {
     enumerable: true,
     configurable: true,
   });
-  var locationObject;
+  function WorkerLocation() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.defineProperty(WorkerLocation.prototype, Symbol.toStringTag, {
+    value: 'WorkerLocation',
+    configurable: true,
+  });
+  Object.defineProperty(WorkerLocation.prototype, Symbol.for('zip.workerUrl'), {
+    value: null,
+    writable: true,
+    configurable: true,
+  });
+  var locationFields = [
+    'href',
+    'origin',
+    'protocol',
+    'host',
+    'hostname',
+    'port',
+    'pathname',
+    'search',
+    'hash',
+  ];
+  var backingUrl;
   if (typeof globalThis.URL === 'function') {
     try {
-      locationObject = new globalThis.URL(href);
+      backingUrl = new globalThis.URL(href);
     } catch (error) {
-      locationObject = null;
+      backingUrl = null;
     }
   }
-  if (locationObject === undefined || locationObject === null) {
-    locationObject = {
+  if (backingUrl === undefined || backingUrl === null) {
+    backingUrl = {
       href: href,
       origin: workerOrigin,
       protocol: 'http:',
@@ -96,12 +119,105 @@ interface ZipWorkerPort {
       pathname: '/',
       search: '',
       hash: '',
-      toString: function () {
-        return this.href;
-      },
     };
   }
-  (globalThis as unknown as { location: unknown }).location = locationObject;
+  var locationObject = Object.create(WorkerLocation.prototype);
+  Object.defineProperty(locationObject, Symbol.for('zip.workerUrl'), {
+    value: backingUrl,
+    configurable: true,
+  });
+  for (var locationIndex = 0; locationIndex < locationFields.length; locationIndex++) {
+    (function (field: string) {
+      Object.defineProperty(WorkerLocation.prototype, field, {
+        get: function () {
+          var url = (this as Record<symbol, Record<string, string>>)[Symbol.for('zip.workerUrl')];
+          return url === undefined ? '' : url[field] || '';
+        },
+        enumerable: true,
+        configurable: true,
+      });
+    })(locationFields[locationIndex]!);
+  }
+  Object.defineProperty(WorkerLocation.prototype, 'toString', {
+    value: function () {
+      var url = (this as Record<symbol, Record<string, string>>)[Symbol.for('zip.workerUrl')];
+      return url === undefined ? '' : url['href'] || '';
+    },
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+  (globalThis as unknown as { WorkerLocation: unknown }).WorkerLocation = WorkerLocation;
+  Object.defineProperty(WorkerGlobalScope.prototype, 'location', {
+    get: function () {
+      return locationObject;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, 'location', {
+    value: locationObject,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+
+  function WorkerNavigator() {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.defineProperty(WorkerNavigator.prototype, Symbol.toStringTag, {
+    value: 'WorkerNavigator',
+    configurable: true,
+  });
+  var navigatorObject = (globalThis as unknown as { navigator: Record<string, unknown> }).navigator;
+  if ((globalThis as unknown as { __zipSecureContext?: unknown }).__zipSecureContext === true) {
+    function NavigatorUAData() {
+      throw new TypeError('Illegal constructor');
+    }
+    Object.defineProperty(NavigatorUAData.prototype, Symbol.toStringTag, {
+      value: 'NavigatorUAData',
+      configurable: true,
+    });
+    var uaData = Object.create(NavigatorUAData.prototype);
+    Object.defineProperties(uaData, {
+      brands: { value: [], enumerable: true },
+      mobile: { value: false, enumerable: true },
+      platform: { value: '', enumerable: true },
+      getHighEntropyValues: {
+        value: function (hints: string[]) {
+          void hints;
+          return Promise.resolve({
+            brands: [],
+            mobile: false,
+            platform: '',
+            architecture: 'x86',
+            bitness: '64',
+            model: '',
+            platformVersion: '',
+            fullVersionList: [],
+            uaFullVersion: '',
+            wow64: false,
+            formFactors: [],
+          });
+        },
+        enumerable: true,
+      },
+      toJSON: {
+        value: function () {
+          return { brands: [], mobile: false, platform: '' };
+        },
+        enumerable: true,
+      },
+    });
+    Object.defineProperty(navigatorObject, 'userAgentData', {
+      value: uaData,
+      enumerable: true,
+      configurable: true,
+    });
+    (globalThis as unknown as { NavigatorUAData: unknown }).NavigatorUAData = NavigatorUAData;
+  }
+  Object.setPrototypeOf(navigatorObject, WorkerNavigator.prototype);
+  (globalThis as unknown as { WorkerNavigator: unknown }).WorkerNavigator = WorkerNavigator;
   (zipHost as unknown as ZipWorkerScopeGlobals).__zipCSPWorkerDocument = {
     URL: href,
     baseURI: href,

@@ -1,0 +1,8 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail imagebitmap-renderingcontext/bitmaprenderer-as-imagesource.html @wpt.imagebitmap-renderingcontext 3 tests, 2 passed, 1 failed, 0 timed out, 0.2s
+fail imagebitmap-renderingcontext/toBlob-origin-clean-offscreen.sub.html @wpt.imagebitmap-renderingcontext 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail imagebitmap-renderingcontext/transferFromImageBitmap-TransferToImageBitmap-offscreen.html @wpt.imagebitmap-renderingcontext 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail imagebitmap-renderingcontext/transferFromImageBitmap-TransferToImageBitmap-transferControlToOffscreen.html @wpt.imagebitmap-renderingcontext 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
+fail imagebitmap-renderingcontext/transferFromImageBitmap-detached.html @wpt.imagebitmap-renderingcontext 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s

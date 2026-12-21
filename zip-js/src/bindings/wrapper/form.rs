@@ -74,7 +74,7 @@ pub(crate) fn form_named_getter(
     }
     let _guard = enter_form_hook();
     let key = name.to_rust_string_lossy(scope);
-    if key.starts_with("__zip$") {
+    if key == "__node" || key.starts_with("__zip") {
         return Intercepted::kNo;
     }
     let holder = arguments.holder();
@@ -150,7 +150,7 @@ pub(crate) fn form_named_query(
     }
     let _guard = enter_form_hook();
     let key = name.to_rust_string_lossy(scope);
-    if key.starts_with("__zip$") {
+    if key == "__node" || key.starts_with("__zip") {
         return Intercepted::kNo;
     }
     let holder = arguments.holder();
@@ -181,7 +181,7 @@ pub(crate) fn form_named_definer(
     }
     let _guard = enter_form_hook();
     let key = name.to_rust_string_lossy(scope);
-    if key.starts_with("__zip$") {
+    if key == "__node" || key.starts_with("__zip") {
         return Intercepted::kNo;
     }
     let holder = arguments.holder();
@@ -210,7 +210,7 @@ pub(crate) fn form_named_deleter(
     }
     let _guard = enter_form_hook();
     let key = name.to_rust_string_lossy(scope);
-    if key.starts_with("__zip$") {
+    if key == "__node" || key.starts_with("__zip") {
         return Intercepted::kNo;
     }
     let holder = arguments.holder();

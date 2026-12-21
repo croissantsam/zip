@@ -103,23 +103,74 @@ export function upgrade(
   } catch (error) {
     STATES.set(element, { state: 'failed', def: definition, registry: registry });
     report(error);
-  } finally {
     setConstructing(previous);
+    return true;
   }
+  setConstructing(previous);
+  notifyUpgradeAttributes(element, definition);
   return true;
 }
 
 export function callCallback(
   callback: CustomCallback | null | undefined,
   element: CustomNode,
+  ...args: unknown[]
 ): void {
   if (callback === null || callback === undefined) {
     return;
   }
   try {
-    callback.call(element);
+    callback.apply(element, args);
   } catch (error) {
     report(error);
+  }
+}
+
+// Runs the attributeChangedCallback of `definition` for one attribute change
+// when the attribute is observed.
+export function notifyAttributeChanged(
+  definition: CustomDefinition,
+  element: CustomNode,
+  name: string,
+  oldValue: string | null,
+  newValue: string | null,
+  namespace: string | null,
+): void {
+  if (definition.observed.indexOf(name) === -1) {
+    return;
+  }
+  callCallback(definition.callbacks.attributeChanged, element, name, oldValue, newValue, namespace);
+}
+
+// Enqueues attributeChangedCallback for the attributes an element already has
+// when it upgrades.
+function notifyUpgradeAttributes(element: CustomNode, definition: CustomDefinition): void {
+  var list = element.attributes;
+  if (list === null || list === undefined) {
+    return;
+  }
+  var length = Number(list.length);
+  if (!isFinite(length) || length <= 0) {
+    return;
+  }
+  for (var index = 0; index < length; index++) {
+    var row = list[index];
+    if (row === undefined && typeof list.item === 'function') {
+      row = list.item(index) || undefined;
+    }
+    if (row === undefined || row === null) {
+      continue;
+    }
+    var name = row.localName !== undefined ? row.localName : row.name;
+    if (typeof name !== 'string') {
+      continue;
+    }
+    var value = row.value === undefined ? '' : String(row.value);
+    var namespace =
+      row.namespaceURI === undefined || row.namespaceURI === null || row.namespaceURI === ''
+        ? null
+        : row.namespaceURI;
+    notifyAttributeChanged(definition, element, name, null, value, namespace);
   }
 }
 

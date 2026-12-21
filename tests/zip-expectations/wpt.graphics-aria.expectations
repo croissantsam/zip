@@ -1,0 +1,4 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail graphics-aria/graphics-roles.html @wpt.graphics-aria 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s

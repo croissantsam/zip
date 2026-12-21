@@ -341,6 +341,41 @@ pub unsafe extern "C" fn zip_engine_copy_page_pixels(
     }
 }
 
+/// Sets the device pixel ratio used to paint a page.
+///
+/// The viewport stays in CSS pixels. A rendered page image then has a width
+/// and a height equal to the viewport multiplied by `scale`, and text, borders
+/// and shadows paint at that resolution. Returns
+/// [`ZipStatus::InvalidArgument`] when `scale` is not finite or outside 0.5 to
+/// 4.0, which leaves the page unchanged.
+///
+/// # Safety
+///
+/// `engine` must point to a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_engine_set_page_device_scale(
+    engine: *mut ZipEngine,
+    page_id: u64,
+    scale: f32,
+) -> ZipStatus {
+    // SAFETY: The caller guarantees a live handle for the duration of the call.
+    let engine = match unsafe { engine_mut(engine) } {
+        Ok(engine) => engine,
+        Err(status) => return status,
+    };
+    let Some(page_id) = PageId::from_raw(page_id) else {
+        return engine.set_failure(ZipStatus::InvalidArgument, "page_id must be non-zero");
+    };
+    match engine.engine.set_device_scale(page_id, scale) {
+        Ok(true) => ZipStatus::Ok,
+        Ok(false) => engine.set_failure(
+            ZipStatus::InvalidArgument,
+            "device scale must be finite and between 0.5 and 4.0",
+        ),
+        Err(error) => engine.set_engine_failure(&error),
+    }
+}
+
 /// Sets the default font of a page from a TrueType or OpenType file.
 ///
 /// The engine copies the bytes; the caller keeps ownership of `data`. Text
@@ -566,15 +601,19 @@ unsafe fn copy_page_pixels(
             return engine.set_engine_failure(&EngineError::UnknownPage(page_id));
         };
         let viewport = page.viewport();
+        let scale = page.device_scale();
         let image = if full {
             page.render_full()
         } else {
             page.render()
         };
+        let fallback_width = ((viewport.width() as f32) * scale).round().max(1.0) as u32;
+        let fallback_height = ((viewport.height() as f32) * scale).round().max(1.0) as u32;
+        let width = image.as_ref().map_or(fallback_width, |image| image.width());
         let height = image
             .as_ref()
-            .map_or(viewport.height(), |image| image.height());
-        (viewport.width(), height, image)
+            .map_or(fallback_height, |image| image.height());
+        (width, height, image)
     };
     let required = (width as usize)
         .saturating_mul(height as usize)

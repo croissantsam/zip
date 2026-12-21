@@ -87,7 +87,7 @@ pub(super) fn set_attribute_ns(
         None => prefix.as_deref(),
     };
     let observing = mutation::observing(scope);
-    let old = if observing {
+    let old = if observing || crate::custom_elements::active() {
         with_session(|session| {
             find_ns(&session.document, node, &namespace, &local)
                 .map(|attribute| attribute.value().to_owned())
@@ -125,6 +125,14 @@ pub(super) fn set_attribute_ns(
                 crate::connection::script_attribute_changed(scope, node, &local);
                 crate::connection::image_attribute_changed(scope, node, &local);
             }
+            crate::custom_elements::attribute_changed(
+                scope,
+                node,
+                &local,
+                old.as_deref(),
+                Some(&value),
+                (!namespace.is_empty()).then_some(namespace.as_str()),
+            );
             if observing {
                 mutation::announce_attribute_ns(scope, node, &local, &namespace, old.as_deref());
             }
@@ -169,7 +177,7 @@ pub(super) fn remove_attribute_ns(
     // attribute of the same local name may come first in the list, and it must
     // stay.
     let observing = mutation::observing(scope);
-    let old = if observing {
+    let old = if observing || crate::custom_elements::active() {
         with_session(|session| {
             find_ns(&session.document, node, &namespace, &local)
                 .map(|attribute| attribute.value().to_owned())
@@ -185,6 +193,14 @@ pub(super) fn remove_attribute_ns(
     });
     match result {
         Some(Ok(())) => {
+            crate::custom_elements::attribute_changed(
+                scope,
+                node,
+                &local,
+                old.as_deref(),
+                None,
+                (!namespace.is_empty()).then_some(namespace.as_str()),
+            );
             if observing && old.is_some() {
                 mutation::announce_attribute_ns(scope, node, &local, &namespace, old.as_deref());
             }

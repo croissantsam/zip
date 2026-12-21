@@ -72,6 +72,11 @@ for area in html css; do
     --results "target/wpt.$area.results" --complete
 done
 
+# Part 2i: every top-level area without a dedicated runner, then compare.
+# The area list is tests/tools/longtail-areas.txt; each run uses the 20 second
+# per-file limit its baseline was recorded with.
+tests/tools/run-longtail.sh
+
 # Part 2h: the wasm cases, then compare.
 cargo run -p zip-wpt-harness -- wasm --out target/wpt.wasm.results --details
 cargo run -p zip-conformance -- compare \

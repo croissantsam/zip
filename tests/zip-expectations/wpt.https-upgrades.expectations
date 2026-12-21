@@ -1,0 +1,8 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail https-upgrades/tentative/http-redirecting-to-http-redirecting-to-http.https.sub.html @wpt.https-upgrades 0 tests, 0 passed, 0 failed, 0 timed out, 25.0s
+fail https-upgrades/tentative/http-redirecting-to-http.https.sub.html @wpt.https-upgrades 0 tests, 0 passed, 0 failed, 0 timed out, 25.0s
+fail https-upgrades/tentative/http-redirecting-to-https.https.sub.html @wpt.https-upgrades 0 tests, 0 passed, 0 failed, 0 timed out, 25.0s
+fail https-upgrades/tentative/referrer.https.sub.html @wpt.https-upgrades 0 tests, 0 passed, 0 failed, 0 timed out, 25.0s
+fail https-upgrades/tentative/upgrade.https.sub.html @wpt.https-upgrades 0 tests, 0 passed, 0 failed, 0 timed out, 25.0s

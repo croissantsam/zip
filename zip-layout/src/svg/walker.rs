@@ -6,8 +6,8 @@ mod shapes;
 mod use_chain;
 
 use super::Walker;
-use super::gradient::parse_paint;
-use super::length::{Matrix, parse_length, parse_transform};
+use super::gradient::{Paint, parse_paint};
+use super::length::{Matrix, parse_length, parse_transform, parse_transform_checked};
 use super::rules::style_of;
 use super::values::{
     apply_alpha, intersect_clip, origin_in_box, parse_dashes, parse_opacity, property,
@@ -37,6 +37,11 @@ impl Walker<'_> {
             return;
         }
         let tag = element.name().to_ascii_lowercase();
+        let attribute_transform = element
+            .attributes()
+            .iter()
+            .find(|attribute| attribute.name().eq_ignore_ascii_case("transform"))
+            .map(|attribute| attribute.value().to_owned());
         let style = style_of(self.document, node, self.rules, parent_style, shadow_root);
         if style
             .get("display")
@@ -67,7 +72,13 @@ impl Walker<'_> {
         } else {
             let raw = style
                 .get("transform")
-                .map_or_else(Matrix::identity, |text| parse_transform(text));
+                .and_then(|text| parse_transform_checked(text))
+                .or_else(|| {
+                    attribute_transform
+                        .as_deref()
+                        .and_then(parse_transform_checked)
+                })
+                .unwrap_or_else(Matrix::identity);
             if style.contains_key("transform-origin") {
                 let fill_box = style.get("transform-box").is_some_and(|value| {
                     let value = value.trim().to_ascii_lowercase();
@@ -178,6 +189,25 @@ impl Walker<'_> {
         font: f32,
         matrix: Matrix,
     ) {
+        let mut local = [
+            f32::INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+        ];
+        for (subpath, _) in &subpaths {
+            for point in subpath {
+                local[0] = local[0].min(point[0]);
+                local[1] = local[1].min(point[1]);
+                local[2] = local[2].max(point[0]);
+                local[3] = local[3].max(point[1]);
+            }
+        }
+        let local_bounds = if local[0] <= local[2] {
+            [local[0], local[1], local[2] - local[0], local[3] - local[1]]
+        } else {
+            [0.0, 0.0, 0.0, 0.0]
+        };
         let mut transformed = Vec::with_capacity(subpaths.len());
         let mut closed = Vec::with_capacity(subpaths.len());
         for (subpath, is_closed) in subpaths {
@@ -209,22 +239,22 @@ impl Walker<'_> {
             .get("color")
             .and_then(|value| parse_paint(value, Some([0, 0, 0, 255])))
             .or(Some([0, 0, 0, 255]));
-        let mut bounds = [
-            f32::INFINITY,
-            f32::INFINITY,
-            f32::NEG_INFINITY,
-            f32::NEG_INFINITY,
-        ];
-        for point in transformed.iter().flatten() {
-            bounds[0] = bounds[0].min(point[0]);
-            bounds[1] = bounds[1].min(point[1]);
-            bounds[2] = bounds[2].max(point[0]);
-            bounds[3] = bounds[3].max(point[1]);
-        }
         let fill_paint = self.context_paint(style, "fill");
         let stroke_paint = self.context_paint(style, "stroke");
-        let fill = self.resolve_paint(&fill_paint, current, bounds);
-        let stroke = self.resolve_paint(&stroke_paint, current, bounds);
+        let fill = self.resolve_paint(&fill_paint, current, local_bounds, &matrix);
+        let stroke = match self.resolve_paint(&stroke_paint, current, local_bounds, &matrix) {
+            Some(Paint::Color(color)) => Some(color),
+            Some(Paint::Pattern(pattern)) => pattern.rects.first().map(|rect| rect.color),
+            Some(Paint::Gradient(gradient)) => {
+                let center = matrix.apply([
+                    local_bounds[0] + local_bounds[2] / 2.0,
+                    local_bounds[1] + local_bounds[3] / 2.0,
+                ]);
+                let t = gradient.a * center[0] + gradient.b * center[1] + gradient.c;
+                gradient_color(&gradient, t)
+            }
+            None => None,
+        };
         if fill.is_none() && stroke.is_none() {
             return;
         }
@@ -247,9 +277,35 @@ impl Walker<'_> {
         if hidden {
             return;
         }
-        let fill = fill
-            .map(|color| apply_alpha(color, opacity * fill_opacity))
-            .filter(|color| color[3] > 0);
+        let mut fill_pattern = None;
+        let fill = match fill {
+            Some(Paint::Color(color)) => {
+                let color = apply_alpha(color, opacity * fill_opacity);
+                (Some(color).filter(|color| color[3] > 0), None)
+            }
+            Some(Paint::Gradient(mut gradient)) => {
+                for stop in &mut gradient.stops {
+                    stop.color = apply_alpha(stop.color, opacity * fill_opacity);
+                }
+                gradient.stops.retain(|stop| stop.color[3] > 0);
+                let solid = gradient.stops.first().map(|stop| stop.color);
+                (solid, Some(gradient))
+            }
+            Some(Paint::Pattern(mut pattern)) => {
+                for rect in &mut pattern.rects {
+                    rect.color = apply_alpha(rect.color, opacity * fill_opacity);
+                }
+                pattern.rects.retain(|rect| rect.color[3] > 0);
+                if pattern.rects.is_empty() {
+                    (None, None)
+                } else {
+                    fill_pattern = Some(pattern);
+                    (None, None)
+                }
+            }
+            None => (None, None),
+        };
+        let (fill, fill_gradient) = fill;
         let non_scaling = style
             .get("vector-effect")
             .is_some_and(|value| value.trim().eq_ignore_ascii_case("non-scaling-stroke"));
@@ -269,7 +325,7 @@ impl Walker<'_> {
                 .map(|color| apply_alpha(color, opacity * stroke_opacity))
                 .filter(|color| color[3] > 0)
         };
-        if fill.is_none() && stroke.is_none() {
+        if fill.is_none() && fill_gradient.is_none() && fill_pattern.is_none() && stroke.is_none() {
             return;
         }
         let linecap = match style
@@ -333,6 +389,8 @@ impl Walker<'_> {
             subpaths: transformed,
             closed,
             fill,
+            fill_gradient,
+            fill_pattern,
             stroke,
             stroke_width,
             linecap,
@@ -343,4 +401,32 @@ impl Walker<'_> {
             clip: self.clip,
         });
     }
+}
+
+/// Returns the stop color of a linear gradient at one parameter value.
+fn gradient_color(gradient: &crate::types::SvgGradient, t: f32) -> Option<[u8; 4]> {
+    let first = gradient.stops.first()?;
+    if t <= first.offset {
+        return Some(first.color);
+    }
+    for pair in gradient.stops.windows(2) {
+        let (start, left) = (pair[0].offset, pair[0].color);
+        let (end, right) = (pair[1].offset, pair[1].color);
+        if t <= end {
+            let span = end - start;
+            let mix = if span <= 1.0e-6 {
+                1.0
+            } else {
+                ((t - start) / span).clamp(0.0, 1.0)
+            };
+            let mut color = [0_u8; 4];
+            for channel in 0..4 {
+                let a = f32::from(left[channel]);
+                let b = f32::from(right[channel]);
+                color[channel] = (a + (b - a) * mix).round().clamp(0.0, 255.0) as u8;
+            }
+            return Some(color);
+        }
+    }
+    gradient.stops.last().map(|stop| stop.color)
 }

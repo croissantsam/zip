@@ -1,0 +1,7 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail webhid/hid-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html @wpt.webhid 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
+fail webhid/hid-allowed-by-permissions-policy-attribute.https.sub.html @wpt.webhid 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
+fail webhid/hid-allowed-by-permissions-policy.https.sub.html @wpt.webhid 6 tests, 0 passed, 5 failed, 1 timed out, 0.5s
+fail webhid/idlharness.https.any.js @wpt.webhid 73 tests, 20 passed, 53 failed, 0 timed out, 0.3s

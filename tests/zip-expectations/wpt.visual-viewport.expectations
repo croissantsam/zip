@@ -1,0 +1,35 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+skip visual-viewport/helper-resize-event-on-load-overflowing-page.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail visual-viewport/page-and-offset-in-iframe.html @wpt.visual-viewport 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
+fail visual-viewport/resize-event-order.html @wpt.visual-viewport 2 tests, 0 passed, 2 failed, 0 timed out, 0.6s
+fail visual-viewport/scroll-event-order.html @wpt.visual-viewport 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
+fail visual-viewport/viewport-attribute-event-handlers-manual.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-dimensions-custom-scrollbars-manual.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
+fail visual-viewport/viewport-dimensions-scrollbars-manual.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 1.2s
+fail visual-viewport/viewport-no-resize-event-on-overflow-recalc.html @wpt.visual-viewport 1 tests, 0 passed, 0 failed, 0 timed out, 0.3s
+fail visual-viewport/viewport-no-scroll-event-on-layout-viewport-scroll.html @wpt.visual-viewport 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-no-scroll-event-on-layout-viewport-smooth-scroll-to-fractional-offset.html @wpt.visual-viewport 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-offset-manual.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-page-manual.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-read-size-causes-layout.html @wpt.visual-viewport 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-read-size-in-iframe-causes-layout.html @wpt.visual-viewport 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-resize-event-manual.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-resize-event-on-iframe-show.html @wpt.visual-viewport 1 tests, 0 passed, 0 failed, 1 timed out, 0.2s
+fail visual-viewport/viewport-resize-event-on-iframe-size-change.html @wpt.visual-viewport 1 tests, 0 passed, 0 failed, 1 timed out, 0.2s
+fail visual-viewport/viewport-resize-event-on-load-overflowing-page.html @wpt.visual-viewport 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
+fail visual-viewport/viewport-scale-clamped.html @wpt.visual-viewport 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-scale-iframe-manual.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
+fail visual-viewport/viewport-scale-manual.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-scroll-event-manual.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
+fail visual-viewport/viewport-scrollbars-cause-resize-in-iframe.html @wpt.visual-viewport 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
+fail visual-viewport/viewport-scrollbars-cause-resize.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.6s
+fail visual-viewport/viewport-type.html @wpt.visual-viewport 2 tests, 0 passed, 2 failed, 0 timed out, 0.3s
+fail visual-viewport/viewport-unscaled-scale-iframe.html @wpt.visual-viewport 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
+fail visual-viewport/viewport-unscaled-scale.html @wpt.visual-viewport 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
+fail visual-viewport/viewport-unscaled-scroll-iframe.html @wpt.visual-viewport 4 tests, 0 passed, 4 failed, 0 timed out, 0.3s
+fail visual-viewport/viewport-unscaled-scroll.html @wpt.visual-viewport 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
+fail visual-viewport/viewport-unscaled-size-iframe.html @wpt.visual-viewport 2 tests, 0 passed, 2 failed, 0 timed out, 0.7s
+fail visual-viewport/viewport-unscaled-size.html @wpt.visual-viewport 2 tests, 0 passed, 2 failed, 0 timed out, 0.6s
+fail visual-viewport/viewport-url-bar-changes-height-manual.html @wpt.visual-viewport 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s

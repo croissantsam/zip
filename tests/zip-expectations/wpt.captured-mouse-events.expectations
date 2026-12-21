@@ -1,0 +1,8 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail captured-mouse-events/capture-controller-oncapturedmousechange.https.html @wpt.captured-mouse-events 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
+fail captured-mouse-events/captured-mouse-event-constructor-inherited.html @wpt.captured-mouse-events 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
+fail captured-mouse-events/captured-mouse-event-constructor.html @wpt.captured-mouse-events 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
+fail captured-mouse-events/capturing-mouse-coordinates-manual.tentative.https.html @wpt.captured-mouse-events 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
+fail captured-mouse-events/idlharness.https.window.js @wpt.captured-mouse-events 18 tests, 2 passed, 16 failed, 0 timed out, 0.3s

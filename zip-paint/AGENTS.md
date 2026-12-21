@@ -9,7 +9,8 @@ one geometry produces the same pixels in any host.
 ## Public API
 
 - `paint(layout, viewport) -> Option<RgbaImage>`: paints one laid-out page into
-  a new canvas.
+  a new canvas. `paint_with_images` takes the decoded resources as shared
+  `Arc<RgbaImage>` values, so the caller can cache them without a copy.
 - `RgbaImage`: the canvas. Four bytes per pixel, row-major, red, green, blue,
   alpha; the first row is the top of the page.
 

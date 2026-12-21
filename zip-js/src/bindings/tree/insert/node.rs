@@ -35,7 +35,7 @@ pub(crate) fn node_append_child(
         None => return,
     }
     let observing = crate::mutation::observing(scope);
-    crate::realm::note_adoption(scope, parent, child);
+    let adoption = crate::realm::note_adoption(scope, parent, child);
     let landed = inserted_nodes(child);
     let added = if observing {
         landed.clone()
@@ -98,6 +98,9 @@ pub(crate) fn node_append_child(
                     .unwrap_or(None);
                 crate::mutation::announce_child_list(scope, parent, &added, &[], previous, None);
             }
+            if let Some((old, new)) = adoption {
+                crate::custom_elements::adopted(scope, child, old, new);
+            }
             crate::connection::post_connection(scope, parent, &landed);
             crate::interfaces::form_inserted(scope, child);
             for inserted in &landed {
@@ -156,7 +159,7 @@ pub(crate) fn node_insert_before(
         None => return,
     }
     let observing = crate::mutation::observing(scope);
-    crate::realm::note_adoption(scope, parent, child);
+    let adoption = crate::realm::note_adoption(scope, parent, child);
     let landed = inserted_nodes(child);
     let added = if observing {
         landed.clone()
@@ -223,6 +226,9 @@ pub(crate) fn node_insert_before(
                     previous,
                     reference,
                 );
+            }
+            if let Some((old, new)) = adoption {
+                crate::custom_elements::adopted(scope, child, old, new);
             }
             crate::connection::post_connection(scope, parent, &landed);
             crate::interfaces::form_inserted(scope, child);

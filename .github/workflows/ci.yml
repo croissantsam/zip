@@ -237,6 +237,22 @@ jobs:
               --results "target/wpt.$area.results" --complete
           done
 
+  conformance-wpt-longtail:
+    name: WPT long-tail areas
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the long-tail area harnesses
+        run: tests/tools/run-longtail.sh
+
   c-abi:
     name: C ABI
     runs-on: ubuntu-latest

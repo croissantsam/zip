@@ -124,6 +124,9 @@ pub(super) fn intersect_clip(outer: Option<[f32; 4]>, inner: [f32; 4]) -> Option
 }
 
 /// Reads `transform-origin` offsets inside one reference box, defaulting to its origin.
+///
+/// A value outside the CSS `transform-origin` grammar falls back to the origin
+/// of the box, as the SVG presentation attribute asks.
 pub(super) fn origin_in_box(text: Option<&str>, box_: [f32; 4], font: f32) -> [f32; 2] {
     let [box_x, box_y, box_width, box_height] = box_;
     let default = [box_x, box_y];
@@ -131,36 +134,85 @@ pub(super) fn origin_in_box(text: Option<&str>, box_: [f32; 4], font: f32) -> [f
         return default;
     };
     let words: Vec<&str> = text.split_whitespace().collect();
-    if words.is_empty() {
+    if words.is_empty() || words.len() > 2 {
         return default;
     }
-    let coordinate = |word: &str, basis: f32, size: f32, start: f32, end: f32| -> Option<f32> {
-        let lower = word.to_ascii_lowercase();
-        match lower.as_str() {
-            "left" | "top" => Some(start),
-            "center" => Some(start + size / 2.0),
-            "right" | "bottom" => Some(end),
-            _ => {
-                let value = parse_length(word, basis, font)?;
-                Some(start + value)
-            }
+    let fraction_of =
+        |value: f32, basis: f32| -> f32 { if basis > 0.0 { value / basis } else { 0.0 } };
+    let h_frac = |lower: &str| -> Option<f32> {
+        match lower {
+            "left" => Some(0.0),
+            "center" => Some(0.5),
+            "right" => Some(1.0),
+            _ => None,
+        }
+    };
+    let v_frac = |lower: &str| -> Option<f32> {
+        match lower {
+            "top" => Some(0.0),
+            "center" => Some(0.5),
+            "bottom" => Some(1.0),
+            _ => None,
         }
     };
     if words.len() == 1 {
         let lower = words[0].to_ascii_lowercase();
-        if lower == "top" || lower == "bottom" {
-            let y = coordinate(words[0], box_height, box_height, box_y, box_y + box_height)
-                .unwrap_or(box_y);
-            return [box_x + box_width / 2.0, y];
-        }
-        let x =
-            coordinate(words[0], box_width, box_width, box_x, box_x + box_width).unwrap_or(box_x);
-        return [x, box_y + box_height / 2.0];
+        let (x, y) = if let Some(y) = match lower.as_str() {
+            "top" => Some(0.0),
+            "bottom" => Some(1.0),
+            _ => None,
+        } {
+            (0.5, y)
+        } else if let Some(x) = h_frac(&lower) {
+            (x, 0.5)
+        } else if let Some(value) = parse_length(words[0], box_width, font) {
+            (fraction_of(value, box_width), 0.5)
+        } else {
+            return default;
+        };
+        return [box_x + x * box_width, box_y + y * box_height];
     }
-    let x = coordinate(words[0], box_width, box_width, box_x, box_x + box_width).unwrap_or(box_x);
-    let y =
-        coordinate(words[1], box_height, box_height, box_y, box_y + box_height).unwrap_or(box_y);
-    [x, y]
+    let lower0 = words[0].to_ascii_lowercase();
+    let lower1 = words[1].to_ascii_lowercase();
+    let h_only = |lower: &str| matches!(lower, "left" | "right");
+    let v_only = |lower: &str| matches!(lower, "top" | "bottom");
+    let is_kw0 = h_frac(&lower0).is_some() || v_frac(&lower0).is_some();
+    let is_kw1 = h_frac(&lower1).is_some() || v_frac(&lower1).is_some();
+    let len0 = parse_length(words[0], box_width, font);
+    let len1 = parse_length(words[1], box_height, font);
+    let (fx, fy) = if is_kw0 && is_kw1 {
+        if h_only(&lower0) {
+            let Some(y) = v_frac(&lower1) else {
+                return default;
+            };
+            (h_frac(&lower0).unwrap_or(0.5), y)
+        } else if v_only(&lower0) {
+            let Some(x) = h_frac(&lower1) else {
+                return default;
+            };
+            (x, v_frac(&lower0).unwrap_or(0.0))
+        } else if h_only(&lower1) {
+            (h_frac(&lower1).unwrap_or(0.5), 0.5)
+        } else if v_only(&lower1) {
+            (0.5, v_frac(&lower1).unwrap_or(0.5))
+        } else {
+            (0.5, 0.5)
+        }
+    } else {
+        if v_only(&lower0) || h_only(&lower1) {
+            return default;
+        }
+        let Some(x) = h_frac(&lower0).or_else(|| len0.map(|value| fraction_of(value, box_width)))
+        else {
+            return default;
+        };
+        let Some(y) = v_frac(&lower1).or_else(|| len1.map(|value| fraction_of(value, box_height)))
+        else {
+            return default;
+        };
+        (x, y)
+    };
+    [box_x + fx * box_width, box_y + fy * box_height]
 }
 
 /// Reads `transform-origin` against a viewport, defaulting to its centre.

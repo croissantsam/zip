@@ -89,11 +89,16 @@ pub(super) fn load_worker_script(
     if !is_javascript_mime(loaded.content_type.as_deref()) {
         return None;
     }
-    let final_url = if loaded.url.is_empty() {
+    let mut final_url = if loaded.url.is_empty() {
         url.to_owned()
     } else {
         loaded.url
     };
+    if let Some(hash) = url.find('#')
+        && !final_url.contains('#')
+    {
+        final_url.push_str(&url[hash..]);
+    }
     let policy = loaded
         .referrer_policy
         .or_else(|| Some("strict-origin-when-cross-origin".to_owned()));

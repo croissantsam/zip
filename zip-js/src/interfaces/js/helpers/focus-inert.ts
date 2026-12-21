@@ -289,6 +289,17 @@ export function inputType(element: El) {
 export function elementById(root: El, id: string) {
   if (root === null || root === undefined) return null;
   if (root.nodeType === 1 && plainGet(root, 'id') === id) return root;
+  var owner = root as unknown as { getElementById?: (name: string) => El | null };
+  if (typeof owner.getElementById === 'function') {
+    var candidate = owner.getElementById(id);
+    if (candidate !== null && candidate !== undefined) {
+      var found =
+        typeof candidate.getAttributeNS === 'function'
+          ? candidate.getAttributeNS(null, 'id')
+          : candidate.getAttribute('id');
+      if (found === id) return candidate;
+    }
+  }
   if (typeof root.querySelectorAll !== 'function') return null;
   var all = root.querySelectorAll('*');
   for (var index = 0; index < all.length; index += 1) {

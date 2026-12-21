@@ -1,5 +1,5 @@
 import { host as zipHost } from 'zip:host';
-import { ELEMENTS, MATHML_NS, S, SVG_NS } from './state';
+import { ELEMENTS, MATHML_NS, RULE_DECLS, S, SVG_NS } from './state';
 import { isMathmlElement } from './trees';
 import { childElementIndex } from './mathml';
 import type { StyleItem } from './computed-values';
@@ -82,6 +82,12 @@ export function elementOf(target: CSSStyleDeclaration): Element {
     throw new TypeError('Illegal invocation');
   }
   return element;
+}
+
+export function declarationElement(target: CSSStyleDeclaration): Element | null {
+  var element = ELEMENTS.get(target);
+  if (element !== undefined) return element;
+  return RULE_DECLS.has(target) ? null : elementOf(target);
 }
 
 export function requireElement(node: Element | null | undefined): Element {

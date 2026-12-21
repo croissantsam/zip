@@ -1,0 +1,9 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail beacon/beacon-basic.https.window.js @wpt.beacon 25 tests, 10 passed, 15 failed, 0 timed out, 3.1s
+fail beacon/beacon-cors.https.window.js @wpt.beacon 10 tests, 5 passed, 5 failed, 0 timed out, 2.6s
+fail beacon/beacon-url-encoding-euc-kr.https.html @wpt.beacon 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
+fail beacon/headers/header-content-type-and-body.html @wpt.beacon 0 tests, 0 passed, 0 failed, 0 timed out, 12.1s
+fail beacon/headers/header-origin-same-origin.html @wpt.beacon 4 tests, 2 passed, 2 failed, 0 timed out, 0.8s
+fail beacon/idlharness.any.js @wpt.beacon 16 tests, 13 passed, 3 failed, 0 timed out, 0.7s

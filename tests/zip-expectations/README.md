@@ -54,10 +54,18 @@ their areas, through the same harness. The `wpt.conformance-checkers.expectation
 not recorded there. `zip-wpt-reftest` also accepts an `svg/` filter and renders
 root `.svg` documents, but the full `svg/` reftest set stays in
 `wpt.svg.expectations` as harness skips until a full reftest baseline moves
-that ownership. The `wpt.url.expectations` entries cover the JSON cases of
-`url/`, run by `zip-wpt-url` against the `whatwg-url-parser` brick. The
+that ownership. The `wpt.url.expectations` entries cover the JSON cases of `url/`, run by
+`zip-wpt-url` against the `whatwg-url-parser` brick. The
 `wpt.url-harness.expectations` entries cover the `.html` and `.xhtml` documents
 and the script tests of `url/`, run by `zip-wpt-harness`.
+
+Every other top-level WPT area has its own `wpt.<area>.expectations` file,
+with the lowercase area name as slug (for example `wpt.wai-aria.expectations`,
+`wpt.scroll-animations.expectations` and `wpt.fileapi.expectations`). The
+areas are listed in `tests/tools/longtail-areas.txt` and run through
+`zip-wpt-harness` by `tests/tools/run-longtail.sh` with a 20 second per-file
+limit. Some of their files need hardware, a worker runtime, a network service
+or WebDriver; the harness records them as a failure or skip with a reason.
 
 ## Why these files exist
 

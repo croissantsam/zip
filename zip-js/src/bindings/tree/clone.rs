@@ -19,6 +19,7 @@ pub(crate) fn node_clone(
         Some(Ok(clone)) => {
             crate::shadow::clone_shadow(scope, node, clone);
             crate::interfaces::copy_clone_state(scope, node, clone);
+            crate::custom_elements::upgrade_nodes(scope, &[clone]);
             return_value.set(node_object(scope, clone).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),

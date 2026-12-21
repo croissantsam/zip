@@ -8,7 +8,7 @@ import { normalizeSvgSpecified } from './normalize-svg';
 import {
   PROPERTIES,
   camelCase,
-  elementOf,
+  declarationElement,
   find,
   parse,
   put,
@@ -94,7 +94,7 @@ export function installPart3(): void {
         },
         function (value) {
           if (COMPUTED.has(this)) return;
-          var element = elementOf(this);
+          var element = declarationElement(this);
           var rawText = value === null || value === undefined ? '' : String(value).trim();
           var text = prepareDeclaration(name, rawText, element);
           if (text === null) return;

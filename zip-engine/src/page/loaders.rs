@@ -41,14 +41,21 @@ impl Page {
     /// no glyph for, in registration order. Returns false when the bytes do
     /// not parse, which leaves the page unchanged.
     pub fn set_font(&mut self, kind: FontKind, data: &[u8]) -> bool {
-        let mut fonts = self.fonts.borrow_mut();
-        match kind {
-            FontKind::Regular => fonts.set_default(data),
-            FontKind::Bold => fonts.set_default_variant(true, false, data),
-            FontKind::Italic => fonts.set_default_variant(false, true, data),
-            FontKind::BoldItalic => fonts.set_default_variant(true, true, data),
-            FontKind::Fallback => fonts.add_fallback(data),
+        let changed = {
+            let mut fonts = self.fonts.borrow_mut();
+            match kind {
+                FontKind::Regular => fonts.set_default(data),
+                FontKind::Bold => fonts.set_default_variant(true, false, data),
+                FontKind::Italic => fonts.set_default_variant(false, true, data),
+                FontKind::BoldItalic => fonts.set_default_variant(true, true, data),
+                FontKind::Fallback => fonts.add_fallback(data),
+            }
+        };
+        if changed {
+            self.fonts_revision = self.fonts_revision.wrapping_add(1);
+            *self.render_cache.borrow_mut() = None;
         }
+        changed
     }
 
     /// Registers a font file under a family name.
@@ -59,8 +66,15 @@ impl Page {
     /// draws with the face that matches the requested weight and style.
     /// Returns false when the bytes do not parse.
     pub fn add_font_family(&mut self, family: &str, data: &[u8]) -> bool {
-        let mut fonts = self.fonts.borrow_mut();
-        fonts.add_face(family, data)
+        let changed = {
+            let mut fonts = self.fonts.borrow_mut();
+            fonts.add_face(family, data)
+        };
+        if changed {
+            self.fonts_revision = self.fonts_revision.wrapping_add(1);
+            *self.render_cache.borrow_mut() = None;
+        }
+        changed
     }
 
     /// Sets the loader of local resources of the page.
@@ -76,6 +90,34 @@ impl Page {
         loader: Option<Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync + 'static>>,
     ) {
         self.resource_loader = loader.map(ResourceLoader);
+        self.clear_image_cache();
+    }
+
+    /// Drops the bytes and layout the page keeps between renders.
+    ///
+    /// The decoded images live in the cache shared by the engine, keyed by
+    /// content, so they stay valid for other tabs.
+    pub(crate) fn clear_image_cache(&mut self) {
+        self.resource_bytes.borrow_mut().clear();
+        *self.render_cache.borrow_mut() = None;
+    }
+
+    /// Returns the bytes of one resource URL, from the per-page byte cache or
+    /// from the loader. `None` is cached too, so a missing file is not looked
+    /// up again on every render.
+    pub(crate) fn load_resource_cached(
+        &self,
+        loader: &super::ResourceLoader,
+        url: &str,
+    ) -> Option<Vec<u8>> {
+        if let Some(entry) = self.resource_bytes.borrow().get(url) {
+            return entry.clone();
+        }
+        let bytes = (loader.0)(url);
+        self.resource_bytes
+            .borrow_mut()
+            .insert(url.to_owned(), bytes.clone());
+        bytes
     }
 
     /// Sets the function that loads the source of a frame.

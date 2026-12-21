@@ -7,12 +7,22 @@ Zip is in development. These gaps are work in progress, not technical debt.
 
 - `css/` testharness files that need ES modules or workers. The `css/` reftests
   carry their own skips in `wpt.reftest.expectations`.
-- The long tail of WPT areas that has no suite of its own (expanded in
-  "The record"). The largest of them, `scroll-animations/`, is planned in
-  [`scroll-animations-plan.md`](../scroll-animations-plan.md): the harness
-  already runs it, and neither scroll geometry nor a timeline model
-  exists yet. `webaudio/` now has its own row in "The record" and its plan
-  is [`webaudio-plan.md`](../webaudio-plan.md).
+- Every top-level WPT area now runs through `zip-wpt-harness`, recorded in
+  `tests/zip-expectations/wpt.<area>.expectations` and listed in
+  `tests/tools/longtail-areas.txt`. The largest of them,
+  `scroll-animations/`, is planned in
+  [`scroll-animations-plan.md`](../scroll-animations-plan.md); its harness
+  baseline exists but the scroll geometry and timeline model do not.
+  `webaudio/` has its own row in "The record" and its plan is
+  [`webaudio-plan.md`](../webaudio-plan.md).
+- Tests that need a real browser through WebDriver, a worker runtime, a
+  device or an external service (`webrtc/`, `webxr/`, `webauthn/`,
+  `geolocation/`, media capture and similar) run, fail or time out in the
+  harness and carry a recorded expectation line; they cannot pass until Zip
+  implements the page API or a WebDriver bridge. The harness gives each file
+  a 20 second limit and has no WebDriver harness.
+- Every area with a run now has its own expectation file, so no top-level
+  WPT area is left `Not run`.
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`
   files, which another file includes.
 - Tests that need a popup, a worker runtime, ES modules or a second origin.
