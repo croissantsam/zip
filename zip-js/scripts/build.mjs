@@ -14,11 +14,12 @@
 //
 // Syntax errors in a bundle stop the build.
 
-import { readFileSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { API, DiagnosticCategory, ModuleKind, NewLineKind, ScriptTarget } from 'tsrs/sync';
 import { ensureEditorTypes } from './editor-types.mjs';
+import { defaultInterfacesDir, webidlParserPath } from './webidl-dts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifestPath = join(root, 'scripts', 'bundles.json');
@@ -133,15 +134,27 @@ if (mode === 'watch') {
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {
+        ensureEditorTypes();
         run('watch');
       } catch (error) {
         console.error(String(error));
       }
     }, 100);
   };
-  watch(join(root, 'src'), { recursive: true }, trigger);
-  watch(manifestPath, trigger);
-  console.log('watching src/ for changes (Ctrl+C stops)');
+  const watchTargets = [
+    { path: join(root, 'src'), recursive: true },
+    { path: manifestPath },
+    { path: defaultInterfacesDir, recursive: true },
+    { path: webidlParserPath },
+    { path: join(root, 'scripts', 'webidl-dts.mjs') },
+    { path: join(root, 'scripts', 'webidl-supplement.d.ts') },
+    { path: join(root, 'scripts', 'editor-types.mjs') },
+  ];
+  for (const target of watchTargets) {
+    if (!existsSync(target.path)) continue;
+    watch(target.path, target.recursive ? { recursive: true } : {}, trigger);
+  }
+  console.log('watching src/, WebIDL interfaces and generator scripts (Ctrl+C stops)');
 } else {
   let ok = false;
   try {

@@ -2014,7 +2014,7 @@
       globalThis.setTimeout(callback as () => void, 0);
       return;
     }
-    Promise.resolve().then(callback as () => void);
+    void Promise.resolve().then(callback as () => void);
   }
 
   function MessagePort() {

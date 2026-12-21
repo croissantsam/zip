@@ -22,12 +22,12 @@ Run them in `zip-js/`:
 npm install    # once, installs tsrs and Oxc
 npm run types  # write generated-types/ for the editor
 npm run build  # transpile every bundle and write the .js files
-npm run dev    # watch src/ and bundles.json, rebuild on each change
+npm run dev    # watch src/, WebIDL and generators; rebuild and refresh types
 npm run check  # fail if a .js file is missing or out of date
-npm run lint   # lint every bundle with Oxc (oxlint)
+npm run lint   # lint every bundle with Oxc (oxlint), including no `any`
 npm run format # format src and scripts with Oxc (oxfmt)
 npm run format:check # fail if src or scripts need formatting
-npm run typecheck # typecheck every bundle; no `any` type allowed
+npm run typecheck # typecheck every bundle
 npm run verify   # format:check, lint, typecheck and check in order
 npm run webidl # print the DOM declarations generated from WPT WebIDL
 ```
@@ -48,8 +48,8 @@ sources. Cargo runs the build automatically through `build.rs`, so a committed
   pinned WPT WebIDL) and `generated-types/host-globals.d.ts` (`__zip*` host
   bridges). The directory is ignored by Git. `npm run build`, `lint` and
   `typecheck` rewrite it when it is missing or older than a `.ts` source, a
-  WPT `.idl` file or the generator; `build.rs` watches the same inputs.
-  `npm run types` forces a rewrite.
+  WPT `.idl` file, the generator or its parser; `npm run dev` and `build.rs`
+  watch the same inputs. `npm run types` forces a rewrite.
 - `npx tsrs --lsp -stdio` (or any TypeScript language server) works directly on
   every `src/**/*.ts` bundle. The compiler options come from `tsconfig.json`
   with the TypeScript DOM library replaced by the WebIDL declarations.
@@ -63,13 +63,18 @@ sources. Cargo runs the build automatically through `build.rs`, so a committed
   the file, line and column the caller edits.
 - If `generated-types/` is missing, `npm run lint` writes it first so the
   type-aware pass has the WebIDL and `__zip*` declarations.
-- `.oxlintrc.json` turns on the `correctness` category as errors. Rules that
-  contradict the WebIDL compatibility code (unused variables, `no-this-alias`,
-  `no-eval`, control characters in regular expressions, and similar style
-  rules) are off, as are the type-aware rules that the existing bundles do not
-  pass yet (`no-base-to-string`, `no-redundant-type-constituents`,
-  `no-floating-promises`, `no-meaningless-void-operator`, `no-implied-eval`,
-  `unbound-method`). Add a new rule only when the current bundles pass it.
+- `.oxlintrc.json` turns on the `correctness` and `perf` categories as
+  errors, plus the rules `no-misused-promises`, `await-thenable`,
+  `no-floating-promises`, `no-explicit-any`, `no-dynamic-delete`,
+  `no-array-delete`, `no-misused-spread` and `no-useless-spread`.
+  `no-await-in-loop` is off because sequential async loops are intentional.
+  Rules that contradict the WebIDL compatibility code
+  (unused variables, `no-this-alias`, `no-eval`, control characters in regular
+  expressions, and similar style rules) are off, as are type-aware rules the
+  existing bundles do not pass yet (`no-base-to-string`,
+  `no-redundant-type-constituents`, `no-unnecessary-type-assertion`,
+  `no-meaningless-void-operator`, `no-implied-eval`, `unbound-method`). Add a
+  new rule only when the current bundles pass it.
 - A lint failure blocks the `typescript` CI job, together with `check`,
   `format:check` and `typecheck`.
 
@@ -96,8 +101,9 @@ sources. Cargo runs the build automatically through `build.rs`, so a committed
 
 - The DOM types are generated from the pinned WebIDL in
   `tests/wpt/interfaces/*.idl` with the `webidl2` parser that ships in
-  `tests/wpt/resources/webidl2`. `scripts/webidl-dts.mjs` builds them in memory
-  on every `npm run typecheck`, so the checked signatures follow the same
+  `tests/wpt/resources/webidl2`. `scripts/webidl-dts.mjs` builds them in
+  memory when `scripts/editor-types.mjs` writes `generated-types/`; `typecheck`
+  and `lint` read those files, so the checked signatures follow the same
   specification version as the conformance suite. No `.d.ts` is committed;
   `npm run types` writes them to `generated-types/` for the editor.
 - `scripts/webidl-supplement.d.ts` holds the TypeScript helpers that TypeScript's
@@ -123,7 +129,7 @@ sources. Cargo runs the build automatically through `build.rs`, so a committed
 - The compiler is `tsrs` (the Rust port of TypeScript 7), run by
   `scripts/typecheck.mjs` over a temporary project. The compiler options come
   from `tsconfig.json` (ESNext target, ESNext module, bundler resolution,
-  `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
+  `types: []`, `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
   `noImplicitOverride`, `noPropertyAccessFromIndexSignature`,
   `useUnknownInCatchVariables`, `noImplicitReturns`,
   `noFallthroughCasesInSwitch`). `typecheck.mjs` forces `lib: ["ESNext"]` and
@@ -132,15 +138,14 @@ sources. Cargo runs the build automatically through `build.rs`, so a committed
   at the end, so it is a module without moving any line. Every parameter, `this`
   in a method, and local value must have a real type or a contextual type.
   Diagnostics point at the source file, line and column the caller edits.
-- The `any` type is forbidden. `npm run typecheck` parses every bundle with
-  `oxc-parser` and fails on every `TSAnyKeyword` node with its file, line and
-  column.
+- The `any` type is forbidden. `npm run lint` rejects it with
+  `typescript/no-explicit-any`.
 - Fix a type error with a real type, a small local interface, `unknown` plus
   narrowing, or an assertion to a structural type. Never use `@ts-nocheck`,
   `@ts-ignore` or `@ts-expect-error`.
 - The `__zip*` host bridges are installed by Rust at runtime. Their
   declaration is `(...args: unknown[]) => unknown`, generated by
-  `scripts/typecheck.mjs`. Cast the result of a bridge call
+  `scripts/editor-types.mjs`. Cast the result of a bridge call
   (`(__zipFoo(x) as string)`) and cast an object-like bridge before a property
   access. Declare no local `declare var` for a bridge.
 - Browser globals come from the generated WebIDL declarations. Their

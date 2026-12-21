@@ -2021,7 +2021,7 @@
             dispatchHashChange(beforeRecord.url, rec.url);
           }
           if (!intercepted) {
-            Promise.resolve().then(function () {
+            void Promise.resolve().then(function () {
               dispatchCurrentEntryChange(self, 'traverse', before);
             });
           }
@@ -2037,7 +2037,7 @@
       if (typeof setTimeout === 'function') {
         setTimeout(begin, 0);
       } else {
-        Promise.resolve().then(begin);
+        void Promise.resolve().then(begin);
       }
       return { committed: committed, finished: finished };
     }
@@ -2109,10 +2109,10 @@
           }
           Promise.resolve(chain).then(success, failure);
         } else {
-          Promise.resolve().then(success);
+          void Promise.resolve().then(success);
         }
       } else {
-        Promise.resolve().then(success);
+        void Promise.resolve().then(success);
       }
     }
     __finishIntercept(event: NavigateEvent, entry: NavigationHistoryEntry, pre?: FinishPre) {
@@ -2457,7 +2457,7 @@
         var reason = abortError('The navigation was aborted');
         var self = this;
         var addressText = event.__zipAddress;
-        Promise.resolve().then(function () {
+        void Promise.resolve().then(function () {
           self.dispatchEvent(navigateErrorEvent(reason, addressText));
         });
         return { canceled: true, error: reason };

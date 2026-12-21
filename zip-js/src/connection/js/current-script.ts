@@ -758,7 +758,7 @@
         } else if (PARSING > 0) {
           DEFERRED_EXTERNAL.push(task);
         } else {
-          Promise.resolve().then(task);
+          void Promise.resolve().then(task);
         }
         return null;
       }
@@ -878,7 +878,7 @@
           : undefined
       ) as [unknown, unknown, unknown?, unknown?] | null | undefined;
       if (loaded === null || loaded === undefined) {
-        Promise.resolve().then(function () {
+        void Promise.resolve().then(function () {
           done(null, null, false);
         });
         return;
@@ -887,7 +887,7 @@
       var type = loaded[1] !== undefined ? loaded[1] : null;
       var nosniff = loaded[2] === true;
       var finalUrl = typeof loaded[3] === 'string' ? loaded[3] : '';
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         done(text, type, nosniff, finalUrl);
       });
       return;
@@ -957,7 +957,7 @@
         },
       );
     } catch (error) {
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         done(null, null, false);
       });
     }
@@ -1516,7 +1516,7 @@
       return;
     }
     if (url!.indexOf('data:') === 0) {
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         scheduleEvent('error');
       });
       return;
@@ -1662,7 +1662,7 @@
           pendingDocument && typeof pendingDocument.__zipLoadEpoch === 'number'
             ? pendingDocument.__zipLoadEpoch
             : 0;
-        Promise.resolve().then(function () {
+        void Promise.resolve().then(function () {
           IMAGE_PENDING.delete(node);
           var owner = (node.ownerDocument || globalThis.document) as ConnDocument;
           var epoch = owner && typeof owner.__zipLoadEpoch === 'number' ? owner.__zipLoadEpoch : 0;

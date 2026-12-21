@@ -182,7 +182,7 @@ interface ZipWorkerPort {
       }
       if (typeof port.onmessage === 'function') {
         try {
-          port.onmessage.call(port, event);
+          port.onmessage(event);
         } catch (error) {}
       }
       return;

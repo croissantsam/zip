@@ -374,7 +374,7 @@
     }
     if (typeof target.__zipOnMessage === 'function') {
       try {
-        target.__zipOnMessage.call(target, event);
+        target.__zipOnMessage(event);
       } catch (error) {}
     }
   };
@@ -404,13 +404,13 @@
       } catch (error) {}
       if (typeof worker.__zipOnError === 'function') {
         try {
-          worker.__zipOnError.call(worker, workerEvent.message, '', 0, 0, null);
+          worker.__zipOnError(workerEvent.message, '', 0, 0, null);
         } catch (error) {}
       }
     }
     if (typeof target.__zipOnError === 'function') {
       try {
-        target.__zipOnError.call(target, event.message, '', 0, 0, null);
+        target.__zipOnError(event.message, '', 0, 0, null);
       } catch (error) {}
     }
   };

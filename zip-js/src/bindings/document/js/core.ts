@@ -231,7 +231,7 @@
         resolve(face);
       }
       if (face.__zipBuffer) {
-        Promise.resolve().then(function () {
+        void Promise.resolve().then(function () {
           parseLoadedFont(face, face.__zipBuffer);
           finish();
         });
@@ -239,7 +239,7 @@
       }
       var url = fontSourceUrl(face);
       if (url === null || typeof fetch !== 'function') {
-        Promise.resolve().then(finish);
+        void Promise.resolve().then(finish);
         return;
       }
       var pending = MATH_FONT_REQUESTS[url];
@@ -254,7 +254,7 @@
           return response.arrayBuffer();
         });
       } catch (error) {
-        Promise.resolve().then(finish);
+        void Promise.resolve().then(finish);
         return;
       }
       MATH_FONT_REQUESTS[url] = request;

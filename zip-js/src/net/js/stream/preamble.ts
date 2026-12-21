@@ -844,7 +844,7 @@
       if (op!.type === 'write') {
         // Streams settles a failed write in a microtask, so an abort() that
         // follows the write synchronously still wins.
-        Promise.resolve().then(function () {
+        void Promise.resolve().then(function () {
           state.active = false;
           if (state.state === 'writable') {
             failWritable(state, error);

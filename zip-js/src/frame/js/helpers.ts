@@ -1788,7 +1788,7 @@
             var loadEvent = new window_.Event('load');
             frameRef.dispatchEvent(loadEvent);
             if (typeof frameRef.onload === 'function') {
-              frameRef.onload.call(frameRef, loadEvent);
+              frameRef.onload(loadEvent);
             }
           } catch (error) {}
         };
@@ -3291,7 +3291,7 @@
           if (typeof invokeWindowHandler === 'function') {
             invokeWindowHandler(window_.onload, window_, frameLoad);
           } else {
-            window_.onload.call(window_, frameLoad);
+            window_.onload(frameLoad);
           }
         }
         if (window_ !== undefined && window_ !== null) {
@@ -3514,7 +3514,7 @@
             setTimeout(callback, 0);
           }
         : function (callback: () => void) {
-            Promise.resolve().then(callback);
+            void Promise.resolve().then(callback);
           };
     later(function () {
       PENDING.delete(frame);

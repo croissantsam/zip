@@ -271,7 +271,7 @@
     }
     if (notificationQueued) return;
     notificationQueued = true;
-    Promise.resolve().then(function () {
+    void Promise.resolve().then(function () {
       notificationQueued = false;
       var snapshot = observers.slice();
       for (var index = 0; index < snapshot.length; index++) {
@@ -285,7 +285,7 @@
         if (pending.length === 0) continue;
         observer.__records = [];
         try {
-          observer.__callback.call(observer, pending, observer);
+          observer.__callback(pending, observer);
         } catch (error) {
           // A throwing observer has no effect on the other observers, and the
           // exception is reported in the global of its callback.

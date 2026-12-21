@@ -571,7 +571,7 @@
       return;
     }
     SCHEDULED = true;
-    Promise.resolve().then(function () {
+    void Promise.resolve().then(function () {
       SCHEDULED = false;
       recompute();
       var changed = Array.from(CHANGED) as SlotElement[];

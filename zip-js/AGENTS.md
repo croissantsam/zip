@@ -110,11 +110,11 @@ cd zip-js
 npm install      # once, installs tsrs and Oxc
 npm run types    # once per clone or WebIDL change: write generated-types/
 npm run build    # transpile every bundle and write the .js files
-npm run dev      # watch mode: rebuild on every change under src/
+npm run dev      # watch src/, WebIDL and generators; rebuild and refresh types
 npm run check    # fails if a generated .js is missing or out of date
-npm run lint     # lint every bundle with Oxc and tsrs-lint (type-aware)
+npm run lint     # lint every bundle with Oxc (correctness + perf, no any) and tsrs-lint
 npm run format   # format src and scripts with Oxc (oxfmt)
-npm run typecheck # semantic check of every bundle; no any allowed
+npm run typecheck # semantic check of every bundle
 npm run verify   # run format:check, lint, typecheck and check in order
 ```
 
@@ -125,10 +125,10 @@ Enable it once per clone with `git config core.hooksPath .githooks` (or pass
 For an editor or language server, open `zip-js/tsconfig.json`. It includes the
 source files and `generated-types/*.d.ts` (WebIDL browser types and `__zip*`
 host bridges), so `tsrs --lsp` and other TypeScript servers see the same types
-as `npm run typecheck`. `npm run build`, `lint` and `typecheck` regenerate
-`generated-types/` when it is missing or older than a `.ts` source, a WPT
-`.idl` file or the generator; `build.rs` watches those inputs so `cargo build`
-refreshes them too. `npm run types` forces a rewrite. The details and the rules for type-only fixes live in
+as `npm run typecheck`. `npm run build`, `lint`, `typecheck` and `dev`
+regenerate `generated-types/` when it is missing or older than a `.ts` source, a
+WPT `.idl` file or the generator; `build.rs` watches those inputs so
+`cargo build` refreshes them too. `npm run types` forces a rewrite. The details and the rules for type-only fixes live in
 [`agents/typescript.md`](agents/typescript.md). Do not edit a generated `.js`
 file by hand. CI runs `npm ci`, `npm run build`, `npm run check`, `npm run
 lint`, `npm run format:check` and `npm run typecheck` in `zip-js/` in the

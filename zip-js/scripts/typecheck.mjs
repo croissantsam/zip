@@ -6,8 +6,7 @@
 // tsrs (the Rust port of TypeScript 7) over that project.
 //
 // Browser declarations come from the pinned WebIDL in `tests/wpt/interfaces`,
-// not from TypeScript's DOM library. The `any` keyword is rejected with
-// `oxc-parser` on the same source.
+// not from TypeScript's DOM library. `npm run lint` rejects the `any` keyword.
 //
 // Usage (in zip-js):
 //   npm run typecheck                 all bundles
@@ -18,9 +17,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseSync } from 'oxc-parser';
 import { ensureEditorTypes } from './editor-types.mjs';
-import { generateWebIDLDeclarations } from './webidl-dts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifestPath = join(root, 'scripts', 'bundles.json');
@@ -36,24 +33,12 @@ const sources = JSON.parse(readFileSync(manifestPath, 'utf8'))
       entry: bundle.entry,
       file: `bundle-${index}.ts`,
       text,
-      lineStarts: lineStarts(text),
     };
   });
 
-// Every `__zip*` identifier is a host bridge or a marker the Rust side
-// installs. The boundary is a function with `unknown` values: no `any`.
-const hostNames = new Set();
-for (const item of sources) {
-  for (const match of item.text.matchAll(/\b__zip[A-Za-z0-9_]*/g)) {
-    hostNames.add(match[0]);
-  }
-}
-const allGlobals = [...hostNames]
-  .sort()
-  .map((name) => `declare var ${name}: (...args: unknown[]) => unknown;`)
-  .join('\n');
 ensureEditorTypes();
-const webidlDeclarations = generateWebIDLDeclarations();
+const hostGlobals = readFileSync(join(root, 'generated-types', 'host-globals.d.ts'), 'utf8');
+const webidlDeclarations = readFileSync(join(root, 'generated-types', 'webidl.d.ts'), 'utf8');
 
 const tempDir = mkdtempSync(join(tmpdir(), 'zip-js-typecheck-'));
 let total = 0;
@@ -66,7 +51,7 @@ try {
   }
   const globalsFile = '__host_globals__.d.ts';
   const webidlFile = '__webidl__.d.ts';
-  writeFileSync(join(tempDir, globalsFile), allGlobals, 'utf8');
+  writeFileSync(join(tempDir, globalsFile), hostGlobals, 'utf8');
   writeFileSync(join(tempDir, webidlFile), webidlDeclarations, 'utf8');
 
   const options = {
@@ -120,28 +105,6 @@ try {
     }
     console.error(`${item.entry}:${diagnostic.line}:${diagnostic.column} ${diagnostic.message}`);
   }
-
-  // `any` is forbidden in the binding sources: report every TSAnyKeyword node.
-  for (const item of sources) {
-    const parsed = parseSync(item.entry, item.text, { lang: 'ts' });
-    const visit = (node) => {
-      if (Array.isArray(node)) {
-        for (const child of node) visit(child);
-        return;
-      }
-      if (node === null || typeof node !== 'object') return;
-      if (node.type === 'TSAnyKeyword') {
-        total += 1;
-        const at = positionAt(item, node.start);
-        console.error(`${item.entry}:${at.line}:${at.column} 'any' is forbidden`);
-      }
-      for (const [key, value] of Object.entries(node)) {
-        if (key === 'parent') continue;
-        visit(value);
-      }
-    };
-    visit(parsed.program);
-  }
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
 }
@@ -150,7 +113,7 @@ if (total > 0) {
   console.error(`typecheck failed: ${total} errors in ${sources.length} bundles`);
   process.exit(1);
 }
-console.log(`typecheck passed: ${sources.length} bundles, no any`);
+console.log(`typecheck passed: ${sources.length} bundles`);
 
 function readCompilerOptions() {
   const text = readFileSync(configPath, 'utf8');
@@ -196,25 +159,6 @@ function stripJsonComments(text) {
     out += char;
   }
   return out;
-}
-
-function lineStarts(text) {
-  const starts = [0];
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] === '\n') starts.push(index + 1);
-  }
-  return starts;
-}
-
-function positionAt(item, offset) {
-  let low = 0;
-  let high = item.lineStarts.length - 1;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (item.lineStarts[middle] <= offset) low = middle;
-    else high = middle - 1;
-  }
-  return { line: low + 1, column: offset - item.lineStarts[low] + 1 };
 }
 
 function parseDiagnostics(output) {

@@ -24,7 +24,7 @@
   };
   if (typeof globalThis.queueMicrotask !== 'function') {
     globalThis.queueMicrotask = function (callback) {
-      Promise.resolve().then(callback);
+      void Promise.resolve().then(callback);
     };
   }
   function DOMException(this: unknown, message?: unknown, name?: unknown) {

@@ -561,25 +561,25 @@
   };
   // A nullable enumerated attribute that the page set to null or undefined
   // answers null, even when its missing value default is a keyword.
-  var ENUM_NULL: WeakMap<object, Record<string, boolean>> = new WeakMap();
+  var ENUM_NULL: WeakMap<object, Set<string>> = new WeakMap();
 
   function nullMarked(element: ReflectElement, name: string): boolean {
     var marked = ENUM_NULL.get(element);
-    return marked !== undefined && marked[name] === true;
+    return marked !== undefined && marked.has(name);
   }
 
   function markNull(element: ReflectElement, name: string): void {
     var marked = ENUM_NULL.get(element);
     if (marked === undefined) {
-      marked = Object.create(null) as Record<string, boolean>;
+      marked = new Set<string>();
       ENUM_NULL.set(element, marked);
     }
-    marked[name] = true;
+    marked.add(name);
   }
 
   function clearNull(element: ReflectElement, name: string): void {
     var marked = ENUM_NULL.get(element);
-    if (marked !== undefined) delete marked[name];
+    if (marked !== undefined) marked.delete(name);
   }
 
   // An HTML content attribute name is lowercase.

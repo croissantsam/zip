@@ -272,13 +272,13 @@
       var text = loaded && typeof loaded[0] === 'string' ? (loaded[0] as string) : null;
       var contentType = loaded && loaded[1] !== undefined ? (loaded[1] as string) : null;
       var nosniff = loaded ? loaded[2] === true : false;
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         done(text, contentType, nosniff);
       });
       return;
     }
     if (typeof globalThis.fetch !== 'function') {
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         done(null, null, false);
       });
       return;
@@ -311,7 +311,7 @@
         },
       );
     } catch (error) {
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         done(null, null, false);
       });
     }
@@ -843,8 +843,7 @@
       }
       return { trusted: false, options: options };
     }
-    var value = callback.call(
-      undefined,
+    var value = callback(
       parserOptionsArgument(options),
       'TrustedHTMLParserOptions',
       partialSinkName(receiver, name),
@@ -872,7 +871,7 @@
     if (callback === undefined) {
       throw new TypeError('Trusted Types policy is required');
     }
-    var value = callback.call(undefined, String(input), 'TrustedHTML', sink);
+    var value = callback(String(input), 'TrustedHTML', sink);
     if (value === null || value === undefined) {
       throw new TypeError('createHTML must return a string');
     }

@@ -274,7 +274,7 @@
         ? (globalThis.__zipFetchMedia as (url: string, kind: string) => unknown)
         : globalThis.fetch;
     if (typeof fetcher !== 'function') {
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         if (STATE.get(media) !== url) return;
         fire(selected!.node, 'error');
       });

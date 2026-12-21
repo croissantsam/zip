@@ -1571,7 +1571,7 @@
         fire(this, 'loadend');
         return;
       }
-      object.arrayBuffer().then(function (buffer) {
+      void object.arrayBuffer().then(function (buffer) {
         var answer = blobAnswer(
           new Uint8Array(buffer),
           object!.type as string,

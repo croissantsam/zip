@@ -577,7 +577,7 @@
         try {
           next = iterator!.next();
         } catch (thrown) {
-          Promise.resolve().then(function () {
+          void Promise.resolve().then(function () {
             Subscriber.prototype.error.call(subscriber, thrown);
           });
           return;

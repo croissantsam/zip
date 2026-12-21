@@ -2946,7 +2946,7 @@
             ? ''
             : cssResolve(prefetchHref, prefetchInfo.base);
         if (prefetchUrl === null || prefetchUrl === '' || typeof globalThis.fetch !== 'function') {
-          Promise.resolve().then(function () {
+          void Promise.resolve().then(function () {
             dispatchLinkEvent(link, 'error');
           });
           return;
@@ -3013,7 +3013,7 @@
                 effective: preloadDirective,
               }) !== false;
           }
-          Promise.resolve().then(function () {
+          void Promise.resolve().then(function () {
             dispatchLinkEvent(link, preloadAllowed ? 'load' : 'error');
           });
         }
@@ -3069,7 +3069,7 @@
       var sheet = makeSheet(text);
       state.sheet = sheet;
       LINK_SHEETS.set(link, sheet);
-      triggerCssText(text, finalUrl, finalUrl, sheetPolicy, 0).then(function () {
+      void triggerCssText(text, finalUrl, finalUrl, sheetPolicy, 0).then(function () {
         if (link.isConnected === true) dispatchLinkLoad(link);
       });
     };
@@ -3081,7 +3081,7 @@
         finish(linkCssText(link), info.base, info.policy);
         return;
       }
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         finish(linkCssText(link), info.base, info.policy);
       });
       return;
@@ -3107,7 +3107,7 @@
       } catch (error) {}
       return;
     }
-    loadCssSheet(url, info.page, policy, link).then(function (loaded) {
+    void loadCssSheet(url, info.page, policy, link).then(function (loaded) {
       if (loaded !== null) {
         finish(loaded.text, loaded.url, loaded.policy);
         return;
@@ -3127,7 +3127,7 @@
   globalThis.__zipTriggerInlineStyle = function (element: StyleElement, text: string) {
     if (element === null || typeof element !== 'object') return;
     var info = cssPageInfo(element);
-    triggerCssText(String(text), info.base, info.page, info.policy, 0);
+    void triggerCssText(String(text), info.base, info.page, info.policy, 0);
   } as unknown as (...args: unknown[]) => unknown;
 
   function dispatchStyleEvent(element: StyleElement, type: string): void {
@@ -3231,9 +3231,9 @@
     var info = cssPageInfo(node.ownerDocument || globalThis.document);
     var url = cssResolve(href, info.base);
     if (url === null) return;
-    loadCssSheet(url, info.page, info.policy).then(function (loaded) {
+    void loadCssSheet(url, info.page, info.policy).then(function (loaded) {
       if (loaded === null) return;
-      triggerCssText(loaded.text, loaded.url, loaded.url, loaded.policy, 0);
+      void triggerCssText(loaded.text, loaded.url, loaded.url, loaded.policy, 0);
     });
   } as unknown as (...args: unknown[]) => unknown;
 
@@ -3281,6 +3281,8 @@
     }
     var document_ = element.ownerDocument;
     if (document_ === null || document_ === undefined) return;
+    var policies = (document_ as unknown as { __zipCSPPolicies?: unknown }).__zipCSPPolicies;
+    if (!Array.isArray(policies) || policies.length === 0) return;
     var items = computedItems(element, '');
     var position = find(items, 'background-image');
     if (position === -1) return;
@@ -3506,21 +3508,27 @@
     return rules;
   }
 
-  function documentStylesheets(element: Element): unknown[] {
+  interface DocumentRules {
+    rules: unknown[];
+    matchable: unknown[];
+  }
+
+  function documentStylesheets(element: Element): DocumentRules {
     var document_ = element.ownerDocument || globalThis.document;
     if (
       document_ === null ||
       document_ === undefined ||
       typeof document_.querySelectorAll !== 'function'
     ) {
-      return [];
+      return { rules: [], matchable: [] };
     }
     var key = stylesheetKey(document_);
     var cached = DOC_RULES.get(document_);
     if (cached !== undefined && cached.key === key) {
-      return cached.rules;
+      return cached.value;
     }
     var rules = [];
+    var matchable = [];
     var nodes = document_.querySelectorAll('style,link');
     for (var index = 0; index < nodes.length; index++) {
       var node = nodes[index];
@@ -3529,16 +3537,23 @@
         var styleRules = sheetRulesForNode(node!);
         for (var at = 0; at < styleRules.length; at++) {
           rules.push(styleRules[at]);
+          if (typeof (styleRules[at] as { selectorText?: unknown }).selectorText === 'string') {
+            matchable.push(styleRules[at]);
+          }
         }
       } else if (node!.localName === 'link' && linkActive(node!) && styleMediaMatches(node!)) {
         var linkRules = sheetRulesForNode(node!);
         for (var pos = 0; pos < linkRules.length; pos++) {
           rules.push(linkRules[pos]);
+          if (typeof (linkRules[pos] as { selectorText?: unknown }).selectorText === 'string') {
+            matchable.push(linkRules[pos]);
+          }
         }
       }
     }
-    DOC_RULES.set(document_, { key: key, rules: rules });
-    return rules;
+    var value: DocumentRules = { rules: rules, matchable: matchable };
+    DOC_RULES.set(document_, { key: key, value: value });
+    return value;
   }
 
   var ANIMATION_SHEETS = new WeakMap();
@@ -3603,9 +3618,8 @@
       !SKIP_ANIMATED_LOOKUP &&
       typeof globalThis.__zipSvgAnimatedValue === 'function' &&
       elementHasAnimations(element);
-    var rules = documentStylesheets(element);
+    var rules = documentStylesheets(element).matchable;
     for (var index = 0; index < rules.length; index++) {
-      if (typeof (rules[index] as { selectorText?: unknown }).selectorText !== 'string') continue;
       var selectors = (rules[index] as { selectorText: string }).selectorText.split(',');
       var matched = false;
       for (var at = 0; at < selectors.length; at++) {

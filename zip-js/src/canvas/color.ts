@@ -8749,7 +8749,7 @@
         var owner = this;
         void type;
         void quality;
-        Promise.resolve().then(function () {
+        void Promise.resolve().then(function () {
           var blob = null;
           try {
             if (typeof globalThis.Blob === 'function') {

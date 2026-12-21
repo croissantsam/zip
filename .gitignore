@@ -4,3 +4,4 @@
 /zip-js/node_modules
 /zip-js/src/**/*.js
 /zip-js/generated-types
+/zip-js/tsconfig.tsbuildinfo

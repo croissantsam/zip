@@ -2941,7 +2941,7 @@
           typeof record.stream.cancel === 'function'
         ) {
           try {
-            record.stream.cancel(reason);
+            void record.stream.cancel(reason);
           } catch (error) {}
         }
         reject(reason);

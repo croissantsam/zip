@@ -2824,7 +2824,7 @@
           (this === doc.documentElement || this === doc.scrollingElement) &&
           typeof globalThis.scrollTo === 'function'
         ) {
-          globalThis.scrollTo(
+          void globalThis.scrollTo(
             typeof globalThis.scrollX === 'number' ? globalThis.scrollX : 0,
             Number(value) || 0,
           );
@@ -2859,7 +2859,7 @@
           (this === doc.documentElement || this === doc.scrollingElement) &&
           typeof globalThis.scrollTo === 'function'
         ) {
-          globalThis.scrollTo(
+          void globalThis.scrollTo(
             Number(value) || 0,
             typeof globalThis.scrollY === 'number' ? globalThis.scrollY : 0,
           );

@@ -2333,7 +2333,7 @@
         if (!observer.__zipObserved || observer.__zipQueue.length === 0) continue;
         var reports = observer.__zipQueue.splice(0, observer.__zipQueue.length);
         try {
-          observer.__zipCallback.call(observer, reports, observer);
+          observer.__zipCallback(reports, observer);
         } catch (error) {}
       }
       for (var again = 0; again < REPORTING_OBSERVERS.length; again++) {

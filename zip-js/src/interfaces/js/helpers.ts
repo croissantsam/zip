@@ -476,7 +476,7 @@
     }
     if (state === 3 && !MEDIA_SETTLE.has(element)) {
       MEDIA_SETTLE.add(element);
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         MEDIA_SETTLE.delete(element);
         MEDIA_STATE.set(element, mediaBaseState(element));
       });
@@ -1093,7 +1093,7 @@
     if (delta === 0) return;
     var document_ = element.ownerDocument;
     var target = Math.max(0, currentY + delta);
-    if (typeof globalThis.scrollTo === 'function') globalThis.scrollTo(0, target);
+    if (typeof globalThis.scrollTo === 'function') void globalThis.scrollTo(0, target);
     if (
       document_ !== null &&
       document_ !== undefined &&
@@ -7212,7 +7212,7 @@
 
   function queueDialogTask(callback: (...args: unknown[]) => unknown) {
     if (typeof Promise === 'function') {
-      Promise.resolve().then(callback);
+      void Promise.resolve().then(callback);
       return;
     }
     globalThis.setTimeout(callback, 0);
@@ -7311,7 +7311,7 @@
       if (key !== 'Escape' && key !== '\uE00C') return;
       if (event.isTrusted !== true) return;
       if (event.defaultPrevented === true) return;
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         if (event.defaultPrevented === true) return;
         var top = dialogTop(document_);
         var topPopover = null;

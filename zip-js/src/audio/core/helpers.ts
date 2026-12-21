@@ -1665,7 +1665,7 @@
   }
 
   function queueSourceEnded(node: AudioScheduledSourceNode): void {
-    Promise.resolve().then(function () {
+    void Promise.resolve().then(function () {
       var event = new Event('ended');
       node.dispatchEvent(event);
     });
@@ -2010,7 +2010,7 @@
       acquireAudioBuffer(this._buffer as unknown as AudioBufferInstance);
     } else {
       var node = this;
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         if (node._buffer === null && !node._ended) {
           node._ended = true;
           node.dispatchEvent(new Event('ended'));
@@ -6156,7 +6156,7 @@
     }
     this._state = state;
     var context = this;
-    Promise.resolve().then(function () {
+    void Promise.resolve().then(function () {
       context.dispatchEvent(new Event('statechange'));
     });
   };
@@ -6212,7 +6212,7 @@
       this._stopRealtimePump();
     }
     var context = this;
-    Promise.resolve().then(function () {
+    void Promise.resolve().then(function () {
       context.dispatchEvent(new Event('statechange'));
     });
   };
@@ -6228,7 +6228,7 @@
       this._startRealtimePump();
     }
     var context = this;
-    Promise.resolve().then(function () {
+    void Promise.resolve().then(function () {
       context.dispatchEvent(new Event('statechange'));
     });
   };
@@ -6784,7 +6784,7 @@
       return;
     }
     context._renderProcessing = true;
-    Promise.resolve().then(function () {
+    void Promise.resolve().then(function () {
       context._drainRenderQueue();
     });
   };
@@ -6806,7 +6806,7 @@
     var yielded = context._drainRenderQueueYielded === true;
     if (!yielded) {
       context._drainRenderQueueYielded = true;
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         context._drainRenderQueue();
       });
       return;
@@ -6869,7 +6869,7 @@
           context._state = 'closed';
           context._rejectSuspends();
           // Fire 'closed' statechange in next microtask
-          Promise.resolve().then(function () {
+          void Promise.resolve().then(function () {
             context.dispatchEvent(new Event('statechange'));
           });
           try {
@@ -7133,7 +7133,7 @@
       }
     }, 0);
     if (sinkRejected) {
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         context.dispatchEvent(new Event('error'));
       });
     }
@@ -7221,7 +7221,7 @@
         }
         item.resolve();
         wakeAllAudioContexts();
-        Promise.resolve().then(function () {
+        void Promise.resolve().then(function () {
           context.dispatchEvent(new Event('statechange'));
         });
       }
@@ -7260,12 +7260,12 @@
         renderQuantum(context as unknown as BaseAudioContextInternal);
         rendered += 1;
         if (rendered < 512 && context._state === 'running' && !context._closing) {
-          Promise.resolve().then(quantum);
+          void Promise.resolve().then(quantum);
           return;
         }
         context._pumping = false;
       }
-      Promise.resolve().then(quantum);
+      void Promise.resolve().then(quantum);
     }
     context._pumpTimer = setTimeout(function () {
       context._pumpTimer = null;
@@ -7393,7 +7393,7 @@
     });
     var wasRunning = context._state === 'running';
     if (wasRunning) {
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         if (context._state === 'running') {
           context._setState('suspended');
           if (typeof context._stopRealtimePump === 'function') {
@@ -7413,7 +7413,7 @@
         return item !== (deferred as unknown as AudioPendingReject);
       });
       deferred.resolve!();
-      Promise.resolve().then(function () {
+      void Promise.resolve().then(function () {
         if (context._state === 'closed' || context._documentDetached) {
           return;
         }
@@ -7426,7 +7426,7 @@
         }
       });
     };
-    Promise.resolve().then(complete);
+    void Promise.resolve().then(complete);
     return promise;
   };
 
@@ -7495,7 +7495,7 @@
     this._startStamp = this._now();
     this._dirty = true;
     var self = this;
-    Promise.resolve().then(function () {
+    void Promise.resolve().then(function () {
       self._dirty = true;
     });
   };
@@ -7509,7 +7509,7 @@
     }
     this._dirty = true;
     var self = this;
-    Promise.resolve().then(function () {
+    void Promise.resolve().then(function () {
       self._dirty = true;
     });
   };
@@ -7531,7 +7531,7 @@
       }
     }
     var self = this;
-    Promise.resolve().then(function () {
+    void Promise.resolve().then(function () {
       self._dirty = true;
     });
   };
@@ -9288,7 +9288,7 @@
         );
       }
       return new Promise<void>(function (resolve, reject) {
-        Promise.resolve().then(function () {
+        void Promise.resolve().then(function () {
           var previous = state.moduleUrl;
           state.moduleUrl = href;
           try {

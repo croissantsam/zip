@@ -3111,7 +3111,7 @@
     if (typeof globalThis.setTimeout === 'function') {
       globalThis.setTimeout(fire, 0);
     } else {
-      Promise.resolve().then(fire);
+      void Promise.resolve().then(fire);
     }
   }
 

@@ -448,7 +448,7 @@
     var list = state.object;
     var count = state.items.length;
     for (var old = state.indexCount - 1; old >= count; old--) {
-      delete list[String(old)];
+      Reflect.deleteProperty(list, String(old));
     }
     for (var index = 0; index < count; index++) {
       if (Object.prototype.hasOwnProperty.call(list, String(index))) continue;
