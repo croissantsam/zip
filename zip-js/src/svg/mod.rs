@@ -21,7 +21,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     types::install(scope)?;
     lists::install(scope)?;
     elements::install(scope)?;
-    geometry::install(scope)
+    geometry::install_lazy(scope)
 }
 
 /// Tells the SVG list registry that an attribute of an SVG element changed.

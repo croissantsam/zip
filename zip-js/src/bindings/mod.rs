@@ -73,7 +73,7 @@ pub(crate) fn install_with_root(
     super::connection::install(scope)?;
     super::style::install(scope)?;
     super::animations::install(scope)?;
-    super::smil::install(scope)?;
+    super::smil::install_lazy(scope)?;
     super::parser::install(scope)?;
     node::install_node_methods(scope)?;
     let page_realm = root.is_none();

@@ -41,7 +41,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::bindings::install_with_root(scope, context, Some(root))?;
             crate::mixed::install(scope)?;
             crate::media::install(scope)?;
-            crate::crypto::install(scope)?;
+            crate::crypto::install_lazy(scope)?;
             crate::named::install(scope)?;
             crate::custom_elements::install(scope)?;
             crate::url_api::install(scope)?;
@@ -50,9 +50,9 @@ pub(crate) fn open_frame_realm<'s>(
             crate::encode::install(scope)?;
             crate::cookie::install(scope)?;
             crate::net::install(scope)?;
-            crate::sw::install(scope)?;
+            crate::sw::install_lazy(scope)?;
             crate::font_math::install(scope)?;
-            crate::wasm::install(scope)?;
+            crate::wasm::install_lazy(scope)?;
             crate::xhr::install(scope)?;
             crate::events::install(scope)?;
             crate::interfaces::document_installed(scope);
@@ -61,11 +61,11 @@ pub(crate) fn open_frame_realm<'s>(
             crate::broadcast::install(scope)?;
             crate::history::install(scope)?;
             crate::abort::install(scope)?;
-            crate::observable::install(scope)?;
+            crate::observable::install_lazy(scope)?;
             crate::xpath::install_lazy(scope)?;
-            crate::serializer::install(scope)?;
-            crate::storage::install(scope)?;
-            crate::canvas::install(scope)?;
+            crate::serializer::install_lazy(scope)?;
+            crate::storage::install_lazy(scope)?;
+            crate::canvas::install_lazy(scope)?;
             crate::audio::install_lazy(scope)?;
             crate::positional::install(scope)?;
             crate::navigation::install(scope)?;

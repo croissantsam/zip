@@ -187,7 +187,11 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         state.next_id += 1;
         state.next_id
     });
-    let context = Context::new(scope, Default::default());
+    let options = v8::ContextOptions {
+        global_template: crate::named::global_template(scope),
+        ..Default::default()
+    };
+    let context = Context::new(scope, options);
     {
         let scope = &mut v8::ContextScope::new(scope, context);
         if let Some(token) = crate::realm::origin_token(scope) {
@@ -259,13 +263,13 @@ fn install_worker(
     secure: bool,
 ) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/worker/js/preamble.js")?;
-    crate::crypto::install(scope)?;
+    crate::crypto::install_lazy(scope)?;
     crate::url_api::install(scope)?;
     crate::search_params::install(scope)?;
     crate::blob::install(scope)?;
     crate::encode::install(scope)?;
     crate::net::install(scope)?;
-    crate::sw::install(scope)?;
+    crate::sw::install_lazy(scope)?;
     {
         let global = scope.get_current_context().global(scope);
         if let Some(key) = string(scope, "__zipSecureContext") {
@@ -273,7 +277,7 @@ fn install_worker(
         }
     }
     crate::mixed::install(scope)?;
-    crate::wasm::install(scope)?;
+    crate::wasm::install_lazy(scope)?;
     crate::xhr::install(scope)?;
     crate::csp::install(scope)?;
     crate::events::install(scope)?;

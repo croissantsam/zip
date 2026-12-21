@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { ensureSmilLazy } from '../../../shared/smil-lazy';
 import { dispatchEvent, setContentHandler } from './dispatch';
 import { getter } from './event-helpers';
 import { nodePrototype } from './node-target';
@@ -227,6 +228,7 @@ export function attributeHandler(element: unknown, name: string): HandlerFn | nu
 }
 
 export function ensureHandlerListener(target: unknown, name: string): ListenerEntry | undefined {
+  if (name === 'onbegin' || name === 'onend' || name === 'onrepeat') ensureSmilLazy();
   var known = HANDLER_LISTENERS.get(target as object);
   if (known === undefined) {
     known = new Map();
@@ -359,6 +361,9 @@ export function installHandler(proto: unknown, name: string) {
         if (entry !== undefined) {
           entry.realm = realmGlobalOf(fn);
         }
+      }
+      if (name === 'onbegin' || name === 'onend' || name === 'onrepeat') {
+        ensureSmilLazy();
       }
       if (typeof zipHost.__zipSmilScheduleFor === 'function') {
         try {

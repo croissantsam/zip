@@ -2,7 +2,9 @@
 
 use super::super::super::support::*;
 use super::super::super::wrapper::*;
-use super::{InsertionError, check_insertion, clear_nonce, is_attribute, throw_insertion};
+use super::{
+    InsertionError, check_insertion, clear_nonce, ensure_smil_lazy, is_attribute, throw_insertion,
+};
 use crate::dom;
 use crate::{with_session, with_session_mut};
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
@@ -101,6 +103,7 @@ pub(crate) fn node_append_child(
             for inserted in &landed {
                 crate::interfaces::details_inserted(scope, *inserted);
             }
+            ensure_smil_lazy(scope, child);
             return_value.set(node_object(scope, child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),
@@ -226,6 +229,7 @@ pub(crate) fn node_insert_before(
             for inserted in &landed {
                 crate::interfaces::details_inserted(scope, *inserted);
             }
+            ensure_smil_lazy(scope, child);
             return_value.set(node_object(scope, child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),

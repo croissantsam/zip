@@ -142,6 +142,19 @@ const CLASSES: &str = r#"
 })
 "#;
 
+/// Registers the web storage globals for lazy loading.
+///
+/// A read of `Storage`, `localStorage` or `sessionStorage` runs [`install`]
+/// the first time.
+pub(crate) fn install_lazy(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    crate::js_modules::register_lazy(
+        scope,
+        &["Storage", "localStorage", "sessionStorage"],
+        install,
+    );
+    Ok(())
+}
+
 /// Installs `Storage`, `localStorage` and `sessionStorage` into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let error = || ScriptError {

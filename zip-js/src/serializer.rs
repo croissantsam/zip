@@ -31,6 +31,14 @@ const XMLNS_NAMESPACE: &str = "http://www.w3.org/2000/xmlns/";
 /// The HTML namespace, whose empty elements keep an explicit end tag.
 const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
 
+/// Registers the `XMLSerializer` class for lazy loading.
+///
+/// A read of `XMLSerializer` runs [`install`] the first time.
+pub(crate) fn install_lazy(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    crate::js_modules::register_lazy(scope, &["XMLSerializer"], install);
+    Ok(())
+}
+
 /// Installs the `XMLSerializer` class and its host function into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/serializer/classes.js")?;

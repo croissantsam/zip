@@ -15,6 +15,15 @@ use v8::{ContextScope, Global, Local, Object, PinScope};
 static STORE: crate::realm_local::RealmLocal<RefCell<Option<Global<Object>>>> =
     crate::realm_local::RealmLocal::new(Default::default);
 
+/// Registers the Cache Storage globals for lazy loading.
+///
+/// A read of `caches`, `CacheStorage` or `Cache` runs [`install`] the first
+/// time.
+pub(crate) fn install_lazy(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    crate::js_modules::register_lazy(scope, &["caches", "CacheStorage", "Cache"], install);
+    Ok(())
+}
+
 /// Installs the Cache Storage classes and the shared store into one realm.
 ///
 /// The first realm of a page makes the store; every later frame or worker

@@ -1,5 +1,6 @@
 import { host as zipHost } from 'zip:host';
 import { windowState } from '../../../../shared/window-state';
+import { ensureSmilLazy } from '../../../../shared/smil-lazy';
 import { COMPUTED, LINK_SHEETS, LINK_STATE, PREFETCH_STARTED, S } from './state';
 import {
   dashedName,
@@ -368,11 +369,25 @@ export function installPart2(): void {
     walk(document_ as Node);
   };
 
+  function isSmilElement(element: Element | null | undefined): boolean {
+    if (element === null || element === undefined || typeof element !== 'object') return false;
+    if ((element as { nodeType?: unknown }).nodeType !== 1) return false;
+    var name = element.localName;
+    return (
+      name === 'animate' ||
+      name === 'set' ||
+      name === 'animateMotion' ||
+      name === 'animateTransform' ||
+      name === 'animateColor'
+    );
+  }
+
   zipHost.__zipStyleAttributeSet = triggerStyleAttribute as unknown as (
     ...args: unknown[]
   ) => unknown;
   if (typeof previousAttributeSet === 'function') {
     zipHost.__zipAttributeSet = function (element, name, value) {
+      if (isSmilElement(element as Element | null | undefined)) ensureSmilLazy();
       var result = previousAttributeSet.apply(this, arguments as unknown as unknown[]);
       try {
         triggerStyleAttribute(element as Element | null | undefined, name, value);
@@ -382,6 +397,7 @@ export function installPart2(): void {
   }
   if (typeof previousAttributeSetNS === 'function') {
     zipHost.__zipAttributeSetNS = function (element, namespace, prefix, localName, value) {
+      if (isSmilElement(element as Element | null | undefined)) ensureSmilLazy();
       var result = previousAttributeSetNS.apply(this, arguments as unknown as unknown[]);
       try {
         triggerStyleAttribute(element as Element | null | undefined, localName, value);

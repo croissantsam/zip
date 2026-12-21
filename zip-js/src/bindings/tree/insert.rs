@@ -1,6 +1,7 @@
 use super::super::support::*;
 use super::super::wrapper::*;
 use crate::dom;
+use crate::with_session;
 use v8::{PinScope, Value};
 use zip_dom::{Document, NodeId};
 
@@ -156,6 +157,32 @@ pub(crate) fn check_insertion(
         _ => {}
     }
     Ok(())
+}
+
+/// Wakes SMIL when a newly inserted subtree contains an animation element.
+pub(crate) fn ensure_smil_lazy(scope: &mut PinScope<'_, '_>, root: NodeId) {
+    let has_animation = with_session(|session| {
+        let document = &session.document;
+        let mut stack = vec![root];
+        while let Some(node) = stack.pop() {
+            if document.element_name(node).is_some_and(|name| {
+                matches!(
+                    name,
+                    "animate" | "set" | "animateMotion" | "animateTransform" | "animateColor"
+                )
+            }) {
+                return true;
+            }
+            if let Some(entry) = document.node(node) {
+                stack.extend(entry.children().iter().copied());
+            }
+        }
+        false
+    })
+    .unwrap_or(false);
+    if has_animation {
+        crate::smil::ensure_lazy(scope);
+    }
 }
 
 /// Returns the children of `node` in order.

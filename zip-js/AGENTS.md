@@ -109,8 +109,11 @@ register a hook from the module that owns the state. Cross-realm window state
 and the WPT harness bridge use `src/shared/window-state.ts`
 (`Symbol.for('zip.window.state')` on each window) instead of string properties
 on `globalThis`. The first compile of each embedded module creates a V8 code
-cache, reused in process and stored on disk. Audio and XPath install lazily on
-first access; other heavy domains still install eagerly. See
+cache, reused in process and stored on disk. Audio, XPath, canvas, Observable,
+SVG geometry, SMIL, WebAssembly streaming, `navigator.mediaDevices`,
+`XMLSerializer`, storage, crypto and service-worker caches install lazily on
+first access in page, frame and worker realms. Worker realms use the same named
+property template as the page, so a lazy global lookup works there too. See
 [`agents/typescript.md`](agents/typescript.md). Typechecking uses `tsrs`, the
 Rust port of TypeScript 7. The generated `.js` files are not committed:
 `build.rs` runs `node scripts/build.mjs` before the crate compiles, so

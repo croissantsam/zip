@@ -4,7 +4,9 @@ use crate::dom;
 use crate::{with_session, with_session_mut};
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
-use super::insert::{InsertionError, check_insertion, children_of, is_attribute, throw_insertion};
+use super::insert::{
+    InsertionError, check_insertion, children_of, ensure_smil_lazy, is_attribute, throw_insertion,
+};
 
 /// Runs `__zipReplaceAll`: "replace all with node within this".
 ///
@@ -156,6 +158,9 @@ pub(crate) fn node_replace_all(
                 crate::mutation::announce_child_list(scope, parent, &added, &removed, None, None);
             }
             crate::connection::post_connection(scope, parent, &landed);
+            for &node in &landed {
+                ensure_smil_lazy(scope, node);
+            }
         }
         Some(Err(error)) => throw_dom_error(scope, error),
         None => {}
@@ -278,6 +283,7 @@ pub(crate) fn node_replace_child(
                 }
             }
             crate::connection::post_connection(scope, parent, &landed);
+            ensure_smil_lazy(scope, new_child);
             return_value.set(node_object(scope, old_child).into());
         }
         Some(Err(error)) => throw_dom_error(scope, error),

@@ -83,7 +83,14 @@ live on `windowState(window)` from `src/shared/window-state.ts`, under
 The first compile of each embedded module builds a V8 code cache. Later
 contexts in the same process reuse it, and the cache is also stored on disk in
 the per-user cache directory (`ZIP_JS_CODE_CACHE_DIR` overrides it). V8 rejects
-a stale cache, and Zip rebuilds it from the embedded source. Audio and XPath
-install lazily on first global access through the named property handler and
-the lazy registry in `src/js_modules.rs`; the other heavy domains are eager.
+a stale cache, and Zip rebuilds it from the embedded source. Page and frame
+realms install audio, XPath, canvas, Observable, SVG geometry, SMIL,
+WebAssembly streaming, `navigator.mediaDevices`, `XMLSerializer`, storage,
+crypto and service-worker caches lazily on first use through the named
+property handler, prototype accessors and the lazy registry in
+`src/js_modules.rs`. SMIL also wakes when an animation element is wrapped,
+inserted or has an attribute or event listener set, and when the window load
+checks an animation element. Worker realms use the same named property template
+as the page, so crypto, service-worker caches and WebAssembly streaming load
+lazily there too.
 

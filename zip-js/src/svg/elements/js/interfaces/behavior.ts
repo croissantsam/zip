@@ -494,11 +494,18 @@ installElementMethod('SVGMarkerElement', ['marker'], 'setOrientToAuto', 0, funct
   this.setAttribute('orient', 'auto');
 });
 export var ANIMATION_TIME = new WeakMap<Element, number>();
+export function ensureSmil(): void {
+  if (zipHost.__zipSmilMethods as unknown) return;
+  var ensure = (zipHost as unknown as { __zipInstallSmilLazy?: () => void }).__zipInstallSmilLazy;
+  if (typeof ensure === 'function') ensure();
+}
+
 export function smilMethod(
   name: string,
   receiver: unknown,
   arguments_: ArrayLike<unknown>,
 ): unknown {
+  ensureSmil();
   var methods = zipHost.__zipSmilMethods as unknown as SmilMethods | undefined;
   if (methods && typeof methods[name] === 'function') {
     return methods[name]!.apply(receiver, arguments_ as unknown as unknown[]);

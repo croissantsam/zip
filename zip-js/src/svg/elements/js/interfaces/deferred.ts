@@ -2,7 +2,7 @@ import { host as zipHost } from 'zip:host';
 import { isSvg } from './core.ts';
 import { CONSTRUCTORS } from './constructors.ts';
 import { namedFunction } from './accessors.ts';
-import { ANIMATE_ELEMENTS, installElementMethod, smilMethod } from './behavior.ts';
+import { ANIMATE_ELEMENTS, ensureSmil, installElementMethod, smilMethod } from './behavior.ts';
 
 // ----- SVGAElement relList and Document.rootElement ------------------
 
@@ -47,6 +47,7 @@ zipHost.__zipDefineSvgDeferredInterfaces = function () {
   }
   var ANIMATION_HANDLERS = new WeakMap<object, Record<string, unknown>>();
   function animationBrand(element: Element) {
+    ensureSmil();
     if (!isSvg(element) || ANIMATE_ELEMENTS.indexOf(element.localName) === -1) {
       throw new TypeError('Illegal invocation');
     }
@@ -108,12 +109,14 @@ zipHost.__zipDefineSvgDeferredInterfaces = function () {
     });
   });
   installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS, 'getStartTime', 0, function () {
+    ensureSmil();
     if (zipHost.__zipSmilMethods as unknown) {
       return smilMethod('getStartTime', this, arguments);
     }
     return 0;
   });
   installElementMethod('SVGAnimationElement', ANIMATE_ELEMENTS, 'getCurrentTime', 0, function () {
+    ensureSmil();
     var root = (this as unknown as { ownerSVGElement?: Element | null }).ownerSVGElement;
     if (
       root &&
@@ -129,6 +132,7 @@ zipHost.__zipDefineSvgDeferredInterfaces = function () {
     'getSimpleDuration',
     0,
     function () {
+      ensureSmil();
       if (zipHost.__zipSmilMethods as unknown) {
         return smilMethod('getSimpleDuration', this, arguments);
       }

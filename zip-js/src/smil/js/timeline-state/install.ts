@@ -124,6 +124,13 @@ export function install(): void {
   zipHost.__zipSmilScheduleFor = function (target: unknown) {
     if (isAnimationElement(target as SmilElement)) scheduleTicker();
   };
+  zipHost.__zipSmilListenerAdded = function (target: unknown) {
+    if (!target || typeof target !== 'object' || !WATCHED) return;
+    if (!WATCHED.has(stateKey(target))) {
+      WATCHED.add(stateKey(target));
+      scheduleTicker();
+    }
+  };
   zipHost.__zipSmilCacheKey = function (element: unknown) {
     var root = svgRootFor(element as Node | null);
     if (root === null) return '';

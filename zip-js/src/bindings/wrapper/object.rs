@@ -76,6 +76,14 @@ pub(crate) fn build_node_object<'s>(
     let kind = with_session(|session| dom::kind(&session.document, node)).flatten();
     let element_name =
         with_session(|session| session.document.element_name(node).map(str::to_owned)).flatten();
+    if kind == Some(dom::NodeKind::Element)
+        && matches!(
+            element_name.as_deref(),
+            Some("animate" | "set" | "animateMotion" | "animateTransform" | "animateColor")
+        )
+    {
+        crate::smil::ensure_lazy(scope);
+    }
     let is_document = kind == Some(dom::NodeKind::Document);
     let is_form = kind == Some(dom::NodeKind::Element) && element_name.as_deref() == Some("form");
     let is_select =

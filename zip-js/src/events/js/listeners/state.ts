@@ -10,6 +10,7 @@ import type {
   NodeLike,
 } from './types';
 import { windowState } from '../../../shared/window-state';
+import { ensureSmilLazy } from '../../../shared/smil-lazy';
 
 export var documentTarget = globalThis.document;
 // Every realm of the page shares one listener table: a listener added to a
@@ -394,9 +395,12 @@ export function addEventListener(
   var key = keyOf(target);
   if (key === null) return;
   var typeString = String(type);
+  var smilEvent =
+    typeString === 'beginEvent' || typeString === 'endEvent' || typeString === 'repeatEvent';
   var options: ListenerOptions = optionsOf(options);
   options.passive = passiveOf(target, typeString, arguments[2]);
   if (callback === null || callback === undefined) return;
+  if (smilEvent) ensureSmilLazy();
   // A signal that is already aborted adds nothing, and a signal that aborts
   // later removes the listener, as `add an event listener` says.
   var signal = options.signal;
@@ -417,6 +421,12 @@ export function addEventListener(
     realm: realmGlobalOf(callback),
   };
   list.push(entry);
+  if (smilEvent) {
+    var listenerAdded = (
+      zipHost as unknown as { __zipSmilListenerAdded?: (target: unknown) => void }
+    ).__zipSmilListenerAdded;
+    if (typeof listenerAdded === 'function') listenerAdded(target);
+  }
   if (linked && typeof signal!.addEventListener === 'function') {
     signal!.addEventListener(
       'abort',
