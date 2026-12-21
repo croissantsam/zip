@@ -15,8 +15,8 @@ use zip_style::PropertyId;
 mod append;
 mod token;
 
-pub(crate) use append::{append, append_pseudo};
-use append::{append_with_first, content};
+use append::content;
+pub(crate) use append::{append, append_pseudo, append_with_first};
 use token::flush;
 pub(crate) use token::{Pending, Token, Walk, has_break};
 

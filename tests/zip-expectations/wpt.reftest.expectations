@@ -4030,10 +4030,6 @@ fail css/css-content/quotes-slot-scoping.html @paint first difference at (12, 10
 fail css/css-counter-styles/arabic-indic/css3-counter-styles-101.html @paint first difference at (223, 48)
 fail css/css-counter-styles/arabic-indic/css3-counter-styles-102.html @paint first difference at (237, 48)
 fail css/css-counter-styles/arabic-indic/css3-counter-styles-103.html @paint first difference at (249, 48)
-fail css/css-counter-styles/armenian/css3-counter-styles-006.html @paint first difference at (223, 48)
-fail css/css-counter-styles/armenian/css3-counter-styles-007.html @paint first difference at (223, 48)
-fail css/css-counter-styles/armenian/css3-counter-styles-008.html @paint first difference at (264, 48)
-fail css/css-counter-styles/armenian/css3-counter-styles-009.html @paint first difference at (249, 48)
 fail css/css-counter-styles/bengali/css3-counter-styles-116.html @paint first difference at (223, 48)
 fail css/css-counter-styles/bengali/css3-counter-styles-117.html @paint first difference at (237, 48)
 fail css/css-counter-styles/bengali/css3-counter-styles-118.html @paint first difference at (249, 48)
@@ -4056,7 +4052,6 @@ fail css/css-counter-styles/counter-style-at-rule/descriptor-prefix.html @paint 
 fail css/css-counter-styles/counter-style-at-rule/descriptor-range-invalid.html @paint first difference at (10, 16)
 fail css/css-counter-styles/counter-style-at-rule/descriptor-range.html @paint first difference at (15, 12)
 fail css/css-counter-styles/counter-style-at-rule/descriptor-suffix-invalid.html @paint first difference at (16, 12)
-fail css/css-counter-styles/counter-style-at-rule/descriptor-suffix.html @paint first difference at (35, 12)
 fail css/css-counter-styles/counter-style-at-rule/descriptor-symbols-invalid.html @paint first difference at (10, 16)
 fail css/css-counter-styles/counter-style-at-rule/descriptor-symbols.html @paint first difference at (10, 16)
 fail css/css-counter-styles/counter-style-at-rule/disclosure-closed-extends-direction-001.html @paint 1 case not rendered: both pages paint the same color
@@ -4108,10 +4103,6 @@ fail css/css-counter-styles/devanagari/css3-counter-styles-119.html @paint first
 fail css/css-counter-styles/devanagari/css3-counter-styles-120.html @paint first difference at (237, 48)
 fail css/css-counter-styles/devanagari/css3-counter-styles-121.html @paint first difference at (249, 48)
 fail css/css-counter-styles/ethiopic-numeric/counter-ethiopic-numeric-extends-non-positive.html @paint first difference at (9, 17)
-fail css/css-counter-styles/georgian/css3-counter-styles-010.html @paint first difference at (223, 48)
-fail css/css-counter-styles/georgian/css3-counter-styles-011.html @paint first difference at (223, 48)
-fail css/css-counter-styles/georgian/css3-counter-styles-012.html @paint first difference at (277, 48)
-fail css/css-counter-styles/georgian/css3-counter-styles-014.html @paint first difference at (249, 48)
 fail css/css-counter-styles/gujarati/css3-counter-styles-122.html @paint first difference at (223, 48)
 fail css/css-counter-styles/gujarati/css3-counter-styles-123.html @paint first difference at (237, 48)
 fail css/css-counter-styles/gujarati/css3-counter-styles-124.html @paint first difference at (249, 48)
@@ -4159,19 +4150,6 @@ fail css/css-counter-styles/korean-hanja-informal/css3-counter-styles-061.html @
 fail css/css-counter-styles/lao/css3-counter-styles-131.html @paint first difference at (223, 48)
 fail css/css-counter-styles/lao/css3-counter-styles-132.html @paint first difference at (237, 48)
 fail css/css-counter-styles/lao/css3-counter-styles-133.html @paint first difference at (249, 48)
-fail css/css-counter-styles/lower-armenian/css3-counter-styles-111.html @paint first difference at (223, 48)
-fail css/css-counter-styles/lower-armenian/css3-counter-styles-112.html @paint first difference at (223, 48)
-fail css/css-counter-styles/lower-armenian/css3-counter-styles-114.html @paint first difference at (264, 48)
-fail css/css-counter-styles/lower-armenian/css3-counter-styles-115.html @paint first difference at (249, 48)
-fail css/css-counter-styles/lower-greek/css3-counter-styles-027.html @paint first difference at (240, 36)
-fail css/css-counter-styles/lower-greek/css3-counter-styles-028.html @paint first difference at (255, 36)
-fail css/css-counter-styles/lower-greek/css3-counter-styles-029.html @paint first difference at (240, 36)
-fail css/css-counter-styles/lower-roman/css3-counter-styles-019.html @paint first difference at (228, 30)
-fail css/css-counter-styles/lower-roman/css3-counter-styles-020.html @paint first difference at (233, 36)
-fail css/css-counter-styles/lower-roman/css3-counter-styles-020a.html @paint first difference at (284, 36)
-fail css/css-counter-styles/lower-roman/css3-counter-styles-020b.html @paint first difference at (284, 36)
-fail css/css-counter-styles/lower-roman/css3-counter-styles-021.html @paint first difference at (479, 30)
-fail css/css-counter-styles/lower-roman/css3-counter-styles-022.html @paint first difference at (228, 30)
 fail css/css-counter-styles/malayalam/css3-counter-styles-134.html @paint first difference at (223, 48)
 fail css/css-counter-styles/malayalam/css3-counter-styles-135.html @paint first difference at (237, 48)
 fail css/css-counter-styles/malayalam/css3-counter-styles-136.html @paint first difference at (249, 48)
@@ -4221,15 +4199,6 @@ fail css/css-counter-styles/trad-chinese-formal/counter-trad-chinese-formal.html
 fail css/css-counter-styles/trad-chinese-informal/counter-trad-chinese-informal-extended-range.optional.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-counter-styles/trad-chinese-informal/counter-trad-chinese-informal.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-counter-styles/trad-chinese/counter-trad-chinese.html @paint first difference at (8, 14)
-fail css/css-counter-styles/upper-armenian/css3-counter-styles-107.html @paint first difference at (223, 48)
-fail css/css-counter-styles/upper-armenian/css3-counter-styles-108.html @paint first difference at (223, 48)
-fail css/css-counter-styles/upper-armenian/css3-counter-styles-109.html @paint first difference at (264, 48)
-fail css/css-counter-styles/upper-armenian/css3-counter-styles-110.html @paint first difference at (249, 48)
-fail css/css-counter-styles/upper-roman/css3-counter-styles-023.html @paint first difference at (229, 30)
-fail css/css-counter-styles/upper-roman/css3-counter-styles-024.html @paint first difference at (237, 30)
-fail css/css-counter-styles/upper-roman/css3-counter-styles-024a.html @paint first difference at (292, 30)
-fail css/css-counter-styles/upper-roman/css3-counter-styles-025.html @paint first difference at (389, 30)
-fail css/css-counter-styles/upper-roman/css3-counter-styles-026.html @paint first difference at (229, 30)
 skip css/css-display/display-change-iframe.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 skip css/css-display/display-change-object-iframe.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <object>
 fail css/css-display/display-contents-before-after-002.html @paint first difference at (9, 29)
@@ -6969,18 +6938,9 @@ skip css/css-layout-api/position-fragment/vrl-ltr.https.html @paint 1 case not r
 skip css/css-layout-api/position-fragment/vrl-rtl.https.html @paint 1 case not rendered: a page runs a script
 fail css/css-layout-api/style-map-multi.https.html @paint first difference at (10, 10)
 fail css/css-layout-api/style-map.https.html @paint first difference at (10, 10)
-fail css/css-lists/content-property/marker-text-matches-armenian.html @paint first difference at (14, 16)
 fail css/css-lists/content-property/marker-text-matches-circle.html @wpt.reftest first difference
-fail css/css-lists/content-property/marker-text-matches-decimal-leading-zero.html @paint first difference at (14, 1)
-fail css/css-lists/content-property/marker-text-matches-decimal.html @paint first difference at (14, 1)
 fail css/css-lists/content-property/marker-text-matches-disc.html @wpt.reftest first difference
-fail css/css-lists/content-property/marker-text-matches-georgian.html @paint first difference at (14, 1)
-fail css/css-lists/content-property/marker-text-matches-lower-greek.html @paint first difference at (14, 1)
-fail css/css-lists/content-property/marker-text-matches-lower-latin.html @paint first difference at (14, 1)
-fail css/css-lists/content-property/marker-text-matches-lower-roman.html @paint first difference at (14, 1)
 fail css/css-lists/content-property/marker-text-matches-square.html @wpt.reftest first difference
-fail css/css-lists/content-property/marker-text-matches-upper-latin.html @paint first difference at (14, 1)
-fail css/css-lists/content-property/marker-text-matches-upper-roman.html @paint first difference at (14, 1)
 fail css/css-lists/counter-list-item-2.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-lists/counter-list-item-slot-order.html @paint first difference at (8, 10)
 fail css/css-lists/counter-order-display-contents.html @paint first difference at (12, 10)
@@ -6990,7 +6950,6 @@ fail css/css-lists/counter-reset-reversed-siblings-004.html @paint 1 case not re
 skip css/css-lists/counter-set-002.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-lists/counter-slot-order-scoping.html @paint first difference at (18, 9)
 fail css/css-lists/counter-slot-order.html @paint first difference at (18, 9)
-fail css/css-lists/details-open.html @paint first difference at (18, 28)
 fail css/css-lists/foo-counter-reversed-006d.html @paint first difference at (11, 9)
 fail css/css-lists/foo-counter-reversed-006e.html @paint first difference at (11, 9)
 fail css/css-lists/foo-counter-reversed-007b.html @paint 1 case not rendered: both pages paint the same color
@@ -7003,12 +6962,9 @@ fail css/css-lists/li-value-reversed-006e.html @paint first difference at (11, 9
 fail css/css-lists/li-value-reversed-007b.html @wpt.reftest not triaged
 fail css/css-lists/list-item-definition.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 skip css/css-lists/list-marker-alignment.html @paint 1 case not rendered: a page has text (font: inherit)
-fail css/css-lists/list-marker-rtl-string-width.html @paint first difference at (10, 14)
 skip css/css-lists/list-marker-symbol-bidi.html @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-lists/list-style-type-decimal-vertical-lr.html @paint first difference at (29, 10)
 fail css/css-lists/list-style-type-decimal-vertical-rl.html @paint first difference at (29, 10)
-fail css/css-lists/list-style-type-string-001a.html @wpt.reftest first difference
-fail css/css-lists/list-style-type-string-001b.html @wpt.reftest first difference
 fail css/css-lists/list-style-type-string-002.html @wpt.reftest first difference
 fail css/css-lists/list-style-type-string-003.html @wpt.reftest first difference
 fail css/css-lists/list-style-type-string-005a.html @wpt.reftest first difference
@@ -10314,17 +10270,7 @@ fail css/css-transforms/css-transform-animate-translate-implied-y.html @paint fi
 fail css/css-transforms/css-transform-scale-001-manual.html @paint first difference at (108, 27)
 fail css/css-transforms/css3-transform-perspective.html @paint first difference at (8, 27)
 fail css/css-transforms/css3-transform-rotateY.html @paint first difference at (30, 80)
-fail css/css-transforms/document-styles/svg-document-styles-002.html @paint first difference at (9, 28)
-fail css/css-transforms/document-styles/svg-document-styles-005.html @paint first difference at (9, 28)
-fail css/css-transforms/document-styles/svg-document-styles-006.html @paint first difference at (9, 28)
-fail css/css-transforms/document-styles/svg-document-styles-010.html @paint first difference at (9, 28)
-fail css/css-transforms/document-styles/svg-document-styles-013.html @paint first difference at (9, 28)
 skip css/css-transforms/dynamic-fixed-pos-cb-change.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-transforms/external-styles/svg-external-styles-002.html @paint first difference at (9, 28)
-fail css/css-transforms/external-styles/svg-external-styles-005.html @paint first difference at (9, 28)
-fail css/css-transforms/external-styles/svg-external-styles-006.html @paint first difference at (9, 28)
-fail css/css-transforms/external-styles/svg-external-styles-010.html @paint first difference at (9, 28)
-fail css/css-transforms/external-styles/svg-external-styles-013.html @paint first difference at (9, 28)
 fail css/css-transforms/fractional-scale-gradient-bg-obscure-red-bg.html @paint first difference at (10, 1)
 fail css/css-transforms/individual-transform/change-rotate-property.html @paint first difference at (57, 7)
 fail css/css-transforms/individual-transform/change-translate-property.html @paint first difference at (8, 27)
@@ -10333,11 +10279,6 @@ fail css/css-transforms/individual-transform/stacking-context-003.html @paint fi
 fail css/css-transforms/individual-transform/stacking-context-004.html @paint first difference at (8, 27)
 fail css/css-transforms/individual-transform/translate-fill-box.html @paint first difference at (8, 27)
 fail css/css-transforms/individual-transform/translate-view-box.html @paint first difference at (108, 27)
-fail css/css-transforms/inline-styles/svg-inline-styles-002.html @paint first difference at (9, 28)
-fail css/css-transforms/inline-styles/svg-inline-styles-005.html @paint first difference at (9, 28)
-fail css/css-transforms/inline-styles/svg-inline-styles-006.html @paint first difference at (9, 28)
-fail css/css-transforms/inline-styles/svg-inline-styles-010.html @paint first difference at (9, 28)
-fail css/css-transforms/inline-styles/svg-inline-styles-013.html @paint first difference at (9, 28)
 fail css/css-transforms/perspective-containing-block-dynamic-1a.html @paint first difference at (150, 150)
 fail css/css-transforms/perspective-origin-001.html @paint first difference at (8, 27)
 fail css/css-transforms/perspective-origin-002.html @paint first difference at (8, 27)
@@ -10372,9 +10313,7 @@ skip css/css-transforms/preserve3d-overflow-percent.html @paint 1 case not rende
 fail css/css-transforms/preserve3d-pseudo-element.html @paint first difference at (8, 8)
 fail css/css-transforms/rotate/svg-rotate-3args-invalid-001.html @paint first difference at (28, 27)
 fail css/css-transforms/rotate/svg-rotate-3args-invalid-002.html @paint first difference at (8, 27)
-fail css/css-transforms/rotate/svg-rotate-3args-invalid-003.html @paint first difference at (48, 27)
 fail css/css-transforms/rotate/svg-rotate-3args-invalid-004.html @paint first difference at (38, 27)
-fail css/css-transforms/rotate/svg-rotate-3args-invalid-005.html @paint first difference at (58, 27)
 fail css/css-transforms/rotateY-180deg-with-overflow-scroll.html @paint first difference at (8, 108)
 fail css/css-transforms/rotateY.html @paint first difference at (58, 77)
 fail css/css-transforms/rotate_45deg.html @paint first difference at (9, 9)

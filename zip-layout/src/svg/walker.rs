@@ -7,7 +7,7 @@ mod use_chain;
 
 use super::Walker;
 use super::gradient::{Paint, parse_paint};
-use super::length::{Matrix, parse_length, parse_transform, parse_transform_checked};
+use super::length::{Matrix, parse_length, parse_transform_checked};
 use super::rules::style_of;
 use super::values::{
     apply_alpha, intersect_clip, origin_in_box, parse_dashes, parse_opacity, property,

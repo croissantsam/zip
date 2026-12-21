@@ -219,6 +219,15 @@ fn layout<'f>(
     let mut first = styles
         .first_letter(node)
         .map(|pseudo| resolve(Some(pseudo), &style, &text, fonts).0);
+    if styles.get(node).is_some_and(|computed| {
+        computed
+            .get(PropertyId::ListStylePosition)
+            .trim()
+            .eq_ignore_ascii_case("inside")
+    }) && let Some(marker) = styles.marker_text(node)
+    {
+        collect::append_with_first(marker, &style, &mut first, fonts, &mut tokens, &mut pending);
+    }
     collect::append_pseudo(
         &walk,
         &style,
