@@ -25,15 +25,33 @@ npm install    # once, installs TypeScript
 npm run build  # transpile every bundle and write the .js files
 npm run dev    # watch src/ and bundles.json, rebuild on each change
 npm run check  # fail if a .js file is missing or out of date
+npm run lint   # lint every bundle with Oxc (oxlint)
 npm run typecheck # typecheck every bundle; no `any` type allowed
 npm run webidl # print the DOM declarations generated from WPT WebIDL
 ```
 
 `npm run typecheck -- <substring>` checks only the bundles whose output path
 contains `<substring>`, for example `npm run typecheck -- src/attrs/js/core.js`.
+`npm run lint -- <substring>` filters the lint pass the same way.
 
 `npm run check` is the guard for a commit: a changed `.ts` must be followed by
 a rebuilt `.js`.
+
+## Linting with Oxc
+
+- `npm run lint` concatenates the fragments of each bundle in memory, writes
+them to a temporary directory and runs `oxlint` from `node_modules` with
+`.oxlintrc.json`. A diagnostic is printed at the fragment, line and column the
+caller edits.
+- Do not run `oxlint` on a single fragment: a fragment can start or end inside
+a block, so it is not a valid file on its own.
+- `.oxlintrc.json` turns on the `correctness` category as errors. Rules that
+contradict the shared bundle scope or the WebIDL compatibility code (unused
+variables, `no-this-alias`, `no-eval`, control characters in regular
+expressions, and similar style rules) are off. Add a new rule only when the
+current bundles pass it.
+- A lint failure blocks the `typescript` CI job, together with `check` and
+`typecheck`.
 
 ## Browser types from WebIDL
 

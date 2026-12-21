@@ -109,6 +109,7 @@ npm install      # once, installs TypeScript
 npm run build    # transpile every bundle and write the .js files
 npm run dev      # watch mode: rebuild on every change under src/
 npm run check    # fails if a committed .js is missing or out of date
+npm run lint      # lint every bundle with Oxc (oxlint)
 npm run typecheck # semantic check of every bundle; no any allowed
 ```
 
@@ -116,8 +117,8 @@ The details, including how a fragment differs from a bundle and the rules for
 type-only fixes, live in [`agents/typescript.md`](agents/typescript.md). Do
 not edit a generated `.js` by hand. `npm run typecheck` generates the browser
 DOM declarations from the pinned WebIDL in `tests/wpt/interfaces`, so the WPT
-checkout must be present. CI runs `npm ci`, `npm run check` and
-`npm run typecheck` in `zip-js/` in the `typescript` job of
+checkout must be present. CI runs `npm ci`, `npm run check`, `npm run lint`
+and `npm run typecheck` in `zip-js/` in the `typescript` job of
 `.github/workflows/ci.yml`.
 
 ## Tests: level 3 only

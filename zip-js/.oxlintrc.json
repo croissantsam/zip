@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "no-unused-vars": "off",
+    "typescript/no-this-alias": "off",
+    "typescript/no-extra-non-null-assertion": "off",
+    "unicorn/no-new-array": "off",
+    "no-useless-escape": "off",
+    "no-eval": "off",
+    "no-control-regex": "off",
+    "oxc/only-used-in-recursion": "off",
+    "unicorn/no-thenable": "off",
+    "no-extra-boolean-cast": "off",
+    "unicorn/prefer-string-starts-ends-with": "off",
+    "no-unused-expressions": "off",
+    "no-self-assign": "off",
+    "no-useless-catch": "off"
+  }
+}

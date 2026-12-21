@@ -54,6 +54,8 @@ jobs:
         run: npm ci
       - name: Check generated JavaScript is fresh
         run: npm run check
+      - name: Lint bundles with Oxc
+        run: npm run lint
       - name: Typecheck bundles
         run: npm run typecheck
 

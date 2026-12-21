@@ -170,20 +170,28 @@ ownership table; the lead lane asks owners for the layout, paint or script part.
 
 ## Commands
 
+Build the runners in release mode first. The debug runner is about 50 times
+slower on cases that wait for a test timeout, so a full baseline takes hours
+instead of minutes:
+
+```sh
+cargo build --release -p zip-wpt-reftest -p zip-wpt-harness -p zip-conformance
+```
+
 Baseline and final gates:
 
 ```sh
-cargo run -p zip-wpt-reftest -- --jobs 4 \
+./target/release/zip-wpt-reftest --jobs 4 \
   --out target/css-full/wpt.reftest.results --summary --fail-causes \
   2>target/css-full/reftest.log
-cargo run -p zip-conformance -- compare \
+./target/release/zip-conformance compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
   --results target/css-full/wpt.reftest.results --complete
 
-cargo run -p zip-wpt-harness -- css --jobs 4 \
+./target/release/zip-wpt-harness css --jobs 4 \
   --out target/css-full/wpt.css.results --details \
   2>target/css-full/css-harness.log
-cargo run -p zip-conformance -- compare \
+./target/release/zip-conformance compare \
   --expectations tests/zip-expectations/wpt.css.expectations \
   --results target/css-full/wpt.css.results --complete
 ```
@@ -191,16 +199,16 @@ cargo run -p zip-conformance -- compare \
 Worker gate for one reftest directory:
 
 ```sh
-cargo run -p zip-wpt-reftest -- --filter css/css-grid \
+./target/release/zip-wpt-reftest --filter css/css-grid \
   --jobs 2 --out target/agents/grid-flex/grid.results
-cargo run -p zip-conformance -- compare \
+./target/release/zip-conformance compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
   --results target/agents/grid-flex/grid.results
 
-cargo run -p zip-wpt-reftest -- \
+./target/release/zip-wpt-reftest \
   --cases tests/tools/wpt-reftest/smoke.txt --jobs 2 \
   --out target/agents/grid-flex/smoke.results
-cargo run -p zip-conformance -- compare \
+./target/release/zip-conformance compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
   --results target/agents/grid-flex/smoke.results
 ```
@@ -208,15 +216,18 @@ cargo run -p zip-conformance -- compare \
 Worker gate for one harness directory:
 
 ```sh
-cargo run -p zip-wpt-harness -- css --filter css/css-typed-om \
+./target/release/zip-wpt-harness css --filter css/css-typed-om \
   --jobs 2 --out target/agents/js-dom/typed-om.results
-cargo run -p zip-conformance -- compare \
+./target/release/zip-conformance compare \
   --expectations tests/zip-expectations/wpt.css.expectations \
   --results target/agents/js-dom/typed-om.results
 ```
 
 Do not use `--complete` on a filtered result. It fails when a result is missing.
 The full baseline and final gate use `--complete`.
+
+Rebuild the release binaries after an engine change before a runner gate;
+`cargo run` builds the debug binary, which is correct but much slower.
 
 Integration gate after each merge:
 
