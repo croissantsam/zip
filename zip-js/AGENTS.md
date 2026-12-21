@@ -97,19 +97,22 @@ The JavaScript side lives in TypeScript fragments under `src/**/*.ts`. A
 fragment is not a module: several fragments form one script (a bundle listed in
 `scripts/bundles.json`), so each bundle is transpiled as one unit. The output
 is written beside the first fragment of the bundle as `.js`, and the Rust
-modules embed that `.js` with `include_str!`. The generated `.js` files are
-committed so a plain `cargo build` needs no Node toolchain.
+modules embed that `.js` with `include_str!`. Transpilation and typechecking
+use `tsrs`, the Rust port of TypeScript 7. The generated `.js` files are not
+committed: `build.rs` runs `node scripts/build.mjs` before the crate compiles,
+so `cargo build` regenerates them when a fragment, `bundles.json` or
+`build.mjs` changes. Node.js and `npm ci` in `zip-js/` are therefore required
+to build the crate.
 
-After editing a `.ts` fragment, run the build, the typecheck and the freshness
-check, then commit the changed `.js`:
+After editing a `.ts` fragment, run the build, the lint and the typecheck:
 
 ```sh
 cd zip-js
-npm install      # once, installs TypeScript
+npm install      # once, installs tsrs and Oxc
 npm run build    # transpile every bundle and write the .js files
 npm run dev      # watch mode: rebuild on every change under src/
-npm run check    # fails if a committed .js is missing or out of date
-npm run lint      # lint every bundle with Oxc (oxlint)
+npm run check    # fails if a generated .js is missing or out of date
+npm run lint     # lint every bundle with Oxc (oxlint)
 npm run typecheck # semantic check of every bundle; no any allowed
 ```
 
@@ -117,9 +120,10 @@ The details, including how a fragment differs from a bundle and the rules for
 type-only fixes, live in [`agents/typescript.md`](agents/typescript.md). Do
 not edit a generated `.js` by hand. `npm run typecheck` generates the browser
 DOM declarations from the pinned WebIDL in `tests/wpt/interfaces`, so the WPT
-checkout must be present. CI runs `npm ci`, `npm run check`, `npm run lint`
-and `npm run typecheck` in `zip-js/` in the `typescript` job of
-`.github/workflows/ci.yml`.
+checkout must be present. CI runs `npm ci`, `npm run build`, `npm run check`,
+`npm run lint` and `npm run typecheck` in `zip-js/` in the `typescript` job of
+`.github/workflows/ci.yml`; the Rust jobs install Node through
+`.github/actions/setup-node` before they build.
 
 ## Tests: level 3 only
 

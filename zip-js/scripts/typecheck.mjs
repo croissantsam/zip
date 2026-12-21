@@ -2,40 +2,39 @@
 //
 // A fragment is not a module or a full script: several fragments form one
 // bundle listed in `scripts/bundles.json`. This script builds each bundle in
-// memory, typechecks it as one module against the ES library of TypeScript and
-// the WebIDL declarations generated from `tests/wpt/interfaces`, and rejects
-// the `any` type.
+// memory, writes the bundles and the browser declarations to a temporary
+// project, and runs tsrs (the Rust port of TypeScript 7) over that project.
 //
-// The `__zip*` host bridges are installed by Rust at runtime. Their
-// declarations are a callable boundary with `unknown` arguments and result,
-// so a fragment must narrow or cast a bridge result before it uses it.
+// Browser declarations come from the pinned WebIDL in `tests/wpt/interfaces`,
+// not from TypeScript's DOM library. The `any` keyword is rejected with
+// `oxc-parser` on the same bundle text.
 //
 // Usage (in zip-js):
 //   npm run typecheck                 all bundles
 //   npm run typecheck -- <substring>  only bundles whose output path matches
 
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { parseSync } from 'oxc-parser';
 import { generateWebIDLDeclarations } from './webidl-dts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const manifestPath = join(root, 'scripts/bundles.json');
+const manifestPath = join(root, 'scripts', 'bundles.json');
 const configPath = join(root, 'tsconfig.json');
 const filter = process.argv[2] ?? '';
 
 // The bundle runs as a script, but typechecking it as a module keeps the
-// fragment's own class declarations separate from the DOM types of the
-// standard library. The prefix is never emitted and never affects offsets
-// outside `locate`.
+// fragment's own class declarations separate from the WebIDL declarations.
 const MODULE_PREFIX = 'export {};\n';
 
 const bundles = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
 const sources = bundles
   .filter((bundle) => bundle.out.includes(filter))
-  .map((bundle) => {
+  .map((bundle, index) => {
     const parts = bundle.parts.map((rel) => ({
       rel,
       text: readFileSync(join(root, rel), 'utf8'),
@@ -43,15 +42,17 @@ const sources = bundles
     const offsets = [];
     let position = MODULE_PREFIX.length;
     for (const part of parts) {
-      offsets.push({ start: position, end: position + part.text.length, rel: part.rel });
+      offsets.push({ start: position, end: position + part.text.length, part });
       position += part.text.length + 1;
     }
+    const text = MODULE_PREFIX + parts.map((part) => part.text).join('\n');
     return {
       out: bundle.out,
-      file: bundle.out.replace(/\.js$/, '.ts'),
+      file: `bundle-${index}.ts`,
       parts,
       offsets,
-      text: MODULE_PREFIX + parts.map((part) => part.text).join('\n'),
+      text,
+      lineStarts: lineStarts(text),
     };
   });
 
@@ -67,141 +68,98 @@ const allGlobals = [...hostNames]
   .sort()
   .map((name) => `declare var ${name}: (...args: unknown[]) => unknown;`)
   .join('\n');
-const virtualGlobals = join(root, 'scripts/__host_globals__.d.ts');
-// The DOM types come from the pinned WPT WebIDL, not from lib.dom.d.ts.
 const webidlDeclarations = generateWebIDLDeclarations();
-const virtualWebIDL = join(root, 'scripts/__webidl__.d.ts');
 
-const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
-if (configFile.error !== undefined) {
-  const message = ts.flattenDiagnosticMessageText(configFile.error.messageText, '\n');
-  console.error(`tsconfig.json: ${message}`);
-  process.exit(1);
-}
-const parsedConfig = ts.parseJsonConfigFileContent(configFile.config, ts.sys, root);
-const options = {
-  ...parsedConfig.options,
-  target: ts.ScriptTarget.ESNext,
-  module: ts.ModuleKind.ESNext,
-  lib: ['lib.esnext.d.ts'],
-  allowJs: false,
-  noEmit: true,
-  skipLibCheck: true,
-  incremental: false,
-};
+const tempDir = mkdtempSync(join(tmpdir(), 'zip-js-typecheck-'));
+let total = 0;
 
-// Check the generated declarations once, so an error in them is reported with
-// the WebIDL source instead of once per bundle.
-{
-  const host = ts.createCompilerHost(options);
-  const baseGetSourceFile = host.getSourceFile;
-  host.getSourceFile = (name, version, ...rest) => {
-    if (name === virtualWebIDL) {
-      return ts.createSourceFile(name, webidlDeclarations, version, true);
-    }
-    return baseGetSourceFile.call(host, name, version, ...rest);
+try {
+  for (const item of sources) {
+    writeFileSync(join(tempDir, item.file), item.text, 'utf8');
+  }
+  const globalsFile = '__host_globals__.d.ts';
+  const webidlFile = '__webidl__.d.ts';
+  writeFileSync(join(tempDir, globalsFile), allGlobals, 'utf8');
+  writeFileSync(join(tempDir, webidlFile), webidlDeclarations, 'utf8');
+
+  const options = {
+    ...readCompilerOptions(),
+    target: 'ESNext',
+    module: 'ESNext',
+    lib: ['ESNext'],
+    allowJs: false,
+    noEmit: true,
+    skipLibCheck: true,
+    incremental: false,
+    types: [],
   };
-  const baseFileExists = host.fileExists;
-  host.fileExists = (name) =>
-    name === virtualWebIDL || baseFileExists.call(host, name);
-  const baseReadFile = host.readFile;
-  host.readFile = (name) => {
-    if (name === virtualWebIDL) return webidlDeclarations;
-    return baseReadFile.call(host, name);
-  };
-  const program = ts.createProgram([virtualWebIDL], options, host);
-  const errors = ts.getPreEmitDiagnostics(program);
-  if (errors.length > 0) {
-    for (const d of errors) {
-      const message = ts.flattenDiagnosticMessageText(d.messageText, '\n');
-      const where = d.file && d.start !== undefined
-        ? `${d.file.fileName}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1}`
-        : 'webidl';
-      console.error(`${where} ${message}`);
-    }
-    console.error(
-      `webidl declarations failed: ${errors.length} errors in ${virtualWebIDL}`,
-    );
+  writeFileSync(
+    join(tempDir, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: options,
+      files: [...sources.map((item) => item.file), globalsFile, webidlFile],
+    }),
+  );
+
+  const binary = join(
+    root,
+    'node_modules',
+    '.bin',
+    process.platform === 'win32' ? 'tsrs.cmd' : 'tsrs',
+  );
+  const result = spawnSync(
+    binary,
+    ['--noEmit', '--fast', '-p', join(tempDir, 'tsconfig.json'), '--pretty', 'false'],
+    { cwd: tempDir, encoding: 'utf8' },
+  );
+  if (result.error) {
+    console.error(`tsrs: ${result.error.message}`);
     process.exit(1);
   }
-}
 
-/** Maps a bundle offset back to its fragment and one-based line and column. */
-function locate(item, offset) {
-  const part =
-    item.offsets.find((o) => offset >= o.start && offset < o.end) ??
-    item.offsets[item.offsets.length - 1];
-  const before = item.text.slice(part.start, offset);
-  const lines = before.split('\n');
-  return {
-    rel: part.rel,
-    line: lines.length,
-    column: lines[lines.length - 1].length + 1,
-  };
-}
-
-let total = 0;
-for (const item of sources) {
-  const host = ts.createCompilerHost(options);
-  const baseGetSourceFile = host.getSourceFile;
-  host.getSourceFile = (name, languageVersion, ...rest) => {
-    if (name === item.file) {
-      return ts.createSourceFile(name, item.text, languageVersion, true);
+  const byFile = new Map(sources.map((item) => [item.file, item]));
+  const diagnostics = parseDiagnostics(`${result.stdout}${result.stderr}`);
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.file === undefined) {
+      total += 1;
+      console.error(`typecheck: ${diagnostic.message}`);
+      continue;
     }
-    if (name === virtualGlobals) {
-      return ts.createSourceFile(name, allGlobals, languageVersion, true);
+    const name = basename(diagnostic.file);
+    const item = byFile.get(name);
+    if (item === undefined) {
+      total += 1;
+      console.error(`${name}:${diagnostic.line}:${diagnostic.column} ${diagnostic.message}`);
+      continue;
     }
-    if (name === virtualWebIDL) {
-      return ts.createSourceFile(name, webidlDeclarations, languageVersion, true);
-    }
-    return baseGetSourceFile.call(host, name, languageVersion, ...rest);
-  };
-  const baseFileExists = host.fileExists;
-  host.fileExists = (name) =>
-    name === item.file ||
-    name === virtualGlobals ||
-    name === virtualWebIDL ||
-    baseFileExists.call(host, name);
-  const baseReadFile = host.readFile;
-  host.readFile = (name) => {
-    if (name === item.file) return item.text;
-    if (name === virtualGlobals) return allGlobals;
-    if (name === virtualWebIDL) return webidlDeclarations;
-    return baseReadFile.call(host, name);
-  };
-
-  const program = ts.createProgram([item.file, virtualGlobals, virtualWebIDL], options, host);
-  const diagnostics = ts
-    .getPreEmitDiagnostics(program)
-    .filter(
-      (d) =>
-        !d.file ||
-        (d.file.fileName !== virtualGlobals && d.file.fileName !== virtualWebIDL),
-    );
-  for (const d of diagnostics) {
     total += 1;
-    const message = ts.flattenDiagnosticMessageText(d.messageText, '\n');
-    if (d.file && d.start !== undefined) {
-      const at = locate(item, d.start);
-      console.error(`${at.rel}:${at.line}:${at.column} ${message}`);
-    } else {
-      console.error(`${item.out}: ${message}`);
-    }
+    const at = locate(item, offsetAt(item, diagnostic.line, diagnostic.column));
+    console.error(`${at.rel}:${at.line}:${at.column} ${diagnostic.message}`);
   }
 
-  // `any` is forbidden in the binding sources: report every AnyKeyword node.
-  const sourceFile = program.getSourceFile(item.file);
-  if (sourceFile !== undefined) {
+  // `any` is forbidden in the binding sources: report every TSAnyKeyword node.
+  for (const item of sources) {
+    const parsed = parseSync(item.file, item.text, { lang: 'ts' });
     const visit = (node) => {
-      if (node.kind === ts.SyntaxKind.AnyKeyword) {
+      if (Array.isArray(node)) {
+        for (const child of node) visit(child);
+        return;
+      }
+      if (node === null || typeof node !== 'object') return;
+      if (node.type === 'TSAnyKeyword') {
         total += 1;
-        const at = locate(item, node.getStart(sourceFile));
+        const at = locate(item, node.start);
         console.error(`${at.rel}:${at.line}:${at.column} 'any' is forbidden`);
       }
-      ts.forEachChild(node, visit);
+      for (const [key, value] of Object.entries(node)) {
+        if (key === 'parent') continue;
+        visit(value);
+      }
     };
-    visit(sourceFile);
+    visit(parsed.program);
   }
+} finally {
+  rmSync(tempDir, { recursive: true, force: true });
 }
 
 if (total > 0) {
@@ -209,3 +167,104 @@ if (total > 0) {
   process.exit(1);
 }
 console.log(`typecheck passed: ${sources.length} bundles, no any`);
+
+function readCompilerOptions() {
+  const text = readFileSync(configPath, 'utf8');
+  const stripped = stripJsonComments(text).replace(/,\s*([}\]])/g, '$1');
+  return JSON.parse(stripped).compilerOptions ?? {};
+}
+
+function stripJsonComments(text) {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (inString) {
+      out += char;
+      if (escaped) {
+        escaped = false;
+      } else if (char === '\\') {
+        escaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      out += char;
+      continue;
+    }
+    if (char === '/' && text[index + 1] === '/') {
+      while (index < text.length && text[index] !== '\n') index += 1;
+      out += '\n';
+      continue;
+    }
+    if (char === '/' && text[index + 1] === '*') {
+      index += 2;
+      while (index < text.length && !(text[index] === '*' && text[index + 1] === '/')) {
+        index += 1;
+      }
+      index += 1;
+      continue;
+    }
+    out += char;
+  }
+  return out;
+}
+
+function lineStarts(text) {
+  const starts = [0];
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === '\n') starts.push(index + 1);
+  }
+  return starts;
+}
+
+function offsetAt(item, line, column) {
+  const lineStart = item.lineStarts[line - 1] ?? 0;
+  return lineStart + Math.max(column - 1, 0);
+}
+
+function parseDiagnostics(output) {
+  const diagnostics = [];
+  let current = null;
+  const location = /^(.*)\((\d+),(\d+)\): (?:error|warning|message|suggestion) TS\d+: (.*)$/;
+  const global = /^(?:error|warning|message|suggestion) TS\d+: (.*)$/;
+  for (const line of output.split('\n')) {
+    const match = location.exec(line);
+    if (match !== null) {
+      current = {
+        file: match[1],
+        line: Number(match[2]),
+        column: Number(match[3]),
+        message: match[4],
+      };
+      diagnostics.push(current);
+      continue;
+    }
+    if (current === null) {
+      const globalMatch = global.exec(line);
+      if (globalMatch !== null) {
+        current = { file: undefined, line: 0, column: 0, message: globalMatch[1] };
+        diagnostics.push(current);
+      }
+      continue;
+    }
+    if (line.trim() !== '') {
+      current.message += `\n${line}`;
+    }
+  }
+  return diagnostics;
+}
+
+// Maps a bundle offset back to its fragment and one-based line and column.
+function locate(item, offset) {
+  const part =
+    item.offsets.find((o) => offset >= o.start && offset < o.end) ?? item.offsets[item.offsets.length - 1];
+  if (part === undefined) return { rel: item.out, line: 1, column: 1 };
+  const before = item.text.slice(part.start, offset);
+  const lines = before.split('\n');
+  return { rel: part.part.rel, line: lines.length, column: lines[lines.length - 1].length + 1 };
+}

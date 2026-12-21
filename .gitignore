@@ -2,3 +2,4 @@
 .DS_Store
 /zip-shell/build
 /zip-js/node_modules
+/zip-js/src/**/*.js

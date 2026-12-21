@@ -3,9 +3,10 @@
 //
 // The page-facing classes live in TypeScript fragments. A fragment is not a
 // module: several fragments form one script (a bundle listed in
-// `scripts/bundles.json`), so each bundle is transpiled as one unit. The
-// output is written beside the first fragment of the bundle as `.js`, which
-// keeps every `include_str!("...js")` in the Rust code unchanged.
+// `scripts/bundles.json`), so each bundle is transpiled as one unit with tsrs,
+// the Rust port of TypeScript 7. The output is written beside the first
+// fragment of the bundle as `.js`, which keeps every `include_str!("...js")`
+// in the Rust code unchanged.
 //
 // Modes (in zip-js):
 //   npm run build   transpile every bundle and write the `.js` files
@@ -18,10 +19,18 @@
 import { readFileSync, watch, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import { API, DiagnosticCategory, ModuleKind, NewLineKind, ScriptTarget } from 'tsrs/sync';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const manifestPath = join(root, 'scripts/bundles.json');
+const manifestPath = join(root, 'scripts', 'bundles.json');
+const api = new API({ cwd: root });
+
+// tsrs follows TypeScript 7, which adds `"use strict";` to a script module.
+// The bundles are strict only inside their own function scope; strip the
+// compiler prologue so the emitted JavaScript keeps its previous form.
+function stripPrologue(text) {
+  return text.startsWith('"use strict";\n') ? text.slice('"use strict";\n'.length) : text;
+}
 
 /** Transpiles every bundle in memory and returns the results. */
 function transpileAll() {
@@ -32,27 +41,25 @@ function transpileAll() {
       .map((rel) => readFileSync(join(root, rel), 'utf8'))
       .join('\n');
 
-    const result = ts.transpileModule(source, {
+    const result = api.transpileModule(source, {
       fileName: bundle.out.replace(/\.js$/, '.ts'),
       reportDiagnostics: true,
       compilerOptions: {
-        target: ts.ScriptTarget.ESNext,
-        module: ts.ModuleKind.None,
+        target: ScriptTarget.ESNext,
+        module: ModuleKind.None,
         removeComments: false,
-        newLine: ts.NewLineKind.LineFeed,
+        newLine: NewLineKind.LF,
         sourceMap: false,
       },
     });
 
     const errors = (result.diagnostics ?? []).filter(
-      (d) => d.category === ts.DiagnosticCategory.Error,
+      (d) => d.category === DiagnosticCategory.Error,
     );
     results.push({
       out: bundle.out,
-      text: result.outputText,
-      errors: errors.map((d) =>
-        ts.flattenDiagnosticMessageText(d.messageText, '\n'),
-      ),
+      text: stripPrologue(result.outputText),
+      errors: errors.map((d) => d.text),
     });
   }
   return results;
@@ -115,6 +122,10 @@ const mode = process.argv.includes('--watch')
     : 'build';
 
 if (mode === 'watch') {
+  process.on('SIGINT', () => {
+    api.close();
+    process.exit(0);
+  });
   run('watch');
   let timer = null;
   const trigger = () => {
@@ -130,6 +141,14 @@ if (mode === 'watch') {
   watch(join(root, 'src'), { recursive: true }, trigger);
   watch(manifestPath, trigger);
   console.log('watching src/ for changes (Ctrl+C stops)');
-} else if (!run(mode)) {
-  process.exit(1);
+} else {
+  let ok = false;
+  try {
+    ok = run(mode);
+  } finally {
+    api.close();
+  }
+  if (!ok) {
+    process.exit(1);
+  }
 }

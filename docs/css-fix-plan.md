@@ -46,6 +46,20 @@ The record is [`conformance-status.md`](conformance-status.md). Read the current
 | `js-dom` | `zip-js/**`, `zip-engine/src/page.rs`, `zip-engine/src/page/**` except `loaders.rs`, `zip-engine/src/page/realm.rs`, `zip-engine/src/page/render.rs`, `zip-engine/src/page/construct.rs` | `css/css-typed-om`, `css/cssom`, `css/cssom-view`, `css/css-animations`, `css/css-transitions`, `css/css-view-transitions`, `css/css-properties-values-api`, `css/css-highlight-api`, `css/css-paint-api`, `css/css-layout-api`, `css/css-scroll-snap`, `css/css-scroll-anchoring` |
 | `runtime-harness` | `tests/tools/wpt-reftest/**`, `tests/tools/wpt-harness/**`, `zip-engine/src/page/loaders.rs`, `zip-engine/src/frame.rs`, `zip-engine/src/net/frame.rs` | Skip causes in both runners, resource and script loading, nested documents, the `css/` testharness files the record marks not run, `--fail-causes` triage quality |
 
+The remaining `css/` directories follow the same lanes: `layout-core` takes
+`css-overflow` (outside `line-clamp`), `css-shapes`, `css-align` (outside
+`parsing`), `css-viewport`, `motion`, `css-box`, `css-exclusions`, `printing`;
+`paint-media` takes `css-ui`, `css-shadow`, `compositing`, `css-color-adjust`,
+`css-will-change`, `css-scrollbars`, `css-font-loading`, `css-color-hdr`,
+`css-image-animation`, `css-forms`, `fill-stroke`, `css-forced-color-adjust`;
+`parse-style` takes `mediaqueries`, `css-variables`, `css-content`,
+`css-mixins`, `css-syntax`, `css-nesting`, `css-navigation`, `css-env`,
+`css-link-params`, `css-device-adapt`, `css-style-attr`; `text-writing` takes
+`css-ruby`, `css-rhythm`, `css-size-adjust`; `js-dom` takes `geometry`,
+`css-easing`, `css-overscroll-behavior`, `css-parser-api`; `runtime-harness`
+takes `css/fetching` and `css/reference`. The Wave 0 queue applies this map; a
+case with no lane goes to research.
+
 `parse-style` owns all of `zip-style`, including `content/**` and the value and
 cascade modules. `layout-core` owns the shared layout files that other lanes
 read. A lane that needs a new field or entry point in those files asks the
