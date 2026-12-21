@@ -158,7 +158,9 @@ fn target_fragment(scope: &mut PinScope<'_, '_>, node: NodeId) -> Option<String>
         && value.is_string()
     {
         let fragment = value.to_rust_string_lossy(scope);
-        return (!fragment.is_empty()).then_some(fragment);
+        if !fragment.is_empty() {
+            return Some(fragment);
+        }
     }
     if let Some(key) = string(scope, "__zipRealmDocumentUrl")
         && let Some(value) = global.get(scope, key.into())

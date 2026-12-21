@@ -1,96 +1,32 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail content-security-policy/README.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/base-uri/base-uri_iframe_sandbox.sub.html @wpt.content-security-policy 2 tests, 0 passed, 0 failed, 2 timed out, 3.7s
-fail content-security-policy/blob/frame-src-blob-matches-blob.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 1.8s
-fail content-security-policy/child-src/child-src-allowed.sub.html @wpt.content-security-policy 2 tests, 0 passed, 1 failed, 1 timed out, 2.3s
-fail content-security-policy/child-src/child-src-cross-origin-load.sub.html @wpt.content-security-policy 4 tests, 1 passed, 0 failed, 3 timed out, 3.3s
-fail content-security-policy/default-src/default-src-sri_hash.sub.html @wpt.content-security-policy 12 tests, 11 passed, 1 failed, 0 timed out, 4.1s
+skip content-security-policy/README.html @wpt.content-security-policy not a testharness test
 fail content-security-policy/default-src/default-src-strict_dynamic_and_unsafe_inline.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.7s
 fail content-security-policy/embedded-enforcement/allow_csp_from-header.html @wpt.content-security-policy 12 tests, 7 passed, 2 failed, 3 timed out, 32.2s
 fail content-security-policy/embedded-enforcement/blocked-iframe-are-cross-origin.html @wpt.content-security-policy 2 tests, 1 passed, 0 failed, 1 timed out, 2.8s
 fail content-security-policy/embedded-enforcement/change-csp-attribute-and-history-navigation.html @wpt.content-security-policy 2 tests, 0 passed, 0 failed, 2 timed out, 3.0s
-fail content-security-policy/embedded-enforcement/required-csp-header-cascade.html @wpt.content-security-policy 9 tests, 0 passed, 5 failed, 4 timed out, 12.9s
-fail content-security-policy/embedded-enforcement/required_csp-header-crlf.html @wpt.content-security-policy 18 tests, 1 passed, 0 failed, 17 timed out, 15.3s
-fail content-security-policy/embedded-enforcement/required_csp-header.html @wpt.content-security-policy 75 tests, 1 passed, 40 failed, 34 timed out, 107.1s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-general.html @wpt.content-security-policy 16 tests, 8 passed, 0 failed, 8 timed out, 18.3s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-hashes.html @wpt.content-security-policy 13 tests, 7 passed, 0 failed, 6 timed out, 16.5s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-host_sources-hosts.html @wpt.content-security-policy 5 tests, 4 passed, 0 failed, 1 timed out, 5.8s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-host_sources-paths.html @wpt.content-security-policy 9 tests, 3 passed, 0 failed, 6 timed out, 9.4s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-host_sources-ports.html @wpt.content-security-policy 15 tests, 4 passed, 0 failed, 11 timed out, 13.9s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-host_sources-protocols.html @wpt.content-security-policy 11 tests, 4 passed, 0 failed, 7 timed out, 10.9s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-nonces.html @wpt.content-security-policy 8 tests, 4 passed, 0 failed, 4 timed out, 11.3s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-none.html @wpt.content-security-policy 18 tests, 8 passed, 0 failed, 10 timed out, 25.1s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-self.html @wpt.content-security-policy 7 tests, 3 passed, 0 failed, 4 timed out, 11.1s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-source_list-wildcards.html @wpt.content-security-policy 24 tests, 16 passed, 0 failed, 8 timed out, 29.1s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-strict_dynamic.html @wpt.content-security-policy 11 tests, 4 passed, 0 failed, 7 timed out, 10.4s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-trusted_types.tentative.html @wpt.content-security-policy 46 tests, 20 passed, 0 failed, 26 timed out, 19.4s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-unsafe_eval.html @wpt.content-security-policy 7 tests, 5 passed, 0 failed, 2 timed out, 2.6s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-unsafe_hashes.html @wpt.content-security-policy 7 tests, 5 passed, 0 failed, 2 timed out, 2.8s
-fail content-security-policy/embedded-enforcement/subsumption_algorithm-unsafe_inline.html @wpt.content-security-policy 16 tests, 5 passed, 0 failed, 11 timed out, 5.5s
 skip content-security-policy/embedded-enforcement/support/embed-img-and-message-top.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/embedded-enforcement/support/executor.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/font-src/shared-stylesheet-font-cache-bypass-strict-first.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail content-security-policy/font-src/shared-stylesheet-font-cache-bypass.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.4s
 skip content-security-policy/font-src/support/shared-stylesheet-font-cache-bypass-permissive.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/font-src/support/shared-stylesheet-font-cache-bypass-strict.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/form-action/form-action-self-allowed-target-blank.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
-fail content-security-policy/form-action/form-action-src-allowed-target-blank.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
-fail content-security-policy/form-action/form-action-src-allowed-target-frame.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.5s
-fail content-security-policy/form-action/form-action-src-allowed.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
-fail content-security-policy/form-action/form-action-src-blocked.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
-fail content-security-policy/form-action/form-action-src-default-ignored.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
-fail content-security-policy/form-action/form-action-src-get-allowed.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
-fail content-security-policy/form-action/form-action-src-get-blocked.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
-fail content-security-policy/form-action/form-action-src-javascript-blocked.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
-fail content-security-policy/form-action/form-action-src-redirect-allowed-target-blank.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
-fail content-security-policy/form-action/form-action-src-redirect-allowed-target-frame.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.3s
-fail content-security-policy/form-action/form-action-src-redirect-blocked.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 skip content-security-policy/form-action/support/post-message-to-opener.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/form-action/support/post-message-to-parent.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/frame-ancestors/frame-ancestors-from-serviceworker-cross-site.https.sub.html @wpt.content-security-policy 7 tests, 0 passed, 0 failed, 7 timed out, 1.1s
 fail content-security-policy/frame-ancestors/frame-ancestors-from-serviceworker.https.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-cross-none-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-cross-self-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.9s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-cross-star-allow.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.3s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-cross-url-allow.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.3s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-cross-url-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-same-none-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-same-self-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.3s
 fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-same-star-allow.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-same-url-allow.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.3s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-same-url-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-cross-in-sandboxed-cross-url-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-same-in-cross-none-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-same-in-cross-self-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-same-in-cross-star-allow.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-same-in-cross-url-allow.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.7s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-same-in-cross-url-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-same-in-same-none-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-same-in-same-self-allow.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-same-in-same-star-allow.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-same-in-same-url-allow.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.4s
-fail content-security-policy/frame-ancestors/frame-ancestors-nested-same-in-same-url-block.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
-fail content-security-policy/frame-ancestors/frame-ancestors-overrides-xfo.html @wpt.content-security-policy 2 tests, 1 passed, 1 failed, 0 timed out, 0.3s
-fail content-security-policy/frame-ancestors/frame-ancestors-sandbox-same-origin-self.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
-fail content-security-policy/frame-ancestors/frame-ancestors-self-allow.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
-fail content-security-policy/frame-ancestors/frame-ancestors-star-allow-sameorigin.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
-fail content-security-policy/frame-ancestors/frame-ancestors-url-allow.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 skip content-security-policy/frame-ancestors/support/content-security-policy-report-only.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/frame-ancestors/support/content-security-policy.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/frame-ancestors/support/frame-ancestors-and-x-frame-options.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/frame-ancestors/support/frame-ancestors.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/frame-ancestors/support/frame-in-frame.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
 skip content-security-policy/frame-ancestors/support/service-worker-frame-helper.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/frame-src/frame-src-allowed.sub.html @wpt.content-security-policy 2 tests, 0 passed, 1 failed, 1 timed out, 1.4s
 fail content-security-policy/frame-src/frame-src-blocked-path-matching.sub.html @wpt.content-security-policy 3 tests, 1 passed, 0 failed, 2 timed out, 1.4s
-fail content-security-policy/frame-src/frame-src-cross-origin-load.sub.html @wpt.content-security-policy 3 tests, 0 passed, 0 failed, 3 timed out, 1.0s
 fail content-security-policy/frame-src/frame-src-cross-origin-same-document-navigation.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 81.0s
-fail content-security-policy/frame-src/frame-src-redirect.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.3s
-fail content-security-policy/frame-src/frame-src-sandboxed-allowed.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
 skip content-security-policy/frame-src/support/frame.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/generic/case-insensitive-scheme.sub.html @wpt.content-security-policy 6 tests, 2 passed, 4 failed, 0 timed out, 0.6s
 fail content-security-policy/generic/domparser-document-suppresses-csp-warning-for-inline-style.tentative.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail content-security-policy/generic/filesystem-urls-do-not-match-self.sub.html @wpt.content-security-policy 2 tests, 0 passed, 0 failed, 1 timed out, 0.7s
 fail content-security-policy/generic/generic-0_8.sub.html @wpt.content-security-policy 2 tests, 0 passed, 2 failed, 0 timed out, 0.3s
@@ -98,10 +34,6 @@ fail content-security-policy/generic/generic-0_8_1.sub.html @wpt.content-securit
 fail content-security-policy/generic/generic-0_9.sub.html @wpt.content-security-policy 2 tests, 1 passed, 1 failed, 0 timed out, 0.2s
 fail content-security-policy/generic/image-document-applies-csp.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 skip content-security-policy/generic/image-document-ignores-csp-for-loading-main-image.tentative.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/generic/invalid-characters-in-policy.html @wpt.content-security-policy 12 tests, 3 passed, 9 failed, 0 timed out, 1.3s
-fail content-security-policy/generic/no-default-src.sub.html @wpt.content-security-policy 2 tests, 1 passed, 0 failed, 1 timed out, 10.7s
-fail content-security-policy/generic/only-valid-whitespaces-are-allowed.html @wpt.content-security-policy 28 tests, 3 passed, 25 failed, 0 timed out, 2.1s
-fail content-security-policy/generic/policy-does-not-affect-child.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail content-security-policy/generic/policy-inherited-correctly-by-plznavigate.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
 skip content-security-policy/generic/src-trailing-dot.sub.any.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/generic/support/load_img_and_post_result_header.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -115,7 +47,6 @@ fail content-security-policy/img-src/icon-blocked.sub.html @wpt.content-security
 fail content-security-policy/img-src/img-src-none-blocks-css-background-image.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
 fail content-security-policy/img-src/img-src-self-unique-origin.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
 fail content-security-policy/img-src/img-src-targeting.html @wpt.content-security-policy 2 tests, 1 passed, 1 failed, 0 timed out, 0.2s
-fail content-security-policy/img-src/revalidated_image_reports_once.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.8s
 skip content-security-policy/img-src/shared-stylesheet-image-cache-bypass-strict-first.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/img-src/shared-stylesheet-image-cache-bypass.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/img-src/shared-stylesheet-image-set-cache-bypass-strict-first.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -132,13 +63,11 @@ skip content-security-policy/img-src/support/shared-stylesheet-mask-cache-bypass
 skip content-security-policy/img-src/support/shared-stylesheet-mask-cache-bypass-strict.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/img-src/support/shared-stylesheet-mask-cache-bypass.svg @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/img-src/svg-use-blocked.tentative.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
-fail content-security-policy/inheritance/about-blank-from-javascript-url-inherits-csp-from-initiator.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
 fail content-security-policy/inheritance/auxiliary-blank-document.html @wpt.content-security-policy 3 tests, 0 passed, 0 failed, 3 timed out, 0.8s
 fail content-security-policy/inheritance/blob-url-in-child-frame-self-navigate-inherits.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 3.2s
 fail content-security-policy/inheritance/blob-url-in-main-window-self-navigate-inherits.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 3.2s
 fail content-security-policy/inheritance/blob-url-inherits-from-initiator.sub.html @wpt.content-security-policy 2 tests, 0 passed, 0 failed, 2 timed out, 0.8s
 fail content-security-policy/inheritance/document-write-iframe.html @wpt.content-security-policy 3 tests, 0 passed, 0 failed, 3 timed out, 0.7s
-fail content-security-policy/inheritance/encoded-path-inheritance.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail content-security-policy/inheritance/frame-src-javascript-url.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail content-security-policy/inheritance/history-iframe.sub.html @wpt.content-security-policy 8 tests, 0 passed, 8 failed, 0 timed out, 0.6s
 fail content-security-policy/inheritance/history-multi-frame-navigation.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 66.8s
@@ -182,23 +111,19 @@ fail content-security-policy/inside-worker/sharedworker-connect-src.sub.html @wp
 fail content-security-policy/inside-worker/sharedworker-report-only.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail content-security-policy/inside-worker/sharedworker-script-src.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
 fail content-security-policy/media-src/media-src-7_1.html @wpt.content-security-policy 3 tests, 0 passed, 0 failed, 3 timed out, 0.7s
-fail content-security-policy/media-src/media-src-7_1_2.sub.html @wpt.content-security-policy 3 tests, 0 passed, 0 failed, 3 timed out, 0.7s
 fail content-security-policy/media-src/media-src-7_2.html @wpt.content-security-policy 3 tests, 0 passed, 0 failed, 3 timed out, 0.7s
-fail content-security-policy/media-src/media-src-7_2_2.sub.html @wpt.content-security-policy 3 tests, 0 passed, 0 failed, 3 timed out, 0.7s
 fail content-security-policy/media-src/media-src-7_3.sub.html @wpt.content-security-policy 2 tests, 0 passed, 0 failed, 2 timed out, 0.7s
 fail content-security-policy/media-src/media-src-7_3_2.sub.html @wpt.content-security-policy 2 tests, 0 passed, 1 failed, 1 timed out, 0.7s
 fail content-security-policy/media-src/media-src-blocked-blob-url.html @wpt.content-security-policy 2 tests, 0 passed, 0 failed, 2 timed out, 0.7s
 fail content-security-policy/media-src/media-src-blocked-data-url.html @wpt.content-security-policy 2 tests, 0 passed, 0 failed, 2 timed out, 0.7s
 fail content-security-policy/media-src/media-src-blocked.sub.html @wpt.content-security-policy 4 tests, 0 passed, 0 failed, 4 timed out, 0.7s
 fail content-security-policy/media-src/media-src-redir-bug.sub.html @wpt.content-security-policy 5 tests, 0 passed, 0 failed, 5 timed out, 0.7s
-fail content-security-policy/meta/sandbox-iframe.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.8s
 skip content-security-policy/navigation/support/doc-with-csp-frame-src-none-and-report-uri.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/navigation/support/frame-with-csp.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/navigation/support/test_csp_self_window.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail content-security-policy/navigation/to-javascript-parent-initiated-check-csp-order.html @wpt.content-security-policy 7 tests, 0 passed, 0 failed, 7 timed out, 0.9s
 fail content-security-policy/navigation/to-javascript-parent-initiated-child-csp.html @wpt.content-security-policy 3 tests, 3 passed, 0 failed, 0 timed out, 0.4s
 fail content-security-policy/navigation/to-javascript-parent-initiated-parent-csp.html @wpt.content-security-policy 7 tests, 1 passed, 1 failed, 5 timed out, 0.8s
-fail content-security-policy/navigation/to-javascript-url-script-src.html @wpt.content-security-policy 4 tests, 1 passed, 0 failed, 3 timed out, 0.8s
 fail content-security-policy/nonce-hiding/script-nonces-hidden.html @wpt.content-security-policy 12 tests, 11 passed, 1 failed, 0 timed out, 0.2s
 fail content-security-policy/object-src/object-src-url-blocked.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail content-security-policy/object-src/object-src-url-redirect-blocked.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
@@ -213,35 +138,15 @@ fail content-security-policy/report-hash/reportonly-script-src.https.window.js @
 fail content-security-policy/report-hash/script-src-elem.https.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail content-security-policy/report-hash/script-src-sha512.https.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail content-security-policy/report-hash/script-src.https.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
-fail content-security-policy/reporting-api/dedicated-worker-correct-url-in-report.html @wpt.content-security-policy 2 tests, 0 passed, 0 failed, 2 timed out, 0.7s
-fail content-security-policy/reporting-api/report-body-dictionary.https.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail content-security-policy/reporting-api/report-to-directive-allowed-in-meta.https.sub.html @wpt.content-security-policy 3 tests, 2 passed, 1 failed, 0 timed out, 0.2s
-fail content-security-policy/reporting-api/reporting-api-sends-reports-on-violation-2.https.sub.html @wpt.content-security-policy 3 tests, 2 passed, 1 failed, 0 timed out, 0.4s
-fail content-security-policy/reporting-api/reporting-api-sends-reports-on-violation-for-css-background-image.https.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail content-security-policy/reporting-api/reporting-api-sends-reports-on-violation-for-dedicated-worker-import.https.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail content-security-policy/reporting-api/reporting-api-sends-reports-on-violation-for-shared-worker-import.https.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail content-security-policy/reporting-api/reporting-api-sends-reports-on-violation-for-worklet-import.https.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail content-security-policy/reporting-api/reporting-api-sends-reports-on-violation.https.sub.html @wpt.content-security-policy 3 tests, 2 passed, 1 failed, 0 timed out, 0.3s
-fail content-security-policy/reporting-api/reporting-api-works-on-frame-ancestors.https.sub.html @wpt.content-security-policy 2 tests, 1 passed, 1 failed, 0 timed out, 6.6s
-fail content-security-policy/reporting-api/reporting-api-works-on-frame-src.https.sub.html @wpt.content-security-policy 2 tests, 0 passed, 2 failed, 0 timed out, 3.5s
 skip content-security-policy/reporting-api/support/non-embeddable-frame.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/reporting/post-redirect-stacktrace.https.html @wpt.content-security-policy 4 tests, 2 passed, 0 failed, 0 timed out, 0.5s
 fail content-security-policy/reporting/report-clips-sample.https.html @wpt.content-security-policy 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
-fail content-security-policy/reporting/report-cross-origin-no-cookies.sub.html @wpt.content-security-policy 3 tests, 2 passed, 0 failed, 1 timed out, 11.3s
-fail content-security-policy/reporting/report-frame-ancestors-no-parent-cookies.sub.html @wpt.content-security-policy 2 tests, 1 passed, 0 failed, 1 timed out, 11.0s
-fail content-security-policy/reporting/report-frame-ancestors-no-referer.window.js @wpt.content-security-policy 3 tests, 0 passed, 3 failed, 0 timed out, 15.8s
-fail content-security-policy/reporting/report-frame-ancestors-with-x-frame-options.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 3.6s
-fail content-security-policy/reporting/report-multiple-violations-02.html @wpt.content-security-policy 2 tests, 1 passed, 1 failed, 0 timed out, 1.3s
 fail content-security-policy/reporting/report-only-cross-origin-frame.sub.html @wpt.content-security-policy 4 tests, 2 passed, 0 failed, 2 timed out, 1.5s
-fail content-security-policy/reporting/report-only-in-meta.sub.html @wpt.content-security-policy 3 tests, 2 passed, 1 failed, 0 timed out, 0.8s
 fail content-security-policy/reporting/report-original-url-on-mixed-content-frame.https.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 4.0s
-fail content-security-policy/reporting/report-original-url.sub.html @wpt.content-security-policy 5 tests, 3 passed, 0 failed, 2 timed out, 1.7s
 fail content-security-policy/reporting/report-preload-and-consume.https.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 17.1s
-fail content-security-policy/reporting/report-strips-fragment.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
-fail content-security-policy/reporting/report-strips-username-password.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail content-security-policy/reporting/report-uri-from-child-frame.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.8s
-fail content-security-policy/reporting/report-uri-multiple-reversed.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 3.7s
-fail content-security-policy/reporting/report-uri-multiple.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 3.7s
 skip content-security-policy/reporting/support/generate-csp-report.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/reporting/support/preload-csp-report.https.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/resource-hints/prefetch-allowed-by-any-directive.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
@@ -253,23 +158,11 @@ fail content-security-policy/resource-hints/prefetch-blocked-by-default.html @wp
 fail content-security-policy/resource-hints/prefetch-generate-directives.html @wpt.content-security-policy 26 tests, 0 passed, 0 failed, 26 timed out, 1.5s
 fail content-security-policy/resource-hints/prefetch-ignores-prefetch-src.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
 fail content-security-policy/resource-hints/prefetch-no-csp.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail content-security-policy/sandbox/autoplay-disabled-by-csp.html @wpt.content-security-policy 2 tests, 0 passed, 1 failed, 1 timed out, 1.3s
-fail content-security-policy/sandbox/iframe-inside-csp.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
-fail content-security-policy/sandbox/iframe-self-after-redirect.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 1.0s
-fail content-security-policy/sandbox/iframe-self-all-directives.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
-fail content-security-policy/sandbox/iframe-self-allows-same-origin.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail content-security-policy/sandbox/iframe-self-blocks-cross-origin.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
-fail content-security-policy/sandbox/iframe-self-via-header.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
-fail content-security-policy/sandbox/meta-element.sub.html @wpt.content-security-policy 3 tests, 2 passed, 1 failed, 0 timed out, 0.6s
-fail content-security-policy/sandbox/sandbox-allow-scripts-subframe.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
-fail content-security-policy/sandbox/sandbox-allow-scripts.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
-fail content-security-policy/sandbox/sandbox-empty-subframe.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
-fail content-security-policy/sandbox/sandbox-empty.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
-fail content-security-policy/sandbox/sandbox-last-directive-csp.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail content-security-policy/sandbox/service-worker-sandbox.https.html @wpt.content-security-policy 7 tests, 0 passed, 7 failed, 0 timed out, 0.5s
 skip content-security-policy/sandbox/support/autoplay.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/sandbox/support/csp-multi-directive.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/sandbox/support/csp-self-and-cross-origin.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+skip content-security-policy/sandbox/support/csp-self-and-cross-origin.sub.html @wpt.content-security-policy not a testharness test
 skip content-security-policy/sandbox/support/csp-self-redirect-target.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/sandbox/support/csp-self.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/sandbox/support/empty.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -283,13 +176,9 @@ skip content-security-policy/sandbox/support/unsandboxed-post-property-to-opener
 fail content-security-policy/sandbox/window-reuse-unsandboxed.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail content-security-policy/script-src/audioworklet-trusted-types-eval-blocked.https.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail content-security-policy/script-src/nonce-enforce-blocked.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
-fail content-security-policy/script-src/script-src-sri_hash.sub.html @wpt.content-security-policy 12 tests, 11 passed, 1 failed, 0 timed out, 1.2s
-skip content-security-policy/script-src/script-src-strict_dynamic_modulepreload_integrity_mismatch.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip content-security-policy/script-src/script-src-strict_dynamic_modulepreload_parser_inserted_module.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail content-security-policy/script-src/script-src-strict_dynamic_modulepreload_integrity_mismatch.html @wpt.content-security-policy 6 tests, 1 passed, 1 failed, 4 timed out
+fail content-security-policy/script-src/script-src-strict_dynamic_modulepreload_parser_inserted_module.html @wpt.content-security-policy 3 tests, 2 passed, 1 failed, 0 timed out
 fail content-security-policy/script-src/script-src-strict_dynamic_non_parser_inserted_module.html @wpt.content-security-policy 2 tests, 0 passed, 0 failed, 2 timed out, 1.3s
-fail content-security-policy/script-src/script-src-strict_dynamic_parser_inserted_error_event.html @wpt.content-security-policy 2 tests, 1 passed, 0 failed, 1 timed out, 1.0s
-skip content-security-policy/script-src/script-src-strict_dynamic_parser_inserted_module.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip content-security-policy/script-src/script-src-strict_dynamic_parser_inserted_module_empty_hash.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/script-src/script-src-strict_dynamic_worker-importScripts.https.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail content-security-policy/script-src/script-src-strict_dynamic_worker.https.html @wpt.content-security-policy 3 tests, 0 passed, 3 failed, 0 timed out, 0.4s
 fail content-security-policy/script-src/script-src-trusted_types_eval_DedicatedWorker.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
@@ -303,35 +192,27 @@ fail content-security-policy/script-src/scripthash-basic-blocked-error-event.htm
 fail content-security-policy/script-src/scripthash-unicode-normalization.sub.html @wpt.content-security-policy 2 tests, 0 passed, 0 failed, 2 timed out, 1.0s
 fail content-security-policy/script-src/srcdoc-doesnt-bypass-script-src.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail content-security-policy/script-src/tentative/script-url-allowed-by-hash.https.html @wpt.content-security-policy 28 tests, 0 passed, 0 failed, 28 timed out, 1.6s
-fail content-security-policy/script-src/tentative/script-url-blocked-report-contains-hash-dedicated-worker.https.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail content-security-policy/script-src/tentative/script-url-blocked-report-contains-hash-service-worker.https.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail content-security-policy/script-src/tentative/script-url-blocked-report-contains-hash-shared-worker.https.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
-fail content-security-policy/script-src/tentative/script-url-blocked-report-contains-hash.https.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
-fail content-security-policy/script-src/tentative/support/child_dir/iframe.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/script-src/tentative/support/child_dir/iframe_meta.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/script-src/tentative/support/iframe.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+skip content-security-policy/script-src/tentative/support/child_dir/iframe.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out
+skip content-security-policy/script-src/tentative/support/child_dir/iframe_meta.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out
+skip content-security-policy/script-src/tentative/support/iframe.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out
 skip content-security-policy/script-src/tentative/support/iframe_inline.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/script-src/tentative/support/iframe_inline_meta.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/script-src/tentative/support/iframe_meta.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+skip content-security-policy/script-src/tentative/support/iframe_meta.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out
 skip content-security-policy/script-src/tentative/support/iframe_meta_multiple.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/script-src/tentative/url-hash-in-header-and-meta.https.html @wpt.content-security-policy 6 tests, 0 passed, 0 failed, 6 timed out, 1.3s
 fail content-security-policy/script-src/worker-data-set-timeout.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail content-security-policy/script-src/worker-eval-blocked.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail content-security-policy/script-src/worker-function-function-blocked.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail content-security-policy/script-src/worker-set-timeout.sub.html @wpt.content-security-policy 2 tests, 0 passed, 2 failed, 0 timed out, 0.5s
-fail content-security-policy/securitypolicyviolation/img-src-redirect-upgrade-reporting.https.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 11.3s
-fail content-security-policy/securitypolicyviolation/img-src-redirect.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail content-security-policy/securitypolicyviolation/inside-service-worker.https.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
 fail content-security-policy/securitypolicyviolation/linenumber.tentative.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
 fail content-security-policy/securitypolicyviolation/source-file.html @wpt.content-security-policy 17 tests, 0 passed, 17 failed, 0 timed out, 0.8s
-fail content-security-policy/securitypolicyviolation/targeting-for-inline-handler-on-main-frame-element-moved-to-subframe.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 1.3s
-fail content-security-policy/securitypolicyviolation/targeting-for-inline-handler-on-subframe-element.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 1.0s
-fail content-security-policy/securitypolicyviolation/upgrade-insecure-requests-reporting.https.html @wpt.content-security-policy 3 tests, 1 passed, 0 failed, 2 timed out, 2.3s
 skip content-security-policy/strict-dynamic-url/tentative/strict-dynamic-url.https.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/strict-dynamic-url/tentative/support/iframe_inline.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/strict-dynamic-url/tentative/support/iframe_inline_meta.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/style-src/inline-style-allowed-while-cloning-objects.sub.html @wpt.content-security-policy 25 tests, 22 passed, 3 failed, 0 timed out, 2.2s
-fail content-security-policy/style-src/style-src-multiple-policies-multiple-hashing-algorithms.html @wpt.content-security-policy 2 tests, 1 passed, 0 failed, 1 timed out, 11.1s
 skip content-security-policy/support/fail.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/support/file-prefetch-allowed.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/support/img_revalidate_subframe.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -342,8 +223,6 @@ skip content-security-policy/support/prefetch-with-csp.html @wpt.content-securit
 skip content-security-policy/svg/including.sub.svg @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/svg/scripted.svg @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/svg/svg-inline-without-scripting.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/unsafe-eval/eval-blocked-in-about-blank-iframe.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
-fail content-security-policy/unsafe-eval/eval-in-iframe.html @wpt.content-security-policy 6 tests, 3 passed, 0 failed, 1 timed out, 1.0s
 fail content-security-policy/unsafe-eval/tentative/eval-blocked-report-contains-hash.html @wpt.content-security-policy 2 tests, 1 passed, 1 failed, 0 timed out, 0.7s
 skip content-security-policy/unsafe-hashes/support/child_window_location_navigate.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/url-hashes/tentative/base.https.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
@@ -357,7 +236,7 @@ fail content-security-policy/url-hashes/tentative/report.https.window.js @wpt.co
 skip content-security-policy/url-hashes/tentative/source-expressions.https.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/url-hashes/tentative/strict-dynamic-url.https.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/url-hashes/tentative/support/early_hints.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/url-hashes/tentative/support/iframe.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+skip content-security-policy/url-hashes/tentative/support/iframe.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out
 skip content-security-policy/url-hashes/tentative/support/iframe_inline_script.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/url-hashes/tentative/support/iframe_meta_multiple.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/url-hashes/tentative/support/iframe_svg.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -371,7 +250,6 @@ skip content-security-policy/url-hashes/tentative/svg.https.window.js @wpt.conte
 skip content-security-policy/url-hashes/tentative/url-strings.https.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip content-security-policy/url-hashes/tentative/workers.https.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 skip content-security-policy/url-hashes/tentative/worklets.https.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
-fail content-security-policy/wasm-unsafe-eval/postMessage-wasm-module.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 2.1s
 skip content-security-policy/wasm-unsafe-eval/support/iframe.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/webrtc/webrtc-allowed-default-src-none.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 1.0s
 fail content-security-policy/webrtc/webrtc-allowed-explicit.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 1.1s
@@ -399,3 +277,22 @@ skip content-security-policy/xslt/support/xml-with-stylesheet-strict-dynamic.xml
 skip content-security-policy/xslt/support/xml-with-stylesheet.xml @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/xslt/xslt-strict-dynamic-blocked.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.3s
 fail content-security-policy/xslt/xsltprocessor-include-blocked.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
+fail content-security-policy/gen/top.meta/script-src-self/worklet-audio.https.html @wpt.content-security-policy 12 tests, 10 passed, 2 failed, 0 timed out
+fail content-security-policy/gen/top.http-rp/script-src-self/worklet-audio.https.html @wpt.content-security-policy 12 tests, 10 passed, 2 failed, 0 timed out
+fail content-security-policy/script-src/worker-importscripts.sub.html @wpt.content-security-policy 2 tests, 1 passed, 0 failed, 1 timed out
+fail content-security-policy/frame-ancestors/frame-ancestors-star-allow-crossorigin.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out
+fail content-security-policy/securitypolicyviolation/inside-shared-worker.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out
+fail content-security-policy/connect-src/connect-src-beacon-redirect-to-blocked.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out
+fail content-security-policy/connect-src/connect-src-websocket-allowed.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out
+fail content-security-policy/connect-src/worker-from-guid.sub.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out
+fail content-security-policy/generic/304-response-should-update-csp.sub.html @wpt.content-security-policy 4 tests, 1 passed, 3 failed, 0 timed out
+fail content-security-policy/worker-src/dedicated-fallback.sub.html @wpt.content-security-policy 2 tests, 1 passed, 0 failed, 1 timed out
+fail content-security-policy/worker-src/dedicated-child.sub.html @wpt.content-security-policy 2 tests, 1 passed, 0 failed, 1 timed out
+fail content-security-policy/worker-src/dedicated-list.sub.html @wpt.content-security-policy 2 tests, 1 passed, 0 failed, 1 timed out
+fail content-security-policy/worker-src/dedicated-self.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out
+fail content-security-policy/worker-src/dedicated-worker-src-child-fallback.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out
+fail content-security-policy/worker-src/dedicated-worker-src-default-fallback.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out
+fail content-security-policy/worker-src/dedicated-worker-src-script-fallback.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out
+fail content-security-policy/worker-src/dedicated-worker-src-self-fallback.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out
+fail content-security-policy/navigation/javascript-url-navigation-to-popup-evaluated-to-string-inherits-csp.html @wpt.content-security-policy observed failure
+fail content-security-policy/navigation/javascript-url-navigation-to-other-win-evaluated-to-string-inherits-csp.html @wpt.content-security-policy observed failure

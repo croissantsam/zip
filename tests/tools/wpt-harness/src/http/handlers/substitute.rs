@@ -105,14 +105,14 @@ pub(super) fn replacement(
         // harness maps them to its loopback listener, so a case gets the same
         // origins and same-site relationships it gets under wptserve.
         "host" => HOST.to_owned(),
-        "location" => format!("{}://{HOST}:{port}{}", request.scheme, request.path()),
+        "location" => format!("{}://{HOST}:{port}{}", request.scheme, request.target),
         key if key.starts_with("location[") && key.ends_with(']') => {
             match &key["location[".len()..key.len() - 1] {
                 "scheme" => request.scheme.to_owned(),
                 "host" => format!("{HOST}:{port}"),
                 "hostname" => HOST.to_owned(),
                 "port" => port.to_string(),
-                "path" => format!("{}?{}", request.path(), request.query()),
+                "path" => request.path().to_owned(),
                 "pathname" => request.path().to_owned(),
                 "query" => request.query().to_owned(),
                 "server" => format!("{}://{HOST}:{port}", request.scheme),

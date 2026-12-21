@@ -67,6 +67,17 @@ pub(super) fn parser_script_text(
     if result.is_null() || result.is_undefined() {
         return None;
     }
+    // The parser script helper returns `{ text, isModule }` for a module or
+    // classic script. Read the source text out of that object.
+    if result.is_object() {
+        let object = result.to_object(&try_catch)?;
+        let key = string(&try_catch, "text")?;
+        let value = object.get(&try_catch, key.into())?;
+        if value.is_null() || value.is_undefined() {
+            return None;
+        }
+        return Some(value.to_rust_string_lossy(&try_catch));
+    }
     Some(result.to_rust_string_lossy(&try_catch))
 }
 

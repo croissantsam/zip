@@ -304,7 +304,7 @@ import {
     zipHost as unknown as { __zipAttachDeclarativeShadowRoots: unknown }
   ).__zipAttachDeclarativeShadowRoots = function (nodes: ArrayLike<ShadowElement>) {
     for (var index = 0; index < nodes.length; index++) {
-      attachDeclarativeIn(nodes[index], true);
+      attachDeclarativeIn(nodes[index]);
     }
   };
 

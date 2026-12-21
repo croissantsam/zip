@@ -10,10 +10,10 @@ number, and keep the other sections free of counts.
 
 ## The record
 
-Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19 and 2026-12-20, at pin `3d7a5a5`.
+Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20 and 2026-12-21, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 27,351 of 64,819 test files pass whole = 42.2 %.**
+**WPT progress: 22,323 of 64,648 test files pass whole = 34.5 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,11 +26,11 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 27,351 | 42.2 % | — |
-| Fail | 22,527 | 34.8 % | 60.1 % |
-| Skip | 6,397 | 9.9 % | 17.1 % |
-| Not run | 8,544 | 13.2 % | 22.8 % |
-| **Total** | **64,819** | **100 %** | **100 %** |
+| Pass whole | 22,323 | 34.5 % | — |
+| Fail | 27,462 | 42.5 % | 64.9 % |
+| Skip | 6,404 | 9.9 % | 15.1 % |
+| Not run | 8,459 | 13.1 % | 20.0 % |
+| **Total** | **64,648** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
 has no runner yet.
@@ -39,28 +39,29 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 26,600 | 13,309 | 10,414 | 2,877 | 0 | 13,291 | 35.5 % |
-| Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 20.7 % |
-| `css/` testharness | 8,414 | 896 | 7,171 | 112 | 235 | 7,518 | 18.7 % |
-| `html/` outside parser | 8,949 | 3,759 | 3,318 | 1,872 | 0 | 5,190 | 12.9 % |
+| `css/` reftests | 26,320 | 8,209 | 15,064 | 2,898 | 149 | 18,111 | 42.8 % |
+| Areas with no runner | 8,309 | 0 | 0 | 0 | 8,309 | 8,309 | 19.6 % |
+| `css/` testharness | 8,522 | 896 | 7,174 | 452 | 0 | 7,626 | 18.0 % |
+| `html/` outside parser | 8,949 | 3,676 | 3,401 | 1,872 | 0 | 5,273 | 12.5 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
-| `svg/` | 1,587 | 837 | 2 | 748 | 0 | 750 | 1.9 % |
-| `referrer-policy/` | 1,483 | 1,482 | 0 | 1 | 0 | 1 | 0.0 % |
-| `content-security-policy/` | 899 | 626 | 261 | 12 | 0 | 273 | 0.7 % |
-| `mathml/` | 500 | 212 | 276 | 12 | 0 | 288 | 0.7 % |
-| `navigation-api/` | 494 | 277 | 171 | 46 | 0 | 217 | 0.5 % |
-| `shadow-dom/` | 396 | 71 | 271 | 54 | 0 | 325 | 0.8 % |
+| `svg/` | 1,587 | 808 | 34 | 745 | 0 | 779 | 1.8 % |
+| `referrer-policy/` | 1,483 | 1,397 | 85 | 1 | 0 | 86 | 0.2 % |
+| `content-security-policy/` | 899 | 728 | 162 | 9 | 0 | 171 | 0.4 % |
+| `mathml/` | 500 | 268 | 195 | 37 | 0 | 232 | 0.5 % |
+| `navigation-api/` | 494 | 356 | 138 | 0 | 0 | 138 | 0.3 % |
+| `shadow-dom/` | 396 | 79 | 289 | 28 | 0 | 317 | 0.7 % |
 | `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.8 % |
-| `service-workers/` | 278 | 3 | 274 | 1 | 0 | 275 | 0.7 % |
-| `fetch/` | 278 | 28 | 37 | 213 | 0 | 250 | 0.6 % |
-| `xhr/` | 245 | 159 | 79 | 7 | 0 | 86 | 0.2 % |
-| `dom/` | 692 | 568 | 114 | 10 | 0 | 124 | 0.3 % |
-| `wasm/` | 323 | 255 | 36 | 32 | 0 | 68 | 0.2 % |
-| `cookies/` | 82 | 22 | 7 | 53 | 0 | 60 | 0.1 % |
-| `domparsing/` | 96 | 85 | 10 | 1 | 0 | 11 | 0.0 % |
-| `webaudio/` | 301 | 300 | 0 | 1 | 0 | 1 | 0.0 % |
-| `url/` | 6 | 5 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Total** | **64,819** | **27,351** | **22,527** | **6,397** | **8,544** | **37,468** | 100 % |
+| `service-workers/` | 278 | 3 | 274 | 1 | 0 | 275 | 0.6 % |
+| `fetch/` | 278 | 50 | 217 | 11 | 0 | 228 | 0.5 % |
+| `xhr/` | 245 | 159 | 86 | 0 | 0 | 86 | 0.2 % |
+| `dom/` | 693 | 582 | 105 | 5 | 1 | 111 | 0.3 % |
+| `wasm/` | 323 | 223 | 100 | 0 | 0 | 100 | 0.2 % |
+| `cookies/` | 82 | 36 | 46 | 0 | 0 | 46 | 0.1 % |
+| `domparsing/` | 96 | 86 | 10 | 0 | 0 | 10 | 0.0 % |
+| `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
+| `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
+| `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
+| **Total** | **64,648** | **22,323** | **27,462** | **6,404** | **8,459** | **42,325** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:

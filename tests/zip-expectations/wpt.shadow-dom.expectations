@@ -51,41 +51,41 @@ fail shadow-dom/declarative/innerhtml-before-closing-tag.html @wpt.shadow-dom 0 
 fail shadow-dom/declarative/move-template-before-closing-tag.html @wpt.shadow-dom 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 fail shadow-dom/declarative/script-access.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 skip shadow-dom/declarative/support/declarative-child-frame.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect-iframe.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-duplicate-bare-specifier.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect-iframe.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-disconnect.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-duplicate-bare-specifier.html @wpt.shadow-dom observed failure
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-duplicate-importmap.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-duplicate.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-failure.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-clear.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-insertrule.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-reinsert-same.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-reinsert-swap.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-remove-middle.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-replacesync.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-ordering.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-shared.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-duplicate.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-failure.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-clear.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-insertrule.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-reinsert-same.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-reinsert-swap.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-remove-middle.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-mutation-replacesync.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-ordering.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch-shared.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-async-fetch.html @wpt.shadow-dom observed failure
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-basic.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-clonenode-async-fetch.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-clonenode-async-fetch.html @wpt.shadow-dom observed failure
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-clonenode.html @wpt.shadow-dom 13 tests, 0 passed, 13 failed, 0 timed out, 0.1s
 skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-document-parse-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-fetched-module.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-fetched-module.html @wpt.shadow-dom observed failure
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-idl-absent-and-empty.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-idl-feature-detection.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-idl-reflection.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-invalid-specifier.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-async.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-basic.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-failure.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-identity.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-nested.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-ordering.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-shared.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-async.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-basic.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-failure.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-identity.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-nested.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-ordering.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-modulepreload-shared.html @wpt.shadow-dom observed failure
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-multiple.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-nested-async.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-nested-async.html @wpt.shadow-dom observed failure
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-nested-sync.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-skip shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-placeholder-identity.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-placeholder-identity.html @wpt.shadow-dom observed failure
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-same-document.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-serialization.html @wpt.shadow-dom 4 tests, 1 passed, 3 failed, 0 timed out, 0.1s
 fail shadow-dom/declarative/tentative/shadowrootadoptedstylesheets/shadowrootadoptedstylesheets-svg-use.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
@@ -96,9 +96,6 @@ fail shadow-dom/dragenter-related-target.html @wpt.shadow-dom 1 tests, 0 passed,
 fail shadow-dom/dragleave-related-target.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/event-composed-path-with-related-target.html @wpt.shadow-dom 13 tests, 3 passed, 10 failed, 0 timed out, 0.1s
 fail shadow-dom/event-composed-path.html @wpt.shadow-dom 11 tests, 1 passed, 10 failed, 0 timed out, 0.1s
-fail shadow-dom/event-composed.html @wpt.shadow-dom 9 tests, 5 passed, 4 failed, 0 timed out, 0.1s
-fail shadow-dom/event-dispatch-order.tentative.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail shadow-dom/event-inside-shadow-tree.html @wpt.shadow-dom 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
 fail shadow-dom/event-inside-slotted-node.html @wpt.shadow-dom 20 tests, 0 passed, 20 failed, 0 timed out, 0.1s
 skip shadow-dom/event-on-pseudo-element-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail shadow-dom/event-post-dispatch-listenerless.html @wpt.shadow-dom 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
@@ -266,10 +263,8 @@ fail shadow-dom/focus/focus-tabindex-order-shadow-zero-host-not-set.html @wpt.sh
 fail shadow-dom/focus/focus-tabindex-order-shadow-zero-host-one.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus/focus-tabindex-order-shadow-zero-host-scrollable.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus/focus-tabindex-order-shadow-zero.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail shadow-dom/focus/text-selection-with-delegatesFocus-on-slotted-content.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus/text-selection-with-delegatesFocus-text-control.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus/text-selection-with-delegatesFocus.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-fail shadow-dom/form-control-form-attribute.html @wpt.shadow-dom 3 tests, 2 passed, 1 failed, 0 timed out, 0.1s
 skip shadow-dom/imperative-slot-api-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail shadow-dom/imperative-slot-api-cross-shadow-root.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail shadow-dom/imperative-slot-api-disconnected.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
@@ -281,8 +276,6 @@ fail shadow-dom/imperative-slot-initial-fallback.html @wpt.shadow-dom 2 tests, 0
 skip shadow-dom/imperative-slot-layout-invalidation-001.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail shadow-dom/imperative-slot-removed-slot-focused-host-removal.html @wpt.shadow-dom 4 tests, 0 passed, 4 failed, 0 timed out, 0.1s
 fail shadow-dom/innerHTML-setter.xhtml @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
-fail shadow-dom/input-element-list.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-fail shadow-dom/input-type-radio.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 skip shadow-dom/invalidate-shadow-dom-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/invalidate-sibling-different-slots.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/layout-slot-no-longer-assigned.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -296,7 +289,7 @@ skip shadow-dom/nested-hover-pseudo-class-removal.html @wpt.shadow-dom 0 tests, 
 skip shadow-dom/nested-slot-remove-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail shadow-dom/offsetParent-across-shadow-boundaries.html @wpt.shadow-dom 22 tests, 0 passed, 22 failed, 0 timed out, 0.1s
 fail shadow-dom/offsetTop-offsetLeft-across-shadow-boundaries.html @wpt.shadow-dom 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
-skip shadow-dom/pointer-event-retargeting-leak.https.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail shadow-dom/pointer-event-retargeting-leak.https.html @wpt.shadow-dom observed failure
 fail shadow-dom/reference-target/tentative/aria-labelledby.html @wpt.shadow-dom 5 tests, 0 passed, 5 failed, 0 timed out, 0.1s
 fail shadow-dom/reference-target/tentative/commandfor.html @wpt.shadow-dom 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 fail shadow-dom/reference-target/tentative/dom-mutation.html @wpt.shadow-dom 15 tests, 0 passed, 15 failed, 0 timed out, 0.1s
@@ -333,7 +326,6 @@ skip shadow-dom/slot-fallback-content-006.html @wpt.shadow-dom 0 tests, 0 passed
 skip shadow-dom/slot-fallback-content-007.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/slot-fallback-content-008.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/slot-fallback-content-009.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail shadow-dom/slot-moved-across-documents-style-recalc.html @wpt.shadow-dom 3 tests, 2 passed, 1 failed, 0 timed out, 0.1s
 skip shadow-dom/slot-reassignment-with-pending-style-change.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/slot-with-slottable-slot-in-display-none-subtree-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail shadow-dom/slotchange-customelements.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
@@ -343,8 +335,6 @@ fail shadow-dom/slots-fallback-in-document.html @wpt.shadow-dom 2 tests, 1 passe
 fail shadow-dom/slots-fallback.html @wpt.shadow-dom 13 tests, 6 passed, 7 failed, 0 timed out, 0.1s
 fail shadow-dom/slots.html @wpt.shadow-dom 26 tests, 11 passed, 15 failed, 0 timed out, 0.3s
 fail shadow-dom/untriaged/elements-and-dom-objects/extensions-to-element-interface/methods/test-002.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/activeElement-confirm-return-null.html @wpt.shadow-dom 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
-fail shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-007.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-011.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-004.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-006.html @wpt.shadow-dom 2 tests, 1 passed, 1 failed, 0 timed out, 0.1s
@@ -352,9 +342,6 @@ fail shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-
 fail shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-010.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/events/event-dispatch/test-003.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/html-elements-in-shadow-trees/inert-html-elements/test-001.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail shadow-dom/untriaged/html-elements-in-shadow-trees/inert-html-elements/test-002.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-skip shadow-dom/untriaged/resources/blank.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip shadow-dom/untriaged/resources/bobs_page.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/untriaged/shadow-trees/nested-shadow-trees/nested_tree_reftest.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/untriaged/shadow-trees/reprojection/reprojection-001.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/untriaged/shadow-trees/shadow-root-001.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -362,16 +349,19 @@ skip shadow-dom/untriaged/shadow-trees/shadow-root-002.html @wpt.shadow-dom 0 te
 fail shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/dom-tree-accessors-001.html @wpt.shadow-dom 14 tests, 1 passed, 13 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/ownerdocument-001.html @wpt.shadow-dom 6 tests, 4 passed, 2 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/ownerdocument-002.html @wpt.shadow-dom 18 tests, 0 passed, 18 failed, 0 timed out, 0.1s
-fail shadow-dom/untriaged/shadow-trees/upper-boundary-encapsulation/test-011.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 skip shadow-dom/untriaged/styles/not-apply-in-shadow-root-001.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail shadow-dom/untriaged/styles/test-001.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/styles/test-003.html @wpt.shadow-dom 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail shadow-dom/untriaged/styles/test-005.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/styles/test-008.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail shadow-dom/untriaged/user-interaction/active-element/test-001.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/user-interaction/active-element/test-002.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/user-interaction/editing/inheritance-of-content-editable-001.html @wpt.shadow-dom 3 tests, 2 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/user-interaction/ranges-and-selections/test-001.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/user-interaction/ranges-and-selections/test-002.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 skip shadow-dom/user-agent-shadow-root-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail shadow-dom/wheel-event-related-target.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
+fail shadow-dom/declarative/declarative-shadow-dom-opt-in.html @wpt.shadow-dom observed failure
+fail shadow-dom/declarative/declarative-shadow-dom-attachment.html @wpt.shadow-dom observed failure
+fail shadow-dom/focus/delegatesFocus-tabindex-change.html @wpt.shadow-dom observed failure
+fail shadow-dom/focus/focus-preserved-on-slot-reorder.html @wpt.shadow-dom observed failure
+fail shadow-dom/scroll-restore-shadow.html @wpt.shadow-dom observed failure

@@ -6,7 +6,6 @@ skip svg/animations/animate-fill-underlying-value-change.html @wpt.svg 0 tests, 
 skip svg/animations/animate-rewind-freeze-indefinite.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/animated-classname-crash.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/conditional-processing-01.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/animations/correct-events-for-short-animations-with-syncbases.html @wpt.svg 1 tests, 0 passed, 1 failed, 0 timed out, 1.6s
 skip svg/animations/crashtests/empty-values-list-paced-animation.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/crashtests/firefox-bug-1930221.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/crashtests/firefox-bug-1949899.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -723,11 +722,6 @@ skip svg/import/types-dom-svgnumberlist-01-f-manual.svg @wpt.svg 0 tests, 0 pass
 skip svg/import/types-dom-svgstringlist-01-f-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/import/types-dom-svgtransformable-01-f-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/interact/manual/event-attribute-001-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip svg/interact/scripted/async-02.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip svg/interact/scripted/defer-02.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip svg/interact/scripted/module-01.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip svg/interact/scripted/module-02.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/interact/scripted/pointer-events-fill-stroke-hittest.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 186.7s
 skip svg/interact/use-instance-hover.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/layout/svg-embed-intrinsic-size-min-size.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/layout/svg-foreign-relayout-001.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -1613,3 +1607,38 @@ skip svg/text/scripted/reattach-crash.html @wpt.svg 0 tests, 0 passed, 0 failed,
 skip svg/top-level-document/svg-image-document-svg-xml-mime-type.tentative.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/types/helper-SVGElement.ownerSVGElement-02.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/types/scripted/svglength-value-access-when-in-detached-document-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail svg/animations/animate-path-arc-zero-radius.html @svg observed failure
+fail svg/animations/smil-values-trailing-semicolon.html @svg observed failure
+fail svg/animations/spaces-at-end-of-path-data.html @svg observed failure
+fail svg/historical.html @svg observed failure
+fail svg/idlharness.window.js @svg observed failure
+fail svg/interact/focus-inside-hidden-svg-containers-02.html @svg observed failure
+fail svg/interact/focus-inside-hidden-svg-containers-03.html @svg observed failure
+fail svg/interact/focus-inside-hidden-svg-containers-04.html @svg observed failure
+fail svg/interact/focus-inside-hidden-svg-containers-01.html @svg observed failure
+fail svg/interact/scripted/focus-events.svg @svg observed failure
+fail svg/interact/scripted/non-scaling-stroke-ancestor-transform-change-hittest.html @svg observed failure
+fail svg/interact/scripted/embedded-document-root-focus.html @svg observed failure
+fail svg/interact/scripted/svg-root-border-radius.html @svg observed failure
+fail svg/interact/scripted/svg-small-big-path.html @svg observed failure
+fail svg/interact/scripted/text-hittest-001.html @svg observed failure
+fail svg/interact/scripted/text-hittest-002.html @svg observed failure
+fail svg/interact/scripted/svg-pointer-events-bbox.html @svg observed failure
+fail svg/interact/scripted/text-hittest-003.html @svg observed failure
+fail svg/interact/scripted/tabindex-focus-flag.svg @svg observed failure
+fail svg/path/interfaces/getPathData-css-d-vs-attribute.html @svg observed failure
+fail svg/path/interfaces/getPathData-during-web-animation.html @svg observed failure
+fail svg/path/property/getComputedStyle.svg @svg observed failure
+fail svg/path/property/serialization.svg @svg observed failure
+fail svg/path/property/test_style_flush_on_dom_api_with_d_property.html @svg observed failure
+fail svg/render/never-rendered-element-descendants.html @svg observed failure
+fail svg/shapes/scripted/disabled-shapes-not-hit.svg @svg observed failure
+fail svg/shapes/scripted/shapes-clip-path.svg @svg observed failure
+fail svg/shapes/scripted/stroke-dashes-hit-at-high-scale.svg @svg observed failure
+fail svg/struct/scripted/autofocus-attribute.svg @svg observed failure
+fail svg/path/property/d-interpolation-arc-zero-radius.svg @svg observed failure
+fail svg/text/scripted/range-getboundingclientrect-scaled.html @svg observed failure
+fail svg/text/scripted/text-geometry-in-transformed-group.html @svg observed failure
+fail svg/path/property/d-interpolation-discrete.svg @svg observed failure
+fail svg/path/property/d-interpolation-relative-absolute.svg @svg observed failure
+fail svg/path/property/d-interpolation-single.svg @svg 0 tests, 0 passed, 0 failed, 0 timed out

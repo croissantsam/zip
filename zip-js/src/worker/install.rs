@@ -250,7 +250,10 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         });
     } else if shared {
         let scope = &mut v8::ContextScope::new(scope, context);
-        let _ = crate::eval_in_scope(scope, "__zipSharedWorkerConnect();");
+        let _ = crate::js_modules::run_with_host(
+            scope,
+            "(function (zipHost) { if (typeof zipHost.__zipSharedWorkerConnect === 'function') zipHost.__zipSharedWorkerConnect(); })",
+        );
     }
     Ok(id)
 }

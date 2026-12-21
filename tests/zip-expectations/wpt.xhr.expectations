@@ -11,7 +11,6 @@ fail xhr/access-control-sandboxed-iframe-denied.htm @xhr 2 tests, 1 passed, 1 fa
 fail xhr/allow-lists-starting-with-comma.htm @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 skip xhr/cors-expose-star.sub.any.js @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/data-uri.htm @xhr 10 tests, 0 passed, 10 failed, 0 timed out, 0.1s
-skip xhr/event-error-order.sub.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip xhr/event-error.sub.any.js @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/formdata/constructor-formelement.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail xhr/formdata/constructor-submitter-coordinate.html @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
@@ -47,13 +46,6 @@ fail xhr/open-url-worker-origin.htm @xhr 3 tests, 0 passed, 3 failed, 0 timed ou
 fail xhr/open-url-worker-simple.htm @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail xhr/overridemimetype-open-state-force-xml.htm @xhr 1 tests, 0 passed, 0 failed, 1 timed out, 0.1s
 fail xhr/preserve-ua-header-on-redirect.htm @xhr 2 tests, 1 passed, 1 failed, 0 timed out, 0.2s
-skip xhr/resources/abort-during-navigation-iframe.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip xhr/resources/access-control-sandboxed-iframe.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip xhr/resources/base.xml @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip xhr/resources/init.htm @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip xhr/resources/send-after-setting-document-domain-window-1.htm @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip xhr/resources/send-after-setting-document-domain-window-2.htm @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip xhr/resources/well-formed.xml @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/response-data-arraybuffer.htm @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail xhr/response-data-blob.htm @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail xhr/response-data-deflate.htm @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
@@ -63,10 +55,8 @@ fail xhr/responsedocument-decoding.htm @xhr 6 tests, 0 passed, 6 failed, 0 timed
 fail xhr/responsetext-decoding.htm @xhr 37 tests, 36 passed, 1 failed, 0 timed out, 1.4s
 fail xhr/responsexml-basic.htm @xhr 2 tests, 1 passed, 1 failed, 0 timed out, 0.1s
 fail xhr/responsexml-document-properties.htm @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
-fail xhr/responsexml-get-twice.htm @xhr 4 tests, 1 passed, 3 failed, 0 timed out, 0.1s
 fail xhr/responsexml-media-type.htm @xhr 15 tests, 14 passed, 1 failed, 0 timed out, 0.5s
 fail xhr/responsexml-non-well-formed.htm @xhr 7 tests, 0 passed, 7 failed, 0 timed out, 0.3s
-skip xhr/security-consideration.sub.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/send-after-setting-document-domain.htm @xhr 1 tests, 0 passed, 0 failed, 1 timed out, 0.1s
 fail xhr/send-authentication-basic-repeat-no-args.htm @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail xhr/send-authentication-basic-setrequestheader-and-arguments.htm @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
@@ -83,13 +73,9 @@ fail xhr/send-content-type-charset.htm @xhr 19 tests, 13 passed, 6 failed, 0 tim
 fail xhr/send-data-unexpected-tostring.htm @xhr 3 tests, 0 passed, 1 failed, 2 timed out, 0.1s
 fail xhr/send-entity-body-document-bogus.htm @xhr 4 tests, 0 passed, 4 failed, 0 timed out, 0.1s
 fail xhr/send-entity-body-document.htm @xhr 7 tests, 2 passed, 5 failed, 0 timed out, 0.5s
-skip xhr/send-network-error-async-events.sub.htm @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip xhr/send-network-error-sync-events.sub.htm @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/send-no-response-event-order.htm @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail xhr/send-non-same-origin.htm @xhr 7 tests, 6 passed, 1 failed, 0 timed out, 0.1s
 fail xhr/send-receive-utf16.htm @xhr 3 tests, 2 passed, 1 failed, 0 timed out, 0.1s
-skip xhr/send-redirect-bogus-sync.sub.htm @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip xhr/send-redirect-bogus.sub.htm @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/send-redirect-post-upload.htm @xhr 5 tests, 2 passed, 3 failed, 0 timed out, 0.4s
 fail xhr/send-sync-blocks-async.htm @xhr 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail xhr/setrequestheader-bogus-name.htm @xhr 71 tests, 69 passed, 2 failed, 0 timed out, 0.1s
@@ -98,6 +84,13 @@ fail xhr/setrequestheader-content-type.htm @xhr 34 tests, 30 passed, 4 failed, 0
 fail xhr/setrequestheader-header-forbidden.htm @xhr 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail xhr/status.h2.window.js @xhr 7 tests, 0 passed, 7 failed, 0 timed out, 0.3s
 skip xhr/xmlhttprequest-sync-block-defer-scripts-subframe.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip xhr/xmlhttprequest-sync-default-permissions-policy.tentative.sub.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail xhr/xmlhttprequest-sync-default-permissions-policy.tentative.sub.html @xhr 5 tests, 3 passed, 2 failed, 0 timed out
 skip xhr/xmlhttprequest-sync-not-hang-scriptloader-subframe.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail xhr/xmlhttprequest-timeout-worker-synconworker.html @xhr 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
+fail xhr/formdata/constructor-submitter.html @xhr 9 tests, 7 passed, 2 failed, 0 timed out
+fail xhr/xmlhttprequest-timeout-abortedonmain.html @xhr 2 tests, 1 passed, 1 failed, 0 timed out
+fail xhr/xmlhttprequest-timeout-overrides.html @xhr 3 tests, 2 passed, 1 failed, 0 timed out
+fail xhr/xmlhttprequest-timeout-overridesexpires.html @xhr 3 tests, 2 passed, 1 failed, 0 timed out
+fail xhr/xmlhttprequest-timeout-worker-overrides.html @xhr 3 tests, 2 passed, 1 failed, 0 timed out
+fail xhr/xmlhttprequest-timeout-worker-simple.html @xhr 3 tests, 2 passed, 1 failed, 0 timed out
+fail xhr/xmlhttprequest-timeout-worker-twice.html @xhr 3 tests, 2 passed, 1 failed, 0 timed out

@@ -111,7 +111,7 @@ for dp, dirs, names in os.walk("tests/wpt"):
         dirs[:] = []
         continue
     for n in names:
-        if not n.endswith((".html", ".htm", ".xhtml", ".svg")):
+        if not n.endswith((".html", ".htm", ".xhtml", ".xht", ".svg")):
             continue
         path = os.path.join(dp, n)
         f = os.path.relpath(path, "tests/wpt")

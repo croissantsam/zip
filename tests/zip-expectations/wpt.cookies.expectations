@@ -1,99 +1,52 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-skip cookies/attributes/attributes-ctl.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/attributes/domain.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/attributes/resources/domain-child.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/attributes/resources/path.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/attributes/resources/path/one.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/attributes/resources/path/three.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/attributes/resources/path/two.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/attributes/resources/pathfakeout.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/attributes/resources/pathfakeout/one.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/attributes/secure.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/domain/domain-attribute-host-with-and-without-leading-period.sub.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/domain/domain-attribute-host-with-leading-period.sub.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/domain/domain-attribute-idn-host.sub.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/domain/domain-attribute-matches-host.sub.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/domain/domain-attribute-missing.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/domain/support/idn-child.sub.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail cookies/attributes/attributes-ctl.sub.html @cookies 429 tests, 72 passed, 357 failed, 0 timed out
+fail cookies/attributes/domain.sub.html @cookies 55 tests, 10 passed, 22 failed, 23 timed out
+fail cookies/domain/support/idn-child.sub.https.html @cookies 6 tests, 5 passed, 1 failed, 0 timed out
 fail cookies/navigated-away.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-skip cookies/ordering/ordering.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/ordering/resources/ordering-child.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail cookies/ordering/ordering.sub.html @cookies 5 tests, 2 passed, 3 failed, 0 timed out
 fail cookies/origin-bound-cookies/port-bound-cookies.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail cookies/origin-bound-cookies/resources/scheme-bound-cookies-window.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-skip cookies/origin-bound-cookies/scheme-bound-cookies.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/partitioned-cookies/partitioned-cookies-cross-site-subresource-to-same-site-redirect.tentative.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/partitioned-cookies/partitioned-cookies-parallel-iframes.embed.tentative.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/partitioned-cookies/partitioned-cookies-same-site-subresource-to-cross-site-redirect.tentative.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/partitioned-cookies/partitioned-cookies-samesite-attribute.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/partitioned-cookies/partitioned-cookies-top-level-redirect.tentative.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/partitioned-cookies/partitioned-cookies.tentative.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/partitioned-cookies/resources/ancestor-chain-cross-site-embed.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/partitioned-cookies/resources/ancestor-chain-same-site-embed.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/partitioned-cookies/resources/partitioned-cookies-cross-site-window.html @cookies 2 tests, 0 passed, 2 failed, 0 timed out, 0.0s
-skip cookies/partitioned-cookies/resources/partitioned-cookies-empty-embed.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/partitioned-cookies/resources/partitioned-cookies-samesite-attributes-embed.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-fail cookies/partitioned-cookies/resources/partitioned-cookies-top-level-redirect.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail cookies/origin-bound-cookies/scheme-bound-cookies.https.html @cookies 2 tests, 1 passed, 1 failed, 0 timed out
+fail cookies/partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out
+fail cookies/partitioned-cookies/partitioned-cookies-same-site-subresource-to-cross-site-redirect.tentative.https.html @cookies 2 tests, 0 passed, 0 failed, 2 timed out
+fail cookies/partitioned-cookies/partitioned-cookies-samesite-attribute.https.html @cookies 3 tests, 1 passed, 2 failed, 0 timed out
+fail cookies/partitioned-cookies/partitioned-cookies-top-level-redirect.tentative.https.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out
+fail cookies/partitioned-cookies/partitioned-cookies.tentative.https.html @cookies 5 tests, 3 passed, 2 failed, 0 timed out
 fail cookies/path/match-percent-encoded.https.window.js @cookies 10 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/prefix/__Host-Http.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/prefix/__Http.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/prefix/__host.document-cookie.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail cookies/prefix/__Host-Http.https.html @cookies 7 tests, 5 passed, 2 failed, 0 timed out
+fail cookies/prefix/__Http.https.html @cookies 7 tests, 2 passed, 5 failed, 0 timed out
 fail cookies/prefix/__host.explicit-path.https.window.js @cookies 5 tests, 0 passed, 5 failed, 0 timed out, 0.0s
-skip cookies/prefix/__host.header.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/prefix/__secure.document-cookie.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/prefix/__secure.header.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/resources/echo-cookie.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/resources/navigate.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite-none-secure/cookies-without-samesite-must-be-secure.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/about-blank-nested.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/about-blank-subresource.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/about-blank-toplevel.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/fetch.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/form-get-blank-reload.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/form-get-blank.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/form-post-blank-reload.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/form-post-blank.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/iframe-reload.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/iframe.document.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/iframe.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/img.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/multiple-samesite-attributes.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/samesite/resources/cross-site-frame-with-sandboxed-embed.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-skip cookies/samesite/resources/echo-cookies.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/resources/iframe-navigate-report.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/resources/iframe-subresource-report.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/resources/iframe.document.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/resources/navigate-iframe.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/resources/navigate.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/resources/puppet.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/samesite/resources/same-site-none-embed.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-skip cookies/samesite/sandbox-allow-same-site-none-cookies-value.tentative.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/sandbox-iframe-nested.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/sandbox-iframe-subresource.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/setcookie-lax.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/setcookie-navigation.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/window-open-reload.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/samesite/window-open.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/schemeful-same-site/resources/navigateToInsecurePostToParent.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail cookies/samesite-none-secure/cookies-without-samesite-must-be-secure.https.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out
+fail cookies/samesite/about-blank-nested.https.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out
+fail cookies/samesite/about-blank-subresource.https.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out
+fail cookies/samesite/about-blank-toplevel.https.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out
+fail cookies/samesite/fetch.https.html @cookies 12 tests, 0 passed, 12 failed, 0 timed out
+fail cookies/samesite/form-get-blank-reload.https.html @cookies 3 tests, 0 passed, 3 failed, 0 timed out
+fail cookies/samesite/form-get-blank.https.html @cookies 12 tests, 0 passed, 12 failed, 0 timed out
+fail cookies/samesite/form-post-blank-reload.https.html @cookies 3 tests, 0 passed, 3 failed, 0 timed out
+fail cookies/samesite/form-post-blank.https.html @cookies 12 tests, 0 passed, 12 failed, 0 timed out
+fail cookies/samesite/iframe-reload.https.html @cookies 3 tests, 0 passed, 3 failed, 0 timed out
+fail cookies/samesite/iframe.document.https.html @cookies 2 tests, 1 passed, 1 failed, 0 timed out
+fail cookies/samesite/iframe.https.html @cookies 21 tests, 0 passed, 21 failed, 0 timed out
+fail cookies/samesite/img.https.html @cookies 12 tests, 0 passed, 12 failed, 0 timed out
+fail cookies/samesite/multiple-samesite-attributes.https.html @cookies 12 tests, 0 passed, 12 failed, 0 timed out
+fail cookies/samesite/sandbox-allow-same-site-none-cookies-value.tentative.https.html @cookies 2 tests, 0 passed, 2 failed, 0 timed out
+fail cookies/samesite/sandbox-iframe-nested.https.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out
+fail cookies/samesite/sandbox-iframe-subresource.https.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out
+fail cookies/samesite/setcookie-lax.https.html @cookies 2 tests, 0 passed, 2 failed, 0 timed out
+fail cookies/samesite/setcookie-navigation.https.html @cookies 8 tests, 0 passed, 8 failed, 0 timed out
+fail cookies/samesite/window-open-reload.https.html @cookies 3 tests, 0 passed, 3 failed, 0 timed out
+fail cookies/samesite/window-open.https.html @cookies 12 tests, 0 passed, 12 failed, 0 timed out
 fail cookies/schemeful-same-site/schemeful-iframe-subresource.tentative.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail cookies/schemeful-same-site/schemeful-navigation.tentative.html @cookies 2 tests, 0 passed, 2 failed, 0 timed out, 0.0s
 fail cookies/schemeful-same-site/schemeful-subresource.tentative.html @cookies 2 tests, 0 passed, 0 failed, 2 timed out, 0.0s
 fail cookies/schemeful-same-site/schemeful-websockets.sub.tentative.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-skip cookies/secure/set-from-dom.https.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/secure/set-from-dom.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/secure/set-from-http.https.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/secure/set-from-http.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/secure/set-from-ws.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/secure/set-from-wss.https.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/size/attributes.www.sub.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/third-party-cookies/resources/third-party-cookies-cross-site-embedder-opener.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/third-party-cookies/resources/third-party-cookies-cross-site-embedder.html @cookies 3 tests, 0 passed, 3 failed, 0 timed out, 0.0s
-fail cookies/third-party-cookies/resources/third-party-cookies-cross-site-popup-opener.html @cookies 3 tests, 0 passed, 3 failed, 0 timed out, 0.0s
-fail cookies/third-party-cookies/resources/third-party-cookies-cross-site-popup-verify.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out, 0.0s
-fail cookies/third-party-cookies/resources/third-party-cookies-cross-site-popup.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/third-party-cookies/third-party-cookie-heuristics.tentative.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip cookies/third-party-cookies/third-party-cookies.tentative.https.html @cookies 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail cookies/value/value-overwrite.https.window.js @cookies 25 tests, 4 passed, 21 failed, 0 timed out, 3.1s
+fail cookies/secure/set-from-dom.https.sub.html @cookies 2 tests, 1 passed, 1 failed, 0 timed out
+fail cookies/secure/set-from-dom.sub.html @cookies 2 tests, 1 passed, 1 failed, 0 timed out
+fail cookies/secure/set-from-http.https.sub.html @cookies 2 tests, 1 passed, 1 failed, 0 timed out
+fail cookies/secure/set-from-http.sub.html @cookies 2 tests, 1 passed, 1 failed, 0 timed out
+fail cookies/secure/set-from-ws.sub.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out
+fail cookies/secure/set-from-wss.https.sub.html @cookies 1 tests, 0 passed, 1 failed, 0 timed out
+fail cookies/size/attributes.www.sub.html @cookies 14 tests, 9 passed, 5 failed, 0 timed out
 fail cookies/value/value.html @cookies 28 tests, 10 passed, 18 failed, 0 timed out, 1.9s
