@@ -160,6 +160,12 @@ export function schedule(frame: FrameElement): void {
   }
   var navigating = NAVIGATING.has(frame);
   var source = sourceOf(frame);
+  if (frame.__zipCspBlockedSource === source && FIRED.get(frame) === source) {
+    try {
+      delete frame.__zipForceReload;
+    } catch (error) {}
+    return;
+  }
   if (frame.__zipForceReload === true) {
     try {
       delete frame.__zipForceReload;

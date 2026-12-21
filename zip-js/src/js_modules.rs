@@ -151,6 +151,25 @@ pub(crate) fn clear() {
     CONTEXTS.clear_active();
 }
 
+/// Drops the module state of one V8 context that a page released.
+pub(crate) fn forget_context(scope: &mut PinScope<'_, '_>, context: Local<'_, Context>) {
+    let global = context.global(scope);
+    let Some(key_name) = V8String::new(scope, CONTEXT_KEY) else {
+        return;
+    };
+    let key = Private::for_api(scope, Some(key_name));
+    let Some(token) = global
+        .get_private(scope, key)
+        .and_then(|value| Local::<Object>::try_from(value).ok())
+    else {
+        return;
+    };
+    CONTEXTS.with(|list| {
+        list.borrow_mut()
+            .retain(|entry| !Local::new(scope, &entry.token).strict_equals(token.into()));
+    });
+}
+
 /// Returns the state index of the current V8 context, making it when needed.
 fn context_index(scope: &mut PinScope<'_, '_>) -> Option<usize> {
     let global = scope.get_current_context().global(scope);

@@ -64,11 +64,13 @@ export function parsePolicy(raw: unknown, disposition: unknown): ZipCspPolicy {
 export function reportCleanBlockedUrl(value: unknown): string {
   var text = String(value === undefined || value === null ? '' : value);
   if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text)) return text.split('#')[0]!;
+  var originOnly = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]+$/.test(text);
   try {
     var parsed = new URL(text);
     parsed.username = '';
     parsed.password = '';
     parsed.hash = '';
+    if (originOnly) return parsed.origin;
     return parsed.href;
   } catch (error) {
     return text.split('#')[0]!;

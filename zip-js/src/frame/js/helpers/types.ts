@@ -73,6 +73,7 @@ export interface ScriptElement extends HTMLScriptElement {
 export interface FrameElement extends HTMLIFrameElement {
   __zipJavascriptBlocked?: boolean;
   __zipCspBlocked?: boolean;
+  __zipCspBlockedSource?: string;
   __zipCspOpaqueBlocked?: boolean;
   __zipNavigationSrcdoc?: (url: string) => unknown;
   __zipNavigationAbort?: () => void;

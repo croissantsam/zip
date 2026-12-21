@@ -27,6 +27,7 @@ use std::error::Error;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::thread;
@@ -102,13 +103,14 @@ pub fn run_suite_with(
         });
     }
     FILE_TIME_LIMIT_SECS.store(options.file_time_limit.max(1), Ordering::Relaxed);
-    let server = Server::start(suite.to_path_buf()).map_err(RunError::Server)?;
+    let server = Arc::new(Server::start(suite.to_path_buf()).map_err(RunError::Server)?);
+    let limit = Duration::from_secs(options.file_time_limit.max(1));
     let mut outcomes = Vec::with_capacity(candidates.len());
     let jobs = options.jobs.clamp(1, candidates.len());
     if jobs == 1 {
         for candidate in &candidates {
             let started = Instant::now();
-            let outcome = run_candidate(&server, candidate);
+            let outcome = run_candidate_bounded(Arc::clone(&server), candidate.clone(), limit);
             report_progress(&outcome, started);
             outcomes.push(outcome);
         }
@@ -128,7 +130,8 @@ pub fn run_suite_with(
                             break;
                         };
                         let started = Instant::now();
-                        let outcome = run_candidate(server, candidate);
+                        let outcome =
+                            run_candidate_bounded(Arc::clone(server), candidate.clone(), limit);
                         report_progress(&outcome, started);
                         if sender.send((index, outcome)).is_err() {
                             break;
@@ -150,6 +153,37 @@ pub fn run_suite_with(
         revision: revision.to_owned(),
         outcomes,
     })
+}
+
+/// Runs one discovered file with a hard wall-clock bound.
+///
+/// V8 termination stops running scripts, but a native calculation does not
+/// check for it and can keep its thread busy past the file limit. The file
+/// runs on its own thread so the worker can report the timeout and take the
+/// next file even when that thread cannot be stopped. A small grace period
+/// lets the normal script watchdog report its own failure first.
+fn run_candidate_bounded(
+    server: Arc<Server>,
+    candidate: Candidate,
+    limit: Duration,
+) -> FileOutcome {
+    let path = candidate.path.clone();
+    let (sender, receiver) = channel();
+    thread::spawn(move || {
+        let outcome = run_candidate(server.as_ref(), &candidate);
+        let _ = sender.send(outcome);
+    });
+    const GRACE: Duration = Duration::from_secs(5);
+    match receiver.recv_timeout(limit + GRACE) {
+        Ok(outcome) => outcome,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => failure(
+            &path,
+            format!("the file ran longer than {} seconds", limit.as_secs()),
+        ),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            failure(&path, "the file runner stopped before reporting".to_owned())
+        }
+    }
 }
 
 /// Runs one discovered file.

@@ -17,6 +17,7 @@ pub(crate) fn open_frame_realm<'s>(
         let context = FRAME_REALMS.with(|cell| Local::new(scope, &cell.borrow()[index].1));
         return Ok(context.global(scope));
     }
+    prune_frame_realms(scope);
     let options = v8::ContextOptions {
         global_template: crate::named::global_template(scope),
         ..Default::default()
@@ -75,10 +76,42 @@ pub(crate) fn open_frame_realm<'s>(
         })()
     };
     if let Err(error) = installed {
+        crate::js_modules::forget_context(scope, context);
         FRAME_REALMS.with(|cell| cell.borrow_mut().retain(|(id, _)| *id != root.get()));
         return Err(error);
     }
     Ok(context.global(scope))
+}
+
+/// Most frame realms retained for one page before old ones are evicted.
+///
+/// A frame document that reloads gets a new root and a new realm. A page keeps
+/// only its current frame documents; retaining every old realm made a looping
+/// frame grow the isolate heap without bound.
+const MAX_FRAME_REALMS: usize = 128;
+
+/// Releases the oldest frame realms when the page holds too many.
+fn prune_frame_realms(scope: &mut PinScope<'_, '_>) {
+    let remove = FRAME_REALMS.with(|cell| {
+        let len = cell.borrow().len();
+        len.saturating_sub(MAX_FRAME_REALMS - 1)
+    });
+    if remove == 0 {
+        return;
+    }
+    let mut dropped = Vec::with_capacity(remove);
+    FRAME_REALMS.with(|cell| {
+        let mut list = cell.borrow_mut();
+        for _ in 0..remove {
+            if !list.is_empty() {
+                dropped.push(list.remove(0));
+            }
+        }
+    });
+    for (_, context) in dropped {
+        let context = Local::new(scope, &context);
+        crate::js_modules::forget_context(scope, context);
+    }
 }
 
 /// Runs `source` in the realm of the frame document `root`.

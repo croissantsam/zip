@@ -259,6 +259,15 @@ export function fire(frame: FrameElement, source: string): void {
     delete frame.__zipCspBlocked;
     // A frame blocked by CSP loads an empty document and still fires
     // `load`, so a page cannot tell it apart from a normal empty frame.
+    // Remember the blocked source so a load handler that assigns the same
+    // `src` does not reload the blocked frame forever.
+    try {
+      frame.__zipCspBlockedSource = source;
+    } catch (error) {}
+  } else {
+    try {
+      delete frame.__zipCspBlockedSource;
+    } catch (error) {}
   }
   // The window of a frame is built with its own realm and its classes. A
   // frame that nobody reads, such as a clone of a page in a test, must not

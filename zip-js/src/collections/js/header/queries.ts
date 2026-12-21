@@ -15,6 +15,61 @@ export function elementChildren(node: CollectionNode): CollectionNode[] {
   return children;
 }
 
+interface CachedItems {
+  document: object | null;
+  revision: number;
+  items: CollectionNode[];
+}
+
+var ITEM_CACHE = new WeakMap<object, Map<string, CachedItems>>();
+
+function currentRevision(): number {
+  var hook = (zipHost as unknown as { __zipDocumentRevision?: () => number }).__zipDocumentRevision;
+  return typeof hook === 'function' ? hook() : -1;
+}
+
+function documentOf(root: CollectionNode): object | null {
+  var document = (intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument')) as
+    | CollectionNode
+    | null
+    | undefined;
+  return document === null || document === undefined ? null : (document as object);
+}
+
+// A live collection may keep the list of the current document revision. Any
+// tree or attribute write changes the revision, so the next read walks the
+// tree again. Without the revision hook the list is always computed fresh.
+function cachedDescendants(
+  root: CollectionNode,
+  key: string,
+  build: () => CollectionNode[],
+): CollectionNode[] {
+  var revision = currentRevision();
+  if (revision === -1) {
+    return build();
+  }
+  var document = documentOf(root);
+  var map = ITEM_CACHE.get(root);
+  if (map !== undefined) {
+    var cached = map.get(key);
+    if (cached !== undefined && cached.revision === revision && cached.document === document) {
+      return cached.items;
+    }
+  }
+  var items = build();
+  if (map === undefined) {
+    map = new Map<string, CachedItems>();
+    ITEM_CACHE.set(root, map);
+  } else if (map.size >= 128 && !map.has(key)) {
+    var oldest = map.keys().next().value;
+    if (oldest !== undefined) {
+      map.delete(oldest);
+    }
+  }
+  map.set(key, { document: document, revision: revision, items: items });
+  return items;
+}
+
 export function descendants(
   root: CollectionNode,
   test: (node: CollectionNode) => boolean,
@@ -113,14 +168,24 @@ export var queries = {
     ) as CollectionNode | null;
     var htmlness =
       document !== null && document !== undefined && document.contentType === 'text/html';
+    var wantedLower = asciiLowercase(wanted);
     return collectionFrom(function () {
-      if (wanted === '*') {
-        return descendants(root, function () {
-          return true;
+      return cachedDescendants(root, 'tag:' + (htmlness ? 'html:' : 'xml:') + wanted, function () {
+        if (wanted === '*') {
+          return descendants(root, function () {
+            return true;
+          });
+        }
+        return descendants(root, function (element) {
+          var name = qualifiedName(element);
+          if (typeof name !== 'string') {
+            return false;
+          }
+          if (htmlness === true && intrinsic(element, 'namespaceURI') === XHTML_NS) {
+            return name === wantedLower;
+          }
+          return name === wanted;
         });
-      }
-      return descendants(root, function (element) {
-        return matchesTag(element, wanted, htmlness);
       });
     });
   },
@@ -130,9 +195,11 @@ export var queries = {
     var space = namespace === undefined ? null : namespace;
     var local = String(localName);
     return collectionFrom(function () {
-      return descendants(root, function (element) {
-        var named = local === '*' || intrinsic(element, 'localName') === local;
-        return named && matchesNamespace(element, space);
+      return cachedDescendants(root, 'ns:' + String(space) + ':' + local, function () {
+        return descendants(root, function (element) {
+          var named = local === '*' || intrinsic(element, 'localName') === local;
+          return named && matchesNamespace(element, space);
+        });
       });
     });
   },
@@ -148,8 +215,10 @@ export var queries = {
       if (tokens.length === 0) {
         return [];
       }
-      return descendants(root, function (element) {
-        return matchesClasses(element, tokens);
+      return cachedDescendants(root, 'class:' + tokens.join(' '), function () {
+        return descendants(root, function (element) {
+          return matchesClasses(element, tokens);
+        });
       });
     });
   },

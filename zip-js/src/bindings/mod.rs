@@ -74,6 +74,24 @@ pub(crate) fn install_with_root(
     super::style::install(scope)?;
     super::animations::install(scope)?;
     super::smil::install_lazy(scope)?;
+    crate::js_modules::run_with_host(
+        scope,
+        r#"(function (zipHost) {
+  Object.defineProperty(zipHost, '__zipSvgInterpolatePathData', {
+    configurable: true,
+    get: function () {
+      try { delete zipHost.__zipSvgInterpolatePathData; } catch (error) {}
+      if (typeof zipHost.__zipInstallSmilLazy === 'function') zipHost.__zipInstallSmilLazy();
+      return zipHost.__zipSvgInterpolatePathData;
+    },
+    set: function (value) {
+      Object.defineProperty(zipHost, '__zipSvgInterpolatePathData', {
+        value: value, writable: true, configurable: true, enumerable: true,
+      });
+    },
+  });
+})"#,
+    );
     super::parser::install(scope)?;
     node::install_node_methods(scope)?;
     let page_realm = root.is_none();

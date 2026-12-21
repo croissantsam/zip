@@ -91,6 +91,30 @@ const LAZY_GETTERS: &str = r#"(function (zipHost) {
   ], false);
 })"#;
 
+/// Host hooks that the style and animation code reads before the geometry
+/// domain is installed. A read installs the domain and returns the real hook.
+const LAZY_PATH_HOOKS: &str = r#"(function (zipHost) {
+  function lazy(name) {
+    if (Object.prototype.hasOwnProperty.call(zipHost, name)) return;
+    Object.defineProperty(zipHost, name, {
+      configurable: true,
+      get: function () {
+        try { delete zipHost[name]; } catch (error) {}
+        if (typeof zipHost.__zipInstallSvgGeometryLazy === 'function')
+          zipHost.__zipInstallSvgGeometryLazy();
+        return zipHost[name];
+      },
+      set: function (value) {
+        Object.defineProperty(zipHost, name, {
+          value: value, writable: true, configurable: true, enumerable: true,
+        });
+      },
+    });
+  }
+  lazy('__zipSvgPathSpecifiedString');
+  lazy('__zipSvgPathAbsoluteString');
+})"#;
+
 /// Registers the SVG geometry methods for lazy loading.
 ///
 /// A read of one of the prototype methods runs [`install`] the first time.
@@ -100,6 +124,10 @@ pub(crate) fn install_lazy(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptErr
     crate::js_modules::run_with_host(scope, LAZY_GETTERS).ok_or_else(|| ScriptError {
         name: "Error".to_owned(),
         message: "cannot register the SVG geometry lazy getters".to_owned(),
+    })?;
+    crate::js_modules::run_with_host(scope, LAZY_PATH_HOOKS).ok_or_else(|| ScriptError {
+        name: "Error".to_owned(),
+        message: "cannot register the SVG path lazy hooks".to_owned(),
     })
 }
 

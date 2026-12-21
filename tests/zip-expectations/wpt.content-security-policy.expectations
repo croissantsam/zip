@@ -24,7 +24,6 @@ skip content-security-policy/frame-ancestors/support/frame-ancestors-and-x-frame
 skip content-security-policy/frame-ancestors/support/frame-ancestors.sub.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/frame-ancestors/support/frame-in-frame.sub.html @wpt.content-security-policy 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
 skip content-security-policy/frame-ancestors/support/service-worker-frame-helper.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail content-security-policy/frame-src/frame-src-blocked-path-matching.sub.html @wpt.content-security-policy 3 tests, 1 passed, 0 failed, 2 timed out, 1.4s
 fail content-security-policy/frame-src/frame-src-cross-origin-same-document-navigation.window.js @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 81.0s
 skip content-security-policy/frame-src/support/frame.html @wpt.content-security-policy 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail content-security-policy/generic/domparser-document-suppresses-csp-warning-for-inline-style.tentative.html @wpt.content-security-policy 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
