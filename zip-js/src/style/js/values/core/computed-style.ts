@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../../shared/window-state';
 import { COMPUTED, COMPUTED_CACHE, ELEMENTS } from './state';
 import { CSSStyleDeclaration, handler, method } from './declaration';
 
@@ -153,9 +154,12 @@ export function workletFetch(href: string, doc: Document | null): PromiseLike<un
     ok?: boolean;
     text?: () => PromiseLike<unknown>;
   }
-  if (typeof globalThis.__zipFetchScript === 'function') {
+  var fetchScript = windowState(globalThis)['fetchScript'] as
+    | ((...args: unknown[]) => Promise<WorkletFetchResponse>)
+    | undefined;
+  if (typeof fetchScript === 'function') {
     return (
-      globalThis.__zipFetchScript(
+      fetchScript(
         href,
         {
           method: 'GET',
@@ -244,8 +248,8 @@ export function workletAddModule(url: unknown): PromiseLike<unknown> {
   }
   if (href.indexOf('blob:') === 0) {
     var blob =
-      typeof globalThis.__zipObjectUrl === 'function'
-        ? (globalThis.__zipObjectUrl(href) as { text?: () => PromiseLike<unknown> } | undefined)
+      typeof zipHost.__zipObjectUrl === 'function'
+        ? (zipHost.__zipObjectUrl(href) as { text?: () => PromiseLike<unknown> } | undefined)
         : undefined;
     if (!blob || typeof blob.text !== 'function') return Promise.resolve();
     return blob.text().then(

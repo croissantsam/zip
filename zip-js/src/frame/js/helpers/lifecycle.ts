@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { plainGet } from './state';
 import type { LifecycleTarget, PendingUnload } from './types';
@@ -114,8 +115,8 @@ export function frameIsCrossOrigin(frame: Element): boolean {
     // A blob URL of this realm has the origin of the realm that made it.
     if (
       /^\s*blob:/i.test(src) &&
-      typeof globalThis.__zipObjectUrl === 'function' &&
-      globalThis.__zipObjectUrl(String(src).trim()) !== undefined
+      typeof zipHost.__zipObjectUrl === 'function' &&
+      zipHost.__zipObjectUrl(String(src).trim()) !== undefined
     ) {
       return false;
     }
@@ -186,7 +187,11 @@ export function firePendingUnload(frame: Element, persisted?: boolean) {
   } catch (error) {}
   if (pending === null || pending === undefined) return;
   var oldWindow = pending.window;
-  if (oldWindow === null || oldWindow === undefined || oldWindow.__zipFrameActive === false) {
+  if (
+    oldWindow === null ||
+    oldWindow === undefined ||
+    windowState(oldWindow)['frameActive'] === false
+  ) {
     return;
   }
   zipHost.__zipSetUnloading(true);

@@ -45,6 +45,7 @@ import {
 import { optionsCollection, outputText, outputValueSet, selectHook } from './select-output';
 import { resetControls } from './validation-validity';
 import { requestSubmit } from './validity-details';
+import { windowState } from '../../../shared/window-state';
 
 getter(Element.prototype, 'colorSpace', function () {
   if (this === null || typeof this !== 'object' || this.localName !== 'input') {
@@ -287,7 +288,7 @@ Object.defineProperty(FileList.prototype, Symbol.iterator, {
   configurable: true,
 });
 
-globalThis.__zipMakeFileList = function (
+zipHost.__zipMakeFileList = function (
   files: { length: number; [index: number]: unknown } | null | undefined,
 ) {
   var items: unknown[] = [];
@@ -422,8 +423,9 @@ getter(Element.prototype, 'complete', function () {
   if (this === null || typeof this !== 'object' || this.localName !== 'img') {
     return undefined;
   }
-  return typeof globalThis.__zipImageComplete === 'function'
-    ? globalThis.__zipImageComplete(this)
+  var imageComplete = windowState(globalThis)['imageComplete'];
+  return typeof imageComplete === 'function'
+    ? (imageComplete as (image: unknown) => unknown)(this)
     : true;
 });
 

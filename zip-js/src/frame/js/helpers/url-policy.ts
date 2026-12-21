@@ -1,6 +1,7 @@
 // The URL of the document that asks for a frame or a subresource, even when
 // that document is a `srcdoc` or empty frame: such a document uses the
 // address of the page that embeds it.
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 export function upgradesInsecureRequests(
   document_: (Document & { __zipUpgradeInsecureRequests?: boolean }) | null | undefined,
@@ -24,7 +25,7 @@ export function upgradesInsecureRequests(
 }
 
 export function referrerPageUrl() {
-  if ((globalThis.__zipOpaqueOrigin as unknown) === true) return '';
+  if ((windowState(globalThis)['opaqueOrigin'] as unknown) === true) return '';
   var here = globalThis.location && globalThis.location.href;
   if (
     typeof here === 'string' &&
@@ -34,7 +35,7 @@ export function referrerPageUrl() {
   ) {
     return here;
   }
-  var realm = globalThis.__zipRealmDocumentUrl;
+  var realm = windowState(globalThis)['realmDocumentUrl'];
   if (
     typeof realm === 'string' &&
     realm !== '' &&

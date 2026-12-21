@@ -20,6 +20,67 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use v8::{ArrayBufferView, FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
+/// The global names of the Web Audio domain. A read of one of them runs
+/// [`install`] the first time.
+const AUDIO_GLOBALS: &[&str] = &[
+    "Audio",
+    "AudioBuffer",
+    "AudioParam",
+    "AudioNode",
+    "AudioScheduledSourceNode",
+    "AudioDestinationNode",
+    "GainNode",
+    "DelayNode",
+    "ConstantSourceNode",
+    "AudioBufferSourceNode",
+    "OscillatorNode",
+    "PeriodicWave",
+    "ChannelMergerNode",
+    "ChannelSplitterNode",
+    "StereoPannerNode",
+    "BiquadFilterNode",
+    "IIRFilterNode",
+    "WaveShaperNode",
+    "AnalyserNode",
+    "ConvolverNode",
+    "DynamicsCompressorNode",
+    "PannerNode",
+    "ScriptProcessorNode",
+    "MediaElementAudioSourceNode",
+    "MediaStreamAudioSourceNode",
+    "MediaStreamAudioDestinationNode",
+    "MediaStreamTrackAudioSourceNode",
+    "MediaStreamTrack",
+    "AudioWorkletNode",
+    "AudioListener",
+    "AudioProcessingEvent",
+    "OfflineAudioCompletionEvent",
+    "AudioPlaybackStats",
+    "AudioSinkInfo",
+    "BaseAudioContext",
+    "OfflineAudioContext",
+    "AudioContext",
+    "AudioWorklet",
+    "MediaStream",
+];
+
+/// Registers the Web Audio domain for lazy loading.
+///
+/// `crossOriginIsolated` is a small global tied to the audio bundle; it is
+/// defined eagerly so pages that read it without using audio see the same
+/// value as before.
+pub(crate) fn install_lazy(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    crate::js_modules::register_lazy(scope, AUDIO_GLOBALS, install);
+    let global = scope.get_current_context().global(scope);
+    if let Some(key) = string(scope, "crossOriginIsolated")
+        && global.has(scope, key.into()) != Some(true)
+    {
+        let value = v8::Boolean::new(scope, false).into();
+        global.define_own_property(scope, key.into(), value, v8::PropertyAttribute::DONT_ENUM);
+    }
+    Ok(())
+}
+
 /// Installs the Web Audio classes into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::set_function(scope, "__zipAudioWorkletLoad", worklet_load);

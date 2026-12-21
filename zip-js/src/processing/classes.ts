@@ -16,7 +16,7 @@ import { host as zipHost } from 'zip:host';
     href: string;
     sheet: { href: string };
   }
-  var prototypes = globalThis.__zipPrototypes as unknown as ZipPrototypes | undefined;
+  var prototypes = zipHost.__zipPrototypes as unknown as ZipPrototypes | undefined;
   var nodeProto = prototypes && prototypes.node;
   if (!nodeProto) {
     throw new Error('cannot find the Node prototype');

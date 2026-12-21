@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { navigateFrame, parseLocation } from './history';
 import type { FrameElement, FrameWindow, LocationObject, UrlLike } from './types';
 import { javascriptUrlAllowed } from './url-policy';
@@ -22,7 +23,7 @@ export function installLocation(
   try {
     Object.defineProperty(window_, 'origin', {
       get: function () {
-        return window_.__zipOpaqueOrigin === true ? 'null' : object.origin;
+        return windowState(window_)['opaqueOrigin'] === true ? 'null' : object.origin;
       },
       configurable: true,
     });
@@ -42,17 +43,22 @@ export function installLocation(
   }
   function fragmentChange(next: UrlLike) {
     var allowed = true;
-    if (typeof window_.__zipNavigationHashChange === 'function') {
+    if (typeof windowState(window_)['navigationHashChange'] === 'function') {
       allowed =
-        window_.__zipNavigationHashChange(next.href, 'push', false, {
-          noHashChangeEvent: true,
-          carryState: true,
-        }) !== false;
+        (windowState(window_)['navigationHashChange'] as (...args: unknown[]) => unknown)(
+          next.href,
+          'push',
+          false,
+          {
+            noHashChangeEvent: true,
+            carryState: true,
+          },
+        ) !== false;
     }
     if (!allowed) return;
     here = next;
     sync(next);
-    window_.__zipRealmDocumentUrl = next.href;
+    windowState(window_)['realmDocumentUrl'] = next.href;
     try {
       window_.dispatchEvent(new window_.Event('hashchange'));
     } catch (error) {}
@@ -78,8 +84,8 @@ export function installLocation(
     } catch (error) {}
     var next = parseLocation(value, base);
     if (next.protocol === 'javascript:') {
-      if (typeof window_.__zipNavigationStop === 'function') {
-        window_.__zipNavigationStop();
+      if (typeof windowState(window_)['navigationStop'] === 'function') {
+        (windowState(window_)['navigationStop'] as (...args: unknown[]) => unknown)();
       }
       try {
         window_.dispatchEvent(new window_.Event('pagehide'));
@@ -93,7 +99,7 @@ export function installLocation(
         return;
       }
       try {
-        var trusted = window_.__zipEvalTrusted;
+        var trusted = windowState(window_)['evalTrusted'];
         var result = typeof trusted === 'function' ? trusted(source) : (0, window_.eval)(source);
         if (typeof result === 'string') {
           try {
@@ -124,15 +130,15 @@ export function installLocation(
       fragmentChange(next);
       return;
     }
-    if (typeof window_.__zipNavigationNavigate === 'function') {
-      window_.__zipNavigationNavigate(next.href, {
+    if (typeof windowState(window_)['navigationNavigate'] === 'function') {
+      (windowState(window_)['navigationNavigate'] as (...args: unknown[]) => unknown)(next.href, {
         type: kind,
         userInitiated: false,
       });
       return;
     }
-    if (typeof window_.__zipNavigationMarkCrossDocument === 'function') {
-      window_.__zipNavigationMarkCrossDocument();
+    if (typeof windowState(window_)['navigationMarkCrossDocument'] === 'function') {
+      (windowState(window_)['navigationMarkCrossDocument'] as (...args: unknown[]) => unknown)();
     }
     here = next;
     sync(next);
@@ -230,15 +236,18 @@ export function timerFor(name: string, window_: FrameWindow) {
     var blocked = false;
     if (typeof handler !== 'function') {
       var text = String(handler);
+      var allowEval = windowState(receiver)['cspAllowEval'] as
+        | ((doc: unknown, source: string) => boolean)
+        | undefined;
       if (
         receiver.document &&
-        typeof receiver.__zipCSPAllowEval === 'function' &&
-        receiver.__zipCSPAllowEval(receiver.document, text) === false
+        typeof allowEval === 'function' &&
+        allowEval(receiver.document, text) === false
       ) {
         blocked = true;
       }
       handler = function () {
-        var runner = receiver.__zipEvalTrusted;
+        var runner = windowState(receiver)['evalTrusted'];
         if (typeof runner === 'function') runner.call(receiver, text);
         else (0, receiver.eval)(text);
       };

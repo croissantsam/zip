@@ -29,6 +29,7 @@ import {
   queueDialogTask,
   queueDialogToggle,
 } from './popovers-dialog';
+import { windowState } from '../../../shared/window-state';
 
 export function dialogTop(document_: Doc) {
   if (
@@ -267,7 +268,7 @@ export function closeDialog(dialog: El, result: unknown, hasResult: boolean, sou
   var activeInside = activeNow === dialog || composedContains(dialog, activeNow as unknown as El);
   interface FrameFocus {
     element: El;
-    view: { __zipSetFocus?: (...args: unknown[]) => unknown } | null;
+    view: object | null;
   }
   var framePrevious: FrameFocus | null = null;
   if (wasModal && owner !== null && owner !== undefined) {
@@ -277,14 +278,10 @@ export function closeDialog(dialog: El, result: unknown, hasResult: boolean, sou
       ownerView !== undefined &&
       ownerView.frameElement !== null &&
       ownerView.frameElement !== undefined &&
-      (ownerView as unknown as { __zipFramePreviousFocus?: FrameFocus | null | undefined })
-        .__zipFramePreviousFocus !== null &&
-      (ownerView as unknown as { __zipFramePreviousFocus?: FrameFocus | null | undefined })
-        .__zipFramePreviousFocus !== undefined
+      windowState(ownerView)['framePreviousFocus'] !== null &&
+      windowState(ownerView)['framePreviousFocus'] !== undefined
     ) {
-      var savedFrame = (
-        ownerView as unknown as { __zipFramePreviousFocus?: FrameFocus | null | undefined }
-      ).__zipFramePreviousFocus!;
+      var savedFrame = windowState(ownerView)['framePreviousFocus'] as FrameFocus;
       if (
         savedFrame.element !== null &&
         savedFrame.element !== undefined &&
@@ -293,9 +290,7 @@ export function closeDialog(dialog: El, result: unknown, hasResult: boolean, sou
         framePrevious = savedFrame;
       }
       try {
-        (
-          ownerView as unknown as { __zipFramePreviousFocus?: FrameFocus | null | undefined }
-        ).__zipFramePreviousFocus = undefined;
+        windowState(ownerView)['framePreviousFocus'] = undefined;
       } catch (error) {}
     }
   }
@@ -303,13 +298,20 @@ export function closeDialog(dialog: El, result: unknown, hasResult: boolean, sou
     framePrevious !== null &&
     (previous === null || previous === undefined || previous === body || previous === root)
   ) {
-    if (typeof globalThis.__zipSetFocus === 'function') globalThis.__zipSetFocus(dialog, false);
-    if (
-      framePrevious.view !== null &&
-      framePrevious.view !== undefined &&
-      typeof framePrevious.view.__zipSetFocus === 'function'
-    ) {
-      framePrevious.view.__zipSetFocus(framePrevious.element, true);
+    var dialogSetFocus = windowState(globalThis)['setFocus'];
+    if (typeof dialogSetFocus === 'function') {
+      (dialogSetFocus as (...args: unknown[]) => unknown)(dialog, false);
+    }
+    var previousSetFocus =
+      framePrevious.view === null || framePrevious.view === undefined
+        ? undefined
+        : windowState(framePrevious.view)['setFocus'];
+    if (typeof previousSetFocus === 'function') {
+      (previousSetFocus as (this: unknown, ...args: unknown[]) => unknown).call(
+        framePrevious.view,
+        framePrevious.element,
+        true,
+      );
     } else if (typeof framePrevious.element['focus'] === 'function') {
       framePrevious.element['focus']();
     }

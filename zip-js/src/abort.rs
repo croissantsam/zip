@@ -18,13 +18,13 @@ use v8::PinScope;
 
 /// The classes, their state and the abort algorithm.
 const ABORT: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
-  if (globalThis.__zipAbortInstalled === true) {
+  if (zipHost.__zipAbortInstalled === true) {
     return;
   }
-  globalThis.__zipAbortInstalled = true;
+  zipHost.__zipAbortInstalled = true;
 
   var EVENT_TARGET = globalThis.EventTarget;
   if (typeof EVENT_TARGET !== 'function') {
@@ -69,7 +69,7 @@ const ABORT: &str = r#"
   // standard has it. Modules that add one, such as `observable`, use this
   // helper, because the page must not see the algorithm in the listener list
   // of the signal. It returns the function that removes the algorithm again.
-  globalThis.__zipAddAbortAlgorithm = function (signal, algorithm) {
+  zipHost.__zipAddAbortAlgorithm = function (signal, algorithm) {
     var state = stateOf(signal);
     if (state.aborted) return function () {};
     var entry = { run: algorithm, removed: false };
@@ -118,10 +118,11 @@ const ABORT: &str = r#"
         algorithms[step].run();
       }
       if (state.aborted === false) continue;
-      var event = new (globalThis.__zipEventClass || globalThis.Event)('abort');
+      var event = new (zipHost.__zipEventClass || globalThis.Event)('abort');
       // The agent aborts a signal, so its event is trusted.
-      if (typeof globalThis.__zipTrustEvent === 'function') {
-        globalThis.__zipTrustEvent(event);
+      var window_state = globalThis[Symbol.for('zip.window.state')];
+      if (window_state !== undefined && window_state !== null && typeof window_state.trustEvent === 'function') {
+        window_state.trustEvent(event);
       }
       signal.dispatchEvent(event);
     }
@@ -276,7 +277,7 @@ const ABORT: &str = r#"
 
   globalThis.AbortSignal = AbortSignal;
   globalThis.AbortController = AbortController;
-})();
+})
 "#;
 
 /// Installs `AbortController` and `AbortSignal` in the realm.
@@ -284,12 +285,6 @@ const ABORT: &str = r#"
 /// The caller runs this after [`super::events`], because a signal is an
 /// `EventTarget` and the source reads `globalThis.EventTarget`.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source =
-        v8::String::new(scope, ABORT).ok_or_else(|| error("cannot allocate the abort classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the abort classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the abort classes"))?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, ABORT)
+        .ok_or_else(|| error("cannot install the abort classes"))
 }

@@ -23,9 +23,7 @@ pub(crate) fn prototype_object<'s>(
 }
 /// Reads the table that maps a prototype name to its object.
 pub(crate) fn prototypes_object<'s>(scope: &PinScope<'s, '_>) -> Option<Local<'s, Object>> {
-    let global = scope.get_current_context().global(scope);
-    let key = string(scope, "__zipPrototypes")?;
-    global.get(scope, key.into())?.to_object(scope)
+    crate::js_modules::lookup_static(scope, "__zipPrototypes")?.to_object(scope)
 }
 /// Reads the wrapper of one node from the cache.
 pub(crate) fn cached_node<'s>(scope: &PinScope<'s, '_>, node: NodeId) -> Option<Local<'s, Object>> {

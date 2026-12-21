@@ -9,11 +9,11 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::set_function(scope, "__zipFetchCancel", fetch_cancel);
     crate::js_modules::set_function(scope, "__zipFetchSync", fetch_sync);
     crate::js_modules::set_function(scope, "__zipWebSocketEcho", websocket_echo_host);
-    crate::bindings::set_function(
+    let _ = global;
+    crate::js_modules::set_function(scope, "__zipAdvanceNetworkTime", advance_network_time);
+    let _ = crate::js_modules::run_with_host(
         scope,
-        global,
-        "__zipAdvanceNetworkTime",
-        advance_network_time,
+        "(function (zipHost) { var key = Symbol.for('zip.window.state'); var state = globalThis[key]; if (!state || typeof state !== 'object') { state = {}; Object.defineProperty(globalThis, key, { value: state, writable: true, configurable: true }); } state.advanceNetworkTime = zipHost.__zipAdvanceNetworkTime; })",
     );
     Ok(())
 }

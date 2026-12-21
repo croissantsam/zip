@@ -87,12 +87,11 @@ pub(crate) fn install_with_root(
         *next += 1;
         *next
     });
-    install_global(
-        scope,
-        global,
-        "__zipRealmId",
-        v8::Integer::new(scope, realm_id).into(),
-    )?;
+    if let Some(host) = crate::js_modules::host(scope)
+        && let Some(key) = string(scope, "__zipRealmId")
+    {
+        host.set(scope, key.into(), v8::Integer::new(scope, realm_id).into());
+    }
     install_global(scope, global, "document", document.into())?;
     // Both the page and every frame attach the declarative shadow roots of
     // the document their parser built.

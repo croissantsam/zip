@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { AbortAdd, InternalObserver, ObservableState, SubscriberState } from './types';
 import type { Subscriber } from './subscriber';
 
@@ -121,7 +122,7 @@ export function bindSignal(
     if (closeWhenAborted) closeSubscription(subscriber, signal.reason);
     return;
   }
-  var add = globalThis.__zipAddAbortAlgorithm as unknown as AbortAdd | undefined;
+  var add = zipHost.__zipAddAbortAlgorithm as unknown as AbortAdd | undefined;
   if (typeof add !== 'function') return;
   add(signal, function () {
     if (!subscriberState(subscriber).active) return;

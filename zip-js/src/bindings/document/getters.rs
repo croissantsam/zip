@@ -52,8 +52,7 @@ pub(crate) fn document_implementation_for(
         .unwrap_or_else(|| scope.get_current_context());
     let scope = &mut v8::ContextScope::new(scope, context);
     let global = scope.get_current_context().global(scope);
-    let Some(factory) = string(scope, "__zipImplementation")
-        .and_then(|key| global.get(scope, key.into()))
+    let Some(factory) = crate::js_modules::lookup(scope, "__zipImplementation")
         .and_then(|value| Local::<v8::Function>::try_from(value).ok())
     else {
         return;

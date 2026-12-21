@@ -324,7 +324,7 @@ zipHost.__zipFormTreeChanged = function (node: FormNode | null | undefined) {
 
 zipHost.__zipDetailsInserted = detailsInserted as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipDetailsParse = function (
+zipHost.__zipDetailsParse = function (
   document_: { querySelectorAll?: (selector: string) => ArrayLike<Element> } | null | undefined,
 ) {
   if (

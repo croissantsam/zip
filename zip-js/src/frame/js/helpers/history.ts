@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { fireBeforeUnload } from './lifecycle';
 import { schedule } from './refresh';
@@ -17,6 +18,7 @@ import { isFrame } from './tree';
 import type {
   FrameElement,
   FrameHistory,
+  NavigationTransfer,
   FrameHistoryEntry,
   FrameWindow,
   LifecycleTarget,
@@ -73,7 +75,10 @@ export function recordFrameHistory(
   var history = frameHistoryOf(frame);
   var url = '';
   try {
-    url = typeof window_.__zipRealmDocumentUrl === 'string' ? window_.__zipRealmDocumentUrl : '';
+    url =
+      typeof windowState(window_)['realmDocumentUrl'] === 'string'
+        ? (windowState(window_)['realmDocumentUrl'] as string)
+        : '';
   } catch (error) {}
   if (url === '') {
     try {
@@ -133,10 +138,10 @@ export function restoreFrameHistoryEntry(
   DOCUMENTS.set(frame, entry.document);
   ROOTS.set(frame, entry.root);
   try {
-    entry.window.__zipFrameActive = true;
+    windowState(entry.window)['frameActive'] = true;
   } catch (error) {}
   try {
-    entry.window.__zipDocumentLoaded = true;
+    windowState(entry.window)['documentLoaded'] = true;
   } catch (error) {}
   try {
     var event = new entry.window.Event('pageshow');
@@ -196,9 +201,13 @@ export function navigateFrame(frame: FrameElement, value: unknown, options?: Nav
   } catch (error) {}
   var oldWindow = WINDOWS.get(frame) as FrameWindow | undefined;
   var oldDocument = DOCUMENTS.get(frame) as Document | undefined;
-  if (oldWindow !== undefined && oldWindow !== null && oldWindow.__zipFrameActive !== false) {
-    if (typeof oldWindow.__zipNavigationExport === 'function') {
-      var transfer = oldWindow.__zipNavigationExport();
+  if (
+    oldWindow !== undefined &&
+    oldWindow !== null &&
+    windowState(oldWindow)['frameActive'] !== false
+  ) {
+    if (typeof windowState(oldWindow)['navigationExport'] === 'function') {
+      var transfer = (windowState(oldWindow)['navigationExport'] as () => NavigationTransfer)();
       transfer.mode = options.mode || 'push';
       transfer.targetIndex = options.targetIndex;
       transfer.targetUrl = String(value);
@@ -215,10 +224,10 @@ export function navigateFrame(frame: FrameElement, value: unknown, options?: Nav
     } catch (error) {}
     zipHost.__zipSetUnloading(true);
     try {
-      var alreadyPrompted = oldWindow.__zipBeforeUnloadFired === true;
+      var alreadyPrompted = windowState(oldWindow)['beforeUnloadFired'] === true;
       if (alreadyPrompted) {
         try {
-          delete oldWindow.__zipBeforeUnloadFired;
+          delete windowState(oldWindow)['beforeUnloadFired'];
         } catch (error) {}
       } else {
         fireBeforeUnload(
@@ -288,7 +297,7 @@ export function installHistory(): void {
     return false;
   };
 
-  (globalThis as unknown as Record<string, unknown>)['__zipNavigateFrameElement'] = function (
+  windowState(globalThis)['navigateFrameElement'] = function (
     frame: FrameElement,
     url: unknown,
     options?: NavigateFrameOptions,

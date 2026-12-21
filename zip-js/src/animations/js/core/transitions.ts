@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { AttributeSetBridge, BasicElement, TransitionRecord } from './types';
 import { LAST, TRANSITIONS, now, parseDeclarations } from './state';
 import { parseEasing, parseTime } from './timing';
@@ -53,7 +54,7 @@ export function transitionValue(element: BasicElement, prop: string): string | n
 }
 
 export function installTransitionHook() {
-  var original = globalThis.__zipAttributeSet as unknown as AttributeSetBridge;
+  var original = zipHost.__zipAttributeSet as unknown as AttributeSetBridge;
   if (typeof original !== 'function' || original.__zipAnimationHook === true) return;
   var wrapped = function (
     this: unknown,
@@ -114,5 +115,5 @@ export function installTransitionHook() {
     return original.apply(this, arguments as unknown as unknown[]);
   };
   (wrapped as unknown as { __zipAnimationHook?: boolean }).__zipAnimationHook = true;
-  (globalThis as unknown as { __zipAttributeSet: unknown }).__zipAttributeSet = wrapped;
+  (zipHost as unknown as { __zipAttributeSet: unknown }).__zipAttributeSet = wrapped;
 }

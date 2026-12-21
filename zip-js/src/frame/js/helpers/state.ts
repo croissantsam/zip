@@ -10,14 +10,13 @@ export function plainHas(element: Element, name: string): boolean {
   return plainGet(element, name) !== null;
 }
 
-export var ELEMENT = (globalThis.__zipPrototypes as unknown as { element: Record<string, unknown> })
+export var ELEMENT = (zipHost.__zipPrototypes as unknown as { element: Record<string, unknown> })
   .element;
 
-export var NODE = (globalThis.__zipPrototypes as unknown as { node: Record<string, unknown> }).node;
+export var NODE = (zipHost.__zipPrototypes as unknown as { node: Record<string, unknown> }).node;
 
-export var FRAGMENT = (
-  globalThis.__zipPrototypes as unknown as { fragment: Record<string, unknown> }
-).fragment;
+export var FRAGMENT = (zipHost.__zipPrototypes as unknown as { fragment: Record<string, unknown> })
+  .fragment;
 
 export var TREE = NODE;
 

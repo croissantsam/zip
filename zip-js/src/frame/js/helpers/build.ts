@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { requiredCspEnforced } from './csp-directive';
 import { combineRequiredCsp, originOfUrl, validRequiredCsp } from './csp-host';
@@ -217,11 +218,11 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   if (
     source.slice(0, 4) === 'src:' &&
     /^blob:/i.test(url) &&
-    typeof globalThis.__zipObjectUrl === 'function' &&
+    typeof zipHost.__zipObjectUrl === 'function' &&
     typeof Blob !== 'undefined' &&
     typeof (Blob as unknown as { __bytes?: unknown }).__bytes === 'function'
   ) {
-    var blob = globalThis.__zipObjectUrl(url) as { type?: unknown } | null | undefined;
+    var blob = zipHost.__zipObjectUrl(url) as { type?: unknown } | null | undefined;
     if (blob === undefined || blob === null) {
       return false;
     }
@@ -308,7 +309,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     var javascriptOwner = frame.ownerDocument || globalThis.document;
     if (javascriptUrlAllowed(javascriptOwner, frame, url)) {
       try {
-        var trusted = globalThis.__zipEvalTrusted as unknown;
+        var trusted = windowState(globalThis)['evalTrusted'] as unknown;
         if (typeof trusted === 'function') {
           value = String((trusted as (text: string) => unknown)(code));
         } else {
@@ -377,7 +378,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     var ancestorGuard = 0;
     while (ancestorWindow && ancestorGuard < 32) {
       ancestorGuard += 1;
-      if (((ancestorWindow as Record<string, unknown>)['__zipOpaqueOrigin'] as unknown) === true) {
+      if ((windowState(ancestorWindow)['opaqueOrigin'] as unknown) === true) {
         ancestors.push('null');
       } else {
         var ancestorUrl = '';
@@ -390,9 +391,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
         if (ancestorUrl === '') {
           try {
             ancestorUrl =
-              ((ancestorWindow as Record<string, unknown>)['__zipRealmDocumentUrl'] as
-                | string
-                | undefined) || '';
+              (windowState(ancestorWindow)['realmDocumentUrl'] as string | undefined) || '';
           } catch (error) {}
         }
         ancestors.push(ancestorUrl || 'null');
@@ -455,7 +454,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   // elements. The text is escaped so the HTML parser builds one text node.
   if (responseType === 'text/plain') {
     var escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    parsed = globalThis.__zipParseHTML(
+    parsed = zipHost.__zipParseHTML(
       '<!doctype html><meta charset=utf-8><body>' + escaped + '</body>',
     ) as ParsedDocument | null;
   }
@@ -465,16 +464,16 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   var xmlType = responseType !== null && /(^|\/)([a-z0-9.+-]*\+)?xml$/.test(responseType as string);
   var wantsXml = xmlType || /\.(xml|svg|xhtml)$/i.test(path);
   if (parsed === null && wantsXml) {
-    parsed = globalThis.__zipParseXML(text) as ParsedDocument | null;
+    parsed = zipHost.__zipParseXML(text) as ParsedDocument | null;
     if (
       (parsed === null || parsed === undefined) &&
-      typeof globalThis.__zipParseXMLError === 'function'
+      typeof zipHost.__zipParseXMLError === 'function'
     ) {
-      parsed = globalThis.__zipParseXMLError() as ParsedDocument | null;
+      parsed = zipHost.__zipParseXMLError() as ParsedDocument | null;
     }
   }
   if (parsed === null || parsed === undefined) {
-    parsed = globalThis.__zipParseHTML(text) as ParsedDocument | null;
+    parsed = zipHost.__zipParseHTML(text) as ParsedDocument | null;
   }
   if (parsed === null || parsed === undefined) {
     return false;
@@ -492,7 +491,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     frame.__zipBuiltOnce = true;
   } catch (error) {}
   if (firstBuild && !isSrcdoc && (url === '' || url === 'about:blank')) {
-    window_.__zipInitialAboutBlank = true;
+    windowState(window_)['initialAboutBlank'] = true;
   }
   if (responseType !== null && responseType !== 'application/xml') {
     window_.document.__zipContentType = responseType;
@@ -506,11 +505,11 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       .toLowerCase()
       .split(/[\t\n\f\r ]+/);
     if (sandboxTokens.indexOf('allow-same-origin') === -1) {
-      window_.__zipOpaqueOrigin = true;
+      windowState(window_)['opaqueOrigin'] = true;
     }
   }
   if (frame.__zipCspOpaqueBlocked === true) {
-    window_.__zipOpaqueOrigin = true;
+    windowState(window_)['opaqueOrigin'] = true;
     window_.__zipCspOpaqueBlocked = true;
   }
   var popupFrame =
@@ -580,22 +579,22 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       if (resolved.hash === '' && hashAt >= 0) {
         resolved.hash = url.slice(hashAt);
       }
-      window_.__zipRealmDocumentUrl = resolved.href;
+      windowState(window_)['realmDocumentUrl'] = resolved.href;
       // A frame window reads the address of its own document, so a form
       // submission that navigates the frame shows its query there.
       installLocation(window_, frame, resolved, resolved.href);
     } catch (error) {}
   } else if (isSrcdoc) {
-    window_.__zipRealmDocumentUrl = 'about:srcdoc';
+    windowState(window_)['realmDocumentUrl'] = 'about:srcdoc';
     installLocation(window_, frame, parseLocation('about:srcdoc', 'about:srcdoc'), 'about:srcdoc');
   } else {
-    if (isJavascript) window_.__zipInitialJavascriptUrl = true;
+    if (isJavascript) windowState(window_)['initialJavascriptUrl'] = true;
     // A frame with no source has the initial empty document, whose address
     // is `about:blank`, not the address of the page that holds it. The
     // window of the empty frame keeps the location of its page, because a
     // case that waits for a load skips `about:blank` and would never see the
     // load of its form submission.
-    window_.__zipRealmDocumentUrl = 'about:blank';
+    windowState(window_)['realmDocumentUrl'] = 'about:blank';
     var pageHref = globalThis.location && globalThis.location.href;
     if (frame.__zipPopup === true) {
       installLocation(window_, frame, parseLocation('about:blank', 'about:blank'), 'about:blank');
@@ -634,11 +633,11 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       popupPolicy !== null ? popupPolicy : entryPolicy !== null ? entryPolicy : inheritedPolicy;
   }
   document_.__zipEntryReferrerPolicy = document_.__zipReferrerPolicy;
-  if (typeof window_.__zipNavigationReset === 'function') {
-    window_.__zipNavigationReset(1);
+  if (typeof windowState(window_)['navigationReset'] === 'function') {
+    (windowState(window_)['navigationReset'] as (...args: unknown[]) => unknown)(1);
   }
-  if (typeof window_.__zipHistoryReset === 'function') {
-    window_.__zipHistoryReset(1);
+  if (typeof windowState(window_)['historyReset'] === 'function') {
+    (windowState(window_)['historyReset'] as (...args: unknown[]) => unknown)(1);
   }
   var transfer = frame.__zipNavigationTransfer as
     | { mode?: string; targetIndex?: unknown }
@@ -667,7 +666,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
           if (type === 'navigation') {
             return [
               {
-                name: (window_ as FrameWindow).__zipRealmDocumentUrl || '',
+                name: (windowState(window_)['realmDocumentUrl'] as string) || '',
                 entryType: 'navigation',
                 type: performanceType,
               },
@@ -683,11 +682,12 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   if (
     transfer !== undefined &&
     transfer !== null &&
-    typeof window_.__zipNavigationImport === 'function'
+    typeof windowState(window_)['navigationImport'] === 'function'
   ) {
     var importUrl = finalUrl !== '' ? finalUrl : url;
-    if (importUrl === '') importUrl = (window_.__zipRealmDocumentUrl as string) || 'about:blank';
-    window_.__zipNavigationImport(
+    if (importUrl === '')
+      importUrl = (windowState(window_)['realmDocumentUrl'] as string) || 'about:blank';
+    (windowState(window_)['navigationImport'] as (...args: unknown[]) => unknown)(
       transfer,
       importUrl,
       transfer.mode || 'push',
@@ -765,18 +765,22 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     /^blob:/i.test(url) ||
     /^data:/i.test(url) ||
     isJavascript;
-  if (typeof window_.__zipSecureContextFromUrl === 'function') {
+  if (typeof windowState(window_)['secureContextFromUrl'] === 'function') {
     if (secureInherit) {
       document_.__zipSecureContext =
-        typeof window_.__zipSecureContextOf === 'function'
-          ? window_.__zipSecureContextOf(secureParentDoc) === true
+        typeof windowState(window_)['secureContextOf'] === 'function'
+          ? (windowState(window_)['secureContextOf'] as (...args: unknown[]) => unknown)(
+              secureParentDoc,
+            ) === true
           : true;
     } else {
       document_.__zipSecureContext =
-        window_.__zipSecureContextFromUrl(finalUrl !== '' ? finalUrl : url) === true;
+        (windowState(window_)['secureContextFromUrl'] as (...args: unknown[]) => unknown)(
+          finalUrl !== '' ? finalUrl : url,
+        ) === true;
     }
   }
-  if (typeof window_.__zipCSPAddPolicy === 'function') {
+  if (typeof windowState(window_)['cspAddPolicy'] === 'function') {
     var policyParent = frame.ownerDocument || globalThis.document;
     var inherit =
       isSrcdoc ||
@@ -792,7 +796,12 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       var enforceList = responseCsp.split('\n');
       for (var cspIndex = 0; cspIndex < enforceList.length; cspIndex++) {
         if (enforceList[cspIndex] !== '') {
-          window_.__zipCSPAddPolicy(document_, enforceList[cspIndex], 'enforce', 'header');
+          (windowState(window_)['cspAddPolicy'] as (...args: unknown[]) => unknown)(
+            document_,
+            enforceList[cspIndex],
+            'enforce',
+            'header',
+          );
         }
       }
     }
@@ -800,7 +809,12 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       var reportList = responseCspReportOnly.split('\n');
       for (var reportIndex = 0; reportIndex < reportList.length; reportIndex++) {
         if (reportList[reportIndex] !== '') {
-          window_.__zipCSPAddPolicy(document_, reportList[reportIndex], 'report-only', 'header');
+          (windowState(window_)['cspAddPolicy'] as (...args: unknown[]) => unknown)(
+            document_,
+            reportList[reportIndex],
+            'report-only',
+            'header',
+          );
         }
       }
     }
@@ -809,8 +823,10 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     zipHost.__zipProcessDocumentMetas(document_);
   }
   document_.__zipEntryReferrerPolicy = document_.__zipReferrerPolicy;
-  if (typeof window_.__zipProcessDocumentStylesheets === 'function') {
-    window_.__zipProcessDocumentStylesheets(document_);
+  if (typeof windowState(window_)['processDocumentStylesheets'] === 'function') {
+    (windowState(window_)['processDocumentStylesheets'] as (...args: unknown[]) => unknown)(
+      document_,
+    );
   }
   if (responseRefresh !== null) {
     document_.__zipRefreshHeader = responseRefresh;
@@ -853,25 +869,31 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     enumerable: true,
     configurable: true,
   });
-  window_.__zipFrameActive = true;
+  windowState(window_)['frameActive'] = true;
   WINDOWS.set(frame, window_);
   DOCUMENTS.set(frame, document_);
   ROOTS.set(frame, parsed.__node);
   if (
     typeof frame.__zipReloadKey === 'string' &&
-    typeof window_.__zipNavigationReuse === 'function'
+    typeof windowState(window_)['navigationReuse'] === 'function'
   ) {
-    window_.__zipNavigationReuse(frame.__zipReloadKey, frame.__zipReloadId);
+    (windowState(window_)['navigationReuse'] as (...args: unknown[]) => unknown)(
+      frame.__zipReloadKey,
+      frame.__zipReloadId,
+    );
   }
   if (
-    typeof window_.__zipNavigationReuse === 'function' &&
+    typeof windowState(window_)['navigationReuse'] === 'function' &&
     transfer !== undefined &&
     transfer !== null &&
     transfer.mode === 'reload'
   ) {
     var currentEntry = window_.navigation && window_.navigation.currentEntry;
     if (currentEntry) {
-      window_.__zipNavigationReuse(currentEntry.key, currentEntry.id);
+      (windowState(window_)['navigationReuse'] as (...args: unknown[]) => unknown)(
+        currentEntry.key,
+        currentEntry.id,
+      );
     }
   }
   try {
@@ -905,6 +927,6 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   } else {
     primeFrames(document_);
   }
-  window_.__zipDocumentLoaded = true;
+  windowState(window_)['documentLoaded'] = true;
   return true;
 }

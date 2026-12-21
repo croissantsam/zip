@@ -105,7 +105,7 @@ export function installGlobals(): void {
   };
   (globalThis as unknown as { NodeList: unknown }).NodeList = NodeList;
   (globalThis as unknown as { DOMException: unknown }).DOMException = DOMException;
-  (globalThis as unknown as { __zipPrototypes: unknown }).__zipPrototypes = {
+  (zipHost as unknown as { __zipPrototypes: unknown }).__zipPrototypes = {
     node: Node.prototype,
     element: Element.prototype,
     text: Text.prototype,

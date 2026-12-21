@@ -240,7 +240,7 @@ export function installChecks(): void {
     );
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPAllowScript = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPAllowScript = function (
     node: ZipCspNode | null | undefined,
     url: unknown,
     text: unknown,

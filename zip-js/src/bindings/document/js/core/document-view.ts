@@ -123,8 +123,8 @@ export function installDocumentView(): void {
   ) {
     Object.defineProperty(Document, 'parseHTMLUnsafe', {
       value: function (input: unknown) {
-        var parsed = globalThis.__zipParseHTML(String(input));
-        var doc = globalThis.__zipDocumentObject(parsed) as {
+        var parsed = zipHost.__zipParseHTML(String(input));
+        var doc = zipHost.__zipDocumentObject(parsed) as {
           __zipAllowDeclarativeShadowRoots?: unknown;
         };
         var url =

@@ -345,9 +345,9 @@ export function pairValue(object: object, animatedOnly: boolean): unknown {
   var state = PAIR_STATE.get(object)!;
   var spec = state.spec;
   var raw = state.element.getAttribute(spec.attr!);
-  if (animatedOnly && typeof globalThis.__zipSvgAnimatedValue === 'function') {
+  if (animatedOnly && typeof zipHost.__zipSvgAnimatedValue === 'function') {
     try {
-      var animated = globalThis.__zipSvgAnimatedValue(state.element, spec.attr);
+      var animated = zipHost.__zipSvgAnimatedValue(state.element, spec.attr);
       if (animated !== null && animated !== undefined) raw = String(animated);
     } catch (error) {}
   }

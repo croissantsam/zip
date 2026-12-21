@@ -260,10 +260,10 @@ interface SvgGeometryApi {
     return null;
   }
   function animatedTransform(node: Element, box: LayoutBox | undefined): number[] | null {
-    if (typeof globalThis.__zipSvgAnimatedValue !== 'function') return null;
+    if (typeof zipHost.__zipSvgAnimatedValue !== 'function') return null;
     var raw = null;
     try {
-      raw = globalThis.__zipSvgAnimatedValue(node, 'transform');
+      raw = zipHost.__zipSvgAnimatedValue(node, 'transform');
     } catch (error) {
       return null;
     }

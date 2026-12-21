@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import { SVG, XHTML } from './parse-state';
 import { corsRequestInit } from './parser-scripts';
 import { report } from './report';
@@ -25,8 +26,11 @@ export function fireImageEvent(node: ConnNode, type: string): void {
     var handler = node.onload;
     if (typeof handler === 'function') {
       try {
-        if (typeof globalThis.__zipInvokeEventHandler === 'function') {
-          globalThis.__zipInvokeEventHandler(handler, node, new Event('load'));
+        var invokeHandler = windowState(globalThis)['invokeEventHandler'] as
+          | ((handler: unknown, node: unknown, event: Event) => void)
+          | undefined;
+        if (typeof invokeHandler === 'function') {
+          invokeHandler(handler, node, new Event('load'));
         } else {
           (handler as (...args: unknown[]) => unknown).call(node, new Event('load'));
         }
@@ -118,22 +122,21 @@ export function lazyImageDeferred(node: ConnNode): boolean {
   return offset > viewport;
 }
 export function loadedImageMap(): Record<string, Uint8Array> {
-  var root = globalThis as unknown as { __zipLoadedImages?: unknown };
+  var root: unknown = globalThis;
   try {
     if (
       (globalThis as unknown as { top?: unknown }).top &&
       (globalThis as unknown as { top?: typeof globalThis }).top !== globalThis
     ) {
-      root = (globalThis as unknown as { top: typeof globalThis }).top as unknown as {
-        __zipLoadedImages?: unknown;
-      };
+      root = (globalThis as unknown as { top: typeof globalThis }).top;
     }
   } catch (error) {}
-  var map = root.__zipLoadedImages;
+  var rootState = windowState(root);
+  var map = rootState['loadedImages'] as Record<string, Uint8Array> | null | undefined;
   if (map === undefined || map === null || typeof map !== 'object') {
     map = Object.create(null);
     try {
-      root.__zipLoadedImages = map;
+      rootState['loadedImages'] = map;
     } catch (error) {}
   }
   return map as Record<string, Uint8Array>;
@@ -183,8 +186,11 @@ export function fireUseEvent(node: ConnNode, type: string): void {
   var handler = (node as unknown as Record<string, unknown>)['on' + type];
   if (typeof handler === 'function') {
     try {
-      if (typeof globalThis.__zipInvokeEventHandler === 'function') {
-        globalThis.__zipInvokeEventHandler(handler, node, new Event(type));
+      var invokeHandler = windowState(globalThis)['invokeEventHandler'] as
+        | ((handler: unknown, node: unknown, event: Event) => void)
+        | undefined;
+      if (typeof invokeHandler === 'function') {
+        invokeHandler(handler, node, new Event(type));
       } else {
         (handler as (...args: unknown[]) => unknown).call(node, new Event(type));
       }
@@ -498,8 +504,8 @@ export function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolea
         ? function (target, init) {
             return zipHost.__zipFetchImage(target, init, node, cspStack) as Promise<Response>;
           }
-        : typeof globalThis.__zipFetchReadable === 'function'
-          ? (globalThis.__zipFetchReadable as unknown as (
+        : typeof windowState(globalThis)['fetchReadable'] === 'function'
+          ? (windowState(globalThis)['fetchReadable'] as unknown as (
               target: string,
               init: unknown,
             ) => Promise<Response>)
@@ -576,8 +582,10 @@ export function installImageBridges(): void {
       startImageLoad(node);
     };
   (
-    globalThis as unknown as { __zipImageComplete: (node: ZipImageNode | null) => boolean }
-  ).__zipImageComplete = function (node: ZipImageNode | null) {
+    windowState(globalThis) as unknown as {
+      imageComplete: (node: ZipImageNode | null) => boolean;
+    }
+  ).imageComplete = function (node: ZipImageNode | null) {
     if (node === null || typeof node !== 'object' || node.localName !== 'img') {
       return true;
     }
@@ -610,7 +618,7 @@ export function installImageBridges(): void {
     }
   };
   (
-    globalThis as unknown as {
+    zipHost as unknown as {
       __zipDocumentConnected: (document_: ConnDocument | null | undefined) => void;
     }
   ).__zipDocumentConnected = function (document_: ConnDocument | null | undefined) {
@@ -621,8 +629,8 @@ export function installImageBridges(): void {
     ) {
       return;
     }
-    if (typeof globalThis.__zipDetailsParse === 'function') {
-      globalThis.__zipDetailsParse(document_);
+    if (typeof zipHost.__zipDetailsParse === 'function') {
+      zipHost.__zipDetailsParse(document_);
     }
     var nodes: ArrayLike<ConnNode>;
     try {

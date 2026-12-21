@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { PipeDestination, PipeOptions, ReadableStreamLike } from './types';
 import { ReadableStream } from './readable';
 import { stateOf } from './readable-state';
@@ -32,7 +33,7 @@ ReadableStream.prototype.pipeTo = function pipeTo(
       writer.releaseLock();
       return Promise.reject(signal.reason);
     }
-    unlisten = globalThis.__zipAddAbortAlgorithm(
+    unlisten = zipHost.__zipAddAbortAlgorithm(
       signal,
       function (this: ReadableStreamLike) {
         aborted = true;

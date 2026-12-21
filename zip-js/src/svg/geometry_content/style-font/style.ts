@@ -95,16 +95,16 @@ export var STYLE_ATTRIBUTES = [
   'href',
 ];
 export function styleCacheSignature(element: Element) {
-  var scope = globalThis as unknown as {
+  var scope = zipHost as unknown as {
     __zipDocumentRevision?: () => number;
-    __zipStyleEpoch?: () => number;
   };
   var parts: string[] = [];
   var node = element;
   var depth = 0;
   var hasRevision = typeof scope.__zipDocumentRevision === 'function';
   if (hasRevision) {
-    var epoch = typeof scope.__zipStyleEpoch === 'function' ? String(scope.__zipStyleEpoch()) : '0';
+    var epoch =
+      typeof zipHost.__zipStyleEpoch === 'function' ? String(zipHost.__zipStyleEpoch()) : '0';
     parts.push('r' + String(scope.__zipDocumentRevision!()), 'e' + epoch);
     while (node !== null && node !== undefined && node.nodeType === 1 && depth < 32) {
       if (node.localName === 'dialog' && typeof node.matches === 'function') {

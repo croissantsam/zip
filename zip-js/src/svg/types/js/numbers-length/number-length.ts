@@ -235,7 +235,7 @@ export function lengthState(object: object): LengthState {
   return state;
 }
 export function animatedValue(element: Element | null, attr: string): string | null {
-  var hook = globalThis.__zipSvgAnimatedValue;
+  var hook = zipHost.__zipSvgAnimatedValue;
   if (typeof hook !== 'function') return null;
   try {
     var value = hook(element, attr);

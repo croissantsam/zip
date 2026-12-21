@@ -21,8 +21,8 @@ export interface ReflectElement {
   parentNode?: ReflectElement | null;
 }
 export type ReflectRow = Record<string, ReflectSpec | string>;
-export var TABLE = globalThis.__zipReflectTable as unknown as Record<string, ReflectRow>;
-delete (globalThis as unknown as { __zipReflectTable?: unknown }).__zipReflectTable;
+export var TABLE = zipHost.__zipReflectTable as unknown as Record<string, ReflectRow>;
+delete (zipHost as unknown as { __zipReflectTable?: unknown }).__zipReflectTable;
 
 // The hidden attribute bridges of `attrs`: a reflected write never calls a
 // page method, so an overridden `getAttribute` or `setAttribute` has no
@@ -37,13 +37,13 @@ export var attrGetNS = zipHost.__zipGetAttributeNS as unknown as (
   ns: string,
   name: string,
 ) => string | null | undefined;
-export var attrSet = globalThis.__zipAttributeSet as unknown as (
+export var attrSet = zipHost.__zipAttributeSet as unknown as (
   element: ReflectElement,
   attr: string,
   text: string,
 ) => void;
 export var reflectBaseAttrSet = attrSet;
-export var attrRemove = globalThis.__zipAttributeRemove as unknown as (
+export var attrRemove = zipHost.__zipAttributeRemove as unknown as (
   element: ReflectElement,
   attr: string,
   flag: boolean,

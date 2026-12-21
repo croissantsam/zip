@@ -62,11 +62,11 @@ pub(crate) fn open_frame_realm<'s>(
             crate::history::install(scope)?;
             crate::abort::install(scope)?;
             crate::observable::install(scope)?;
-            crate::xpath::install(scope)?;
+            crate::xpath::install_lazy(scope)?;
             crate::serializer::install(scope)?;
             crate::storage::install(scope)?;
             crate::canvas::install(scope)?;
-            crate::audio::install(scope)?;
+            crate::audio::install_lazy(scope)?;
             crate::positional::install(scope)?;
             crate::navigation::install(scope)?;
             crate::streaming::install(scope)?;

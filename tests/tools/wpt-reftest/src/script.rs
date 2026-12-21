@@ -117,11 +117,18 @@ pub(crate) fn render(
     if watchdog.expired() {
         return None;
     }
-    if realm.eval("__zipReftest.load();").is_err() || watchdog.expired() {
+    if realm
+        .eval("globalThis[Symbol.for('zip.window.state')].reftest.load();")
+        .is_err()
+        || watchdog.expired()
+    {
         return None;
     }
     let waiting = |realm: &mut ScriptRealm<'_>| -> Option<bool> {
-        let value = realm.eval("__zipReftest.waiting();").ok()?.completion?;
+        let value = realm
+            .eval("globalThis[Symbol.for('zip.window.state')].reftest.waiting();")
+            .ok()?
+            .completion?;
         Some(value == "1")
     };
     let mut wait = waiting(&mut realm)?;
@@ -130,7 +137,7 @@ pub(crate) fn render(
         for _ in 0..MAX_FRAMES {
             let _ = realm.pump();
             let ticked = realm
-                .eval("__zipReftest.tick();")
+                .eval("globalThis[Symbol.for('zip.window.state')].reftest.tick();")
                 .ok()
                 .and_then(|evaluation| evaluation.completion)
                 .unwrap_or_else(|| "0".to_owned());
@@ -156,7 +163,11 @@ pub(crate) fn render(
     } else {
         for _ in 0..SETTLE_FRAMES {
             let _ = realm.pump();
-            if realm.eval("__zipReftest.tick();").is_err() || watchdog.expired() {
+            if realm
+                .eval("globalThis[Symbol.for('zip.window.state')].reftest.tick();")
+                .is_err()
+                || watchdog.expired()
+            {
                 return None;
             }
         }

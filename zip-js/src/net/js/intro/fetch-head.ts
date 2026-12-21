@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import type { FetchController, PendingEntry, ResponseState, StreamLike } from './types';
 import {
   PENDING,
@@ -86,7 +87,7 @@ export function installFetchBridges(): void {
   ) {
     // A frame that navigated away is no longer active: its requests are
     // cancelled without an event, as a browser does.
-    if ((globalThis as unknown as { __zipFrameActive?: boolean }).__zipFrameActive === false) {
+    if (windowState(globalThis)['frameActive'] === false) {
       return;
     }
     // `XMLHttpRequest` starts through the same bridge, so it takes its own
@@ -282,7 +283,7 @@ export function installFetchBridges(): void {
     redirected: unknown,
     urlList: unknown,
   ) {
-    if ((globalThis as unknown as { __zipFrameActive?: boolean }).__zipFrameActive === false) {
+    if (windowState(globalThis)['frameActive'] === false) {
       return;
     }
     var parts = zipHost.__zipXhrParts as unknown as

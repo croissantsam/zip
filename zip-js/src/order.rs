@@ -5,14 +5,14 @@
 //! new document access. The doctype identifiers come from one host function,
 //! because the wrapper of a doctype has no getter for them yet.
 
-use super::bindings::{error, node_from_object, set_function, string};
+use super::bindings::{error, node_from_object, string};
 use super::with_session;
 use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 
 /// The order and equality methods of one realm.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
   var DISCONNECTED = 1;
@@ -139,7 +139,7 @@ const CLASSES: &str = r#"
   }
 
   function doctypeInfo(node) {
-    var read = globalThis.__zipDoctypeInfo;
+    var read = zipHost.__zipDoctypeInfo;
     return read === undefined ? null : read(node);
   }
 
@@ -254,20 +254,14 @@ const CLASSES: &str = r#"
       });
     });
   }
-})();
+})
 "#;
 
 /// Installs the order methods on `Node.prototype`.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source =
-        string(scope, CLASSES).ok_or_else(|| error("cannot allocate the order classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the order classes"))?;
-    script
-        .run(scope)
+    crate::js_modules::run_with_host(scope, CLASSES)
         .ok_or_else(|| error("cannot install the order classes"))?;
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipDoctypeInfo", doctype_info);
+    crate::js_modules::set_function(scope, "__zipDoctypeInfo", doctype_info);
     Ok(())
 }
 

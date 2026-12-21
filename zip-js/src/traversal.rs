@@ -10,7 +10,7 @@ use v8::{Local, Object, PinScope};
 
 /// The JavaScript classes and traversal algorithms for one realm.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
   function NodeFilter() { throw new TypeError('Illegal constructor'); }
@@ -98,9 +98,9 @@ const CLASSES: &str = r#"
   // Builds a TypeError in the realm of `object`, so a filter of another realm
   // sees the error of its own realm.
   function realmTypeError(object, message) {
-    if (typeof globalThis.__zipRealmGlobalOf === 'function') {
+    if (typeof zipHost.__zipRealmGlobalOf === 'function') {
       try {
-        var realm = globalThis.__zipRealmGlobalOf(object);
+        var realm = zipHost.__zipRealmGlobalOf(object);
         if (realm !== null && realm !== undefined &&
             typeof realm.TypeError === 'function') {
           return new realm.TypeError(message);
@@ -290,7 +290,7 @@ const CLASSES: &str = r#"
     });
   });
 
-  globalThis.__zipCreateTreeWalker = function (root, whatToShow, filter) {
+  zipHost.__zipCreateTreeWalker = function (root, whatToShow, filter) {
     if (!isNode(root)) {
       throw new TypeError(
         "Failed to execute 'createTreeWalker' on 'Document': The root must be a node."
@@ -307,7 +307,7 @@ const CLASSES: &str = r#"
 
   globalThis.NodeFilter = NodeFilter;
   globalThis.TreeWalker = TreeWalker;
-})();
+})
 "#;
 
 /// Installs `NodeFilter` and the `TreeWalker` factory into the realm.
@@ -316,10 +316,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         name: "Error".to_owned(),
         message: "cannot install the traversal classes".to_owned(),
     };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, CLASSES).ok_or_else(error)
 }
 
 /// Copies a factory function from the global object onto `object`.

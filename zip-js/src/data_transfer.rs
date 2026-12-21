@@ -5,18 +5,18 @@
 //! when the store changes, as the HTML standard says.
 
 use crate::ScriptError;
-use crate::bindings::{error, string};
+use crate::bindings::error;
 use v8::PinScope;
 
 /// The drag data classes of one realm.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
-  if (globalThis.__zipDataTransferClasses === true) {
+  if (zipHost.__zipDataTransferClasses === true) {
     return;
   }
-  globalThis.__zipDataTransferClasses = true;
+  zipHost.__zipDataTransferClasses = true;
 
   var STORE = new WeakMap();
 
@@ -55,8 +55,8 @@ const CLASSES: &str = r#"
     var files = store
       .filter(function (item) { return item.kind === 'file'; })
       .map(function (item) { return item.data; });
-    transfer.__files = typeof globalThis.__zipMakeFileList === 'function'
-      ? globalThis.__zipMakeFileList(files) : Object.freeze(files);
+    transfer.__files = typeof zipHost.__zipMakeFileList === 'function'
+      ? zipHost.__zipMakeFileList(files) : Object.freeze(files);
     var items = transfer.__items;
     for (var index = 0; index < store.length; index++) {
       Object.defineProperty(items, String(index), {
@@ -271,17 +271,11 @@ const CLASSES: &str = r#"
   globalThis.DataTransfer = DataTransfer;
   globalThis.DataTransferItem = DataTransferItem;
   globalThis.DataTransferItemList = DataTransferItemList;
-})();
+})
 "#;
 
 /// Installs the drag data classes into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source =
-        string(scope, CLASSES).ok_or_else(|| error("cannot allocate the data transfer classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the data transfer classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the data transfer classes"))?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, CLASSES)
+        .ok_or_else(|| error("cannot install the data transfer classes"))
 }

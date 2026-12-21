@@ -86,7 +86,7 @@ export function setValue(attr: object, value: unknown): void {
     zipHost.__zipAttributeSetNS(state.element, namespace, row[2], row[1], text);
     return;
   }
-  globalThis.__zipAttributeSet(state.element, infoOf(attr).name, text);
+  zipHost.__zipAttributeSet(state.element, infoOf(attr).name, text);
 }
 
 // An attribute created by a namespace lookup holds only its local name, so

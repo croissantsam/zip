@@ -11,13 +11,13 @@ export function getterOf(element: TreeNode) {
 }
 export var LAYOUT_SNAPSHOT_CACHE = new WeakMap();
 function styleStateToken(): string | null {
-  var scope = globalThis as unknown as {
+  var scope = zipHost as unknown as {
     __zipDocumentRevision?: () => number;
-    __zipStyleEpoch?: () => number;
   };
   if (typeof scope.__zipDocumentRevision !== 'function') return null;
   var revision = String(scope.__zipDocumentRevision());
-  var epoch = typeof scope.__zipStyleEpoch === 'function' ? String(scope.__zipStyleEpoch()) : '0';
+  var epoch =
+    typeof zipHost.__zipStyleEpoch === 'function' ? String(zipHost.__zipStyleEpoch()) : '0';
   return revision + ':' + epoch;
 }
 export function layoutSnapshot(element: TreeNode) {

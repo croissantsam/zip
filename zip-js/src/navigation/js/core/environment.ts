@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import {
   address,
@@ -41,7 +42,7 @@ export function dispatchHashChange(oldURL: string, newURL: string) {
     var EventCtor =
       typeof globalThis.HashChangeEvent === 'function'
         ? globalThis.HashChangeEvent
-        : globalThis.__zipEventClass || globalThis.Event;
+        : zipHost.__zipEventClass || globalThis.Event;
     if (typeof EventCtor !== 'function') return;
     var event = trustEvent(
       new (EventCtor as unknown as new (type: string, init?: EventInit) => Event)('hashchange', {
@@ -63,22 +64,28 @@ export function navigateFrameElement(
   options: unknown,
 ) {
   var parentGlobal = (globalThis as unknown as { parent?: typeof globalThis }).parent;
-  if (
-    parentGlobal !== null &&
-    parentGlobal !== undefined &&
-    parentGlobal !== globalThis &&
-    typeof (parentGlobal as unknown as { __zipNavigateFrameElement?: unknown })
-      .__zipNavigateFrameElement === 'function'
-  ) {
-    (
-      parentGlobal as unknown as {
-        __zipNavigateFrameElement: (frameElement: unknown, url: unknown, options: unknown) => void;
-      }
-    ).__zipNavigateFrameElement(frameElement, url, options);
-    return true;
+  if (parentGlobal !== null && parentGlobal !== undefined && parentGlobal !== globalThis) {
+    var parentState = windowState(parentGlobal);
+    if (typeof parentState['navigateFrameElement'] === 'function') {
+      (
+        parentState['navigateFrameElement'] as (
+          frameElement: unknown,
+          url: unknown,
+          options: unknown,
+        ) => void
+      )(frameElement, url, options);
+      return true;
+    }
   }
-  if (typeof globalThis.__zipNavigateFrameElement === 'function') {
-    globalThis.__zipNavigateFrameElement(frameElement, url, options);
+  var ownState = windowState(globalThis);
+  if (typeof ownState['navigateFrameElement'] === 'function') {
+    (
+      ownState['navigateFrameElement'] as (
+        frameElement: unknown,
+        url: unknown,
+        options: unknown,
+      ) => void
+    )(frameElement, url, options);
     return true;
   }
   return false;
@@ -129,7 +136,7 @@ export function navigateFromEnvironment(
     sameDocument &&
     flags.historyAPI !== true &&
     flags.forcePush !== true &&
-    (globalThis as unknown as { __zipDocumentLoaded?: boolean }).__zipDocumentLoaded !== true
+    windowState(globalThis)['documentLoaded'] !== true
   ) {
     kind = 'replace';
   }
@@ -232,7 +239,7 @@ export function navigateFromEnvironment(
       var sourceView = sourceElement.ownerDocument.defaultView;
       if (
         sourceView &&
-        ((sourceView as unknown as { __zipOpaqueOrigin?: unknown }).__zipOpaqueOrigin === true ||
+        (windowState(sourceView)['opaqueOrigin'] === true ||
           sourceView.origin === 'null' ||
           (sourceView.location && sourceView.location.origin === 'null'))
       ) {

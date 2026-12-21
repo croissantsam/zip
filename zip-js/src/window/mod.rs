@@ -15,7 +15,7 @@
 //! `document` of another window stays absent.
 
 use crate::ScriptError;
-use crate::bindings::{set_function, string, throw_dom_exception};
+use crate::bindings::{string, throw_dom_exception};
 use std::cell::Cell;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
@@ -159,10 +159,9 @@ pub(crate) fn with_host<T>(read: impl FnOnce(&dyn WindowHost) -> T, fallback: T)
 /// document, and its `document` stays absent.
 /// Installs the window host functions and the window object. Called once per realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipWindowName", window_name);
+    crate::js_modules::set_function(scope, "__zipWindowName", window_name);
     crate::js_modules::set_function(scope, "__zipSetWindowName", set_window_name);
-    set_function(scope, global, "__zipWindowOpener", window_opener);
+    crate::js_modules::set_function(scope, "__zipWindowOpener", window_opener);
     crate::js_modules::set_function(scope, "__zipWindowClosed", window_closed);
     crate::js_modules::set_function(scope, "__zipWindowClose", window_close);
     crate::js_modules::set_function(scope, "__zipWindowOpen", window_open);

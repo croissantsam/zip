@@ -161,8 +161,8 @@ export var queries = {
   return collectionFrom(items);
 };
 
-export var NODE = (globalThis.__zipPrototypes as unknown as { node: object }).node;
-export var ELEMENT = (globalThis.__zipPrototypes as unknown as { element: object }).element;
+export var NODE = (zipHost.__zipPrototypes as unknown as { node: object }).node;
+export var ELEMENT = (zipHost.__zipPrototypes as unknown as { element: object }).element;
 
 Object.keys(queries).forEach(function (name: string) {
   Object.defineProperty(ELEMENT, name, {

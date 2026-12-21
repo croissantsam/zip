@@ -111,7 +111,7 @@ import { host as zipHost } from 'zip:host';
     return value * factor;
   }
   function animatedValue(element: unknown, name: string): string | null {
-    var hook = globalThis.__zipSvgAnimatedValue;
+    var hook = zipHost.__zipSvgAnimatedValue;
     if (typeof hook !== 'function') return null;
     try {
       var value = hook(element, name);

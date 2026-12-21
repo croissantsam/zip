@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import { policiesOf } from './policy';
 import type { ZipCspAssign, ZipCspDoc, ZipCspGlobals } from './types';
 import { base64ToHex, controllingDirective } from './url-helpers';
@@ -75,12 +76,11 @@ export function evalAllowed(
 }
 
 export function installEval(): void {
-  (globalThis as unknown as ZipCspAssign).__zipCSPAllowEval = function (
-    document_: ZipCspDoc | null | undefined,
-    text: unknown,
-  ) {
+  var allowEval = function (document_: ZipCspDoc | null | undefined, text: unknown) {
     return evalAllowed(document_, text, false);
   };
+  (zipHost as unknown as ZipCspAssign).__zipCSPAllowEval = allowEval;
+  (windowState(globalThis) as unknown as { cspAllowEval?: unknown }).cspAllowEval = allowEval;
 
   (zipHost as unknown as ZipCspAssign).__zipCSPAllowWasmEval = function (
     document_: ZipCspDoc | null | undefined,
@@ -91,7 +91,7 @@ export function installEval(): void {
 
   (zipHost as unknown as ZipCspGlobals).__zipCSPBypassOnce = false;
 
-  (globalThis as unknown as ZipCspAssign).__zipEvalTrusted = function (source: unknown) {
+  windowState(globalThis)['evalTrusted'] = function (source: unknown) {
     var native = zipHost.__zipEvalScriptSource;
     if (typeof native === 'function') {
       return native(String(source));

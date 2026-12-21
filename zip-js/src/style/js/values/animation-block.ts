@@ -1,6 +1,7 @@
 // Decides whether an element needs the SVG presentation block of the computed
 // style, and which SVG properties can carry an animation on it.
 
+import { host as zipHost } from 'zip:host';
 export interface SvgBlockState {
   needs: boolean;
   properties: Record<string, boolean> | null;
@@ -24,7 +25,7 @@ export function svgBlockState(
   if (element.namespaceURI === 'http://www.w3.org/2000/svg') {
     return { needs: true, properties: null, known: false };
   }
-  var scope = globalThis as unknown as HookGlobal;
+  var scope = zipHost as unknown as HookGlobal;
   if (typeof scope.__zipSvgAnimatedValue !== 'function') {
     return { needs: false, properties: null, known: false };
   }

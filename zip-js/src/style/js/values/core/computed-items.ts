@@ -233,13 +233,13 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     }
     put(items, 'direction', inheritedDirection, false);
   }
-  if (typeof globalThis.__zipSvgAnimatedValue === 'function' && elementHasAnimations(element)) {
+  if (typeof zipHost.__zipSvgAnimatedValue === 'function' && elementHasAnimations(element)) {
     var animatedNames = ['display', 'position', 'float'];
     for (var ai = 0; ai < animatedNames.length; ai++) {
       var animatedName = animatedNames[ai];
       if (find(items, animatedName!) !== -1) continue;
       try {
-        var animatedValue = globalThis.__zipSvgAnimatedValue(element, animatedName);
+        var animatedValue = zipHost.__zipSvgAnimatedValue(element, animatedName);
         if (
           animatedValue !== null &&
           animatedValue !== undefined &&
@@ -270,9 +270,9 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   }
   if (find(items, 'display') === -1) {
     var displayValue = defaultDisplay(element);
-    if (typeof globalThis.__zipSvgAnimatedValue === 'function' && elementHasAnimations(element)) {
+    if (typeof zipHost.__zipSvgAnimatedValue === 'function' && elementHasAnimations(element)) {
       try {
-        var animatedDisplay = globalThis.__zipSvgAnimatedValue(element, 'display');
+        var animatedDisplay = zipHost.__zipSvgAnimatedValue(element, 'display');
         if (
           animatedDisplay !== null &&
           animatedDisplay !== undefined &&
@@ -583,7 +583,7 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
           }
           var animatedRaw = null;
           try {
-            animatedRaw = globalThis.__zipSvgAnimatedValue(element, propertyName);
+            animatedRaw = zipHost.__zipSvgAnimatedValue(element, propertyName);
           } catch (error) {}
           if (animatedRaw === null || animatedRaw === undefined) {
             continue;
@@ -743,7 +743,7 @@ export function commit(target: CSSStyleDeclaration, items: StyleItem[]): void {
   (zipHost as unknown as { __zipCSPBypassStyleAttribute: boolean }).__zipCSPBypassStyleAttribute =
     true;
   try {
-    globalThis.__zipAttributeSet(element, 'style', serialized);
+    zipHost.__zipAttributeSet(element, 'style', serialized);
   } finally {
     (zipHost as unknown as { __zipCSPBypassStyleAttribute: boolean }).__zipCSPBypassStyleAttribute =
       false;

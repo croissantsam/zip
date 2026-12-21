@@ -16,7 +16,7 @@
 //! cookies, because a script must not see them.
 
 use crate::ScriptError;
-use crate::bindings::{error, set_function, string};
+use crate::bindings::{error, string};
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 
 /// The cookie store that a host lends to a page realm.
@@ -36,23 +36,24 @@ pub trait CookieBridge: Send + Sync {
 
 /// The accessor of one realm, compiled after the bindings built `document`.
 const ACCESSOR: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
-  if (globalThis.__zipCookieAccessor === true) {
+  if (zipHost.__zipCookieAccessor === true) {
     return;
   }
-  globalThis.__zipCookieAccessor = true;
+  zipHost.__zipCookieAccessor = true;
 
   function url() {
     // A frame document has a URL of its own, and the jar must see that path:
     // a cookie set at `/cookies/resources/` belongs to the frame, not to the
     // page that holds it.
-    var realm = globalThis.__zipRealmDocumentUrl;
+    var window_state = globalThis[Symbol.for('zip.window.state')];
+    var realm = window_state !== undefined && window_state !== null ? window_state.realmDocumentUrl : undefined;
     if (typeof realm === 'string' && realm.length > 0) {
       return realm;
     }
-    var page = globalThis.__zipDocumentUrl();
+    var page = zipHost.__zipDocumentUrl();
     if (typeof page === 'string' && page.length > 0) {
       return page;
     }
@@ -67,8 +68,8 @@ const ACCESSOR: &str = r#"
   if (doc) {
     try {
       Object.defineProperty(doc, 'cookie', {
-        get: function () { return globalThis.__zipCookieRead(url()); },
-        set: function (value) { globalThis.__zipCookieWrite(url(), String(value)); },
+        get: function () { return zipHost.__zipCookieRead(url()); },
+        set: function (value) { zipHost.__zipCookieWrite(url(), String(value)); },
         configurable: true,
         enumerable: true
       });
@@ -120,22 +121,16 @@ const ACCESSOR: &str = r#"
       };
     } catch (error) {}
   }
-})();
+})
 "#;
 
 /// Installs the cookie accessor and the page location into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipCookieRead", cookie_read);
-    set_function(scope, global, "__zipCookieWrite", cookie_write);
-    set_function(scope, global, "__zipDocumentUrl", document_url);
-    let source = string(scope, ACCESSOR).ok_or_else(|| error("cannot allocate the cookies"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the cookies"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the cookies"))?;
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipCookieRead", cookie_read);
+    crate::js_modules::set_function(scope, "__zipCookieWrite", cookie_write);
+    crate::js_modules::set_function(scope, "__zipDocumentUrl", document_url);
+    crate::js_modules::run_with_host(scope, ACCESSOR)
+        .ok_or_else(|| error("cannot install the cookies"))
 }
 
 /// Runs `__zipCookieRead`: the cookies of one URL, as the page sees them.

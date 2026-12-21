@@ -10,18 +10,18 @@
 //! says. A malformed UTF-8 sequence becomes U+FFFD.
 
 use crate::ScriptError;
-use crate::bindings::{error, string};
+use crate::bindings::error;
 use v8::PinScope;
 
 /// The blob and text classes of one realm.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
-  if (globalThis.__zipBlobClasses === true) {
+  if (zipHost.__zipBlobClasses === true) {
     return;
   }
-  globalThis.__zipBlobClasses = true;
+  zipHost.__zipBlobClasses = true;
 
   var BYTES = new WeakMap();
 
@@ -327,16 +327,11 @@ const CLASSES: &str = r#"
 
   globalThis.TextDecoder = TextDecoder;
   globalThis.TextEncoder = TextEncoder;
-})();
+})
 "#;
 
 /// Installs the blob and text classes into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the blob classes"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the blob classes"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the blob classes"))?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, CLASSES)
+        .ok_or_else(|| error("cannot install the blob classes"))
 }

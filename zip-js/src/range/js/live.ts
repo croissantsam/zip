@@ -63,7 +63,7 @@ import { host as zipHost } from 'zip:host';
     merged: (node: unknown, next: unknown, length: number, context: unknown, index: number) => void;
   }
   var updates = zipHost.__zipRangeUpdates as unknown as LiveUpdates;
-  var prototypes = globalThis.__zipPrototypes as unknown as LivePrototypes;
+  var prototypes = zipHost.__zipPrototypes as unknown as LivePrototypes;
   if (!updates || !prototypes) {
     return;
   }

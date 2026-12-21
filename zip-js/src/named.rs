@@ -45,10 +45,10 @@ thread_local! {
 /// A frame element answers its window, as the named property of a window does,
 /// so `window.myFrame` is the window of `<iframe name="myFrame">`.
 const NAMED: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
-  if (globalThis.__zipNamedLookup !== undefined) {
+  if (zipHost.__zipNamedLookup !== undefined) {
     return;
   }
 
@@ -121,7 +121,7 @@ const NAMED: &str = r#"
   // global, so the scan of the document must not repeat.
   var NAME_NODES = new WeakMap();
   function namedNodes(doc) {
-    var revisionHook = globalThis.__zipDocumentRevision;
+    var revisionHook = zipHost.__zipDocumentRevision;
     if (typeof revisionHook === 'function') {
       var revision = revisionHook();
       var cached = NAME_NODES.get(doc);
@@ -160,13 +160,13 @@ const NAMED: &str = r#"
 
   // The number of child browsing contexts of this document: the frames and
   // iframes that finished their insertion steps.
-  globalThis.__zipDocumentFrameCount = function () {
+  zipHost.__zipDocumentFrameCount = function () {
     return frameList(globalThis.document).length;
   };
 
   // A named property never throws: a name the document cannot answer is
   // absent, whatever the document does while it looks.
-  globalThis.__zipNamedLookup = function (name) {
+  zipHost.__zipNamedLookup = function (name) {
     try {
       if (name === 'frames') {
         return frameList(globalThis.document);
@@ -180,7 +180,7 @@ const NAMED: &str = r#"
       return undefined;
     }
   };
-})();
+})
 "#;
 
 /// Builds the global template of the isolate and keeps it for its contexts.
@@ -226,13 +226,8 @@ pub(crate) fn clear() {
 
 /// Installs the JavaScript side of the lookup, after `document` exists.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, NAMED).ok_or_else(|| error("cannot allocate the named access"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the named access"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the named access"))?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, NAMED)
+        .ok_or_else(|| error("cannot install the named access"))
 }
 
 /// Answers one unknown property of the global through the document.
@@ -307,12 +302,26 @@ fn resolve_text(
     if key.is_empty() {
         return Intercepted::kNo;
     }
-    let Some(helper_name) = string(scope, "__zipNamedLookup") else {
-        return Intercepted::kNo;
-    };
     let target = context.unwrap_or_else(|| scope.get_current_context());
     let global = target.global(scope);
-    let Some(helper) = global.get(scope, helper_name.into()) else {
+    if let Some(result) = crate::js_modules::run_lazy_in_context(scope, target, key) {
+        if result.is_ok()
+            && let Some(value) = string(scope, key).and_then(|key| global.get(scope, key.into()))
+            && !value.is_undefined()
+        {
+            return_value.set(value);
+            return Intercepted::kYes;
+        }
+        if let Err(error) = result
+            && std::env::var_os("ZIP_HARNESS_DEBUG").is_some()
+        {
+            eprintln!("lazy install of {key} failed: {error}");
+        }
+        return Intercepted::kNo;
+    }
+    let Some(helper) = crate::js_modules::host_for_context(scope, target).and_then(|host| {
+        string(scope, "__zipNamedLookup").and_then(|key| host.get(scope, key.into()))
+    }) else {
         return Intercepted::kNo;
     };
     if !helper.is_function() {

@@ -6,7 +6,7 @@
 //! document that holds a `parsererror` element and nothing else: the caller
 //! sees that the parse did not happen.
 
-use super::bindings::{error, node_object, set_function, string};
+use super::bindings::{error, node_object};
 use super::with_session_mut;
 use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
@@ -14,7 +14,7 @@ use zip_dom::{Document, NodeData, NodeId};
 
 /// The `DOMParser` class of one realm.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
   var HTML_TYPES = ['text/html'];
@@ -41,14 +41,14 @@ const CLASSES: &str = r#"
       var kind = String(type);
       var parsed;
       if (HTML_TYPES.indexOf(kind) !== -1) {
-        parsed = globalThis.__zipParseHTML(String(text));
+        parsed = zipHost.__zipParseHTML(String(text));
       } else if (XML_TYPES.indexOf(kind) !== -1) {
-        var xml = globalThis.__zipParseXML(String(text));
-        parsed = xml === null ? globalThis.__zipParseXMLError() : xml;
+        var xml = zipHost.__zipParseXML(String(text));
+        parsed = xml === null ? zipHost.__zipParseXMLError() : xml;
       } else {
         throw new TypeError("'" + kind + "' is not a valid content type");
       }
-      var document_ = globalThis.__zipDocumentObject(parsed);
+      var document_ = zipHost.__zipDocumentObject(parsed);
       // The new document has no browsing context, so its URL is the URL the
       // parser recorded when it was made. `document.URL` of the page does not
       // follow, because the engine builds its URL from the navigation URL of
@@ -74,8 +74,8 @@ const CLASSES: &str = r#"
           value: document_.doctype === null ? 'BackCompat' : 'CSS1Compat',
           configurable: true
         });
-        if (typeof globalThis.__zipDetailsParse === 'function') {
-          globalThis.__zipDetailsParse(document_);
+        if (typeof zipHost.__zipDetailsParse === 'function') {
+          zipHost.__zipDetailsParse(document_);
         }
       }
       return document_;
@@ -85,7 +85,7 @@ const CLASSES: &str = r#"
   });
 
   globalThis.DOMParser = DOMParser;
-})();
+})
 "#;
 
 /// The namespace that holds the `parsererror` element of a failed XML parse.
@@ -95,17 +95,11 @@ const PARSERERROR_NAMESPACE: &str = "http://www.mozilla.org/newlayout/xml/parser
 
 /// Installs the `DOMParser` class and its host functions into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the DOM parser"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the DOM parser"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the DOM parser"))?;
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipParseHTML", parse_html);
-    set_function(scope, global, "__zipParseXML", parse_xml);
-    set_function(scope, global, "__zipParseXMLError", parse_xml_error);
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipParseHTML", parse_html);
+    crate::js_modules::set_function(scope, "__zipParseXML", parse_xml);
+    crate::js_modules::set_function(scope, "__zipParseXMLError", parse_xml_error);
+    crate::js_modules::run_with_host(scope, CLASSES)
+        .ok_or_else(|| error("cannot install the DOM parser"))
 }
 
 /// Adds the parser hooks to the `document` object.

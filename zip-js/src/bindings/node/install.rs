@@ -15,19 +15,18 @@ pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), S
     set_function(scope, node, "getRootNode", node_get_root_node);
     set_function(scope, node, "isSameNode", node_is_same);
     set_function(scope, node, "replaceChild", node_replace_child);
-    let global = scope.get_current_context().global(scope);
     crate::js_modules::set_function(scope, "__zipNodeRead", node_read);
     crate::js_modules::set_function(scope, "__zipSetData", node_set_data);
-    set_function(scope, global, "__zipSetTextContent", node_set_text_content);
+    crate::js_modules::set_function(scope, "__zipSetTextContent", node_set_text_content);
     crate::js_modules::set_function(scope, "__zipReplaceAll", node_replace_all);
-    set_function(scope, global, "__zipWholeText", node_whole_text);
+    crate::js_modules::set_function(scope, "__zipWholeText", node_whole_text);
     crate::js_modules::set_function(scope, "__zipQuerySelector", node_query_selector);
     crate::js_modules::set_function(scope, "__zipQueryAll", node_query_all);
     crate::js_modules::set_function(scope, "__zipMatches", node_matches);
     crate::js_modules::set_function(scope, "__zipClosest", node_closest);
     crate::js_modules::set_function(scope, "__zipChildAt", child_at);
     crate::js_modules::set_function(scope, "__zipChildCount", child_count);
-    set_function(scope, global, "__zipDocumentRevision", document_revision);
+    crate::js_modules::set_function(scope, "__zipDocumentRevision", document_revision);
     crate::js_modules::set_function(scope, "__zipInnerHTML", inner_html);
     crate::js_modules::set_function(scope, "__zipSetInnerHTML", set_inner_html);
     crate::js_modules::set_function(scope, "__zipOuterHTML", outer_html);
@@ -45,7 +44,7 @@ pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), S
 /// `textContent` is the one `classes.js` installed, which already reads the
 /// receiver; this adds the setter next to it.
 const TEXT_SURFACE: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
   var descriptor = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
@@ -56,7 +55,7 @@ const TEXT_SURFACE: &str = r#"
     get: descriptor.get,
     set: function (value) {
       var empty = value === null || value === undefined;
-      globalThis.__zipSetTextContent(this, empty ? null : String(value));
+      zipHost.__zipSetTextContent(this, empty ? null : String(value));
     },
     configurable: true
   });
@@ -78,25 +77,19 @@ const TEXT_SURFACE: &str = r#"
       });
     });
 
-  var prototypes = globalThis.__zipPrototypes;
+  var prototypes = zipHost.__zipPrototypes;
   var text = prototypes === undefined ? undefined : prototypes.text;
   if (text !== undefined) {
     Object.defineProperty(text, 'wholeText', {
-      get: function () { return globalThis.__zipWholeText(this); },
+      get: function () { return zipHost.__zipWholeText(this); },
       configurable: true
     });
   }
-})();
+})
 "#;
 
 /// Compiles the `textContent` setter and the `wholeText` getter.
 pub(crate) fn install_text_surface(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source =
-        string(scope, TEXT_SURFACE).ok_or_else(|| error("cannot allocate the text surface"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the text surface"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the text surface"))?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, TEXT_SURFACE)
+        .ok_or_else(|| error("cannot install the text surface"))
 }

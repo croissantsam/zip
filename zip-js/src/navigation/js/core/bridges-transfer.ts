@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { address, copyState, navigateErrorEvent, originOf, uuid } from './url';
 import { RECORDS, S } from './state';
@@ -6,7 +7,7 @@ import { abortError, reindex } from './history';
 import type { TransferLike } from './types';
 
 export function installBridgeTransfer(): void {
-  (globalThis as unknown as { __zipNavigationImport: Function }).__zipNavigationImport = function (
+  windowState(globalThis)['navigationImport'] = function (
     transfer: TransferLike | null | undefined,
     url: string,
     mode: string,
@@ -241,7 +242,7 @@ export function installBridgeTransfer(): void {
     }
   };
 
-  globalThis.__zipNavigationReset = function (length) {
+  windowState(globalThis)['navigationReset'] = function (length: unknown) {
     var count = Number(length);
     if (!(count >= 1)) count = 1;
     S.entries.length = 0;
@@ -254,14 +255,14 @@ export function installBridgeTransfer(): void {
     reindex();
   };
 
-  globalThis.__zipNavigationReuse = function (key, id) {
+  windowState(globalThis)['navigationReuse'] = function (key: unknown, id: unknown) {
     var record = RECORDS.get(S.entries[S.current]!)!;
     if (record === undefined) return;
     if (typeof key === 'string' && key !== '') record.key = key;
     if (typeof id === 'string' && id !== '') record.id = id;
   };
 
-  globalThis.__zipNavigationAbort = function () {
+  windowState(globalThis)['navigationAbort'] = function () {
     if (S.currentNavigateEvent !== null && S.currentNavigateEvent !== undefined) {
       try {
         if (S.currentNavigateEvent.cancelable === true) {

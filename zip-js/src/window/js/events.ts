@@ -1,3 +1,4 @@
+import { windowState } from '../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { stopAllXhr } from '../../shared/xhr-stop';
 
@@ -533,7 +534,7 @@ import { stopAllXhr } from '../../shared/xhr-stop';
 
   Object.defineProperty(view, 'name', {
     get: function () {
-      return String(globalThis.__zipWindowName());
+      return String(zipHost.__zipWindowName());
     },
     set: function (value) {
       zipHost.__zipSetWindowName(String(value));
@@ -558,7 +559,7 @@ import { stopAllXhr } from '../../shared/xhr-stop';
       if (this !== null && this !== undefined && this.__zipWindowId !== undefined) {
         return this.__zipWindowOpener;
       }
-      var id = Number(globalThis.__zipWindowOpener());
+      var id = Number(zipHost.__zipWindowOpener());
       if (!(id >= 0)) {
         return null;
       }
@@ -580,8 +581,8 @@ import { stopAllXhr } from '../../shared/xhr-stop';
   Object.defineProperty(view, 'length', {
     get: function () {
       if (lengthOverride !== undefined) return lengthOverride;
-      if (typeof globalThis.__zipDocumentFrameCount === 'function') {
-        return count(globalThis.__zipDocumentFrameCount());
+      if (typeof zipHost.__zipDocumentFrameCount === 'function') {
+        return count(zipHost.__zipDocumentFrameCount());
       }
       return count(zipHost.__zipFrameCount());
     },
@@ -632,7 +633,7 @@ import { stopAllXhr } from '../../shared/xhr-stop';
           jsSource = decodeURIComponent(jsSource);
         } catch (error) {}
         try {
-          var trusted = globalThis.__zipEvalTrusted;
+          var trusted = windowState(globalThis)['evalTrusted'];
           if (typeof trusted === 'function') {
             var openerFunction = trusted('(function(opener){' + jsSource + '\n})');
             if (typeof openerFunction === 'function') {
@@ -653,7 +654,10 @@ import { stopAllXhr } from '../../shared/xhr-stop';
           } else if (lowered === '_top' && view.top && (view.top as unknown) !== view) {
             targetWindow = view.top as unknown as typeof view;
           }
-          if (targetWindow !== view && typeof targetWindow.__zipNavigationNavigate === 'function') {
+          if (
+            targetWindow !== view &&
+            typeof windowState(targetWindow)['navigationNavigate'] === 'function'
+          ) {
             var targetHref = href;
             try {
               if (
@@ -665,15 +669,18 @@ import { stopAllXhr } from '../../shared/xhr-stop';
                 targetHref = new globalThis.URL(href, globalThis.location.href).href;
               }
             } catch (error) {}
-            targetWindow.__zipNavigationNavigate(targetHref, {
-              type: 'push',
-              forcePush: true,
-              carryState: true,
-              userInitiated: false,
-              sourceElement: null,
-            });
+            (windowState(targetWindow)['navigationNavigate'] as (...args: unknown[]) => unknown)(
+              targetHref,
+              {
+                type: 'push',
+                forcePush: true,
+                carryState: true,
+                userInitiated: false,
+                sourceElement: null,
+              },
+            );
           } else if (
-            typeof view.__zipNavigationNavigate === 'function' &&
+            typeof windowState(view)['navigationNavigate'] === 'function' &&
             url !== undefined &&
             url !== null
           ) {
@@ -688,7 +695,7 @@ import { stopAllXhr } from '../../shared/xhr-stop';
                 selfHref = new globalThis.URL(href, globalThis.location.href).href;
               }
             } catch (error) {}
-            view.__zipNavigationNavigate(selfHref, {
+            (windowState(view)['navigationNavigate'] as (...args: unknown[]) => unknown)(selfHref, {
               type: 'push',
               forcePush: true,
               carryState: true,
@@ -721,14 +728,17 @@ import { stopAllXhr } from '../../shared/xhr-stop';
                 absolute = new globalThis.URL(href, globalThis.location.href).href;
               }
             } catch (error) {}
-            if (typeof frameWindow.__zipNavigationNavigate === 'function') {
-              frameWindow.__zipNavigationNavigate(absolute, {
-                type: 'push',
-                forcePush: true,
-                carryState: true,
-                userInitiated: false,
-                sourceElement: null,
-              });
+            if (typeof windowState(frameWindow)['navigationNavigate'] === 'function') {
+              (windowState(frameWindow)['navigationNavigate'] as (...args: unknown[]) => unknown)(
+                absolute,
+                {
+                  type: 'push',
+                  forcePush: true,
+                  carryState: true,
+                  userInitiated: false,
+                  sourceElement: null,
+                },
+              );
             } else if (frameWindow.location) {
               frameWindow.location.href = absolute;
             }
@@ -849,8 +859,8 @@ import { stopAllXhr } from '../../shared/xhr-stop';
   Object.defineProperty(view, 'stop', {
     value: function stop() {
       stopAllXhr();
-      if (typeof globalThis.__zipNavigationStop === 'function') {
-        globalThis.__zipNavigationStop();
+      if (typeof windowState(globalThis)['navigationStop'] === 'function') {
+        (windowState(globalThis)['navigationStop'] as (...args: unknown[]) => unknown)();
       }
     },
     writable: true,

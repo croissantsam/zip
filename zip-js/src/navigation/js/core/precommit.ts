@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { address, copyState, resolveTarget, sameOrigin } from './url';
 import { rejectedResult } from './history';
@@ -15,8 +16,7 @@ export function detachedNavigationWindow() {
 }
 
 export function opaqueOriginDocument() {
-  if ((globalThis as unknown as { __zipOpaqueOrigin?: boolean }).__zipOpaqueOrigin === true)
-    return true;
+  if (windowState(globalThis)['opaqueOrigin'] === true) return true;
   try {
     var location = globalThis.location;
     var href = location && typeof location.href === 'string' ? location.href : address();
@@ -191,7 +191,7 @@ export function detachedRealmError(handler: unknown) {
     for (var index = 0; index < list.length; index++) {
       var view = list[index];
       if (view === null || view === undefined) continue;
-      var detached = view.__zipFrameActive === false;
+      var detached = windowState(view)['frameActive'] === false;
       if (!detached) {
         try {
           detached =

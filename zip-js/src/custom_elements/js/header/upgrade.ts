@@ -9,6 +9,7 @@ import {
   setConstructing,
 } from './state';
 import { documentRealmOf, registryFor, walk } from './traversal';
+import { windowState } from '../../../shared/window-state';
 
 export function definitionFor(element: CustomNode): CustomDefinition | undefined {
   if (
@@ -127,12 +128,11 @@ export function callCallback(
 // registry and the constructor of the definition.
 export function upgradeCandidate(element: CustomNode): CustomState | undefined {
   var view = documentRealmOf(element);
-  if (
-    view !== null &&
-    (view as unknown) !== globalThis &&
-    typeof view.__zipCustomElementUpgradeCandidate === 'function'
-  ) {
-    return view.__zipCustomElementUpgradeCandidate(element);
+  var upgrade = windowState(view)['customElementUpgradeCandidate'] as
+    | ((element: CustomNode) => CustomState | undefined)
+    | undefined;
+  if (view !== null && (view as unknown) !== globalThis && typeof upgrade === 'function') {
+    return upgrade(element);
   }
   return upgradeCandidateLocal(element);
 }

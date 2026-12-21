@@ -57,7 +57,7 @@ export function installElement(): void {
     var qualified = attributeName(this, checkName(name));
     requireElement(this);
     surrender(this, qualified);
-    globalThis.__zipAttributeRemove(this, qualified);
+    zipHost.__zipAttributeRemove(this, qualified);
   });
 
   // `toggleAttribute` looks at the qualified name over the whole attribute
@@ -79,21 +79,21 @@ export function installElement(): void {
     if (force === undefined) {
       if (present) {
         surrender(this, stored!);
-        globalThis.__zipAttributeRemove(this, stored!);
+        zipHost.__zipAttributeRemove(this, stored!);
         return false;
       }
-      globalThis.__zipAttributeSet(this, qualified, '');
+      zipHost.__zipAttributeSet(this, qualified, '');
       return true;
     }
     if (force) {
       if (!present) {
-        globalThis.__zipAttributeSet(this, qualified, '');
+        zipHost.__zipAttributeSet(this, qualified, '');
       }
       return true;
     }
     if (present) {
       surrender(this, stored!);
-      globalThis.__zipAttributeRemove(this, stored!);
+      zipHost.__zipAttributeRemove(this, stored!);
     }
     return false;
   });

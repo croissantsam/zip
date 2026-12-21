@@ -62,6 +62,7 @@ import { directionalityOf } from './select-tables';
 import { indeterminateOf } from './select-output';
 import { pseudoCondition, valueMatchesInvalid, valueMatchesValid } from './validity-details';
 import { POPOVER_OPEN, isDialog } from './popovers-dialog';
+import { windowState } from '../../../shared/window-state';
 
 zipHost.__zipIsNodeInert = function (node: TreeNodeLike) {
   var current: TreeNodeLike | null | undefined = node;
@@ -72,7 +73,7 @@ zipHost.__zipIsNodeInert = function (node: TreeNodeLike) {
   return isInertForFocus(current as unknown as Element);
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipSelectionPointerDown = function (x: number, y: number, target: El) {
+windowState(globalThis)['selectionPointerDown'] = function (x: number, y: number, target: El) {
   updateSelectionDrag(null);
   var point = selectionPoint(target, x, y);
   if (point === null) return;
@@ -89,7 +90,7 @@ globalThis.__zipSelectionPointerDown = function (x: number, y: number, target: E
   }
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipSelectionPointerMove = function (x: number, y: number, target: El) {
+windowState(globalThis)['selectionPointerMove'] = function (x: number, y: number, target: El) {
   if (SELECTION_DRAG === null) return;
   var point = selectionPoint(target, x, y);
   if (point === null) return;
@@ -107,7 +108,7 @@ globalThis.__zipSelectionPointerMove = function (x: number, y: number, target: E
   } catch (error) {}
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipSelectionPointerUp = function () {
+windowState(globalThis)['selectionPointerUp'] = function () {
   updateSelectionDrag(null);
 };
 
@@ -260,11 +261,11 @@ zipHost.__zipShadowRootActiveElement = shadowRootActive as unknown as (
   ...args: unknown[]
 ) => unknown;
 
-globalThis.__zipActiveElement = function (document_: Doc) {
+windowState(globalThis)['activeElement'] = function (document_: Doc) {
   return retargetToDocument(activeOf(document_) as unknown as El);
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipSetFocus = function (
+windowState(globalThis)['setFocus'] = function (
   element: object & { ownerDocument?: { defaultView?: ViewLike | null } },
   focused: unknown,
 ) {
@@ -318,12 +319,13 @@ globalThis.__zipSetFocus = function (
       if (
         parentView !== null &&
         parentView !== undefined &&
-        typeof parentView.__zipSetFocus === 'function'
+        typeof windowState(parentView)['setFocus'] === 'function'
       ) {
         var parentDocument = view.frameElement.ownerDocument;
+        var parentActiveElement = windowState(parentView)['activeElement'];
         var parentActive =
-          typeof parentView.__zipActiveElement === 'function'
-            ? parentView.__zipActiveElement(parentDocument)
+          typeof parentActiveElement === 'function'
+            ? (parentActiveElement as (doc: unknown) => unknown)(parentDocument)
             : null;
         if (
           parentActive !== null &&
@@ -339,14 +341,15 @@ globalThis.__zipSetFocus = function (
               : null)
         ) {
           try {
-            Object.defineProperty(view, '__zipFramePreviousFocus', {
-              value: { view: parentView, element: parentActive },
-              writable: true,
-              configurable: true,
-            });
+            windowState(view)['framePreviousFocus'] = {
+              view: parentView,
+              element: parentActive,
+            };
           } catch (error) {}
         }
-        parentView.__zipSetFocus(view.frameElement, true);
+        (
+          windowState(parentView)['setFocus'] as (this: unknown, ...args: unknown[]) => unknown
+        ).call(parentView, view.frameElement, true);
       }
     }
     return;
@@ -394,11 +397,11 @@ define(Element.prototype, 'hasPointerCapture', function hasPointerCapture(pointe
   return POINTER_CAPTURE.get(pointerCaptureKey(pointerId)) === this;
 });
 
-globalThis.__zipPointerCaptureTarget = function (pointerId: number) {
+windowState(globalThis)['pointerCaptureTarget'] = function (pointerId: number) {
   return POINTER_CAPTURE.get(pointerCaptureKey(pointerId)) || null;
 } as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipReleasePointerCapture = function (pointerId: number) {
+windowState(globalThis)['releasePointerCapture'] = function (pointerId: number) {
   POINTER_CAPTURE.delete(pointerCaptureKey(pointerId));
 } as unknown as (...args: unknown[]) => unknown;
 
@@ -451,7 +454,7 @@ if (typeof previousMatches === 'function') {
       return active === this || retargetToDocument(active as unknown as El) === this;
     }
     if (text === ':active') {
-      return (this as unknown) === (globalThis.__zipActivePointerTarget as unknown);
+      return (this as unknown) === windowState(globalThis)['activePointerTarget'];
     }
     if (text === ':modal') {
       return (

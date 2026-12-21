@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { address, hashTextOf, resolveTarget, sameDocumentURL, stripHash } from './url';
 import { navigateFromEnvironment } from './environment';
@@ -44,12 +45,15 @@ export function wrapLocation(object: NavLocationObject | null | undefined) {
     var nextHref = resolved.href;
     if (nextHref === hereHref) return;
     if (!sameDocumentURL(nextHref, hereHref)) {
-      if (typeof globalThis.__zipNavigationNavigate === 'function') {
-        globalThis.__zipNavigationNavigate(nextHref, { type: kind, userInitiated: false });
+      if (typeof windowState(globalThis)['navigationNavigate'] === 'function') {
+        (windowState(globalThis)['navigationNavigate'] as (...args: unknown[]) => unknown)(
+          nextHref,
+          { type: kind, userInitiated: false },
+        );
         return;
       }
       sync(nextHref);
-      (globalThis as unknown as { __zipRealmDocumentUrl: string }).__zipRealmDocumentUrl = nextHref;
+      windowState(globalThis)['realmDocumentUrl'] = nextHref;
       return;
     }
     if (
@@ -57,7 +61,7 @@ export function wrapLocation(object: NavLocationObject | null | undefined) {
         .__zipSuppressLocationNavigation === true
     ) {
       sync(nextHref);
-      (globalThis as unknown as { __zipRealmDocumentUrl: string }).__zipRealmDocumentUrl = nextHref;
+      windowState(globalThis)['realmDocumentUrl'] = nextHref;
       return;
     }
     navigateFromEnvironment(nextHref, undefined, kind, false, { carryState: true });

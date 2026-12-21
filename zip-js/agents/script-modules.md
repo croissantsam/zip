@@ -56,17 +56,34 @@ responsibility: `support` (session reads, throws, property setters), `wrapper`
 (the object and the cache of one node), `document` (the `document` object and
 its creators), `node` (node reads and the `Node.prototype` table), `tree` (the
 tree writes), `query` (the selectors) and `element` (the accessors).
-`classes.ts` holds the TypeScript classes as an entry of the module registry
-built from `scripts/bundles.json`; `src/js_modules.rs` embeds the registry and
-runs that entry. Only `lib.rs` re-exports a helper for a feature module.
+`classes.ts` holds the TypeScript classes as an entry of the ES module graph
+built from `scripts/bundles.json`; `src/js_modules.rs` loads the embedded
+modules with V8 and runs that entry. Only `lib.rs` re-exports a helper for a
+feature module.
 
-The registry keeps one private host object per realm. Engine modules import it
-as `zip:host` (`import { host as zipHost } from 'zip:host'`). Its type is
-declared in `src/zip-host.d.ts`. Cross-module state and hooks that are not read
-by the page realm, the WPT harness or another realm use this object instead of
-`globalThis.__zip*`. Cross-module hooks that need no host access use a module
-under `src/shared/`. Rust bindings put their functions on the same host object
-with `crate::js_modules::set_function(scope, name, callback)` and read a hook
-with `crate::js_modules::lookup(scope, name)`; `lookup` checks the host first,
-then `globalThis` for the names that must stay there.
+Each V8 context gets one private host object, created by Rust and keyed by the
+context, so a page and each frame realm keep separate modules and hosts. Engine
+modules import it from the synthetic ES module `zip:host` (`import { host as
+zipHost } from 'zip:host'`). Its type is declared in `src/zip-host.d.ts`.
+Cross-module state and hooks use this object instead of `globalThis.__zip*`.
+Cross-module hooks that need no host access use a module under `src/shared/`.
+Rust bindings put their functions on the same host object with
+`crate::js_modules::set_function(scope, name, callback)` and read a hook with
+`crate::js_modules::lookup(scope, name)`; `lookup` checks the host first, then
+`globalThis` for the names that must stay there.
+
+When Rust evaluates a page script that needs host hooks, wrap the script as a
+function that takes the host object and call it with
+`crate::js_modules::run_with_host(scope, source)`. `src/url_api.rs`,
+`src/selection.rs`, `src/named.rs` and the live parser use this pattern.
+Cross-realm window flags and hooks, including the hooks read by the WPT harness,
+live on `windowState(window)` from `src/shared/window-state.ts`, under
+`Symbol.for('zip.window.state')`. No runtime `globalThis.__zip*` bridge remains.
+
+The first compile of each embedded module builds a V8 code cache. Later
+contexts in the same process reuse it, and the cache is also stored on disk in
+the per-user cache directory (`ZIP_JS_CODE_CACHE_DIR` overrides it). V8 rejects
+a stale cache, and Zip rebuilds it from the embedded source. Audio and XPath
+install lazily on first global access through the named property handler and
+the lazy registry in `src/js_modules.rs`; the other heavy domains are eager.
 

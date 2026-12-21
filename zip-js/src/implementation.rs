@@ -13,7 +13,7 @@ use v8::PinScope;
 
 /// The `DOMImplementation` class and its one instance for a realm.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
   function DOMImplementation() { throw new TypeError('Illegal constructor'); }
@@ -23,9 +23,9 @@ const CLASSES: &str = r#"
   DOMImplementation.prototype.hasFeature = function () { return true; };
   DOMImplementation.prototype.createHTMLDocument = function (title) {
     if (arguments.length === 0 || title === undefined) {
-      return globalThis.__zipCreateHTMLDocument.call(this);
+      return zipHost.__zipCreateHTMLDocument.call(this);
     }
-    return globalThis.__zipCreateHTMLDocument.call(this, String(title));
+    return zipHost.__zipCreateHTMLDocument.call(this, String(title));
   };
   DOMImplementation.prototype.createDocument = function (namespace, qualifiedName, doctype) {
     // The IDL requires the qualified name and gives it
@@ -36,10 +36,10 @@ const CLASSES: &str = r#"
     }
     var uri = namespace === undefined || namespace === null ? '' : String(namespace);
     var name = qualifiedName === null ? '' : String(qualifiedName);
-    return globalThis.__zipCreateDocument.call(this, uri, name, doctype === undefined ? null : doctype);
+    return zipHost.__zipCreateDocument.call(this, uri, name, doctype === undefined ? null : doctype);
   };
   DOMImplementation.prototype.createDocumentType = function (name, publicId, systemId) {
-    return globalThis.__zipCreateDocumentType.call(
+    return zipHost.__zipCreateDocumentType.call(
       this,
       String(name),
       publicId === undefined || publicId === null ? '' : String(publicId),
@@ -50,7 +50,7 @@ const CLASSES: &str = r#"
   // One object per document, so two documents of one realm do not share it.
   var instances = new WeakMap();
   globalThis.DOMImplementation = DOMImplementation;
-  globalThis.__zipImplementation = function (document) {
+  zipHost.__zipImplementation = function (document) {
     var instance = instances.get(document);
     if (instance === undefined) {
       instance = Object.create(DOMImplementation.prototype);
@@ -59,7 +59,7 @@ const CLASSES: &str = r#"
     return instance;
   };
 
-})();
+})
 "#;
 
 /// Installs the `DOMImplementation` class and its singleton factory.
@@ -68,8 +68,5 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         name: "Error".to_owned(),
         message: "cannot install the DOMImplementation class".to_owned(),
     };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, CLASSES).ok_or_else(error)
 }

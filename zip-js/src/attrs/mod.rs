@@ -10,19 +10,17 @@
 //! attribute is removed. The element wrapper is the key, so a second wrapper
 //! of the same element gets its own `Attr` objects.
 
-use super::bindings::set_function;
 use crate::ScriptError;
 use v8::{Local, Object, PinScope};
 
 /// Installs the attribute classes and globals into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipAttributeList", attribute_list);
+    crate::js_modules::set_function(scope, "__zipAttributeList", attribute_list);
     crate::js_modules::set_function(scope, "__zipAttributeGet", attribute_get);
-    set_function(scope, global, "__zipAttributeSet", attribute_set);
+    crate::js_modules::set_function(scope, "__zipAttributeSet", attribute_set);
     crate::js_modules::set_function(scope, "__zipAttributeSetNS", attribute_set_ns);
-    set_function(scope, global, "__zipAttributeSetNode", attribute_set_node);
-    set_function(scope, global, "__zipAttributeRemove", attribute_remove);
+    crate::js_modules::set_function(scope, "__zipAttributeSetNode", attribute_set_node);
+    crate::js_modules::set_function(scope, "__zipAttributeRemove", attribute_remove);
     crate::js_modules::set_function(
         scope,
         "__zipRealmGlobalOfDocument",

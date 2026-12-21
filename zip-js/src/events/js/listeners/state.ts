@@ -9,6 +9,7 @@ import type {
   ListenerOptionsInput,
   NodeLike,
 } from './types';
+import { windowState } from '../../../shared/window-state';
 
 export var documentTarget = globalThis.document;
 // Every realm of the page shares one listener table: a listener added to a
@@ -133,9 +134,9 @@ export function retarget(value: unknown, against: unknown) {
 // The global object of the realm a value belongs to. A listener that throws
 // reports to the global of its realm, as the callback context of WebIDL says.
 export function realmGlobalOf(value: unknown) {
-  if (typeof globalThis.__zipRealmGlobalOf === 'function') {
+  if (typeof zipHost.__zipRealmGlobalOf === 'function') {
     try {
-      var viaHost = globalThis.__zipRealmGlobalOf(value);
+      var viaHost = zipHost.__zipRealmGlobalOf(value);
       if (viaHost !== null && typeof viaHost === 'object') return viaHost;
     } catch (ignored) {}
   }
@@ -228,7 +229,7 @@ export function keyOf(target: unknown) {
   }
   if (target === null || typeof target !== 'object') return null;
   if (target === globalThis) {
-    var ownRealm = globalThis.__zipRealmId;
+    var ownRealm = zipHost.__zipRealmId;
     if (typeof ownRealm === 'number') return 'window:' + ownRealm;
   }
   var targetRecord = target as NodeLike;
@@ -384,8 +385,9 @@ export function addEventListener(
   var target = this === null || this === undefined ? globalThis : this;
   // The harness of a test file collects the `load` handlers of the window in
   // its own list, as the window of a browser keeps them for the load.
-  if (target === globalThis && typeof globalThis.__zipHarnessLoad === 'function') {
-    globalThis.__zipHarnessLoad(String(type), callback);
+  var harnessLoad = windowState(globalThis)['harnessLoad'];
+  if (target === globalThis && typeof harnessLoad === 'function') {
+    (harnessLoad as (...args: unknown[]) => unknown)(String(type), callback);
   }
   // The options are read before a null callback returns, because the getters
   // of `capture` and `passive` still run (DOM standard).
@@ -543,13 +545,9 @@ export function setEventForRealm(realm: unknown, value: unknown) {
       windowEvent = previous;
     };
   }
-  if (
-    typeof (global as { __zipSetEventForRealm?: (value: unknown) => () => void })
-      .__zipSetEventForRealm === 'function'
-  ) {
-    return (
-      global as { __zipSetEventForRealm: (value: unknown) => () => void }
-    ).__zipSetEventForRealm(value);
+  var setter = windowState(global)['setEventForRealm'];
+  if (typeof setter === 'function') {
+    return (setter as (this: unknown, value: unknown) => () => void).call(global, value);
   }
   return function () {};
 }
@@ -558,7 +556,7 @@ export function setEventForRealm(realm: unknown, value: unknown) {
 export function installReportHook(): void {
   // The bindings of other modules report an exception of a callback through
   // this hook, so the window `error` event sees it as a browser's does.
-  Object.defineProperty(globalThis, '__zipReportException', {
+  Object.defineProperty(windowState(globalThis), 'reportException', {
     value: reportException,
     configurable: true,
   });
@@ -585,7 +583,7 @@ export function installWindowEventHooks(): void {
     configurable: true,
   };
   Object.defineProperty(globalThis, 'event', eventAccessor!);
-  Object.defineProperty(globalThis, '__zipSetEventForRealm', {
+  Object.defineProperty(windowState(globalThis), 'setEventForRealm', {
     value: function (value: unknown) {
       if (!windowEventIsOurs()) return function () {};
       var previous = windowEvent;
@@ -599,7 +597,7 @@ export function installWindowEventHooks(): void {
   // Runs one handler with the event visible as `window.event` of its realm.
   // The frame module calls the `onload` properties itself, as a browser's
   // frame load does, and those calls sit outside a dispatch of the event.
-  Object.defineProperty(globalThis, '__zipInvokeEventHandler', {
+  Object.defineProperty(windowState(globalThis), 'invokeEventHandler', {
     value: function (
       callback: { call: (thisArg: unknown, ...args: unknown[]) => unknown },
       thisArg: unknown,

@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../../shared/window-state';
 import { COMPUTED, LINK_SHEETS, LINK_STATE, PREFETCH_STARTED, S } from './state';
 import {
   dashedName,
@@ -337,7 +338,7 @@ export function installPart2(): void {
     });
   } as unknown as (...args: unknown[]) => unknown;
 
-  globalThis.__zipProcessDocumentStylesheets = function (document_) {
+  windowState(globalThis)['processDocumentStylesheets'] = function (document_: unknown) {
     if (document_ === null || document_ === undefined || typeof document_ !== 'object') {
       return;
     }
@@ -371,7 +372,7 @@ export function installPart2(): void {
     ...args: unknown[]
   ) => unknown;
   if (typeof previousAttributeSet === 'function') {
-    globalThis.__zipAttributeSet = function (element, name, value) {
+    zipHost.__zipAttributeSet = function (element, name, value) {
       var result = previousAttributeSet.apply(this, arguments as unknown as unknown[]);
       try {
         triggerStyleAttribute(element as Element | null | undefined, name, value);

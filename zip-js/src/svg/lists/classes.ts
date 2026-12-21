@@ -472,9 +472,9 @@ import { host as zipHost } from 'zip:host';
   function synchronize(state: ListState): void {
     if (!state.element) return;
     var raw: string | null = null;
-    if (state.readonly && typeof globalThis.__zipSvgAnimatedValue === 'function') {
+    if (state.readonly && typeof zipHost.__zipSvgAnimatedValue === 'function') {
       try {
-        var animated = globalThis.__zipSvgAnimatedValue(state.element, state.attr);
+        var animated = zipHost.__zipSvgAnimatedValue(state.element, state.attr);
         if (animated !== null && animated !== undefined) raw = String(animated);
       } catch (error) {}
     }

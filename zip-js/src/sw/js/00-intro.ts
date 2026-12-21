@@ -6,6 +6,7 @@
 // its request and response (headers, metadata and body as a byte string).
 
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../shared/window-state';
 (function () {
   'use strict';
 
@@ -530,7 +531,7 @@ import { host as zipHost } from 'zip:host';
   // An opaque-origin document (a sandboxed frame without allow-same-origin)
   // cannot reach the Cache Storage API.
   function denied(): Error | null {
-    if ((globalThis as unknown as { __zipOpaqueOrigin: unknown }).__zipOpaqueOrigin === true) {
+    if (windowState(globalThis)['opaqueOrigin'] === true) {
       return new globalThis.DOMException(
         'Cache Storage is not available in an opaque origin',
         'SecurityError',

@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../shared/window-state';
 (function () {
   'use strict';
 
@@ -291,13 +292,19 @@ import { host as zipHost } from 'zip:host';
           // A throwing observer has no effect on the other observers, and the
           // exception is reported in the global of its callback.
           var callback = observer.__callback;
-          var realm = (typeof globalThis.__zipRealmGlobalOf === 'function'
-            ? globalThis.__zipRealmGlobalOf(callback)
-            : null) as unknown as { __zipReportException?: (error: unknown) => void } | null;
-          if (realm && typeof realm.__zipReportException === 'function') {
-            realm.__zipReportException(error);
-          } else if (typeof globalThis.__zipReportException === 'function') {
-            globalThis.__zipReportException(error);
+          var realm = (
+            typeof zipHost.__zipRealmGlobalOf === 'function'
+              ? zipHost.__zipRealmGlobalOf(callback)
+              : null
+          ) as unknown;
+          var realmReport =
+            realm === null || realm === undefined
+              ? undefined
+              : windowState(realm)['reportException'];
+          if (typeof realmReport === 'function') {
+            (realmReport as (this: unknown, ...args: unknown[]) => unknown).call(realm, error);
+          } else if (typeof windowState(globalThis)['reportException'] === 'function') {
+            (windowState(globalThis)['reportException'] as (...args: unknown[]) => unknown)(error);
           }
         }
       }

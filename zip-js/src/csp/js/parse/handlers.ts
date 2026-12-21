@@ -96,7 +96,7 @@ export function installHandlers(): void {
     }
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPCheckDocumentHandlers = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPCheckDocumentHandlers = function (
     document_: ZipCspDoc | null | undefined,
   ) {
     if (document_ === null || document_ === undefined) return;

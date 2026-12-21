@@ -159,7 +159,7 @@ ZipReportingObserver.prototype.takeRecords = function (this: ZipReportingObserve
 export function installEvents(): void {
   // ----- SecurityPolicyViolationEvent -----
 
-  globalThis.__zipCSPInstallViolationEvent = function () {
+  zipHost.__zipCSPInstallViolationEvent = function () {
     if ((zipHost as unknown as ZipCspGlobals).__zipCSPViolationInstalled === true) return;
     var Base = globalThis.Event;
     if (typeof Base !== 'function') return;

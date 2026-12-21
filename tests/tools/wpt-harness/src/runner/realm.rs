@@ -27,7 +27,7 @@ pub(super) fn run_realm(
     evaluate(
         realm,
         &format!(
-            "__zipHarness.start({}, {});",
+            "globalThis[Symbol.for('zip.window.state')].harness.start({}, {});",
             js_string(path),
             js_string(origin)
         ),
@@ -38,40 +38,51 @@ pub(super) fn run_realm(
     for script in drivers {
         realm.eval(script).map_err(|error| error.to_string())?;
     }
-    evaluate(realm, "__zipHarness.driver();")?;
-    evaluate(realm, "__zipHarness.collect();")?;
+    evaluate(
+        realm,
+        "globalThis[Symbol.for('zip.window.state')].harness.driver();",
+    )?;
+    evaluate(
+        realm,
+        "globalThis[Symbol.for('zip.window.state')].harness.collect();",
+    )?;
     match input {
         LiveInput::Html(html) => realm.parse_html(html),
         LiveInput::Xml(xml) => {
             if !realm.parse_xml(xml) {
                 evaluate(
                     realm,
-                    "__zipHarness.scriptError(\"the test document is not well-formed XML\");",
+                    "globalThis[Symbol.for('zip.window.state')].harness.scriptError(\"the test document is not well-formed XML\");",
                 )?;
             }
         }
     }
     if !images.is_empty() {
-        let mut script = String::from("globalThis.__zipPreloadedImages = Object.create(null);");
+        let mut script = String::from(
+            "globalThis[Symbol.for('zip.window.state')].preloadedImages = Object.create(null);",
+        );
         for (source, bytes) in images {
             match bytes {
                 Some(bytes) => {
                     let list: Vec<String> = bytes.iter().map(u8::to_string).collect();
                     script.push_str(&format!(
-                        "globalThis.__zipPreloadedImages[{}] = new Uint8Array([{}]);",
+                        "globalThis[Symbol.for('zip.window.state')].preloadedImages[{}] = new Uint8Array([{}]);",
                         js_string(source),
                         list.join(",")
                     ));
                 }
                 None => script.push_str(&format!(
-                    "globalThis.__zipPreloadedImages[{}] = null;",
+                    "globalThis[Symbol.for('zip.window.state')].preloadedImages[{}] = null;",
                     js_string(source)
                 )),
             }
         }
         evaluate(realm, &script)?;
     }
-    evaluate(realm, "__zipHarness.load();")?;
+    evaluate(
+        realm,
+        "globalThis[Symbol.for('zip.window.state')].harness.load();",
+    )?;
 
     const MAX_STEPS: usize = 50_000;
     // Turns with no timer, no response and no change in the test counts. A
@@ -112,7 +123,11 @@ pub(super) fn run_realm(
         // browser would wait too. Every turn still evaluates, so V8 runs the
         // microtask queue of a promise chain that can finish the test. One
         // `turn` call gives the poll result and the state on a quiet turn.
-        let turn = evaluate(realm, "__zipHarness.turn();")?.unwrap_or_default();
+        let turn = evaluate(
+            realm,
+            "globalThis[Symbol.for('zip.window.state')].harness.turn();",
+        )?
+        .unwrap_or_default();
         let (head, rest) = match turn.split_once('|') {
             Some(pair) => pair,
             None => (turn.as_str(), ""),
@@ -128,7 +143,11 @@ pub(super) fn run_realm(
         let mut status = rest.to_owned();
         if delay == 0 {
             realm.run_microtasks();
-            status = evaluate(realm, "__zipHarness.status();")?.unwrap_or_default();
+            status = evaluate(
+                realm,
+                "globalThis[Symbol.for('zip.window.state')].harness.status();",
+            )?
+            .unwrap_or_default();
         }
         let mut status_fields = status.splitn(6, '|');
         let state = status_fields.next().unwrap_or("0,0,0,0,-1").to_owned();
@@ -174,7 +193,10 @@ pub(super) fn run_realm(
             // A delayed timer whose compressed delay has passed still runs,
             // so an `XMLHttpRequest` timeout fires before a slow response.
             if due_now {
-                let _ = evaluate(realm, "__zipHarness.stepDue();")?;
+                let _ = evaluate(
+                    realm,
+                    "globalThis[Symbol.for('zip.window.state')].harness.stepDue();",
+                )?;
                 realm.run_microtasks();
                 drain_console(realm);
             } else {
@@ -191,7 +213,10 @@ pub(super) fn run_realm(
         // delay is compressed, because a test file must not cost its wall-clock
         // time; the order between timers stays the order of their delays.
         if delay > 0 && stall >= DELAYED_AFTER {
-            let _ = evaluate(realm, "__zipHarness.step();")?;
+            let _ = evaluate(
+                realm,
+                "globalThis[Symbol.for('zip.window.state')].harness.step();",
+            )?;
             realm.run_microtasks();
             drain_console(realm);
             stall = 0;
@@ -221,20 +246,29 @@ pub(super) fn run_realm(
             "the test scripts used more than {MAX_STEPS} timer steps"
         ));
     }
-    let report = evaluate(realm, "__zipHarness.report();")?
-        .as_deref()
-        .and_then(parse_report)
-        .ok_or_else(|| "the test scripts returned no report".to_owned())?;
+    let report = evaluate(
+        realm,
+        "globalThis[Symbol.for('zip.window.state')].harness.report();",
+    )?
+    .as_deref()
+    .and_then(parse_report)
+    .ok_or_else(|| "the test scripts returned no report".to_owned())?;
     if std::env::var_os("ZIP_HARNESS_ALL_FAILURES").is_some() {
-        if let Some(text) = evaluate(realm, "__zipHarness.failures();")? {
+        if let Some(text) = evaluate(
+            realm,
+            "globalThis[Symbol.for('zip.window.state')].harness.failures();",
+        )? {
             for line in text.lines() {
                 eprintln!("failure {path}: {line}");
             }
         }
     }
-    let mut first_failure = evaluate(realm, "__zipHarness.error();")?
-        .filter(|text| !text.trim().is_empty())
-        .map(|text| one_line(&text));
+    let mut first_failure = evaluate(
+        realm,
+        "globalThis[Symbol.for('zip.window.state')].harness.error();",
+    )?
+    .filter(|text| !text.trim().is_empty())
+    .map(|text| one_line(&text));
     if stalled > 0 {
         let note = format!("{stalled} tests never finished");
         first_failure = Some(match first_failure {
@@ -250,7 +284,7 @@ pub(super) fn run_realm(
 /// An empty log prints nothing, because the event loop calls this on every
 /// turn and the line would flood the log of a full run.
 pub(super) fn drain_console(realm: &mut ScriptRealm<'_>) {
-    if let Ok(Some(logs)) = evaluate(realm, "__zipGetLog()")
+    if let Ok(Some(logs)) = evaluate(realm, "globalThis[Symbol.for('zip.window.state')].getLog()")
         && !logs.is_empty()
     {
         eprintln!("[CONSOLE] {logs}");

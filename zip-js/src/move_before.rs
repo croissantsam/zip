@@ -9,7 +9,7 @@
 //!
 //! The checks follow <https://dom.spec.whatwg.org/#concept-node-move>.
 
-use super::bindings::{error, node_from_object, set_function, string, throw_dom_exception};
+use super::bindings::{error, node_from_object, string, throw_dom_exception};
 use super::dom::{self, NodeKind};
 use super::with_session;
 use crate::ScriptError;
@@ -30,12 +30,12 @@ enum Refusal {
 /// then removes the node from its old parent before it inserts it. The two
 /// calls are the ones that announce the mutation and move a live range.
 const MOVE: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
   // The host of a shadow root, or null for a node in no shadow tree.
   function shadowHost(node) {
-    var hook = globalThis.__zipShadowHost;
+    var hook = zipHost.__zipShadowHost;
     return typeof hook === 'function' ? hook(node) : null;
   }
 
@@ -84,7 +84,7 @@ const MOVE: &str = r#"
     // JavaScript, so the two tree checks run here and the host checks the rest.
     var sameRoot = shadowIncludingRoot(this) === shadowIncludingRoot(node);
     var inside = hostIncludingInclusiveAncestor(node, this);
-    globalThis.__zipEnsureMove(this, node, child, sameRoot, inside);
+    zipHost.__zipEnsureMove(this, node, child, sameRoot, inside);
     if (node === child) {
       return;
     }
@@ -94,10 +94,10 @@ const MOVE: &str = r#"
     var nonce = node.nodeType === 1 && typeof node.nonce === 'string' ? node.nonce : null;
     // A move runs no post-connection step: an inserted script does not run
     // and a script element that receives text stays quiet.
-    var suppressed = globalThis.__zipSuppressConnection;
-    var suppressUnload = globalThis.__zipSuppressFrameUnload;
-    globalThis.__zipSuppressConnection = true;
-    globalThis.__zipSuppressFrameUnload = true;
+    var suppressed = zipHost.__zipSuppressConnection;
+    var suppressUnload = zipHost.__zipSuppressFrameUnload;
+    zipHost.__zipSuppressConnection = true;
+    zipHost.__zipSuppressFrameUnload = true;
     try {
       if (parent !== null) {
         try {
@@ -121,16 +121,16 @@ const MOVE: &str = r#"
       }
       // The insertion half of a move keeps the frame of the node: only the
       // removal half disconnects it and reports the navigation failure.
-      var suppressFrame = globalThis.__zipSuppressFrameDisconnect;
-      globalThis.__zipSuppressFrameDisconnect = true;
+      var suppressFrame = zipHost.__zipSuppressFrameDisconnect;
+      zipHost.__zipSuppressFrameDisconnect = true;
       try {
         this.insertBefore(node, child);
       } finally {
-        globalThis.__zipSuppressFrameDisconnect = suppressFrame;
+        zipHost.__zipSuppressFrameDisconnect = suppressFrame;
       }
     } finally {
-      globalThis.__zipSuppressConnection = suppressed;
-      globalThis.__zipSuppressFrameUnload = suppressUnload;
+      zipHost.__zipSuppressConnection = suppressed;
+      zipHost.__zipSuppressFrameUnload = suppressUnload;
     }
     if (nonce !== null) {
       node.nonce = nonce;
@@ -138,22 +138,22 @@ const MOVE: &str = r#"
 
     // A move keeps the custom elements connected and runs their move
     // callbacks, or the disconnected then connected pair.
-    if (typeof globalThis.__zipCustomElementMoved === 'function') {
-      globalThis.__zipCustomElementMoved(node);
+    if (typeof zipHost.__zipCustomElementMoved === 'function') {
+      zipHost.__zipCustomElementMoved(node);
     }
   }
 
   // `moveBefore` belongs to `ParentNode`, so an element, a fragment and a
   // document have it, and a text node, a comment, a doctype or a processing
   // instruction does not.
-  var prototypes = globalThis.__zipPrototypes;
+  var prototypes = zipHost.__zipPrototypes;
   [prototypes.element, prototypes.fragment].forEach(function (holder) {
     Object.defineProperty(holder, 'moveBefore', {
       value: moveBefore, writable: true, configurable: true
     });
   });
-  globalThis.__zipParentNode.moveBefore = moveBefore;
-})();
+  zipHost.__zipParentNode.moveBefore = moveBefore;
+})
 "#;
 
 /// Installs `Node.prototype.moveBefore`.
@@ -161,16 +161,8 @@ const MOVE: &str = r#"
 /// Compiles the JavaScript of the module and adds the one host function that
 /// validates the move. Called once per realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source =
-        string(scope, MOVE).ok_or_else(|| error("cannot allocate the moveBefore source"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the moveBefore source"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install moveBefore"))?;
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipEnsureMove", ensure_move);
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipEnsureMove", ensure_move);
+    crate::js_modules::run_with_host(scope, MOVE).ok_or_else(|| error("cannot install moveBefore"))
 }
 
 /// Throws the exception of a refused move, if the tree state refuses it.

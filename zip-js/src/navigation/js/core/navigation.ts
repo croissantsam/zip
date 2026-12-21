@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import {
   blockedResult,
   navigationBaseURL,
@@ -54,10 +55,7 @@ export class Navigation extends EventTarget {
       var frameElement = globalThis.frameElement;
       if (frameElement === undefined || frameElement === null) {
         S.activationState = new NavigationActivation(S.entries[S.current] || null, null, 'push');
-      } else if (
-        (globalThis as unknown as { __zipInitialJavascriptUrl?: boolean })
-          .__zipInitialJavascriptUrl === true
-      ) {
+      } else if (windowState(globalThis)['initialJavascriptUrl'] === true) {
         S.activationState = new NavigationActivation(S.entries[S.current] || null, null, 'replace');
       }
     }
@@ -93,9 +91,9 @@ export class Navigation extends EventTarget {
         ? globalThis.location.origin
         : '';
     if (
-      (globalThis as unknown as { __zipFrameActive?: boolean }).__zipFrameActive === false ||
+      windowState(globalThis)['frameActive'] === false ||
       frameDetached ||
-      (globalThis as unknown as { __zipOpaqueOrigin?: boolean }).__zipOpaqueOrigin === true ||
+      windowState(globalThis)['opaqueOrigin'] === true ||
       opaqueOriginDocument() ||
       originText === 'null' ||
       locationOrigin === 'null' ||

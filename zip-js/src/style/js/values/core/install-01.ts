@@ -357,7 +357,7 @@ export function installPart1(): void {
     configurable: true,
   });
   (globalThis as unknown as { CSSStyleSheet: unknown }).CSSStyleSheet = CSSStyleSheet;
-  (globalThis as unknown as { __zipStyleEpoch: () => number }).__zipStyleEpoch = function () {
+  (zipHost as unknown as { __zipStyleEpoch: () => number }).__zipStyleEpoch = function () {
     return S.CSSOM_EPOCH;
   };
   zipHost.__zipDocumentStyleSheets = function (document: StyleSheetDocument) {

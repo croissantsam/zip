@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { buildFrame } from './build';
 import { firePendingUnload, lazyDeferred, sourceOf } from './lifecycle';
@@ -13,7 +14,13 @@ import {
   addFiring,
   plainGet,
 } from './state';
-import type { FrameDocument, FrameElement, FrameWindow, ScriptElement } from './types';
+import type {
+  FrameDocument,
+  FrameElement,
+  FrameWindow,
+  NavigationTransfer,
+  ScriptElement,
+} from './types';
 import { referrerPageUrl } from './url-policy';
 
 export function reset(frame: FrameElement, source: string): void {
@@ -21,11 +28,11 @@ export function reset(frame: FrameElement, source: string): void {
   var oldWindow = WINDOWS.get(frame) as FrameWindow | null | undefined;
   if (oldWindow !== null && oldWindow !== undefined) {
     if (
-      typeof oldWindow.__zipNavigationExport === 'function' &&
+      typeof windowState(oldWindow)['navigationExport'] === 'function' &&
       (frame.__zipNavigationTransfer === undefined || frame.__zipNavigationTransfer === null)
     ) {
       try {
-        var transfer = oldWindow.__zipNavigationExport();
+        var transfer = (windowState(oldWindow)['navigationExport'] as () => NavigationTransfer)();
         transfer.mode =
           source.slice(0, 4) === 'src:' && /^javascript:/i.test(source.slice(4))
             ? 'javascript'
@@ -33,12 +40,12 @@ export function reset(frame: FrameElement, source: string): void {
         frame.__zipNavigationTransfer = transfer;
       } catch (error) {}
     }
-    oldWindow.__zipFrameActive = false;
-    if (typeof oldWindow.__zipNavigationMarkCrossDocument === 'function') {
-      oldWindow.__zipNavigationMarkCrossDocument();
+    windowState(oldWindow)['frameActive'] = false;
+    if (typeof windowState(oldWindow)['navigationMarkCrossDocument'] === 'function') {
+      (windowState(oldWindow)['navigationMarkCrossDocument'] as (...args: unknown[]) => unknown)();
     }
-    if (typeof oldWindow.__zipNavigationDetach === 'function') {
-      oldWindow.__zipNavigationDetach(true);
+    if (typeof windowState(oldWindow)['navigationDetach'] === 'function') {
+      (windowState(oldWindow)['navigationDetach'] as (...args: unknown[]) => unknown)(true);
     }
   }
   SOURCES.set(frame, source);
@@ -184,8 +191,8 @@ export function runScripts(frame: FrameElement): void {
     var moduleBase = document_.baseURI;
     if (typeof moduleBase !== 'string' || moduleBase === '') {
       moduleBase =
-        moduleWindow && typeof moduleWindow.__zipRealmDocumentUrl === 'string'
-          ? moduleWindow.__zipRealmDocumentUrl
+        moduleWindow && typeof windowState(moduleWindow)['realmDocumentUrl'] === 'string'
+          ? (windowState(moduleWindow)['realmDocumentUrl'] as string)
           : '';
     }
     var modulePage = referrerPageUrl();
@@ -258,7 +265,7 @@ export function fire(frame: FrameElement, source: string): void {
   // pay for that: only an existing window hears its `load`.
   var window_ = WINDOWS.get(frame) as FrameWindow | undefined;
   if (window_ !== undefined && window_ !== null) {
-    window_.__zipDocumentLoaded = true;
+    windowState(window_)['documentLoaded'] = true;
   }
   var event = new Event('load');
   // A handler that runs here can set the source of another frame. `load` is a
@@ -281,7 +288,7 @@ export function fire(frame: FrameElement, source: string): void {
     frame.dispatchEvent(event);
     var handler = frame.onload;
     if (typeof handler === 'function') {
-      var invokeHandler = globalThis.__zipInvokeEventHandler;
+      var invokeHandler = windowState(globalThis)['invokeEventHandler'];
       if (typeof invokeHandler === 'function') {
         invokeHandler(handler, frame, event);
       } else {
@@ -296,7 +303,7 @@ export function fire(frame: FrameElement, source: string): void {
       }
       if (window_ !== undefined && typeof window_.onload === 'function') {
         var frameLoad = new window_.Event('load');
-        var invokeWindowHandler = globalThis.__zipInvokeEventHandler;
+        var invokeWindowHandler = windowState(globalThis)['invokeEventHandler'];
         if (typeof invokeWindowHandler === 'function') {
           invokeWindowHandler(window_.onload, window_, frameLoad);
         } else {
@@ -319,10 +326,10 @@ export function fire(frame: FrameElement, source: string): void {
       var check: ((this: unknown, img: unknown) => unknown) | null =
         window_ !== undefined &&
         window_ !== null &&
-        typeof window_.__zipImageComplete === 'function'
-          ? window_.__zipImageComplete
-          : typeof globalThis.__zipImageComplete === 'function'
-            ? (globalThis.__zipImageComplete as (this: unknown, img: unknown) => unknown)
+        typeof windowState(window_)['imageComplete'] === 'function'
+          ? (windowState(window_)['imageComplete'] as (this: unknown, img: unknown) => unknown)
+          : typeof windowState(globalThis)['imageComplete'] === 'function'
+            ? (windowState(globalThis)['imageComplete'] as (this: unknown, img: unknown) => unknown)
             : null;
       if (check === null) return false;
       var images = frameDocument.querySelectorAll('img');

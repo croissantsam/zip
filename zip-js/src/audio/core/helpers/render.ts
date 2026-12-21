@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { f32 } from './base';
 import { BaseAudioContext } from './base-context';
 import { computeNumberOfChannels, mixInto } from './buffer';
@@ -365,7 +366,7 @@ export function audioRealmIsFullyActive(realmGlobal?: AudioRealmWindow): boolean
     var current: AudioRealmWindow | null | undefined =
       realmGlobal !== undefined ? realmGlobal : (globalThis as unknown as AudioRealmWindow);
     for (var depth = 0; current !== null && current !== undefined && depth < 32; depth += 1) {
-      if (current.__zipFrameActive === false) {
+      if (windowState(current)['frameActive'] === false) {
         return false;
       }
       var frame = current.frameElement;
@@ -514,7 +515,7 @@ export function wakeAllAudioContexts() {
     }
   }
 }
-globalThis.__zipSyncAudioVisibility = function () {
+windowState(globalThis)['syncAudioVisibility'] = function () {
   var contexts = AUDIO_VISIBILITY_CONTEXTS.slice();
   for (var index = 0; index < contexts.length; ++index) {
     try {

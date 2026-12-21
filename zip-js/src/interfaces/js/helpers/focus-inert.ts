@@ -4,6 +4,7 @@ import { FOCUS_SCROLL_SUPPRESS, plainGet, plainHas } from './core-types';
 import { DISABLEABLE, INPUT_TYPES, asciiLower } from './tables-data';
 import { trustedEvent } from './form-state';
 import { CLICKING, DIALOG_MODAL } from './validity-state';
+import { windowState } from '../../../shared/window-state';
 
 export interface El extends Element {
   [key: string]: unknown;
@@ -238,7 +239,10 @@ export function focusElementCore(element: El) {
       return;
     }
   }
-  globalThis.__zipSetFocus(element, true);
+  var setFocus = windowState(globalThis)['setFocus'];
+  if (typeof setFocus === 'function') {
+    (setFocus as (...args: unknown[]) => unknown)(element, true);
+  }
   scrollFocusedIntoView(element);
 }
 

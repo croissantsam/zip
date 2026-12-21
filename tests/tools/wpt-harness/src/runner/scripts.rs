@@ -190,7 +190,9 @@ pub(super) fn run_scripts(
         let enforce = parts.next().unwrap_or("");
         let report_only = parts.next();
         if !enforce.is_empty() {
-            let source = format!("__zipCSPAddPolicy(document, {enforce:?}, 'enforce', 'header');");
+            let source = format!(
+                "globalThis[Symbol.for('zip.window.state')].cspAddPolicy(document, {enforce:?}, 'enforce', 'header');"
+            );
             if let Err(error) = realm.eval(&source) {
                 return failure(path, format!("cannot add the document CSP: {error}"));
             }
@@ -198,8 +200,9 @@ pub(super) fn run_scripts(
         if let Some(report_only) = report_only
             && !report_only.is_empty()
         {
-            let source =
-                format!("__zipCSPAddPolicy(document, {report_only:?}, 'report-only', 'header');");
+            let source = format!(
+                "globalThis[Symbol.for('zip.window.state')].cspAddPolicy(document, {report_only:?}, 'report-only', 'header');"
+            );
             if let Err(error) = realm.eval(&source) {
                 return failure(path, format!("cannot add the report-only CSP: {error}"));
             }

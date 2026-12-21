@@ -1,5 +1,6 @@
 // The cached layout tree of a document.
 
+import { host as zipHost } from 'zip:host';
 import type { FlowBox, TreeNode } from './types';
 import { API, HTML_NS, SKIP_HTML, SKIP_SVG, SVG_NS } from './context';
 import { styleValue } from './style';
@@ -154,7 +155,7 @@ export function layoutDocumentBoxes(target: TreeNode) {
   var root = document_ && document_.documentElement;
   if (!root) return new Map();
   var viewport = viewportRect();
-  var rev = (globalThis as { __zipDocumentRevision?: () => number }).__zipDocumentRevision;
+  var rev = (zipHost as { __zipDocumentRevision?: () => number }).__zipDocumentRevision;
   var signature =
     viewport.width +
     'x' +

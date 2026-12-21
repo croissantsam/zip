@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { AttributeRow, AttributeRows, AttrLike, AttrState } from './types';
 
 export var INDEX_LIMIT = 4294967295;
@@ -12,7 +13,7 @@ export var ATTR_BRAND = new WeakSet<object>();
 export var MAP_BRAND = new WeakSet<object>();
 
 export function rowsOf(element: Element): AttributeRows | null {
-  var rows = globalThis.__zipAttributeList(element) as unknown as AttributeRows | null;
+  var rows = zipHost.__zipAttributeList(element) as unknown as AttributeRows | null;
   return rows === null ? null : rows;
 }
 

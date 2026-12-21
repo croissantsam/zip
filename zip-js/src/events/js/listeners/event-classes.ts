@@ -15,6 +15,7 @@ import {
   CompositionEvent,
   Touch,
 } from './ui-events';
+import { windowState } from '../../../shared/window-state';
 
 export function ErrorEvent(this: object, type: unknown, eventInitDict: unknown) {
   if (!(this instanceof ErrorEvent)) {
@@ -214,7 +215,7 @@ Object.defineProperty(ToggleEvent.prototype, Symbol.toStringTag, {
 (globalThis as unknown as { Event: unknown }).Event = Event;
 // The realm keeps its own constructor, so a page that deletes the global
 // `Event` still receives the events the engine makes.
-(globalThis as unknown as { __zipEventClass: unknown }).__zipEventClass = Event;
+(zipHost as unknown as { __zipEventClass: unknown }).__zipEventClass = Event;
 (globalThis as unknown as { CustomEvent: unknown }).CustomEvent = CustomEvent;
 (globalThis as unknown as { ToggleEvent: unknown }).ToggleEvent = ToggleEvent;
 
@@ -305,7 +306,7 @@ setTrustedEvent(function (kind: unknown, type: unknown, init: unknown, target: u
 // Marks an event the host built as trusted, so `isTrusted` is true and the
 // passive-listener rule of a wheel or touch event applies. The harness sends
 // its input events through this.
-Object.defineProperty(globalThis, '__zipTrustEvent', {
+Object.defineProperty(windowState(globalThis), 'trustEvent', {
   value: function (event: unknown) {
     if (event !== null && typeof event === 'object') {
       var eventState = states.get(event);

@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import { DEFERRED_EXTERNAL, PARSING, SVG, XHTML } from './parse-state';
 import { policyPageUrl, referrerPolicyFor } from './referrer';
 import { report } from './report';
@@ -89,8 +90,8 @@ export function installParserScripts(): void {
     var external = externalSource(node);
     if (external !== null) {
       if (
-        typeof globalThis.__zipCSPAllowScript === 'function' &&
-        globalThis.__zipCSPAllowScript(node, external, null) === false
+        typeof zipHost.__zipCSPAllowScript === 'function' &&
+        zipHost.__zipCSPAllowScript(node, external, null) === false
       ) {
         if (typeof zipHost.__zipScriptMarkStarted === 'function') {
           zipHost.__zipScriptMarkStarted(node);
@@ -138,8 +139,8 @@ export function installParserScripts(): void {
       if (
         typeof loaded[3] === 'string' &&
         loaded[3] !== '' &&
-        typeof globalThis.__zipCSPAllowScript === 'function' &&
-        globalThis.__zipCSPAllowScript(node, loaded[3], null) === false
+        typeof zipHost.__zipCSPAllowScript === 'function' &&
+        zipHost.__zipCSPAllowScript(node, loaded[3], null) === false
       ) {
         if (typeof zipHost.__zipScriptMarkStarted === 'function') {
           zipHost.__zipScriptMarkStarted(node);
@@ -152,8 +153,8 @@ export function installParserScripts(): void {
     var inline = scriptText(node);
     if (inline === '') return null;
     if (
-      typeof globalThis.__zipCSPAllowScript === 'function' &&
-      globalThis.__zipCSPAllowScript(node, null, inline) === false
+      typeof zipHost.__zipCSPAllowScript === 'function' &&
+      zipHost.__zipCSPAllowScript(node, null, inline) === false
     ) {
       if (typeof zipHost.__zipScriptMarkStarted === 'function') {
         zipHost.__zipScriptMarkStarted(node);
@@ -164,8 +165,8 @@ export function installParserScripts(): void {
     var scriptDocument = (node.ownerDocument || globalThis.document) as ConnDocument;
     if (scriptDocument !== null && scriptDocument !== undefined) {
       var position = node.__zipCSPInlinePosition;
-      if (!position && typeof globalThis.__zipCSPInlinePosition === 'function') {
-        position = globalThis.__zipCSPInlinePosition(scriptDocument, inline);
+      if (!position && typeof zipHost.__zipCSPInlinePosition === 'function') {
+        position = zipHost.__zipCSPInlinePosition(scriptDocument, inline);
       }
       if (position)
         (
@@ -255,28 +256,31 @@ export function loadExternalScript(
     // runs in the page realm. The request belongs to the document of the
     // node, so its fetch and its referrer come from that document's realm.
     var scriptView = node && node.ownerDocument ? node.ownerDocument.defaultView : null;
-    var realm = (scriptView && scriptView !== globalThis ? scriptView : globalThis) as unknown as {
-      __zipFetchScript?: (...args: unknown[]) => Promise<Response>;
-      __zipFetchReadable?: (...args: unknown[]) => Promise<Response>;
-      fetch: (...args: unknown[]) => Promise<Response>;
-    };
+    var realmWindow = scriptView && scriptView !== globalThis ? scriptView : globalThis;
+    var realmState = windowState(realmWindow);
+    var fetchScript = realmState['fetchScript'] as
+      | ((...args: unknown[]) => Promise<Response>)
+      | undefined;
+    var fetchReadable = realmState['fetchReadable'] as
+      | ((...args: unknown[]) => Promise<Response>)
+      | undefined;
     var fetcher: (...args: unknown[]) => Promise<Response> =
-      typeof realm.__zipFetchScript === 'function'
-        ? realm.__zipFetchScript
-        : typeof realm.__zipFetchReadable === 'function'
-          ? realm.__zipFetchReadable
-          : realm.fetch;
+      typeof fetchScript === 'function'
+        ? fetchScript
+        : typeof fetchReadable === 'function'
+          ? fetchReadable
+          : (realmWindow as unknown as { fetch: (...args: unknown[]) => Promise<Response> }).fetch;
     var redirectCheck = function (nextUrl: string) {
       if (
-        typeof globalThis.__zipCSPAllowScript === 'function' &&
-        globalThis.__zipCSPAllowScript(node, nextUrl, null) === false
+        typeof zipHost.__zipCSPAllowScript === 'function' &&
+        zipHost.__zipCSPAllowScript(node, nextUrl, null) === false
       ) {
         return false;
       }
       return true;
     };
     var request =
-      typeof realm.__zipFetchScript === 'function'
+      typeof fetchScript === 'function'
         ? fetcher(url, options, redirectCheck)
         : fetcher(url, options);
     request.then(
@@ -342,7 +346,11 @@ export function externalTask(node: ConnNode): () => void {
     ) {
       return;
     }
-    if (scriptView !== null && scriptView !== undefined && scriptView.__zipFrameActive === false) {
+    if (
+      scriptView !== null &&
+      scriptView !== undefined &&
+      windowState(scriptView)['frameActive'] === false
+    ) {
       return;
     }
     loadExternalScript(
@@ -362,8 +370,8 @@ export function externalTask(node: ConnNode): () => void {
         if (
           typeof finalUrl === 'string' &&
           finalUrl !== '' &&
-          typeof globalThis.__zipCSPAllowScript === 'function' &&
-          globalThis.__zipCSPAllowScript(node, finalUrl, null) === false
+          typeof zipHost.__zipCSPAllowScript === 'function' &&
+          zipHost.__zipCSPAllowScript(node, finalUrl, null) === false
         ) {
           fireScriptEvent(node, 'error');
           return;
@@ -425,8 +433,8 @@ export function prepare(node: ConnNode): void {
   var external = externalSource(node);
   if (external !== null) {
     if (
-      typeof globalThis.__zipCSPAllowScript === 'function' &&
-      globalThis.__zipCSPAllowScript(node, external, null) === false
+      typeof zipHost.__zipCSPAllowScript === 'function' &&
+      zipHost.__zipCSPAllowScript(node, external, null) === false
     ) {
       zipHost.__zipScriptMarkStarted(node);
       fireScriptErrorLater(node);
@@ -452,8 +460,8 @@ export function prepare(node: ConnNode): void {
   }
   zipHost.__zipScriptMarkStarted(node);
   if (
-    typeof globalThis.__zipCSPAllowScript === 'function' &&
-    globalThis.__zipCSPAllowScript(node, null, text) === false
+    typeof zipHost.__zipCSPAllowScript === 'function' &&
+    zipHost.__zipCSPAllowScript(node, null, text) === false
   ) {
     fireScriptErrorLater(node);
     return;
@@ -555,9 +563,9 @@ export function run(node: ConnNode, text: string): void {
     scriptDocument = zipHost.__zipEnterCurrentScript(node) as ConnDocument | null;
   }
   try {
-    var runner = globalThis.__zipEvalTrusted;
+    var runner = windowState(globalThis)['evalTrusted'];
     if (typeof runner === 'function') {
-      runner(text);
+      (runner as (source: string) => unknown)(text);
     } else if (view !== null && view !== undefined && typeof view.eval === 'function') {
       view.eval(text);
     } else {

@@ -23,6 +23,20 @@
 (function () {
   'use strict';
 
+  var WINDOW_STATE_KEY = Symbol.for('zip.window.state');
+  function windowState(object) {
+    if (object === null || object === undefined) return {};
+    var existing = object[WINDOW_STATE_KEY];
+    if (existing && typeof existing === 'object') return existing;
+    var record = {};
+    try {
+      Object.defineProperty(object, WINDOW_STATE_KEY, {
+        value: record, writable: true, configurable: true
+      });
+    } catch (error) {}
+    return record;
+  }
+
   // The test may delete the global constructors; the harness keeps them.
   var HarnessEvent = globalThis.Event;
   var state = {
@@ -48,7 +62,7 @@
   globalThis.window = globalThis;
   // The event module of the engine calls this for every listener the test adds
   // to the window; the harness keeps `load` handlers in its own list.
-  globalThis.__zipHarnessLoad = function (type, callback) {
+  windowState(globalThis).harnessLoad = function (type, callback) {
     if (type === 'load' && typeof callback === 'function') {
       state.loadHandlers.push(callback);
     }
@@ -99,12 +113,12 @@
   function reportTimerError(timer, error) {
     var realm = timer.string === true
       ? (timer.realm || globalThis) : callbackRealm(timer.callback);
-    var report = globalThis.__zipReportException;
+    var report = windowState(globalThis).reportException;
     if (typeof report === 'function') {
       try { report(error, realm || globalThis); return; } catch (ignored) {}
     }
-    if (realm && typeof realm.__zipReportException === 'function') {
-      try { realm.__zipReportException(error, realm); return; } catch (ignored) {}
+    if (realm && typeof windowState(realm).reportException === 'function') {
+      try { windowState(realm).reportException(error, realm); return; } catch (ignored) {}
     }
     state.scriptErrors.push(String(error));
     recordFailure('timer: ' + error);
@@ -123,13 +137,13 @@
       isString = true;
       var text = callback;
       var targetDocument = doc || globalThis.document;
-      var checker = targetRealm.__zipCSPAllowEval || globalThis.__zipCSPAllowEval;
+      var checker = windowState(targetRealm).cspAllowEval || windowState(globalThis).cspAllowEval;
       if (typeof checker === 'function' && targetDocument &&
           checker.call(targetRealm, targetDocument, text) === false) {
         return 0;
       }
       callback = function () {
-        var runner = targetRealm.__zipEvalTrusted || globalThis.__zipEvalTrusted;
+        var runner = windowState(targetRealm).evalTrusted || windowState(globalThis).evalTrusted;
         if (typeof runner === 'function') runner.call(targetRealm, text);
         else (0, targetRealm.eval)(text);
       };
@@ -157,7 +171,7 @@
   // The timeout timer of an `XMLHttpRequest` is a network timer: it can fire
   // while its request is on the wire, while the other page timers wait for the
   // request to settle, as a browser schedules them.
-  globalThis.__zipRequestTimer = function (callback, delay) {
+  windowState(globalThis).requestTimer = function (callback, delay) {
     return addTimer(callback, delay, false, true);
   };
   // A timer the page cancelled is marked, so a callback that runs in the same
@@ -351,7 +365,7 @@
       } catch (error) {}
     }
   }
-  globalThis.__zipReportResourceTiming = function (name, initiatorType, duration) {
+  windowState(globalThis).reportResourceTiming = function (name, initiatorType, duration) {
     resourceEntries.push({
       name: String(name),
       entryType: 'resource',
@@ -397,8 +411,9 @@
   function advanceClock(millis) {
     if (!(millis > 0)) return;
     clockOffset += millis;
-    if (typeof globalThis.__zipAdvanceNetworkTime === 'function') {
-      try { globalThis.__zipAdvanceNetworkTime(millis); } catch (error) {}
+    var advance = windowState(globalThis).advanceNetworkTime;
+    if (typeof advance === 'function') {
+      try { advance.call(globalThis, millis); } catch (error) {}
     }
   }
   // `performance` is an event target, so a case that listens on it works.
@@ -407,14 +422,14 @@
       Object.setPrototypeOf(globalThis.performance, globalThis.EventTarget.prototype);
     } catch (error) {}
   }
-  var __zipLogBuffer = [];
+  var logBuffer = [];
   // Always replace console methods to capture logs, even if console already exists.
   globalThis.console = {
     log: function () {},
     warn: function () {},
     error: function () {}
   };
-  globalThis.__zipGetLog = function () {
+  windowState(globalThis).getLog = function () {
     return '';
   };
 
@@ -501,7 +516,7 @@
 
   function evaluate(source) {
     try {
-      var runner = globalThis.__zipEvalTrusted;
+      var runner = windowState(globalThis).evalTrusted;
       if (typeof runner === 'function') runner(source);
       else (0, eval)(source);
     } catch (error) {
@@ -635,8 +650,8 @@
       } catch (error) {}
     }
     var next = value.slice(0, start) + text + value.slice(end);
-    if (typeof globalThis.__zipUserInputValue === 'function') {
-      globalThis.__zipUserInputValue(element, next);
+    if (typeof windowState(globalThis).userInputValue === 'function') {
+      windowState(globalThis).userInputValue(element, next);
       return;
     }
     element.value = next;
@@ -661,8 +676,8 @@
   // browser makes the events it dispatches trusted, and a trusted wheel or
   // touch event is not cancelable when a passive listener sits on its path.
   function trusted(event) {
-    if (typeof globalThis.__zipTrustEvent === 'function') {
-      try { globalThis.__zipTrustEvent(event); } catch (error) {}
+    if (typeof windowState(globalThis).trustEvent === 'function') {
+      try { windowState(globalThis).trustEvent(event); } catch (error) {}
     }
     return event;
   }
@@ -880,8 +895,8 @@
         }
         dispatch(target, mouseEvent('pointermove', pointer.x, pointer.y, -1, pointer.buttons));
         dispatch(target, mouseEvent('mousemove', pointer.x, pointer.y, -1, pointer.buttons));
-        if ((pointer.buttons & 1) !== 0 && typeof globalThis.__zipSelectionPointerMove === 'function') {
-          globalThis.__zipSelectionPointerMove(pointer.x, pointer.y, target);
+        if ((pointer.buttons & 1) !== 0 && typeof windowState(globalThis).selectionPointerMove === 'function') {
+          windowState(globalThis).selectionPointerMove(pointer.x, pointer.y, target);
         }
         if (pointer.drag !== null) {
           dispatch(target, dragEvent('dragover', pointer.drag.data));
@@ -899,14 +914,14 @@
       pointer.buttons = pointer.buttons | (1 << button);
       var downTarget = pointer.target;
       if (downTarget === document && document.body) downTarget = document.body;
-      globalThis.__zipActivePointerTarget = downTarget;
+      windowState(globalThis).activePointerTarget = downTarget;
       if (pointerType === 'touch') {
         dispatch(downTarget, touchEvent('touchstart', downTarget, pointer.x, pointer.y));
       }
       dispatch(downTarget, mouseEvent('pointerdown', pointer.x, pointer.y, button, pointer.buttons));
       dispatch(downTarget, mouseEvent('mousedown', pointer.x, pointer.y, button, pointer.buttons));
-      if (button === 0 && typeof globalThis.__zipSelectionPointerDown === 'function') {
-        globalThis.__zipSelectionPointerDown(pointer.x, pointer.y, downTarget);
+      if (button === 0 && typeof windowState(globalThis).selectionPointerDown === 'function') {
+        windowState(globalThis).selectionPointerDown(pointer.x, pointer.y, downTarget);
       }
       if (downTarget !== null && downTarget !== undefined && downTarget.nodeType === 1) {
         var focusable = downTarget.localName === 'input' ||
@@ -938,8 +953,8 @@
     if (action.type === 'pointerUp') {
       var upButton = typeof action.button === 'number' ? action.button : 0;
       var upTarget = pointer.target;
-      if (typeof globalThis.__zipPointerCaptureTarget === 'function') {
-        var captured = globalThis.__zipPointerCaptureTarget(0);
+      if (typeof windowState(globalThis).pointerCaptureTarget === 'function') {
+        var captured = windowState(globalThis).pointerCaptureTarget(0);
         if (captured !== null && captured !== undefined) upTarget = captured;
       }
       if (pointerType === 'touch') {
@@ -949,8 +964,8 @@
       dispatch(upTarget, mouseEvent('mouseup', pointer.x, pointer.y, upButton, pointer.buttons));
       pointer.buttons = pointer.buttons & ~(1 << upButton);
       if (button === 0 && pointer.buttons !== 0 &&
-          typeof globalThis.__zipSelectionPointerUp === 'function') {
-        globalThis.__zipSelectionPointerUp();
+          typeof windowState(globalThis).selectionPointerUp === 'function') {
+        windowState(globalThis).selectionPointerUp();
       }
       if (pointer.drag !== null) {
         var drag = pointer.drag;
@@ -962,8 +977,8 @@
         return;
       }
       if (upButton === 0) {
-        globalThis.__zipUserInitiatedClick = true;
-        globalThis.__zipUserActivationActive = true;
+        windowState(globalThis).userInitiatedClick = true;
+        windowState(globalThis).userActivationActive = true;
         try {
           dispatch(upTarget, mouseEvent('click', pointer.x, pointer.y, upButton, 0));
           if (pointer.clickTarget === upTarget) {
@@ -978,10 +993,10 @@
             dispatch(upTarget, mouseEvent('dblclick', pointer.x, pointer.y, upButton, 0));
           }
         } finally {
-          globalThis.__zipUserInitiatedClick = false;
-          globalThis.__zipActivePointerTarget = null;
-          if (typeof globalThis.__zipReleasePointerCapture === 'function') {
-            globalThis.__zipReleasePointerCapture(0);
+          windowState(globalThis).userInitiatedClick = false;
+          windowState(globalThis).activePointerTarget = null;
+          if (typeof windowState(globalThis).releasePointerCapture === 'function') {
+            windowState(globalThis).releasePointerCapture(0);
           }
         }
       } else if (upButton === 1) {
@@ -1051,7 +1066,7 @@
     return Promise.resolve(cookies);
   }
 
-  globalThis.__zipHarness = {
+  windowState(globalThis).harness = {
     start: function (testPath, origin) {
       // `location` carries the real origin of the server, port included, so a
       // relative URL resolves against the document a browser would see.
@@ -1161,8 +1176,8 @@
               if (left.order !== right.order) return left.order - right.order;
               return left.index - right.index;
             });
-            var active = globalThis.__zipActiveElement
-              ? globalThis.__zipActiveElement(document) : document.activeElement;
+            var active = windowState(globalThis).activeElement
+              ? windowState(globalThis).activeElement(document) : document.activeElement;
             var next = null;
             for (var ci = 0; ci < candidates.length; ci += 1) {
               if (candidates[ci].node === active) {
@@ -1184,8 +1199,8 @@
         }
         var target = element;
         if (document && (element === document.body || element === document.documentElement)) {
-          var activeElement = globalThis.__zipActiveElement
-            ? globalThis.__zipActiveElement(document) : document.activeElement;
+          var activeElement = windowState(globalThis).activeElement
+            ? windowState(globalThis).activeElement(document) : document.activeElement;
           if (activeElement && activeElement !== document.body &&
               activeElement !== document.documentElement) {
             target = activeElement;
@@ -1204,8 +1219,8 @@
               ? (typeof target.getAttribute === 'function' && target.getAttribute('href') !== null)
               : (tag === 'a' && typeof target.hasAttribute === 'function' && target.hasAttribute('href'));
             if (isLink || tag === 'button' || tag === 'summary') {
-              globalThis.__zipUserInitiatedClick = true;
-              try { target.click(); } finally { globalThis.__zipUserInitiatedClick = false; }
+              windowState(globalThis).userInitiatedClick = true;
+              try { target.click(); } finally { windowState(globalThis).userInitiatedClick = false; }
             }
           }
           if (!editable) continue;
@@ -1230,12 +1245,12 @@
           dispatch(element, mouseEvent('mousedown', center[0], center[1], 0, 1));
           dispatch(element, mouseEvent('pointerup', center[0], center[1], 0, 0));
           dispatch(element, mouseEvent('mouseup', center[0], center[1], 0, 0));
-          globalThis.__zipUserInitiatedClick = true;
-          globalThis.__zipUserActivationActive = true;
+          windowState(globalThis).userInitiatedClick = true;
+          windowState(globalThis).userActivationActive = true;
           try {
             dispatch(element, mouseEvent('click', center[0], center[1], 0, 0));
           } finally {
-            globalThis.__zipUserInitiatedClick = false;
+            windowState(globalThis).userInitiatedClick = false;
           }
         }
         return Promise.resolve();
@@ -1328,21 +1343,21 @@
       // The runner calls this once the document's scripts have run, which is
       // where a navigation reports that parsing is complete and then that the
       // window is complete.
-      globalThis.__zipDocumentLoaded = true;
+      windowState(globalThis).documentLoaded = true;
       var document = globalThis.document;
       try { document.__zipReadyState = 'interactive'; } catch (error) {}
       // A parsed iframe starts its load with the page; its load runs before
       // the window load event.
-      if (typeof globalThis.__zipPrimeFrames === 'function') {
-        globalThis.__zipPrimeFrames(document);
+      if (typeof windowState(globalThis).primeFrames === 'function') {
+        windowState(globalThis).primeFrames(document);
       }
       dispatchLifecycle(document, 'readystatechange');
       dispatchLifecycle(document, 'DOMContentLoaded');
       var dispatchWindowLoad = function () {
         try { document.__zipReadyState = 'complete'; } catch (error) {}
         dispatchLifecycle(document, 'readystatechange');
-        if (typeof globalThis.__zipSmilScheduleTicker === 'function') {
-          try { globalThis.__zipSmilScheduleTicker(); } catch (error) {}
+        if (typeof windowState(globalThis).smilScheduleTicker === 'function') {
+          try { windowState(globalThis).smilScheduleTicker(); } catch (error) {}
         }
         var windowLoadEvent = new HarnessEvent('load');
         for (var index = 0; index < state.loadHandlers.length; index += 1) {
@@ -1358,8 +1373,8 @@
         if (typeof onload === 'function') {
           try {
             var loadEvent = new HarnessEvent('load');
-            if (typeof globalThis.__zipInvokeEventHandler === 'function') {
-              globalThis.__zipInvokeEventHandler(onload, globalThis, loadEvent);
+            if (typeof windowState(globalThis).invokeEventHandler === 'function') {
+              windowState(globalThis).invokeEventHandler(onload, globalThis, loadEvent);
             } else {
               onload.call(globalThis, loadEvent);
             }
@@ -1369,7 +1384,7 @@
           }
         }
         try {
-          if (globalThis.__zipDialogShownAny !== true) {
+          if (windowState(globalThis).dialogShownAny !== true) {
             var autofocusNodes = document.querySelectorAll('[autofocus]');
             for (var af = 0; af < autofocusNodes.length; af += 1) {
               var afNode = autofocusNodes[af];
@@ -1398,11 +1413,11 @@
       };
       var pendingImages = function () {
         if (typeof document.querySelectorAll !== 'function' ||
-            typeof globalThis.__zipImageComplete !== 'function') return false;
+            typeof windowState(globalThis).imageComplete !== 'function') return false;
         var images = document.querySelectorAll('img');
         for (var index = 0; index < images.length; index += 1) {
           try {
-            if (globalThis.__zipImageComplete(images[index]) === false) return true;
+            if (windowState(globalThis).imageComplete(images[index]) === false) return true;
           } catch (error) {}
         }
         return false;
@@ -1539,7 +1554,7 @@
     // last because its text can contain any character.
     status: function () {
       return this.debug() + '|' + this.pending() + '|' + this.waiting() + '|' +
-        this.declared() + '|' + this.due() + '|' + globalThis.__zipGetLog();
+        this.declared() + '|' + this.due() + '|' + windowState(globalThis).getLog();
     },
 
     // One quiet turn in one call: the poll result and the loop state. When a

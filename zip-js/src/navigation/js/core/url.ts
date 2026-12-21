@@ -162,9 +162,9 @@ export function uuid() {
 }
 
 export function trustEvent<T>(event: T): T {
-  if (typeof globalThis.__zipTrustEvent === 'function') {
+  if (typeof windowState(globalThis)['trustEvent'] === 'function') {
     try {
-      globalThis.__zipTrustEvent(event);
+      (windowState(globalThis)['trustEvent'] as (...args: unknown[]) => unknown)(event);
     } catch (error) {}
   }
   return event;
@@ -195,3 +195,4 @@ export function hashTextOf(href: string) {
   var fragment = fragmentOf(href);
   return fragment === '#' ? '' : fragment;
 }
+import { windowState } from '../../../shared/window-state';

@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from './shared/window-state';
 (function () {
   'use strict';
 
@@ -27,7 +28,7 @@ import { host as zipHost } from 'zip:host';
     if (typeof document !== 'undefined' && document !== null && document !== undefined) {
       return document as unknown as MixedDocument;
     }
-    return (globalThis.__zipCSPWorkerDocument as MixedDocument | null | undefined) || null;
+    return (zipHost.__zipCSPWorkerDocument as MixedDocument | null | undefined) || null;
   }
 
   function documentUrl(doc: MixedDocument | null | undefined): string {
@@ -54,13 +55,14 @@ import { host as zipHost } from 'zip:host';
     ) {
       return globalThis.location.href;
     }
+    var realmUrl = windowState(globalThis)['realmDocumentUrl'];
     if (
-      typeof globalThis.__zipRealmDocumentUrl === 'string' &&
-      (globalThis.__zipRealmDocumentUrl as string) !== '' &&
-      (globalThis.__zipRealmDocumentUrl as string) !== 'about:blank' &&
-      (globalThis.__zipRealmDocumentUrl as string) !== 'about:srcdoc'
+      typeof realmUrl === 'string' &&
+      realmUrl !== '' &&
+      realmUrl !== 'about:blank' &&
+      realmUrl !== 'about:srcdoc'
     ) {
-      return globalThis.__zipRealmDocumentUrl as string;
+      return realmUrl;
     }
     var here = globalThis.location && globalThis.location.href;
     return typeof here === 'string' && here !== '' ? here : '';
@@ -196,15 +198,11 @@ import { host as zipHost } from 'zip:host';
     return text;
   }
 
-  (
-    globalThis as unknown as { __zipSecureContextFromUrl: (url: unknown) => boolean }
-  ).__zipSecureContextFromUrl = function (url: unknown) {
+  var state = windowState(globalThis);
+  state['secureContextFromUrl'] = function (url: unknown) {
     return secureFromUrl(url);
   };
-
-  (
-    globalThis as unknown as { __zipSecureContextOf: (doc?: unknown) => boolean | null }
-  ).__zipSecureContextOf = function (doc?: unknown) {
+  state['secureContextOf'] = function (doc?: unknown) {
     return secureContextOf(
       doc === undefined ? currentDocument() : (doc as MixedDocument | null),
       globalThis as unknown as MixedView,
@@ -262,7 +260,10 @@ import { host as zipHost } from 'zip:host';
   try {
     Object.defineProperty(globalThis, 'isSecureContext', {
       get: function () {
-        return globalThis.__zipSecureContextOf(currentDocument());
+        var secureContextOf = windowState(globalThis)['secureContextOf'] as
+          | ((doc?: unknown) => boolean | null)
+          | undefined;
+        return typeof secureContextOf === 'function' ? secureContextOf(currentDocument()) : false;
       },
       enumerable: true,
       configurable: true,

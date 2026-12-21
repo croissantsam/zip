@@ -15,13 +15,13 @@ use v8::PinScope;
 
 /// The `BroadcastChannel` class, `window.status` and `navigator.userActivation`.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
-  if (globalThis.__zipBroadcastClasses === true) {
+  if (zipHost.__zipBroadcastClasses === true) {
     return;
   }
-  globalThis.__zipBroadcastClasses = true;
+  zipHost.__zipBroadcastClasses = true;
 
   // The channels of one realm, by name, so a message reaches the others.
   var CHANNELS = new Map();
@@ -161,7 +161,8 @@ const CLASSES: &str = r#"
   if (globalThis.navigator !== undefined && globalThis.navigator !== null) {
     Object.defineProperty(globalThis.navigator, 'userActivation', {
       get: function () {
-        var active = globalThis.__zipUserActivationActive === true;
+        var window_state = globalThis[Symbol.for('zip.window.state')];
+        var active = window_state !== undefined && window_state !== null && window_state.userActivationActive === true;
         return {
           isActive: active,
           hasBeenActive: active
@@ -171,7 +172,7 @@ const CLASSES: &str = r#"
       configurable: true
     });
   }
-})();
+})
 "#;
 
 /// Installs the broadcast channel, `window.status` and `navigator.userActivation`.
@@ -180,8 +181,5 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         name: "Error".to_owned(),
         message: "cannot install the broadcast channel".to_owned(),
     };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, CLASSES).ok_or_else(error)
 }

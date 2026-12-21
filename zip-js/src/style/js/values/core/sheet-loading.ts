@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../../shared/window-state';
 import { LINK_SHEETS, LINK_STATE } from './state';
 import { find } from './properties';
 import { isStylesheetLink } from './stylesheets';
@@ -332,8 +333,11 @@ export function dispatchLinkEvent(link: StyleElement, type: string): void {
     }
     var handler = type === 'load' ? link.onload : link.onerror;
     if (typeof handler === 'function') {
-      if (typeof globalThis.__zipInvokeEventHandler === 'function') {
-        globalThis.__zipInvokeEventHandler(handler, link, event);
+      var invokeHandler = windowState(globalThis)['invokeEventHandler'] as
+        | ((handler: unknown, node: unknown, event: Event) => void)
+        | undefined;
+      if (typeof invokeHandler === 'function') {
+        invokeHandler(handler, link, event);
       } else {
         handler.call(link, event);
       }
@@ -353,8 +357,11 @@ export function dispatchStyleEvent(element: StyleElement, type: string): void {
     }
     var handler = type === 'load' ? element.onload : element.onerror;
     if (typeof handler === 'function') {
-      if (typeof globalThis.__zipInvokeEventHandler === 'function') {
-        globalThis.__zipInvokeEventHandler(handler, element, event);
+      var invokeHandler = windowState(globalThis)['invokeEventHandler'] as
+        | ((handler: unknown, node: unknown, event: Event) => void)
+        | undefined;
+      if (typeof invokeHandler === 'function') {
+        invokeHandler(handler, element, event);
       } else {
         handler.call(element, event);
       }

@@ -184,7 +184,7 @@ getter(Element.prototype, 'files', function () {
   if (inputType(this) !== 'file') return null;
   var stored = FILES.get(this);
   if (stored === undefined) {
-    stored = globalThis.__zipMakeFileList([]);
+    stored = zipHost.__zipMakeFileList([]);
     FILES.set(this, stored);
   }
   return stored;

@@ -86,24 +86,13 @@ pub(crate) fn document_object_for<'s>(
     );
     install_parent_node(scope, document);
     if !realm_installed {
-        let global = scope.get_current_context().global(scope);
         crate::js_modules::set_function(scope, "__zipNewDocument", document_new);
-        set_function(scope, global, "__zipDocumentObject", document_of_node);
-        set_function(
-            scope,
-            global,
-            "__zipCreateHTMLDocument",
-            create_html_document,
-        );
-        set_function(scope, global, "__zipCreateDocument", create_document);
+        crate::js_modules::set_function(scope, "__zipDocumentObject", document_of_node);
+        crate::js_modules::set_function(scope, "__zipCreateHTMLDocument", create_html_document);
+        crate::js_modules::set_function(scope, "__zipCreateDocument", create_document);
         crate::js_modules::set_function(scope, "__zipCloneDocument", clone_document);
         crate::js_modules::set_function(scope, "__zipDoctypePart", doctype_part);
-        set_function(
-            scope,
-            global,
-            "__zipCreateDocumentType",
-            create_document_type,
-        );
+        crate::js_modules::set_function(scope, "__zipCreateDocumentType", create_document_type);
         // These three compile JavaScript, and what they install belongs to the
         // realm, not to one document.
         crate::range::install_document(scope, document);

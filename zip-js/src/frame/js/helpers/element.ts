@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { built, documentOf, immediate, windowOf } from './frames';
 import { frameIsCrossOrigin } from './lifecycle';
@@ -63,9 +64,13 @@ export function noteAttribute(element: unknown, name: unknown): void {
     if (
       window_ !== undefined &&
       window_ !== null &&
-      typeof window_.__zipNavigationSrcdoc === 'function'
+      typeof windowState(window_)['navigationSrcdoc'] === 'function'
     ) {
-      if (window_.__zipNavigationSrcdoc('about:srcdoc') === false) {
+      if (
+        (windowState(window_)['navigationSrcdoc'] as (...args: unknown[]) => unknown)(
+          'about:srcdoc',
+        ) === false
+      ) {
         SRCDOC_BLOCKED.add(element);
         try {
           element.removeAttribute('srcdoc');
@@ -81,7 +86,12 @@ export function noteAttribute(element: unknown, name: unknown): void {
 }
 
 export function wrapAttribute(name: string, read: (args: unknown[]) => unknown): void {
-  var original = (globalThis as unknown as Record<string, unknown>)[name];
+  var hostValues = zipHost as unknown as Record<string, unknown>;
+  var target =
+    hostValues[name] !== undefined
+      ? hostValues
+      : (globalThis as unknown as Record<string, unknown>);
+  var original = target[name];
   if (
     typeof original !== 'function' ||
     (original as { __zipFrameAttribute?: boolean }).__zipFrameAttribute === true
@@ -97,7 +107,7 @@ export function wrapAttribute(name: string, read: (args: unknown[]) => unknown):
     return result;
   };
   (wrapped as unknown as { __zipFrameAttribute?: boolean }).__zipFrameAttribute = true;
-  (globalThis as unknown as Record<string, unknown>)[name] = wrapped;
+  target[name] = wrapped;
 }
 
 export function installElement(): void {
@@ -233,10 +243,7 @@ export function installElement(): void {
   // with a frame target does. The frame resets its document and fires `load`,
   // so the address of the frame window follows the new source. Returns whether
   // a frame of the page took the navigation.
-  (globalThis as unknown as Record<string, unknown>)['__zipNavigateFrame'] = function (
-    name: unknown,
-    url: unknown,
-  ): boolean {
+  windowState(globalThis)['navigateFrame'] = function (name: unknown, url: unknown): boolean {
     var document_ = globalThis.document;
     if (
       document_ === null ||

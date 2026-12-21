@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { RECORDS, S } from './state';
 import { abortError, abortOngoing, fireDispose } from './history';
 import { address, copyState } from './url';
@@ -6,7 +7,7 @@ import type { NavigationHistoryEntry } from './entry';
 import { currentScrollY } from './scroll';
 
 export function installBridgeState(): void {
-  globalThis.__zipNavigationStop = function () {
+  windowState(globalThis)['navigationStop'] = function () {
     if (S.currentNavigateEvent !== null && S.currentNavigateEvent !== undefined) {
       try {
         S.currentNavigateEvent.preventDefault();
@@ -23,7 +24,7 @@ export function installBridgeState(): void {
     }
   };
 
-  globalThis.__zipNavigationPruneForward = function () {
+  windowState(globalThis)['navigationPruneForward'] = function () {
     if (S.current >= S.entries.length - 1) return;
     var removed: NavigationHistoryEntry[] = [];
     var removedKeys: Record<string, boolean> = {};
@@ -55,13 +56,13 @@ export function installBridgeState(): void {
     }
   };
 
-  globalThis.__zipNavigationMarkCrossDocument = function () {
+  windowState(globalThis)['navigationMarkCrossDocument'] = function () {
     for (var index = 0; index < S.entries.length; index++) {
       RECORDS.get(S.entries[index]!)!.sameDocument = false;
     }
   };
 
-  globalThis.__zipNavigationDetach = function (keepPending) {
+  windowState(globalThis)['navigationDetach'] = function (keepPending: unknown) {
     if (keepPending !== true) abortOngoing();
     for (var index = 0; index < S.entries.length; index++) {
       var record = RECORDS.get(S.entries[index]!)!;
@@ -75,7 +76,7 @@ export function installBridgeState(): void {
     S.activationInitialized = true;
   };
 
-  globalThis.__zipNavigationExport = function () {
+  windowState(globalThis)['navigationExport'] = function () {
     var currentRecord = RECORDS.get(S.entries[S.current]!)!;
     if (currentRecord !== undefined) {
       if (currentRecord.referrerPolicy === undefined) {

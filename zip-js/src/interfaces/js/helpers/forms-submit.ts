@@ -15,6 +15,7 @@ import {
   toggles,
   useLinkAnchor,
 } from './links-activation';
+import { windowState } from '../../../shared/window-state';
 
 // The activation of a link: a `javascript:` URL runs as a script, and any
 // other URL sends a navigate event to the window that owns the link or to
@@ -50,7 +51,7 @@ export function followLink(element: El) {
     ) {
       return;
     }
-    var trusted = globalThis.__zipEvalTrusted;
+    var trusted = windowState(globalThis)['evalTrusted'];
     if (earlyTarget === '_blank') {
       if (typeof trusted === 'function') {
         var openerFunction = trusted('(function(opener){' + source + '\n})');
@@ -111,7 +112,7 @@ export function followLink(element: El) {
     }
   } catch (error) {}
   if (
-    (globalThis.__zipOpaqueOrigin as unknown) === true ||
+    windowState(globalThis)['opaqueOrigin'] === true ||
     globalThis.origin === 'null' ||
     (globalThis.location && globalThis.location.origin === 'null')
   ) {
@@ -135,7 +136,7 @@ export function followLink(element: El) {
       }
     }
   } catch (error) {}
-  var userInitiated = (globalThis.__zipUserInitiatedClick as unknown) === true;
+  var userInitiated = windowState(globalThis)['userInitiatedClick'] === true;
   if (targetName === '_blank') {
     if (typeof globalThis.open === 'function') {
       var relValue = '';
@@ -185,13 +186,14 @@ export function followLink(element: El) {
   }
   if (
     navigationWindow !== globalThis &&
-    typeof (
-      navigationWindow as unknown as { __zipNavigationNavigate?: (...args: unknown[]) => unknown }
-    ).__zipNavigationNavigate === 'function'
+    typeof windowState(navigationWindow)['navigationNavigate'] === 'function'
   ) {
     (
-      navigationWindow as unknown as { __zipNavigationNavigate: (...args: unknown[]) => unknown }
-    ).__zipNavigationNavigate(target, {
+      windowState(navigationWindow)['navigationNavigate'] as (
+        this: unknown,
+        ...args: unknown[]
+      ) => unknown
+    ).call(navigationWindow, target, {
       type: 'push',
       forcePush: true,
       carryState: true,
@@ -202,8 +204,9 @@ export function followLink(element: El) {
     });
     return;
   }
-  if (typeof globalThis.__zipNavigationNavigate === 'function') {
-    globalThis.__zipNavigationNavigate(target, {
+  var navigationNavigate = windowState(globalThis)['navigationNavigate'];
+  if (typeof navigationNavigate === 'function') {
+    (navigationNavigate as (...args: unknown[]) => unknown)(target, {
       type: 'push',
       forcePush: true,
       carryState: true,

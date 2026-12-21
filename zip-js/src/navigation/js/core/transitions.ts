@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { S } from './state';
 import { applyScrollForURL } from './scroll';
@@ -160,9 +161,9 @@ export function resetFocusForEvent(event: NavigateEvent) {
   if (active === null || active === undefined || active === document_.body) {
     return;
   }
-  if (typeof globalThis.__zipSetFocus === 'function') {
+  if (typeof windowState(globalThis)['setFocus'] === 'function') {
     try {
-      globalThis.__zipSetFocus(active, false);
+      (windowState(globalThis)['setFocus'] as (...args: unknown[]) => unknown)(active, false);
     } catch (error) {}
   }
 }

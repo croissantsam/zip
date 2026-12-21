@@ -1,5 +1,7 @@
 // tables-data module of the DOM interface helpers.
 
+import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 export var INPUT_TYPES = {
   hidden: true,
   text: true,
@@ -127,7 +129,7 @@ export function setHash(value: unknown) {
   var newURL = baseURL() + currentHash();
   if (typeof globalThis.setTimeout !== 'function') return;
   globalThis.setTimeout(function () {
-    var event = new ((globalThis.__zipEventClass || globalThis.Event) as unknown as new (
+    var event = new ((zipHost.__zipEventClass || globalThis.Event) as unknown as new (
       type: string,
       init: { bubbles: boolean; cancelable: boolean },
     ) => Event)('hashchange', {
@@ -157,12 +159,13 @@ export function sendPings(value: unknown) {
     (function (target) {
       var started = typeof Date.now === 'function' ? Date.now() : 0;
       function record() {
-        if (typeof globalThis.__zipReportResourceTiming !== 'function') return;
+        var reportTiming = windowState(globalThis)['reportResourceTiming'];
+        if (typeof reportTiming !== 'function') return;
         var now = typeof Date.now === 'function' ? Date.now() : started;
         var duration = now - started;
         if (!(duration >= 0)) duration = 0;
         try {
-          globalThis.__zipReportResourceTiming(target, 'ping', duration);
+          (reportTiming as (...args: unknown[]) => unknown)(target, 'ping', duration);
         } catch (error) {}
       }
       try {

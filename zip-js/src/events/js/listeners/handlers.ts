@@ -4,6 +4,7 @@ import { getter } from './event-helpers';
 import { nodePrototype } from './node-target';
 import { documentTarget, realmGlobalOf, isActiveGlobal, keyOf, listFor } from './state';
 import type { NodeLike, ListenerEntry, HandlerFn } from './types';
+import { windowState } from '../../../shared/window-state';
 
 export function contentHandler(target: unknown, type: string): HandlerFn | null {
   var name;
@@ -197,7 +198,7 @@ export function compiledHandler(source: unknown, name: string, element: unknown)
     fn = function () {};
   } else {
     try {
-      var trusted = globalThis.__zipEvalTrusted;
+      var trusted = windowState(globalThis)['evalTrusted'];
       if (typeof trusted === 'function') {
         fn = trusted('(function(event){' + String(source) + '\n})') as HandlerFn;
       } else {
@@ -301,7 +302,7 @@ export function canonicalHandlerTarget(value: unknown) {
   )
     return value;
   try {
-    var canonical = (value as NodeLike).__zipCanonicalWindow;
+    var canonical = windowState(value)['canonicalWindow'];
     if (canonical !== undefined && canonical !== null) return canonical;
   } catch (error) {}
   return value;
@@ -394,7 +395,7 @@ if (documentTarget !== undefined && documentTarget !== null) {
   }
 }
 
-Object.defineProperty(globalThis, '__zipCanonicalWindow', {
+Object.defineProperty(windowState(globalThis), 'canonicalWindow', {
   get: function () {
     return globalThis;
   },
@@ -404,8 +405,8 @@ Object.defineProperty(globalThis, '__zipCanonicalWindow', {
 // A parsed element keeps the element prototype, and only an element a
 // creator made gets its interface prototype, so the handlers go on both.
 export var elementPrototype =
-  (globalThis.__zipPrototypes as unknown as { element?: unknown } | undefined) &&
-  (globalThis.__zipPrototypes as unknown as { element?: unknown }).element;
+  (zipHost.__zipPrototypes as unknown as { element?: unknown } | undefined) &&
+  (zipHost.__zipPrototypes as unknown as { element?: unknown }).element;
 
 // A content attribute such as `onclick` is a handler as soon as it is
 // written, not only when a script reads the property: the attribute methods

@@ -31,19 +31,14 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         name: "Error".to_owned(),
         message: "cannot install attribute reflection".to_owned(),
     };
-    let table = v8::String::new(scope, reflect_table::TABLE_JS).ok_or_else(error)?;
-    let table_script = v8::Script::compile(scope, table, None).ok_or_else(error)?;
-    table_script.run(scope).ok_or_else(error)?;
+    crate::js_modules::run_with_host(scope, reflect_table::TABLE_JS).ok_or_else(error)?;
     crate::js_modules::run(scope, "src/interfaces/reflect/js/engine.js")
 }
 
 /// Gives `document` its reflected properties: `dir`, `fgColor` and the rest.
 pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_, Object>) {
     let global = scope.get_current_context().global(scope);
-    let Some(key) = v8::String::new(scope, "__zipReflectDocument") else {
-        return;
-    };
-    let Some(hook) = global.get(scope, key.into()) else {
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipReflectDocument") else {
         return;
     };
     if !hook.is_function() {

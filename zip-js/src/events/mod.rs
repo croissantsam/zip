@@ -14,19 +14,18 @@ use v8::{FunctionCallbackArguments, Global, Local, Object, PinScope, ReturnValue
 ///
 /// The caller runs this after it installs the DOM classes and the `document`
 /// global, because the source reads `globalThis.document` and
-/// `globalThis.__zipPrototypes`. Listeners are called through the JavaScript
+/// the private host object (`__zipPrototypes`). Listeners are called through the JavaScript
 /// `call`, so a listener keeps the target's wrapper as `this`. A listener that
 /// throws is reported as zero effect: the dispatch continues with the next
 /// listener.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/events/js/listeners.js")?;
-    let global = scope.get_current_context().global(scope);
-    let installer = v8::String::new(scope, "globalThis.__zipCSPInstallViolationEvent();")
-        .ok_or_else(|| error("cannot allocate the violation event hook"))?;
-    v8::Script::compile(scope, installer, None)
-        .and_then(|script| script.run(scope))
-        .ok_or_else(|| error("cannot install the violation event class"))?;
-    crate::bindings::set_function(scope, global, "__zipRealmGlobalOf", realm_global_of);
+    crate::js_modules::run_with_host(
+        scope,
+        "(function (zipHost) { if (typeof zipHost.__zipCSPInstallViolationEvent === 'function') zipHost.__zipCSPInstallViolationEvent(); })",
+    )
+    .ok_or_else(|| error("cannot install the violation event class"))?;
+    crate::js_modules::set_function(scope, "__zipRealmGlobalOf", realm_global_of);
     crate::js_modules::set_function(scope, "__zipEnteredRealmGlobal", entered_realm_global);
     crate::js_modules::set_function(scope, "__zipPushRealmGlobal", push_realm_global);
     crate::js_modules::set_function(scope, "__zipPopRealmGlobal", pop_realm_global);

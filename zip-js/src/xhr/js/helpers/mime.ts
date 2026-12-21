@@ -1,6 +1,7 @@
 import { host as zipHost } from 'zip:host';
 import type { XhrMimeRecord, XhrState, ZipXhrDocument } from './types';
 import { toUSVString, utf8Bytes } from './body';
+import { windowState } from '../../../shared/window-state';
 
 // The body of `send`, as the standard reads it: the bytes to write and the
 // content type they imply. `null` bytes mean "no body".
@@ -109,7 +110,7 @@ export function pageUrl() {
   ) {
     return document.URL;
   }
-  var realm = globalThis.__zipRealmDocumentUrl;
+  var realm = windowState(globalThis)['realmDocumentUrl'];
   if (
     typeof realm === 'string' &&
     realm !== '' &&
@@ -131,8 +132,8 @@ export function pageUrl() {
 export function cspDocument(): ZipXhrDocument | null {
   if (typeof document !== 'undefined' && document !== null)
     return document as unknown as ZipXhrDocument;
-  if (globalThis.__zipCSPWorkerDocument)
-    return globalThis.__zipCSPWorkerDocument as unknown as ZipXhrDocument;
+  if (zipHost.__zipCSPWorkerDocument)
+    return zipHost.__zipCSPWorkerDocument as unknown as ZipXhrDocument;
   return null;
 }
 
@@ -158,8 +159,9 @@ export function referrerPolicy() {
   ) {
     return (document as unknown as ZipXhrDocument).__zipReferrerPolicy as string;
   }
-  if (typeof globalThis.__zipReferrerPolicy === 'string' && globalThis.__zipReferrerPolicy !== '') {
-    return globalThis.__zipReferrerPolicy;
+  var policy = windowState(globalThis)['referrerPolicy'];
+  if (typeof policy === 'string' && policy !== '') {
+    return policy;
   }
   return 'strict-origin-when-cross-origin';
 }

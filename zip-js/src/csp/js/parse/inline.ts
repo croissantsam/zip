@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import { checkUrl } from './checks';
 import { policiesOf } from './policy';
 import { nonceMatches } from './source-list';
@@ -42,7 +43,7 @@ export function inlinePosition(document_: ZipCspDoc, text: unknown): ZipCspPosit
 }
 
 export function installInline(): void {
-  (globalThis as unknown as ZipCspAssign).__zipCSPInlinePosition = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPInlinePosition = function (
     document_: ZipCspDoc,
     text: unknown,
   ) {
@@ -112,7 +113,7 @@ export function installInline(): void {
     return !blocked;
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPAllowScript = function (
+  (zipHost as unknown as ZipCspAssign).__zipCSPAllowScript = function (
     node: ZipCspNode | null | undefined,
     url: unknown,
     text: unknown,
@@ -188,7 +189,11 @@ export function installInline(): void {
     if (policies.length === 0) return;
     for (var index = 0; index < policies.length; index++) {
       var policy = policies[index]!;
-      globalThis.__zipCSPAddPolicy(
+      (
+        windowState(globalThis)['cspAddPolicy'] as
+          | ((document_: unknown, text: unknown, disposition: unknown, source?: unknown) => void)
+          | undefined
+      )?.(
         childDocument,
         policy.raw,
         policy.disposition,

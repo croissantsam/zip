@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { fireUnload } from './lifecycle';
 import { primeFrames, schedule } from './refresh';
@@ -114,8 +115,9 @@ export function installTree(): void {
           return;
         }
         try {
-          if (typeof (window_ as FrameWindow).__zipSyncAudioVisibility === 'function') {
-            (window_ as FrameWindow).__zipSyncAudioVisibility!();
+          var syncAudio = windowState(window_)['syncAudioVisibility'];
+          if (typeof syncAudio === 'function') {
+            (syncAudio as () => void)();
           }
         } catch (error) {}
         var document_: Document | null = null;
@@ -165,7 +167,7 @@ export function installTree(): void {
   (globalThis as unknown as Record<string, unknown>)['__zipFrameDisconnect'] = function (
     node: unknown,
   ): void {
-    if ((globalThis.__zipSuppressFrameDisconnect as unknown) === true) {
+    if ((zipHost.__zipSuppressFrameDisconnect as unknown) === true) {
       return;
     }
     if (node === null || node === undefined || typeof node !== 'object') {
@@ -180,7 +182,11 @@ export function installTree(): void {
         continue;
       }
       var window_ = WINDOWS.get(frame) as FrameWindow | undefined;
-      if (window_ === undefined || window_ === null || window_.__zipFrameActive === false) {
+      if (
+        window_ === undefined ||
+        window_ === null ||
+        windowState(window_)['frameActive'] === false
+      ) {
         continue;
       }
       leaving.push(window_);
@@ -191,16 +197,17 @@ export function installTree(): void {
     // A navigation the frame intercepted fails as soon as the frame leaves the
     // document, before the tree write runs.
     for (var abortAt = 0; abortAt < leaving.length; abortAt++) {
-      if (typeof leaving[abortAt]!.__zipNavigationAbort === 'function') {
-        leaving[abortAt]!.__zipNavigationAbort!();
+      var leavingState = windowState(leaving[abortAt]);
+      if (typeof leavingState['navigationAbort'] === 'function') {
+        (leavingState['navigationAbort'] as () => void)();
       }
-      if (typeof leaving[abortAt]!.__zipNavigationDetach === 'function') {
-        leaving[abortAt]!.__zipNavigationDetach!();
+      if (typeof leavingState['navigationDetach'] === 'function') {
+        (leavingState['navigationDetach'] as () => void)();
       }
     }
     // A move keeps the document of the frame, so it aborts the navigation
     // without running the unload events.
-    if ((globalThis.__zipSuppressFrameUnload as unknown) === true) {
+    if ((zipHost.__zipSuppressFrameUnload as unknown) === true) {
       return;
     }
     for (var pendingAt = 0; pendingAt < leaving.length; pendingAt++) {
@@ -232,14 +239,14 @@ export function installTree(): void {
       try {
         for (var at = 0; at < leaving.length; at++) {
           var window_ = leaving[at]!;
-          if (window_.__zipFrameActive === false) {
+          if (windowState(window_)['frameActive'] === false) {
             continue;
           }
           fireUnload(
             window_ as unknown as LifecycleTarget,
             window_.document as unknown as LifecycleTarget | null | undefined,
           );
-          window_.__zipFrameActive = false;
+          windowState(window_)['frameActive'] = false;
         }
       } finally {
         zipHost.__zipSetUnloading(false);

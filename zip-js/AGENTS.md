@@ -96,18 +96,22 @@ into the brick and not into this crate. Never depend on `zip-engine`, `zip-ffi`,
 The JavaScript side lives in TypeScript under `src/**/*.ts`. The sources are
 real ES modules with `import` and `export`. Each bundle in
 `scripts/bundles.json` is one entry module (`entry`, for example
-`src/observable/index.ts`) of one module graph. Rolldown builds the graph into
-a private per-realm module registry written to `src/generated/js_modules.js`;
-`src/js_modules.rs` embeds it with `include_str!`, and each Rust module runs its
-entry with `js_modules::run(scope, out)`. Shared modules are emitted once and
-cached per realm, and the registry is stored on the realm's global object under
-a V8 private key, so page scripts never see it. Engine modules share a private
-per-realm host object through the `zip:host` virtual module instead of
-`globalThis.__zip*`. Do not add new `globalThis.__zip*` bridges between
+`src/observable/index.ts`) of one ES module graph. Rolldown emits one ES module
+per chunk under `src/generated/esm/` and a generated Rust table
+`src/generated/js_modules.rs`; `src/js_modules.rs` embeds the modules with
+`include_str!` and loads them with `v8::Module`. Shared modules are emitted once
+and cached per realm, so page scripts never see the module graph. Engine
+modules share a private per-realm host object through the synthetic module
+`zip:host` instead of `globalThis.__zip*`. Each Rust module runs its entry with
+`js_modules::run(scope, out)`. Do not add new `globalThis.__zip*` bridges between
 modules: use `zip:host` or import a shared module under `src/shared/` and
-register a hook from the module that owns the state. Some names stay on
-`globalThis` where the WPT harness, Rust-built page scripts or another realm
-read them. See [`agents/typescript.md`](agents/typescript.md). Typechecking uses `tsrs`, the
+register a hook from the module that owns the state. Cross-realm window state
+and the WPT harness bridge use `src/shared/window-state.ts`
+(`Symbol.for('zip.window.state')` on each window) instead of string properties
+on `globalThis`. The first compile of each embedded module creates a V8 code
+cache, reused in process and stored on disk. Audio and XPath install lazily on
+first access; other heavy domains still install eagerly. See
+[`agents/typescript.md`](agents/typescript.md). Typechecking uses `tsrs`, the
 Rust port of TypeScript 7. The generated `.js` files are not committed:
 `build.rs` runs `node scripts/build.mjs` before the crate compiles, so
 `cargo build` regenerates them when a `.ts` source or a build script changes.
@@ -124,9 +128,9 @@ After editing a `.ts` bundle, run the build, the lint and the typecheck:
 cd zip-js
 npm install      # once, installs tsrs and Oxc
 npm run types    # once per clone or WebIDL change: write generated-types/
-npm run build    # build the module registry script
+npm run build    # build the generated ES modules
 npm run dev      # watch src/, WebIDL and generators; rebuild and refresh types
-npm run check    # fails if the registry script is missing or out of date
+npm run check    # fails if a generated module file is missing or out of date
 npm run lint     # lint every bundle with Oxc (correctness + perf, no any) and tsrs-lint
 npm run format   # format src and scripts with Oxc (oxfmt)
 npm run typecheck # semantic check of every bundle

@@ -23,6 +23,7 @@ import type {
 import { matApply, matInverse } from './color-input';
 import { evaluateGradient } from './composite';
 import type { PaintGradient, PaintPattern } from './composite';
+import { windowState } from '../../shared/window-state';
 import {
   blurCoverage,
   evaluatePattern,
@@ -125,7 +126,7 @@ export function elementImageEntry(element: CanvasOwner): ImageEntry {
       return entry;
     }
   } else {
-    var preloaded = globalThis.__zipPreloadedImages as unknown as
+    var preloaded = windowState(globalThis)['preloadedImages'] as
       | Record<string, unknown>
       | null
       | undefined;
@@ -137,7 +138,7 @@ export function elementImageEntry(element: CanvasOwner): ImageEntry {
     if (hasPreloaded) {
       bytes = (preloaded as Record<string, unknown>)[src] as Uint8Array | null;
     } else {
-      var loaded = globalThis.__zipLoadedImages as unknown as
+      var loaded = windowState(globalThis)['loadedImages'] as
         | Record<string, unknown>
         | undefined
         | null;
@@ -148,8 +149,10 @@ export function elementImageEntry(element: CanvasOwner): ImageEntry {
         globalThis.top &&
         (globalThis.top as unknown) !== globalThis
       ) {
-        loaded = (globalThis.top as unknown as { __zipLoadedImages?: Record<string, unknown> })
-          .__zipLoadedImages;
+        loaded = windowState(globalThis.top)['loadedImages'] as
+          | Record<string, unknown>
+          | undefined
+          | null;
       }
       if (
         loaded === undefined ||

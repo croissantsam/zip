@@ -581,7 +581,7 @@ import {
 
   // ----- The reflected properties of a document -----
 
-  (globalThis as unknown as { __zipReflectDocument: unknown }).__zipReflectDocument = function (
+  (zipHost as unknown as { __zipReflectDocument: unknown }).__zipReflectDocument = function (
     document: (Document & { __zipReflectDocument?: boolean }) | null | undefined,
   ) {
     if (document === null || typeof document !== 'object') return;

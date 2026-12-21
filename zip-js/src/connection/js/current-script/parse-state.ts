@@ -10,13 +10,13 @@ export var DEFERRED_EXTERNAL: Array<() => void> = [];
 export var PARSING = 0;
 
 export function installParseState(): void {
-  (globalThis as unknown as { __zipBeginParse: () => void }).__zipBeginParse = function () {
+  (zipHost as unknown as { __zipBeginParse: () => void }).__zipBeginParse = function () {
     PARSING += 1;
   };
   (zipHost as unknown as { __zipIsParsing: () => boolean }).__zipIsParsing = function () {
     return PARSING > 0;
   };
-  (globalThis as unknown as { __zipEndParse: () => void }).__zipEndParse = function () {
+  (zipHost as unknown as { __zipEndParse: () => void }).__zipEndParse = function () {
     if (PARSING > 0) {
       PARSING -= 1;
     }

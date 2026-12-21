@@ -11,18 +11,18 @@
 //! URL changed under it.
 
 use crate::ScriptError;
-use crate::bindings::{error, string};
+use crate::bindings::error;
 use v8::PinScope;
 
 /// The `URLSearchParams` class and the `URL.searchParams` view of one realm.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
-  if (globalThis.__zipSearchParams === true) {
+  if (zipHost.__zipSearchParams === true) {
     return;
   }
-  globalThis.__zipSearchParams = true;
+  zipHost.__zipSearchParams = true;
 
   var LISTS = new WeakMap();
   var VIEWS = new WeakMap();
@@ -344,18 +344,13 @@ const CLASSES: &str = r#"
     },
     configurable: true
   });
-})();
+})
 "#;
 
 /// Installs `URLSearchParams` and `URL.prototype.searchParams` into the realm.
 ///
 /// It runs after the `URL` module, because the view hangs off `URL.prototype`.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate URLSearchParams"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile URLSearchParams"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install URLSearchParams"))?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, CLASSES)
+        .ok_or_else(|| error("cannot install URLSearchParams"))
 }

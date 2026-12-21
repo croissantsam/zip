@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../shared/window-state';
 import type { DeferredItem, EventLikeObject, ScriptElementLike, StreamInfo } from './types';
 import { STREAM_CONTROLS, STREAM_PENDING_SCRIPTS } from './state';
 import { errorFor } from './streaming';
@@ -121,8 +122,8 @@ export function streamScriptInfo(node: Element): StreamInfo | null {
       zipHost as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }
     ).__zipIgnoreDestructiveWrites = true;
   try {
-    var runner = globalThis.__zipEvalTrusted;
-    if (typeof runner === 'function') runner(text);
+    var runner = windowState(globalThis)['evalTrusted'];
+    if (typeof runner === 'function') (runner as (source: string) => unknown)(text);
     else if (view && typeof view.eval === 'function') view.eval(text);
     else (0, eval)(text);
     return null;
@@ -372,15 +373,22 @@ function runStreamModule(item: DeferredItem, done: () => void): void {
           done();
           return;
         }
-        (globalThis as unknown as { __zipModuleValues?: unknown }).__zipModuleValues = values;
+        var state = windowState(globalThis);
+        state['moduleValues'] = values;
         var prefix = names
           .map(function (name: string) {
-            return 'var ' + name + ' = __zipModuleValues[' + JSON.stringify(name) + '];';
+            return (
+              'var ' +
+              name +
+              ' = globalThis[Symbol.for("zip.window.state")].moduleValues[' +
+              JSON.stringify(name) +
+              '];'
+            );
           })
           .join('');
         var rest = rewritten.replace(match![0], '');
         var result = zipHost.__zipStreamEvalScript(item.node, prefix + rest, true);
-        delete (globalThis as unknown as { __zipModuleValues?: unknown }).__zipModuleValues;
+        delete state['moduleValues'];
         if (result !== null) zipHost.__zipStreamReportError(result);
         done();
       },

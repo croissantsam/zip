@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import type {
   BodyOwner,
   FetchInitBag,
@@ -45,7 +46,7 @@ import { fetch } from './fetch-core';
   (globalThis as unknown as { Request: unknown }).Request = Request;
   (globalThis as unknown as { Response: unknown }).Response = Response;
   (globalThis as unknown as { fetch: unknown }).fetch = fetch;
-  globalThis.__zipFetchReadable = function (
+  windowState(globalThis)['fetchReadable'] = function (
     input: unknown,
     init: RequestInitLike | null | undefined,
   ) {
@@ -96,8 +97,11 @@ import { fetch } from './fetch-core';
             }
             return step(next, hops + 1);
           }
+          var reportTiming = windowState(globalThis)['reportResourceTiming'] as
+            | ((name: string, initiatorType: string, duration: number) => void)
+            | undefined;
           if (
-            typeof globalThis.__zipReportResourceTiming === 'function' &&
+            typeof reportTiming === 'function' &&
             response &&
             (response.ok || response.type === 'opaque')
           ) {
@@ -106,7 +110,7 @@ import { fetch } from './fetch-core';
               if (typeof response.url === 'string' && response.url !== '') {
                 entryName = response.url;
               }
-              globalThis.__zipReportResourceTiming(entryName, 'img', Date.now() - started);
+              reportTiming(entryName, 'img', Date.now() - started);
             } catch (error) {}
           }
           return response;
@@ -115,7 +119,7 @@ import { fetch } from './fetch-core';
     }
     return step(initial, 0);
   } as unknown as (...args: unknown[]) => unknown;
-  globalThis.__zipFetchScript = function (
+  windowState(globalThis)['fetchScript'] = function (
     input: string | FetchInputLike | null | undefined,
     init: FetchInitBag | null | undefined,
     check: ((url: string) => unknown) | null | undefined,

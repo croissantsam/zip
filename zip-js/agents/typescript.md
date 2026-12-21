@@ -1,7 +1,8 @@
 # TypeScript bindings
 
 The JavaScript of `zip-js` is written in TypeScript under `src/`.
-The Rust modules embed the generated module registry with `include_str!`.
+The Rust modules embed the generated ES modules with `include_str!` and load
+them with `v8::Module`.
 
 ## Bundles
 
@@ -9,16 +10,18 @@ The Rust modules embed the generated module registry with `include_str!`.
   keeps its modules under its folder (for example `src/observable/js/`) and one
   entry module `src/<area>/index.ts` that calls its `install` function.
 - `scripts/bundles.json` lists every bundle with its entry module (`entry`) and
-  module id (`out`). Rolldown builds all entries as one CommonJS module graph;
-  `scripts/bundles.mjs` wraps the entries and shared chunks into one registry
-  script written to `src/generated/js_modules.js`. `src/js_modules.rs` embeds
-  it with `include_str!` and stores it on each realm's global under a V8 private
-  key. A Rust module installs its entry with
-  `crate::js_modules::run(scope, "src/.../out.js")`.
+  module id (`out`). Rolldown builds all entries as one ES module graph and
+  writes one ES module per chunk under `src/generated/esm/`, plus a generated
+  Rust table `src/generated/js_modules.rs`. Relative imports are rewritten to
+  canonical module ids. `src/js_modules.rs` embeds the modules with
+  `include_str!` and loads them with `v8::Module`; each module is compiled and
+  evaluated once per realm. The first compile of a module creates a V8 code
+  cache that later realms in the same process reuse. A Rust module installs
+  its entry with `crate::js_modules::run(scope, "src/.../out.js")`.
 - Shared modules are emitted once and cached per realm, so modules that import
   the same helper share one instance and its state.
-- Each realm has a private host object: the registry creates it and gives it
-  only to engine modules through the virtual module `zip:host`
+- Each realm has a private host object: Rust creates it and exports it only to
+  engine modules through the synthetic module `zip:host`
   (`import { host as zipHost } from 'zip:host'`). Page scripts cannot reach it.
   The engine state and hooks that used to live on `globalThis.__zip*` belong on
   this object; do not add new `globalThis.__zip*` bridges between modules or
@@ -33,11 +36,12 @@ The Rust modules embed the generated module registry with `include_str!`.
   hook with `crate::js_modules::lookup(scope, "__zip*")`. `lookup` checks the
   host first and then `globalThis`, so a helper that takes a dynamic hook name
   serves both. `crate::js_modules::host(scope)` returns the host object.
-- Some `globalThis.__zip*` references remain at the boundary: hooks called by
-  JavaScript that Rust evaluates in the page realm (for example inline code
-  built in `src/*.rs`), hooks called directly by the WPT harness, and
-  cross-realm properties read on another window object. Keep those names on
-  `globalThis`; do not add new ones.
+- Cross-realm flags and hooks, and the hooks shared with the WPT harness, live
+  on `windowState(window)` from `src/shared/window-state.ts`. The state record
+  is one object per window under `Symbol.for('zip.window.state')`, so another
+  realm can read it through the window object. Do not add new
+  `globalThis.__zip*` string properties. Page-visible properties such as
+  `document.__zipReferrerPolicy` stay on the document wrapper.
 - No `.ts` file under `src/` or `scripts/` may exceed 1000 lines. `npm run size`
   fails on a file over the limit or over its entry in
   `scripts/file-size-baseline.json`. Remove a baseline entry once its file is
@@ -69,9 +73,9 @@ npm run webidl # print the DOM declarations generated from WPT WebIDL
 contains `<substring>`, for example `npm run typecheck -- src/attrs/js/core.js`.
 `npm run lint -- <substring>` filters the lint pass the same way.
 
-`npm run check` verifies that the generated registry matches the current `.ts`
-sources. Cargo runs the build automatically through `build.rs`, so a committed
-`.js` is never required.
+`npm run check` verifies that the generated ES modules and module table match
+the current `.ts` sources. Cargo runs the build automatically through
+`build.rs`, so no generated file is committed.
 
 ## Editor and language server
 

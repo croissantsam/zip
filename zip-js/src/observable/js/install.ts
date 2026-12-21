@@ -3,6 +3,7 @@
 // The caller runs this after `events` and `abort`, because the source reads
 // `globalThis.EventTarget` and `globalThis.AbortSignal`.
 
+import { host as zipHost } from 'zip:host';
 import type { WhenFunction, WhenOwner } from './types';
 import { ABORT_SIGNAL, EVENT_TARGET, isObject } from './runtime';
 import { Observable } from './observable';
@@ -12,7 +13,7 @@ import { flatMap, inspect, switchMap } from './higher-order';
 import { every, find, first, forEach, last, reduce, some, toArray } from './promise-methods';
 
 export function install(): void {
-  const flag = globalThis as unknown as { __zipObservableInstalled?: boolean };
+  const flag = zipHost as unknown as { __zipObservableInstalled?: boolean };
   if (flag.__zipObservableInstalled === true) {
     return;
   }

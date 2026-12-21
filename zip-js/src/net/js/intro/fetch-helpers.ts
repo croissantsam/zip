@@ -1,3 +1,5 @@
+import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import type { PendingEntry } from './types';
 import type { AbortSignalLike, HeaderState, RequestState, ResponseState } from './types';
 import { pageUrl } from './guards';
@@ -101,7 +103,7 @@ export function absoluteUrl(href: string): string {
 // The serialized origin a request to the host carries, or `null` for a
 // document in a sandboxed frame with an opaque origin.
 export function pageOriginString() {
-  if ((globalThis as unknown as { __zipOpaqueOrigin?: boolean }).__zipOpaqueOrigin === true) {
+  if (windowState(globalThis)['opaqueOrigin'] === true) {
     return 'null';
   }
   return pageUrl();
@@ -110,7 +112,7 @@ export function pageOriginString() {
 // The page URL a response is compared against, with the opaque origin of a
 // sandboxed frame kept as `null`.
 export function pageOriginHref() {
-  if ((globalThis as unknown as { __zipOpaqueOrigin?: boolean }).__zipOpaqueOrigin === true) {
+  if (windowState(globalThis)['opaqueOrigin'] === true) {
     return 'null';
   }
   return absoluteUrl(pageUrl());
@@ -228,13 +230,13 @@ export function blobFetch(record: RequestState, url: string): ResponseState | nu
     return null;
   }
   if (
-    typeof globalThis.__zipObjectUrl !== 'function' ||
+    typeof zipHost.__zipObjectUrl !== 'function' ||
     typeof Blob !== 'function' ||
     typeof (Blob as unknown as { __bytes?: unknown }).__bytes !== 'function'
   ) {
     return null;
   }
-  var blob = globalThis.__zipObjectUrl(url);
+  var blob = zipHost.__zipObjectUrl(url);
   if (blob === undefined || blob === null) {
     return null;
   }

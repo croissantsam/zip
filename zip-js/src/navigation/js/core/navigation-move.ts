@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import {
   address,
   copyState,
@@ -49,8 +50,7 @@ export function moveNavigation(self: Navigation, type: string, url: string, init
   if (mode === 'auto') {
     mode =
       url === beforeRecord.url ||
-      (sameDocument &&
-        (globalThis as unknown as { __zipDocumentLoaded?: boolean }).__zipDocumentLoaded !== true)
+      (sameDocument && windowState(globalThis)['documentLoaded'] !== true)
         ? 'replace'
         : 'push';
   }

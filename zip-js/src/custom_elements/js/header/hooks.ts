@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import type { CustomHookElement, CustomHookNodes, CustomHookOptions, CustomNode } from './types';
 import {
   CONSTRUCTING,
@@ -81,9 +82,7 @@ if (globalThis.ShadowRoot !== undefined) {
   });
 }
 
-(
-  globalThis as unknown as { __zipCustomElementUpgradeCandidate: unknown }
-).__zipCustomElementUpgradeCandidate = function (element: CustomNode) {
+windowState(globalThis)['customElementUpgradeCandidate'] = function (element: CustomNode) {
   return upgradeCandidateLocal(element);
 };
 
@@ -165,7 +164,7 @@ if (globalThis.ShadowRoot !== undefined) {
   };
 
 // Upgrades candidate elements even while their target is disconnected.
-(globalThis as unknown as { __zipCustomElementUpgrade: unknown }).__zipCustomElementUpgrade =
+(zipHost as unknown as { __zipCustomElementUpgrade: unknown }).__zipCustomElementUpgrade =
   function (nodes: CustomHookNodes | null | undefined): void {
     if (nodes === null || nodes === undefined) {
       return;
@@ -214,7 +213,7 @@ if (globalThis.ShadowRoot !== undefined) {
 (zipHost as unknown as { __zipCustomElementDisconnect: unknown }).__zipCustomElementDisconnect =
   function (nodes: CustomHookNodes | null | undefined): void {
     if (
-      (globalThis as unknown as { __zipSuppressConnection?: boolean }).__zipSuppressConnection ===
+      (zipHost as unknown as { __zipSuppressConnection?: boolean }).__zipSuppressConnection ===
         true ||
       (zipHost as unknown as { __zipCustomElementsActive?: boolean }).__zipCustomElementsActive !==
         true
@@ -245,7 +244,7 @@ if (globalThis.ShadowRoot !== undefined) {
 // The hook after `moveBefore`: the moved node stays connected, and each
 // custom element in its shadow-including subtree runs `connectedMoveCallback`
 // when it has one, otherwise `disconnectedCallback` then `connectedCallback`.
-(globalThis as unknown as { __zipCustomElementMoved: unknown }).__zipCustomElementMoved = function (
+(zipHost as unknown as { __zipCustomElementMoved: unknown }).__zipCustomElementMoved = function (
   node: CustomHookElement | null,
 ): void {
   if (node === null || typeof node !== 'object' || node.isConnected !== true) {

@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import type { AttributeRow, AttrLike } from './types';
 import { ATTR_BRAND, STATE, XHTML_NS, checkNewAttributeName, requireElement } from './state';
 import { Attr } from './attr';
@@ -128,7 +129,7 @@ export function installBridges(): void {
   ) {
     return value !== null && typeof value === 'object' && ATTR_BRAND.has(value);
   };
-  (globalThis as unknown as { __zipAttributeFor: unknown }).__zipAttributeFor = function (
+  windowState(globalThis)['attributeFor'] = function (
     element: Element,
     row: AttributeRow,
     delegated?: boolean,

@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { dispatchHashChange, navigateFrameElement, navigateFromEnvironment } from './environment';
 import { RECORDS, S } from './state';
@@ -20,41 +21,47 @@ export function installBridges(): void {
       });
     };
 
-  (globalThis as unknown as { __zipNavigationHashChange: unknown }).__zipNavigationHashChange =
-    function (url: unknown, type: string, userInitiated: unknown, flags: NavFlags) {
-      return navigateFromEnvironment(url, undefined, type, userInitiated === true, flags || {});
-    };
+  windowState(globalThis)['navigationHashChange'] = function (
+    url: unknown,
+    type: string,
+    userInitiated: unknown,
+    flags: NavFlags,
+  ) {
+    return navigateFromEnvironment(url, undefined, type, userInitiated === true, flags || {});
+  };
 
-  (globalThis as unknown as { __zipNavigationNavigate: Function }).__zipNavigationNavigate =
-    function (url: unknown, options?: HistoryNavigateOptions) {
-      options = options && typeof options === 'object' ? options : {};
-      return navigateFromEnvironment(
-        url,
-        options.state,
-        (options.type as string) || 'push',
-        options.userInitiated === true,
-        {
-          sourceElement: options.sourceElement === undefined ? null : options.sourceElement,
-          downloadRequest: options.downloadRequest === undefined ? null : options.downloadRequest,
-          formData: options.formData === undefined ? null : options.formData,
-          formSubmission: options.formSubmission === undefined ? null : options.formSubmission,
-          sameDocument: options.sameDocument,
-          crossDocument: options.crossDocument === true,
-          replace: options.replace === true,
-          forcePush: options.forcePush === true,
-          carryState: options.carryState === true,
-          noHashChangeEvent: options.noHashChangeEvent === true,
-          skipHistorySync: options.skipHistorySync === true,
-          noScroll: options.noScroll === true,
-        },
-      );
-    };
+  windowState(globalThis)['navigationNavigate'] = function (
+    url: unknown,
+    options?: HistoryNavigateOptions,
+  ) {
+    options = options && typeof options === 'object' ? options : {};
+    return navigateFromEnvironment(
+      url,
+      options.state,
+      (options.type as string) || 'push',
+      options.userInitiated === true,
+      {
+        sourceElement: options.sourceElement === undefined ? null : options.sourceElement,
+        downloadRequest: options.downloadRequest === undefined ? null : options.downloadRequest,
+        formData: options.formData === undefined ? null : options.formData,
+        formSubmission: options.formSubmission === undefined ? null : options.formSubmission,
+        sameDocument: options.sameDocument,
+        crossDocument: options.crossDocument === true,
+        replace: options.replace === true,
+        forcePush: options.forcePush === true,
+        carryState: options.carryState === true,
+        noHashChangeEvent: options.noHashChangeEvent === true,
+        skipHistorySync: options.skipHistorySync === true,
+        noScroll: options.noScroll === true,
+      },
+    );
+  };
 
   zipHost.__zipNavigationHistoryReload = function () {
     return S.instance.reload();
   };
 
-  globalThis.__zipNavigationSrcdoc = function (url) {
+  windowState(globalThis)['navigationSrcdoc'] = function (url: unknown) {
     abortOngoing();
     var destinationRecord = {
       url: String(url),

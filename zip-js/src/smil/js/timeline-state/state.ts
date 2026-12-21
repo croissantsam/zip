@@ -29,9 +29,7 @@ export var TIMELINE_VERSION = 0;
 export function bumpTimeline() {
   TIMELINE_VERSION++;
 }
-export var PREVIOUS = globalThis.__zipSvgAnimatedValue as unknown as (
-  ...args: unknown[]
-) => unknown;
+export var PREVIOUS = zipHost.__zipSvgAnimatedValue as unknown as (...args: unknown[]) => unknown;
 
 export function now() {
   return Date.now();
@@ -51,7 +49,7 @@ var FIRST_SVG = new WeakMap<object, { revision: number; root: Element | null }>(
 // A node outside any SVG asks for the first SVG of its document, so SMIL
 // times reach its computed style. The answer is cached by DOM revision.
 function firstSvg(document_: Document): Element | null {
-  var revisionHook = (globalThis as unknown as { __zipDocumentRevision?: () => number })
+  var revisionHook = (zipHost as unknown as { __zipDocumentRevision?: () => number })
     .__zipDocumentRevision;
   var revision = typeof revisionHook === 'function' ? revisionHook() : -1;
   var cached = revision !== -1 ? FIRST_SVG.get(document_ as object) : undefined;

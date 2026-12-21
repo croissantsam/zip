@@ -30,7 +30,7 @@ installAnimHook(
   TRANSITIONS,
 );
 
-(globalThis as unknown as { __zipSvgAnimatedValue: unknown }).__zipSvgAnimatedValue = animatedValue;
+(zipHost as unknown as { __zipSvgAnimatedValue: unknown }).__zipSvgAnimatedValue = animatedValue;
 (zipHost as unknown as { __zipElementHasAnimations: unknown }).__zipElementHasAnimations =
   function (element: object) {
     if (WA.get(element) !== undefined) return true;

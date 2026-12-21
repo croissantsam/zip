@@ -4,6 +4,7 @@ import { ACTIVE, stateOf } from './state';
 import { fireUpload } from './upload';
 import { XMLHttpRequest } from './xhr';
 import { hasTrustedEvent, makeTrustedEvent } from '../../../shared/trusted-event';
+import { windowState } from '../../../shared/window-state';
 
 export function headerValue(state: XhrState, name: string): [string, string] | null {
   for (var index = 0; index < state.headers_sent.length; index++) {
@@ -51,10 +52,10 @@ export function objectUrlOf(url: unknown): unknown {
   if (typeof url !== 'string' || url.slice(0, 5) !== 'blob:') {
     return undefined;
   }
-  if (typeof globalThis.__zipObjectUrl !== 'function') {
+  if (typeof zipHost.__zipObjectUrl !== 'function') {
     return undefined;
   }
-  return globalThis.__zipObjectUrl(url);
+  return zipHost.__zipObjectUrl(url);
 }
 
 // The one range of a `Range` header, or `null` when Fetch answers with a
@@ -195,8 +196,9 @@ export function responseTotal(headers: [string, string][]): number {
 }
 
 export function reportListenerError(error: unknown): void {
-  if (typeof globalThis.__zipReportException === 'function') {
-    globalThis.__zipReportException(error);
+  var reportException = windowState(globalThis)['reportException'];
+  if (typeof reportException === 'function') {
+    (reportException as (...args: unknown[]) => unknown)(error);
   }
 }
 
@@ -259,8 +261,9 @@ export function cancelNetwork(request: ZipXhrRequest): void {
 // network timers gets it through its own hook; another host uses the plain
 // timer of the page.
 export function scheduleTimer(callback: () => void, delay: number): unknown {
-  if (typeof globalThis.__zipRequestTimer === 'function') {
-    return globalThis.__zipRequestTimer(callback, delay);
+  var requestTimer = windowState(globalThis)['requestTimer'];
+  if (typeof requestTimer === 'function') {
+    return (requestTimer as (callback: () => void, delay: number) => unknown)(callback, delay);
   }
   return globalThis.setTimeout(callback, delay);
 }

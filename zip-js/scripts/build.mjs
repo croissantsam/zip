@@ -1,9 +1,10 @@
-// Compiles the TypeScript module graphs of zip-js into the private module
-// registry script that `src/js_modules.rs` embeds with `include_str!`.
+// Compiles the TypeScript module graphs of zip-js into native ES modules that
+// `src/js_modules.rs` loads with V8 modules.
 //
-// Each bundle in `scripts/bundles.json` is one entry module of a single module
-// graph. Shared modules are emitted once as chunks and required by every entry
-// that imports them. `src/generated/js_modules.js` holds the registry, and
+// Each bundle in `scripts/bundles.json` is one entry module of a single ES
+// module graph. Shared modules are emitted once as chunks and imported by
+// every entry that uses them. `src/generated/esm/` holds the chunks, and
+// `src/generated/js_modules.rs` lists them for `include_str!`;
 // `js_modules::run(scope, out)` runs one entry per realm.
 //
 // Modes (in zip-js):
@@ -58,12 +59,12 @@ async function run(mode) {
     }
   }
   if (mode === 'check') {
-    if (ok) console.log(`checked ${results.length} bundles, all up to date`);
+    if (ok) console.log(`checked ${results.length} generated files, all up to date`);
   } else if (mode === 'watch') {
     console.log(ok ? `rebuilt, ${changed} files changed` : 'build failed');
   } else {
     if (ok) {
-      console.log(`bundled ${results.length} bundles, wrote ${changed} .js files`);
+      console.log(`wrote ${results.length} generated files (${changed} changed)`);
     }
   }
   return ok;

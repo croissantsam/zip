@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../shared/window-state';
 type ZipWorkerScopeGlobals = {
   __zipWorkerShared?: boolean;
   __zipWorkerSharedPort?: ZipWorkerPort | null;
@@ -101,7 +102,7 @@ interface ZipWorkerPort {
     };
   }
   (globalThis as unknown as { location: unknown }).location = locationObject;
-  (globalThis as unknown as ZipWorkerScopeGlobals).__zipCSPWorkerDocument = {
+  (zipHost as unknown as ZipWorkerScopeGlobals).__zipCSPWorkerDocument = {
     URL: href,
     baseURI: href,
     defaultView: globalThis,
@@ -118,14 +119,14 @@ interface ZipWorkerPort {
         var mixedScript = zipHost.__zipMixedContentURL(
           resolved,
           'script',
-          globalThis.__zipCSPWorkerDocument,
+          zipHost.__zipCSPWorkerDocument,
         );
         if (mixedScript === null) {
           throw new globalThis.DOMException('The script could not be loaded', 'NetworkError');
         }
         resolved = mixedScript as string;
       }
-      var cspDocument = globalThis.__zipCSPWorkerDocument || globalThis.__zipCSPOwnerDocument;
+      var cspDocument = zipHost.__zipCSPWorkerDocument || zipHost.__zipCSPOwnerDocument;
       if (
         cspDocument &&
         typeof zipHost.__zipCSPAllowFetch === 'function' &&
@@ -133,9 +134,10 @@ interface ZipWorkerPort {
       ) {
         throw new globalThis.DOMException('The script could not be loaded', 'NetworkError');
       }
+      var realmPolicy = windowState(globalThis)['referrerPolicy'];
       var policy =
-        typeof globalThis.__zipReferrerPolicy === 'string' && globalThis.__zipReferrerPolicy !== ''
-          ? globalThis.__zipReferrerPolicy
+        typeof realmPolicy === 'string' && realmPolicy !== ''
+          ? realmPolicy
           : 'strict-origin-when-cross-origin';
       var text = zipHost.__zipWorkerLoadScript(resolved, href, policy);
       if (typeof text !== 'string') {
@@ -145,14 +147,15 @@ interface ZipWorkerPort {
     }
   };
   zipHost.__zipModuleImportContext = function () {
+    var realmPolicy = windowState(globalThis)['referrerPolicy'];
     var policy =
-      typeof globalThis.__zipReferrerPolicy === 'string' && globalThis.__zipReferrerPolicy !== ''
-        ? globalThis.__zipReferrerPolicy
+      typeof realmPolicy === 'string' && realmPolicy !== ''
+        ? realmPolicy
         : 'strict-origin-when-cross-origin';
     return [String(zipHost.__zipWorkerUrl || href), policy];
   };
   zipHost.__zipCSPAllowModule = function (url, kind) {
-    var doc = globalThis.__zipCSPOwnerDocument || globalThis.__zipCSPWorkerDocument;
+    var doc = zipHost.__zipCSPOwnerDocument || zipHost.__zipCSPWorkerDocument;
     if (doc && typeof zipHost.__zipCSPAllowFetch === 'function') {
       var moduleKind = kind ? String(kind).toLowerCase() : 'javascript';
       var directive = 'worker-src';

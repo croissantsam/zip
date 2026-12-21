@@ -11,7 +11,7 @@ import {
 } from './stylesheets';
 import type { StyleItem } from './computed-values';
 
-export var previousAttributeSet = globalThis.__zipAttributeSet;
+export var previousAttributeSet = zipHost.__zipAttributeSet;
 
 export var previousAttributeSetNS = zipHost.__zipAttributeSetNS;
 
@@ -51,7 +51,7 @@ var SHEET_KEY_CACHE = new WeakMap<
 // stays cached until the tree changes, while the key still reads the live
 // rules and attributes of every node.
 function sheetNodes(document_: Document): Element[] {
-  var revisionHook = (globalThis as unknown as { __zipDocumentRevision?: () => number })
+  var revisionHook = (zipHost as unknown as { __zipDocumentRevision?: () => number })
     .__zipDocumentRevision;
   var revision = typeof revisionHook === 'function' ? revisionHook() : -1;
   var cached = SHEET_NODES.get(document_ as object);
@@ -70,7 +70,7 @@ export function stylesheetKey(document_: Document): string {
     var scopedKey = S.COMPUTED_SCOPE_KEYS.get(document_);
     if (scopedKey !== undefined) return scopedKey;
   }
-  var revisionHook = (globalThis as unknown as { __zipDocumentRevision?: () => number })
+  var revisionHook = (zipHost as unknown as { __zipDocumentRevision?: () => number })
     .__zipDocumentRevision;
   var revision = typeof revisionHook === 'function' ? revisionHook() : -1;
   var keyCached = revision !== -1 ? SHEET_KEY_CACHE.get(document_ as object) : undefined;
@@ -263,7 +263,7 @@ export function stylesheetItems(element: Element): StyleItem[] {
   var items: StyleItem[] = [];
   var animated =
     !S.SKIP_ANIMATED_LOOKUP &&
-    typeof globalThis.__zipSvgAnimatedValue === 'function' &&
+    typeof zipHost.__zipSvgAnimatedValue === 'function' &&
     elementHasAnimations(element);
   var rules = documentStylesheets(element).matchable;
   for (var index = 0; index < rules.length; index++) {
@@ -297,7 +297,7 @@ export function stylesheetItems(element: Element): StyleItem[] {
           var classText = element.getAttribute('class');
           if (animated) {
             try {
-              var animatedClass = globalThis.__zipSvgAnimatedValue(element, 'class');
+              var animatedClass = zipHost.__zipSvgAnimatedValue(element, 'class');
               if (animatedClass !== null && animatedClass !== undefined)
                 classText = String(animatedClass);
             } catch (error) {}

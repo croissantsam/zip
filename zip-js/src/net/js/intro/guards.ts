@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import { toByteString } from './bytes';
 import type { HeaderState, MimeType } from './types';
 // ---------------------------------------------------------------- names --
@@ -152,7 +153,7 @@ export function pageUrl() {
   ) {
     return location.href;
   }
-  var realm = globalThis.__zipRealmDocumentUrl;
+  var realm = windowState(globalThis)['realmDocumentUrl'];
   if (
     typeof realm === 'string' &&
     realm !== '' &&
@@ -185,9 +186,9 @@ export function pageUrl() {
 // have no URL to send, while a `srcdoc` document uses the address of the
 // document that embeds it.
 export function defaultReferrer() {
-  if ((globalThis as unknown as { __zipOpaqueOrigin?: boolean }).__zipOpaqueOrigin === true)
-    return '';
-  var realm = (globalThis as unknown as { __zipRealmDocumentUrl?: unknown }).__zipRealmDocumentUrl;
+  var state = windowState(globalThis);
+  if (state['opaqueOrigin'] === true) return '';
+  var realm = state['realmDocumentUrl'];
   if (realm === 'about:blank') return '';
   var url = pageUrl();
   if (url === 'about:srcdoc') {

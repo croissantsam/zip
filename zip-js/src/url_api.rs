@@ -15,7 +15,7 @@
 //! the href of the location.
 
 use crate::ScriptError;
-use crate::bindings::{error, set_function, string};
+use crate::bindings::{error, string};
 use std::cell::RefCell;
 use v8::{FunctionCallbackArguments, Global, Local, PinScope, ReturnValue, Value};
 use zip_net::Url;
@@ -35,13 +35,13 @@ pub(crate) fn clear() {
 
 /// The `URL` class of one realm.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
-  if (globalThis.__zipUrlClasses === true) {
+  if (zipHost.__zipUrlClasses === true) {
     return;
   }
-  globalThis.__zipUrlClasses = true;
+  zipHost.__zipUrlClasses = true;
 
   var FIELDS = ['href', 'origin', 'protocol', 'username', 'password', 'host',
                 'hostname', 'port', 'pathname', 'search', 'hash'];
@@ -49,22 +49,22 @@ const CLASSES: &str = r#"
   var OBJECT_URLS = new Map();
   var OBJECT_URL_ID = 0;
   function objectPut(url, blob) {
-    if (typeof globalThis.__zipObjectUrlPut === 'function') {
-      globalThis.__zipObjectUrlPut(url, blob);
+    if (typeof zipHost.__zipObjectUrlPut === 'function') {
+      zipHost.__zipObjectUrlPut(url, blob);
     } else {
       OBJECT_URLS.set(url, blob);
     }
   }
   function objectGet(url) {
-    if (typeof globalThis.__zipObjectUrlGet === 'function') {
-      var found = globalThis.__zipObjectUrlGet(url);
+    if (typeof zipHost.__zipObjectUrlGet === 'function') {
+      var found = zipHost.__zipObjectUrlGet(url);
       return found === null ? undefined : found;
     }
     return OBJECT_URLS.get(url);
   }
   function objectDelete(url) {
-    if (typeof globalThis.__zipObjectUrlDelete === 'function') {
-      globalThis.__zipObjectUrlDelete(url);
+    if (typeof zipHost.__zipObjectUrlDelete === 'function') {
+      zipHost.__zipObjectUrlDelete(url);
     } else {
       OBJECT_URLS.delete(url);
     }
@@ -104,7 +104,7 @@ const CLASSES: &str = r#"
     if (!new.target) {
       throw new TypeError("Failed to construct 'URL': use 'new'");
     }
-    var flat = globalThis.__zipUrlParse(String(input), baseText(base));
+    var flat = zipHost.__zipUrlParse(String(input), baseText(base));
     if (typeof flat !== 'string') {
       throw new TypeError("Failed to construct 'URL': Invalid URL");
     }
@@ -120,13 +120,13 @@ const CLASSES: &str = r#"
         }
         var parts = partsOf(this);
         if (name === 'href') {
-          var flat = globalThis.__zipUrlParse(String(value), null);
+          var flat = zipHost.__zipUrlParse(String(value), null);
           if (typeof flat === 'string') {
             PARTS.set(this, split(flat));
           }
           return;
         }
-        var next = globalThis.__zipUrlSet(parts.href, name, String(value));
+        var next = zipHost.__zipUrlSet(parts.href, name, String(value));
         if (typeof next === 'string') {
           PARTS.set(this, split(next));
         }
@@ -145,7 +145,7 @@ const CLASSES: &str = r#"
     if (arguments.length < 1) {
       return false;
     }
-    return typeof globalThis.__zipUrlParse(String(input), baseText(base)) === 'string';
+    return typeof zipHost.__zipUrlParse(String(input), baseText(base)) === 'string';
   };
   URL.createObjectURL = function createObjectURL(blob) {
     if (arguments.length < 1) {
@@ -179,16 +179,13 @@ const CLASSES: &str = r#"
   };
   // A `fetch` or an `XMLHttpRequest` of this realm reads the blob behind an
   // object URL through this lookup, so the bytes never leave the realm.
-  Object.defineProperty(globalThis, '__zipObjectUrl', {
-    value: function (url) { return objectGet(String(url)); },
-    writable: true, configurable: true
-  });
+  zipHost.__zipObjectUrl = function (url) { return objectGet(String(url)); };
   Object.defineProperty(URL.prototype, Symbol.toStringTag, {
     value: 'URL', configurable: true
   });
 
   globalThis.URL = URL;
-})();
+})
 "#;
 
 /// The eleven fields of a parsed URL, with a NUL between them.
@@ -223,18 +220,26 @@ fn flatten(url: &Url) -> String {
 
 /// Installs `URL` and its bridge into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    crate::js_modules::set_function(scope, "__zipUrlParse", url_parse);
+    crate::js_modules::set_function(scope, "__zipUrlSet", url_set);
+    crate::js_modules::set_function(scope, "__zipObjectUrlPut", object_url_put);
+    crate::js_modules::set_function(scope, "__zipObjectUrlGet", object_url_get);
+    crate::js_modules::set_function(scope, "__zipObjectUrlDelete", object_url_delete);
+    let Some(host) = crate::js_modules::host(scope) else {
+        return Err(error("cannot create the host object for the URL class"));
+    };
     let source = string(scope, CLASSES).ok_or_else(|| error("cannot allocate the URL class"))?;
     let script = v8::Script::compile(scope, source, None)
         .ok_or_else(|| error("cannot compile the URL class"))?;
-    script
+    let value = script
         .run(scope)
         .ok_or_else(|| error("cannot install the URL class"))?;
-    let global = scope.get_current_context().global(scope);
-    set_function(scope, global, "__zipUrlParse", url_parse);
-    set_function(scope, global, "__zipUrlSet", url_set);
-    set_function(scope, global, "__zipObjectUrlPut", object_url_put);
-    set_function(scope, global, "__zipObjectUrlGet", object_url_get);
-    set_function(scope, global, "__zipObjectUrlDelete", object_url_delete);
+    let Some(function) = Local::<v8::Function>::try_from(value).ok() else {
+        return Err(error("cannot install the URL class"));
+    };
+    function
+        .call(scope, host.into(), &[host.into()])
+        .ok_or_else(|| error("cannot install the URL class"))?;
     Ok(())
 }
 

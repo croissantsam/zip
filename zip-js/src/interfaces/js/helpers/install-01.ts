@@ -64,6 +64,7 @@ import { indeterminateOf, optionsCollection } from './select-output';
 import { resetControls } from './validation-validity';
 import { selectWithPseudo, submitFormFrom } from './validity-details';
 import { performCommand } from './dialog-open';
+import { windowState } from '../../../shared/window-state';
 
 if (typeof zipHost.__zipLiveNodeList === 'function') {
   var wrapSelectors = function (prototype: object) {
@@ -88,8 +89,8 @@ if (typeof zipHost.__zipLiveNodeList === 'function') {
     }
   };
   wrapSelectors(Element.prototype);
-  if (globalThis.__zipParentNode !== null && typeof globalThis.__zipParentNode === 'object') {
-    wrapSelectors(globalThis.__zipParentNode);
+  if (zipHost.__zipParentNode !== null && typeof zipHost.__zipParentNode === 'object') {
+    wrapSelectors(zipHost.__zipParentNode);
   }
   if (typeof globalThis.Document === 'function') {
     wrapSelectors(globalThis.Document.prototype);
@@ -108,7 +109,7 @@ zipHost.__zipAdoptElement = adopt as unknown as (...args: unknown[]) => unknown;
 
 zipHost.__zipAdoptTree = adoptTree as unknown as (...args: unknown[]) => unknown;
 
-globalThis.__zipUserInputValue = function (element: El, raw: unknown) {
+windowState(globalThis)['userInputValue'] = function (element: El, raw: unknown) {
   if (element === null || typeof element !== 'object') return;
   var text = String(raw);
   if (inputType(element) === 'number' && isValidFloat(text) === false) {

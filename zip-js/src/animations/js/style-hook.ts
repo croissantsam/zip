@@ -33,7 +33,7 @@ var KEYFRAMES_DOC = new WeakMap<object, { revision: number; text: string; has: b
 // revision, so a property lookup does not walk the document for every
 // element. The style text is the fallback when no revision hook exists.
 export function hasKeyframes(document_: StyleDocument): boolean {
-  var revisionHook = (globalThis as unknown as { __zipDocumentRevision?: () => number })
+  var revisionHook = (zipHost as unknown as { __zipDocumentRevision?: () => number })
     .__zipDocumentRevision;
   var revision = typeof revisionHook === 'function' ? revisionHook() : -1;
   var cached = KEYFRAMES_DOC.get(document_ as object);
@@ -153,6 +153,6 @@ export function installAnimHook(
     return any ? props : null;
   }
   (
-    globalThis as unknown as { __zipElementAnimatedProperties: unknown }
+    zipHost as unknown as { __zipElementAnimatedProperties: unknown }
   ).__zipElementAnimatedProperties = animatedProperties;
 }

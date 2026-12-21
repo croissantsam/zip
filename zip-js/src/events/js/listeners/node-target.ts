@@ -20,8 +20,8 @@ if (
 // wrapper of any node of one document reaches the same listener list. A
 // worker realm has no document and no node prototypes.
 export var nodePrototype =
-  (globalThis.__zipPrototypes as unknown as { node?: unknown } | undefined) &&
-  (globalThis.__zipPrototypes as unknown as { node?: unknown }).node;
+  (zipHost.__zipPrototypes as unknown as { node?: unknown } | undefined) &&
+  (zipHost.__zipPrototypes as unknown as { node?: unknown }).node;
 if (nodePrototype !== undefined && nodePrototype !== null) {
   Object.defineProperty(nodePrototype, 'addEventListener', {
     value: addEventListener,

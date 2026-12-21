@@ -16,8 +16,9 @@
 //! `k` (keywords), `i` (invalid value default), `nc` (non-canonical map),
 //! `q` (nullable), `lo` and `hi` (the bounds of a clamp).
 
-/// The table script: it stores the table on the global object for the engine.
-pub(super) const TABLE_JS: &str = r#"globalThis.__zipReflectTable = {
+/// The table script: it stores the table on the host object for the engine.
+pub(super) const TABLE_JS: &str = r#"(function (zipHost) {
+zipHost.__zipReflectTable = {
   a: {"target":"s","download":"s","ping":"s","rel":"s","hreflang":"s","type":"s","referrerPolicy":{"t":"e","k":["","no-referrer","no-referrer-when-downgrade","same-origin","origin","strict-origin","origin-when-cross-origin","strict-origin-when-cross-origin","unsafe-url"]},"href":"u","coords":"s","charset":"s","name":"s","rev":"s","shape":"s"},
   em: {},
   strong: {},
@@ -136,4 +137,6 @@ pub(super) const TABLE_JS: &str = r#"globalThis.__zipReflectTable = {
   figcaption: {},
   main: {},
   div: {"align":"s"}
-};"#;
+};
+})
+"#;

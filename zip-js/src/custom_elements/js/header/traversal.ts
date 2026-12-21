@@ -104,8 +104,8 @@ export function registryFor(element: CustomNode): object {
     }
     root = parent;
   }
-  if (typeof globalThis.__zipShadowHost === 'function') {
-    var host = globalThis.__zipShadowHost(root);
+  if (typeof zipHost.__zipShadowHost === 'function') {
+    var host = zipHost.__zipShadowHost(root);
     if (host !== null && host !== undefined) {
       var chosen = ROOT_REGISTRY.get(root);
       if (chosen !== undefined) {

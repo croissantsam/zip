@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import type { ZipCspAssign, ZipCspDocument, ZipCspPolicy } from './types';
 export function splitPolicyList(text: string): string[] {
   var parts: string[] = [];
@@ -113,7 +114,7 @@ export function installPolicy(): void {
     return result;
   };
 
-  (globalThis as unknown as ZipCspAssign).__zipCSPAddPolicy = function (
+  windowState(globalThis)['cspAddPolicy'] = function (
     document_: ZipCspDocument | null | undefined,
     text: unknown,
     disposition: unknown,

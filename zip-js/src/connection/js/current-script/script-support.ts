@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import { SVG } from './parse-state';
 import { report } from './report';
 import type { ConnDocument, ConnNode, ConnView } from './types';
@@ -224,8 +225,11 @@ export function fireScriptEvent(node: ConnNode, type: string): void {
     var handler = node.onload;
     if (typeof handler === 'function') {
       try {
-        if (typeof globalThis.__zipInvokeEventHandler === 'function') {
-          globalThis.__zipInvokeEventHandler(handler, node, event);
+        var invokeHandler = windowState(globalThis)['invokeEventHandler'] as
+          | ((handler: unknown, node: unknown, event: Event) => void)
+          | undefined;
+        if (typeof invokeHandler === 'function') {
+          invokeHandler(handler, node, event);
         } else {
           (handler as (...args: unknown[]) => unknown).call(node, event);
         }

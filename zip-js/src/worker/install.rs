@@ -194,21 +194,22 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
             context.set_security_token(token);
         }
         install_worker(scope, url, shared, referrer_policy, secure)?;
-        let global = scope.get_current_context().global(scope);
-        if let Some(owner) = owner
-            && let Some(key) = string(scope, "__zipCSPOwnerDocument")
-        {
-            global.set(scope, key.into(), Local::new(scope, owner));
+        if let Some(host) = crate::js_modules::host(scope) {
+            if let Some(owner) = owner
+                && let Some(key) = string(scope, "__zipCSPOwnerDocument")
+            {
+                host.set(scope, key.into(), Local::new(scope, owner));
+            }
+            if let Some(text) = csp
+                && let Some(key) = string(scope, "__zipWorkerCSP")
+                && let Some(value) = string(scope, text)
+            {
+                host.set(scope, key.into(), value.into());
+            }
         }
-        if let Some(text) = csp
-            && let Some(key) = string(scope, "__zipWorkerCSP")
-            && let Some(value) = string(scope, text)
-        {
-            global.set(scope, key.into(), value.into());
-        }
-        let _ = crate::eval_in_scope(
+        let _ = crate::js_modules::run_with_host(
             scope,
-            "if (globalThis.__zipCSPWorkerDocument) { if (globalThis.__zipCSPOwnerDocument && typeof globalThis.__zipCSPInherit === 'function') { globalThis.__zipCSPInherit(globalThis.__zipCSPOwnerDocument, globalThis.__zipCSPWorkerDocument); } if (typeof globalThis.__zipWorkerCSP === 'string' && globalThis.__zipWorkerCSP !== '' && typeof globalThis.__zipCSPAddPolicy === 'function') { globalThis.__zipCSPAddPolicy(globalThis.__zipCSPWorkerDocument, globalThis.__zipWorkerCSP, 'enforce'); } }",
+            "(function (zipHost) { if (zipHost.__zipCSPWorkerDocument) { if (zipHost.__zipCSPOwnerDocument && typeof zipHost.__zipCSPInherit === 'function') { zipHost.__zipCSPInherit(zipHost.__zipCSPOwnerDocument, zipHost.__zipCSPWorkerDocument); } var window_state = globalThis[Symbol.for('zip.window.state')]; if (typeof zipHost.__zipWorkerCSP === 'string' && zipHost.__zipWorkerCSP !== '' && window_state && typeof window_state.cspAddPolicy === 'function') { window_state.cspAddPolicy(zipHost.__zipCSPWorkerDocument, zipHost.__zipWorkerCSP, 'enforce'); } } })",
         );
     }
     let context_handle = Global::new(scope, context);
@@ -280,7 +281,6 @@ fn install_worker(
     // A worker can create nested workers, so it has the page-side Worker
     // class and its delivery hooks too.
     super::install(scope)?;
-    let global = scope.get_current_context().global(scope);
     if let Some(value) = string(scope, url)
         && let Some(key) = string(scope, "__zipWorkerUrl")
         && let Some(host) = crate::js_modules::host(scope)
@@ -294,9 +294,14 @@ fn install_worker(
     }
     if let Some(policy) = referrer_policy
         && let Some(value) = string(scope, policy)
-        && let Some(key) = string(scope, "__zipReferrerPolicy")
+        && let Some(host) = crate::js_modules::host(scope)
+        && let Some(key) = string(scope, "__zipWorkerReferrerPolicy")
     {
-        global.set(scope, key.into(), value.into());
+        host.set(scope, key.into(), value.into());
+        let _ = crate::js_modules::run_with_host(
+            scope,
+            "(function (zipHost) { var key = Symbol.for('zip.window.state'); var state = globalThis[key]; if (!state || typeof state !== 'object') { state = {}; Object.defineProperty(globalThis, key, { value: state, writable: true, configurable: true }); } state.referrerPolicy = zipHost.__zipWorkerReferrerPolicy; })",
+        );
     }
     crate::js_modules::set_function(scope, "__zipWorkerPostMessage", worker_post_message);
     crate::js_modules::set_function(scope, "__zipWorkerClose", worker_close);

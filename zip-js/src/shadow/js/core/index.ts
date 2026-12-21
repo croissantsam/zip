@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import type { ShadowElement, ShadowInit } from './state';
 import {
   OPEN,
@@ -160,8 +161,7 @@ import {
     return root;
   }
 
-  (globalThis as unknown as { __zipAttachShadowHere: unknown }).__zipAttachShadowHere =
-    attachShadowHere;
+  windowState(globalThis)['attachShadowHere'] = attachShadowHere;
 
   // `Element.attachShadow` and `Element.shadowRoot`.
   var proto = Element.prototype;
@@ -177,16 +177,17 @@ import {
           owner !== undefined &&
           typeof zipHost.__zipRealmGlobalOfDocument === 'function'
         ) {
-          var ownerRealm = zipHost.__zipRealmGlobalOfDocument(owner) as unknown as {
-            __zipAttachShadowHere: (element: unknown, init: unknown) => unknown;
-          } | null;
+          var ownerRealm = zipHost.__zipRealmGlobalOfDocument(owner) as unknown as object | null;
+          var ownerAttach = windowState(ownerRealm)['attachShadowHere'] as
+            | ((element: unknown, init: unknown) => unknown)
+            | undefined;
           if (
             ownerRealm !== null &&
             ownerRealm !== undefined &&
             ownerRealm !== globalThis &&
-            typeof ownerRealm.__zipAttachShadowHere === 'function'
+            typeof ownerAttach === 'function'
           ) {
-            return ownerRealm.__zipAttachShadowHere(this, init);
+            return ownerAttach(this, init);
           }
         }
         return attachShadowHere(this, init);
@@ -486,9 +487,7 @@ import {
     configurable: true,
   });
 
-  (globalThis as unknown as { __zipShadowHost: unknown }).__zipShadowHost = function (
-    node: unknown,
-  ) {
+  (zipHost as unknown as { __zipShadowHost: unknown }).__zipShadowHost = function (node: unknown) {
     var record = rootRecord(node);
     return record === undefined ? null : record.host;
   };
@@ -563,8 +562,8 @@ import {
       return value === null ? '' : String(value);
     },
     set: function (this: SlotElement, value: unknown) {
-      if (typeof globalThis.__zipAttributeSet === 'function') {
-        globalThis.__zipAttributeSet(this, 'slot', String(value));
+      if (typeof zipHost.__zipAttributeSet === 'function') {
+        zipHost.__zipAttributeSet(this, 'slot', String(value));
       }
     },
     enumerable: true,
@@ -578,7 +577,7 @@ import {
     },
     configurable: true,
   });
-  var textPrototypes = globalThis.__zipPrototypes as unknown as { text?: object } | undefined;
+  var textPrototypes = zipHost.__zipPrototypes as unknown as { text?: object } | undefined;
   if (textPrototypes && textPrototypes.text) {
     Object.defineProperty(textPrototypes.text, 'assignedSlot', {
       get: function (this: SlotElement) {

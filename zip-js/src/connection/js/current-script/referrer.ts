@@ -2,6 +2,8 @@ import type { ConnDocument, ConnNode } from './types';
 
 // may name. The legacy meta value `origin-when-crossorigin` is the
 // `origin-when-cross-origin` policy, as the referrer policy standard says.
+import { windowState } from '../../../shared/window-state';
+
 export var REFERRER_POLICIES = [
   'no-referrer',
   'no-referrer-when-downgrade',
@@ -68,7 +70,7 @@ export function policyPageUrl(document_: ConnDocument | null | undefined): strin
   ) {
     return here;
   }
-  var realm = globalThis.__zipRealmDocumentUrl as unknown as string;
+  var realm = windowState(globalThis)['realmDocumentUrl'] as unknown as string;
   if (
     typeof realm === 'string' &&
     realm !== '' &&
@@ -138,11 +140,14 @@ export function processMeta(node: ConnNode): void {
   if (equivValue === 'content-security-policy') {
     var cspDocument = node.ownerDocument || (globalThis.document as ConnDocument);
     var cspContent = node.getAttribute('content');
+    var cspAddPolicy = windowState(globalThis)['cspAddPolicy'] as
+      | ((document_: unknown, text: unknown, disposition: unknown, source?: unknown) => void)
+      | undefined;
     if (
       cspContent !== null &&
       cspDocument !== null &&
       cspDocument !== undefined &&
-      typeof globalThis.__zipCSPAddPolicy === 'function'
+      typeof cspAddPolicy === 'function'
     ) {
       var inHead = false;
       var ancestor = node.parentNode;
@@ -154,7 +159,7 @@ export function processMeta(node: ConnNode): void {
         ancestor = ancestor.parentNode;
       }
       if (inHead) {
-        globalThis.__zipCSPAddPolicy(cspDocument, String(cspContent), 'enforce');
+        cspAddPolicy(cspDocument, String(cspContent), 'enforce');
       }
     }
     return;

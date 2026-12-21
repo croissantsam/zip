@@ -53,8 +53,7 @@ pub(super) fn node_is_connected(scope: &mut PinScope<'_, '_>, node: NodeId) -> b
     }
     // A shadow root is detached in the DOM arena; its host gives connection.
     let global = scope.get_current_context().global(scope);
-    if let Some(key) = string(scope, "__zipShadowHost")
-        && let Some(hook) = global.get(scope, key.into())
+    if let Some(hook) = crate::js_modules::lookup(scope, "__zipShadowHost")
         && hook.is_function()
     {
         let hook = hook.cast::<v8::Function>();

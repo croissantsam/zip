@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import type { RequestSnapshot } from './types';
 import type {
   AbortSignalLike,
@@ -33,7 +34,7 @@ export function fetch(input: unknown, init?: RequestInitLike | null): Promise<Re
 // load does before the page sees anything.
 export function cspDocument(): unknown {
   if (typeof document !== 'undefined' && document !== null) return document;
-  if (globalThis.__zipCSPWorkerDocument) return globalThis.__zipCSPWorkerDocument;
+  if (zipHost.__zipCSPWorkerDocument) return zipHost.__zipCSPWorkerDocument;
   return null;
 }
 
@@ -289,12 +290,11 @@ export function fetchInternalCore(
         'string'
     ) {
       documentPolicy = (document as unknown as { __zipReferrerPolicy: string }).__zipReferrerPolicy;
-    } else if (
-      typeof (globalThis as unknown as { __zipReferrerPolicy?: unknown }).__zipReferrerPolicy ===
-      'string'
-    ) {
-      documentPolicy = (globalThis as unknown as { __zipReferrerPolicy: string })
-        .__zipReferrerPolicy;
+    } else {
+      var realmPolicy = windowState(globalThis)['referrerPolicy'];
+      if (typeof realmPolicy === 'string') {
+        documentPolicy = realmPolicy;
+      }
     }
     var wirePolicy = record.referrerPolicy === '' ? documentPolicy : record.referrerPolicy;
     var id = zipHost.__zipFetchStart(

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { AbortAdd, ObservableStatic } from './types';
 import { Subscriber } from './subscriber';
 import { Observable, operator } from './observable';
@@ -158,7 +159,7 @@ export function inspect(source: Observable, inspector: unknown): Observable {
     // that case.
     var removeAbort: (() => void) | null = null;
     if (abort !== null && signal !== undefined) {
-      var addAbort = globalThis.__zipAddAbortAlgorithm as unknown as AbortAdd | undefined;
+      var addAbort = zipHost.__zipAddAbortAlgorithm as unknown as AbortAdd | undefined;
       if (typeof addAbort === 'function') {
         removeAbort = addAbort(signal, function () {
           try {

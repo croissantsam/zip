@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../shared/window-state';
 import { MOST_POSITIVE_FLOAT, __audioInternal, audioDomError, audioTypeError, f32 } from './base';
 import { BaseAudioContext } from './base-context';
 import type {
@@ -115,13 +116,13 @@ export function workletRegisterProcessor(
 export function workletReadModuleSource(url: string): unknown {
   if (url.indexOf('blob:') === 0) {
     if (
-      typeof globalThis.__zipObjectUrl !== 'function' ||
+      typeof zipHost.__zipObjectUrl !== 'function' ||
       typeof Blob !== 'function' ||
       typeof (Blob as unknown as { __bytes?: unknown }).__bytes !== 'function'
     ) {
       return undefined;
     }
-    var blob = globalThis.__zipObjectUrl(url);
+    var blob = zipHost.__zipObjectUrl(url);
     if (blob === undefined || blob === null) {
       return undefined;
     }
@@ -305,9 +306,12 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
             '\n}\n//# sourceURL=' +
             href +
             '\n})';
+          var evalTrusted = windowState(globalThis)['evalTrusted'] as
+            | ((source: unknown) => unknown)
+            | undefined;
           var factory =
-            typeof globalThis.__zipEvalTrusted === 'function'
-              ? globalThis.__zipEvalTrusted(code)
+            typeof evalTrusted === 'function'
+              ? evalTrusted(code)
               : new Function(
                   'scope',
                   'with (scope) {\n' + moduleSource + '\n}\n//# sourceURL=' + href,
@@ -369,7 +373,10 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
         audioDomError('InvalidStateError', 'The worklet module could not be loaded'),
       );
     }
-    if (typeof globalThis.__zipFetchScript === 'function') {
+    var fetchScript = windowState(globalThis)['fetchScript'] as
+      | ((...args: unknown[]) => WorkletFetchPromise<WorkletFetchResponse>)
+      | undefined;
+    if (typeof fetchScript === 'function') {
       var dataCheck = function (next: string): boolean {
         if (
           doc &&
@@ -381,7 +388,7 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
         return true;
       };
       return (
-        globalThis.__zipFetchScript(
+        fetchScript(
           target,
           {
             method: 'GET',
@@ -404,7 +411,7 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
     }
     return Promise.resolve();
   }
-  if (href.indexOf('blob:') === 0 || typeof globalThis.__zipFetchScript !== 'function') {
+  if (href.indexOf('blob:') === 0 || typeof fetchScript !== 'function') {
     var source;
     try {
       source = workletReadModuleSource(href);
@@ -429,7 +436,7 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
     return true;
   };
   return (
-    globalThis.__zipFetchScript(
+    fetchScript(
       href,
       {
         method: 'GET',

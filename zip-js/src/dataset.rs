@@ -9,14 +9,14 @@
 //! upper-case letter. Writing a key runs the conversion backwards, and the
 //! local name it gives must be valid.
 
-use super::bindings::{error, set_function, string};
+use super::bindings::error;
 use super::namespaces;
 use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 
 /// The `DOMStringMap` class, its proxy and the `dataset` getter.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
   var MAPS = new WeakMap();
@@ -65,7 +65,7 @@ const CLASSES: &str = r#"
 
   // The name-value pairs, in attribute order.
   function pairsOf(element) {
-    var rows = globalThis.__zipAttributeList(element);
+    var rows = zipHost.__zipAttributeList(element);
     if (rows === null || rows === undefined) {
       throw new TypeError('Illegal invocation');
     }
@@ -112,13 +112,13 @@ const CLASSES: &str = r#"
       }
     }
     var attribute = attributeName(name);
-    if (!globalThis.__zipIsValidAttributeName(attribute)) {
+    if (!zipHost.__zipIsValidAttributeName(attribute)) {
       throw new DOMException(
         "The attribute name '" + attribute + "' is not a valid attribute name.",
         'InvalidCharacterError'
       );
     }
-    globalThis.__zipAttributeSet(element, attribute, String(value));
+    zipHost.__zipAttributeSet(element, attribute, String(value));
   }
 
   function DOMStringMap() { throw new TypeError('Illegal constructor'); }
@@ -158,11 +158,11 @@ const CLASSES: &str = r#"
         }
       }
       var attribute = attributeName(key);
-      if (!globalThis.__zipIsValidAttributeName(attribute)) {
+      if (!zipHost.__zipIsValidAttributeName(attribute)) {
         return true;
       }
       var element = elementOf(target);
-      globalThis.__zipAttributeRemove(element, attribute, false);
+      zipHost.__zipAttributeRemove(element, attribute, false);
       return true;
     },
     has: function (target, key) {
@@ -225,26 +225,14 @@ const CLASSES: &str = r#"
   });
 
   globalThis.DOMStringMap = DOMStringMap;
-})();
+})
 "#;
 
 /// Installs the `DOMStringMap` class, its host helpers and the getter.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    let global = scope.get_current_context().global(scope);
-    set_function(
-        scope,
-        global,
-        "__zipIsValidAttributeName",
-        is_valid_attribute_name,
-    );
-    let source =
-        string(scope, CLASSES).ok_or_else(|| error("cannot allocate the dataset class"))?;
-    let script = v8::Script::compile(scope, source, None)
-        .ok_or_else(|| error("cannot compile the dataset class"))?;
-    script
-        .run(scope)
-        .ok_or_else(|| error("cannot install the dataset class"))?;
-    Ok(())
+    crate::js_modules::set_function(scope, "__zipIsValidAttributeName", is_valid_attribute_name);
+    crate::js_modules::run_with_host(scope, CLASSES)
+        .ok_or_else(|| error("cannot install the dataset class"))
 }
 
 /// Adds nothing to `document`: the map is reached through `Element.dataset`.

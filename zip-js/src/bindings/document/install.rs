@@ -229,13 +229,8 @@ pub(crate) fn root_of_receiver(
 
 /// Adds the `ParentNode` queries to a document or fragment wrapper.
 pub(crate) fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>) {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipParentNode") else {
-        return;
-    };
-    let Some(methods) = global
-        .get(scope, key.into())
-        .and_then(|it| it.to_object(scope))
+    let Some(methods) =
+        crate::js_modules::lookup(scope, "__zipParentNode").and_then(|it| it.to_object(scope))
     else {
         return;
     };

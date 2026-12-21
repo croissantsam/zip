@@ -59,9 +59,9 @@ import { host as zipHost } from 'zip:host';
   }
 
   function realmGlobalOf(value: unknown): RealmGlobal {
-    if (typeof globalThis.__zipRealmGlobalOf === 'function') {
+    if (typeof zipHost.__zipRealmGlobalOf === 'function') {
       try {
-        var global = globalThis.__zipRealmGlobalOf(value);
+        var global = zipHost.__zipRealmGlobalOf(value);
         if (global !== null && global !== undefined && typeof global === 'object') {
           return global as unknown as RealmGlobal;
         }

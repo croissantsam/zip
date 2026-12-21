@@ -117,8 +117,7 @@ pub(crate) fn node_closest(
 /// Returns the host element when `node` is a shadow root.
 fn shadow_host(scope: &mut PinScope<'_, '_>, node: NodeId) -> Option<NodeId> {
     let global = scope.get_current_context().global(scope);
-    let key = string(scope, "__zipShadowHost")?;
-    let hook = global.get(scope, key.into())?;
+    let hook = crate::js_modules::lookup(scope, "__zipShadowHost")?;
     let hook = Local::<v8::Function>::try_from(hook).ok()?;
     let object = node_object(scope, node);
     let result = hook.call(scope, global.into(), &[object.into()])?;

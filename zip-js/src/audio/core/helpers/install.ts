@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { AnalyserNode } from './analyser';
 import { AudioContext } from './audio-context';
 import { installEventHandlerAttribute } from './base';
@@ -37,7 +38,7 @@ import { AudioWorklet } from './worklet-core';
 import { AudioWorkletNode } from './worklet-node';
 
 export function installAudio(): void {
-  const state = globalThis as unknown as { __zipAudioClasses?: boolean };
+  const state = zipHost as unknown as { __zipAudioClasses?: boolean };
   if (state.__zipAudioClasses === true) {
     return;
   }

@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { S } from './state';
 import { address, fragmentText, hashTextOf, resolveTarget } from './url';
@@ -217,5 +218,5 @@ export function commitLocation(url: unknown) {
       location.hash = hashTextOf(href);
     }
   }
-  (globalThis as unknown as { __zipRealmDocumentUrl: string }).__zipRealmDocumentUrl = href;
+  windowState(globalThis)['realmDocumentUrl'] = href;
 }

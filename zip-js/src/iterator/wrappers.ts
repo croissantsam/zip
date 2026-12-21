@@ -9,7 +9,7 @@ import { host as zipHost } from 'zip:host';
     parentNode: NodeLike | null;
   }
 
-  var prototypes = globalThis.__zipPrototypes as unknown as
+  var prototypes = zipHost.__zipPrototypes as unknown as
     | {
         node?: Record<string, Function & { __zipTraversalWrap?: boolean }>;
       }

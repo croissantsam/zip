@@ -1,3 +1,4 @@
+import { windowState } from '../shared/window-state';
 import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
@@ -212,15 +213,12 @@ import { host as zipHost } from 'zip:host';
     urls.push(target);
     current = entries.length - 1;
     try {
-      if (
-        (globalThis as unknown as { top?: unknown }).top &&
-        (globalThis as unknown as { top?: unknown }).top !== globalThis &&
-        typeof (globalThis as unknown as { top: { __zipNavigationPruneForward?: unknown } }).top
-          .__zipNavigationPruneForward === 'function'
-      ) {
-        (
-          globalThis as unknown as { top: { __zipNavigationPruneForward: () => void } }
-        ).top.__zipNavigationPruneForward();
+      var topWindow = (globalThis as unknown as { top?: unknown }).top;
+      if (topWindow && topWindow !== globalThis) {
+        var topState = windowState(topWindow);
+        if (typeof topState['navigationPruneForward'] === 'function') {
+          (topState['navigationPruneForward'] as () => void)();
+        }
       }
     } catch (error) {}
   }
@@ -334,7 +332,7 @@ import { host as zipHost } from 'zip:host';
     }
   };
 
-  globalThis.__zipHistoryReset = function (length: unknown) {
+  windowState(globalThis)['historyReset'] = function (length: unknown) {
     var count = Number(length);
     if (!(count >= 1)) count = 1;
     entries.length = 0;

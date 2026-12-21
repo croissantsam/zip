@@ -26,6 +26,7 @@ import {
   queueDialogToggle,
 } from './popovers-dialog';
 import { closeDialog, dialogFocus, ensureDialogDocument, requestDialogClose } from './dialog-close';
+import { windowState } from '../../../shared/window-state';
 
 export function performCommand(button: El) {
   var name = button.getAttribute('command');
@@ -99,7 +100,7 @@ export function showDialog(dialog: El, modal: boolean, source?: unknown) {
   if (modal) DIALOG_MODAL.add(dialog);
   else DIALOG_MODAL.delete(dialog);
   DIALOG_SHOWN.add(dialog);
-  (globalThis as unknown as { __zipDialogShownAny: unknown }).__zipDialogShownAny = true;
+  windowState(globalThis)['dialogShownAny'] = true;
   if (modal) dialogTopLayerAdd(dialog);
   if (previous !== null && previous !== undefined) {
     DIALOG_PREVIOUS_FOCUS.set(dialog, previous);
@@ -112,7 +113,10 @@ export function showDialog(dialog: El, modal: boolean, source?: unknown) {
   }
   if (modal && isInertNode(dialog)) {
     if (document_ !== null && document_ !== undefined && document_.body) {
-      globalThis.__zipSetFocus(document_.body, true);
+      var setFocus = windowState(globalThis)['setFocus'];
+      if (typeof setFocus === 'function') {
+        (setFocus as (...args: unknown[]) => unknown)(document_.body, true);
+      }
     }
   } else {
     dialogFocus(dialog, modal);

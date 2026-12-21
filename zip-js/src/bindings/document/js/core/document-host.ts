@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { DocumentHostLike, DocumentHostNode } from './types';
 import { documentBaseURL } from './document-url';
 
@@ -21,7 +22,7 @@ export function installDocumentHost(): void {
       current = parent;
     }
     if (current !== null && current !== undefined && current.nodeType === 9) {
-      return globalThis.__zipDocumentObject(current) as DocumentHostNode;
+      return zipHost.__zipDocumentObject(current) as DocumentHostNode;
     }
     var owner = (current === null || current === undefined ? undefined : current.__zipOwner) as
       | DocumentHostNode

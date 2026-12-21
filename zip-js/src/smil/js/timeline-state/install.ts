@@ -17,6 +17,7 @@ import { interpolatePathData } from './path-interpolate';
 import { recordEventTime } from './timeline';
 import { scheduleTicker } from './events';
 import { smilValue } from './value';
+import { windowState } from '../../../shared/window-state';
 
 export function install(): void {
   if (!H) return;
@@ -76,7 +77,7 @@ export function install(): void {
   }
 
   function installAttributeHook(): void {
-    var original: MarkedFunction = globalThis.__zipAttributeSet as unknown as MarkedFunction;
+    var original: MarkedFunction = zipHost.__zipAttributeSet as unknown as MarkedFunction;
     if (typeof original !== 'function' || original.__zipSmilHook === true) return;
     var wrapped: MarkedFunction = function (
       this: unknown,
@@ -101,10 +102,10 @@ export function install(): void {
       return result;
     };
     wrapped.__zipSmilHook = true;
-    (globalThis as unknown as { __zipAttributeSet: unknown }).__zipAttributeSet = wrapped;
+    (zipHost as unknown as { __zipAttributeSet: unknown }).__zipAttributeSet = wrapped;
   }
 
-  globalThis.__zipSvgAnimatedValue = function (this: unknown, element: unknown, name: unknown) {
+  zipHost.__zipSvgAnimatedValue = function (this: unknown, element: unknown, name: unknown) {
     var value: unknown = null;
     try {
       value = smilValue(element as SmilElement, name);
@@ -119,7 +120,7 @@ export function install(): void {
     ...args: unknown[]
   ) => unknown;
   zipHost.__zipSmilTrackListeners = trackListeners;
-  globalThis.__zipSmilScheduleTicker = scheduleTicker;
+  windowState(globalThis)['smilScheduleTicker'] = scheduleTicker;
   zipHost.__zipSmilScheduleFor = function (target: unknown) {
     if (isAnimationElement(target as SmilElement)) scheduleTicker();
   };

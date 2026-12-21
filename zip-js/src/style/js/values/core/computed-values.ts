@@ -27,11 +27,11 @@ export function elementRaw(
   if (element === null || element === undefined || element.nodeType !== 1) return null;
   if (
     !S.SKIP_ANIMATED_LOOKUP &&
-    typeof globalThis.__zipSvgAnimatedValue === 'function' &&
+    typeof zipHost.__zipSvgAnimatedValue === 'function' &&
     elementHasAnimations(element)
   ) {
     try {
-      var animated = globalThis.__zipSvgAnimatedValue(
+      var animated = zipHost.__zipSvgAnimatedValue(
         element,
         name === 'path-length' ? 'pathLength' : name,
       );
@@ -92,7 +92,7 @@ export function metaColorSchemeValue(element: Element): string {
     typeof document_.querySelectorAll !== 'function'
   )
     return 'light';
-  var revisionHook = (globalThis as unknown as { __zipDocumentRevision?: () => number })
+  var revisionHook = (zipHost as unknown as { __zipDocumentRevision?: () => number })
     .__zipDocumentRevision;
   var revision = typeof revisionHook === 'function' ? revisionHook() : -1;
   var cached = revision !== -1 ? META_COLOR_SCHEME.get(document_ as object) : undefined;

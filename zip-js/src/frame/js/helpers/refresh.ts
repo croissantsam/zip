@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { fire, reset } from './frames';
 import { navigateFrame } from './history';
@@ -148,7 +149,7 @@ export function schedule(frame: FrameElement): void {
     // old document and its old load are gone.
     var oldWindow = WINDOWS.get(frame) as FrameWindow | undefined;
     if (oldWindow !== undefined && oldWindow !== null) {
-      oldWindow.__zipFrameActive = false;
+      windowState(oldWindow)['frameActive'] = false;
     }
     DOCUMENTS.delete(frame);
     WINDOWS.delete(frame);

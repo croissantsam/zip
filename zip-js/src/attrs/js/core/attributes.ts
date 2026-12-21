@@ -3,6 +3,7 @@ import type { AttributeRow, AttributeRows, AttrLike, ElementLike, RealmBridge } 
 import { ATTR_BRAND, OWNED, STATE, rowsOf } from './state';
 import { Attr, infoOf, stateOf, valueOf } from './attr';
 import { ATTR_REALM_KEY, identityKey, ownedMap } from './realm';
+import { windowState } from '../../../shared/window-state';
 
 export function attributeFor(
   element: Element,
@@ -17,12 +18,15 @@ export function attributeFor(
     ];
     if (mapRealms !== undefined && mapRealms !== null) {
       var addedRealm = mapRealms.get(identityKey(row)) as unknown as RealmBridge | null | undefined;
+      var addedAttributeFor = windowState(addedRealm)['attributeFor'] as
+        | ((element: unknown, row: unknown, delegated?: boolean) => AttrLike | null)
+        | undefined;
       if (
         addedRealm !== null &&
         addedRealm !== undefined &&
-        typeof addedRealm.__zipAttributeFor === 'function'
+        typeof addedAttributeFor === 'function'
       ) {
-        return addedRealm.__zipAttributeFor(element, row, true);
+        return addedAttributeFor(element, row, true);
       }
     }
     var ownerDocument = element.ownerDocument;
@@ -35,12 +39,15 @@ export function attributeFor(
         | RealmBridge
         | null
         | undefined;
+      var ownerAttributeFor = windowState(ownerRealm)['attributeFor'] as
+        | ((element: unknown, row: unknown, delegated?: boolean) => AttrLike | null)
+        | undefined;
       if (
         ownerRealm !== null &&
         ownerRealm !== undefined &&
-        typeof ownerRealm.__zipAttributeFor === 'function'
+        typeof ownerAttributeFor === 'function'
       ) {
-        return ownerRealm.__zipAttributeFor(element, row, true);
+        return ownerAttributeFor(element, row, true);
       }
     }
   }
@@ -146,7 +153,7 @@ export function adopt(element: Element, attr: unknown): AttrLike | null {
     return attr as AttrLike;
   }
   var previousValue = previous === null ? null : valueOf(previous);
-  globalThis.__zipAttributeSetNode(
+  zipHost.__zipAttributeSetNode(
     element,
     info.localName,
     info.prefix,
@@ -224,7 +231,7 @@ export function detach(element: Element, attr: unknown): AttrLike {
     throw new DOMException('The attribute is not an attribute of this element.', 'NotFoundError');
   }
   var value = valueOf(attr as object);
-  globalThis.__zipAttributeRemove(element, state.name);
+  zipHost.__zipAttributeRemove(element, state.name);
   ownedMap(element).delete(
     identityKey([
       state.name,

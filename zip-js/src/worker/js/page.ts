@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../shared/window-state';
 (function () {
   'use strict';
   if ((zipHost.__zipWorkerPageInstalled as unknown) === true) {
@@ -63,7 +64,7 @@ import { host as zipHost } from 'zip:host';
   function blobSource(href: string): string | null {
     if (href.indexOf('blob:') !== 0) return null;
     var blob =
-      typeof globalThis.__zipObjectUrl === 'function' ? globalThis.__zipObjectUrl(href) : undefined;
+      typeof zipHost.__zipObjectUrl === 'function' ? zipHost.__zipObjectUrl(href) : undefined;
     if (
       blob !== undefined &&
       blob !== null &&
@@ -117,7 +118,7 @@ import { host as zipHost } from 'zip:host';
     var cspDocument =
       typeof document !== 'undefined' && document !== null
         ? document
-        : globalThis.__zipCSPWorkerDocument || null;
+        : zipHost.__zipCSPWorkerDocument || null;
     if (typeof zipHost.__zipMixedContentURL === 'function') {
       var mixedWorker = zipHost.__zipMixedContentURL(href, 'worker', cspDocument) as string | null;
       if (mixedWorker === null) {
@@ -198,10 +199,10 @@ import { host as zipHost } from 'zip:host';
         }
       }
     }
-    var workerSecure =
-      typeof globalThis.__zipSecureContextOf === 'function'
-        ? globalThis.__zipSecureContextOf(cspDocument)
-        : true;
+    var secureContextOf = windowState(globalThis)['secureContextOf'] as
+      | ((doc?: unknown) => boolean | null)
+      | undefined;
+    var workerSecure = typeof secureContextOf === 'function' ? secureContextOf(cspDocument) : true;
     var id = zipHost.__zipWorkerCreate(
       href,
       source,

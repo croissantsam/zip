@@ -14,13 +14,13 @@ use v8::PinScope;
 
 /// The `Storage` class and the two stores of one realm.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
-  if (globalThis.__zipStorageClasses === true) {
+  if (zipHost.__zipStorageClasses === true) {
     return;
   }
-  globalThis.__zipStorageClasses = true;
+  zipHost.__zipStorageClasses = true;
 
   // The data of one store, keyed by the proxy the page holds.
   var DATA = new WeakMap();
@@ -139,7 +139,7 @@ const CLASSES: &str = r#"
   globalThis.Storage = Storage;
   globalThis.localStorage = makeStore();
   globalThis.sessionStorage = makeStore();
-})();
+})
 "#;
 
 /// Installs `Storage`, `localStorage` and `sessionStorage` into the realm.
@@ -148,8 +148,5 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         name: "Error".to_owned(),
         message: "cannot install the web storage".to_owned(),
     };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, CLASSES).ok_or_else(error)
 }

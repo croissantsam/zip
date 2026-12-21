@@ -1,5 +1,6 @@
 import { host as zipHost } from 'zip:host';
 import { Document } from './document-class';
+import { windowState } from '../../../../shared/window-state';
 
 export function installDesignMode(): void {
   // `document.designMode` is a state of one document: `off` until a script
@@ -76,9 +77,10 @@ export function installDesignMode(): void {
         select?: () => unknown;
       })
     | null {
+    var activeElement = windowState(globalThis)['activeElement'];
     var active = (
-      typeof globalThis.__zipActiveElement === 'function'
-        ? globalThis.__zipActiveElement(document)
+      typeof activeElement === 'function'
+        ? (activeElement as (doc: unknown) => unknown)(document)
         : null
     ) as
       | (Element & {

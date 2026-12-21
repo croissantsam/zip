@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type {
   AbortAdd,
   InternalObserver,
@@ -233,7 +234,7 @@ export function fromIterable(value: object): Observable {
     // completion removes it first, so `return()` is not called then. A
     // `return()` that throws or gives no object throws out of `abort()`.
     var removeClose: (() => void) | null = null;
-    var addAbort = globalThis.__zipAddAbortAlgorithm as unknown as AbortAdd | undefined;
+    var addAbort = zipHost.__zipAddAbortAlgorithm as unknown as AbortAdd | undefined;
     if (typeof addAbort === 'function') {
       removeClose = addAbort(subscriberState(subscriber).controller.signal, function () {
         if (typeof iterator!.return !== 'function') return;

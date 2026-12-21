@@ -13,13 +13,13 @@
 //! `forward` as the direction, because no page script can set the direction
 //! without a user gesture. `modify()` does nothing, for the same reason.
 
-use super::bindings::{set_function, string};
+use super::bindings::set_function;
 use crate::ScriptError;
 use v8::{FunctionCallbackArguments, Local, Object, PinScope, ReturnValue, Value};
 
 /// The `Selection` class and the `getSelection` global of one realm.
 const CLASSES: &str = r#"
-(function () {
+(function (zipHost) {
   'use strict';
 
   // Only the realm makes a selection: `new Selection()` is an illegal
@@ -301,9 +301,9 @@ const CLASSES: &str = r#"
   var selection = new Selection(TOKEN);
 
   globalThis.Selection = Selection;
-  globalThis.__zipSelection = selection;
+  zipHost.__zipSelection = selection;
   globalThis.getSelection = function () { return selection; };
-})();
+})
 "#;
 
 /// Installs the `Selection` class and the `getSelection` globals.
@@ -315,10 +315,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         name: "Error".to_owned(),
         message: "cannot install the selection classes".to_owned(),
     };
-    let source = v8::String::new(scope, CLASSES).ok_or_else(error)?;
-    let script = v8::Script::compile(scope, source, None).ok_or_else(error)?;
-    script.run(scope).ok_or_else(error)?;
-    Ok(())
+    crate::js_modules::run_with_host(scope, CLASSES).ok_or_else(error)
 }
 
 /// Adds `document.getSelection` to the `document` object.
@@ -335,11 +332,7 @@ fn document_get_selection(
     _arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let global = scope.get_current_context().global(scope);
-    let Some(key) = string(scope, "__zipSelection") else {
-        return;
-    };
-    if let Some(value) = global.get(scope, key.into()) {
+    if let Some(value) = crate::js_modules::lookup(scope, "__zipSelection") {
         return_value.set(value);
     }
 }

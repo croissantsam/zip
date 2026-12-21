@@ -13,6 +13,7 @@ import { asciiLower } from './tables-data';
 import type { El } from './focus-inert';
 import { elementById, inputType, isDisabledControl } from './focus-inert';
 import { ACTIVE } from './interfaces-core';
+import { windowState } from '../../../shared/window-state';
 
 export var focusGeneration = 0;
 
@@ -53,8 +54,9 @@ export function fireFocusEvent(node: El, type: string, bubbles: boolean, related
   } else {
     event = new Event(type, { bubbles: bubbles, composed: true });
   }
-  if (typeof globalThis.__zipTrustEvent === 'function') {
-    globalThis.__zipTrustEvent(event);
+  var trustEvent = windowState(globalThis)['trustEvent'];
+  if (typeof trustEvent === 'function') {
+    (trustEvent as (...args: unknown[]) => unknown)(event);
   }
   node.dispatchEvent(event);
 }
@@ -107,7 +109,10 @@ export function shadowRootActive(root: El) {
 }
 
 export function blur(this: El) {
-  globalThis.__zipSetFocus(this, false);
+  var setFocus = windowState(globalThis)['setFocus'];
+  if (typeof setFocus === 'function') {
+    (setFocus as (this: unknown, ...args: unknown[]) => unknown).call(this, this, false);
+  }
 }
 
 export function selectorReadOnly(element: El) {

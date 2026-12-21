@@ -423,7 +423,7 @@ interface TokenState {
     reflect?: boolean,
   ) {
     Object.defineProperty(
-      (globalThis.__zipPrototypes as unknown as { element: object }).element,
+      (zipHost.__zipPrototypes as unknown as { element: object }).element,
       name,
       {
         get: function (this: TokenElement) {

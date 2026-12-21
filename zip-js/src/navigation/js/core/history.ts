@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import { RECORDS, S } from './state';
 import { address, navigateErrorEvent, trustEvent, uuid } from './url';
@@ -33,7 +34,7 @@ export function disposeEntries(list: NavigationHistoryEntry[]) {
 
 export function fireBeforeUnload() {
   try {
-    (globalThis as unknown as { __zipBeforeUnloadFired: boolean }).__zipBeforeUnloadFired = true;
+    windowState(globalThis)['beforeUnloadFired'] = true;
     var event = new Event('beforeunload', { cancelable: true });
     (event as unknown as { returnValue: string }).returnValue = '';
     globalThis.dispatchEvent(event);
@@ -225,9 +226,7 @@ export function neverResult() {
 }
 
 export function initialAboutBlankDocument() {
-  return (
-    (globalThis as unknown as { __zipInitialAboutBlank?: boolean }).__zipInitialAboutBlank === true
-  );
+  return windowState(globalThis)['initialAboutBlank'] === true;
 }
 
 export function rejectedResult(error: unknown): unknown {

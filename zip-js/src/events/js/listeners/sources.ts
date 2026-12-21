@@ -13,7 +13,7 @@ import type {
 
 export function cspDocumentForNetwork() {
   if (typeof document !== 'undefined' && document !== null) return document;
-  if (globalThis.__zipCSPWorkerDocument) return globalThis.__zipCSPWorkerDocument;
+  if (zipHost.__zipCSPWorkerDocument) return zipHost.__zipCSPWorkerDocument;
   return null;
 }
 

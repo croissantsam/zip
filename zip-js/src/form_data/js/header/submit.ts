@@ -1,3 +1,4 @@
+import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
 import type { FormControlLike, FormDataLike } from './types';
 import {
@@ -134,8 +135,11 @@ function openNamedTarget(form: FormControlLike, target: string, address: string)
   };
   if (
     topWindow !== globalThis &&
-    typeof topWindow.__zipNavigateFrame === 'function' &&
-    topWindow.__zipNavigateFrame(target, address) === true
+    typeof windowState(topWindow)['navigateFrame'] === 'function' &&
+    (windowState(topWindow)['navigateFrame'] as (...args: unknown[]) => unknown)(
+      target,
+      address,
+    ) === true
   ) {
     return true;
   }
@@ -224,14 +228,14 @@ function submitForm(
   if (
     navigationWindow !== null &&
     navigationWindow !== undefined &&
-    typeof navigationWindow.__zipNavigationNavigate === 'function'
+    typeof windowState(navigationWindow)['navigationNavigate'] === 'function'
   ) {
     var sourceElement = submitter !== null && submitter !== undefined ? submitter : form;
-    navigationWindow.__zipNavigationNavigate(url, {
+    (windowState(navigationWindow)['navigationNavigate'] as (...args: unknown[]) => unknown)(url, {
       type: replace ? 'replace' : 'push',
       replace: replace,
       crossDocument: true,
-      userInitiated: (globalThis.__zipUserInitiatedClick as unknown as boolean) === true,
+      userInitiated: (windowState(globalThis)['userInitiatedClick'] as unknown as boolean) === true,
       sourceElement: sourceElement,
       formData: method === 'post' ? data : null,
       formSubmission: payload,
@@ -253,8 +257,9 @@ function submitForm(
   }
   if (
     !hostTarget &&
-    typeof globalThis.__zipNavigateFrame === 'function' &&
-    globalThis.__zipNavigateFrame(target, url) === true
+    typeof windowState(globalThis)['navigateFrame'] === 'function' &&
+    (windowState(globalThis)['navigateFrame'] as (...args: unknown[]) => unknown)(target, url) ===
+      true
   ) {
     return;
   }

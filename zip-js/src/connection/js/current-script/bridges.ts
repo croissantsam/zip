@@ -14,7 +14,7 @@ type ZipConnectionGlobals = {
 };
 
 export function installConnectionBridges(): void {
-  (globalThis as unknown as ZipConnectionGlobals).__zipSuppressConnection = false;
+  (zipHost as unknown as ZipConnectionGlobals).__zipSuppressConnection = false;
 
   // Prepares the scripts under `nodes` after an insertion other than a plain
   // tree write. A disconnected script waits for its connection.
@@ -44,7 +44,7 @@ export function installConnectionBridges(): void {
     parent: ZipConnectionNode | null | undefined,
     nodes: ZipConnectionNodeList | null | undefined,
   ) {
-    if ((globalThis as unknown as ZipConnectionGlobals).__zipSuppressConnection === true) {
+    if ((zipHost as unknown as ZipConnectionGlobals).__zipSuppressConnection === true) {
       return;
     }
     if (
@@ -208,10 +208,7 @@ export function installConnectionBridges(): void {
         }
         return;
       }
-      globalThis.__zipSetTextContent(
-        this,
-        value === null || value === undefined ? '' : String(value),
-      );
+      zipHost.__zipSetTextContent(this, value === null || value === undefined ? '' : String(value));
     },
     configurable: true,
     enumerable: true,

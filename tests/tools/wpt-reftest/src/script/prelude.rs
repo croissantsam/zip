@@ -10,6 +10,15 @@
 pub(super) const PRELUDE: &str = r#"
 (function () {
   'use strict';
+  var WINDOW_STATE_KEY = Symbol.for('zip.window.state');
+  function windowState(object) {
+    if (object === null || object === undefined) return {};
+    var existing = object[WINDOW_STATE_KEY];
+    if (existing && typeof existing === 'object') return existing;
+    var record = {};
+    try { Object.defineProperty(object, WINDOW_STATE_KEY, { value: record, writable: true, configurable: true }); } catch (error) {}
+    return record;
+  }
   var state = {
     timers: [],
     frames: [],
@@ -74,13 +83,13 @@ pub(super) const PRELUDE: &str = r#"
   if (typeof globalThis.innerHeight !== 'number') globalThis.innerHeight = 600;
   globalThis.self = globalThis;
   globalThis.window = globalThis;
-  globalThis.__zipHarnessLoad = function (type, callback) {
+  windowState(globalThis).harnessLoad = function (type, callback) {
     if (type === 'load' && typeof callback === 'function') {
       state.loadHandlers.push(callback);
     }
   };
-  if (!globalThis.__zipHarness) {
-    globalThis.__zipHarness = { scriptError: function () {} };
+  if (!windowState(globalThis).harness) {
+    windowState(globalThis).harness = { scriptError: function () {} };
   }
   var document_ = globalThis.document;
   try {
@@ -91,22 +100,22 @@ pub(super) const PRELUDE: &str = r#"
     if (!target || typeof target.dispatchEvent !== 'function') return;
     try {
       var event = new Event(type, { bubbles: bubbles === true });
-      if (typeof globalThis.__zipTrustEvent === 'function') {
-        try { globalThis.__zipTrustEvent(event); } catch (ignored) {}
+      if (typeof windowState(globalThis).trustEvent === 'function') {
+        try { windowState(globalThis).trustEvent(event); } catch (ignored) {}
       }
       target.dispatchEvent(event);
     } catch (error) {}
   }
 
-  globalThis.__zipReftest = {
+  windowState(globalThis).reftest = {
     load: function () {
       var doc = globalThis.document;
-      globalThis.__zipDocumentLoaded = true;
+      windowState(globalThis).documentLoaded = true;
       try {
         if (doc) doc.__zipReadyState = 'interactive';
       } catch (error) {}
-      if (typeof globalThis.__zipPrimeFrames === 'function') {
-        try { globalThis.__zipPrimeFrames(doc); } catch (error) {}
+      if (typeof windowState(globalThis).primeFrames === 'function') {
+        try { windowState(globalThis).primeFrames(doc); } catch (error) {}
       }
       dispatch(doc, 'readystatechange', false);
       dispatch(doc, 'DOMContentLoaded', true);
@@ -115,8 +124,8 @@ pub(super) const PRELUDE: &str = r#"
           if (doc) doc.__zipReadyState = 'complete';
         } catch (error) {}
         dispatch(doc, 'readystatechange', false);
-        if (typeof globalThis.__zipSmilScheduleTicker === 'function') {
-          try { globalThis.__zipSmilScheduleTicker(); } catch (error) {}
+        if (typeof windowState(globalThis).smilScheduleTicker === 'function') {
+          try { windowState(globalThis).smilScheduleTicker(); } catch (error) {}
         }
         var loadEvent;
         try { loadEvent = new Event('load'); } catch (error) { loadEvent = { type: 'load' }; }
@@ -128,8 +137,8 @@ pub(super) const PRELUDE: &str = r#"
         var onload = globalThis.onload;
         if (typeof onload === 'function') {
           try {
-            if (typeof globalThis.__zipInvokeEventHandler === 'function') {
-              globalThis.__zipInvokeEventHandler(onload, globalThis, loadEvent);
+            if (typeof windowState(globalThis).invokeEventHandler === 'function') {
+              windowState(globalThis).invokeEventHandler(onload, globalThis, loadEvent);
             } else {
               onload.call(globalThis, loadEvent);
             }

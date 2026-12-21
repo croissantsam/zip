@@ -34,7 +34,7 @@ export function installParentNode(): void {
       zipHost.__zipReplaceAll(this, node);
     },
   };
-  (globalThis as unknown as { __zipParentNode: unknown }).__zipParentNode = parentNodeMethods;
+  (zipHost as unknown as { __zipParentNode: unknown }).__zipParentNode = parentNodeMethods;
   var PARENT_NODE_NAMES = [
     'querySelector',
     'querySelectorAll',

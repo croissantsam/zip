@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { AttributeRows, AttrLike, ElementLike } from './types';
 import { ELEMENTS, XHTML_NS, attributeName, requireElement, toUnsignedLong } from './state';
 import { accessor, method } from './dom';
@@ -86,7 +87,7 @@ function removeNamed(map: object, namespace: unknown, localName: unknown, namesp
   }
   var state = stateOf(attribute);
   var value = valueOf(attribute);
-  globalThis.__zipAttributeRemove(element, state.name);
+  zipHost.__zipAttributeRemove(element, state.name);
   state.element = null;
   state.value = value;
   ownedMap(element).delete(
