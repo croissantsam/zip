@@ -1,4 +1,3 @@
-
 (function () {
   'use strict';
 
@@ -13,6 +12,6 @@
       return create.call(this, checked[0], checked[1]);
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 })();

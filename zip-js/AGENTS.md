@@ -112,20 +112,28 @@ npm run types    # once per clone or WebIDL change: write generated-types/
 npm run build    # transpile every bundle and write the .js files
 npm run dev      # watch mode: rebuild on every change under src/
 npm run check    # fails if a generated .js is missing or out of date
-npm run lint     # lint every bundle with Oxc (oxlint)
+npm run lint     # lint every bundle with Oxc and tsrs-lint (type-aware)
+npm run format   # format src and scripts with Oxc (oxfmt)
 npm run typecheck # semantic check of every bundle; no any allowed
+npm run verify   # run format:check, lint, typecheck and check in order
 ```
+
+The tracked pre-commit hook in `.githooks/pre-commit` runs `npm run verify`.
+Enable it once per clone with `git config core.hooksPath .githooks` (or pass
+`--no-verify` to skip it).
 
 For an editor or language server, open `zip-js/tsconfig.json`. It includes the
 source files and `generated-types/*.d.ts` (WebIDL browser types and `__zip*`
 host bridges), so `tsrs --lsp` and other TypeScript servers see the same types
-as `npm run typecheck`. `npm run build` also writes `generated-types/` when it
-is missing. The details and the rules for type-only fixes live in
+as `npm run typecheck`. `npm run build`, `lint` and `typecheck` regenerate
+`generated-types/` when it is missing or older than a `.ts` source, a WPT
+`.idl` file or the generator; `build.rs` watches those inputs so `cargo build`
+refreshes them too. `npm run types` forces a rewrite. The details and the rules for type-only fixes live in
 [`agents/typescript.md`](agents/typescript.md). Do not edit a generated `.js`
 file by hand. CI runs `npm ci`, `npm run build`, `npm run check`, `npm run
-lint` and `npm run typecheck` in `zip-js/` in the `typescript` job of
-`.github/workflows/ci.yml`; the Rust jobs install Node through
-`.github/actions/setup-node` before they build.
+lint`, `npm run format:check` and `npm run typecheck` in `zip-js/` in the
+`typescript` job of `.github/workflows/ci.yml`; the Rust jobs install Node
+through `.github/actions/setup-node` before they build.
 
 ## Tests: level 3 only
 

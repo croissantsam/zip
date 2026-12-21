@@ -1,9 +1,15 @@
-
 (function () {
   'use strict';
 
-  interface RangeBoundaryPoint { node: Node; offset: number; }
-  interface RangeStateLike { __start: RangeBoundaryPoint; __end: RangeBoundaryPoint; __sync?: number; }
+  interface RangeBoundaryPoint {
+    node: Node;
+    offset: number;
+  }
+  interface RangeStateLike {
+    __start: RangeBoundaryPoint;
+    __end: RangeBoundaryPoint;
+    __sync?: number;
+  }
   interface RangeLogRecord {
     kind: number;
     parent?: Node | null;
@@ -15,8 +21,12 @@
     tail?: Node | null;
     sibling?: Node;
   }
-  interface TextNode extends Node { splitText?: (offset: number) => Node; }
-  interface DocumentNode extends Node { createTextNode(text: string): Node; }
+  interface TextNode extends Node {
+    splitText?: (offset: number) => Node;
+  }
+  interface DocumentNode extends Node {
+    createTextNode(text: string): Node;
+  }
 
   function isCharacter(node: Node) {
     var type = node.nodeType;
@@ -33,7 +43,11 @@
   function replaceData(node: Node, text: string) {
     var before = data(node).length;
     globalThis.__zipSetData(node, text);
-    (globalThis.__zipRangeUpdates as unknown as { replacedData: (node: unknown, start: number, oldEnd: number, newEnd: number) => void }).replacedData(node, 0, before, text.length);
+    (
+      globalThis.__zipRangeUpdates as unknown as {
+        replacedData: (node: unknown, start: number, oldEnd: number, newEnd: number) => void;
+      }
+    ).replacedData(node, 0, before, text.length);
   }
   // A processing instruction and a comment are character data too, and their
   // `length` is the length of their data. A document type has none, so the
@@ -97,8 +111,15 @@
       return 'NotFoundError';
     }
     var type = node.nodeType;
-    if (type !== 1 && type !== 3 && type !== 4 && type !== 7 && type !== 8 &&
-        type !== 10 && type !== 11) {
+    if (
+      type !== 1 &&
+      type !== 3 &&
+      type !== 4 &&
+      type !== 7 &&
+      type !== 8 &&
+      type !== 10 &&
+      type !== 11
+    ) {
       return 'HierarchyRequestError';
     }
     if ((isText(node) && parentType === 9) || (type === 10 && parentType !== 9)) {
@@ -319,8 +340,11 @@
     return copy;
   }
 
-
-  function makeRangeLike(range: RangeStateLike, start: RangeBoundaryPoint, end: RangeBoundaryPoint): RangeStateLike {
+  function makeRangeLike(
+    range: RangeStateLike,
+    start: RangeBoundaryPoint,
+    end: RangeBoundaryPoint,
+  ): RangeStateLike {
     var made = new (Range as unknown as new () => RangeStateLike)();
     at(made, 'start', start.node, start.offset);
     at(made, 'end', end.node, end.offset);
@@ -342,12 +366,18 @@
     if (rootOf(node) !== rootOf(range.__start.node)) {
       return false;
     }
-    return comparePoints(node, 0, range.__start.node, range.__start.offset) > 0 &&
-           comparePoints(node, nodeLength(node), range.__end.node, range.__end.offset) < 0;
+    return (
+      comparePoints(node, 0, range.__start.node, range.__start.offset) > 0 &&
+      comparePoints(node, nodeLength(node), range.__end.node, range.__end.offset) < 0
+    );
   }
 
   // The children of the common ancestor that contain a boundary node.
-  function partialChildren(range: RangeStateLike): { common: Node | null; first: Node | null; last: Node | null } {
+  function partialChildren(range: RangeStateLike): {
+    common: Node | null;
+    first: Node | null;
+    last: Node | null;
+  } {
     var common = commonAncestor(range);
     var startNode = range.__start.node;
     var endNode = range.__end.node;
@@ -368,7 +398,12 @@
     return { common: common, first: first, last: last };
   }
 
-  function containedChildren(range: RangeStateLike, common: Node, first: Node | null, last: Node | null): Node[] {
+  function containedChildren(
+    range: RangeStateLike,
+    common: Node,
+    first: Node | null,
+    last: Node | null,
+  ): Node[] {
     var children: Node[] = [];
     var from = first === null ? range.__start.offset : indexOf(first) + 1;
     var to = last === null ? range.__end.offset : indexOf(last);
@@ -386,7 +421,11 @@
   // fragment: the standard wraps the content of each level in a shallow clone
   // of the ancestor of that level. One flat container drops the ancestors
   // between the partially contained child and the boundary node.
-  function levelContainers(root: Node, node: Node, target: Node): { path: Node[]; rootDepth: number; containers: Node[] } | null {
+  function levelContainers(
+    root: Node,
+    node: Node,
+    target: Node,
+  ): { path: Node[]; rootDepth: number; containers: Node[] } | null {
     var path = pathOf(node);
     var rootDepth = path.lastIndexOf(root);
     if (rootDepth === -1) {
@@ -549,8 +588,7 @@
       return { node: startNode, offset: startOffset };
     }
     var reference: Node = startNode;
-    while (reference.parentNode !== null &&
-           !isInclusiveAncestor(reference.parentNode, endNode)) {
+    while (reference.parentNode !== null && !isInclusiveAncestor(reference.parentNode, endNode)) {
       reference = reference.parentNode;
     }
     return { node: reference.parentNode!, offset: indexOf(reference) + 1 };
@@ -625,17 +663,31 @@
     push({ kind: 3, node: node, offset: offset, count: count, added: added });
   }
 
-  function splitted(node: Node, offset: number, tail: Node | null, parent: Node | null, index: number) {
+  function splitted(
+    node: Node,
+    offset: number,
+    tail: Node | null,
+    parent: Node | null,
+    index: number,
+  ) {
     push({
-      kind: 4, node: node, offset: offset, tail: tail,
-      parent: parent, index: index
+      kind: 4,
+      node: node,
+      offset: offset,
+      tail: tail,
+      parent: parent,
+      index: index,
     });
   }
 
   function merged(node: Node, sibling: Node, offset: number, parent: Node | null, index: number) {
     push({
-      kind: 5, node: node, sibling: sibling, offset: offset,
-      parent: parent, index: index
+      kind: 5,
+      node: node,
+      sibling: sibling,
+      offset: offset,
+      parent: parent,
+      index: index,
     });
   }
 
@@ -697,8 +749,11 @@
       }
       // The tail takes the place just after the split node, so a point of the
       // parent that sits right after that node moves one place further.
-      if (record.tail !== null && point.node === record.parent &&
-          point.offset === record.index! + 1) {
+      if (
+        record.tail !== null &&
+        point.node === record.parent &&
+        point.offset === record.index! + 1
+      ) {
         point.offset += 1;
       }
     };
@@ -715,8 +770,12 @@
       }
       // A point of the parent that sits at the boundary the merged text now
       // covers moves into the kept text, at the offset it names.
-      if (record.parent !== undefined && record.parent !== null &&
-          point.node === record.parent && point.offset === record.index) {
+      if (
+        record.parent !== undefined &&
+        record.parent !== null &&
+        point.node === record.parent &&
+        point.offset === record.index
+      ) {
         point.node = record.node!;
         point.offset = record.offset!;
       }
@@ -770,19 +829,28 @@
   (globalThis as unknown as { __zipRangeUpdates: unknown }).__zipRangeUpdates = {
     // True while at least one range reads the log, so a wrapper can skip its
     // own bookkeeping when none does.
-    active: function () { return watching > 0; },
+    active: function () {
+      return watching > 0;
+    },
     inserted: inserted,
     removed: removed,
     replacedData: replacedData,
     splitted: splitted,
-    merged: merged
+    merged: merged,
   };
 
   // A doctype may be selected: the boundary points land in its parent, so no
   // point is ever inside the doctype itself.
 
-  interface RangeClientRectList extends Array<unknown> { item?: (index: number) => unknown; }
-  interface StaticRangeInit { startContainer?: unknown; endContainer?: unknown; startOffset?: unknown; endOffset?: unknown; }
+  interface RangeClientRectList extends Array<unknown> {
+    item?: (index: number) => unknown;
+  }
+  interface StaticRangeInit {
+    startContainer?: unknown;
+    endContainer?: unknown;
+    startOffset?: unknown;
+    endOffset?: unknown;
+  }
   interface RangeSelf extends RangeStateLike {
     setStart(node: Node, offset: number): void;
     setEnd(node: Node, offset: number): void;
@@ -790,7 +858,16 @@
     insertNode(node: Node): void;
     collapsed: boolean;
     startContainer: Node;
-    getBoundingClientRect(): { x: number; y: number; width: number; height: number; top: number; right: number; bottom: number; left: number };
+    getBoundingClientRect(): {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      top: number;
+      right: number;
+      bottom: number;
+      left: number;
+    };
   }
 
   function selectNode(range: RangeStateLike, node: Node) {
@@ -811,55 +888,103 @@
     at(this, 'end', document, 0);
   }
   Object.defineProperty(Range.prototype, Symbol.toStringTag, {
-    value: 'Range', configurable: true
+    value: 'Range',
+    configurable: true,
   });
   Object.defineProperty(Range.prototype, 'startContainer', {
-    get: function (this: RangeSelf) { sync(this); return this.__start.node; }, configurable: true
+    get: function (this: RangeSelf) {
+      sync(this);
+      return this.__start.node;
+    },
+    configurable: true,
   });
   Object.defineProperty(Range.prototype, 'startOffset', {
-    get: function (this: RangeSelf) { sync(this); return this.__start.offset; }, configurable: true
+    get: function (this: RangeSelf) {
+      sync(this);
+      return this.__start.offset;
+    },
+    configurable: true,
   });
   Object.defineProperty(Range.prototype, 'endContainer', {
-    get: function (this: RangeSelf) { sync(this); return this.__end.node; }, configurable: true
+    get: function (this: RangeSelf) {
+      sync(this);
+      return this.__end.node;
+    },
+    configurable: true,
   });
   Object.defineProperty(Range.prototype, 'endOffset', {
-    get: function (this: RangeSelf) { sync(this); return this.__end.offset; }, configurable: true
+    get: function (this: RangeSelf) {
+      sync(this);
+      return this.__end.offset;
+    },
+    configurable: true,
   });
   Object.defineProperty(Range.prototype, 'collapsed', {
     get: function (this: RangeSelf) {
       sync(this);
-      return this.__start.node === this.__end.node &&
-             this.__start.offset === this.__end.offset;
+      return this.__start.node === this.__end.node && this.__start.offset === this.__end.offset;
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(Range.prototype, 'commonAncestorContainer', {
-    get: function (this: RangeSelf) { sync(this); return commonAncestor(this); }, configurable: true
+    get: function (this: RangeSelf) {
+      sync(this);
+      return commonAncestor(this);
+    },
+    configurable: true,
   });
   function rangeZeroRect() {
     return {
-      x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0,
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
       toJSON: function () {
-        return {x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0};
-      }
+        return { x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0 };
+      },
     };
   }
   function rangeClientRect(range: RangeStateLike) {
     sync(range);
-    var hook = globalThis.__zipSvgRangeClientRect as unknown as ((...args: unknown[]) => { x: number; y: number; width: number; height: number } | null | undefined) | undefined;
+    var hook = globalThis.__zipSvgRangeClientRect as unknown as
+      | ((
+          ...args: unknown[]
+        ) => { x: number; y: number; width: number; height: number } | null | undefined)
+      | undefined;
     if (typeof hook === 'function') {
       try {
-        var box = hook(range.__start.node, range.__start.offset,
-                       range.__end.node, range.__end.offset);
+        var box = hook(
+          range.__start.node,
+          range.__start.offset,
+          range.__end.node,
+          range.__end.offset,
+        );
         if (box !== null && box !== undefined) {
           return {
-            x: box.x, y: box.y, width: box.width, height: box.height,
-            top: box.y, left: box.x, right: box.x + box.width,
+            x: box.x,
+            y: box.y,
+            width: box.width,
+            height: box.height,
+            top: box.y,
+            left: box.x,
+            right: box.x + box.width,
             bottom: box.y + box.height,
             toJSON: function () {
-              return {x: this.x, y: this.y, width: this.width, height: this.height,
-                      top: this.top, left: this.left, right: this.right, bottom: this.bottom};
-            }
+              return {
+                x: this.x,
+                y: this.y,
+                width: this.width,
+                height: this.height,
+                top: this.top,
+                left: this.left,
+                right: this.right,
+                bottom: this.bottom,
+              };
+            },
           };
         }
       } catch (error) {}
@@ -867,27 +992,40 @@
     return rangeZeroRect();
   }
   Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
-    value: function (this: RangeSelf) { return rangeClientRect(this); },
-    writable: true, enumerable: true, configurable: true
+    value: function (this: RangeSelf) {
+      return rangeClientRect(this);
+    },
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(Range.prototype, 'getClientRects', {
     value: function (this: RangeSelf) {
       var rect = rangeClientRect(this);
       var list: RangeClientRectList = [rect];
-      list.item = function (this: RangeClientRectList, index: number) { return this[index] || null; };
+      list.item = function (this: RangeClientRectList, index: number) {
+        return this[index] || null;
+      };
       return list;
     },
-    writable: true, enumerable: true, configurable: true
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
 
   var CONSTANTS: [string, number][] = [
-    ['START_TO_START', 0], ['START_TO_END', 1],
-    ['END_TO_END', 2], ['END_TO_START', 3]
+    ['START_TO_START', 0],
+    ['START_TO_END', 1],
+    ['END_TO_END', 2],
+    ['END_TO_START', 3],
   ];
   CONSTANTS.forEach(function (constant: [string, number]) {
     [Range, Range.prototype].forEach(function (target: unknown) {
       Object.defineProperty(target, constant[0]!, {
-        value: constant[1]!, writable: false, enumerable: true, configurable: false
+        value: constant[1]!,
+        writable: false,
+        enumerable: true,
+        configurable: false,
       });
     });
   });
@@ -991,7 +1129,11 @@
       }
       return 0;
     },
-    compareBoundaryPoints: function (this: RangeStateLike, how: unknown, sourceRange: RangeStateLike) {
+    compareBoundaryPoints: function (
+      this: RangeStateLike,
+      how: unknown,
+      sourceRange: RangeStateLike,
+    ) {
       if (!(sourceRange instanceof Range)) {
         throw new TypeError('The source is not a Range.');
       }
@@ -999,10 +1141,7 @@
       sync(sourceRange);
       how = toUnsignedShort(how);
       if (how !== 0 && how !== 1 && how !== 2 && how !== 3) {
-        throw fail(
-          'NotSupportedError',
-          'The comparison value is not one of the four constants.'
-        );
+        throw fail('NotSupportedError', 'The comparison value is not one of the four constants.');
       }
       if (rootOf(this.__start.node) !== rootOf(sourceRange.__start.node)) {
         throw fail('WrongDocumentError', 'The ranges are in different trees.');
@@ -1022,9 +1161,7 @@
         thisPoint = this.__start;
         otherPoint = sourceRange.__end;
       }
-      return comparePoints(
-        thisPoint.node, thisPoint.offset, otherPoint.node, otherPoint.offset
-      );
+      return comparePoints(thisPoint.node, thisPoint.offset, otherPoint.node, otherPoint.offset);
     },
     isPointInRange: function (this: RangeSelf, node: unknown, offset: number) {
       sync(this);
@@ -1034,8 +1171,10 @@
         return false;
       }
       checkBoundaryPoint(container, offset);
-      return comparePoints(container, offset, this.__start.node, this.__start.offset) >= 0 &&
-             comparePoints(container, offset, this.__end.node, this.__end.offset) <= 0;
+      return (
+        comparePoints(container, offset, this.__start.node, this.__start.offset) >= 0 &&
+        comparePoints(container, offset, this.__end.node, this.__end.offset) <= 0
+      );
     },
     intersectsNode: function (this: RangeSelf, node: unknown) {
       sync(this);
@@ -1048,8 +1187,10 @@
         return true;
       }
       var offset = indexOf(container);
-      return comparePoints(parent, offset, this.__end.node, this.__end.offset) < 0 &&
-             comparePoints(parent, offset + 1, this.__start.node, this.__start.offset) > 0;
+      return (
+        comparePoints(parent, offset, this.__end.node, this.__end.offset) < 0 &&
+        comparePoints(parent, offset + 1, this.__start.node, this.__start.offset) > 0
+      );
     },
     deleteContents: function (this: RangeSelf) {
       sync(this);
@@ -1064,7 +1205,7 @@
         if (isCharacter(startNode)) {
           replaceData(
             startNode,
-            data(startNode).slice(0, startOffset) + data(startNode).slice(endOffset)
+            data(startNode).slice(0, startOffset) + data(startNode).slice(endOffset),
           );
         } else {
           var children = startNode.childNodes;
@@ -1085,7 +1226,10 @@
       if (parts.last !== null) {
         deleteBefore(parts.last, endNode, endOffset);
       }
-      containedChildren(this, parts.common!, parts.first, parts.last).forEach(function (this: RangeSelf, child: Node) {
+      containedChildren(this, parts.common!, parts.first, parts.last).forEach(function (
+        this: RangeSelf,
+        child: Node,
+      ) {
         parts.common!.removeChild(child);
       });
       at(this, 'start', point.node!, point.offset);
@@ -1104,15 +1248,19 @@
       if (startNode === endNode) {
         if (isCharacter(startNode)) {
           fragment.appendChild(
-            cloneWithData(startNode, data(startNode).slice(startOffset, endOffset))
+            cloneWithData(startNode, data(startNode).slice(startOffset, endOffset)),
           );
           replaceData(
             startNode,
-            data(startNode).slice(0, startOffset) + data(startNode).slice(endOffset)
+            data(startNode).slice(0, startOffset) + data(startNode).slice(endOffset),
           );
         } else {
           var children = startNode.childNodes;
-          for (var index = startOffset; index < endOffset && children.length > startOffset; index++) {
+          for (
+            var index = startOffset;
+            index < endOffset && children.length > startOffset;
+            index++
+          ) {
             fragment.appendChild(children[startOffset]!);
           }
         }
@@ -1127,9 +1275,7 @@
         // A partially contained character-data node is cloned into the
         // fragment with only its tail: it can hold no child of its own.
         if (isCharacter(parts.first)) {
-          fragment.appendChild(
-            cloneWithData(parts.first, data(parts.first).slice(startOffset))
-          );
+          fragment.appendChild(cloneWithData(parts.first, data(parts.first).slice(startOffset)));
           replaceData(parts.first, data(parts.first).slice(0, startOffset));
         } else {
           var firstClone = parts.first.cloneNode(false);
@@ -1137,14 +1283,15 @@
           fragment.appendChild(firstClone);
         }
       }
-      containedChildren(this, parts.common!, parts.first, parts.last).forEach(function (this: RangeSelf, child: Node) {
+      containedChildren(this, parts.common!, parts.first, parts.last).forEach(function (
+        this: RangeSelf,
+        child: Node,
+      ) {
         fragment.appendChild(child);
       });
       if (parts.last !== null) {
         if (isCharacter(parts.last)) {
-          fragment.appendChild(
-            cloneWithData(parts.last, data(parts.last).slice(0, endOffset))
-          );
+          fragment.appendChild(cloneWithData(parts.last, data(parts.last).slice(0, endOffset)));
           replaceData(parts.last, data(parts.last).slice(endOffset));
         } else {
           var lastClone = parts.last.cloneNode(false);
@@ -1169,7 +1316,7 @@
       if (startNode === endNode) {
         if (isCharacter(startNode)) {
           fragment.appendChild(
-            cloneWithData(startNode, data(startNode).slice(startOffset, endOffset))
+            cloneWithData(startNode, data(startNode).slice(startOffset, endOffset)),
           );
         } else {
           var children = startNode.childNodes;
@@ -1182,23 +1329,22 @@
       var parts = partialChildren(this);
       if (parts.first !== null) {
         if (isCharacter(parts.first)) {
-          fragment.appendChild(
-            cloneWithData(parts.first, data(parts.first).slice(startOffset))
-          );
+          fragment.appendChild(cloneWithData(parts.first, data(parts.first).slice(startOffset)));
         } else {
           var firstClone = parts.first.cloneNode(false);
           cloneAfter(parts.first, startNode, startOffset, firstClone);
           fragment.appendChild(firstClone);
         }
       }
-      containedChildren(this, parts.common!, parts.first, parts.last).forEach(function (this: RangeSelf, child: Node) {
+      containedChildren(this, parts.common!, parts.first, parts.last).forEach(function (
+        this: RangeSelf,
+        child: Node,
+      ) {
         fragment.appendChild(child.cloneNode(true));
       });
       if (parts.last !== null) {
         if (isCharacter(parts.last)) {
-          fragment.appendChild(
-            cloneWithData(parts.last, data(parts.last).slice(0, endOffset))
-          );
+          fragment.appendChild(cloneWithData(parts.last, data(parts.last).slice(0, endOffset)));
         } else {
           var lastClone = parts.last.cloneNode(false);
           cloneBefore(parts.last, endNode, endOffset, lastClone);
@@ -1259,8 +1405,10 @@
       // the new parent is a document, a doctype or a fragment, which answers
       // InvalidNodeTypeError on its own.
       var parts = partialChildren(this);
-      if ((parts.first !== null && !isText(parts.first)) ||
-          (parts.last !== null && !isText(parts.last))) {
+      if (
+        (parts.first !== null && !isText(parts.first)) ||
+        (parts.last !== null && !isText(parts.last))
+      ) {
         throw fail('InvalidStateError', 'A non-text node is partially contained.');
       }
       if (parent.nodeType === 9 || parent.nodeType === 10 || parent.nodeType === 11) {
@@ -1294,8 +1442,7 @@
       }
       var text = data(node);
       var offset = this.__start.offset;
-      if (unit !== 'word' && unit !== 'sentence' &&
-          unit !== 'block' && unit !== 'document') {
+      if (unit !== 'word' && unit !== 'sentence' && unit !== 'block' && unit !== 'document') {
         throw new TypeError('Unknown range unit: ' + unit);
       }
       var start = 0;
@@ -1334,27 +1481,33 @@
       var node: Node | null = root;
       while (node !== null) {
         if (isText(node)) {
-          if (typeof globalThis.__zipIsNodeInert === 'function' &&
-              globalThis.__zipIsNodeInert(node)) {
+          if (
+            typeof globalThis.__zipIsNodeInert === 'function' &&
+            globalThis.__zipIsNodeInert(node)
+          ) {
             node = nextInTreeOrder(node, root);
             continue;
           }
           var low = node === this.__start.node ? this.__start.offset : 0;
           var high = node === this.__end.node ? this.__end.offset : nodeLength(node);
-          if (low < high &&
-              comparePoints(node, low, this.__start.node, this.__start.offset) >= 0 &&
-              comparePoints(node, high, this.__end.node, this.__end.offset) <= 0) {
+          if (
+            low < high &&
+            comparePoints(node, low, this.__start.node, this.__start.offset) >= 0 &&
+            comparePoints(node, high, this.__end.node, this.__end.offset) <= 0
+          ) {
             output += data(node).slice(low, high);
           }
         }
         node = nextInTreeOrder(node, root);
       }
       return output;
-    }
+    },
   };
   Object.keys(METHODS).forEach(function (name: string) {
     Object.defineProperty(Range.prototype, name, {
-      value: (METHODS as Record<string, unknown>)[name], writable: true, configurable: true
+      value: (METHODS as Record<string, unknown>)[name],
+      writable: true,
+      configurable: true,
     });
   });
 
@@ -1368,10 +1521,11 @@
       if (!(this instanceof Range)) {
         throw new TypeError('Illegal invocation');
       }
-      return globalThis.__zipContextualFragment(
-        this.startContainer, String(html));
+      return globalThis.__zipContextualFragment(this.startContainer, String(html));
     },
-    writable: true, enumerable: true, configurable: true
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
 
   function StaticRange(this: RangeSelf, init: StaticRangeInit) {
@@ -1397,33 +1551,40 @@
     // standard takes the offsets as they come, and only a live range checks
     // them against the node it reads. The node type is still checked, because
     // a doctype or an attribute is no container at all.
-    if (startContainer.nodeType === 2 || startContainer.nodeType === 10 ||
-        endContainer.nodeType === 2 || endContainer.nodeType === 10) {
+    if (
+      startContainer.nodeType === 2 ||
+      startContainer.nodeType === 10 ||
+      endContainer.nodeType === 2 ||
+      endContainer.nodeType === 10
+    ) {
       throw fail('InvalidNodeTypeError', 'The container cannot hold a boundary point.');
     }
     at(this, 'start', startContainer, startOffset);
     at(this, 'end', endContainer, endOffset);
   }
   Object.defineProperty(StaticRange.prototype, Symbol.toStringTag, {
-    value: 'StaticRange', configurable: true
+    value: 'StaticRange',
+    configurable: true,
   });
-  ['startContainer', 'startOffset', 'endContainer', 'endOffset'].forEach(function (this: RangeSelf, name) {
+  ['startContainer', 'startOffset', 'endContainer', 'endOffset'].forEach(function (
+    this: RangeSelf,
+    name,
+  ) {
     Object.defineProperty(StaticRange.prototype, name, {
       get: function (this: RangeSelf) {
         return name === 'startContainer' || name === 'startOffset'
           ? this.__start[name === 'startContainer' ? 'node' : 'offset']
           : this.__end[name === 'endContainer' ? 'node' : 'offset'];
       },
-      configurable: true
+      configurable: true,
     });
   });
   Object.defineProperty(StaticRange.prototype, 'collapsed', {
     get: function (this: RangeSelf) {
       sync(this);
-      return this.__start.node === this.__end.node &&
-             this.__start.offset === this.__end.offset;
+      return this.__start.node === this.__end.node && this.__start.offset === this.__end.offset;
     },
-    configurable: true
+    configurable: true,
   });
 
   // `document.createRange` roots the range at the document it was called on,
@@ -1431,7 +1592,12 @@
   globalThis.__zipCreateRange = function (this: unknown) {
     var made = new (Range as unknown as new () => RangeStateLike)();
     var doc: unknown = this;
-    if (doc === null || doc === undefined || typeof doc !== 'object' || (doc as { nodeType?: number }).nodeType !== 9) {
+    if (
+      doc === null ||
+      doc === undefined ||
+      typeof doc !== 'object' ||
+      (doc as { nodeType?: number }).nodeType !== 9
+    ) {
       doc = document;
     }
     at(made, 'start', doc as unknown as Node, 0);

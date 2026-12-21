@@ -31,9 +31,7 @@ interface Document {
   querySelector<K extends keyof HTMLElementTagNameMap>(
     selectors: K,
   ): HTMLElementTagNameMap[K] | null;
-  querySelector<K extends keyof SVGElementTagNameMap>(
-    selectors: K,
-  ): SVGElementTagNameMap[K] | null;
+  querySelector<K extends keyof SVGElementTagNameMap>(selectors: K): SVGElementTagNameMap[K] | null;
   querySelector<E extends Element = Element>(selectors: string): E | null;
   querySelectorAll<K extends keyof HTMLElementTagNameMap>(
     selectors: K,
@@ -41,9 +39,7 @@ interface Document {
   querySelectorAll<K extends keyof SVGElementTagNameMap>(
     selectors: K,
   ): NodeListOf<SVGElementTagNameMap[K]>;
-  querySelectorAll<E extends Element = Element>(
-    selectors: string,
-  ): NodeListOf<E>;
+  querySelectorAll<E extends Element = Element>(selectors: string): NodeListOf<E>;
   getElementsByTagName<K extends keyof HTMLElementTagNameMap>(
     qualifiedName: K,
   ): HTMLCollectionOf<HTMLElementTagNameMap[K]>;
@@ -51,10 +47,7 @@ interface Document {
     qualifiedName: K,
   ): HTMLCollectionOf<SVGElementTagNameMap[K]>;
   getElementsByTagName(qualifiedName: string): HTMLCollectionOf<HTMLElement>;
-  getElementsByTagNameNS(
-    namespaceURI: string | null,
-    localName: string,
-  ): HTMLCollectionOf<Element>;
+  getElementsByTagNameNS(namespaceURI: string | null, localName: string): HTMLCollectionOf<Element>;
   getElementsByClassName(classNames: string): HTMLCollectionOf<Element>;
   createElement<K extends keyof HTMLElementTagNameMap>(
     tagName: K,
@@ -64,28 +57,19 @@ interface Document {
     tagName: K,
     options?: ElementCreationOptions,
   ): HTMLElementDeprecatedTagNameMap[K];
-  createElement(
-    tagName: string,
-    options?: string | ElementCreationOptions,
-  ): HTMLElement;
-  createElementNS(
-    namespaceURI: "http://www.w3.org/1999/xhtml",
-    qualifiedName: string,
-  ): HTMLElement;
+  createElement(tagName: string, options?: string | ElementCreationOptions): HTMLElement;
+  createElementNS(namespaceURI: 'http://www.w3.org/1999/xhtml', qualifiedName: string): HTMLElement;
   createElementNS<K extends keyof SVGElementTagNameMap>(
-    namespaceURI: "http://www.w3.org/2000/svg",
+    namespaceURI: 'http://www.w3.org/2000/svg',
     qualifiedName: K,
   ): SVGElementTagNameMap[K];
-  createElementNS(
-    namespaceURI: "http://www.w3.org/2000/svg",
-    qualifiedName: string,
-  ): SVGElement;
+  createElementNS(namespaceURI: 'http://www.w3.org/2000/svg', qualifiedName: string): SVGElement;
   createElementNS<K extends keyof MathMLElementTagNameMap>(
-    namespaceURI: "http://www.w3.org/1998/Math/MathML",
+    namespaceURI: 'http://www.w3.org/1998/Math/MathML',
     qualifiedName: K,
   ): MathMLElementTagNameMap[K];
   createElementNS(
-    namespaceURI: "http://www.w3.org/1998/Math/MathML",
+    namespaceURI: 'http://www.w3.org/1998/Math/MathML',
     qualifiedName: string,
   ): MathMLElement;
   createElementNS(
@@ -99,9 +83,7 @@ interface Element {
   querySelector<K extends keyof HTMLElementTagNameMap>(
     selectors: K,
   ): HTMLElementTagNameMap[K] | null;
-  querySelector<K extends keyof SVGElementTagNameMap>(
-    selectors: K,
-  ): SVGElementTagNameMap[K] | null;
+  querySelector<K extends keyof SVGElementTagNameMap>(selectors: K): SVGElementTagNameMap[K] | null;
   querySelector<E extends Element = Element>(selectors: string): E | null;
   querySelectorAll<K extends keyof HTMLElementTagNameMap>(
     selectors: K,
@@ -109,25 +91,16 @@ interface Element {
   querySelectorAll<K extends keyof SVGElementTagNameMap>(
     selectors: K,
   ): NodeListOf<SVGElementTagNameMap[K]>;
-  querySelectorAll<E extends Element = Element>(
-    selectors: string,
-  ): NodeListOf<E>;
-  closest<K extends keyof HTMLElementTagNameMap>(
-    selector: K,
-  ): HTMLElementTagNameMap[K] | null;
-  closest<K extends keyof SVGElementTagNameMap>(
-    selector: K,
-  ): SVGElementTagNameMap[K] | null;
+  querySelectorAll<E extends Element = Element>(selectors: string): NodeListOf<E>;
+  closest<K extends keyof HTMLElementTagNameMap>(selector: K): HTMLElementTagNameMap[K] | null;
+  closest<K extends keyof SVGElementTagNameMap>(selector: K): SVGElementTagNameMap[K] | null;
   closest<E extends Element = Element>(selectors: string): E | null;
   matches(selectors: string): boolean;
   getElementsByTagName<K extends keyof HTMLElementTagNameMap>(
     qualifiedName: K,
   ): HTMLCollectionOf<HTMLElementTagNameMap[K]>;
   getElementsByTagName(qualifiedName: string): HTMLCollectionOf<HTMLElement>;
-  getElementsByTagNameNS(
-    namespaceURI: string | null,
-    localName: string,
-  ): HTMLCollectionOf<Element>;
+  getElementsByTagNameNS(namespaceURI: string | null, localName: string): HTMLCollectionOf<Element>;
   getElementsByClassName(classNames: string): HTMLCollectionOf<Element>;
 }
 
@@ -139,9 +112,7 @@ interface DocumentFragment {
   querySelectorAll<K extends keyof HTMLElementTagNameMap>(
     selectors: K,
   ): NodeListOf<HTMLElementTagNameMap[K]>;
-  querySelectorAll<E extends Element = Element>(
-    selectors: string,
-  ): NodeListOf<E>;
+  querySelectorAll<E extends Element = Element>(selectors: string): NodeListOf<E>;
 }
 
 interface ShadowRoot {
@@ -152,9 +123,7 @@ interface ShadowRoot {
   querySelectorAll<K extends keyof HTMLElementTagNameMap>(
     selectors: K,
   ): NodeListOf<HTMLElementTagNameMap[K]>;
-  querySelectorAll<E extends Element = Element>(
-    selectors: string,
-  ): NodeListOf<E>;
+  querySelectorAll<E extends Element = Element>(selectors: string): NodeListOf<E>;
 }
 
 // CSS property accessors (for example `style.userSelect`) are prose in the
@@ -689,201 +658,201 @@ type Transferable =
 // Tag-name maps are prose in the HTML and SVG specifications, not WebIDL.
 // Unknown tags fall back to HTMLElement in the overloads above.
 interface HTMLElementTagNameMap {
-  "a": HTMLAnchorElement;
-  "abbr": HTMLElement;
-  "address": HTMLElement;
-  "area": HTMLAreaElement;
-  "article": HTMLElement;
-  "aside": HTMLElement;
-  "audio": HTMLAudioElement;
-  "b": HTMLElement;
-  "base": HTMLBaseElement;
-  "bdi": HTMLElement;
-  "bdo": HTMLElement;
-  "blockquote": HTMLQuoteElement;
-  "body": HTMLBodyElement;
-  "br": HTMLBRElement;
-  "button": HTMLButtonElement;
-  "canvas": HTMLCanvasElement;
-  "caption": HTMLTableCaptionElement;
-  "cite": HTMLElement;
-  "code": HTMLElement;
-  "col": HTMLTableColElement;
-  "colgroup": HTMLTableColElement;
-  "data": HTMLDataElement;
-  "datalist": HTMLDataListElement;
-  "dd": HTMLElement;
-  "del": HTMLModElement;
-  "details": HTMLDetailsElement;
-  "dfn": HTMLElement;
-  "dialog": HTMLDialogElement;
-  "div": HTMLDivElement;
-  "dl": HTMLDListElement;
-  "dt": HTMLElement;
-  "em": HTMLElement;
-  "embed": HTMLEmbedElement;
-  "fieldset": HTMLFieldSetElement;
-  "figcaption": HTMLElement;
-  "figure": HTMLElement;
-  "footer": HTMLElement;
-  "form": HTMLFormElement;
-  "h1": HTMLHeadingElement;
-  "h2": HTMLHeadingElement;
-  "h3": HTMLHeadingElement;
-  "h4": HTMLHeadingElement;
-  "h5": HTMLHeadingElement;
-  "h6": HTMLHeadingElement;
-  "head": HTMLHeadElement;
-  "header": HTMLElement;
-  "hgroup": HTMLElement;
-  "hr": HTMLHRElement;
-  "html": HTMLHtmlElement;
-  "i": HTMLElement;
-  "iframe": HTMLIFrameElement;
-  "img": HTMLImageElement;
-  "input": HTMLInputElement;
-  "ins": HTMLModElement;
-  "kbd": HTMLElement;
-  "label": HTMLLabelElement;
-  "legend": HTMLLegendElement;
-  "li": HTMLLIElement;
-  "link": HTMLLinkElement;
-  "main": HTMLElement;
-  "map": HTMLMapElement;
-  "mark": HTMLElement;
-  "menu": HTMLMenuElement;
-  "meta": HTMLMetaElement;
-  "meter": HTMLMeterElement;
-  "nav": HTMLElement;
-  "noscript": HTMLElement;
-  "object": HTMLObjectElement;
-  "ol": HTMLOListElement;
-  "optgroup": HTMLOptGroupElement;
-  "option": HTMLOptionElement;
-  "output": HTMLOutputElement;
-  "p": HTMLParagraphElement;
-  "picture": HTMLPictureElement;
-  "pre": HTMLPreElement;
-  "progress": HTMLProgressElement;
-  "q": HTMLQuoteElement;
-  "rp": HTMLElement;
-  "rt": HTMLElement;
-  "ruby": HTMLElement;
-  "s": HTMLElement;
-  "samp": HTMLElement;
-  "script": HTMLScriptElement;
-  "search": HTMLElement;
-  "section": HTMLElement;
-  "select": HTMLSelectElement;
-  "slot": HTMLSlotElement;
-  "small": HTMLElement;
-  "source": HTMLSourceElement;
-  "span": HTMLSpanElement;
-  "strong": HTMLElement;
-  "style": HTMLStyleElement;
-  "sub": HTMLElement;
-  "summary": HTMLElement;
-  "sup": HTMLElement;
-  "table": HTMLTableElement;
-  "tbody": HTMLTableSectionElement;
-  "td": HTMLTableCellElement;
-  "template": HTMLTemplateElement;
-  "textarea": HTMLTextAreaElement;
-  "tfoot": HTMLTableSectionElement;
-  "th": HTMLTableCellElement;
-  "thead": HTMLTableSectionElement;
-  "time": HTMLTimeElement;
-  "title": HTMLTitleElement;
-  "tr": HTMLTableRowElement;
-  "track": HTMLTrackElement;
-  "u": HTMLElement;
-  "ul": HTMLUListElement;
-  "var": HTMLElement;
-  "video": HTMLVideoElement;
-  "wbr": HTMLElement;
+  a: HTMLAnchorElement;
+  abbr: HTMLElement;
+  address: HTMLElement;
+  area: HTMLAreaElement;
+  article: HTMLElement;
+  aside: HTMLElement;
+  audio: HTMLAudioElement;
+  b: HTMLElement;
+  base: HTMLBaseElement;
+  bdi: HTMLElement;
+  bdo: HTMLElement;
+  blockquote: HTMLQuoteElement;
+  body: HTMLBodyElement;
+  br: HTMLBRElement;
+  button: HTMLButtonElement;
+  canvas: HTMLCanvasElement;
+  caption: HTMLTableCaptionElement;
+  cite: HTMLElement;
+  code: HTMLElement;
+  col: HTMLTableColElement;
+  colgroup: HTMLTableColElement;
+  data: HTMLDataElement;
+  datalist: HTMLDataListElement;
+  dd: HTMLElement;
+  del: HTMLModElement;
+  details: HTMLDetailsElement;
+  dfn: HTMLElement;
+  dialog: HTMLDialogElement;
+  div: HTMLDivElement;
+  dl: HTMLDListElement;
+  dt: HTMLElement;
+  em: HTMLElement;
+  embed: HTMLEmbedElement;
+  fieldset: HTMLFieldSetElement;
+  figcaption: HTMLElement;
+  figure: HTMLElement;
+  footer: HTMLElement;
+  form: HTMLFormElement;
+  h1: HTMLHeadingElement;
+  h2: HTMLHeadingElement;
+  h3: HTMLHeadingElement;
+  h4: HTMLHeadingElement;
+  h5: HTMLHeadingElement;
+  h6: HTMLHeadingElement;
+  head: HTMLHeadElement;
+  header: HTMLElement;
+  hgroup: HTMLElement;
+  hr: HTMLHRElement;
+  html: HTMLHtmlElement;
+  i: HTMLElement;
+  iframe: HTMLIFrameElement;
+  img: HTMLImageElement;
+  input: HTMLInputElement;
+  ins: HTMLModElement;
+  kbd: HTMLElement;
+  label: HTMLLabelElement;
+  legend: HTMLLegendElement;
+  li: HTMLLIElement;
+  link: HTMLLinkElement;
+  main: HTMLElement;
+  map: HTMLMapElement;
+  mark: HTMLElement;
+  menu: HTMLMenuElement;
+  meta: HTMLMetaElement;
+  meter: HTMLMeterElement;
+  nav: HTMLElement;
+  noscript: HTMLElement;
+  object: HTMLObjectElement;
+  ol: HTMLOListElement;
+  optgroup: HTMLOptGroupElement;
+  option: HTMLOptionElement;
+  output: HTMLOutputElement;
+  p: HTMLParagraphElement;
+  picture: HTMLPictureElement;
+  pre: HTMLPreElement;
+  progress: HTMLProgressElement;
+  q: HTMLQuoteElement;
+  rp: HTMLElement;
+  rt: HTMLElement;
+  ruby: HTMLElement;
+  s: HTMLElement;
+  samp: HTMLElement;
+  script: HTMLScriptElement;
+  search: HTMLElement;
+  section: HTMLElement;
+  select: HTMLSelectElement;
+  slot: HTMLSlotElement;
+  small: HTMLElement;
+  source: HTMLSourceElement;
+  span: HTMLSpanElement;
+  strong: HTMLElement;
+  style: HTMLStyleElement;
+  sub: HTMLElement;
+  summary: HTMLElement;
+  sup: HTMLElement;
+  table: HTMLTableElement;
+  tbody: HTMLTableSectionElement;
+  td: HTMLTableCellElement;
+  template: HTMLTemplateElement;
+  textarea: HTMLTextAreaElement;
+  tfoot: HTMLTableSectionElement;
+  th: HTMLTableCellElement;
+  thead: HTMLTableSectionElement;
+  time: HTMLTimeElement;
+  title: HTMLTitleElement;
+  tr: HTMLTableRowElement;
+  track: HTMLTrackElement;
+  u: HTMLElement;
+  ul: HTMLUListElement;
+  var: HTMLElement;
+  video: HTMLVideoElement;
+  wbr: HTMLElement;
 }
 
 interface HTMLElementDeprecatedTagNameMap {
-  "acronym": HTMLElement;
-  "applet": HTMLUnknownElement;
-  "basefont": HTMLElement;
-  "bgsound": HTMLUnknownElement;
-  "big": HTMLElement;
-  "blink": HTMLUnknownElement;
-  "center": HTMLElement;
-  "dir": HTMLDirectoryElement;
-  "tt": HTMLElement;
-  "xmp": HTMLPreElement;
+  acronym: HTMLElement;
+  applet: HTMLUnknownElement;
+  basefont: HTMLElement;
+  bgsound: HTMLUnknownElement;
+  big: HTMLElement;
+  blink: HTMLUnknownElement;
+  center: HTMLElement;
+  dir: HTMLDirectoryElement;
+  tt: HTMLElement;
+  xmp: HTMLPreElement;
 }
 
 interface SVGElementTagNameMap {
-  "a": SVGAElement;
-  "animate": SVGAnimateElement;
-  "animateMotion": SVGAnimateMotionElement;
-  "animateTransform": SVGAnimateTransformElement;
-  "circle": SVGCircleElement;
-  "clipPath": SVGClipPathElement;
-  "defs": SVGDefsElement;
-  "desc": SVGDescElement;
-  "ellipse": SVGEllipseElement;
-  "feBlend": SVGFEBlendElement;
-  "feColorMatrix": SVGFEColorMatrixElement;
-  "feComponentTransfer": SVGFEComponentTransferElement;
-  "feComposite": SVGFECompositeElement;
-  "feConvolveMatrix": SVGFEConvolveMatrixElement;
-  "feDiffuseLighting": SVGFEDiffuseLightingElement;
-  "feDisplacementMap": SVGFEDisplacementMapElement;
-  "feDistantLight": SVGFEDistantLightElement;
-  "feDropShadow": SVGFEDropShadowElement;
-  "feFlood": SVGFEFloodElement;
-  "feFuncA": SVGFEFuncAElement;
-  "feFuncB": SVGFEFuncBElement;
-  "feFuncG": SVGFEFuncGElement;
-  "feFuncR": SVGFEFuncRElement;
-  "feGaussianBlur": SVGFEGaussianBlurElement;
-  "feImage": SVGFEImageElement;
-  "feMerge": SVGFEMergeElement;
-  "feMergeNode": SVGFEMergeNodeElement;
-  "feMorphology": SVGFEMorphologyElement;
-  "feOffset": SVGFEOffsetElement;
-  "fePointLight": SVGFEPointLightElement;
-  "feSpecularLighting": SVGFESpecularLightingElement;
-  "feSpotLight": SVGFESpotLightElement;
-  "feTile": SVGFETileElement;
-  "feTurbulence": SVGFETurbulenceElement;
-  "filter": SVGFilterElement;
-  "foreignObject": SVGForeignObjectElement;
-  "g": SVGGElement;
-  "image": SVGImageElement;
-  "line": SVGLineElement;
-  "linearGradient": SVGLinearGradientElement;
-  "marker": SVGMarkerElement;
-  "mask": SVGMaskElement;
-  "metadata": SVGMetadataElement;
-  "mpath": SVGMPathElement;
-  "path": SVGPathElement;
-  "pattern": SVGPatternElement;
-  "polygon": SVGPolygonElement;
-  "polyline": SVGPolylineElement;
-  "radialGradient": SVGRadialGradientElement;
-  "rect": SVGRectElement;
-  "script": SVGScriptElement;
-  "set": SVGSetElement;
-  "stop": SVGStopElement;
-  "style": SVGStyleElement;
-  "svg": SVGSVGElement;
-  "switch": SVGSwitchElement;
-  "symbol": SVGSymbolElement;
-  "text": SVGTextElement;
-  "textPath": SVGTextPathElement;
-  "title": SVGTitleElement;
-  "tspan": SVGTSpanElement;
-  "use": SVGUseElement;
-  "view": SVGViewElement;
+  a: SVGAElement;
+  animate: SVGAnimateElement;
+  animateMotion: SVGAnimateMotionElement;
+  animateTransform: SVGAnimateTransformElement;
+  circle: SVGCircleElement;
+  clipPath: SVGClipPathElement;
+  defs: SVGDefsElement;
+  desc: SVGDescElement;
+  ellipse: SVGEllipseElement;
+  feBlend: SVGFEBlendElement;
+  feColorMatrix: SVGFEColorMatrixElement;
+  feComponentTransfer: SVGFEComponentTransferElement;
+  feComposite: SVGFECompositeElement;
+  feConvolveMatrix: SVGFEConvolveMatrixElement;
+  feDiffuseLighting: SVGFEDiffuseLightingElement;
+  feDisplacementMap: SVGFEDisplacementMapElement;
+  feDistantLight: SVGFEDistantLightElement;
+  feDropShadow: SVGFEDropShadowElement;
+  feFlood: SVGFEFloodElement;
+  feFuncA: SVGFEFuncAElement;
+  feFuncB: SVGFEFuncBElement;
+  feFuncG: SVGFEFuncGElement;
+  feFuncR: SVGFEFuncRElement;
+  feGaussianBlur: SVGFEGaussianBlurElement;
+  feImage: SVGFEImageElement;
+  feMerge: SVGFEMergeElement;
+  feMergeNode: SVGFEMergeNodeElement;
+  feMorphology: SVGFEMorphologyElement;
+  feOffset: SVGFEOffsetElement;
+  fePointLight: SVGFEPointLightElement;
+  feSpecularLighting: SVGFESpecularLightingElement;
+  feSpotLight: SVGFESpotLightElement;
+  feTile: SVGFETileElement;
+  feTurbulence: SVGFETurbulenceElement;
+  filter: SVGFilterElement;
+  foreignObject: SVGForeignObjectElement;
+  g: SVGGElement;
+  image: SVGImageElement;
+  line: SVGLineElement;
+  linearGradient: SVGLinearGradientElement;
+  marker: SVGMarkerElement;
+  mask: SVGMaskElement;
+  metadata: SVGMetadataElement;
+  mpath: SVGMPathElement;
+  path: SVGPathElement;
+  pattern: SVGPatternElement;
+  polygon: SVGPolygonElement;
+  polyline: SVGPolylineElement;
+  radialGradient: SVGRadialGradientElement;
+  rect: SVGRectElement;
+  script: SVGScriptElement;
+  set: SVGSetElement;
+  stop: SVGStopElement;
+  style: SVGStyleElement;
+  svg: SVGSVGElement;
+  switch: SVGSwitchElement;
+  symbol: SVGSymbolElement;
+  text: SVGTextElement;
+  textPath: SVGTextPathElement;
+  title: SVGTitleElement;
+  tspan: SVGTSpanElement;
+  use: SVGUseElement;
+  view: SVGViewElement;
 }
 
 interface MathMLElementTagNameMap {
-  "math": MathMLElement;
+  math: MathMLElement;
   [tagName: string]: MathMLElement;
 }
 
@@ -924,38 +893,38 @@ declare namespace WebAssembly {
 
   var Module: {
     prototype: Module;
-    new(bytes: BufferSource): Module;
+    new (bytes: BufferSource): Module;
     customSections(module: Module, sectionName: string): ArrayBuffer[];
     exports(module: Module): { name: string; kind: string }[];
     imports(module: Module): { module: string; name: string; kind: string }[];
   };
   var Memory: {
     prototype: Memory;
-    new(descriptor: MemoryDescriptor): Memory;
+    new (descriptor: MemoryDescriptor): Memory;
   };
   var Table: {
     prototype: Table;
-    new(descriptor: unknown, value?: unknown): Table;
+    new (descriptor: unknown, value?: unknown): Table;
   };
   var Global: {
     prototype: Global;
-    new(descriptor: unknown, value?: unknown): Global;
+    new (descriptor: unknown, value?: unknown): Global;
   };
   var Instance: {
     prototype: Instance;
-    new(module: Module, importObject?: Record<string, unknown>): Instance;
+    new (module: Module, importObject?: Record<string, unknown>): Instance;
   };
   var CompileError: {
     prototype: CompileError;
-    new(message?: string): CompileError;
+    new (message?: string): CompileError;
   };
   var LinkError: {
     prototype: LinkError;
-    new(message?: string): LinkError;
+    new (message?: string): LinkError;
   };
   var RuntimeError: {
     prototype: RuntimeError;
-    new(message?: string): RuntimeError;
+    new (message?: string): RuntimeError;
   };
 
   function compile(bytes: BufferSource): Promise<Module>;
@@ -984,11 +953,7 @@ type EventListenerOrEventListenerObject = EventListener | EventListenerObject;
 
 // WebIDL string conversion accepts URL objects; TypeScript's DOM library shows
 // that in the open() and history entry points.
-declare function open(
-  url?: string | URL,
-  target?: string,
-  features?: string,
-): WindowProxy | null;
+declare function open(url?: string | URL, target?: string, features?: string): WindowProxy | null;
 
 interface History {
   pushState(data: any, unused: string, url?: string | URL | null): void;

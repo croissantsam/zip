@@ -1,11 +1,20 @@
-
 (function () {
   'use strict';
 
   type ZipPrototypes = { node?: object; processingInstruction?: object };
-  interface PiNode { nodeType?: number; nodeName?: string; nodeValue?: unknown; data?: unknown; target?: string; __zipOwner?: unknown; }
+  interface PiNode {
+    nodeType?: number;
+    nodeName?: string;
+    nodeValue?: unknown;
+    data?: unknown;
+    target?: string;
+    __zipOwner?: unknown;
+  }
   type PseudoAttributes = Array<[string, string]>;
-  interface PiSheetRecord { href: string; sheet: { href: string }; }
+  interface PiSheetRecord {
+    href: string;
+    sheet: { href: string };
+  }
   var prototypes = globalThis.__zipPrototypes as unknown as ZipPrototypes | undefined;
   var nodeProto = prototypes && prototypes.node;
   if (!nodeProto) {
@@ -26,38 +35,58 @@
   }
 
   function isSpace(code: number): boolean {
-    return code === 0x20 || code === 0x09 || code === 0x0A || code === 0x0D;
+    return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d;
   }
 
   // XML's Char production.
   function isChar(code: number): boolean {
-    return code === 0x09 || code === 0x0A || code === 0x0D ||
-      (code >= 0x20 && code <= 0xD7FF) ||
-      (code >= 0xE000 && code <= 0xFFFD) ||
-      (code >= 0x10000 && code <= 0x10FFFF);
+    return (
+      code === 0x09 ||
+      code === 0x0a ||
+      code === 0x0d ||
+      (code >= 0x20 && code <= 0xd7ff) ||
+      (code >= 0xe000 && code <= 0xfffd) ||
+      (code >= 0x10000 && code <= 0x10ffff)
+    );
   }
 
   // XML's NameStartChar production.
   function isNameStart(code: number): boolean {
-    return code === 0x3A || code === 0x5F ||
-      (code >= 0x41 && code <= 0x5A) || (code >= 0x61 && code <= 0x7A) ||
-      (code >= 0xC0 && code <= 0xD6) || (code >= 0xD8 && code <= 0xF6) ||
-      (code >= 0xF8 && code <= 0x2FF) || (code >= 0x370 && code <= 0x37D) ||
-      (code >= 0x37F && code <= 0x1FFF) || (code >= 0x200C && code <= 0x200D) ||
-      (code >= 0x2070 && code <= 0x218F) || (code >= 0x2C00 && code <= 0x2FEF) ||
-      (code >= 0x3001 && code <= 0xD7FF) || (code >= 0xF900 && code <= 0xFDCF) ||
-      (code >= 0xFDF0 && code <= 0xFFFD) || (code >= 0x10000 && code <= 0xEFFFF);
+    return (
+      code === 0x3a ||
+      code === 0x5f ||
+      (code >= 0x41 && code <= 0x5a) ||
+      (code >= 0x61 && code <= 0x7a) ||
+      (code >= 0xc0 && code <= 0xd6) ||
+      (code >= 0xd8 && code <= 0xf6) ||
+      (code >= 0xf8 && code <= 0x2ff) ||
+      (code >= 0x370 && code <= 0x37d) ||
+      (code >= 0x37f && code <= 0x1fff) ||
+      (code >= 0x200c && code <= 0x200d) ||
+      (code >= 0x2070 && code <= 0x218f) ||
+      (code >= 0x2c00 && code <= 0x2fef) ||
+      (code >= 0x3001 && code <= 0xd7ff) ||
+      (code >= 0xf900 && code <= 0xfdcf) ||
+      (code >= 0xfdf0 && code <= 0xfffd) ||
+      (code >= 0x10000 && code <= 0xeffff)
+    );
   }
 
   // XML's NameChar production.
   function isNameChar(code: number): boolean {
-    return isNameStart(code) || code === 0x2D || code === 0x2E ||
-      (code >= 0x30 && code <= 0x39) || code === 0xB7 ||
-      (code >= 0x300 && code <= 0x36F) || (code >= 0x203F && code <= 0x2040);
+    return (
+      isNameStart(code) ||
+      code === 0x2d ||
+      code === 0x2e ||
+      (code >= 0x30 && code <= 0x39) ||
+      code === 0xb7 ||
+      (code >= 0x300 && code <= 0x36f) ||
+      (code >= 0x203f && code <= 0x2040)
+    );
   }
 
   function width(code: number): number {
-    return code > 0xFFFF ? 2 : 1;
+    return code > 0xffff ? 2 : 1;
   }
 
   function isName(text: string): boolean {
@@ -212,13 +241,16 @@
   function invalidCharacter() {
     return new DOMException(
       'The qualified name or the value of the attribute is not allowed.',
-      'InvalidCharacterError'
+      'InvalidCharacterError',
     );
   }
 
   function escapeValue(value: string): string {
-    return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-      .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
   }
 
   // Writes the whole data as PseudoAtts.
@@ -236,7 +268,8 @@
       parts.push(attribute[0] + '="' + escapeValue(attribute[1]) + '"');
     }
     var text = parts.join(' ');
-    var data = globalThis.CharacterData &&
+    var data =
+      globalThis.CharacterData &&
       Object.getOwnPropertyDescriptor(globalThis.CharacterData.prototype, 'data');
     if (data && typeof data.set === 'function') {
       data.set.call(node, text);
@@ -276,7 +309,9 @@
 
   define('getAttributeNames', function (this: PiNode) {
     instruction(this);
-    return attributesOf(this).map(function (attribute: [string, string]) { return attribute[0]; });
+    return attributesOf(this).map(function (attribute: [string, string]) {
+      return attribute[0];
+    });
   });
 
   define('setAttribute', function (this: PiNode, name: unknown, value: unknown) {
@@ -339,23 +374,30 @@
   function ProcessingInstruction() {
     throw new TypeError('Illegal constructor');
   }
-  var CHARACTER_DATA = globalThis.CharacterData !== undefined &&
-    globalThis.CharacterData.prototype !== undefined
-    ? globalThis.CharacterData.prototype
-    : nodeProto;
+  var CHARACTER_DATA =
+    globalThis.CharacterData !== undefined && globalThis.CharacterData.prototype !== undefined
+      ? globalThis.CharacterData.prototype
+      : nodeProto;
   ProcessingInstruction.prototype = Object.create(CHARACTER_DATA);
   for (var methodName in attributeMethods) {
     Object.defineProperty(ProcessingInstruction.prototype, methodName, {
-      value: attributeMethods[methodName]!, writable: true, enumerable: true, configurable: true
+      value: attributeMethods[methodName]!,
+      writable: true,
+      enumerable: true,
+      configurable: true,
     });
   }
   Object.defineProperty(ProcessingInstruction.prototype, 'constructor', {
-    value: ProcessingInstruction, writable: true, configurable: true
+    value: ProcessingInstruction,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(ProcessingInstruction.prototype, 'target', {
-    get: function (this: PiNode) { return instruction(this).nodeName; },
+    get: function (this: PiNode) {
+      return instruction(this).nodeName;
+    },
     enumerable: true,
-    configurable: true
+    configurable: true,
   });
   // The wrapper builder reads this table, so a node of type 7 now takes this
   // prototype and inherits the character-data methods.
@@ -386,7 +428,7 @@
       return sheet;
     },
     enumerable: true,
-    configurable: true
+    configurable: true,
   });
   // `hasAttributes` is not a member of `Node` (the historical-features case
   // checks that), but a processing instruction reads its pseudo-attributes
@@ -398,21 +440,27 @@
     },
     writable: true,
     enumerable: true,
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(ProcessingInstruction.prototype, Symbol.toStringTag, {
-    value: 'ProcessingInstruction', configurable: true
+    value: 'ProcessingInstruction',
+    configurable: true,
   });
   Object.defineProperty(ProcessingInstruction, Symbol.hasInstance, {
     value: function (value: unknown) {
       return value !== null && typeof value === 'object' && (value as PiNode).nodeType === 7;
     },
-    configurable: true
+    configurable: true,
   });
 
   (globalThis as unknown as { ProcessingInstruction: unknown }).ProcessingInstruction =
     ProcessingInstruction;
-  (globalThis as unknown as { __zipValidateProcessingInstruction: unknown }).__zipValidateProcessingInstruction = function (target: unknown, data: unknown): [string, string] {
+  (
+    globalThis as unknown as { __zipValidateProcessingInstruction: unknown }
+  ).__zipValidateProcessingInstruction = function (
+    target: unknown,
+    data: unknown,
+  ): [string, string] {
     var name = String(target);
     var text = String(data);
     if (!isName(name) || text.indexOf('?>') >= 0) {

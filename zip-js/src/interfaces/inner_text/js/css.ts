@@ -3,7 +3,10 @@
 
   var HTML = 'http://www.w3.org/1999/xhtml';
 
-  if ((globalThis as unknown as { __zipInnerTextInstalled?: boolean }).__zipInnerTextInstalled === true) {
+  if (
+    (globalThis as unknown as { __zipInnerTextInstalled?: boolean }).__zipInnerTextInstalled ===
+    true
+  ) {
     return;
   }
   (globalThis as unknown as { __zipInnerTextInstalled?: boolean }).__zipInnerTextInstalled = true;
@@ -12,13 +15,25 @@
   // value of this engine. The values the collection steps handle are listed.
   if (globalThis.CSS === undefined || globalThis.CSS === null) {
     var DISPLAY_VALUES: Record<string, boolean> = {
-      none: true, block: true, 'inline': true, 'inline-block': true,
-      flex: true, 'inline-flex': true, grid: true, 'inline-grid': true,
-      contents: true, table: true, 'inline-table': true,
-      'table-row': true, 'table-row-group': true, 'table-cell': true,
-      'table-caption': true, 'flow-root': true, 'list-item': true
+      none: true,
+      block: true,
+      inline: true,
+      'inline-block': true,
+      flex: true,
+      'inline-flex': true,
+      grid: true,
+      'inline-grid': true,
+      contents: true,
+      table: true,
+      'inline-table': true,
+      'table-row': true,
+      'table-row-group': true,
+      'table-cell': true,
+      'table-caption': true,
+      'flow-root': true,
+      'list-item': true,
     };
-    globalThis.CSS = ({
+    globalThis.CSS = {
       supports: function (property: unknown, value: unknown) {
         var name = String(property).toLowerCase();
         if (name === 'display') {
@@ -28,12 +43,15 @@
           return globalThis.__zipCssSupports(name, value) as boolean;
         }
         return false;
-      }
-    }) as unknown as typeof CSS;
+      },
+    } as unknown as typeof CSS;
   }
 
-  if (globalThis.CSS !== undefined && globalThis.CSS !== null &&
-      typeof globalThis.CSS.escape !== 'function') {
+  if (
+    globalThis.CSS !== undefined &&
+    globalThis.CSS !== null &&
+    typeof globalThis.CSS.escape !== 'function'
+  ) {
     globalThis.CSS.escape = function escape(value: unknown) {
       var string = String(value);
       var length = string.length;
@@ -44,21 +62,27 @@
           result += '\uFFFD';
           continue;
         }
-        if ((code >= 0x0001 && code <= 0x001F) || code === 0x007F ||
-            (index === 0 && code >= 0x0030 && code <= 0x0039) ||
-            (index === 1 && code >= 0x0030 && code <= 0x0039 &&
-             string.charCodeAt(0) === 0x002D)) {
+        if (
+          (code >= 0x0001 && code <= 0x001f) ||
+          code === 0x007f ||
+          (index === 0 && code >= 0x0030 && code <= 0x0039) ||
+          (index === 1 && code >= 0x0030 && code <= 0x0039 && string.charCodeAt(0) === 0x002d)
+        ) {
           result += '\\' + code.toString(16) + ' ';
           continue;
         }
-        if (index === 0 && length === 1 && code === 0x002D) {
+        if (index === 0 && length === 1 && code === 0x002d) {
           result += '\\' + string.charAt(index);
           continue;
         }
-        if (code >= 0x0080 || code === 0x002D || code === 0x005F ||
-            (code >= 0x0030 && code <= 0x0039) ||
-            (code >= 0x0041 && code <= 0x005A) ||
-            (code >= 0x0061 && code <= 0x007A)) {
+        if (
+          code >= 0x0080 ||
+          code === 0x002d ||
+          code === 0x005f ||
+          (code >= 0x0030 && code <= 0x0039) ||
+          (code >= 0x0041 && code <= 0x005a) ||
+          (code >= 0x0061 && code <= 0x007a)
+        ) {
           result += string.charAt(index);
           continue;
         }
@@ -67,7 +91,6 @@
       return result;
     };
   }
-
 
   interface InnerNode {
     nodeType: number;
@@ -84,8 +107,12 @@
   }
 
   function isHtml(element: InnerNode) {
-    return element !== null && typeof element === 'object' &&
-      element.nodeType === 1 && element.namespaceURI === HTML;
+    return (
+      element !== null &&
+      typeof element === 'object' &&
+      element.nodeType === 1 &&
+      element.namespaceURI === HTML
+    );
   }
 
   // The last declaration of `name` in the style attribute of `element`.
@@ -99,10 +126,16 @@
       var part = parts[index]!;
       var colon = part.indexOf(':');
       if (colon < 1) continue;
-      var key = part.slice(0, colon).replace(/^\s+|\s+$/g, '').toLowerCase();
+      var key = part
+        .slice(0, colon)
+        .replace(/^\s+|\s+$/g, '')
+        .toLowerCase();
       if (key !== name) continue;
-      value = part.slice(colon + 1).replace(/!important/i, '')
-        .replace(/^\s+|\s+$/g, '').toLowerCase();
+      value = part
+        .slice(colon + 1)
+        .replace(/!important/i, '')
+        .replace(/^\s+|\s+$/g, '')
+        .toLowerCase();
     }
     return value;
   }
@@ -120,33 +153,104 @@
   }
 
   var BLOCK_TAGS: Record<string, boolean> = {
-    html: true, body: true, div: true, p: true, h1: true, h2: true,
-    h3: true, h4: true, h5: true, h6: true, ul: true, ol: true, li: true,
-    dl: true, dt: true, dd: true, blockquote: true, figure: true,
-    figcaption: true, pre: true, table: true, form: true, fieldset: true,
-    legend: true, details: true, summary: true, article: true, aside: true,
-    footer: true, header: true, main: true, nav: true, section: true,
-    hgroup: true, dialog: true, hr: true, address: true, menu: true,
-    dir: true, center: true, option: true, optgroup: true, search: true,
-    listing: true, plaintext: true, xmp: true, frameset: true, marquee: true
+    html: true,
+    body: true,
+    div: true,
+    p: true,
+    h1: true,
+    h2: true,
+    h3: true,
+    h4: true,
+    h5: true,
+    h6: true,
+    ul: true,
+    ol: true,
+    li: true,
+    dl: true,
+    dt: true,
+    dd: true,
+    blockquote: true,
+    figure: true,
+    figcaption: true,
+    pre: true,
+    table: true,
+    form: true,
+    fieldset: true,
+    legend: true,
+    details: true,
+    summary: true,
+    article: true,
+    aside: true,
+    footer: true,
+    header: true,
+    main: true,
+    nav: true,
+    section: true,
+    hgroup: true,
+    dialog: true,
+    hr: true,
+    address: true,
+    menu: true,
+    dir: true,
+    center: true,
+    option: true,
+    optgroup: true,
+    search: true,
+    listing: true,
+    plaintext: true,
+    xmp: true,
+    frameset: true,
+    marquee: true,
   };
   var NO_DISPLAY_TAGS: Record<string, boolean> = {
-    head: true, script: true, style: true, meta: true, link: true, title: true,
-    template: true, base: true, param: true, source: true, track: true,
-    datalist: true, area: true, noscript: true, rp: true
+    head: true,
+    script: true,
+    style: true,
+    meta: true,
+    link: true,
+    title: true,
+    template: true,
+    base: true,
+    param: true,
+    source: true,
+    track: true,
+    datalist: true,
+    area: true,
+    noscript: true,
+    rp: true,
   };
   var TABLE_TAGS: Record<string, string> = {
-    table: 'table', tr: 'table-row', td: 'table-cell', th: 'table-cell',
-    thead: 'table-row-group', tbody: 'table-row-group', tfoot: 'table-row-group',
-    caption: 'table-caption', colgroup: 'table-column-group', col: 'table-column'
+    table: 'table',
+    tr: 'table-row',
+    td: 'table-cell',
+    th: 'table-cell',
+    thead: 'table-row-group',
+    tbody: 'table-row-group',
+    tfoot: 'table-row-group',
+    caption: 'table-caption',
+    colgroup: 'table-column-group',
+    col: 'table-column',
   };
   var SVG_NO_DISPLAY: Record<string, boolean> = {
-    defs: true, stop: true, metadata: true, title: true, desc: true,
-    style: true, script: true, symbol: true, clipPath: true, mask: true,
-    pattern: true, marker: true
+    defs: true,
+    stop: true,
+    metadata: true,
+    title: true,
+    desc: true,
+    style: true,
+    script: true,
+    symbol: true,
+    clipPath: true,
+    mask: true,
+    pattern: true,
+    marker: true,
   };
   var PRE_TAGS: Record<string, boolean> = {
-    pre: true, listing: true, plaintext: true, xmp: true, textarea: true
+    pre: true,
+    listing: true,
+    plaintext: true,
+    xmp: true,
+    textarea: true,
   };
 
   function defaultDisplay(element: InnerNode) {
@@ -194,8 +298,11 @@
       var value = inlineDeclaration(node, 'white-space');
       if (value === 'inherit') return 'normal';
       if (value !== '') return value;
-      if (node.namespaceURI === HTML && typeof node.localName === 'string' &&
-          PRE_TAGS[node.localName] === true) {
+      if (
+        node.namespaceURI === HTML &&
+        typeof node.localName === 'string' &&
+        PRE_TAGS[node.localName] === true
+      ) {
         return 'pre';
       }
       node = node.parentNode;
@@ -222,8 +329,12 @@
 
   function stylesheetDeclaration(element: InnerNode, name: string) {
     var document_ = element.ownerDocument || globalThis.document;
-    if (document_ === null || document_ === undefined ||
-        typeof document_.querySelectorAll !== 'function') return '';
+    if (
+      document_ === null ||
+      document_ === undefined ||
+      typeof document_.querySelectorAll !== 'function'
+    )
+      return '';
     var result = '';
     var styles = document_.querySelectorAll('style');
     for (var index = 0; index < styles.length; index++) {
@@ -237,17 +348,30 @@
         var body = rule.slice(open + 1, rule.lastIndexOf('}'));
         for (var selectorIndex = 0; selectorIndex < selectors.length; selectorIndex++) {
           var selector = selectors[selectorIndex]!.trim();
-          if (selector === '' || selector.indexOf('::') !== -1 || /:first-/.test(selector)) continue;
+          if (selector === '' || selector.indexOf('::') !== -1 || /:first-/.test(selector))
+            continue;
           var matches = false;
-          try { matches = element.matches(selector); } catch (error) { matches = false; }
+          try {
+            matches = element.matches(selector);
+          } catch (error) {
+            matches = false;
+          }
           if (!matches) continue;
           var declarations = body.split(';');
-          for (var declarationIndex = 0; declarationIndex < declarations.length; declarationIndex++) {
+          for (
+            var declarationIndex = 0;
+            declarationIndex < declarations.length;
+            declarationIndex++
+          ) {
             var declaration = declarations[declarationIndex]!;
             var colon = declaration.indexOf(':');
             if (colon < 0) continue;
             if (declaration.slice(0, colon).trim().toLowerCase() !== name) continue;
-            var value = declaration.slice(colon + 1).replace(/!important/i, '').trim().toLowerCase();
+            var value = declaration
+              .slice(colon + 1)
+              .replace(/!important/i, '')
+              .trim()
+              .toLowerCase();
             if (value !== '') result = value;
           }
         }
@@ -258,8 +382,12 @@
 
   function pseudoTextTransform(element: InnerNode, pseudo: string) {
     var document_ = element.ownerDocument || globalThis.document;
-    if (document_ === null || document_ === undefined ||
-        typeof document_.querySelectorAll !== 'function') return '';
+    if (
+      document_ === null ||
+      document_ === undefined ||
+      typeof document_.querySelectorAll !== 'function'
+    )
+      return '';
     var styles = document_.querySelectorAll('style');
     for (var index = 0; index < styles.length; index++) {
       var sheet = String(styles[index]!.textContent || '');
@@ -277,16 +405,28 @@
           var base = selector.replace(pseudoPattern, '').trim();
           if (base === '') base = '*';
           var matches = false;
-          try { matches = element.matches(base); } catch (error) { matches = false; }
+          try {
+            matches = element.matches(base);
+          } catch (error) {
+            matches = false;
+          }
           if (!matches) continue;
           var declarations = body.split(';');
-          for (var declarationIndex = 0; declarationIndex < declarations.length; declarationIndex++) {
+          for (
+            var declarationIndex = 0;
+            declarationIndex < declarations.length;
+            declarationIndex++
+          ) {
             var declaration = declarations[declarationIndex]!;
             var colon = declaration.indexOf(':');
             if (colon < 0) continue;
             var name = declaration.slice(0, colon).trim().toLowerCase();
             if (name !== 'text-transform') continue;
-            var value = declaration.slice(colon + 1).replace(/!important/i, '').trim().toLowerCase();
+            var value = declaration
+              .slice(colon + 1)
+              .replace(/!important/i, '')
+              .trim()
+              .toLowerCase();
             if (value !== '') return value;
           }
         }
@@ -299,7 +439,10 @@
     if (transform === 'uppercase') {
       var lang = langOf(element);
       if (/^(tr|az)\b/i.test(lang)) {
-        return text.replace(/i/g, '\u0130').replace(/\u0131/g, 'I').toUpperCase();
+        return text
+          .replace(/i/g, '\u0130')
+          .replace(/\u0131/g, 'I')
+          .toUpperCase();
       }
       return text.toUpperCase();
     }
@@ -323,7 +466,6 @@
     }
     return text;
   }
-
 
   interface BuilderState {
     text: string;
@@ -435,14 +577,22 @@
     this.repeat = true;
   };
 
-  function addText(builder: BuilderState, raw: unknown, mode: string, transform: string, element: InnerNode) {
+  function addText(
+    builder: BuilderState,
+    raw: unknown,
+    mode: string,
+    transform: string,
+    element: InnerNode,
+  ) {
     var text = String(raw);
     if (builder.firstLetterTransform !== '' && !builder.firstLetterDone && text !== '') {
       var letterMatch = /^(\s*)([\s\S])/.exec(text);
       if (letterMatch !== null) {
         var firstLetter = letterMatch[2]!;
-        text = letterMatch[1] +
-          transformText(firstLetter, builder.firstLetterTransform, element) + text.slice(letterMatch[0].length);
+        text =
+          letterMatch[1] +
+          transformText(firstLetter, builder.firstLetterTransform, element) +
+          text.slice(letterMatch[0].length);
         builder.firstLetterDone = true;
       }
     }
@@ -452,7 +602,8 @@
         if (breakIndex < 0) {
           text = transformText(text, builder.firstLineTransform, element);
         } else {
-          text = transformText(text.slice(0, breakIndex), builder.firstLineTransform, element) +
+          text =
+            transformText(text.slice(0, breakIndex), builder.firstLineTransform, element) +
             text.slice(breakIndex);
         }
         builder.firstLineDone = true;
@@ -461,7 +612,8 @@
         if (newlineIndex < 0) {
           text = transformText(text, builder.firstLineTransform, element);
         } else {
-          text = transformText(text.slice(0, newlineIndex), builder.firstLineTransform, element) +
+          text =
+            transformText(text.slice(0, newlineIndex), builder.firstLineTransform, element) +
             text.slice(newlineIndex);
           builder.firstLineDone = true;
         }
@@ -487,8 +639,13 @@
     var collapseLines = mode === 'normal' || mode === 'nowrap';
     for (index = 0; index < text.length; index++) {
       var current = text.charAt(index);
-      if (current === ' ' || current === '\t' || current === '\f' ||
-          current === '\r' || (current === '\n' && collapseLines)) {
+      if (
+        current === ' ' ||
+        current === '\t' ||
+        current === '\f' ||
+        current === '\r' ||
+        (current === '\n' && collapseLines)
+      ) {
         if (!builder.space) builder.space = true;
       } else if (current === '\n') {
         builder.space = false;
@@ -507,16 +664,22 @@
   }
 
   function isAtomicDisplay(display: string) {
-    return display === 'inline-block' || display === 'inline-flex' ||
-      display === 'inline-grid';
+    return display === 'inline-block' || display === 'inline-flex' || display === 'inline-grid';
   }
 
   function isBlockDisplay(display: string) {
-    return display === 'block' || display === 'list-item' ||
-      display === 'flow-root' || display === 'table-row' ||
-      display === 'table-row-group' || display === 'table-cell' ||
-      display === 'table-caption' || display === 'table-column-group' ||
-      display === 'table-column' || display === 'table';
+    return (
+      display === 'block' ||
+      display === 'list-item' ||
+      display === 'flow-root' ||
+      display === 'table-row' ||
+      display === 'table-row-group' ||
+      display === 'table-cell' ||
+      display === 'table-caption' ||
+      display === 'table-column-group' ||
+      display === 'table-column' ||
+      display === 'table'
+    );
   }
 
   function isTableDisplay(display: string) {
@@ -528,12 +691,25 @@
   }
 
   var IGNORED_CONTENT: Record<string, boolean> = {
-    input: true, textarea: true, iframe: true, audio: true, video: true,
-    canvas: true, object: true, img: true, embed: true, applet: true,
-    noscript: true, template: true, param: true, track: true, source: true,
-    frame: true, frameset: true, applet2: true
+    input: true,
+    textarea: true,
+    iframe: true,
+    audio: true,
+    video: true,
+    canvas: true,
+    object: true,
+    img: true,
+    embed: true,
+    applet: true,
+    noscript: true,
+    template: true,
+    param: true,
+    track: true,
+    source: true,
+    frame: true,
+    frameset: true,
+    applet2: true,
   };
-
 
   function collectChildren(builder: BuilderState, element: InnerNode) {
     var children = element.childNodes;
@@ -547,8 +723,13 @@
       var parent = node.parentNode;
       if (parent === null || parent === undefined || parent.nodeType !== 1) return;
       if (visibilityOf(parent) !== 'visible') return;
-      addText(builder, node.data === undefined || node.data === null ? '' : String(node.data),
-        whiteSpaceOf(parent), textTransformOf(parent), parent);
+      addText(
+        builder,
+        node.data === undefined || node.data === null ? '' : String(node.data),
+        whiteSpaceOf(parent),
+        textTransformOf(parent),
+        parent,
+      );
       return;
     }
     if (node.nodeType === 1) {
@@ -565,8 +746,7 @@
   }
 
   function isRowGroup(tag: string, display: string) {
-    return tag === 'thead' || tag === 'tbody' || tag === 'tfoot' ||
-      display === 'table-row-group';
+    return tag === 'thead' || tag === 'tbody' || tag === 'tfoot' || display === 'table-row-group';
   }
 
   function isCell(tag: string, display: string) {
@@ -667,8 +847,11 @@
       var children = element.childNodes;
       for (var index = 0; index < children.length; index++) {
         var child = children[index]!;
-        if (child.nodeType === 1 && child.namespaceURI === HTML &&
-            String(child.localName || '').toLowerCase() === 'summary') {
+        if (
+          child.nodeType === 1 &&
+          child.namespaceURI === HTML &&
+          String(child.localName || '').toLowerCase() === 'summary'
+        ) {
           summary = child;
           break;
         }
@@ -776,9 +959,10 @@
 
     var float = inlineDeclaration(element, 'float');
     var position = inlineDeclaration(element, 'position');
-    var block = isBlockDisplay(display) ||
-      (display === 'inline' && ((float !== '' && float !== 'none') ||
-        position === 'absolute' || position === 'fixed'));
+    var block =
+      isBlockDisplay(display) ||
+      (display === 'inline' &&
+        ((float !== '' && float !== 'none') || position === 'absolute' || position === 'fixed'));
 
     if (block) {
       if (visible) builder.softBreak(1);
@@ -811,7 +995,6 @@
     collectElement(builder, element);
     return builder.text;
   }
-
 
   function lineNodes(doc: Document, text: string, emptyTextNode: boolean) {
     var nodes: Node[] = [];
@@ -847,7 +1030,7 @@
       }
     },
     enumerable: true,
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(Element.prototype, 'outerText', {
@@ -860,7 +1043,8 @@
       if (parent === null || parent === undefined || parent.nodeType === 9) {
         throw new DOMException(
           'The element has no parent that can replace it.',
-          'NoModificationAllowedError');
+          'NoModificationAllowedError',
+        );
       }
       var doc = this.ownerDocument;
       var text = stringValue(value);
@@ -869,8 +1053,13 @@
       var next = this.nextSibling;
       var start = null;
       var end = null;
-      if (prev !== null && prev !== undefined && prev.nodeType === 3 &&
-          nodes.length > 0 && nodes[0]!.nodeType === 3) {
+      if (
+        prev !== null &&
+        prev !== undefined &&
+        prev.nodeType === 3 &&
+        nodes.length > 0 &&
+        nodes[0]!.nodeType === 3
+      ) {
         (prev as Text).data = String((prev as Text).data) + String((nodes[0] as Text).data);
         start = prev;
         nodes.shift();
@@ -882,14 +1071,19 @@
         end = inserted;
       }
       if (end === null) end = start;
-      if (next !== null && next !== undefined && next.nodeType === 3 &&
-          end !== null && end.nodeType === 3) {
+      if (
+        next !== null &&
+        next !== undefined &&
+        next.nodeType === 3 &&
+        end !== null &&
+        end.nodeType === 3
+      ) {
         end.data = String(end.data) + String(next.data);
         parent.removeChild(next);
       }
       parent.removeChild(this);
     },
     enumerable: true,
-    configurable: true
+    configurable: true,
   });
 })();

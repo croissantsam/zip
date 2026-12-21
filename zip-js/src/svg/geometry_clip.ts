@@ -2,7 +2,12 @@
 (function () {
   'use strict';
 
-  interface SvgClipBox { x: number; y: number; width: number; height: number; }
+  interface SvgClipBox {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }
   interface SvgClipElement {
     namespaceURI?: string | null;
     localName?: string;
@@ -15,9 +20,20 @@
     documentElement?: SvgClipElement | null;
     getElementById?(id: string): SvgClipElement | null;
   }
-  interface SvgClipScale { sx: number; sy: number; ox: number; oy: number; }
-  interface SvgClipOffset { x: number; y: number; }
-  interface SvgClipOptions { clipped: boolean; [key: string]: unknown; }
+  interface SvgClipScale {
+    sx: number;
+    sy: number;
+    ox: number;
+    oy: number;
+  }
+  interface SvgClipOffset {
+    x: number;
+    y: number;
+  }
+  interface SvgClipOptions {
+    clipped: boolean;
+    [key: string]: unknown;
+  }
   interface SvgClipAPI {
     SVG_NS: string;
     XLINK_NS: string;
@@ -59,9 +75,11 @@
     var match = /url\(\s*([^)]*?)\s*\)/i.exec(String(value));
     if (match === null) return null;
     var inner = match[1]!.replace(/^\s+|\s+$/g, '');
-    if (inner.length >= 2 &&
-        ((inner.charAt(0) === "'" && inner.charAt(inner.length - 1) === "'") ||
-         (inner.charAt(0) === '"' && inner.charAt(inner.length - 1) === '"'))) {
+    if (
+      inner.length >= 2 &&
+      ((inner.charAt(0) === "'" && inner.charAt(inner.length - 1) === "'") ||
+        (inner.charAt(0) === '"' && inner.charAt(inner.length - 1) === '"'))
+    ) {
       inner = inner.slice(1, -1).replace(/^\s+|\s+$/g, '');
     }
     var hash = inner.lastIndexOf('#');
@@ -80,7 +98,9 @@
     var href = element.getAttribute('href');
     if (href !== null && href !== undefined) return href;
     try {
-      href = (element.getAttributeNS as ((namespace: string, name: string) => string | null) | undefined)!(XLINK_NS, 'href');
+      href = (element.getAttributeNS as
+        | ((namespace: string, name: string) => string | null)
+        | undefined)!(XLINK_NS, 'href');
     } catch (error) {
       href = null;
     }
@@ -88,7 +108,8 @@
     return element.getAttribute('xlink:href');
   }
   function findById(element: SvgClipElement, id: string): SvgClipElement | null {
-    var doc = (element.ownerDocument as SvgClipDocument | null | undefined) ||
+    var doc =
+      (element.ownerDocument as SvgClipDocument | null | undefined) ||
       (globalThis.document as unknown as SvgClipDocument);
     if (doc !== null && doc !== undefined && typeof doc.getElementById === 'function') {
       var found = doc.getElementById(id);
@@ -98,7 +119,8 @@
     return searchTree(root, id);
   }
   function searchTree(node: SvgClipElement | null | undefined, id: string): SvgClipElement | null {
-    if (node === null || node === undefined || (node as { nodeType?: number }).nodeType !== 1) return null;
+    if (node === null || node === undefined || (node as { nodeType?: number }).nodeType !== 1)
+      return null;
     if (node.getAttribute('id') === id) return node;
     var children = node.children;
     if (children === null || children === undefined) return null;
@@ -109,11 +131,16 @@
     return null;
   }
 
-  function clipRectBox(referenceBox: SvgClipBox | null | undefined, value: unknown): SvgClipBox | null {
+  function clipRectBox(
+    referenceBox: SvgClipBox | null | undefined,
+    value: unknown,
+  ): SvgClipBox | null {
     if (referenceBox === null || referenceBox === undefined) return null;
     var match = /^\s*rect\s*\(([^)]*)\)\s*$/i.exec(String(value));
     if (match === null) return null;
-    var parts = match[1]!.split(/[\s,]+/).filter(function (item: string): boolean { return item !== ''; });
+    var parts = match[1]!.split(/[\s,]+/).filter(function (item: string): boolean {
+      return item !== '';
+    });
     if (parts.length < 4) return null;
     var top = parseNumberText(parts[0]!);
     var right = parseNumberText(parts[1]!);
@@ -128,9 +155,11 @@
     return boxOf(x, y, width, height);
   }
   function applyClipReference(
-    element: SvgClipElement, box: SvgClipBox | null | undefined,
-    referenceBox: SvgClipBox | null | undefined, offset: SvgClipOffset,
-    options: SvgClipOptions
+    element: SvgClipElement,
+    box: SvgClipBox | null | undefined,
+    referenceBox: SvgClipBox | null | undefined,
+    offset: SvgClipOffset,
+    options: SvgClipOptions,
   ): SvgClipBox | null {
     if (box === null || box === undefined) return null;
     var value = presentation(element, 'clip-path');
@@ -146,9 +175,11 @@
     return intersectBox(box, clipBox);
   }
   function applyClipping(
-    element: SvgClipElement, box: SvgClipBox | null | undefined,
-    referenceBox: SvgClipBox | null | undefined, offset: SvgClipOffset,
-    options: SvgClipOptions
+    element: SvgClipElement,
+    box: SvgClipBox | null | undefined,
+    referenceBox: SvgClipBox | null | undefined,
+    offset: SvgClipOffset,
+    options: SvgClipOptions,
   ): SvgClipBox | null | undefined {
     if (!options.clipped || box === null || box === undefined) return box;
     var clip = presentation(element, 'clip');
@@ -162,8 +193,11 @@
   }
 
   function computeClipChildBox(
-    child: SvgClipElement, scale: SvgClipScale, offset: SvgClipOffset,
-    referenceBox: SvgClipBox | null | undefined, options: SvgClipOptions
+    child: SvgClipElement,
+    scale: SvgClipScale,
+    offset: SvgClipOffset,
+    referenceBox: SvgClipBox | null | undefined,
+    options: SvgClipOptions,
   ): SvgClipBox | null {
     if (child.namespaceURI !== SVG_NS || isDisplayNone(child)) return null;
     var name = child.localName;
@@ -172,8 +206,10 @@
       var children = child.children;
       if (children !== null && children !== undefined) {
         for (var index = 0; index < children.length; index++) {
-          result = unionTwo(result,
-            computeClipChildBox(children[index]!, scale, offset, referenceBox, options));
+          result = unionTwo(
+            result,
+            computeClipChildBox(children[index]!, scale, offset, referenceBox, options),
+          );
         }
       }
     } else if (name === 'use') {
@@ -200,25 +236,38 @@
   }
 
   function computeClipPathBox(
-    clipElement: SvgClipElement, referenceBox: SvgClipBox | null | undefined,
-    offset: SvgClipOffset, options: SvgClipOptions
+    clipElement: SvgClipElement,
+    referenceBox: SvgClipBox | null | undefined,
+    offset: SvgClipOffset,
+    options: SvgClipOptions,
   ): SvgClipBox | null {
     var units = clipElement.getAttribute('clipPathUnits');
     var scale: SvgClipScale;
     if (units === 'objectBoundingBox') {
-      if (referenceBox === null || referenceBox === undefined ||
-          !(referenceBox.width > 0) || !(referenceBox.height > 0)) return null;
-      scale = {sx: referenceBox.width, sy: referenceBox.height,
-               ox: referenceBox.x, oy: referenceBox.y};
+      if (
+        referenceBox === null ||
+        referenceBox === undefined ||
+        !(referenceBox.width > 0) ||
+        !(referenceBox.height > 0)
+      )
+        return null;
+      scale = {
+        sx: referenceBox.width,
+        sy: referenceBox.height,
+        ox: referenceBox.x,
+        oy: referenceBox.y,
+      };
     } else {
-      scale = {sx: 1, sy: 1, ox: offset.x, oy: offset.y};
+      scale = { sx: 1, sy: 1, ox: offset.x, oy: offset.y };
     }
     var result: SvgClipBox | null = null;
     var children = clipElement.children;
     if (children !== null && children !== undefined) {
       for (var index = 0; index < children.length; index++) {
-        result = unionTwo(result,
-          computeClipChildBox(children[index]!, scale, offset, referenceBox, options));
+        result = unionTwo(
+          result,
+          computeClipChildBox(children[index]!, scale, offset, referenceBox, options),
+        );
       }
     }
     if (result === null) return null;

@@ -2,10 +2,21 @@
 (function () {
   'use strict';
 
-  interface Box { x: number; y: number; width: number; height: number; }
+  interface Box {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }
   type Matrix = [number, number, number, number, number, number];
-  interface Point { x: number; y: number; }
-  interface ShapeItem { x: number; y: number; }
+  interface Point {
+    x: number;
+    y: number;
+  }
+  interface ShapeItem {
+    x: number;
+    y: number;
+  }
   interface PointList {
     numberOfItems: number;
     getItem(index: number): ShapeItem;
@@ -30,7 +41,12 @@
     point?: Point;
     subpaths?: unknown[];
   }
-  interface TransformScale { sx: number; sy: number; ox: number; oy: number; }
+  interface TransformScale {
+    sx: number;
+    sy: number;
+    ox: number;
+    oy: number;
+  }
   interface SvgShapesAPI {
     SVG_NS: string;
     XLINK_NS: string;
@@ -65,12 +81,19 @@
   var XLINK_NS = 'http://www.w3.org/1999/xlink';
   var NUMBER = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/;
   var UNIT_FACTORS: Record<string, number> = {
-    '': 1, px: 1, cm: 96 / 2.54, mm: 96 / 25.4, 'in': 96,
-    pt: 96 / 72, pc: 16, em: 16, ex: 8
+    '': 1,
+    px: 1,
+    cm: 96 / 2.54,
+    mm: 96 / 25.4,
+    in: 96,
+    pt: 96 / 72,
+    pc: 16,
+    em: 16,
+    ex: 8,
   };
 
   function boxOf(x: number, y: number, width: number, height: number): Box {
-    return {x: x, y: y, width: width, height: height};
+    return { x: x, y: y, width: width, height: height };
   }
   function parseNumberText(text: unknown, basis?: number): number | null {
     if (text === null || text === undefined) return null;
@@ -81,7 +104,7 @@
     var rest = input.slice(match[0].length).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
     var value = Number(match[0]);
     if (!Number.isFinite(value)) return null;
-    if (rest === '%') return basis === undefined ? null : value * basis / 100;
+    if (rest === '%') return basis === undefined ? null : (value * basis) / 100;
     var factor = UNIT_FACTORS[rest.toLowerCase()];
     if (factor === undefined) return null;
     return value * factor;
@@ -106,7 +129,7 @@
     element: ShapeElement,
     name: string,
     fallback: number,
-    basis?: number
+    basis?: number,
   ): number {
     var value = parseNumberText(attributeText(element, name), basis);
     return value === null ? fallback : value;
@@ -115,7 +138,7 @@
     element: ShapeElement,
     name: string,
     fallback: number,
-    basis?: number
+    basis?: number,
   ): number {
     var value = parseNumberText(presentation(element, name), basis);
     return value === null ? fallback : value;
@@ -129,7 +152,9 @@
       for (var index = 0; index < parts.length; index++) {
         var colon = parts[index]!.indexOf(':');
         if (colon < 0) continue;
-        var key = parts[index]!.slice(0, colon).replace(/^\s+|\s+$/g, '').toLowerCase();
+        var key = parts[index]!.slice(0, colon)
+          .replace(/^\s+|\s+$/g, '')
+          .toLowerCase();
         if (key === name) {
           return parts[index]!.slice(colon + 1).replace(/^\s+|\s+$/g, '');
         }
@@ -141,10 +166,7 @@
     var display = presentation(element, 'display');
     return display !== null && String(display).trim().toLowerCase() === 'none';
   }
-  function unionTwo(
-    first: Box | null | undefined,
-    second: Box | null | undefined
-  ): Box | null {
+  function unionTwo(first: Box | null | undefined, second: Box | null | undefined): Box | null {
     if (first === null || first === undefined) return second || null;
     if (second === null || second === undefined) return first;
     var minX = Math.min(first.x, second.x);
@@ -153,10 +175,7 @@
     var maxY = Math.max(first.y + first.height, second.y + second.height);
     return boxOf(minX, minY, maxX - minX, maxY - minY);
   }
-  function intersectBox(
-    first: Box | null | undefined,
-    second: Box | null | undefined
-  ): Box | null {
+  function intersectBox(first: Box | null | undefined, second: Box | null | undefined): Box | null {
     if (first === null || first === undefined) return null;
     if (second === null || second === undefined) return null;
     var minX = Math.max(first.x, second.x);
@@ -166,11 +185,7 @@
     if (maxX <= minX || maxY <= minY) return null;
     return boxOf(minX, minY, maxX - minX, maxY - minY);
   }
-  function translateBox(
-    box: Box | null | undefined,
-    dx: number,
-    dy: number
-  ): Box | null {
+  function translateBox(box: Box | null | undefined, dx: number, dy: number): Box | null {
     if (box === null || box === undefined) return null;
     return boxOf(box.x + dx, box.y + dy, box.width, box.height);
   }
@@ -179,7 +194,7 @@
     sx: number,
     sy: number,
     ox: number,
-    oy: number
+    oy: number,
   ): Box | null {
     if (box === null || box === undefined) return null;
     return boxOf(ox + box.x * sx, oy + box.y * sy, box.width * sx, box.height * sy);
@@ -191,7 +206,7 @@
       first[0] * second[2] + first[2] * second[3],
       first[1] * second[2] + first[3] * second[3],
       first[0] * second[4] + first[2] * second[5] + first[4],
-      first[1] * second[4] + first[3] * second[5] + first[5]
+      first[1] * second[4] + first[3] * second[5] + first[5],
     ];
   }
   function parseNumbers(text: unknown): number[] {
@@ -228,17 +243,20 @@
         var sy = args.length > 1 ? args[1]! : args[0]!;
         next = [args[0]!, 0, 0, sy, 0, 0];
       } else if (name === 'rotate' && args.length >= 1) {
-        var angle = args[0]! * Math.PI / 180;
-        var cos = Math.cos(angle), sin = Math.sin(angle);
+        var angle = (args[0]! * Math.PI) / 180;
+        var cos = Math.cos(angle),
+          sin = Math.sin(angle);
         next = [cos, sin, -sin, cos, 0, 0];
         if (args.length >= 3) {
-          next = multiplyMatrix([1, 0, 0, 1, args[1]!, args[2]!],
-            multiplyMatrix(next, [1, 0, 0, 1, -args[1]!, -args[2]!]));
+          next = multiplyMatrix(
+            [1, 0, 0, 1, args[1]!, args[2]!],
+            multiplyMatrix(next, [1, 0, 0, 1, -args[1]!, -args[2]!]),
+          );
         }
       } else if (name === 'skewx' && args.length >= 1) {
-        next = [1, 0, Math.tan(args[0]! * Math.PI / 180), 1, 0, 0];
+        next = [1, 0, Math.tan((args[0]! * Math.PI) / 180), 1, 0, 0];
       } else if (name === 'skewy' && args.length >= 1) {
-        next = [1, Math.tan(args[0]! * Math.PI / 180), 0, 1, 0, 0];
+        next = [1, Math.tan((args[0]! * Math.PI) / 180), 0, 1, 0, 0];
       }
       if (next !== null) {
         matrix = multiplyMatrix(matrix, next);
@@ -249,7 +267,7 @@
   }
   function transformBox(
     box: Box | null | undefined,
-    matrix: Matrix | null | undefined
+    matrix: Matrix | null | undefined,
   ): Box | null | undefined {
     if (box === null || box === undefined || matrix === null || matrix === undefined) {
       return box;
@@ -258,9 +276,12 @@
       [box.x, box.y],
       [box.x + box.width, box.y],
       [box.x, box.y + box.height],
-      [box.x + box.width, box.y + box.height]
+      [box.x + box.width, box.y + box.height],
     ];
-    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    var minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
     for (var index = 0; index < points.length; index++) {
       var x = matrix[0] * points[index]![0] + matrix[2] * points[index]![1] + matrix[4];
       var y = matrix[1] * points[index]![0] + matrix[3] * points[index]![1] + matrix[5];
@@ -273,8 +294,7 @@
   }
   function elementTransform(element: ShapeElement): Matrix | null {
     var animated = animatedValue(element, 'transform');
-    if (animated !== null && animated.trim() !== '' &&
-        animated.trim().toLowerCase() !== 'none') {
+    if (animated !== null && animated.trim() !== '' && animated.trim().toLowerCase() !== 'none') {
       var parsedAnimated = parseTransform(animated);
       if (parsedAnimated !== null) return parsedAnimated;
     }
@@ -284,22 +304,30 @@
     var windowWidth = globalThis.innerWidth || 1024;
     var windowHeight = globalThis.innerHeight || 768;
     var node: ShapeElement | null | undefined = element;
-    while (node !== null && node !== undefined && node.nodeType === 1 &&
-           node.namespaceURI === SVG_NS) {
+    while (
+      node !== null &&
+      node !== undefined &&
+      node.nodeType === 1 &&
+      node.namespaceURI === SVG_NS
+    ) {
       if (node.localName === 'svg') {
         var rawWidth = node.getAttribute('width');
         var rawHeight = node.getAttribute('height');
-        var width: number | null = rawWidth === null || rawWidth === undefined ? windowWidth :
-          parseNumberText(rawWidth, windowWidth);
-        var height: number | null = rawHeight === null || rawHeight === undefined ? windowHeight :
-          parseNumberText(rawHeight, windowHeight);
+        var width: number | null =
+          rawWidth === null || rawWidth === undefined
+            ? windowWidth
+            : parseNumberText(rawWidth, windowWidth);
+        var height: number | null =
+          rawHeight === null || rawHeight === undefined
+            ? windowHeight
+            : parseNumberText(rawHeight, windowHeight);
         if (width !== null && width > 0 && height !== null && height > 0) {
-          return {width: width, height: height};
+          return { width: width, height: height };
         }
       }
       node = node.parentNode;
     }
-    return {width: windowWidth, height: windowHeight};
+    return { width: windowWidth, height: windowHeight };
   }
   function ellipseRadii(element: ShapeElement): { rx: number; ry: number } | null {
     var viewport = viewportSize(element);
@@ -316,15 +344,17 @@
     if (rx === null) rx = ry;
     if (ry === null) ry = rx;
     if (!(rx! > 0) || !(ry! > 0)) return null;
-    return {rx: rx!, ry: ry!};
+    return { rx: rx!, ry: ry! };
   }
   function cssPathData(element: ShapeElement): { data: string } | null {
     var hitStyles = globalThis.__zipSvgHitStyles;
     if (hitStyles instanceof Map) {
       var snapshot: unknown = (hitStyles as Map<unknown, unknown>).get(element);
       if (snapshot === undefined) {
-        snapshot = typeof globalThis.__zipComputedSnapshot === 'function'
-          ? globalThis.__zipComputedSnapshot(element) : null;
+        snapshot =
+          typeof globalThis.__zipComputedSnapshot === 'function'
+            ? globalThis.__zipComputedSnapshot(element)
+            : null;
         if (snapshot !== null) (hitStyles as Map<unknown, unknown>).set(element, snapshot);
       }
       if (snapshot !== null) {
@@ -332,17 +362,19 @@
         if (snapValue === undefined || snapValue === null) return null;
         var snapText = String(snapValue).replace(/^\s+|\s+$/g, '');
         if (snapText === '') return null;
-        if (snapText.toLowerCase() === 'none') return {data: ''};
+        if (snapText.toLowerCase() === 'none') return { data: '' };
         var snapMatch = /^path\(\s*"([\s\S]*)"\s*\)$/i.exec(snapText);
         if (snapMatch === null) return null;
-        return {data: snapMatch[1]!.replace(/\\"/g, '"').replace(/\\\\/g, '\\')};
+        return { data: snapMatch[1]!.replace(/\\"/g, '"').replace(/\\\\/g, '\\') };
       }
     }
     var view = element.ownerDocument && element.ownerDocument.defaultView;
-    var getter: ((element: unknown) => StyleDeclarationLike | null) | undefined =
-      (view && typeof view.getComputedStyle === 'function'
-        ? view.getComputedStyle : globalThis.getComputedStyle) as unknown as
-        ((element: unknown) => StyleDeclarationLike | null) | undefined;
+    var getter: ((element: unknown) => StyleDeclarationLike | null) | undefined = (view &&
+    typeof view.getComputedStyle === 'function'
+      ? view.getComputedStyle
+      : globalThis.getComputedStyle) as unknown as
+      | ((element: unknown) => StyleDeclarationLike | null)
+      | undefined;
     if (typeof getter !== 'function') return null;
     try {
       var declaration = getter(element);
@@ -351,10 +383,10 @@
       if (value === null || value === undefined) return null;
       var text = String(value).replace(/^\s+|\s+$/g, '');
       if (text === '') return null;
-      if (text.toLowerCase() === 'none') return {data: ''};
+      if (text.toLowerCase() === 'none') return { data: '' };
       var match = /^path\(\s*"([\s\S]*)"\s*\)$/i.exec(text);
       if (match === null) return null;
-      return {data: match[1]!.replace(/\\"/g, '"').replace(/\\\\/g, '\\')};
+      return { data: match[1]!.replace(/\\"/g, '"').replace(/\\\\/g, '\\') };
     } catch (error) {
       return null;
     }
@@ -374,34 +406,57 @@
   function rectGeometry(x: number, y: number, width: number, height: number): ShapeGeometry {
     return {
       box: boxOf(x, y, width, height),
-      point: {x: x, y: y},
-      subpaths: [{
-        points: [{x: x, y: y}, {x: x + width, y: y},
-                 {x: x + width, y: y + height}, {x: x, y: y + height},
-                 {x: x, y: y}],
-        segments: [
-          {type: 'line', x0: x, y0: y, x1: x + width, y1: y},
-          {type: 'line', x0: x + width, y0: y, x1: x + width, y1: y + height},
-          {type: 'line', x0: x + width, y0: y + height, x1: x, y1: y + height},
-          {type: 'line', x0: x, y0: y + height, x1: x, y1: y}
-        ],
-        closed: true
-      }]
+      point: { x: x, y: y },
+      subpaths: [
+        {
+          points: [
+            { x: x, y: y },
+            { x: x + width, y: y },
+            { x: x + width, y: y + height },
+            { x: x, y: y + height },
+            { x: x, y: y },
+          ],
+          segments: [
+            { type: 'line', x0: x, y0: y, x1: x + width, y1: y },
+            { type: 'line', x0: x + width, y0: y, x1: x + width, y1: y + height },
+            { type: 'line', x0: x + width, y0: y + height, x1: x, y1: y + height },
+            { type: 'line', x0: x, y0: y + height, x1: x, y1: y },
+          ],
+          closed: true,
+        },
+      ],
     };
   }
   function ellipseGeometry(cx: number, cy: number, rx: number, ry: number): ShapeGeometry {
     var segment = {
-      type: 'arc', cx: cx, cy: cy, rx: rx, ry: ry, phi: 0,
-      cosPhi: 1, sinPhi: 0, theta1: 0, delta: 2 * Math.PI,
-      x0: cx + rx, y0: cy, x1: cx + rx, y1: cy
+      type: 'arc',
+      cx: cx,
+      cy: cy,
+      rx: rx,
+      ry: ry,
+      phi: 0,
+      cosPhi: 1,
+      sinPhi: 0,
+      theta1: 0,
+      delta: 2 * Math.PI,
+      x0: cx + rx,
+      y0: cy,
+      x1: cx + rx,
+      y1: cy,
     };
     return {
       box: boxOf(cx - rx, cy - ry, 2 * rx, 2 * ry),
-      point: {x: cx + rx, y: cy},
-      subpaths: [{
-        points: [{x: cx + rx, y: cy}, {x: cx + rx, y: cy}],
-        segments: [segment], closed: true
-      }]
+      point: { x: cx + rx, y: cy },
+      subpaths: [
+        {
+          points: [
+            { x: cx + rx, y: cy },
+            { x: cx + rx, y: cy },
+          ],
+          segments: [segment],
+          closed: true,
+        },
+      ],
     };
   }
 
@@ -412,7 +467,7 @@
       var points: Point[] = [];
       for (var index = 0; index < count; index++) {
         var item = list.getItem(index);
-        points.push({x: item.x, y: item.y});
+        points.push({ x: item.x, y: item.y });
       }
       return points;
     } catch (error) {
@@ -423,13 +478,20 @@
     var name = element.localName;
     if (name === 'line') {
       return globalThis.__zipSvgLineGeometry(
-        presentationLength(element, 'x1', 0), presentationLength(element, 'y1', 0),
-        presentationLength(element, 'x2', 0), presentationLength(element, 'y2', 0)) as ShapeGeometry | null;
+        presentationLength(element, 'x1', 0),
+        presentationLength(element, 'y1', 0),
+        presentationLength(element, 'x2', 0),
+        presentationLength(element, 'y2', 0),
+      ) as ShapeGeometry | null;
     }
     if (name === 'polyline' || name === 'polygon') {
-      return globalThis.__zipSvgPolyGeometry(pointsOf(element), name === 'polygon') as ShapeGeometry | null;
+      return globalThis.__zipSvgPolyGeometry(
+        pointsOf(element),
+        name === 'polygon',
+      ) as ShapeGeometry | null;
     }
-    if (name === 'path') return globalThis.__zipSvgPathGeometry(pathData(element)) as ShapeGeometry | null;
+    if (name === 'path')
+      return globalThis.__zipSvgPathGeometry(pathData(element)) as ShapeGeometry | null;
     if (name === 'rect') {
       var viewport = viewportSize(element);
       var x = presentationLength(element, 'x', 0, viewport.width);
@@ -442,15 +504,52 @@
         var rx = Math.min(radii.rx, width / 2);
         var ry = Math.min(radii.ry, height / 2);
         if (rx > 0 && ry > 0) {
-          var data = 'M ' + (x + rx) + ' ' + y +
-            ' H ' + (x + width - rx) +
-            ' A ' + rx + ' ' + ry + ' 0 0 1 ' + (x + width) + ' ' + (y + ry) +
-            ' V ' + (y + height - ry) +
-            ' A ' + rx + ' ' + ry + ' 0 0 1 ' + (x + width - rx) + ' ' + (y + height) +
-            ' H ' + (x + rx) +
-            ' A ' + rx + ' ' + ry + ' 0 0 1 ' + x + ' ' + (y + height - ry) +
-            ' V ' + (y + ry) +
-            ' A ' + rx + ' ' + ry + ' 0 0 1 ' + (x + rx) + ' ' + y + ' Z';
+          var data =
+            'M ' +
+            (x + rx) +
+            ' ' +
+            y +
+            ' H ' +
+            (x + width - rx) +
+            ' A ' +
+            rx +
+            ' ' +
+            ry +
+            ' 0 0 1 ' +
+            (x + width) +
+            ' ' +
+            (y + ry) +
+            ' V ' +
+            (y + height - ry) +
+            ' A ' +
+            rx +
+            ' ' +
+            ry +
+            ' 0 0 1 ' +
+            (x + width - rx) +
+            ' ' +
+            (y + height) +
+            ' H ' +
+            (x + rx) +
+            ' A ' +
+            rx +
+            ' ' +
+            ry +
+            ' 0 0 1 ' +
+            x +
+            ' ' +
+            (y + height - ry) +
+            ' V ' +
+            (y + ry) +
+            ' A ' +
+            rx +
+            ' ' +
+            ry +
+            ' 0 0 1 ' +
+            (x + rx) +
+            ' ' +
+            y +
+            ' Z';
           var rounded = globalThis.__zipSvgPathGeometry(data) as ShapeGeometry | null;
           if (rounded !== null) return rounded;
         }
@@ -467,15 +566,16 @@
     if (name === 'ellipse') {
       var radii = ellipseRadii(element);
       if (radii === null) return null;
-      return ellipseGeometry(presentationLength(element, 'cx', 0),
-                             presentationLength(element, 'cy', 0), radii.rx, radii.ry);
+      return ellipseGeometry(
+        presentationLength(element, 'cx', 0),
+        presentationLength(element, 'cy', 0),
+        radii.rx,
+        radii.ry,
+      );
     }
     return null;
   }
-  function shapeFillBox(
-    element: ShapeElement,
-    scale?: TransformScale | null
-  ): Box | null {
+  function shapeFillBox(element: ShapeElement, scale?: TransformScale | null): Box | null {
     var sx = scale ? scale.sx : 1;
     var sy = scale ? scale.sy : 1;
     var ox = scale ? scale.ox : 0;
@@ -495,7 +595,8 @@
       var cy = oy + presentationLength(element, 'cy', 0) * sy;
       var r = presentationLength(element, 'r', 0);
       if (r <= 0) return null;
-      var rx = r * sx, ry = r * sy;
+      var rx = r * sx,
+        ry = r * sy;
       return boxOf(cx - rx, cy - ry, 2 * rx, 2 * ry);
     }
     if (name === 'ellipse') {
@@ -503,7 +604,8 @@
       var ey = oy + presentationLength(element, 'cy', 0) * sy;
       var radii = ellipseRadii(element);
       if (radii === null) return null;
-      var erxScaled = radii.rx * sx, eryScaled = radii.ry * sy;
+      var erxScaled = radii.rx * sx,
+        eryScaled = radii.ry * sy;
       return boxOf(ex - erxScaled, ey - eryScaled, 2 * erxScaled, 2 * eryScaled);
     }
     if (name === 'line') {
@@ -511,8 +613,7 @@
       var y1 = oy + presentationLength(element, 'y1', 0) * sy;
       var x2 = ox + presentationLength(element, 'x2', 0) * sx;
       var y2 = oy + presentationLength(element, 'y2', 0) * sy;
-      return boxOf(Math.min(x1, x2), Math.min(y1, y2),
-                   Math.abs(x2 - x1), Math.abs(y2 - y1));
+      return boxOf(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
     }
     if (name === 'polyline' || name === 'polygon' || name === 'path') {
       var geometry = shapeGeometry(element) as { box: Box | null } | null;
@@ -526,9 +627,13 @@
     var y = attrLength(element, 'y', 0);
     var widthText = presentation(element, 'width');
     var heightText = presentation(element, 'height');
-    var widthSimple = widthText === null || widthText === undefined ||
+    var widthSimple =
+      widthText === null ||
+      widthText === undefined ||
       String(widthText).trim().toLowerCase() === 'auto';
-    var heightSimple = heightText === null || heightText === undefined ||
+    var heightSimple =
+      heightText === null ||
+      heightText === undefined ||
       String(heightText).trim().toLowerCase() === 'auto';
     var rawWidth = widthSimple ? null : parseNumberText(widthText);
     var rawHeight = heightSimple ? null : parseNumberText(heightText);
@@ -537,7 +642,11 @@
     var width: number = widthAuto ? 0 : rawWidth!;
     var height: number = heightAuto ? 0 : rawHeight!;
     if (widthAuto || heightAuto) {
-      var intrinsic = globalThis.__zipSvgImageIntrinsic(element) as { width: number; height: number; noRatio?: boolean } | null;
+      var intrinsic = globalThis.__zipSvgImageIntrinsic(element) as {
+        width: number;
+        height: number;
+        noRatio?: boolean;
+      } | null;
       if (intrinsic === null || !(intrinsic.width > 0) || !(intrinsic.height > 0)) {
         if (widthAuto && heightAuto) return null;
         if (widthAuto) width = 0;
@@ -546,11 +655,11 @@
         width = intrinsic.width;
         height = intrinsic.height;
       } else if (widthAuto) {
-        width = intrinsic.noRatio ? intrinsic.width
-          : height * intrinsic.width / intrinsic.height;
+        width = intrinsic.noRatio ? intrinsic.width : (height * intrinsic.width) / intrinsic.height;
       } else {
-        height = intrinsic.noRatio ? intrinsic.height
-          : width * intrinsic.height / intrinsic.width;
+        height = intrinsic.noRatio
+          ? intrinsic.height
+          : (width * intrinsic.height) / intrinsic.width;
       }
     }
     if (width <= 0 || height <= 0) return null;
@@ -564,10 +673,7 @@
     if (width <= 0 || height <= 0) return null;
     return boxOf(x, y, width, height);
   }
-  function shapeStrokeBox(
-    element: ShapeElement,
-    fillBox: Box | null | undefined
-  ): Box | null {
+  function shapeStrokeBox(element: ShapeElement, fillBox: Box | null | undefined): Box | null {
     if (fillBox === null || fillBox === undefined) return null;
     var stroke = presentation(element, 'stroke');
     if (stroke === null || stroke === undefined) return null;
@@ -581,13 +687,25 @@
       var geometry = shapeGeometry(element);
       var linecap = presentation(element, 'stroke-linecap');
       if (linecap === null || linecap === undefined) linecap = 'butt';
-      return globalThis.__zipSvgStrokePathBox(geometry, half,
-        String(linecap).trim().toLowerCase()) as Box | null;
+      return globalThis.__zipSvgStrokePathBox(
+        geometry,
+        half,
+        String(linecap).trim().toLowerCase(),
+      ) as Box | null;
     }
-    if (name === 'rect' || name === 'circle' || name === 'ellipse' ||
-        name === 'text' || name === 'tspan') {
-      return boxOf(fillBox.x - half, fillBox.y - half,
-                   fillBox.width + strokeWidth, fillBox.height + strokeWidth);
+    if (
+      name === 'rect' ||
+      name === 'circle' ||
+      name === 'ellipse' ||
+      name === 'text' ||
+      name === 'tspan'
+    ) {
+      return boxOf(
+        fillBox.x - half,
+        fillBox.y - half,
+        fillBox.width + strokeWidth,
+        fillBox.height + strokeWidth,
+      );
     }
     return null;
   }
@@ -611,38 +729,52 @@
     getExtentOfChar: ['SVGTextContentElement', 1],
     getRotationOfChar: ['SVGTextContentElement', 1],
     getCharNumAtPosition: ['SVGTextContentElement', 0],
-    selectSubString: ['SVGTextContentElement', 2]
+    selectSubString: ['SVGTextContentElement', 2],
   };
   function installMethod(
     name: string,
     supported: (value: unknown) => boolean,
-    method: (this: ShapeElement, value: unknown) => unknown
+    method: (this: ShapeElement, value: unknown) => unknown,
   ): void {
     var owner = METHOD_OWNERS[name];
-    var constructor = owner === undefined ? undefined
-      : (globalThis as unknown as Record<string, { prototype: object } | undefined>)[owner[0]!];
+    var constructor =
+      owner === undefined
+        ? undefined
+        : (globalThis as unknown as Record<string, { prototype: object } | undefined>)[owner[0]!];
     var prototype = constructor !== undefined ? constructor.prototype : Element.prototype;
     var length = owner === undefined ? method.length : owner[1];
     var wrapper = function (this: ShapeElement) {
-      if (this === null || typeof this !== 'object' ||
-          this.namespaceURI !== SVG_NS || !supported(this)) {
+      if (
+        this === null ||
+        typeof this !== 'object' ||
+        this.namespaceURI !== SVG_NS ||
+        !supported(this)
+      ) {
         throw new TypeError('Illegal invocation');
       }
       if (arguments.length < length) {
         throw new TypeError(name + ' needs ' + length + ' arguments.');
       }
-      return (method as unknown as { apply(thisArg: unknown, args: IArguments): unknown }).apply(this, arguments);
+      return (method as unknown as { apply(thisArg: unknown, args: IArguments): unknown }).apply(
+        this,
+        arguments,
+      );
     };
-    Object.defineProperty(wrapper, 'name', {value: name, configurable: true});
-    Object.defineProperty(wrapper, 'length', {value: length, configurable: true});
+    Object.defineProperty(wrapper, 'name', { value: name, configurable: true });
+    Object.defineProperty(wrapper, 'length', { value: length, configurable: true });
     Object.defineProperty(prototype, name, {
-      configurable: true, enumerable: true, writable: true, value: wrapper
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: wrapper,
     });
   }
 
-  var API: SvgShapesAPI = (globalThis as unknown as { __zipSvgGeometryAPI?: SvgShapesAPI }).__zipSvgGeometryAPI =
+  var API: SvgShapesAPI = ((
+    globalThis as unknown as { __zipSvgGeometryAPI?: SvgShapesAPI }
+  ).__zipSvgGeometryAPI =
     (globalThis as unknown as { __zipSvgGeometryAPI?: SvgShapesAPI }).__zipSvgGeometryAPI ||
-    {} as SvgShapesAPI;
+    ({} as SvgShapesAPI));
   API.SVG_NS = SVG_NS;
   API.XLINK_NS = XLINK_NS;
   API.NUMBER = NUMBER;

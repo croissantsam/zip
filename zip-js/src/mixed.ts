@@ -23,8 +23,7 @@
   (globalThis as unknown as { __zipMixedClasses: unknown }).__zipMixedClasses = true;
 
   function currentDocument(): MixedDocument | null {
-    if (typeof document !== 'undefined' && document !== null &&
-        document !== undefined) {
+    if (typeof document !== 'undefined' && document !== null && document !== undefined) {
       return document as unknown as MixedDocument;
     }
     return (globalThis.__zipCSPWorkerDocument as MixedDocument | null | undefined) || null;
@@ -32,25 +31,34 @@
 
   function documentUrl(doc: MixedDocument | null | undefined): string {
     if (doc !== null && doc !== undefined) {
-      if (typeof doc.URL === 'string' && doc.URL !== '' &&
-          doc.URL !== 'about:blank' && doc.URL !== 'about:srcdoc') {
+      if (
+        typeof doc.URL === 'string' &&
+        doc.URL !== '' &&
+        doc.URL !== 'about:blank' &&
+        doc.URL !== 'about:srcdoc'
+      ) {
         return doc.URL;
       }
       if (typeof doc.__zipBaseURL === 'string' && doc.__zipBaseURL !== '') {
         return doc.__zipBaseURL;
       }
     }
-    if (typeof globalThis.location === 'object' && globalThis.location !== null &&
-        typeof globalThis.location.href === 'string' &&
-        globalThis.location.href !== '' &&
-        globalThis.location.href !== 'about:blank' &&
-        globalThis.location.href !== 'about:srcdoc') {
+    if (
+      typeof globalThis.location === 'object' &&
+      globalThis.location !== null &&
+      typeof globalThis.location.href === 'string' &&
+      globalThis.location.href !== '' &&
+      globalThis.location.href !== 'about:blank' &&
+      globalThis.location.href !== 'about:srcdoc'
+    ) {
       return globalThis.location.href;
     }
-    if (typeof globalThis.__zipRealmDocumentUrl === 'string' &&
-        (globalThis.__zipRealmDocumentUrl as string) !== '' &&
-        (globalThis.__zipRealmDocumentUrl as string) !== 'about:blank' &&
-        (globalThis.__zipRealmDocumentUrl as string) !== 'about:srcdoc') {
+    if (
+      typeof globalThis.__zipRealmDocumentUrl === 'string' &&
+      (globalThis.__zipRealmDocumentUrl as string) !== '' &&
+      (globalThis.__zipRealmDocumentUrl as string) !== 'about:blank' &&
+      (globalThis.__zipRealmDocumentUrl as string) !== 'about:srcdoc'
+    ) {
       return globalThis.__zipRealmDocumentUrl as string;
     }
     var here = globalThis.location && globalThis.location.href;
@@ -67,8 +75,11 @@
         var parsed = new globalThis.URL(url);
         if (parsed.protocol === 'https:' || parsed.protocol === 'wss:') return true;
         if (parsed.protocol === 'http:' || parsed.protocol === 'ws:') {
-          return parsed.hostname === 'localhost' ||
-            parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]';
+          return (
+            parsed.hostname === 'localhost' ||
+            parsed.hostname === '127.0.0.1' ||
+            parsed.hostname === '[::1]'
+          );
         }
       }
     } catch (error) {}
@@ -91,7 +102,7 @@
 
   function secureContextOf(
     doc: MixedDocument | null | undefined,
-    view?: MixedView | Window | null
+    view?: MixedView | Window | null,
   ): boolean | null {
     if (doc === undefined) doc = null;
     if (doc !== null && typeof doc.__zipSecureContext === 'boolean') {
@@ -102,9 +113,14 @@
       return (view as MixedView).__zipSecureContext as boolean;
     }
     var url = documentUrl(doc);
-    if (url !== '' && url !== 'about:blank' && url !== 'about:srcdoc' &&
-        url.indexOf('data:') !== 0 && url.indexOf('blob:') !== 0 &&
-        url.indexOf('javascript:') !== 0) {
+    if (
+      url !== '' &&
+      url !== 'about:blank' &&
+      url !== 'about:srcdoc' &&
+      url.indexOf('data:') !== 0 &&
+      url.indexOf('blob:') !== 0 &&
+      url.indexOf('javascript:') !== 0
+    ) {
       return secureFromUrl(url);
     }
     // A local-scheme document, a data: document and a blob: document inherit
@@ -125,20 +141,26 @@
   }
 
   function hasUpgradeInsecure(doc: MixedDocument | null | undefined): boolean {
-    if (doc !== null && doc !== undefined &&
-        doc.__zipUpgradeInsecureRequests === true) {
+    if (doc !== null && doc !== undefined && doc.__zipUpgradeInsecureRequests === true) {
       return true;
     }
     var fallback = currentDocument();
-    if (fallback !== null && fallback !== doc &&
-        (fallback as unknown as { __zipUpgradeInsecureRequests?: boolean }).__zipUpgradeInsecureRequests === true) {
+    if (
+      fallback !== null &&
+      fallback !== doc &&
+      (fallback as unknown as { __zipUpgradeInsecureRequests?: boolean })
+        .__zipUpgradeInsecureRequests === true
+    ) {
       return true;
     }
     var sources = [doc, fallback];
     for (var s = 0; s < sources.length; s++) {
       var source = sources[s];
-      if (source === null || source === undefined ||
-          typeof source.querySelectorAll !== 'function') {
+      if (
+        source === null ||
+        source === undefined ||
+        typeof source.querySelectorAll !== 'function'
+      ) {
         continue;
       }
       try {
@@ -146,13 +168,14 @@
         for (var index = 0; index < metas.length; index++) {
           var meta = metas[index] as MixedElement;
           var equiv = meta.getAttribute('http-equiv');
-          if (equiv === null || String(equiv).trim().toLowerCase() !==
-              'content-security-policy') {
+          if (equiv === null || String(equiv).trim().toLowerCase() !== 'content-security-policy') {
             continue;
           }
           var content = meta.getAttribute('content');
-          if (content !== null &&
-              /(^|;|\s)upgrade-insecure-requests(;|\s|$)/i.test(String(content))) {
+          if (
+            content !== null &&
+            /(^|;|\s)upgrade-insecure-requests(;|\s|$)/i.test(String(content))
+          ) {
             return true;
           }
         }
@@ -172,19 +195,31 @@
     return text;
   }
 
-  (globalThis as unknown as { __zipSecureContextFromUrl: (url: unknown) => boolean }).__zipSecureContextFromUrl = function (url: unknown) {
+  (
+    globalThis as unknown as { __zipSecureContextFromUrl: (url: unknown) => boolean }
+  ).__zipSecureContextFromUrl = function (url: unknown) {
     return secureFromUrl(url);
   };
 
-  (globalThis as unknown as { __zipSecureContextOf: (doc?: unknown) => boolean | null }).__zipSecureContextOf = function (doc?: unknown) {
-    return secureContextOf(doc === undefined ? currentDocument() : doc as MixedDocument | null, globalThis as unknown as MixedView);
+  (
+    globalThis as unknown as { __zipSecureContextOf: (doc?: unknown) => boolean | null }
+  ).__zipSecureContextOf = function (doc?: unknown) {
+    return secureContextOf(
+      doc === undefined ? currentDocument() : (doc as MixedDocument | null),
+      globalThis as unknown as MixedView,
+    );
   };
 
   // Returns the URL to request for `url` in `destination`, or null when mixed
   // content rules block it. An optionally blockable or upgrade-insecure
   // request returns the secure-scheme URL.
-  (globalThis as unknown as { __zipMixedContentURL: (url: unknown, destination: unknown, doc?: unknown) => unknown }).__zipMixedContentURL = function (url: unknown, destination: unknown, doc?: unknown) {
-    var source = doc === undefined || doc === null ? currentDocument() : doc as MixedDocument | null;
+  (
+    globalThis as unknown as {
+      __zipMixedContentURL: (url: unknown, destination: unknown, doc?: unknown) => unknown;
+    }
+  ).__zipMixedContentURL = function (url: unknown, destination: unknown, doc?: unknown) {
+    var source =
+      doc === undefined || doc === null ? currentDocument() : (doc as MixedDocument | null);
     var base = documentUrl(source);
     var target = resolveTarget(url, base);
     if (target === '') return url;
@@ -192,9 +227,10 @@
     if (secure === true && /^blob:/i.test(target)) {
       var inner = target.slice(5);
       if (inner.indexOf('null/') !== 0) {
-        var innerTrustworthy = typeof globalThis.__zipTrustworthyURL === 'function'
-          ? globalThis.__zipTrustworthyURL(inner) === true
-          : /^https:/i.test(inner);
+        var innerTrustworthy =
+          typeof globalThis.__zipTrustworthyURL === 'function'
+            ? globalThis.__zipTrustworthyURL(inner) === true
+            : /^https:/i.test(inner);
         if (!innerTrustworthy) return null;
       }
     }
@@ -202,7 +238,11 @@
     var action = 0;
     if (typeof globalThis.__zipMixedContentAction === 'function') {
       action = globalThis.__zipMixedContentAction(
-        secure === true, target, String(destination || 'fetch'), upgradeAll === true) as number;
+        secure === true,
+        target,
+        String(destination || 'fetch'),
+        upgradeAll === true,
+      ) as number;
     } else {
       action = 0;
     }
@@ -224,7 +264,7 @@
         return globalThis.__zipSecureContextOf(currentDocument());
       },
       enumerable: true,
-      configurable: true
+      configurable: true,
     });
   } catch (error) {}
 })();

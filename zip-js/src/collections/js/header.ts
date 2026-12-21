@@ -1,7 +1,6 @@
 (function () {
   'use strict';
 
-
   var XHTML_NS = 'http://www.w3.org/1999/xhtml';
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
@@ -43,9 +42,12 @@
     return value === undefined ? record[name] : value;
   }
 
-  function HTMLCollection() { throw new TypeError('Illegal constructor'); }
+  function HTMLCollection() {
+    throw new TypeError('Illegal constructor');
+  }
   Object.defineProperty(HTMLCollection.prototype, Symbol.toStringTag, {
-    value: 'HTMLCollection', configurable: true
+    value: 'HTMLCollection',
+    configurable: true,
   });
 
   function toUnsignedLong(value: unknown): number {
@@ -60,7 +62,7 @@
   function requireArgument(name: string, given: number): void {
     if (given < 1) {
       throw new TypeError(
-        "Failed to execute '" + name + "': 1 argument required, but only 0 present."
+        "Failed to execute '" + name + "': 1 argument required, but only 0 present.",
       );
     }
   }
@@ -184,14 +186,17 @@
         return Reflect.has(object, key);
       },
       set: function (object, key, value, receiver) {
-        var supported = isIndex(key) ||
-          (typeof key === 'string' && lookup(items(), key as string) !== null);
+        var supported =
+          isIndex(key) || (typeof key === 'string' && lookup(items(), key as string) !== null);
         if (supported && receiver === proxy) {
           return false;
         }
         if (receiver !== proxy) {
           return Reflect.defineProperty(receiver, key, {
-            value: value, writable: true, enumerable: true, configurable: true
+            value: value,
+            writable: true,
+            enumerable: true,
+            configurable: true,
           });
         }
         return Reflect.set(object, key, value);
@@ -242,13 +247,18 @@
             return undefined;
           }
           return {
-            value: list[index], writable: false, enumerable: true, configurable: true
+            value: list[index],
+            writable: false,
+            enumerable: true,
+            configurable: true,
           };
         }
         if (typeof key === 'string' && lookup(items(), key as string) !== null) {
           return {
-            value: lookup(items(), key as string), writable: false, enumerable: false,
-            configurable: true
+            value: lookup(items(), key as string),
+            writable: false,
+            enumerable: false,
+            configurable: true,
           };
         }
         return Reflect.getOwnPropertyDescriptor(object, key);
@@ -261,7 +271,7 @@
           return false;
         }
         return Reflect.defineProperty(object, key, descriptor);
-      }
+      },
     });
     BRAND.add(proxy);
     ITEMS.set(proxy, items);
@@ -270,8 +280,11 @@
   }
 
   Object.defineProperty(HTMLCollection.prototype, 'length', {
-    get: function (this: object) { return itemsOf(this).length; },
-    enumerable: true, configurable: true
+    get: function (this: object) {
+      return itemsOf(this).length;
+    },
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(HTMLCollection.prototype, 'item', {
     value: function (this: object, index: unknown) {
@@ -279,11 +292,17 @@
       var number = toUnsignedLong(index);
       return number < list.length ? list[number] : null;
     },
-    writable: true, enumerable: true, configurable: true
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(HTMLCollection.prototype, 'namedItem', {
-    value: function (this: object, name: unknown) { return namedOf(this)(itemsOf(this), String(name)); },
-    writable: true, enumerable: true, configurable: true
+    value: function (this: object, name: unknown) {
+      return namedOf(this)(itemsOf(this), String(name));
+    },
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   // The iterator reads the live list on every step, so an element inserted
   // after the iterator was made is still visited.
@@ -301,12 +320,15 @@
             return { value: value, done: false };
           }
           return { value: undefined, done: true };
-        }
+        },
       };
-      iterator[Symbol.iterator] = function () { return iterator; };
+      iterator[Symbol.iterator] = function () {
+        return iterator;
+      };
       return iterator;
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
 
   function elementChildren(node: CollectionNode): CollectionNode[] {
@@ -321,7 +343,10 @@
     return children;
   }
 
-  function descendants(root: CollectionNode, test: (node: CollectionNode) => boolean): CollectionNode[] {
+  function descendants(
+    root: CollectionNode,
+    test: (node: CollectionNode) => boolean,
+  ): CollectionNode[] {
     var found: CollectionNode[] = [];
     function walk(node: CollectionNode): void {
       var child = intrinsic(node, 'firstChild') as CollectionNode | null;
@@ -411,19 +436,27 @@
       requireArgument('getElementsByTagName', arguments.length);
       var root = this;
       var wanted = String(name);
-      var document = (intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument')) as CollectionNode | null;
-      var htmlness = document !== null && document !== undefined
-        && document.contentType === 'text/html';
+      var document = (
+        intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument')
+      ) as CollectionNode | null;
+      var htmlness =
+        document !== null && document !== undefined && document.contentType === 'text/html';
       return collectionFrom(function () {
         if (wanted === '*') {
-          return descendants(root, function () { return true; });
+          return descendants(root, function () {
+            return true;
+          });
         }
         return descendants(root, function (element) {
           return matchesTag(element, wanted, htmlness);
         });
       });
     },
-    getElementsByTagNameNS: function (this: CollectionNode, namespace: unknown, localName: unknown) {
+    getElementsByTagNameNS: function (
+      this: CollectionNode,
+      namespace: unknown,
+      localName: unknown,
+    ) {
       requireArgument('getElementsByTagNameNS', arguments.length);
       var root = this;
       var space = namespace === undefined ? null : namespace;
@@ -438,9 +471,11 @@
     getElementsByClassName: function (this: CollectionNode, names: unknown) {
       requireArgument('getElementsByClassName', arguments.length);
       var root = this;
-      var tokens = String(names).split(/[\t\n\f\r ]+/).filter(function (token: string) {
-        return token !== '';
-      });
+      var tokens = String(names)
+        .split(/[\t\n\f\r ]+/)
+        .filter(function (token: string) {
+          return token !== '';
+        });
       return collectionFrom(function () {
         if (tokens.length === 0) {
           return [];
@@ -449,20 +484,23 @@
           return matchesClasses(element, tokens);
         });
       });
-    }
+    },
   };
 
-  (globalThis as unknown as { __zipLiveCollection: unknown }).__zipLiveCollection = function (items: () => CollectionNode[]) {
+  (globalThis as unknown as { __zipLiveCollection: unknown }).__zipLiveCollection = function (
+    items: () => CollectionNode[],
+  ) {
     return collectionFrom(items);
   };
-
 
   var NODE = (globalThis.__zipPrototypes as unknown as { node: object }).node;
   var ELEMENT = (globalThis.__zipPrototypes as unknown as { element: object }).element;
 
   Object.keys(queries).forEach(function (name: string) {
     Object.defineProperty(ELEMENT, name, {
-      value: (queries as Record<string, unknown>)[name], writable: true, configurable: true
+      value: (queries as Record<string, unknown>)[name],
+      writable: true,
+      configurable: true,
     });
   });
 
@@ -473,28 +511,33 @@
       if (existing) {
         return existing;
       }
-      var collection = collectionFrom(function () { return elementChildren(node); });
+      var collection = collectionFrom(function () {
+        return elementChildren(node);
+      });
       ELEMENT_CHILDREN.set(node, collection);
       return collection;
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(NODE, 'childElementCount', {
-    get: function (this: CollectionNode) { return elementChildren(this).length; }, configurable: true
+    get: function (this: CollectionNode) {
+      return elementChildren(this).length;
+    },
+    configurable: true,
   });
   Object.defineProperty(NODE, 'firstElementChild', {
     get: function (this: CollectionNode) {
       var list = elementChildren(this);
       return list.length ? list[0] : null;
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(NODE, 'lastElementChild', {
     get: function (this: CollectionNode) {
       var list = elementChildren(this);
       return list.length ? list[list.length - 1] : null;
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(NODE, 'nextElementSibling', {
     get: function (this: CollectionNode) {
@@ -504,7 +547,7 @@
       }
       return sibling;
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(NODE, 'previousElementSibling', {
     get: function (this: CollectionNode) {
@@ -514,7 +557,7 @@
       }
       return sibling;
     },
-    configurable: true
+    configurable: true,
   });
 
   // `getElementsByName` belongs to `Document` alone, so it stays out of the
@@ -524,14 +567,20 @@
     requireArgument('getElementsByName', arguments.length);
     var root: CollectionNode = this;
     var wanted = String(name);
-    return (globalThis.__zipLiveNodeList as unknown as (items: () => CollectionNode[]) => unknown)(function () {
-      return descendants(root, function (element) {
-        return intrinsic(element, 'namespaceURI') === XHTML_NS &&
-          element.getAttribute('name') === wanted;
-      });
-    });
+    return (globalThis.__zipLiveNodeList as unknown as (items: () => CollectionNode[]) => unknown)(
+      function () {
+        return descendants(root, function (element) {
+          return (
+            intrinsic(element, 'namespaceURI') === XHTML_NS &&
+            element.getAttribute('name') === wanted
+          );
+        });
+      },
+    );
   };
-  (globalThis as unknown as { __zipCollectionDocumentMethods: unknown }).__zipCollectionDocumentMethods = documentQueries;
+  (
+    globalThis as unknown as { __zipCollectionDocumentMethods: unknown }
+  ).__zipCollectionDocumentMethods = documentQueries;
 
   // `document.forms`: the live collection of the forms of the document. The
   // document module installs the getter, because it owns `Document.prototype`.
@@ -545,10 +594,15 @@
     getRootNode?: () => FormNode | null;
     querySelectorAll?: (selector: string) => ArrayLike<FormNode>;
   }
-  (globalThis as unknown as { __zipDocumentForms: unknown }).__zipDocumentForms = function (document: CollectionNode) {
+  (globalThis as unknown as { __zipDocumentForms: unknown }).__zipDocumentForms = function (
+    document: CollectionNode,
+  ) {
     return collectionFrom(function () {
       return descendants(document, function (element) {
-        return intrinsic(element, 'localName') === 'form' && intrinsic(element, 'namespaceURI') === XHTML_NS;
+        return (
+          intrinsic(element, 'localName') === 'form' &&
+          intrinsic(element, 'namespaceURI') === XHTML_NS
+        );
       });
     });
   };
@@ -558,22 +612,29 @@
   }
   HTMLFormControlsCollection.prototype = Object.create(HTMLCollection.prototype);
   Object.defineProperty(HTMLFormControlsCollection.prototype, 'constructor', {
-    value: HTMLFormControlsCollection, writable: true, configurable: true
+    value: HTMLFormControlsCollection,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(HTMLFormControlsCollection.prototype, Symbol.toStringTag, {
-    value: 'HTMLFormControlsCollection', configurable: true
+    value: 'HTMLFormControlsCollection',
+    configurable: true,
   });
-  (globalThis as unknown as { HTMLFormControlsCollection: unknown }).HTMLFormControlsCollection = HTMLFormControlsCollection;
+  (globalThis as unknown as { HTMLFormControlsCollection: unknown }).HTMLFormControlsCollection =
+    HTMLFormControlsCollection;
 
   function RadioNodeList() {
     throw new TypeError('Illegal constructor');
   }
   RadioNodeList.prototype = Object.create(NodeList.prototype);
   Object.defineProperty(RadioNodeList.prototype, 'constructor', {
-    value: RadioNodeList, writable: true, configurable: true
+    value: RadioNodeList,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(RadioNodeList.prototype, Symbol.toStringTag, {
-    value: 'RadioNodeList', configurable: true
+    value: 'RadioNodeList',
+    configurable: true,
   });
   (globalThis as unknown as { RadioNodeList: unknown }).RadioNodeList = RadioNodeList;
 
@@ -593,8 +654,11 @@
           var list = items();
           for (var index = 0; index < list.length; index++) {
             var element = list[index]!;
-            if (intrinsic(element, 'localName') === 'input' &&
-                element.type === 'radio' && element.checked === true) {
+            if (
+              intrinsic(element, 'localName') === 'input' &&
+              element.type === 'radio' &&
+              element.checked === true
+            ) {
               return element.value;
             }
           }
@@ -614,8 +678,11 @@
           var wanted = String(value);
           for (var index = 0; index < list.length; index++) {
             var element = list[index]!;
-            if (intrinsic(element, 'localName') === 'input' &&
-                element.type === 'radio' && element.value === wanted) {
+            if (
+              intrinsic(element, 'localName') === 'input' &&
+              element.type === 'radio' &&
+              element.value === wanted
+            ) {
               element.checked = true;
               return true;
             }
@@ -636,7 +703,10 @@
           var at = Number(key);
           if (at >= nodes.length) return undefined;
           return {
-            value: nodes[at], writable: false, enumerable: true, configurable: true
+            value: nodes[at],
+            writable: false,
+            enumerable: true,
+            configurable: true,
           };
         }
         return Reflect.getOwnPropertyDescriptor(object, key);
@@ -646,7 +716,7 @@
         var keys = [];
         for (var index = 0; index < nodes.length; index++) keys.push(String(index));
         return keys;
-      }
+      },
     });
     return proxy;
   }
@@ -655,8 +725,13 @@
   // owner is the form, in tree order. A parsed form keeps `Element.prototype`,
   // so the accessor goes there and checks the tag.
   var LISTED: Record<string, boolean> = {
-    button: true, fieldset: true, input: true, object: true, output: true,
-    select: true, textarea: true
+    button: true,
+    fieldset: true,
+    input: true,
+    object: true,
+    output: true,
+    select: true,
+    textarea: true,
   };
   var FORM_COLLECTIONS = new WeakMap<object, object>();
   var RADIO_LISTS = new WeakMap<object, Record<string, unknown>>();
@@ -701,7 +776,9 @@
     PAST_ENTRIES.delete(element);
   }
 
-  (globalThis as unknown as { __zipPastNamesForget: unknown }).__zipPastNamesForget = function (node: FormNode | null) {
+  (globalThis as unknown as { __zipPastNamesForget: unknown }).__zipPastNamesForget = function (
+    node: FormNode | null,
+  ) {
     if (node === null || typeof node !== 'object') return;
     if (intrinsic(node, 'nodeType') === 1) forgetPastNamesForElement(node);
     if (typeof node.querySelectorAll === 'function') {
@@ -734,11 +811,15 @@
     if (root === null || root === undefined) {
       return [];
     }
-    var all: ArrayLike<FormNode> = typeof root.querySelectorAll === 'function'
-      ? root.querySelectorAll('button, fieldset, input, object, output, select, textarea')
-      : descendants(root, function (element) {
-        return intrinsic(element, 'namespaceURI') === XHTML_NS && LISTED[intrinsic(element, 'localName') as string] === true;
-      });
+    var all: ArrayLike<FormNode> =
+      typeof root.querySelectorAll === 'function'
+        ? root.querySelectorAll('button, fieldset, input, object, output, select, textarea')
+        : descendants(root, function (element) {
+            return (
+              intrinsic(element, 'namespaceURI') === XHTML_NS &&
+              LISTED[intrinsic(element, 'localName') as string] === true
+            );
+          });
     var found: FormNode[] = [];
     for (var index = 0; index < all.length; index += 1) {
       var element = all[index]!;
@@ -750,15 +831,17 @@
     }
     return found;
   }
-  (globalThis as unknown as { __zipFormLength: unknown }).__zipFormLength = function (form: FormNode) {
+  (globalThis as unknown as { __zipFormLength: unknown }).__zipFormLength = function (
+    form: FormNode,
+  ) {
     return formItems(form).length;
   };
   function formMatches(form: FormNode, name: string): FormNode[] {
     var all = formItems(form);
     var found: FormNode[] = [];
     for (var at = 0; at < all.length; at += 1) {
-      if (all[at]!.getAttribute('id') === name ||
-          all[at]!.getAttribute('name') === name) found.push(all[at]!);
+      if (all[at]!.getAttribute('id') === name || all[at]!.getAttribute('name') === name)
+        found.push(all[at]!);
     }
     return found;
   }
@@ -773,23 +856,32 @@
       });
     };
   }
-  (globalThis as unknown as { __zipFormElements: unknown }).__zipFormElements = function (form: FormNode) {
+  (globalThis as unknown as { __zipFormElements: unknown }).__zipFormElements = function (
+    form: FormNode,
+  ) {
     var cached = FORM_COLLECTIONS.get(form);
     if (cached !== undefined) return cached;
-    var collection = collectionFrom(function () {
-      return formItems(form);
-    }, HTMLFormControlsCollection.prototype, formNamed(form) as unknown as CollectionLookup);
+    var collection = collectionFrom(
+      function () {
+        return formItems(form);
+      },
+      HTMLFormControlsCollection.prototype,
+      formNamed(form) as unknown as CollectionLookup,
+    );
     FORM_COLLECTIONS.set(form, collection);
     return collection;
   };
   var FIELDSET_COLLECTIONS = new WeakMap<object, object>();
-  (globalThis as unknown as { __zipFieldsetElements: unknown }).__zipFieldsetElements = function (fieldset: FormNode) {
+  (globalThis as unknown as { __zipFieldsetElements: unknown }).__zipFieldsetElements = function (
+    fieldset: FormNode,
+  ) {
     var cached = FIELDSET_COLLECTIONS.get(fieldset);
     if (cached !== undefined) return cached;
     var collection = collectionFrom(function () {
-      var found: ArrayLike<FormNode> = typeof fieldset.querySelectorAll === 'function'
-        ? fieldset.querySelectorAll('button, fieldset, input, object, output, select, textarea')
-        : [];
+      var found: ArrayLike<FormNode> =
+        typeof fieldset.querySelectorAll === 'function'
+          ? fieldset.querySelectorAll('button, fieldset, input, object, output, select, textarea')
+          : [];
       var list: FormNode[] = [];
       for (var index = 0; index < found.length; index++) {
         var element = found[index]!;
@@ -803,13 +895,17 @@
     return collection;
   };
   var DATALIST_COLLECTIONS = new WeakMap<object, object>();
-  (globalThis as unknown as { __zipDatalistOptions: unknown }).__zipDatalistOptions = function (datalist: CollectionNode) {
+  (globalThis as unknown as { __zipDatalistOptions: unknown }).__zipDatalistOptions = function (
+    datalist: CollectionNode,
+  ) {
     var cached = DATALIST_COLLECTIONS.get(datalist);
     if (cached !== undefined) return cached;
     var collection = collectionFrom(function () {
       var found = descendants(datalist as CollectionNode, function (element) {
-        return intrinsic(element, 'localName') === 'option' &&
-          intrinsic(element, 'namespaceURI') === XHTML_NS;
+        return (
+          intrinsic(element, 'localName') === 'option' &&
+          intrinsic(element, 'namespaceURI') === XHTML_NS
+        );
       });
       return found;
     }, HTMLCollection.prototype);
@@ -823,7 +919,7 @@
       if (name === 'fieldset') return globalThis.__zipFieldsetElements(this);
       return undefined;
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(ELEMENT, 'length', {
     get: function () {
@@ -832,7 +928,7 @@
       }
       return undefined;
     },
-    configurable: true
+    configurable: true,
   });
 
   function formNamedImages(form: FormNode): FormNode[] {
@@ -849,7 +945,10 @@
     var found: FormNode[] = [];
     if (typeof globalThis.__zipFormOwnerFor !== 'function') return found;
     for (var index = 0; index < all.length; index++) {
-      if ((globalThis.__zipFormOwnerFor as unknown as (el: FormNode) => unknown)(all[index]!) === form) found.push(all[index]!);
+      if (
+        (globalThis.__zipFormOwnerFor as unknown as (el: FormNode) => unknown)(all[index]!) === form
+      )
+        found.push(all[index]!);
     }
     return found;
   }
@@ -867,7 +966,10 @@
     }
     var images = formNamedImages(form);
     for (var image = 0; image < images.length; image++) {
-      if (images[image]!.getAttribute('id') === name || images[image]!.getAttribute('name') === name) {
+      if (
+        images[image]!.getAttribute('id') === name ||
+        images[image]!.getAttribute('name') === name
+      ) {
         matches.push(images[image]!);
       }
     }
@@ -889,29 +991,40 @@
       var more = formNamedImages(form);
       for (var moreIndex = 0; moreIndex < more.length; moreIndex++) {
         var image = more[moreIndex]!;
-        if ((image.getAttribute('id') === name || image.getAttribute('name') === name) &&
-            named.indexOf(image) === -1) {
+        if (
+          (image.getAttribute('id') === name || image.getAttribute('name') === name) &&
+          named.indexOf(image) === -1
+        ) {
           named.push(image);
         }
       }
       return named;
     });
   }
-  (globalThis as unknown as { __zipFormNamedGet: unknown }).__zipFormNamedGet = function (form: FormNode, name: unknown) {
+  (globalThis as unknown as { __zipFormNamedGet: unknown }).__zipFormNamedGet = function (
+    form: FormNode,
+    name: unknown,
+  ) {
     try {
       return formNamedValue(form, name);
     } catch (error) {
       return undefined;
     }
   };
-  (globalThis as unknown as { __zipFormHasNamed: unknown }).__zipFormHasNamed = function (form: FormNode, name: unknown) {
+  (globalThis as unknown as { __zipFormHasNamed: unknown }).__zipFormHasNamed = function (
+    form: FormNode,
+    name: unknown,
+  ) {
     try {
       return formNamedValue(form, name) !== undefined;
     } catch (error) {
       return false;
     }
   };
-  (globalThis as unknown as { __zipFormIndexedGet: unknown }).__zipFormIndexedGet = function (form: FormNode, index: unknown) {
+  (globalThis as unknown as { __zipFormIndexedGet: unknown }).__zipFormIndexedGet = function (
+    form: FormNode,
+    index: unknown,
+  ) {
     var list = formItems(form);
     var number = Number(index);
     if (number < 0 || number >= list.length || number !== Math.floor(number)) {
@@ -919,7 +1032,10 @@
     }
     return list[number];
   };
-  (globalThis as unknown as { __zipFormHasIndexed: unknown }).__zipFormHasIndexed = function (form: FormNode, index: unknown) {
+  (globalThis as unknown as { __zipFormHasIndexed: unknown }).__zipFormHasIndexed = function (
+    form: FormNode,
+    index: unknown,
+  ) {
     var list = formItems(form);
     var number = Number(index);
     return number >= 0 && number < list.length && number === Math.floor(number);
@@ -928,20 +1044,30 @@
   // `document.scripts`: the live collection of the script elements of the
   // document. The document module installs the getter.
 
-  (globalThis as unknown as { __zipDocumentScripts: unknown }).__zipDocumentScripts = function (document: CollectionNode) {
+  (globalThis as unknown as { __zipDocumentScripts: unknown }).__zipDocumentScripts = function (
+    document: CollectionNode,
+  ) {
     return collectionFrom(function () {
       return descendants(document, function (element) {
-        return intrinsic(element, 'localName') === 'script' && intrinsic(element, 'namespaceURI') === XHTML_NS;
+        return (
+          intrinsic(element, 'localName') === 'script' &&
+          intrinsic(element, 'namespaceURI') === XHTML_NS
+        );
       });
     });
   };
 
   // `document.images`: the live collection of the image elements of the
   // document.
-  (globalThis as unknown as { __zipDocumentImages: unknown }).__zipDocumentImages = function (document: CollectionNode) {
+  (globalThis as unknown as { __zipDocumentImages: unknown }).__zipDocumentImages = function (
+    document: CollectionNode,
+  ) {
     return collectionFrom(function () {
       return descendants(document, function (element) {
-        return intrinsic(element, 'localName') === 'img' && intrinsic(element, 'namespaceURI') === XHTML_NS;
+        return (
+          intrinsic(element, 'localName') === 'img' &&
+          intrinsic(element, 'namespaceURI') === XHTML_NS
+        );
       });
     });
   };
@@ -949,16 +1075,20 @@
   // `document.links`: the live collection of `a` and `area` elements that hold
   // an `href` attribute, in tree order.
   var DOCUMENT_LINKS = new WeakMap<object, object>();
-  (globalThis as unknown as { __zipDocumentLinks: unknown }).__zipDocumentLinks = function (document: CollectionNode) {
+  (globalThis as unknown as { __zipDocumentLinks: unknown }).__zipDocumentLinks = function (
+    document: CollectionNode,
+  ) {
     var existing = DOCUMENT_LINKS.get(document);
     if (existing !== undefined) {
       return existing;
     }
     var collection = collectionFrom(function () {
       return descendants(document, function (element) {
-        return intrinsic(element, 'namespaceURI') === XHTML_NS &&
+        return (
+          intrinsic(element, 'namespaceURI') === XHTML_NS &&
           (intrinsic(element, 'localName') === 'a' || intrinsic(element, 'localName') === 'area') &&
-          element.hasAttribute('href');
+          element.hasAttribute('href')
+        );
       });
     });
     DOCUMENT_LINKS.set(document, collection);
@@ -968,14 +1098,19 @@
   // `document.embeds` and `document.plugins`: the same live collection of the
   // embed elements of the document.
   var DOCUMENT_EMBEDS = new WeakMap<object, object>();
-  (globalThis as unknown as { __zipDocumentEmbeds: unknown }).__zipDocumentEmbeds = function (document: CollectionNode) {
+  (globalThis as unknown as { __zipDocumentEmbeds: unknown }).__zipDocumentEmbeds = function (
+    document: CollectionNode,
+  ) {
     var existing = DOCUMENT_EMBEDS.get(document);
     if (existing !== undefined) {
       return existing;
     }
     var collection = collectionFrom(function () {
       return descendants(document, function (element) {
-        return intrinsic(element, 'localName') === 'embed' && intrinsic(element, 'namespaceURI') === XHTML_NS;
+        return (
+          intrinsic(element, 'localName') === 'embed' &&
+          intrinsic(element, 'namespaceURI') === XHTML_NS
+        );
       });
     });
     DOCUMENT_EMBEDS.set(document, collection);
@@ -989,8 +1124,13 @@
       return false;
     }
     var local = intrinsic(element, 'localName');
-    return local === 'embed' || local === 'form' || local === 'iframe' ||
-      local === 'img' || local === 'object';
+    return (
+      local === 'embed' ||
+      local === 'form' ||
+      local === 'iframe' ||
+      local === 'img' ||
+      local === 'object'
+    );
   }
   function isNamedElementWith(element: CollectionNode, name: unknown): boolean {
     if (typeof name !== 'string' || name === '' || !isNamedElementType(element)) {
@@ -1005,8 +1145,12 @@
     }
     if (local === 'img') {
       var attr = element.getAttribute('name');
-      if (attr !== null && attr !== undefined && attr !== '' &&
-          element.getAttribute('id') === name) {
+      if (
+        attr !== null &&
+        attr !== undefined &&
+        attr !== '' &&
+        element.getAttribute('id') === name
+      ) {
         return true;
       }
     }
@@ -1049,7 +1193,10 @@
     perDocument.set(name, collection);
     return collection;
   }
-  (globalThis as unknown as { __zipDocumentNamedGet: unknown }).__zipDocumentNamedGet = function (doc: CollectionNode, name: unknown) {
+  (globalThis as unknown as { __zipDocumentNamedGet: unknown }).__zipDocumentNamedGet = function (
+    doc: CollectionNode,
+    name: unknown,
+  ) {
     var elements = documentNamedElements(doc, name);
     if (elements.length === 0) {
       return undefined;
@@ -1066,25 +1213,41 @@
     }
     return documentNamedCollection(doc, String(name));
   };
-  (globalThis as unknown as { __zipDocumentNamedHas: unknown }).__zipDocumentNamedHas = function (doc: CollectionNode, name: unknown) {
+  (globalThis as unknown as { __zipDocumentNamedHas: unknown }).__zipDocumentNamedHas = function (
+    doc: CollectionNode,
+    name: unknown,
+  ) {
     return documentNamedElements(doc, name).length > 0;
   };
-  (globalThis as unknown as { __zipDocumentNamedKeys: unknown }).__zipDocumentNamedKeys = function (doc: CollectionNode) {
+  (globalThis as unknown as { __zipDocumentNamedKeys: unknown }).__zipDocumentNamedKeys = function (
+    doc: CollectionNode,
+  ) {
     return documentNamedNames(doc);
   };
 
   // HTMLAllCollection and the legacy `document.all` collection.
 
-  function HTMLAllCollection() { throw new TypeError('Illegal constructor'); }
+  function HTMLAllCollection() {
+    throw new TypeError('Illegal constructor');
+  }
   Object.defineProperty(HTMLAllCollection.prototype, Symbol.toStringTag, {
-    value: 'HTMLAllCollection', configurable: true
+    value: 'HTMLAllCollection',
+    configurable: true,
   });
   (globalThis as unknown as { HTMLAllCollection: unknown }).HTMLAllCollection = HTMLAllCollection;
   var ALL_DOCS = new WeakMap<object, CollectionNode>();
   var DOCUMENT_ALL = new WeakMap<object, object>();
   var ALL_NAMED_TAGS: Record<string, boolean> = {
-    a: true, applet: true, area: true, embed: true, form: true, frameset: true,
-    iframe: true, img: true, meta: true, object: true
+    a: true,
+    applet: true,
+    area: true,
+    embed: true,
+    form: true,
+    frameset: true,
+    iframe: true,
+    img: true,
+    meta: true,
+    object: true,
   };
   function allElements(doc: CollectionNode): CollectionNode[] {
     return descendants(doc, function (element) {
@@ -1105,7 +1268,9 @@
     var elements = allNamedElements(doc, name);
     if (elements.length === 0) return null;
     if (elements.length === 1) return elements[0];
-    return collectionFrom(function () { return allNamedElements(doc, name); });
+    return collectionFrom(function () {
+      return allNamedElements(doc, name);
+    });
   }
   function allIndexed(doc: CollectionNode, value: number): CollectionNode | null | undefined {
     var list = allElements(doc);
@@ -1125,25 +1290,30 @@
   }
   function allDocumentOf(object: object): CollectionNode {
     var doc = ALL_DOCS.get(object);
-    return doc === undefined ? globalThis.document as unknown as CollectionNode : doc;
+    return doc === undefined ? (globalThis.document as unknown as CollectionNode) : doc;
   }
   Object.defineProperty(HTMLAllCollection.prototype, 'item', {
     value: function item(this: object) {
       return allItem(allDocumentOf(this), arguments);
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(HTMLAllCollection.prototype, 'namedItem', {
     value: function namedItem(this: object, name: unknown) {
       if (arguments.length < 1) {
         throw new TypeError(
-          "Failed to execute 'namedItem': 1 argument required, but only 0 present.");
+          "Failed to execute 'namedItem': 1 argument required, but only 0 present.",
+        );
       }
       return allNamed(allDocumentOf(this), String(name));
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
-  (globalThis as unknown as { __zipDocumentAll: unknown }).__zipDocumentAll = function (doc: CollectionNode) {
+  (globalThis as unknown as { __zipDocumentAll: unknown }).__zipDocumentAll = function (
+    doc: CollectionNode,
+  ) {
     var cached = DOCUMENT_ALL.get(doc);
     if (cached !== undefined) return cached;
     var target = (...args: unknown[]) => allItem(doc, args);
@@ -1152,7 +1322,9 @@
       get: function (object, key, receiver) {
         if (key === 'length') return allElements(doc).length;
         if (key === Symbol.iterator) {
-          return function () { return allElements(doc)[Symbol.iterator](); };
+          return function () {
+            return allElements(doc)[Symbol.iterator]();
+          };
         }
         if (typeof key === 'string' && isIndex(key)) {
           var list = allElements(doc);
@@ -1172,26 +1344,29 @@
         if (typeof key === 'string' && isIndex(key)) {
           return Number(key) < allElements(doc).length;
         }
-        if (typeof key === 'string' && key !== '' &&
-            allNamedElements(doc, key).length > 0) return true;
+        if (typeof key === 'string' && key !== '' && allNamedElements(doc, key).length > 0)
+          return true;
         return Reflect.has(object, key);
       },
       getOwnPropertyDescriptor: function (object, key) {
         if (key === 'length') {
-          return { value: allElements(doc).length, writable: false,
-            enumerable: false, configurable: true };
+          return {
+            value: allElements(doc).length,
+            writable: false,
+            enumerable: false,
+            configurable: true,
+          };
         }
         if (typeof key === 'string' && isIndex(key)) {
           var list = allElements(doc);
           var at = Number(key);
           if (at < list.length) {
-            return { value: list[at], writable: false, enumerable: true,
-              configurable: true };
+            return { value: list[at], writable: false, enumerable: true, configurable: true };
           }
           return undefined;
         }
         return Reflect.getOwnPropertyDescriptor(object, key);
-      }
+      },
     });
     ALL_DOCS.set(proxy, doc);
     DOCUMENT_ALL.set(doc, proxy);

@@ -2,25 +2,53 @@
 (function () {
   'use strict';
 
-  interface StrokePoint { x: number; y: number; }
+  interface StrokePoint {
+    x: number;
+    y: number;
+  }
   interface StrokeSegment {
     type: string;
-    x0: number; y0: number; x1: number; y1: number;
-    cx: number; cy: number;
-    c1x: number; c1y: number; c2x: number; c2y: number;
-    rx: number; ry: number; phi: number; theta1: number; delta: number;
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+    cx: number;
+    cy: number;
+    c1x: number;
+    c1y: number;
+    c2x: number;
+    c2y: number;
+    rx: number;
+    ry: number;
+    phi: number;
+    theta1: number;
+    delta: number;
   }
-  interface StrokeSubpath { segments: StrokeSegment[]; points: StrokePoint[]; closed?: boolean; }
-  interface StrokeGeometry { subpaths?: StrokeSubpath[]; }
+  interface StrokeSubpath {
+    segments: StrokeSegment[];
+    points: StrokePoint[];
+    closed?: boolean;
+  }
+  interface StrokeGeometry {
+    subpaths?: StrokeSubpath[];
+  }
 
   function boxOf(x: number, y: number, width: number, height: number) {
-    return {x: x, y: y, width: width, height: height};
+    return { x: x, y: y, width: width, height: height };
   }
 
-  function strokePathBox(geometry: StrokeGeometry | null | undefined, half: number, linecap: string) {
+  function strokePathBox(
+    geometry: StrokeGeometry | null | undefined,
+    half: number,
+    linecap: string,
+  ) {
     if (geometry === null || geometry === undefined || half <= 0) return null;
     var subpaths = geometry.subpaths || [];
-    var minX = 0, minY = 0, maxX = 0, maxY = 0, has = false;
+    var minX = 0,
+      minY = 0,
+      maxX = 0,
+      maxY = 0,
+      has = false;
     var cap = linecap === 'round' || linecap === 'square' ? linecap : 'butt';
 
     function add(x: number, y: number) {
@@ -39,8 +67,8 @@
     function addOffset(x: number, y: number, tx: number, ty: number) {
       var len = Math.sqrt(tx * tx + ty * ty);
       if (len < 1e-12) return false;
-      var nx = -ty / len * half;
-      var ny = tx / len * half;
+      var nx = (-ty / len) * half;
+      var ny = (tx / len) * half;
       add(x + nx, y + ny);
       add(x - nx, y - ny);
       return true;
@@ -62,14 +90,24 @@
       for (var i = 0; i <= n; i++) {
         var t = i / n;
         var u = 1 - t;
-        var x = u * u * u * seg.x0 + 3 * u * u * t * seg.c1x +
-                3 * u * t * t * seg.c2x + t * t * t * seg.x1;
-        var y = u * u * u * seg.y0 + 3 * u * u * t * seg.c1y +
-                3 * u * t * t * seg.c2y + t * t * t * seg.y1;
-        var tx = 3 * u * u * (seg.c1x - seg.x0) + 6 * u * t * (seg.c2x - seg.c1x) +
-                 3 * t * t * (seg.x1 - seg.c2x);
-        var ty = 3 * u * u * (seg.c1y - seg.y0) + 6 * u * t * (seg.c2y - seg.c1y) +
-                 3 * t * t * (seg.y1 - seg.c2y);
+        var x =
+          u * u * u * seg.x0 +
+          3 * u * u * t * seg.c1x +
+          3 * u * t * t * seg.c2x +
+          t * t * t * seg.x1;
+        var y =
+          u * u * u * seg.y0 +
+          3 * u * u * t * seg.c1y +
+          3 * u * t * t * seg.c2y +
+          t * t * t * seg.y1;
+        var tx =
+          3 * u * u * (seg.c1x - seg.x0) +
+          6 * u * t * (seg.c2x - seg.c1x) +
+          3 * t * t * (seg.x1 - seg.c2x);
+        var ty =
+          3 * u * u * (seg.c1y - seg.y0) +
+          6 * u * t * (seg.c2y - seg.c1y) +
+          3 * t * t * (seg.y1 - seg.c2y);
         if (!addOffset(x, y, tx, ty)) add(x, y);
       }
     }
@@ -78,7 +116,7 @@
       var cosPhi = Math.cos(seg.phi);
       var sinPhi = Math.sin(seg.phi);
       for (var i = 0; i <= n; i++) {
-        var angle = seg.theta1 + seg.delta * i / n;
+        var angle = seg.theta1 + (seg.delta * i) / n;
         var cosA = Math.cos(angle);
         var sinA = Math.sin(angle);
         var x = seg.cx + seg.rx * cosA * cosPhi - seg.ry * sinA * sinPhi;
@@ -108,18 +146,18 @@
         return;
       }
       for (var k = 0; k <= 16; k++) {
-        var angle = -Math.PI / 2 + k * Math.PI / 16;
+        var angle = -Math.PI / 2 + (k * Math.PI) / 16;
         var c = Math.cos(angle);
         var s = Math.sin(angle);
-        add(point.x + half * (c * dx + s * nx),
-            point.y + half * (c * dy + s * ny));
+        add(point.x + half * (c * dx + s * nx), point.y + half * (c * dy + s * ny));
       }
     }
     function startDirection(seg: StrokeSegment) {
       if (seg.type === 'line') return [seg.x1 - seg.x0, seg.y1 - seg.y0];
       if (seg.type === 'quad') return [seg.cx - seg.x0, seg.cy - seg.y0];
       if (seg.type === 'cubic') return [seg.c1x - seg.x0, seg.c1y - seg.y0];
-      var cosPhi = Math.cos(seg.phi), sinPhi = Math.sin(seg.phi);
+      var cosPhi = Math.cos(seg.phi),
+        sinPhi = Math.sin(seg.phi);
       var theta = seg.theta1;
       var sign = seg.delta >= 0 ? 1 : -1;
       var tx = -seg.rx * Math.sin(theta) * cosPhi - seg.ry * Math.cos(theta) * sinPhi;
@@ -130,7 +168,8 @@
       if (seg.type === 'line') return [seg.x1 - seg.x0, seg.y1 - seg.y0];
       if (seg.type === 'quad') return [seg.x1 - seg.cx, seg.y1 - seg.cy];
       if (seg.type === 'cubic') return [seg.x1 - seg.c2x, seg.y1 - seg.c2y];
-      var cosPhi = Math.cos(seg.phi), sinPhi = Math.sin(seg.phi);
+      var cosPhi = Math.cos(seg.phi),
+        sinPhi = Math.sin(seg.phi);
       var theta = seg.theta1 + seg.delta;
       var sign = seg.delta >= 0 ? 1 : -1;
       var tx = -seg.rx * Math.sin(theta) * cosPhi - seg.ry * Math.cos(theta) * sinPhi;
@@ -145,7 +184,8 @@
       for (var index = 0; index < segments.length; index++) {
         var seg = segments[index]!;
         if (seg.type === 'line') {
-          var lx = seg.x1 - seg.x0, ly = seg.y1 - seg.y0;
+          var lx = seg.x1 - seg.x0,
+            ly = seg.y1 - seg.y0;
           if (Math.sqrt(lx * lx + ly * ly) < 1e-12) {
             if (cap !== 'butt') {
               add(seg.x0 - half, seg.y0 - half);
@@ -176,5 +216,13 @@
     return boxOf(minX, minY, maxX - minX, maxY - minY);
   }
 
-  (globalThis as unknown as { __zipSvgStrokePathBox: (geometry: StrokeGeometry | null | undefined, half: number, linecap: string) => { x: number; y: number; width: number; height: number } | null }).__zipSvgStrokePathBox = strokePathBox;
+  (
+    globalThis as unknown as {
+      __zipSvgStrokePathBox: (
+        geometry: StrokeGeometry | null | undefined,
+        half: number,
+        linecap: string,
+      ) => { x: number; y: number; width: number; height: number } | null;
+    }
+  ).__zipSvgStrokePathBox = strokePathBox;
 })();

@@ -246,7 +246,8 @@
       map = new Map();
       try {
         Object.defineProperty(root, LISTENERS_KEY, {
-          value: map, configurable: true
+          value: map,
+          configurable: true,
         });
       } catch (ignored) {}
     }
@@ -278,7 +279,11 @@
   // The value of `window.event`: the event that is dispatching now, or the
   // value a script replaced it with.
   var windowEvent: unknown = undefined;
-  var eventAccessor: { get?: () => unknown; set?: (value: unknown) => void; configurable?: boolean } | null = null;
+  var eventAccessor: {
+    get?: () => unknown;
+    set?: (value: unknown) => void;
+    configurable?: boolean;
+  } | null = null;
 
   function stateOf(event: unknown): EventState {
     var key = event as object;
@@ -297,7 +302,11 @@
   }
 
   function isNode(value: unknown): value is NodeLike {
-    return value !== null && typeof value === 'object' && typeof (value as NodeLike).nodeType === 'number';
+    return (
+      value !== null &&
+      typeof value === 'object' &&
+      typeof (value as NodeLike).nodeType === 'number'
+    );
   }
 
   // The root of a node: the nearest ancestor with no parent, which is a shadow
@@ -377,8 +386,7 @@
     // An unload of a frame dispatches `pagehide` and `unload` after the frame
     // left the document, so its listeners still run during that dispatch.
     try {
-      if (typeof globalThis.__zipUnloading === 'function' &&
-          globalThis.__zipUnloading() === true) {
+      if (typeof globalThis.__zipUnloading === 'function' && globalThis.__zipUnloading() === true) {
         return true;
       }
     } catch (ignored) {}
@@ -391,8 +399,12 @@
         var currentRecord = current as NodeLike;
         if (currentRecord.__zipFrameActive === false) return false;
         var frame = currentRecord.frameElement as { isConnected?: boolean } | null | undefined;
-        if (frame !== undefined && frame !== null && typeof frame.isConnected === 'boolean' &&
-            frame.isConnected === false) {
+        if (
+          frame !== undefined &&
+          frame !== null &&
+          typeof frame.isConnected === 'boolean' &&
+          frame.isConnected === false
+        ) {
           return false;
         }
         var parent = currentRecord.parent;
@@ -408,9 +420,7 @@
     if (currentTarget === globalThis) return isActiveGlobal(globalThis);
     try {
       var targetRecord = currentTarget as NodeLike;
-      var doc = targetRecord.nodeType === 9
-        ? currentTarget
-        : (targetRecord.ownerDocument || null);
+      var doc = targetRecord.nodeType === 9 ? currentTarget : targetRecord.ownerDocument || null;
       if (doc !== null && doc !== undefined) {
         var view = (doc as NodeLike).defaultView;
         if (view !== null && view !== undefined) return isActiveGlobal(view);
@@ -420,7 +430,9 @@
   }
 
   function noType(name: unknown) {
-    return new TypeError("Failed to construct '" + name + "': 1 argument required, but only 0 present.");
+    return new TypeError(
+      "Failed to construct '" + name + "': 1 argument required, but only 0 present.",
+    );
   }
 
   // Returns a stable key for one dispatch target. All wrappers of a node share
@@ -453,7 +465,8 @@
       extra = nextObjectKey();
       try {
         Object.defineProperty(target, OBJECT_KEY, {
-          value: extra, configurable: true
+          value: extra,
+          configurable: true,
         });
       } catch (ignored) {}
     }
@@ -517,14 +530,17 @@
     capture: boolean;
     once: boolean;
     passive: boolean;
-    signal?: {
-      aborted?: boolean;
-      addEventListener?: (
-        type: string,
-        listener: (event: {type?: string}) => void,
-        options?: {once?: boolean},
-      ) => void;
-    } | null | undefined;
+    signal?:
+      | {
+          aborted?: boolean;
+          addEventListener?: (
+            type: string,
+            listener: (event: { type?: string }) => void,
+            options?: { once?: boolean },
+          ) => void;
+        }
+      | null
+      | undefined;
   }
 
   function optionsOf(options: unknown) {
@@ -543,21 +559,28 @@
       capture: Boolean(input.capture),
       once: Boolean(input.once),
       passive: Boolean(input.passive),
-      signal: signal
+      signal: signal,
     };
   }
 
   // The event types whose listener is passive by default and whose trusted
   // event becomes non-cancelable when a passive listener is on its path.
   var PASSIVE_INPUT_TYPES: Record<string, boolean> = {
-    touchstart: true, touchmove: true, wheel: true, mousewheel: true
+    touchstart: true,
+    touchmove: true,
+    wheel: true,
+    mousewheel: true,
   };
 
   // A touch or wheel listener on the window, the document, the document element
   // or the body is passive unless the caller says otherwise (DOM standard).
   function defaultPassive(target: unknown, type: string) {
-    if (type !== 'touchstart' && type !== 'touchmove' && type !== 'wheel' &&
-        type !== 'mousewheel') {
+    if (
+      type !== 'touchstart' &&
+      type !== 'touchmove' &&
+      type !== 'wheel' &&
+      type !== 'mousewheel'
+    ) {
       return false;
     }
     if (target === globalThis) return true;
@@ -568,14 +591,22 @@
   }
 
   function passiveOf(target: unknown, type: string, options: unknown) {
-    if (options === null || typeof options !== 'object' ||
-        (options as ListenerOptionsInput).passive === undefined) {
+    if (
+      options === null ||
+      typeof options !== 'object' ||
+      (options as ListenerOptionsInput).passive === undefined
+    ) {
       return defaultPassive(target, type);
     }
     return Boolean((options as ListenerOptionsInput).passive);
   }
 
-  function addEventListener(this: unknown, type: string, callback: unknown, options: ListenerOptions) {
+  function addEventListener(
+    this: unknown,
+    type: string,
+    callback: unknown,
+    options: ListenerOptions,
+  ) {
     // A nullish receiver names the window, as the HTML standard says.
     var target = this === null || this === undefined ? globalThis : this;
     // The harness of a test file collects the `load` handlers of the window in
@@ -608,13 +639,17 @@
       removed: false,
       // The realm of the listener is fixed when it is added, because an error
       // it raises is reported to that global even after a proxy is revoked.
-      realm: realmGlobalOf(callback)
+      realm: realmGlobalOf(callback),
     };
     list.push(entry);
     if (linked && typeof signal!.addEventListener === 'function') {
-      signal!.addEventListener('abort', function () {
-        removeListener(key, typeString, entry);
-      }, { once: true });
+      signal!.addEventListener(
+        'abort',
+        function () {
+          removeListener(key, typeString, entry);
+        },
+        { once: true },
+      );
     }
   }
 
@@ -653,8 +688,10 @@
       // The error belongs to the realm of the listener, as the WebIDL callback
       // context says, so a cross-realm listener throws its own `TypeError`.
       var realm = listener.realm === undefined ? globalThis : listener.realm;
-      var TypeErrorOfRealm = typeof (realm as { TypeError?: unknown }).TypeError === 'function'
-        ? (realm as { TypeError: new (message: string) => Error }).TypeError : TypeError;
+      var TypeErrorOfRealm =
+        typeof (realm as { TypeError?: unknown }).TypeError === 'function'
+          ? (realm as { TypeError: new (message: string) => Error }).TypeError
+          : TypeError;
       throw new TypeErrorOfRealm("The listener's handleEvent is not callable.");
     }
     (handle as (this: unknown, event: unknown) => void).call(callback, event);
@@ -687,14 +724,19 @@
     var global = target === undefined || target === null ? globalThis : target;
     var message = '';
     try {
-      message = error !== null && error !== undefined &&
+      message =
+        error !== null &&
+        error !== undefined &&
         (error as { message?: unknown }).message !== undefined
-        ? String((error as { message?: unknown }).message)
-        : String(error);
+          ? String((error as { message?: unknown }).message)
+          : String(error);
     } catch (ignored) {
       message = '';
     }
-    var event = new (ErrorEvent as unknown as new (type: string, init?: EventInitDict) => EventLike)('error', { cancelable: true, message: message, error: error });
+    var event = new (ErrorEvent as unknown as new (
+      type: string,
+      init?: EventInitDict,
+    ) => EventLike)('error', { cancelable: true, message: message, error: error });
     reporting = true;
     try {
       (global as { dispatchEvent: (event: unknown) => boolean }).dispatchEvent(event);
@@ -709,7 +751,7 @@
   // this hook, so the window `error` event sees it as a browser's does.
   Object.defineProperty(globalThis, '__zipReportException', {
     value: reportException,
-    configurable: true
+    configurable: true,
   });
 
   // Calls the listeners of one target. `phase` selects capture listeners, bubble
@@ -737,16 +779,23 @@
     return attributeHandler(target, name);
   }
 
-
-  function invoke(event: EventLike, state: EventState, currentTarget: unknown, phase: unknown, shows: unknown) {
+  function invoke(
+    event: EventLike,
+    state: EventState,
+    currentTarget: unknown,
+    phase: unknown,
+    shows: unknown,
+  ) {
     var key = keyOf(currentTarget);
     if (key === null) return;
     var list = listFor(key, state.type, false);
     // A content attribute handler is a listener that does not capture, so it
     // runs with the bubble listeners, in the place of its first write.
     var inline = phase === 3 ? contentHandler(currentTarget, state.type) : null;
-    if (inline !== null &&
-        (!isActiveTarget(currentTarget) || !isActiveGlobal(realmGlobalOf(inline)))) {
+    if (
+      inline !== null &&
+      (!isActiveTarget(currentTarget) || !isActiveGlobal(realmGlobalOf(inline)))
+    ) {
       inline = null;
     }
     if (inline === null && (list === null || list.length === 0)) return;
@@ -754,9 +803,9 @@
       state.currentTarget = currentTarget;
       var inlineRestore = null;
       if (shows) {
-        var hidden = state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget as object);
-        inlineRestore = setEventForRealm(
-          realmGlobalOf(inline), hidden ? undefined : event);
+        var hidden =
+          state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget as object);
+        inlineRestore = setEventForRealm(realmGlobalOf(inline), hidden ? undefined : event);
       }
       try {
         try {
@@ -794,14 +843,16 @@
       state.passive = listener.passive;
       var listenerRestore = null;
       if (shows) {
-        var hiddenTarget = state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget as object);
-        listenerRestore = setEventForRealm(
-          listener.realm, hiddenTarget ? undefined : event);
+        var hiddenTarget =
+          state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget as object);
+        listenerRestore = setEventForRealm(listener.realm, hiddenTarget ? undefined : event);
       }
       try {
         try {
           if (typeof globalThis.__zipPushRealmGlobal === 'function') {
-            globalThis.__zipPushRealmGlobal(listener.realm === undefined ? globalThis : listener.realm);
+            globalThis.__zipPushRealmGlobal(
+              listener.realm === undefined ? globalThis : listener.realm,
+            );
           }
           try {
             callListener(listener, currentTarget, event);
@@ -815,12 +866,13 @@
           reportException(realmError(error, listener.realm), listener.realm);
         }
         if (typeof globalThis.__zipPerformMicrotaskCheckpoint === 'function') {
-          try { globalThis.__zipPerformMicrotaskCheckpoint(); } catch (ignored) {}
+          try {
+            globalThis.__zipPerformMicrotaskCheckpoint();
+          } catch (ignored) {}
         }
         // A browser runs the microtask checkpoint after a callback and before
         // it clears the current event, so a promise that an `error` listener
         // resolves still sees `window.event`.
-
       } finally {
         if (listenerRestore !== null) {
           // A promise that an `error` listener resolves runs its microtasks
@@ -831,7 +883,9 @@
             // microtasks run, then clear it in the next task.
             var restoreRealm = listener.realm === undefined ? globalThis : listener.realm;
             if (typeof (restoreRealm as { setTimeout?: unknown }).setTimeout === 'function') {
-              (restoreRealm as { setTimeout: (callback: () => void, ms: number) => unknown }).setTimeout(listenerRestore, 0);
+              (
+                restoreRealm as { setTimeout: (callback: () => void, ms: number) => unknown }
+              ).setTimeout(listenerRestore, 0);
             }
           } else {
             listenerRestore();
@@ -860,19 +914,29 @@
 
   function useTargetForEvent(use: unknown) {
     var useRecord = use as NodeLike;
-    if (use === null || use === undefined || useRecord.nodeType !== 1 ||
-        useRecord.namespaceURI !== SVG_NAMESPACE || useRecord.localName !== 'use') {
+    if (
+      use === null ||
+      use === undefined ||
+      useRecord.nodeType !== 1 ||
+      useRecord.namespaceURI !== SVG_NAMESPACE ||
+      useRecord.localName !== 'use'
+    ) {
       return null;
     }
     var href = typeof useRecord.getAttribute === 'function' ? useRecord.getAttribute('href') : null;
-    if ((href === null || href === undefined || href === '') &&
-        typeof useRecord.getAttributeNS === 'function') {
+    if (
+      (href === null || href === undefined || href === '') &&
+      typeof useRecord.getAttributeNS === 'function'
+    ) {
       href = useRecord.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
     }
     if (typeof href !== 'string' || href.charAt(0) !== '#') return null;
     var document_ = useRecord.ownerDocument as NodeLike | null | undefined;
-    if (document_ === null || document_ === undefined ||
-        typeof document_.getElementById !== 'function') {
+    if (
+      document_ === null ||
+      document_ === undefined ||
+      typeof document_.getElementById !== 'function'
+    ) {
       return null;
     }
     return document_.getElementById(href.slice(1));
@@ -893,10 +957,13 @@
     if (referenced === null) return;
     try {
       function dispatchCopy(type: string) {
-        var copy = new (Event as unknown as new (type: string, init?: EventInitDict) => object)(type, {
-          bubbles: false,
-          cancelable: state.cancelable
-        });
+        var copy = new (Event as unknown as new (type: string, init?: EventInitDict) => object)(
+          type,
+          {
+            bubbles: false,
+            cancelable: state.cancelable,
+          },
+        );
         var copyState = states.get(copy);
         if (copyState !== undefined) copyState.trusted = state.trusted;
         (referenced as { dispatchEvent: (event: unknown) => boolean }).dispatchEvent(copy);
@@ -916,7 +983,9 @@
       state = (event as unknown as Record<symbol, EventState>)[STATE];
     }
     if (state === undefined) {
-      throw new TypeError("Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'.");
+      throw new TypeError(
+        "Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'.",
+      );
     }
     if (state.dispatching) {
       throw invalidState('The event is already being dispatched.');
@@ -935,8 +1004,11 @@
     // A canceled event whose target is its own retargeted related target
     // returns false with no listener and clears its target state.
     var originalRelated = state.relatedTarget;
-    if (state.canceled && target === retarget(originalRelated, target) &&
-        target !== originalRelated) {
+    if (
+      state.canceled &&
+      target === retarget(originalRelated, target) &&
+      target !== originalRelated
+    ) {
       state.target = null;
       if (originalRelated !== undefined) state.relatedTarget = null;
       state.path = [];
@@ -952,13 +1024,19 @@
     }
     // A trusted mouse event or click does not reach a disabled form control
     // or its ancestors. A child below a disabled control still receives it.
-    var clickFilterActive = state.trusted === true ||
-      (state.type === 'click' && globalThis.__zipClickInProgress !== null &&
-       globalThis.__zipClickInProgress !== undefined);
-    if (clickFilterActive &&
-        (state.type === 'mousedown' || state.type === 'mouseup' ||
-         state.type === 'click' || state.type === 'dblclick') &&
-        typeof globalThis.__zipDisabledMouseTarget === 'function') {
+    var clickFilterActive =
+      state.trusted === true ||
+      (state.type === 'click' &&
+        globalThis.__zipClickInProgress !== null &&
+        globalThis.__zipClickInProgress !== undefined);
+    if (
+      clickFilterActive &&
+      (state.type === 'mousedown' ||
+        state.type === 'mouseup' ||
+        state.type === 'click' ||
+        state.type === 'dblclick') &&
+      typeof globalThis.__zipDisabledMouseTarget === 'function'
+    ) {
       var disabledAt = -1;
       for (var disabledIndex = 0; disabledIndex < path.length; disabledIndex += 1) {
         if (globalThis.__zipDisabledMouseTarget(path[disabledIndex]) === true) {
@@ -979,8 +1057,11 @@
     // A wheel or touch event from the input pipeline is not cancelable when a
     // passive listener on its path handles it, because the browser cannot wait
     // for that listener to cancel. A script-made event keeps its own flag.
-    if (state.trusted === true && state.cancelable === true &&
-        PASSIVE_INPUT_TYPES[state.type] === true) {
+    if (
+      state.trusted === true &&
+      state.cancelable === true &&
+      PASSIVE_INPUT_TYPES[state.type] === true
+    ) {
       for (var scan = 0; scan < path.length; scan += 1) {
         var scanKey = keyOf(path[scan]);
         if (scanKey === null) continue;
@@ -1018,17 +1099,20 @@
     // says, so the shadow tree does not leak to the listeners outside it.
     var previousRelated = state.relatedTarget;
     var hasRelated = previousRelated !== undefined;
-    var clearTargets = (isNode(target) && isShadowRoot(treeRoot(target))) ||
-        (isShadowRoot(previousRelated) && isNode(target) &&
-         treeRoot(target) === documentTarget);
+    var clearTargets =
+      (isNode(target) && isShadowRoot(treeRoot(target))) ||
+      (isShadowRoot(previousRelated) && isNode(target) && treeRoot(target) === documentTarget);
     if (hasRelated) state.relatedTarget = retarget(previousRelated, target);
     state.target = target;
     state.path = path.slice();
     state.shadowHidden = new WeakSet();
     for (var hiddenIndex = 0; hiddenIndex < path.length; hiddenIndex += 1) {
       var pathNode = path[hiddenIndex];
-      if (pathNode !== null && (typeof pathNode === 'object' || typeof pathNode === 'function') &&
-          insideShadowTree(pathNode)) {
+      if (
+        pathNode !== null &&
+        (typeof pathNode === 'object' || typeof pathNode === 'function') &&
+        insideShadowTree(pathNode)
+      ) {
         state.shadowHidden.add(pathNode as object);
       }
     }
@@ -1079,14 +1163,25 @@
     return !state.canceled;
   }
 
-
   interface FileReaderInstance {
     readyState: number;
     result: unknown;
     error: unknown;
-    onload: ((event: { type: string; target: FileReaderInstance; currentTarget: FileReaderInstance }) => void) | null;
+    onload:
+      | ((event: {
+          type: string;
+          target: FileReaderInstance;
+          currentTarget: FileReaderInstance;
+        }) => void)
+      | null;
     onerror: ((event: unknown) => void) | null;
-    onloadend: ((event: { type: string; target: FileReaderInstance; currentTarget: FileReaderInstance }) => void) | null;
+    onloadend:
+      | ((event: {
+          type: string;
+          target: FileReaderInstance;
+          currentTarget: FileReaderInstance;
+        }) => void)
+      | null;
     readAsText: (blob: unknown, label: unknown) => void;
     readAsArrayBuffer: (blob: unknown) => void;
     readAsBinaryString: (blob: unknown) => void;
@@ -1109,7 +1204,9 @@
   EventTarget.prototype.removeEventListener = removeEventListener;
   EventTarget.prototype.dispatchEvent = dispatchEvent;
   Object.defineProperty(EventTarget.prototype, 'constructor', {
-    value: EventTarget, writable: true, configurable: true
+    value: EventTarget,
+    writable: true,
+    configurable: true,
   });
 
   // A FileReader with the state constants of the interface and the basic
@@ -1127,7 +1224,9 @@
   }
   FileReader.prototype = Object.create(EventTarget.prototype) as FileReaderInstance;
   Object.defineProperty(FileReader.prototype, 'constructor', {
-    value: FileReader, writable: true, configurable: true
+    value: FileReader,
+    writable: true,
+    configurable: true,
   });
   FileReader.EMPTY = 0;
   FileReader.LOADING = 1;
@@ -1136,10 +1235,15 @@
   FileReader.prototype.LOADING = 1;
   FileReader.prototype.DONE = 2;
   function fileReaderBytes(value: unknown): Uint8Array {
-    if (value && typeof globalThis.Blob === 'function' &&
-        typeof (globalThis.Blob as unknown as { __bytes?: unknown }).__bytes === 'function') {
+    if (
+      value &&
+      typeof globalThis.Blob === 'function' &&
+      typeof (globalThis.Blob as unknown as { __bytes?: unknown }).__bytes === 'function'
+    ) {
       try {
-        return (globalThis.Blob as unknown as { __bytes: (value: unknown) => Uint8Array }).__bytes(value);
+        return (globalThis.Blob as unknown as { __bytes: (value: unknown) => Uint8Array }).__bytes(
+          value,
+        );
       } catch (error) {}
     }
     if (typeof ArrayBuffer !== 'undefined' && value instanceof ArrayBuffer) {
@@ -1161,7 +1265,11 @@
       reader.onloadend({ type: 'loadend', target: reader, currentTarget: reader });
     }
   }
-  FileReader.prototype.readAsText = function readAsText(this: FileReaderInstance, blob: unknown, label: unknown) {
+  FileReader.prototype.readAsText = function readAsText(
+    this: FileReaderInstance,
+    blob: unknown,
+    label: unknown,
+  ) {
     var bytes = fileReaderBytes(blob);
     var text;
     if (typeof globalThis.TextDecoder === 'function') {
@@ -1174,12 +1282,20 @@
     }
     fileReaderFinish(this, text);
   };
-  FileReader.prototype.readAsArrayBuffer = function readAsArrayBuffer(this: FileReaderInstance, blob: unknown) {
+  FileReader.prototype.readAsArrayBuffer = function readAsArrayBuffer(
+    this: FileReaderInstance,
+    blob: unknown,
+  ) {
     var bytes = fileReaderBytes(blob);
-    fileReaderFinish(this, bytes.buffer.slice(bytes.byteOffset,
-                                               bytes.byteOffset + bytes.byteLength));
+    fileReaderFinish(
+      this,
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    );
   };
-  FileReader.prototype.readAsBinaryString = function readAsBinaryString(this: FileReaderInstance, blob: unknown) {
+  FileReader.prototype.readAsBinaryString = function readAsBinaryString(
+    this: FileReaderInstance,
+    blob: unknown,
+  ) {
     var bytes = fileReaderBytes(blob);
     var text = '';
     for (var index = 0; index < bytes.length; index++) {
@@ -1187,13 +1303,19 @@
     }
     fileReaderFinish(this, text);
   };
-  FileReader.prototype.readAsDataURL = function readAsDataURL(this: FileReaderInstance, blob: unknown) {
+  FileReader.prototype.readAsDataURL = function readAsDataURL(
+    this: FileReaderInstance,
+    blob: unknown,
+  ) {
     var bytes = fileReaderBytes(blob);
     var binary = '';
     for (var index = 0; index < bytes.length; index++) {
       binary += String.fromCharCode(bytes[index]!);
     }
-    var type = blob && typeof (blob as { type?: unknown }).type === 'string' ? (blob as { type: string }).type : '';
+    var type =
+      blob && typeof (blob as { type?: unknown }).type === 'string'
+        ? (blob as { type: string }).type
+        : '';
     fileReaderFinish(this, 'data:' + type + ';base64,' + globalThis.btoa(binary));
   };
   FileReader.prototype.abort = function abort(this: FileReaderInstance) {
@@ -1201,7 +1323,6 @@
     this.result = null;
   };
   (globalThis as unknown as { FileReader: unknown }).FileReader = FileReader;
-
 
   function Event(this: object, type: unknown, eventInitDict?: EventInitDict | null) {
     if (!(this instanceof Event)) {
@@ -1226,16 +1347,20 @@
       path: [],
       errors: 0,
       detail: null,
-      timeStamp: Date.now()
+      timeStamp: Date.now(),
     };
     states.set(this, created);
     Object.defineProperty(this, STATE, {
-      value: created, writable: true, configurable: true
+      value: created,
+      writable: true,
+      configurable: true,
     });
     // `isTrusted` is [LegacyUnforgeable]: every event carries its own accessor,
     // and all of them read through the same function.
     Object.defineProperty(this, 'isTrusted', {
-      get: isTrustedGetter, enumerable: true, configurable: false
+      get: isTrustedGetter,
+      enumerable: true,
+      configurable: false,
     });
   }
 
@@ -1249,24 +1374,32 @@
   function getter(object: object, name: PropertyKey, read: unknown) {
     // A WebIDL attribute is enumerable on its prototype.
     Object.defineProperty(object, name, {
-      get: read as () => unknown, configurable: true, enumerable: true
+      get: read as () => unknown,
+      configurable: true,
+      enumerable: true,
     });
   }
 
   function setter(object: object, name: PropertyKey, write: unknown) {
     Object.defineProperty(object, name, {
-      set: write as (value: unknown) => void, configurable: true
+      set: write as (value: unknown) => void,
+      configurable: true,
     });
   }
 
   function constant(object: object, name: PropertyKey, value: unknown) {
     Object.defineProperty(object, name, {
-      value: value, writable: false, enumerable: true, configurable: false
+      value: value,
+      writable: false,
+      enumerable: true,
+      configurable: false,
     });
   }
 
   function field(name: string) {
-    return function (this: unknown) { return stateOf(this)[name]; };
+    return function (this: unknown) {
+      return stateOf(this)[name];
+    };
   }
 
   getter(Event.prototype, 'type', field('type'));
@@ -1274,8 +1407,7 @@
     var state = stateOf(this);
     var target = state.target;
     var current = state.currentTarget;
-    if (current === null || current === undefined ||
-        target === null || target === undefined) {
+    if (current === null || current === undefined || target === null || target === undefined) {
       return target;
     }
     return retarget(target, current);
@@ -1310,7 +1442,12 @@
   Event.prototype.composedPath = function (this: object) {
     return stateOf(this).path.slice();
   };
-  Event.prototype.initEvent = function (this: object, type: unknown, bubbles: unknown, cancelable: unknown) {
+  Event.prototype.initEvent = function (
+    this: object,
+    type: unknown,
+    bubbles: unknown,
+    cancelable: unknown,
+  ) {
     if (arguments.length < 1) throw noType('initEvent');
     var state = stateOf(this);
     if (state.dispatching) return;
@@ -1341,15 +1478,16 @@
   constant(Event.prototype, 'AT_TARGET', 2);
   constant(Event.prototype, 'BUBBLING_PHASE', 3);
   Object.defineProperty(Event.prototype, 'constructor', {
-    value: Event, writable: true, configurable: true
+    value: Event,
+    writable: true,
+    configurable: true,
   });
 
   function CustomEvent(this: object, type: unknown, eventInitDict?: EventInitDict | null) {
     if (arguments.length < 1) throw noType('CustomEvent');
     Event.call(this, type, eventInitDict);
-    var detail = eventInitDict === undefined || eventInitDict === null
-      ? undefined
-      : eventInitDict.detail;
+    var detail =
+      eventInitDict === undefined || eventInitDict === null ? undefined : eventInitDict.detail;
     states.get(this)!.detail = detail === undefined ? null : detail;
   }
 
@@ -1357,7 +1495,7 @@
   // and copies the members into the state of the base event, so a dispatch and
   // every getter keep working the same way for a subclass.
   function dictionary(init: unknown): EventInitDict {
-    return init === undefined || init === null ? {} : init as EventInitDict;
+    return init === undefined || init === null ? {} : (init as EventInitDict);
   }
 
   function member(init: EventInitDict, name: string, fallback: unknown) {
@@ -1444,9 +1582,20 @@
   }
 
   MouseEvent.prototype = Object.create(UIEvent.prototype);
-  ['ctrlKey', 'shiftKey', 'altKey', 'metaKey', 'screenX', 'screenY',
-   'clientX', 'clientY', 'button', 'buttons', 'relatedTarget',
-   'offsetX', 'offsetY'
+  [
+    'ctrlKey',
+    'shiftKey',
+    'altKey',
+    'metaKey',
+    'screenX',
+    'screenY',
+    'clientX',
+    'clientY',
+    'button',
+    'buttons',
+    'relatedTarget',
+    'offsetX',
+    'offsetY',
   ].forEach(function (name) {
     getter(MouseEvent.prototype, name, field(name));
   });
@@ -1491,8 +1640,19 @@
   }
 
   KeyboardEvent.prototype = Object.create(UIEvent.prototype);
-  ['ctrlKey', 'shiftKey', 'altKey', 'metaKey', 'key', 'code', 'location',
-   'repeat', 'isComposing', 'charCode', 'keyCode', 'which'
+  [
+    'ctrlKey',
+    'shiftKey',
+    'altKey',
+    'metaKey',
+    'key',
+    'code',
+    'location',
+    'repeat',
+    'isComposing',
+    'charCode',
+    'keyCode',
+    'which',
   ].forEach(function (name) {
     getter(KeyboardEvent.prototype, name, field(name));
   });
@@ -1522,7 +1682,9 @@
 
   TouchList.prototype.item = function (this: TouchListLike, index: unknown) {
     if (arguments.length < 1) {
-      throw new TypeError("Failed to execute 'item' on 'TouchList': 1 argument required, but only 0 present.");
+      throw new TypeError(
+        "Failed to execute 'item' on 'TouchList': 1 argument required, but only 0 present.",
+      );
     }
     var item = this[Number(index)];
     return item === undefined ? null : item;
@@ -1553,14 +1715,27 @@
       force: numberMember(dict, 'force'),
       altitudeAngle: numberMember(dict, 'altitudeAngle'),
       azimuthAngle: numberMember(dict, 'azimuthAngle'),
-      touchType: String(member(dict, 'touchType', 'direct'))
+      touchType: String(member(dict, 'touchType', 'direct')),
     };
     states.set(this, touch as unknown as EventState);
   }
 
-  ['identifier', 'target', 'clientX', 'clientY', 'pageX', 'pageY', 'screenX',
-   'screenY', 'radiusX', 'radiusY', 'rotationAngle', 'force', 'altitudeAngle',
-   'azimuthAngle', 'touchType'
+  [
+    'identifier',
+    'target',
+    'clientX',
+    'clientY',
+    'pageX',
+    'pageY',
+    'screenX',
+    'screenY',
+    'radiusX',
+    'radiusY',
+    'rotationAngle',
+    'force',
+    'altitudeAngle',
+    'azimuthAngle',
+    'touchType',
   ].forEach(function (name) {
     getter(Touch.prototype, name, field(name));
   });
@@ -1571,7 +1746,8 @@
       return new (TouchList as unknown as new (items: unknown[]) => TouchListLike)([]);
     }
     return new (TouchList as unknown as new (items: unknown[]) => TouchListLike)(
-      Array.prototype.slice.call(value));
+      Array.prototype.slice.call(value),
+    );
   }
 
   function TouchEvent(this: object, type: unknown, eventInitDict: unknown) {
@@ -1589,19 +1765,33 @@
   }
 
   TouchEvent.prototype = Object.create(UIEvent.prototype);
-  ['touches', 'targetTouches', 'changedTouches', 'ctrlKey', 'shiftKey', 'altKey',
-   'metaKey'
+  [
+    'touches',
+    'targetTouches',
+    'changedTouches',
+    'ctrlKey',
+    'shiftKey',
+    'altKey',
+    'metaKey',
   ].forEach(function (name) {
     getter(TouchEvent.prototype, name, field(name));
   });
 
-  [['UIEvent', UIEvent], ['FocusEvent', FocusEvent], ['MouseEvent', MouseEvent],
-   ['WheelEvent', WheelEvent], ['KeyboardEvent', KeyboardEvent],
-   ['CompositionEvent', CompositionEvent], ['Touch', Touch],
-   ['TouchList', TouchList], ['TouchEvent', TouchEvent]
-  ].forEach(function (pair: Array<string | {prototype: object}>) {
-    Object.defineProperty((pair[1] as {prototype: object}).prototype, 'constructor', {
-      value: pair[1], writable: true, configurable: true
+  [
+    ['UIEvent', UIEvent],
+    ['FocusEvent', FocusEvent],
+    ['MouseEvent', MouseEvent],
+    ['WheelEvent', WheelEvent],
+    ['KeyboardEvent', KeyboardEvent],
+    ['CompositionEvent', CompositionEvent],
+    ['Touch', Touch],
+    ['TouchList', TouchList],
+    ['TouchEvent', TouchEvent],
+  ].forEach(function (pair: Array<string | { prototype: object }>) {
+    Object.defineProperty((pair[1] as { prototype: object }).prototype, 'constructor', {
+      value: pair[1],
+      writable: true,
+      configurable: true,
     });
     (globalThis as unknown as Record<string, unknown>)[pair[0] as string] = pair[1];
   });
@@ -1614,7 +1804,14 @@
     return state.dispatching ? null : state;
   }
 
-  UIEvent.prototype.initUIEvent = function (this: EventMethodHost, type: unknown, bubbles: unknown, cancelable: unknown, view: unknown, detail: unknown) {
+  UIEvent.prototype.initUIEvent = function (
+    this: EventMethodHost,
+    type: unknown,
+    bubbles: unknown,
+    cancelable: unknown,
+    view: unknown,
+    detail: unknown,
+  ) {
     var state = editableState(this, 'initUIEvent');
     if (state === null) return;
     this.initEvent(type, bubbles, cancelable);
@@ -1622,9 +1819,24 @@
     state.detail = detail === undefined ? 0 : Number(detail);
   };
 
-  MouseEvent.prototype.initMouseEvent = function (this: EventMethodHost, type: unknown, bubbles: unknown, cancelable: unknown, view: unknown,
-      detail: unknown, screenX: unknown, screenY: unknown, clientX: unknown, clientY: unknown, ctrlKey: unknown, altKey: unknown, shiftKey: unknown,
-      metaKey: unknown, button: unknown, relatedTarget: unknown) {
+  MouseEvent.prototype.initMouseEvent = function (
+    this: EventMethodHost,
+    type: unknown,
+    bubbles: unknown,
+    cancelable: unknown,
+    view: unknown,
+    detail: unknown,
+    screenX: unknown,
+    screenY: unknown,
+    clientX: unknown,
+    clientY: unknown,
+    ctrlKey: unknown,
+    altKey: unknown,
+    shiftKey: unknown,
+    metaKey: unknown,
+    button: unknown,
+    relatedTarget: unknown,
+  ) {
     var state = editableState(this, 'initMouseEvent');
     if (state === null) return;
     this.initUIEvent(type, bubbles, cancelable, view, detail);
@@ -1640,8 +1852,17 @@
     state.relatedTarget = relatedTarget === undefined ? null : relatedTarget;
   };
 
-  KeyboardEvent.prototype.initKeyboardEvent = function (this: EventMethodHost, type: unknown, bubbles: unknown, cancelable: unknown,
-      view: unknown, key: unknown, location: unknown, modifiers: unknown, repeat: unknown) {
+  KeyboardEvent.prototype.initKeyboardEvent = function (
+    this: EventMethodHost,
+    type: unknown,
+    bubbles: unknown,
+    cancelable: unknown,
+    view: unknown,
+    key: unknown,
+    location: unknown,
+    modifiers: unknown,
+    repeat: unknown,
+  ) {
     var state = editableState(this, 'initKeyboardEvent');
     if (state === null) return;
     this.initUIEvent(type, bubbles, cancelable, view, location);
@@ -1676,7 +1897,9 @@
 
   ErrorEvent.prototype = Object.create(Event.prototype);
   Object.defineProperty(ErrorEvent.prototype, 'constructor', {
-    value: ErrorEvent, writable: true, configurable: true
+    value: ErrorEvent,
+    writable: true,
+    configurable: true,
   });
   ['message', 'filename', 'lineno', 'colno', 'error'].forEach(function (name) {
     getter(ErrorEvent.prototype, name, field(name));
@@ -1695,10 +1918,13 @@
 
   ClipboardEvent.prototype = Object.create(Event.prototype);
   Object.defineProperty(ClipboardEvent.prototype, 'constructor', {
-    value: ClipboardEvent, writable: true, configurable: true
+    value: ClipboardEvent,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(ClipboardEvent.prototype, Symbol.toStringTag, {
-    value: 'ClipboardEvent', configurable: true
+    value: 'ClipboardEvent',
+    configurable: true,
   });
   getter(ClipboardEvent.prototype, 'clipboardData', function (this: object) {
     return stateOf(this).clipboardData;
@@ -1707,19 +1933,26 @@
 
   CustomEvent.prototype = Object.create(Event.prototype);
   Object.defineProperty(CustomEvent.prototype, 'constructor', {
-    value: CustomEvent, writable: true, configurable: true
+    value: CustomEvent,
+    writable: true,
+    configurable: true,
   });
   getter(CustomEvent.prototype, 'detail', function (this: object) {
     return stateOf(this).detail;
   });
-  CustomEvent.prototype.initCustomEvent = function (this: EventMethodHost, type: unknown, bubbles: unknown, cancelable: unknown, detail: unknown) {
+  CustomEvent.prototype.initCustomEvent = function (
+    this: EventMethodHost,
+    type: unknown,
+    bubbles: unknown,
+    cancelable: unknown,
+    detail: unknown,
+  ) {
     if (arguments.length < 1) throw noType('initCustomEvent');
     var state = stateOf(this);
     if (state.dispatching) return;
     this.initEvent(type, bubbles, cancelable);
     state.detail = detail === undefined ? null : detail;
   };
-
 
   function notSupported(name: unknown) {
     var message = "The interface '" + name + "' is not supported.";
@@ -1737,19 +1970,29 @@
   // no class falls back to `Event` under the same name.
   type EventCtor = new (type: string, init?: EventInitDict | null) => EventLike;
   var CREATE_EVENT = {
-    Event: Event, Events: Event, HTMLEvents: Event, SVGEvents: Event,
+    Event: Event,
+    Events: Event,
+    HTMLEvents: Event,
+    SVGEvents: Event,
     CustomEvent: CustomEvent,
-    UIEvent: UIEvent, UIEvents: UIEvent,
+    UIEvent: UIEvent,
+    UIEvents: UIEvent,
     FocusEvent: FocusEvent,
-    MouseEvent: MouseEvent, MouseEvents: MouseEvent, DragEvent: MouseEvent,
+    MouseEvent: MouseEvent,
+    MouseEvents: MouseEvent,
+    DragEvent: MouseEvent,
     WheelEvent: WheelEvent,
     KeyboardEvent: KeyboardEvent,
-    CompositionEvent: CompositionEvent, TextEvent: CompositionEvent,
+    CompositionEvent: CompositionEvent,
+    TextEvent: CompositionEvent,
     // Touch events are not exposed: the document has no `ontouchstart`, so a
     // legacy constructor for one is not supported.
-    MessageEvent: Event, StorageEvent: Event, HashChangeEvent: Event,
-    BeforeUnloadEvent: Event, DeviceMotionEvent: Event,
-    DeviceOrientationEvent: Event
+    MessageEvent: Event,
+    StorageEvent: Event,
+    HashChangeEvent: Event,
+    BeforeUnloadEvent: Event,
+    DeviceMotionEvent: Event,
+    DeviceOrientationEvent: Event,
   } as unknown as Record<string, EventCtor | undefined>;
 
   function createEvent(interfaceName: unknown) {
@@ -1780,14 +2023,19 @@
 
   MessagePort.prototype = Object.create(EventTarget.prototype);
   Object.defineProperty(MessagePort.prototype, 'constructor', {
-    value: MessagePort, writable: true, configurable: true
+    value: MessagePort,
+    writable: true,
+    configurable: true,
   });
   // A message reaches the other port in a later task, as the HTML standard has
   // it, so a listener of the sending script does not see it during the call.
   MessagePort.prototype.postMessage = function (this: object, message: unknown) {
     var peer = PORT_PEERS.get(this);
     if (peer === undefined) return;
-    var event = new (MessageEvent as unknown as new (type: string, init?: EventInitDict) => EventLike)('message', { data: message });
+    var event = new (MessageEvent as unknown as new (
+      type: string,
+      init?: EventInitDict,
+    ) => EventLike)('message', { data: message });
     laterTask(function () {
       peer.dispatchEvent(event);
     });
@@ -1815,8 +2063,7 @@
     var init = dictionary(eventInitDict);
     Event.call(this, type, init);
     var state = states.get(this)!;
-    state.data = Object.prototype.hasOwnProperty.call(init, 'data')
-      ? init.data : null;
+    state.data = Object.prototype.hasOwnProperty.call(init, 'data') ? init.data : null;
     state.origin = String(member(init, 'origin', ''));
     state.lastEventId = String(member(init, 'lastEventId', ''));
     state.source = member(init, 'source', null);
@@ -1825,7 +2072,9 @@
 
   MessageEvent.prototype = Object.create(Event.prototype);
   Object.defineProperty(MessageEvent.prototype, 'constructor', {
-    value: MessageEvent, writable: true, configurable: true
+    value: MessageEvent,
+    writable: true,
+    configurable: true,
   });
   ['data', 'origin', 'lastEventId', 'source', 'ports'].forEach(function (name) {
     getter(MessageEvent.prototype, name, field(name));
@@ -1846,10 +2095,13 @@
 
   ToggleEvent.prototype = Object.create(Event.prototype);
   Object.defineProperty(ToggleEvent.prototype, 'constructor', {
-    value: ToggleEvent, writable: true, configurable: true
+    value: ToggleEvent,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(ToggleEvent.prototype, Symbol.toStringTag, {
-    value: 'ToggleEvent', configurable: true
+    value: 'ToggleEvent',
+    configurable: true,
   });
   ['oldState', 'newState', 'source'].forEach(function (name) {
     getter(ToggleEvent.prototype, name, field(name));
@@ -1882,13 +2134,17 @@
 
   ProgressEvent.prototype = Object.create(Event.prototype);
   Object.defineProperty(ProgressEvent.prototype, 'constructor', {
-    value: ProgressEvent, writable: true, configurable: true
+    value: ProgressEvent,
+    writable: true,
+    configurable: true,
   });
   // An interface object reports its prototype as a read-only property, and the
   // interface test checks the descriptor of it.
   Object.defineProperty(ProgressEvent, 'prototype', {
-    value: ProgressEvent.prototype, writable: false, enumerable: false,
-    configurable: false
+    value: ProgressEvent.prototype,
+    writable: false,
+    enumerable: false,
+    configurable: false,
   });
   getter(ProgressEvent.prototype, 'lengthComputable', field('computable'));
   getter(ProgressEvent.prototype, 'loaded', field('loaded'));
@@ -1912,7 +2168,9 @@
 
   PopStateEvent.prototype = Object.create(Event.prototype);
   Object.defineProperty(PopStateEvent.prototype, 'constructor', {
-    value: PopStateEvent, writable: true, configurable: true
+    value: PopStateEvent,
+    writable: true,
+    configurable: true,
   });
   getter(PopStateEvent.prototype, 'state', field('popstate'));
   getter(PopStateEvent.prototype, 'hasUAVisualTransition', field('hasUAVisualTransition'));
@@ -1922,12 +2180,24 @@
   // for a transfer, a plain event for a state change, both trusted.
   Object.defineProperty(globalThis, '__zipTrustedEvent', {
     value: function (kind: unknown, type: unknown, init: unknown, target: unknown) {
-      var EventCtor = Event as unknown as new (type: unknown, init?: EventInitDict | null) => EventLike;
-      var ToggleCtor = ToggleEvent as unknown as new (type: unknown, init?: EventInitDict | null) => EventLike;
-      var ProgressCtor = ProgressEvent as unknown as new (type: unknown, init?: unknown) => EventLike;
-      var event = kind === 'progress'
-        ? new ProgressCtor(type, init)
-        : (kind === 'toggle' ? new ToggleCtor(type, init as EventInitDict | null) : new EventCtor(type, init as EventInitDict | null));
+      var EventCtor = Event as unknown as new (
+        type: unknown,
+        init?: EventInitDict | null,
+      ) => EventLike;
+      var ToggleCtor = ToggleEvent as unknown as new (
+        type: unknown,
+        init?: EventInitDict | null,
+      ) => EventLike;
+      var ProgressCtor = ProgressEvent as unknown as new (
+        type: unknown,
+        init?: unknown,
+      ) => EventLike;
+      var event =
+        kind === 'progress'
+          ? new ProgressCtor(type, init)
+          : kind === 'toggle'
+            ? new ToggleCtor(type, init as EventInitDict | null)
+            : new EventCtor(type, init as EventInitDict | null);
       var state = stateOf(event);
       state.trusted = true;
       state.freshTrust = true;
@@ -1936,7 +2206,7 @@
       return event;
     },
     writable: false,
-    configurable: true
+    configurable: true,
   });
   // Marks an event the host built as trusted, so `isTrusted` is true and the
   // passive-listener rule of a wheel or touch event applies. The harness sends
@@ -1953,13 +2223,16 @@
       return event;
     },
     writable: false,
-    configurable: true
+    configurable: true,
   });
   // The traversal event a page gets from its own history: trusted, and its
   // target is the window.
   Object.defineProperty(globalThis, '__zipTrustedPopState', {
     value: function (state: unknown, target: unknown) {
-      var event = new (PopStateEvent as unknown as new (type: string, init?: EventInitDict) => EventLike)('popstate', {state: state});
+      var event = new (PopStateEvent as unknown as new (
+        type: string,
+        init?: EventInitDict,
+      ) => EventLike)('popstate', { state: state });
       var eventState = stateOf(event);
       eventState.trusted = true;
       eventState.freshTrust = true;
@@ -1968,7 +2241,7 @@
       return event;
     },
     writable: false,
-    configurable: true
+    configurable: true,
   });
   (globalThis as unknown as { MessageEvent: unknown }).MessageEvent = MessageEvent;
   (globalThis as unknown as { MessagePort: unknown }).MessagePort = MessagePort;
@@ -1976,29 +2249,39 @@
   (globalThis as unknown as { ErrorEvent: unknown }).ErrorEvent = ErrorEvent;
   (globalThis as unknown as { EventTarget: unknown }).EventTarget = EventTarget;
 
-
   // `XMLHttpRequest` is an event target: its prototype inherits the one of
   // `EventTarget`, so a dispatch at a request runs the listeners the standard
   // way. The `xhr` module installs before this one.
   var xhrClass = globalThis.XMLHttpRequest;
-  if (typeof xhrClass === 'function' && xhrClass.prototype !== undefined &&
-      xhrClass.prototype !== null) {
+  if (
+    typeof xhrClass === 'function' &&
+    xhrClass.prototype !== undefined &&
+    xhrClass.prototype !== null
+  ) {
     Object.setPrototypeOf(xhrClass.prototype, EventTarget.prototype);
   }
 
   // Nodes and the document become event targets. The methods are shared, and a
   // wrapper of any node of one document reaches the same listener list. A
   // worker realm has no document and no node prototypes.
-  var nodePrototype = (globalThis.__zipPrototypes as unknown as { node?: unknown } | undefined) && (globalThis.__zipPrototypes as unknown as { node?: unknown }).node;
+  var nodePrototype =
+    (globalThis.__zipPrototypes as unknown as { node?: unknown } | undefined) &&
+    (globalThis.__zipPrototypes as unknown as { node?: unknown }).node;
   if (nodePrototype !== undefined && nodePrototype !== null) {
     Object.defineProperty(nodePrototype, 'addEventListener', {
-      value: addEventListener, writable: true, configurable: true
+      value: addEventListener,
+      writable: true,
+      configurable: true,
     });
     Object.defineProperty(nodePrototype, 'removeEventListener', {
-      value: removeEventListener, writable: true, configurable: true
+      value: removeEventListener,
+      writable: true,
+      configurable: true,
     });
     Object.defineProperty(nodePrototype, 'dispatchEvent', {
-      value: dispatchEvent, writable: true, configurable: true
+      value: dispatchEvent,
+      writable: true,
+      configurable: true,
     });
     // The node prototype inherits from EventTarget, so the document and every
     // node stay in the DOM prototype chain and are event targets too.
@@ -2013,7 +2296,9 @@
       return createEvent(interfaceName);
     }
     Object.defineProperty(nodePrototype, 'createEvent', {
-      value: documentCreateEvent, writable: true, configurable: true
+      value: documentCreateEvent,
+      writable: true,
+      configurable: true,
     });
   }
 
@@ -2033,46 +2318,59 @@
       if (typeof globalThis.__zipEnteredRealmGlobal === 'function') {
         try {
           var entered = globalThis.__zipEnteredRealmGlobal();
-          if (entered !== null && entered !== undefined &&
-              typeof entered === 'object') {
+          if (entered !== null && entered !== undefined && typeof entered === 'object') {
             source = entered as unknown as typeof globalThis;
           }
         } catch (ignored) {}
       }
-      if (Object.prototype.toString.call(message) === '[object WebAssembly.Module]' &&
-          typeof globalThis.__zipCSPAllowWasmEval === 'function') {
+      if (
+        Object.prototype.toString.call(message) === '[object WebAssembly.Module]' &&
+        typeof globalThis.__zipCSPAllowWasmEval === 'function'
+      ) {
         globalThis.__zipCSPAllowWasmEval(globalThis.document, '');
       }
       var init = {
         data: message,
         origin: arguments.length > 1 ? String(targetOrigin) : '',
-        source: source
+        source: source,
       };
       laterTask(function () {
-        globalThis.dispatchEvent(new (MessageEvent as unknown as new (type: string, init: unknown) => Event)('message', init));
+        globalThis.dispatchEvent(
+          new (MessageEvent as unknown as new (type: string, init: unknown) => Event)(
+            'message',
+            init,
+          ),
+        );
       });
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
   // `window.event` is [Replaceable]: a script may replace it with a data
   // property, and a dispatch then leaves the replaced value alone.
   eventAccessor = {
     // `window.event` belongs to one global: a frame window is an object of its
     // own, and its `event` stays undefined even while the page dispatches.
-    get: function () { return this === globalThis ? windowEvent : undefined; },
+    get: function () {
+      return this === globalThis ? windowEvent : undefined;
+    },
     set: function (value: unknown) {
       Object.defineProperty(globalThis, 'event', {
-        value: value, writable: true, enumerable: true, configurable: true
+        value: value,
+        writable: true,
+        enumerable: true,
+        configurable: true,
       });
     },
-    configurable: true
+    configurable: true,
   };
   Object.defineProperty(globalThis, 'event', eventAccessor!);
 
   function windowEventIsOurs() {
     var descriptor = Object.getOwnPropertyDescriptor(globalThis, 'event');
-    return descriptor !== undefined && eventAccessor !== null && descriptor.get === eventAccessor.get;
+    return (
+      descriptor !== undefined && eventAccessor !== null && descriptor.get === eventAccessor.get
+    );
   }
 
   // A listener sees the event through the `event` property of its own realm,
@@ -2084,10 +2382,17 @@
       if (!windowEventIsOurs()) return function () {};
       var previous = windowEvent;
       windowEvent = value;
-      return function () { windowEvent = previous; };
+      return function () {
+        windowEvent = previous;
+      };
     }
-    if (typeof (global as { __zipSetEventForRealm?: (value: unknown) => () => void }).__zipSetEventForRealm === 'function') {
-      return (global as { __zipSetEventForRealm: (value: unknown) => () => void }).__zipSetEventForRealm(value);
+    if (
+      typeof (global as { __zipSetEventForRealm?: (value: unknown) => () => void })
+        .__zipSetEventForRealm === 'function'
+    ) {
+      return (
+        global as { __zipSetEventForRealm: (value: unknown) => () => void }
+      ).__zipSetEventForRealm(value);
     }
     return function () {};
   }
@@ -2096,25 +2401,30 @@
       if (!windowEventIsOurs()) return function () {};
       var previous = windowEvent;
       windowEvent = value;
-      return function () { windowEvent = previous; };
+      return function () {
+        windowEvent = previous;
+      };
     },
-    configurable: true
+    configurable: true,
   });
   // Runs one handler with the event visible as `window.event` of its realm.
   // The frame module calls the `onload` properties itself, as a browser's
   // frame load does, and those calls sit outside a dispatch of the event.
   Object.defineProperty(globalThis, '__zipInvokeEventHandler', {
-    value: function (callback: { call: (thisArg: unknown, ...args: unknown[]) => unknown }, thisArg: unknown, event: unknown) {
+    value: function (
+      callback: { call: (thisArg: unknown, ...args: unknown[]) => unknown },
+      thisArg: unknown,
+      event: unknown,
+    ) {
       var realm = realmGlobalOf(callback);
-      var restore = setEventForRealm(
-        realm, insideShadowTree(thisArg) ? undefined : event);
+      var restore = setEventForRealm(realm, insideShadowTree(thisArg) ? undefined : event);
       try {
         return callback.call(thisArg, event);
       } finally {
         restore();
       }
     },
-    configurable: true
+    configurable: true,
   });
 
   // Event handler IDL attributes, `onclick` and its family. A handler is an
@@ -2131,26 +2441,100 @@
   var NO_HANDLER_LISTENER: Record<string, boolean> = { onload: true };
 
   var HANDLER_NAMES = [
-    'onabort', 'onafterprint', 'onbegin', 'onbeforeinput', 'onbeforeprint', 'onbeforeunload',
-    'onblur', 'onchange', 'onclick', 'oncontextmenu', 'oncopy', 'oncut',
-    'ondblclick', 'ondrag', 'ondragend', 'ondragstart', 'ondrop', 'ondragover',
-    'onerror', 'onfocus', 'onhashchange', 'oninput', 'onkeydown', 'onkeypress',
-    'onkeyup', 'onload', 'onmessage', 'onmousedown', 'onmouseenter', 'onmouseleave',
-    'onmousemove', 'onmouseout', 'onmouseover', 'onmouseup', 'onoffline', 'ononline',
-    'onpagehide', 'onpageshow', 'onpaste', 'onpointercancel', 'onpointerdown',
-    'onpointermove', 'onpointerout', 'onpointerover', 'onpointerup', 'onpopstate',
-    'onreadystatechange', 'onreset', 'onresize', 'onscroll',     'onend', 'onselect', 'onstorage',
-    'onrepeat', 'onsubmit', 'ontoggle', 'ontouchend', 'ontouchmove', 'ontouchstart', 'onunload',
-    'onvisibilitychange', 'onwheel', 'oncancel', 'onclose', 'onbeforetoggle',
+    'onabort',
+    'onafterprint',
+    'onbegin',
+    'onbeforeinput',
+    'onbeforeprint',
+    'onbeforeunload',
+    'onblur',
+    'onchange',
+    'onclick',
+    'oncontextmenu',
+    'oncopy',
+    'oncut',
+    'ondblclick',
+    'ondrag',
+    'ondragend',
+    'ondragstart',
+    'ondrop',
+    'ondragover',
+    'onerror',
+    'onfocus',
+    'onhashchange',
+    'oninput',
+    'onkeydown',
+    'onkeypress',
+    'onkeyup',
+    'onload',
+    'onmessage',
+    'onmousedown',
+    'onmouseenter',
+    'onmouseleave',
+    'onmousemove',
+    'onmouseout',
+    'onmouseover',
+    'onmouseup',
+    'onoffline',
+    'ononline',
+    'onpagehide',
+    'onpageshow',
+    'onpaste',
+    'onpointercancel',
+    'onpointerdown',
+    'onpointermove',
+    'onpointerout',
+    'onpointerover',
+    'onpointerup',
+    'onpopstate',
+    'onreadystatechange',
+    'onreset',
+    'onresize',
+    'onscroll',
+    'onend',
+    'onselect',
+    'onstorage',
+    'onrepeat',
+    'onsubmit',
+    'ontoggle',
+    'ontouchend',
+    'ontouchmove',
+    'ontouchstart',
+    'onunload',
+    'onvisibilitychange',
+    'onwheel',
+    'oncancel',
+    'onclose',
+    'onbeforetoggle',
     'onsecuritypolicyviolation',
     // The Web Audio handler attributes: a scheduled source, a context that
     // changed state, an offline render that finished and a worklet processor
     // that failed.
-    'onended', 'onstatechange', 'oncomplete', 'onprocessorerror', 'onsinkchange',
-    'onplay', 'onplaying', 'onpause', 'onloadeddata', 'oncanplay', 'ontimeupdate',
-    'onvolumechange', 'onseeking', 'onseeked', 'onwaiting', 'onstalled', 'onemptied',
-    'onloadstart', 'ondurationchange', 'onratechange', 'onprogress', 'onabort', 'onsuspend',
-    'oncanplaythrough', 'onloadedmetadata'
+    'onended',
+    'onstatechange',
+    'oncomplete',
+    'onprocessorerror',
+    'onsinkchange',
+    'onplay',
+    'onplaying',
+    'onpause',
+    'onloadeddata',
+    'oncanplay',
+    'ontimeupdate',
+    'onvolumechange',
+    'onseeking',
+    'onseeked',
+    'onwaiting',
+    'onstalled',
+    'onemptied',
+    'onloadstart',
+    'ondurationchange',
+    'onratechange',
+    'onprogress',
+    'onabort',
+    'onsuspend',
+    'oncanplaythrough',
+    'onloadedmetadata',
   ];
 
   var WINDOW_HANDLERS = new Map<string, unknown>();
@@ -2190,7 +2574,9 @@
   function forwards(target: unknown) {
     if (target === null || typeof target !== 'object') return false;
     var targetRecord = target as NodeLike;
-    return typeof targetRecord.localName === 'string' && FORWARDED_TAGS[targetRecord.localName] === true;
+    return (
+      typeof targetRecord.localName === 'string' && FORWARDED_TAGS[targetRecord.localName] === true
+    );
   }
 
   // The function a content attribute names. It is rebuilt from its text, so a
@@ -2198,11 +2584,19 @@
   function compiledHandler(source: unknown, name: string, element: unknown): HandlerFn {
     var fn: HandlerFn;
     var allowed = true;
-    if (element !== null && element !== undefined && (element as NodeLike).nodeType === 1 &&
-        typeof globalThis.__zipCSPHandlerAllowed === 'function') {
+    if (
+      element !== null &&
+      element !== undefined &&
+      (element as NodeLike).nodeType === 1 &&
+      typeof globalThis.__zipCSPHandlerAllowed === 'function'
+    ) {
       try {
-        allowed = globalThis.__zipCSPHandlerAllowed(
-          element, name, typeof source === 'string' ? source : String(source)) !== false;
+        allowed =
+          globalThis.__zipCSPHandlerAllowed(
+            element,
+            name,
+            typeof source === 'string' ? source : String(source),
+          ) !== false;
       } catch (error) {
         allowed = true;
       }
@@ -2246,10 +2640,16 @@
       HANDLER_LISTENERS.set(target as object, known);
     }
     if (known.has(name)) return known.get(name);
-    var type = name === 'onbegin' ? 'beginEvent' : name === 'onend' ? 'endEvent' :
-      name === 'onrepeat' ? 'repeatEvent' : name.slice(2);
+    var type =
+      name === 'onbegin'
+        ? 'beginEvent'
+        : name === 'onend'
+          ? 'endEvent'
+          : name === 'onrepeat'
+            ? 'repeatEvent'
+            : name.slice(2);
     var entry: ListenerEntry & {
-      callback: (event: {message?: unknown; error?: unknown} | null) => void;
+      callback: (event: { message?: unknown; error?: unknown } | null) => void;
     } = {
       capture: false,
       once: false,
@@ -2259,9 +2659,12 @@
         var map = handlerMap(target);
         var fn = map === undefined ? null : map.get(name);
         var targetRecord = target as NodeLike;
-        if (typeof fn === 'function' && targetRecord.nodeType === 1 &&
-            ATTRIBUTE_HANDLERS.has(fn) &&
-            (target as { getAttribute: (name: string) => string | null }).getAttribute(name) === null) {
+        if (
+          typeof fn === 'function' &&
+          targetRecord.nodeType === 1 &&
+          ATTRIBUTE_HANDLERS.has(fn) &&
+          (target as { getAttribute: (name: string) => string | null }).getAttribute(name) === null
+        ) {
           fn = null;
         }
         if (typeof fn !== 'function') return;
@@ -2272,8 +2675,12 @@
         if (!isActiveGlobal(realm)) return;
         // `onerror` takes the message and the error, not the event object, as
         // the HTML standard has it.
-        if (name === 'onerror' && event !== null && typeof event === 'object' &&
-            event.message !== undefined) {
+        if (
+          name === 'onerror' &&
+          event !== null &&
+          typeof event === 'object' &&
+          event.message !== undefined
+        ) {
           fn.call(this, String(event.message), '', 0, 0, event.error);
           return;
         }
@@ -2286,7 +2693,7 @@
             String(result);
           } catch (ignored) {}
         }
-      }
+      },
     };
     known.set(name, entry);
     listFor(keyOf(target), type, true)!.push(entry);
@@ -2294,8 +2701,13 @@
   }
 
   function canonicalHandlerTarget(value: unknown) {
-    if (value === null || value === undefined || typeof value !== 'object' ||
-        (value as NodeLike).nodeType !== undefined) return value;
+    if (
+      value === null ||
+      value === undefined ||
+      typeof value !== 'object' ||
+      (value as NodeLike).nodeType !== undefined
+    )
+      return value;
     try {
       var canonical = (value as NodeLike).__zipCanonicalWindow;
       if (canonical !== undefined && canonical !== null) return canonical;
@@ -2317,8 +2729,12 @@
         var known = (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).get(name);
         if (known !== undefined && known !== null) {
           var knownTarget = target as NodeLike;
-          if (knownTarget.nodeType === 1 && ATTRIBUTE_HANDLERS.has(known as object) &&
-              (target as { getAttribute: (name: string) => string | null }).getAttribute(name) === null) {
+          if (
+            knownTarget.nodeType === 1 &&
+            ATTRIBUTE_HANDLERS.has(known as object) &&
+            (target as { getAttribute: (name: string) => string | null }).getAttribute(name) ===
+              null
+          ) {
             return null;
           }
           return known;
@@ -2343,8 +2759,9 @@
         (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).set(name, fn);
         // An element's `load` listener is driven by the frame module, except
         // on a non-element event target such as `XMLHttpRequest`.
-        var drivenByFrame = NO_HANDLER_LISTENER[name] === true &&
-            (globalWindow || target === globalThis || (target as NodeLike).nodeType === 1);
+        var drivenByFrame =
+          NO_HANDLER_LISTENER[name] === true &&
+          (globalWindow || target === globalThis || (target as NodeLike).nodeType === 1);
         if (fn !== null && !drivenByFrame) {
           var entry = ensureHandlerListener(target, name);
           if (entry !== undefined) {
@@ -2352,9 +2769,11 @@
           }
         }
         if (typeof globalThis.__zipSmilScheduleFor === 'function') {
-          try { globalThis.__zipSmilScheduleFor(target); } catch (ignored) {}
+          try {
+            globalThis.__zipSmilScheduleFor(target);
+          } catch (ignored) {}
         }
-      }
+      },
     });
   }
 
@@ -2372,24 +2791,30 @@
       Object.defineProperty(documentTarget, 'createElement', {
         value: function (this: object) {
           var element = (createElementKnown as (...args: unknown[]) => unknown).apply(
-            this, arguments as unknown as unknown[]);
+            this,
+            arguments as unknown as unknown[],
+          );
           noteForwarding(element);
           return element;
         },
         writable: true,
-        configurable: true
+        configurable: true,
       });
     }
   }
 
   Object.defineProperty(globalThis, '__zipCanonicalWindow', {
-    get: function () { return globalThis; },
-    configurable: true
+    get: function () {
+      return globalThis;
+    },
+    configurable: true,
   });
 
   // A parsed element keeps the element prototype, and only an element a
   // creator made gets its interface prototype, so the handlers go on both.
-  var elementPrototype = (globalThis.__zipPrototypes as unknown as { element?: unknown } | undefined) && (globalThis.__zipPrototypes as unknown as { element?: unknown }).element;
+  var elementPrototype =
+    (globalThis.__zipPrototypes as unknown as { element?: unknown } | undefined) &&
+    (globalThis.__zipPrototypes as unknown as { element?: unknown }).element;
 
   // A content attribute such as `onclick` is a handler as soon as it is
   // written, not only when a script reads the property: the attribute methods
@@ -2417,7 +2842,10 @@
     noteContentHandler(this, name, value);
   };
   var SVG_ELEMENT_HANDLERS: Record<string, boolean> = {
-    oncopy: true, oncut: true, onpaste: true, oncontextmenu: true
+    oncopy: true,
+    oncut: true,
+    onpaste: true,
+    oncontextmenu: true,
   };
   HANDLER_NAMES.forEach(function (name) {
     if (SVG_ELEMENT_HANDLERS[name] === true) {
@@ -2442,8 +2870,11 @@
     if (elementPrototype !== undefined && elementPrototype !== null) {
       installHandler(elementPrototype, name);
       var html = globalThis.HTMLElement;
-      if (html !== undefined && html.prototype !== undefined &&
-          html.prototype !== elementPrototype) {
+      if (
+        html !== undefined &&
+        html.prototype !== undefined &&
+        html.prototype !== elementPrototype
+      ) {
         installHandler(html.prototype, name);
       }
     }
@@ -2454,8 +2885,16 @@
   // `dispatchEvent` in registration order.
   var xhrProto = globalThis.XMLHttpRequest && globalThis.XMLHttpRequest.prototype;
   if (xhrProto !== undefined && xhrProto !== null) {
-    ['onloadstart', 'onprogress', 'onabort', 'onerror', 'onload', 'ontimeout',
-     'onloadend', 'onreadystatechange'].forEach(function (name) {
+    [
+      'onloadstart',
+      'onprogress',
+      'onabort',
+      'onerror',
+      'onload',
+      'ontimeout',
+      'onloadend',
+      'onreadystatechange',
+    ].forEach(function (name) {
       installHandler(xhrProto, name);
     });
   }
@@ -2465,7 +2904,6 @@
   if (typeof globalThis.__zipDefineSvgDeferredInterfaces === 'function') {
     globalThis.__zipDefineSvgDeferredInterfaces();
   }
-
 
   function cspDocumentForNetwork() {
     if (typeof document !== 'undefined' && document !== null) return document;
@@ -2480,9 +2918,12 @@
     var raw = String(url);
     var href = raw;
     try {
-      var base = (typeof document !== 'undefined' && document && document.baseURI)
-        ? document.baseURI
-        : (typeof location !== 'undefined' && (location as unknown as {href?: string}).href ? (location as unknown as {href?: string}).href : undefined);
+      var base =
+        typeof document !== 'undefined' && document && document.baseURI
+          ? document.baseURI
+          : typeof location !== 'undefined' && (location as unknown as { href?: string }).href
+            ? (location as unknown as { href?: string }).href
+            : undefined;
       href = new URL(raw, base).href;
     } catch (error) {}
     this.url = href;
@@ -2490,21 +2931,43 @@
     this.readyState = 0;
     var self = this;
     var doc = cspDocumentForNetwork();
-    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-        globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, {}) === false) {
+    if (
+      doc &&
+      typeof globalThis.__zipCSPAllowFetch === 'function' &&
+      globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, {}) === false
+    ) {
       this.readyState = 2;
-      setTimeout(function () { self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error')); }, 0);
+      setTimeout(function () {
+        self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error'));
+      }, 0);
       return;
     }
     var redirected = false;
     if (typeof globalThis.__zipFetchSync === 'function') {
       try {
-        var page = typeof globalThis.__zipPolicyPageUrl === 'function'
-          ? globalThis.__zipPolicyPageUrl(doc) : href;
-        var policy = typeof globalThis.__zipReferrerPolicyOf === 'function'
-          ? globalThis.__zipReferrerPolicyOf(doc) : 'strict-origin-when-cross-origin';
-        var answer = globalThis.__zipFetchSync('GET', href, '', null, 'manual',
-          page, policy, '', 'omit', 'no-cors', false, false, page) as FetchSyncAnswer | null | undefined;
+        var page =
+          typeof globalThis.__zipPolicyPageUrl === 'function'
+            ? globalThis.__zipPolicyPageUrl(doc)
+            : href;
+        var policy =
+          typeof globalThis.__zipReferrerPolicyOf === 'function'
+            ? globalThis.__zipReferrerPolicyOf(doc)
+            : 'strict-origin-when-cross-origin';
+        var answer = globalThis.__zipFetchSync(
+          'GET',
+          href,
+          '',
+          null,
+          'manual',
+          page,
+          policy,
+          '',
+          'omit',
+          'no-cors',
+          false,
+          false,
+          page,
+        ) as FetchSyncAnswer | null | undefined;
         if (answer && answer[1] >= 300 && answer[1] <= 399) {
           var location: string | undefined = '';
           var rows = String(answer[3] || '').split('\n');
@@ -2518,11 +2981,18 @@
           if (location) {
             redirected = true;
             var next = new URL(location as string, href).href;
-            if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-                globalThis.__zipCSPAllowFetch(doc, 'connect-src', next,
-                  {blockedURI: href}) === false) {
+            if (
+              doc &&
+              typeof globalThis.__zipCSPAllowFetch === 'function' &&
+              globalThis.__zipCSPAllowFetch(doc, 'connect-src', next, { blockedURI: href }) ===
+                false
+            ) {
               this.readyState = 2;
-              setTimeout(function () { self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error')); }, 0);
+              setTimeout(function () {
+                self.dispatchEvent!(
+                  new (Event as unknown as new (type: string) => unknown)('error'),
+                );
+              }, 0);
               return;
             }
           }
@@ -2535,11 +3005,17 @@
         if (locationParam) {
           locationParam = locationParam.trim();
           var redirectTarget = new URL(locationParam, href).href;
-          if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-              globalThis.__zipCSPAllowFetch(doc, 'connect-src', redirectTarget,
-                {blockedURI: href}) === false) {
+          if (
+            doc &&
+            typeof globalThis.__zipCSPAllowFetch === 'function' &&
+            globalThis.__zipCSPAllowFetch(doc, 'connect-src', redirectTarget, {
+              blockedURI: href,
+            }) === false
+          ) {
             this.readyState = 2;
-            setTimeout(function () { self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error')); }, 0);
+            setTimeout(function () {
+              self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error'));
+            }, 0);
             return;
           }
         }
@@ -2553,9 +3029,13 @@
   }
   EventSource.prototype = Object.create(EventTarget.prototype);
   Object.defineProperty(EventSource.prototype, 'constructor', {
-    value: EventSource, writable: true, configurable: true
+    value: EventSource,
+    writable: true,
+    configurable: true,
   });
-  EventSource.prototype.close = function (this: EventSourceInstance) { this.readyState = 2; };
+  EventSource.prototype.close = function (this: EventSourceInstance) {
+    this.readyState = 2;
+  };
   EventSource.CONNECTING = 0;
   EventSource.OPEN = 1;
   EventSource.CLOSED = 2;
@@ -2563,7 +3043,9 @@
   installHandler(EventSource.prototype, 'onerror');
   installHandler(EventSource.prototype, 'onmessage');
   Object.defineProperty(globalThis, 'EventSource', {
-    value: EventSource, writable: true, configurable: true
+    value: EventSource,
+    writable: true,
+    configurable: true,
   });
 
   function WebSocket(this: WebSocketInstance, url: unknown, protocols: unknown) {
@@ -2573,9 +3055,12 @@
     var raw = String(url);
     var href = raw;
     try {
-      var base = (typeof document !== 'undefined' && document && document.baseURI)
-        ? document.baseURI
-        : (typeof location !== 'undefined' && (location as unknown as {href?: string}).href ? (location as unknown as {href?: string}).href : undefined);
+      var base =
+        typeof document !== 'undefined' && document && document.baseURI
+          ? document.baseURI
+          : typeof location !== 'undefined' && (location as unknown as { href?: string }).href
+            ? (location as unknown as { href?: string }).href
+            : undefined;
       href = new URL(raw, base).href;
     } catch (error) {}
     this.url = href;
@@ -2601,9 +3086,11 @@
     var checkUrl = href;
     if (checkUrl.slice(0, 5) === 'ws://') checkUrl = 'http://' + checkUrl.slice(5);
     else if (checkUrl.slice(0, 6) === 'wss://') checkUrl = 'https://' + checkUrl.slice(6);
-    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-        globalThis.__zipCSPAllowFetch(doc, 'connect-src', href,
-          {blockedURI: checkUrl}) === false) {
+    if (
+      doc &&
+      typeof globalThis.__zipCSPAllowFetch === 'function' &&
+      globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, { blockedURI: checkUrl }) === false
+    ) {
       this.readyState = 3;
       setTimeout(function () {
         self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error'));
@@ -2611,8 +3098,7 @@
       }, 0);
       return;
     }
-    if (/redirect\.py\?/.test(checkUrl) &&
-        typeof globalThis.__zipFetchSync === 'function') {
+    if (/redirect\.py\?/.test(checkUrl) && typeof globalThis.__zipFetchSync === 'function') {
       try {
         var locationValue = new URL(checkUrl).searchParams.get('location');
         if (locationValue) {
@@ -2620,9 +3106,13 @@
           var nextHref = locationValue;
           if (nextHref.slice(0, 5) === 'ws://') nextHref = 'http://' + nextHref.slice(5);
           else if (nextHref.slice(0, 6) === 'wss://') nextHref = 'https://' + nextHref.slice(6);
-          if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-              globalThis.__zipCSPAllowFetch(doc, 'connect-src', nextHref,
-                {blockedURI: nextHref}) === false) {
+          if (
+            doc &&
+            typeof globalThis.__zipCSPAllowFetch === 'function' &&
+            globalThis.__zipCSPAllowFetch(doc, 'connect-src', nextHref, {
+              blockedURI: nextHref,
+            }) === false
+          ) {
             this.readyState = 3;
             setTimeout(function () {
               self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('error'));
@@ -2637,8 +3127,11 @@
       if (self.readyState !== 0) return;
       var reply = null;
       if (typeof globalThis.__zipWebSocketEcho === 'function') {
-        try { reply = globalThis.__zipWebSocketEcho(href, 'echo'); }
-        catch (error) { reply = null; }
+        try {
+          reply = globalThis.__zipWebSocketEcho(href, 'echo');
+        } catch (error) {
+          reply = null;
+        }
       }
       if (reply === null || reply === undefined) {
         self.readyState = 3;
@@ -2648,15 +3141,24 @@
       }
       self.readyState = 1;
       self.dispatchEvent!(new (Event as unknown as new (type: string) => unknown)('open'));
-      self.dispatchEvent!(new (MessageEvent as unknown as new (type: string, init?: EventInitDict) => unknown)('message', {data: String(reply)}));
+      self.dispatchEvent!(
+        new (MessageEvent as unknown as new (type: string, init?: EventInitDict) => unknown)(
+          'message',
+          { data: String(reply) },
+        ),
+      );
     }, 0);
   }
   WebSocket.prototype = Object.create(EventTarget.prototype);
   Object.defineProperty(WebSocket.prototype, 'constructor', {
-    value: WebSocket, writable: true, configurable: true
+    value: WebSocket,
+    writable: true,
+    configurable: true,
   });
   WebSocket.prototype.send = function () {};
-  WebSocket.prototype.close = function (this: WebSocketInstance) { this.readyState = 3; };
+  WebSocket.prototype.close = function (this: WebSocketInstance) {
+    this.readyState = 3;
+  };
   WebSocket.CONNECTING = 0;
   WebSocket.OPEN = 1;
   WebSocket.CLOSING = 2;
@@ -2666,7 +3168,9 @@
   installHandler(WebSocket.prototype, 'onclose');
   installHandler(WebSocket.prototype, 'onmessage');
   Object.defineProperty(globalThis, 'WebSocket', {
-    value: WebSocket, writable: true, configurable: true
+    value: WebSocket,
+    writable: true,
+    configurable: true,
   });
 
   function WebTransport(this: WebTransportInstance, url: unknown, options: unknown) {
@@ -2676,38 +3180,51 @@
     var raw = String(url);
     var href = raw;
     try {
-      var base = (typeof document !== 'undefined' && document && document.baseURI)
-        ? document.baseURI
-        : (typeof location !== 'undefined' && (location as unknown as {href?: string}).href ? (location as unknown as {href?: string}).href : undefined);
+      var base =
+        typeof document !== 'undefined' && document && document.baseURI
+          ? document.baseURI
+          : typeof location !== 'undefined' && (location as unknown as { href?: string }).href
+            ? (location as unknown as { href?: string }).href
+            : undefined;
       href = new URL(raw, base).href;
     } catch (error) {}
     this.url = href;
     var self = this;
     var resolveClosed: (() => void) | null = null;
-    this.closed = new Promise<void>(function (resolve) { resolveClosed = resolve as () => void; });
+    this.closed = new Promise<void>(function (resolve) {
+      resolveClosed = resolve as () => void;
+    });
     this.__zipCloseTransport = function () {
       if (resolveClosed !== null) resolveClosed();
     };
     this.ready = Promise.resolve();
     var doc = cspDocumentForNetwork();
-    var extra: {effective: string; requireWebTransportHashes?: boolean} = {effective: 'connect-src'};
+    var extra: { effective: string; requireWebTransportHashes?: boolean } = {
+      effective: 'connect-src',
+    };
     if (options && (options as EventInitDict).serverCertificateHashes) {
       extra.requireWebTransportHashes = true;
     }
-    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-        globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, extra) === false) {
+    if (
+      doc &&
+      typeof globalThis.__zipCSPAllowFetch === 'function' &&
+      globalThis.__zipCSPAllowFetch(doc, 'connect-src', href, extra) === false
+    ) {
       throw new DOMException('WebTransport connection blocked', 'WebTransportError');
     }
   }
   WebTransport.prototype = Object.create(Object.prototype);
   Object.defineProperty(WebTransport.prototype, 'constructor', {
-    value: WebTransport, writable: true, configurable: true
+    value: WebTransport,
+    writable: true,
+    configurable: true,
   });
   WebTransport.prototype.close = function (this: WebTransportInstance) {
     if (typeof this.__zipCloseTransport === 'function') this.__zipCloseTransport();
   };
   Object.defineProperty(globalThis, 'WebTransport', {
-    value: WebTransport, writable: true, configurable: true
+    value: WebTransport,
+    writable: true,
+    configurable: true,
   });
 })();
-

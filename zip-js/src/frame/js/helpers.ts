@@ -3,12 +3,22 @@
   // HTML attributes of the reflection list are the null-namespace ones;
   // a namespaced attribute of the same name is not the HTML attribute.
   interface UrlLike {
-    href: string; origin: string; protocol: string; host: string; hostname: string;
-    port: string; pathname: string; search: string; hash: string;
+    href: string;
+    origin: string;
+    protocol: string;
+    host: string;
+    hostname: string;
+    port: string;
+    pathname: string;
+    search: string;
+    hash: string;
   }
   interface NavigationTransfer {
-    mode?: unknown; targetIndex?: unknown; targetUrl?: unknown;
-    hasReloadState?: unknown; reloadState?: unknown;
+    mode?: unknown;
+    targetIndex?: unknown;
+    targetUrl?: unknown;
+    hasReloadState?: unknown;
+    reloadState?: unknown;
   }
   interface FrameHistoryEntry {
     url: string;
@@ -17,11 +27,20 @@
     document: Document | null | undefined;
     root: unknown;
   }
-  interface FrameHistory { entries: FrameHistoryEntry[]; index: number; }
+  interface FrameHistory {
+    entries: FrameHistoryEntry[];
+    index: number;
+  }
   interface NavigateFrameOptions {
-    mode?: string; targetIndex?: unknown; formSubmission?: unknown;
-    referrerPolicy?: unknown; historyPolicy?: unknown; referrerUrl?: unknown;
-    hasState?: boolean; state?: unknown; historySrcdoc?: unknown;
+    mode?: string;
+    targetIndex?: unknown;
+    formSubmission?: unknown;
+    referrerPolicy?: unknown;
+    historyPolicy?: unknown;
+    referrerUrl?: unknown;
+    hasState?: boolean;
+    state?: unknown;
+    historySrcdoc?: unknown;
     [key: string]: unknown;
   }
   interface FrameDocument extends Document {
@@ -43,7 +62,9 @@
     __zipSecureContext?: unknown;
     __zipSourceHTML?: unknown;
   }
-  interface ScriptElement extends HTMLScriptElement { __zipParserInserted?: boolean; }
+  interface ScriptElement extends HTMLScriptElement {
+    __zipParserInserted?: boolean;
+  }
   interface FrameElement extends HTMLIFrameElement {
     __zipJavascriptBlocked?: boolean;
     __zipCspBlocked?: boolean;
@@ -60,7 +81,10 @@
     __zipNavigationEntryPolicy?: string;
     __zipNavigationReferrerUrl?: string;
     __zipNavigationTransfer?: unknown;
-    __zipPendingUnload?: { window: FrameWindow | null | undefined; document: Document | null | undefined };
+    __zipPendingUnload?: {
+      window: FrameWindow | null | undefined;
+      document: Document | null | undefined;
+    };
     __zipForceReload?: boolean;
     __zipReloadKey?: unknown;
     __zipReloadId?: unknown;
@@ -130,14 +154,16 @@
     return plainGet(element, name) !== null;
   }
 
-  if (((globalThis as unknown as Record<string, unknown>)['__zipFrameClasses']) === true) {
+  if ((globalThis as unknown as Record<string, unknown>)['__zipFrameClasses'] === true) {
     return;
   }
   (globalThis as unknown as Record<string, unknown>)['__zipFrameClasses'] = true;
 
-  var ELEMENT = (globalThis.__zipPrototypes as unknown as { element: Record<string, unknown> }).element;
+  var ELEMENT = (globalThis.__zipPrototypes as unknown as { element: Record<string, unknown> })
+    .element;
   var NODE = (globalThis.__zipPrototypes as unknown as { node: Record<string, unknown> }).node;
-  var FRAGMENT = (globalThis.__zipPrototypes as unknown as { fragment: Record<string, unknown> }).fragment;
+  var FRAGMENT = (globalThis.__zipPrototypes as unknown as { fragment: Record<string, unknown> })
+    .fragment;
   var TREE = NODE;
 
   var DOCUMENTS = new WeakMap();
@@ -166,24 +192,49 @@
 
   // The page helpers a frame document may call. A frame realm is separate, so
   // the timers of the page are copied into it, and they run on its queue.
-  var TIMERS: string[] = ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval',
-                'queueMicrotask'];
+  var TIMERS: string[] = [
+    'setTimeout',
+    'setInterval',
+    'clearTimeout',
+    'clearInterval',
+    'queueMicrotask',
+  ];
 
   // The source of a frame decides its content: a `srcdoc` is parsed, and a
   // `src` asks the host for the text. A source the host does not have gives an
   // empty document.
 
-  interface CspPolicy { dirs: Record<string, string[]>; }
-  interface TrustedTypesDomain { wildcard: boolean; names: string[]; }
-  interface HostSourceScheme { kind: 'scheme'; scheme: string; }
-  interface HostSourceHost { kind: 'host'; scheme: string | null; host: string; wildcardHost: boolean; port: string | null; wildcardPort: boolean; path: string | null; }
+  interface CspPolicy {
+    dirs: Record<string, string[]>;
+  }
+  interface TrustedTypesDomain {
+    wildcard: boolean;
+    names: string[];
+  }
+  interface HostSourceScheme {
+    kind: 'scheme';
+    scheme: string;
+  }
+  interface HostSourceHost {
+    kind: 'host';
+    scheme: string | null;
+    host: string;
+    wildcardHost: boolean;
+    port: string | null;
+    wildcardPort: boolean;
+    path: string | null;
+  }
   type HostSource = HostSourceScheme | HostSourceHost;
 
   function validRequiredCsp(text: unknown): string {
     var trimmed = String(text).trim();
     if (trimmed === '') return '';
-    if (trimmed.length > 4096 || /[\r\n]/.test(trimmed) ||
-        trimmed.indexOf(',') >= 0 || trimmed.indexOf('%') >= 0) {
+    if (
+      trimmed.length > 4096 ||
+      /[\r\n]/.test(trimmed) ||
+      trimmed.indexOf(',') >= 0 ||
+      trimmed.indexOf('%') >= 0
+    ) {
       return '';
     }
     if (/(^|;|\s)(report-uri|report-to)(;|\s|$)/i.test(trimmed)) {
@@ -315,9 +366,13 @@
     var lowerHost = normalizeHost(host);
     var wildcardHost = lowerHost.indexOf('*.') === 0;
     return {
-      kind: 'host', scheme: scheme, host: lowerHost,
+      kind: 'host',
+      scheme: scheme,
+      host: lowerHost,
       wildcardHost: wildcardHost,
-      port: port, wildcardPort: wildcardPort, path: path
+      port: port,
+      wildcardPort: wildcardPort,
+      path: path,
     };
   }
   function defaultPortFor(scheme: string | null): number | null {
@@ -326,7 +381,10 @@
     if (scheme === 'ftp') return 21;
     return null;
   }
-  function schemesMatch(schemeA: string | null | undefined, schemeB: string | null | undefined): boolean {
+  function schemesMatch(
+    schemeA: string | null | undefined,
+    schemeB: string | null | undefined,
+  ): boolean {
     if (schemeA === null || schemeA === undefined) return true;
     if (schemeB === null || schemeB === undefined) return true;
     if (schemeA === schemeB) return true;
@@ -343,7 +401,10 @@
     }
     return a === b;
   }
-  function pathMatchesPart(pathA: string | null | undefined, pathB: string | null | undefined): boolean {
+  function pathMatchesPart(
+    pathA: string | null | undefined,
+    pathB: string | null | undefined,
+  ): boolean {
     var a = pathA === null || pathA === undefined || pathA === '' ? '/' : String(pathA);
     var b = pathB === null || pathB === undefined || pathB === '' ? '/' : String(pathB);
     if (a === b || a === '/') return true;
@@ -362,10 +423,14 @@
     if (parsed.scheme === 'ws') upgradedScheme = 'wss';
     if (upgradedScheme === null) return;
     var hostPart = parsed.host;
-    var portPart = parsed.wildcardPort ? ':*' : (parsed.port !== null ? ':' + parsed.port : '');
+    var portPart = parsed.wildcardPort ? ':*' : parsed.port !== null ? ':' + parsed.port : '';
     output.push(upgradedScheme + '://' + hostPart + portPart + (parsed.path || ''));
   }
-  function effectiveSourceList(list: string[] | null | undefined, name: string, origin: string | null | undefined): string[] {
+  function effectiveSourceList(
+    list: string[] | null | undefined,
+    name: string,
+    origin: string | null | undefined,
+  ): string[] {
     if (!list || list.length === 0) return ["'none'"];
     if (list.length === 1 && list[0]!.toLowerCase() === "'none'") return ["'none'"];
     var containsNonce = false;
@@ -380,10 +445,9 @@
     var originScheme = '';
     var originMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(origin || '');
     if (originMatch) originScheme = originMatch[1]!.toLowerCase();
-    var scriptLike = name === 'script-src' || name === 'script-src-elem' ||
-      name === 'script-src-attr';
-    var styleLike = name === 'style-src' || name === 'style-src-elem' ||
-      name === 'style-src-attr';
+    var scriptLike =
+      name === 'script-src' || name === 'script-src-elem' || name === 'script-src-attr';
+    var styleLike = name === 'style-src' || name === 'style-src-elem' || name === 'style-src-attr';
     var result: string[] = [];
     var pushUnique = function (value: string) {
       for (var i = 0; i < result.length; i++) {
@@ -406,9 +470,10 @@
         continue;
       }
       if (tokenLower === "'unsafe-inline'") {
-        if ((scriptLike || styleLike) &&
-            (containsNonce || containsHash ||
-             (scriptLike && containsStrict))) {
+        if (
+          (scriptLike || styleLike) &&
+          (containsNonce || containsHash || (scriptLike && containsStrict))
+        ) {
           continue;
         }
         pushUnique(expression);
@@ -426,8 +491,11 @@
         }
         continue;
       }
-      if (scriptLike && containsStrict &&
-          (isSchemeSource(expression) || parseHostSource(expression) !== null)) {
+      if (
+        scriptLike &&
+        containsStrict &&
+        (isSchemeSource(expression) || parseHostSource(expression) !== null)
+      ) {
         continue;
       }
       if (isSchemeSource(expression)) {
@@ -458,8 +526,11 @@
     return deduped;
   }
 
-
-  function sourceExpressionSubsumes(expressionA: string, expressionB: string, origin?: unknown): boolean {
+  function sourceExpressionSubsumes(
+    expressionA: string,
+    expressionB: string,
+    origin?: unknown,
+  ): boolean {
     if (isNonceToken(expressionB)) {
       return isNonceToken(expressionA);
     }
@@ -467,8 +538,7 @@
       return isHashToken(expressionA) && hashKey(expressionA) === hashKey(expressionB);
     }
     if (isKeywordToken(expressionB)) {
-      return isKeywordToken(expressionA) &&
-        expressionA.toLowerCase() === expressionB.toLowerCase();
+      return isKeywordToken(expressionA) && expressionA.toLowerCase() === expressionB.toLowerCase();
     }
     if (isKeywordToken(expressionA)) return false;
     var parsedA = parseHostSource(expressionA);
@@ -483,15 +553,19 @@
       if (!parsedA.wildcardHost) return false;
       var remainingB = parsedB.host.slice(2);
       var requiredBase = parsedA.host.slice(2);
-      if (!(remainingB === requiredBase ||
-            (remainingB.length > requiredBase.length &&
-             remainingB.slice(-(requiredBase.length + 1)) === '.' + requiredBase))) {
+      if (!(
+        remainingB === requiredBase ||
+        (remainingB.length > requiredBase.length &&
+          remainingB.slice(-(requiredBase.length + 1)) === '.' + requiredBase)
+      )) {
         return false;
       }
     } else if (parsedA.wildcardHost) {
       var baseA = parsedA.host.slice(2);
-      if (!(parsedB.host.length > baseA.length &&
-            parsedB.host.slice(-(baseA.length + 1)) === '.' + baseA)) {
+      if (!(
+        parsedB.host.length > baseA.length &&
+        parsedB.host.slice(-(baseA.length + 1)) === '.' + baseA
+      )) {
         return false;
       }
     } else if (parsedA.host.toLowerCase() !== parsedB.host.toLowerCase()) {
@@ -519,8 +593,11 @@
         if (numberA !== numberB) {
           var defaultA3 = defaultPortFor(parsedA.scheme);
           var defaultB3 = defaultPortFor(parsedB.scheme);
-          if (!(numberA === defaultA3 && numberB === defaultB3 &&
-                schemesMatch(parsedA.scheme, parsedB.scheme))) {
+          if (!(
+            numberA === defaultA3 &&
+            numberB === defaultB3 &&
+            schemesMatch(parsedA.scheme, parsedB.scheme)
+          )) {
             return false;
           }
         }
@@ -568,7 +645,14 @@
     }
     return null;
   }
-  function intersectPorts(portA: string | null, wildcardA: boolean, schemeA: string | null, portB: string | null, wildcardB: boolean, schemeB: string | null): { ok: boolean; wildcard?: boolean; port?: string | null } {
+  function intersectPorts(
+    portA: string | null,
+    wildcardA: boolean,
+    schemeA: string | null,
+    portB: string | null,
+    wildcardB: boolean,
+    schemeB: string | null,
+  ): { ok: boolean; wildcard?: boolean; port?: string | null } {
     if (wildcardA && wildcardB) return { ok: true, wildcard: true, port: null };
     if (wildcardA) return { ok: true, wildcard: false, port: portB };
     if (wildcardB) return { ok: true, wildcard: false, port: portA };
@@ -601,17 +685,27 @@
     if (a === null) return { ok: true, path: b };
     if (b === null) return { ok: true, path: a };
     if (a === b) return { ok: true, path: a };
-    if (b.indexOf(a) === 0 &&
-        (a.charAt(a.length - 1) === '/' || b.charAt(a.length) === '/' || b.charAt(a.length) === '')) {
+    if (
+      b.indexOf(a) === 0 &&
+      (a.charAt(a.length - 1) === '/' || b.charAt(a.length) === '/' || b.charAt(a.length) === '')
+    ) {
       return { ok: true, path: a };
     }
-    if (a.indexOf(b) === 0 &&
-        (b.charAt(b.length - 1) === '/' || a.charAt(b.length) === '/' || a.charAt(b.length) === '')) {
+    if (
+      a.indexOf(b) === 0 &&
+      (b.charAt(b.length - 1) === '/' || a.charAt(b.length) === '/' || a.charAt(b.length) === '')
+    ) {
       return { ok: true, path: b };
     }
     return { ok: false };
   }
-  function formatHostSource(scheme: string | null, host: string, wildcardPort: boolean, port: string | null | undefined, path: string | null | undefined): string {
+  function formatHostSource(
+    scheme: string | null,
+    host: string,
+    wildcardPort: boolean,
+    port: string | null | undefined,
+    path: string | null | undefined,
+  ): string {
     var text = scheme ? scheme + '://' : '//';
     text += host;
     if (wildcardPort) text += ':*';
@@ -629,29 +723,58 @@
       return scheme + ':';
     }
     if (parsedA.kind === 'scheme') {
-      var portInfoB = { ok: true, wildcard: (parsedB as HostSourceHost).wildcardPort, port: (parsedB as HostSourceHost).port };
+      var portInfoB = {
+        ok: true,
+        wildcard: (parsedB as HostSourceHost).wildcardPort,
+        port: (parsedB as HostSourceHost).port,
+      };
       var pathInfoB = intersectPaths(null, (parsedB as HostSourceHost).path);
       if (!pathInfoB.ok) return null;
-      return formatHostSource(scheme, (parsedB as HostSourceHost).host, portInfoB.wildcard, portInfoB.port, pathInfoB.path);
+      return formatHostSource(
+        scheme,
+        (parsedB as HostSourceHost).host,
+        portInfoB.wildcard,
+        portInfoB.port,
+        pathInfoB.path,
+      );
     }
     if (parsedB.kind === 'scheme') {
       var pathInfoA = intersectPaths(parsedA.path, null);
       if (!pathInfoA.ok) return null;
-      return formatHostSource(scheme, parsedA.host, parsedA.wildcardPort, parsedA.port, pathInfoA.path);
+      return formatHostSource(
+        scheme,
+        parsedA.host,
+        parsedA.wildcardPort,
+        parsedA.port,
+        pathInfoA.path,
+      );
     }
     var host = intersectHosts(parsedA.host, parsedB.host);
     if (host === null) return null;
-    var ports = intersectPorts(parsedA.port, parsedA.wildcardPort, parsedA.scheme,
-                               parsedB.port, parsedB.wildcardPort, parsedB.scheme);
+    var ports = intersectPorts(
+      parsedA.port,
+      parsedA.wildcardPort,
+      parsedA.scheme,
+      parsedB.port,
+      parsedB.wildcardPort,
+      parsedB.scheme,
+    );
     if (!ports.ok) return null;
     var paths = intersectPaths(parsedA.path, parsedB.path);
     if (!paths.ok) return null;
     return formatHostSource(scheme, host, ports.wildcard!, ports.port, paths.path);
   }
 
-  function sourceListIntersection(listA: string[], listB: string[], name: string, origin: string | undefined): string[] {
-    if ((listA.length === 1 && listA[0]!.toLowerCase() === "'none'") ||
-        (listB.length === 1 && listB[0]!.toLowerCase() === "'none'")) {
+  function sourceListIntersection(
+    listA: string[],
+    listB: string[],
+    name: string,
+    origin: string | undefined,
+  ): string[] {
+    if (
+      (listA.length === 1 && listA[0]!.toLowerCase() === "'none'") ||
+      (listB.length === 1 && listB[0]!.toLowerCase() === "'none'")
+    ) {
       return ["'none'"];
     }
     var schemes: Record<string, boolean> = {};
@@ -687,23 +810,39 @@
         var b = listB[bIndex]!;
         var bLower = b.toLowerCase();
         if (!isSchemeSource(a) || !isSchemeSource(b)) {
-          var aKey = isKeywordToken(a) ? 'keyword' :
-            (isNonceToken(a) ? 'nonce' : (isHashToken(a) ? 'hash' :
-            (parseHostSource(a) !== null ? 'host' : 'other')));
-          var bKey = isKeywordToken(b) ? 'keyword' :
-            (isNonceToken(b) ? 'nonce' : (isHashToken(b) ? 'hash' :
-            (parseHostSource(b) !== null ? 'host' : 'other')));
+          var aKey = isKeywordToken(a)
+            ? 'keyword'
+            : isNonceToken(a)
+              ? 'nonce'
+              : isHashToken(a)
+                ? 'hash'
+                : parseHostSource(a) !== null
+                  ? 'host'
+                  : 'other';
+          var bKey = isKeywordToken(b)
+            ? 'keyword'
+            : isNonceToken(b)
+              ? 'nonce'
+              : isHashToken(b)
+                ? 'hash'
+                : parseHostSource(b) !== null
+                  ? 'host'
+                  : 'other';
           if (aKey === 'host' && bKey === 'host') {
             // Fall through to host intersection below.
           } else {
-            if (aKey === 'keyword' && bKey === 'keyword' && aLower === bLower &&
-                aLower !== "'none'") {
+            if (
+              aKey === 'keyword' &&
+              bKey === 'keyword' &&
+              aLower === bLower &&
+              aLower !== "'none'"
+            ) {
               addUnique(a);
             }
-            if ((aKey === 'nonce' && bKey === 'nonce') && a === b) {
+            if (aKey === 'nonce' && bKey === 'nonce' && a === b) {
               addUnique(a);
             }
-            if ((aKey === 'hash' && bKey === 'hash') && hashKey(a) === hashKey(b)) {
+            if (aKey === 'hash' && bKey === 'hash' && hashKey(a) === hashKey(b)) {
               addUnique(a);
             }
             if (aKey === 'other' && bKey === 'other' && a === b) {
@@ -724,7 +863,6 @@
     if (intersection.length === 0) return ["'none'"];
     return intersection;
   }
-
 
   function sourceListSubsumes(listA: string[], listB: string[], directive: string): boolean {
     var onlyNoneA = listA.length === 1 && listA[0]!.toLowerCase() === "'none'";
@@ -754,16 +892,24 @@
       if (lowerB === "'strict-dynamic'") containsStrictB = true;
       if (lowerB === "'unsafe-inline'") containsUnsafeInlineB = true;
     }
-    var scriptLike = directive === 'script-src' ||
-      directive === 'script-src-elem' || directive === 'script-src-attr';
-    var styleLike = directive === 'style-src' ||
-      directive === 'style-src-elem' || directive === 'style-src-attr';
+    var scriptLike =
+      directive === 'script-src' ||
+      directive === 'script-src-elem' ||
+      directive === 'script-src-attr';
+    var styleLike =
+      directive === 'style-src' || directive === 'style-src-elem' || directive === 'style-src-attr';
     var scriptOrStyle = scriptLike || styleLike;
     if (scriptOrStyle) {
       if (scriptLike && containsStrictB && !containsStrictA) return false;
-      var allowsAllInlineA = containsUnsafeInlineA && !containsNonceA && !containsHashA &&
+      var allowsAllInlineA =
+        containsUnsafeInlineA &&
+        !containsNonceA &&
+        !containsHashA &&
         !(scriptLike && containsStrictA);
-      var allowsAllInlineB = containsUnsafeInlineB && !containsNonceB && !containsHashB &&
+      var allowsAllInlineB =
+        containsUnsafeInlineB &&
+        !containsNonceB &&
+        !containsHashB &&
         !(scriptLike && containsStrictB);
       if (allowsAllInlineB && !allowsAllInlineA) return false;
     }
@@ -787,17 +933,44 @@
   }
 
   var STANDARD_SOURCE_DIRECTIVES: string[] = [
-    'script-src', 'script-src-elem', 'script-src-attr',
-    'style-src', 'style-src-elem', 'style-src-attr',
-    'img-src', 'font-src', 'connect-src', 'media-src', 'object-src',
-    'frame-src', 'child-src', 'worker-src', 'manifest-src', 'prefetch-src',
-    'base-uri', 'form-action', 'frame-ancestors', 'navigate-to'
+    'script-src',
+    'script-src-elem',
+    'script-src-attr',
+    'style-src',
+    'style-src-elem',
+    'style-src-attr',
+    'img-src',
+    'font-src',
+    'connect-src',
+    'media-src',
+    'object-src',
+    'frame-src',
+    'child-src',
+    'worker-src',
+    'manifest-src',
+    'prefetch-src',
+    'base-uri',
+    'form-action',
+    'frame-ancestors',
+    'navigate-to',
   ];
   var DEFAULT_FALLBACK_DIRECTIVES: string[] = [
-    'script-src', 'script-src-elem', 'script-src-attr',
-    'style-src', 'style-src-elem', 'style-src-attr',
-    'img-src', 'font-src', 'connect-src', 'media-src', 'object-src',
-    'frame-src', 'child-src', 'worker-src', 'manifest-src', 'prefetch-src'
+    'script-src',
+    'script-src-elem',
+    'script-src-attr',
+    'style-src',
+    'style-src-elem',
+    'style-src-attr',
+    'img-src',
+    'font-src',
+    'connect-src',
+    'media-src',
+    'object-src',
+    'frame-src',
+    'child-src',
+    'worker-src',
+    'manifest-src',
+    'prefetch-src',
   ];
   var KNOWN_SOURCE_DIRECTIVE_SET: Record<string, boolean> = {};
   for (var knownIndex = 0; knownIndex < STANDARD_SOURCE_DIRECTIVES.length; knownIndex++) {
@@ -819,16 +992,28 @@
       if (hasOwn(policy.dirs, 'child-src')) return policy.dirs['child-src']!;
       if (hasOwn(policy.dirs, 'script-src')) return policy.dirs['script-src']!;
       fallback = 'default-src';
-    } else if (name === 'child-src' || name === 'connect-src' || name === 'font-src' ||
-               name === 'img-src' || name === 'manifest-src' || name === 'media-src' ||
-               name === 'object-src' || name === 'script-src' || name === 'style-src' ||
-               name === 'prefetch-src') {
+    } else if (
+      name === 'child-src' ||
+      name === 'connect-src' ||
+      name === 'font-src' ||
+      name === 'img-src' ||
+      name === 'manifest-src' ||
+      name === 'media-src' ||
+      name === 'object-src' ||
+      name === 'script-src' ||
+      name === 'style-src' ||
+      name === 'prefetch-src'
+    ) {
       fallback = 'default-src';
     }
     if (fallback !== null && hasOwn(policy.dirs, fallback)) return policy.dirs[fallback]!;
     return null;
   }
-  function parseTrustedTypesDirective(value: string[]): { wildcard: boolean; names: string[]; allowDuplicates: boolean } {
+  function parseTrustedTypesDirective(value: string[]): {
+    wildcard: boolean;
+    names: string[];
+    allowDuplicates: boolean;
+  } {
     var names: string[] = [];
     var wildcard = false;
     var allowDuplicates = false;
@@ -849,7 +1034,10 @@
     if (wildcard) return { wildcard: true, names: [], allowDuplicates: allowDuplicates };
     return { wildcard: false, names: names, allowDuplicates: allowDuplicates };
   }
-  function intersectTrustedTypesDomain(a: TrustedTypesDomain, b: TrustedTypesDomain): TrustedTypesDomain {
+  function intersectTrustedTypesDomain(
+    a: TrustedTypesDomain,
+    b: TrustedTypesDomain,
+  ): TrustedTypesDomain {
     if (a.wildcard) return { wildcard: b.wildcard, names: b.names.slice() };
     if (b.wildcard) return { wildcard: false, names: a.names.slice() };
     var names: string[] = [];
@@ -858,7 +1046,11 @@
     }
     return { wildcard: false, names: names };
   }
-  function policySubsumesResponse(requiredText: unknown, responseTexts: unknown[], origin: string | undefined): boolean {
+  function policySubsumesResponse(
+    requiredText: unknown,
+    responseTexts: unknown[],
+    origin: string | undefined,
+  ): boolean {
     var requiredPolicy = parsePolicyText(requiredText);
     var responsePolicies: CspPolicy[] = [];
     for (var policyIndex = 0; policyIndex < responseTexts.length; policyIndex++) {
@@ -867,7 +1059,9 @@
       }
     }
     if (hasOwn(requiredPolicy.dirs, 'require-trusted-types-for')) {
-      var requiredValue = requiredPolicy.dirs['require-trusted-types-for']!.map(function (token: string) {
+      var requiredValue = requiredPolicy.dirs['require-trusted-types-for']!.map(function (
+        token: string,
+      ) {
         return token.toLowerCase();
       }).join(' ');
       var foundTrustedTypesFor = false;
@@ -924,15 +1118,24 @@
     };
     for (var requiredName in requiredPolicy.dirs) {
       if (!hasOwn(requiredPolicy.dirs, requiredName)) continue;
-      if (requiredName === 'default-src' || requiredName === 'report-uri' ||
-          requiredName === 'report-to' || requiredName === 'plugin-types' ||
-          requiredName === 'require-trusted-types-for' || requiredName === 'trusted-types') {
+      if (
+        requiredName === 'default-src' ||
+        requiredName === 'report-uri' ||
+        requiredName === 'report-to' ||
+        requiredName === 'plugin-types' ||
+        requiredName === 'require-trusted-types-for' ||
+        requiredName === 'trusted-types'
+      ) {
         continue;
       }
       if (KNOWN_SOURCE_DIRECTIVE_SET[requiredName] === true) addCheckName(requiredName);
     }
     if (hasOwn(requiredPolicy.dirs, 'default-src')) {
-      for (var fallbackIndex = 0; fallbackIndex < DEFAULT_FALLBACK_DIRECTIVES.length; fallbackIndex++) {
+      for (
+        var fallbackIndex = 0;
+        fallbackIndex < DEFAULT_FALLBACK_DIRECTIVES.length;
+        fallbackIndex++
+      ) {
         addCheckName(DEFAULT_FALLBACK_DIRECTIVES[fallbackIndex]!);
       }
     }
@@ -950,7 +1153,12 @@
       if (responseLists.length === 0) return false;
       var effectiveB = responseLists[0]!;
       for (var listIndex = 1; listIndex < responseLists.length; listIndex++) {
-        effectiveB = sourceListIntersection(effectiveB, responseLists[listIndex]!, directiveName, origin);
+        effectiveB = sourceListIntersection(
+          effectiveB,
+          responseLists[listIndex]!,
+          directiveName,
+          origin,
+        );
       }
       if (!sourceListSubsumes(effectiveA, effectiveB, directiveName)) return false;
     }
@@ -967,7 +1175,13 @@
     } catch (error) {}
     return value !== '' && parentOrigin !== '' && value === parentOrigin;
   }
-  function requiredCspEnforced(requiredText: unknown, responseTexts: unknown[], origin: string | undefined, finalUrl: unknown, allowHeader: unknown): { allowed: boolean; applyRequired: boolean } {
+  function requiredCspEnforced(
+    requiredText: unknown,
+    responseTexts: unknown[],
+    origin: string | undefined,
+    finalUrl: unknown,
+    allowHeader: unknown,
+  ): { allowed: boolean; applyRequired: boolean } {
     if (!requiredText) return { allowed: true, applyRequired: false };
     if (responseAllowsBlanketCsp(finalUrl, allowHeader)) {
       return { allowed: true, applyRequired: true };
@@ -977,7 +1191,6 @@
     }
     return { allowed: false, applyRequired: false };
   }
-
 
   function sourceOf(frame: Element): string {
     if (frame.localName === 'object') {
@@ -1018,11 +1231,11 @@
     var unit = match[2] || 'px';
     var vw = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
     var vh = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
-    if (unit === 'vh') return number * vh / 100;
-    if (unit === 'vw') return number * vw / 100;
-    if (unit === 'vmin') return number * Math.min(vw, vh) / 100;
-    if (unit === 'vmax') return number * Math.max(vw, vh) / 100;
-    if (unit === '%') return number * (base || 0) / 100;
+    if (unit === 'vh') return (number * vh) / 100;
+    if (unit === 'vw') return (number * vw) / 100;
+    if (unit === 'vmin') return (number * Math.min(vw, vh)) / 100;
+    if (unit === 'vmax') return (number * Math.max(vw, vh)) / 100;
+    if (unit === '%') return (number * (base || 0)) / 100;
     return number;
   }
 
@@ -1046,8 +1259,11 @@
         var row = /flex/.test(display) && !/column/.test(direction);
         var width = lengthPx(style.getPropertyValue('width'), vw);
         var height = lengthPx(style.getPropertyValue('height'), vh);
-        for (var sibling = node.previousElementSibling; sibling !== null &&
-             sibling !== undefined; sibling = sibling.previousElementSibling) {
+        for (
+          var sibling = node.previousElementSibling;
+          sibling !== null && sibling !== undefined;
+          sibling = sibling.previousElementSibling
+        ) {
           var siblingStyle = globalThis.getComputedStyle(sibling);
           if (row) {
             x += lengthPx(siblingStyle.getPropertyValue('width'), width || vw);
@@ -1065,8 +1281,9 @@
 
   function lazyDeferred(frame: Element): boolean {
     var loading = plainGet(frame, 'loading');
-    return loading !== null && String(loading).toLowerCase() === 'lazy' &&
-      frameFarFromViewport(frame);
+    return (
+      loading !== null && String(loading).toLowerCase() === 'lazy' && frameFarFromViewport(frame)
+    );
   }
 
   // Reports whether the source of a frame has another origin than the page.
@@ -1074,20 +1291,22 @@
     try {
       var sandbox = plainGet(frame, 'sandbox');
       if (sandbox !== null) {
-        var tokens = String(sandbox).toLowerCase().split(/[\t\n\f\r ]+/);
+        var tokens = String(sandbox)
+          .toLowerCase()
+          .split(/[\t\n\f\r ]+/);
         if (tokens.indexOf('allow-same-origin') === -1) return true;
       }
       if (plainGet(frame, 'srcdoc') !== null) return false;
-      var src = frame.localName === 'object'
-        ? plainGet(frame, 'data') : plainGet(frame, 'src');
-      if (src === null || src === '' || src === 'about:blank' ||
-          /^\s*javascript:/i.test(src)) {
+      var src = frame.localName === 'object' ? plainGet(frame, 'data') : plainGet(frame, 'src');
+      if (src === null || src === '' || src === 'about:blank' || /^\s*javascript:/i.test(src)) {
         return false;
       }
       // A blob URL of this realm has the origin of the realm that made it.
-      if (/^\s*blob:/i.test(src) &&
-          typeof globalThis.__zipObjectUrl === 'function' &&
-          globalThis.__zipObjectUrl(String(src).trim()) !== undefined) {
+      if (
+        /^\s*blob:/i.test(src) &&
+        typeof globalThis.__zipObjectUrl === 'function' &&
+        globalThis.__zipObjectUrl(String(src).trim()) !== undefined
+      ) {
         return false;
       }
       var here = globalThis.location && globalThis.location.href;
@@ -1111,23 +1330,35 @@
   }
 
   function dispatchLifecycle(target: unknown, name: string, view: unknown) {
-    if (target === null || target === undefined ||
-        typeof (target as LifecycleTarget).dispatchEvent !== 'function') {
+    if (
+      target === null ||
+      target === undefined ||
+      typeof (target as LifecycleTarget).dispatchEvent !== 'function'
+    ) {
       return;
     }
     try {
-      var EventCtor = view && (view as { Event?: typeof Event }).Event ? (view as { Event: typeof Event }).Event : globalThis.Event;
+      var EventCtor =
+        view && (view as { Event?: typeof Event }).Event
+          ? (view as { Event: typeof Event }).Event
+          : globalThis.Event;
       (target as { dispatchEvent(event: Event): boolean }).dispatchEvent(new EventCtor(name));
     } catch (error) {}
   }
 
-
-  function fireBeforeUnload(window_: LifecycleTarget | null | undefined, document_: LifecycleTarget | null | undefined) {
+  function fireBeforeUnload(
+    window_: LifecycleTarget | null | undefined,
+    document_: LifecycleTarget | null | undefined,
+  ) {
     if (window_ === null || window_ === undefined) return;
     dispatchLifecycle(window_, 'beforeunload', window_);
   }
 
-  function fireUnload(window_: LifecycleTarget | null | undefined, document_: LifecycleTarget | null | undefined, persisted?: boolean) {
+  function fireUnload(
+    window_: LifecycleTarget | null | undefined,
+    document_: LifecycleTarget | null | undefined,
+    persisted?: boolean,
+  ) {
     if (window_ === null || window_ === undefined) return;
     if (persisted === true) {
       try {
@@ -1149,13 +1380,13 @@
   function firePendingUnload(frame: Element, persisted?: boolean) {
     var pending: PendingUnload | null | undefined = null;
     try {
-      pending = (frame as unknown as { __zipPendingUnload?: PendingUnload | null }).__zipPendingUnload;
+      pending = (frame as unknown as { __zipPendingUnload?: PendingUnload | null })
+        .__zipPendingUnload;
       delete (frame as unknown as { __zipPendingUnload?: PendingUnload | null }).__zipPendingUnload;
     } catch (error) {}
     if (pending === null || pending === undefined) return;
     var oldWindow = pending.window;
-    if (oldWindow === null || oldWindow === undefined ||
-        oldWindow.__zipFrameActive === false) {
+    if (oldWindow === null || oldWindow === undefined || oldWindow.__zipFrameActive === false) {
       return;
     }
     globalThis.__zipSetUnloading(true);
@@ -1166,7 +1397,6 @@
     }
   }
 
-
   function parseLocation(target: unknown, fallback: unknown): UrlLike {
     try {
       return new globalThis.URL(String(target), fallback as string | URL | undefined);
@@ -1175,8 +1405,15 @@
       return new globalThis.URL(fallback as string | URL);
     } catch (error) {}
     return {
-      href: String(target), origin: '', protocol: '', host: '', hostname: '',
-      port: '', pathname: '', search: '', hash: ''
+      href: String(target),
+      origin: '',
+      protocol: '',
+      host: '',
+      hostname: '',
+      port: '',
+      pathname: '',
+      search: '',
+      hash: '',
     };
   }
 
@@ -1197,22 +1434,31 @@
     return history.entries[history.index]!;
   }
 
-  function recordFrameHistory(frame: FrameElement, window_: FrameWindow, document_: Document | null | undefined, root: unknown, source: unknown, mode: string, targetIndex: unknown): void {
+  function recordFrameHistory(
+    frame: FrameElement,
+    window_: FrameWindow,
+    document_: Document | null | undefined,
+    root: unknown,
+    source: unknown,
+    mode: string,
+    targetIndex: unknown,
+  ): void {
     var history = frameHistoryOf(frame);
     var url = '';
     try {
-      url = typeof window_.__zipRealmDocumentUrl === 'string'
-        ? window_.__zipRealmDocumentUrl : '';
+      url = typeof window_.__zipRealmDocumentUrl === 'string' ? window_.__zipRealmDocumentUrl : '';
     } catch (error) {}
     if (url === '') {
-      try { url = String(window_.location && window_.location.href || ''); } catch (error) {}
+      try {
+        url = String((window_.location && window_.location.href) || '');
+      } catch (error) {}
     }
     var entry = {
       url: url,
       source: source,
       window: window_,
       document: document_,
-      root: root
+      root: root,
     };
     if (history.entries.length === 0) {
       history.entries.push(entry);
@@ -1238,10 +1484,19 @@
     history.index = history.entries.length - 1;
   }
 
-  function restoreFrameHistoryEntry(frame: FrameElement, entry: FrameHistoryEntry, index: number): boolean {
-    if (entry === null || entry === undefined || entry.window === undefined ||
-        entry.window === null || entry.document === undefined ||
-        entry.document === null) {
+  function restoreFrameHistoryEntry(
+    frame: FrameElement,
+    entry: FrameHistoryEntry,
+    index: number,
+  ): boolean {
+    if (
+      entry === null ||
+      entry === undefined ||
+      entry.window === undefined ||
+      entry.window === null ||
+      entry.document === undefined ||
+      entry.document === null
+    ) {
       return false;
     }
     var history = frameHistoryOf(frame);
@@ -1250,8 +1505,12 @@
     WINDOWS.set(frame, entry.window);
     DOCUMENTS.set(frame, entry.document);
     ROOTS.set(frame, entry.root);
-    try { entry.window.__zipFrameActive = true; } catch (error) {}
-    try { entry.window.__zipDocumentLoaded = true; } catch (error) {}
+    try {
+      entry.window.__zipFrameActive = true;
+    } catch (error) {}
+    try {
+      entry.window.__zipDocumentLoaded = true;
+    } catch (error) {}
     try {
       var event = new entry.window.Event('pageshow');
       Object.defineProperty(event, 'persisted', { value: true, configurable: true });
@@ -1260,7 +1519,10 @@
     return true;
   }
 
-  (globalThis as unknown as Record<string, unknown>)['__zipFrameHistoryTraverse'] = function (frame: FrameElement, delta: unknown) {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameHistoryTraverse'] = function (
+    frame: FrameElement,
+    delta: unknown,
+  ) {
     if (!isFrame(frame)) return false;
     var history = frameHistoryOf(frame);
     var target = history.index + Number(delta);
@@ -1268,12 +1530,23 @@
     return restoreFrameHistoryEntry(frame, history.entries[target]!, target);
   };
 
-  (globalThis as unknown as Record<string, unknown>)['__zipFrameHistoryGo'] = function (delta: unknown) {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameHistoryGo'] = function (
+    delta: unknown,
+  ) {
     var frame = globalThis.frameElement as FrameElement;
-    if (frame !== undefined && frame !== null &&
-        globalThis.parent && (globalThis.parent as unknown) !== globalThis &&
-        typeof (globalThis.parent as unknown as { __zipFrameHistoryTraverse?: unknown }).__zipFrameHistoryTraverse === 'function') {
-      return (globalThis.parent as unknown as { __zipFrameHistoryTraverse: (frame: unknown, delta: unknown) => unknown }).__zipFrameHistoryTraverse(frame, delta);
+    if (
+      frame !== undefined &&
+      frame !== null &&
+      globalThis.parent &&
+      (globalThis.parent as unknown) !== globalThis &&
+      typeof (globalThis.parent as unknown as { __zipFrameHistoryTraverse?: unknown })
+        .__zipFrameHistoryTraverse === 'function'
+    ) {
+      return (
+        globalThis.parent as unknown as {
+          __zipFrameHistoryTraverse: (frame: unknown, delta: unknown) => unknown;
+        }
+      ).__zipFrameHistoryTraverse(frame, delta);
     }
     return false;
   };
@@ -1293,8 +1566,11 @@
           }
         }
       }
-      if (targetIndex >= 0 && targetIndex < traverseHistory.entries.length &&
-          restoreFrameHistoryEntry(frame, traverseHistory.entries[targetIndex]!, targetIndex)) {
+      if (
+        targetIndex >= 0 &&
+        targetIndex < traverseHistory.entries.length &&
+        restoreFrameHistoryEntry(frame, traverseHistory.entries[targetIndex]!, targetIndex)
+      ) {
         return;
       }
     }
@@ -1303,8 +1579,7 @@
     } else {
       SUBMISSIONS.delete(frame);
     }
-    if (typeof options.referrerPolicy === 'string' &&
-        options.referrerPolicy !== '') {
+    if (typeof options.referrerPolicy === 'string' && options.referrerPolicy !== '') {
       try {
         frame.__zipNavigationReferrerPolicy = options.referrerPolicy;
       } catch (error) {}
@@ -1326,8 +1601,7 @@
     } catch (error) {}
     var oldWindow = WINDOWS.get(frame) as FrameWindow | undefined;
     var oldDocument = DOCUMENTS.get(frame) as Document | undefined;
-    if (oldWindow !== undefined && oldWindow !== null &&
-        oldWindow.__zipFrameActive !== false) {
+    if (oldWindow !== undefined && oldWindow !== null && oldWindow.__zipFrameActive !== false) {
       if (typeof oldWindow.__zipNavigationExport === 'function') {
         var transfer = oldWindow.__zipNavigationExport();
         transfer.mode = options.mode || 'push';
@@ -1348,9 +1622,14 @@
       try {
         var alreadyPrompted = oldWindow.__zipBeforeUnloadFired === true;
         if (alreadyPrompted) {
-          try { delete oldWindow.__zipBeforeUnloadFired; } catch (error) {}
+          try {
+            delete oldWindow.__zipBeforeUnloadFired;
+          } catch (error) {}
         } else {
-          fireBeforeUnload(oldWindow as unknown as LifecycleTarget, oldDocument as unknown as LifecycleTarget | null | undefined);
+          fireBeforeUnload(
+            oldWindow as unknown as LifecycleTarget,
+            oldDocument as unknown as LifecycleTarget | null | undefined,
+          );
         }
       } finally {
         globalThis.__zipSetUnloading(false);
@@ -1360,7 +1639,9 @@
       NAVIGATING.add(frame);
       if (plainGet(frame, 'src') !== null) frame.removeAttribute('src');
       frame.setAttribute('srcdoc', options.historySrcdoc);
-      try { frame.__zipForceReload = true; } catch (error) {}
+      try {
+        frame.__zipForceReload = true;
+      } catch (error) {}
       FIRED.delete(frame);
       PENDING.delete(frame);
       schedule(frame);
@@ -1371,16 +1652,21 @@
     }
     NAVIGATING.add(frame);
     frame.setAttribute('src', String(value));
-    try { frame.__zipForceReload = true; } catch (error) {}
+    try {
+      frame.__zipForceReload = true;
+    } catch (error) {}
     FIRED.delete(frame);
     PENDING.delete(frame);
     schedule(frame);
   }
 
-  (globalThis as unknown as Record<string, unknown>)['__zipNavigateFrameElement'] = function (frame: FrameElement, url: unknown, options?: NavigateFrameOptions) {
+  (globalThis as unknown as Record<string, unknown>)['__zipNavigateFrameElement'] = function (
+    frame: FrameElement,
+    url: unknown,
+    options?: NavigateFrameOptions,
+  ) {
     navigateFrame(frame, url, options);
   };
-
 
   interface LocationObject {
     origin: string;
@@ -1395,20 +1681,29 @@
     reload?: () => void;
     toString?: () => string | undefined;
   }
-  function installLocation(window_: FrameWindow, frame: FrameElement, initial: UrlLike, base: unknown): LocationObject {
+  function installLocation(
+    window_: FrameWindow,
+    frame: FrameElement,
+    initial: UrlLike,
+    base: unknown,
+  ): LocationObject {
     var here = initial;
     var hashValue = here.hash;
     var searchValue = here.search;
     var object: LocationObject = {
-      origin: here.origin, protocol: here.protocol, host: here.host,
-      hostname: here.hostname, port: here.port, pathname: here.pathname
+      origin: here.origin,
+      protocol: here.protocol,
+      host: here.host,
+      hostname: here.hostname,
+      port: here.port,
+      pathname: here.pathname,
     };
     try {
       Object.defineProperty(window_, 'origin', {
         get: function () {
           return window_.__zipOpaqueOrigin === true ? 'null' : object.origin;
         },
-        configurable: true
+        configurable: true,
       });
     } catch (error) {}
     function sync(url: UrlLike) {
@@ -1427,8 +1722,11 @@
     function fragmentChange(next: UrlLike) {
       var allowed = true;
       if (typeof window_.__zipNavigationHashChange === 'function') {
-        allowed = window_.__zipNavigationHashChange(
-          next.href, 'push', false, { noHashChangeEvent: true, carryState: true }) !== false;
+        allowed =
+          window_.__zipNavigationHashChange(next.href, 'push', false, {
+            noHashChangeEvent: true,
+            carryState: true,
+          }) !== false;
       }
       if (!allowed) return;
       here = next;
@@ -1442,12 +1740,16 @@
       var base = here.href;
       try {
         var text = String(value).trim();
-        if (text !== '' && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text) &&
-            text.slice(0, 2) !== '//' &&
-            window_.parent && window_.parent !== window_ &&
-            window_.parent.location &&
-            typeof window_.parent.location.href === 'string' &&
-            window_.parent.location.href !== '') {
+        if (
+          text !== '' &&
+          !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(text) &&
+          text.slice(0, 2) !== '//' &&
+          window_.parent &&
+          window_.parent !== window_ &&
+          window_.parent.location &&
+          typeof window_.parent.location.href === 'string' &&
+          window_.parent.location.href !== ''
+        ) {
           var hereOrigin = new globalThis.URL(here.href).origin;
           var parentOrigin = new globalThis.URL(window_.parent.location.href).origin;
           if (hereOrigin !== parentOrigin) base = window_.parent.location.href;
@@ -1471,8 +1773,7 @@
         }
         try {
           var trusted = window_.__zipEvalTrusted;
-          var result = typeof trusted === 'function'
-            ? trusted(source) : (0, window_.eval)(source);
+          var result = typeof trusted === 'function' ? trusted(source) : (0, window_.eval)(source);
           if (typeof result === 'string') {
             try {
               window_.document.open();
@@ -1505,7 +1806,7 @@
       if (typeof window_.__zipNavigationNavigate === 'function') {
         window_.__zipNavigationNavigate(next.href, {
           type: kind,
-          userInitiated: false
+          userInitiated: false,
         });
         return;
       }
@@ -1517,13 +1818,19 @@
       navigateFrame(frame, next.href);
     }
     Object.defineProperty(object, 'href', {
-      get: function () { return here.href; },
-      set: function (value: unknown) { go(value, 'push'); },
+      get: function () {
+        return here.href;
+      },
+      set: function (value: unknown) {
+        go(value, 'push');
+      },
       enumerable: true,
-      configurable: true
+      configurable: true,
     });
     Object.defineProperty(object, 'hash', {
-      get: function () { return hashValue; },
+      get: function () {
+        return hashValue;
+      },
       set: function (value: unknown) {
         var text = String(value);
         if (text !== '' && text.charAt(0) !== '#') text = '#' + text;
@@ -1532,10 +1839,12 @@
         object.href = base + text;
       },
       enumerable: true,
-      configurable: true
+      configurable: true,
     });
     Object.defineProperty(object, 'search', {
-      get: function () { return searchValue; },
+      get: function () {
+        return searchValue;
+      },
       set: function (value: unknown) {
         var text = String(value);
         if (text !== '' && text.charAt(0) !== '?') text = '?' + text;
@@ -1543,11 +1852,13 @@
         try {
           url = new globalThis.URL(here.href);
           url.search = text;
-        } catch (error) { return; }
+        } catch (error) {
+          return;
+        }
         go(url!.href, 'push');
       },
       enumerable: true,
-      configurable: true
+      configurable: true,
     });
     Object.defineProperty(object, '__zipSetCommittedURL', {
       value: function (value: unknown) {
@@ -1555,10 +1866,14 @@
         here = next;
         sync(next);
       },
-      configurable: true
+      configurable: true,
     });
-    object.assign = function (value) { go(value, 'push'); };
-    object.replace = function (value) { go(value, 'replace'); };
+    object.assign = function (value) {
+      go(value, 'push');
+    };
+    object.replace = function (value) {
+      go(value, 'replace');
+    };
     object.reload = function () {
       var nav = window_.navigation;
       if (nav && typeof nav.reload === 'function') {
@@ -1574,7 +1889,9 @@
       }
       navigateFrame(frame, here.href, { mode: 'reload' });
     };
-    object.toString = function () { return object.href; };
+    object.toString = function () {
+      return object.href;
+    };
     window_.location = object as unknown as Location;
     return object;
   }
@@ -1592,9 +1909,11 @@
       var blocked = false;
       if (typeof handler !== 'function') {
         var text = String(handler);
-        if (receiver.document &&
-            typeof receiver.__zipCSPAllowEval === 'function' &&
-            receiver.__zipCSPAllowEval(receiver.document, text) === false) {
+        if (
+          receiver.document &&
+          typeof receiver.__zipCSPAllowEval === 'function' &&
+          receiver.__zipCSPAllowEval(receiver.document, text) === false
+        ) {
           blocked = true;
         }
         handler = function () {
@@ -1619,11 +1938,12 @@
     };
   }
 
-
   // The URL of the document that asks for a frame or a subresource, even when
   // that document is a `srcdoc` or empty frame: such a document uses the
   // address of the page that embeds it.
-  function upgradesInsecureRequests(document_: (Document & { __zipUpgradeInsecureRequests?: boolean }) | null | undefined): boolean {
+  function upgradesInsecureRequests(
+    document_: (Document & { __zipUpgradeInsecureRequests?: boolean }) | null | undefined,
+  ): boolean {
     if (!document_ || typeof document_ !== 'object') return false;
     if (document_.__zipUpgradeInsecureRequests === true) return true;
     if (typeof document_.querySelectorAll !== 'function') return false;
@@ -1631,13 +1951,11 @@
     for (var index = 0; index < metas.length; index++) {
       var meta = metas[index]!;
       var equiv = meta.getAttribute('http-equiv');
-      if (equiv === null || String(equiv).trim().toLowerCase() !==
-          'content-security-policy') {
+      if (equiv === null || String(equiv).trim().toLowerCase() !== 'content-security-policy') {
         continue;
       }
       var content = meta.getAttribute('content');
-      if (content !== null &&
-          /(^|;|\s)upgrade-insecure-requests(;|\s|$)/i.test(String(content))) {
+      if (content !== null && /(^|;|\s)upgrade-insecure-requests(;|\s|$)/i.test(String(content))) {
         return true;
       }
     }
@@ -1647,26 +1965,46 @@
   function referrerPageUrl() {
     if ((globalThis.__zipOpaqueOrigin as unknown) === true) return '';
     var here = globalThis.location && globalThis.location.href;
-    if (typeof here === 'string' && here !== '' && here !== 'about:blank' &&
-        here !== 'about:srcdoc') {
+    if (
+      typeof here === 'string' &&
+      here !== '' &&
+      here !== 'about:blank' &&
+      here !== 'about:srcdoc'
+    ) {
       return here;
     }
     var realm = globalThis.__zipRealmDocumentUrl;
-    if (typeof realm === 'string' && realm !== '' && realm !== 'about:blank' &&
-        realm !== 'about:srcdoc') {
+    if (
+      typeof realm === 'string' &&
+      realm !== '' &&
+      realm !== 'about:blank' &&
+      realm !== 'about:srcdoc'
+    ) {
       return realm;
     }
-    if (typeof document !== 'undefined' && typeof document.URL === 'string' &&
-        document.URL !== '' && document.URL !== 'about:blank' &&
-        document.URL !== 'about:srcdoc') {
+    if (
+      typeof document !== 'undefined' &&
+      typeof document.URL === 'string' &&
+      document.URL !== '' &&
+      document.URL !== 'about:blank' &&
+      document.URL !== 'about:srcdoc'
+    ) {
       return document.URL;
     }
     try {
-      if (globalThis.parent && (globalThis.parent as unknown) !== globalThis &&
-          (globalThis.parent as unknown as { location?: { href?: unknown } }).location) {
-        var parentHere = (globalThis.parent as unknown as { location: { href?: unknown } }).location.href;
-        if (typeof parentHere === 'string' && parentHere !== '' &&
-            parentHere !== 'about:blank' && parentHere !== 'about:srcdoc') {
+      if (
+        globalThis.parent &&
+        (globalThis.parent as unknown) !== globalThis &&
+        (globalThis.parent as unknown as { location?: { href?: unknown } }).location
+      ) {
+        var parentHere = (globalThis.parent as unknown as { location: { href?: unknown } }).location
+          .href;
+        if (
+          typeof parentHere === 'string' &&
+          parentHere !== '' &&
+          parentHere !== 'about:blank' &&
+          parentHere !== 'about:srcdoc'
+        ) {
           return parentHere;
         }
       }
@@ -1681,8 +2019,10 @@
   function frameRequestPolicy(frame: Element): string {
     var pending: unknown = null;
     try {
-      pending = (frame as unknown as { __zipNavigationReferrerPolicy?: unknown }).__zipNavigationReferrerPolicy;
-      delete (frame as unknown as { __zipNavigationReferrerPolicy?: unknown }).__zipNavigationReferrerPolicy;
+      pending = (frame as unknown as { __zipNavigationReferrerPolicy?: unknown })
+        .__zipNavigationReferrerPolicy;
+      delete (frame as unknown as { __zipNavigationReferrerPolicy?: unknown })
+        .__zipNavigationReferrerPolicy;
     } catch (error) {}
     if (typeof pending === 'string' && pending !== '') return pending;
     if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
@@ -1693,18 +2033,24 @@
 
   // Reports whether a `javascript:` URL passes the inline script check of the
   // document that navigates. The hash and sample cover the whole URL text.
-  function javascriptUrlAllowed(document_: Document | null | undefined, element: Element | null | undefined, urlText: string): boolean {
+  function javascriptUrlAllowed(
+    document_: Document | null | undefined,
+    element: Element | null | undefined,
+    urlText: string,
+  ): boolean {
     if (document_ === null || document_ === undefined) return true;
     if (typeof globalThis.__zipCSPAllowInline !== 'function') return true;
     try {
-      return globalThis.__zipCSPAllowInline(
-        document_, 'javascript', element, urlText,
-        {element: element, sample: urlText}) !== false;
+      return (
+        globalThis.__zipCSPAllowInline(document_, 'javascript', element, urlText, {
+          element: element,
+          sample: urlText,
+        }) !== false
+      );
     } catch (error) {
       return true;
     }
   }
-
 
   interface FrameResource {
     text?: unknown;
@@ -1730,7 +2076,9 @@
     cancelAnimationFrame?: unknown;
   }
   interface BuiltFrameWindowExtras {}
-  interface ParsedDocument { __node: unknown }
+  interface ParsedDocument {
+    __node: unknown;
+  }
 
   // Parses the source into a document of the session store and opens the realm
   // of the frame over it. A frame owns one realm per document, as a browser
@@ -1742,8 +2090,7 @@
     var isJavascript = source.slice(0, 4) === 'src:' && /^javascript:/i.test(url);
     var path = url.split('?')[0]!.split('#')[0]!;
     var loadUrl = url;
-    if (url !== '' && url !== 'about:blank' &&
-        !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url)) {
+    if (url !== '' && url !== 'about:blank' && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url)) {
       var embedding = globalThis.document && globalThis.document.baseURI;
       if (typeof embedding === 'string' && embedding !== '') {
         try {
@@ -1753,10 +2100,14 @@
     }
     var pageUrl = referrerPageUrl();
     try {
-      if (typeof frame.__zipNavigationReferrerUrl === 'string' &&
-          frame.__zipNavigationReferrerUrl !== '') {
-        if (frame.__zipNavigationReferrerUrl !== 'about:blank' &&
-            frame.__zipNavigationReferrerUrl !== 'about:srcdoc') {
+      if (
+        typeof frame.__zipNavigationReferrerUrl === 'string' &&
+        frame.__zipNavigationReferrerUrl !== ''
+      ) {
+        if (
+          frame.__zipNavigationReferrerUrl !== 'about:blank' &&
+          frame.__zipNavigationReferrerUrl !== 'about:srcdoc'
+        ) {
           pageUrl = frame.__zipNavigationReferrerUrl;
         }
         delete frame.__zipNavigationReferrerUrl;
@@ -1764,93 +2115,152 @@
     } catch (error) {}
     var frameSandbox = plainGet(frame, 'sandbox');
     if (frameSandbox !== null) {
-      var sandboxTokens = String(frameSandbox).toLowerCase().split(/[\t\n\f\r ]+/);
+      var sandboxTokens = String(frameSandbox)
+        .toLowerCase()
+        .split(/[\t\n\f\r ]+/);
       if (sandboxTokens.indexOf('allow-same-origin') === -1) pageUrl = '';
     }
     var originalLoadUrl = loadUrl;
     var frameMixedBlocked = false;
-    var popupNavigation = frame.__zipPopupOpener !== undefined &&
-      frame.__zipPopupOpener !== null;
-    if (!popupNavigation && typeof globalThis.__zipMixedContentURL === 'function' &&
-        loadUrl !== '' && loadUrl !== 'about:blank') {
-      var mixedFrameUrl = globalThis.__zipMixedContentURL(loadUrl, 'frame',
-        frame.ownerDocument || globalThis.document);
+    var popupNavigation = frame.__zipPopupOpener !== undefined && frame.__zipPopupOpener !== null;
+    if (
+      !popupNavigation &&
+      typeof globalThis.__zipMixedContentURL === 'function' &&
+      loadUrl !== '' &&
+      loadUrl !== 'about:blank'
+    ) {
+      var mixedFrameUrl = globalThis.__zipMixedContentURL(
+        loadUrl,
+        'frame',
+        frame.ownerDocument || globalThis.document,
+      );
       if (mixedFrameUrl === null) {
         frameMixedBlocked = true;
       } else {
         loadUrl = mixedFrameUrl as string;
       }
-    } else if (!popupNavigation && /^http:\/\//i.test(loadUrl) &&
-        upgradesInsecureRequests(globalThis.document)) {
+    } else if (
+      !popupNavigation &&
+      /^http:\/\//i.test(loadUrl) &&
+      upgradesInsecureRequests(globalThis.document)
+    ) {
       loadUrl = 'https://' + loadUrl.slice(7);
     }
     var requestPolicy = frameRequestPolicy(frame);
     var referrer = '';
-    if (loadUrl !== '' && loadUrl !== 'about:blank' && pageUrl !== '' &&
-        typeof globalThis.__zipReferrerFor === 'function') {
-      referrer = String(globalThis.__zipReferrerFor(
-        pageUrl, requestPolicy, loadUrl));
+    if (
+      loadUrl !== '' &&
+      loadUrl !== 'about:blank' &&
+      pageUrl !== '' &&
+      typeof globalThis.__zipReferrerFor === 'function'
+    ) {
+      referrer = String(globalThis.__zipReferrerFor(pageUrl, requestPolicy, loadUrl));
     }
     var submission = SUBMISSIONS.get(frame);
     SUBMISSIONS.delete(frame);
     var parentCspDocument = (frame.ownerDocument || globalThis.document) as FrameDocument;
     var parentRequiredCsp = '';
-    if (parentCspDocument !== null && parentCspDocument !== undefined &&
-        typeof parentCspDocument.__zipRequiredCSP === 'string') {
+    if (
+      parentCspDocument !== null &&
+      parentCspDocument !== undefined &&
+      typeof parentCspDocument.__zipRequiredCSP === 'string'
+    ) {
       parentRequiredCsp = parentCspDocument.__zipRequiredCSP;
     }
     var ownRequiredCsp = '';
     try {
-      var ownAttr = typeof frame.getAttribute === 'function'
-        ? frame.getAttribute('csp') : null;
+      var ownAttr = typeof frame.getAttribute === 'function' ? frame.getAttribute('csp') : null;
       if (ownAttr !== null && ownAttr !== undefined) {
         ownRequiredCsp = validRequiredCsp(String(ownAttr));
       }
-    } catch (error) { ownRequiredCsp = ''; }
+    } catch (error) {
+      ownRequiredCsp = '';
+    }
     var requiredCsp = combineRequiredCsp(parentRequiredCsp, ownRequiredCsp);
     var frameCspBlocked = false;
-    var frameDirective = (frame.localName === 'object' || frame.localName === 'embed')
-      ? 'object-src' : 'frame-src';
-    if (source.slice(0, 4) === 'src:' && url !== '' && url !== 'about:blank' &&
-        !isJavascript && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-        parentCspDocument !== null && parentCspDocument !== undefined) {
-      var blockedOriginal = globalThis.__zipCSPAllowFetch(parentCspDocument,
-        frameDirective, originalLoadUrl,
-        {effective: frameDirective, element: frame}) === false;
+    var frameDirective =
+      frame.localName === 'object' || frame.localName === 'embed' ? 'object-src' : 'frame-src';
+    if (
+      source.slice(0, 4) === 'src:' &&
+      url !== '' &&
+      url !== 'about:blank' &&
+      !isJavascript &&
+      typeof globalThis.__zipCSPAllowFetch === 'function' &&
+      parentCspDocument !== null &&
+      parentCspDocument !== undefined
+    ) {
+      var blockedOriginal =
+        globalThis.__zipCSPAllowFetch(parentCspDocument, frameDirective, originalLoadUrl, {
+          effective: frameDirective,
+          element: frame,
+        }) === false;
       if (originalLoadUrl !== loadUrl) {
-        frameCspBlocked = globalThis.__zipCSPAllowFetch(parentCspDocument,
-          frameDirective, loadUrl,
-          {effective: frameDirective, element: frame,
-            blockedURI: originalLoadUrl}) === false;
+        frameCspBlocked =
+          globalThis.__zipCSPAllowFetch(parentCspDocument, frameDirective, loadUrl, {
+            effective: frameDirective,
+            element: frame,
+            blockedURI: originalLoadUrl,
+          }) === false;
       } else {
         frameCspBlocked = blockedOriginal;
       }
       if (frameCspBlocked) {
-        try { frame.__zipCspBlocked = true; } catch (error) {}
+        try {
+          frame.__zipCspBlocked = true;
+        } catch (error) {}
       }
     }
     if (frameMixedBlocked) {
       frameCspBlocked = true;
-      try { frame.__zipMixedBlocked = true; } catch (error) {}
+      try {
+        frame.__zipMixedBlocked = true;
+      } catch (error) {}
     }
-    if (!frameCspBlocked && !isJavascript && !isSrcdoc &&
-        (frame.localName === 'object' || frame.localName === 'embed') &&
-        (url === '' || url === 'about:blank') &&
-        typeof globalThis.__zipCSPAllowFetch === 'function' &&
-        parentCspDocument !== null && parentCspDocument !== undefined &&
-        globalThis.__zipCSPAllowFetch(parentCspDocument, 'object-src', url,
-          {effective: 'object-src', element: frame}) === false) {
+    if (
+      !frameCspBlocked &&
+      !isJavascript &&
+      !isSrcdoc &&
+      (frame.localName === 'object' || frame.localName === 'embed') &&
+      (url === '' || url === 'about:blank') &&
+      typeof globalThis.__zipCSPAllowFetch === 'function' &&
+      parentCspDocument !== null &&
+      parentCspDocument !== undefined &&
+      globalThis.__zipCSPAllowFetch(parentCspDocument, 'object-src', url, {
+        effective: 'object-src',
+        element: frame,
+      }) === false
+    ) {
       frameCspBlocked = true;
-      try { frame.__zipCspBlocked = true; } catch (error) {}
+      try {
+        frame.__zipCspBlocked = true;
+      } catch (error) {}
     }
-    var content = !frameCspBlocked &&
+    var content =
+      !frameCspBlocked &&
       typeof globalThis.__zipLoadFrameResource === 'function' &&
-      source.slice(0, 4) === 'src:' && url !== '' && url !== 'about:blank'
-      ? (submission !== undefined && submission !== null
-        ? globalThis.__zipLoadFrameResource(loadUrl, pageUrl, requestPolicy,
-          'POST', submission.contentType, submission.body, requiredCsp) as FrameResource
-        : globalThis.__zipLoadFrameResource(loadUrl, pageUrl, requestPolicy,
-          undefined, undefined, undefined, requiredCsp) as FrameResource) : null;
+      source.slice(0, 4) === 'src:' &&
+      url !== '' &&
+      url !== 'about:blank'
+        ? submission !== undefined && submission !== null
+          ? (globalThis.__zipLoadFrameResource(
+              loadUrl,
+              pageUrl,
+              requestPolicy,
+              'POST',
+              submission.contentType,
+              submission.body,
+              requiredCsp,
+            ) as FrameResource)
+          : (globalThis.__zipLoadFrameResource(
+              loadUrl,
+              pageUrl,
+              requestPolicy,
+              undefined,
+              undefined,
+              undefined,
+              requiredCsp,
+            ) as FrameResource)
+        : null;
     var text;
     var finalUrl = '';
     var responseType = null;
@@ -1863,9 +2273,13 @@
     var responseReportingEndpoints = null;
     var responseReportTo = null;
     var frameAncestorsBlocked = false;
-    if (source.slice(0, 4) === 'src:' && /^blob:/i.test(url) &&
-        typeof globalThis.__zipObjectUrl === 'function' &&
-        typeof Blob !== 'undefined' && typeof (Blob as unknown as { __bytes?: unknown }).__bytes === 'function') {
+    if (
+      source.slice(0, 4) === 'src:' &&
+      /^blob:/i.test(url) &&
+      typeof globalThis.__zipObjectUrl === 'function' &&
+      typeof Blob !== 'undefined' &&
+      typeof (Blob as unknown as { __bytes?: unknown }).__bytes === 'function'
+    ) {
       var blob = globalThis.__zipObjectUrl(url) as { type?: unknown } | null | undefined;
       if (blob === undefined || blob === null) {
         return false;
@@ -1873,8 +2287,7 @@
       var bytes = (Blob as unknown as { __bytes: (value: unknown) => unknown }).__bytes(blob);
       text = new globalThis.TextDecoder('utf-8').decode(bytes as AllowSharedBufferSource);
       finalUrl = url;
-      responseType = typeof blob.type === 'string' && blob.type !== ''
-        ? blob.type : 'text/html';
+      responseType = typeof blob.type === 'string' && blob.type !== '' ? blob.type : 'text/html';
     } else if (frameCspBlocked) {
       text = '';
       responseType = 'text/html';
@@ -1885,48 +2298,58 @@
       }
       text = String(content.text);
       finalUrl = typeof content.url === 'string' ? content.url : '';
-      if (typeof content.referrerPolicy === 'string' &&
-          content.referrerPolicy !== '') {
+      if (typeof content.referrerPolicy === 'string' && content.referrerPolicy !== '') {
         responsePolicy = content.referrerPolicy;
       }
       if (typeof content.refresh === 'string' && content.refresh !== '') {
         responseRefresh = content.refresh;
       }
-      if (typeof content.contentSecurityPolicy === 'string' &&
-          content.contentSecurityPolicy !== '') {
+      if (
+        typeof content.contentSecurityPolicy === 'string' &&
+        content.contentSecurityPolicy !== ''
+      ) {
         responseCsp = content.contentSecurityPolicy;
       }
-      if (typeof content.contentSecurityPolicyReportOnly === 'string' &&
-          content.contentSecurityPolicyReportOnly !== '') {
+      if (
+        typeof content.contentSecurityPolicyReportOnly === 'string' &&
+        content.contentSecurityPolicyReportOnly !== ''
+      ) {
         responseCspReportOnly = content.contentSecurityPolicyReportOnly;
       }
-      if (typeof content.allowCspFrom === 'string' &&
-          content.allowCspFrom !== '') {
+      if (typeof content.allowCspFrom === 'string' && content.allowCspFrom !== '') {
         responseAllowCspFrom = content.allowCspFrom;
       }
-      if (typeof content.reportingEndpoints === 'string' &&
-          content.reportingEndpoints !== '') {
+      if (typeof content.reportingEndpoints === 'string' && content.reportingEndpoints !== '') {
         responseReportingEndpoints = content.reportingEndpoints;
       }
-      if (typeof content.reportTo === 'string' &&
-          content.reportTo !== '') {
+      if (typeof content.reportTo === 'string' && content.reportTo !== '') {
         responseReportTo = content.reportTo;
       }
       if (typeof content.contentType === 'string') {
-        responseCharset = typeof globalThis.__zipMimeCharset === 'function'
-          ? globalThis.__zipMimeCharset(content.contentType) as string | null : null;
+        responseCharset =
+          typeof globalThis.__zipMimeCharset === 'function'
+            ? (globalThis.__zipMimeCharset(content.contentType) as string | null)
+            : null;
         responseType = content.contentType.split(';')[0]!.trim().toLowerCase();
       }
-      var redirectDirective = submission !== undefined && submission !== null
-        ? 'form-action' : frameDirective;
-      if (finalUrl !== '' && finalUrl !== loadUrl &&
-          parentCspDocument !== null && parentCspDocument !== undefined &&
-          typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          globalThis.__zipCSPAllowFetch(parentCspDocument, redirectDirective,
-            finalUrl, {effective: redirectDirective, element: frame,
-              blockedURI: loadUrl}) === false) {
+      var redirectDirective =
+        submission !== undefined && submission !== null ? 'form-action' : frameDirective;
+      if (
+        finalUrl !== '' &&
+        finalUrl !== loadUrl &&
+        parentCspDocument !== null &&
+        parentCspDocument !== undefined &&
+        typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(parentCspDocument, redirectDirective, finalUrl, {
+          effective: redirectDirective,
+          element: frame,
+          blockedURI: loadUrl,
+        }) === false
+      ) {
         frameCspBlocked = true;
-        try { frame.__zipCspBlocked = true; } catch (error) {}
+        try {
+          frame.__zipCspBlocked = true;
+        } catch (error) {}
       }
     } else if (source.slice(0, 4) === 'src:' && /^javascript:/i.test(url)) {
       // A `javascript:` URL replaces the frame document with the text of its
@@ -1965,9 +2388,12 @@
         return false;
       }
     }
-    if (!frameCspBlocked && requiredCsp !== '' &&
-        ((content !== null && content !== undefined) ||
-         (source.slice(0, 4) === 'src:' && /^blob:/i.test(url)))) {
+    if (
+      !frameCspBlocked &&
+      requiredCsp !== '' &&
+      ((content !== null && content !== undefined) ||
+        (source.slice(0, 4) === 'src:' && /^blob:/i.test(url)))
+    ) {
       var enforcementTexts = [];
       if (responseCsp !== null) {
         var rawPolicies = responseCsp.split('\n');
@@ -1978,8 +2404,12 @@
         }
       }
       var enforcementDecision = requiredCspEnforced(
-        requiredCsp, enforcementTexts, originOfUrl(finalUrl || loadUrl),
-        finalUrl || loadUrl, responseAllowCspFrom);
+        requiredCsp,
+        enforcementTexts,
+        originOfUrl(finalUrl || loadUrl),
+        finalUrl || loadUrl,
+        responseAllowCspFrom,
+      );
       if (!enforcementDecision.allowed) {
         frameCspBlocked = true;
         try {
@@ -1987,8 +2417,10 @@
           frame.__zipCspOpaqueBlocked = true;
         } catch (error) {}
       } else if (enforcementDecision.applyRequired) {
-        responseCsp = responseCsp === null || responseCsp === ''
-          ? requiredCsp : responseCsp + '\n' + requiredCsp;
+        responseCsp =
+          responseCsp === null || responseCsp === ''
+            ? requiredCsp
+            : responseCsp + '\n' + requiredCsp;
       }
     }
     if (frameCspBlocked) {
@@ -1999,51 +2431,85 @@
       responseCspReportOnly = null;
       responseRefresh = null;
     }
-    if (frame.__zipPopup !== true &&
-        (responseCsp !== null || responseCspReportOnly !== null) &&
-        typeof globalThis.__zipCSPFrameAncestorsAllowed === 'function') {
+    if (
+      frame.__zipPopup !== true &&
+      (responseCsp !== null || responseCspReportOnly !== null) &&
+      typeof globalThis.__zipCSPFrameAncestorsAllowed === 'function'
+    ) {
       var ancestors = [];
       var ancestorWindow: unknown = globalThis;
       var ancestorGuard = 0;
       while (ancestorWindow && ancestorGuard < 32) {
         ancestorGuard += 1;
-        if (((ancestorWindow as Record<string, unknown>)['__zipOpaqueOrigin'] as unknown) === true) {
+        if (
+          ((ancestorWindow as Record<string, unknown>)['__zipOpaqueOrigin'] as unknown) === true
+        ) {
           ancestors.push('null');
         } else {
           var ancestorUrl = '';
           try {
-            ancestorUrl = (ancestorWindow as unknown as { location?: { href?: string } }).location && (ancestorWindow as unknown as { location: { href?: string } }).location.href || '';
+            ancestorUrl =
+              ((ancestorWindow as unknown as { location?: { href?: string } }).location &&
+                (ancestorWindow as unknown as { location: { href?: string } }).location.href) ||
+              '';
           } catch (error) {}
           if (ancestorUrl === '') {
-            try { ancestorUrl = ((ancestorWindow as Record<string, unknown>)['__zipRealmDocumentUrl'] as string | undefined) || ''; } catch (error) {}
+            try {
+              ancestorUrl =
+                ((ancestorWindow as Record<string, unknown>)['__zipRealmDocumentUrl'] as
+                  | string
+                  | undefined) || '';
+            } catch (error) {}
           }
           ancestors.push(ancestorUrl || 'null');
         }
         var parentWindow: unknown = null;
-        try { parentWindow = (ancestorWindow as unknown as { parent?: unknown }).parent; } catch (error) { parentWindow = null; }
+        try {
+          parentWindow = (ancestorWindow as unknown as { parent?: unknown }).parent;
+        } catch (error) {
+          parentWindow = null;
+        }
         if (!parentWindow || parentWindow === ancestorWindow) break;
         ancestorWindow = parentWindow;
       }
       if (ancestors.length > 0) {
         var reportAncestor = ancestors.length > 0 ? ancestors[0] : '';
-        if (responseCsp !== null &&
-            !globalThis.__zipCSPFrameAncestorsAllowed(
-              responseCsp, ancestors, finalUrl || loadUrl)) {
+        if (
+          responseCsp !== null &&
+          !globalThis.__zipCSPFrameAncestorsAllowed(responseCsp, ancestors, finalUrl || loadUrl)
+        ) {
           frameAncestorsBlocked = true;
-          try { frame.__zipCspBlocked = true; } catch (error) {}
+          try {
+            frame.__zipCspBlocked = true;
+          } catch (error) {}
           if (typeof globalThis.__zipCSPReportFrameAncestors === 'function') {
             globalThis.__zipCSPReportFrameAncestors(
-              responseCsp, 'enforce', finalUrl || loadUrl, reportAncestor,
-              responseReportingEndpoints, responseReportTo);
+              responseCsp,
+              'enforce',
+              finalUrl || loadUrl,
+              reportAncestor,
+              responseReportingEndpoints,
+              responseReportTo,
+            );
           }
         }
-        if (responseCspReportOnly !== null &&
-            !globalThis.__zipCSPFrameAncestorsAllowed(
-              responseCspReportOnly, ancestors, finalUrl || loadUrl) &&
-            typeof globalThis.__zipCSPReportFrameAncestors === 'function') {
+        if (
+          responseCspReportOnly !== null &&
+          !globalThis.__zipCSPFrameAncestorsAllowed(
+            responseCspReportOnly,
+            ancestors,
+            finalUrl || loadUrl,
+          ) &&
+          typeof globalThis.__zipCSPReportFrameAncestors === 'function'
+        ) {
           globalThis.__zipCSPReportFrameAncestors(
-            responseCspReportOnly, 'report-only', finalUrl || loadUrl, reportAncestor,
-            responseReportingEndpoints, responseReportTo);
+            responseCspReportOnly,
+            'report-only',
+            finalUrl || loadUrl,
+            reportAncestor,
+            responseReportingEndpoints,
+            responseReportTo,
+          );
         }
       }
     }
@@ -2054,21 +2520,23 @@
     // A text/plain resource is a text document: its markup is text, not
     // elements. The text is escaped so the HTML parser builds one text node.
     if (responseType === 'text/plain') {
-      var escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+      var escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       parsed = globalThis.__zipParseHTML(
-        '<!doctype html><meta charset=utf-8><body>' + escaped + '</body>') as ParsedDocument | null;
+        '<!doctype html><meta charset=utf-8><body>' + escaped + '</body>',
+      ) as ParsedDocument | null;
     }
     // An XML, SVG or XHTML resource is parsed as XML, like a browser does; a
     // source that the XML parser rejects falls back to HTML, which gives the
     // document a `body` that a test can still walk.
-    var xmlType = responseType !== null &&
-      /(^|\/)([a-z0-9.+-]*\+)?xml$/.test(responseType as string);
+    var xmlType =
+      responseType !== null && /(^|\/)([a-z0-9.+-]*\+)?xml$/.test(responseType as string);
     var wantsXml = xmlType || /\.(xml|svg|xhtml)$/i.test(path);
     if (parsed === null && wantsXml) {
       parsed = globalThis.__zipParseXML(text) as ParsedDocument | null;
-      if ((parsed === null || parsed === undefined) &&
-          typeof globalThis.__zipParseXMLError === 'function') {
+      if (
+        (parsed === null || parsed === undefined) &&
+        typeof globalThis.__zipParseXMLError === 'function'
+      ) {
         parsed = globalThis.__zipParseXMLError() as ParsedDocument | null;
       }
     }
@@ -2087,7 +2555,9 @@
       return false;
     }
     var firstBuild = frame.__zipBuiltOnce !== true;
-    try { frame.__zipBuiltOnce = true; } catch (error) {}
+    try {
+      frame.__zipBuiltOnce = true;
+    } catch (error) {}
     if (firstBuild && !isSrcdoc && (url === '' || url === 'about:blank')) {
       window_.__zipInitialAboutBlank = true;
     }
@@ -2099,7 +2569,9 @@
     }
     var sandbox = plainGet(frame, 'sandbox');
     if (sandbox !== null) {
-      var sandboxTokens = String(sandbox).toLowerCase().split(/[\t\n\f\r ]+/);
+      var sandboxTokens = String(sandbox)
+        .toLowerCase()
+        .split(/[\t\n\f\r ]+/);
       if (sandboxTokens.indexOf('allow-same-origin') === -1) {
         window_.__zipOpaqueOrigin = true;
       }
@@ -2108,25 +2580,33 @@
       window_.__zipOpaqueOrigin = true;
       window_.__zipCspOpaqueBlocked = true;
     }
-    var popupFrame = frame.__zipPopup === true ||
+    var popupFrame =
+      frame.__zipPopup === true ||
       (frame.__zipPopupOpener !== undefined && frame.__zipPopupOpener !== null);
     Object.defineProperty(window_, 'parent', {
       value: popupFrame ? window_ : globalThis,
-      writable: true, configurable: true
+      writable: true,
+      configurable: true,
     });
     Object.defineProperty(window_, 'top', {
-      value: popupFrame ? window_ : (globalThis.top || globalThis),
-      writable: true, configurable: true
+      value: popupFrame ? window_ : globalThis.top || globalThis,
+      writable: true,
+      configurable: true,
     });
     window_.frameElement = frame;
     for (var index = 0; index < TIMERS.length; index++) {
       var name = TIMERS[index]!;
-      if (typeof (globalThis as unknown as Record<string, unknown>)[name] === 'function' && typeof (window_ as unknown as Record<string, unknown>)[name] !== 'function') {
+      if (
+        typeof (globalThis as unknown as Record<string, unknown>)[name] === 'function' &&
+        typeof (window_ as unknown as Record<string, unknown>)[name] !== 'function'
+      ) {
         (window_ as unknown as Record<string, unknown>)[name] = timerFor(name, window_);
       }
     }
     if (typeof window_.requestAnimationFrame !== 'function') {
-      window_.requestAnimationFrame = function (callback: (this: FrameWindow, time: number) => unknown) {
+      window_.requestAnimationFrame = function (
+        callback: (this: FrameWindow, time: number) => unknown,
+      ) {
         var frameWindow = window_ as FrameWindow;
         var run = function (time: number) {
           try {
@@ -2140,7 +2620,9 @@
           return globalThis.requestAnimationFrame(run);
         }
         if (typeof setTimeout === 'function') {
-          return setTimeout(function () { run(Date.now()); }, 0);
+          return setTimeout(function () {
+            run(Date.now());
+          }, 0);
         }
         run(Date.now());
         return 0;
@@ -2158,9 +2640,10 @@
         var here = globalThis.location && globalThis.location.href;
         var target = finalUrl !== '' ? finalUrl : url;
         var hashAt = url.indexOf('#');
-        var resolved = typeof here === 'string' && here !== ''
-          ? new globalThis.URL(target, here)
-          : new globalThis.URL(target);
+        var resolved =
+          typeof here === 'string' && here !== ''
+            ? new globalThis.URL(target, here)
+            : new globalThis.URL(target);
         if (resolved.hash === '' && hashAt >= 0) {
           resolved.hash = url.slice(hashAt);
         }
@@ -2171,7 +2654,12 @@
       } catch (error) {}
     } else if (isSrcdoc) {
       window_.__zipRealmDocumentUrl = 'about:srcdoc';
-      installLocation(window_, frame, parseLocation('about:srcdoc', 'about:srcdoc'), 'about:srcdoc');
+      installLocation(
+        window_,
+        frame,
+        parseLocation('about:srcdoc', 'about:srcdoc'),
+        'about:srcdoc',
+      );
     } else {
       if (isJavascript) window_.__zipInitialJavascriptUrl = true;
       // A frame with no source has the initial empty document, whose address
@@ -2193,14 +2681,14 @@
     if (typeof text === 'string') {
       document_.__zipSourceHTML = text;
     }
-    if (url !== '' && url !== 'about:blank' && !isJavascript &&
-        source.slice(0, 4) === 'src:') {
+    if (url !== '' && url !== 'about:blank' && !isJavascript && source.slice(0, 4) === 'src:') {
       document_.__zipReferrerPolicy = responsePolicy === null ? '' : responsePolicy;
     } else {
       var parentDocument = (frame.ownerDocument || globalThis.document) as FrameDocument;
-      var inheritedPolicy = parentDocument &&
-        typeof parentDocument.__zipReferrerPolicy === 'string'
-        ? parentDocument.__zipReferrerPolicy : '';
+      var inheritedPolicy =
+        parentDocument && typeof parentDocument.__zipReferrerPolicy === 'string'
+          ? parentDocument.__zipReferrerPolicy
+          : '';
       var entryPolicy = null;
       try {
         if (frame.__zipNavigationEntryPolicy !== undefined) {
@@ -2208,12 +2696,14 @@
           delete frame.__zipNavigationEntryPolicy;
         }
       } catch (error) {}
-      var popupPolicy = frame.__zipPopup === true &&
-        typeof frame.__zipPopupPolicy === 'string' && frame.__zipPopupPolicy !== ''
-        ? frame.__zipPopupPolicy : null;
+      var popupPolicy =
+        frame.__zipPopup === true &&
+        typeof frame.__zipPopupPolicy === 'string' &&
+        frame.__zipPopupPolicy !== ''
+          ? frame.__zipPopupPolicy
+          : null;
       document_.__zipReferrerPolicy =
-        popupPolicy !== null ? popupPolicy
-          : entryPolicy !== null ? entryPolicy : inheritedPolicy;
+        popupPolicy !== null ? popupPolicy : entryPolicy !== null ? entryPolicy : inheritedPolicy;
     }
     document_.__zipEntryReferrerPolicy = document_.__zipReferrerPolicy;
     if (typeof window_.__zipNavigationReset === 'function') {
@@ -2222,7 +2712,10 @@
     if (typeof window_.__zipHistoryReset === 'function') {
       window_.__zipHistoryReset(1);
     }
-    var transfer = frame.__zipNavigationTransfer as { mode?: string; targetIndex?: unknown } | null | undefined;
+    var transfer = frame.__zipNavigationTransfer as
+      | { mode?: string; targetIndex?: unknown }
+      | null
+      | undefined;
     var performanceType = 'navigate';
     if (transfer !== undefined && transfer !== null) {
       if (transfer.mode === 'reload') performanceType = 'reload';
@@ -2231,32 +2724,47 @@
     if (typeof window_.performance !== 'object' || window_.performance === null) {
       Object.defineProperty(window_, 'performance', {
         value: {
-          now: function () { return Date.now(); },
+          now: function () {
+            return Date.now();
+          },
           mark: function () {},
           measure: function () {},
-          getEntries: function () { return []; },
-          getEntriesByName: function () { return []; },
+          getEntries: function () {
+            return [];
+          },
+          getEntriesByName: function () {
+            return [];
+          },
           getEntriesByType: function (type: unknown) {
             if (type === 'navigation') {
-              return [{
-                name: (window_ as FrameWindow).__zipRealmDocumentUrl || '',
-                entryType: 'navigation',
-                type: performanceType
-              }];
+              return [
+                {
+                  name: (window_ as FrameWindow).__zipRealmDocumentUrl || '',
+                  entryType: 'navigation',
+                  type: performanceType,
+                },
+              ];
             }
             return [];
-          }
+          },
         },
         writable: true,
-        configurable: true
+        configurable: true,
       });
     }
-    if (transfer !== undefined && transfer !== null &&
-        typeof window_.__zipNavigationImport === 'function') {
+    if (
+      transfer !== undefined &&
+      transfer !== null &&
+      typeof window_.__zipNavigationImport === 'function'
+    ) {
       var importUrl = finalUrl !== '' ? finalUrl : url;
       if (importUrl === '') importUrl = (window_.__zipRealmDocumentUrl as string) || 'about:blank';
-      window_.__zipNavigationImport(transfer, importUrl,
-        transfer.mode || 'push', transfer.targetIndex);
+      window_.__zipNavigationImport(
+        transfer,
+        importUrl,
+        transfer.mode || 'push',
+        transfer.targetIndex,
+      );
       try {
         delete frame.__zipNavigationTransfer;
       } catch (error) {}
@@ -2291,18 +2799,25 @@
       if (frame.__zipPopup === true && typeof frame.__zipPopupReferrer === 'string') {
         referrer = frame.__zipPopupReferrer;
       }
-    } else if (content !== null && content !== undefined && pageUrl !== '' &&
-        typeof globalThis.__zipReferrerFor === 'function') {
+    } else if (
+      content !== null &&
+      content !== undefined &&
+      pageUrl !== '' &&
+      typeof globalThis.__zipReferrerFor === 'function'
+    ) {
       // Each hop of a redirect chain strips the referrer of the hop before,
       // as the network layer does, so `document.referrer` and the sent
       // `Referer` field agree.
-      var hopList = typeof content.urlList === 'string' && content.urlList !== ''
-        ? content.urlList.split('\n') : [finalUrl !== '' ? finalUrl : loadUrl];
+      var hopList =
+        typeof content.urlList === 'string' && content.urlList !== ''
+          ? content.urlList.split('\n')
+          : [finalUrl !== '' ? finalUrl : loadUrl];
       var currentReferrer = pageUrl;
       for (var hopIndex = 0; hopIndex < hopList.length; hopIndex++) {
         if (hopList[hopIndex] === '') continue;
-        currentReferrer = String(globalThis.__zipReferrerFor(
-          currentReferrer, requestPolicy, hopList[hopIndex]) || '');
+        currentReferrer = String(
+          globalThis.__zipReferrerFor(currentReferrer, requestPolicy, hopList[hopIndex]) || '',
+        );
         if (currentReferrer === '') break;
       }
       referrer = currentReferrer;
@@ -2315,12 +2830,19 @@
       document_.__zipReportTo = responseReportTo;
     }
     var secureParentDoc = frame.ownerDocument || globalThis.document;
-    var secureInherit = isSrcdoc || url === '' || url === 'about:blank' ||
-      /^blob:/i.test(url) || /^data:/i.test(url) || isJavascript;
+    var secureInherit =
+      isSrcdoc ||
+      url === '' ||
+      url === 'about:blank' ||
+      /^blob:/i.test(url) ||
+      /^data:/i.test(url) ||
+      isJavascript;
     if (typeof window_.__zipSecureContextFromUrl === 'function') {
       if (secureInherit) {
-        document_.__zipSecureContext = typeof window_.__zipSecureContextOf === 'function'
-          ? window_.__zipSecureContextOf(secureParentDoc) === true : true;
+        document_.__zipSecureContext =
+          typeof window_.__zipSecureContextOf === 'function'
+            ? window_.__zipSecureContextOf(secureParentDoc) === true
+            : true;
       } else {
         document_.__zipSecureContext =
           window_.__zipSecureContextFromUrl(finalUrl !== '' ? finalUrl : url) === true;
@@ -2328,8 +2850,13 @@
     }
     if (typeof window_.__zipCSPAddPolicy === 'function') {
       var policyParent = frame.ownerDocument || globalThis.document;
-      var inherit = isSrcdoc || url === '' || url === 'about:blank' ||
-        /^blob:/i.test(url) || /^data:/i.test(url) || isJavascript;
+      var inherit =
+        isSrcdoc ||
+        url === '' ||
+        url === 'about:blank' ||
+        /^blob:/i.test(url) ||
+        /^data:/i.test(url) ||
+        isJavascript;
       if (inherit && typeof window_.__zipCSPInherit === 'function') {
         window_.__zipCSPInherit(policyParent, document_);
       }
@@ -2361,17 +2888,20 @@
       document_.__zipRefreshHeader = responseRefresh;
     }
     if (document_.__zipCompatMode === undefined) {
-      document_.__zipCompatMode =
-        document_.doctype === null ? 'BackCompat' : 'CSS1Compat';
+      document_.__zipCompatMode = document_.doctype === null ? 'BackCompat' : 'CSS1Compat';
     }
     FRAMES_OF.set(document_, frame);
     var frameName = plainGet(frame, 'name');
     frameName = frameName === null ? '' : String(frameName);
     Object.defineProperty(window_, 'name', {
-      get: function () { return frameName; },
-      set: function (value) { frameName = String(value); },
+      get: function () {
+        return frameName;
+      },
+      set: function (value) {
+        frameName = String(value);
+      },
       enumerable: true,
-      configurable: true
+      configurable: true,
     });
     // `opener` is an own accessor on a frame window: it answers null, and the
     // first write replaces it with a data property, as a `WindowProxy` does.
@@ -2381,26 +2911,36 @@
     var popupOpener = frame.__zipPopupOpener;
     var initialOpener = popupOpener === undefined ? null : popupOpener;
     Object.defineProperty(window_, 'opener', {
-      get: function () { return initialOpener; },
+      get: function () {
+        return initialOpener;
+      },
       set: function (value) {
         Object.defineProperty(openerWindow, 'opener', {
-          value: value, writable: true, enumerable: true, configurable: true
+          value: value,
+          writable: true,
+          enumerable: true,
+          configurable: true,
         });
       },
       enumerable: true,
-      configurable: true
+      configurable: true,
     });
     window_.__zipFrameActive = true;
     WINDOWS.set(frame, window_);
     DOCUMENTS.set(frame, document_);
     ROOTS.set(frame, parsed.__node);
-    if (typeof frame.__zipReloadKey === 'string' &&
-        typeof window_.__zipNavigationReuse === 'function') {
+    if (
+      typeof frame.__zipReloadKey === 'string' &&
+      typeof window_.__zipNavigationReuse === 'function'
+    ) {
       window_.__zipNavigationReuse(frame.__zipReloadKey, frame.__zipReloadId);
     }
-    if (typeof window_.__zipNavigationReuse === 'function' &&
-        transfer !== undefined && transfer !== null &&
-        transfer.mode === 'reload') {
+    if (
+      typeof window_.__zipNavigationReuse === 'function' &&
+      transfer !== undefined &&
+      transfer !== null &&
+      transfer.mode === 'reload'
+    ) {
       var currentEntry = window_.navigation && window_.navigation.currentEntry;
       if (currentEntry) {
         window_.__zipNavigationReuse(currentEntry.key, currentEntry.id);
@@ -2420,8 +2960,15 @@
         historyTargetIndex = transfer.targetIndex;
       }
     }
-    recordFrameHistory(frame, window_, document_, parsed.__node, source,
-      historyMode, historyTargetIndex);
+    recordFrameHistory(
+      frame,
+      window_,
+      document_,
+      parsed.__node,
+      source,
+      historyMode,
+      historyTargetIndex,
+    );
     runScripts(frame);
     // Child frames belong to the realm of this document, so their parent and
     // event source are this frame, not the page that built the outer frame.
@@ -2434,18 +2981,20 @@
     return true;
   }
 
-
   function reset(frame: FrameElement, source: string): void {
     firePendingUnload(frame, true);
     var oldWindow = WINDOWS.get(frame) as FrameWindow | null | undefined;
     if (oldWindow !== null && oldWindow !== undefined) {
-      if (typeof oldWindow.__zipNavigationExport === 'function' &&
-          (frame.__zipNavigationTransfer === undefined ||
-           frame.__zipNavigationTransfer === null)) {
+      if (
+        typeof oldWindow.__zipNavigationExport === 'function' &&
+        (frame.__zipNavigationTransfer === undefined || frame.__zipNavigationTransfer === null)
+      ) {
         try {
           var transfer = oldWindow.__zipNavigationExport();
-          transfer.mode = source.slice(0, 4) === 'src:' &&
-            /^javascript:/i.test(source.slice(4)) ? 'javascript' : 'push';
+          transfer.mode =
+            source.slice(0, 4) === 'src:' && /^javascript:/i.test(source.slice(4))
+              ? 'javascript'
+              : 'push';
           frame.__zipNavigationTransfer = transfer;
         } catch (error) {}
       }
@@ -2477,8 +3026,7 @@
     // A host that gave a loader has the resource at once, so the frame builds
     // its document when the page reads it. A host without one navigates the
     // frame, and the document arrives with the load.
-    if (typeof globalThis.__zipHasFrameLoader === 'function' &&
-        globalThis.__zipHasFrameLoader()) {
+    if (typeof globalThis.__zipHasFrameLoader === 'function' && globalThis.__zipHasFrameLoader()) {
       return true;
     }
     var src = plainGet(frame, 'src');
@@ -2544,9 +3092,11 @@
       script.__zipParserInserted = true;
       if (source === null) {
         text = script.textContent;
-        if (scriptWindow &&
-            typeof scriptWindow.__zipCSPAllowScript === 'function' &&
-            scriptWindow.__zipCSPAllowScript(script, null, text) === false) {
+        if (
+          scriptWindow &&
+          typeof scriptWindow.__zipCSPAllowScript === 'function' &&
+          scriptWindow.__zipCSPAllowScript(script, null, text) === false
+        ) {
           SCRIPTED_SCRIPTS.add(script);
           continue;
         }
@@ -2558,23 +3108,29 @@
             resolvedSource = new globalThis.URL(source, base).href;
           }
         } catch (error) {}
-        if (scriptWindow &&
-            typeof scriptWindow.__zipCSPAllowScript === 'function' &&
-            scriptWindow.__zipCSPAllowScript(script, resolvedSource, null) === false) {
+        if (
+          scriptWindow &&
+          typeof scriptWindow.__zipCSPAllowScript === 'function' &&
+          scriptWindow.__zipCSPAllowScript(script, resolvedSource, null) === false
+        ) {
           SCRIPTED_SCRIPTS.add(script);
           continue;
         }
         var framePage = referrerPageUrl();
-        var framePolicy = typeof globalThis.__zipReferrerPolicyOf === 'function'
-          ? globalThis.__zipReferrerPolicyOf(document_) : 'strict-origin-when-cross-origin';
-        text = globalThis.__zipLoadFrameScriptSource(
-          resolvedSource, framePage, framePolicy);
+        var framePolicy =
+          typeof globalThis.__zipReferrerPolicyOf === 'function'
+            ? globalThis.__zipReferrerPolicyOf(document_)
+            : 'strict-origin-when-cross-origin';
+        text = globalThis.__zipLoadFrameScriptSource(resolvedSource, framePage, framePolicy);
       }
       if (typeof text !== 'string' || text.replace(/\s/g, '') === '') {
         continue;
       }
-      if (source === null && scriptWindow &&
-          typeof scriptWindow.__zipCSPInlinePosition === 'function') {
+      if (
+        source === null &&
+        scriptWindow &&
+        typeof scriptWindow.__zipCSPInlinePosition === 'function'
+      ) {
         var framePosition = scriptWindow.__zipCSPInlinePosition(document_, text);
         if (framePosition && framePosition.lineNumber) {
           document_.__zipCurrentScriptPosition = framePosition;
@@ -2592,17 +3148,23 @@
       var moduleWindow = WINDOWS.get(frame) as FrameWindow | undefined;
       var moduleBase = document_.baseURI;
       if (typeof moduleBase !== 'string' || moduleBase === '') {
-        moduleBase = moduleWindow && typeof moduleWindow.__zipRealmDocumentUrl === 'string'
-          ? moduleWindow.__zipRealmDocumentUrl : '';
+        moduleBase =
+          moduleWindow && typeof moduleWindow.__zipRealmDocumentUrl === 'string'
+            ? moduleWindow.__zipRealmDocumentUrl
+            : '';
       }
       var modulePage = referrerPageUrl();
-      var modulePolicy = typeof globalThis.__zipReferrerPolicyOf === 'function'
-        ? globalThis.__zipReferrerPolicyOf(document_) : 'strict-origin-when-cross-origin';
+      var modulePolicy =
+        typeof globalThis.__zipReferrerPolicyOf === 'function'
+          ? globalThis.__zipReferrerPolicyOf(document_)
+          : 'strict-origin-when-cross-origin';
       if (moduleSource === null) {
         moduleText = moduleScript.textContent;
-        if (moduleWindow &&
-            typeof moduleWindow.__zipCSPAllowScript === 'function' &&
-            moduleWindow.__zipCSPAllowScript(moduleScript, null, moduleText) === false) {
+        if (
+          moduleWindow &&
+          typeof moduleWindow.__zipCSPAllowScript === 'function' &&
+          moduleWindow.__zipCSPAllowScript(moduleScript, null, moduleText) === false
+        ) {
           SCRIPTED_SCRIPTS.add(moduleScript);
           continue;
         }
@@ -2613,34 +3175,46 @@
             resolvedModule = new globalThis.URL(moduleSource, moduleBase).href;
           }
         } catch (error) {}
-        if (moduleWindow &&
-            typeof moduleWindow.__zipCSPAllowScript === 'function' &&
-            moduleWindow.__zipCSPAllowScript(moduleScript, resolvedModule, null) === false) {
+        if (
+          moduleWindow &&
+          typeof moduleWindow.__zipCSPAllowScript === 'function' &&
+          moduleWindow.__zipCSPAllowScript(moduleScript, resolvedModule, null) === false
+        ) {
           SCRIPTED_SCRIPTS.add(moduleScript);
           continue;
         }
         moduleBase = resolvedModule;
         moduleText = globalThis.__zipLoadFrameScriptSource(
-          resolvedModule, modulePage, modulePolicy);
+          resolvedModule,
+          modulePage,
+          modulePolicy,
+        );
       }
       if (typeof moduleText !== 'string' || moduleText.replace(/\s/g, '') === '') {
         continue;
       }
       SCRIPTED_SCRIPTS.add(moduleScript);
-      globalThis.__zipEvalModuleInFrame(
-        root, moduleText, moduleBase, modulePage, modulePolicy);
+      globalThis.__zipEvalModuleInFrame(root, moduleText, moduleBase, modulePage, modulePolicy);
     }
   }
 
   // Runs the scripts that a `document.write` added to a frame document. The
   // frame module of the page owns the frame table, so a frame realm forwards
   // the request to its parent.
-  (globalThis as unknown as Record<string, unknown>)['__zipRunDocumentScripts'] = function (document_: unknown): unknown {
+  (globalThis as unknown as Record<string, unknown>)['__zipRunDocumentScripts'] = function (
+    document_: unknown,
+  ): unknown {
     var frame = FRAMES_OF.get(document_ as object) as FrameElement | undefined;
-    if (frame === undefined && globalThis.parent &&
-        (globalThis.parent as unknown) !== globalThis &&
-        typeof (globalThis.parent as unknown as { __zipRunDocumentScripts?: unknown }).__zipRunDocumentScripts === 'function') {
-      return (globalThis.parent as unknown as { __zipRunDocumentScripts: (document_: unknown) => unknown }).__zipRunDocumentScripts(document_);
+    if (
+      frame === undefined &&
+      globalThis.parent &&
+      (globalThis.parent as unknown) !== globalThis &&
+      typeof (globalThis.parent as unknown as { __zipRunDocumentScripts?: unknown })
+        .__zipRunDocumentScripts === 'function'
+    ) {
+      return (
+        globalThis.parent as unknown as { __zipRunDocumentScripts: (document_: unknown) => unknown }
+      ).__zipRunDocumentScripts(document_);
     }
     if (frame !== undefined) runScripts(frame);
     return undefined;
@@ -2683,8 +3257,12 @@
     FIRING += 1;
     try {
       var frameDocument = DOCUMENTS.get(frame) as FrameDocument | undefined;
-      if (frameDocument !== undefined && frameDocument !== null &&
-          window_ !== undefined && window_ !== null) {
+      if (
+        frameDocument !== undefined &&
+        frameDocument !== null &&
+        window_ !== undefined &&
+        window_ !== null
+      ) {
         frameDocument.__zipReadyState = 'interactive';
         frameDocument.dispatchEvent(new window_.Event('readystatechange'));
         frameDocument.dispatchEvent(new window_.Event('DOMContentLoaded'));
@@ -2722,15 +3300,21 @@
         scheduleMetaRefresh(frame, window_);
       };
       var pendingImages = function () {
-        if (frameDocument === undefined || frameDocument === null ||
-            typeof frameDocument.querySelectorAll !== 'function') {
+        if (
+          frameDocument === undefined ||
+          frameDocument === null ||
+          typeof frameDocument.querySelectorAll !== 'function'
+        ) {
           return false;
         }
-        var check: ((this: unknown, img: unknown) => unknown) | null = window_ !== undefined && window_ !== null &&
+        var check: ((this: unknown, img: unknown) => unknown) | null =
+          window_ !== undefined &&
+          window_ !== null &&
           typeof window_.__zipImageComplete === 'function'
-          ? window_.__zipImageComplete
-          : (typeof globalThis.__zipImageComplete === 'function'
-            ? (globalThis.__zipImageComplete as (this: unknown, img: unknown) => unknown) : null);
+            ? window_.__zipImageComplete
+            : typeof globalThis.__zipImageComplete === 'function'
+              ? (globalThis.__zipImageComplete as (this: unknown, img: unknown) => unknown)
+              : null;
         if (check === null) return false;
         var images = frameDocument.querySelectorAll('img');
         for (var index = 0; index < images.length; index++) {
@@ -2765,9 +3349,11 @@
     var match = /^(\d+(?:\.\d+)?)\s*(?:[;,]\s*url\s*=\s*(.*))?$/i.exec(String(text).trim());
     if (match === null) return null;
     var target = match[2] === undefined ? '' : match[2]!.trim();
-    if (target.length >= 2 &&
-        ((target.charAt(0) === '"' && target.charAt(target.length - 1) === '"') ||
-         (target.charAt(0) === "'" && target.charAt(target.length - 1) === "'"))) {
+    if (
+      target.length >= 2 &&
+      ((target.charAt(0) === '"' && target.charAt(target.length - 1) === '"') ||
+        (target.charAt(0) === "'" && target.charAt(target.length - 1) === "'"))
+    ) {
       target = target.slice(1, -1);
     }
     var delay = Math.round(Number(match[1]!) * 1000);
@@ -2778,7 +3364,12 @@
   // A refresh reloads the frame at its target, or reloads it in place when the
   // target is empty. The request uses the refreshing document as referrer and
   // its referrer policy.
-  function scheduleRefresh(frame: FrameElement, window_: FrameWindow, document_: FrameDocument | null | undefined, parsed: { delay: number; target: string } | null): void {
+  function scheduleRefresh(
+    frame: FrameElement,
+    window_: FrameWindow,
+    document_: FrameDocument | null | undefined,
+    parsed: { delay: number; target: string } | null,
+  ): void {
     if (parsed === null) return;
     var delay = parsed.delay;
     var target = parsed.target;
@@ -2787,17 +3378,20 @@
       try {
         if (frame.isConnected === false) return;
         if (target === '') {
-          if (reloadWindow.navigation &&
-              typeof reloadWindow.navigation.reload === 'function') {
+          if (reloadWindow.navigation && typeof reloadWindow.navigation.reload === 'function') {
             reloadWindow.navigation.reload();
           }
           return;
         }
         var docUrl = '';
         try {
-          if (document_ && typeof document_.URL === 'string' &&
-              document_.URL !== '' && document_.URL !== 'about:blank' &&
-              document_.URL !== 'about:srcdoc') {
+          if (
+            document_ &&
+            typeof document_.URL === 'string' &&
+            document_.URL !== '' &&
+            document_.URL !== 'about:blank' &&
+            document_.URL !== 'about:srcdoc'
+          ) {
             docUrl = document_.URL;
           }
         } catch (error) {}
@@ -2806,13 +3400,14 @@
         try {
           resolved = new globalThis.URL(target, docUrl || undefined).href;
         } catch (error) {}
-        var policy = typeof globalThis.__zipReferrerPolicyOf === 'function'
-          ? globalThis.__zipReferrerPolicyOf(document_)
-          : 'strict-origin-when-cross-origin';
+        var policy =
+          typeof globalThis.__zipReferrerPolicyOf === 'function'
+            ? globalThis.__zipReferrerPolicyOf(document_)
+            : 'strict-origin-when-cross-origin';
         navigateFrame(frame, resolved, {
           mode: 'replace',
           referrerUrl: docUrl,
-          referrerPolicy: policy
+          referrerPolicy: policy,
         });
       } catch (error) {}
     };
@@ -2896,7 +3491,9 @@
     var navigating = NAVIGATING.has(frame);
     var source = sourceOf(frame);
     if (frame.__zipForceReload === true) {
-      try { delete frame.__zipForceReload; } catch (error) {}
+      try {
+        delete frame.__zipForceReload;
+      } catch (error) {}
       SOURCES.delete(frame);
       FIRED.delete(frame);
       PENDING.delete(frame);
@@ -2911,9 +3508,14 @@
       return;
     }
     PENDING.set(frame, source);
-    var later = navigating && typeof setTimeout === 'function'
-      ? function (callback: () => void) { setTimeout(callback, 0); }
-      : function (callback: () => void) { Promise.resolve().then(callback); };
+    var later =
+      navigating && typeof setTimeout === 'function'
+        ? function (callback: () => void) {
+            setTimeout(callback, 0);
+          }
+        : function (callback: () => void) {
+            Promise.resolve().then(callback);
+          };
     later(function () {
       PENDING.delete(frame);
       NAVIGATING.delete(frame);
@@ -2932,14 +3534,25 @@
   }
 
   function primeFrames(root: unknown): void {
-    if (root === null || root === undefined || typeof (root as { querySelectorAll?: unknown }).querySelectorAll !== 'function') {
+    if (
+      root === null ||
+      root === undefined ||
+      typeof (root as { querySelectorAll?: unknown }).querySelectorAll !== 'function'
+    ) {
       return;
     }
-    var frames = (root as { querySelectorAll: (selector: string) => NodeListOf<Element> }).querySelectorAll('iframe,frame,object,embed');
+    var frames = (
+      root as { querySelectorAll: (selector: string) => NodeListOf<Element> }
+    ).querySelectorAll('iframe,frame,object,embed');
     for (var index = 0; index < frames.length; index++) {
       var frame = frames[index]!;
-      if (frame === null || frame === undefined || typeof frame !== 'object' ||
-          frame.nodeType !== 1 || !isFrame(frame)) {
+      if (
+        frame === null ||
+        frame === undefined ||
+        typeof frame !== 'object' ||
+        frame.nodeType !== 1 ||
+        !isFrame(frame)
+      ) {
         continue;
       }
       schedule(frame);
@@ -2949,41 +3562,50 @@
   // Schedules the frames that the parsed document already holds. The harness
   // calls this once the page scripts have run, as a browser starts a parsed
   // frame during parsing and delivers its load later.
-  (globalThis as unknown as Record<string, unknown>)['__zipPrimeFrames'] = function (root: unknown) {
+  (globalThis as unknown as Record<string, unknown>)['__zipPrimeFrames'] = function (
+    root: unknown,
+  ) {
     primeFrames(root);
   };
   // Tells every frame realm to recheck whether its embedder still renders it.
   // A style write in the page can hide an iframe or one of its ancestors, and
   // AudioContexts that the media-playback-while-not-visible policy covers
   // interrupt or resume when that happens.
-  (globalThis as unknown as Record<string, unknown>)['__zipNotifyFrameVisibilityChange'] = function () {
-    function visit(window_: unknown) {
-      if (window_ === null || window_ === undefined || typeof window_ !== 'object') {
-        return;
-      }
-      try {
-        if (typeof (window_ as FrameWindow).__zipSyncAudioVisibility === 'function') {
-          (window_ as FrameWindow).__zipSyncAudioVisibility!();
+  (globalThis as unknown as Record<string, unknown>)['__zipNotifyFrameVisibilityChange'] =
+    function () {
+      function visit(window_: unknown) {
+        if (window_ === null || window_ === undefined || typeof window_ !== 'object') {
+          return;
         }
-      } catch (error) {}
-      var document_: Document | null = null;
-      try { document_ = (window_ as FrameWindow).document; } catch (error) {}
-      if (document_ === null || document_ === undefined ||
-          typeof document_.querySelectorAll !== 'function') {
-        return;
-      }
-      var frames = document_.querySelectorAll('iframe,frame,object,embed');
-      for (var index = 0; index < frames.length; index++) {
-        var child: FrameWindow | null = null;
-        try { child = (frames[index] as HTMLIFrameElement).contentWindow as FrameWindow | null; } catch (error) {}
-        if (child !== null && child !== undefined && child !== window_) {
-          visit(child);
+        try {
+          if (typeof (window_ as FrameWindow).__zipSyncAudioVisibility === 'function') {
+            (window_ as FrameWindow).__zipSyncAudioVisibility!();
+          }
+        } catch (error) {}
+        var document_: Document | null = null;
+        try {
+          document_ = (window_ as FrameWindow).document;
+        } catch (error) {}
+        if (
+          document_ === null ||
+          document_ === undefined ||
+          typeof document_.querySelectorAll !== 'function'
+        ) {
+          return;
+        }
+        var frames = document_.querySelectorAll('iframe,frame,object,embed');
+        for (var index = 0; index < frames.length; index++) {
+          var child: FrameWindow | null = null;
+          try {
+            child = (frames[index] as HTMLIFrameElement).contentWindow as FrameWindow | null;
+          } catch (error) {}
+          if (child !== null && child !== undefined && child !== window_) {
+            visit(child);
+          }
         }
       }
-    }
-    visit(globalThis);
-  };
-
+      visit(globalThis);
+    };
 
   // True for a frame element: an `iframe`, an obsolete `frame`, and the
   // embedded browsing contexts of `object` and `embed`.
@@ -2993,9 +3615,16 @@
   }
 
   // Runs the insertion steps of one frame, in the order of the tree write.
-  (globalThis as unknown as Record<string, unknown>)['__zipFrameInsert'] = function (frame: unknown): void {
-    if (frame === null || frame === undefined || typeof frame !== 'object' ||
-        (frame as Node).nodeType !== 1 || !isFrame(frame)) {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameInsert'] = function (
+    frame: unknown,
+  ): void {
+    if (
+      frame === null ||
+      frame === undefined ||
+      typeof frame !== 'object' ||
+      (frame as Node).nodeType !== 1 ||
+      !isFrame(frame)
+    ) {
       return;
     }
     schedule(frame);
@@ -3004,7 +3633,9 @@
   // Runs the unload events of the frames a tree write removes from the
   // document. The write has not run yet, so the frame is still connected and
   // its window can run the handlers a page gave it.
-  (globalThis as unknown as Record<string, unknown>)['__zipFrameDisconnect'] = function (node: unknown): void {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameDisconnect'] = function (
+    node: unknown,
+  ): void {
     if ((globalThis.__zipSuppressFrameDisconnect as unknown) === true) {
       return;
     }
@@ -3020,8 +3651,7 @@
         continue;
       }
       var window_ = WINDOWS.get(frame) as FrameWindow | undefined;
-      if (window_ === undefined || window_ === null ||
-          window_.__zipFrameActive === false) {
+      if (window_ === undefined || window_ === null || window_.__zipFrameActive === false) {
         continue;
       }
       leaving.push(window_);
@@ -3051,7 +3681,8 @@
         if (!Array.isArray(registry)) {
           registry = [];
           Object.defineProperty(globalThis, '__zipDetachedWindows', {
-            value: registry, configurable: true
+            value: registry,
+            configurable: true,
           });
         }
         if (registry.indexOf(detachedWindow) < 0) {
@@ -3062,24 +3693,28 @@
     }
   };
   // Fires the pending unload events after the tree write removed the frame.
-  (globalThis as unknown as Record<string, unknown>)['__zipFrameDisconnectAfter'] = function (): void {
-    if (PENDING_UNLOAD.length === 0) return;
-    var leaving = PENDING_UNLOAD;
-    PENDING_UNLOAD = [];
-    globalThis.__zipSetUnloading(true);
-    try {
-      for (var at = 0; at < leaving.length; at++) {
-        var window_ = leaving[at]!;
-        if (window_.__zipFrameActive === false) {
-          continue;
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameDisconnectAfter'] =
+    function (): void {
+      if (PENDING_UNLOAD.length === 0) return;
+      var leaving = PENDING_UNLOAD;
+      PENDING_UNLOAD = [];
+      globalThis.__zipSetUnloading(true);
+      try {
+        for (var at = 0; at < leaving.length; at++) {
+          var window_ = leaving[at]!;
+          if (window_.__zipFrameActive === false) {
+            continue;
+          }
+          fireUnload(
+            window_ as unknown as LifecycleTarget,
+            window_.document as unknown as LifecycleTarget | null | undefined,
+          );
+          window_.__zipFrameActive = false;
         }
-        fireUnload(window_ as unknown as LifecycleTarget, window_.document as unknown as LifecycleTarget | null | undefined);
-        window_.__zipFrameActive = false;
+      } finally {
+        globalThis.__zipSetUnloading(false);
       }
-    } finally {
-      globalThis.__zipSetUnloading(false);
-    }
-  };
+    };
   var PENDING_UNLOAD: FrameWindow[] = [];
 
   // Collects the frames a tree write brings into the document, in tree order.
@@ -3118,8 +3753,8 @@
       // insertion steps run, so a frame whose turn has not come yet stays out
       // of the frame tree.
       var brought: FrameElement[] = [];
-      var count = name === 'append' || name === 'prepend'
-        ? arguments.length : Math.min(1, arguments.length);
+      var count =
+        name === 'append' || name === 'prepend' ? arguments.length : Math.min(1, arguments.length);
       for (var index = 0; index < count; index++) {
         collectTree(arguments[index] as Node, brought);
       }
@@ -3153,10 +3788,12 @@
         var call = typeof current === 'function' ? current : original;
         return call === null ? 0 : call.length;
       },
-      configurable: true
+      configurable: true,
     });
     Object.defineProperty(target, name, {
-      value: wrapped, writable: true, configurable: true
+      value: wrapped,
+      writable: true,
+      configurable: true,
     });
   }
 
@@ -3171,10 +3808,12 @@
         return;
       }
       this.setAttribute('src', String(value));
-      try { (this as FrameElement).__zipForceReload = true; } catch (error) {}
+      try {
+        (this as FrameElement).__zipForceReload = true;
+      } catch (error) {}
       schedule(this as FrameElement);
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(ELEMENT, 'srcdoc', {
     get: function (this: Element) {
@@ -3185,16 +3824,22 @@
         return;
       }
       this.setAttribute('srcdoc', String(value));
-      try { (this as FrameElement).__zipForceReload = true; } catch (error) {}
+      try {
+        (this as FrameElement).__zipForceReload = true;
+      } catch (error) {}
       schedule(this as FrameElement);
     },
-    configurable: true
+    configurable: true,
   });
 
   function hasBrowsingContext(frame: FrameElement): boolean {
     var owner = frame.ownerDocument;
-    return owner !== null && owner !== undefined &&
-      owner.defaultView !== null && owner.defaultView !== undefined;
+    return (
+      owner !== null &&
+      owner !== undefined &&
+      owner.defaultView !== null &&
+      owner.defaultView !== undefined
+    );
   }
 
   // A removed frame keeps its window and document while its unload handlers
@@ -3208,8 +3853,9 @@
       return true;
     }
     try {
-      return typeof globalThis.__zipUnloading === 'function' &&
-        globalThis.__zipUnloading() === true;
+      return (
+        typeof globalThis.__zipUnloading === 'function' && globalThis.__zipUnloading() === true
+      );
     } catch (ignored) {
       return false;
     }
@@ -3230,9 +3876,11 @@
       }
       // A frame that reads no resource has its document; a frame with a `src`
       // reports the one its load built, or null while it loads.
-      return immediate(this as FrameElement) ? documentOf(this as FrameElement) : built(this as FrameElement);
+      return immediate(this as FrameElement)
+        ? documentOf(this as FrameElement)
+        : built(this as FrameElement);
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(ELEMENT, 'contentWindow', {
     get: function (this: Element) {
@@ -3250,16 +3898,21 @@
           blocked = {};
           var securityThrow = function () {
             throw new globalThis.DOMException(
-              'Blocked by content security policy', 'SecurityError');
+              'Blocked by content security policy',
+              'SecurityError',
+            );
           };
           Object.defineProperty(blocked, 'location', {
-            get: securityThrow, configurable: true
+            get: securityThrow,
+            configurable: true,
           });
           Object.defineProperty(blocked, 'document', {
-            get: securityThrow, configurable: true
+            get: securityThrow,
+            configurable: true,
           });
           Object.defineProperty(blocked, 'postMessage', {
-            value: function () {}, configurable: true
+            value: function () {},
+            configurable: true,
           });
           BLOCKED_WINDOWS.set(this, blocked);
         }
@@ -3273,13 +3926,18 @@
       }
       return windowOf(this as FrameElement);
     },
-    configurable: true
+    configurable: true,
   });
 
-  (globalThis as unknown as Record<string, unknown>)['__zipFrameWindowByName'] = function (name: unknown): unknown {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameWindowByName'] = function (
+    name: unknown,
+  ): unknown {
     var document_ = globalThis.document;
-    if (document_ === null || document_ === undefined ||
-        typeof document_.querySelectorAll !== 'function') {
+    if (
+      document_ === null ||
+      document_ === undefined ||
+      typeof document_.querySelectorAll !== 'function'
+    ) {
       return null;
     }
     var wanted = String(name);
@@ -3298,10 +3956,16 @@
   // with a frame target does. The frame resets its document and fires `load`,
   // so the address of the frame window follows the new source. Returns whether
   // a frame of the page took the navigation.
-  (globalThis as unknown as Record<string, unknown>)['__zipNavigateFrame'] = function (name: unknown, url: unknown): boolean {
+  (globalThis as unknown as Record<string, unknown>)['__zipNavigateFrame'] = function (
+    name: unknown,
+    url: unknown,
+  ): boolean {
     var document_ = globalThis.document;
-    if (document_ === null || document_ === undefined ||
-        typeof document_.querySelectorAll !== 'function') {
+    if (
+      document_ === null ||
+      document_ === undefined ||
+      typeof document_.querySelectorAll !== 'function'
+    ) {
       return false;
     }
     var wanted = String(name);
@@ -3323,7 +3987,9 @@
 
   // `document.defaultView` of a frame document is the window of its frame. The
   // getter in `bindings` asks here, because only this module knows the frame.
-  (globalThis as unknown as Record<string, unknown>)['__zipDefaultViewOf'] = function (viewDocument: unknown): FrameWindow | null {
+  (globalThis as unknown as Record<string, unknown>)['__zipDefaultViewOf'] = function (
+    viewDocument: unknown,
+  ): FrameWindow | null {
     var frame = FRAMES_OF.get(viewDocument as object) as FrameElement | undefined;
     if (frame === undefined) {
       return null;
@@ -3333,7 +3999,10 @@
 
   // A direct attribute write of `src` or `srcdoc` starts a frame navigation,
   // as the wrapped attribute bridges do for reflected properties.
-  (globalThis as unknown as Record<string, unknown>)['__zipFrameAttributeChanged'] = function (element: unknown, name: unknown): void {
+  (globalThis as unknown as Record<string, unknown>)['__zipFrameAttributeChanged'] = function (
+    element: unknown,
+    name: unknown,
+  ): void {
     noteAttribute(element, name);
   };
 
@@ -3370,8 +4039,11 @@
         return;
       }
       var window_ = WINDOWS.get(element) as FrameWindow | undefined;
-      if (window_ !== undefined && window_ !== null &&
-          typeof window_.__zipNavigationSrcdoc === 'function') {
+      if (
+        window_ !== undefined &&
+        window_ !== null &&
+        typeof window_.__zipNavigationSrcdoc === 'function'
+      ) {
         if (window_.__zipNavigationSrcdoc('about:srcdoc') === false) {
           SRCDOC_BLOCKED.add(element);
           try {
@@ -3381,25 +4053,40 @@
         }
       }
     }
-    try { element.__zipForceReload = true; } catch (error) {}
+    try {
+      element.__zipForceReload = true;
+    } catch (error) {}
     schedule(element);
   }
   function wrapAttribute(name: string, read: (args: unknown[]) => unknown): void {
     var original = (globalThis as unknown as Record<string, unknown>)[name];
-    if (typeof original !== 'function' || (original as { __zipFrameAttribute?: boolean }).__zipFrameAttribute === true) {
+    if (
+      typeof original !== 'function' ||
+      (original as { __zipFrameAttribute?: boolean }).__zipFrameAttribute === true
+    ) {
       return;
     }
     var wrapped = function (this: unknown) {
-      var result = (original as (...args: unknown[]) => unknown).apply(this, arguments as unknown as unknown[]);
+      var result = (original as (...args: unknown[]) => unknown).apply(
+        this,
+        arguments as unknown as unknown[],
+      );
       noteAttribute(arguments[0], read(arguments as unknown as unknown[]));
       return result;
     };
     (wrapped as unknown as { __zipFrameAttribute?: boolean }).__zipFrameAttribute = true;
     (globalThis as unknown as Record<string, unknown>)[name] = wrapped;
   }
-  wrapAttribute('__zipAttributeSet', function (args: unknown[]) { return args[1]; });
-  wrapAttribute('__zipAttributeSetNS', function (args: unknown[]) { return args[3]; });
-  wrapAttribute('__zipAttributeSetNode', function (args: unknown[]) { return args[1]; });
-  wrapAttribute('__zipAttributeRemove', function (args: unknown[]) { return args[1]; });
+  wrapAttribute('__zipAttributeSet', function (args: unknown[]) {
+    return args[1];
+  });
+  wrapAttribute('__zipAttributeSetNS', function (args: unknown[]) {
+    return args[3];
+  });
+  wrapAttribute('__zipAttributeSetNode', function (args: unknown[]) {
+    return args[1];
+  });
+  wrapAttribute('__zipAttributeRemove', function (args: unknown[]) {
+    return args[1];
+  });
 })();
-

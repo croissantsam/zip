@@ -44,17 +44,22 @@
     __zipCSSOMStyleAttr?: unknown;
     __zipCSPPendingStack?: unknown;
   }
-  type ConnectionGlobals = { __zipConnectionClasses?: boolean; __zipScriptImportPolicy?: string; };
+  type ConnectionGlobals = { __zipConnectionClasses?: boolean; __zipScriptImportPolicy?: string };
   if ((globalThis as unknown as ConnectionGlobals).__zipConnectionClasses === true) {
     return;
   }
   (globalThis as unknown as ConnectionGlobals).__zipConnectionClasses = true;
 
   var CURRENT_SCRIPT_VALUES = new WeakMap<object, ConnNode | null | undefined>();
-  var CURRENT_SCRIPT_FRAMES = new WeakMap<object, Array<{ had: boolean; value: ConnNode | null | undefined }>>();
+  var CURRENT_SCRIPT_FRAMES = new WeakMap<
+    object,
+    Array<{ had: boolean; value: ConnNode | null | undefined }>
+  >();
   var CURRENT_SCRIPT_STACK: Array<ConnDocument | null> = [];
   function enterCurrentScript(node: ConnNode | null | undefined): ConnDocument | null {
-    var doc = (node && node.ownerDocument ? node.ownerDocument : globalThis.document) as ConnDocument;
+    var doc = (
+      node && node.ownerDocument ? node.ownerDocument : globalThis.document
+    ) as ConnDocument;
     if (doc === null || doc === undefined) return null;
     var frames = CURRENT_SCRIPT_FRAMES.get(doc);
     if (frames === undefined) {
@@ -79,19 +84,30 @@
     else CURRENT_SCRIPT_VALUES.delete(doc);
     if (frames.length === 0) CURRENT_SCRIPT_FRAMES.delete(doc);
   }
-  (globalThis as unknown as { __zipEnterCurrentScript: typeof enterCurrentScript }).__zipEnterCurrentScript = enterCurrentScript;
-  (globalThis as unknown as { __zipLeaveCurrentScript: typeof leaveCurrentScript }).__zipLeaveCurrentScript = leaveCurrentScript;
-  (globalThis as unknown as { __zipCurrentScriptOf: (doc: ConnDocument | null | undefined) => ConnNode | null }).__zipCurrentScriptOf = function (doc: ConnDocument | null | undefined) {
+  (
+    globalThis as unknown as { __zipEnterCurrentScript: typeof enterCurrentScript }
+  ).__zipEnterCurrentScript = enterCurrentScript;
+  (
+    globalThis as unknown as { __zipLeaveCurrentScript: typeof leaveCurrentScript }
+  ).__zipLeaveCurrentScript = leaveCurrentScript;
+  (
+    globalThis as unknown as {
+      __zipCurrentScriptOf: (doc: ConnDocument | null | undefined) => ConnNode | null;
+    }
+  ).__zipCurrentScriptOf = function (doc: ConnDocument | null | undefined) {
     if (doc === null || doc === undefined) return null;
     var value = CURRENT_SCRIPT_VALUES.get(doc);
     return value === undefined ? null : value;
   };
-  (globalThis as unknown as { __zipPushCurrentScript: (node: ConnNode) => void }).__zipPushCurrentScript = function (node: ConnNode) {
+  (
+    globalThis as unknown as { __zipPushCurrentScript: (node: ConnNode) => void }
+  ).__zipPushCurrentScript = function (node: ConnNode) {
     CURRENT_SCRIPT_STACK.push(enterCurrentScript(node));
   };
-  (globalThis as unknown as { __zipPopCurrentScript: () => void }).__zipPopCurrentScript = function () {
-    leaveCurrentScript(CURRENT_SCRIPT_STACK.pop());
-  };
+  (globalThis as unknown as { __zipPopCurrentScript: () => void }).__zipPopCurrentScript =
+    function () {
+      leaveCurrentScript(CURRENT_SCRIPT_STACK.pop());
+    };
 
   var XHTML = 'http://www.w3.org/1999/xhtml';
   var SVG = 'http://www.w3.org/2000/svg';
@@ -140,7 +156,7 @@
     'text/jscript': true,
     'text/livescript': true,
     'text/x-ecmascript': true,
-    'text/x-javascript': true
+    'text/x-javascript': true,
   };
 
   // The text of a script element is the text of its own text children. A
@@ -162,18 +178,18 @@
   // value is compared as written, without whitespace trimming.
   var LANGUAGE_JS: Record<string, boolean> = {
     '': true,
-    'javascript': true,
-    'ecmascript': true,
+    javascript: true,
+    ecmascript: true,
     'javascript1.0': true,
     'javascript1.1': true,
     'javascript1.2': true,
     'javascript1.3': true,
     'javascript1.4': true,
     'javascript1.5': true,
-    'jscript': true,
-    'livescript': true,
+    jscript: true,
+    livescript: true,
     'x-ecmascript': true,
-    'x-javascript': true
+    'x-javascript': true,
   };
 
   function classicType(node: ConnNode): boolean {
@@ -225,8 +241,10 @@
   // text/plain load without that field, as the HTML standard says. A response
   // with nosniff and no usable MIME type blocks too.
   function blockedByMime(contentType: unknown, nosniff: unknown): boolean {
-    var extracted = typeof globalThis.__zipExtractMimeType === 'function'
-      ? globalThis.__zipExtractMimeType(contentType) as string : String(contentType || '');
+    var extracted =
+      typeof globalThis.__zipExtractMimeType === 'function'
+        ? (globalThis.__zipExtractMimeType(contentType) as string)
+        : String(contentType || '');
     var essence = extracted.split(';')[0]!.trim().toLowerCase();
     if (nosniff === true && (essence === '' || !javascriptMime(essence))) {
       return true;
@@ -237,8 +255,12 @@
     if (javascriptMime(essence)) {
       return false;
     }
-    if (essence === 'text/csv' || essence.indexOf('image/') === 0 ||
-        essence.indexOf('audio/') === 0 || essence.indexOf('video/') === 0) {
+    if (
+      essence === 'text/csv' ||
+      essence.indexOf('image/') === 0 ||
+      essence.indexOf('audio/') === 0 ||
+      essence.indexOf('video/') === 0
+    ) {
       return true;
     }
     return nosniff === true;
@@ -248,7 +270,9 @@
   // only one that counts, as "determine nosniff" says.
   function determineNosniff(value: unknown): boolean {
     if (value === null || value === undefined) return false;
-    var first = String(value).split(',')[0]!.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
+    var first = String(value)
+      .split(',')[0]!
+      .replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
     return first.toLowerCase() === 'nosniff';
   }
 
@@ -257,18 +281,38 @@
       return globalThis.__zipMimeCharset(contentType) as string | null;
     }
     var match = /;\s*charset\s*=\s*(?:"([^"]*)"|([^;\s]*))/i.exec(String(contentType || ''));
-    return match === null ? null : (match[1] !== undefined ? match[1] : match[2]);
+    return match === null ? null : match[1] !== undefined ? match[1] : match[2];
   }
 
   function decodeWindows1252(bytes: ArrayLike<number>): string {
     var high: Record<number, string> = {
-      0x80: '\u20ac', 0x82: '\u201a', 0x83: '\u0192', 0x84: '\u201e',
-      0x85: '\u2026', 0x86: '\u2020', 0x87: '\u2021', 0x88: '\u02c6',
-      0x89: '\u2030', 0x8a: '\u0160', 0x8b: '\u2039', 0x8c: '\u0152',
-      0x8e: '\u017d', 0x91: '\u2018', 0x92: '\u2019', 0x93: '\u201c',
-      0x94: '\u201d', 0x95: '\u2022', 0x96: '\u2013', 0x97: '\u2014',
-      0x98: '\u02dc', 0x99: '\u2122', 0x9a: '\u0161', 0x9b: '\u203a',
-      0x9c: '\u0153', 0x9e: '\u017e', 0x9f: '\u0178'
+      0x80: '\u20ac',
+      0x82: '\u201a',
+      0x83: '\u0192',
+      0x84: '\u201e',
+      0x85: '\u2026',
+      0x86: '\u2020',
+      0x87: '\u2021',
+      0x88: '\u02c6',
+      0x89: '\u2030',
+      0x8a: '\u0160',
+      0x8b: '\u2039',
+      0x8c: '\u0152',
+      0x8e: '\u017d',
+      0x91: '\u2018',
+      0x92: '\u2019',
+      0x93: '\u201c',
+      0x94: '\u201d',
+      0x95: '\u2022',
+      0x96: '\u2013',
+      0x97: '\u2014',
+      0x98: '\u02dc',
+      0x99: '\u2122',
+      0x9a: '\u0161',
+      0x9b: '\u203a',
+      0x9c: '\u0153',
+      0x9e: '\u017e',
+      0x9f: '\u0178',
     };
     var text = '';
     for (var index = 0; index < bytes.length; index++) {
@@ -295,13 +339,17 @@
   // leaves `onload` of an element to its driver, so this calls that handler
   // itself, as the frame module does for a frame.
   function fireScriptErrorLater(node: ConnNode): void {
-    setTimeout(function () { fireScriptEvent(node, 'error'); }, 0);
+    setTimeout(function () {
+      fireScriptEvent(node, 'error');
+    }, 0);
   }
 
   function fireScriptEvent(node: ConnNode, type: string): void {
     var document = (node.ownerDocument || globalThis.document) as ConnDocument;
-    var view = document === null || document === undefined
-      ? null : document.defaultView as unknown as ConnView | null;
+    var view =
+      document === null || document === undefined
+        ? null
+        : (document.defaultView as unknown as ConnView | null);
     if (typeof node.dispatchEvent !== 'function') {
       return;
     }
@@ -326,10 +374,16 @@
   // The referrer policies a document, a meta element or an element attribute
   // may name. The legacy meta value `origin-when-crossorigin` is the
   // `origin-when-cross-origin` policy, as the referrer policy standard says.
-  var REFERRER_POLICIES = ['no-referrer', 'no-referrer-when-downgrade',
-    'origin', 'origin-when-cross-origin', 'same-origin', 'strict-origin',
-    'strict-origin-when-cross-origin', 'unsafe-url'];
-
+  var REFERRER_POLICIES = [
+    'no-referrer',
+    'no-referrer-when-downgrade',
+    'origin',
+    'origin-when-cross-origin',
+    'same-origin',
+    'strict-origin',
+    'strict-origin-when-cross-origin',
+    'unsafe-url',
+  ];
 
   function parseReferrerPolicyText(text: unknown): string | null {
     if (text === null || text === undefined) return null;
@@ -356,8 +410,11 @@
   }
 
   function documentReferrerPolicy(document_: ConnDocument | null | undefined): string {
-    if (document_ && typeof document_.__zipReferrerPolicy === 'string' &&
-        document_.__zipReferrerPolicy !== '') {
+    if (
+      document_ &&
+      typeof document_.__zipReferrerPolicy === 'string' &&
+      document_.__zipReferrerPolicy !== ''
+    ) {
       var parsed = parseReferrerPolicyList(document_.__zipReferrerPolicy);
       if (parsed !== null) return parsed;
     }
@@ -365,18 +422,31 @@
   }
 
   function policyPageUrl(document_: ConnDocument | null | undefined): string {
-    if (document_ && typeof document_.URL === 'string' && document_.URL !== '' &&
-        document_.URL !== 'about:blank' && document_.URL !== 'about:srcdoc') {
+    if (
+      document_ &&
+      typeof document_.URL === 'string' &&
+      document_.URL !== '' &&
+      document_.URL !== 'about:blank' &&
+      document_.URL !== 'about:srcdoc'
+    ) {
       return document_.URL;
     }
     var here = globalThis.location && globalThis.location.href;
-    if (typeof here === 'string' && here !== '' && here !== 'about:blank' &&
-        here !== 'about:srcdoc') {
+    if (
+      typeof here === 'string' &&
+      here !== '' &&
+      here !== 'about:blank' &&
+      here !== 'about:srcdoc'
+    ) {
       return here;
     }
     var realm = globalThis.__zipRealmDocumentUrl as unknown as string;
-    if (typeof realm === 'string' && realm !== '' && realm !== 'about:blank' &&
-        realm !== 'about:srcdoc') {
+    if (
+      typeof realm === 'string' &&
+      realm !== '' &&
+      realm !== 'about:blank' &&
+      realm !== 'about:srcdoc'
+    ) {
       return realm;
     }
     return typeof here === 'string' && here !== 'about:blank' ? here : '';
@@ -387,14 +457,18 @@
   // policy, and the document policy is the header and meta state of the
   // document, else the default `strict-origin-when-cross-origin`.
   function referrerPolicyFor(node: ConnNode | null | undefined): string {
-    var document_ = (node && node.nodeType === 9 ? node
-      : (node && node.ownerDocument || globalThis.document)) as ConnDocument;
+    var document_ = (
+      node && node.nodeType === 9 ? node : (node && node.ownerDocument) || globalThis.document
+    ) as ConnDocument;
     if (node && node.nodeType === 1) {
       var tag = node.localName;
       if (tag === 'a' || tag === 'area' || tag === 'link') {
         var rel = node.getAttribute('rel');
         if (rel !== null && rel !== undefined) {
-          var tokens = String(rel).trim().toLowerCase().split(/[\t\n\f\r ]+/);
+          var tokens = String(rel)
+            .trim()
+            .toLowerCase()
+            .split(/[\t\n\f\r ]+/);
           if (tokens.indexOf('noreferrer') !== -1) return 'no-referrer';
         }
       }
@@ -409,14 +483,28 @@
     return documentReferrerPolicy(document_);
   }
 
-  (globalThis as unknown as { __zipParseReferrerPolicy: (text: unknown) => string | null }).__zipParseReferrerPolicy = parseReferrerPolicyText;
-  (globalThis as unknown as { __zipReferrerPolicyOf: (node: ConnNode | null | undefined) => string }).__zipReferrerPolicyOf = referrerPolicyFor;
-  (globalThis as unknown as { __zipPolicyPageUrl: (document_: ConnDocument | null | undefined) => string }).__zipPolicyPageUrl = policyPageUrl;
-  (globalThis as unknown as { __zipModuleImportContext: () => [string, string] }).__zipModuleImportContext = function () {
-    var doc = typeof document === 'undefined' ? null : document as unknown as ConnDocument;
+  (
+    globalThis as unknown as { __zipParseReferrerPolicy: (text: unknown) => string | null }
+  ).__zipParseReferrerPolicy = parseReferrerPolicyText;
+  (
+    globalThis as unknown as {
+      __zipReferrerPolicyOf: (node: ConnNode | null | undefined) => string;
+    }
+  ).__zipReferrerPolicyOf = referrerPolicyFor;
+  (
+    globalThis as unknown as {
+      __zipPolicyPageUrl: (document_: ConnDocument | null | undefined) => string;
+    }
+  ).__zipPolicyPageUrl = policyPageUrl;
+  (
+    globalThis as unknown as { __zipModuleImportContext: () => [string, string] }
+  ).__zipModuleImportContext = function () {
+    var doc = typeof document === 'undefined' ? null : (document as unknown as ConnDocument);
     var policy = referrerPolicyFor(doc as unknown as ConnNode | null);
-    if (typeof (globalThis.__zipScriptImportPolicy as unknown as string | undefined) === 'string' &&
-        (globalThis.__zipScriptImportPolicy as unknown as string) !== '') {
+    if (
+      typeof (globalThis.__zipScriptImportPolicy as unknown as string | undefined) === 'string' &&
+      (globalThis.__zipScriptImportPolicy as unknown as string) !== ''
+    ) {
       policy = globalThis.__zipScriptImportPolicy as unknown as string;
     }
     return [policyPageUrl(doc), policy];
@@ -425,7 +513,11 @@
   // Parses a document that the engine built from source text (a frame, a
   // `srcdoc` frame, a parsed document): every `<meta name=referrer>` in tree
   // order updates the policy of its own document.
-  (globalThis as unknown as { __zipProcessDocumentMetas: (document_: ConnDocument | null | undefined) => void }).__zipProcessDocumentMetas = function (document_: ConnDocument | null | undefined) {
+  (
+    globalThis as unknown as {
+      __zipProcessDocumentMetas: (document_: ConnDocument | null | undefined) => void;
+    }
+  ).__zipProcessDocumentMetas = function (document_: ConnDocument | null | undefined) {
     if (!document_ || typeof document_.querySelectorAll !== 'function') return;
     var metas = document_.querySelectorAll('meta');
     for (var index = 0; index < metas.length; index++) {
@@ -433,9 +525,10 @@
     }
   };
 
-  (globalThis as unknown as { __zipParserElementConnected: (node: ConnNode) => void }).__zipParserElementConnected = function (node: ConnNode) {
-    if (node === null || node === undefined || node.nodeType !== 1 ||
-        node.isConnected !== true) {
+  (
+    globalThis as unknown as { __zipParserElementConnected: (node: ConnNode) => void }
+  ).__zipParserElementConnected = function (node: ConnNode) {
+    if (node === null || node === undefined || node.nodeType !== 1 || node.isConnected !== true) {
       return;
     }
     var name = node.localName;
@@ -451,8 +544,10 @@
       if (typeof globalThis.__zipProcessLink === 'function') {
         globalThis.__zipProcessLink(node);
       }
-    } else if (name === 'img' ||
-        (name === 'image' && node.namespaceURI === 'http://www.w3.org/2000/svg')) {
+    } else if (
+      name === 'img' ||
+      (name === 'image' && node.namespaceURI === 'http://www.w3.org/2000/svg')
+    ) {
       startImageLoad(node);
     } else if (name === 'audio' || name === 'video') {
       if (typeof globalThis.__zipStartMediaLoad === 'function') {
@@ -467,10 +562,12 @@
     if (typeof globalThis.__zipCSPCheckElementHandlers === 'function') {
       globalThis.__zipCSPCheckElementHandlers(node, true);
     }
-    var styleValue = typeof node.getAttribute === 'function'
-      ? node.getAttribute('style') : null;
-    if (styleValue !== null && styleValue !== undefined &&
-        typeof globalThis.__zipStyleAttributeSet === 'function') {
+    var styleValue = typeof node.getAttribute === 'function' ? node.getAttribute('style') : null;
+    if (
+      styleValue !== null &&
+      styleValue !== undefined &&
+      typeof globalThis.__zipStyleAttributeSet === 'function'
+    ) {
       globalThis.__zipStyleAttributeSet(node, 'style', String(styleValue));
     }
   };
@@ -480,8 +577,13 @@
   // invalid value and a meta of another document are ignored. Removing the
   // meta leaves the policy alone, as the standard says.
   function processMeta(node: ConnNode): void {
-    if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
-        node.localName !== 'meta' || node.isConnected !== true) {
+    if (
+      node === null ||
+      typeof node !== 'object' ||
+      node.nodeType !== 1 ||
+      node.localName !== 'meta' ||
+      node.isConnected !== true
+    ) {
       return;
     }
     var equiv = node.getAttribute('http-equiv');
@@ -491,7 +593,7 @@
       if (langContent !== null) {
         var langValue = String(langContent).trim();
         if (langValue !== '' && !/[\s,]/.test(langValue)) {
-          var langDocument = node.ownerDocument || globalThis.document as ConnDocument;
+          var langDocument = node.ownerDocument || (globalThis.document as ConnDocument);
           if (langDocument !== null && langDocument !== undefined) {
             langDocument.__zipContentLanguage = langValue;
           }
@@ -499,11 +601,14 @@
       }
     }
     if (equivValue === 'content-security-policy') {
-      var cspDocument = node.ownerDocument || globalThis.document as ConnDocument;
+      var cspDocument = node.ownerDocument || (globalThis.document as ConnDocument);
       var cspContent = node.getAttribute('content');
-      if (cspContent !== null && cspDocument !== null &&
-          cspDocument !== undefined &&
-          typeof globalThis.__zipCSPAddPolicy === 'function') {
+      if (
+        cspContent !== null &&
+        cspDocument !== null &&
+        cspDocument !== undefined &&
+        typeof globalThis.__zipCSPAddPolicy === 'function'
+      ) {
         var inHead = false;
         var ancestor = node.parentNode;
         while (ancestor !== null && ancestor !== undefined) {
@@ -520,11 +625,10 @@
       return;
     }
     if (equiv !== null && String(equiv).trim().toLowerCase() === 'default-style') {
-      var document_ = node.ownerDocument || globalThis.document as ConnDocument;
+      var document_ = node.ownerDocument || (globalThis.document as ConnDocument);
       if (document_ !== null && document_ !== undefined) {
         var title = node.getAttribute('content');
-        document_.__zipDefaultStyleTitle =
-          title === null ? '' : String(title).trim();
+        document_.__zipDefaultStyleTitle = title === null ? '' : String(title).trim();
       }
       return;
     }
@@ -537,14 +641,18 @@
       return;
     }
     var legacy = String(content).trim().toLowerCase();
-    var policy = legacy === 'always' ? 'unsafe-url'
-      : legacy === 'never' ? 'no-referrer'
-      : legacy === 'default' ? 'strict-origin-when-cross-origin'
-      : parseReferrerPolicyText(content);
+    var policy =
+      legacy === 'always'
+        ? 'unsafe-url'
+        : legacy === 'never'
+          ? 'no-referrer'
+          : legacy === 'default'
+            ? 'strict-origin-when-cross-origin'
+            : parseReferrerPolicyText(content);
     if (policy === null) {
       return;
     }
-    var document = node.ownerDocument || globalThis.document as ConnDocument;
+    var document = node.ownerDocument || (globalThis.document as ConnDocument);
     if (document !== null && document !== undefined) {
       document.__zipReferrerPolicy = policy;
     }
@@ -555,13 +663,18 @@
 
   function externalSource(node: ConnNode): string | null {
     var src = node.getAttribute('src');
-    if ((src === null || String(src).trim() === '') &&
-        node.namespaceURI === SVG && node.localName === 'script') {
+    if (
+      (src === null || String(src).trim() === '') &&
+      node.namespaceURI === SVG &&
+      node.localName === 'script'
+    ) {
       src = node.getAttribute('href');
       if (src === null || src === undefined) {
         try {
           src = node.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
-        } catch (error) { src = null; }
+        } catch (error) {
+          src = null;
+        }
       }
       if (src === null || src === undefined) src = node.getAttribute('xlink:href');
     }
@@ -571,8 +684,7 @@
     var source = String(src).trim();
     try {
       var document = (node.ownerDocument || globalThis.document) as ConnDocument;
-      var base = document === null || document === undefined
-        ? undefined : document.baseURI;
+      var base = document === null || document === undefined ? undefined : document.baseURI;
       if (typeof base !== 'string' || base === '') {
         base = globalThis.location && globalThis.location.href;
       }
@@ -591,9 +703,19 @@
   // Returns an object with { text, isModule } for module scripts, or just the
   // text string for classic scripts, or null if the script doesn't run.
   type ZipScriptNode = ConnNode;
-  (globalThis as unknown as { __zipParserScriptText: (node: ZipScriptNode | null) => { text: string | null; isModule: boolean } | null }).__zipParserScriptText = function (node: ZipScriptNode | null) {
-    if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
-        node.localName !== 'script') {
+  (
+    globalThis as unknown as {
+      __zipParserScriptText: (
+        node: ZipScriptNode | null,
+      ) => { text: string | null; isModule: boolean } | null;
+    }
+  ).__zipParserScriptText = function (node: ZipScriptNode | null) {
+    if (
+      node === null ||
+      typeof node !== 'object' ||
+      node.nodeType !== 1 ||
+      node.localName !== 'script'
+    ) {
       return null;
     }
     node.__zipParserInserted = true;
@@ -610,8 +732,10 @@
     }
     var external = externalSource(node);
     if (external !== null) {
-      if (typeof globalThis.__zipCSPAllowScript === 'function' &&
-          globalThis.__zipCSPAllowScript(node, external, null) === false) {
+      if (
+        typeof globalThis.__zipCSPAllowScript === 'function' &&
+        globalThis.__zipCSPAllowScript(node, external, null) === false
+      ) {
         if (typeof globalThis.__zipScriptMarkStarted === 'function') {
           globalThis.__zipScriptMarkStarted(node);
         }
@@ -621,10 +745,8 @@
       // An asynchronous or deferred external script does not block the parser.
       // Start the load now for `async`, and wait for the end of the parse for
       // `defer`.
-      var hasAsync = typeof node.hasAttribute === 'function' &&
-        node.hasAttribute('async');
-      var hasDefer = typeof node.hasAttribute === 'function' &&
-        node.hasAttribute('defer');
+      var hasAsync = typeof node.hasAttribute === 'function' && node.hasAttribute('async');
+      var hasDefer = typeof node.hasAttribute === 'function' && node.hasAttribute('defer');
       if (hasAsync || hasDefer) {
         if (globalThis.__zipScriptHasStarted(node) === true) {
           return null;
@@ -641,10 +763,15 @@
         return null;
       }
       var scriptDocument = (node.ownerDocument || globalThis.document) as ConnDocument;
-      var loaded = (typeof globalThis.__zipLoadScriptSource === 'function'
-        ? globalThis.__zipLoadScriptSource(external,
-            policyPageUrl(scriptDocument), referrerPolicyFor(node))
-        : undefined) as [unknown, unknown, unknown?, unknown?] | null | undefined;
+      var loaded = (
+        typeof globalThis.__zipLoadScriptSource === 'function'
+          ? globalThis.__zipLoadScriptSource(
+              external,
+              policyPageUrl(scriptDocument),
+              referrerPolicyFor(node),
+            )
+          : undefined
+      ) as [unknown, unknown, unknown?, unknown?] | null | undefined;
       if (loaded === null || loaded === undefined) {
         return null;
       }
@@ -652,9 +779,12 @@
       if (typeof text !== 'string' || blockedByMime(loaded[1], loaded[2] === true)) {
         return null;
       }
-      if (typeof loaded[3] === 'string' && loaded[3] !== '' &&
-          typeof globalThis.__zipCSPAllowScript === 'function' &&
-          globalThis.__zipCSPAllowScript(node, loaded[3], null) === false) {
+      if (
+        typeof loaded[3] === 'string' &&
+        loaded[3] !== '' &&
+        typeof globalThis.__zipCSPAllowScript === 'function' &&
+        globalThis.__zipCSPAllowScript(node, loaded[3], null) === false
+      ) {
         if (typeof globalThis.__zipScriptMarkStarted === 'function') {
           globalThis.__zipScriptMarkStarted(node);
         }
@@ -665,8 +795,10 @@
     }
     var inline = scriptText(node);
     if (inline === '') return null;
-    if (typeof globalThis.__zipCSPAllowScript === 'function' &&
-        globalThis.__zipCSPAllowScript(node, null, inline) === false) {
+    if (
+      typeof globalThis.__zipCSPAllowScript === 'function' &&
+      globalThis.__zipCSPAllowScript(node, null, inline) === false
+    ) {
       if (typeof globalThis.__zipScriptMarkStarted === 'function') {
         globalThis.__zipScriptMarkStarted(node);
       }
@@ -679,7 +811,10 @@
       if (!position && typeof globalThis.__zipCSPInlinePosition === 'function') {
         position = globalThis.__zipCSPInlinePosition(scriptDocument, inline);
       }
-      if (position) (scriptDocument as unknown as { __zipCurrentScriptPosition?: unknown }).__zipCurrentScriptPosition = position;
+      if (position)
+        (
+          scriptDocument as unknown as { __zipCurrentScriptPosition?: unknown }
+        ).__zipCurrentScriptPosition = position;
     }
     return { text: inline, isModule: isModule };
   };
@@ -687,100 +822,144 @@
   // The fetch options of a subresource whose element reflects `crossorigin`.
   // An element without the attribute makes a no-cors request; the attribute
   // names a cors request, with credentials only for `use-credentials`.
-  function corsRequestInit(node: ConnNode): { mode: string; credentials: string; referrerPolicy: string } {
-    var crossorigin = typeof node.getAttribute === 'function'
-      ? node.getAttribute('crossorigin') : null;
+  function corsRequestInit(node: ConnNode): {
+    mode: string;
+    credentials: string;
+    referrerPolicy: string;
+  } {
+    var crossorigin =
+      typeof node.getAttribute === 'function' ? node.getAttribute('crossorigin') : null;
     var referrerPolicy = referrerPolicyFor(node);
     if (crossorigin === null || crossorigin === undefined) {
-      return {mode: 'no-cors', credentials: 'same-origin',
-              referrerPolicy: referrerPolicy};
+      return { mode: 'no-cors', credentials: 'same-origin', referrerPolicy: referrerPolicy };
     }
     return {
       mode: 'cors',
-      credentials: String(crossorigin).trim().toLowerCase() === 'use-credentials'
-        ? 'include' : 'same-origin',
-      referrerPolicy: referrerPolicy
+      credentials:
+        String(crossorigin).trim().toLowerCase() === 'use-credentials' ? 'include' : 'same-origin',
+      referrerPolicy: referrerPolicy,
     };
   }
 
   // Loads the text of an external script without blocking. The host loader
   // serves a data: URL; a network URL goes through fetch, so a slow reply
   // never holds back a script that already arrived.
-  function loadExternalScript(url: string, callback: (text: string | null, contentType: unknown, nosniff: unknown, finalUrl?: string) => void, options: { referrerPolicy?: string } | undefined, node: ConnNode): void {
+  function loadExternalScript(
+    url: string,
+    callback: (
+      text: string | null,
+      contentType: unknown,
+      nosniff: unknown,
+      finalUrl?: string,
+    ) => void,
+    options: { referrerPolicy?: string } | undefined,
+    node: ConnNode,
+  ): void {
     var settled = false;
-    var done = function (text: string | null, contentType: unknown, nosniff: unknown, finalUrl?: string) {
+    var done = function (
+      text: string | null,
+      contentType: unknown,
+      nosniff: unknown,
+      finalUrl?: string,
+    ) {
       if (settled) return;
       settled = true;
       callback(text, contentType, nosniff, finalUrl);
     };
     if (url.indexOf('data:') === 0 || typeof globalThis.fetch !== 'function') {
-      var scriptDocument = node && (node.ownerDocument || globalThis.document) as ConnDocument;
-      var loaded = (typeof globalThis.__zipLoadScriptSource === 'function'
-        ? globalThis.__zipLoadScriptSource(url, policyPageUrl(scriptDocument),
-            options && options.referrerPolicy ? options.referrerPolicy :
-            referrerPolicyFor(node))
-        : undefined) as [unknown, unknown, unknown?, unknown?] | null | undefined;
+      var scriptDocument = node && ((node.ownerDocument || globalThis.document) as ConnDocument);
+      var loaded = (
+        typeof globalThis.__zipLoadScriptSource === 'function'
+          ? globalThis.__zipLoadScriptSource(
+              url,
+              policyPageUrl(scriptDocument),
+              options && options.referrerPolicy ? options.referrerPolicy : referrerPolicyFor(node),
+            )
+          : undefined
+      ) as [unknown, unknown, unknown?, unknown?] | null | undefined;
       if (loaded === null || loaded === undefined) {
-        Promise.resolve().then(function () { done(null, null, false); });
+        Promise.resolve().then(function () {
+          done(null, null, false);
+        });
         return;
       }
       var text = typeof loaded[0] === 'string' ? loaded[0] : null;
       var type = loaded[1] !== undefined ? loaded[1] : null;
       var nosniff = loaded[2] === true;
       var finalUrl = typeof loaded[3] === 'string' ? loaded[3] : '';
-      Promise.resolve().then(function () { done(text, type, nosniff, finalUrl); });
+      Promise.resolve().then(function () {
+        done(text, type, nosniff, finalUrl);
+      });
       return;
     }
     try {
       // A node of a frame may submit a load while the code that connected it
       // runs in the page realm. The request belongs to the document of the
       // node, so its fetch and its referrer come from that document's realm.
-      var scriptView = node && node.ownerDocument
-        ? node.ownerDocument.defaultView : null;
+      var scriptView = node && node.ownerDocument ? node.ownerDocument.defaultView : null;
       var realm = (scriptView && scriptView !== globalThis
-        ? scriptView : globalThis) as unknown as {
-          __zipFetchScript?: (...args: unknown[]) => Promise<Response>;
-          __zipFetchReadable?: (...args: unknown[]) => Promise<Response>;
-          fetch: (...args: unknown[]) => Promise<Response>;
-        };
-      var fetcher: (...args: unknown[]) => Promise<Response> = typeof realm.__zipFetchScript === 'function'
-        ? realm.__zipFetchScript
-        : (typeof realm.__zipFetchReadable === 'function'
-          ? realm.__zipFetchReadable : realm.fetch);
+        ? scriptView
+        : globalThis) as unknown as {
+        __zipFetchScript?: (...args: unknown[]) => Promise<Response>;
+        __zipFetchReadable?: (...args: unknown[]) => Promise<Response>;
+        fetch: (...args: unknown[]) => Promise<Response>;
+      };
+      var fetcher: (...args: unknown[]) => Promise<Response> =
+        typeof realm.__zipFetchScript === 'function'
+          ? realm.__zipFetchScript
+          : typeof realm.__zipFetchReadable === 'function'
+            ? realm.__zipFetchReadable
+            : realm.fetch;
       var redirectCheck = function (nextUrl: string) {
-        if (typeof globalThis.__zipCSPAllowScript === 'function' &&
-            globalThis.__zipCSPAllowScript(node, nextUrl, null) === false) {
+        if (
+          typeof globalThis.__zipCSPAllowScript === 'function' &&
+          globalThis.__zipCSPAllowScript(node, nextUrl, null) === false
+        ) {
           return false;
         }
         return true;
       };
-      var request = typeof realm.__zipFetchScript === 'function'
-        ? fetcher(url, options, redirectCheck)
-        : fetcher(url, options);
-      request.then(function (response: Response) {
-        if (!response || response.ok === false) {
-          done(null, null, false);
-          return;
-        }
-        var contentType: string | null = null;
-        var nosniff = false;
-        try {
-          if (response.headers && response.headers.get) {
-            contentType = response.headers.get('content-type');
-            nosniff = determineNosniff(response.headers.get('x-content-type-options'));
+      var request =
+        typeof realm.__zipFetchScript === 'function'
+          ? fetcher(url, options, redirectCheck)
+          : fetcher(url, options);
+      request.then(
+        function (response: Response) {
+          if (!response || response.ok === false) {
+            done(null, null, false);
+            return;
           }
-        } catch (ignored) {}
-        var finalUrl = typeof response.url === 'string' ? response.url : '';
-        response.arrayBuffer().then(function (buffer: ArrayBuffer) {
-          done(decodeScriptBytes(new Uint8Array(buffer), contentType), contentType, nosniff, finalUrl);
-        }, function () {
-          done(null, null, false, '');
-        });
-      }, function () {
+          var contentType: string | null = null;
+          var nosniff = false;
+          try {
+            if (response.headers && response.headers.get) {
+              contentType = response.headers.get('content-type');
+              nosniff = determineNosniff(response.headers.get('x-content-type-options'));
+            }
+          } catch (ignored) {}
+          var finalUrl = typeof response.url === 'string' ? response.url : '';
+          response.arrayBuffer().then(
+            function (buffer: ArrayBuffer) {
+              done(
+                decodeScriptBytes(new Uint8Array(buffer), contentType),
+                contentType,
+                nosniff,
+                finalUrl,
+              );
+            },
+            function () {
+              done(null, null, false, '');
+            },
+          );
+        },
+        function () {
+          done(null, null, false);
+        },
+      );
+    } catch (error) {
+      Promise.resolve().then(function () {
         done(null, null, false);
       });
-    } catch (error) {
-      Promise.resolve().then(function () { done(null, null, false); });
     }
   }
 
@@ -794,52 +973,71 @@
       // A script of a frame that left the document never runs: a browser
       // destroys the document and its script thread when the frame goes.
       var scriptDocument = node.ownerDocument;
-      var scriptView = scriptDocument === null || scriptDocument === undefined
-        ? null : scriptDocument.defaultView as unknown as ConnView | null;
-      if (scriptView !== null && scriptView !== undefined &&
-          scriptView.frameElement !== null && scriptView.frameElement !== undefined &&
-          scriptView.frameElement.isConnected === false) {
+      var scriptView =
+        scriptDocument === null || scriptDocument === undefined
+          ? null
+          : (scriptDocument.defaultView as unknown as ConnView | null);
+      if (
+        scriptView !== null &&
+        scriptView !== undefined &&
+        scriptView.frameElement !== null &&
+        scriptView.frameElement !== undefined &&
+        scriptView.frameElement.isConnected === false
+      ) {
         return;
       }
-      if (scriptView !== null && scriptView !== undefined &&
-          scriptView.__zipFrameActive === false) {
+      if (
+        scriptView !== null &&
+        scriptView !== undefined &&
+        scriptView.__zipFrameActive === false
+      ) {
         return;
       }
-      loadExternalScript(external, function (text: string | null, contentType: unknown, nosniff: unknown, finalUrl?: string) {
-        if (externalSource(node) === null) {
-          return;
-        }
-        if (text === null || text === undefined) {
-          fireScriptEvent(node, 'error');
-          return;
-        }
-        if (typeof text !== 'string' || blockedByMime(contentType, nosniff === true)) {
-          fireScriptEvent(node, 'error');
-          return;
-        }
-        if (typeof finalUrl === 'string' && finalUrl !== '' &&
+      loadExternalScript(
+        external,
+        function (text: string | null, contentType: unknown, nosniff: unknown, finalUrl?: string) {
+          if (externalSource(node) === null) {
+            return;
+          }
+          if (text === null || text === undefined) {
+            fireScriptEvent(node, 'error');
+            return;
+          }
+          if (typeof text !== 'string' || blockedByMime(contentType, nosniff === true)) {
+            fireScriptEvent(node, 'error');
+            return;
+          }
+          if (
+            typeof finalUrl === 'string' &&
+            finalUrl !== '' &&
             typeof globalThis.__zipCSPAllowScript === 'function' &&
-            globalThis.__zipCSPAllowScript(node, finalUrl, null) === false) {
-          fireScriptEvent(node, 'error');
-          return;
-        }
-        if (scriptDocument !== null && scriptDocument !== undefined) {
-          scriptDocument.__zipCurrentScriptURL = external as string;
-          var externalSourceFile = external as string;
-          if (externalSourceFile.slice(0, 5) === 'data:') externalSourceFile = 'data';
-          else if (externalSourceFile.slice(0, 5) === 'blob:') externalSourceFile = 'blob';
-          scriptDocument.__zipCurrentScriptPosition = {
-            lineNumber: 1, columnNumber: 1, sourceFile: externalSourceFile,
-            sourceText: text
-          };
-        }
-        run(node, text);
-        if (scriptDocument !== null && scriptDocument !== undefined) {
-          scriptDocument.__zipCurrentScriptURL = '';
-          delete scriptDocument.__zipCurrentScriptPosition;
-        }
-        fireScriptEvent(node, 'load');
-      }, corsRequestInit(node), node);
+            globalThis.__zipCSPAllowScript(node, finalUrl, null) === false
+          ) {
+            fireScriptEvent(node, 'error');
+            return;
+          }
+          if (scriptDocument !== null && scriptDocument !== undefined) {
+            scriptDocument.__zipCurrentScriptURL = external as string;
+            var externalSourceFile = external as string;
+            if (externalSourceFile.slice(0, 5) === 'data:') externalSourceFile = 'data';
+            else if (externalSourceFile.slice(0, 5) === 'blob:') externalSourceFile = 'blob';
+            scriptDocument.__zipCurrentScriptPosition = {
+              lineNumber: 1,
+              columnNumber: 1,
+              sourceFile: externalSourceFile,
+              sourceText: text,
+            };
+          }
+          run(node, text);
+          if (scriptDocument !== null && scriptDocument !== undefined) {
+            scriptDocument.__zipCurrentScriptURL = '';
+            delete scriptDocument.__zipCurrentScriptPosition;
+          }
+          fireScriptEvent(node, 'load');
+        },
+        corsRequestInit(node),
+        node,
+      );
     };
   }
 
@@ -862,8 +1060,10 @@
     if (node.isConnected !== true) {
       return;
     }
-    if (typeof globalThis.__zipStreamPrepareScript === 'function' &&
-        globalThis.__zipStreamPrepareScript(node) === true) {
+    if (
+      typeof globalThis.__zipStreamPrepareScript === 'function' &&
+      globalThis.__zipStreamPrepareScript(node) === true
+    ) {
       return;
     }
     var isModule = moduleType(node);
@@ -872,8 +1072,10 @@
     }
     var external = externalSource(node);
     if (external !== null) {
-      if (typeof globalThis.__zipCSPAllowScript === 'function' &&
-          globalThis.__zipCSPAllowScript(node, external, null) === false) {
+      if (
+        typeof globalThis.__zipCSPAllowScript === 'function' &&
+        globalThis.__zipCSPAllowScript(node, external, null) === false
+      ) {
         globalThis.__zipScriptMarkStarted(node);
         fireScriptErrorLater(node);
         return;
@@ -897,8 +1099,10 @@
       return;
     }
     globalThis.__zipScriptMarkStarted(node);
-    if (typeof globalThis.__zipCSPAllowScript === 'function' &&
-        globalThis.__zipCSPAllowScript(node, null, text) === false) {
+    if (
+      typeof globalThis.__zipCSPAllowScript === 'function' &&
+      globalThis.__zipCSPAllowScript(node, null, text) === false
+    ) {
       fireScriptErrorLater(node);
       return;
     }
@@ -915,18 +1119,28 @@
 
   // Runs the text as a module script of the realm of the document of `node`.
   // A module script that throws leaves the rest of the insertion alone.
-  function runModule(node: ConnNode, text: string, document: ConnDocument | null | undefined): void {
-    var view = document === null || document === undefined
-      ? null : document.defaultView as unknown as ConnView | null;
+  function runModule(
+    node: ConnNode,
+    text: string,
+    document: ConnDocument | null | undefined,
+  ): void {
+    var view =
+      document === null || document === undefined
+        ? null
+        : (document.defaultView as unknown as ConnView | null);
     var savedImportPolicy = globalThis.__zipScriptImportPolicy as unknown as string | undefined;
     var ownImportPolicy = '';
     try {
       ownImportPolicy = referrerPolicyFor(node);
     } catch (error) {}
-    (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy = ownImportPolicy;
+    (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
+      ownImportPolicy;
     var scriptDocument: ConnDocument | null = null;
-    if (document !== null && document !== undefined &&
-        typeof globalThis.__zipEnterCurrentScript === 'function') {
+    if (
+      document !== null &&
+      document !== undefined &&
+      typeof globalThis.__zipEnterCurrentScript === 'function'
+    ) {
       scriptDocument = globalThis.__zipEnterCurrentScript(node) as ConnDocument | null;
     }
     try {
@@ -952,14 +1166,15 @@
     } catch (error) {
       report(error, view);
     } finally {
-      if (scriptDocument !== null &&
-          typeof globalThis.__zipLeaveCurrentScript === 'function') {
+      if (scriptDocument !== null && typeof globalThis.__zipLeaveCurrentScript === 'function') {
         globalThis.__zipLeaveCurrentScript(scriptDocument);
       }
       if (savedImportPolicy === undefined) {
-        delete (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy;
+        delete (globalThis as unknown as { __zipScriptImportPolicy?: string })
+          .__zipScriptImportPolicy;
       } else {
-        (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy = savedImportPolicy;
+        (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
+          savedImportPolicy;
       }
     }
   }
@@ -969,17 +1184,23 @@
 
   function run(node: ConnNode, text: string): void {
     var document = (node.ownerDocument || globalThis.document) as ConnDocument;
-    var view = document === null || document === undefined
-      ? null : document.defaultView as unknown as ConnView | null;
+    var view =
+      document === null || document === undefined
+        ? null
+        : (document.defaultView as unknown as ConnView | null);
     var savedImportPolicy = globalThis.__zipScriptImportPolicy as unknown as string | undefined;
     var ownImportPolicy = '';
     try {
       ownImportPolicy = referrerPolicyFor(node);
     } catch (error) {}
-    (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy = ownImportPolicy;
+    (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
+      ownImportPolicy;
     var scriptDocument: ConnDocument | null = null;
-    if (document !== null && document !== undefined &&
-        typeof globalThis.__zipEnterCurrentScript === 'function') {
+    if (
+      document !== null &&
+      document !== undefined &&
+      typeof globalThis.__zipEnterCurrentScript === 'function'
+    ) {
       scriptDocument = globalThis.__zipEnterCurrentScript(node) as ConnDocument | null;
     }
     try {
@@ -994,14 +1215,15 @@
     } catch (error) {
       report(error, view);
     } finally {
-      if (scriptDocument !== null &&
-          typeof globalThis.__zipLeaveCurrentScript === 'function') {
+      if (scriptDocument !== null && typeof globalThis.__zipLeaveCurrentScript === 'function') {
         globalThis.__zipLeaveCurrentScript(scriptDocument);
       }
       if (savedImportPolicy === undefined) {
-        delete (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy;
+        delete (globalThis as unknown as { __zipScriptImportPolicy?: string })
+          .__zipScriptImportPolicy;
       } else {
-        (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy = savedImportPolicy;
+        (globalThis as unknown as { __zipScriptImportPolicy?: string }).__zipScriptImportPolicy =
+          savedImportPolicy;
       }
     }
   }
@@ -1033,36 +1255,49 @@
       return;
     }
     if (type === 1) {
-      if (node.localName === 'template' && node.content !== null &&
-          node.content !== undefined) {
+      if (node.localName === 'template' && node.content !== null && node.content !== undefined) {
         return;
       }
       if (shadowRootOf === null && typeof globalThis.__zipShadowRootOf === 'function') {
-        shadowRootOf = globalThis.__zipShadowRootOf as unknown as (node: ConnNode) => ConnNode | null | undefined;
+        shadowRootOf = globalThis.__zipShadowRootOf as unknown as (
+          node: ConnNode,
+        ) => ConnNode | null | undefined;
       }
       var shadow = shadowRootOf === null ? null : shadowRootOf(node);
       if (shadow !== null && shadow !== undefined) {
-        for (var shadowChild = shadow.firstChild as ConnNode | null; shadowChild !== null;
-             shadowChild = shadowChild.nextSibling as ConnNode | null) {
+        for (
+          var shadowChild = shadow.firstChild as ConnNode | null;
+          shadowChild !== null;
+          shadowChild = shadowChild.nextSibling as ConnNode | null
+        ) {
           walk(shadowChild, visit);
         }
       }
     }
-    for (var child = node.firstChild as ConnNode | null; child !== null; child = child.nextSibling as ConnNode | null) {
+    for (
+      var child = node.firstChild as ConnNode | null;
+      child !== null;
+      child = child.nextSibling as ConnNode | null
+    ) {
       walk(child, visit);
     }
   }
 
   // Image resource loading. The engine decodes no image itself; the request
   // runs through fetch and the element reports load or error like a browser.
-  var IMAGE_STATE = new WeakMap<object, { url: string; complete: boolean; document: ConnDocument | null | undefined; epoch: number }>();
+  var IMAGE_STATE = new WeakMap<
+    object,
+    { url: string; complete: boolean; document: ConnDocument | null | undefined; epoch: number }
+  >();
   var IMAGE_CURRENT_SRC = new WeakMap<object, string>();
   var IMAGE_PENDING = new WeakSet<object>();
 
   function fireImageEvent(node: ConnNode, type: string): void {
     var document = (node.ownerDocument || globalThis.document) as ConnDocument;
-    var view = document === null || document === undefined
-      ? null : document.defaultView as unknown as ConnView | null;
+    var view =
+      document === null || document === undefined
+        ? null
+        : (document.defaultView as unknown as ConnView | null);
     if (typeof node.dispatchEvent === 'function') {
       node.dispatchEvent(new Event(type));
     }
@@ -1094,11 +1329,14 @@
     }
     var document = (node.ownerDocument || globalThis.document) as ConnDocument;
     var view = (document && document.defaultView
-      ? document.defaultView : globalThis) as unknown as ConnView;
+      ? document.defaultView
+      : globalThis) as unknown as ConnView;
     function styleOf(el: ConnNode): CSSStyleDeclaration | null {
       try {
-        var getter = view && typeof view.getComputedStyle === 'function'
-          ? view.getComputedStyle : globalThis.getComputedStyle;
+        var getter =
+          view && typeof view.getComputedStyle === 'function'
+            ? view.getComputedStyle
+            : globalThis.getComputedStyle;
         return typeof getter === 'function'
           ? (getter as (this: unknown, el: ConnNode) => CSSStyleDeclaration | null).call(view, el)
           : null;
@@ -1118,10 +1356,13 @@
     }
     var frame = view && view.frameElement;
     while (frame && frame.nodeType === 1) {
-      var frameView = (frame.ownerDocument && frame.ownerDocument.defaultView) as unknown as ConnView | null;
+      var frameView = (frame.ownerDocument &&
+        frame.ownerDocument.defaultView) as unknown as ConnView | null;
       if (frameView && frameView !== view && typeof frameView.getComputedStyle === 'function') {
         var frameStyle: CSSStyleDeclaration | null = null;
-        try { frameStyle = frameView.getComputedStyle(frame); } catch (error) {}
+        try {
+          frameStyle = frameView.getComputedStyle(frame);
+        } catch (error) {}
         if (frameStyle !== null && String(frameStyle.display).toLowerCase() === 'none') {
           return true;
         }
@@ -1139,8 +1380,12 @@
           var display = String(style.display || '').toLowerCase();
           // Inline-level siblings share lines rather than stacking, so their
           // heights do not push the image past the viewport.
-          if (display !== 'inline' && display !== 'inline-block' &&
-              display !== 'inline-flex' && display !== 'inline-grid') {
+          if (
+            display !== 'inline' &&
+            display !== 'inline-block' &&
+            display !== 'inline-flex' &&
+            display !== 'inline-grid'
+          ) {
             var height = parseFloat(style.height);
             if (height > 0) offset += height;
           }
@@ -1155,15 +1400,21 @@
   function loadedImageMap(): Record<string, Uint8Array> {
     var root = globalThis as unknown as { __zipLoadedImages?: unknown };
     try {
-      if ((globalThis as unknown as { top?: unknown }).top &&
-          (globalThis as unknown as { top?: typeof globalThis }).top !== globalThis) {
-        root = (globalThis as unknown as { top: typeof globalThis }).top as unknown as { __zipLoadedImages?: unknown };
+      if (
+        (globalThis as unknown as { top?: unknown }).top &&
+        (globalThis as unknown as { top?: typeof globalThis }).top !== globalThis
+      ) {
+        root = (globalThis as unknown as { top: typeof globalThis }).top as unknown as {
+          __zipLoadedImages?: unknown;
+        };
       }
     } catch (error) {}
     var map = root.__zipLoadedImages;
     if (map === undefined || map === null || typeof map !== 'object') {
       map = Object.create(null);
-      try { root.__zipLoadedImages = map; } catch (error) {}
+      try {
+        root.__zipLoadedImages = map;
+      } catch (error) {}
     }
     return map as Record<string, Uint8Array>;
   }
@@ -1174,27 +1425,41 @@
   var USE_SEQ = 0;
   function svgUseHref(node: ConnNode): string | null {
     var href = null;
-    try { href = node.getAttribute('href'); } catch (error) { href = null; }
+    try {
+      href = node.getAttribute('href');
+    } catch (error) {
+      href = null;
+    }
     if (href === null || href === undefined) {
       try {
         href = node.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
-      } catch (error) { href = null; }
+      } catch (error) {
+        href = null;
+      }
     }
     if (href === null || href === undefined) {
-      try { href = node.getAttribute('xlink:href'); } catch (error) { href = null; }
+      try {
+        href = node.getAttribute('xlink:href');
+      } catch (error) {
+        href = null;
+      }
     }
     if (href === null || href === undefined) return null;
     return String(href).trim();
   }
   function fireUseEvent(node: ConnNode, type: string): void {
     var document_ = (node.ownerDocument || globalThis.document) as ConnDocument;
-    var view = document_ === null || document_ === undefined
-      ? null : document_.defaultView as unknown as ConnView | null;
+    var view =
+      document_ === null || document_ === undefined
+        ? null
+        : (document_.defaultView as unknown as ConnView | null);
     try {
       if (typeof node.dispatchEvent === 'function') {
         node.dispatchEvent(new Event(type));
       }
-    } catch (error) { report(error, view); }
+    } catch (error) {
+      report(error, view);
+    }
     var handler = (node as unknown as Record<string, unknown>)['on' + type];
     if (typeof handler === 'function') {
       try {
@@ -1203,12 +1468,19 @@
         } else {
           (handler as (...args: unknown[]) => unknown).call(node, new Event(type));
         }
-      } catch (error) { report(error, view); }
+      } catch (error) {
+        report(error, view);
+      }
     }
   }
   function startUseLoad(node: ConnNode): void {
-    if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
-        node.localName !== 'use' || node.namespaceURI !== SVG) {
+    if (
+      node === null ||
+      typeof node !== 'object' ||
+      node.nodeType !== 1 ||
+      node.localName !== 'use' ||
+      node.namespaceURI !== SVG
+    ) {
       return;
     }
     if (node.isConnected !== true) return;
@@ -1216,13 +1488,19 @@
     USE_SEQ += 1;
     var seq = USE_SEQ;
     USE_STATE.set(node, seq);
-    function current() { return USE_STATE.get(node) === seq; }
+    function current() {
+      return USE_STATE.get(node) === seq;
+    }
     if (href === null || href === '' || href.charAt(0) === '#') {
       return;
     }
     var document_ = (node.ownerDocument || globalThis.document) as ConnDocument;
-    var base = document_ && document_.baseURI ? document_.baseURI :
-      (globalThis.location && globalThis.location.href ? globalThis.location.href : '');
+    var base =
+      document_ && document_.baseURI
+        ? document_.baseURI
+        : globalThis.location && globalThis.location.href
+          ? globalThis.location.href
+          : '';
     function scheduleEvent(type: string): void {
       // A document that changes the reference in the same task cancels the
       // event of the request that was in flight.
@@ -1231,12 +1509,16 @@
       }, 0);
     }
     var url: string | null = null;
-    try { url = new URL(href, base).href; } catch (error) {
+    try {
+      url = new URL(href, base).href;
+    } catch (error) {
       scheduleEvent('error');
       return;
     }
     if (url!.indexOf('data:') === 0) {
-      Promise.resolve().then(function () { scheduleEvent('error'); });
+      Promise.resolve().then(function () {
+        scheduleEvent('error');
+      });
       return;
     }
     if (typeof globalThis.fetch !== 'function') {
@@ -1244,39 +1526,48 @@
       return;
     }
     try {
-      fetch(url as string).then(function (response): void | Promise<void> {
-        if (!current()) return;
-        if (!response || !response.ok) {
-          scheduleEvent('error');
-          return;
-        }
-        var contentType = '';
-        try {
-          contentType = response.headers && typeof response.headers.get === 'function'
-            ? String(response.headers.get('content-type') || '') : '';
-        } catch (error) { contentType = ''; }
-        if (contentType.toLowerCase().indexOf('image/svg+xml') < 0) {
-          scheduleEvent('error');
-          return;
-        }
-        if (typeof response.text === 'function') {
-          return response.text().then(function (text) {
-            if (!current()) return;
-            if (String(text).indexOf('<svg') < 0) scheduleEvent('error');
-            else scheduleEvent('load');
-          }, function () {
-            if (current()) scheduleEvent('error');
-          });
-        }
-        scheduleEvent('load');
-      }, function () {
-        if (current()) scheduleEvent('error');
-      });
+      fetch(url as string).then(
+        function (response): void | Promise<void> {
+          if (!current()) return;
+          if (!response || !response.ok) {
+            scheduleEvent('error');
+            return;
+          }
+          var contentType = '';
+          try {
+            contentType =
+              response.headers && typeof response.headers.get === 'function'
+                ? String(response.headers.get('content-type') || '')
+                : '';
+          } catch (error) {
+            contentType = '';
+          }
+          if (contentType.toLowerCase().indexOf('image/svg+xml') < 0) {
+            scheduleEvent('error');
+            return;
+          }
+          if (typeof response.text === 'function') {
+            return response.text().then(
+              function (text) {
+                if (!current()) return;
+                if (String(text).indexOf('<svg') < 0) scheduleEvent('error');
+                else scheduleEvent('load');
+              },
+              function () {
+                if (current()) scheduleEvent('error');
+              },
+            );
+          }
+          scheduleEvent('load');
+        },
+        function () {
+          if (current()) scheduleEvent('error');
+        },
+      );
     } catch (error) {
       if (current()) scheduleEvent('error');
     }
   }
-
 
   type ZipImageNode = ConnNode;
   function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolean): void {
@@ -1292,8 +1583,12 @@
       return;
     }
     var ownerDocument = node.ownerDocument;
-    if (ownerDocument === null || ownerDocument === undefined ||
-        ownerDocument.defaultView === null || ownerDocument.defaultView === undefined) {
+    if (
+      ownerDocument === null ||
+      ownerDocument === undefined ||
+      ownerDocument.defaultView === null ||
+      ownerDocument.defaultView === undefined
+    ) {
       return;
     }
     if (typeof node.getRootNode === 'function') {
@@ -1306,7 +1601,7 @@
     if (reuse === true) {
       var kept = IMAGE_CURRENT_SRC.get(node);
       if (typeof kept === 'string' && kept !== '') {
-        selected = {url: kept};
+        selected = { url: kept };
       }
     }
     if (selected === null && svgImage) {
@@ -1314,21 +1609,29 @@
       if (svgHref === null || svgHref === undefined) {
         try {
           svgHref = node.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
-        } catch (error) { svgHref = null; }
+        } catch (error) {
+          svgHref = null;
+        }
       }
       if (svgHref === null || svgHref === undefined) {
         svgHref = node.getAttribute('xlink:href');
       }
-      if (svgHref !== null && svgHref !== undefined &&
-          String(svgHref).trim() !== '') {
-        selected = {url: String(svgHref).trim()};
+      if (svgHref !== null && svgHref !== undefined && String(svgHref).trim() !== '') {
+        selected = { url: String(svgHref).trim() };
       }
     }
     if (selected === null && typeof globalThis.__zipImageSelectSource === 'function') {
-      selected = globalThis.__zipImageSelectSource(node) as { url: string; fromSrcset?: boolean } | null | undefined;
+      selected = globalThis.__zipImageSelectSource(node) as
+        | { url: string; fromSrcset?: boolean }
+        | null
+        | undefined;
     }
-    if (selected === null || selected === undefined ||
-        typeof selected.url !== 'string' || selected.url === '') {
+    if (
+      selected === null ||
+      selected === undefined ||
+      typeof selected.url !== 'string' ||
+      selected.url === ''
+    ) {
       IMAGE_CURRENT_SRC.set(node, '');
       if (IMAGE_STATE.get(node) !== undefined) IMAGE_STATE.delete(node);
       return;
@@ -1336,9 +1639,17 @@
     var source = selected.url;
     var fromSrcset = selected.fromSrcset === true;
     var rawSource: string | null = null;
-    try { rawSource = node.getAttribute('src'); } catch (error) { rawSource = null; }
+    try {
+      rawSource = node.getAttribute('src');
+    } catch (error) {
+      rawSource = null;
+    }
     var cspStack: unknown = null;
-    try { cspStack = (new Error()).stack; } catch (error) { cspStack = null; }
+    try {
+      cspStack = new Error().stack;
+    } catch (error) {
+      cspStack = null;
+    }
     IMAGE_CURRENT_SRC.set(node, source);
     // A source set on a detached element waits one microtask, so a script can
     // set `loading=lazy` or attach listeners before the request starts.
@@ -1347,14 +1658,14 @@
       if (!IMAGE_PENDING.has(node)) {
         IMAGE_PENDING.add(node);
         var pendingDocument = node.ownerDocument;
-        var pendingEpoch = pendingDocument &&
-          typeof pendingDocument.__zipLoadEpoch === 'number'
-          ? pendingDocument.__zipLoadEpoch : 0;
+        var pendingEpoch =
+          pendingDocument && typeof pendingDocument.__zipLoadEpoch === 'number'
+            ? pendingDocument.__zipLoadEpoch
+            : 0;
         Promise.resolve().then(function () {
           IMAGE_PENDING.delete(node);
           var owner = (node.ownerDocument || globalThis.document) as ConnDocument;
-          var epoch = owner && typeof owner.__zipLoadEpoch === 'number'
-            ? owner.__zipLoadEpoch : 0;
+          var epoch = owner && typeof owner.__zipLoadEpoch === 'number' ? owner.__zipLoadEpoch : 0;
           if (owner !== pendingDocument || epoch !== pendingEpoch) return;
           startImageLoad(node, true);
         });
@@ -1364,8 +1675,8 @@
     var url = source;
     try {
       var document = (node.ownerDocument || globalThis.document) as ConnDocument;
-      var base: string | null | undefined = document === null || document === undefined
-        ? undefined : document.baseURI;
+      var base: string | null | undefined =
+        document === null || document === undefined ? undefined : document.baseURI;
       if (typeof base !== 'string' || base === '') {
         base = globalThis.location && globalThis.location.href;
       }
@@ -1384,42 +1695,59 @@
     var fetchUrl = url;
     var srcsetBlocked = false;
     if (fromSrcset && typeof globalThis.__zipMixedContentURL === 'function') {
-      var mixedSrcset = globalThis.__zipMixedContentURL(url, 'image-srcset', document) as string | null;
+      var mixedSrcset = globalThis.__zipMixedContentURL(url, 'image-srcset', document) as
+        | string
+        | null;
       if (mixedSrcset === null) {
         srcsetBlocked = true;
       } else {
         fetchUrl = mixedSrcset;
       }
-    } else if (/^http:\/\//i.test(url) && document &&
-        document.__zipUpgradeInsecureRequests === true) {
+    } else if (
+      /^http:\/\//i.test(url) &&
+      document &&
+      document.__zipUpgradeInsecureRequests === true
+    ) {
       fetchUrl = 'https://' + url.slice(7);
-    } else if (/^http:\/\//i.test(url) && document &&
-        typeof document.querySelectorAll === 'function') {
+    } else if (
+      /^http:\/\//i.test(url) &&
+      document &&
+      typeof document.querySelectorAll === 'function'
+    ) {
       var upgradeMetas = document.querySelectorAll('meta');
       for (var upgradeIndex = 0; upgradeIndex < upgradeMetas.length; upgradeIndex++) {
         var upgradeMeta = upgradeMetas[upgradeIndex]!;
         var upgradeEquiv = upgradeMeta.getAttribute('http-equiv');
-        if (upgradeEquiv === null || String(upgradeEquiv).trim().toLowerCase() !==
-            'content-security-policy') continue;
+        if (
+          upgradeEquiv === null ||
+          String(upgradeEquiv).trim().toLowerCase() !== 'content-security-policy'
+        )
+          continue;
         var upgradeContent = upgradeMeta.getAttribute('content');
-        if (upgradeContent !== null &&
-            /(^|;|\s)upgrade-insecure-requests(;|\s|$)/i.test(String(upgradeContent))) {
+        if (
+          upgradeContent !== null &&
+          /(^|;|\s)upgrade-insecure-requests(;|\s|$)/i.test(String(upgradeContent))
+        ) {
           fetchUrl = 'https://' + url.slice(7);
           break;
         }
       }
     }
-    var epoch = document && typeof document.__zipLoadEpoch === 'number'
-      ? document.__zipLoadEpoch : 0;
-    var state = {url: url, complete: false, document: document as ConnDocument | null | undefined, epoch: epoch};
+    var epoch =
+      document && typeof document.__zipLoadEpoch === 'number' ? document.__zipLoadEpoch : 0;
+    var state = {
+      url: url,
+      complete: false,
+      document: document as ConnDocument | null | undefined,
+      epoch: epoch,
+    };
     IMAGE_STATE.set(node, state);
     function current(): boolean {
       if (IMAGE_STATE.get(node) !== state) return false;
       var owner = (node.ownerDocument || globalThis.document) as ConnDocument;
-      if (state.document !== null && state.document !== undefined &&
-          owner !== state.document) return false;
-      var now = owner && typeof owner.__zipLoadEpoch === 'number'
-        ? owner.__zipLoadEpoch : 0;
+      if (state.document !== null && state.document !== undefined && owner !== state.document)
+        return false;
+      var now = owner && typeof owner.__zipLoadEpoch === 'number' ? owner.__zipLoadEpoch : 0;
       return now === state.epoch;
     }
     if (srcsetBlocked) {
@@ -1431,9 +1759,13 @@
       cspStack = node.__zipCSPPendingStack;
       delete node.__zipCSPPendingStack;
     }
-    if (typeof globalThis.__zipCSPAllowFetch === 'function' &&
-        globalThis.__zipCSPAllowFetch(document, 'img-src', url,
-          {element: node, stack: cspStack}) === false) {
+    if (
+      typeof globalThis.__zipCSPAllowFetch === 'function' &&
+      globalThis.__zipCSPAllowFetch(document, 'img-src', url, {
+        element: node,
+        stack: cspStack,
+      }) === false
+    ) {
       state.complete = true;
       if (current()) fireImageEvent(node, 'error');
       return;
@@ -1444,66 +1776,89 @@
       return;
     }
     try {
-      var fetcher: (target: string, init: unknown) => Promise<Response> = typeof globalThis.__zipFetchImage === 'function'
-        ? function (target, init) {
-            return globalThis.__zipFetchImage(target, init, node, cspStack) as Promise<Response>;
-          }
-        : (typeof globalThis.__zipFetchReadable === 'function'
-          ? globalThis.__zipFetchReadable as unknown as (target: string, init: unknown) => Promise<Response> : globalThis.fetch as unknown as (target: string, init: unknown) => Promise<Response>);
-      fetcher(fetchUrl, corsRequestInit(node)).then(function (response: Response): void | Promise<void> {
-        if (!current()) return;
-        var loaded = response && (response.ok || response.type === 'opaque');
-        if (!loaded) {
-          state.complete = true;
-          fireImageEvent(node, 'error');
-          return;
-        }
-        if (typeof response.arrayBuffer === 'function') {
-          return response.arrayBuffer().then(function (buffer: ArrayBuffer) {
-            if (!current()) return;
-            state.complete = true;
-            try {
-              var bytes = new Uint8Array(buffer);
-              var map = loadedImageMap();
-              map[source] = bytes;
-              map[url] = bytes;
-              if (typeof rawSource === 'string' && rawSource !== '') map[rawSource] = bytes;
-            } catch (error) {}
-            fireImageEvent(node, 'load');
-          }, function () {
-            if (!current()) return;
+      var fetcher: (target: string, init: unknown) => Promise<Response> =
+        typeof globalThis.__zipFetchImage === 'function'
+          ? function (target, init) {
+              return globalThis.__zipFetchImage(target, init, node, cspStack) as Promise<Response>;
+            }
+          : typeof globalThis.__zipFetchReadable === 'function'
+            ? (globalThis.__zipFetchReadable as unknown as (
+                target: string,
+                init: unknown,
+              ) => Promise<Response>)
+            : (globalThis.fetch as unknown as (target: string, init: unknown) => Promise<Response>);
+      fetcher(fetchUrl, corsRequestInit(node)).then(
+        function (response: Response): void | Promise<void> {
+          if (!current()) return;
+          var loaded = response && (response.ok || response.type === 'opaque');
+          if (!loaded) {
             state.complete = true;
             fireImageEvent(node, 'error');
-          });
-        }
-        state.complete = true;
-        fireImageEvent(node, 'load');
-      }, function () {
-        if (!current()) return;
-        state.complete = true;
-        fireImageEvent(node, 'error');
-      });
+            return;
+          }
+          if (typeof response.arrayBuffer === 'function') {
+            return response.arrayBuffer().then(
+              function (buffer: ArrayBuffer) {
+                if (!current()) return;
+                state.complete = true;
+                try {
+                  var bytes = new Uint8Array(buffer);
+                  var map = loadedImageMap();
+                  map[source] = bytes;
+                  map[url] = bytes;
+                  if (typeof rawSource === 'string' && rawSource !== '') map[rawSource] = bytes;
+                } catch (error) {}
+                fireImageEvent(node, 'load');
+              },
+              function () {
+                if (!current()) return;
+                state.complete = true;
+                fireImageEvent(node, 'error');
+              },
+            );
+          }
+          state.complete = true;
+          fireImageEvent(node, 'load');
+        },
+        function () {
+          if (!current()) return;
+          state.complete = true;
+          fireImageEvent(node, 'error');
+        },
+      );
     } catch (error) {
       state.complete = true;
       if (current()) fireImageEvent(node, 'error');
     }
   }
-  (globalThis as unknown as { __zipImageSourceChanged: (node: ConnNode) => void }).__zipImageSourceChanged = function (node: ConnNode) {
+  (
+    globalThis as unknown as { __zipImageSourceChanged: (node: ConnNode) => void }
+  ).__zipImageSourceChanged = function (node: ConnNode) {
     startImageLoad(node);
   };
-  (globalThis as unknown as { __zipUseSourceChanged: (node: ConnNode) => void }).__zipUseSourceChanged = function (node: ConnNode) {
+  (
+    globalThis as unknown as { __zipUseSourceChanged: (node: ConnNode) => void }
+  ).__zipUseSourceChanged = function (node: ConnNode) {
     startUseLoad(node);
   };
-  (globalThis as unknown as { __zipImageResume: (node: ConnNode) => void }).__zipImageResume = function (node: ConnNode) {
-    startImageLoad(node, true, true);
-  };
-  (globalThis as unknown as { __zipImageStoredCurrentSrc: (node: object) => string | null | undefined }).__zipImageStoredCurrentSrc = function (node: object) {
+  (globalThis as unknown as { __zipImageResume: (node: ConnNode) => void }).__zipImageResume =
+    function (node: ConnNode) {
+      startImageLoad(node, true, true);
+    };
+  (
+    globalThis as unknown as {
+      __zipImageStoredCurrentSrc: (node: object) => string | null | undefined;
+    }
+  ).__zipImageStoredCurrentSrc = function (node: object) {
     return IMAGE_CURRENT_SRC.has(node) ? IMAGE_CURRENT_SRC.get(node) : null;
   };
-  (globalThis as unknown as { __zipImageReload: (node: ConnNode) => void }).__zipImageReload = function (node: ConnNode) {
-    startImageLoad(node);
-  };
-  (globalThis as unknown as { __zipImageComplete: (node: ZipImageNode | null) => boolean }).__zipImageComplete = function (node: ZipImageNode | null) {
+  (globalThis as unknown as { __zipImageReload: (node: ConnNode) => void }).__zipImageReload =
+    function (node: ConnNode) {
+      startImageLoad(node);
+    };
+  (
+    globalThis as unknown as { __zipImageComplete: (node: ZipImageNode | null) => boolean }
+  ).__zipImageComplete = function (node: ZipImageNode | null) {
     if (node === null || typeof node !== 'object' || node.localName !== 'img') {
       return true;
     }
@@ -1515,24 +1870,36 @@
     var state = IMAGE_STATE.get(node);
     return state === undefined ? false : state.complete === true;
   };
-  (globalThis as unknown as { __zipImageConnected: (nodes: ArrayLike<ZipImageNode> | null | undefined) => void }).__zipImageConnected = function (nodes: ArrayLike<ZipImageNode> | null | undefined) {
+  (
+    globalThis as unknown as {
+      __zipImageConnected: (nodes: ArrayLike<ZipImageNode> | null | undefined) => void;
+    }
+  ).__zipImageConnected = function (nodes: ArrayLike<ZipImageNode> | null | undefined) {
     if (nodes === null || nodes === undefined) return;
     for (var index = 0; index < nodes.length; index++) {
       walk(nodes[index], function (child) {
-        if (child.nodeType === 1 && (child.localName === 'img' ||
-            (child.localName === 'image' && child.namespaceURI === SVG))) {
+        if (
+          child.nodeType === 1 &&
+          (child.localName === 'img' || (child.localName === 'image' && child.namespaceURI === SVG))
+        ) {
           startImageLoad(child);
         }
-        if (child.nodeType === 1 && child.localName === 'use' &&
-            child.namespaceURI === SVG) {
+        if (child.nodeType === 1 && child.localName === 'use' && child.namespaceURI === SVG) {
           startUseLoad(child);
         }
       });
     }
   };
-  (globalThis as unknown as { __zipDocumentConnected: (document_: ConnDocument | null | undefined) => void }).__zipDocumentConnected = function (document_: ConnDocument | null | undefined) {
-    if (document_ === null || document_ === undefined ||
-        typeof document_.querySelectorAll !== 'function') {
+  (
+    globalThis as unknown as {
+      __zipDocumentConnected: (document_: ConnDocument | null | undefined) => void;
+    }
+  ).__zipDocumentConnected = function (document_: ConnDocument | null | undefined) {
+    if (
+      document_ === null ||
+      document_ === undefined ||
+      typeof document_.querySelectorAll !== 'function'
+    ) {
       return;
     }
     if (typeof globalThis.__zipDetailsParse === 'function') {
@@ -1540,7 +1907,9 @@
     }
     var nodes: ArrayLike<ConnNode>;
     try {
-      nodes = document_.querySelectorAll('iframe,frame,object,embed') as unknown as ArrayLike<ConnNode>;
+      nodes = document_.querySelectorAll(
+        'iframe,frame,object,embed',
+      ) as unknown as ArrayLike<ConnNode>;
     } catch (error) {
       return;
     }
@@ -1548,12 +1917,15 @@
       var child = nodes[index]!;
       if (child.nodeType !== 1) continue;
       var name = child.localName;
-      var styleValue = typeof child.getAttribute === 'function'
-        ? child.getAttribute('style') : null;
-      if (styleValue !== null && styleValue !== undefined &&
-          typeof globalThis.__zipStyleAttributeSet === 'function' &&
-          child.__zipCSPBlockedStyleAttr !== String(styleValue) &&
-          child.__zipCSSOMStyleAttr !== String(styleValue)) {
+      var styleValue =
+        typeof child.getAttribute === 'function' ? child.getAttribute('style') : null;
+      if (
+        styleValue !== null &&
+        styleValue !== undefined &&
+        typeof globalThis.__zipStyleAttributeSet === 'function' &&
+        child.__zipCSPBlockedStyleAttr !== String(styleValue) &&
+        child.__zipCSSOMStyleAttr !== String(styleValue)
+      ) {
         globalThis.__zipStyleAttributeSet(child, 'style', String(styleValue));
       }
       if (name === 'style') {
@@ -1564,14 +1936,15 @@
         if (typeof globalThis.__zipProcessLink === 'function') {
           globalThis.__zipProcessLink(child);
         }
-      } else if (name === 'iframe' || name === 'frame' ||
-                 name === 'object' || name === 'embed') {
+      } else if (name === 'iframe' || name === 'frame' || name === 'object' || name === 'embed') {
         if (typeof globalThis.__zipFrameInsert === 'function') {
           globalThis.__zipFrameInsert(child);
         }
       } else {
-        if ((name === 'audio' || name === 'video') &&
-            typeof globalThis.__zipStartMediaLoad === 'function') {
+        if (
+          (name === 'audio' || name === 'video') &&
+          typeof globalThis.__zipStartMediaLoad === 'function'
+        ) {
           globalThis.__zipStartMediaLoad(child);
         }
         startImageLoad(child);
@@ -1580,7 +1953,11 @@
   };
   // `document.open` replaces the document contents and cancels its pending
   // image requests, so a request started before the call fires no event.
-  (globalThis as unknown as { __zipDocumentOpened: (document: (Document & { __zipLoadEpoch?: number }) | null) => void }).__zipDocumentOpened = function (document: (Document & { __zipLoadEpoch?: number }) | null) {
+  (
+    globalThis as unknown as {
+      __zipDocumentOpened: (document: (Document & { __zipLoadEpoch?: number }) | null) => void;
+    }
+  ).__zipDocumentOpened = function (document: (Document & { __zipLoadEpoch?: number }) | null) {
     if (document !== null && typeof document === 'object') {
       var epoch = document.__zipLoadEpoch;
       document.__zipLoadEpoch = (typeof epoch === 'number' ? epoch : 0) + 1;
@@ -1592,12 +1969,19 @@
 
   type ZipConnectionNode = ConnNode;
   type ZipConnectionNodeList = ArrayLike<ConnNode>;
-  type ZipConnectionGlobals = { __zipSuppressConnection?: boolean; __zipCustomElementsActive?: boolean };
+  type ZipConnectionGlobals = {
+    __zipSuppressConnection?: boolean;
+    __zipCustomElementsActive?: boolean;
+  };
   (globalThis as unknown as ZipConnectionGlobals).__zipSuppressConnection = false;
 
   // Prepares the scripts under `nodes` after an insertion other than a plain
   // tree write. A disconnected script waits for its connection.
-  (globalThis as unknown as { __zipPrepareScripts: (nodes: ZipConnectionNodeList | null | undefined) => void }).__zipPrepareScripts = function (nodes: ZipConnectionNodeList | null | undefined) {
+  (
+    globalThis as unknown as {
+      __zipPrepareScripts: (nodes: ZipConnectionNodeList | null | undefined) => void;
+    }
+  ).__zipPrepareScripts = function (nodes: ZipConnectionNodeList | null | undefined) {
     if (nodes === null || nodes === undefined) return;
     for (var index = 0; index < nodes.length; index++) {
       walk(nodes[index], function (child) {
@@ -1608,12 +1992,26 @@
     }
   };
 
-  (globalThis as unknown as { __zipPostConnection: (parent: ZipConnectionNode | null | undefined, nodes: ZipConnectionNodeList | null | undefined) => void }).__zipPostConnection = function (parent: ZipConnectionNode | null | undefined, nodes: ZipConnectionNodeList | null | undefined) {
+  (
+    globalThis as unknown as {
+      __zipPostConnection: (
+        parent: ZipConnectionNode | null | undefined,
+        nodes: ZipConnectionNodeList | null | undefined,
+      ) => void;
+    }
+  ).__zipPostConnection = function (
+    parent: ZipConnectionNode | null | undefined,
+    nodes: ZipConnectionNodeList | null | undefined,
+  ) {
     if ((globalThis as unknown as ZipConnectionGlobals).__zipSuppressConnection === true) {
       return;
     }
-    if (parent !== null && parent !== undefined && parent.nodeType === 1 &&
-        parent.localName === 'script') {
+    if (
+      parent !== null &&
+      parent !== undefined &&
+      parent.nodeType === 1 &&
+      parent.localName === 'script'
+    ) {
       prepare(parent);
     }
     if (nodes === null || nodes === undefined) {
@@ -1622,68 +2020,89 @@
     for (var index = 0; index < nodes.length; index++) {
       walk(nodes[index], function (child) {
         if (child.nodeType === 1) {
-          var styleValue = typeof child.getAttribute === 'function'
-            ? child.getAttribute('style') : null;
-          if (styleValue !== null && styleValue !== undefined &&
-              typeof globalThis.__zipStyleAttributeSet === 'function' &&
-              child.__zipCSPBlockedStyleAttr !== String(styleValue) &&
-              child.__zipCSSOMStyleAttr !== String(styleValue)) {
+          var styleValue =
+            typeof child.getAttribute === 'function' ? child.getAttribute('style') : null;
+          if (
+            styleValue !== null &&
+            styleValue !== undefined &&
+            typeof globalThis.__zipStyleAttributeSet === 'function' &&
+            child.__zipCSPBlockedStyleAttr !== String(styleValue) &&
+            child.__zipCSSOMStyleAttr !== String(styleValue)
+          ) {
             globalThis.__zipStyleAttributeSet(child, 'style', String(styleValue));
           }
         }
-        if (child.nodeType === 1 &&
-            (child.localName === 'iframe' || child.localName === 'frame' ||
-           child.localName === 'object' || child.localName === 'embed') &&
-            typeof globalThis.__zipFrameInsert === 'function') {
+        if (
+          child.nodeType === 1 &&
+          (child.localName === 'iframe' ||
+            child.localName === 'frame' ||
+            child.localName === 'object' ||
+            child.localName === 'embed') &&
+          typeof globalThis.__zipFrameInsert === 'function'
+        ) {
           globalThis.__zipFrameInsert(child);
         }
         if (child.nodeType === 1 && child.localName === 'meta') {
           processMeta(child);
         }
-        if (child.nodeType === 1 && child.localName === 'link' &&
-            typeof globalThis.__zipProcessLink === 'function') {
+        if (
+          child.nodeType === 1 &&
+          child.localName === 'link' &&
+          typeof globalThis.__zipProcessLink === 'function'
+        ) {
           globalThis.__zipProcessLink(child);
         }
-        if (child.nodeType === 1 && child.localName === 'style' &&
-            typeof globalThis.__zipProcessStyle === 'function') {
+        if (
+          child.nodeType === 1 &&
+          child.localName === 'style' &&
+          typeof globalThis.__zipProcessStyle === 'function'
+        ) {
           globalThis.__zipProcessStyle(child);
         }
-        if (child.nodeType === 7 &&
-            typeof globalThis.__zipProcessStylesheetPI === 'function') {
+        if (child.nodeType === 7 && typeof globalThis.__zipProcessStylesheetPI === 'function') {
           globalThis.__zipProcessStylesheetPI(child);
         }
         if (child.nodeType === 1 && child.localName === 'script') {
           prepare(child);
         }
-        if (child.nodeType === 1 &&
-            typeof globalThis.__zipCSPCheckElementHandlers === 'function') {
+        if (child.nodeType === 1 && typeof globalThis.__zipCSPCheckElementHandlers === 'function') {
           globalThis.__zipCSPCheckElementHandlers(child, false);
         }
-        if (child.nodeType === 1 && (child.localName === 'img' ||
-            (child.localName === 'image' && child.namespaceURI === 'http://www.w3.org/2000/svg'))) {
+        if (
+          child.nodeType === 1 &&
+          (child.localName === 'img' ||
+            (child.localName === 'image' && child.namespaceURI === 'http://www.w3.org/2000/svg'))
+        ) {
           startImageLoad(child);
         }
-        if (child.nodeType === 1 &&
-            (child.localName === 'audio' || child.localName === 'video')) {
+        if (child.nodeType === 1 && (child.localName === 'audio' || child.localName === 'video')) {
           if (typeof globalThis.__zipStartMediaLoad === 'function') {
             globalThis.__zipStartMediaLoad(child);
           }
-        } else if (child.nodeType === 1 && child.localName === 'source' &&
-            child.parentNode !== null && child.parentNode !== undefined &&
-            (child.parentNode.localName === 'audio' ||
-             child.parentNode.localName === 'video') &&
-            typeof globalThis.__zipStartMediaLoad === 'function') {
+        } else if (
+          child.nodeType === 1 &&
+          child.localName === 'source' &&
+          child.parentNode !== null &&
+          child.parentNode !== undefined &&
+          (child.parentNode.localName === 'audio' || child.parentNode.localName === 'video') &&
+          typeof globalThis.__zipStartMediaLoad === 'function'
+        ) {
           globalThis.__zipStartMediaLoad(child.parentNode);
         }
-        if (child.nodeType === 1 && child.localName === 'use' &&
-            child.namespaceURI === 'http://www.w3.org/2000/svg') {
+        if (
+          child.nodeType === 1 &&
+          child.localName === 'use' &&
+          child.namespaceURI === 'http://www.w3.org/2000/svg'
+        ) {
           startUseLoad(child);
         }
       });
     }
     // Elements that became connected upgrade and run `connectedCallback`.
-    if ((globalThis as unknown as ZipConnectionGlobals).__zipCustomElementsActive === true &&
-        typeof globalThis.__zipCustomElementConnected === 'function') {
+    if (
+      (globalThis as unknown as ZipConnectionGlobals).__zipCustomElementsActive === true &&
+      typeof globalThis.__zipCustomElementConnected === 'function'
+    ) {
       globalThis.__zipCustomElementConnected(nodes);
     }
   };
@@ -1691,10 +2110,13 @@
   // An attribute change of a script element can make it runnable: removing a
   // data-block `type` turns a connected script with a source into a classic
   // one, and the standard prepares that script now.
-  (globalThis as unknown as { __zipScriptAttributeChanged: (node: ConnNode, name?: unknown) => void }).__zipScriptAttributeChanged = function (node: ConnNode, name?: unknown) {
+  (
+    globalThis as unknown as {
+      __zipScriptAttributeChanged: (node: ConnNode, name?: unknown) => void;
+    }
+  ).__zipScriptAttributeChanged = function (node: ConnNode, name?: unknown) {
     var attribute = name === undefined || name === null ? '' : String(name).toLowerCase();
-    if ((attribute === 'type' || attribute === 'language') &&
-        externalSource(node) === null) {
+    if ((attribute === 'type' || attribute === 'language') && externalSource(node) === null) {
       // An inline script waits for a text write before it runs: changing its
       // type alone does not prepare it.
       return;
@@ -1704,9 +2126,16 @@
 
   // Changing `name` or `content` of a connected referrer meta updates the
   // policy of its own document, as a new insertion does.
-  (globalThis as unknown as { __zipMetaAttributeChanged: (node: ZipConnectionNode | null) => void }).__zipMetaAttributeChanged = function (node: ZipConnectionNode | null) {
-    if (node !== null && typeof node === 'object' && node.nodeType === 1 &&
-        node.localName === 'meta' && node.isConnected === true) {
+  (
+    globalThis as unknown as { __zipMetaAttributeChanged: (node: ZipConnectionNode | null) => void }
+  ).__zipMetaAttributeChanged = function (node: ZipConnectionNode | null) {
+    if (
+      node !== null &&
+      typeof node === 'object' &&
+      node.nodeType === 1 &&
+      node.localName === 'meta' &&
+      node.isConnected === true
+    ) {
       processMeta(node);
     }
   };
@@ -1739,9 +2168,12 @@
         return;
       }
       globalThis.__zipSetTextContent(
-        this, value === null || value === undefined ? '' : String(value));
+        this,
+        value === null || value === undefined ? '' : String(value),
+      );
     },
-    configurable: true, enumerable: true
+    configurable: true,
+    enumerable: true,
   };
   // `text` belongs to script and body, not to every Element: SVG elements
   // keep `Element.prototype`, so the accessor sits on the HTML prototypes.
@@ -1754,4 +2186,3 @@
   // The option element keeps its own `text` accessor on Element.prototype,
   // which returns undefined for every other tag.
 })();
-

@@ -43,7 +43,10 @@
     signal?: unknown;
   }
 
-  if ((globalThis as unknown as { __zipObservableInstalled?: boolean }).__zipObservableInstalled === true) {
+  if (
+    (globalThis as unknown as { __zipObservableInstalled?: boolean }).__zipObservableInstalled ===
+    true
+  ) {
     return;
   }
   (globalThis as unknown as { __zipObservableInstalled?: boolean }).__zipObservableInstalled = true;
@@ -86,15 +89,21 @@
     if (!isFullyActive()) return;
     var message = '';
     try {
-      message = thrown !== null && thrown !== undefined &&
+      message =
+        thrown !== null &&
+        thrown !== undefined &&
         (thrown as { message?: unknown }).message !== undefined
-        ? String((thrown as { message?: unknown }).message)
-        : String(thrown);
+          ? String((thrown as { message?: unknown }).message)
+          : String(thrown);
     } catch (ignored) {
       message = '';
     }
     var event = new globalThis.ErrorEvent('error', {
-      cancelable: true, message: message, error: thrown, lineno: reportLine, colno: reportLine
+      cancelable: true,
+      message: message,
+      error: thrown,
+      lineno: reportLine,
+      colno: reportLine,
     });
     reporting = true;
     try {
@@ -122,7 +131,6 @@
     return state;
   }
 
-
   // --- Subscriber -------------------------------------------------------
 
   function Subscriber(this: Subscriber) {
@@ -134,7 +142,7 @@
     enumerable: true,
     get: function (this: Subscriber) {
       return subscriberState(this).active;
-    }
+    },
   });
 
   Object.defineProperty(Subscriber.prototype, 'signal', {
@@ -142,7 +150,7 @@
     enumerable: true,
     get: function (this: Subscriber) {
       return subscriberState(this).controller.signal;
-    }
+    },
   });
 
   // Creates the subscriber of one subscription, with no observer and an
@@ -153,7 +161,7 @@
       observers: [],
       teardowns: [],
       controller: new globalThis.AbortController(),
-      active: true
+      active: true,
     };
     SUBSCRIBERS.set(subscriber, state);
     return subscriber;
@@ -174,7 +182,7 @@
     subscriber: Subscriber,
     internal: InternalObserver,
     signal: unknown,
-    closeWhenAborted: boolean
+    closeWhenAborted: boolean,
   ): void {
     if (signal === undefined || signal === null) return;
     if (!(signal instanceof ABORT_SIGNAL)) return;
@@ -258,7 +266,9 @@
   Subscriber.prototype.addTeardown = function (this: Subscriber, teardown: () => void): void {
     var state = subscriberState(this);
     if (typeof teardown !== 'function') {
-      throw new TypeError("Failed to execute 'addTeardown' on 'Subscriber': the argument is not a function.");
+      throw new TypeError(
+        "Failed to execute 'addTeardown' on 'Subscriber': the argument is not a function.",
+      );
     }
     if (!isFullyActive()) return;
     if (state.active) {
@@ -272,18 +282,16 @@
     }
   };
 
-
   // --- Observable -------------------------------------------------------
 
-  function Observable(
-    this: Observable,
-    callback: (subscriber: Subscriber) => void
-  ) {
+  function Observable(this: Observable, callback: (subscriber: Subscriber) => void) {
     if (!(this instanceof Observable)) {
       throw new TypeError("Failed to construct 'Observable': constructor requires 'new'.");
     }
     if (typeof callback !== 'function') {
-      throw new TypeError("Failed to construct 'Observable': The callback provided as parameter 1 is not a function.");
+      throw new TypeError(
+        "Failed to construct 'Observable': The callback provided as parameter 1 is not a function.",
+      );
     }
     OBSERVABLES.set(this, { initializer: callback, weak: null });
   }
@@ -311,7 +319,7 @@
   function callObserver(
     callback: ((value?: unknown) => void) | null,
     value: unknown,
-    hasValue: boolean
+    hasValue: boolean,
   ): void {
     if (callback === null) return;
     try {
@@ -325,7 +333,9 @@
   // The internal observer of one user observer.
   function observerOf(handlers: ObserverHandlers): InternalObserver {
     return {
-      next: function (value: unknown) { callObserver(handlers.next, value, true); },
+      next: function (value: unknown) {
+        callObserver(handlers.next, value, true);
+      },
       // An error with no handler reaches the window, as an uncaught exception
       // of the page does.
       error: function (thrown: unknown) {
@@ -335,14 +345,16 @@
         }
         callObserver(handlers.error, thrown, true);
       },
-      complete: function () { callObserver(handlers.complete, undefined, false); }
+      complete: function () {
+        callObserver(handlers.complete, undefined, false);
+      },
     };
   }
 
   Observable.prototype.subscribe = function (
     this: Observable,
     observer?: unknown,
-    options?: unknown
+    options?: unknown,
   ): void {
     if (!isFullyActive()) return;
     var state = observableState(this);
@@ -391,21 +403,33 @@
         return fromIterable(value);
       }
       if (typeof (value as { then?: unknown }).then === 'function') {
-        return new (Observable as unknown as ObservableConstructor)(function (subscriber: Subscriber) {
-          (value as { then: (onFulfilled: (value: unknown) => void, onRejected: (thrown: unknown) => void) => unknown }).then(function (result: unknown) {
-            if (!subscriberState(subscriber).active) return;
-            Subscriber.prototype.next.call(subscriber, result);
-            Subscriber.prototype.complete.call(subscriber);
-          }, function (thrown: unknown) {
-            // A rejection that no error handler takes reaches the window as a
-            // promise rejection, which has no source position.
-            reportLine = 0;
-            try {
-              Subscriber.prototype.error.call(subscriber, thrown);
-            } finally {
-              reportLine = 1;
+        return new (Observable as unknown as ObservableConstructor)(function (
+          subscriber: Subscriber,
+        ) {
+          (
+            value as {
+              then: (
+                onFulfilled: (value: unknown) => void,
+                onRejected: (thrown: unknown) => void,
+              ) => unknown;
             }
-          });
+          ).then(
+            function (result: unknown) {
+              if (!subscriberState(subscriber).active) return;
+              Subscriber.prototype.next.call(subscriber, result);
+              Subscriber.prototype.complete.call(subscriber);
+            },
+            function (thrown: unknown) {
+              // A rejection that no error handler takes reaches the window as a
+              // promise rejection, which has no source position.
+              reportLine = 0;
+              try {
+                Subscriber.prototype.error.call(subscriber, thrown);
+              } finally {
+                reportLine = 1;
+              }
+            },
+          );
         });
       }
     }
@@ -424,7 +448,7 @@
   function iteratorOf(
     value: object,
     protocol: symbol,
-    subscriber: Subscriber
+    subscriber: Subscriber,
   ): IteratorLike | null | undefined {
     var method;
     try {
@@ -458,7 +482,9 @@
       if (iterator === null) return;
       if (iterator === undefined) {
         Subscriber.prototype.error.call(
-          subscriber, new TypeError('The value passed to Observable.from is not iterable'));
+          subscriber,
+          new TypeError('The value passed to Observable.from is not iterable'),
+        );
         return;
       }
       // The getter above may close the subscription, so the iterator is only
@@ -497,7 +523,9 @@
         if (!isObject(result)) {
           finishedClose();
           Subscriber.prototype.error.call(
-            subscriber, new TypeError('The iterator result is not an object'));
+            subscriber,
+            new TypeError('The iterator result is not an object'),
+          );
           return;
         }
         if ((result as { done?: unknown }).done) {
@@ -522,7 +550,9 @@
         if (iterator === null) return;
         if (iterator === undefined) {
           Subscriber.prototype.error.call(
-            subscriber, new TypeError('The value passed to Observable.from is not iterable'));
+            subscriber,
+            new TypeError('The value passed to Observable.from is not iterable'),
+          );
           return;
         }
       }
@@ -552,25 +582,30 @@
           });
           return;
         }
-        Promise.resolve(next).then(function (result: unknown) {
-          if (!isObject(result)) {
+        Promise.resolve(next).then(
+          function (result: unknown) {
+            if (!isObject(result)) {
+              finished = true;
+              Subscriber.prototype.error.call(
+                subscriber,
+                new TypeError('The iterator result is not an object'),
+              );
+              return;
+            }
+            if ((result as { done?: unknown }).done) {
+              finished = true;
+              Subscriber.prototype.complete.call(subscriber);
+              return;
+            }
+            if (!subscriberState(subscriber).active) return;
+            Subscriber.prototype.next.call(subscriber, (result as { value?: unknown }).value);
+            step();
+          },
+          function (thrown: unknown) {
             finished = true;
-            Subscriber.prototype.error.call(
-              subscriber, new TypeError('The iterator result is not an object'));
-            return;
-          }
-          if ((result as { done?: unknown }).done) {
-            finished = true;
-            Subscriber.prototype.complete.call(subscriber);
-            return;
-          }
-          if (!subscriberState(subscriber).active) return;
-          Subscriber.prototype.next.call(subscriber, (result as { value?: unknown }).value);
-          step();
-        }, function (thrown: unknown) {
-          finished = true;
-          Subscriber.prototype.error.call(subscriber, thrown);
-        });
+            Subscriber.prototype.error.call(subscriber, thrown);
+          },
+        );
       }
       step();
     });
@@ -580,9 +615,15 @@
 
   function forwarding(subscriber: Subscriber): InternalObserver {
     return {
-      next: function (value: unknown) { Subscriber.prototype.next.call(subscriber, value); },
-      error: function (thrown: unknown) { Subscriber.prototype.error.call(subscriber, thrown); },
-      complete: function () { Subscriber.prototype.complete.call(subscriber); }
+      next: function (value: unknown) {
+        Subscriber.prototype.next.call(subscriber, value);
+      },
+      error: function (thrown: unknown) {
+        Subscriber.prototype.error.call(subscriber, thrown);
+      },
+      complete: function () {
+        Subscriber.prototype.complete.call(subscriber);
+      },
     };
   }
 
@@ -600,58 +641,69 @@
 
   function operator(
     observable: Observable,
-    initializer: (observable: Observable, subscriber: Subscriber) => void
+    initializer: (observable: Observable, subscriber: Subscriber) => void,
   ): Observable {
     var result = Object.create(Observable.prototype) as Observable;
     OBSERVABLES.set(result, { initializer: initializer.bind(undefined, observable), weak: null });
     return result;
   }
 
-  function map(
-    source: Observable,
-    mapper: (value: unknown, index: number) => unknown
-  ): Observable {
+  function map(source: Observable, mapper: (value: unknown, index: number) => unknown): Observable {
     return operator(source, function (observable: Observable, subscriber: Subscriber) {
       var index = 0;
-      observable.subscribe({
-        next: function (value: unknown) {
-          var mapped;
-          try {
-            mapped = mapper(value, index);
-          } catch (thrown) {
+      observable.subscribe(
+        {
+          next: function (value: unknown) {
+            var mapped;
+            try {
+              mapped = mapper(value, index);
+            } catch (thrown) {
+              Subscriber.prototype.error.call(subscriber, thrown);
+              return;
+            }
+            index += 1;
+            Subscriber.prototype.next.call(subscriber, mapped);
+          },
+          error: function (thrown: unknown) {
             Subscriber.prototype.error.call(subscriber, thrown);
-            return;
-          }
-          index += 1;
-          Subscriber.prototype.next.call(subscriber, mapped);
+          },
+          complete: function () {
+            Subscriber.prototype.complete.call(subscriber);
+          },
         },
-        error: function (thrown: unknown) { Subscriber.prototype.error.call(subscriber, thrown); },
-        complete: function () { Subscriber.prototype.complete.call(subscriber); }
-      }, { signal: dependentSignal([subscriberState(subscriber).controller.signal]) });
+        { signal: dependentSignal([subscriberState(subscriber).controller.signal]) },
+      );
     });
   }
 
   function filter(
     source: Observable,
-    predicate: (value: unknown, index: number) => boolean
+    predicate: (value: unknown, index: number) => boolean,
   ): Observable {
     return operator(source, function (observable: Observable, subscriber: Subscriber) {
       var index = 0;
-      observable.subscribe({
-        next: function (value: unknown) {
-          var matches;
-          try {
-            matches = predicate(value, index);
-          } catch (thrown) {
+      observable.subscribe(
+        {
+          next: function (value: unknown) {
+            var matches;
+            try {
+              matches = predicate(value, index);
+            } catch (thrown) {
+              Subscriber.prototype.error.call(subscriber, thrown);
+              return;
+            }
+            index += 1;
+            if (matches) Subscriber.prototype.next.call(subscriber, value);
+          },
+          error: function (thrown: unknown) {
             Subscriber.prototype.error.call(subscriber, thrown);
-            return;
-          }
-          index += 1;
-          if (matches) Subscriber.prototype.next.call(subscriber, value);
+          },
+          complete: function () {
+            Subscriber.prototype.complete.call(subscriber);
+          },
         },
-        error: function (thrown: unknown) { Subscriber.prototype.error.call(subscriber, thrown); },
-        complete: function () { Subscriber.prototype.complete.call(subscriber); }
-      }, { signal: dependentSignal([subscriberState(subscriber).controller.signal]) });
+        { signal: dependentSignal([subscriberState(subscriber).controller.signal]) },
+      );
     });
   }
 
@@ -663,16 +715,23 @@
         Subscriber.prototype.complete.call(subscriber);
         return;
       }
-      observable.subscribe({
-        next: function (value: unknown) {
-          if (remaining === 0) return;
-          Subscriber.prototype.next.call(subscriber, value);
-          remaining -= 1;
-          if (remaining === 0) Subscriber.prototype.complete.call(subscriber);
+      observable.subscribe(
+        {
+          next: function (value: unknown) {
+            if (remaining === 0) return;
+            Subscriber.prototype.next.call(subscriber, value);
+            remaining -= 1;
+            if (remaining === 0) Subscriber.prototype.complete.call(subscriber);
+          },
+          error: function (thrown: unknown) {
+            Subscriber.prototype.error.call(subscriber, thrown);
+          },
+          complete: function () {
+            Subscriber.prototype.complete.call(subscriber);
+          },
         },
-        error: function (thrown: unknown) { Subscriber.prototype.error.call(subscriber, thrown); },
-        complete: function () { Subscriber.prototype.complete.call(subscriber); }
-      }, { signal: dependentSignal([subscriberState(subscriber).controller.signal]) });
+        { signal: dependentSignal([subscriberState(subscriber).controller.signal]) },
+      );
     });
   }
 
@@ -682,14 +741,24 @@
       // so it drops nothing, as WebIDL converts it.
       var remaining = Number(amount);
       if (remaining < 0) remaining += 18446744073709551616;
-      observable.subscribe({
-        next: function (value: unknown) {
-          if (remaining > 0) { remaining -= 1; return; }
-          Subscriber.prototype.next.call(subscriber, value);
+      observable.subscribe(
+        {
+          next: function (value: unknown) {
+            if (remaining > 0) {
+              remaining -= 1;
+              return;
+            }
+            Subscriber.prototype.next.call(subscriber, value);
+          },
+          error: function (thrown: unknown) {
+            Subscriber.prototype.error.call(subscriber, thrown);
+          },
+          complete: function () {
+            Subscriber.prototype.complete.call(subscriber);
+          },
         },
-        error: function (thrown: unknown) { Subscriber.prototype.error.call(subscriber, thrown); },
-        complete: function () { Subscriber.prototype.complete.call(subscriber); }
-      }, { signal: dependentSignal([subscriberState(subscriber).controller.signal]) });
+        { signal: dependentSignal([subscriberState(subscriber).controller.signal]) },
+      );
     });
   }
 
@@ -701,34 +770,50 @@
         // signal of the subscriber.
       });
       var notifier = (Observable as unknown as ObservableStatic).from(value);
-      notifier.subscribe({
-        next: function () { Subscriber.prototype.complete.call(subscriber); },
-        // The error of the notifier completes the result, and no handler of the
-        // result sees it. A later error reaches the window, because the
-        // notifier subscription is closed by then.
-        error: function () { Subscriber.prototype.complete.call(subscriber); },
-        // A notifier that completes leaves the result mirroring the source.
-        complete: function () {}
-      }, { signal: dependentSignal([signal]) });
+      notifier.subscribe(
+        {
+          next: function () {
+            Subscriber.prototype.complete.call(subscriber);
+          },
+          // The error of the notifier completes the result, and no handler of the
+          // result sees it. A later error reaches the window, because the
+          // notifier subscription is closed by then.
+          error: function () {
+            Subscriber.prototype.complete.call(subscriber);
+          },
+          // A notifier that completes leaves the result mirroring the source.
+          complete: function () {},
+        },
+        { signal: dependentSignal([signal]) },
+      );
       if (!subscriberState(subscriber).active) return;
-      observable.subscribe({
-        next: function (item: unknown) { Subscriber.prototype.next.call(subscriber, item); },
-        error: function (thrown: unknown) { Subscriber.prototype.error.call(subscriber, thrown); },
-        complete: function () { Subscriber.prototype.complete.call(subscriber); }
-      }, { signal: dependentSignal([signal]) });
+      observable.subscribe(
+        {
+          next: function (item: unknown) {
+            Subscriber.prototype.next.call(subscriber, item);
+          },
+          error: function (thrown: unknown) {
+            Subscriber.prototype.error.call(subscriber, thrown);
+          },
+          complete: function () {
+            Subscriber.prototype.complete.call(subscriber);
+          },
+        },
+        { signal: dependentSignal([signal]) },
+      );
     });
   }
 
   Observable.prototype.map = function (
     this: Observable,
-    mapper: (value: unknown, index: number) => unknown
+    mapper: (value: unknown, index: number) => unknown,
   ): Observable {
     return map(this, mapper);
   };
 
   Observable.prototype.filter = function (
     this: Observable,
-    predicate: (value: unknown, index: number) => boolean
+    predicate: (value: unknown, index: number) => boolean,
   ): Observable {
     return filter(this, predicate);
   };
@@ -741,51 +826,61 @@
     return drop(this, amount);
   };
 
-  function catchErrors(
-    source: Observable,
-    callback: (thrown: unknown) => unknown
-  ): Observable {
+  function catchErrors(source: Observable, callback: (thrown: unknown) => unknown): Observable {
     return operator(source, function (observable: Observable, subscriber: Subscriber) {
       var signal = dependentSignal([subscriberState(subscriber).controller.signal]);
-      observable.subscribe({
-        next: function (value: unknown) { Subscriber.prototype.next.call(subscriber, value); },
-        error: function (thrown: unknown) {
-          var replacement;
-          try {
-            replacement = callback(thrown);
-          } catch (error) {
-            Subscriber.prototype.error.call(subscriber, error);
-            return;
-          }
-          var observableAgain: Observable;
-          try {
-            observableAgain = (Observable as unknown as ObservableStatic).from(replacement);
-          } catch (error) {
-            Subscriber.prototype.error.call(subscriber, error);
-            return;
-          }
-          observableAgain.subscribe({
-            next: function (value: unknown) { Subscriber.prototype.next.call(subscriber, value); },
-            error: function (next: unknown) { Subscriber.prototype.error.call(subscriber, next); },
-            complete: function () { Subscriber.prototype.complete.call(subscriber); }
-          }, { signal: signal });
+      observable.subscribe(
+        {
+          next: function (value: unknown) {
+            Subscriber.prototype.next.call(subscriber, value);
+          },
+          error: function (thrown: unknown) {
+            var replacement;
+            try {
+              replacement = callback(thrown);
+            } catch (error) {
+              Subscriber.prototype.error.call(subscriber, error);
+              return;
+            }
+            var observableAgain: Observable;
+            try {
+              observableAgain = (Observable as unknown as ObservableStatic).from(replacement);
+            } catch (error) {
+              Subscriber.prototype.error.call(subscriber, error);
+              return;
+            }
+            observableAgain.subscribe(
+              {
+                next: function (value: unknown) {
+                  Subscriber.prototype.next.call(subscriber, value);
+                },
+                error: function (next: unknown) {
+                  Subscriber.prototype.error.call(subscriber, next);
+                },
+                complete: function () {
+                  Subscriber.prototype.complete.call(subscriber);
+                },
+              },
+              { signal: signal },
+            );
+          },
+          complete: function () {
+            Subscriber.prototype.complete.call(subscriber);
+          },
         },
-        complete: function () { Subscriber.prototype.complete.call(subscriber); }
-      }, { signal: signal });
+        { signal: signal },
+      );
     });
   }
 
   Observable.prototype.catch = function (
     this: Observable,
-    callback: (thrown: unknown) => unknown
+    callback: (thrown: unknown) => unknown,
   ): Observable {
     return catchErrors(this, callback);
   };
 
-  Observable.prototype.finally = function (
-    this: Observable,
-    callback: () => void
-  ): Observable {
+  Observable.prototype.finally = function (this: Observable, callback: () => void): Observable {
     var source: Observable = this;
     return operator(source, function (observable: Observable, subscriber: Subscriber) {
       var finished = false;
@@ -805,17 +900,22 @@
       // teardown closes the inner subscription first, so the teardown of the
       // source runs before this handler.
       Subscriber.prototype.addTeardown.call(subscriber, finish);
-      observable.subscribe({
-        next: function (value: unknown) { Subscriber.prototype.next.call(subscriber, value); },
-        error: function (thrown: unknown) {
-          finish();
-          Subscriber.prototype.error.call(subscriber, thrown);
+      observable.subscribe(
+        {
+          next: function (value: unknown) {
+            Subscriber.prototype.next.call(subscriber, value);
+          },
+          error: function (thrown: unknown) {
+            finish();
+            Subscriber.prototype.error.call(subscriber, thrown);
+          },
+          complete: function () {
+            finish();
+            Subscriber.prototype.complete.call(subscriber);
+          },
         },
-        complete: function () {
-          finish();
-          Subscriber.prototype.complete.call(subscriber);
-        }
-      }, { signal: signal });
+        { signal: signal },
+      );
     });
   };
 
@@ -828,8 +928,8 @@
     run: (
       resolve: (value?: unknown) => void,
       reject: (reason?: unknown) => void,
-      signal: AbortSignal | undefined
-    ) => void
+      signal: AbortSignal | undefined,
+    ) => void,
   ): Promise<unknown> {
     var resolvePromise!: (value?: unknown) => void;
     var rejectPromise!: (reason?: unknown) => void;
@@ -862,18 +962,27 @@
         settled = true;
         action(value);
       }
-      source.subscribe({
-        next: function (value: unknown) { values.push(value); },
-        error: function (thrown: unknown) { settle(reject, thrown); },
-        complete: function () { settle(resolve, values); }
-      }, { signal: signal });
+      source.subscribe(
+        {
+          next: function (value: unknown) {
+            values.push(value);
+          },
+          error: function (thrown: unknown) {
+            settle(reject, thrown);
+          },
+          complete: function () {
+            settle(resolve, values);
+          },
+        },
+        { signal: signal },
+      );
     }) as Promise<unknown[]>;
   }
 
   function forEach(
     this: Observable,
     callback: (value: unknown, index: number) => void,
-    options?: unknown
+    options?: unknown,
   ): Promise<void> {
     var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
@@ -888,29 +997,42 @@
         else resolve(undefined);
         controller.abort();
       }
-      source.subscribe({
-        next: function (value: unknown) {
-          try {
-            callback(value, index);
-          } catch (thrown) {
-            // The abort reason carries the thrown value, so the source sees
-            // why its subscription ended.
-            controller.abort(thrown);
-            stop(thrown);
-            return;
-          }
-          index += 1;
+      source.subscribe(
+        {
+          next: function (value: unknown) {
+            try {
+              callback(value, index);
+            } catch (thrown) {
+              // The abort reason carries the thrown value, so the source sees
+              // why its subscription ended.
+              controller.abort(thrown);
+              stop(thrown);
+              return;
+            }
+            index += 1;
+          },
+          error: function (thrown: unknown) {
+            if (!closed) {
+              closed = true;
+              reject(thrown);
+            }
+          },
+          complete: function () {
+            if (!closed) {
+              closed = true;
+              resolve(undefined);
+            }
+          },
         },
-        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
-        complete: function () { if (!closed) { closed = true; resolve(undefined); } }
-      }, { signal: inner });
+        { signal: inner },
+      );
     }) as Promise<void>;
   }
 
   function every(
     this: Observable,
     predicate: (value: unknown, index: number) => boolean,
-    options?: unknown
+    options?: unknown,
   ): Promise<boolean> {
     var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
@@ -918,33 +1040,49 @@
       var closed = false;
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
-      source.subscribe({
-        next: function (value: unknown) {
-          var passed;
-          try {
-            passed = predicate(value, index);
-          } catch (thrown) {
-            if (!closed) { closed = true; reject(thrown); }
-            controller.abort();
-            return;
-          }
-          index += 1;
-          if (!passed && !closed) {
-            closed = true;
-            resolve(false);
-            controller.abort();
-          }
+      source.subscribe(
+        {
+          next: function (value: unknown) {
+            var passed;
+            try {
+              passed = predicate(value, index);
+            } catch (thrown) {
+              if (!closed) {
+                closed = true;
+                reject(thrown);
+              }
+              controller.abort();
+              return;
+            }
+            index += 1;
+            if (!passed && !closed) {
+              closed = true;
+              resolve(false);
+              controller.abort();
+            }
+          },
+          error: function (thrown: unknown) {
+            if (!closed) {
+              closed = true;
+              reject(thrown);
+            }
+          },
+          complete: function () {
+            if (!closed) {
+              closed = true;
+              resolve(true);
+            }
+          },
         },
-        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
-        complete: function () { if (!closed) { closed = true; resolve(true); } }
-      }, { signal: inner });
+        { signal: inner },
+      );
     }) as Promise<boolean>;
   }
 
   function some(
     this: Observable,
     predicate: (value: unknown, index: number) => boolean,
-    options?: unknown
+    options?: unknown,
   ): Promise<boolean> {
     var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
@@ -952,33 +1090,49 @@
       var closed = false;
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
-      source.subscribe({
-        next: function (value: unknown) {
-          var passed;
-          try {
-            passed = predicate(value, index);
-          } catch (thrown) {
-            if (!closed) { closed = true; reject(thrown); }
-            controller.abort();
-            return;
-          }
-          index += 1;
-          if (passed && !closed) {
-            closed = true;
-            resolve(true);
-            controller.abort();
-          }
+      source.subscribe(
+        {
+          next: function (value: unknown) {
+            var passed;
+            try {
+              passed = predicate(value, index);
+            } catch (thrown) {
+              if (!closed) {
+                closed = true;
+                reject(thrown);
+              }
+              controller.abort();
+              return;
+            }
+            index += 1;
+            if (passed && !closed) {
+              closed = true;
+              resolve(true);
+              controller.abort();
+            }
+          },
+          error: function (thrown: unknown) {
+            if (!closed) {
+              closed = true;
+              reject(thrown);
+            }
+          },
+          complete: function () {
+            if (!closed) {
+              closed = true;
+              resolve(false);
+            }
+          },
         },
-        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
-        complete: function () { if (!closed) { closed = true; resolve(false); } }
-      }, { signal: inner });
+        { signal: inner },
+      );
     }) as Promise<boolean>;
   }
 
   function find(
     this: Observable,
     predicate: (value: unknown, index: number) => boolean,
-    options?: unknown
+    options?: unknown,
   ): Promise<unknown> {
     var source: Observable = this;
     return observablePromise(options, function (resolve, reject, signal) {
@@ -986,26 +1140,42 @@
       var closed = false;
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
-      source.subscribe({
-        next: function (value: unknown) {
-          var passed;
-          try {
-            passed = predicate(value, index);
-          } catch (thrown) {
-            if (!closed) { closed = true; reject(thrown); }
-            controller.abort();
-            return;
-          }
-          index += 1;
-          if (passed && !closed) {
-            closed = true;
-            resolve(value);
-            controller.abort();
-          }
+      source.subscribe(
+        {
+          next: function (value: unknown) {
+            var passed;
+            try {
+              passed = predicate(value, index);
+            } catch (thrown) {
+              if (!closed) {
+                closed = true;
+                reject(thrown);
+              }
+              controller.abort();
+              return;
+            }
+            index += 1;
+            if (passed && !closed) {
+              closed = true;
+              resolve(value);
+              controller.abort();
+            }
+          },
+          error: function (thrown: unknown) {
+            if (!closed) {
+              closed = true;
+              reject(thrown);
+            }
+          },
+          complete: function () {
+            if (!closed) {
+              closed = true;
+              resolve(undefined);
+            }
+          },
         },
-        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
-        complete: function () { if (!closed) { closed = true; resolve(undefined); } }
-      }, { signal: inner });
+        { signal: inner },
+      );
     });
   }
 
@@ -1015,20 +1185,28 @@
       var closed = false;
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
-      source.subscribe({
-        next: function (value: unknown) {
-          if (closed) return;
-          closed = true;
-          resolve(value);
-          controller.abort();
+      source.subscribe(
+        {
+          next: function (value: unknown) {
+            if (closed) return;
+            closed = true;
+            resolve(value);
+            controller.abort();
+          },
+          error: function (thrown: unknown) {
+            if (!closed) {
+              closed = true;
+              reject(thrown);
+            }
+          },
+          complete: function () {
+            if (closed) return;
+            closed = true;
+            reject(new RangeError('No values in the source Observable'));
+          },
         },
-        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
-        complete: function () {
-          if (closed) return;
-          closed = true;
-          reject(new RangeError('No values in the source Observable'));
-        }
-      }, { signal: inner });
+        { signal: inner },
+      );
     });
   }
 
@@ -1038,23 +1216,34 @@
       var closed = false;
       var seen = false;
       var value: unknown;
-      source.subscribe({
-        next: function (next: unknown) { seen = true; value = next; },
-        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
-        complete: function () {
-          if (closed) return;
-          closed = true;
-          if (seen) resolve(value);
-          else reject(new RangeError('No values in the source Observable'));
-        }
-      }, { signal: signal });
+      source.subscribe(
+        {
+          next: function (next: unknown) {
+            seen = true;
+            value = next;
+          },
+          error: function (thrown: unknown) {
+            if (!closed) {
+              closed = true;
+              reject(thrown);
+            }
+          },
+          complete: function () {
+            if (closed) return;
+            closed = true;
+            if (seen) resolve(value);
+            else reject(new RangeError('No values in the source Observable'));
+          },
+        },
+        { signal: signal },
+      );
     });
   }
 
   function reduce(
     this: Observable,
     callback: (accumulator: unknown, value: unknown, index: number) => unknown,
-    initial?: unknown
+    initial?: unknown,
   ): Promise<unknown> {
     var source: Observable = this;
     var hasInitial = arguments.length >= 2;
@@ -1066,43 +1255,55 @@
       var closed = false;
       var controller = new globalThis.AbortController();
       var inner = dependentSignal([controller.signal, signal]);
-      source.subscribe({
-        next: function (value: unknown) {
-          if (!hasValue) {
-            accumulator = value;
-            hasValue = true;
+      source.subscribe(
+        {
+          next: function (value: unknown) {
+            if (!hasValue) {
+              accumulator = value;
+              hasValue = true;
+              index += 1;
+              return;
+            }
+            try {
+              accumulator = callback(accumulator, value, index);
+            } catch (thrown) {
+              // Closing the source runs its teardowns before its producer pushes
+              // another value.
+              controller.abort(thrown);
+              if (!closed) {
+                closed = true;
+                reject(thrown);
+              }
+              return;
+            }
             index += 1;
-            return;
-          }
-          try {
-            accumulator = callback(accumulator, value, index);
-          } catch (thrown) {
-            // Closing the source runs its teardowns before its producer pushes
-            // another value.
-            controller.abort(thrown);
-            if (!closed) { closed = true; reject(thrown); }
-            return;
-          }
-          index += 1;
+          },
+          error: function (thrown: unknown) {
+            if (!closed) {
+              closed = true;
+              reject(thrown);
+            }
+          },
+          complete: function () {
+            if (closed) return;
+            closed = true;
+            if (!hasValue) {
+              reject(
+                new TypeError('The source Observable is empty and no initial value was given'),
+              );
+              return;
+            }
+            resolve(accumulator);
+          },
         },
-        error: function (thrown: unknown) { if (!closed) { closed = true; reject(thrown); } },
-        complete: function () {
-          if (closed) return;
-          closed = true;
-          if (!hasValue) {
-            reject(new TypeError('The source Observable is empty and no initial value was given'));
-            return;
-          }
-          resolve(accumulator);
-        }
-      }, { signal: inner });
+        { signal: inner },
+      );
     });
   }
 
-
   function flatMap(
     source: Observable,
-    mapper: (value: unknown, index: number) => unknown
+    mapper: (value: unknown, index: number) => unknown,
   ): Observable {
     return operator(source, function (observable: Observable, subscriber: Subscriber) {
       var signal = dependentSignal([subscriberState(subscriber).controller.signal]);
@@ -1114,85 +1315,109 @@
       var queue: Observable[] = [];
       function subscribeInner(inner: Observable) {
         active = true;
-        inner.subscribe({
-          next: function (item: unknown) { Subscriber.prototype.next.call(subscriber, item); },
-          error: function (thrown: unknown) { Subscriber.prototype.error.call(subscriber, thrown); },
-          complete: function () {
-            active = false;
-            if (queue.length > 0) {
-              subscribeInner(queue.shift()!);
+        inner.subscribe(
+          {
+            next: function (item: unknown) {
+              Subscriber.prototype.next.call(subscriber, item);
+            },
+            error: function (thrown: unknown) {
+              Subscriber.prototype.error.call(subscriber, thrown);
+            },
+            complete: function () {
+              active = false;
+              if (queue.length > 0) {
+                subscribeInner(queue.shift()!);
+                return;
+              }
+              if (outerDone) Subscriber.prototype.complete.call(subscriber);
+            },
+          },
+          { signal: signal },
+        );
+      }
+      observable.subscribe(
+        {
+          next: function (value: unknown) {
+            var inner: Observable;
+            try {
+              inner = (Observable as unknown as ObservableStatic).from(mapper(value, index));
+            } catch (thrown) {
+              Subscriber.prototype.error.call(subscriber, thrown);
               return;
             }
-            if (outerDone) Subscriber.prototype.complete.call(subscriber);
-          }
-        }, { signal: signal });
-      }
-      observable.subscribe({
-        next: function (value: unknown) {
-          var inner: Observable;
-          try {
-            inner = (Observable as unknown as ObservableStatic).from(mapper(value, index));
-          } catch (thrown) {
+            index += 1;
+            if (active) {
+              queue.push(inner);
+              return;
+            }
+            subscribeInner(inner);
+          },
+          error: function (thrown: unknown) {
             Subscriber.prototype.error.call(subscriber, thrown);
-            return;
-          }
-          index += 1;
-          if (active) {
-            queue.push(inner);
-            return;
-          }
-          subscribeInner(inner);
+          },
+          complete: function () {
+            outerDone = true;
+            if (!active) Subscriber.prototype.complete.call(subscriber);
+          },
         },
-        error: function (thrown: unknown) { Subscriber.prototype.error.call(subscriber, thrown); },
-        complete: function () {
-          outerDone = true;
-          if (!active) Subscriber.prototype.complete.call(subscriber);
-        }
-      }, { signal: signal });
+        { signal: signal },
+      );
     });
   }
 
   function switchMap(
     source: Observable,
-    mapper: (value: unknown, index: number) => unknown
+    mapper: (value: unknown, index: number) => unknown,
   ): Observable {
     return operator(source, function (observable: Observable, subscriber: Subscriber) {
       var signal = dependentSignal([subscriberState(subscriber).controller.signal]);
       var index = 0;
       var innerController: AbortController | null = null;
       var outerDone = false;
-      observable.subscribe({
-        next: function (value: unknown) {
-          if (innerController !== null) innerController.abort();
-          innerController = new globalThis.AbortController();
-          var innerSignal = dependentSignal([innerController.signal, signal]);
-          var inner: Observable;
-          try {
-            inner = (Observable as unknown as ObservableStatic).from(mapper(value, index));
-          } catch (thrown) {
-            innerController = null;
-            Subscriber.prototype.error.call(subscriber, thrown);
-            return;
-          }
-          index += 1;
-          var innerState = { done: false };
-          inner.subscribe({
-            next: function (item: unknown) { Subscriber.prototype.next.call(subscriber, item); },
-            error: function (thrown: unknown) { Subscriber.prototype.error.call(subscriber, thrown); },
-            complete: function () {
-              if (innerState.done) return;
-              innerState.done = true;
+      observable.subscribe(
+        {
+          next: function (value: unknown) {
+            if (innerController !== null) innerController.abort();
+            innerController = new globalThis.AbortController();
+            var innerSignal = dependentSignal([innerController.signal, signal]);
+            var inner: Observable;
+            try {
+              inner = (Observable as unknown as ObservableStatic).from(mapper(value, index));
+            } catch (thrown) {
               innerController = null;
-              if (outerDone) Subscriber.prototype.complete.call(subscriber);
+              Subscriber.prototype.error.call(subscriber, thrown);
+              return;
             }
-          }, { signal: innerSignal });
+            index += 1;
+            var innerState = { done: false };
+            inner.subscribe(
+              {
+                next: function (item: unknown) {
+                  Subscriber.prototype.next.call(subscriber, item);
+                },
+                error: function (thrown: unknown) {
+                  Subscriber.prototype.error.call(subscriber, thrown);
+                },
+                complete: function () {
+                  if (innerState.done) return;
+                  innerState.done = true;
+                  innerController = null;
+                  if (outerDone) Subscriber.prototype.complete.call(subscriber);
+                },
+              },
+              { signal: innerSignal },
+            );
+          },
+          error: function (thrown: unknown) {
+            Subscriber.prototype.error.call(subscriber, thrown);
+          },
+          complete: function () {
+            outerDone = true;
+            if (innerController === null) Subscriber.prototype.complete.call(subscriber);
+          },
         },
-        error: function (thrown: unknown) { Subscriber.prototype.error.call(subscriber, thrown); },
-        complete: function () {
-          outerDone = true;
-          if (innerController === null) Subscriber.prototype.complete.call(subscriber);
-        }
-      }, { signal: signal });
+        { signal: signal },
+      );
     });
   }
 
@@ -1205,19 +1430,19 @@
         complete?: unknown;
         abort?: unknown;
       }
-      var view: InspectorView = isObject(inspector) && typeof inspector !== 'function'
-        ? inspector as InspectorView
-        : { next: inspector };
-      var subscribe = typeof view.subscribe === 'function'
-        ? view.subscribe as () => unknown : null;
-      var next = typeof view.next === 'function'
-        ? view.next as (value: unknown) => unknown : null;
-      var error = typeof view.error === 'function'
-        ? view.error as (thrown: unknown) => unknown : null;
-      var complete = typeof view.complete === 'function'
-        ? view.complete as () => unknown : null;
-      var abort = typeof view.abort === 'function'
-        ? view.abort as (reason: unknown) => unknown : null;
+      var view: InspectorView =
+        isObject(inspector) && typeof inspector !== 'function'
+          ? (inspector as InspectorView)
+          : { next: inspector };
+      var subscribe =
+        typeof view.subscribe === 'function' ? (view.subscribe as () => unknown) : null;
+      var next =
+        typeof view.next === 'function' ? (view.next as (value: unknown) => unknown) : null;
+      var error =
+        typeof view.error === 'function' ? (view.error as (thrown: unknown) => unknown) : null;
+      var complete = typeof view.complete === 'function' ? (view.complete as () => unknown) : null;
+      var abort =
+        typeof view.abort === 'function' ? (view.abort as (reason: unknown) => unknown) : null;
       if (subscribe !== null) {
         try {
           subscribe();
@@ -1250,48 +1475,53 @@
           removeAbort = null;
         }
       }
-      observable.subscribe({
-        next: function (value: unknown) {
-          if (next !== null) {
-            try {
-              next(value);
-            } catch (thrown) {
-              dropAbort();
-              Subscriber.prototype.error.call(subscriber, thrown);
-              return;
+      observable.subscribe(
+        {
+          next: function (value: unknown) {
+            if (next !== null) {
+              try {
+                next(value);
+              } catch (thrown) {
+                dropAbort();
+                Subscriber.prototype.error.call(subscriber, thrown);
+                return;
+              }
             }
-          }
-          Subscriber.prototype.next.call(subscriber, value);
+            Subscriber.prototype.next.call(subscriber, value);
+          },
+          error: function (thrown: unknown) {
+            dropAbort();
+            if (error !== null) {
+              try {
+                error(thrown);
+              } catch (again) {
+                Subscriber.prototype.error.call(subscriber, again);
+                return;
+              }
+            }
+            Subscriber.prototype.error.call(subscriber, thrown);
+          },
+          complete: function () {
+            dropAbort();
+            if (complete !== null) {
+              try {
+                complete();
+              } catch (thrown) {
+                Subscriber.prototype.error.call(subscriber, thrown);
+                return;
+              }
+            }
+            Subscriber.prototype.complete.call(subscriber);
+          },
         },
-        error: function (thrown: unknown) {
-          dropAbort();
-          if (error !== null) {
-            try {
-              error(thrown);
-            } catch (again) {
-              Subscriber.prototype.error.call(subscriber, again);
-              return;
-            }
-          }
-          Subscriber.prototype.error.call(subscriber, thrown);
-        },
-        complete: function () {
-          dropAbort();
-          if (complete !== null) {
-            try {
-              complete();
-            } catch (thrown) {
-              Subscriber.prototype.error.call(subscriber, thrown);
-              return;
-            }
-          }
-          Subscriber.prototype.complete.call(subscriber);
-        }
-      }, { signal: signal });
+        { signal: signal },
+      );
     });
   }
 
-  Observable.prototype.takeUntil = function (this: Observable, value: unknown) { return takeUntil(this, value); };
+  Observable.prototype.takeUntil = function (this: Observable, value: unknown) {
+    return takeUntil(this, value);
+  };
   Observable.prototype.toArray = toArray;
   Observable.prototype.forEach = forEach;
   Observable.prototype.every = every;
@@ -1302,12 +1532,16 @@
   Observable.prototype.reduce = reduce;
   Observable.prototype.flatMap = function (
     this: Observable,
-    mapper: (value: unknown, index: number) => unknown
-  ) { return flatMap(this, mapper); };
+    mapper: (value: unknown, index: number) => unknown,
+  ) {
+    return flatMap(this, mapper);
+  };
   Observable.prototype.switchMap = function (
     this: Observable,
-    mapper: (value: unknown, index: number) => unknown
-  ) { return switchMap(this, mapper); };
+    mapper: (value: unknown, index: number) => unknown,
+  ) {
+    return switchMap(this, mapper);
+  };
   Observable.prototype.inspect = function (this: Observable, inspector: unknown) {
     return inspect(this, inspector);
   };
@@ -1319,14 +1553,37 @@
 
   if (typeof (EVENT_TARGET.prototype as unknown as WhenOwner).when !== 'function') {
     (EVENT_TARGET.prototype as unknown as WhenOwner).when = function (type, options) {
-      var target = this as unknown as { Observable?: unknown; addEventListener: (type: string, listener: (event: unknown) => void, options?: unknown) => void; removeEventListener: (type: string, listener: (event: unknown) => void, options?: unknown) => void };
+      var target = this as unknown as {
+        Observable?: unknown;
+        addEventListener: (
+          type: string,
+          listener: (event: unknown) => void,
+          options?: unknown,
+        ) => void;
+        removeEventListener: (
+          type: string,
+          listener: (event: unknown) => void,
+          options?: unknown,
+        ) => void;
+      };
       // The result belongs to the realm of the receiver, so a Window receiver of
       // another realm builds it with that realm's class.
-      type ObservableConstructor = new (init: (subscriber: { signal: { aborted: boolean }; next: (event: unknown) => void; addTeardown: (fn: () => void) => void }) => void) => unknown;
-      var Class = isObject(target) && typeof target.Observable === 'function'
-        ? (target.Observable as unknown as ObservableConstructor)
-        : (Observable as unknown as ObservableConstructor);
-      return new Class(function (subscriber: { signal: { aborted: boolean }; next: (event: unknown) => void; addTeardown: (fn: () => void) => void }) {
+      type ObservableConstructor = new (
+        init: (subscriber: {
+          signal: { aborted: boolean };
+          next: (event: unknown) => void;
+          addTeardown: (fn: () => void) => void;
+        }) => void,
+      ) => unknown;
+      var Class =
+        isObject(target) && typeof target.Observable === 'function'
+          ? (target.Observable as unknown as ObservableConstructor)
+          : (Observable as unknown as ObservableConstructor);
+      return new Class(function (subscriber: {
+        signal: { aborted: boolean };
+        next: (event: unknown) => void;
+        addTeardown: (fn: () => void) => void;
+      }) {
         if (subscriber.signal.aborted) return;
         var capture = isObject(options) && (options as { capture?: boolean }).capture === true;
         var passive = isObject(options) && (options as { passive?: boolean }).passive === true;
@@ -1345,17 +1602,25 @@
   // forwards to the one of the receiver's prototype.
   if (typeof (globalThis as unknown as WhenOwner).when !== 'function') {
     (globalThis as unknown as WhenOwner).when = function (type, options) {
-      return ((EVENT_TARGET.prototype as unknown as { when: WhenFunction & { call: (thisArg: unknown, ...args: unknown[]) => unknown } }).when).call(globalThis, type, options);
+      return (
+        EVENT_TARGET.prototype as unknown as {
+          when: WhenFunction & { call: (thisArg: unknown, ...args: unknown[]) => unknown };
+        }
+      ).when.call(globalThis, type, options);
     };
   }
 
   Object.defineProperty(Subscriber, 'prototype', { writable: false, configurable: false });
   Object.defineProperty(Observable, 'prototype', { writable: false, configurable: false });
   Object.defineProperty(Subscriber.prototype, 'constructor', {
-    value: Subscriber, writable: true, configurable: true
+    value: Subscriber,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(Observable.prototype, 'constructor', {
-    value: Observable, writable: true, configurable: true
+    value: Observable,
+    writable: true,
+    configurable: true,
   });
 
   (globalThis as unknown as { Observable: unknown }).Observable = Observable;

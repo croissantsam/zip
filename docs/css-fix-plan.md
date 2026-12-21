@@ -282,3 +282,8 @@ the integration agent if the fix needs a file outside your lane.
   record honest.
 - **The full run is expensive.** Run focused directories while iterating, the
   smoke set on every merge, and the full CSS scope only at phase boundaries.
+  On the current tree the full reftest baseline takes about 11 minutes at 4
+  jobs, and the full harness baseline can take hours at 9 jobs: cases that
+  earlier stopped at a script error now run every test to the quiet-turn
+  limit. Start the harness baseline in the background, from a release build,
+  and do not start Wave 1 until it finishes.

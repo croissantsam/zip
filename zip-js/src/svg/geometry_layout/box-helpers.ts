@@ -3,7 +3,12 @@
 (function () {
   'use strict';
 
-  interface SideValues { top: number; right: number; bottom: number; left: number; }
+  interface SideValues {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  }
   interface SvgLayoutBox {
     kind: string;
     element: TreeNode | null;
@@ -24,7 +29,10 @@
     SVG_NS: string;
     parseNumberText: (text: string, basis?: number) => number | null;
     presentation: (element: unknown, name: string) => unknown;
-    parseCssTransform: (text: string, box: unknown) => number[] | { a: number; b: number; c: number; d: number; e: number; f: number } | null;
+    parseCssTransform: (
+      text: string,
+      box: unknown,
+    ) => number[] | { a: number; b: number; c: number; d: number; e: number; f: number } | null;
     parseTransform: (text: string) => number[] | null;
     styleValue: (element: unknown, name: string) => string;
     parseCssLength: unknown;
@@ -32,8 +40,18 @@
     viewportRect: unknown;
     elementClientRect: unknown;
   }
-  interface ViewportSize { x: number; y: number; width: number; height: number; }
-  interface LineState { cursor: number; ascent: number; descent: number; items: TreeNode[]; }
+  interface ViewportSize {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }
+  interface LineState {
+    cursor: number;
+    ascent: number;
+    descent: number;
+    items: TreeNode[];
+  }
   interface TreeNode {
     nodeType: number;
     localName: string;
@@ -51,7 +69,16 @@
     style?: Record<string, string>;
     getBBox?(options?: unknown): { x: number; y: number; width: number; height: number } | null;
     getScreenCTM?(): { a: number; b: number; c: number; d: number; e: number; f: number } | null;
-    getBoundingClientRect?(): { x: number; y: number; width: number; height: number; top: number; left: number; right: number; bottom: number };
+    getBoundingClientRect?(): {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      top: number;
+      left: number;
+      right: number;
+      bottom: number;
+    };
     offsetParent?: TreeNode | null;
     clientLeft?: number;
     clientTop?: number;
@@ -71,21 +98,44 @@
   var parseNumberText = API.parseNumberText;
 
   var SKIP_HTML: Record<string, boolean> = {
-    head: true, style: true, script: true, title: true, meta: true, link: true,
-    template: true, base: true, param: true, source: true, track: true,
-    datalist: true, area: true, noscript: true
+    head: true,
+    style: true,
+    script: true,
+    title: true,
+    meta: true,
+    link: true,
+    template: true,
+    base: true,
+    param: true,
+    source: true,
+    track: true,
+    datalist: true,
+    area: true,
+    noscript: true,
   };
   var SKIP_SVG: Record<string, boolean> = {
-    defs: true, symbol: true, clipPath: true, mask: true, marker: true,
-    pattern: true, linearGradient: true, radialGradient: true, filter: true,
-    style: true, script: true, title: true, desc: true, metadata: true,
-    view: true
+    defs: true,
+    symbol: true,
+    clipPath: true,
+    mask: true,
+    marker: true,
+    pattern: true,
+    linearGradient: true,
+    radialGradient: true,
+    filter: true,
+    style: true,
+    script: true,
+    title: true,
+    desc: true,
+    metadata: true,
+    view: true,
   };
 
   function getterOf(element: TreeNode) {
     var view = element.ownerDocument && element.ownerDocument.defaultView;
     return view && typeof view.getComputedStyle === 'function'
-      ? view.getComputedStyle : globalThis.getComputedStyle;
+      ? view.getComputedStyle
+      : globalThis.getComputedStyle;
   }
   var LAYOUT_SNAPSHOT_CACHE = new WeakMap();
   function layoutSnapshot(element: TreeNode) {
@@ -104,9 +154,13 @@
     var depth = 0;
     while (node !== null && node !== undefined && node.nodeType === 1 && depth < 32) {
       if (typeof node.getAttribute === 'function') {
-        signature += (node.getAttribute('class') || '') + '\u0001' +
-          (node.getAttribute('style') || '') + '\u0001' +
-          (node.getAttribute('dir') || '') + '\u0001';
+        signature +=
+          (node.getAttribute('class') || '') +
+          '\u0001' +
+          (node.getAttribute('style') || '') +
+          '\u0001' +
+          (node.getAttribute('dir') || '') +
+          '\u0001';
       }
       node = node.parentNode;
       depth++;
@@ -115,7 +169,7 @@
     if (cached !== undefined && cached.signature === signature) return cached.snapshot;
     if (typeof globalThis.__zipComputedSnapshot !== 'function') return null;
     var snapshot = globalThis.__zipComputedSnapshot(element);
-    LAYOUT_SNAPSHOT_CACHE.set(element, {signature: signature, snapshot: snapshot});
+    LAYOUT_SNAPSHOT_CACHE.set(element, { signature: signature, snapshot: snapshot });
     return snapshot;
   }
   function styleValue(element: TreeNode, name: string) {
@@ -123,7 +177,8 @@
     if (snapshot !== null) {
       var snapValue = snapshot[name];
       return snapValue === undefined || snapValue === null
-        ? '' : String(snapValue).replace(/^\s+|\s+$/g, '');
+        ? ''
+        : String(snapValue).replace(/^\s+|\s+$/g, '');
     }
     var getter = getterOf(element);
     if (typeof getter !== 'function') return '';
@@ -143,15 +198,22 @@
     return parseNumberText(trimmed, basis);
   }
   function splitSides(text: string): string[] {
-    var words = String(text).replace(/^\s+|\s+$/g, '').split(/\s+/);
+    var words = String(text)
+      .replace(/^\s+|\s+$/g, '')
+      .split(/\s+/);
     if (words.length === 0 || words[0] === '') return [];
     if (words.length === 1) return [words[0]!, words[0]!, words[0]!, words[0]!];
     if (words.length === 2) return [words[0]!, words[1]!, words[0]!, words[1]!];
     if (words.length === 3) return [words[0]!, words[1]!, words[2]!, words[1]!];
     return [words[0]!, words[1]!, words[2]!, words[3]!];
   }
-  function parseSides(element: TreeNode, prefix: string, basis: number | undefined, fallback: number) {
-    var result: SideValues = {top: fallback, right: fallback, bottom: fallback, left: fallback};
+  function parseSides(
+    element: TreeNode,
+    prefix: string,
+    basis: number | undefined,
+    fallback: number,
+  ) {
+    var result: SideValues = { top: fallback, right: fallback, bottom: fallback, left: fallback };
     var shorthand = styleValue(element, prefix);
     if (shorthand !== '') {
       var values = splitSides(shorthand);
@@ -172,7 +234,7 @@
     return result;
   }
   function borderSides(element: TreeNode, basis: number | undefined) {
-    var result: SideValues = {top: 0, right: 0, bottom: 0, left: 0};
+    var result: SideValues = { top: 0, right: 0, bottom: 0, left: 0 };
     var styles: Array<keyof SideValues> = ['top', 'right', 'bottom', 'left'];
     var globalStyle = styleValue(element, 'border-style');
     var widths = parseSides(element, 'border-width', basis, 0);
@@ -209,8 +271,7 @@
     return result;
   }
   function hasMarginDeclaration(element: TreeNode) {
-    var names = ['margin', 'margin-top', 'margin-right', 'margin-bottom',
-                 'margin-left'];
+    var names = ['margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left'];
     for (var index = 0; index < names.length; index++) {
       if (styleValue(element, names[index]!) !== '') return true;
     }
@@ -230,14 +291,18 @@
     } else {
       return false;
     }
-          var display = styleValue(element, 'display').toLowerCase();
-      if (display === 'none') return false;
-      if (typeof API.presentation === 'function') {
-        var rawDisplay = API.presentation(element, 'display');
-        if (rawDisplay !== null && rawDisplay !== undefined &&
-            String(rawDisplay).trim().toLowerCase() === 'none') return false;
-      }
-      return true;
+    var display = styleValue(element, 'display').toLowerCase();
+    if (display === 'none') return false;
+    if (typeof API.presentation === 'function') {
+      var rawDisplay = API.presentation(element, 'display');
+      if (
+        rawDisplay !== null &&
+        rawDisplay !== undefined &&
+        String(rawDisplay).trim().toLowerCase() === 'none'
+      )
+        return false;
+    }
+    return true;
   }
   function frameViewportRect() {
     var frame = null;
@@ -251,7 +316,7 @@
       if (typeof frame.getBoundingClientRect === 'function') {
         var rect = frame.getBoundingClientRect();
         if (rect.width > 0 || rect.height > 0) {
-          return {x: 0, y: 0, width: rect.width, height: rect.height};
+          return { x: 0, y: 0, width: rect.width, height: rect.height };
         }
       }
     } catch (error) {}
@@ -260,16 +325,29 @@
   function viewportRect() {
     var frameRect = frameViewportRect();
     if (frameRect !== null) return frameRect;
-    return {x: 0, y: 0, width: globalThis.innerWidth || 1024,
-            height: globalThis.innerHeight || 768};
+    return {
+      x: 0,
+      y: 0,
+      width: globalThis.innerWidth || 1024,
+      height: globalThis.innerHeight || 768,
+    };
   }
-  function svgSize(element: TreeNode, basisWidth: number, basisHeight: number, viewport: ViewportSize, fullDefault: boolean) {
+  function svgSize(
+    element: TreeNode,
+    basisWidth: number,
+    basisHeight: number,
+    viewport: ViewportSize,
+    fullDefault: boolean,
+  ) {
     var ratio = null;
     var viewBox = element.getAttribute('viewBox');
     if (viewBox !== null && viewBox !== undefined) {
-      var parts = String(viewBox).trim().split(/[\s,]+/);
+      var parts = String(viewBox)
+        .trim()
+        .split(/[\s,]+/);
       if (parts.length === 4) {
-        var vw = parseLength(parts[2]!, 0), vh = parseLength(parts[3]!, 0);
+        var vw = parseLength(parts[2]!, 0),
+          vh = parseLength(parts[3]!, 0);
         if (vw !== null && vh !== null && vw > 0 && vh > 0) ratio = vw / vh;
       }
     }
@@ -286,14 +364,21 @@
         height = fullDefault ? viewport.height : 150;
       }
     } else if (width === null) {
-      width = ratio !== null ? height! * ratio : (fullDefault ? viewport.width : 300);
+      width = ratio !== null ? height! * ratio : fullDefault ? viewport.width : 300;
     } else if (height === null) {
-      height = ratio !== null ? width / ratio : (fullDefault ? viewport.height : 150);
+      height = ratio !== null ? width / ratio : fullDefault ? viewport.height : 150;
     }
-    return {width: Math.max(0, width!), height: Math.max(0, height!)};
+    return { width: Math.max(0, width!), height: Math.max(0, height!) };
   }
-  function makeSvgBox(element: TreeNode, marginX: number, marginY: number, basisWidth: number, basisHeight: number,
-                     viewport: ViewportSize, fullDefault: boolean) {
+  function makeSvgBox(
+    element: TreeNode,
+    marginX: number,
+    marginY: number,
+    basisWidth: number,
+    basisHeight: number,
+    viewport: ViewportSize,
+    fullDefault: boolean,
+  ) {
     var margin = parseSides(element, 'margin', basisWidth, 0);
     var padding = parseSides(element, 'padding', basisWidth, 0);
     var border = borderSides(element, basisWidth);
@@ -303,23 +388,35 @@
     var width = size.width + padding.left + padding.right + border.left + border.right;
     var height = size.height + padding.top + padding.bottom + border.top + border.bottom;
     var box: SvgLayoutBox = {
-      kind: 'svg', element: element,
-      x: x, y: y, width: width, height: height,
+      kind: 'svg',
+      element: element,
+      x: x,
+      y: y,
+      width: width,
+      height: height,
       contentX: x + border.left + padding.left,
       contentY: y + border.top + padding.top,
-      contentWidth: size.width, contentHeight: size.height,
-      margin: margin, padding: padding, border: border
+      contentWidth: size.width,
+      contentHeight: size.height,
+      margin: margin,
+      padding: padding,
+      border: border,
     };
     box.paddingBox = {
-      x: x + border.left, y: y + border.top,
+      x: x + border.left,
+      y: y + border.top,
       width: width - border.left - border.right,
-      height: height - border.top - border.bottom
+      height: height - border.top - border.bottom,
     };
     return box;
   }
   function flatElementChildren(element: TreeNode) {
-    var root = element.shadowRoot !== null && element.shadowRoot !== undefined &&
-      element.shadowRoot.childNodes ? element.shadowRoot : element;
+    var root =
+      element.shadowRoot !== null &&
+      element.shadowRoot !== undefined &&
+      element.shadowRoot.childNodes
+        ? element.shadowRoot
+        : element;
     var nodes = root.childNodes;
     var out: TreeNode[] = [];
     if (!nodes) return out;
@@ -328,7 +425,11 @@
       if (node.nodeType !== 1) continue;
       if (node.localName === 'slot' && typeof node.assignedNodes === 'function') {
         var assigned: TreeNode[] = [];
-        try { assigned = node.assignedNodes({flatten: true}); } catch (error) { assigned = []; }
+        try {
+          assigned = node.assignedNodes({ flatten: true });
+        } catch (error) {
+          assigned = [];
+        }
         for (var ai = 0; ai < assigned.length; ai++) {
           if (assigned[ai]!.nodeType === 1) out.push(assigned[ai]!);
         }
@@ -339,20 +440,26 @@
     return out;
   }
   function htmlTextSize(element: TreeNode) {
-    if (typeof globalThis.__zipSvgHtmlTextLayout !== 'function') return {width: 0, height: 0};
+    if (typeof globalThis.__zipSvgHtmlTextLayout !== 'function') return { width: 0, height: 0 };
     try {
       var layout = globalThis.__zipSvgHtmlTextLayout(element) as
-        { width?: number; height?: number } | null | undefined;
-      return layout || {width: 0, height: 0};
+        | { width?: number; height?: number }
+        | null
+        | undefined;
+      return layout || { width: 0, height: 0 };
     } catch (error) {
-      return {width: 0, height: 0};
+      return { width: 0, height: 0 };
     }
   }
   var MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 
   function isMathmlElement(element: TreeNode) {
-    return element !== null && element !== undefined && element.nodeType === 1 &&
-      element.namespaceURI === MATHML_NS;
+    return (
+      element !== null &&
+      element !== undefined &&
+      element.nodeType === 1 &&
+      element.namespaceURI === MATHML_NS
+    );
   }
   function mathFontSize(element: TreeNode) {
     var size = parseLength(styleValue(element, 'font-size'), 16);
@@ -375,21 +482,36 @@
   function mathFirstFamily(element: TreeNode) {
     var family = mathFontFamily(element);
     if (family === '') return '';
-    return family.split(',')[0]!.trim().replace(/^['"]+|['"]+$/g, '').toLowerCase();
+    return family
+      .split(',')[0]!
+      .trim()
+      .replace(/^['"]+|['"]+$/g, '')
+      .toLowerCase();
   }
   interface MathFontConstants {
-    axisHeight: number; fractionRuleThickness: number;
-    fractionNumeratorGapMin: number; fractionDenominatorGapMin: number;
-    fractionNumeratorDisplayStyleGapMin: number; fractionDenominatorDisplayStyleGapMin: number;
-    fractionNumeratorShiftUp: number; fractionNumeratorDisplayStyleShiftUp: number;
-    fractionDenominatorShiftDown: number; fractionDenominatorDisplayStyleShiftDown: number;
-    stackTopShiftUp: number; stackTopDisplayStyleShiftUp: number;
-    stackBottomShiftDown: number; stackBottomDisplayStyleShiftDown: number;
-    stackGapMin: number; stackDisplayStyleGapMin: number;
+    axisHeight: number;
+    fractionRuleThickness: number;
+    fractionNumeratorGapMin: number;
+    fractionDenominatorGapMin: number;
+    fractionNumeratorDisplayStyleGapMin: number;
+    fractionDenominatorDisplayStyleGapMin: number;
+    fractionNumeratorShiftUp: number;
+    fractionNumeratorDisplayStyleShiftUp: number;
+    fractionDenominatorShiftDown: number;
+    fractionDenominatorDisplayStyleShiftDown: number;
+    stackTopShiftUp: number;
+    stackTopDisplayStyleShiftUp: number;
+    stackBottomShiftDown: number;
+    stackBottomDisplayStyleShiftDown: number;
+    stackGapMin: number;
+    stackDisplayStyleGapMin: number;
   }
   function mathFontConstants(element: TreeNode, fontSize: number): MathFontConstants {
     var family = mathFirstFamily(element);
-    var tables = (globalThis.__zipMathFonts || {}) as unknown as Record<string, { hasMath?: boolean; unitsPerEm?: number; [key: string]: unknown }>;
+    var tables = (globalThis.__zipMathFonts || {}) as unknown as Record<
+      string,
+      { hasMath?: boolean; unitsPerEm?: number; [key: string]: unknown }
+    >;
     var metrics = tables[family]!;
     var hasMath = metrics !== undefined && metrics !== null && (metrics.hasMath as boolean);
     var units = hasMath && metrics.unitsPerEm! > 0 ? metrics.unitsPerEm! : 1000;
@@ -426,7 +548,7 @@
       stackBottomShiftDown: read('stackBottomShiftDown', 0),
       stackBottomDisplayStyleShiftDown: read('stackBottomDisplayStyleShiftDown', 0),
       stackGapMin: stackGap,
-      stackDisplayStyleGapMin: stackDisplayGap
+      stackDisplayStyleGapMin: stackDisplayGap,
     };
   }
   function mathLinethickness(element: TreeNode, fontSize: number, constants: MathFontConstants) {
@@ -438,7 +560,7 @@
     var value = Number(match[1]);
     var unit = match[2]!.toLowerCase();
     var thickness;
-    if (unit === '%') thickness = constants.fractionRuleThickness * value / 100;
+    if (unit === '%') thickness = (constants.fractionRuleThickness * value) / 100;
     else {
       thickness = mathLength(element, text, fontSize);
       if (thickness === null) return constants.fractionRuleThickness;
@@ -455,8 +577,8 @@
     var text = String(element.textContent || '').trim();
     if (text.length === 0) return false;
     var code = text.charCodeAt(0);
-    if (code >= 0x2190 && code <= 0x21FF) return true;
-    if (code === 0x2A00 || code === 0x2A0C || code === 0x2A0E) return false;
+    if (code >= 0x2190 && code <= 0x21ff) return true;
+    if (code === 0x2a00 || code === 0x2a0c || code === 0x2a0e) return false;
     var stretchy = '()[]{}|/\\<>\u27E8\u27E9\u2308\u2309\u230A\u230B\u2016\u222B\u2211\u220F';
     return stretchy.indexOf(text.charAt(0)) >= 0;
   }
@@ -472,7 +594,9 @@
       var constants = mathFontConstants(child.element, fontSize);
       var axis = constants.axisHeight;
       var symmetricAttr = child.element.getAttribute('symmetric');
-      var symmetric = symmetricAttr === null || symmetricAttr === undefined ||
+      var symmetric =
+        symmetricAttr === null ||
+        symmetricAttr === undefined ||
         String(symmetricAttr).trim().toLowerCase() !== 'false';
       if (symmetric) {
         var half = Math.max(node.ascent - axis, node.descent + axis);
@@ -517,16 +641,28 @@
     else if (unit === 'vmax') factor = Math.max(viewport.width, viewport.height) / 100;
     else if (unit === '%') factor = (basis === undefined ? fontSize : basis) / 100;
     else if (unit === 'lh' || unit === 'rlh') {
-      var lineElement: TreeNode | null = unit === 'lh' ? element :
-        (element && element.ownerDocument ? (element.ownerDocument.documentElement as unknown as TreeNode) : null);
-      var lineSize = lineElement ? parseLength(styleValue(lineElement, 'line-height'),
-        lineElement === element ? fontSize : 16) : null;
-      factor = lineSize !== null && lineSize > 0 ? lineSize :
-        (unit === 'lh' ? fontSize * 1.2 : 19.2);
+      var lineElement: TreeNode | null =
+        unit === 'lh'
+          ? element
+          : element && element.ownerDocument
+            ? (element.ownerDocument.documentElement as unknown as TreeNode)
+            : null;
+      var lineSize = lineElement
+        ? parseLength(
+            styleValue(lineElement, 'line-height'),
+            lineElement === element ? fontSize : 16,
+          )
+        : null;
+      factor = lineSize !== null && lineSize > 0 ? lineSize : unit === 'lh' ? fontSize * 1.2 : 19.2;
     } else return null;
     return number * factor;
   }
-  function mathMathLength(element: TreeNode, raw: unknown, basis: number | undefined, fontSize: number) {
+  function mathMathLength(
+    element: TreeNode,
+    raw: unknown,
+    basis: number | undefined,
+    fontSize: number,
+  ) {
     if (raw === null || raw === undefined) return null;
     var text = String(raw).replace(/^\s+|\s+$/g, '');
     if (text === '' || text.indexOf('%') !== -1) return null;
@@ -539,8 +675,8 @@
       var code = text.charCodeAt(index);
       if (ahem) width += fontSize;
       else if (code === 32) width += fontSize * 0.25;
-      else if (code >= 0x41 && code <= 0x5A) width += fontSize * 0.72;
-      else if (code >= 0x61 && code <= 0x7A) width += fontSize * 0.5;
+      else if (code >= 0x41 && code <= 0x5a) width += fontSize * 0.72;
+      else if (code >= 0x61 && code <= 0x7a) width += fontSize * 0.5;
       else if (code >= 0x30 && code <= 0x39) width += fontSize * 0.5;
       else if (code >= 0x391) width += fontSize * 0.65;
       else width += fontSize * 0.55;
@@ -597,7 +733,10 @@
     if (heightStyle !== null && heightStyle >= 0) contentHeight = heightStyle;
     var contain = styleValue(element, 'contain').toLowerCase();
     if (/(^|\s)size(\s|$)/.test(contain)) {
-      var intrinsic = parseLength(styleValue(element, 'contain-intrinsic-inline-size'), contentWidth);
+      var intrinsic = parseLength(
+        styleValue(element, 'contain-intrinsic-inline-size'),
+        contentWidth,
+      );
       if (intrinsic !== null && intrinsic >= 0) contentWidth = intrinsic;
     }
     var maxW = parseLength(styleValue(element, 'max-width'), basis);
@@ -618,9 +757,11 @@
     if (boxTag === 'mspace' && heightStyle !== null && heightStyle >= 0) {
       ascent = attrAscent;
       descent = contentHeight - ascent;
-    } else if ((heightStyle !== null && heightStyle >= 0) ||
-        (maxH !== null && maxH >= 0 && total > maxH) ||
-        (minH !== null && minH >= 0 && total < minH)) {
+    } else if (
+      (heightStyle !== null && heightStyle >= 0) ||
+      (maxH !== null && maxH >= 0 && total > maxH) ||
+      (minH !== null && minH >= 0 && total < minH)
+    ) {
       if (total > 0) {
         var ratio = ascent / total;
         ascent = contentHeight * ratio;
@@ -654,16 +795,32 @@
     buildMathRowChildren(element, node, mathVisibleChildren(element));
   }
   function mathIsMrowLikeTag(tag: string) {
-    return tag === 'mrow' || tag === 'mstyle' || tag === 'mphantom' ||
-      tag === 'mpadded' || tag === 'merror' || tag === 'maction' ||
-      tag === 'semantics' || tag === 'a' || tag === 'unknown' ||
-      tag === 'mfenced' || tag === 'none' || tag === 'mprescripts';
+    return (
+      tag === 'mrow' ||
+      tag === 'mstyle' ||
+      tag === 'mphantom' ||
+      tag === 'mpadded' ||
+      tag === 'merror' ||
+      tag === 'maction' ||
+      tag === 'semantics' ||
+      tag === 'a' ||
+      tag === 'unknown' ||
+      tag === 'mfenced' ||
+      tag === 'none' ||
+      tag === 'mprescripts'
+    );
   }
   function mathIsSpaceLikeElement(element: TreeNode) {
     if (!element || !isMathmlElement(element)) return false;
     var tag = String(element.localName || '').toLowerCase();
-    if (tag === 'mspace' || tag === 'mtext' || tag === 'none' ||
-        tag === 'mprescripts' || tag === 'annotation' || tag === 'annotation-xml') {
+    if (
+      tag === 'mspace' ||
+      tag === 'mtext' ||
+      tag === 'none' ||
+      tag === 'mprescripts' ||
+      tag === 'annotation' ||
+      tag === 'annotation-xml'
+    ) {
       return true;
     }
     if (!mathIsMrowLikeTag(tag)) return false;
@@ -674,10 +831,18 @@
     return true;
   }
   function mathIsEmbellishedContainerTag(tag: string) {
-    return mathIsMrowLikeTag(tag) || tag === 'mfrac' ||
-      tag === 'msub' || tag === 'msup' ||
-      tag === 'msubsup' || tag === 'munder' || tag === 'mover' ||
-      tag === 'munderover' || tag === 'mmultiscripts' || tag === 'menclose';
+    return (
+      mathIsMrowLikeTag(tag) ||
+      tag === 'mfrac' ||
+      tag === 'msub' ||
+      tag === 'msup' ||
+      tag === 'msubsup' ||
+      tag === 'munder' ||
+      tag === 'mover' ||
+      tag === 'munderover' ||
+      tag === 'mmultiscripts' ||
+      tag === 'menclose'
+    );
   }
   function mathCoreMo(element: TreeNode): TreeNode | null {
     if (!element || !isMathmlElement(element)) return null;
@@ -703,16 +868,15 @@
     var ascent = 0;
     var descent = 0;
     var tag = String(element.localName || '').toLowerCase();
-    var suppressSpacing = mathIsMrowLikeTag(tag) &&
-      mathCoreMo(element) !== null;
+    var suppressSpacing = mathIsMrowLikeTag(tag) && mathCoreMo(element) !== null;
     for (var index = 0; index < children.length; index++) {
       var childNode = buildMathNode(children[index]!!);
       if (childNode.hidden) continue;
-      var childMargin = childNode.margin || {top: 0, right: 0, bottom: 0, left: 0};
+      var childMargin = childNode.margin || { top: 0, right: 0, bottom: 0, left: 0 };
       var lspace = suppressSpacing ? 0 : (childNode.lspace || 0) + childMargin.left;
       var rspace = suppressSpacing ? 0 : (childNode.rspace || 0) + childMargin.right;
       cursor += lspace;
-      node.children.push({node: childNode, dx: cursor, dy: 0});
+      node.children.push({ node: childNode, dx: cursor, dy: 0 });
       cursor += childNode.width + rspace;
       if (childNode.ascent + childMargin.top > ascent) {
         ascent = childNode.ascent + childMargin.top;
@@ -729,8 +893,10 @@
   }
   function buildMathScript(element: TreeNode, node: MathLayoutNode, tag: string) {
     var kids = mathVisibleChildren(element);
-    var base: MathLayoutNode = kids.length > 0 ? buildMathNode(kids[0]!)
-      : {element: null, width: 0, ascent: 0, descent: 0, children: []};
+    var base: MathLayoutNode =
+      kids.length > 0
+        ? buildMathNode(kids[0]!)
+        : { element: null, width: 0, ascent: 0, descent: 0, children: [] };
     var scripts = [];
     for (var index = 1; index < kids.length; index++) {
       scripts.push(buildMathNode(kids[index]!));
@@ -739,9 +905,11 @@
     var movable = false;
     if (tag === 'munder' || tag === 'mover' || tag === 'munderover') {
       var baseElement: TreeNode | null = kids.length > 0 ? kids[0]! : null;
-      var limits = baseElement ? String(baseElement.getAttribute('movablelimits') || '').toLowerCase() : '';
-      movable = limits === 'true' &&
-        styleValue(baseElement!, 'math-style').toLowerCase() !== 'normal';
+      var limits = baseElement
+        ? String(baseElement.getAttribute('movablelimits') || '').toLowerCase()
+        : '';
+      movable =
+        limits === 'true' && styleValue(baseElement!, 'math-style').toLowerCase() !== 'normal';
     }
     if (tag === 'msub' || tag === 'msup' || tag === 'msubsup' || (movable && scripts.length > 0)) {
       var sub = null;
@@ -754,18 +922,18 @@
       }
       var shifts = mathScriptShifts(base, sub, sup, baseFont);
       node.width = base.width;
-      node.children.push({node: base, dx: 0, dy: 0});
+      node.children.push({ node: base, dx: 0, dy: 0 });
       node.ascent = base.ascent;
       node.descent = base.descent;
       var scriptX = base.width;
       if (sub !== null && !sub.hidden) {
-        node.children.push({node: sub, dx: scriptX, dy: shifts.sub});
+        node.children.push({ node: sub, dx: scriptX, dy: shifts.sub });
         if (sub.width > node.width - base.width) node.width = base.width + sub.width;
         if (sub.ascent - shifts.sub > node.ascent) node.ascent = sub.ascent - shifts.sub;
         if (sub.descent + shifts.sub > node.descent) node.descent = sub.descent + shifts.sub;
       }
       if (sup !== null && !sup.hidden) {
-        node.children.push({node: sup, dx: scriptX, dy: shifts.sup});
+        node.children.push({ node: sup, dx: scriptX, dy: shifts.sup });
         if (sup.width > node.width - base.width) node.width = base.width + sup.width;
         if (sup.ascent - shifts.sup > node.ascent) node.ascent = sup.ascent - shifts.sup;
         if (sup.descent + shifts.sup > node.descent) node.descent = sup.descent + shifts.sup;
@@ -787,19 +955,30 @@
     node.ascent = base.ascent;
     node.descent = base.descent;
     if (over !== null) {
-      node.children.push({node: over, dx: (maxWidth - over.width) / 2,
-        dy: -(base.ascent + gap + over.descent)});
+      node.children.push({
+        node: over,
+        dx: (maxWidth - over.width) / 2,
+        dy: -(base.ascent + gap + over.descent),
+      });
       node.ascent = base.ascent + gap + over.ascent + over.descent;
     }
     if (under !== null) {
-      node.children.push({node: under, dx: (maxWidth - under.width) / 2,
-        dy: base.descent + gap + under.ascent});
+      node.children.push({
+        node: under,
+        dx: (maxWidth - under.width) / 2,
+        dy: base.descent + gap + under.ascent,
+      });
       node.descent = base.descent + gap + under.ascent + under.descent;
     }
-    node.children.unshift({node: base, dx: (maxWidth - base.width) / 2, dy: 0});
+    node.children.unshift({ node: base, dx: (maxWidth - base.width) / 2, dy: 0 });
     node.width = maxWidth;
   }
-  interface MathRow { element: TreeNode; cells: MathLayoutNode[]; ascent: number; descent: number; }
+  interface MathRow {
+    element: TreeNode;
+    cells: MathLayoutNode[];
+    ascent: number;
+    descent: number;
+  }
   function buildMathTable(element: TreeNode, node: MathLayoutNode) {
     var rows: MathRow[] = [];
     var children = mathVisibleChildren(element);
@@ -811,7 +990,7 @@
         if (String(rowKids[c]!!.localName || '').toLowerCase() !== 'mtd') continue;
         cells.push(buildMathNode(rowKids[c]!!));
       }
-      rows.push({element: children[r]!!, cells: cells, ascent: 0, descent: 0});
+      rows.push({ element: children[r]!!, cells: cells, ascent: 0, descent: 0 });
     }
     var columnWidths: number[] = [];
     for (var r2 = 0; r2 < rows.length; r2++) {
@@ -831,7 +1010,8 @@
         if (colWidth > cell.width) {
           var extra = colWidth - cell.width;
           cell.width = colWidth;
-          cell.innerWidth = (cell.innerWidth === undefined ? cell.width - extra : cell.innerWidth) + extra;
+          cell.innerWidth =
+            (cell.innerWidth === undefined ? cell.width - extra : cell.innerWidth) + extra;
           cell.insetLeft = (cell.insetLeft || 0) + extra / 2;
         }
         if (cell.ascent > rowAscent) rowAscent = cell.ascent;
@@ -854,29 +1034,37 @@
       yCursor = baseline + row4.descent;
       if (baseline - row4.ascent < minTop) minTop = baseline - row4.ascent;
       if (baseline + row4.descent > maxBottom) maxBottom = baseline + row4.descent;
-      var rowNode: MathLayoutNode = {element: row4.element, width: totalWidth,
-        ascent: row4.ascent, descent: row4.descent, children: []};
+      var rowNode: MathLayoutNode = {
+        element: row4.element,
+        width: totalWidth,
+        ascent: row4.ascent,
+        descent: row4.descent,
+        children: [],
+      };
       var colX = 0;
       for (var c4 = 0; c4 < row4.cells.length; c4++) {
-        rowNode.children.push({node: row4.cells[c4]!!, dx: colX, dy: 0});
+        rowNode.children.push({ node: row4.cells[c4]!!, dx: colX, dy: 0 });
         colX += columnWidths[c4]! || 0;
       }
-      node.children.push({node: rowNode, dx: 0, dy: baseline});
+      node.children.push({ node: rowNode, dx: 0, dy: baseline });
     }
     node.width = totalWidth;
     node.ascent = -minTop;
     node.descent = maxBottom;
   }
-  function mathScriptShifts(base: MathLayoutNode, sub: MathLayoutNode | null, sup: MathLayoutNode | null, fontSize: number) {
+  function mathScriptShifts(
+    base: MathLayoutNode,
+    sub: MathLayoutNode | null,
+    sup: MathLayoutNode | null,
+    fontSize: number,
+  ) {
     var gap = fontSize * 0.1;
-    var result = {sub: 0, sup: 0};
+    var result = { sub: 0, sup: 0 };
     if (sub !== null && !sub.hidden) {
-      result.sub = Math.max(base.descent,
-        sub.ascent - base.ascent + gap);
+      result.sub = Math.max(base.descent, sub.ascent - base.ascent + gap);
     }
     if (sup !== null && !sup.hidden) {
-      result.sup = -Math.max(base.ascent,
-        sup.descent - base.descent + gap);
+      result.sup = -Math.max(base.ascent, sup.descent - base.descent + gap);
     }
     if (sub !== null && !sub.hidden && sup !== null && !sup.hidden) {
       var subTop = result.sub - sub.ascent;
@@ -898,8 +1086,10 @@
       if (pos === 'absolute' || pos === 'fixed') continue;
       all.push(child);
     }
-    var base: MathLayoutNode = all.length > 0 ? buildMathNode(all[0]!)
-      : {element: null, width: 0, ascent: 0, descent: 0, children: []};
+    var base: MathLayoutNode =
+      all.length > 0
+        ? buildMathNode(all[0]!)
+        : { element: null, width: 0, ascent: 0, descent: 0, children: [] };
     var post: MathLayoutNode[] = [];
     var pre: MathLayoutNode[] = [];
     var current: MathLayoutNode[] = post;
@@ -913,10 +1103,12 @@
       }
       current.push(buildMathNode(all[j]!!));
     }
-    function pairs(list: MathLayoutNode[]): Array<{ sub: MathLayoutNode | null; sup: MathLayoutNode | null }> {
+    function pairs(
+      list: MathLayoutNode[],
+    ): Array<{ sub: MathLayoutNode | null; sup: MathLayoutNode | null }> {
       var out: Array<{ sub: MathLayoutNode | null; sup: MathLayoutNode | null }> = [];
       for (var k = 0; k < list.length; k += 2) {
-        out.push({sub: list[k]! || null, sup: list[k + 1] || null});
+        out.push({ sub: list[k]! || null, sup: list[k + 1] || null });
       }
       return out;
     }
@@ -934,18 +1126,21 @@
     var postWidth = 0;
     for (var po = 0; po < postPairs.length; po++) postWidth += pairWidth(postPairs[po]!!);
     var baseX = preWidth;
-    node.children.push({node: base, dx: baseX, dy: 0});
+    node.children.push({ node: base, dx: baseX, dy: 0 });
     node.width = preWidth + base.width + postWidth;
     node.ascent = base.ascent;
     node.descent = base.descent;
-    function placePairs(list: Array<{ sub: MathLayoutNode | null; sup: MathLayoutNode | null }>, startX: number) {
+    function placePairs(
+      list: Array<{ sub: MathLayoutNode | null; sup: MathLayoutNode | null }>,
+      startX: number,
+    ) {
       var x = startX;
       for (var index = 0; index < list.length; index++) {
         var pair = list[index]!!;
         var width = pairWidth(pair);
         var shifts = mathScriptShifts(base, pair.sub, pair.sup, fontSize);
         if (pair.sub !== null && !pair.sub.hidden) {
-          node.children.push({node: pair.sub, dx: x, dy: shifts.sub});
+          node.children.push({ node: pair.sub, dx: x, dy: shifts.sub });
           if (pair.sub.ascent - shifts.sub > node.ascent) {
             node.ascent = pair.sub.ascent - shifts.sub;
           }
@@ -954,7 +1149,7 @@
           }
         }
         if (pair.sup !== null && !pair.sup.hidden) {
-          node.children.push({node: pair.sup, dx: x, dy: shifts.sup});
+          node.children.push({ node: pair.sup, dx: x, dy: shifts.sup });
           if (pair.sup.ascent - shifts.sup > node.ascent) {
             node.ascent = pair.sup.ascent - shifts.sup;
           }
@@ -970,14 +1165,18 @@
     if (prescriptNode !== null) {
       var baseCenter = (base.descent - base.ascent) / 2;
       var prescriptCenter = (prescriptNode.descent - prescriptNode.ascent) / 2;
-      var prescriptX = mathDirection(element) === 'rtl'
-        ? baseX + base.width - prescriptNode.width : baseX;
-      node.children.push({node: prescriptNode, dx: prescriptX,
-        dy: baseCenter - prescriptCenter});
+      var prescriptX =
+        mathDirection(element) === 'rtl' ? baseX + base.width - prescriptNode.width : baseX;
+      node.children.push({ node: prescriptNode, dx: prescriptX, dy: baseCenter - prescriptCenter });
     }
   }
 
-  interface MathSides { top: number; right: number; bottom: number; left: number; }
+  interface MathSides {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  }
   interface MathLayoutNode {
     element: TreeNode | null;
     width: number;
@@ -1033,24 +1232,37 @@
     return node;
   }
   function buildMathNodeInner(element: TreeNode) {
-    var node: MathLayoutNode = {element: element, width: 0, ascent: 0, descent: 0, children: []};
+    var node: MathLayoutNode = { element: element, width: 0, ascent: 0, descent: 0, children: [] };
     if (!element || !isMathmlElement(element)) return node;
     if (styleValue(element, 'display').toLowerCase() === 'none') {
       node.hidden = true;
       return node;
     }
     var tag = String(element.localName || '').toLowerCase();
-    var parentTag = element.parentNode && element.parentNode.nodeType === 1
-      ? String(element.parentNode.localName || '').toLowerCase() : '';
-    if ((tag === 'none' && parentTag === 'mmultiscripts') ||
-        tag === 'annotation' || tag === 'annotation-xml') {
+    var parentTag =
+      element.parentNode && element.parentNode.nodeType === 1
+        ? String(element.parentNode.localName || '').toLowerCase()
+        : '';
+    if (
+      (tag === 'none' && parentTag === 'mmultiscripts') ||
+      tag === 'annotation' ||
+      tag === 'annotation-xml'
+    ) {
       node.hidden = true;
       return node;
     }
     var fontSize = mathFontSize(element);
-    var fixedChildren = tag === 'mfrac' || tag === 'mroot' || tag === 'msub' ||
-      tag === 'msup' || tag === 'munder' || tag === 'mover' ? 2
-      : (tag === 'msubsup' || tag === 'munderover' ? 3 : -1);
+    var fixedChildren =
+      tag === 'mfrac' ||
+      tag === 'mroot' ||
+      tag === 'msub' ||
+      tag === 'msup' ||
+      tag === 'munder' ||
+      tag === 'mover'
+        ? 2
+        : tag === 'msubsup' || tag === 'munderover'
+          ? 3
+          : -1;
     if (fixedChildren !== -1 && mathVisibleChildren(element).length !== fixedChildren) {
       buildMathRow(element, node);
       return applyMathBox(element, node);
@@ -1098,10 +1310,14 @@
     if (tag === 'mfrac') {
       node.centerChildren = true;
       var kids = mathVisibleChildren(element);
-      var numerator = kids.length > 0 ? buildMathNode(kids[0]!)
-        : {element: null, width: 0, ascent: 0, descent: 0, children: []};
-      var denominator = kids.length > 1 ? buildMathNode(kids[1]!)
-        : {element: null, width: 0, ascent: 0, descent: 0, children: []};
+      var numerator =
+        kids.length > 0
+          ? buildMathNode(kids[0]!)
+          : { element: null, width: 0, ascent: 0, descent: 0, children: [] };
+      var denominator =
+        kids.length > 1
+          ? buildMathNode(kids[1]!)
+          : { element: null, width: 0, ascent: 0, descent: 0, children: [] };
       var constants = mathFontConstants(element, fontSize);
       var axis = constants.axisHeight;
       var thickness = mathLinethickness(element, fontSize, constants);
@@ -1112,31 +1328,47 @@
       if (thickness > 0) {
         var halfRule = thickness / 2;
         numeratorShift = Math.max(
-          displayStyle ? constants.fractionNumeratorDisplayStyleShiftUp
+          displayStyle
+            ? constants.fractionNumeratorDisplayStyleShiftUp
             : constants.fractionNumeratorShiftUp,
-          axis + halfRule +
-            (displayStyle ? constants.fractionNumeratorDisplayStyleGapMin
-              : constants.fractionNumeratorGapMin) + numerator.descent);
+          axis +
+            halfRule +
+            (displayStyle
+              ? constants.fractionNumeratorDisplayStyleGapMin
+              : constants.fractionNumeratorGapMin) +
+            numerator.descent,
+        );
         denominatorShift = Math.max(
-          displayStyle ? constants.fractionDenominatorDisplayStyleShiftDown
+          displayStyle
+            ? constants.fractionDenominatorDisplayStyleShiftDown
             : constants.fractionDenominatorShiftDown,
           halfRule +
-            (displayStyle ? constants.fractionDenominatorDisplayStyleGapMin
+            (displayStyle
+              ? constants.fractionDenominatorDisplayStyleGapMin
               : constants.fractionDenominatorGapMin) +
-            denominator.ascent - axis);
-        node.ascent = Math.max(numeratorShift + numerator.ascent,
-          -denominatorShift + denominator.ascent, axis + halfRule);
-        node.descent = Math.max(-numeratorShift + numerator.descent,
-          denominatorShift + denominator.descent, -axis + halfRule, 0);
+            denominator.ascent -
+            axis,
+        );
+        node.ascent = Math.max(
+          numeratorShift + numerator.ascent,
+          -denominatorShift + denominator.ascent,
+          axis + halfRule,
+        );
+        node.descent = Math.max(
+          -numeratorShift + numerator.descent,
+          denominatorShift + denominator.descent,
+          -axis + halfRule,
+          0,
+        );
       } else {
-        var topShift = displayStyle ? constants.stackTopDisplayStyleShiftUp
+        var topShift = displayStyle
+          ? constants.stackTopDisplayStyleShiftUp
           : constants.stackTopShiftUp;
-        var bottomShift = displayStyle ? constants.stackBottomDisplayStyleShiftDown
+        var bottomShift = displayStyle
+          ? constants.stackBottomDisplayStyleShiftDown
           : constants.stackBottomShiftDown;
-        var gap = (bottomShift - denominator.ascent) +
-          (topShift - numerator.descent);
-        var gapMin = displayStyle ? constants.stackDisplayStyleGapMin
-          : constants.stackGapMin;
+        var gap = bottomShift - denominator.ascent + (topShift - numerator.descent);
+        var gapMin = displayStyle ? constants.stackDisplayStyleGapMin : constants.stackGapMin;
         if (gapMin - gap > 0) {
           var delta = gapMin - gap;
           topShift += delta / 2;
@@ -1144,45 +1376,67 @@
         }
         numeratorShift = topShift;
         denominatorShift = bottomShift;
-        node.ascent = Math.max(numeratorShift + numerator.ascent,
-          -denominatorShift + denominator.ascent);
-        node.descent = Math.max(-numeratorShift + numerator.descent,
-          denominatorShift + denominator.descent, 0);
+        node.ascent = Math.max(
+          numeratorShift + numerator.ascent,
+          -denominatorShift + denominator.ascent,
+        );
+        node.descent = Math.max(
+          -numeratorShift + numerator.descent,
+          denominatorShift + denominator.descent,
+          0,
+        );
       }
-      node.children.push({node: numerator, dx: (node.width - numerator.width) / 2,
-        dy: -numeratorShift});
-      node.children.push({node: denominator, dx: (node.width - denominator.width) / 2,
-        dy: denominatorShift});
+      node.children.push({
+        node: numerator,
+        dx: (node.width - numerator.width) / 2,
+        dy: -numeratorShift,
+      });
+      node.children.push({
+        node: denominator,
+        dx: (node.width - denominator.width) / 2,
+        dy: denominatorShift,
+      });
       return applyMathBox(element, node);
     }
     if (tag === 'msqrt' || tag === 'mroot') {
       var rootKids = mathVisibleChildren(element);
       var base;
       if (tag === 'msqrt' && rootKids.length > 1) {
-        base = {element: null, width: 0, ascent: 0, descent: 0, children: []};
+        base = { element: null, width: 0, ascent: 0, descent: 0, children: [] };
         buildMathRowChildren(element, base, rootKids);
       } else {
-        base = rootKids.length > 0 ? buildMathNode(rootKids[0]!)
-          : {element: null, width: 0, ascent: 0, descent: 0, children: []};
+        base =
+          rootKids.length > 0
+            ? buildMathNode(rootKids[0]!)
+            : { element: null, width: 0, ascent: 0, descent: 0, children: [] };
       }
       var radical = fontSize * 0.6;
       node.width = base.width + radical;
       node.ascent = base.ascent + fontSize * 0.1;
       node.descent = base.descent + fontSize * 0.05;
-      node.children.push({node: base, dx: radical, dy: 0});
+      node.children.push({ node: base, dx: radical, dy: 0 });
       if (tag === 'mroot' && rootKids.length > 1) {
         var degree = buildMathNode(rootKids[1]!);
         node.width += degree.width * 0.5;
         if (base.ascent + degree.ascent * 0.5 > node.ascent) {
           node.ascent = base.ascent + degree.ascent * 0.5;
         }
-        node.children.push({node: degree, dx: radical * 0.1,
-          dy: -(base.ascent + degree.descent * 0.5)});
+        node.children.push({
+          node: degree,
+          dx: radical * 0.1,
+          dy: -(base.ascent + degree.descent * 0.5),
+        });
       }
       return applyMathBox(element, node);
     }
-    if (tag === 'msub' || tag === 'msup' || tag === 'msubsup' ||
-        tag === 'munder' || tag === 'mover' || tag === 'munderover') {
+    if (
+      tag === 'msub' ||
+      tag === 'msup' ||
+      tag === 'msubsup' ||
+      tag === 'munder' ||
+      tag === 'mover' ||
+      tag === 'munderover'
+    ) {
       buildMathScript(element, node, tag);
       return applyMathBox(element, node);
     }
@@ -1192,19 +1446,43 @@
     }
     if (tag === 'mpadded') {
       buildMathRow(element, node);
-      var mpaddedWidth = mathMathLength(element, element.getAttribute('width'), node.width, fontSize);
+      var mpaddedWidth = mathMathLength(
+        element,
+        element.getAttribute('width'),
+        node.width,
+        fontSize,
+      );
       if (mpaddedWidth !== null && mpaddedWidth >= 0) node.width = mpaddedWidth;
-      var mpaddedHeight = mathMathLength(element, element.getAttribute('height'), node.ascent, fontSize);
+      var mpaddedHeight = mathMathLength(
+        element,
+        element.getAttribute('height'),
+        node.ascent,
+        fontSize,
+      );
       if (mpaddedHeight !== null && mpaddedHeight >= 0) node.ascent = mpaddedHeight;
-      var mpaddedDepth = mathMathLength(element, element.getAttribute('depth'), node.descent, fontSize);
+      var mpaddedDepth = mathMathLength(
+        element,
+        element.getAttribute('depth'),
+        node.descent,
+        fontSize,
+      );
       if (mpaddedDepth !== null && mpaddedDepth >= 0) node.descent = mpaddedDepth;
-      var mpaddedLspace = mathMathLength(element, element.getAttribute('lspace'), node.width, fontSize);
-      var mpaddedVoffset = mathMathLength(element, element.getAttribute('voffset'), node.ascent, fontSize);
+      var mpaddedLspace = mathMathLength(
+        element,
+        element.getAttribute('lspace'),
+        node.width,
+        fontSize,
+      );
+      var mpaddedVoffset = mathMathLength(
+        element,
+        element.getAttribute('voffset'),
+        node.ascent,
+        fontSize,
+      );
       var shiftX = 0;
       var shiftY = 0;
       if (mpaddedLspace !== null && mpaddedLspace > 0) {
-        shiftX = mathDirection(element) === 'rtl'
-          ? -mpaddedLspace : mpaddedLspace;
+        shiftX = mathDirection(element) === 'rtl' ? -mpaddedLspace : mpaddedLspace;
       }
       if (mpaddedVoffset !== null) shiftY = -mpaddedVoffset;
       if (shiftX !== 0 || shiftY !== 0) {
@@ -1227,28 +1505,38 @@
     if (tag === 'math') node.centerChildren = true;
     return applyMathBox(element, node);
   }
-  function placeMathNode(node: MathLayoutNode, x: number, baselineY: number, boxes: Map<TreeNode, FlowBox>) {
+  function placeMathNode(
+    node: MathLayoutNode,
+    x: number,
+    baselineY: number,
+    boxes: Map<TreeNode, FlowBox>,
+  ) {
     if (!node || node.hidden) return;
     if (node.element) {
-      var padding = node.padding || {top: 0, right: 0, bottom: 0, left: 0};
-      var border = node.border || {top: 0, right: 0, bottom: 0, left: 0};
+      var padding = node.padding || { top: 0, right: 0, bottom: 0, left: 0 };
+      var border = node.border || { top: 0, right: 0, bottom: 0, left: 0 };
       var innerAscent = node.innerAscent === undefined ? node.ascent : node.innerAscent;
       var innerDescent = node.innerDescent === undefined ? node.descent : node.innerDescent;
       boxes.set(node.element, {
-        kind: 'math', element: node.element,
-        x: x, y: baselineY - node.ascent,
-        width: node.width, height: node.ascent + node.descent,
+        kind: 'math',
+        element: node.element,
+        x: x,
+        y: baselineY - node.ascent,
+        width: node.width,
+        height: node.ascent + node.descent,
         contentX: x + border.left + padding.left,
         contentY: baselineY - innerAscent,
         contentWidth: node.innerWidth === undefined ? node.width : node.innerWidth,
         contentHeight: innerAscent + innerDescent,
-        margin: node.margin || {top: 0, right: 0, bottom: 0, left: 0},
-        padding: padding, border: border,
+        margin: node.margin || { top: 0, right: 0, bottom: 0, left: 0 },
+        padding: padding,
+        border: border,
         paddingBox: {
-          x: x + border.left, y: baselineY - node.ascent + border.top,
+          x: x + border.left,
+          y: baselineY - node.ascent + border.top,
           width: node.width - border.left - border.right,
-          height: node.ascent + node.descent - border.top - border.bottom
-        }
+          height: node.ascent + node.descent - border.top - border.bottom,
+        },
       });
     }
     var offsetX = x + (node.insetLeft || 0);
@@ -1270,8 +1558,15 @@
       var content = parseLength(styleValue(element, 'width'), basis);
       if (content === null) content = parseLength(element.getAttribute('width'), basis);
       if (content === null) content = 300;
-      return margin.left + margin.right + padding.left + padding.right +
-        border.left + border.right + Math.max(0, content);
+      return (
+        margin.left +
+        margin.right +
+        padding.left +
+        padding.right +
+        border.left +
+        border.right +
+        Math.max(0, content)
+      );
     }
     if (element.namespaceURI === HTML_NS) {
       var ownMargin = parseSides(element, 'margin', basis, 0);
@@ -1280,8 +1575,10 @@
       var ownWidth = parseLength(styleValue(element, 'width'), basis);
       if (ownWidth === null) {
         ownWidth = 0;
-        if (isInlineHtmlElement(element) &&
-            typeof globalThis.__zipSvgHtmlInlineWidth === 'function') {
+        if (
+          isInlineHtmlElement(element) &&
+          typeof globalThis.__zipSvgHtmlInlineWidth === 'function'
+        ) {
           ownWidth = globalThis.__zipSvgHtmlInlineWidth(element) as number;
         } else {
           var children = flatElementChildren(element);
@@ -1292,29 +1589,53 @@
           ownWidth = Math.max(ownWidth, htmlTextSize(element).width || 0);
         }
       }
-      return ownMargin.left + ownMargin.right + ownPadding.left + ownPadding.right +
-        ownBorder.left + ownBorder.right + Math.max(0, ownWidth);
+      return (
+        ownMargin.left +
+        ownMargin.right +
+        ownPadding.left +
+        ownPadding.right +
+        ownBorder.left +
+        ownBorder.right +
+        Math.max(0, ownWidth)
+      );
     }
     return 0;
   }
-  function addHtmlElement(element: TreeNode, elementBox: FlowBox, boxes: Map<TreeNode, FlowBox>, viewport: ViewportSize, positionedAncestor: FlowBox | null) {
+  function addHtmlElement(
+    element: TreeNode,
+    elementBox: FlowBox,
+    boxes: Map<TreeNode, FlowBox>,
+    viewport: ViewportSize,
+    positionedAncestor: FlowBox | null,
+  ) {
     boxes.set(element, elementBox);
     var ownPosition = styleValue(element, 'position').toLowerCase();
-    var childPositioned = ownPosition === 'relative' || ownPosition === 'absolute' ||
-      ownPosition === 'fixed' ? elementBox : positionedAncestor;
-    var flowEnd = layoutHtmlChildren(element, elementBox,
-      childPositioned, boxes, viewport);
+    var childPositioned =
+      ownPosition === 'relative' || ownPosition === 'absolute' || ownPosition === 'fixed'
+        ? elementBox
+        : positionedAncestor;
+    var flowEnd = layoutHtmlChildren(element, elementBox, childPositioned, boxes, viewport);
     elementBox.contentHeight = Math.max(0, flowEnd - elementBox.contentY);
     if (elementBox.heightFixed === undefined || !elementBox.heightFixed) {
-      elementBox.height = elementBox.contentHeight + elementBox.padding.top +
-        elementBox.padding.bottom + elementBox.border.top + elementBox.border.bottom;
+      elementBox.height =
+        elementBox.contentHeight +
+        elementBox.padding.top +
+        elementBox.padding.bottom +
+        elementBox.border.top +
+        elementBox.border.bottom;
     }
     if (elementBox.paddingBox) {
-      elementBox.paddingBox.height = elementBox.height -
-        elementBox.border.top - elementBox.border.bottom;
+      elementBox.paddingBox.height =
+        elementBox.height - elementBox.border.top - elementBox.border.bottom;
     }
   }
-  function objectSizing(element: TreeNode, parentBox: FlowBox, cssWidth: number | null, cssHeight: number | null, margin: SideValues) {
+  function objectSizing(
+    element: TreeNode,
+    parentBox: FlowBox,
+    cssWidth: number | null,
+    cssHeight: number | null,
+    margin: SideValues,
+  ) {
     var root = null;
     try {
       var content = element.contentDocument;
@@ -1324,9 +1645,12 @@
     var ratio = null;
     var viewBox = root.getAttribute('viewBox');
     if (viewBox !== null && viewBox !== undefined) {
-      var parts = String(viewBox).trim().split(/[\s,]+/);
+      var parts = String(viewBox)
+        .trim()
+        .split(/[\s,]+/);
       if (parts.length === 4) {
-        var vw = parseLength(parts[2], 0), vh = parseLength(parts[3], 0);
+        var vw = parseLength(parts[2], 0),
+          vh = parseLength(parts[3], 0);
         if (vw !== null && vh !== null && vw > 0 && vh > 0) ratio = vw / vh;
       }
     }
@@ -1351,14 +1675,16 @@
       usedWidth = 300;
       usedHeight = 150;
     }
-    return {width: Math.max(0, usedWidth), height: Math.max(0, usedHeight)};
+    return { width: Math.max(0, usedWidth), height: Math.max(0, usedHeight) };
   }
   function shiftBoxBy(box: FlowBox, dx: number, dy: number) {
-    box.x += dx; box.y += dy;
+    box.x += dx;
+    box.y += dy;
     if (box.contentX !== undefined) box.contentX += dx;
     if (box.contentY !== undefined) box.contentY += dy;
     if (box.paddingBox) {
-      box.paddingBox.x += dx; box.paddingBox.y += dy;
+      box.paddingBox.x += dx;
+      box.paddingBox.y += dy;
     }
   }
   function shiftSubtree(element: TreeNode, dx: number, dy: number, boxes: Map<TreeNode, FlowBox>) {
@@ -1372,18 +1698,27 @@
       shiftSubtree(child, dx, dy, boxes);
     }
   }
-  function layoutBlock(element: TreeNode, parentBox: FlowBox, flowY: number, positionedAncestor: FlowBox | null, boxes: Map<TreeNode, FlowBox>, viewport: ViewportSize) {
+  function layoutBlock(
+    element: TreeNode,
+    parentBox: FlowBox,
+    flowY: number,
+    positionedAncestor: FlowBox | null,
+    boxes: Map<TreeNode, FlowBox>,
+    viewport: ViewportSize,
+  ) {
     var basis = parentBox.contentWidth;
     var margin = parseSides(element, 'margin', basis, 0);
-    if (element.namespaceURI === HTML_NS && element.localName === 'body' &&
-        !hasMarginDeclaration(element)) {
-      margin = {top: 8, right: 8, bottom: 8, left: 8};
+    if (
+      element.namespaceURI === HTML_NS &&
+      element.localName === 'body' &&
+      !hasMarginDeclaration(element)
+    ) {
+      margin = { top: 8, right: 8, bottom: 8, left: 8 };
     }
     var padding = parseSides(element, 'padding', basis, 0);
     var border = borderSides(element, basis);
     var position = styleValue(element, 'position').toLowerCase();
-    if (position === '' && element.namespaceURI === HTML_NS &&
-        element.localName === 'dialog') {
+    if (position === '' && element.namespaceURI === HTML_NS && element.localName === 'dialog') {
       position = 'absolute';
     }
     var absolute = position === 'absolute' || position === 'fixed';
@@ -1394,10 +1729,16 @@
     var borderX;
     var borderY;
     if (absolute) {
-      var fixedContains = positionedAncestor !== null && positionedAncestor !== undefined &&
+      var fixedContains =
+        positionedAncestor !== null &&
+        positionedAncestor !== undefined &&
         positionedAncestor.kind === 'foreignObject';
-      var cb = position === 'fixed' && !fixedContains ? viewport :
-        (positionedAncestor ? positionedAncestor.paddingBox! : viewport);
+      var cb =
+        position === 'fixed' && !fixedContains
+          ? viewport
+          : positionedAncestor
+            ? positionedAncestor.paddingBox!
+            : viewport;
       heightBasis = cb.height;
       height = parseLength(styleValue(element, 'height'), heightBasis);
       var left = parseLength(styleValue(element, 'left'), cb.width);
@@ -1419,8 +1760,7 @@
         var children = flatElementChildren(element);
         for (var index = 0; index < children.length; index++) {
           if (!isRendered(children[index]!)) continue;
-          contentWidth = Math.max(contentWidth,
-            outerHintWidth(children[index]!, cb.width));
+          contentWidth = Math.max(contentWidth, outerHintWidth(children[index]!, cb.width));
         }
         if (element.namespaceURI === HTML_NS) {
           contentWidth = Math.max(contentWidth, htmlTextSize(element).width || 0);
@@ -1432,8 +1772,16 @@
       borderX = parentBox.contentX + margin.left;
       borderY = flowY + margin.top;
       if (width === null) {
-        contentWidth = Math.max(0, parentBox.contentWidth - margin.left - margin.right -
-          padding.left - padding.right - border.left - border.right);
+        contentWidth = Math.max(
+          0,
+          parentBox.contentWidth -
+            margin.left -
+            margin.right -
+            padding.left -
+            padding.right -
+            border.left -
+            border.right,
+        );
       } else {
         contentWidth = Math.max(0, width);
       }
@@ -1458,17 +1806,26 @@
       }
     }
     var box: FlowBox = {
-      kind: 'block', element: element, x: borderX, y: borderY,
+      kind: 'block',
+      element: element,
+      x: borderX,
+      y: borderY,
       width: contentWidth + padding.left + padding.right + border.left + border.right,
-      height: 0, contentX: borderX + border.left + padding.left,
+      height: 0,
+      contentX: borderX + border.left + padding.left,
       contentY: borderY + border.top + padding.top,
-      contentWidth: contentWidth, contentHeight: 0,
-      margin: margin, padding: padding, border: border,
-      heightFixed: height !== null
+      contentWidth: contentWidth,
+      contentHeight: 0,
+      margin: margin,
+      padding: padding,
+      border: border,
+      heightFixed: height !== null,
     };
     box.paddingBox = {
-      x: borderX + border.left, y: borderY + border.top,
-      width: box.width - border.left - border.right, height: 0
+      x: borderX + border.left,
+      y: borderY + border.top,
+      width: box.width - border.left - border.right,
+      height: 0,
     };
     addHtmlElement(element, box, boxes, viewport, positionedAncestor);
     if (height !== null) {
@@ -1476,16 +1833,16 @@
       box.height = height + padding.top + padding.bottom + border.top + border.bottom;
       box.paddingBox.height = box.height - border.top - border.bottom;
     }
-    if (element.namespaceURI === HTML_NS && element.localName === 'dialog' &&
-        absolute) {
-      var hasLeft = styleValue(element, 'left') !== '' ||
+    if (element.namespaceURI === HTML_NS && element.localName === 'dialog' && absolute) {
+      var hasLeft =
+        styleValue(element, 'left') !== '' ||
         styleValue(element, 'inset') !== '' ||
         styleValue(element, 'inset-inline-start') !== '';
-      var hasTop = styleValue(element, 'top') !== '' ||
+      var hasTop =
+        styleValue(element, 'top') !== '' ||
         styleValue(element, 'inset') !== '' ||
         styleValue(element, 'inset-block-start') !== '';
-      var modalDialog = typeof element.matches === 'function' &&
-        element.matches(':modal') === true;
+      var modalDialog = typeof element.matches === 'function' && element.matches(':modal') === true;
       var dialogDx = hasLeft ? 0 : (viewport.width - box.width) / 2 - box.x;
       var dialogDy = 0;
       if (!hasTop && modalDialog) {
@@ -1500,13 +1857,18 @@
       var relRight = parseLength(styleValue(element, 'right'), parentBox.contentWidth);
       var relTop = parseLength(styleValue(element, 'top'), parentBox.contentHeight);
       var relBottom = parseLength(styleValue(element, 'bottom'), parentBox.contentHeight);
-      var relDx = relLeft !== null ? relLeft : (relRight !== null ? -relRight : 0);
-      var relDy = relTop !== null ? relTop : (relBottom !== null ? -relBottom : 0);
+      var relDx = relLeft !== null ? relLeft : relRight !== null ? -relRight : 0;
+      var relDy = relTop !== null ? relTop : relBottom !== null ? -relBottom : 0;
       if (relDx !== 0 || relDy !== 0) shiftSubtree(element, relDx, relDy, boxes);
     }
     return flowY + margin.top + box.height + margin.bottom;
   }
-  function layoutSvgChildren(parent: TreeNode, parentBox: FlowBox, boxes: Map<TreeNode, FlowBox>, viewport: ViewportSize) {
+  function layoutSvgChildren(
+    parent: TreeNode,
+    parentBox: FlowBox,
+    boxes: Map<TreeNode, FlowBox>,
+    viewport: ViewportSize,
+  ) {
     var children = parent.children;
     if (!children) return;
     for (var index = 0; index < children.length; index++) {
@@ -1519,8 +1881,15 @@
       var childX = parseLength(child.getAttribute('x'), basisWidth) || 0;
       var childY = parseLength(child.getAttribute('y'), basisHeight) || 0;
       if (name === 'svg') {
-        var nested = makeSvgBox(child, parentBox.contentX + childX,
-          parentBox.contentY + childY, basisWidth, basisHeight, viewport, false);
+        var nested = makeSvgBox(
+          child,
+          parentBox.contentX + childX,
+          parentBox.contentY + childY,
+          basisWidth,
+          basisHeight,
+          viewport,
+          false,
+        );
         boxes.set(child, nested);
         layoutSvgChildren(child, nested, boxes, viewport);
       } else {
@@ -1538,17 +1907,25 @@
         var foWidth = width + padding.left + padding.right + border.left + border.right;
         var foHeight = height + padding.top + padding.bottom + border.top + border.bottom;
         var fo: FlowBox = {
-          kind: 'foreignObject', element: child, x: x, y: y,
-          width: foWidth, height: foHeight,
+          kind: 'foreignObject',
+          element: child,
+          x: x,
+          y: y,
+          width: foWidth,
+          height: foHeight,
           contentX: x + border.left + padding.left,
           contentY: y + border.top + padding.top,
-          contentWidth: width, contentHeight: height,
-          margin: margin, padding: padding, border: border
+          contentWidth: width,
+          contentHeight: height,
+          margin: margin,
+          padding: padding,
+          border: border,
         };
         fo.paddingBox = {
-          x: x + border.left, y: y + border.top,
+          x: x + border.left,
+          y: y + border.top,
           width: foWidth - border.left - border.right,
-          height: foHeight - border.top - border.bottom
+          height: foHeight - border.top - border.bottom,
         };
         boxes.set(child, fo);
         layoutHtmlChildren(child, fo, fo, boxes, viewport);
@@ -1556,34 +1933,75 @@
     }
   }
   var BLOCK_HTML: Record<string, boolean> = {
-    div: true, p: true, ul: true, ol: true, li: true, h1: true, h2: true, h3: true,
-    h4: true, h5: true, h6: true, section: true, article: true, header: true,
-    footer: true, nav: true, main: true, aside: true, form: true, table: true,
-    pre: true, blockquote: true, figure: true, figcaption: true, hr: true,
-    fieldset: true, dl: true, dt: true, dd: true, address: true, details: true,
-    summary: true, body: true, html: true, head: true, style: true, script: true
+    div: true,
+    p: true,
+    ul: true,
+    ol: true,
+    li: true,
+    h1: true,
+    h2: true,
+    h3: true,
+    h4: true,
+    h5: true,
+    h6: true,
+    section: true,
+    article: true,
+    header: true,
+    footer: true,
+    nav: true,
+    main: true,
+    aside: true,
+    form: true,
+    table: true,
+    pre: true,
+    blockquote: true,
+    figure: true,
+    figcaption: true,
+    hr: true,
+    fieldset: true,
+    dl: true,
+    dt: true,
+    dd: true,
+    address: true,
+    details: true,
+    summary: true,
+    body: true,
+    html: true,
+    head: true,
+    style: true,
+    script: true,
   };
   function isInlineHtmlElement(element: TreeNode) {
     if (element.namespaceURI !== HTML_NS) return false;
     var display = styleValue(element, 'display').toLowerCase();
-    if (display === 'inline' || display === 'inline-block' ||
-        display === 'inline-flex' || display === 'inline-grid') return true;
+    if (
+      display === 'inline' ||
+      display === 'inline-block' ||
+      display === 'inline-flex' ||
+      display === 'inline-grid'
+    )
+      return true;
     if (display !== '') return false;
     return BLOCK_HTML[element.localName] !== true;
   }
   var INLINE_EDGE_CACHE = new WeakMap();
   function inlineEdges(child: TreeNode, basis: number | undefined) {
-    var signature = (child.getAttribute('class') || '') + '\u0001' +
-      (child.getAttribute('style') || '') + '\u0001' +
-      (child.getAttribute('dir') || '') + '\u0001' + basis;
+    var signature =
+      (child.getAttribute('class') || '') +
+      '\u0001' +
+      (child.getAttribute('style') || '') +
+      '\u0001' +
+      (child.getAttribute('dir') || '') +
+      '\u0001' +
+      basis;
     var cached = INLINE_EDGE_CACHE.get(child);
     if (cached !== undefined && cached.signature === signature) return cached.edges;
     var edges = {
       margin: parseSides(child, 'margin', basis, 0),
       padding: parseSides(child, 'padding', basis, 0),
-      border: borderSides(child, basis)
+      border: borderSides(child, basis),
     };
-    INLINE_EDGE_CACHE.set(child, {signature: signature, edges: edges});
+    INLINE_EDGE_CACHE.set(child, { signature: signature, edges: edges });
     return edges;
   }
   function shiftBoxY(element: TreeNode, delta: number, boxes: Map<TreeNode, FlowBox>) {
@@ -1599,15 +2017,25 @@
       shiftBoxY(kids[index]!, delta, boxes);
     }
   }
-  function placeInlineHtml(child: TreeNode, parentBox: FlowBox, flowY: number, line: LineState, positionedAncestor: FlowBox | null, boxes: Map<TreeNode, FlowBox>, viewport: ViewportSize) {
+  function placeInlineHtml(
+    child: TreeNode,
+    parentBox: FlowBox,
+    flowY: number,
+    line: LineState,
+    positionedAncestor: FlowBox | null,
+    boxes: Map<TreeNode, FlowBox>,
+    viewport: ViewportSize,
+  ) {
     var basis = parentBox.contentWidth;
     var edges = inlineEdges(child, basis);
     var margin = edges.margin;
     var padding = edges.padding;
     var border = edges.border;
-    var layout = (typeof globalThis.__zipSvgHtmlTextLayout === 'function'
-      ? globalThis.__zipSvgHtmlTextLayout(child) : {width: 0, height: 0}) as
-      { width?: number; height?: number };
+    var layout = (
+      typeof globalThis.__zipSvgHtmlTextLayout === 'function'
+        ? globalThis.__zipSvgHtmlTextLayout(child)
+        : { width: 0, height: 0 }
+    ) as { width?: number; height?: number };
     var contentWidth = Math.max(0, layout.width || 0);
     var contentHeight = Math.max(0, layout.height || 0);
     var inlineCssWidth = parseLength(styleValue(child, 'width'), basis);
@@ -1626,7 +2054,8 @@
       var frameWidth = parseLength(styleValue(child, 'width'), basis);
       var frameHeight = parseLength(styleValue(child, 'height'), parentBox.contentHeight);
       if (frameWidth === null) frameWidth = parseLength(child.getAttribute('width'), basis);
-      if (frameHeight === null) frameHeight = parseLength(child.getAttribute('height'), parentBox.contentHeight);
+      if (frameHeight === null)
+        frameHeight = parseLength(child.getAttribute('height'), parentBox.contentHeight);
       contentWidth = Math.max(0, frameWidth === null ? 300 : frameWidth);
       contentHeight = Math.max(0, frameHeight === null ? 150 : frameHeight);
     }
@@ -1634,7 +2063,10 @@
       var inlineMathKids = flatElementChildren(child);
       var hasInlineMath = false;
       for (var im = 0; im < inlineMathKids.length; im++) {
-        if (isMathmlElement(inlineMathKids[im]!)) { hasInlineMath = true; break; }
+        if (isMathmlElement(inlineMathKids[im]!)) {
+          hasInlineMath = true;
+          break;
+        }
       }
       if (hasInlineMath && String(child.textContent || '').trim() === '') {
         contentWidth = 0;
@@ -1643,22 +2075,32 @@
         if (!isMathmlElement(inlineMathKids[im]!)) continue;
         var inlineMathNode = buildMathNode(inlineMathKids[im]!);
         var inlineMathMargin = parseSides(inlineMathKids[im]!, 'margin', basis, 0);
-        contentWidth = Math.max(contentWidth,
-          inlineMathNode.width + inlineMathMargin.left + inlineMathMargin.right);
-        contentHeight = Math.max(contentHeight,
-          inlineMathNode.ascent + inlineMathNode.descent +
-          inlineMathMargin.top + inlineMathMargin.bottom);
+        contentWidth = Math.max(
+          contentWidth,
+          inlineMathNode.width + inlineMathMargin.left + inlineMathMargin.right,
+        );
+        contentHeight = Math.max(
+          contentHeight,
+          inlineMathNode.ascent +
+            inlineMathNode.descent +
+            inlineMathMargin.top +
+            inlineMathMargin.bottom,
+        );
       }
     }
     var width = contentWidth + padding.left + padding.right + border.left + border.right;
     var height = contentHeight + padding.top + padding.bottom + border.top + border.bottom;
     var childDisplay = styleValue(child, 'display').toLowerCase();
-    var isEmpty = String(child.textContent || '').trim() === '' &&
-      flatElementChildren(child).length === 0;
-    var bottomBaseline = isEmpty &&
-      (childDisplay === 'inline-block' || childDisplay === 'inline-flex' ||
-       childDisplay === 'inline-grid' || child.localName === 'object' ||
-       child.localName === 'iframe' || child.localName === 'frame');
+    var isEmpty =
+      String(child.textContent || '').trim() === '' && flatElementChildren(child).length === 0;
+    var bottomBaseline =
+      isEmpty &&
+      (childDisplay === 'inline-block' ||
+        childDisplay === 'inline-flex' ||
+        childDisplay === 'inline-grid' ||
+        child.localName === 'object' ||
+        child.localName === 'iframe' ||
+        child.localName === 'frame');
     var itemAscent;
     var itemDescent;
     if (bottomBaseline) {
@@ -1667,8 +2109,8 @@
     } else {
       var contentBaseline = contentHeight * 0.8;
       itemAscent = margin.top + border.top + padding.top + contentBaseline;
-      itemDescent = margin.bottom + border.bottom + padding.bottom +
-        (contentHeight - contentBaseline);
+      itemDescent =
+        margin.bottom + border.bottom + padding.bottom + (contentHeight - contentBaseline);
     }
     if (itemAscent > line.ascent) {
       var delta = itemAscent - line.ascent;
@@ -1682,16 +2124,25 @@
     var x = parentBox.contentX + line.cursor + margin.left;
     var y = boxTop + margin.top;
     var box: FlowBox = {
-      kind: 'inline', element: child, x: x, y: y, width: width, height: height,
+      kind: 'inline',
+      element: child,
+      x: x,
+      y: y,
+      width: width,
+      height: height,
       contentX: x + border.left + padding.left,
       contentY: y + border.top + padding.top,
-      contentWidth: contentWidth, contentHeight: contentHeight,
-      margin: margin, padding: padding, border: border
+      contentWidth: contentWidth,
+      contentHeight: contentHeight,
+      margin: margin,
+      padding: padding,
+      border: border,
     };
     box.paddingBox = {
-      x: x + border.left, y: y + border.top,
+      x: x + border.left,
+      y: y + border.top,
       width: width - border.left - border.right,
-      height: height - border.top - border.bottom
+      height: height - border.top - border.bottom,
     };
     boxes.set(child, box);
     line.items.push(child);
@@ -1704,15 +2155,21 @@
   interface RectList extends Array<unknown> {
     item?: (index: number) => unknown;
   }
-  function layoutHtmlChildren(parent: TreeNode, parentBox: FlowBox, positionedAncestor: FlowBox | null, boxes: Map<TreeNode, FlowBox>, viewport: ViewportSize) {
+  function layoutHtmlChildren(
+    parent: TreeNode,
+    parentBox: FlowBox,
+    positionedAncestor: FlowBox | null,
+    boxes: Map<TreeNode, FlowBox>,
+    viewport: ViewportSize,
+  ) {
     var flowY = parentBox.contentY;
     var previousBottom = 0;
     var havePrevious = false;
-    var line: LineState = {cursor: 0, ascent: 0, descent: 0, items: []};
+    var line: LineState = { cursor: 0, ascent: 0, descent: 0, items: [] };
     function flushLine() {
       var height = line.ascent + line.descent;
       if (height > 0) flowY += height;
-      line = {cursor: 0, ascent: 0, descent: 0, items: []};
+      line = { cursor: 0, ascent: 0, descent: 0, items: [] };
     }
     var children = flatElementChildren(parent);
     if (!children) return flowY;
@@ -1725,16 +2182,26 @@
         var svgX = parentBox.contentX;
         var svgY = flowY;
         if (svgPosition === 'absolute' || svgPosition === 'fixed') {
-          var svgCb = svgPosition === 'fixed'
-            ? viewport
-            : (positionedAncestor ? positionedAncestor.paddingBox! : viewport);
+          var svgCb =
+            svgPosition === 'fixed'
+              ? viewport
+              : positionedAncestor
+                ? positionedAncestor.paddingBox!
+                : viewport;
           var svgLeft = parseLength(styleValue(child, 'left'), svgCb.width);
           var svgTop = parseLength(styleValue(child, 'top'), svgCb.height);
           svgX = svgCb.x + (svgLeft === null ? 0 : svgLeft);
           svgY = svgCb.y + (svgTop === null ? 0 : svgTop);
         }
-        var svgBox = makeSvgBox(child, svgX, svgY,
-          parentBox.contentWidth, parentBox.contentHeight, viewport, false);
+        var svgBox = makeSvgBox(
+          child,
+          svgX,
+          svgY,
+          parentBox.contentWidth,
+          parentBox.contentHeight,
+          viewport,
+          false,
+        );
         boxes.set(child, svgBox);
         layoutSvgChildren(child, svgBox, boxes, viewport);
         if (svgPosition !== 'absolute' && svgPosition !== 'fixed') {
@@ -1751,16 +2218,20 @@
         }
         if (mathDisplay === 'block' && !mathOutOfFlow) {
           var mathWidthStyle = parseLength(styleValue(child, 'width'), parentBox.contentWidth);
-          if (mathWidthStyle === null) mathWidthStyle = parseLength(styleValue(child, 'inline-size'), parentBox.contentWidth);
+          if (mathWidthStyle === null)
+            mathWidthStyle = parseLength(styleValue(child, 'inline-size'), parentBox.contentWidth);
           if (mathWidthStyle === null) {
-            var mathAvailable = parentBox.contentWidth - mathChildMargin.left - mathChildMargin.right;
+            var mathAvailable =
+              parentBox.contentWidth - mathChildMargin.left - mathChildMargin.right;
             var mathExtra = mathAvailable - mathChildNode.width;
             if (mathExtra > 0) {
               for (var mathShift = 0; mathShift < mathChildNode.children.length; mathShift++) {
                 mathChildNode.children[mathShift]!.dx += mathExtra / 2;
               }
-              mathChildNode.innerWidth = (mathChildNode.innerWidth === undefined
-                ? mathChildNode.width : mathChildNode.innerWidth) + mathExtra;
+              mathChildNode.innerWidth =
+                (mathChildNode.innerWidth === undefined
+                  ? mathChildNode.width
+                  : mathChildNode.innerWidth) + mathExtra;
               mathChildNode.width += mathExtra;
             }
           }
@@ -1797,15 +2268,14 @@
         var childPosition = styleValue(child, 'position').toLowerCase();
         var childOutOfFlow = childPosition === 'absolute' || childPosition === 'fixed';
         if (!childOutOfFlow && isInlineHtmlElement(child)) {
-          placeInlineHtml(child, parentBox, flowY, line,
-            positionedAncestor, boxes, viewport);
+          placeInlineHtml(child, parentBox, flowY, line, positionedAncestor, boxes, viewport);
           continue;
         }
         flushLine();
         if (!childOutOfFlow) {
           var childMargin = parseSides(child, 'margin', parentBox.contentWidth, 0);
           if (child.localName === 'body' && !hasMarginDeclaration(child)) {
-            childMargin = {top: 8, right: 8, bottom: 8, left: 8};
+            childMargin = { top: 8, right: 8, bottom: 8, left: 8 };
           }
           if (havePrevious) {
             flowY -= Math.min(previousBottom, childMargin.top);
@@ -1816,7 +2286,7 @@
           flowY = nextFlowY;
           var ownMargin = parseSides(child, 'margin', parentBox.contentWidth, 0);
           if (child.localName === 'body' && !hasMarginDeclaration(child)) {
-            ownMargin = {top: 8, right: 8, bottom: 8, left: 8};
+            ownMargin = { top: 8, right: 8, bottom: 8, left: 8 };
           }
           previousBottom = ownMargin.bottom;
           havePrevious = true;
@@ -1827,7 +2297,10 @@
     if (parent.namespaceURI === HTML_NS && parent.childNodes) {
       for (var ti = 0; ti < parent.childNodes.length; ti++) {
         var textNode = parent.childNodes[ti]!;
-        if (textNode.nodeType === 3 && /\S/.test(String(textNode.data || textNode.textContent || ''))) {
+        if (
+          textNode.nodeType === 3 &&
+          /\S/.test(String(textNode.data || textNode.textContent || ''))
+        ) {
           directText = true;
           break;
         }
@@ -1839,7 +2312,7 @@
         var lineHeight = line.ascent + line.descent;
         if (lineHeight > 0) {
           flowY += Math.max(lineHeight, textHeight);
-          line = {cursor: 0, ascent: 0, descent: 0, items: []};
+          line = { cursor: 0, ascent: 0, descent: 0, items: [] };
         } else {
           flowY += textHeight;
         }
@@ -1849,14 +2322,53 @@
     return flowY;
   }
   var LAYOUT_CACHE = new WeakMap();
-  var LAYOUT_ATTRS = ['width', 'height', 'x', 'y', 'rx', 'ry', 'cx', 'cy', 'r',
-    'viewBox', 'preserveAspectRatio', 'transform', 'style', 'class', 'hidden',
-    'open', 'popover',
-    'display', 'position', 'top', 'left', 'right', 'bottom', 'margin',
-    'padding', 'border', 'font', 'font-size', 'depth', 'lspace', 'rspace',
-    'displaystyle', 'scriptlevel', 'mathsize', 'mathvariant', 'movablelimits',
-    'accent', 'accentunder', 'linethickness', 'stretchy', 'symmetric',
-    'largeop', 'maxsize', 'minsize', 'voffset'];
+  var LAYOUT_ATTRS = [
+    'width',
+    'height',
+    'x',
+    'y',
+    'rx',
+    'ry',
+    'cx',
+    'cy',
+    'r',
+    'viewBox',
+    'preserveAspectRatio',
+    'transform',
+    'style',
+    'class',
+    'hidden',
+    'open',
+    'popover',
+    'display',
+    'position',
+    'top',
+    'left',
+    'right',
+    'bottom',
+    'margin',
+    'padding',
+    'border',
+    'font',
+    'font-size',
+    'depth',
+    'lspace',
+    'rspace',
+    'displaystyle',
+    'scriptlevel',
+    'mathsize',
+    'mathvariant',
+    'movablelimits',
+    'accent',
+    'accentunder',
+    'linethickness',
+    'stretchy',
+    'symmetric',
+    'largeop',
+    'maxsize',
+    'minsize',
+    'voffset',
+  ];
   function layoutSignature(root: TreeNode) {
     var parts: string[] = [];
     function walk(element: TreeNode) {
@@ -1877,20 +2389,30 @@
         }
       }
       if (name === 'dialog' && typeof element.matches === 'function') {
-        try { parts.push('modal=' + (element.matches(':modal') ? '1' : '0')); } catch (error) {}
+        try {
+          parts.push('modal=' + (element.matches(':modal') ? '1' : '0'));
+        } catch (error) {}
       }
       if (typeof element.matches === 'function') {
-        try { parts.push('popoveropen=' + (element.matches(':popover-open') ? '1' : '0')); } catch (error) {}
+        try {
+          parts.push('popoveropen=' + (element.matches(':popover-open') ? '1' : '0'));
+        } catch (error) {}
       }
-      if (name === 'style' && element.textContent) parts.push('t=' + element.textContent.length + ':' + element.textContent.slice(0, 4096));
+      if (name === 'style' && element.textContent)
+        parts.push('t=' + element.textContent.length + ':' + element.textContent.slice(0, 4096));
       if (name === 'object') {
         try {
           var content = element.contentDocument;
           var contentRoot = content && content.documentElement;
           if (contentRoot) {
-            parts.push('cd=' + String(contentRoot.getAttribute('width')) + '|' +
-              String(contentRoot.getAttribute('height')) + '|' +
-              String(contentRoot.getAttribute('viewBox')));
+            parts.push(
+              'cd=' +
+                String(contentRoot.getAttribute('width')) +
+                '|' +
+                String(contentRoot.getAttribute('height')) +
+                '|' +
+                String(contentRoot.getAttribute('viewBox')),
+            );
           }
         } catch (error) {}
       }
@@ -1907,7 +2429,8 @@
     var root = document_ && document_.documentElement;
     if (!root) return new Map();
     var viewport = viewportRect();
-    var signature = viewport.width + 'x' + viewport.height + '|' + layoutSignature(root as unknown as TreeNode);
+    var signature =
+      viewport.width + 'x' + viewport.height + '|' + layoutSignature(root as unknown as TreeNode);
     var layoutCached = LAYOUT_CACHE.get(root);
     if (layoutCached !== undefined && layoutCached.signature === signature) {
       return layoutCached.boxes;
@@ -1917,37 +2440,67 @@
       var rootBox;
       if (frameViewportRect() !== null) {
         rootBox = {
-          kind: 'svg', element: root, x: 0, y: 0,
-          width: viewport.width, height: viewport.height,
-          contentX: 0, contentY: 0,
-          contentWidth: viewport.width, contentHeight: viewport.height,
-          margin: {top: 0, right: 0, bottom: 0, left: 0},
-          padding: {top: 0, right: 0, bottom: 0, left: 0},
-          border: {top: 0, right: 0, bottom: 0, left: 0},
-          paddingBox: {x: 0, y: 0, width: viewport.width, height: viewport.height}
+          kind: 'svg',
+          element: root,
+          x: 0,
+          y: 0,
+          width: viewport.width,
+          height: viewport.height,
+          contentX: 0,
+          contentY: 0,
+          contentWidth: viewport.width,
+          contentHeight: viewport.height,
+          margin: { top: 0, right: 0, bottom: 0, left: 0 },
+          padding: { top: 0, right: 0, bottom: 0, left: 0 },
+          border: { top: 0, right: 0, bottom: 0, left: 0 },
+          paddingBox: { x: 0, y: 0, width: viewport.width, height: viewport.height },
         };
       } else {
-        rootBox = makeSvgBox(root as unknown as TreeNode, 0, 0, viewport.width, viewport.height,
-          viewport, true);
+        rootBox = makeSvgBox(
+          root as unknown as TreeNode,
+          0,
+          0,
+          viewport.width,
+          viewport.height,
+          viewport,
+          true,
+        );
       }
       boxes.set(root as unknown as TreeNode, rootBox);
-      layoutSvgChildren(root as unknown as TreeNode, rootBox as unknown as FlowBox, boxes, viewport);
-      LAYOUT_CACHE.set(root, {signature: signature, boxes: boxes});
+      layoutSvgChildren(
+        root as unknown as TreeNode,
+        rootBox as unknown as FlowBox,
+        boxes,
+        viewport,
+      );
+      LAYOUT_CACHE.set(root, { signature: signature, boxes: boxes });
       return boxes;
     }
     var htmlBox = {
-      kind: 'root', element: root, x: 0, y: 0,
-      width: viewport.width, height: viewport.height,
-      contentX: 0, contentY: 0,
-      contentWidth: viewport.width, contentHeight: viewport.height,
-      margin: {top: 0, right: 0, bottom: 0, left: 0},
-      padding: {top: 0, right: 0, bottom: 0, left: 0},
-      border: {top: 0, right: 0, bottom: 0, left: 0},
-      paddingBox: {x: 0, y: 0, width: viewport.width, height: viewport.height}
+      kind: 'root',
+      element: root,
+      x: 0,
+      y: 0,
+      width: viewport.width,
+      height: viewport.height,
+      contentX: 0,
+      contentY: 0,
+      contentWidth: viewport.width,
+      contentHeight: viewport.height,
+      margin: { top: 0, right: 0, bottom: 0, left: 0 },
+      padding: { top: 0, right: 0, bottom: 0, left: 0 },
+      border: { top: 0, right: 0, bottom: 0, left: 0 },
+      paddingBox: { x: 0, y: 0, width: viewport.width, height: viewport.height },
     };
     boxes.set(root as unknown as TreeNode, htmlBox as unknown as FlowBox);
-    layoutHtmlChildren(root as unknown as TreeNode, htmlBox as unknown as FlowBox, null, boxes, viewport);
-    LAYOUT_CACHE.set(root, {signature: signature, boxes: boxes});
+    layoutHtmlChildren(
+      root as unknown as TreeNode,
+      htmlBox as unknown as FlowBox,
+      null,
+      boxes,
+      viewport,
+    );
+    LAYOUT_CACHE.set(root, { signature: signature, boxes: boxes });
     return boxes;
   }
 
@@ -1960,8 +2513,12 @@
       if (display === 'none') return true;
       if (typeof API.presentation === 'function') {
         var rawDisplay = API.presentation(node, 'display');
-        if (rawDisplay !== null && rawDisplay !== undefined &&
-            String(rawDisplay).trim().toLowerCase() === 'none') return true;
+        if (
+          rawDisplay !== null &&
+          rawDisplay !== undefined &&
+          String(rawDisplay).trim().toLowerCase() === 'none'
+        )
+          return true;
       }
       node = node.parentNode;
     }
@@ -1969,22 +2526,42 @@
   }
   function clientRect(x: number, y: number, width: number, height: number) {
     return {
-      x: x, y: y, width: width, height: height,
-      top: y, left: x, right: x + width, bottom: y + height,
+      x: x,
+      y: y,
+      width: width,
+      height: height,
+      top: y,
+      left: x,
+      right: x + width,
+      bottom: y + height,
       toJSON: function () {
-        return {x: this.x, y: this.y, width: this.width, height: this.height,
-                top: this.top, left: this.left, right: this.right, bottom: this.bottom};
-      }
+        return {
+          x: this.x,
+          y: this.y,
+          width: this.width,
+          height: this.height,
+          top: this.top,
+          left: this.left,
+          right: this.right,
+          bottom: this.bottom,
+        };
+      },
     };
   }
-  function transformedRect(box: { x: number; y: number; width: number; height: number }, matrix: { a: number; b: number; c: number; d: number; e: number; f: number }) {
+  function transformedRect(
+    box: { x: number; y: number; width: number; height: number },
+    matrix: { a: number; b: number; c: number; d: number; e: number; f: number },
+  ) {
     var points: Array<[number, number]> = [
       [box.x, box.y],
       [box.x + box.width, box.y],
       [box.x, box.y + box.height],
-      [box.x + box.width, box.y + box.height]
+      [box.x + box.width, box.y + box.height],
     ];
-    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    var minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
     for (var index = 0; index < points.length; index++) {
       var x = matrix.a * points[index]![0] + matrix.c * points[index]![1] + matrix.e;
       var y = matrix.b * points[index]![0] + matrix.d * points[index]![1] + matrix.f;
@@ -1996,7 +2573,7 @@
     return boxOf(minX, minY, maxX - minX, maxY - minY);
   }
   function boxOf(x: number, y: number, width: number, height: number) {
-    return {x: x, y: y, width: width, height: height};
+    return { x: x, y: y, width: width, height: height };
   }
   function elementClientRect(element: TreeNode) {
     if (element.isConnected !== true) return null;
@@ -2007,28 +2584,51 @@
       var resultBox = boxOf(box.x, box.y, box.width, box.height);
       var appliedCss = false;
       var transformText = styleValue(element, 'transform');
-      if (transformText !== '' && transformText.toLowerCase() !== 'none' &&
-          typeof API.parseCssTransform === 'function') {
-        var matrix: { a: number; b: number; c: number; d: number; e: number; f: number } | number[] | null = API.parseCssTransform(transformText, resultBox);
+      if (
+        transformText !== '' &&
+        transformText.toLowerCase() !== 'none' &&
+        typeof API.parseCssTransform === 'function'
+      ) {
+        var matrix:
+          | { a: number; b: number; c: number; d: number; e: number; f: number }
+          | number[]
+          | null = API.parseCssTransform(transformText, resultBox);
         if (Array.isArray(matrix)) {
-          matrix = {a: matrix[0]!, b: matrix[1]!, c: matrix[2]!,
-                    d: matrix[3]!, e: matrix[4]!, f: matrix[5]!};
+          matrix = {
+            a: matrix[0]!,
+            b: matrix[1]!,
+            c: matrix[2]!,
+            d: matrix[3]!,
+            e: matrix[4]!,
+            f: matrix[5]!,
+          };
         }
         if (matrix !== null) {
           resultBox = transformedRect(resultBox, matrix);
           appliedCss = true;
         }
       }
-      if (!appliedCss && element.namespaceURI === SVG_NS &&
-          typeof API.parseTransform === 'function') {
+      if (
+        !appliedCss &&
+        element.namespaceURI === SVG_NS &&
+        typeof API.parseTransform === 'function'
+      ) {
         var transformAttribute = element.getAttribute('transform');
-        if (transformAttribute !== null && transformAttribute !== undefined &&
-            String(transformAttribute).trim() !== '') {
+        if (
+          transformAttribute !== null &&
+          transformAttribute !== undefined &&
+          String(transformAttribute).trim() !== ''
+        ) {
           var svgMatrix = API.parseTransform(transformAttribute);
           if (svgMatrix !== null) {
-            resultBox = transformedRect(resultBox,
-              {a: svgMatrix[0]!, b: svgMatrix[1]!, c: svgMatrix[2]!,
-               d: svgMatrix[3]!, e: svgMatrix[4]!, f: svgMatrix[5]!});
+            resultBox = transformedRect(resultBox, {
+              a: svgMatrix[0]!,
+              b: svgMatrix[1]!,
+              c: svgMatrix[2]!,
+              d: svgMatrix[3]!,
+              e: svgMatrix[4]!,
+              f: svgMatrix[5]!,
+            });
           }
         }
       }
@@ -2036,20 +2636,28 @@
     }
     if (element.namespaceURI !== SVG_NS) return null;
     if (typeof element.getBBox !== 'function') return null;
-    var bbox = element.getBBox({fill: true, stroke: true, markers: true});
+    var bbox = element.getBBox({ fill: true, stroke: true, markers: true });
     if (bbox === null || bbox === undefined) return null;
     var local = boxOf(bbox.x, bbox.y, bbox.width, bbox.height);
     if (typeof element.getScreenCTM === 'function') {
-      var matrix: { a: number; b: number; c: number; d: number; e: number; f: number } | number[] | null = element.getScreenCTM();
+      var matrix:
+        | { a: number; b: number; c: number; d: number; e: number; f: number }
+        | number[]
+        | null = element.getScreenCTM();
       if (matrix !== null && matrix !== undefined) {
-        return transformedRect(local, matrix as unknown as { a: number; b: number; c: number; d: number; e: number; f: number });
+        return transformedRect(
+          local,
+          matrix as unknown as { a: number; b: number; c: number; d: number; e: number; f: number },
+        );
       }
     }
     return local;
   }
   var previousRect = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
   Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
-    configurable: true, enumerable: true, writable: true,
+    configurable: true,
+    enumerable: true,
+    writable: true,
     value: function () {
       if (this !== null && typeof this === 'object' && this.nodeType === 1) {
         var box = elementClientRect(this);
@@ -2059,24 +2667,33 @@
         return previousRect.value.apply(this, arguments);
       }
       return clientRect(0, 0, 0, 0);
-    }
+    },
   });
   var previousRects = Object.getOwnPropertyDescriptor(Element.prototype, 'getClientRects');
   Object.defineProperty(Element.prototype, 'getClientRects', {
-    configurable: true, enumerable: true, writable: true,
+    configurable: true,
+    enumerable: true,
+    writable: true,
     value: function () {
       if (this !== null && typeof this === 'object' && this.nodeType === 1) {
-        if (this.namespaceURI === SVG_NS || this.namespaceURI === HTML_NS ||
-            this.namespaceURI === MATHML_NS) {
+        if (
+          this.namespaceURI === SVG_NS ||
+          this.namespaceURI === HTML_NS ||
+          this.namespaceURI === MATHML_NS
+        ) {
           var box = elementClientRect(this);
           if (box === null) {
             var empty: RectList = [];
-            empty.item = function (index) { return this[index]! || null; };
+            empty.item = function (index) {
+              return this[index]! || null;
+            };
             return empty;
           }
           var rect = clientRect(box.x, box.y, box.width, box.height);
           var list: RectList = [rect];
-          list.item = function (index) { return this[index]! || null; };
+          list.item = function (index) {
+            return this[index]! || null;
+          };
           return list;
         }
       }
@@ -2084,14 +2701,16 @@
         return previousRects.value.apply(this, arguments);
       }
       var list: RectList = [clientRect(0, 0, 0, 0)];
-      list.item = function (index) { return this[index]! || null; };
+      list.item = function (index) {
+        return this[index]! || null;
+      };
       return list;
-    }
+    },
   });
 
   function offsetBox(element: TreeNode) {
     if (!element || typeof element.getBoundingClientRect !== 'function') {
-      return {left: 0, top: 0, width: 0, height: 0};
+      return { left: 0, top: 0, width: 0, height: 0 };
     }
     var rect = element.getBoundingClientRect();
     var parent = element.offsetParent || element.parentElement;
@@ -2102,10 +2721,11 @@
       left -= prect.left + (parent.clientLeft || 0);
       top -= prect.top + (parent.clientTop || 0);
     }
-    return {left: left, top: top, width: rect.width, height: rect.height};
+    return { left: left, top: top, width: rect.width, height: rect.height };
   }
   Object.defineProperty(Element.prototype, 'offsetParent', {
-    configurable: true, enumerable: true,
+    configurable: true,
+    enumerable: true,
     get: function () {
       if (this === null || typeof this !== 'object' || this.nodeType !== 1) return null;
       var ownPosition = styleValue(this, 'position').toLowerCase();
@@ -2113,36 +2733,51 @@
       while (parent !== null && parent !== undefined) {
         if (parent.localName === 'foreignObject') return parent;
         var position = styleValue(parent, 'position').toLowerCase();
-        if (ownPosition !== 'fixed' &&
-            (position === 'absolute' || position === 'relative' ||
-             position === 'fixed' || position === 'sticky' ||
-             parent.localName === 'body' || parent.localName === 'html')) {
+        if (
+          ownPosition !== 'fixed' &&
+          (position === 'absolute' ||
+            position === 'relative' ||
+            position === 'fixed' ||
+            position === 'sticky' ||
+            parent.localName === 'body' ||
+            parent.localName === 'html')
+        ) {
           return parent;
         }
         parent = parent.parentElement;
       }
       return null;
-    }
+    },
   });
   ['offsetWidth', 'offsetHeight', 'offsetLeft', 'offsetTop'].forEach(function (name) {
-    var prop: keyof { left: number; top: number; width: number; height: number } = name === 'offsetWidth' ? 'width' : name === 'offsetHeight' ? 'height'
-      : name === 'offsetLeft' ? 'left' : 'top';
+    var prop: keyof { left: number; top: number; width: number; height: number } =
+      name === 'offsetWidth'
+        ? 'width'
+        : name === 'offsetHeight'
+          ? 'height'
+          : name === 'offsetLeft'
+            ? 'left'
+            : 'top';
     Object.defineProperty(Element.prototype, name, {
-      configurable: true, enumerable: true,
+      configurable: true,
+      enumerable: true,
       get: function () {
         if (this === null || typeof this !== 'object' || this.nodeType !== 1) return 0;
         var box = offsetBox(this);
         return Math.round(box[prop]!);
-      }
+      },
     });
   });
 
   function clientSize(element: TreeNode, axis: string) {
     if (element === null || typeof element !== 'object' || element.nodeType !== 1) return 0;
-    if (element.localName === 'img' &&
-        typeof globalThis.__zipImageNaturalSize === 'function') {
+    if (element.localName === 'img' && typeof globalThis.__zipImageNaturalSize === 'function') {
       var natural: Record<string, number> | null = null;
-      try { natural = globalThis.__zipImageNaturalSize(element) as Record<string, number> | null; } catch (error) { natural = null; }
+      try {
+        natural = globalThis.__zipImageNaturalSize(element) as Record<string, number> | null;
+      } catch (error) {
+        natural = null;
+      }
       if (natural !== null && natural !== undefined && natural[axis]! > 0) {
         var attribute = element.getAttribute(axis === 'width' ? 'width' : 'height');
         if (attribute === null || String(attribute).trim() === '') {
@@ -2157,19 +2792,26 @@
   ['clientWidth', 'clientHeight'].forEach(function (name) {
     var axis = name === 'clientWidth' ? 'width' : 'height';
     Object.defineProperty(Element.prototype, name, {
-      configurable: true, enumerable: true,
-      get: function () { return clientSize(this, axis); }
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return clientSize(this, axis);
+      },
     });
   });
 
   var SCROLL = new WeakMap();
   if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')) {
     Object.defineProperty(Element.prototype, 'scrollTop', {
-      configurable: true, enumerable: true,
+      configurable: true,
+      enumerable: true,
       get: function () {
         var doc = this && this.ownerDocument;
-        if (doc && (this === doc.documentElement || this === doc.scrollingElement) &&
-            typeof globalThis.scrollY === 'number') {
+        if (
+          doc &&
+          (this === doc.documentElement || this === doc.scrollingElement) &&
+          typeof globalThis.scrollY === 'number'
+        ) {
           return globalThis.scrollY;
         }
         var value = SCROLL.get(this);
@@ -2177,25 +2819,34 @@
       },
       set: function (value) {
         var doc = this && this.ownerDocument;
-        if (doc && (this === doc.documentElement || this === doc.scrollingElement) &&
-            typeof globalThis.scrollTo === 'function') {
-          globalThis.scrollTo(typeof globalThis.scrollX === 'number' ? globalThis.scrollX : 0,
-            Number(value) || 0);
+        if (
+          doc &&
+          (this === doc.documentElement || this === doc.scrollingElement) &&
+          typeof globalThis.scrollTo === 'function'
+        ) {
+          globalThis.scrollTo(
+            typeof globalThis.scrollX === 'number' ? globalThis.scrollX : 0,
+            Number(value) || 0,
+          );
           return;
         }
-        var state = SCROLL.get(this) || {top: 0, left: 0};
+        var state = SCROLL.get(this) || { top: 0, left: 0 };
         state.top = Number(value) || 0;
         SCROLL.set(this, state);
-      }
+      },
     });
   }
   if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft')) {
     Object.defineProperty(Element.prototype, 'scrollLeft', {
-      configurable: true, enumerable: true,
+      configurable: true,
+      enumerable: true,
       get: function () {
         var doc = this && this.ownerDocument;
-        if (doc && (this === doc.documentElement || this === doc.scrollingElement) &&
-            typeof globalThis.scrollX === 'number') {
+        if (
+          doc &&
+          (this === doc.documentElement || this === doc.scrollingElement) &&
+          typeof globalThis.scrollX === 'number'
+        ) {
           return globalThis.scrollX;
         }
         var value = SCROLL.get(this);
@@ -2203,32 +2854,39 @@
       },
       set: function (value) {
         var doc = this && this.ownerDocument;
-        if (doc && (this === doc.documentElement || this === doc.scrollingElement) &&
-            typeof globalThis.scrollTo === 'function') {
-          globalThis.scrollTo(Number(value) || 0,
-            typeof globalThis.scrollY === 'number' ? globalThis.scrollY : 0);
+        if (
+          doc &&
+          (this === doc.documentElement || this === doc.scrollingElement) &&
+          typeof globalThis.scrollTo === 'function'
+        ) {
+          globalThis.scrollTo(
+            Number(value) || 0,
+            typeof globalThis.scrollY === 'number' ? globalThis.scrollY : 0,
+          );
           return;
         }
-        var state = SCROLL.get(this) || {top: 0, left: 0};
+        var state = SCROLL.get(this) || { top: 0, left: 0 };
         state.left = Number(value) || 0;
         SCROLL.set(this, state);
-      }
+      },
     });
   }
   function scrollExtent(element: TreeNode, axis: string) {
     var row = tableRow(element);
     var own = row.get(element);
     if (!own) return 0;
-    return {x: own.x, y: own.y, width: 0, height: 0};
+    return { x: own.x, y: own.y, width: 0, height: 0 };
   }
-  function tableRow(element: TreeNode) { return new Map(); }
+  function tableRow(element: TreeNode) {
+    return new Map();
+  }
   function scrollSize(element: TreeNode, horizontal: boolean) {
     var origin = layoutDocumentBoxes(element).get(element);
     var baseWidth = origin !== undefined ? origin.width : 0;
     var baseHeight = origin !== undefined ? origin.height : 0;
     var extent = 0;
-    var all: ArrayLike<TreeNode> = typeof element.querySelectorAll === 'function'
-      ? element.querySelectorAll('*') : [];
+    var all: ArrayLike<TreeNode> =
+      typeof element.querySelectorAll === 'function' ? element.querySelectorAll('*') : [];
     for (var index = 0; index < all.length; index++) {
       var childBox = elementClientRect(all[index]!);
       if (childBox === null) continue;
@@ -2246,19 +2904,27 @@
   }
   if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollWidth')) {
     Object.defineProperty(Element.prototype, 'scrollWidth', {
-      configurable: true, enumerable: true,
-      get: function () { return scrollSize(this, true); }
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return scrollSize(this, true);
+      },
     });
   }
   if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')) {
     Object.defineProperty(Element.prototype, 'scrollHeight', {
-      configurable: true, enumerable: true,
-      get: function () { return scrollSize(this, false); }
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return scrollSize(this, false);
+      },
     });
   }
   if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')) {
     Object.defineProperty(Element.prototype, 'scrollIntoView', {
-      configurable: true, enumerable: true, writable: true,
+      configurable: true,
+      enumerable: true,
+      writable: true,
       value: function () {
         if (this === null || typeof this !== 'object' || this.nodeType !== 1) return;
         var rect = elementClientRect(this);
@@ -2270,14 +2936,14 @@
           if (/auto|scroll|hidden/.test(overflow)) {
             var ancestor = elementClientRect(node);
             if (ancestor !== null) {
-              var state = SCROLL.get(node) || {top: 0, left: 0};
+              var state = SCROLL.get(node) || { top: 0, left: 0 };
               state.top = rect.y - ancestor.y;
               SCROLL.set(node, state);
             }
           }
           node = node.parentNode;
         }
-      }
+      },
     });
   }
 

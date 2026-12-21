@@ -18,7 +18,7 @@ import { readFileSync, watch, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { API, DiagnosticCategory, ModuleKind, NewLineKind, ScriptTarget } from 'tsrs/sync';
-import { editorTypesPresent, writeEditorTypes } from './editor-types.mjs';
+import { ensureEditorTypes } from './editor-types.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifestPath = join(root, 'scripts', 'bundles.json');
@@ -118,8 +118,8 @@ const mode = process.argv.includes('--watch')
     ? 'check'
     : 'build';
 
-if (mode !== 'check' && !editorTypesPresent()) {
-  writeEditorTypes();
+if (mode !== 'check') {
+  ensureEditorTypes();
 }
 
 if (mode === 'watch') {

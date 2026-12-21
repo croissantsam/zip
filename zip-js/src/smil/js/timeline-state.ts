@@ -69,21 +69,32 @@
   var TICKER_SCHEDULED = false;
   var TIMELINE_CACHE = new Map<string, { time: number; version: number; map: TimelineMap }>();
   var TIMELINE_VERSION = 0;
-  function bumpTimeline() { TIMELINE_VERSION++; }
+  function bumpTimeline() {
+    TIMELINE_VERSION++;
+  }
   var PREVIOUS = globalThis.__zipSvgAnimatedValue as unknown as (...args: unknown[]) => unknown;
 
-  function now() { return Date.now(); }
+  function now() {
+    return Date.now();
+  }
 
   function isElement(value: unknown): value is SmilElement {
-    return value !== null && value !== undefined &&
-      typeof value === 'object' && (value as { nodeType?: number }).nodeType === 1;
+    return (
+      value !== null &&
+      value !== undefined &&
+      typeof value === 'object' &&
+      (value as { nodeType?: number }).nodeType === 1
+    );
   }
 
   function svgRootFor(node: Node | null): Element | null {
     var current: Node | null = node;
     var found: SmilElement | null = null;
     while (current && current.nodeType === 1) {
-      if ((current as SmilElement).namespaceURI === SVG_NS && (current as SmilElement).localName === 'svg') {
+      if (
+        (current as SmilElement).namespaceURI === SVG_NS &&
+        (current as SmilElement).localName === 'svg'
+      ) {
         found = current as SmilElement;
       }
       current = current.parentNode;
@@ -100,7 +111,7 @@
     var key = stateKey(root);
     var state = ROOT_STATE.get(key);
     if (state === undefined) {
-      state = {paused: false, time: 0, baseTime: 0, baseReal: now(), lastCheck: -0.000001};
+      state = { paused: false, time: 0, baseTime: 0, baseReal: now(), lastCheck: -0.000001 };
       ROOT_STATE.set(key, state);
     }
     return state;
@@ -116,7 +127,11 @@
     var key = stateKey(animation);
     var runtime = RUNTIME.get(key);
     if (runtime === undefined) {
-      runtime = {begins: [], ends: [], states: Object.create(null) as Record<string, boolean | undefined>};
+      runtime = {
+        begins: [],
+        ends: [],
+        states: Object.create(null) as Record<string, boolean | undefined>,
+      };
       RUNTIME.set(key, runtime);
     }
     return runtime;
@@ -223,9 +238,8 @@
       count = Infinity;
       indefiniteCount = true;
     }
-    return {count: count, indefiniteCount: indefiniteCount, repeatDur: repeatDur};
+    return { count: count, indefiniteCount: indefiniteCount, repeatDur: repeatDur };
   }
-
 
   // ----- Begin/end resolution --------------------------------------------
 
@@ -261,9 +275,18 @@
     var escaped = false;
     for (var i = 0; i < source.length; i++) {
       var ch = source.charAt(i);
-      if (escaped) { escaped = false; continue; }
-      if (ch === '\\') { escaped = true; continue; }
-      if (ch === '.') { dot = i; break; }
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (ch === '.') {
+        dot = i;
+        break;
+      }
     }
     if (dot === -1) return null;
     var id: string = unescapeId(source.slice(0, dot));
@@ -273,7 +296,7 @@
       id: id,
       event: repeat !== null ? 'repeat' : rest,
       repeat: repeat !== null ? Number(repeat[1]) : null,
-      offset: offset
+      offset: offset,
     };
   }
 
@@ -287,7 +310,13 @@
     return total;
   }
 
-  function resolveReferenceTime(animation: SmilElement, reference: TimelineReference, root: Element, t: number, depth: number): number | null {
+  function resolveReferenceTime(
+    animation: SmilElement,
+    reference: TimelineReference,
+    root: Element,
+    t: number,
+    depth: number,
+  ): number | null {
     if (depth > 32) return null;
     var target = findById(animation, reference.id);
     if (!isElement(target)) return null;
@@ -306,8 +335,11 @@
       if (info.end === Infinity) return null;
       return info.end;
     }
-    if (reference.event === 'begin' || reference.event === 'beginEvent' ||
-        reference.event === 'repeatEvent') {
+    if (
+      reference.event === 'begin' ||
+      reference.event === 'beginEvent' ||
+      reference.event === 'repeatEvent'
+    ) {
       if (reference.event === 'repeatEvent') {
         var simple = parseDuration(target);
         if (isFinite(simple) && info.end > info.start + simple) {
@@ -329,11 +361,17 @@
     var reference = splitReference(source);
     if (reference !== null) {
       var revent = reference.event;
-      if (revent === 'begin' || revent === 'end' || revent === 'beginEvent' ||
-          revent === 'endEvent' || revent === 'repeat' || revent === 'repeatEvent') {
+      if (
+        revent === 'begin' ||
+        revent === 'end' ||
+        revent === 'beginEvent' ||
+        revent === 'endEvent' ||
+        revent === 'repeat' ||
+        revent === 'repeatEvent'
+      ) {
         return null;
       }
-      return {id: reference.id, event: revent, offset: reference.offset};
+      return { id: reference.id, event: revent, offset: reference.offset };
     }
     var match = /^([A-Za-z_][A-Za-z0-9_-]*)(?:\s*([+-])\s*(.+))?$/.exec(source);
     if (match === null) return null;
@@ -345,7 +383,7 @@
       if (parsedOffset === null || !isFinite(parsedOffset)) return null;
       offset = match[2] === '-' ? -parsedOffset : parsedOffset;
     }
-    return {id: null, event: eventName, offset: offset};
+    return { id: null, event: eventName, offset: offset };
   }
   function recordEventTime(target: unknown, eventType: unknown) {
     if (!globalThis.document || !eventType) return;
@@ -355,8 +393,12 @@
       for (var i = 0; i < svgs.length; i++) roots.push(svgs[i]!);
     }
     var documentElement: Element | null = globalThis.document.documentElement;
-    if (documentElement && documentElement.localName === 'svg' &&
-        roots.indexOf(documentElement) === -1) roots.push(documentElement);
+    if (
+      documentElement &&
+      documentElement.localName === 'svg' &&
+      roots.indexOf(documentElement) === -1
+    )
+      roots.push(documentElement);
     for (var r = 0; r < roots.length; r++) {
       var root = roots[r]!;
       var animations = allAnimations(root);
@@ -366,11 +408,11 @@
         var lists: { kind: string; part: string }[] = [];
         var beginList = parseBeginList(animation.getAttribute('begin'));
         for (var b = 0; b < beginList.length; b++) {
-          lists.push({kind: 'begin', part: beginList[b]!});
+          lists.push({ kind: 'begin', part: beginList[b]! });
         }
         var endList = parseEndList(animation);
         for (var e = 0; e < endList.length; e++) {
-          lists.push({kind: 'end', part: endList[e]!});
+          lists.push({ kind: 'end', part: endList[e]! });
         }
         for (var l = 0; l < lists.length; l++) {
           var entry = parseEventBasePart(lists[l]!.part);
@@ -392,14 +434,24 @@
               if (restartMode === 'never' && runtime.begins.length > 0) accept = false;
               if (restartMode === 'whennotactive') {
                 var currentInfo = intervalAt(animation, root, rootTime, 0, false);
-                if (currentInfo !== null && rootTime >= currentInfo.start && rootTime < currentInfo.end) {
+                if (
+                  currentInfo !== null &&
+                  rootTime >= currentInfo.start &&
+                  rootTime < currentInfo.end
+                ) {
                   accept = false;
                 }
               }
-              if (accept) { runtime.begins.push(stamp); bumpTimeline(); }
+              if (accept) {
+                runtime.begins.push(stamp);
+                bumpTimeline();
+              }
             }
           } else {
-            if (isFinite(stamp)) { runtime.ends.push(stamp); bumpTimeline(); }
+            if (isFinite(stamp)) {
+              runtime.ends.push(stamp);
+              bumpTimeline();
+            }
           }
           scheduleTicker();
         }
@@ -434,7 +486,9 @@
       }
       if (list.length >= 10000) return false;
       list.push(value);
-      list.sort(function (a: number, b: number) { return a - b; });
+      list.sort(function (a: number, b: number) {
+        return a - b;
+      });
       return true;
     }
     // Static clock begin times and runtime-created begins.
@@ -488,7 +542,7 @@
           }
           for (var ti = 0; ti < targetStarts.length; ti++) {
             var start = targetStarts[ti]!;
-            var end = dur < 0 ? start : (isFinite(total) ? start + total : Infinity);
+            var end = dur < 0 ? start : isFinite(total) ? start + total : Infinity;
             for (var se = 0; se < staticEnds.length; se++) {
               if (staticEnds[se]! >= start && staticEnds[se]! < end) end = staticEnds[se]!;
             }
@@ -520,12 +574,11 @@
   function syncTimelineFor(root: Element, time: number): TimelineMap {
     var rootKey = stateKey(root);
     var cached = TIMELINE_CACHE.get(rootKey);
-    if (cached !== undefined && cached.time === time &&
-        cached.version === TIMELINE_VERSION) {
+    if (cached !== undefined && cached.time === time && cached.version === TIMELINE_VERSION) {
       return cached.map;
     }
     var map = buildSyncTimeline(root, time);
-    TIMELINE_CACHE.set(rootKey, {time: time, version: TIMELINE_VERSION, map: map});
+    TIMELINE_CACHE.set(rootKey, { time: time, version: TIMELINE_VERSION, map: map });
     return map;
   }
   function hasSyncbaseBegin(animation: SmilElement): boolean {
@@ -566,11 +619,19 @@
     for (var b = 0; b < runtime.begins.length; b++) {
       if (isFinite(runtime.begins[b]!)) times.push(runtime.begins[b]!);
     }
-    times.sort(function (a, b) { return a - b; });
+    times.sort(function (a, b) {
+      return a - b;
+    });
     return times;
   }
 
-  function endTimes(animation: SmilElement, root: Element, t: number, start: number, depth: number): number[] {
+  function endTimes(
+    animation: SmilElement,
+    root: Element,
+    t: number,
+    start: number,
+    depth: number,
+  ): number[] {
     var times: number[] = [];
     var parts = parseEndList(animation);
     for (var i = 0; i < parts.length; i++) {
@@ -600,7 +661,13 @@
     return times;
   }
 
-  function intervalAt(animation: SmilElement, root: Element, t: number, depth: number, allowNext: boolean): IntervalInfo | null {
+  function intervalAt(
+    animation: SmilElement,
+    root: Element,
+    t: number,
+    depth: number,
+    allowNext: boolean,
+  ): IntervalInfo | null {
     if (depth === undefined) depth = 0;
     var runtime = runtimeOf(animation);
     var starts = beginTimes(animation, root, t, depth);
@@ -624,15 +691,21 @@
         if (ends[e]! < end) end = ends[e]!;
       }
       if (start <= t) {
-        chosen = {start: start, end: end, dur: dur, repeat: repeat, fill: fill};
+        chosen = { start: start, end: end, dur: dur, repeat: repeat, fill: fill };
       } else if (start < nextStart) {
         nextStart = start;
       }
     }
     if (chosen === null) {
       if (allowNext === true && isFinite(nextStart)) {
-        return {start: nextStart, end: nextStart + relativeEnd(animation),
-          dur: dur, repeat: repeat, fill: fill, future: true};
+        return {
+          start: nextStart,
+          end: nextStart + relativeEnd(animation),
+          dur: dur,
+          repeat: repeat,
+          fill: fill,
+          future: true,
+        };
       }
       return null;
     }
@@ -640,15 +713,19 @@
     return chosen;
   }
 
-  function animationPhase(animation: SmilElement, root: Element, time: number): { info: IntervalInfo; active: boolean; frozen: boolean } | null {
+  function animationPhase(
+    animation: SmilElement,
+    root: Element,
+    time: number,
+  ): { info: IntervalInfo; active: boolean; frozen: boolean } | null {
     var info = intervalAt(animation, root, time, 0, false);
     if (info === null) return null;
     if (time < info.start) return null;
     if (time < info.end) {
-      return {info: info, active: true, frozen: false};
+      return { info: info, active: true, frozen: false };
     }
     if (time === info.end && info.fill === 'freeze') {
-      return {info: info, active: true, frozen: false};
+      return { info: info, active: true, frozen: false };
     }
     if (info.fill === 'freeze') {
       if (isFinite(info.nextStart!) && time >= info.nextStart!) {
@@ -656,19 +733,23 @@
         var newer = intervalAt(animation, root, time, 0, false);
         if (newer !== null && newer.start > info.start) info = newer;
       }
-      return {info: info, active: false, frozen: true};
+      return { info: info, active: false, frozen: true };
     }
-    return {info: info, active: false, frozen: false};
+    return { info: info, active: false, frozen: false };
   }
-
 
   // ----- Value helpers ----------------------------------------------------
 
   function isAnimationElement(element: SmilElement): boolean {
     if (!isElement(element)) return false;
     var name = element.localName;
-    return name === 'animate' || name === 'set' || name === 'animateTransform' ||
-      name === 'animateMotion' || name === 'animateColor';
+    return (
+      name === 'animate' ||
+      name === 'set' ||
+      name === 'animateTransform' ||
+      name === 'animateMotion' ||
+      name === 'animateColor'
+    );
   }
 
   function animationConditionallyEnabled(animation: SmilElement): boolean {
@@ -690,14 +771,20 @@
     while (node && node.nodeType === 1 && depth < 64) {
       if (typeof node.getAttribute === 'function') {
         var systemLanguage = node.getAttribute('systemLanguage');
-        if (systemLanguage !== null && systemLanguage !== undefined &&
-            String(systemLanguage).trim() !== '') {
+        if (
+          systemLanguage !== null &&
+          systemLanguage !== undefined &&
+          String(systemLanguage).trim() !== ''
+        ) {
           var tokens = String(systemLanguage).split(',');
           var matched = false;
           for (var ti = 0; ti < tokens.length; ti++) {
             var token = tokens[ti]!.trim().toLowerCase();
             if (token === '') continue;
-            if (token === '*') { matched = true; break; }
+            if (token === '*') {
+              matched = true;
+              break;
+            }
             for (var lj = 0; lj < languages.length; lj++) {
               if (languages[lj]! === token || languages[lj]!.indexOf(token + '-') === 0) {
                 matched = true;
@@ -716,9 +803,13 @@
   }
   function isAnimationNode(node: Node): boolean {
     var name = (node as SmilElement).localName;
-    return name === 'animate' || name === 'set' ||
-      name === 'animateTransform' || name === 'animateMotion' ||
-      name === 'animateColor';
+    return (
+      name === 'animate' ||
+      name === 'set' ||
+      name === 'animateTransform' ||
+      name === 'animateMotion' ||
+      name === 'animateColor'
+    );
   }
 
   function allAnimations(root: Element): SmilElement[] {
@@ -751,7 +842,7 @@
       var found = findById(animation, unescapeId(id));
       if (isElement(found)) return found;
     }
-    return isElement(animation.parentNode) ? animation.parentNode as SmilElement : null;
+    return isElement(animation.parentNode) ? (animation.parentNode as SmilElement) : null;
   }
 
   function normalizeName(name: unknown): string {
@@ -776,7 +867,7 @@
       var cls = element.getAttribute('class');
       return cls === null || cls === undefined ? '' : String(cls);
     }
-    var raw = element.getAttribute(name === 'path-length' ? 'pathLength' : name as string);
+    var raw = element.getAttribute(name === 'path-length' ? 'pathLength' : (name as string));
     return raw === null || raw === undefined ? '' : String(raw);
   }
 
@@ -785,8 +876,13 @@
     if (raw !== '') return raw;
     var map = H.inlineMap(element);
     if (map[name as string] !== undefined) return map[name as string]!;
-    if (name === 'fill' || name === 'stroke' || name === 'color' ||
-        name === 'stroke-width' || name === 'opacity') {
+    if (
+      name === 'fill' ||
+      name === 'stroke' ||
+      name === 'color' ||
+      name === 'stroke-width' ||
+      name === 'opacity'
+    ) {
       var node: SmilElement | null = element.parentNode as SmilElement | null;
       var depth = 0;
       while (node && node.nodeType === 1 && depth < 64) {
@@ -839,51 +935,101 @@
     var value = Number(match[1]);
     if (!isFinite(value) || value <= 0) return fallback;
     var unit = match[2]!.toLowerCase();
-    var factors: Record<string, number> = {'': 1, px: 1, 'in': 96, cm: 96 / 2.54, mm: 96 / 25.4,
-      q: 96 / 101.6, pt: 96 / 72, pc: 16, em: 16, ex: 8, ch: 8, rem: 16};
+    var factors: Record<string, number> = {
+      '': 1,
+      px: 1,
+      in: 96,
+      cm: 96 / 2.54,
+      mm: 96 / 25.4,
+      q: 96 / 101.6,
+      pt: 96 / 72,
+      pc: 16,
+      em: 16,
+      ex: 8,
+      ch: 8,
+      rem: 16,
+    };
     if (factors[unit] === undefined) return fallback;
     return value * factors[unit]!;
   }
   function lengthBasisFor(attr: string, element: SmilElement): number {
     var root = svgRootFor(element) || element;
-    var width = 300, height = 150;
+    var width = 300,
+      height = 150;
     if (root && typeof root.getAttribute === 'function') {
       width = parseBasisExtent(root.getAttribute('width'), 300);
       height = parseBasisExtent(root.getAttribute('height'), 150);
     }
-    if (attr === 'x' || attr === 'cx' || attr === 'rx' || attr === 'x1' ||
-        attr === 'x2' || attr === 'width' || attr === 'dx' || attr === 'textLength') {
+    if (
+      attr === 'x' ||
+      attr === 'cx' ||
+      attr === 'rx' ||
+      attr === 'x1' ||
+      attr === 'x2' ||
+      attr === 'width' ||
+      attr === 'dx' ||
+      attr === 'textLength'
+    ) {
       return width;
     }
-    if (attr === 'y' || attr === 'cy' || attr === 'ry' || attr === 'y1' ||
-        attr === 'y2' || attr === 'height' || attr === 'dy') {
+    if (
+      attr === 'y' ||
+      attr === 'cy' ||
+      attr === 'ry' ||
+      attr === 'y1' ||
+      attr === 'y2' ||
+      attr === 'height' ||
+      attr === 'dy'
+    ) {
       return height;
     }
     return Math.sqrt((width * width + height * height) / 2);
   }
-  function parseSimpleLength(text: string, element: SmilElement, attr: string): { value: number; unit: string; px: number } | null {
-    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i
-      .exec(String(text).trim());
+  function parseSimpleLength(
+    text: string,
+    element: SmilElement,
+    attr: string,
+  ): { value: number; unit: string; px: number } | null {
+    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i.exec(
+      String(text).trim(),
+    );
     if (match === null) return null;
     var value = Number(match[1]);
     if (!isFinite(value)) return null;
     var unit = match[2]!.toLowerCase();
-    if (unit === '' || unit === 'px') return {value: value, unit: unit, px: value};
+    if (unit === '' || unit === 'px') return { value: value, unit: unit, px: value };
     var fontSize = fontSizeOf(element);
     var factors: Record<string, number> = {
-      'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
-      pt: 96 / 72, pc: 16, em: fontSize, ex: fontSize / 2,
-      ch: fontSize / 2, rem: 16
+      in: 96,
+      cm: 96 / 2.54,
+      mm: 96 / 25.4,
+      q: 96 / 101.6,
+      pt: 96 / 72,
+      pc: 16,
+      em: fontSize,
+      ex: fontSize / 2,
+      ch: fontSize / 2,
+      rem: 16,
     };
-    if (unit === '%') return {value: value, unit: '%', px: value};
+    if (unit === '%') return { value: value, unit: '%', px: value };
     if (factors[unit] === undefined) return null;
-    return {value: value, unit: unit, px: value * factors[unit]!};
+    return { value: value, unit: unit, px: value * factors[unit]! };
   }
-  function parseCalcLength(text: string, element: SmilElement, attr: string): { value: number; unit: string; px: number } | null {
+  function parseCalcLength(
+    text: string,
+    element: SmilElement,
+    attr: string,
+  ): { value: number; unit: string; px: number } | null {
     var inner = String(text).trim().slice(5, -1).trim();
     if (inner === '') return null;
-    var tokens = inner.replace(/\s*([+-])\s*/g, ' $1 ').trim().split(/\s+/);
-    var total = 0, sign = 1, expectTerm = true, saw = false;
+    var tokens = inner
+      .replace(/\s*([+-])\s*/g, ' $1 ')
+      .trim()
+      .split(/\s+/);
+    var total = 0,
+      sign = 1,
+      expectTerm = true,
+      saw = false;
     for (var i = 0; i < tokens.length; i++) {
       var token = tokens[i]!;
       if (token === '+' || token === '-') {
@@ -894,16 +1040,20 @@
       }
       var term = parseSimpleLength(token, element, attr);
       if (term === null) return null;
-      var px = term.unit === '%' ? term.value * lengthBasisFor(attr, element) / 100 : term.px;
+      var px = term.unit === '%' ? (term.value * lengthBasisFor(attr, element)) / 100 : term.px;
       total += sign * px;
       sign = 1;
       expectTerm = false;
       saw = true;
     }
     if (!saw || expectTerm) return null;
-    return {value: total, unit: 'px', px: total};
+    return { value: total, unit: 'px', px: total };
   }
-  function parseLengthValue(text: unknown, element: SmilElement, attr: string): { value: number; unit: string; px: number } | null {
+  function parseLengthValue(
+    text: unknown,
+    element: SmilElement,
+    attr: string,
+  ): { value: number; unit: string; px: number } | null {
     var source = String(text).trim();
     if (/^calc\(/i.test(source)) {
       if (source.charAt(source.length - 1) !== ')') return null;
@@ -912,9 +1062,12 @@
     return parseSimpleLength(source, element, attr);
   }
 
-  function parseAngleValue(text: unknown): { degrees: number; unit: string; valueInUnit: number; factor: number } | null {
-    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(deg|rad|grad|turn)?$/i
-      .exec(String(text).trim());
+  function parseAngleValue(
+    text: unknown,
+  ): { degrees: number; unit: string; valueInUnit: number; factor: number } | null {
+    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)(deg|rad|grad|turn)?$/i.exec(
+      String(text).trim(),
+    );
     if (match === null) return null;
     var unit = (match[2] || 'deg').toLowerCase();
     var value = Number(match[1]);
@@ -923,12 +1076,27 @@
     if (unit === 'rad') factor = 180 / Math.PI;
     else if (unit === 'grad') factor = 0.9;
     else if (unit === 'turn') factor = 360;
-    var suffix = unit === 'deg' ? 'deg' : unit === 'rad' ? 'rad' :
-      unit === 'grad' ? 'grad' : unit === 'turn' ? 'turn' : 'deg';
-    return {degrees: value * factor, unit: suffix,
-      valueInUnit: unit === 'rad' ? value * 180 / Math.PI / (180 / Math.PI) :
-        unit === 'grad' ? value * 180 / Math.PI / 0.9 : value,
-      factor: factor};
+    var suffix =
+      unit === 'deg'
+        ? 'deg'
+        : unit === 'rad'
+          ? 'rad'
+          : unit === 'grad'
+            ? 'grad'
+            : unit === 'turn'
+              ? 'turn'
+              : 'deg';
+    return {
+      degrees: value * factor,
+      unit: suffix,
+      valueInUnit:
+        unit === 'rad'
+          ? (value * 180) / Math.PI / (180 / Math.PI)
+          : unit === 'grad'
+            ? (value * 180) / Math.PI / 0.9
+            : value,
+      factor: factor,
+    };
   }
 
   function formatAngle(degrees: number, unit: string): string {
@@ -984,7 +1152,8 @@
       return 'rgb(0, 0, 0)';
     }
     if (lower === 'currentcolor') {
-      var node: SmilElement | null = element, depth = 0;
+      var node: SmilElement | null = element,
+        depth = 0;
       while (node && node.nodeType === 1 && depth < 64) {
         var colorRaw = directAttribute(node, 'color');
         if (colorRaw === '') {
@@ -993,8 +1162,8 @@
         }
         if (colorRaw !== '') {
           var lowerColor = String(colorRaw).trim().toLowerCase();
-          if (lowerColor !== 'currentcolor' && lowerColor !== 'inherit' &&
-              lowerColor !== 'unset') return resolveColor(colorRaw, node);
+          if (lowerColor !== 'currentcolor' && lowerColor !== 'inherit' && lowerColor !== 'unset')
+            return resolveColor(colorRaw, node);
         }
         node = node.parentNode as SmilElement | null;
         depth++;
@@ -1003,7 +1172,6 @@
     }
     return value;
   }
-
 
   // ----- Path data interpolation -----------------------------------------
 
@@ -1033,13 +1201,16 @@
   function parsePathSegments(text: string | null): ParsedPath | null {
     if (text === null || text === undefined) return null;
     var source = String(text).trim();
-    if (source === '') return {segments: [], empty: true};
+    if (source === '') return { segments: [], empty: true };
     var index = 0;
     var command = '';
     var segments = [];
-    var currentX = 0, currentY = 0;
-    var startX = 0, startY = 0;
-    var lastControlX = 0, lastControlY = 0;
+    var currentX = 0,
+      currentY = 0;
+    var startX = 0,
+      startY = 0;
+    var lastControlX = 0,
+      lastControlY = 0;
     var lastType = '';
     function skip(): void {
       while (index < source.length && /[\s,]/.test(source.charAt(index))) index++;
@@ -1054,7 +1225,10 @@
     function readFlag(): number | null {
       skip();
       var ch = source.charAt(index);
-      if (ch === '0' || ch === '1') { index++; return Number(ch); }
+      if (ch === '0' || ch === '1') {
+        index++;
+        return Number(ch);
+      }
       return null;
     }
     var count = 0;
@@ -1074,11 +1248,13 @@
       }
       var relative = command === command.toLowerCase();
       var upper = command.toUpperCase();
-      var seg = {command: command, upper: upper} as PathSegment;
+      var seg = { command: command, upper: upper } as PathSegment;
       if (upper === 'Z') {
-        seg.x = startX; seg.y = startY;
+        seg.x = startX;
+        seg.y = startY;
         seg.rel = relative;
-        currentX = startX; currentY = startY;
+        currentX = startX;
+        currentY = startY;
         segments.push(seg);
         lastType = 'Z';
         command = '';
@@ -1090,8 +1266,10 @@
         if (x === null) return null;
         var absX = relative ? currentX + x : x;
         seg.params = [absX];
-        seg.fromX = currentX; seg.fromY = currentY;
-        seg.x = absX; seg.y = currentY;
+        seg.fromX = currentX;
+        seg.fromY = currentY;
+        seg.x = absX;
+        seg.y = currentY;
         seg.rel = relative;
         segments.push(seg);
         currentX = absX;
@@ -1104,8 +1282,10 @@
         if (y === null) return null;
         var absY = relative ? currentY + y : y;
         seg.params = [absY];
-        seg.fromX = currentX; seg.fromY = currentY;
-        seg.x = currentX; seg.y = absY;
+        seg.fromX = currentX;
+        seg.fromY = currentY;
+        seg.x = currentX;
+        seg.y = absY;
         seg.rel = relative;
         segments.push(seg);
         currentY = absY;
@@ -1114,23 +1294,33 @@
         continue;
       }
       if (upper === 'M' || upper === 'L' || upper === 'T') {
-        var px = readNumber(), py = readNumber();
+        var px = readNumber(),
+          py = readNumber();
         if (px === null || py === null) return null;
         var ax = relative ? currentX + px : px;
         var ay = relative ? currentY + py : py;
         seg.params = [ax, ay];
-        seg.fromX = currentX; seg.fromY = currentY;
-        seg.x = ax; seg.y = ay;
+        seg.fromX = currentX;
+        seg.fromY = currentY;
+        seg.x = ax;
+        seg.y = ay;
         seg.rel = relative;
-        if (upper === 'M') { startX = ax; startY = ay; }
+        if (upper === 'M') {
+          startX = ax;
+          startY = ay;
+        }
         if (upper === 'T' && lastType === 'Q') {
-          seg.qx = 2 * currentX - (segments.length > 0 ? segments[segments.length - 1]!.qx : currentX);
-          seg.qy = 2 * currentY - (segments.length > 0 ? segments[segments.length - 1]!.qy : currentY);
+          seg.qx =
+            2 * currentX - (segments.length > 0 ? segments[segments.length - 1]!.qx : currentX);
+          seg.qy =
+            2 * currentY - (segments.length > 0 ? segments[segments.length - 1]!.qy : currentY);
         } else if (upper === 'T') {
-          seg.qx = currentX; seg.qy = currentY;
+          seg.qx = currentX;
+          seg.qy = currentY;
         }
         segments.push(seg);
-        currentX = ax; currentY = ay;
+        currentX = ax;
+        currentY = ay;
         lastType = upper;
         count++;
         continue;
@@ -1138,71 +1328,127 @@
       if (upper === 'C' || upper === 'S' || upper === 'Q') {
         var p1x, p1y, p2x, p2y, endx, endy;
         if (upper === 'Q') {
-          p1x = readNumber(); p1y = readNumber();
-          endx = readNumber(); endy = readNumber();
+          p1x = readNumber();
+          p1y = readNumber();
+          endx = readNumber();
+          endy = readNumber();
           if (p1x === null || p1y === null || endx === null || endy === null) return null;
-          if (relative) { p1x += currentX; p1y += currentY; endx += currentX; endy += currentY; }
+          if (relative) {
+            p1x += currentX;
+            p1y += currentY;
+            endx += currentX;
+            endy += currentY;
+          }
           seg.params = [p1x, p1y, endx, endy];
-          seg.qx = p1x; seg.qy = p1y;
-          seg.x = endx; seg.y = endy;
+          seg.qx = p1x;
+          seg.qy = p1y;
+          seg.x = endx;
+          seg.y = endy;
         } else if (upper === 'S') {
-          p2x = readNumber(); p2y = readNumber();
-          endx = readNumber(); endy = readNumber();
+          p2x = readNumber();
+          p2y = readNumber();
+          endx = readNumber();
+          endy = readNumber();
           if (p2x === null || p2y === null || endx === null || endy === null) return null;
-          if (relative) { p2x += currentX; p2y += currentY; endx += currentX; endy += currentY; }
+          if (relative) {
+            p2x += currentX;
+            p2y += currentY;
+            endx += currentX;
+            endy += currentY;
+          }
           if (lastType === 'C' || lastType === 'S') {
             var previous = segments[segments.length - 1]!;
             p1x = 2 * currentX - previous.cx2;
             p1y = 2 * currentY - previous.cy2;
           } else {
-            p1x = currentX; p1y = currentY;
+            p1x = currentX;
+            p1y = currentY;
           }
           seg.params = [p1x, p1y, p2x, p2y, endx, endy];
-          seg.cx1 = p1x; seg.cy1 = p1y; seg.cx2 = p2x; seg.cy2 = p2y;
-          seg.x = endx; seg.y = endy;
+          seg.cx1 = p1x;
+          seg.cy1 = p1y;
+          seg.cx2 = p2x;
+          seg.cy2 = p2y;
+          seg.x = endx;
+          seg.y = endy;
         } else {
-          p1x = readNumber(); p1y = readNumber();
-          p2x = readNumber(); p2y = readNumber();
-          endx = readNumber(); endy = readNumber();
-          if (p1x === null || p1y === null || p2x === null || p2y === null ||
-              endx === null || endy === null) return null;
+          p1x = readNumber();
+          p1y = readNumber();
+          p2x = readNumber();
+          p2y = readNumber();
+          endx = readNumber();
+          endy = readNumber();
+          if (
+            p1x === null ||
+            p1y === null ||
+            p2x === null ||
+            p2y === null ||
+            endx === null ||
+            endy === null
+          )
+            return null;
           if (relative) {
-            p1x += currentX; p1y += currentY; p2x += currentX; p2y += currentY;
-            endx += currentX; endy += currentY;
+            p1x += currentX;
+            p1y += currentY;
+            p2x += currentX;
+            p2y += currentY;
+            endx += currentX;
+            endy += currentY;
           }
           seg.params = [p1x, p1y, p2x, p2y, endx, endy];
-          seg.cx1 = p1x; seg.cy1 = p1y; seg.cx2 = p2x; seg.cy2 = p2y;
-          seg.x = endx; seg.y = endy;
+          seg.cx1 = p1x;
+          seg.cy1 = p1y;
+          seg.cx2 = p2x;
+          seg.cy2 = p2y;
+          seg.x = endx;
+          seg.y = endy;
         }
-        seg.fromX = currentX; seg.fromY = currentY;
+        seg.fromX = currentX;
+        seg.fromY = currentY;
         seg.rel = relative;
         segments.push(seg);
-        currentX = seg.x; currentY = seg.y;
+        currentX = seg.x;
+        currentY = seg.y;
         lastType = upper;
         count++;
         continue;
       }
       if (upper === 'A') {
-        var rx = readNumber(), ry = readNumber(), angle = readNumber();
-        var large = readFlag(), sweep = readFlag();
-        var ax2 = readNumber(), ay2 = readNumber();
-        if (rx === null || ry === null || angle === null || large === null ||
-            sweep === null || ax2 === null || ay2 === null) return null;
+        var rx = readNumber(),
+          ry = readNumber(),
+          angle = readNumber();
+        var large = readFlag(),
+          sweep = readFlag();
+        var ax2 = readNumber(),
+          ay2 = readNumber();
+        if (
+          rx === null ||
+          ry === null ||
+          angle === null ||
+          large === null ||
+          sweep === null ||
+          ax2 === null ||
+          ay2 === null
+        )
+          return null;
         var end2x = relative ? currentX + ax2 : ax2;
         var end2y = relative ? currentY + ay2 : ay2;
         seg.params = [rx, ry, angle, large, sweep, end2x, end2y];
-        seg.fromX = currentX; seg.fromY = currentY;
-        seg.x = end2x; seg.y = end2y;
+        seg.fromX = currentX;
+        seg.fromY = currentY;
+        seg.x = end2x;
+        seg.y = end2y;
         seg.rel = relative;
         segments.push(seg);
-        currentX = end2x; currentY = end2y;
+        currentX = end2x;
+        currentY = end2y;
         lastType = 'A';
         count++;
         continue;
       }
       return null;
     }
-    return {segments: segments, empty: false};
+    return { segments: segments, empty: false };
   }
 
   function compatiblePathSegments(first: ParsedPath | null, second: ParsedPath | null): boolean {
@@ -1229,14 +1475,20 @@
     return true;
   }
 
-  function addPathData(firstText: string | null, secondText: string | null, element: SmilElement): string | null {
+  function addPathData(
+    firstText: string | null,
+    secondText: string | null,
+    element: SmilElement,
+  ): string | null {
     var first = parsePathSegments(firstText);
     var second = parsePathSegments(secondText);
     if (!complementaryPathPair(first, second)) return null;
     var out: string[] = [];
-    var currentX = 0, currentY = 0;
+    var currentX = 0,
+      currentY = 0;
     for (var i = 0; i < first!.segments.length; i++) {
-      var a = first!.segments[i]!, b = second!.segments[i]!;
+      var a = first!.segments[i]!,
+        b = second!.segments[i]!;
       var command = a.command;
       var upper = a.upper;
       if (upper === 'Z') {
@@ -1256,9 +1508,11 @@
         continue;
       }
       if (upper === 'M' || upper === 'L') {
-        var mx = a.params[0]! + b.params[0]!, my = a.params[1]! + b.params[1]!;
+        var mx = a.params[0]! + b.params[0]!,
+          my = a.params[1]! + b.params[1]!;
         out.push(command + ' ' + H.formatNumber(mx) + ' ' + H.formatNumber(my));
-        currentX = mx; currentY = my;
+        currentX = mx;
+        currentY = my;
         continue;
       }
       if (upper === 'Q' || upper === 'T') {
@@ -1287,7 +1541,8 @@
         arc.push(a.params[5]! + b.params[5]!);
         arc.push(a.params[6]! + b.params[6]!);
         out.push(command + ' ' + serializeNumbers(arc));
-        currentX = arc[5]!; currentY = arc[6]!;
+        currentX = arc[5]!;
+        currentY = arc[6]!;
         continue;
       }
       return null;
@@ -1295,7 +1550,12 @@
     return out.join(' ');
   }
 
-  function interpolatePathData(fromText: string, toText: string, progress: number, element: SmilElement): string | null {
+  function interpolatePathData(
+    fromText: string,
+    toText: string,
+    progress: number,
+    element: SmilElement,
+  ): string | null {
     var resolvedFrom = resolvePathText(fromText, element);
     var resolvedTo = resolvePathText(toText, element);
     var first = parsePathSegments(resolvedFrom);
@@ -1303,20 +1563,24 @@
     if (first === null || second === null) return progress < 0.5 ? fromText : toText;
     if (first.empty || second.empty) {
       if (first.empty && second.empty) return '';
-      return progress < 0.5 ? (first.empty ? '' : resolvedFrom) : (second.empty ? '' : resolvedTo);
+      return progress < 0.5 ? (first.empty ? '' : resolvedFrom) : second.empty ? '' : resolvedTo;
     }
     if (!complementaryPathPair(first, second)) {
       return progress < 0.5 ? resolvedFrom : resolvedTo;
     }
     var out: string[] = [];
-    var currentX = 0, currentY = 0;
-    var startX = 0, startY = 0;
+    var currentX = 0,
+      currentY = 0;
+    var startX = 0,
+      startY = 0;
     for (var i = 0; i < first.segments.length; i++) {
-      var a = first!.segments[i]!, b = second!.segments[i]!;
+      var a = first!.segments[i]!,
+        b = second!.segments[i]!;
       var upper = a.upper;
       if (upper === 'Z') {
         out.push('Z');
-        currentX = startX; currentY = startY;
+        currentX = startX;
+        currentY = startY;
         continue;
       }
       var relative = b!.rel === true || b!.command === b!.command.toLowerCase();
@@ -1324,7 +1588,7 @@
       for (var p = 0; p < a.params.length; p++) {
         interpolated.push(a.params[p]! + (b.params[p]! - a.params[p]!) * progress);
       }
-      if (upper === 'M') startX = interpolated[0]!, startY = interpolated[1]!;
+      if (upper === 'M') ((startX = interpolated[0]!), (startY = interpolated[1]!));
       if (upper === 'H') {
         var hx = interpolated[0]!;
         if (relative) out.push('h ' + H.formatNumber(hx - currentX));
@@ -1340,15 +1604,20 @@
         continue;
       }
       if (upper === 'M' || upper === 'L') {
-        var x = interpolated[0]!, y = interpolated[1]!;
+        var x = interpolated[0]!,
+          y = interpolated[1]!;
         if (relative) {
-          out.push((upper === 'M' ? 'm ' : 'l ') +
-            H.formatNumber(x - currentX) + ' ' + H.formatNumber(y - currentY));
+          out.push(
+            (upper === 'M' ? 'm ' : 'l ') +
+              H.formatNumber(x - currentX) +
+              ' ' +
+              H.formatNumber(y - currentY),
+          );
         } else {
-          out.push((upper === 'M' ? 'M ' : 'L ') +
-            H.formatNumber(x) + ' ' + H.formatNumber(y));
+          out.push((upper === 'M' ? 'M ' : 'L ') + H.formatNumber(x) + ' ' + H.formatNumber(y));
         }
-        currentX = x; currentY = y;
+        currentX = x;
+        currentY = y;
         continue;
       }
       if (upper === 'S') {
@@ -1357,48 +1626,60 @@
         var sex = a.params[4]! + (b.params[4]! - a.params[4]!) * progress;
         var sey = a.params[5]! + (b.params[5]! - a.params[5]!) * progress;
         if (relative) {
-          out.push('s ' + serializeNumbers([sx2 - currentX, sy2 - currentY,
-            sex - currentX, sey - currentY]));
+          out.push(
+            's ' +
+              serializeNumbers([sx2 - currentX, sy2 - currentY, sex - currentX, sey - currentY]),
+          );
         } else {
           out.push('S ' + serializeNumbers([sx2, sy2, sex, sey]));
         }
-        currentX = sex; currentY = sey;
+        currentX = sex;
+        currentY = sey;
         continue;
       }
       if (upper === 'C') {
         if (relative) {
           var values = [
-            interpolated[0]! - currentX, interpolated[1]! - currentY,
-            interpolated[2]! - currentX, interpolated[3]! - currentY,
-            interpolated[4]! - currentX, interpolated[5]! - currentY
+            interpolated[0]! - currentX,
+            interpolated[1]! - currentY,
+            interpolated[2]! - currentX,
+            interpolated[3]! - currentY,
+            interpolated[4]! - currentX,
+            interpolated[5]! - currentY,
           ];
           out.push('c ' + serializeNumbers(values));
         } else {
           out.push('C ' + serializeNumbers(interpolated));
         }
-        currentX = interpolated[4]!; currentY = interpolated[5]!;
+        currentX = interpolated[4]!;
+        currentY = interpolated[5]!;
         continue;
       }
       if (upper === 'Q' || upper === 'T') {
         if (upper === 'T') {
-          var tx = interpolated[0]!, ty = interpolated[1]!;
+          var tx = interpolated[0]!,
+            ty = interpolated[1]!;
           if (relative) {
             out.push('t ' + H.formatNumber(tx - currentX) + ' ' + H.formatNumber(ty - currentY));
           } else {
             out.push('T ' + H.formatNumber(tx) + ' ' + H.formatNumber(ty));
           }
-          currentX = tx; currentY = ty;
+          currentX = tx;
+          currentY = ty;
         } else {
           if (relative) {
             var qvalues = [
-              interpolated[0]! - currentX, interpolated[1]! - currentY,
-              interpolated[2]! - currentX, interpolated[3]! - currentY
+              interpolated[0]! - currentX,
+              interpolated[1]! - currentY,
+              interpolated[2]! - currentX,
+              interpolated[3]! - currentY,
             ];
             out.push('q ' + serializeNumbers(qvalues));
           } else {
             out.push('Q ' + serializeNumbers(interpolated));
           }
-          currentX = interpolated[2]!; currentY = interpolated[3]!;
+          currentX = interpolated[2]!;
+          currentY = interpolated[3]!;
         }
         continue;
       }
@@ -1415,23 +1696,48 @@
           arc[4]! = interpolated[4]! !== 0 ? 1 : 0;
         }
         if (relative) {
-          out.push('a ' + H.formatNumber(arc[0]!) + ' ' + H.formatNumber(arc[1]!) +
-            ' ' + H.formatNumber(arc[2]!) + ' ' + arc[3]! + ' ' + arc[4]! +
-            ' ' + H.formatNumber(arc[5]! - currentX) +
-            ' ' + H.formatNumber(arc[6]! - currentY));
+          out.push(
+            'a ' +
+              H.formatNumber(arc[0]!) +
+              ' ' +
+              H.formatNumber(arc[1]!) +
+              ' ' +
+              H.formatNumber(arc[2]!) +
+              ' ' +
+              arc[3]! +
+              ' ' +
+              arc[4]! +
+              ' ' +
+              H.formatNumber(arc[5]! - currentX) +
+              ' ' +
+              H.formatNumber(arc[6]! - currentY),
+          );
         } else {
-          out.push('A ' + H.formatNumber(arc[0]!) + ' ' + H.formatNumber(arc[1]!) +
-            ' ' + H.formatNumber(arc[2]!) + ' ' + arc[3]! + ' ' + arc[4]! +
-            ' ' + H.formatNumber(arc[5]!) + ' ' + H.formatNumber(arc[6]!));
+          out.push(
+            'A ' +
+              H.formatNumber(arc[0]!) +
+              ' ' +
+              H.formatNumber(arc[1]!) +
+              ' ' +
+              H.formatNumber(arc[2]!) +
+              ' ' +
+              arc[3]! +
+              ' ' +
+              arc[4]! +
+              ' ' +
+              H.formatNumber(arc[5]!) +
+              ' ' +
+              H.formatNumber(arc[6]!),
+          );
         }
-        currentX = arc[5]!; currentY = arc[6]!;
+        currentX = arc[5]!;
+        currentY = arc[6]!;
         continue;
       }
       return null;
     }
     return out.join(' ');
   }
-
 
   // ----- Animation values -------------------------------------------------
 
@@ -1443,7 +1749,12 @@
     return parts;
   }
 
-  function interpolationList(animation: SmilElement, attr: string, element: SmilElement, base: string): string[] | null {
+  function interpolationList(
+    animation: SmilElement,
+    attr: string,
+    element: SmilElement,
+    base: string,
+  ): string[] | null {
     var values = splitValues(animation);
     var from = animation.getAttribute('from');
     var to = animation.getAttribute('to');
@@ -1463,11 +1774,19 @@
   }
 
   function isLengthListContext(attr: string, element: SmilElement) {
-    return (attr === 'x' || attr === 'y' || attr === 'dx' || attr === 'dy') &&
-      element && (element.localName === 'text' || element.localName === 'tspan' ||
-      element.localName === 'textPath');
+    return (
+      (attr === 'x' || attr === 'y' || attr === 'dx' || attr === 'dy') &&
+      element &&
+      (element.localName === 'text' ||
+        element.localName === 'tspan' ||
+        element.localName === 'textPath')
+    );
   }
-  function parseLengthListInfo(text: unknown, attr: string, element: SmilElement): { value: number; unit: string; px: number }[] | null {
+  function parseLengthListInfo(
+    text: unknown,
+    attr: string,
+    element: SmilElement,
+  ): { value: number; unit: string; px: number }[] | null {
     var source = String(text).trim();
     if (source === '') return null;
     var tokens = source.split(/\s+/);
@@ -1475,8 +1794,9 @@
     for (var i = 0; i < tokens.length; i++) {
       var parsed = parseLengthValue(tokens[i]!, element, attr);
       if (parsed === null) return null;
-      var px = parsed.unit === '%' ? parsed.value * lengthBasisFor(attr, element) / 100 : parsed.px;
-      out.push({value: parsed.value, unit: parsed.unit, px: px});
+      var px =
+        parsed.unit === '%' ? (parsed.value * lengthBasisFor(attr, element)) / 100 : parsed.px;
+      out.push({ value: parsed.value, unit: parsed.unit, px: px });
     }
     return out;
   }
@@ -1487,11 +1807,21 @@
     for (var i = 0; i < info.length; i++) out.push(info[i]!.px);
     return out;
   }
-  function serializeLengthListInterpolation(fromInfo: { value: number; unit: string; px: number }[], toInfo: { value: number; unit: string; px: number }[], progress: number, attr: string, element: SmilElement): string {
+  function serializeLengthListInterpolation(
+    fromInfo: { value: number; unit: string; px: number }[],
+    toInfo: { value: number; unit: string; px: number }[],
+    progress: number,
+    attr: string,
+    element: SmilElement,
+  ): string {
     var basis = lengthBasisFor(attr, element);
     var factors: Record<string, number> = {
-      'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
-      pt: 96 / 72, pc: 16
+      in: 96,
+      cm: 96 / 2.54,
+      mm: 96 / 25.4,
+      q: 96 / 101.6,
+      pt: 96 / 72,
+      pc: 16,
     };
     var out: string[] = [];
     for (var i = 0; i < fromInfo.length; i++) {
@@ -1500,11 +1830,16 @@
       var unit = chosen.unit;
       if (unit === '') {
         out.push(H.formatNumber(px));
-      } else if (unit === 'px' || unit === 'em' || unit === 'ex' ||
-          unit === 'ch' || unit === 'rem') {
+      } else if (
+        unit === 'px' ||
+        unit === 'em' ||
+        unit === 'ex' ||
+        unit === 'ch' ||
+        unit === 'rem'
+      ) {
         out.push(H.formatNumber(px) + 'px');
       } else if (unit === '%') {
-        out.push(H.formatNumber(px / basis * 100) + '%');
+        out.push(H.formatNumber((px / basis) * 100) + '%');
       } else if (factors[unit] !== undefined) {
         out.push(H.formatNumber(px / factors[unit]!) + unit);
       } else {
@@ -1520,7 +1855,10 @@
     for (var i = 0; i < parsed.segments.length; i++) {
       var seg = parsed.segments[i]!;
       var upper = seg.upper;
-      if (upper === 'Z') { out.push('Z'); continue; }
+      if (upper === 'Z') {
+        out.push('Z');
+        continue;
+      }
       var params = seg.params || [];
       if (upper === 'H') {
         out.push('H ' + H.formatNumber(params[0]! * amount));
@@ -1529,20 +1867,46 @@
       } else if (upper === 'M' || upper === 'L' || upper === 'T') {
         out.push(upper + ' ' + serializeNumbers([params[0]! * amount, params[1]! * amount]));
       } else if (upper === 'Q') {
-        out.push('Q ' + serializeNumbers([params[0]! * amount, params[1]! * amount,
-          params[2]! * amount, params[3]! * amount]));
+        out.push(
+          'Q ' +
+            serializeNumbers([
+              params[0]! * amount,
+              params[1]! * amount,
+              params[2]! * amount,
+              params[3]! * amount,
+            ]),
+        );
       } else if (upper === 'C') {
         var scaledC: number[] = [];
         for (var c = 0; c < params.length; c++) scaledC.push(params[c]! * amount);
         out.push('C ' + serializeNumbers(scaledC));
       } else if (upper === 'S') {
-        out.push('S ' + serializeNumbers([params[2]! * amount, params[3]! * amount,
-          params[4]! * amount, params[5]! * amount]));
+        out.push(
+          'S ' +
+            serializeNumbers([
+              params[2]! * amount,
+              params[3]! * amount,
+              params[4]! * amount,
+              params[5]! * amount,
+            ]),
+        );
       } else if (upper === 'A') {
-        out.push('A ' + H.formatNumber(params[0]! * amount) + ' ' +
-          H.formatNumber(params[1]! * amount) + ' ' + H.formatNumber(params[2]!) + ' ' +
-          params[3]! + ' ' + params[4]! + ' ' + H.formatNumber(params[5]! * amount) + ' ' +
-          H.formatNumber(params[6]! * amount));
+        out.push(
+          'A ' +
+            H.formatNumber(params[0]! * amount) +
+            ' ' +
+            H.formatNumber(params[1]! * amount) +
+            ' ' +
+            H.formatNumber(params[2]!) +
+            ' ' +
+            params[3]! +
+            ' ' +
+            params[4]! +
+            ' ' +
+            H.formatNumber(params[5]! * amount) +
+            ' ' +
+            H.formatNumber(params[6]! * amount),
+        );
       } else {
         return null;
       }
@@ -1558,7 +1922,7 @@
     var source = String(text).trim();
     var lower = source.toLowerCase();
     if (lower === 'inherit' || lower === 'unset') {
-      var node: SmilElement | null = element ? element.parentNode as SmilElement | null : null;
+      var node: SmilElement | null = element ? (element.parentNode as SmilElement | null) : null;
       var depth = 0;
       while (node && node.nodeType === 1 && depth < 64) {
         var raw: string | null = null;
@@ -1582,34 +1946,40 @@
     return source;
   }
 
-  function byValue(fromText: unknown, byText: unknown, attr: string, element: SmilElement): string | null {
+  function byValue(
+    fromText: unknown,
+    byText: unknown,
+    attr: string,
+    element: SmilElement,
+  ): string | null {
     if (attr === 'd' || attr === 'path') {
       if (String(fromText).trim() === '0') return scalePathData(byText, 1);
       return addPathData(fromText as string | null, byText as string | null, element);
     }
     if (attr === 'points' || attr === 'viewBox') {
-      var a = parseNumberList(fromText), b = parseNumberList(byText);
+      var a = parseNumberList(fromText),
+        b = parseNumberList(byText);
       if (a === null || b === null || a.length !== b.length) return null;
       var result: number[] = [];
       for (var i = 0; i < a.length; i++) result.push(a[i]! + b[i]!);
       return serializeNumbers(result);
     }
     if (attr === 'orient') {
-      var angleA = parseAngleValue(fromText), angleB = parseAngleValue(byText);
+      var angleA = parseAngleValue(fromText),
+        angleB = parseAngleValue(byText);
       if (angleA === null || angleB === null) return null;
       return formatAngle(angleA.degrees + angleB.degrees, angleA.unit);
     }
     var length = parseLengthValue(fromText, element, attr);
     var lengthBy = parseLengthValue(byText, element, attr);
-    if (length !== null && lengthBy !== null &&
-        (length.unit !== '' || lengthBy.unit !== '')) {
+    if (length !== null && lengthBy !== null && (length.unit !== '' || lengthBy.unit !== '')) {
       if (length.unit === '%' && lengthBy.unit === '%') {
         return H.formatNumber(length.value + lengthBy.value) + '%';
       }
       if (length.unit === '%' || lengthBy.unit === '%') {
         var basis = lengthBasisFor(attr, element);
-        var pxFrom = length.unit === '%' ? length.value * basis / 100 : length.px;
-        var pxBy = lengthBy.unit === '%' ? lengthBy.value * basis / 100 : lengthBy.px;
+        var pxFrom = length.unit === '%' ? (length.value * basis) / 100 : length.px;
+        var pxBy = lengthBy.unit === '%' ? (lengthBy.value * basis) / 100 : lengthBy.px;
         return H.formatNumber(pxFrom + pxBy) + 'px';
       }
       return H.formatNumber(length.px + lengthBy.px) + 'px';
@@ -1618,11 +1988,14 @@
     var colorB = H.parseColorValue(resolveColor(byText, element));
     if (colorA !== null && colorB !== null) {
       return formatColorPrecise({
-        r: colorA.r + colorB.r, g: colorA.g + colorB.g,
-        b: colorA.b + colorB.b, a: colorA.a
+        r: colorA.r + colorB.r,
+        g: colorA.g + colorB.g,
+        b: colorA.b + colorB.b,
+        a: colorA.a,
       });
     }
-    var numberA = parseNumberList(fromText), numberB = parseNumberList(byText);
+    var numberA = parseNumberList(fromText),
+      numberB = parseNumberList(byText);
     if (numberA !== null && numberB !== null && numberA.length === numberB.length) {
       var out: number[] = [];
       for (var n = 0; n < numberA.length; n++) out.push(numberA[n]! + numberB[n]!);
@@ -1631,20 +2004,28 @@
     return null;
   }
 
-  var ANGLE_ATTRIBUTES: Record<string, boolean> = {orient: true};
+  var ANGLE_ATTRIBUTES: Record<string, boolean> = { orient: true };
 
   function formatColorPrecise(color: { r: number; g: number; b: number; a?: number }): string {
-    var r = H.formatNumber(color.r), g = H.formatNumber(color.g), b = H.formatNumber(color.b);
+    var r = H.formatNumber(color.r),
+      g = H.formatNumber(color.g),
+      b = H.formatNumber(color.b);
     if (color.a === undefined || color.a >= 1) return 'rgb(' + r + ', ' + g + ', ' + b + ')';
     return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + H.formatNumber(color.a) + ')';
   }
 
-  function addAnimationValues(baseText: string, valueText: string, attr: string, element: SmilElement): string | null {
+  function addAnimationValues(
+    baseText: string,
+    valueText: string,
+    attr: string,
+    element: SmilElement,
+  ): string | null {
     if (attr === 'd' || attr === 'path') return addPathData(baseText, valueText, element);
     var result = byValue(baseText, valueText, attr, element);
     if (result !== null) return result;
     if (attr === 'points' || attr === 'viewBox') {
-      var a = parseNumberList(baseText), b = parseNumberList(valueText);
+      var a = parseNumberList(baseText),
+        b = parseNumberList(valueText);
       if (a !== null && b !== null && a.length === b.length) {
         var list: number[] = [];
         for (var i = 0; i < a.length; i++) list.push(a[i]! + b[i]!);
@@ -1658,8 +2039,15 @@
     return template + (progress - template);
   }
 
-  function interpolateScalar(fromText: string, toText: string, progress: number, attr: string, element: SmilElement): string | null {
-    var inheritInvolved = String(fromText).trim().toLowerCase() === 'inherit' ||
+  function interpolateScalar(
+    fromText: string,
+    toText: string,
+    progress: number,
+    attr: string,
+    element: SmilElement,
+  ): string | null {
+    var inheritInvolved =
+      String(fromText).trim().toLowerCase() === 'inherit' ||
       String(toText).trim().toLowerCase() === 'inherit';
     if (!inheritInvolved && (progress === 0 || progress === 1)) {
       if (isLengthListContext(attr, element)) {
@@ -1671,7 +2059,8 @@
       }
       return progress === 0 ? fromText : toText;
     }
-    if (attr === 'd' || attr === 'path') return interpolatePathData(fromText, toText, progress, element);
+    if (attr === 'd' || attr === 'path')
+      return interpolatePathData(fromText, toText, progress, element);
     if (isLengthListContext(attr, element)) {
       var fromList = parseLengthListInfo(fromText, attr, element);
       var toList = parseLengthListInfo(toText, attr, element);
@@ -1680,14 +2069,16 @@
       return serializeLengthListInterpolation(fromList, toList, progress, attr, element);
     }
     if (attr === 'orient' || ANGLE_ATTRIBUTES[attr]) {
-      var angleA = parseAngleValue(fromText), angleB = parseAngleValue(toText);
+      var angleA = parseAngleValue(fromText),
+        angleB = parseAngleValue(toText);
       if (angleA === null || angleB === null) return progress < 0.5 ? fromText : toText;
       var degrees = angleA.degrees + (angleB.degrees - angleA.degrees) * progress;
       var unit = progress <= 0.5 ? angleA.unit : angleB.unit;
       return formatAngle(degrees, unit);
     }
     if (attr === 'points' || attr === 'viewBox') {
-      var a = parseNumberList(fromText), b = parseNumberList(toText);
+      var a = parseNumberList(fromText),
+        b = parseNumberList(toText);
       if (a === null || b === null || a.length !== b.length) {
         return progress < 0.5 ? fromText : toText;
       }
@@ -1702,7 +2093,7 @@
         r: colorA.r + (colorB.r - colorA.r) * progress,
         g: colorA.g + (colorB.g - colorA.g) * progress,
         b: colorA.b + (colorB.b - colorA.b) * progress,
-        a: colorA.a + (colorB.a - colorA.a) * progress
+        a: colorA.a + (colorB.a - colorA.a) * progress,
       });
     }
     var lengthA = parseLengthValue(fromText, element, attr);
@@ -1710,12 +2101,14 @@
     if (lengthA !== null && lengthB !== null) {
       if (lengthA.unit === '%' || lengthB.unit === '%') {
         if (lengthA.unit === lengthB.unit) {
-          return H.formatNumber(lengthA.value +
-            (lengthB.value - lengthA.value) * progress) + lengthA.unit;
+          return (
+            H.formatNumber(lengthA.value + (lengthB.value - lengthA.value) * progress) +
+            lengthA.unit
+          );
         }
         var basis = lengthBasisFor(attr, element);
-        var pxA = lengthA.unit === '%' ? lengthA.value * basis / 100 : lengthA.px;
-        var pxB = lengthB.unit === '%' ? lengthB.value * basis / 100 : lengthB.px;
+        var pxA = lengthA.unit === '%' ? (lengthA.value * basis) / 100 : lengthA.px;
+        var pxB = lengthB.unit === '%' ? (lengthB.value * basis) / 100 : lengthB.px;
         return H.formatNumber(pxA + (pxB - pxA) * progress) + 'px';
       }
       var px = lengthA.px + (lengthB.px - lengthA.px) * progress;
@@ -1723,19 +2116,33 @@
       if (chosen.unit === '') {
         return H.formatNumber(px);
       }
-      if (chosen.unit === 'px' || chosen.unit === 'em' || chosen.unit === 'ex' ||
-          chosen.unit === 'ch' || chosen.unit === 'rem') {
+      if (
+        chosen.unit === 'px' ||
+        chosen.unit === 'em' ||
+        chosen.unit === 'ex' ||
+        chosen.unit === 'ch' ||
+        chosen.unit === 'rem'
+      ) {
         return H.formatNumber(px) + 'px';
       }
       var font = fontSizeOf(element);
       var factors: Record<string, number> = {
-        'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
-        pt: 96 / 72, pc: 16, em: font, ex: font / 2, ch: font / 2, rem: 16
+        in: 96,
+        cm: 96 / 2.54,
+        mm: 96 / 25.4,
+        q: 96 / 101.6,
+        pt: 96 / 72,
+        pc: 16,
+        em: font,
+        ex: font / 2,
+        ch: font / 2,
+        rem: 16,
       };
       var factor = factors[chosen.unit] || 1;
       return H.formatNumber(px / factor) + chosen.unit;
     }
-    var numberA = parseNumberList(fromText), numberB = parseNumberList(toText);
+    var numberA = parseNumberList(fromText),
+      numberB = parseNumberList(toText);
     if (numberA !== null && numberB !== null) {
       if (numberA.length === 1 && numberB.length === 2) numberA = [numberA[0]!, numberA[0]!];
       else if (numberA.length === 2 && numberB.length === 1) numberB = [numberB[0]!, numberB[0]!];
@@ -1753,7 +2160,11 @@
     return progress < 0.5 ? fromText : toText;
   }
 
-  function splineAt(progress: number, keyTimes: number[] | null, keySplines: number[][] | null): number {
+  function splineAt(
+    progress: number,
+    keyTimes: number[] | null,
+    keySplines: number[][] | null,
+  ): number {
     if (keyTimes === null || keySplines === null || progress <= keyTimes[0]!) return 0;
     if (progress >= keyTimes[keyTimes.length - 1]!) return 1;
     for (var i = 0; i < keyTimes.length - 1; i++) {
@@ -1798,8 +2209,16 @@
         if (!isFinite(number)) return null;
         values.push(number);
       }
-      if (values[0]! < 0 || values[0]! > 1 || values[1]! < 0 || values[1]! > 1 ||
-          values[2]! < 0 || values[2]! > 1 || values[3]! < 0 || values[3]! > 1) {
+      if (
+        values[0]! < 0 ||
+        values[0]! > 1 ||
+        values[1]! < 0 ||
+        values[1]! > 1 ||
+        values[2]! < 0 ||
+        values[2]! > 1 ||
+        values[3]! < 0 ||
+        values[3]! > 1
+      ) {
         return null;
       }
       result.push(values);
@@ -1807,9 +2226,16 @@
     return result.length === 0 ? null : result;
   }
 
-
-  function computeTransformValue(animation: SmilElement, attr: string, element: SmilElement, base: string, progress: number, iteration: number): string | null {
-    if (animation.localName === 'animateMotion') return computeMotionValue(animation, element, base, progress, iteration);
+  function computeTransformValue(
+    animation: SmilElement,
+    attr: string,
+    element: SmilElement,
+    base: string,
+    progress: number,
+    iteration: number,
+  ): string | null {
+    if (animation.localName === 'animateMotion')
+      return computeMotionValue(animation, element, base, progress, iteration);
     var type = (animation.getAttribute('type') || 'translate').trim();
     if (type === '') type = 'translate';
     var values = splitValues(animation);
@@ -1841,7 +2267,9 @@
       }
       var chosen = values[index]!;
       var chosenList = parseNumberList(chosen);
-      return chosenList === null ? null : type + '(' + chosenList.map(H.formatNumber).join(', ') + ')';
+      return chosenList === null
+        ? null
+        : type + '(' + chosenList.map(H.formatNumber).join(', ') + ')';
     }
     var fromList = parseNumberList(values[0]);
     var toList = parseNumberList(values[values.length - 1]);
@@ -1862,13 +2290,17 @@
   function parseMotionPoint(text: string): MotionPoint | null {
     var numbers = parseNumberList(text);
     if (numbers === null || numbers.length < 2) return null;
-    return {x: numbers[0]!, y: numbers[1]!};
+    return { x: numbers[0]!, y: numbers[1]! };
   }
 
   function motionKeyPointFraction(animation: SmilElement, progress: number) {
     var keyPointsText = animation.getAttribute('keyPoints');
-    if (keyPointsText === null || keyPointsText === undefined ||
-        String(keyPointsText).trim() === '') return progress;
+    if (
+      keyPointsText === null ||
+      keyPointsText === undefined ||
+      String(keyPointsText).trim() === ''
+    )
+      return progress;
     var rawParts = String(keyPointsText).split(';');
     if (rawParts.length > 1 && rawParts[rawParts.length - 1]!.trim() === '') rawParts.pop();
     var keyPoints: number[] = [];
@@ -1910,17 +2342,26 @@
     return position;
   }
 
-  interface MotionPoint { x: number; y: number; angle?: number; }
+  interface MotionPoint {
+    x: number;
+    y: number;
+    angle?: number;
+  }
   interface SvgGeometryApi {
     shapeGeometry(target: unknown): unknown;
     geometryPointAt(geometry: unknown, progress: number): MotionPoint | null;
   }
-  function motionPointAt(animation: SmilElement, progress: number, element: SmilElement, base: string): MotionPoint | null {
+  function motionPointAt(
+    animation: SmilElement,
+    progress: number,
+    element: SmilElement,
+    base: string,
+  ): MotionPoint | null {
     var pathData = animation.getAttribute('path');
     var motionGeometry = null;
     if (pathData === null || pathData === undefined) {
-      var mpath = typeof animation.querySelector === 'function'
-        ? animation.querySelector('mpath') : null;
+      var mpath =
+        typeof animation.querySelector === 'function' ? animation.querySelector('mpath') : null;
       if (mpath !== null) {
         var href = mpath.getAttribute('href');
         if (href === null || href === undefined) {
@@ -1930,25 +2371,47 @@
         if (target && typeof target.getAttribute === 'function') {
           pathData = target.getAttribute('d');
           if (pathData === null) pathData = target.getAttribute('path');
-          if (pathData === null && globalThis.__zipSvgGeometryAPI &&
-              typeof (globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi).shapeGeometry === 'function') {
-            try { motionGeometry = (globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi).shapeGeometry(target); } catch (error) {}
+          if (
+            pathData === null &&
+            globalThis.__zipSvgGeometryAPI &&
+            typeof (globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi).shapeGeometry ===
+              'function'
+          ) {
+            try {
+              motionGeometry = (
+                globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi
+              ).shapeGeometry(target);
+            } catch (error) {}
           }
         }
       }
     }
     if (motionGeometry !== null) {
-      if (typeof (globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi).geometryPointAt === 'function') {
-        return (globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi).geometryPointAt(motionGeometry, progress);
+      if (
+        typeof (globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi).geometryPointAt ===
+        'function'
+      ) {
+        return (globalThis.__zipSvgGeometryAPI as unknown as SvgGeometryApi).geometryPointAt(
+          motionGeometry,
+          progress,
+        );
       }
       return null;
     }
     if (pathData !== null && pathData !== undefined) {
       var calcMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
-      var hasMotionKeyPoints = animation.getAttribute('keyPoints') !== null &&
+      var hasMotionKeyPoints =
+        animation.getAttribute('keyPoints') !== null &&
         String(animation.getAttribute('keyPoints')).trim() !== '';
-      if (calcMode === 'discrete' && !hasMotionKeyPoints && typeof globalThis.__zipSvgPathVertices === 'function') {
-        var vertices = globalThis.__zipSvgPathVertices(String(pathData)) as Array<{ x: number; y: number }>;
+      if (
+        calcMode === 'discrete' &&
+        !hasMotionKeyPoints &&
+        typeof globalThis.__zipSvgPathVertices === 'function'
+      ) {
+        var vertices = globalThis.__zipSvgPathVertices(String(pathData)) as Array<{
+          x: number;
+          y: number;
+        }>;
         if (vertices.length > 0) {
           var keyTimesDiscrete = parseTimesAttribute(animation);
           var vertexIndex = 0;
@@ -1961,14 +2424,18 @@
           }
           var chosenVertex = vertices[vertexIndex]!;
           var previousVertex = vertices[Math.max(0, vertexIndex - 1)]!;
-          var direction = Math.atan2(chosenVertex.y - previousVertex.y,
-            chosenVertex.x - previousVertex.x) * 180 / Math.PI;
-          return {x: chosenVertex.x, y: chosenVertex.y, angle: direction};
+          var direction =
+            (Math.atan2(chosenVertex.y - previousVertex.y, chosenVertex.x - previousVertex.x) *
+              180) /
+            Math.PI;
+          return { x: chosenVertex.x, y: chosenVertex.y, angle: direction };
         }
       }
       if (typeof globalThis.__zipSvgPathPointAt === 'function') {
-        return globalThis.__zipSvgPathPointAt(String(pathData),
-          motionKeyPointFraction(animation, progress)) as MotionPoint | null;
+        return globalThis.__zipSvgPathPointAt(
+          String(pathData),
+          motionKeyPointFraction(animation, progress),
+        ) as MotionPoint | null;
       }
       return null;
     }
@@ -1979,16 +2446,19 @@
       var by = animation.getAttribute('by');
       if (from !== null && to !== null) values = [from, to];
       else if (from !== null && by !== null) {
-        var startPoint = parseMotionPoint(from), deltaPoint = parseMotionPoint(by);
+        var startPoint = parseMotionPoint(from),
+          deltaPoint = parseMotionPoint(by);
         if (startPoint === null || deltaPoint === null) return null;
-        values = [from, (startPoint.x + deltaPoint.x) + ',' + (startPoint.y + deltaPoint.y)];
+        values = [from, startPoint.x + deltaPoint.x + ',' + (startPoint.y + deltaPoint.y)];
       } else if (by !== null) {
         var basePoint = parseMotionPoint(base);
-        if (basePoint === null) basePoint = {x: 0, y: 0};
+        if (basePoint === null) basePoint = { x: 0, y: 0 };
         var stepPoint = parseMotionPoint(by);
         if (stepPoint === null) return null;
-        values = [basePoint.x + ',' + basePoint.y,
-          (basePoint.x + stepPoint.x) + ',' + (basePoint.y + stepPoint.y)];
+        values = [
+          basePoint.x + ',' + basePoint.y,
+          basePoint.x + stepPoint.x + ',' + (basePoint.y + stepPoint.y),
+        ];
       } else if (to !== null) {
         values = ['0,0', to];
       } else return null;
@@ -1999,7 +2469,7 @@
       if (point === null) return null;
       points.push(point);
     }
-    if (points.length === 1) return {x: points[0]!.x, y: points[0]!.y, angle: 0};
+    if (points.length === 1) return { x: points[0]!.x, y: points[0]!.y, angle: 0 };
     var valuesCalcMode = (animation.getAttribute('calcMode') || 'linear').toLowerCase();
     if (valuesCalcMode === 'discrete') {
       var valuesKeyTimes = parseTimesAttribute(animation);
@@ -2013,23 +2483,39 @@
       }
       var discretePoint = points[pointIndex]!;
       var priorPoint = points[Math.max(0, pointIndex - 1)]!;
-      return {x: discretePoint.x, y: discretePoint.y,
-        angle: Math.atan2(discretePoint.y - priorPoint.y,
-          discretePoint.x - priorPoint.x) * 180 / Math.PI};
+      return {
+        x: discretePoint.x,
+        y: discretePoint.y,
+        angle:
+          (Math.atan2(discretePoint.y - priorPoint.y, discretePoint.x - priorPoint.x) * 180) /
+          Math.PI,
+      };
     }
     var scaled = progress * (points.length - 1);
     var index = Math.min(points.length - 2, Math.max(0, Math.floor(scaled)));
     var local = scaled - index;
-    var a = points[index]!, b = points[index + 1]!;
-    var dx = b.x - a.x, dy = b.y - a.y;
-    return {x: a.x + dx * local, y: a.y + dy * local,
-      angle: Math.atan2(dy, dx) * 180 / Math.PI};
+    var a = points[index]!,
+      b = points[index + 1]!;
+    var dx = b.x - a.x,
+      dy = b.y - a.y;
+    return {
+      x: a.x + dx * local,
+      y: a.y + dy * local,
+      angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+    };
   }
 
-  function computeMotionValue(animation: SmilElement, element: SmilElement, base: string, progress: number, iteration: number): string | null {
+  function computeMotionValue(
+    animation: SmilElement,
+    element: SmilElement,
+    base: string,
+    progress: number,
+    iteration: number,
+  ): string | null {
     var point = motionPointAt(animation, progress, element, base);
     if (point === null) return null;
-    var x = point.x, y = point.y;
+    var x = point.x,
+      y = point.y;
     var angle = point.angle || 0;
     if ((animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum' && iteration > 0) {
       var endPoint = motionPointAt(animation, 1, element, base);
@@ -2056,21 +2542,80 @@
     return result;
   }
 
-  var NUMBER_ATTRIBUTES: Record<string, number> = {opacity: 1, offset: 1, pathLength: 1, divisor: 1, bias: 1,
-    slope: 1, intercept: 1, amplitude: 1, exponent: 1, seed: 1, scale: 1,
-    azimuth: 1, elevation: 1, z: 1, pointsAtX: 1, pointsAtY: 1, pointsAtZ: 1,
-    diffuseConstant: 1, surfaceScale: 1, specularConstant: 1, specularExponent: 1,
-    limitingConeAngle: 1, k1: 1, k2: 1, k3: 1, k4: 1};
-  var INTEGER_ATTRIBUTES: Record<string, number> = {targetX: 1, targetY: 1, numOctaves: 1};
-  var NUMBER_LIST_ATTRIBUTES: Record<string, number> = {rotate: 1, kernelMatrix: 1, stdDeviation: 1,
-    baseFrequency: 1, radius: 1, kernelUnitLength: 1, order: 1};
-  var COLOR_ATTRIBUTES: Record<string, number> = {fill: 1, stroke: 1, color: 1, 'stop-color': 1,
-    'flood-color': 1, 'lighting-color': 1};
-  var BOOLEAN_ATTRIBUTES: Record<string, number> = {preserveAlpha: 1};
-  var LENGTH_ATTRIBUTES: Record<string, number> = {x: 1, y: 1, width: 1, height: 1, cx: 1, cy: 1, r: 1,
-    rx: 1, ry: 1, x1: 1, y1: 1, x2: 1, y2: 1, dx: 1, dy: 1, fr: 1,
-    'stroke-width': 1, 'stroke-dashoffset': 1, textLength: 1, startOffset: 1,
-    markerWidth: 1, markerHeight: 1, refX: 1, refY: 1, 'font-size': 1};
+  var NUMBER_ATTRIBUTES: Record<string, number> = {
+    opacity: 1,
+    offset: 1,
+    pathLength: 1,
+    divisor: 1,
+    bias: 1,
+    slope: 1,
+    intercept: 1,
+    amplitude: 1,
+    exponent: 1,
+    seed: 1,
+    scale: 1,
+    azimuth: 1,
+    elevation: 1,
+    z: 1,
+    pointsAtX: 1,
+    pointsAtY: 1,
+    pointsAtZ: 1,
+    diffuseConstant: 1,
+    surfaceScale: 1,
+    specularConstant: 1,
+    specularExponent: 1,
+    limitingConeAngle: 1,
+    k1: 1,
+    k2: 1,
+    k3: 1,
+    k4: 1,
+  };
+  var INTEGER_ATTRIBUTES: Record<string, number> = { targetX: 1, targetY: 1, numOctaves: 1 };
+  var NUMBER_LIST_ATTRIBUTES: Record<string, number> = {
+    rotate: 1,
+    kernelMatrix: 1,
+    stdDeviation: 1,
+    baseFrequency: 1,
+    radius: 1,
+    kernelUnitLength: 1,
+    order: 1,
+  };
+  var COLOR_ATTRIBUTES: Record<string, number> = {
+    fill: 1,
+    stroke: 1,
+    color: 1,
+    'stop-color': 1,
+    'flood-color': 1,
+    'lighting-color': 1,
+  };
+  var BOOLEAN_ATTRIBUTES: Record<string, number> = { preserveAlpha: 1 };
+  var LENGTH_ATTRIBUTES: Record<string, number> = {
+    x: 1,
+    y: 1,
+    width: 1,
+    height: 1,
+    cx: 1,
+    cy: 1,
+    r: 1,
+    rx: 1,
+    ry: 1,
+    x1: 1,
+    y1: 1,
+    x2: 1,
+    y2: 1,
+    dx: 1,
+    dy: 1,
+    fr: 1,
+    'stroke-width': 1,
+    'stroke-dashoffset': 1,
+    textLength: 1,
+    startOffset: 1,
+    markerWidth: 1,
+    markerHeight: 1,
+    refX: 1,
+    refY: 1,
+    'font-size': 1,
+  };
 
   function validateAnimationValues(attr: string, values: unknown[], element: SmilElement): boolean {
     for (var i = 0; i < values.length; i++) {
@@ -2083,8 +2628,14 @@
       } else if (NUMBER_LIST_ATTRIBUTES[attr]) {
         if (parseNumberList(text) === null) return false;
       } else if (COLOR_ATTRIBUTES[attr]) {
-        if (lower === 'none' || lower === 'currentcolor' || lower === 'context-fill' ||
-            lower === 'context-stroke' || /^url\(/i.test(text)) continue;
+        if (
+          lower === 'none' ||
+          lower === 'currentcolor' ||
+          lower === 'context-fill' ||
+          lower === 'context-stroke' ||
+          /^url\(/i.test(text)
+        )
+          continue;
         if (H.parseColorValue(resolveColor(text, element)) === null) return false;
       } else if (BOOLEAN_ATTRIBUTES[attr]) {
         if (lower !== 'true' && lower !== 'false') return false;
@@ -2105,24 +2656,39 @@
     }
     return true;
   }
-  function valuesInterpolable(fromText: string, toText: string, attr: string, element: SmilElement): boolean {
+  function valuesInterpolable(
+    fromText: string,
+    toText: string,
+    attr: string,
+    element: SmilElement,
+  ): boolean {
     if (fromText === toText || attr === 'd' || attr === 'path') return true;
     if (attr === 'orient' || ANGLE_ATTRIBUTES[attr]) {
       return parseAngleValue(fromText) !== null && parseAngleValue(toText) !== null;
     }
     if (attr === 'points' || attr === 'viewBox') {
-      var pa = parseNumberList(fromText), pb = parseNumberList(toText);
+      var pa = parseNumberList(fromText),
+        pb = parseNumberList(toText);
       return pa !== null && pb !== null && pa.length === pb.length;
     }
-    if (H.parseColorValue(resolveColor(fromText, element)) !== null &&
-        H.parseColorValue(resolveColor(toText, element)) !== null) return true;
+    if (
+      H.parseColorValue(resolveColor(fromText, element)) !== null &&
+      H.parseColorValue(resolveColor(toText, element)) !== null
+    )
+      return true;
     if (isLengthListContext(attr, element)) {
-      return parseLengthListPx(fromText, attr, element) !== null &&
-        parseLengthListPx(toText, attr, element) !== null;
+      return (
+        parseLengthListPx(fromText, attr, element) !== null &&
+        parseLengthListPx(toText, attr, element) !== null
+      );
     }
-    if (parseLengthValue(fromText, element, attr) !== null &&
-        parseLengthValue(toText, element, attr) !== null) return true;
-    var na = parseNumberList(fromText), nb = parseNumberList(toText);
+    if (
+      parseLengthValue(fromText, element, attr) !== null &&
+      parseLengthValue(toText, element, attr) !== null
+    )
+      return true;
+    var na = parseNumberList(fromText),
+      nb = parseNumberList(toText);
     if (na !== null && nb !== null) {
       if ((na.length === 1 && nb.length === 2) || (na.length === 2 && nb.length === 1)) return true;
       return na.length === nb.length;
@@ -2130,7 +2696,14 @@
     return false;
   }
 
-  function valueAt(animation: SmilElement, element: SmilElement, attr: string, base: string, time: number, root: Element): string | null {
+  function valueAt(
+    animation: SmilElement,
+    element: SmilElement,
+    attr: string,
+    base: string,
+    time: number,
+    root: Element,
+  ): string | null {
     var phase = animationPhase(animation, root, time);
     if (phase === null) return null;
     var info = phase.info;
@@ -2159,13 +2732,19 @@
           fraction = 1;
         }
       }
-      if (!isFinite(maxIterations) && info.repeat.repeatDur < Infinity &&
-          elapsed >= info.repeat.repeatDur) {
+      if (
+        !isFinite(maxIterations) &&
+        info.repeat.repeatDur < Infinity &&
+        elapsed >= info.repeat.repeatDur
+      ) {
         var rd = info.repeat.repeatDur;
         iteration = Math.floor(rd / dur);
         fraction = rd / dur - iteration;
-        if (fraction < 1e-9 && iteration > 0 &&
-            (phase.frozen || (time >= info.end && isFinite(total)))) {
+        if (
+          fraction < 1e-9 &&
+          iteration > 0 &&
+          (phase.frozen || (time >= info.end && isFinite(total)))
+        ) {
           iteration -= 1;
           fraction = 1;
         }
@@ -2182,8 +2761,12 @@
       }
       if (calcMode === 'spline') {
         if (keySplines === null) return null;
-        if (keyTimes !== null && keyTimes.length > 1 &&
-            (keyTimes[0] !== 0 || keyTimes[keyTimes.length - 1] !== 1)) return null;
+        if (
+          keyTimes !== null &&
+          keyTimes.length > 1 &&
+          (keyTimes[0] !== 0 || keyTimes[keyTimes.length - 1] !== 1)
+        )
+          return null;
       }
       progress = fraction;
       if (calcMode === 'paced') {
@@ -2198,7 +2781,10 @@
           var pacedOK = true;
           for (var pv = 0; pv < pacedValues.length; pv++) {
             var pnum = Number(String(pacedValues[pv]).trim());
-            if (!isFinite(pnum)) { pacedOK = false; break; }
+            if (!isFinite(pnum)) {
+              pacedOK = false;
+              break;
+            }
             pacedNumbers.push(pnum);
           }
           if (pacedOK) {
@@ -2253,10 +2839,19 @@
         } else if (toAttr !== null) values = [base, toAttr];
         else return null;
       }
-      if ((attr === 'd' || attr === 'path') && by! !== null && from! === null && toAttr! === null && values.length === 2 &&
-          (by! !== null && animation.getAttribute('values') === null)) {
-        var hasByOnly = animation.getAttribute('from') === null &&
-          animation.getAttribute('to') === null && animation.getAttribute('values') === null;
+      if (
+        (attr === 'd' || attr === 'path') &&
+        by! !== null &&
+        from! === null &&
+        toAttr! === null &&
+        values.length === 2 &&
+        by! !== null &&
+        animation.getAttribute('values') === null
+      ) {
+        var hasByOnly =
+          animation.getAttribute('from') === null &&
+          animation.getAttribute('to') === null &&
+          animation.getAttribute('values') === null;
         if (hasByOnly) {
           var additiveAttr = (animation.getAttribute('additive') || 'replace').toLowerCase();
           var accumulateAttr = (animation.getAttribute('accumulate') || 'none').toLowerCase();
@@ -2278,12 +2873,22 @@
         }
       }
       var mode = calcMode;
-      var discreteLike = mode === 'discrete' || attr === 'class' ||
-        attr === 'visibility' || attr === 'display' || attr === 'attributeName' ||
-        attr === 'type' || attr === 'marker-end' || attr === 'marker-start' ||
+      var discreteLike =
+        mode === 'discrete' ||
+        attr === 'class' ||
+        attr === 'visibility' ||
+        attr === 'display' ||
+        attr === 'attributeName' ||
+        attr === 'type' ||
+        attr === 'marker-end' ||
+        attr === 'marker-start' ||
         attr === 'marker-mid';
-      if (!discreteLike && mode !== 'spline' && values.length >= 2 &&
-          !valuesInterpolable(values[0]!, values[1]!, attr, element)) {
+      if (
+        !discreteLike &&
+        mode !== 'spline' &&
+        values.length >= 2 &&
+        !valuesInterpolable(values[0]!, values[1]!, attr, element)
+      ) {
         discreteLike = true;
       }
       if (discreteLike) {
@@ -2298,12 +2903,15 @@
         } else {
           selected = Math.max(0, Math.min(count - 1, Math.floor(progress * count)));
         }
-        var discreteValue: string = values[selected] === undefined ? values[count - 1]! : values[selected]!;
+        var discreteValue: string =
+          values[selected] === undefined ? values[count - 1]! : values[selected]!;
         if (typeof discreteValue === 'string') discreteValue = discreteValue.trim();
         if (discreteValue === 'inherit') return base;
-        if ((mode === 'discrete' || discreteLike) &&
-            (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum' &&
-            iteration > 0) {
+        if (
+          (mode === 'discrete' || discreteLike) &&
+          (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum' &&
+          iteration > 0
+        ) {
           var discreteAcc: string = discreteValue;
           var discreteLast = values[values.length - 1]!;
           for (var dacc = 0; dacc < iteration; dacc++) {
@@ -2316,7 +2924,7 @@
         return discreteValue;
       }
       if (values.length === 1) return values[0]!;
-              if (keyTimes !== null && keyTimes.length === values.length) {
+      if (keyTimes !== null && keyTimes.length === values.length) {
         var left = 0;
         for (var kt = 0; kt < keyTimes.length - 1; kt++) {
           if (progress >= keyTimes[kt]!) left = kt;
@@ -2327,10 +2935,14 @@
         var local = span > 0 ? (progress - keyTimes[left]!) / span : 1;
         if (keySplines !== null && keySplines[left] !== undefined) {
           local = H.parseEasing('cubic-bezier(' + keySplines[left]!.join(',') + ')')(
-            Math.max(0, Math.min(1, local)));
+            Math.max(0, Math.min(1, local)),
+          );
         }
         var interpolated = interpolateScalar(values[left]!, values[right]!, local, attr, element);
-        if (interpolated !== null && (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum') {
+        if (
+          interpolated !== null &&
+          (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum'
+        ) {
           var lastValue = values[values.length - 1]!;
           for (var it = 0; it < iteration; it++) {
             interpolated = addAnimationValues(interpolated!, lastValue, attr, element);
@@ -2344,8 +2956,17 @@
         pairIndex = Math.min(values.length - 2, Math.max(0, Math.floor(scaledIndex)));
         var local2 = scaledIndex - pairIndex;
         if (local2 < 0) local2 = 0;
-        var multi = interpolateScalar(values[pairIndex]!, values[pairIndex + 1]!, local2, attr, element);
-        if (multi !== null && (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum') {
+        var multi = interpolateScalar(
+          values[pairIndex]!,
+          values[pairIndex + 1]!,
+          local2,
+          attr,
+          element,
+        );
+        if (
+          multi !== null &&
+          (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum'
+        ) {
           var multiLast = values[values.length - 1]!;
           for (var multiIt = 0; multiIt < iteration; multiIt++) {
             multi = addAnimationValues(multi!, multiLast, attr, element);
@@ -2354,7 +2975,10 @@
         return multi;
       }
       var scalar = interpolateScalar(values[0]!, values[1]!, progress, attr, element);
-      if (scalar !== null && (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum') {
+      if (
+        scalar !== null &&
+        (animation.getAttribute('accumulate') || 'none').toLowerCase() === 'sum'
+      ) {
         var lastScalar = values[values.length - 1]!;
         for (var repeatIndex = 0; repeatIndex < iteration; repeatIndex++) {
           scalar = addAnimationValues(scalar!, lastScalar, attr, element);
@@ -2362,8 +2986,10 @@
       }
       return scalar;
     }
-    if (!isFinite(dur) &&
-        (animation.localName === 'animateTransform' || animation.localName === 'animateMotion')) {
+    if (
+      !isFinite(dur) &&
+      (animation.localName === 'animateTransform' || animation.localName === 'animateMotion')
+    ) {
       return computeTransformValue(animation, attr, element, base, 0, 0);
     }
     // No finite simple duration: hold the target value.
@@ -2379,7 +3005,6 @@
     if (fromHold !== null) return fromHold;
     return null;
   }
-
 
   function smilValue(element: SmilElement, name: unknown): string | null {
     if (!isElement(element) || !isAnimationElement || element.namespaceURI !== SVG_NS) {
@@ -2405,8 +3030,11 @@
         }
       }
       var intervalInfo = intervalAt(animation, root, time, 0, false);
-      active.push({animation: animation, order: active.length,
-        start: intervalInfo === null ? Infinity : intervalInfo.start});
+      active.push({
+        animation: animation,
+        order: active.length,
+        start: intervalInfo === null ? Infinity : intervalInfo.start,
+      });
     }
     if (active.length === 0) return null;
     active.sort(function (left, right) {
@@ -2420,8 +3048,8 @@
       var item = active[a]!.animation;
       var additive = (item.getAttribute('additive') || 'replace').toLowerCase();
       var animationBase = current === '' ? base : current;
-      if (additive === 'sum' && attr !== 'transform' &&
-          item.localName !== 'animateMotion') animationBase = '0';
+      if (additive === 'sum' && attr !== 'transform' && item.localName !== 'animateMotion')
+        animationBase = '0';
       var value: string | null = valueAt(item, element, attr, animationBase, time, root);
       if (value === null) continue;
       if (attr === 'transform' && item.localName === 'animateMotion') {
@@ -2438,10 +3066,16 @@
         } else {
           current = value;
         }
-      } else if (attr === 'transform' && item.localName === 'animateTransform' &&
-          item.getAttribute('by') !== null && item.getAttribute('from') === null &&
-          item.getAttribute('to') === null && item.getAttribute('values') === null &&
-          current !== '' && current !== 'none') {
+      } else if (
+        attr === 'transform' &&
+        item.localName === 'animateTransform' &&
+        item.getAttribute('by') !== null &&
+        item.getAttribute('from') === null &&
+        item.getAttribute('to') === null &&
+        item.getAttribute('values') === null &&
+        current !== '' &&
+        current !== 'none'
+      ) {
         current = current + ' ' + value;
       } else if (additive === 'sum' && current !== '') {
         var combined = addAnimationValues(current, value, attr, element);
@@ -2455,7 +3089,6 @@
     return result;
   }
 
-
   // ----- Event dispatch and timeline ticks -------------------------------
 
   function dispatchAnimationEvent(animation: SmilElement, type: string, detail?: unknown): void {
@@ -2463,15 +3096,18 @@
     try {
       var event = new Event(type);
       if (detail !== undefined) {
-        try { Object.defineProperty(event, 'detail', {value: detail, configurable: true}); }
-        catch (error) {}
+        try {
+          Object.defineProperty(event, 'detail', { value: detail, configurable: true });
+        } catch (error) {}
       }
       animation.dispatchEvent(event);
     } catch (error) {}
   }
 
   function deferEvent(animation: SmilElement, type: string, detail?: unknown): void {
-    var fire = function (): void { dispatchAnimationEvent(animation, type, detail); };
+    var fire = function (): void {
+      dispatchAnimationEvent(animation, type, detail);
+    };
     if (typeof globalThis.setTimeout === 'function') {
       globalThis.setTimeout(fire, 0);
     } else {
@@ -2524,7 +3160,8 @@
             }
           }
           if (crossed > 1) {
-            var repeatSeekKey = 'seek-repeat:' + String(newInfo!.start) + ':' + String(lastIteration);
+            var repeatSeekKey =
+              'seek-repeat:' + String(newInfo!.start) + ':' + String(lastIteration);
             if (runtime.states[repeatSeekKey] !== true) {
               runtime.states[repeatSeekKey] = true;
               void firstIteration;
@@ -2562,13 +3199,18 @@
     }
   }
 
-  function intervalList(animation: SmilElement, root: Element, starts: number[], atTime: number): { start: number; end: number }[] {
+  function intervalList(
+    animation: SmilElement,
+    root: Element,
+    starts: number[],
+    atTime: number,
+  ): { start: number; end: number }[] {
     var list: { start: number; end: number }[] = [];
     var dur = parseDuration(animation);
     var total = relativeEnd(animation);
     for (var i = 0; i < starts.length; i++) {
       var start = starts[i]!;
-      var end = dur < 0 ? start : (isFinite(total) ? start + total : Infinity);
+      var end = dur < 0 ? start : isFinite(total) ? start + total : Infinity;
       var ends = endTimes(animation, root, atTime, start, 0);
       for (var e = 0; e < ends.length; e++) {
         if (ends[e]! >= start && ends[e]! < end) end = ends[e]!;
@@ -2576,7 +3218,7 @@
       if (i + 1 < starts.length && starts[i + 1]! > start && starts[i + 1]! < end) {
         end = starts[i + 1]!;
       }
-      list.push({start: start, end: end});
+      list.push({ start: start, end: end });
     }
     return list;
   }
@@ -2616,10 +3258,10 @@
       for (var v = 0; v < intervals.length; v++) {
         var iv = intervals[v]!;
         if (iv.start >= oldTime && iv.start <= newTime) {
-          events.push({time: iv.start, kind: 'begin', key: 'tick-begin:' + String(iv.start)});
+          events.push({ time: iv.start, kind: 'begin', key: 'tick-begin:' + String(iv.start) });
         }
         if (isFinite(iv.end) && iv.end > oldTime && iv.end <= newTime) {
-          events.push({time: iv.end, kind: 'end', key: 'tick-end:' + String(iv.start)});
+          events.push({ time: iv.end, kind: 'end', key: 'tick-end:' + String(iv.start) });
         }
       }
       events.sort(function (a, b) {
@@ -2640,10 +3282,18 @@
     for (var i = 0; i < animations.length; i++) {
       var animation = animations[i]!;
       if (WATCHED.has(stateKey(animation))) return true;
-      if (animation.getAttribute('onbegin') || animation.getAttribute('onend') ||
-          animation.getAttribute('onrepeat')) return true;
-      if (typeof animation.onbegin === 'function' || typeof animation.onend === 'function' ||
-          typeof animation.onrepeat === 'function') return true;
+      if (
+        animation.getAttribute('onbegin') ||
+        animation.getAttribute('onend') ||
+        animation.getAttribute('onrepeat')
+      )
+        return true;
+      if (
+        typeof animation.onbegin === 'function' ||
+        typeof animation.onend === 'function' ||
+        typeof animation.onrepeat === 'function'
+      )
+        return true;
     }
     return false;
   }
@@ -2666,7 +3316,10 @@
           for (var it = 1; it <= maxIter; it++) {
             var boundary = iv.start + dur * it;
             if (boundary >= iv.end) break;
-            if (boundary > time && boundary < next) { next = boundary; break; }
+            if (boundary > time && boundary < next) {
+              next = boundary;
+              break;
+            }
           }
         }
       }
@@ -2683,8 +3336,11 @@
         for (var i = 0; i < svgs.length; i++) roots.push(svgs[i]!);
       }
       var documentElement: Element | null = globalThis.document.documentElement;
-      if (documentElement && documentElement.localName === 'svg' &&
-          roots.indexOf(documentElement) === -1) {
+      if (
+        documentElement &&
+        documentElement.localName === 'svg' &&
+        roots.indexOf(documentElement) === -1
+      ) {
         roots.push(documentElement);
       }
     }
@@ -2700,8 +3356,8 @@
         for (var pa = 0; pa < pausedAnimations.length; pa++) {
           var pausedAnimation = pausedAnimations[pa]!;
           var pausedInfo = intervalAt(pausedAnimation, root, pausedTime, 0, false);
-          if (pausedInfo === null || pausedTime < pausedInfo.start ||
-              pausedTime >= pausedInfo.end) continue;
+          if (pausedInfo === null || pausedTime < pausedInfo.start || pausedTime >= pausedInfo.end)
+            continue;
           var pausedKey = 'begin:' + intervalKey(pausedInfo);
           var pausedRuntime = runtimeOf(pausedAnimation);
           if (pausedRuntime.states[pausedKey] !== true) {
@@ -2739,7 +3395,6 @@
     }
   }
 
-
   // ----- SVG animation methods -------------------------------------------
 
   function requireAnimation(element: SmilElement) {
@@ -2762,8 +3417,8 @@
     }
     if (restart === 'whennotactive') {
       var current = intervalAt(animation, root, currentTime(root), 0, false);
-      if (current !== null && current.start <= currentTime(root) &&
-          currentTime(root) < current.end) return;
+      if (current !== null && current.start <= currentTime(root) && currentTime(root) < current.end)
+        return;
     }
     runtime.begins.push(time);
     bumpTimeline();
@@ -2787,7 +3442,8 @@
   function installMethods(): void {
     var proto = Element.prototype as unknown as Record<string, unknown>;
     Object.defineProperty(proto, 'pauseAnimations', {
-      configurable: true, writable: true,
+      configurable: true,
+      writable: true,
       value: function (this: unknown) {
         if (!isElement(this) || this.localName !== 'svg') return;
         var state = stateOf(this);
@@ -2795,10 +3451,11 @@
           state.time = currentTime(this);
           state.paused = true;
         }
-      }
+      },
     });
     Object.defineProperty(proto, 'unpauseAnimations', {
-      configurable: true, writable: true,
+      configurable: true,
+      writable: true,
       value: function (this: unknown) {
         if (!isElement(this) || this.localName !== 'svg') return;
         var state = stateOf(this);
@@ -2809,24 +3466,27 @@
           state.lastCheck = state.time;
           scheduleTicker();
         }
-      }
+      },
     });
     Object.defineProperty(proto, 'animationsPaused', {
-      configurable: true, writable: true,
+      configurable: true,
+      writable: true,
       value: function (this: unknown) {
         if (!isElement(this) || this.localName !== 'svg') return false;
         return stateOf(this).paused;
-      }
+      },
     });
     Object.defineProperty(proto, 'getCurrentTime', {
-      configurable: true, writable: true,
+      configurable: true,
+      writable: true,
       value: function (this: unknown) {
         if (!isElement(this) || this.localName !== 'svg') return 0;
         return currentTime(this);
-      }
+      },
     });
     Object.defineProperty(proto, 'setCurrentTime', {
-      configurable: true, writable: true,
+      configurable: true,
+      writable: true,
       value: function (this: unknown, seconds: unknown) {
         if (!isElement(this) || this.localName !== 'svg') return;
         var state = stateOf(this);
@@ -2840,22 +3500,34 @@
         }
         seekEvents(this, oldTime, target);
         state.lastCheck = target;
-      }
+      },
     });
     var animationNames = ['animate', 'set', 'animateMotion', 'animateTransform', 'animateColor'];
-    function onAnimation(name: string, value: (this: SmilElement, ...args: unknown[]) => unknown): void {
+    function onAnimation(
+      name: string,
+      value: (this: SmilElement, ...args: unknown[]) => unknown,
+    ): void {
       Object.defineProperty(proto, name, {
-        configurable: true, writable: true,
+        configurable: true,
+        writable: true,
         value: function (this: unknown) {
           if (!isElement(this) || animationNames.indexOf(this.localName) === -1) return;
           return value.apply(this, arguments as unknown as unknown[]);
-        }
+        },
       });
     }
-    onAnimation('beginElement', function (this: SmilElement) { beginElementAt(this, 0); });
-    onAnimation('beginElementAt', function (this: SmilElement, offset: unknown) { beginElementAt(this, offset); });
-    onAnimation('endElement', function (this: SmilElement) { endElementAt(this, 0); });
-    onAnimation('endElementAt', function (this: SmilElement, offset: unknown) { endElementAt(this, offset); });
+    onAnimation('beginElement', function (this: SmilElement) {
+      beginElementAt(this, 0);
+    });
+    onAnimation('beginElementAt', function (this: SmilElement, offset: unknown) {
+      beginElementAt(this, offset);
+    });
+    onAnimation('endElement', function (this: SmilElement) {
+      endElementAt(this, 0);
+    });
+    onAnimation('endElementAt', function (this: SmilElement, offset: unknown) {
+      endElementAt(this, offset);
+    });
     onAnimation('getStartTime', function (this: SmilElement) {
       var root = svgRootFor(this);
       if (root === null) throw new DOMException('No current interval', 'InvalidStateError');
@@ -2885,13 +3557,16 @@
       return Math.fround(dur);
     });
     Object.defineProperty(proto, 'targetElement', {
-      configurable: true, enumerable: true,
+      configurable: true,
+      enumerable: true,
       get: function (this: unknown) {
         if (!isAnimationElement(this as SmilElement)) return null;
         return targetOf(this as SmilElement);
-      }
+      },
     });
-    onAnimation('getTargetElement', function (this: SmilElement) { return targetOf(this); });
+    onAnimation('getTargetElement', function (this: SmilElement) {
+      return targetOf(this);
+    });
     (globalThis as unknown as { __zipSmilMethods: Record<string, unknown> }).__zipSmilMethods = {
       pauseAnimations: proto['pauseAnimations'],
       unpauseAnimations: proto['unpauseAnimations'],
@@ -2903,7 +3578,7 @@
       endElement: proto['endElement'],
       endElementAt: proto['endElementAt'],
       getStartTime: proto['getStartTime'],
-      getSimpleDuration: proto['getSimpleDuration']
+      getSimpleDuration: proto['getSimpleDuration'],
     };
     globalThis.__zipSmilTargetOf = targetOf as unknown as (...args: unknown[]) => unknown;
   }
@@ -2918,8 +3593,10 @@
   function trackListeners() {
     if (typeof EventTarget !== 'function') return;
     var prototypes = [EventTarget.prototype];
-    if (typeof Node === 'function' &&
-        Object.prototype.hasOwnProperty.call(Node.prototype, 'addEventListener')) {
+    if (
+      typeof Node === 'function' &&
+      Object.prototype.hasOwnProperty.call(Node.prototype, 'addEventListener')
+    ) {
       prototypes.push(Node.prototype);
     }
     for (var p = 0; p < prototypes.length; p++) {
@@ -2943,9 +3620,14 @@
       if (typeof originalDispatch === 'function' && originalDispatch.__zipSmilEventHook !== true) {
         var wrappedDispatch: MarkedFunction = (function (baseDispatch: MarkedFunction) {
           return function (this: unknown, event: unknown) {
-            var type = event && (event as { type?: unknown }).type !== undefined ? String((event as { type?: unknown }).type) : '';
+            var type =
+              event && (event as { type?: unknown }).type !== undefined
+                ? String((event as { type?: unknown }).type)
+                : '';
             if (type !== '') {
-              try { recordEventTime(this, type); } catch (error) {}
+              try {
+                recordEventTime(this, type);
+              } catch (error) {}
             }
             return baseDispatch.apply(this, arguments as unknown as unknown[]);
           };
@@ -2959,7 +3641,12 @@
   function installAttributeHook(): void {
     var original: MarkedFunction = globalThis.__zipAttributeSet as unknown as MarkedFunction;
     if (typeof original !== 'function' || original.__zipSmilHook === true) return;
-    var wrapped: MarkedFunction = function (this: unknown, element: SmilElement, name: unknown, value: string) {
+    var wrapped: MarkedFunction = function (
+      this: unknown,
+      element: SmilElement,
+      name: unknown,
+      value: string,
+    ) {
       var result = original.apply(this, arguments as unknown as unknown[]);
       if (isElement(element)) {
         if (isAnimationElement(element) || element.localName === 'svg') {
@@ -2991,7 +3678,9 @@
     return PREVIOUS.apply(this, arguments as unknown as unknown[]);
   };
 
-  globalThis.__zipSvgInterpolatePathData = interpolatePathData as unknown as (...args: unknown[]) => unknown;
+  globalThis.__zipSvgInterpolatePathData = interpolatePathData as unknown as (
+    ...args: unknown[]
+  ) => unknown;
   globalThis.__zipSmilTrackListeners = trackListeners;
   globalThis.__zipSmilScheduleTicker = scheduleTicker;
   globalThis.__zipSmilScheduleFor = function (target: unknown) {

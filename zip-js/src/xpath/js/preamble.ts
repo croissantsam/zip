@@ -28,7 +28,7 @@
     UNORDERED_NODE_SNAPSHOT_TYPE: 6,
     ORDERED_NODE_SNAPSHOT_TYPE: 7,
     ANY_UNORDERED_NODE_TYPE: 8,
-    FIRST_ORDERED_NODE_TYPE: 9
+    FIRST_ORDERED_NODE_TYPE: 9,
   };
 
   interface XNode {
@@ -44,13 +44,22 @@
     firstChild?: XNode | null | undefined;
     nextSibling?: XNode | null | undefined;
     previousSibling?: XNode | null | undefined;
-    attributes?: { length: number; item?: (index: number) => XNode | null; [index: number]: XNode } | null | undefined;
+    attributes?:
+      | { length: number; item?: (index: number) => XNode | null; [index: number]: XNode }
+      | null
+      | undefined;
     getAttribute?: (name: string) => string | null;
   }
 
-  interface XToken { t: string; v?: string | number | undefined; }
+  interface XToken {
+    t: string;
+    v?: string | number | undefined;
+  }
 
-  interface XTest { k: string; name?: string | undefined; }
+  interface XTest {
+    k: string;
+    name?: string | undefined;
+  }
 
   interface XAst {
     k: string;
@@ -70,7 +79,11 @@
     axis?: string | undefined;
   }
 
-  interface XStep { axis: string; test: XTest; predicates: XAst[]; }
+  interface XStep {
+    axis: string;
+    test: XTest;
+    predicates: XAst[];
+  }
 
   interface XValue {
     k: string;
@@ -92,12 +105,15 @@
     nextRoot: number;
   }
 
-  interface XKey { root: number; path: number[]; rank: number; }
+  interface XKey {
+    root: number;
+    path: number[];
+    rank: number;
+  }
 
   function typeError(message: string): TypeError {
     return new TypeError(message);
   }
-
 
   // ---- the tree, read through the bindings -------------------------------
 
@@ -168,7 +184,7 @@
       orderState = {
         indexes: new Map<XNode, Map<XNode, number>>(),
         roots: new Map<XNode, number>(),
-        nextRoot: 0
+        nextRoot: 0,
       };
     }
     return orderState;
@@ -230,7 +246,7 @@
       current = parent;
     }
     path.reverse();
-    return {root: rootId(state, current), path: path, rank: rank};
+    return { root: rootId(state, current), path: path, rank: rank };
   }
 
   function compareKeys(a: XKey, b: XKey): number {
@@ -266,9 +282,8 @@
     unique.sort(function (left: XNode, right: XNode) {
       return compareKeys(keys.get(left)!, keys.get(right)!);
     });
-    return {k: 'nodes', items: unique};
+    return { k: 'nodes', items: unique };
   }
-
 
   // ---- the lexer ---------------------------------------------------------
 
@@ -291,21 +306,30 @@
         if (index >= source.length) {
           throw typeError('unterminated string');
         }
-        tokens.push({t: 'str', v: source.slice(start, index)});
+        tokens.push({ t: 'str', v: source.slice(start, index) });
         index += 1;
         continue;
       }
-      if (character === '(' || character === ')' || character === '[' ||
-          character === ']' || character === '|' || character === '@' ||
-          character === ',' || character === '=' || character === '+' ||
-          character === '-' || character === '*') {
-        tokens.push({t: character});
+      if (
+        character === '(' ||
+        character === ')' ||
+        character === '[' ||
+        character === ']' ||
+        character === '|' ||
+        character === '@' ||
+        character === ',' ||
+        character === '=' ||
+        character === '+' ||
+        character === '-' ||
+        character === '*'
+      ) {
+        tokens.push({ t: character });
         index += 1;
         continue;
       }
       if (character === '!') {
         if (source[index + 1] === '=') {
-          tokens.push({t: '!='});
+          tokens.push({ t: '!=' });
           index += 2;
           continue;
         }
@@ -313,27 +337,27 @@
       }
       if (character === '<' || character === '>') {
         if (source[index + 1] === '=') {
-          tokens.push({t: character + '='});
+          tokens.push({ t: character + '=' });
           index += 2;
         } else {
-          tokens.push({t: character});
+          tokens.push({ t: character });
           index += 1;
         }
         continue;
       }
       if (character === '/') {
         if (source[index + 1] === '/') {
-          tokens.push({t: '//'});
+          tokens.push({ t: '//' });
           index += 2;
         } else {
-          tokens.push({t: '/'});
+          tokens.push({ t: '/' });
           index += 1;
         }
         continue;
       }
       if (character === ':') {
         if (source[index + 1] === ':') {
-          tokens.push({t: '::'});
+          tokens.push({ t: '::' });
           index += 2;
           continue;
         }
@@ -341,7 +365,7 @@
       }
       if (character === '.') {
         if (source[index + 1] === '.') {
-          tokens.push({t: '..'});
+          tokens.push({ t: '..' });
           index += 2;
         } else if (source[index + 1]! >= '0' && source[index + 1]! <= '9') {
           var numberStart = index;
@@ -349,9 +373,9 @@
           while (index < source.length && source[index]! >= '0' && source[index]! <= '9') {
             index += 1;
           }
-          tokens.push({t: 'num', v: Number(source.slice(numberStart, index))});
+          tokens.push({ t: 'num', v: Number(source.slice(numberStart, index)) });
         } else {
-          tokens.push({t: '.'});
+          tokens.push({ t: '.' });
           index += 1;
         }
         continue;
@@ -367,7 +391,7 @@
             index += 1;
           }
         }
-        tokens.push({t: 'num', v: Number(source.slice(digits, index))});
+        tokens.push({ t: 'num', v: Number(source.slice(digits, index)) });
         continue;
       }
       if (/[A-Za-z_]/.test(character)) {
@@ -375,14 +399,13 @@
         while (index < source.length && /[A-Za-z0-9_.\-]/.test(source[index]!)) {
           index += 1;
         }
-        tokens.push({t: 'name', v: source.slice(nameStart, index)});
+        tokens.push({ t: 'name', v: source.slice(nameStart, index) });
         continue;
       }
       throw typeError('unexpected character "' + character + '"');
     }
     return tokens;
   }
-
 
   // ---- the parser --------------------------------------------------------
 
@@ -421,7 +444,7 @@
       var left: XAst = parseAnd();
       while (isName('or')) {
         next();
-        left = {k: 'or', l: left, r: parseAnd()};
+        left = { k: 'or', l: left, r: parseAnd() };
       }
       return left;
     }
@@ -430,7 +453,7 @@
       var left: XAst = parseEquality();
       while (isName('and')) {
         next();
-        left = {k: 'and', l: left, r: parseEquality()};
+        left = { k: 'and', l: left, r: parseEquality() };
       }
       return left;
     }
@@ -443,7 +466,7 @@
           return left;
         }
         next();
-        left = {k: 'compare', op: token.t, l: left, r: parseRelational()};
+        left = { k: 'compare', op: token.t, l: left, r: parseRelational() };
       }
     }
 
@@ -451,11 +474,11 @@
       var left: XAst = parseUnion();
       for (;;) {
         var token = peek();
-        if (token === null || (['<', '>', '<=', '>='].indexOf(token.t) < 0)) {
+        if (token === null || ['<', '>', '<=', '>='].indexOf(token.t) < 0) {
           return left;
         }
         next();
-        left = {k: 'compare', op: token.t, l: left, r: parseUnion()};
+        left = { k: 'compare', op: token.t, l: left, r: parseUnion() };
       }
     }
 
@@ -465,7 +488,7 @@
         next();
         parts.push(parsePath());
       }
-      return parts.length === 1 ? parts[0]! : {k: 'union', parts: parts};
+      return parts.length === 1 ? parts[0]! : { k: 'union', parts: parts };
     }
 
     function startsPrimary(): boolean {
@@ -487,7 +510,11 @@
         var leading = next()!.t;
         absolute = true;
         if (leading === '//') {
-          steps.push({axis: 'descendant-or-self', test: {k: 'type', name: 'node'}, predicates: []});
+          steps.push({
+            axis: 'descendant-or-self',
+            test: { k: 'type', name: 'node' },
+            predicates: [],
+          });
         }
         steps.push(parseStep());
       } else if (startsPrimary()) {
@@ -505,15 +532,24 @@
         }
         next();
         if (token.t === '//') {
-          steps.push({axis: 'descendant-or-self', test: {k: 'type', name: 'node'}, predicates: []});
+          steps.push({
+            axis: 'descendant-or-self',
+            test: { k: 'type', name: 'node' },
+            predicates: [],
+          });
         }
         steps.push(parseStep());
       }
-      if (base === null && !absolute && steps.length === 1 && steps[0]!.axis === 'self' &&
-          steps[0]!.predicates.length === 0) {
-        return {k: 'path', absolute: false, base: null, steps: steps};
+      if (
+        base === null &&
+        !absolute &&
+        steps.length === 1 &&
+        steps[0]!.axis === 'self' &&
+        steps[0]!.predicates.length === 0
+      ) {
+        return { k: 'path', absolute: false, base: null, steps: steps };
       }
-      return {k: 'path', absolute: absolute, base: base, steps: steps};
+      return { k: 'path', absolute: absolute, base: base, steps: steps };
     }
 
     function parseStep(): XStep {
@@ -523,11 +559,11 @@
       }
       if (token.t === '.') {
         next();
-        return {axis: 'self', test: {k: 'type', name: 'node'}, predicates: parsePredicates()};
+        return { axis: 'self', test: { k: 'type', name: 'node' }, predicates: parsePredicates() };
       }
       if (token.t === '..') {
         next();
-        return {axis: 'parent', test: {k: 'type', name: 'node'}, predicates: parsePredicates()};
+        return { axis: 'parent', test: { k: 'type', name: 'node' }, predicates: parsePredicates() };
       }
       var axis = 'child';
       if (token.t === '@') {
@@ -539,7 +575,7 @@
         next();
       }
       var test = parseNodeTest();
-      return {axis: axis, test: test, predicates: parsePredicates()};
+      return { axis: axis, test: test, predicates: parsePredicates() };
     }
 
     function parseNodeTest(): XTest {
@@ -548,15 +584,15 @@
         throw typeError('expected a node test');
       }
       if (token.t === '*') {
-        return {k: 'any'};
+        return { k: 'any' };
       }
       if (token.t === 'name') {
         if (peek() !== null && peek()!.t === '(') {
           next();
           expect(')');
-          return {k: 'type', name: token.v as string};
+          return { k: 'type', name: token.v as string };
         }
-        return {k: 'name', name: token.v as string};
+        return { k: 'name', name: token.v as string };
       }
       throw typeError('expected a node test');
     }
@@ -579,13 +615,13 @@
       if (token.t === '(') {
         var inner: XAst = parseExpr();
         expect(')');
-        return {k: 'filter', expr: inner, predicates: parsePredicates()};
+        return { k: 'filter', expr: inner, predicates: parsePredicates() };
       }
       if (token.t === 'str') {
-        return {k: 'string', v: token.v};
+        return { k: 'string', v: token.v };
       }
       if (token.t === 'num') {
-        return {k: 'number', v: token.v};
+        return { k: 'number', v: token.v };
       }
       if (token.t === 'name') {
         expect('(');
@@ -598,7 +634,7 @@
           }
         }
         expect(')');
-        return {k: 'call', name: token.v as string, args: args};
+        return { k: 'call', name: token.v as string, args: args };
       }
       throw typeError('expected an expression');
     }
@@ -609,7 +645,6 @@
     }
     return parsed;
   }
-
 
   // ---- evaluation --------------------------------------------------------
 
@@ -814,7 +849,7 @@
           node: current[index]!,
           position: index + 1,
           size: size,
-          document: context.document
+          document: context.document,
         });
         if (value.k === 'number') {
           if (value.v === index + 1) {
@@ -902,19 +937,19 @@
       } else {
         equal = stringOfValue(left) === stringOfValue(right);
       }
-      return {k: 'boolean', v: op === '=' ? equal : !equal};
+      return { k: 'boolean', v: op === '=' ? equal : !equal };
     }
     var a = numbersOf(left);
     var b = numbersOf(right);
     switch (op) {
       case '<':
-        return {k: 'boolean', v: a < b};
+        return { k: 'boolean', v: a < b };
       case '>':
-        return {k: 'boolean', v: a > b};
+        return { k: 'boolean', v: a > b };
       case '<=':
-        return {k: 'boolean', v: a <= b};
+        return { k: 'boolean', v: a <= b };
       default:
-        return {k: 'boolean', v: a >= b};
+        return { k: 'boolean', v: a >= b };
     }
   }
 
@@ -926,71 +961,86 @@
     };
     switch (name) {
       case 'last':
-        return {k: 'number', v: context.size};
+        return { k: 'number', v: context.size };
       case 'position':
-        return {k: 'number', v: context.position};
+        return { k: 'number', v: context.position };
       case 'count':
-        return {k: 'number', v: nodesOf(argument(0)).length};
+        return { k: 'number', v: nodesOf(argument(0)).length };
       case 'number':
-        return {k: 'number', v: args.length === 0 ? Number(stringOf(context.node)) : numbersOf(argument(0))};
+        return {
+          k: 'number',
+          v: args.length === 0 ? Number(stringOf(context.node)) : numbersOf(argument(0)),
+        };
       case 'sum': {
         var total = 0;
         nodesOf(argument(0)).forEach(function (node: XNode) {
           total += Number(stringOf(node));
         });
-        return {k: 'number', v: total};
+        return { k: 'number', v: total };
       }
       case 'string':
-        return {k: 'string', v: args.length === 0 ? stringOf(context.node) : stringOfValue(argument(0))};
+        return {
+          k: 'string',
+          v: args.length === 0 ? stringOf(context.node) : stringOfValue(argument(0)),
+        };
       case 'concat': {
         var text = '';
         args.forEach(function (_: XAst, index: number) {
           text += stringOfValue(argument(index));
         });
-        return {k: 'string', v: text};
+        return { k: 'string', v: text };
       }
       case 'starts-with':
-        return {k: 'boolean', v: stringOfValue(argument(0)).indexOf(stringOfValue(argument(1))) === 0};
+        return {
+          k: 'boolean',
+          v: stringOfValue(argument(0)).indexOf(stringOfValue(argument(1))) === 0,
+        };
       case 'contains':
-        return {k: 'boolean', v: stringOfValue(argument(0)).indexOf(stringOfValue(argument(1))) >= 0};
+        return {
+          k: 'boolean',
+          v: stringOfValue(argument(0)).indexOf(stringOfValue(argument(1))) >= 0,
+        };
       case 'substring-before': {
         var before = stringOfValue(argument(0));
         var mark = before.indexOf(stringOfValue(argument(1)));
-        return {k: 'string', v: mark < 0 ? '' : before.slice(0, mark)};
+        return { k: 'string', v: mark < 0 ? '' : before.slice(0, mark) };
       }
       case 'substring-after': {
         var after = stringOfValue(argument(0));
         var start = after.indexOf(stringOfValue(argument(1)));
-        return {k: 'string', v: start < 0 ? '' : after.slice(start + stringOfValue(argument(1)).length)};
+        return {
+          k: 'string',
+          v: start < 0 ? '' : after.slice(start + stringOfValue(argument(1)).length),
+        };
       }
       case 'normalize-space': {
         var source = args.length === 0 ? stringOf(context.node) : stringOfValue(argument(0));
-        return {k: 'string', v: source.replace(/^\s+|\s+$/g, '').replace(/\s+/g, ' ')};
+        return { k: 'string', v: source.replace(/^\s+|\s+$/g, '').replace(/\s+/g, ' ') };
       }
       case 'not':
-        return {k: 'boolean', v: !truthOf(argument(0))};
+        return { k: 'boolean', v: !truthOf(argument(0)) };
       case 'true':
-        return {k: 'boolean', v: true};
+        return { k: 'boolean', v: true };
       case 'false':
-        return {k: 'boolean', v: false};
+        return { k: 'boolean', v: false };
       case 'boolean':
-        return {k: 'boolean', v: truthOf(argument(0))};
+        return { k: 'boolean', v: truthOf(argument(0)) };
       case 'id':
         return idNodes(context.document, stringOfValue(argument(0)));
       case 'name':
       case 'local-name': {
         var nodes: XNode[] = args.length === 0 ? [context.node] : nodesOf(argument(0));
         if (nodes.length === 0) {
-          return {k: 'string', v: ''};
+          return { k: 'string', v: '' };
         }
         var node = nodes[0]!;
         if (name === 'name') {
-          return {k: 'string', v: node.nodeName === undefined ? '' : String(node.nodeName)};
+          return { k: 'string', v: node.nodeName === undefined ? '' : String(node.nodeName) };
         }
         if (node.nodeType === 1) {
-          return {k: 'string', v: node.localName === null ? '' : String(node.localName)};
+          return { k: 'string', v: node.localName === null ? '' : String(node.localName) };
         }
-        return {k: 'string', v: node.nodeName === undefined ? '' : String(node.nodeName)};
+        return { k: 'string', v: node.nodeName === undefined ? '' : String(node.nodeName) };
       }
       default:
         throw typeError('unsupported function ' + name);
@@ -1042,7 +1092,7 @@
         for (var index = 0; index < ast.steps!.length; index += 1) {
           current = applyStep(current, ast.steps![index]!, context);
         }
-        return {k: 'nodes', items: current};
+        return { k: 'nodes', items: current };
       }
       case 'filter': {
         var nodes = nodesOf(evaluate(ast.expr!, context));
@@ -1051,13 +1101,19 @@
       case 'call':
         return callFunction(ast, context);
       case 'string':
-        return {k: 'string', v: ast.v as string};
+        return { k: 'string', v: ast.v as string };
       case 'number':
-        return {k: 'number', v: ast.v as number};
+        return { k: 'number', v: ast.v as number };
       case 'or':
-        return {k: 'boolean', v: truthOf(evaluate(ast.l!, context)) || truthOf(evaluate(ast.r!, context))};
+        return {
+          k: 'boolean',
+          v: truthOf(evaluate(ast.l!, context)) || truthOf(evaluate(ast.r!, context)),
+        };
       case 'and':
-        return {k: 'boolean', v: truthOf(evaluate(ast.l!, context)) && truthOf(evaluate(ast.r!, context))};
+        return {
+          k: 'boolean',
+          v: truthOf(evaluate(ast.l!, context)) && truthOf(evaluate(ast.r!, context)),
+        };
       case 'compare':
         return compareValues(ast.op!, evaluate(ast.l!, context), evaluate(ast.r!, context));
       default:
@@ -1065,10 +1121,13 @@
     }
   }
 
-
   // ---- XPathResult -------------------------------------------------------
 
-  interface XPathResultInstance { __type: number; __value: XValue; __cursor: number; }
+  interface XPathResultInstance {
+    __type: number;
+    __value: XValue;
+    __cursor: number;
+  }
 
   function XPathResult(this: XPathResultInstance, resultType: number, value: XValue): void {
     this.__type = resultType;
@@ -1077,7 +1136,7 @@
   }
 
   function define(proto: object, name: string, read: (this: XPathResultInstance) => unknown): void {
-    Object.defineProperty(proto, name, {get: read, configurable: true});
+    Object.defineProperty(proto, name, { get: read, configurable: true });
   }
 
   define(XPathResult.prototype, 'resultType', function (this: XPathResultInstance) {
@@ -1102,31 +1161,43 @@
     throw typeError('the result is not a boolean');
   });
   define(XPathResult.prototype, 'singleNodeValue', function (this: XPathResultInstance) {
-    if (this.__type !== TYPES.ANY_UNORDERED_NODE_TYPE && this.__type !== TYPES.FIRST_ORDERED_NODE_TYPE) {
+    if (
+      this.__type !== TYPES.ANY_UNORDERED_NODE_TYPE &&
+      this.__type !== TYPES.FIRST_ORDERED_NODE_TYPE
+    ) {
       throw typeError('the result is not a single node');
     }
     var items = this.__value.items!;
     return items.length === 0 ? null : items[0];
   });
   define(XPathResult.prototype, 'snapshotLength', function (this: XPathResultInstance) {
-    if (this.__type !== TYPES.UNORDERED_NODE_SNAPSHOT_TYPE && this.__type !== TYPES.ORDERED_NODE_SNAPSHOT_TYPE) {
+    if (
+      this.__type !== TYPES.UNORDERED_NODE_SNAPSHOT_TYPE &&
+      this.__type !== TYPES.ORDERED_NODE_SNAPSHOT_TYPE
+    ) {
       throw typeError('the result is not a snapshot');
     }
     return this.__value.items!.length;
   });
   Object.defineProperty(XPathResult.prototype, 'snapshotItem', {
     value: function (this: XPathResultInstance, index: number) {
-      if (this.__type !== TYPES.UNORDERED_NODE_SNAPSHOT_TYPE && this.__type !== TYPES.ORDERED_NODE_SNAPSHOT_TYPE) {
+      if (
+        this.__type !== TYPES.UNORDERED_NODE_SNAPSHOT_TYPE &&
+        this.__type !== TYPES.ORDERED_NODE_SNAPSHOT_TYPE
+      ) {
         throw typeError('the result is not a snapshot');
       }
       return this.__value.items![index] === undefined ? null : this.__value.items![index];
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(XPathResult.prototype, 'iterateNext', {
     value: function (this: XPathResultInstance) {
-      if (this.__type !== TYPES.UNORDERED_NODE_ITERATOR_TYPE && this.__type !== TYPES.ORDERED_NODE_ITERATOR_TYPE) {
+      if (
+        this.__type !== TYPES.UNORDERED_NODE_ITERATOR_TYPE &&
+        this.__type !== TYPES.ORDERED_NODE_ITERATOR_TYPE
+      ) {
         throw typeError('the result is not an iterator');
       }
       if (this.__cursor >= this.__value.items!.length) {
@@ -1137,42 +1208,56 @@
       return node;
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   Object.keys(TYPES).forEach(function (name: string) {
-    Object.defineProperty(XPathResult, name, {value: (TYPES as unknown as Record<string, number>)[name], enumerable: true});
-    Object.defineProperty(XPathResult.prototype, name, {value: (TYPES as unknown as Record<string, number>)[name], enumerable: true});
+    Object.defineProperty(XPathResult, name, {
+      value: (TYPES as unknown as Record<string, number>)[name],
+      enumerable: true,
+    });
+    Object.defineProperty(XPathResult.prototype, name, {
+      value: (TYPES as unknown as Record<string, number>)[name],
+      enumerable: true,
+    });
   });
   Object.defineProperty(XPathResult.prototype, 'constructor', {
-    value: XPathResult, writable: true, configurable: true
+    value: XPathResult,
+    writable: true,
+    configurable: true,
   });
   (globalThis as unknown as { XPathResult: unknown }).XPathResult = XPathResult;
 
   function convert(value: XValue, type: number): XValue {
     if (type === TYPES.ANY_TYPE) {
       if (value.k === 'nodes') {
-        return {k: 'nodes', type: TYPES.UNORDERED_NODE_ITERATOR_TYPE, items: value.items};
+        return { k: 'nodes', type: TYPES.UNORDERED_NODE_ITERATOR_TYPE, items: value.items };
       }
       return value;
     }
     if (type === TYPES.NUMBER_TYPE) {
-      return {k: 'number', v: numbersOf(value)};
+      return { k: 'number', v: numbersOf(value) };
     }
     if (type === TYPES.STRING_TYPE) {
-      return {k: 'string', v: stringOfValue(value)};
+      return { k: 'string', v: stringOfValue(value) };
     }
     if (type === TYPES.BOOLEAN_TYPE) {
-      return {k: 'boolean', v: truthOf(value)};
+      return { k: 'boolean', v: truthOf(value) };
     }
     var items = nodesOf(value);
     if (type === TYPES.UNORDERED_NODE_SNAPSHOT_TYPE) {
-      return {k: 'nodes', items: items.slice()};
+      return { k: 'nodes', items: items.slice() };
     }
-    return {k: 'nodes', items: items};
+    return { k: 'nodes', items: items };
   }
 
-  function evaluateDocument(expression: unknown, contextNode: unknown, resolver: unknown, type: unknown, result: unknown): XPathResultInstance {
+  function evaluateDocument(
+    expression: unknown,
+    contextNode: unknown,
+    resolver: unknown,
+    type: unknown,
+    result: unknown,
+  ): XPathResultInstance {
     if (contextNode === null || contextNode === undefined) {
       throw typeError('contextNode is required');
     }
@@ -1182,10 +1267,22 @@
     // The order of the trees is worked out again for each call, because the
     // page may have moved a node since the last one.
     orderState = null;
-    var value = evaluate(parsed, {node: contextNode as XNode, position: 1, size: 1, document: document});
+    var value = evaluate(parsed, {
+      node: contextNode as XNode,
+      position: 1,
+      size: 1,
+      document: document,
+    });
     var converted = convert(value, requested);
-    var reported = requested === TYPES.ANY_TYPE && converted.type !== undefined ? converted.type : requested;
-    var outcome: XPathResultInstance = result instanceof XPathResult ? result as XPathResultInstance : new (XPathResult as unknown as new (resultType: number, value: XValue) => XPathResultInstance)(reported, converted);
+    var reported =
+      requested === TYPES.ANY_TYPE && converted.type !== undefined ? converted.type : requested;
+    var outcome: XPathResultInstance =
+      result instanceof XPathResult
+        ? (result as XPathResultInstance)
+        : new (XPathResult as unknown as new (
+            resultType: number,
+            value: XValue,
+          ) => XPathResultInstance)(reported, converted);
     outcome.__type = reported;
     outcome.__value = converted;
     outcome.__cursor = 0;

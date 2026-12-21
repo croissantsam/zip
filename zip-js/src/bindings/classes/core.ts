@@ -26,25 +26,42 @@
   // Keeps the intrinsic string conversion for script completion values, even
   // after a page overwrites its `String` global.
   Object.defineProperty(globalThis, '__zipString', {
-    value: String, writable: false, enumerable: false, configurable: false
+    value: String,
+    writable: false,
+    enumerable: false,
+    configurable: false,
   });
 
-  function Node() { throw new TypeError('Illegal constructor'); }
-  function CharacterData() { throw new TypeError('Illegal constructor'); }
-  function Element() { throw new TypeError('Illegal constructor'); }
+  function Node() {
+    throw new TypeError('Illegal constructor');
+  }
+  function CharacterData() {
+    throw new TypeError('Illegal constructor');
+  }
+  function Element() {
+    throw new TypeError('Illegal constructor');
+  }
   function Comment(this: unknown, data: unknown) {
-    if (!(this instanceof Comment)) { throw new TypeError('Illegal constructor'); }
+    if (!(this instanceof Comment)) {
+      throw new TypeError('Illegal constructor');
+    }
     return globalThis.__zipConstructNode('comment', data);
   }
   function Text(this: unknown, data: unknown) {
-    if (!(this instanceof Text)) { throw new TypeError('Illegal constructor'); }
+    if (!(this instanceof Text)) {
+      throw new TypeError('Illegal constructor');
+    }
     return globalThis.__zipConstructNode('text', data);
   }
   function DocumentFragment(this: unknown) {
-    if (!(this instanceof DocumentFragment)) { throw new TypeError('Illegal constructor'); }
+    if (!(this instanceof DocumentFragment)) {
+      throw new TypeError('Illegal constructor');
+    }
     return globalThis.__zipConstructNode('fragment', undefined);
   }
-  function NodeList() { throw new TypeError('Illegal constructor'); }
+  function NodeList() {
+    throw new TypeError('Illegal constructor');
+  }
 
   // A node list keeps its nodes in a weak map, and `length` and `item` live on
   // the prototype as the standard puts them. A script that tampers with the
@@ -65,7 +82,7 @@
     }
     var host = liveHosts.get(list as object);
     if (host !== undefined) {
-      return (globalThis.__zipChildAt(host, Number(index)) as NodeRecord | null);
+      return globalThis.__zipChildAt(host, Number(index)) as NodeRecord | null;
     }
     var items = genericLiveNodes.get(list as object);
     if (items !== undefined) {
@@ -95,80 +112,133 @@
       }
       throw new TypeError('Illegal invocation');
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(NodeList.prototype, 'item', {
-    value: function item(index: unknown) { return listItem(this, index); },
-    writable: true, enumerable: true, configurable: true
+    value: function item(index: unknown) {
+      return listItem(this, index);
+    },
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(NodeList.prototype, Symbol.toStringTag, {
-    value: 'NodeList', configurable: true
+    value: 'NodeList',
+    configurable: true,
   });
 
-  function DOMException(this: { message?: unknown; name?: unknown }, message: unknown, name: unknown) {
+  function DOMException(
+    this: { message?: unknown; name?: unknown },
+    message: unknown,
+    name: unknown,
+  ) {
     this.message = message === undefined ? '' : String(message);
     this.name = name === undefined ? 'Error' : String(name);
   }
   DOMException.prototype = Object.create(Error.prototype);
   Object.defineProperty(DOMException.prototype, 'constructor', {
-    value: DOMException, writable: true, configurable: true
+    value: DOMException,
+    writable: true,
+    configurable: true,
   });
 
   var CODES = {
-    IndexSizeError: 1, HierarchyRequestError: 3, WrongDocumentError: 4,
-    InvalidCharacterError: 5, NoModificationAllowedError: 7, NotFoundError: 8,
-    NotSupportedError: 9, InUseAttributeError: 10, InvalidStateError: 11,
+    IndexSizeError: 1,
+    HierarchyRequestError: 3,
+    WrongDocumentError: 4,
+    InvalidCharacterError: 5,
+    NoModificationAllowedError: 7,
+    NotFoundError: 8,
+    NotSupportedError: 9,
+    InUseAttributeError: 10,
+    InvalidStateError: 11,
     SyntaxError: 12,
-    InvalidModificationError: 13, NamespaceError: 14, InvalidAccessError: 15,
-    TypeMismatchError: 17, SecurityError: 18, NetworkError: 19, AbortError: 20,
-    QuotaExceededError: 22, TimeoutError: 23, InvalidNodeTypeError: 24,
-    DataCloneError: 25
+    InvalidModificationError: 13,
+    NamespaceError: 14,
+    InvalidAccessError: 15,
+    TypeMismatchError: 17,
+    SecurityError: 18,
+    NetworkError: 19,
+    AbortError: 20,
+    QuotaExceededError: 22,
+    TimeoutError: 23,
+    InvalidNodeTypeError: 24,
+    DataCloneError: 25,
   };
   Object.defineProperty(DOMException.prototype, 'code', {
-    get: function (this: { name?: unknown }) { return (CODES as Record<string, number>)[this.name as string] || 0; },
-    configurable: true
+    get: function (this: { name?: unknown }) {
+      return (CODES as Record<string, number>)[this.name as string] || 0;
+    },
+    configurable: true,
   });
 
   // The legacy error constants. They are enumerable, as WebIDL makes every
   // constant, so a script that reads an exception with `for (var prop in e)`
   // finds the name of its code. `dom/common.js` of WPT reads them that way.
   var CONSTANTS = {
-    INDEX_SIZE_ERR: 1, DOMSTRING_SIZE_ERR: 2, HIERARCHY_REQUEST_ERR: 3,
-    WRONG_DOCUMENT_ERR: 4, INVALID_CHARACTER_ERR: 5, NO_DATA_ALLOWED_ERR: 6,
-    NO_MODIFICATION_ALLOWED_ERR: 7, NOT_FOUND_ERR: 8, NOT_SUPPORTED_ERR: 9,
-    INUSE_ATTRIBUTE_ERR: 10, INVALID_STATE_ERR: 11, SYNTAX_ERR: 12,
-    INVALID_MODIFICATION_ERR: 13, NAMESPACE_ERR: 14, INVALID_ACCESS_ERR: 15,
-    VALIDATION_ERR: 16, TYPE_MISMATCH_ERR: 17, SECURITY_ERR: 18, NETWORK_ERR: 19,
-    ABORT_ERR: 20, URL_MISMATCH_ERR: 21, QUOTA_EXCEEDED_ERR: 22, TIMEOUT_ERR: 23,
-    INVALID_NODE_TYPE_ERR: 24, DATA_CLONE_ERR: 25
+    INDEX_SIZE_ERR: 1,
+    DOMSTRING_SIZE_ERR: 2,
+    HIERARCHY_REQUEST_ERR: 3,
+    WRONG_DOCUMENT_ERR: 4,
+    INVALID_CHARACTER_ERR: 5,
+    NO_DATA_ALLOWED_ERR: 6,
+    NO_MODIFICATION_ALLOWED_ERR: 7,
+    NOT_FOUND_ERR: 8,
+    NOT_SUPPORTED_ERR: 9,
+    INUSE_ATTRIBUTE_ERR: 10,
+    INVALID_STATE_ERR: 11,
+    SYNTAX_ERR: 12,
+    INVALID_MODIFICATION_ERR: 13,
+    NAMESPACE_ERR: 14,
+    INVALID_ACCESS_ERR: 15,
+    VALIDATION_ERR: 16,
+    TYPE_MISMATCH_ERR: 17,
+    SECURITY_ERR: 18,
+    NETWORK_ERR: 19,
+    ABORT_ERR: 20,
+    URL_MISMATCH_ERR: 21,
+    QUOTA_EXCEEDED_ERR: 22,
+    TIMEOUT_ERR: 23,
+    INVALID_NODE_TYPE_ERR: 24,
+    DATA_CLONE_ERR: 25,
   };
   for (var constant in CONSTANTS) {
     Object.defineProperty(DOMException.prototype, constant, {
-      value: (CONSTANTS as Record<string, number>)[constant], enumerable: true
+      value: (CONSTANTS as Record<string, number>)[constant],
+      enumerable: true,
     });
     Object.defineProperty(DOMException, constant, {
-      value: (CONSTANTS as Record<string, number>)[constant], enumerable: true
+      value: (CONSTANTS as Record<string, number>)[constant],
+      enumerable: true,
     });
   }
 
   CharacterData.prototype = Object.create(Node.prototype);
   Object.defineProperty(CharacterData.prototype, 'constructor', {
-    value: CharacterData, writable: true, configurable: true
+    value: CharacterData,
+    writable: true,
+    configurable: true,
   });
   DocumentFragment.prototype = Object.create(Node.prototype);
   Object.defineProperty(DocumentFragment.prototype, 'constructor', {
-    value: DocumentFragment, writable: true, configurable: true
+    value: DocumentFragment,
+    writable: true,
+    configurable: true,
   });
   // Every interface prototype carries its own name, so `Object.prototype`
   // `toString` and `assert_class_string` read the interface of a node.
   Object.defineProperty(Node.prototype, Symbol.toStringTag, {
-    value: 'Node', configurable: true
+    value: 'Node',
+    configurable: true,
   });
   Object.defineProperty(CharacterData.prototype, Symbol.toStringTag, {
-    value: 'CharacterData', configurable: true
+    value: 'CharacterData',
+    configurable: true,
   });
   Object.defineProperty(DocumentFragment.prototype, Symbol.toStringTag, {
-    value: 'DocumentFragment', configurable: true
+    value: 'DocumentFragment',
+    configurable: true,
   });
 
   // `NonElementParentNode.getElementById`: a fragment looks for the `id`
@@ -180,11 +250,11 @@
     }
     var node = root.firstChild;
     while (node !== null) {
-
       if (node.nodeType === 1) {
-        var found = typeof node.getAttributeNS === 'function'
-          ? node.getAttributeNS!(null, 'id')
-          : node.getAttribute!('id');
+        var found =
+          typeof node.getAttributeNS === 'function'
+            ? node.getAttributeNS!(null, 'id')
+            : node.getAttribute!('id');
         if (found === id) {
           return node;
         }
@@ -208,11 +278,15 @@
       }
       return elementByIdIn(this, String(id));
     },
-    writable: true, enumerable: true, configurable: true
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   Element.prototype = Object.create(Node.prototype);
   Object.defineProperty(Element.prototype, 'constructor', {
-    value: Element, writable: true, configurable: true
+    value: Element,
+    writable: true,
+    configurable: true,
   });
   // A parsed element keeps `Element.prototype`, so its class string asks the
   // interface of its local name. An element the creators adopted has the
@@ -220,14 +294,17 @@
   Object.defineProperty(Element.prototype, Symbol.toStringTag, {
     get: function () {
       if (this === null || typeof this !== 'object') return 'Element';
-      if (this.namespaceURI !== 'http://www.w3.org/1999/xhtml' &&
-          this.namespaceURI !== 'http://www.w3.org/2000/svg') return 'Element';
+      if (
+        this.namespaceURI !== 'http://www.w3.org/1999/xhtml' &&
+        this.namespaceURI !== 'http://www.w3.org/2000/svg'
+      )
+        return 'Element';
       var lookup = globalThis.__zipElementInterfaceConstructor;
       if (typeof lookup !== 'function') return 'Element';
       var found = (lookup as (value: unknown) => { name?: unknown } | null)(this);
       return found === null ? 'Element' : String(found.name);
     },
-    configurable: true
+    configurable: true,
   });
   // The six child methods are unscopable, so a name in scope never hides them
   // inside a `with` block, as the DOM standard says. A case checks the table
@@ -238,39 +315,57 @@
     unscopables[UNSCOPABLE[slot]!] = true;
   }
   Object.defineProperty(Element.prototype, Symbol.unscopables, {
-    value: Object.freeze(unscopables), configurable: true
+    value: Object.freeze(unscopables),
+    configurable: true,
   });
   Comment.prototype = Object.create(CharacterData.prototype);
   Object.defineProperty(Comment.prototype, 'constructor', {
-    value: Comment, writable: true, configurable: true
+    value: Comment,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(Comment.prototype, Symbol.toStringTag, {
-    value: 'Comment', configurable: true
+    value: 'Comment',
+    configurable: true,
   });
   Text.prototype = Object.create(CharacterData.prototype);
   Object.defineProperty(Text.prototype, 'constructor', {
-    value: Text, writable: true, configurable: true
+    value: Text,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(Text.prototype, Symbol.toStringTag, {
-    value: 'Text', configurable: true
+    value: 'Text',
+    configurable: true,
   });
   // A CDATA section is character data with its own node type, and the standard
   // puts it below `Text`, so a section keeps `splitText` and the rest.
-  function CDATASection() { throw new TypeError('Illegal constructor'); }
+  function CDATASection() {
+    throw new TypeError('Illegal constructor');
+  }
   CDATASection.prototype = Object.create(Text.prototype);
   Object.defineProperty(CDATASection.prototype, 'constructor', {
-    value: CDATASection, writable: true, configurable: true
+    value: CDATASection,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(CDATASection.prototype, Symbol.toStringTag, {
-    value: 'CDATASection', configurable: true
+    value: 'CDATASection',
+    configurable: true,
   });
 
   function rememberCharacterData(node: NodeRecord, text: unknown, stored: unknown): void {
     Object.defineProperty(node, '__zipData', {
-      value: text, writable: true, enumerable: false, configurable: true
+      value: text,
+      writable: true,
+      enumerable: false,
+      configurable: true,
     });
     Object.defineProperty(node, '__zipStored', {
-      value: stored, writable: true, enumerable: false, configurable: true
+      value: stored,
+      writable: true,
+      enumerable: false,
+      configurable: true,
     });
   }
   function characterData(node: NodeRecord): string {
@@ -287,7 +382,11 @@
   function setCharacterData(node: NodeRecord, text: string): void {
     globalThis.__zipSetData(node, text);
     var stored: unknown = globalThis.__zipNodeRead(node, 'nodeValue');
-    rememberCharacterData(node, text, stored === undefined || stored === null ? '' : stored as string);
+    rememberCharacterData(
+      node,
+      text,
+      stored === undefined || stored === null ? '' : (stored as string),
+    );
   }
   function toUnsignedLong(value: unknown): number {
     var number = Number(value);
@@ -299,7 +398,8 @@
   }
   function indexSizeError(): Error {
     return new (DOMException as unknown as new (message: string, name: string) => Error)(
-      'The offset is larger than the data length.', 'IndexSizeError'
+      'The offset is larger than the data length.',
+      'IndexSizeError',
     );
   }
   function editData(node: NodeRecord, offset: number, count: number, data: string): void {
@@ -311,11 +411,15 @@
     setCharacterData(node, text.substring(0, offset) + data + text.substring(end));
   }
   function requireArguments(name: string, required: number, given: number): void {
-
     if (given < required) {
       throw new TypeError(
-        "Failed to execute '" + name + "': " + required +
-        ' arguments required, but only ' + given + ' present.'
+        "Failed to execute '" +
+          name +
+          "': " +
+          required +
+          ' arguments required, but only ' +
+          given +
+          ' present.',
       );
     }
   }
@@ -324,7 +428,10 @@
     var list = Object.create(NodeList.prototype);
     for (var index = 0; index < nodes.length; index++) {
       Object.defineProperty(list, index, {
-        value: nodes[index], writable: false, enumerable: true, configurable: true
+        value: nodes[index],
+        writable: false,
+        enumerable: true,
+        configurable: true,
       });
     }
     staticNodes.set(list, nodes);
@@ -359,14 +466,21 @@
         node = collectNodes(this, nodes);
       }
       globalThis.__zipReplaceAll(this, node);
-    }
+    },
   };
   (globalThis as unknown as { __zipParentNode: unknown }).__zipParentNode = parentNodeMethods;
-  var PARENT_NODE_NAMES = ['querySelector', 'querySelectorAll', 'append', 'prepend', 'replaceChildren'];
+  var PARENT_NODE_NAMES = [
+    'querySelector',
+    'querySelectorAll',
+    'append',
+    'prepend',
+    'replaceChildren',
+  ];
   for (var parentName = 0; parentName < PARENT_NODE_NAMES.length; parentName++) {
     Object.defineProperty(Element.prototype, PARENT_NODE_NAMES[parentName]!, {
       value: (parentNodeMethods as Record<string, unknown>)[PARENT_NODE_NAMES[parentName]!],
-      writable: true, configurable: true
+      writable: true,
+      configurable: true,
     });
   }
 
@@ -375,18 +489,27 @@
   // never goes through that copy, so the whole set belongs on the prototype.
   PARENT_NODE_NAMES.forEach(function (name: string) {
     Object.defineProperty(DocumentFragment.prototype, name, {
-      value: (parentNodeMethods as Record<string, unknown>)[name], writable: true, configurable: true
+      value: (parentNodeMethods as Record<string, unknown>)[name],
+      writable: true,
+      configurable: true,
     });
   });
 
   // The position of an `insertAdjacent` call, checked before anything else.
   function adjacentPosition(position: unknown): string {
     var where = String(position).toLowerCase();
-    if (where !== 'beforebegin' && where !== 'afterbegin' &&
-        where !== 'beforeend' && where !== 'afterend') {
+    if (
+      where !== 'beforebegin' &&
+      where !== 'afterbegin' &&
+      where !== 'beforeend' &&
+      where !== 'afterend'
+    ) {
       throw new (DOMException as unknown as new (message: string, name: string) => Error)(
-        "The value provided ('" + position + "') is not one of 'beforeBegin', " +
-        "'afterBegin', 'beforeEnd', or 'afterEnd'.", 'SyntaxError'
+        "The value provided ('" +
+          position +
+          "') is not one of 'beforeBegin', " +
+          "'afterBegin', 'beforeEnd', or 'afterEnd'.",
+        'SyntaxError',
       );
     }
     return where;
@@ -394,7 +517,11 @@
 
   // Inserts `node` at one of the four positions around `context`. An element
   // with no parent has nowhere to insert, so the call inserts nothing.
-  function insertAdjacentNode(context: NodeRecord, where: string, node: NodeRecord): NodeRecord | null {
+  function insertAdjacentNode(
+    context: NodeRecord,
+    where: string,
+    node: NodeRecord,
+  ): NodeRecord | null {
     var parent: NodeRecord | null | undefined;
     var reference: NodeRecord | null | undefined;
     if (where === 'beforebegin' || where === 'afterend') {
@@ -424,7 +551,7 @@
       if (!(element instanceof Element)) {
         throw new TypeError(
           "Failed to execute 'insertAdjacentElement': The provided value is " +
-          "not of type 'Element'."
+            "not of type 'Element'.",
         );
       }
       return insertAdjacentNode(this, where, element as NodeRecord);
@@ -438,37 +565,48 @@
       requireArguments('closest', 1, arguments.length);
       var found = globalThis.__zipClosest(this, String(selector));
       return found === undefined ? null : found;
-    }
+    },
   };
   Object.defineProperty(Element.prototype, 'matches', {
-    value: elementMethods.matches, writable: true, configurable: true
+    value: elementMethods.matches,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(Element.prototype, 'webkitMatchesSelector', {
-    value: elementMethods.matches, writable: true, configurable: true
+    value: elementMethods.matches,
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(Element.prototype, 'closest', {
-    value: elementMethods.closest, writable: true, configurable: true
+    value: elementMethods.closest,
+    writable: true,
+    configurable: true,
   });
   ['insertAdjacentElement', 'insertAdjacentText'].forEach(function (name: string) {
     Object.defineProperty(Element.prototype, name, {
-      value: (elementMethods as Record<string, unknown>)[name], writable: true, configurable: true
+      value: (elementMethods as Record<string, unknown>)[name],
+      writable: true,
+      configurable: true,
     });
   });
-
 
   var DATA_GETTERS = ['data', 'nodeValue', 'textContent'];
   for (var index = 0; index < DATA_GETTERS.length; index++) {
     Object.defineProperty(CharacterData.prototype, DATA_GETTERS[index]!, {
-      get: function (this: NodeRecord) { return characterData(this); },
+      get: function (this: NodeRecord) {
+        return characterData(this);
+      },
       set: function (this: NodeRecord, value: unknown) {
         setCharacterData(this, value === null ? '' : String(value));
       },
-      configurable: true
+      configurable: true,
     });
   }
   Object.defineProperty(CharacterData.prototype, 'length', {
-    get: function (this: NodeRecord) { return characterData(this).length; },
-    configurable: true
+    get: function (this: NodeRecord) {
+      return characterData(this).length;
+    },
+    configurable: true,
   });
 
   Object.defineProperty(CharacterData.prototype, 'substringData', {
@@ -482,69 +620,90 @@
       var end = Math.min(start + toUnsignedLong(count), text.length);
       return text.substring(start, end);
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(CharacterData.prototype, 'appendData', {
     value: function (this: NodeRecord, data: unknown) {
       requireArguments('appendData', 1, arguments.length);
       setCharacterData(this, characterData(this) + String(data));
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(CharacterData.prototype, 'insertData', {
     value: function (this: NodeRecord, offset: unknown, data: unknown) {
       requireArguments('insertData', 2, arguments.length);
       editData(this, toUnsignedLong(offset), 0, String(data));
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(CharacterData.prototype, 'deleteData', {
     value: function (this: NodeRecord, offset: unknown, count: unknown) {
       requireArguments('deleteData', 2, arguments.length);
       editData(this, toUnsignedLong(offset), toUnsignedLong(count), '');
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(CharacterData.prototype, 'replaceData', {
     value: function (this: NodeRecord, offset: unknown, count: unknown, data: unknown) {
       requireArguments('replaceData', 3, arguments.length);
       editData(this, toUnsignedLong(offset), toUnsignedLong(count), String(data));
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
 
   Object.defineProperty(Node.prototype, 'hasChildNodes', {
-    value: function () { return this.childNodes.length > 0; },
+    value: function () {
+      return this.childNodes.length > 0;
+    },
     writable: true,
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(Node.prototype, 'ownerDocument', {
-    get: function () { return globalThis.document; },
-    configurable: true
+    get: function () {
+      return globalThis.document;
+    },
+    configurable: true,
   });
   Object.defineProperty(Node.prototype, 'nodeValue', {
-    get: function () { return globalThis.__zipNodeRead(this, 'nodeValue'); },
-    configurable: true
+    get: function () {
+      return globalThis.__zipNodeRead(this, 'nodeValue');
+    },
+    configurable: true,
   });
   Object.defineProperty(Node.prototype, 'parentElement', {
-    get: function () { return globalThis.__zipNodeRead(this, 'parentElement'); },
-    configurable: true
+    get: function () {
+      return globalThis.__zipNodeRead(this, 'parentElement');
+    },
+    configurable: true,
   });
   Object.defineProperty(Node.prototype, 'previousSibling', {
-    get: function () { return globalThis.__zipNodeRead(this, 'previousSibling'); },
-    configurable: true
+    get: function () {
+      return globalThis.__zipNodeRead(this, 'previousSibling');
+    },
+    configurable: true,
   });
   Object.defineProperty(Node.prototype, 'nextSibling', {
-    get: function () { return globalThis.__zipNodeRead(this, 'nextSibling'); },
-    configurable: true
+    get: function () {
+      return globalThis.__zipNodeRead(this, 'nextSibling');
+    },
+    configurable: true,
   });
   Object.defineProperty(Node.prototype, 'textContent', {
-    get: function () { return globalThis.__zipNodeRead(this, 'textContent'); },
-    configurable: true
+    get: function () {
+      return globalThis.__zipNodeRead(this, 'textContent');
+    },
+    configurable: true,
   });
   Object.defineProperty(Node.prototype, 'isConnected', {
-    get: function () { return globalThis.__zipNodeRead(this, 'isConnected'); },
-    configurable: true
+    get: function () {
+      return globalThis.__zipNodeRead(this, 'isConnected');
+    },
+    configurable: true,
   });
 
   var childLists = new WeakMap();
@@ -592,36 +751,45 @@
       },
       getOwnPropertyDescriptor: function (object, key) {
         if (key === 'length') {
-          return { value: globalThis.__zipChildCount(node) as number, writable: false,
-                   enumerable: false, configurable: true };
+          return {
+            value: globalThis.__zipChildCount(node) as number,
+            writable: false,
+            enumerable: false,
+            configurable: true,
+          };
         }
         if (typeof key === 'string' && /^\d+$/.test(key)) {
           var index = Number(key);
           if (index >= (globalThis.__zipChildCount(node) as number)) {
             return undefined;
           }
-          return { value: globalThis.__zipChildAt(node, index), writable: false,
-                   enumerable: true, configurable: true };
+          return {
+            value: globalThis.__zipChildAt(node, index),
+            writable: false,
+            enumerable: true,
+            configurable: true,
+          };
         }
         return Object.getOwnPropertyDescriptor(object, key);
       },
       ownKeys: function (object) {
-
         var count = globalThis.__zipChildCount(node) as number;
         var keys = [];
         for (var index = 0; index < count; index++) {
           keys.push(String(index));
         }
         return keys;
-      }
+      },
     });
     liveHosts.set(list, node);
     childLists.set(node, list);
     return list;
   }
   Object.defineProperty(Node.prototype, 'childNodes', {
-    get: function () { return childList(this); },
-    configurable: true
+    get: function () {
+      return childList(this);
+    },
+    configurable: true,
   });
 
   // A document is its own document: `ownerDocument` is null for one, and the
@@ -637,8 +805,11 @@
       var value = args[index];
       // A node of another realm is still a node: `instanceof` compares the
       // prototypes of one realm, so it would turn a frame node into text.
-      if (value !== null && typeof value === 'object' &&
-          typeof (value as { nodeType?: unknown }).nodeType === 'number') {
+      if (
+        value !== null &&
+        typeof value === 'object' &&
+        typeof (value as { nodeType?: unknown }).nodeType === 'number'
+      ) {
         nodes.push(value as NodeRecord);
       } else {
         nodes.push(document.createTextNode(String(value)));
@@ -667,7 +838,11 @@
     return fragment;
   }
 
-  function insertNodes(parent: NodeRecord, nodes: NodeRecord[], reference: NodeRecord | null | undefined): void {
+  function insertNodes(
+    parent: NodeRecord,
+    nodes: NodeRecord[],
+    reference: NodeRecord | null | undefined,
+  ): void {
     if (nodes.length === 0) {
       return;
     }
@@ -686,7 +861,7 @@
       insertNodes(parent, nodes, reference);
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(Node.prototype, 'after', {
@@ -699,7 +874,7 @@
       insertNodes(parent, nodes, nextNotIn(this, nodes));
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(Node.prototype, 'replaceWith', {
@@ -716,48 +891,68 @@
       insertNodes(parent, nodes, reference);
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   function xmlOwner(node: NodeRecord): boolean {
     var owner = node.ownerDocument;
-    return owner !== null && owner !== undefined &&
-      typeof owner.contentType === 'string' && owner.contentType !== 'text/html';
+    return (
+      owner !== null &&
+      owner !== undefined &&
+      typeof owner.contentType === 'string' &&
+      owner.contentType !== 'text/html'
+    );
   }
   Object.defineProperty(Element.prototype, 'innerHTML', {
-    get: function (this: NodeRecord) { return globalThis.__zipInnerHTML(this, xmlOwner(this)); },
-    set: function (this: NodeRecord, value: unknown) {
-      globalThis.__zipSetInnerHTML(
-        this, value === null ? '' : String(value), xmlOwner(this));
+    get: function (this: NodeRecord) {
+      return globalThis.__zipInnerHTML(this, xmlOwner(this));
     },
-    configurable: true
+    set: function (this: NodeRecord, value: unknown) {
+      globalThis.__zipSetInnerHTML(this, value === null ? '' : String(value), xmlOwner(this));
+    },
+    configurable: true,
   });
 
   Object.defineProperty(Element.prototype, 'outerHTML', {
-    get: function (this: NodeRecord) { return globalThis.__zipOuterHTML(this, xmlOwner(this)); },
+    get: function (this: NodeRecord) {
+      return globalThis.__zipOuterHTML(this, xmlOwner(this));
+    },
     set: function (this: NodeRecord, value: unknown) {
       globalThis.__zipSetOuterHTML(this, value === null ? '' : String(value));
     },
-    configurable: true
+    configurable: true,
   });
 
   var NODE_TYPES: [string, number][] = [
-    ['ELEMENT_NODE', 1], ['ATTRIBUTE_NODE', 2], ['TEXT_NODE', 3],
-    ['CDATA_SECTION_NODE', 4], ['ENTITY_REFERENCE_NODE', 5], ['ENTITY_NODE', 6],
+    ['ELEMENT_NODE', 1],
+    ['ATTRIBUTE_NODE', 2],
+    ['TEXT_NODE', 3],
+    ['CDATA_SECTION_NODE', 4],
+    ['ENTITY_REFERENCE_NODE', 5],
+    ['ENTITY_NODE', 6],
 
-    ['PROCESSING_INSTRUCTION_NODE', 7], ['COMMENT_NODE', 8], ['DOCUMENT_NODE', 9],
-    ['DOCUMENT_TYPE_NODE', 10], ['DOCUMENT_FRAGMENT_NODE', 11], ['NOTATION_NODE', 12]
+    ['PROCESSING_INSTRUCTION_NODE', 7],
+    ['COMMENT_NODE', 8],
+    ['DOCUMENT_NODE', 9],
+    ['DOCUMENT_TYPE_NODE', 10],
+    ['DOCUMENT_FRAGMENT_NODE', 11],
+    ['NOTATION_NODE', 12],
   ];
   var POSITIONS: [string, number][] = [
-    ['DOCUMENT_POSITION_DISCONNECTED', 1], ['DOCUMENT_POSITION_PRECEDING', 2],
-    ['DOCUMENT_POSITION_FOLLOWING', 4], ['DOCUMENT_POSITION_CONTAINS', 8],
+    ['DOCUMENT_POSITION_DISCONNECTED', 1],
+    ['DOCUMENT_POSITION_PRECEDING', 2],
+    ['DOCUMENT_POSITION_FOLLOWING', 4],
+    ['DOCUMENT_POSITION_CONTAINS', 8],
     ['DOCUMENT_POSITION_CONTAINED_BY', 16],
-    ['DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC', 32]
+    ['DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC', 32],
   ];
   function defineConstants(target: object, values: [string, number][]): void {
     for (var index = 0; index < values.length; index++) {
       Object.defineProperty(target, values[index]![0], {
-        value: values[index]![1], writable: false, enumerable: true, configurable: false
+        value: values[index]![1],
+        writable: false,
+        enumerable: true,
+        configurable: false,
       });
     }
   }
@@ -775,21 +970,29 @@
   (globalThis as unknown as { DocumentFragment: unknown }).DocumentFragment = DocumentFragment;
   var LIST_MEMBERS = ['keys', 'values', 'entries', 'forEach'];
   for (var member = 0; member < LIST_MEMBERS.length; member++) {
-    if ((Array.prototype as unknown as Record<string, unknown>)[LIST_MEMBERS[member]!] === undefined) {
+    if (
+      (Array.prototype as unknown as Record<string, unknown>)[LIST_MEMBERS[member]!] === undefined
+    ) {
       continue;
     }
     Object.defineProperty(NodeList.prototype, LIST_MEMBERS[member]!, {
       value: (Array.prototype as unknown as Record<string, unknown>)[LIST_MEMBERS[member]!],
-      writable: true, enumerable: true, configurable: true
+      writable: true,
+      enumerable: true,
+      configurable: true,
     });
   }
   Object.defineProperty(NodeList.prototype, Symbol.iterator, {
     value: Array.prototype[Symbol.iterator],
-    writable: true, enumerable: false, configurable: true
+    writable: true,
+    enumerable: false,
+    configurable: true,
   });
   // A live NodeList backed by an `items` function, such as the result of
   // `document.getElementsByName`. Every read walks `items()` again.
-  (globalThis as unknown as { __zipLiveNodeList: (items: () => NodeRecord[]) => unknown }).__zipLiveNodeList = function (items: () => NodeRecord[]) {
+  (
+    globalThis as unknown as { __zipLiveNodeList: (items: () => NodeRecord[]) => unknown }
+  ).__zipLiveNodeList = function (items: () => NodeRecord[]) {
     function isIndex(key: unknown): boolean {
       return typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key);
     }
@@ -831,8 +1034,7 @@
           if (index >= nodes.length) {
             return undefined;
           }
-          return { value: nodes[index], writable: false, enumerable: true,
-                   configurable: true };
+          return { value: nodes[index], writable: false, enumerable: true, configurable: true };
         }
         return Reflect.getOwnPropertyDescriptor(object, key);
       },
@@ -843,7 +1045,7 @@
           keys.push(String(index));
         }
         return keys;
-      }
+      },
     });
     genericLiveNodes.set(list, items);
     return list;
@@ -857,6 +1059,6 @@
     cdata: CDATASection.prototype,
     comment: Comment.prototype,
     fragment: DocumentFragment.prototype,
-    domException: DOMException.prototype
+    domException: DOMException.prototype,
   };
 })();

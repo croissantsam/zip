@@ -17,6 +17,12 @@
     "unicorn/prefer-string-starts-ends-with": "off",
     "no-unused-expressions": "off",
     "no-self-assign": "off",
-    "no-useless-catch": "off"
+    "no-useless-catch": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/no-floating-promises": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/no-implied-eval": "off",
+    "typescript/unbound-method": "off"
   }
 }

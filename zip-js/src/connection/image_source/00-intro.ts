@@ -3,7 +3,10 @@
 // The image loading itself lives in `connection.rs`; this module only decides
 // which URL the element selects.
 
-interface Viewport { width: number; height: number; }
+interface Viewport {
+  width: number;
+  height: number;
+}
 interface CssToken {
   kind: string;
   value?: string;
@@ -14,8 +17,15 @@ interface CssToken {
   tokens?: CssToken[];
   raw?: string;
 }
-interface CssLength { px: number; zero?: boolean; percent?: number; }
-interface CalcValue { value: number; unit: string; }
+interface CssLength {
+  px: number;
+  zero?: boolean;
+  percent?: number;
+}
+interface CalcValue {
+  value: number;
+  unit: string;
+}
 interface SrcsetCandidate {
   url: string;
   width: number | null;
@@ -51,8 +61,13 @@ interface ImageElement {
   getAttribute: (name: string) => string | null;
   hasAttribute: (name: string) => boolean;
 }
-interface TokenPosition { index: number; }
-interface MediaResult { valid: boolean; value?: boolean | string | undefined; }
+interface TokenPosition {
+  index: number;
+}
+interface MediaResult {
+  valid: boolean;
+  value?: boolean | string | undefined;
+}
 
 function isAsciiWhitespace(c: unknown) {
   return c === ' ' || c === '\t' || c === '\n' || c === '\f' || c === '\r';
@@ -71,7 +86,6 @@ function trimAsciiWhitespace(text: string): string {
   while (end > start && isAsciiWhitespace(text[end - 1])) end--;
   return text.slice(start, end);
 }
-
 
 // --- srcset ---
 
@@ -99,8 +113,7 @@ function parseSrcsetAttribute(input: unknown): SrcsetCandidate[] {
   var position = 0;
   var candidates: SrcsetCandidate[] = [];
   while (position < length) {
-    while (position < length &&
-           (isAsciiWhitespace(text[position]) || text[position] === ',')) {
+    while (position < length && (isAsciiWhitespace(text[position]) || text[position] === ',')) {
       position++;
     }
     if (position >= length) break;
@@ -167,24 +180,45 @@ function parseSrcsetAttribute(input: unknown): SrcsetCandidate[] {
       var last = descriptor[descriptor.length - 1]!;
       var head = descriptor.slice(0, -1);
       if (last === 'w') {
-        if (!validInteger(head)) { error = true; break; }
+        if (!validInteger(head)) {
+          error = true;
+          break;
+        }
         var value = parseInt(head, 10);
-        if (value === 0) { error = true; break; }
-        if (width !== null || density !== null) { error = true; break; }
+        if (value === 0) {
+          error = true;
+          break;
+        }
+        if (width !== null || density !== null) {
+          error = true;
+          break;
+        }
         width = value;
       } else if (last === 'x') {
         var number = parseDescriptorNumber(head);
-        if (number === null || number < 0) { error = true; break; }
+        if (number === null || number < 0) {
+          error = true;
+          break;
+        }
         if (width !== null || density !== null || height !== null) {
           error = true;
           break;
         }
         density = number;
       } else if (last === 'h') {
-        if (!validInteger(head)) { error = true; break; }
+        if (!validInteger(head)) {
+          error = true;
+          break;
+        }
         var tall = parseInt(head, 10);
-        if (tall === 0) { error = true; break; }
-        if (height !== null || density !== null) { error = true; break; }
+        if (tall === 0) {
+          error = true;
+          break;
+        }
+        if (height !== null || density !== null) {
+          error = true;
+          break;
+        }
         height = tall;
       } else {
         error = true;
@@ -192,12 +226,11 @@ function parseSrcsetAttribute(input: unknown): SrcsetCandidate[] {
     }
     if (height !== null && width === null) error = true;
     if (!error) {
-      candidates.push({url: url, width: width, density: density, height: height});
+      candidates.push({ url: url, width: width, density: density, height: height });
     }
   }
   return candidates;
 }
-
 
 // --- CSS tokenizer subset for `sizes` and media conditions ---
 
@@ -239,17 +272,17 @@ function readCssString(input: string, index: number): { value: string; next: num
   var at = index + 1;
   while (at < input.length) {
     var c = input[at]!;
-    if (c === quote) return {value: value, next: at + 1};
+    if (c === quote) return { value: value, next: at + 1 };
     if (c === '\\' && at + 1 < input.length) {
       value += input[at + 1];
       at += 2;
       continue;
     }
-    if (c === '\n') return {value: value, next: at};
+    if (c === '\n') return { value: value, next: at };
     value += c;
     at++;
   }
-  return {value: value, next: at};
+  return { value: value, next: at };
 }
 
 function readCssIdent(input: string, index: number): { raw: string; value: string; next: number } {
@@ -284,10 +317,13 @@ function readCssIdent(input: string, index: number): { raw: string; value: strin
     value += c;
     at++;
   }
-  return {raw: raw, value: value, next: at};
+  return { raw: raw, value: value, next: at };
 }
 
-function readCssBlock(input: string, index: number): { raw: string; tokens: CssToken[]; next: number } {
+function readCssBlock(
+  input: string,
+  index: number,
+): { raw: string; tokens: CssToken[]; next: number } {
   var open = input[index];
   var close = open === '(' ? ')' : open === '[' ? ']' : '}';
   var depth = 1;
@@ -317,14 +353,14 @@ function readCssBlock(input: string, index: number): { raw: string; tokens: CssT
         return {
           raw: inner,
           tokens: cssTokens(inner),
-          next: at + 1
+          next: at + 1,
         };
       }
     }
     at++;
   }
   var rest = input.slice(start);
-  return {raw: rest, tokens: cssTokens(rest), next: input.length};
+  return { raw: rest, tokens: cssTokens(rest), next: input.length };
 }
 
 function cssTokens(input: string): CssToken[] {
@@ -335,7 +371,7 @@ function cssTokens(input: string): CssToken[] {
     var c = input[index]!;
     if (isAsciiWhitespace(c)) {
       while (index < length && isAsciiWhitespace(input[index]!)) index++;
-      tokens.push({kind: 'ws'});
+      tokens.push({ kind: 'ws' });
       continue;
     }
     if (c === '/' && input[index + 1] === '*') {
@@ -344,24 +380,24 @@ function cssTokens(input: string): CssToken[] {
       continue;
     }
     if (c === ',') {
-      tokens.push({kind: 'comma'});
+      tokens.push({ kind: 'comma' });
       index++;
       continue;
     }
     if (c === '"' || c === "'") {
       var string = readCssString(input, index);
-      tokens.push({kind: 'string', value: string.value});
+      tokens.push({ kind: 'string', value: string.value });
       index = string.next;
       continue;
     }
     if (c === '(' || c === '[' || c === '{') {
       var block = readCssBlock(input, index);
-      tokens.push({kind: 'block', open: c, tokens: block.tokens, raw: block.raw});
+      tokens.push({ kind: 'block', open: c, tokens: block.tokens, raw: block.raw });
       index = block.next;
       continue;
     }
     if (c === ')' || c === ']' || c === '}') {
-      tokens.push({kind: 'close', value: c});
+      tokens.push({ kind: 'close', value: c });
       index++;
       continue;
     }
@@ -371,17 +407,17 @@ function cssTokens(input: string): CssToken[] {
       var number = Number(lexeme);
       index += lexeme.length;
       if (input[index] === '%') {
-        tokens.push({kind: 'percentage', number: number});
+        tokens.push({ kind: 'percentage', number: number });
         index++;
         continue;
       }
       if (isNameStart(input[index])) {
         var unit = readCssIdent(input, index);
-        tokens.push({kind: 'dimension', number: number, unit: asciiLower(unit.value)});
+        tokens.push({ kind: 'dimension', number: number, unit: asciiLower(unit.value) });
         index = unit.next;
         continue;
       }
-      tokens.push({kind: 'number', number: number});
+      tokens.push({ kind: 'number', number: number });
       continue;
     }
     if (isNameStart(c)) {
@@ -393,15 +429,15 @@ function cssTokens(input: string): CssToken[] {
           kind: 'function',
           name: asciiLower(ident.value),
           tokens: args.tokens,
-          raw: args.raw
+          raw: args.raw,
         });
         index = args.next;
         continue;
       }
-      tokens.push({kind: 'ident', value: ident.value});
+      tokens.push({ kind: 'ident', value: ident.value });
       continue;
     }
-    tokens.push({kind: 'delim', value: c});
+    tokens.push({ kind: 'delim', value: c });
     index++;
   }
   return tokens;
@@ -427,55 +463,95 @@ function splitCommaList(tokens: CssToken[]): CssToken[][] {
   return entries;
 }
 
-function viewportSize(view: { innerWidth?: number; innerHeight?: number } | null | undefined): Viewport {
+function viewportSize(
+  view: { innerWidth?: number; innerHeight?: number } | null | undefined,
+): Viewport {
   var width = view && typeof view.innerWidth === 'number' ? view.innerWidth : null;
   var height = view && typeof view.innerHeight === 'number' ? view.innerHeight : null;
   if (width === null || width <= 0) width = 1024;
   if (height === null || height <= 0) height = 768;
-  return {width: width, height: height};
+  return { width: width, height: height };
 }
 
-function lengthUnitFactor(unit: string, viewport: Viewport, fontSize: number, rootFontSize: number): number | null {
+function lengthUnitFactor(
+  unit: string,
+  viewport: Viewport,
+  fontSize: number,
+  rootFontSize: number,
+): number | null {
   switch (unit) {
-    case 'px': return 1;
-    case 'cm': return 96 / 2.54;
-    case 'mm': return 96 / 25.4;
-    case 'q': return 96 / 25.4 / 4;
-    case 'in': return 96;
-    case 'pc': return 16;
-    case 'pt': return 96 / 72;
-    case 'em': return fontSize;
-    case 'rem': return rootFontSize;
-    case 'ex': return fontSize / 2;
-    case 'ch': return fontSize / 2;
-    case 'vw': return viewport.width / 100;
-    case 'vh': return viewport.height / 100;
-    case 'vmin': return Math.min(viewport.width, viewport.height) / 100;
-    case 'vmax': return Math.max(viewport.width, viewport.height) / 100;
-    case 'vi': return viewport.width / 100;
-    case 'vb': return viewport.height / 100;
-    case 'svw': case 'lvw': case 'dvw': return viewport.width / 100;
-    case 'svh': case 'lvh': case 'dvh': return viewport.height / 100;
-    case 'svmin': case 'lvmin': case 'dvmin':
+    case 'px':
+      return 1;
+    case 'cm':
+      return 96 / 2.54;
+    case 'mm':
+      return 96 / 25.4;
+    case 'q':
+      return 96 / 25.4 / 4;
+    case 'in':
+      return 96;
+    case 'pc':
+      return 16;
+    case 'pt':
+      return 96 / 72;
+    case 'em':
+      return fontSize;
+    case 'rem':
+      return rootFontSize;
+    case 'ex':
+      return fontSize / 2;
+    case 'ch':
+      return fontSize / 2;
+    case 'vw':
+      return viewport.width / 100;
+    case 'vh':
+      return viewport.height / 100;
+    case 'vmin':
       return Math.min(viewport.width, viewport.height) / 100;
-    case 'svmax': case 'lvmax': case 'dvmax':
+    case 'vmax':
       return Math.max(viewport.width, viewport.height) / 100;
-    default: return null;
+    case 'vi':
+      return viewport.width / 100;
+    case 'vb':
+      return viewport.height / 100;
+    case 'svw':
+    case 'lvw':
+    case 'dvw':
+      return viewport.width / 100;
+    case 'svh':
+    case 'lvh':
+    case 'dvh':
+      return viewport.height / 100;
+    case 'svmin':
+    case 'lvmin':
+    case 'dvmin':
+      return Math.min(viewport.width, viewport.height) / 100;
+    case 'svmax':
+    case 'lvmax':
+    case 'dvmax':
+      return Math.max(viewport.width, viewport.height) / 100;
+    default:
+      return null;
   }
 }
 
 // A CSS length value: `{px: number}` or an invalid value. The unitless zero
 // is valid where CSS allows it.
-function lengthValue(token: CssToken, viewport: Viewport, fontSize: number, rootFontSize: number): CssLength | null {
+function lengthValue(
+  token: CssToken,
+  viewport: Viewport,
+  fontSize: number,
+  rootFontSize: number,
+): CssLength | null {
   if (token.kind === 'number') {
-    if (token.number === 0) return {px: 0, zero: true};
+    if (token.number === 0) return { px: 0, zero: true };
     return null;
   }
   if (token.kind === 'dimension') {
     var factor = lengthUnitFactor(token.unit!, viewport, fontSize, rootFontSize);
     if (factor === null) return null;
     if (!isFinite(token.number!) || Number.isNaN(token.number!)) return null;
-    return {px: token.number! * factor, zero: token.number === 0};
+    return { px: token.number! * factor, zero: token.number === 0 };
   }
   if (token.kind === 'function') {
     return mathValue(token, viewport, fontSize, rootFontSize) as CssLength | null;
@@ -489,7 +565,12 @@ function lengthFromTokens(tokens: CssToken[], viewport: Viewport): CssLength | n
   return lengthValue(trimmed[0]!, viewport, 16, 16);
 }
 
-function mathValue(token: CssToken, viewport: Viewport, fontSize: number, rootFontSize: number): CssLength | CalcValue | null {
+function mathValue(
+  token: CssToken,
+  viewport: Viewport,
+  fontSize: number,
+  rootFontSize: number,
+): CssLength | CalcValue | null {
   if (token.kind !== 'function') return lengthValue(token, viewport, fontSize, rootFontSize);
   var name = token.name;
   if (name !== 'calc' && name !== 'min' && name !== 'max' && name !== 'clamp') {
@@ -498,7 +579,7 @@ function mathValue(token: CssToken, viewport: Viewport, fontSize: number, rootFo
   var view = viewport;
   var font = fontSize;
   var root = rootFontSize;
-  var position: TokenPosition = {index: 0};
+  var position: TokenPosition = { index: 0 };
   var tokens: CssToken[] = token.tokens ?? [];
   function skipWs(): void {
     while (position.index < tokens.length && tokens[position.index]!.kind === 'ws') {
@@ -511,16 +592,21 @@ function mathValue(token: CssToken, viewport: Viewport, fontSize: number, rootFo
     while (true) {
       skipWs();
       var current = tokens[position.index];
-      if (current === undefined || current.kind !== 'delim' ||
-          (current.value !== '+' && current.value !== '-')) {
+      if (
+        current === undefined ||
+        current.kind !== 'delim' ||
+        (current.value !== '+' && current.value !== '-')
+      ) {
         break;
       }
       position.index++;
       var right = parseProduct();
       if (right === null) return null;
       if ((left.unit === 'length') !== (right.unit === 'length')) return null;
-      left = {value: current.value === '+' ? left.value + right.value : left.value - right.value,
-              unit: left.unit};
+      left = {
+        value: current.value === '+' ? left.value + right.value : left.value - right.value,
+        unit: left.unit,
+      };
     }
     return left;
   }
@@ -530,8 +616,11 @@ function mathValue(token: CssToken, viewport: Viewport, fontSize: number, rootFo
     while (true) {
       skipWs();
       var current = tokens[position.index];
-      if (current === undefined || current.kind !== 'delim' ||
-          (current.value !== '*' && current.value !== '/')) {
+      if (
+        current === undefined ||
+        current.kind !== 'delim' ||
+        (current.value !== '*' && current.value !== '/')
+      ) {
         break;
       }
       position.index++;
@@ -539,18 +628,18 @@ function mathValue(token: CssToken, viewport: Viewport, fontSize: number, rootFo
       if (right === null) return null;
       if (current.value === '*') {
         if (left.unit === 'number' && right.unit === 'number') {
-          left = {value: left.value * right.value, unit: 'number'};
+          left = { value: left.value * right.value, unit: 'number' };
         } else if (left.unit === 'length' && right.unit === 'number') {
-          left = {value: left.value * right.value, unit: 'length'};
+          left = { value: left.value * right.value, unit: 'length' };
         } else if (left.unit === 'number' && right.unit === 'length') {
-          left = {value: left.value * right.value, unit: 'length'};
+          left = { value: left.value * right.value, unit: 'length' };
         } else {
           return null;
         }
       } else {
         if (right.value === 0) return null;
         if (right.unit !== 'number') return null;
-        left = {value: left.value / right.value, unit: left.unit};
+        left = { value: left.value / right.value, unit: left.unit };
       }
     }
     return left;
@@ -558,12 +647,15 @@ function mathValue(token: CssToken, viewport: Viewport, fontSize: number, rootFo
   function parseUnary(): CalcValue | null {
     skipWs();
     var current = tokens[position.index];
-    if (current !== undefined && current.kind === 'delim' &&
-        (current.value === '+' || current.value === '-')) {
+    if (
+      current !== undefined &&
+      current.kind === 'delim' &&
+      (current.value === '+' || current.value === '-')
+    ) {
       position.index++;
       var value = parseUnary();
       if (value === null) return null;
-      if (current.value === '-') value = {value: -value.value, unit: value.unit};
+      if (current.value === '-') value = { value: -value.value, unit: value.unit };
       return value;
     }
     return parsePrimary();
@@ -574,17 +666,17 @@ function mathValue(token: CssToken, viewport: Viewport, fontSize: number, rootFo
     if (current === undefined) return null;
     position.index++;
     if (current.kind === 'number') {
-      return {value: current.number!, unit: 'number'};
+      return { value: current.number!, unit: 'number' };
     }
     if (current.kind === 'dimension') {
       var factor = lengthUnitFactor(current.unit!, view, font, root);
       if (factor === null) return null;
-      return {value: current.number! * factor, unit: 'length'};
+      return { value: current.number! * factor, unit: 'length' };
     }
     if (current.kind === 'function') {
       var inner = mathValue(current, view, font, root);
       if (inner === null) return null;
-      return {value: (inner as CssLength).px, unit: 'length'};
+      return { value: (inner as CssLength).px, unit: 'length' };
     }
     if (current.kind === 'block' && current.open === '(') {
       var saved = tokens;
@@ -604,10 +696,10 @@ function mathValue(token: CssToken, viewport: Viewport, fontSize: number, rootFo
     }
     if (current.kind === 'ident') {
       if (asciiLower(current.value!) === 'pi') {
-        return {value: Math.PI, unit: 'number'};
+        return { value: Math.PI, unit: 'number' };
       }
       if (asciiLower(current.value!) === 'e') {
-        return {value: Math.E, unit: 'number'};
+        return { value: Math.E, unit: 'number' };
       }
     }
     return null;
@@ -617,10 +709,10 @@ function mathValue(token: CssToken, viewport: Viewport, fontSize: number, rootFo
     skipWs();
     if (result === null || position.index < tokens.length) return null;
     if (result.unit === 'number') {
-      if (result.value === 0) return {px: 0};
+      if (result.value === 0) return { px: 0 };
       return null;
     }
-    return {px: result.value};
+    return { px: result.value };
   }
   // min(), max(), clamp(): comma-separated length arguments.
   var pieces = splitCommaList(tokens);
@@ -634,11 +726,11 @@ function mathValue(token: CssToken, viewport: Viewport, fontSize: number, rootFo
   }
   if (name === 'clamp') {
     if (values.length !== 3) return null;
-    return {px: Math.max(values[0]!, Math.min(values[1]!, values[2]!))};
+    return { px: Math.max(values[0]!, Math.min(values[1]!, values[2]!)) };
   }
   if (values.length === 0) return null;
-  if (name === 'min') return {px: Math.min.apply(null, values)};
-  return {px: Math.max.apply(null, values)};
+  if (name === 'min') return { px: Math.min.apply(null, values) };
+  return { px: Math.max.apply(null, values) };
 }
 
 function sourceSizeValue(tokens: CssToken[], viewport: Viewport): number | null {
@@ -656,8 +748,12 @@ function sourceSizeValue(tokens: CssToken[], viewport: Viewport): number | null 
     return null;
   }
   if (token.kind === 'function') {
-    if (token.name !== 'calc' && token.name !== 'min' &&
-        token.name !== 'max' && token.name !== 'clamp') {
+    if (
+      token.name !== 'calc' &&
+      token.name !== 'min' &&
+      token.name !== 'max' &&
+      token.name !== 'clamp'
+    ) {
       return null;
     }
     var math = mathValue(token, viewport, 16, 16);
@@ -666,7 +762,6 @@ function sourceSizeValue(tokens: CssToken[], viewport: Viewport): number | null 
   }
   return null;
 }
-
 
 // --- media conditions and media queries ---
 
@@ -683,7 +778,7 @@ function anyValueValid(tokens: CssToken[]): boolean {
 
 function parseMediaFeature(tokens: CssToken[], viewport: Viewport): MediaResult {
   var trimmed = trimTokens(tokens);
-  if (trimmed.length === 0) return {valid: false};
+  if (trimmed.length === 0) return { valid: false };
   // Range syntax: `width >= 100px` and `100px <= width`.
   var colon = -1;
   for (var index = 0; index < trimmed.length; index++) {
@@ -696,7 +791,7 @@ function parseMediaFeature(tokens: CssToken[], viewport: Viewport): MediaResult 
   var valueTokens: CssToken[] | null;
   if (colon >= 0) {
     if (colon !== 1 || trimmed[0]!.kind !== 'ident' || colon >= trimmed.length - 1) {
-      return {valid: false};
+      return { valid: false };
     }
     name = asciiLower(trimmed[0]!.value!);
     valueTokens = trimTokens(trimmed.slice(colon + 1));
@@ -704,72 +799,97 @@ function parseMediaFeature(tokens: CssToken[], viewport: Viewport): MediaResult 
     name = asciiLower(trimmed[0]!.value!);
     valueTokens = null;
   } else {
-    return {valid: false};
+    return { valid: false };
   }
   var known: Record<string, boolean> = {
-    'width': true, 'min-width': true, 'max-width': true,
-    'height': true, 'min-height': true, 'max-height': true,
-    'orientation': true, 'aspect-ratio': true, 'resolution': true,
-    'color': true, 'prefers-color-scheme': true, 'prefers-reduced-motion': true,
-    'pointer': true, 'hover': true, 'scripting': true, 'display-mode': true
+    width: true,
+    'min-width': true,
+    'max-width': true,
+    height: true,
+    'min-height': true,
+    'max-height': true,
+    orientation: true,
+    'aspect-ratio': true,
+    resolution: true,
+    color: true,
+    'prefers-color-scheme': true,
+    'prefers-reduced-motion': true,
+    pointer: true,
+    hover: true,
+    scripting: true,
+    'display-mode': true,
   };
-  if (known[name] !== true) return {valid: true, value: 'unknown'};
+  if (known[name] !== true) return { valid: true, value: 'unknown' };
   if (valueTokens === null) {
-    if (name === 'width' || name === 'height') return {valid: true, value: true};
-    return {valid: true, value: 'unknown'};
+    if (name === 'width' || name === 'height') return { valid: true, value: true };
+    return { valid: true, value: 'unknown' };
   }
   var size = viewport.width;
   if (name.indexOf('height') >= 0) size = viewport.height;
   if (name === 'orientation') {
-    var ident = valueTokens.length === 1 && valueTokens[0]!.kind === 'ident'
-      ? asciiLower(valueTokens[0]!.value!) : null;
-    if (ident !== 'portrait' && ident !== 'landscape') return {valid: false};
-    return {valid: true,
-            value: (ident === 'landscape') === (viewport.width > viewport.height)};
+    var ident =
+      valueTokens.length === 1 && valueTokens[0]!.kind === 'ident'
+        ? asciiLower(valueTokens[0]!.value!)
+        : null;
+    if (ident !== 'portrait' && ident !== 'landscape') return { valid: false };
+    return { valid: true, value: (ident === 'landscape') === viewport.width > viewport.height };
   }
-  if (name === 'width' || name === 'min-width' || name === 'max-width' ||
-      name === 'height' || name === 'min-height' || name === 'max-height') {
+  if (
+    name === 'width' ||
+    name === 'min-width' ||
+    name === 'max-width' ||
+    name === 'height' ||
+    name === 'min-height' ||
+    name === 'max-height'
+  ) {
     var length = lengthFromTokens(valueTokens, viewport);
-    if (length === null) return {valid: false};
-    if (name === 'min-width') return {valid: true, value: size >= length.px};
-    if (name === 'max-width') return {valid: true, value: size <= length.px};
-    if (name === 'min-height') return {valid: true, value: size >= length.px};
-    if (name === 'max-height') return {valid: true, value: size <= length.px};
-    return {valid: true, value: size === length.px};
+    if (length === null) return { valid: false };
+    if (name === 'min-width') return { valid: true, value: size >= length.px };
+    if (name === 'max-width') return { valid: true, value: size <= length.px };
+    if (name === 'min-height') return { valid: true, value: size >= length.px };
+    if (name === 'max-height') return { valid: true, value: size <= length.px };
+    return { valid: true, value: size === length.px };
   }
-  return {valid: true, value: 'unknown'};
+  return { valid: true, value: 'unknown' };
 }
 
 function skipMediaWhitespace(tokens: CssToken[], positionRef: TokenPosition): void {
-  while (positionRef.index < tokens.length &&
-         tokens[positionRef.index]!.kind === 'ws') {
+  while (positionRef.index < tokens.length && tokens[positionRef.index]!.kind === 'ws') {
     positionRef.index++;
   }
 }
 
-function parseMediaInParens(tokens: CssToken[], positionRef: TokenPosition, viewport: Viewport): MediaResult {
+function parseMediaInParens(
+  tokens: CssToken[],
+  positionRef: TokenPosition,
+  viewport: Viewport,
+): MediaResult {
   skipMediaWhitespace(tokens, positionRef);
   var current = tokens[positionRef.index];
-  if (current === undefined) return {valid: false};
+  if (current === undefined) return { valid: false };
   if (current.kind === 'function') {
     positionRef.index++;
-    if (!anyValueValid(current.tokens!)) return {valid: false};
-    return {valid: true, value: 'unknown'};
+    if (!anyValueValid(current.tokens!)) return { valid: false };
+    return { valid: true, value: 'unknown' };
   }
-  if (current.kind !== 'block' || current.open !== '(') return {valid: false};
+  if (current.kind !== 'block' || current.open !== '(') return { valid: false };
   positionRef.index++;
   var inner = trimTokens(current.tokens!);
-  if (inner.length === 0) return {valid: false};
+  if (inner.length === 0) return { valid: false };
   var feature = parseMediaFeature(inner, viewport);
   if (feature.valid) return feature;
   // Try a nested media condition.
   var nested: MediaResult = parseMediaConditionTokens(inner, viewport);
   if (nested.valid) return nested;
-  if (anyValueValid(current.tokens!)) return {valid: true, value: 'unknown'};
-  return {valid: false};
+  if (anyValueValid(current.tokens!)) return { valid: true, value: 'unknown' };
+  return { valid: false };
 }
 
-function combineValues(left: MediaResult['value'], right: MediaResult['value'], operator: string): boolean | string {
+function combineValues(
+  left: MediaResult['value'],
+  right: MediaResult['value'],
+  operator: string,
+): boolean | string {
   if (operator === 'and') {
     if (left === false || right === false) return false;
     if (left === 'unknown' || right === 'unknown') return 'unknown';
@@ -782,35 +902,35 @@ function combineValues(left: MediaResult['value'], right: MediaResult['value'], 
 
 function parseMediaConditionTokens(tokens: CssToken[], viewport: Viewport): MediaResult {
   var list = trimTokens(tokens);
-  if (list.length === 0) return {valid: false};
-  var positionRef: TokenPosition = {index: 0};
+  if (list.length === 0) return { valid: false };
+  var positionRef: TokenPosition = { index: 0 };
   if (list[0]!.kind === 'ident' && asciiLower(list[0]!.value!) === 'not') {
     positionRef.index = 1;
     var inner: MediaResult = parseMediaInParens(list, positionRef, viewport);
     skipMediaWhitespace(list, positionRef);
-    if (!inner.valid || positionRef.index !== list.length) return {valid: false};
-    if (inner.value === 'unknown') return {valid: true, value: 'unknown'};
-    return {valid: true, value: !inner.value};
+    if (!inner.valid || positionRef.index !== list.length) return { valid: false };
+    if (inner.value === 'unknown') return { valid: true, value: 'unknown' };
+    return { valid: true, value: !inner.value };
   }
   var first: MediaResult = parseMediaInParens(list, positionRef, viewport);
-  if (!first.valid) return {valid: false};
+  if (!first.valid) return { valid: false };
   var result: MediaResult['value'] = first.value;
   var operator: string | null = null;
   while (true) {
     skipMediaWhitespace(list, positionRef);
     if (positionRef.index >= list.length) break;
     var current = list[positionRef.index]!;
-    if (current.kind !== 'ident') return {valid: false};
+    if (current.kind !== 'ident') return { valid: false };
     var next = asciiLower(current.value!);
-    if (next !== 'and' && next !== 'or') return {valid: false};
-    if (operator !== null && operator !== next) return {valid: false};
+    if (next !== 'and' && next !== 'or') return { valid: false };
+    if (operator !== null && operator !== next) return { valid: false };
     operator = next;
     positionRef.index++;
     var right: MediaResult = parseMediaInParens(list, positionRef, viewport);
-    if (!right.valid) return {valid: false};
+    if (!right.valid) return { valid: false };
     result = combineValues(result, right.value, next);
   }
-  return {valid: true, value: result};
+  return { valid: true, value: result };
 }
 
 // A media query list (the `media` attribute of `source`): true when at least
@@ -829,7 +949,7 @@ function mediaQueryListMatches(value: unknown, viewport: Viewport): boolean {
 }
 
 function mediaQueryMatchesTokens(tokens: CssToken[], viewport: Viewport): boolean {
-  var positionRef: TokenPosition = {index: 0};
+  var positionRef: TokenPosition = { index: 0 };
   var negate = false;
   var first = tokens[0];
   if (first !== undefined && first.kind === 'ident') {
@@ -865,8 +985,10 @@ function mediaQueryMatchesTokens(tokens: CssToken[], viewport: Viewport): boolea
   } else {
     // No media type: the query is a media condition that starts with a paren
     // or `not`.
-    if (current === undefined || current.kind === 'ident' &&
-        asciiLower(current.value!) !== 'not') {
+    if (
+      current === undefined ||
+      (current.kind === 'ident' && asciiLower(current.value!) !== 'not')
+    ) {
       return false;
     }
     // `not` before a condition belongs to the condition itself.
@@ -879,7 +1001,6 @@ function mediaQueryMatchesTokens(tokens: CssToken[], viewport: Viewport): boolea
   if (result === true) return !negate;
   return false;
 }
-
 
 // --- sizes ---
 
@@ -897,14 +1018,19 @@ var LAST_AUTO_WIDTH = new WeakMap<ImageElement, number>();
 function isBeingRendered(img: ImageElement | null | undefined): boolean {
   if (img === null || img === undefined || img.isConnected !== true) return false;
   var document = img.ownerDocument;
-  var view: ImageView = document && document.defaultView ? document.defaultView : (globalThis as unknown as ImageView);
-  var getter: ((element: unknown) => ImageStyle | null) | null = view && typeof view.getComputedStyle === 'function'
-    ? view.getComputedStyle : null;
+  var view: ImageView =
+    document && document.defaultView ? document.defaultView : (globalThis as unknown as ImageView);
+  var getter: ((element: unknown) => ImageStyle | null) | null =
+    view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle : null;
   var element: ImageElement | null | undefined = img;
   while (element !== null && element !== undefined && element.nodeType === 1) {
     var style = null;
     if (getter !== null) {
-      try { style = getter.call(view, element); } catch (error) { style = null; }
+      try {
+        style = getter.call(view, element);
+      } catch (error) {
+        style = null;
+      }
     }
     if (style !== null && String(style.display).toLowerCase() === 'none') {
       return false;
@@ -920,12 +1046,19 @@ function isBeingRendered(img: ImageElement | null | undefined): boolean {
   return true;
 }
 
-function computedStyleFor(element: ImageElement | null | undefined, document: ImageDocument | null | undefined): ImageStyle | null {
+function computedStyleFor(
+  element: ImageElement | null | undefined,
+  document: ImageDocument | null | undefined,
+): ImageStyle | null {
   if (element === null || element === undefined || element.nodeType !== 1) return null;
-  var view: ImageView = document && document.defaultView ? document.defaultView : (globalThis as unknown as ImageView);
-  var getter: ((element: unknown) => ImageStyle | null) | null = view && typeof view.getComputedStyle === 'function'
-    ? view.getComputedStyle
-    : (typeof globalThis.getComputedStyle === 'function' ? globalThis.getComputedStyle as unknown as (element: unknown) => ImageStyle | null : null);
+  var view: ImageView =
+    document && document.defaultView ? document.defaultView : (globalThis as unknown as ImageView);
+  var getter: ((element: unknown) => ImageStyle | null) | null =
+    view && typeof view.getComputedStyle === 'function'
+      ? view.getComputedStyle
+      : typeof globalThis.getComputedStyle === 'function'
+        ? (globalThis.getComputedStyle as unknown as (element: unknown) => ImageStyle | null)
+        : null;
   if (getter === null) return null;
   try {
     var style = getter.call(view, element);
@@ -940,9 +1073,17 @@ function styleTextOf(img: ImageElement, property: string): string | null {
   var style = computedStyleFor(img, document);
   var text = null;
   if (style !== null) {
-    try { text = style.getPropertyValue(property); } catch (error) { text = null; }
+    try {
+      text = style.getPropertyValue(property);
+    } catch (error) {
+      text = null;
+    }
     if (text === null || text === undefined || text === '') {
-      try { text = style[property] as string | null | undefined; } catch (error) { text = null; }
+      try {
+        text = style[property] as string | null | undefined;
+      } catch (error) {
+        text = null;
+      }
     }
   }
   if (text === null || text === undefined || text === '') {
@@ -955,14 +1096,23 @@ function styleTextOf(img: ImageElement, property: string): string | null {
   }
   if (text === null || text === undefined) return null;
   text = String(text).trim();
-  if (text === '' || asciiLower(text) === 'auto' || asciiLower(text) === 'none' ||
-      asciiLower(text) === 'normal') {
+  if (
+    text === '' ||
+    asciiLower(text) === 'auto' ||
+    asciiLower(text) === 'none' ||
+    asciiLower(text) === 'normal'
+  ) {
     return null;
   }
   return text;
 }
 
-function resolveCssLength(text: unknown, img: ImageElement, axis: string, depth: number): number | null {
+function resolveCssLength(
+  text: unknown,
+  img: ImageElement,
+  axis: string,
+  depth: number,
+): number | null {
   if (text === null || text === undefined) return null;
   var value = String(text).trim();
   if (value === '') return null;
@@ -976,7 +1126,7 @@ function resolveCssLength(text: unknown, img: ImageElement, axis: string, depth:
   if (percent !== null) {
     var baseWidth = containingBlockWidth(img, depth + 1);
     var base = baseWidth === null ? viewportSizeGlobal().width : baseWidth;
-    return base * parseFloat(percent[1]!) / 100;
+    return (base * parseFloat(percent[1]!)) / 100;
   }
   var px = /^([+-]?(?:\d+\.?\d*|\.\d+))px$/i.exec(value);
   if (px !== null) return parseFloat(px[1]!);
@@ -990,11 +1140,12 @@ function resolveCssLength(text: unknown, img: ImageElement, axis: string, depth:
     if (length !== null) {
       if (!length.percent) return length.px;
       var base2 = containingBlockWidth(img, depth + 1);
-      return (base2 === null ? viewport.width : base2) * length.percent / 100;
+      return ((base2 === null ? viewport.width : base2) * length.percent) / 100;
     }
     if (trimmed[0]!.kind === 'function' && trimmed[0]!.name === 'calc') {
       var result = mathValue(trimmed[0]!, viewport, 16, 16);
-      if (result !== null && (result as CalcValue).unit === 'length') return (result as CalcValue).value;
+      if (result !== null && (result as CalcValue).unit === 'length')
+        return (result as CalcValue).value;
     }
   }
   return null;
@@ -1021,8 +1172,7 @@ function aspectRatioOf(img: ImageElement): number | null {
   var parts = String(ratioText).split('/');
   var numerator = parseFloat(parts[0]!);
   var denominator = parts.length > 1 ? parseFloat(parts[1]!) : 1;
-  if (!isFinite(numerator) || !isFinite(denominator) || denominator === 0 ||
-      numerator <= 0) {
+  if (!isFinite(numerator) || !isFinite(denominator) || denominator === 0 || numerator <= 0) {
     return null;
   }
   return numerator / denominator;
@@ -1128,8 +1278,11 @@ function parseSizesAttribute(sizes: unknown, img: ImageElement | null | undefine
   for (var index = 0; index < entries.length; index++) {
     var entry = trimTokens(entries[index]!);
     if (entry.length === 0) continue;
-    if (entry.length === 1 && entry[0]!.kind === 'ident' &&
-        asciiLower(entry[0]!.value!) === 'auto') {
+    if (
+      entry.length === 1 &&
+      entry[0]!.kind === 'ident' &&
+      asciiLower(entry[0]!.value!) === 'auto'
+    ) {
       if (img === null || img === undefined || !allowsAutoSizes(img)) continue;
       if (img.isConnected !== true) {
         LAST_AUTO_WIDTH.delete(img);
@@ -1161,10 +1314,12 @@ function parseSizesAttribute(sizes: unknown, img: ImageElement | null | undefine
   return globalViewport.width;
 }
 
-
 // --- the source set ---
 
-function normalizeSourceDensities(sourceSet: SrcsetCandidate[], sourceSize: number): SrcsetCandidate[] {
+function normalizeSourceDensities(
+  sourceSet: SrcsetCandidate[],
+  sourceSize: number,
+): SrcsetCandidate[] {
   for (var index = 0; index < sourceSet.length; index++) {
     var candidate = sourceSet[index]!;
     if (candidate.density !== null) continue;
@@ -1184,12 +1339,21 @@ function imageSourcesSupportedType(value: unknown): boolean {
   var essence = trimAsciiWhitespace(semi < 0 ? text : text.slice(0, semi));
   if (!/^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+$/.test(essence)) return false;
   var lower = asciiLower(essence);
-  return lower === 'image/gif' || lower === 'image/png' ||
-    lower === 'image/jpeg' || lower === 'image/svg+xml' ||
-    lower === 'image/x-icon';
+  return (
+    lower === 'image/gif' ||
+    lower === 'image/png' ||
+    lower === 'image/jpeg' ||
+    lower === 'image/svg+xml' ||
+    lower === 'image/x-icon'
+  );
 }
 
-function createSourceSet(defaultSource: string | null | undefined, srcset: string | null | undefined, sizes: unknown, img: ImageElement | null | undefined): SrcsetCandidate[] {
+function createSourceSet(
+  defaultSource: string | null | undefined,
+  srcset: string | null | undefined,
+  sizes: unknown,
+  img: ImageElement | null | undefined,
+): SrcsetCandidate[] {
   var sourceSet: SrcsetCandidate[] = [];
   if (srcset !== null && srcset !== '') {
     sourceSet = parseSrcsetAttribute(srcset);
@@ -1198,29 +1362,46 @@ function createSourceSet(defaultSource: string | null | undefined, srcset: strin
     }
   }
   var sourceSize = parseSizesAttribute(sizes, img);
-  if (defaultSource !== '' && sourceSet.every(function (candidate: SrcsetCandidate) {
-    return candidate.density !== 1 && candidate.width === null;
-  })) {
-    sourceSet.push({url: defaultSource as string, width: null, density: 1, height: null,
-      fromSrcset: false});
+  if (
+    defaultSource !== '' &&
+    sourceSet.every(function (candidate: SrcsetCandidate) {
+      return candidate.density !== 1 && candidate.width === null;
+    })
+  ) {
+    sourceSet.push({
+      url: defaultSource as string,
+      width: null,
+      density: 1,
+      height: null,
+      fromSrcset: false,
+    });
   }
   return normalizeSourceDensities(sourceSet, sourceSize);
 }
 
 function updateSourceSetFor(img: ImageElement): SrcsetCandidate[] {
   var document = img.ownerDocument;
-  var view: ImageView = document && document.defaultView ? document.defaultView : (globalThis as unknown as ImageView);
+  var view: ImageView =
+    document && document.defaultView ? document.defaultView : (globalThis as unknown as ImageView);
   var viewport = viewportSize(view);
   var parent = img.parentNode;
   var html = 'http://www.w3.org/1999/xhtml';
-  if (parent !== null && parent !== undefined && parent.nodeType === 1 &&
-      parent.localName === 'picture' && parent.namespaceURI === html) {
+  if (
+    parent !== null &&
+    parent !== undefined &&
+    parent.nodeType === 1 &&
+    parent.localName === 'picture' &&
+    parent.namespaceURI === html
+  ) {
     var child = parent.firstChild;
     while (child !== null && child !== undefined) {
       if (child === img) break;
       if (child.nodeType === 1) {
-        if (child.localName === 'source' && child.namespaceURI === html &&
-            child.hasAttribute('srcset')) {
+        if (
+          child.localName === 'source' &&
+          child.namespaceURI === html &&
+          child.hasAttribute('srcset')
+        ) {
           var sourceSet = parseSrcsetAttribute(child.getAttribute('srcset'));
           for (var sourceIndex = 0; sourceIndex < sourceSet.length; sourceIndex++) {
             sourceSet[sourceIndex]!.fromSrcset = true;
@@ -1230,11 +1411,17 @@ function updateSourceSetFor(img: ImageElement): SrcsetCandidate[] {
             if (child.hasAttribute('media')) {
               matches = mediaQueryListMatches(child.getAttribute('media'), viewport);
             }
-            if (matches && !(child.hasAttribute('type') &&
-                !imageSourcesSupportedType(child.getAttribute('type')))) {
+            if (
+              matches &&
+              !(
+                child.hasAttribute('type') && !imageSourcesSupportedType(child.getAttribute('type'))
+              )
+            ) {
               var childSizes = child.hasAttribute('sizes')
                 ? child.getAttribute('sizes')
-                : (img.hasAttribute('sizes') ? img.getAttribute('sizes') : null);
+                : img.hasAttribute('sizes')
+                  ? img.getAttribute('sizes')
+                  : null;
               var size = parseSizesAttribute(childSizes, img);
               normalizeSourceDensities(sourceSet, size);
               return sourceSet;
@@ -1251,7 +1438,9 @@ function updateSourceSetFor(img: ImageElement): SrcsetCandidate[] {
   return createSourceSet(defaultSource, srcset, sizes, img);
 }
 
-function selectImageSource(img: ImageElement | null | undefined): { url: string; density: number | null; fromSrcset: boolean } | null {
+function selectImageSource(
+  img: ImageElement | null | undefined,
+): { url: string; density: number | null; fromSrcset: boolean } | null {
   if (img === null || img === undefined || img.localName !== 'img') return null;
   var document = img.ownerDocument || globalThis.document;
   var sourceSet = updateSourceSetFor(img);
@@ -1268,7 +1457,9 @@ function selectImageSource(img: ImageElement | null | undefined): { url: string;
     }
     if (!seen) candidates.push(entry);
   }
-  candidates.sort(function (a: SrcsetCandidate, b: SrcsetCandidate) { return a.density! - b.density!; });
+  candidates.sort(function (a: SrcsetCandidate, b: SrcsetCandidate) {
+    return a.density! - b.density!;
+  });
   // The device pixel ratio used for selection is internal: a page can
   // replace `window.devicePixelRatio`, and that must not move the choice.
   var ratio = 1;
@@ -1283,11 +1474,15 @@ function selectImageSource(img: ImageElement | null | undefined): { url: string;
   if (selected.url === '') return null;
   var url = selected.url;
   try {
-    var base: string | null = document && typeof document.baseURI === 'string' &&
-      document.baseURI !== '' ? document.baseURI : null;
+    var base: string | null =
+      document && typeof document.baseURI === 'string' && document.baseURI !== ''
+        ? document.baseURI
+        : null;
     if (base === null) {
-      base = globalThis.location && typeof globalThis.location.href === 'string'
-        ? globalThis.location.href : null;
+      base =
+        globalThis.location && typeof globalThis.location.href === 'string'
+          ? globalThis.location.href
+          : null;
     }
     var resolved: URL | null = base === null ? null : new URL(url, base);
     if (resolved !== null) url = resolved.href;
@@ -1295,13 +1490,14 @@ function selectImageSource(img: ImageElement | null | undefined): { url: string;
     // A source that cannot resolve still selects the raw URL; the loader
     // reports the error instead of treating the element as having no source.
   }
-  return {url: url, density: selected.density,
-    fromSrcset: selected.fromSrcset === true};
+  return { url: url, density: selected.density, fromSrcset: selected.fromSrcset === true };
 }
 
 (globalThis as unknown as Record<string, unknown>)['__zipImageParseSrcset'] = parseSrcsetAttribute;
 (globalThis as unknown as Record<string, unknown>)['__zipImageSelectSource'] = selectImageSource;
-(globalThis as unknown as Record<string, unknown>)['__zipImageCurrentSrc'] = function (node: ImageElement | null | undefined) {
+(globalThis as unknown as Record<string, unknown>)['__zipImageCurrentSrc'] = function (
+  node: ImageElement | null | undefined,
+) {
   if (node === null || typeof node !== 'object' || node.localName !== 'img') {
     return '';
   }
@@ -1312,10 +1508,11 @@ function selectImageSource(img: ImageElement | null | undefined): { url: string;
   var selected = selectImageSource(node);
   return selected === null ? '' : selected.url;
 };
-(globalThis as unknown as Record<string, unknown>)['__zipImageSourceChanged'] = function (node: ImageElement | null | undefined): void {
+(globalThis as unknown as Record<string, unknown>)['__zipImageSourceChanged'] = function (
+  node: ImageElement | null | undefined,
+): void {
   if (node === null || typeof node !== 'object' || node.nodeType !== 1) return;
-  if (node.localName === 'image' &&
-      node.namespaceURI === 'http://www.w3.org/2000/svg') {
+  if (node.localName === 'image' && node.namespaceURI === 'http://www.w3.org/2000/svg') {
     if (typeof globalThis.__zipImageReload === 'function') {
       globalThis.__zipImageReload(node);
     }
@@ -1340,6 +1537,6 @@ if (globalThis.devicePixelRatio === undefined) {
     value: 1,
     writable: true,
     enumerable: true,
-    configurable: true
+    configurable: true,
   });
 }

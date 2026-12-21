@@ -1,4 +1,3 @@
-
 (function () {
   'use strict';
 
@@ -53,8 +52,11 @@
       var listener = list[index];
       try {
         if (typeof listener === 'function') listener.call(target, event);
-        else if (listener !== null && typeof listener === 'object' &&
-                 typeof (listener as ListenerObject).handleEvent === 'function') {
+        else if (
+          listener !== null &&
+          typeof listener === 'object' &&
+          typeof (listener as ListenerObject).handleEvent === 'function'
+        ) {
           (listener as { handleEvent(event: unknown): void }).handleEvent(event);
         }
       } catch (error) {}
@@ -73,10 +75,24 @@
 
   // Never-rendered SVG elements cannot take focus, even with a tabindex.
   var SVG_NEVER_RENDERED: Record<string, boolean> = {
-    defs: true, desc: true, metadata: true, title: true, symbol: true,
-    pattern: true, marker: true, mask: true, clipPath: true, filter: true,
-    linearGradient: true, radialGradient: true, style: true, script: true,
-    animate: true, animateMotion: true, animateTransform: true, set: true
+    defs: true,
+    desc: true,
+    metadata: true,
+    title: true,
+    symbol: true,
+    pattern: true,
+    marker: true,
+    mask: true,
+    clipPath: true,
+    filter: true,
+    linearGradient: true,
+    radialGradient: true,
+    style: true,
+    script: true,
+    animate: true,
+    animateMotion: true,
+    animateTransform: true,
+    set: true,
   };
 
   function isFocusable(element: Element | null | undefined): boolean {
@@ -85,22 +101,33 @@
     }
     var ns = element.namespaceURI;
     var localName = element.localName;
-    if (ns === 'http://www.w3.org/2000/svg' &&
-        SVG_NEVER_RENDERED[localName] === true) {
+    if (ns === 'http://www.w3.org/2000/svg' && SVG_NEVER_RENDERED[localName] === true) {
       return false;
     }
-    if (typeof (element as Element & { hasAttribute?: (name: string) => boolean }).hasAttribute === 'function' &&
-        (element as Element & { hasAttribute(name: string): boolean }).hasAttribute('tabindex')) {
+    if (
+      typeof (element as Element & { hasAttribute?: (name: string) => boolean }).hasAttribute ===
+        'function' &&
+      (element as Element & { hasAttribute(name: string): boolean }).hasAttribute('tabindex')
+    ) {
       return true;
     }
     var name = localName;
     if (name === 'a' || name === 'area') {
-      return typeof (element as Element & { hasAttribute?: (name: string) => boolean }).hasAttribute === 'function' &&
-        (element as Element & { hasAttribute(name: string): boolean }).hasAttribute('href');
+      return (
+        typeof (element as Element & { hasAttribute?: (name: string) => boolean }).hasAttribute ===
+          'function' &&
+        (element as Element & { hasAttribute(name: string): boolean }).hasAttribute('href')
+      );
     }
     if (ns === 'http://www.w3.org/2000/svg') return false;
-    return name === 'button' || name === 'input' || name === 'select' ||
-      name === 'textarea' || name === 'iframe' || name === 'summary';
+    return (
+      name === 'button' ||
+      name === 'input' ||
+      name === 'select' ||
+      name === 'textarea' ||
+      name === 'iframe' ||
+      name === 'summary'
+    );
   }
 
   var AUTOFOCUS_SEEN = new WeakSet<Element>();
@@ -108,8 +135,11 @@
   // Applies the autofocus attribute of a connected element once its document
   // has reached a stable state, as a browser does before the first frame.
   function processAutofocus(document: Document | null | undefined) {
-    if (document === null || document === undefined ||
-        typeof document.querySelectorAll !== 'function') {
+    if (
+      document === null ||
+      document === undefined ||
+      typeof document.querySelectorAll !== 'function'
+    ) {
       return;
     }
     var candidates: ArrayLike<Element> = [];
@@ -130,7 +160,8 @@
     }
   }
 
-  (globalThis as unknown as { __zipProcessAutofocus: unknown }).__zipProcessAutofocus = processAutofocus;
+  (globalThis as unknown as { __zipProcessAutofocus: unknown }).__zipProcessAutofocus =
+    processAutofocus;
 
   // The text of a `data:text/html` address, or null for any other address.
 
@@ -170,8 +201,7 @@
         var path = lowered.split('#')[0]!.split('?')[0]!;
         if (path.length > 4 && path.slice(-4) === '.svg') {
           try {
-            return page.implementation.createDocument(
-              'http://www.w3.org/2000/svg', 'svg', null);
+            return page.implementation.createDocument('http://www.w3.org/2000/svg', 'svg', null);
           } catch (error) {
             return null;
           }
@@ -197,21 +227,21 @@
     var path = lowered.split('#')[0]!.split('?')[0]!;
     if (path !== '' && path !== 'about:blank') return null;
     var page = globalThis.document;
-    if (page === null || page === undefined ||
-        typeof page.createElement !== 'function') {
+    if (page === null || page === undefined || typeof page.createElement !== 'function') {
       return null;
     }
     var host = page.body || page.documentElement;
-    if (host === null || host === undefined ||
-        typeof host.appendChild !== 'function') {
+    if (host === null || host === undefined || typeof host.appendChild !== 'function') {
       return null;
     }
     try {
       var frame = page.createElement('iframe');
       (frame as unknown as { __zipPopup?: boolean }).__zipPopup = true;
       (frame as unknown as { __zipPopupOpener?: unknown }).__zipPopupOpener = view;
-      if (typeof referrer === 'string') (frame as unknown as { __zipPopupReferrer?: string }).__zipPopupReferrer = referrer;
-      if (typeof policy === 'string') (frame as unknown as { __zipPopupPolicy?: string }).__zipPopupPolicy = policy;
+      if (typeof referrer === 'string')
+        (frame as unknown as { __zipPopupReferrer?: string }).__zipPopupReferrer = referrer;
+      if (typeof policy === 'string')
+        (frame as unknown as { __zipPopupPolicy?: string }).__zipPopupPolicy = policy;
       host.appendChild(frame);
       return frame.contentDocument;
     } catch (error) {
@@ -227,7 +257,15 @@
   // A window a page opened, as far as this realm can see it: its name, whether
   // it is closed, and the window that opened it. The engine owns its documents.
 
-  function WindowProxy(this: WindowProxyState, id: number, href: unknown, name: unknown, opener: unknown, referrer?: unknown, policy?: unknown) {
+  function WindowProxy(
+    this: WindowProxyState,
+    id: number,
+    href: unknown,
+    name: unknown,
+    opener: unknown,
+    referrer?: unknown,
+    policy?: unknown,
+  ) {
     Object.defineProperty(this, '__zipWindowId', { value: id, configurable: true });
     if (typeof referrer === 'string') {
       Object.defineProperty(this, '__zipPopupReferrer', { value: referrer, configurable: true });
@@ -240,17 +278,21 @@
     Object.defineProperty(this, 'location', {
       value: {
         href: href,
-        toString: function () { return href; }
+        toString: function () {
+          return href;
+        },
       },
       writable: false,
-      configurable: true
+      configurable: true,
     });
     // The `opener` of a window proxy is an own accessor, and the first write
     // replaces it with a data property, as the WindowProxy object does.
     Object.defineProperty(this, 'opener', {
-      get: function (this: WindowProxyState) { return this.__zipWindowOpener; },
+      get: function (this: WindowProxyState) {
+        return this.__zipWindowOpener;
+      },
       enumerable: true,
-      configurable: true
+      configurable: true,
     });
 
     // The document of an empty window or of a `data:` address lives in this
@@ -263,14 +305,16 @@
           if (made === null || made === undefined) {
             made = windowDocument(href);
             if (made !== null && made !== undefined) {
-              try { (made as unknown as { __zipDefaultView?: unknown }).__zipDefaultView = proxy; } catch (error) {}
+              try {
+                (made as unknown as { __zipDefaultView?: unknown }).__zipDefaultView = proxy;
+              } catch (error) {}
             }
           }
           proxy.__zipDocument = made;
         }
         return proxy.__zipDocument;
       },
-      configurable: true
+      configurable: true,
     });
 
     // A proxy delivers `message` to its own listeners: the page that holds it
@@ -279,9 +323,8 @@
       value: function postMessage(data: unknown, targetOrigin: unknown) {
         var init = {
           data: data,
-          origin: targetOrigin === undefined || targetOrigin === null
-            ? '' : String(targetOrigin),
-          source: view
+          origin: targetOrigin === undefined || targetOrigin === null ? '' : String(targetOrigin),
+          source: view,
         };
         var deliver = function () {
           var event = new MessageEvent('message', init as unknown as MessageEventInit);
@@ -291,7 +334,7 @@
         else deliver();
       },
       writable: true,
-      configurable: true
+      configurable: true,
     });
     Object.defineProperty(this, 'addEventListener', {
       value: function addEventListener(type: string, listener: unknown) {
@@ -300,7 +343,7 @@
         if (list.indexOf(listener) < 0) list.push(listener);
       },
       writable: true,
-      configurable: true
+      configurable: true,
     });
     Object.defineProperty(this, 'removeEventListener', {
       value: function removeEventListener(type: string, listener: unknown) {
@@ -309,29 +352,41 @@
         if (index >= 0) list.splice(index, 1);
       },
       writable: true,
-      configurable: true
+      configurable: true,
     });
     Object.defineProperty(this, 'onmessage', {
-      get: function () { return proxy.__zipOnMessage; },
-      set: function (value: unknown) { proxy.__zipOnMessage = value; },
+      get: function () {
+        return proxy.__zipOnMessage;
+      },
+      set: function (value: unknown) {
+        proxy.__zipOnMessage = value;
+      },
       enumerable: true,
-      configurable: true
+      configurable: true,
     });
     Object.defineProperty(this, 'onload', {
-      get: function () { return proxy.__zipOnload; },
-      set: function (value: unknown) { proxy.__zipOnload = value; },
+      get: function () {
+        return proxy.__zipOnload;
+      },
+      set: function (value: unknown) {
+        proxy.__zipOnload = value;
+      },
       enumerable: true,
-      configurable: true
+      configurable: true,
     });
     // The document of an opened window finishes loading in a later task.
     if (typeof setTimeout === 'function') {
       setTimeout(function () {
         if (proxy.__zipClosed === true) return;
         var event: Event | { type: string; target: WindowProxyState };
-        try { event = new Event('load'); }
-        catch (error) { event = { type: 'load', target: proxy }; }
-        try { Object.defineProperty(event, 'target', { value: proxy }); }
-        catch (error) {}
+        try {
+          event = new Event('load');
+        } catch (error) {
+          event = { type: 'load', target: proxy };
+        }
+        try {
+          Object.defineProperty(event, 'target', { value: proxy });
+        } catch (error) {}
         dispatchWindowEvent(proxy, 'load', event);
       }, 0);
     }
@@ -344,46 +399,58 @@
       set: function (target: WindowProxyState, key: string | symbol, value: unknown) {
         if (key === 'opener') {
           Object.defineProperty(target, 'opener', {
-            value: value, writable: true, enumerable: true, configurable: true
+            value: value,
+            writable: true,
+            enumerable: true,
+            configurable: true,
           });
           return true;
         }
         (target as unknown as Record<string | symbol, unknown>)[key] = value;
         return true;
-      }
+      },
     }) as WindowProxyState;
   }
 
   ['window', 'self', 'top', 'parent'].forEach(function (name: string) {
     Object.defineProperty(WindowProxy.prototype, name, {
-      get: function (this: WindowProxyState) { return this; },
-      configurable: true
+      get: function (this: WindowProxyState) {
+        return this;
+      },
+      configurable: true,
     });
   });
-
 
   Object.defineProperty(WindowProxy.prototype, 'closed', {
     get: function (this: WindowProxyState) {
       if (this.__zipClosed === true) return true;
       return globalThis.__zipWindowClosed(this.__zipWindowId) === true;
     },
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(WindowProxy.prototype, 'name', {
-    get: function (this: WindowProxyState) { return this.__zipWindowName; },
-    set: function (this: WindowProxyState, value: unknown) { this.__zipWindowName = String(value); },
-    configurable: true
+    get: function (this: WindowProxyState) {
+      return this.__zipWindowName;
+    },
+    set: function (this: WindowProxyState, value: unknown) {
+      this.__zipWindowName = String(value);
+    },
+    configurable: true,
   });
 
   Object.defineProperty(WindowProxy.prototype, 'opener', {
-    get: function (this: WindowProxyState) { return this.__zipWindowOpener; },
-    configurable: true
+    get: function (this: WindowProxyState) {
+      return this.__zipWindowOpener;
+    },
+    configurable: true,
   });
 
   Object.defineProperty(WindowProxy.prototype, 'length', {
-    get: function () { return 0; },
-    configurable: true
+    get: function () {
+      return 0;
+    },
+    configurable: true,
   });
 
   Object.defineProperty(WindowProxy.prototype, 'open', {
@@ -391,7 +458,7 @@
       return globalThis.open(url, target, features);
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(WindowProxy.prototype, 'close', {
@@ -400,48 +467,55 @@
       globalThis.__zipWindowClose(this.__zipWindowId);
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(WindowProxy.prototype, 'focus', {
     value: function focus() {},
     writable: true,
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(WindowProxy.prototype, 'blur', {
     value: function blur() {},
     writable: true,
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(view, 'focus', {
     value: function focus() {},
     writable: true,
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(view, 'blur', {
     value: function blur() {},
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(WindowProxy.prototype, 'requestAnimationFrame', {
-    value: function requestAnimationFrame(this: WindowProxyState, callback: ((time: number) => void) | null) {
+    value: function requestAnimationFrame(
+      this: WindowProxyState,
+      callback: ((time: number) => void) | null,
+    ) {
       var target: WindowProxyState = this;
       var run = function (time: number) {
-        try { processAutofocus(target.document); } catch (error) {}
+        try {
+          processAutofocus(target.document);
+        } catch (error) {}
         if (typeof callback === 'function') callback.call(globalThis, time);
       };
       if (typeof globalThis.requestAnimationFrame === 'function') {
         return globalThis.requestAnimationFrame(run);
       }
       if (typeof setTimeout === 'function') {
-        return setTimeout(function () { run(Date.now()); }, 0);
+        return setTimeout(function () {
+          run(Date.now());
+        }, 0);
       }
       run(Date.now());
       return 0;
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(WindowProxy.prototype, 'cancelAnimationFrame', {
@@ -451,14 +525,17 @@
       }
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
-
   Object.defineProperty(view, 'name', {
-    get: function () { return String(globalThis.__zipWindowName()); },
-    set: function (value) { globalThis.__zipSetWindowName(String(value)); },
-    configurable: true
+    get: function () {
+      return String(globalThis.__zipWindowName());
+    },
+    set: function (value) {
+      globalThis.__zipSetWindowName(String(value));
+    },
+    configurable: true,
   });
 
   Object.defineProperty(view, 'closed', {
@@ -468,7 +545,7 @@
       }
       return globalThis.__zipWindowClosed(-1) === true;
     },
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(view, 'opener', {
@@ -482,9 +559,16 @@
       if (!(id >= 0)) {
         return null;
       }
-      return windowProxy(new (WindowProxy as unknown as new (...args: unknown[]) => WindowProxyState)(id, '', '', null));
+      return windowProxy(
+        new (WindowProxy as unknown as new (...args: unknown[]) => WindowProxyState)(
+          id,
+          '',
+          '',
+          null,
+        ),
+      );
     },
-    configurable: true
+    configurable: true,
   });
 
   // `window.length` is [Replaceable]: a page may assign to it and read the
@@ -498,24 +582,30 @@
       }
       return count(globalThis.__zipFrameCount());
     },
-    set: function (value: unknown) { lengthOverride = value; },
-    configurable: true
+    set: function (value: unknown) {
+      lengthOverride = value;
+    },
+    configurable: true,
   });
 
   // The four target keywords, and only them: any other name that starts with
   // `_` names a window, so `_current` is a normal name.
   var RESERVED_TARGETS: Record<string, boolean> = {
-    '_blank': true, '_self': true, '_parent': true, '_top': true
+    _blank: true,
+    _self: true,
+    _parent: true,
+    _top: true,
   };
   // A named window that this page opened answers the same proxy object on a
   // later call with the same name, as a browsing context group does.
-  var OPENED: Record<string, WindowProxyState> = Object.create(null) as Record<string, WindowProxyState>;
-
+  var OPENED: Record<string, WindowProxyState> = Object.create(null) as Record<
+    string,
+    WindowProxyState
+  >;
 
   Object.defineProperty(view, 'open', {
     value: function open(url: unknown, target: unknown, features: unknown) {
-      if (typeof globalThis.__zipUnloading === 'function' &&
-          globalThis.__zipUnloading()) {
+      if (typeof globalThis.__zipUnloading === 'function' && globalThis.__zipUnloading()) {
         return null;
       }
       var href = url === undefined || url === null ? 'about:blank' : String(url);
@@ -525,10 +615,13 @@
       var trimmedHref = href.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
       if (trimmedHref.slice(0, 11).toLowerCase() === 'javascript:') {
         var cspDocument = globalThis.document || null;
-        if (cspDocument && typeof globalThis.__zipCSPAllowInline === 'function' &&
-            globalThis.__zipCSPAllowInline(
-              cspDocument, 'javascript', null, trimmedHref,
-              {sample: trimmedHref}) === false) {
+        if (
+          cspDocument &&
+          typeof globalThis.__zipCSPAllowInline === 'function' &&
+          globalThis.__zipCSPAllowInline(cspDocument, 'javascript', null, trimmedHref, {
+            sample: trimmedHref,
+          }) === false
+        ) {
           return null;
         }
         var jsSource = trimmedHref.slice(11);
@@ -557,13 +650,15 @@
           } else if (lowered === '_top' && view.top && (view.top as unknown) !== view) {
             targetWindow = view.top as unknown as typeof view;
           }
-          if (targetWindow !== view &&
-              typeof targetWindow.__zipNavigationNavigate === 'function') {
+          if (targetWindow !== view && typeof targetWindow.__zipNavigationNavigate === 'function') {
             var targetHref = href;
             try {
-              if (typeof globalThis.location === 'object' && globalThis.location !== null &&
-                  typeof globalThis.location.href === 'string' &&
-                  globalThis.location.href !== '') {
+              if (
+                typeof globalThis.location === 'object' &&
+                globalThis.location !== null &&
+                typeof globalThis.location.href === 'string' &&
+                globalThis.location.href !== ''
+              ) {
                 targetHref = new globalThis.URL(href, globalThis.location.href).href;
               }
             } catch (error) {}
@@ -572,15 +667,21 @@
               forcePush: true,
               carryState: true,
               userInitiated: false,
-              sourceElement: null
+              sourceElement: null,
             });
-          } else if (typeof view.__zipNavigationNavigate === 'function' &&
-              url !== undefined && url !== null) {
+          } else if (
+            typeof view.__zipNavigationNavigate === 'function' &&
+            url !== undefined &&
+            url !== null
+          ) {
             var selfHref = href;
             try {
-              if (typeof globalThis.location === 'object' && globalThis.location !== null &&
-                  typeof globalThis.location.href === 'string' &&
-                  globalThis.location.href !== '') {
+              if (
+                typeof globalThis.location === 'object' &&
+                globalThis.location !== null &&
+                typeof globalThis.location.href === 'string' &&
+                globalThis.location.href !== ''
+              ) {
                 selfHref = new globalThis.URL(href, globalThis.location.href).href;
               }
             } catch (error) {}
@@ -589,7 +690,7 @@
               forcePush: true,
               carryState: true,
               userInitiated: false,
-              sourceElement: null
+              sourceElement: null,
             });
           }
           return targetWindow;
@@ -598,16 +699,22 @@
         var opened = OPENED[name];
         if (opened !== undefined && opened.closed !== true) return opened;
         if (typeof globalThis.__zipFrameWindowByName === 'function') {
-          var frameWindow = globalThis.__zipFrameWindowByName(name) as unknown as {
-            __zipNavigationNavigate?: (href: string, options: Record<string, unknown>) => void;
-            location?: { href: string };
-          } | null | undefined;
+          var frameWindow = globalThis.__zipFrameWindowByName(name) as unknown as
+            | {
+                __zipNavigationNavigate?: (href: string, options: Record<string, unknown>) => void;
+                location?: { href: string };
+              }
+            | null
+            | undefined;
           if (frameWindow !== null && frameWindow !== undefined) {
             var absolute = href;
             try {
-              if (typeof globalThis.location === 'object' && globalThis.location !== null &&
-                  typeof globalThis.location.href === 'string' &&
-                  globalThis.location.href !== '') {
+              if (
+                typeof globalThis.location === 'object' &&
+                globalThis.location !== null &&
+                typeof globalThis.location.href === 'string' &&
+                globalThis.location.href !== ''
+              ) {
                 absolute = new globalThis.URL(href, globalThis.location.href).href;
               }
             } catch (error) {}
@@ -617,7 +724,7 @@
                 forcePush: true,
                 carryState: true,
                 userInitiated: false,
-                sourceElement: null
+                sourceElement: null,
               });
             } else if (frameWindow.location) {
               frameWindow.location.href = absolute;
@@ -632,12 +739,19 @@
       }
       // A reserved target such as `_blank` never names a window.
       var windowName = lowered === '_blank' ? '' : name;
-      var proxy = windowProxy(new (WindowProxy as unknown as new (...args: unknown[]) => WindowProxyState)(id, href, windowName, view));
+      var proxy = windowProxy(
+        new (WindowProxy as unknown as new (...args: unknown[]) => WindowProxyState)(
+          id,
+          href,
+          windowName,
+          view,
+        ),
+      );
       if (lowered !== '_blank') OPENED[name] = proxy;
       return proxy;
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   // Opens or reuses the top-level window that a form submission names with a
@@ -645,18 +759,32 @@
   // request that created it, as a form submission's request does.
 
   Object.defineProperty(view, '__zipOpenFormTarget', {
-    value: function openFormTarget(target: unknown, href: unknown, referrer: unknown, policy: unknown) {
+    value: function openFormTarget(
+      target: unknown,
+      href: unknown,
+      referrer: unknown,
+      policy: unknown,
+    ) {
       var name = String(target);
       var opened = OPENED[name];
       if (opened !== undefined && opened.closed !== true) return opened;
       var id = Number(globalThis.__zipWindowOpen(href, name, ''));
       if (!(id >= 0)) return null;
-      var proxy = windowProxy(new (WindowProxy as unknown as new (...args: unknown[]) => WindowProxyState)(id, href, name, view, referrer, policy));
+      var proxy = windowProxy(
+        new (WindowProxy as unknown as new (...args: unknown[]) => WindowProxyState)(
+          id,
+          href,
+          name,
+          view,
+          referrer,
+          policy,
+        ),
+      );
       OPENED[name] = proxy;
       return proxy;
     },
     writable: false,
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(view, 'close', {
@@ -665,9 +793,8 @@
       globalThis.__zipWindowClose(-1);
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
-
 
   // `navigator.cookieEnabled` says whether the document may store a cookie.
   // A frame without cookie access keeps the legacy answer, true, because its
@@ -676,13 +803,15 @@
     Object.defineProperty(view, 'navigator', {
       value: {},
       writable: true,
-      configurable: true
+      configurable: true,
     });
   }
   Object.defineProperty(globalThis.navigator, 'cookieEnabled', {
-    get: function () { return true; },
+    get: function () {
+      return true;
+    },
     enumerable: true,
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(globalThis.navigator, 'sendBeacon', {
     value: function sendBeacon(url: string) {
@@ -692,7 +821,7 @@
       return false;
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   // The window is an instance of `Window`, whose prototype inherits
@@ -701,11 +830,15 @@
   var Window = function Window() {};
   Window.prototype = WindowProto;
   Object.defineProperty(WindowProto, 'constructor', {
-    value: Window, writable: true, configurable: true
+    value: Window,
+    writable: true,
+    configurable: true,
   });
   Object.setPrototypeOf(globalThis, WindowProto);
   Object.defineProperty(globalThis, 'Window', {
-    value: Window, writable: true, configurable: true
+    value: Window,
+    writable: true,
+    configurable: true,
   });
 
   // `window.stop()` stops the open loads of the document; the asynchronous
@@ -720,6 +853,6 @@
       }
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 })();

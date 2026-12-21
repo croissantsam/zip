@@ -17,8 +17,20 @@ fn main() {
         "package-lock.json",
         "scripts/editor-types.mjs",
         "scripts/webidl-dts.mjs",
+        "scripts/webidl-supplement.d.ts",
+        "../tests/wpt/resources/webidl2/lib/webidl2.js",
     ] {
         let path = manifest_dir.join(name);
+        if path.exists() {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
+
+    let interfaces_dir = manifest_dir.join("../tests/wpt/interfaces");
+    println!("cargo:rerun-if-changed={}", interfaces_dir.display());
+    let mut interfaces = Vec::new();
+    collect(&interfaces_dir, ".idl", &mut interfaces);
+    for path in &interfaces {
         println!("cargo:rerun-if-changed={}", path.display());
     }
 

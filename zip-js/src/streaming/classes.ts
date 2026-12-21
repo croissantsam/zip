@@ -2,13 +2,35 @@
   'use strict';
 
   interface StreamInfo {
-    external: boolean; url: string; classic: boolean; module: boolean; defer: boolean; async: boolean;
+    external: boolean;
+    url: string;
+    classic: boolean;
+    module: boolean;
+    defer: boolean;
+    async: boolean;
   }
-  interface ScriptElementLike extends Element { text?: string; type?: string; }
-  interface EventLikeObject { type: string; message?: string; cancelable?: boolean; }
-  interface DeferredItem { node: ScriptElementLike; url?: string | null; }
-  interface StreamControl { resolve: (value?: unknown) => void; reject: (reason?: unknown) => void; receiver: Element; }
-  interface TrustedBase { __zipTrustedKind: string; __zipTrustedValue: string; }
+  interface ScriptElementLike extends Element {
+    text?: string;
+    type?: string;
+  }
+  interface EventLikeObject {
+    type: string;
+    message?: string;
+    cancelable?: boolean;
+  }
+  interface DeferredItem {
+    node: ScriptElementLike;
+    url?: string | null;
+  }
+  interface StreamControl {
+    resolve: (value?: unknown) => void;
+    reject: (reason?: unknown) => void;
+    receiver: Element;
+  }
+  interface TrustedBase {
+    __zipTrustedKind: string;
+    __zipTrustedValue: string;
+  }
   interface PolicyCallbacks {
     createHTML?: (this: unknown, ...args: unknown[]) => unknown;
     createScript?: (this: unknown, ...args: unknown[]) => unknown;
@@ -24,9 +46,13 @@
     createScriptURL?: (input: unknown) => unknown;
     createParserOptions?: (options: unknown, type: string, sink: string) => unknown;
   }
-  interface SanitizerLike { __zipSanitizerConfig?: Record<string, unknown>; }
+  interface SanitizerLike {
+    __zipSanitizerConfig?: Record<string, unknown>;
+  }
 
-  if ((globalThis as unknown as { __zipHtmlStreamClasses?: boolean }).__zipHtmlStreamClasses === true) {
+  if (
+    (globalThis as unknown as { __zipHtmlStreamClasses?: boolean }).__zipHtmlStreamClasses === true
+  ) {
     return;
   }
   (globalThis as unknown as { __zipHtmlStreamClasses?: boolean }).__zipHtmlStreamClasses = true;
@@ -37,31 +63,48 @@
   var STREAM_CONTROLS = new Map<unknown, StreamControl>();
 
   function streamScriptInfo(node: Element): StreamInfo | null {
-    if (node === null || typeof node !== 'object' || node.nodeType !== 1 ||
-        node.localName !== 'script') {
+    if (
+      node === null ||
+      typeof node !== 'object' ||
+      node.nodeType !== 1 ||
+      node.localName !== 'script'
+    ) {
       return null;
     }
     var type = node.getAttribute('type');
     var typeText = type === null ? '' : String(type).trim().toLowerCase();
-    var classic = typeText === '' || typeText === 'text/javascript' ||
-      typeText === 'application/javascript' || typeText === 'application/ecmascript' ||
-      typeText === 'application/x-ecmascript' || typeText === 'application/x-javascript' ||
-      typeText === 'text/ecmascript' || typeText === 'text/javascript1.0' ||
-      typeText === 'text/javascript1.1' || typeText === 'text/javascript1.2' ||
-      typeText === 'text/javascript1.3' || typeText === 'text/javascript1.4' ||
-      typeText === 'text/javascript1.5' || typeText === 'text/jscript' ||
-      typeText === 'text/livescript' || typeText === 'text/x-ecmascript' ||
+    var classic =
+      typeText === '' ||
+      typeText === 'text/javascript' ||
+      typeText === 'application/javascript' ||
+      typeText === 'application/ecmascript' ||
+      typeText === 'application/x-ecmascript' ||
+      typeText === 'application/x-javascript' ||
+      typeText === 'text/ecmascript' ||
+      typeText === 'text/javascript1.0' ||
+      typeText === 'text/javascript1.1' ||
+      typeText === 'text/javascript1.2' ||
+      typeText === 'text/javascript1.3' ||
+      typeText === 'text/javascript1.4' ||
+      typeText === 'text/javascript1.5' ||
+      typeText === 'text/jscript' ||
+      typeText === 'text/livescript' ||
+      typeText === 'text/x-ecmascript' ||
       typeText === 'text/x-javascript';
     var module = typeText === 'module';
     var src = node.getAttribute('src');
-    if ((src === null || String(src).trim() === '') &&
-        node.namespaceURI === 'http://www.w3.org/2000/svg' &&
-        node.localName === 'script') {
+    if (
+      (src === null || String(src).trim() === '') &&
+      node.namespaceURI === 'http://www.w3.org/2000/svg' &&
+      node.localName === 'script'
+    ) {
       src = node.getAttribute('href');
       if (src === null || src === undefined) {
         try {
           src = node.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
-        } catch (error) { src = null; }
+        } catch (error) {
+          src = null;
+        }
       }
       if (src === null || src === undefined) src = node.getAttribute('xlink:href');
     }
@@ -90,31 +133,53 @@
       classic: classic,
       module: module,
       defer: node.hasAttribute('defer'),
-      async: node.hasAttribute('async')
+      async: node.hasAttribute('async'),
     };
   }
-  (globalThis as unknown as { __zipStreamScriptInfo: (node: Element) => StreamInfo | null }).__zipStreamScriptInfo = streamScriptInfo;
+  (
+    globalThis as unknown as { __zipStreamScriptInfo: (node: Element) => StreamInfo | null }
+  ).__zipStreamScriptInfo = streamScriptInfo;
 
   var STREAM_PENDING_SCRIPTS = new WeakSet<Element>();
-  (globalThis as unknown as { __zipStreamNoteInserted: (nodes: ArrayLike<Element> | null | undefined) => void }).__zipStreamNoteInserted = function (nodes: ArrayLike<Element> | null | undefined) {
+  (
+    globalThis as unknown as {
+      __zipStreamNoteInserted: (nodes: ArrayLike<Element> | null | undefined) => void;
+    }
+  ).__zipStreamNoteInserted = function (nodes: ArrayLike<Element> | null | undefined) {
     if (nodes === null || nodes === undefined) return;
     for (var index = 0; index < nodes.length; index++) {
       var node = nodes[index]!;
-      if (node && node.nodeType === 1 && node.localName === 'script' &&
-          node.isConnected !== true) {
+      if (node && node.nodeType === 1 && node.localName === 'script' && node.isConnected !== true) {
         STREAM_PENDING_SCRIPTS.add(node);
       }
     }
   };
-  (globalThis as unknown as { __zipStreamEvalScript: (node: ScriptElementLike, text: string, ignoreWrites: boolean) => string | null }).__zipStreamEvalScript = function (node: ScriptElementLike, text: string, ignoreWrites: boolean): string | null {
+  (
+    globalThis as unknown as {
+      __zipStreamEvalScript: (
+        node: ScriptElementLike,
+        text: string,
+        ignoreWrites: boolean,
+      ) => string | null;
+    }
+  ).__zipStreamEvalScript = function (
+    node: ScriptElementLike,
+    text: string,
+    ignoreWrites: boolean,
+  ): string | null {
     var doc = node && node.ownerDocument ? node.ownerDocument : globalThis.document;
     var view = doc && doc.defaultView ? doc.defaultView : globalThis;
     var scriptDoc = null;
     if (doc && typeof globalThis.__zipEnterCurrentScript === 'function') {
       scriptDoc = globalThis.__zipEnterCurrentScript(node);
     }
-    var previousIgnore = (globalThis as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }).__zipIgnoreDestructiveWrites;
-    if (ignoreWrites) (globalThis as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }).__zipIgnoreDestructiveWrites = true;
+    var previousIgnore = (
+      globalThis as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }
+    ).__zipIgnoreDestructiveWrites;
+    if (ignoreWrites)
+      (
+        globalThis as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }
+      ).__zipIgnoreDestructiveWrites = true;
     try {
       var runner = globalThis.__zipEvalTrusted;
       if (typeof runner === 'function') runner(text);
@@ -122,16 +187,24 @@
       else (0, eval)(text);
       return null;
     } catch (error) {
-      return String(error && (error as { message?: unknown }).message !== undefined ? (error as { message?: unknown }).message : error);
+      return String(
+        error && (error as { message?: unknown }).message !== undefined
+          ? (error as { message?: unknown }).message
+          : error,
+      );
     } finally {
-      if (ignoreWrites) (globalThis as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }).__zipIgnoreDestructiveWrites = previousIgnore;
-      if (scriptDoc !== null &&
-          typeof globalThis.__zipLeaveCurrentScript === 'function') {
+      if (ignoreWrites)
+        (
+          globalThis as unknown as { __zipIgnoreDestructiveWrites?: boolean | undefined }
+        ).__zipIgnoreDestructiveWrites = previousIgnore;
+      if (scriptDoc !== null && typeof globalThis.__zipLeaveCurrentScript === 'function') {
         globalThis.__zipLeaveCurrentScript(scriptDoc);
       }
     }
   };
-  (globalThis as unknown as { __zipStreamReportError: (message: unknown) => void }).__zipStreamReportError = function (message: unknown) {
+  (
+    globalThis as unknown as { __zipStreamReportError: (message: unknown) => void }
+  ).__zipStreamReportError = function (message: unknown) {
     var event: EventLikeObject;
     try {
       event = new Event('error', { cancelable: true }) as unknown as EventLikeObject;
@@ -140,10 +213,14 @@
       event = { type: 'error', message: String(message) };
     }
     if (typeof globalThis.dispatchEvent === 'function') {
-      try { globalThis.dispatchEvent(event as unknown as Event); } catch (ignored) {}
+      try {
+        globalThis.dispatchEvent(event as unknown as Event);
+      } catch (ignored) {}
     }
   };
-  (globalThis as unknown as { __zipStreamPrepareScript: (node: ScriptElementLike) => boolean }).__zipStreamPrepareScript = function (node: ScriptElementLike) {
+  (
+    globalThis as unknown as { __zipStreamPrepareScript: (node: ScriptElementLike) => boolean }
+  ).__zipStreamPrepareScript = function (node: ScriptElementLike) {
     if (!STREAM_PENDING_SCRIPTS.has(node)) return false;
     STREAM_PENDING_SCRIPTS.delete(node);
     if (globalThis.__zipScriptHasStarted(node) === true) return true;
@@ -160,16 +237,22 @@
       return true;
     }
     globalThis.__zipScriptMarkStarted(node);
-    loadStreamScript(info.url, function (text: string | null, contentType: string | null, nosniff: boolean) {
-      if (text === null || text === undefined || text === '') return;
-      if (node.isConnected !== true) return;
-      var message = globalThis.__zipStreamEvalScript(node, text, true);
-      if (message !== null) globalThis.__zipStreamReportError(message);
-    });
+    loadStreamScript(
+      info.url,
+      function (text: string | null, contentType: string | null, nosniff: boolean) {
+        if (text === null || text === undefined || text === '') return;
+        if (node.isConnected !== true) return;
+        var message = globalThis.__zipStreamEvalScript(node, text, true);
+        if (message !== null) globalThis.__zipStreamReportError(message);
+      },
+    );
     return true;
   };
 
-  function loadStreamScript(url: string, callback: (text: string | null, contentType: string | null, nosniff: boolean) => void): void {
+  function loadStreamScript(
+    url: string,
+    callback: (text: string | null, contentType: string | null, nosniff: boolean) => void,
+  ): void {
     var settled = false;
     var timer: number | null = null;
     var done = function (text: string | null, contentType: string | null, nosniff: boolean) {
@@ -178,53 +261,80 @@
       if (timer !== null) clearTimeout(timer);
       callback(text, contentType, nosniff);
     };
-    timer = setTimeout(function () { done(null, null, false); }, 1000);
+    timer = setTimeout(function () {
+      done(null, null, false);
+    }, 1000);
     if (url.indexOf('data:') === 0) {
-      var loaded = typeof globalThis.__zipLoadScriptSource === 'function'
-        ? globalThis.__zipLoadScriptSource(url) as unknown[] | null | undefined : undefined;
-      var text = loaded && typeof loaded[0] === 'string' ? loaded[0] as string : null;
-      var contentType = loaded && loaded[1] !== undefined ? loaded[1] as string : null;
+      var loaded =
+        typeof globalThis.__zipLoadScriptSource === 'function'
+          ? (globalThis.__zipLoadScriptSource(url) as unknown[] | null | undefined)
+          : undefined;
+      var text = loaded && typeof loaded[0] === 'string' ? (loaded[0] as string) : null;
+      var contentType = loaded && loaded[1] !== undefined ? (loaded[1] as string) : null;
       var nosniff = loaded ? loaded[2] === true : false;
-      Promise.resolve().then(function () { done(text, contentType, nosniff); });
+      Promise.resolve().then(function () {
+        done(text, contentType, nosniff);
+      });
       return;
     }
     if (typeof globalThis.fetch !== 'function') {
-      Promise.resolve().then(function () { done(null, null, false); });
+      Promise.resolve().then(function () {
+        done(null, null, false);
+      });
       return;
     }
     try {
-      globalThis.fetch(url).then(function (response) {
-        if (!response || response.ok === false) {
+      globalThis.fetch(url).then(
+        function (response) {
+          if (!response || response.ok === false) {
+            done(null, null, false);
+            return;
+          }
+          var contentType: string | null = null;
+          try {
+            contentType =
+              response.headers && response.headers.get
+                ? response.headers.get('content-type')
+                : null;
+          } catch (ignored) {}
+          response.text().then(
+            function (text: string) {
+              done(text, contentType, false);
+            },
+            function () {
+              done(null, null, false);
+            },
+          );
+        },
+        function () {
           done(null, null, false);
-          return;
-        }
-        var contentType: string | null = null;
-        try {
-          contentType = response.headers && response.headers.get
-            ? response.headers.get('content-type') : null;
-        } catch (ignored) {}
-        response.text().then(function (text: string) {
-          done(text, contentType, false);
-        }, function () {
-          done(null, null, false);
-        });
-      }, function () {
+        },
+      );
+    } catch (error) {
+      Promise.resolve().then(function () {
         done(null, null, false);
       });
-    } catch (error) {
-      Promise.resolve().then(function () { done(null, null, false); });
     }
   }
 
-  (globalThis as unknown as { __zipStreamFetchScript: (handle: unknown, token: string, url: string) => void }).__zipStreamFetchScript = function (handle: unknown, token: string, url: string) {
-    loadStreamScript(url, function (text: string | null, contentType: string | null, nosniff: boolean) {
-      if (typeof globalThis.__zipStreamScriptReady === 'function') {
-        globalThis.__zipStreamScriptReady(handle, token, text, contentType, nosniff);
-      }
-    });
+  (
+    globalThis as unknown as {
+      __zipStreamFetchScript: (handle: unknown, token: string, url: string) => void;
+    }
+  ).__zipStreamFetchScript = function (handle: unknown, token: string, url: string) {
+    loadStreamScript(
+      url,
+      function (text: string | null, contentType: string | null, nosniff: boolean) {
+        if (typeof globalThis.__zipStreamScriptReady === 'function') {
+          globalThis.__zipStreamScriptReady(handle, token, text, contentType, nosniff);
+        }
+      },
+    );
   };
 
-  (globalThis as unknown as { __zipStreamInlineReady: (handle: unknown, token: string) => void }).__zipStreamInlineReady = function (handle: unknown, token: string) {
+  (
+    globalThis as unknown as { __zipStreamInlineReady: (handle: unknown, token: string) => void }
+  ).__zipStreamInlineReady = function (handle: unknown, token: string) {
     queueMicrotask(function () {
       if (typeof globalThis.__zipStreamInlineReadyNative === 'function') {
         globalThis.__zipStreamInlineReadyNative(handle, token);
@@ -238,7 +348,9 @@
       var doc = node.ownerDocument;
       var maps = doc!.querySelectorAll('script[type="importmap"]');
       for (var index = 0; index < maps.length; index++) {
-        var parsed = JSON.parse((maps[index] as unknown as { text: string }).text) as { imports?: Record<string, string> } | null;
+        var parsed = JSON.parse((maps[index] as unknown as { text: string }).text) as {
+          imports?: Record<string, string>;
+        } | null;
         var entries = parsed && parsed.imports ? parsed.imports : {};
         for (var key in entries) {
           if (Object.prototype.hasOwnProperty.call(entries, key)) imports[key] = entries[key]!;
@@ -248,15 +360,26 @@
     return imports;
   }
   function streamRewriteImports(source: string, imports: Record<string, string>): string {
-    return source.replace(/(from\s*["'])([^"']+)(["'])/g, function (match: string, before: string, specifier: string, after: string): string {
-      return imports[specifier] ? before + imports[specifier]! + after : match;
-    }).replace(/(import\s*["'])([^"']+)(["'])/g, function (match: string, before: string, specifier: string, after: string): string {
-      return imports[specifier] ? before + imports[specifier]! + after : match;
-    });
+    return source
+      .replace(
+        /(from\s*["'])([^"']+)(["'])/g,
+        function (match: string, before: string, specifier: string, after: string): string {
+          return imports[specifier] ? before + imports[specifier]! + after : match;
+        },
+      )
+      .replace(
+        /(import\s*["'])([^"']+)(["'])/g,
+        function (match: string, before: string, specifier: string, after: string): string {
+          return imports[specifier] ? before + imports[specifier]! + after : match;
+        },
+      );
   }
   function runStreamModule(item: DeferredItem, done: () => void): void {
     var execute = function (source: string | null | undefined) {
-      if (typeof source !== 'string' || source === '') { done(); return; }
+      if (typeof source !== 'string' || source === '') {
+        done();
+        return;
+      }
       var imports = streamImportMap(item.node);
       var rewritten = streamRewriteImports(source, imports);
       var match = /import\s*\{([^}]*)\}\s*from\s*["']([^"']+)["'];?/.exec(rewritten);
@@ -266,44 +389,79 @@
         done();
         return;
       }
-      var names = match[1]!.split(',').map(function (name: string) {
-        return name.trim().split(/\s+as\s+/).pop()!;
-      }).filter(function (name: string) { return name !== ''; });
+      var names = match[1]!
+        .split(',')
+        .map(function (name: string) {
+          return name
+            .trim()
+            .split(/\s+as\s+/)
+            .pop()!;
+        })
+        .filter(function (name: string) {
+          return name !== '';
+        });
       var specifier = match[2]!;
       var dependency = imports[specifier] || specifier;
-      loadStreamScript(dependency, function (dependencySource: string | null, contentType: string | null, nosniff: boolean) {
-        if (typeof dependencySource !== 'string') { done(); return; }
-        var exported = dependencySource.replace(
-          /export\s+(const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/g,
-          '$1 $2'
-        );
-        var values: unknown;
-        try {
-          values = new Function(exported + '\nreturn {' +
-            names.map(function (name: string) { return name + ':' + name; }).join(',') + '};')();
-        } catch (error) {
-          globalThis.__zipStreamReportError(error && (error as { message?: unknown }).message ? (error as { message?: unknown }).message : String(error));
+      loadStreamScript(
+        dependency,
+        function (dependencySource: string | null, contentType: string | null, nosniff: boolean) {
+          if (typeof dependencySource !== 'string') {
+            done();
+            return;
+          }
+          var exported = dependencySource.replace(
+            /export\s+(const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/g,
+            '$1 $2',
+          );
+          var values: unknown;
+          try {
+            values = new Function(
+              exported +
+                '\nreturn {' +
+                names
+                  .map(function (name: string) {
+                    return name + ':' + name;
+                  })
+                  .join(',') +
+                '};',
+            )();
+          } catch (error) {
+            globalThis.__zipStreamReportError(
+              error && (error as { message?: unknown }).message
+                ? (error as { message?: unknown }).message
+                : String(error),
+            );
+            done();
+            return;
+          }
+          (globalThis as unknown as { __zipModuleValues?: unknown }).__zipModuleValues = values;
+          var prefix = names
+            .map(function (name: string) {
+              return 'var ' + name + ' = __zipModuleValues[' + JSON.stringify(name) + '];';
+            })
+            .join('');
+          var rest = rewritten.replace(match![0], '');
+          var result = globalThis.__zipStreamEvalScript(item.node, prefix + rest, true);
+          delete (globalThis as unknown as { __zipModuleValues?: unknown }).__zipModuleValues;
+          if (result !== null) globalThis.__zipStreamReportError(result);
           done();
-          return;
-        }
-        (globalThis as unknown as { __zipModuleValues?: unknown }).__zipModuleValues = values;
-        var prefix = names.map(function (name: string) {
-          return 'var ' + name + ' = __zipModuleValues[' + JSON.stringify(name) + '];';
-        }).join('');
-        var rest = rewritten.replace(match![0], '');
-        var result = globalThis.__zipStreamEvalScript(item.node, prefix + rest, true);
-        delete (globalThis as unknown as { __zipModuleValues?: unknown }).__zipModuleValues;
-        if (result !== null) globalThis.__zipStreamReportError(result);
-        done();
-      });
+        },
+      );
     };
     if (item.url) {
-      loadStreamScript(item.url, function (text: string | null, contentType: string | null, nosniff: boolean) { execute(text); });
+      loadStreamScript(
+        item.url,
+        function (text: string | null, contentType: string | null, nosniff: boolean) {
+          execute(text);
+        },
+      );
     } else {
       execute(item.node.text);
     }
   }
-  (globalThis as unknown as { __zipStreamRunDeferred: (items: DeferredItem[]) => void }).__zipStreamRunDeferred = function (items: DeferredItem[]) {
+  (
+    globalThis as unknown as { __zipStreamRunDeferred: (items: DeferredItem[]) => void }
+  ).__zipStreamRunDeferred = function (items: DeferredItem[]) {
     function next(index: number): void {
       if (index >= items.length) {
         return;
@@ -311,21 +469,30 @@
       var item = items[index]!;
       setTimeout(function () {
         if (item.node && item.node.type === 'module') {
-          runStreamModule(item, function () { next(index + 1); });
+          runStreamModule(item, function () {
+            next(index + 1);
+          });
           return;
         }
-        loadStreamScript(item.url!, function (text: string | null, contentType: string | null, nosniff: boolean) {
-          if (typeof globalThis.__zipStreamDeferredReady === 'function') {
-            globalThis.__zipStreamDeferredReady(item.node, text, contentType, nosniff);
-          }
-          next(index + 1);
-        });
+        loadStreamScript(
+          item.url!,
+          function (text: string | null, contentType: string | null, nosniff: boolean) {
+            if (typeof globalThis.__zipStreamDeferredReady === 'function') {
+              globalThis.__zipStreamDeferredReady(item.node, text, contentType, nosniff);
+            }
+            next(index + 1);
+          },
+        );
       }, 0);
     }
     next(0);
   };
 
-  (globalThis as unknown as { __zipStreamFireScriptEvent: (node: Element | null | undefined, type: string) => void }).__zipStreamFireScriptEvent = function (node: Element | null | undefined, type: string) {
+  (
+    globalThis as unknown as {
+      __zipStreamFireScriptEvent: (node: Element | null | undefined, type: string) => void;
+    }
+  ).__zipStreamFireScriptEvent = function (node: Element | null | undefined, type: string) {
     if (node === null || typeof node !== 'object') {
       return;
     }
@@ -335,13 +502,19 @@
     }
   };
 
-  (globalThis as unknown as { __zipStreamFinishClose: (handle: unknown, result: unknown) => void }).__zipStreamFinishClose = function (handle: unknown, result: unknown) {
+  (
+    globalThis as unknown as { __zipStreamFinishClose: (handle: unknown, result: unknown) => void }
+  ).__zipStreamFinishClose = function (handle: unknown, result: unknown) {
     var pending = STREAM_CONTROLS.get(handle);
     if (pending === undefined) {
       return;
     }
     STREAM_CONTROLS.delete(handle);
-    if (result !== null && typeof result === 'object' && (result as { __zipStreamError?: boolean }).__zipStreamError === true) {
+    if (
+      result !== null &&
+      typeof result === 'object' &&
+      (result as { __zipStreamError?: boolean }).__zipStreamError === true
+    ) {
       try {
         errorFor(pending.receiver, result);
       } catch (error) {
@@ -366,7 +539,7 @@
         if (value) this.setAttribute('defer', '');
         else this.removeAttribute('defer');
       },
-      configurable: true
+      configurable: true,
     });
     Object.defineProperty(proto, 'async', {
       get: function (this: ScriptElementLike) {
@@ -376,8 +549,10 @@
         }
         if (this.getAttribute('async') !== null) return true;
         if (this.isConnected !== true) return true;
-        return typeof globalThis.__zipScriptForceAsync === 'function' &&
-          globalThis.__zipScriptForceAsync(this) === true;
+        return (
+          typeof globalThis.__zipScriptForceAsync === 'function' &&
+          globalThis.__zipScriptForceAsync(this) === true
+        );
       },
       set: function (this: ScriptElementLike, value: unknown) {
         if (this.localName !== 'script') return;
@@ -387,7 +562,7 @@
         if (value) this.setAttribute('async', '');
         else this.removeAttribute('async');
       },
-      configurable: true
+      configurable: true,
     });
   }
   installScriptAccessors(Element.prototype);
@@ -398,8 +573,12 @@
     this.__zipTrustedKind = kind;
     this.__zipTrustedValue = String(value);
   }
-  trustedValue.prototype.toString = function (this: TrustedBase) { return this.__zipTrustedValue; };
-  trustedValue.prototype.valueOf = function (this: TrustedBase) { return this.__zipTrustedValue; };
+  trustedValue.prototype.toString = function (this: TrustedBase) {
+    return this.__zipTrustedValue;
+  };
+  trustedValue.prototype.valueOf = function (this: TrustedBase) {
+    return this.__zipTrustedValue;
+  };
   function TrustedHTML(this: TrustedBase, value: unknown) {
     if (!(this instanceof TrustedHTML)) throw new TypeError('Illegal constructor');
     trustedValue.call(this, 'TrustedHTML', value);
@@ -423,12 +602,16 @@
     TRUSTED_OPTIONS.set(this, options === undefined ? {} : options);
   }
   Object.defineProperty(TrustedHTMLParserOptions.prototype, Symbol.toStringTag, {
-    value: 'TrustedHTMLParserOptions', configurable: true
+    value: 'TrustedHTMLParserOptions',
+    configurable: true,
   });
   function wrapTrusted(kind: string, value: unknown): TrustedBase {
-    if (kind === 'createHTML') return new (TrustedHTML as unknown as new (value: unknown) => TrustedBase)(value);
-    if (kind === 'createScript') return new (TrustedScript as unknown as new (value: unknown) => TrustedBase)(value);
-    if (kind === 'createScriptURL') return new (TrustedScriptURL as unknown as new (value: unknown) => TrustedBase)(value);
+    if (kind === 'createHTML')
+      return new (TrustedHTML as unknown as new (value: unknown) => TrustedBase)(value);
+    if (kind === 'createScript')
+      return new (TrustedScript as unknown as new (value: unknown) => TrustedBase)(value);
+    if (kind === 'createScriptURL')
+      return new (TrustedScriptURL as unknown as new (value: unknown) => TrustedBase)(value);
     return new (TrustedHTMLParserOptions as unknown as new (value: unknown) => TrustedBase)(value);
   }
   function makePolicy(name: string, rules: unknown): TrustedPolicy {
@@ -438,7 +621,10 @@
       for (var index = 0; index < names.length; index++) {
         var key = names[index]!;
         if (typeof (rules as Record<string, unknown>)[key] === 'function') {
-          callbacks[key] = (rules as Record<string, unknown>)[key] as (this: unknown, ...args: unknown[]) => unknown;
+          callbacks[key] = (rules as Record<string, unknown>)[key] as (
+            this: unknown,
+            ...args: unknown[]
+          ) => unknown;
         }
       }
     }
@@ -449,27 +635,34 @@
         if (callbacks.createHTML === undefined) {
           throw new TypeError("Policy '" + name + "' does not define createHTML");
         }
-        return new (TrustedHTML as unknown as new (value: unknown) => TrustedBase)(callbacks.createHTML.call(undefined, String(input)));
+        return new (TrustedHTML as unknown as new (value: unknown) => TrustedBase)(
+          callbacks.createHTML.call(undefined, String(input)),
+        );
       },
       createScript: function (input: unknown) {
         if (callbacks.createScript === undefined) {
           throw new TypeError("Policy '" + name + "' does not define createScript");
         }
-        return new (TrustedScript as unknown as new (value: unknown) => TrustedBase)(callbacks.createScript.call(undefined, String(input)));
+        return new (TrustedScript as unknown as new (value: unknown) => TrustedBase)(
+          callbacks.createScript.call(undefined, String(input)),
+        );
       },
       createScriptURL: function (input: unknown) {
         if (callbacks.createScriptURL === undefined) {
           throw new TypeError("Policy '" + name + "' does not define createScriptURL");
         }
-        return new (TrustedScriptURL as unknown as new (value: unknown) => TrustedBase)(callbacks.createScriptURL.call(undefined, String(input)));
+        return new (TrustedScriptURL as unknown as new (value: unknown) => TrustedBase)(
+          callbacks.createScriptURL.call(undefined, String(input)),
+        );
       },
       createParserOptions: function (options: unknown, type: string, sink: string) {
         if (callbacks.createParserOptions === undefined) {
           throw new TypeError("Policy '" + name + "' does not define createParserOptions");
         }
         return new (TrustedHTMLParserOptions as unknown as new (value: unknown) => TrustedBase)(
-          callbacks.createParserOptions.call(undefined, options, type, sink));
-      }
+          callbacks.createParserOptions.call(undefined, options, type, sink),
+        );
+      },
     };
   }
   var trustedTypesObject = {
@@ -481,20 +674,28 @@
       var policy = makePolicy(key, rules);
       trustedPolicies.set(key, policy);
       return policy;
-    }
+    },
   };
   (globalThis as unknown as { trustedTypes: unknown }).trustedTypes = trustedTypesObject;
   (globalThis as unknown as { TrustedHTML: unknown }).TrustedHTML = TrustedHTML;
   (globalThis as unknown as { TrustedScript: unknown }).TrustedScript = TrustedScript;
   (globalThis as unknown as { TrustedScriptURL: unknown }).TrustedScriptURL = TrustedScriptURL;
-  (globalThis as unknown as { TrustedHTMLParserOptions: unknown }).TrustedHTMLParserOptions = TrustedHTMLParserOptions;
+  (globalThis as unknown as { TrustedHTMLParserOptions: unknown }).TrustedHTMLParserOptions =
+    TrustedHTMLParserOptions;
 
   function trustedTypesRequired(receiver: Element | null | undefined): boolean {
-    if ((globalThis as unknown as { __zipTrustedTypesRequired?: boolean }).__zipTrustedTypesRequired === true) return true;
+    if (
+      (globalThis as unknown as { __zipTrustedTypesRequired?: boolean })
+        .__zipTrustedTypesRequired === true
+    )
+      return true;
     var document: Document | null | undefined = null;
     try {
       if (receiver !== null && receiver !== undefined) {
-        document = (receiver.nodeType === 9 ? receiver : receiver.ownerDocument) as Document | null | undefined;
+        document = (receiver.nodeType === 9 ? receiver : receiver.ownerDocument) as
+          | Document
+          | null
+          | undefined;
       }
     } catch (ignored) {}
     if (document === null || document === undefined) return false;
@@ -511,7 +712,9 @@
       }
       var content = meta.getAttribute('content');
       if (content !== null && /require-trusted-types-for\s+'script'/i.test(String(content))) {
-        (globalThis as unknown as { __zipTrustedTypesRequired?: boolean }).__zipTrustedTypesRequired = true;
+        (
+          globalThis as unknown as { __zipTrustedTypesRequired?: boolean }
+        ).__zipTrustedTypesRequired = true;
         return true;
       }
     }
@@ -519,16 +722,26 @@
   }
 
   function streamSinkName(receiver: Element, name: string): string {
-    var inside = name === 'streamHTML' || name === 'streamHTMLUnsafe' ||
-      name === 'streamAppendHTML' || name === 'streamAppendHTMLUnsafe' ||
-      name === 'streamPrependHTML' || name === 'streamPrependHTMLUnsafe';
+    var inside =
+      name === 'streamHTML' ||
+      name === 'streamHTMLUnsafe' ||
+      name === 'streamAppendHTML' ||
+      name === 'streamAppendHTMLUnsafe' ||
+      name === 'streamPrependHTML' ||
+      name === 'streamPrependHTMLUnsafe';
     if (!inside) return 'Node ' + name;
     var shadow = false;
-    try { shadow = (receiver as unknown as { __zipShadowRoot?: boolean }).__zipShadowRoot === true; } catch (ignored) {}
+    try {
+      shadow = (receiver as unknown as { __zipShadowRoot?: boolean }).__zipShadowRoot === true;
+    } catch (ignored) {}
     return (shadow ? 'ShadowRoot ' : 'Element ') + name;
   }
 
-  function trustedOptionsFor(receiver: Element, name: string, options: unknown): { options: unknown; changed: boolean } {
+  function trustedOptionsFor(
+    receiver: Element,
+    name: string,
+    options: unknown,
+  ): { options: unknown; changed: boolean } {
     if (!name.endsWith('Unsafe') || !trustedTypesRequired(receiver)) {
       return { options: options, changed: false };
     }
@@ -539,15 +752,23 @@
     if (policy === undefined || policy.__zipPolicyCallbacks.createParserOptions === undefined) {
       throw new TypeError('Trusted Types policy is required');
     }
-    var wrapped = policy.createParserOptions(options, 'TrustedHTMLParserOptions', streamSinkName(receiver, name));
+    var wrapped = policy.createParserOptions(
+      options,
+      'TrustedHTMLParserOptions',
+      streamSinkName(receiver, name),
+    );
     return { options: TRUSTED_OPTIONS.get(wrapped), changed: false };
   }
   function partialSinkName(receiver: Element, name: string): string {
-    var inside = name.indexOf('appendHTML') === 0 || name.indexOf('prependHTML') === 0 ||
+    var inside =
+      name.indexOf('appendHTML') === 0 ||
+      name.indexOf('prependHTML') === 0 ||
       name.indexOf('setHTML') === 0;
     if (!inside) return 'Node ' + name;
     var shadow = false;
-    try { shadow = (receiver as unknown as { __zipShadowRoot?: boolean }).__zipShadowRoot === true; } catch (ignored) {}
+    try {
+      shadow = (receiver as unknown as { __zipShadowRoot?: boolean }).__zipShadowRoot === true;
+    } catch (ignored) {}
     return (shadow ? 'ShadowRoot ' : 'Element ') + name;
   }
   interface VettingOptions {
@@ -567,7 +788,8 @@
       sanitizer = options.sanitizer;
     } catch (ignored) {}
     if (!hasSanitizer || sanitizer === undefined || sanitizer === null) return false;
-    if ((sanitizer as { __zipSanitizerConfig?: unknown }).__zipSanitizerConfig !== undefined) return true;
+    if ((sanitizer as { __zipSanitizerConfig?: unknown }).__zipSanitizerConfig !== undefined)
+      return true;
     if (typeof sanitizer === 'string') return true;
     if (typeof sanitizer === 'object' || typeof sanitizer === 'function') {
       for (var key in sanitizer) {
@@ -583,19 +805,30 @@
   }
   function parserOptionsArgument(options: unknown): ParserOptionsArgument {
     var argument: ParserOptionsArgument = { runScripts: false };
-    if (options !== null && options !== undefined &&
-        (typeof options === 'object' || typeof options === 'function')) {
+    if (
+      options !== null &&
+      options !== undefined &&
+      (typeof options === 'object' || typeof options === 'function')
+    ) {
       try {
-        if ('runScripts' in options) argument.runScripts = Boolean((options as { runScripts?: unknown }).runScripts);
-        if ('sanitizer' in options &&
-            (options as { sanitizer?: unknown }).sanitizer !== undefined && (options as { sanitizer?: unknown }).sanitizer !== null) {
+        if ('runScripts' in options)
+          argument.runScripts = Boolean((options as { runScripts?: unknown }).runScripts);
+        if (
+          'sanitizer' in options &&
+          (options as { sanitizer?: unknown }).sanitizer !== undefined &&
+          (options as { sanitizer?: unknown }).sanitizer !== null
+        ) {
           argument.sanitizer = (options as { sanitizer?: unknown }).sanitizer;
         }
       } catch (ignored) {}
     }
     return argument;
   }
-  function resolveCompliantParserOptions(receiver: Element, name: string, options: unknown): { trusted: boolean; options: unknown } {
+  function resolveCompliantParserOptions(
+    receiver: Element,
+    name: string,
+    options: unknown,
+  ): { trusted: boolean; options: unknown } {
     if (!trustedTypesRequired(receiver)) {
       return { trusted: false, options: options };
     }
@@ -614,16 +847,24 @@
       undefined,
       parserOptionsArgument(options),
       'TrustedHTMLParserOptions',
-      partialSinkName(receiver, name));
-    if (value === null || value === undefined ||
-        (typeof value !== 'object' && typeof value !== 'function')) {
+      partialSinkName(receiver, name),
+    );
+    if (
+      value === null ||
+      value === undefined ||
+      (typeof value !== 'object' && typeof value !== 'function')
+    ) {
       throw new TypeError('createParserOptions must return an object');
     }
     return { trusted: true, options: value };
   }
   function compliantHTMLInput(input: unknown, sink: string): string {
-    if (input !== null && input !== undefined && typeof input === 'object' &&
-        (input as { __zipTrustedKind?: unknown }).__zipTrustedKind === 'TrustedHTML') {
+    if (
+      input !== null &&
+      input !== undefined &&
+      typeof input === 'object' &&
+      (input as { __zipTrustedKind?: unknown }).__zipTrustedKind === 'TrustedHTML'
+    ) {
       return (input as { __zipTrustedValue: string }).__zipTrustedValue;
     }
     var policy = trustedPolicies.get('default');
@@ -637,7 +878,21 @@
     }
     return String(value);
   }
-  (globalThis as unknown as { __zipResolvePartialInput: (receiver: Element, name: unknown, html: unknown, options: unknown) => { html: unknown; options: unknown } }).__zipResolvePartialInput = function (receiver: Element, name: unknown, html: unknown, options: unknown) {
+  (
+    globalThis as unknown as {
+      __zipResolvePartialInput: (
+        receiver: Element,
+        name: unknown,
+        html: unknown,
+        options: unknown,
+      ) => { html: unknown; options: unknown };
+    }
+  ).__zipResolvePartialInput = function (
+    receiver: Element,
+    name: unknown,
+    html: unknown,
+    options: unknown,
+  ) {
     if (typeof name !== 'string' || name.slice(-6) !== 'Unsafe') {
       return { html: html, options: options };
     }
@@ -650,10 +905,14 @@
     }
     return {
       html: compliantHTMLInput(html, partialSinkName(receiver, name)),
-      options: resolved.options
+      options: resolved.options,
     };
   };
-  (globalThis as unknown as { __zipResolveParserOptions: (receiver: Element, name: string, options: unknown) => unknown }).__zipResolveParserOptions = function (receiver: Element, name: string, options: unknown) {
+  (
+    globalThis as unknown as {
+      __zipResolveParserOptions: (receiver: Element, name: string, options: unknown) => unknown;
+    }
+  ).__zipResolveParserOptions = function (receiver: Element, name: string, options: unknown) {
     if (!trustedTypesRequired(receiver)) return options;
     if (options instanceof TrustedHTMLParserOptions) return TRUSTED_OPTIONS.get(options);
     var policy = trustedPolicies.get('default');
@@ -661,7 +920,10 @@
       return options;
     }
     var wrapped = policy.createParserOptions(
-      options, 'TrustedHTMLParserOptions', partialSinkName(receiver, name));
+      options,
+      'TrustedHTMLParserOptions',
+      partialSinkName(receiver, name),
+    );
     return TRUSTED_OPTIONS.get(wrapped);
   };
 
@@ -687,7 +949,8 @@
     this.__zipSanitizerConfig = copy;
   }
   Object.defineProperty(Sanitizer.prototype, Symbol.toStringTag, {
-    value: 'Sanitizer', configurable: true
+    value: 'Sanitizer',
+    configurable: true,
   });
   function listValues(config: Record<string, unknown>, key: string): unknown[] {
     var list = config[key];
@@ -703,12 +966,18 @@
     listValues(config!, 'removeElements').push(text);
     return this;
   };
-  Sanitizer.prototype.replaceElementWithChildren = function replaceElementWithChildren(this: SanitizerLike, name: unknown) {
+  Sanitizer.prototype.replaceElementWithChildren = function replaceElementWithChildren(
+    this: SanitizerLike,
+    name: unknown,
+  ) {
     var config = this.__zipSanitizerConfig;
     listValues(config!, 'replaceWithChildrenElements').push(String(name));
     return this;
   };
-  Sanitizer.prototype.removeAttribute = function removeAttribute(this: SanitizerLike, name: unknown) {
+  Sanitizer.prototype.removeAttribute = function removeAttribute(
+    this: SanitizerLike,
+    name: unknown,
+  ) {
     var config = this.__zipSanitizerConfig;
     listValues(config!, 'removeAttributes').push(String(name));
     return this;
@@ -723,8 +992,12 @@
   function errorFor(receiver: Element | null | undefined, result: unknown): never {
     var view: ViewGlobals | null = null;
     try {
-      if (receiver !== null && receiver !== undefined &&
-          receiver.ownerDocument !== null && receiver.ownerDocument !== undefined) {
+      if (
+        receiver !== null &&
+        receiver !== undefined &&
+        receiver.ownerDocument !== null &&
+        receiver.ownerDocument !== undefined
+      ) {
         view = receiver.ownerDocument.defaultView as unknown as ViewGlobals;
       }
     } catch (ignored) {}
@@ -734,12 +1007,18 @@
       throw new Type(message);
     }
     var Exception = view && view.DOMException ? view.DOMException : DOMException;
-    throw new Exception(message, (result as { __zipErrorName?: string }).__zipErrorName || 'InvalidStateError');
+    throw new Exception(
+      message,
+      (result as { __zipErrorName?: string }).__zipErrorName || 'InvalidStateError',
+    );
   }
 
   function check(receiver: Element, result: unknown): unknown {
-    if (result !== null && typeof result === 'object' &&
-        (result as { __zipStreamError?: boolean }).__zipStreamError === true) {
+    if (
+      result !== null &&
+      typeof result === 'object' &&
+      (result as { __zipStreamError?: boolean }).__zipStreamError === true
+    ) {
       errorFor(receiver, result);
     }
     return result;
@@ -756,9 +1035,15 @@
       var options = arguments.length > 0 ? arguments[0] : undefined;
       var receiver = this;
       options = trustedOptionsFor(receiver, name, options).options;
-      var result = check(receiver, globalThis.__zipStreamCreate(receiver, name, options)) as StreamCreateResult;
-      if (result.clear === true && result.clearTarget !== null &&
-          result.clearTarget !== undefined) {
+      var result = check(
+        receiver,
+        globalThis.__zipStreamCreate(receiver, name, options),
+      ) as StreamCreateResult;
+      if (
+        result.clear === true &&
+        result.clearTarget !== null &&
+        result.clearTarget !== undefined
+      ) {
         var target = result.clearTarget;
         while (target.firstChild !== null && target.firstChild !== undefined) {
           target.removeChild(target.firstChild);
@@ -795,11 +1080,16 @@
         },
         close: function (): Promise<unknown> | void {
           var outcome = globalThis.__zipStreamClose(handle);
-          if (outcome !== null && typeof outcome === 'object' &&
-              (outcome as { __zipPending?: boolean }).__zipPending === true) {
+          if (
+            outcome !== null &&
+            typeof outcome === 'object' &&
+            (outcome as { __zipPending?: boolean }).__zipPending === true
+          ) {
             return new Promise(function (resolve, reject) {
               STREAM_CONTROLS.set(handle, {
-                resolve: resolve, reject: reject, receiver: receiver
+                resolve: resolve,
+                reject: reject,
+                receiver: receiver,
               });
             });
           }
@@ -808,7 +1098,7 @@
         abort: function (reason: unknown) {
           STREAM_CONTROLS.delete(handle);
           globalThis.__zipStreamAbort(handle, reason);
-        }
+        },
       });
     };
   }
@@ -819,20 +1109,29 @@
       var method = makeMethod(name);
       Object.defineProperty(method, 'name', { value: name, configurable: true });
       Object.defineProperty(target, name, {
-        value: method, writable: true, enumerable: true, configurable: true
+        value: method,
+        writable: true,
+        enumerable: true,
+        configurable: true,
       });
     }
   }
 
   var inside = [
-    'streamHTML', 'streamHTMLUnsafe',
-    'streamAppendHTML', 'streamAppendHTMLUnsafe',
-    'streamPrependHTML', 'streamPrependHTMLUnsafe'
+    'streamHTML',
+    'streamHTMLUnsafe',
+    'streamAppendHTML',
+    'streamAppendHTMLUnsafe',
+    'streamPrependHTML',
+    'streamPrependHTMLUnsafe',
   ];
   var outside = [
-    'streamBeforeHTML', 'streamBeforeHTMLUnsafe',
-    'streamAfterHTML', 'streamAfterHTMLUnsafe',
-    'streamReplaceWithHTML', 'streamReplaceWithHTMLUnsafe'
+    'streamBeforeHTML',
+    'streamBeforeHTMLUnsafe',
+    'streamAfterHTML',
+    'streamAfterHTMLUnsafe',
+    'streamReplaceWithHTML',
+    'streamReplaceWithHTMLUnsafe',
   ];
   install(Element.prototype, inside.concat(outside));
   if (globalThis.ShadowRoot !== undefined) {

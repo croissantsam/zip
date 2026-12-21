@@ -1,4 +1,3 @@
-
 (function () {
   'use strict';
 
@@ -16,9 +15,21 @@
     delay: number;
     easing: string;
   }
-  interface KeyframeRecord { offset: number; value: unknown; composite: string; }
-  interface EvalFrame { offset: number; value: unknown; composite?: string | null; }
-  interface KeyframeFrame { offset: number; props: Record<string, string>; composite: string | null; }
+  interface KeyframeRecord {
+    offset: number;
+    value: unknown;
+    composite: string;
+  }
+  interface EvalFrame {
+    offset: number;
+    value: unknown;
+    composite?: string | null;
+  }
+  interface KeyframeFrame {
+    offset: number;
+    props: Record<string, string>;
+    composite: string | null;
+  }
   interface AnimationInstance {
     _records: unknown[];
     _time: number;
@@ -42,9 +53,13 @@
   }
 
   function svgElement(value: unknown): boolean {
-    return value !== null && value !== undefined &&
-      typeof value === 'object' && (value as BasicElement).nodeType === 1 &&
-      (value as BasicElement).namespaceURI === SVG_NS;
+    return (
+      value !== null &&
+      value !== undefined &&
+      typeof value === 'object' &&
+      (value as BasicElement).nodeType === 1 &&
+      (value as BasicElement).namespaceURI === SVG_NS
+    );
   }
 
   function dashedName(name: unknown): string {
@@ -122,21 +137,26 @@
     var map = inlineMap(element);
     if (map[name] !== undefined) return map[name]!;
     if (svgElement(element) && typeof (element as BasicElement).getAttribute === 'function') {
-      var raw = (element as BasicElement).getAttribute(name === 'path-length' ? 'pathLength' : name);
+      var raw = (element as BasicElement).getAttribute(
+        name === 'path-length' ? 'pathLength' : name,
+      );
       if (raw !== null && raw !== undefined) return String(raw);
     }
     return '';
   }
 
-
   // ----- Timing functions -------------------------------------------------
 
   function cubicBezier(x1: number, y1: number, x2: number, y2: number): (x: number) => number {
-    if (x1 === y1 && x2 === y2) return function (x: number) { return x; };
+    if (x1 === y1 && x2 === y2)
+      return function (x: number) {
+        return x;
+      };
     return function (x: number) {
       if (x <= 0) return 0;
       if (x >= 1) return 1;
-      var low = 0, high = 1;
+      var low = 0,
+        high = 1;
       var t = x;
       for (var i = 0; i < 40; i++) {
         var mt = 1 - t;
@@ -169,8 +189,13 @@
   }
 
   function parseEasing(text: unknown): (x: number) => number {
-    var value = String(text || '').trim().toLowerCase();
-    if (value === '' || value === 'linear') return function (x: number) { return x; };
+    var value = String(text || '')
+      .trim()
+      .toLowerCase();
+    if (value === '' || value === 'linear')
+      return function (x: number) {
+        return x;
+      };
     if (value === 'ease') return cubicBezier(0.25, 0.1, 0.25, 1);
     if (value === 'ease-in') return cubicBezier(0.42, 0, 1, 1);
     if (value === 'ease-out') return cubicBezier(0, 0, 0.58, 1);
@@ -183,38 +208,69 @@
     if (bezier !== null) {
       var parts = bezier[1]!.split(',');
       if (parts.length === 4) {
-        var numbers = parts.map(function (item) { return Number(item.trim()); });
-        if (numbers.every(function (item) { return isFinite(item); })) {
+        var numbers = parts.map(function (item) {
+          return Number(item.trim());
+        });
+        if (
+          numbers.every(function (item) {
+            return isFinite(item);
+          })
+        ) {
           return cubicBezier(numbers[0]!, numbers[1]!, numbers[2]!, numbers[3]!);
         }
       }
     }
-    return function (x: number) { return x; };
+    return function (x: number) {
+      return x;
+    };
   }
 
   function parseTime(text: unknown): number {
-    var value = String(text || '').trim().toLowerCase();
+    var value = String(text || '')
+      .trim()
+      .toLowerCase();
     if (value === '') return 0;
     var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(ms|s)?$/.exec(value);
     if (match === null) return 0;
     var number = Number(match[1]);
     if (!isFinite(number)) return 0;
-    return (match[2] === 'ms') ? number : number * 1000;
+    return match[2] === 'ms' ? number : number * 1000;
   }
-
 
   // ----- Values -----------------------------------------------------------
 
-  interface ColorValue { r: number; g: number; b: number; a: number; }
-  interface NumericToken { value: number; unit: string; }
+  interface ColorValue {
+    r: number;
+    g: number;
+    b: number;
+    a: number;
+  }
+  interface NumericToken {
+    value: number;
+    unit: string;
+  }
   var NAMED_COLORS: Record<string, number[]> = {
-    black: [0, 0, 0], white: [255, 255, 255], red: [255, 0, 0],
-    green: [0, 128, 0], blue: [0, 0, 255], yellow: [255, 255, 0],
-    gray: [128, 128, 128], grey: [128, 128, 128], lime: [0, 255, 0],
-    navy: [0, 0, 128], purple: [128, 0, 128], silver: [192, 192, 192],
-    maroon: [128, 0, 0], olive: [128, 128, 0], teal: [0, 128, 128],
-    orange: [255, 165, 0], aqua: [0, 255, 255], cyan: [0, 255, 255],
-    fuchsia: [255, 0, 255], magenta: [255, 0, 255], transparent: [0, 0, 0, 0]
+    black: [0, 0, 0],
+    white: [255, 255, 255],
+    red: [255, 0, 0],
+    green: [0, 128, 0],
+    blue: [0, 0, 255],
+    yellow: [255, 255, 0],
+    gray: [128, 128, 128],
+    grey: [128, 128, 128],
+    lime: [0, 255, 0],
+    navy: [0, 0, 128],
+    purple: [128, 0, 128],
+    silver: [192, 192, 192],
+    maroon: [128, 0, 0],
+    olive: [128, 128, 0],
+    teal: [0, 128, 128],
+    orange: [255, 165, 0],
+    aqua: [0, 255, 255],
+    cyan: [0, 255, 255],
+    fuchsia: [255, 0, 255],
+    magenta: [255, 0, 255],
+    transparent: [0, 0, 0, 0],
   };
 
   function roundChannel(value: number): number {
@@ -222,11 +278,13 @@
   }
 
   function parseColorValue(text: unknown): ColorValue | null {
-    var value = String(text || '').trim().toLowerCase();
+    var value = String(text || '')
+      .trim()
+      .toLowerCase();
     if (value === '') return null;
     if (Object.prototype.hasOwnProperty.call(NAMED_COLORS, value)) {
       var named = NAMED_COLORS[value]!;
-      return {r: named[0]!, g: named[1]!, b: named[2]!, a: named.length > 3 ? named[3]! : 1};
+      return { r: named[0]!, g: named[1]!, b: named[2]!, a: named.length > 3 ? named[3]! : 1 };
     }
     if (value.charAt(0) === '#') {
       var hex = value.slice(1);
@@ -236,14 +294,17 @@
         return {
           r: parseInt(hex.charAt(0) + hex.charAt(0), 16),
           g: parseInt(hex.charAt(1) + hex.charAt(1), 16),
-          b: parseInt(hex.charAt(2) + hex.charAt(2), 16), a: a
+          b: parseInt(hex.charAt(2) + hex.charAt(2), 16),
+          a: a,
         };
       }
       if (hex.length === 6 || hex.length === 8) {
         var alpha = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
         return {
-          r: parseInt(hex.slice(0, 2), 16), g: parseInt(hex.slice(2, 4), 16),
-          b: parseInt(hex.slice(4, 6), 16), a: alpha
+          r: parseInt(hex.slice(0, 2), 16),
+          g: parseInt(hex.slice(2, 4), 16),
+          b: parseInt(hex.slice(4, 6), 16),
+          a: alpha,
         };
       }
       return null;
@@ -263,10 +324,12 @@
       var alphaValue = 1;
       if (parts.length === 4) {
         var aText = parts[3]!.trim();
-        alphaValue = Number(aText.slice(-1) === '%' ? (aText.slice(0, -1) as unknown as number) / 100 : aText);
+        alphaValue = Number(
+          aText.slice(-1) === '%' ? (aText.slice(0, -1) as unknown as number) / 100 : aText,
+        );
         if (!isFinite(alphaValue)) return null;
       }
-      return {r: channels[0]!, g: channels[1]!, b: channels[2]!, a: alphaValue};
+      return { r: channels[0]!, g: channels[1]!, b: channels[2]!, a: alphaValue };
     }
     return null;
   }
@@ -282,11 +345,13 @@
   }
 
   function parseNumericValue(text: unknown): NumericToken | null {
-    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i.exec(String(text).trim());
+    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i.exec(
+      String(text).trim(),
+    );
     if (match === null) return null;
     var number = Number(match[1]);
     if (!isFinite(number)) return null;
-    return {value: number, unit: match[2]!.toLowerCase()};
+    return { value: number, unit: match[2]!.toLowerCase() };
   }
 
   function formatNumber(value: number): string {
@@ -298,23 +363,39 @@
   function splitList(text: unknown): string[] {
     var value = String(text).trim();
     if (value === '') return [];
-    return value.split(/[\s,]+/).filter(function (part) { return part !== ''; });
+    return value.split(/[\s,]+/).filter(function (part) {
+      return part !== '';
+    });
   }
 
   var LENGTH_FACTORS: Record<string, number> = {
-    px: 1, 'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
-    pt: 96 / 72, pc: 16, em: 16, rem: 16, ex: 8, ch: 8
+    px: 1,
+    in: 96,
+    cm: 96 / 2.54,
+    mm: 96 / 25.4,
+    q: 96 / 101.6,
+    pt: 96 / 72,
+    pc: 16,
+    em: 16,
+    rem: 16,
+    ex: 8,
+    ch: 8,
   };
   var NONNEGATIVE: Record<string, boolean> = {
-    r: true, rx: true, ry: true, width: true, height: true,
-    'stroke-width': true, 'path-length': true
+    r: true,
+    rx: true,
+    ry: true,
+    width: true,
+    height: true,
+    'stroke-width': true,
+    'path-length': true,
   };
 
   function toPxToken(token: NumericToken): NumericToken {
     if (token.unit === '' || token.unit === '%') return token;
     var factor = LENGTH_FACTORS[token.unit];
     if (factor === undefined) return token;
-    return {value: token.value * factor, unit: 'px'};
+    return { value: token.value * factor, unit: 'px' };
   }
 
   function parseNumericList(text: unknown): NumericToken[] | null {
@@ -339,7 +420,7 @@
   }
 
   function lcm(a: number, b: number): number {
-    return a / gcd(a, b) * b;
+    return (a / gcd(a, b)) * b;
   }
 
   function addValues(fromText: string, toText: string, prop: string): string {
@@ -348,8 +429,10 @@
     var toColor = parseColorValue(toText);
     if (fromColor !== null && toColor !== null) {
       return formatColorValue({
-        r: fromColor.r + toColor.r, g: fromColor.g + toColor.g,
-        b: fromColor.b + toColor.b, a: fromColor.a + toColor.a - 1
+        r: fromColor.r + toColor.r,
+        g: fromColor.g + toColor.g,
+        b: fromColor.b + toColor.b,
+        a: fromColor.a + toColor.a - 1,
       });
     }
     var fromNumber = parseNumericValue(fromText);
@@ -371,17 +454,27 @@
     if (match === null) return null;
     return match[2]!;
   }
-  function interpolateValues(fromText: string, toText: string, progress: number, prop: string): string {
+  function interpolateValues(
+    fromText: string,
+    toText: string,
+    progress: number,
+    prop: string,
+  ): string {
     if (fromText === toText) return toText;
     if (prop === 'd') {
       var fromPath = pathDataOf(fromText);
       var toPath = pathDataOf(toText);
-      if (fromPath !== null && toPath !== null &&
-          typeof globalThis.__zipSvgInterpolatePathData === 'function') {
+      if (
+        fromPath !== null &&
+        toPath !== null &&
+        typeof globalThis.__zipSvgInterpolatePathData === 'function'
+      ) {
         var rawPath = globalThis.__zipSvgInterpolatePathData(fromPath, toPath, progress, null);
         if (rawPath !== null && rawPath !== undefined) {
-          var absolutePath = typeof globalThis.__zipSvgPathAbsoluteString === 'function'
-            ? globalThis.__zipSvgPathAbsoluteString(rawPath) : rawPath;
+          var absolutePath =
+            typeof globalThis.__zipSvgPathAbsoluteString === 'function'
+              ? globalThis.__zipSvgPathAbsoluteString(rawPath)
+              : rawPath;
           if (absolutePath === null || absolutePath === undefined || absolutePath === '') {
             return 'none';
           }
@@ -412,7 +505,7 @@
         r: fromColor.r + (toColor.r - fromColor.r) * progress,
         g: fromColor.g + (toColor.g - fromColor.g) * progress,
         b: fromColor.b + (toColor.b - fromColor.b) * progress,
-        a: fromColor.a + (toColor.a - fromColor.a) * progress
+        a: fromColor.a + (toColor.a - fromColor.a) * progress,
       });
     }
     var fromNumber = parseNumericValue(fromText);
@@ -430,7 +523,12 @@
     return flipAt(fromText, toText, progress);
   }
 
-  function composeWithUnderlying(value: string, composite: string, underlying: string, prop: string): string {
+  function composeWithUnderlying(
+    value: string,
+    composite: string,
+    underlying: string,
+    prop: string,
+  ): string {
     if (prop === 'stroke-dasharray') return value;
     if (composite === 'add' || composite === 'accumulate') {
       if (underlying === '') return value;
@@ -439,7 +537,12 @@
     return value;
   }
 
-  function evaluateFrames(frames: EvalFrame[], progress: number, underlying: string, prop: string): string | null {
+  function evaluateFrames(
+    frames: EvalFrame[],
+    progress: number,
+    underlying: string,
+    prop: string,
+  ): string | null {
     var offsets: EvalFrame[] = [];
     for (var i = 0; i < frames.length; i++) {
       var offset = frames[i]!.offset;
@@ -447,16 +550,24 @@
       offsets.push(frames[i]!);
     }
     if (offsets.length === 0) return null;
-    offsets.sort(function (a: EvalFrame, b: EvalFrame) { return a.offset - b.offset; });
+    offsets.sort(function (a: EvalFrame, b: EvalFrame) {
+      return a.offset - b.offset;
+    });
     function effective(frame: EvalFrame): string {
       if (frame === null || frame.value === null || frame.value === undefined) {
         return underlying;
       }
       if (underlying === '') return frame.value as string;
-      return composeWithUnderlying(frame.value as string, frame.composite || 'replace', underlying, prop);
+      return composeWithUnderlying(
+        frame.value as string,
+        frame.composite || 'replace',
+        underlying,
+        prop,
+      );
     }
     var byOffset: EvalFrame[] = [];
-    var hasStart = false, hasEnd = false;
+    var hasStart = false,
+      hasEnd = false;
     for (var k = 0; k < offsets.length; k++) {
       var item = offsets[k]!;
       if (item.offset <= 0) {
@@ -471,8 +582,8 @@
         byOffset.push(item);
       }
     }
-    if (!hasStart) byOffset.unshift({offset: 0, value: null, composite: 'replace'});
-    if (!hasEnd) byOffset.push({offset: 1, value: null, composite: 'replace'});
+    if (!hasStart) byOffset.unshift({ offset: 0, value: null, composite: 'replace' });
+    if (!hasEnd) byOffset.push({ offset: 1, value: null, composite: 'replace' });
     if (byOffset.length === 1) return effective(byOffset[0]!);
     var left = byOffset[0]!;
     var right = byOffset[1]!;
@@ -493,10 +604,12 @@
     return interpolateValues(effective(left), effective(right), local, prop);
   }
 
-
   // ----- CSS @keyframes ---------------------------------------------------
 
-  interface KeyframeOwner extends BasicElement { ownerDocument?: Document | null; matches?: (selector: string) => boolean; }
+  interface KeyframeOwner extends BasicElement {
+    ownerDocument?: Document | null;
+    matches?: (selector: string) => boolean;
+  }
   var KEYFRAMES_CACHE = new WeakMap<object, Record<string, KeyframeFrame[] | null>>();
 
   function parseKeyframes(text: unknown, wanted: string): KeyframeFrame[] | null {
@@ -508,8 +621,12 @@
       var cursor = at + 10;
       while (cursor < source.length && /\s/.test(source.charAt(cursor))) cursor++;
       var nameStart = cursor;
-      while (cursor < source.length && source.charAt(cursor) !== '{' &&
-             !/\s/.test(source.charAt(cursor))) cursor++;
+      while (
+        cursor < source.length &&
+        source.charAt(cursor) !== '{' &&
+        !/\s/.test(source.charAt(cursor))
+      )
+        cursor++;
       var name = source.slice(nameStart, cursor).trim();
       while (cursor < source.length && source.charAt(cursor) !== '{') cursor++;
       if (cursor >= source.length) break;
@@ -559,7 +676,7 @@
         else if (selector === 'to') offset = 1;
         else if (/^[0-9.]+%$/.test(selector)) offset = Number(selector.slice(0, -1)) / 100;
         if (offset === null) continue;
-        frames.push({offset: offset, props: props, composite: composite});
+        frames.push({ offset: offset, props: props, composite: composite });
       }
       index = cursor;
     }
@@ -663,7 +780,10 @@
       if (ch === '(') depth++;
       else if (ch === ')' && depth > 0) depth--;
       if (/\s/.test(ch) && depth === 0) {
-        if (current !== '') { tokens.push(current); current = ''; }
+        if (current !== '') {
+          tokens.push(current);
+          current = '';
+        }
         continue;
       }
       current += ch;
@@ -677,14 +797,27 @@
       var lower = token.toLowerCase();
       if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:ms|s)$/.test(lower)) {
         times.push(token);
-      } else if (/^(?:cubic-bezier|steps|linear)\(/.test(lower) ||
-                 lower === 'ease' || lower === 'ease-in' || lower === 'ease-out' ||
-                 lower === 'ease-in-out') {
+      } else if (
+        /^(?:cubic-bezier|steps|linear)\(/.test(lower) ||
+        lower === 'ease' ||
+        lower === 'ease-in' ||
+        lower === 'ease-out' ||
+        lower === 'ease-in-out'
+      ) {
         timing = token;
-      } else if (lower === 'paused' || lower === 'running' || lower === 'infinite' ||
-                 lower === 'normal' || lower === 'reverse' || lower === 'alternate' ||
-                 lower === 'alternate-reverse' || lower === 'forwards' ||
-                 lower === 'backwards' || lower === 'both' || lower === 'none') {
+      } else if (
+        lower === 'paused' ||
+        lower === 'running' ||
+        lower === 'infinite' ||
+        lower === 'normal' ||
+        lower === 'reverse' ||
+        lower === 'alternate' ||
+        lower === 'alternate-reverse' ||
+        lower === 'forwards' ||
+        lower === 'backwards' ||
+        lower === 'both' ||
+        lower === 'none'
+      ) {
         continue;
       } else {
         name = token;
@@ -705,9 +838,14 @@
       }
     }
     expandAnimationShorthand(map);
-    var names = (map['animation-name'] || '').split(',').map(function (item: string) {
-      return item.trim();
-    }).filter(function (item: string) { return item !== '' && item !== 'none'; });
+    var names = (map['animation-name'] || '')
+      .split(',')
+      .map(function (item: string) {
+        return item.trim();
+      })
+      .filter(function (item: string) {
+        return item !== '' && item !== 'none';
+      });
     if (names.length === 0) return null;
     var durations = (map['animation-duration'] || '0s').split(',').map(function (item: string) {
       return parseTime(item.trim());
@@ -749,7 +887,7 @@
       propertyFrames.push({
         offset: frames[f]!.offset,
         value: value === undefined ? null : value,
-        composite: frames[f]!.composite || map['animation-composition'] || 'replace'
+        composite: frames[f]!.composite || map['animation-composition'] || 'replace',
       });
     }
     if (!foundProperty) return null;
@@ -776,7 +914,6 @@
     return parts.length === 0 ? ['ease'] : parts;
   }
 
-
   // ----- CSS transitions --------------------------------------------------
   interface AttributeSetBridge {
     (this: unknown, ...args: unknown[]): unknown;
@@ -784,15 +921,32 @@
   }
 
   var DISCRETE_PROPERTIES: Record<string, boolean> = {
-    'fill-rule': true, 'clip-rule': true, 'color-interpolation': true,
-    'color-interpolation-filters': true, 'stroke-linecap': true,
-    'stroke-linejoin': true, 'pointer-events': true, 'text-anchor': true,
-    'vector-effect': true, 'dominant-baseline': true, 'text-decoration-line': true,
-    'text-decoration-style': true, 'image-rendering': true, 'shape-rendering': true,
-    'text-rendering': true, 'writing-mode': true, 'direction': true,
-    'unicode-bidi': true, 'white-space': true, 'text-overflow': true,
-    'overflow': true, 'mask-type': true, 'alignment-baseline': true,
-    'text-orientation': true, 'visibility': true, 'paint-order': true
+    'fill-rule': true,
+    'clip-rule': true,
+    'color-interpolation': true,
+    'color-interpolation-filters': true,
+    'stroke-linecap': true,
+    'stroke-linejoin': true,
+    'pointer-events': true,
+    'text-anchor': true,
+    'vector-effect': true,
+    'dominant-baseline': true,
+    'text-decoration-line': true,
+    'text-decoration-style': true,
+    'image-rendering': true,
+    'shape-rendering': true,
+    'text-rendering': true,
+    'writing-mode': true,
+    direction: true,
+    'unicode-bidi': true,
+    'white-space': true,
+    'text-overflow': true,
+    overflow: true,
+    'mask-type': true,
+    'alignment-baseline': true,
+    'text-orientation': true,
+    visibility: true,
+    'paint-order': true,
   };
 
   function transitionValue(element: BasicElement, prop: string): string | null {
@@ -816,20 +970,31 @@
   function installTransitionHook() {
     var original = globalThis.__zipAttributeSet as unknown as AttributeSetBridge;
     if (typeof original !== 'function' || original.__zipAnimationHook === true) return;
-    var wrapped = function (this: unknown, element: BasicElement | null | undefined, name: string, value: unknown) {
-      if (name === 'style' && element && typeof element === 'object' &&
-          element.nodeType === 1) {
+    var wrapped = function (
+      this: unknown,
+      element: BasicElement | null | undefined,
+      name: string,
+      value: unknown,
+    ) {
+      if (name === 'style' && element && typeof element === 'object' && element.nodeType === 1) {
         try {
           var oldMap = parseDeclarations(element.getAttribute('style') || '');
           var newMap = parseDeclarations(String(value));
-          var properties = (newMap['transition-property'] || oldMap['transition-property'] || '').split(',')
-            .map(function (item) { return item.trim(); }).filter(function (item) { return item !== ''; });
-          var duration = parseTime(newMap['transition-duration'] || oldMap['transition-duration'] || '0s');
+          var properties = (newMap['transition-property'] || oldMap['transition-property'] || '')
+            .split(',')
+            .map(function (item) {
+              return item.trim();
+            })
+            .filter(function (item) {
+              return item !== '';
+            });
+          var duration = parseTime(
+            newMap['transition-duration'] || oldMap['transition-duration'] || '0s',
+          );
           var delay = parseTime(newMap['transition-delay'] || oldMap['transition-delay'] || '0s');
-          var easing = newMap['transition-timing-function'] ||
-            oldMap['transition-timing-function'] || 'ease';
-          var behavior = newMap['transition-behavior'] ||
-            oldMap['transition-behavior'] || '';
+          var easing =
+            newMap['transition-timing-function'] || oldMap['transition-timing-function'] || 'ease';
+          var behavior = newMap['transition-behavior'] || oldMap['transition-behavior'] || '';
           var allowDiscrete = behavior.indexOf('allow-discrete') !== -1;
           if (properties.length > 0 && duration > 0) {
             for (var prop in newMap) {
@@ -849,8 +1014,13 @@
                 TRANSITIONS.set(element, list);
               }
               list.push({
-                property: prop, from: from, to: newMap[prop]!,
-                start: now(), duration: duration, delay: delay, easing: easing
+                property: prop,
+                from: from,
+                to: newMap[prop]!,
+                start: now(),
+                duration: duration,
+                delay: delay,
+                easing: easing,
               });
             }
           }
@@ -861,7 +1031,6 @@
     (wrapped as unknown as { __zipAnimationHook?: boolean }).__zipAnimationHook = true;
     (globalThis as unknown as { __zipAttributeSet: unknown }).__zipAttributeSet = wrapped;
   }
-
 
   // ----- Web Animations ---------------------------------------------------
 
@@ -882,14 +1051,14 @@
       if (offset === undefined || offset === null) {
         offset = list.length === 1 ? 0 : index / (list.length - 1);
       }
-      for (var key in (frame as unknown as { [key: string]: unknown })) {
+      for (var key in frame as unknown as { [key: string]: unknown }) {
         if (key === 'offset' || key === 'composite' || key === 'easing') continue;
         var prop = key.indexOf('--') === 0 ? key : dashedName(key);
         if (byProperty[prop] === undefined) byProperty[prop] = [];
         byProperty[prop]!.push({
           offset: Number(offset),
           value: (frame as unknown as { [key: string]: unknown })[key],
-          composite: (frame as unknown as { composite?: string }).composite || 'replace'
+          composite: (frame as unknown as { composite?: string }).composite || 'replace',
         });
       }
     }
@@ -899,24 +1068,38 @@
   function defineAnimationAccessors() {
     var descriptors = {
       currentTime: {
-        get: function (this: AnimationInstance): number { return this._time; },
+        get: function (this: AnimationInstance): number {
+          return this._time;
+        },
         set: function (this: AnimationInstance, value: unknown) {
           this._time = Number(value) || 0;
-        }
+        },
       },
       playState: {
-        get: function (this: AnimationInstance): string { return this._playState || 'running'; },
-        set: function (this: AnimationInstance, value: string) { this._playState = value; }
-      }
+        get: function (this: AnimationInstance): string {
+          return this._playState || 'running';
+        },
+        set: function (this: AnimationInstance, value: string) {
+          this._playState = value;
+        },
+      },
     };
     Object.defineProperty(Animation.prototype, 'currentTime', descriptors.currentTime);
     Object.defineProperty(Animation.prototype, 'playState', {
-      get: function (this: AnimationInstance): string { return this._playState; },
-      set: function (this: AnimationInstance, value: string) { this._playState = value; },
-      configurable: true
+      get: function (this: AnimationInstance): string {
+        return this._playState;
+      },
+      set: function (this: AnimationInstance, value: string) {
+        this._playState = value;
+      },
+      configurable: true,
     });
-    Animation.prototype.pause = function (this: AnimationInstance) { this._playState = 'paused'; };
-    Animation.prototype.play = function (this: AnimationInstance) { this._playState = 'running'; };
+    Animation.prototype.pause = function (this: AnimationInstance) {
+      this._playState = 'paused';
+    };
+    Animation.prototype.play = function (this: AnimationInstance) {
+      this._playState = 'running';
+    };
     Animation.prototype.finish = function (this: AnimationInstance) {
       this._time = this._duration || 0;
       this._playState = 'finished';
@@ -925,17 +1108,28 @@
       this._cancelled = true;
       this._playState = 'idle';
     };
-    Animation.prototype.reverse = function (this: AnimationInstance) { this._playState = 'running'; };
+    Animation.prototype.reverse = function (this: AnimationInstance) {
+      this._playState = 'running';
+    };
   }
 
   function installAnimate() {
     if (Object.getOwnPropertyDescriptor(Element.prototype, 'animate')) return;
     Object.defineProperty(Element.prototype, 'animate', {
-      configurable: true, enumerable: true, writable: true,
+      configurable: true,
+      enumerable: true,
+      writable: true,
       value: function (this: Element, keyframes: unknown, options: unknown) {
         var animation = new (Animation as unknown as new () => AnimationInstance)();
-        var settings: { duration?: unknown; delay?: unknown; easing?: unknown; fill?: unknown } | number = options === undefined || options === null ? {} : (options as { duration?: unknown; delay?: unknown; easing?: unknown; fill?: unknown } | number);
-        if (typeof settings === 'number') settings = {duration: settings};
+        var settings:
+          | { duration?: unknown; delay?: unknown; easing?: unknown; fill?: unknown }
+          | number =
+          options === undefined || options === null
+            ? {}
+            : (options as
+                | { duration?: unknown; delay?: unknown; easing?: unknown; fill?: unknown }
+                | number);
+        if (typeof settings === 'number') settings = { duration: settings };
         animation._time = 0;
         animation._duration = Number(settings.duration) || 0;
         animation._delay = Number(settings.delay) || 0;
@@ -951,7 +1145,7 @@
         animation._target = this;
         records.push(animation);
         return animation;
-      }
+      },
     });
     if (typeof globalThis.Animation !== 'function') {
       (globalThis as unknown as { Animation: unknown }).Animation = Animation;
@@ -978,7 +1172,6 @@
     return null;
   }
 
-
   // ----- The SVG hook -----------------------------------------------------
 
   function animatedValue(element: BasicElement | null | undefined, name: unknown): string | null {
@@ -1000,12 +1193,14 @@
     return null;
   }
 
-  (globalThis as unknown as { __zipSvgAnimatedValue: unknown }).__zipSvgAnimatedValue = animatedValue;
-  (globalThis as unknown as { __zipElementHasAnimations: unknown }).__zipElementHasAnimations = function (element: object) {
-    if (WA.get(element) !== undefined) return true;
-    if (TRANSITIONS.get(element) !== undefined) return true;
-    return false;
-  };
+  (globalThis as unknown as { __zipSvgAnimatedValue: unknown }).__zipSvgAnimatedValue =
+    animatedValue;
+  (globalThis as unknown as { __zipElementHasAnimations: unknown }).__zipElementHasAnimations =
+    function (element: object) {
+      if (WA.get(element) !== undefined) return true;
+      if (TRANSITIONS.get(element) !== undefined) return true;
+      return false;
+    };
   (globalThis as unknown as { __zipAnimationHelpers: unknown }).__zipAnimationHelpers = {
     parseColorValue: parseColorValue,
     formatColorValue: formatColorValue,
@@ -1019,7 +1214,7 @@
     splitList: splitList,
     toPxToken: toPxToken,
     inlineMap: inlineMap,
-    attributeOrInline: attributeOrInline
+    attributeOrInline: attributeOrInline,
   };
 
   defineAnimationAccessors();

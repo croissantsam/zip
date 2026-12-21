@@ -1,8 +1,10 @@
-// Lints the TypeScript bundles of zip-js with Oxc (oxlint).
+// Lints the TypeScript bundles of zip-js with Oxc (oxlint) and its type-aware
+// backend tsrs-lint.
 //
 // Each bundle is one complete TypeScript file listed in `scripts/bundles.json`,
 // so oxlint can read the files directly. Diagnostics point at the file, line
-// and column the caller edits.
+// and column the caller edits. `--type-aware` lets type-aware lint rules run,
+// and `--type-check` reports TypeScript errors from the same tsrs-lint pass.
 //
 // Usage (in zip-js):
 //   npm run lint                 all bundles
@@ -12,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureEditorTypes } from './editor-types.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifestPath = join(root, 'scripts', 'bundles.json');
@@ -22,6 +25,7 @@ const bundles = JSON.parse(readFileSync(manifestPath, 'utf8')).filter((bundle) =
   bundle.out.includes(filter),
 );
 const files = bundles.map((bundle) => join(root, bundle.entry));
+ensureEditorTypes();
 
 const binary = join(
   root,
@@ -31,7 +35,16 @@ const binary = join(
 );
 const result = spawnSync(
   binary,
-  ['--config', configPath, '--format', 'json', '--deny-warnings', ...files],
+  [
+    '--config',
+    configPath,
+    '--format',
+    'json',
+    '--deny-warnings',
+    '--type-aware',
+    '--type-check',
+    ...files,
+  ],
   { cwd: root, encoding: 'utf8' },
 );
 if (result.error) {

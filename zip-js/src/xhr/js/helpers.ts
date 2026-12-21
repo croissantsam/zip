@@ -1,7 +1,13 @@
 (function () {
   'use strict';
 
-  interface ZipXhrDocument { baseURI?: string; URL?: string; __zipReferrerPolicy?: unknown; __zipXhrImportNode?: boolean; permissionsPolicy?: unknown; }
+  interface ZipXhrDocument {
+    baseURI?: string;
+    URL?: string;
+    __zipReferrerPolicy?: unknown;
+    __zipXhrImportNode?: boolean;
+    permissionsPolicy?: unknown;
+  }
   interface XhrMimeRecord {
     type: string;
     subtype: string;
@@ -56,13 +62,17 @@
   (globalThis as unknown as ZipXhrGlobals).__zipXhrClasses = true;
 
   // One table for the whole realm: `net` settles an identifier here first.
-  if ((globalThis as unknown as ZipXhrGlobals).__zipXhrPending === undefined ||
-      (globalThis as unknown as ZipXhrGlobals).__zipXhrPending === null) {
+  if (
+    (globalThis as unknown as ZipXhrGlobals).__zipXhrPending === undefined ||
+    (globalThis as unknown as ZipXhrGlobals).__zipXhrPending === null
+  ) {
     (globalThis as unknown as ZipXhrGlobals).__zipXhrPending = new Map();
   }
   // The requests that asked for the pieces of a streaming response.
-  if ((globalThis as unknown as ZipXhrGlobals).__zipXhrParts === undefined ||
-      (globalThis as unknown as ZipXhrGlobals).__zipXhrParts === null) {
+  if (
+    (globalThis as unknown as ZipXhrGlobals).__zipXhrParts === undefined ||
+    (globalThis as unknown as ZipXhrGlobals).__zipXhrParts === null
+  ) {
     (globalThis as unknown as ZipXhrGlobals).__zipXhrParts = new Map();
   }
 
@@ -106,8 +116,9 @@
   }
 
   function invalidValue(value: string): boolean {
-    return value.indexOf('\u0000') !== -1 || value.indexOf('\r') !== -1 ||
-           value.indexOf('\n') !== -1;
+    return (
+      value.indexOf('\u0000') !== -1 || value.indexOf('\r') !== -1 || value.indexOf('\n') !== -1
+    );
   }
 
   // A body crosses the bridge as UTF-8, so a lone surrogate becomes U+FFFD, as
@@ -152,14 +163,18 @@
       } else if (code < 0x800) {
         out += String.fromCharCode(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
       } else if (code < 0x10000) {
-        out += String.fromCharCode(0xe0 | (code >> 12),
-                                   0x80 | ((code >> 6) & 0x3f),
-                                   0x80 | (code & 0x3f));
+        out += String.fromCharCode(
+          0xe0 | (code >> 12),
+          0x80 | ((code >> 6) & 0x3f),
+          0x80 | (code & 0x3f),
+        );
       } else {
-        out += String.fromCharCode(0xf0 | (code >> 18),
-                                   0x80 | ((code >> 12) & 0x3f),
-                                   0x80 | ((code >> 6) & 0x3f),
-                                   0x80 | (code & 0x3f));
+        out += String.fromCharCode(
+          0xf0 | (code >> 18),
+          0x80 | ((code >> 12) & 0x3f),
+          0x80 | ((code >> 6) & 0x3f),
+          0x80 | (code & 0x3f),
+        );
       }
     }
     return out;
@@ -167,17 +182,25 @@
 
   // The body of `send`, as the standard reads it: the bytes to write and the
   // content type they imply. `null` bytes mean "no body".
-  function bodyInit(body: unknown, method: string): { text: string | null; contentType: string | null } {
+  function bodyInit(
+    body: unknown,
+    method: string,
+  ): { text: string | null; contentType: string | null } {
     if (body === undefined || body === null || method === 'GET' || method === 'HEAD') {
       return { text: null, contentType: null };
     }
     // A buffer or a view of one is its bytes, and carries no content type of
     // its own, so the author header is the only one the request has.
-    if (typeof globalThis.ArrayBuffer === 'function' &&
-        (body instanceof globalThis.ArrayBuffer ||
-         globalThis.ArrayBuffer.isView(body))) {
+    if (
+      typeof globalThis.ArrayBuffer === 'function' &&
+      (body instanceof globalThis.ArrayBuffer || globalThis.ArrayBuffer.isView(body))
+    ) {
       var view = globalThis.ArrayBuffer.isView(body)
-        ? new Uint8Array((body as ArrayBufferView).buffer, (body as ArrayBufferView).byteOffset, (body as ArrayBufferView).byteLength)
+        ? new Uint8Array(
+            (body as ArrayBufferView).buffer,
+            (body as ArrayBufferView).byteOffset,
+            (body as ArrayBufferView).byteLength,
+          )
         : new Uint8Array(body as ArrayBufferLike);
       var bytes = '';
       for (var index = 0; index < view.length; index += 1) {
@@ -185,44 +208,56 @@
       }
       return { text: bytes, contentType: null };
     }
-    if (typeof globalThis.URLSearchParams === 'function' &&
-        body instanceof globalThis.URLSearchParams) {
+    if (
+      typeof globalThis.URLSearchParams === 'function' &&
+      body instanceof globalThis.URLSearchParams
+    ) {
       return {
         text: String(body),
-        contentType: 'application/x-www-form-urlencoded;charset=UTF-8'
+        contentType: 'application/x-www-form-urlencoded;charset=UTF-8',
       };
     }
     // A Document body is serialized to markup before it is encoded, so a lone
     // surrogate becomes U+FFFD instead of a broken UTF-8 sequence.
-    if (typeof body === 'object' && body !== null && (body as { nodeType?: number }).nodeType === 9 &&
-        (body as { documentElement?: { outerHTML?: string } | null }).documentElement !== null &&
-        (body as { documentElement?: { outerHTML?: string } | null }).documentElement !== undefined &&
-        typeof (body as { documentElement?: { outerHTML?: string } | null }).documentElement!.outerHTML === 'string') {
-      var markup = (body as { documentElement?: { outerHTML?: string } | null }).documentElement!.outerHTML!;
-      var htmlDocument = (body as { contentType?: unknown }).contentType === undefined ||
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      (body as { nodeType?: number }).nodeType === 9 &&
+      (body as { documentElement?: { outerHTML?: string } | null }).documentElement !== null &&
+      (body as { documentElement?: { outerHTML?: string } | null }).documentElement !== undefined &&
+      typeof (body as { documentElement?: { outerHTML?: string } | null }).documentElement!
+        .outerHTML === 'string'
+    ) {
+      var markup = (body as { documentElement?: { outerHTML?: string } | null }).documentElement!
+        .outerHTML!;
+      var htmlDocument =
+        (body as { contentType?: unknown }).contentType === undefined ||
         (body as { contentType?: unknown }).contentType === null ||
         String((body as { contentType?: unknown }).contentType).toLowerCase() === 'text/html';
       return {
         text: utf8Bytes(toUSVString(markup)),
-        contentType: htmlDocument
-          ? 'text/html;charset=UTF-8' : 'application/xml;charset=UTF-8'
+        contentType: htmlDocument ? 'text/html;charset=UTF-8' : 'application/xml;charset=UTF-8',
       };
     }
     // A FormData body is encoded as multipart with the boundary of the shared
     // serializer, so fetch and XHR send the same bytes.
-    if (typeof globalThis.FormData === 'function' &&
-        body instanceof globalThis.FormData &&
-        typeof globalThis.__zipSerializeFormData === 'function') {
+    if (
+      typeof globalThis.FormData === 'function' &&
+      body instanceof globalThis.FormData &&
+      typeof globalThis.__zipSerializeFormData === 'function'
+    ) {
       return {
         text: globalThis.__zipSerializeFormData(body) as string,
-        contentType: 'multipart/form-data;boundary=' + (globalThis.__zipFormBoundary as unknown as string)
+        contentType:
+          'multipart/form-data;boundary=' + (globalThis.__zipFormBoundary as unknown as string),
       };
     }
     // A Blob is its stored bytes. Its type is the content type it implies,
     // and a Blob with no type leaves the header out, as the standard says.
-    if (typeof globalThis.Blob === 'function' &&
-        body instanceof globalThis.Blob) {
-      var stored = (globalThis.Blob as unknown as { __bytes: (body: unknown) => Uint8Array }).__bytes(body);
+    if (typeof globalThis.Blob === 'function' && body instanceof globalThis.Blob) {
+      var stored = (
+        globalThis.Blob as unknown as { __bytes: (body: unknown) => Uint8Array }
+      ).__bytes(body);
       var blobText = '';
       for (var offset = 0; offset < stored.length; offset += 1) {
         blobText += String.fromCharCode(stored[offset]!);
@@ -230,12 +265,12 @@
       var blobType = (body as Blob).type;
       return {
         text: blobText,
-        contentType: blobType === '' ? null : blobType
+        contentType: blobType === '' ? null : blobType,
       };
     }
     return {
       text: utf8Bytes(toUSVString(body)),
-      contentType: 'text/plain;charset=UTF-8'
+      contentType: 'text/plain;charset=UTF-8',
     };
   }
 
@@ -243,26 +278,39 @@
   // request so the transport knows the origin of the page.
 
   function pageUrl() {
-    if (typeof document !== 'undefined' && typeof document.URL === 'string' &&
-        document.URL !== '' && document.URL !== 'about:blank' &&
-        document.URL !== 'about:srcdoc') {
+    if (
+      typeof document !== 'undefined' &&
+      typeof document.URL === 'string' &&
+      document.URL !== '' &&
+      document.URL !== 'about:blank' &&
+      document.URL !== 'about:srcdoc'
+    ) {
       return document.URL;
     }
     var realm = globalThis.__zipRealmDocumentUrl;
-    if (typeof realm === 'string' && realm !== '' && realm !== 'about:blank' &&
-        realm !== 'about:srcdoc') {
+    if (
+      typeof realm === 'string' &&
+      realm !== '' &&
+      realm !== 'about:blank' &&
+      realm !== 'about:srcdoc'
+    ) {
       return realm;
     }
-    if (typeof location !== 'undefined' && typeof location.href === 'string' &&
-        location.href !== '') {
+    if (
+      typeof location !== 'undefined' &&
+      typeof location.href === 'string' &&
+      location.href !== ''
+    ) {
       return location.href;
     }
     return '';
   }
 
   function cspDocument(): ZipXhrDocument | null {
-    if (typeof document !== 'undefined' && document !== null) return document as unknown as ZipXhrDocument;
-    if (globalThis.__zipCSPWorkerDocument) return globalThis.__zipCSPWorkerDocument as unknown as ZipXhrDocument;
+    if (typeof document !== 'undefined' && document !== null)
+      return document as unknown as ZipXhrDocument;
+    if (globalThis.__zipCSPWorkerDocument)
+      return globalThis.__zipCSPWorkerDocument as unknown as ZipXhrDocument;
     return null;
   }
 
@@ -272,20 +320,26 @@
       return true;
     }
     var target = url;
-    try { target = new URL(url, doc.baseURI || doc.URL).href; } catch (ignored) {}
-    var extra: {blockedURI?: string} = {};
+    try {
+      target = new URL(url, doc.baseURI || doc.URL).href;
+    } catch (ignored) {}
+    var extra: { blockedURI?: string } = {};
     if (typeof original === 'string' && original !== '') extra.blockedURI = original;
     return globalThis.__zipCSPAllowFetch(doc, 'connect-src', target, extra) !== false;
   }
 
   function referrerPolicy() {
-    if (typeof document !== 'undefined' &&
-        typeof (document as unknown as ZipXhrDocument).__zipReferrerPolicy === 'string' &&
-        (document as unknown as ZipXhrDocument).__zipReferrerPolicy !== '') {
+    if (
+      typeof document !== 'undefined' &&
+      typeof (document as unknown as ZipXhrDocument).__zipReferrerPolicy === 'string' &&
+      (document as unknown as ZipXhrDocument).__zipReferrerPolicy !== ''
+    ) {
       return (document as unknown as ZipXhrDocument).__zipReferrerPolicy as string;
     }
-    if (typeof globalThis.__zipReferrerPolicy === 'string' &&
-        globalThis.__zipReferrerPolicy !== '') {
+    if (
+      typeof globalThis.__zipReferrerPolicy === 'string' &&
+      globalThis.__zipReferrerPolicy !== ''
+    ) {
       return globalThis.__zipReferrerPolicy;
     }
     return 'strict-origin-when-cross-origin';
@@ -299,16 +353,21 @@
     if (match === null) {
       return value;
     }
-    return value.slice(0, match.index) + ';charset=UTF-8' +
-           value.slice(match.index + match[0].length);
+    return (
+      value.slice(0, match.index) + ';charset=UTF-8' + value.slice(match.index + match[0].length)
+    );
   }
 
   // The MIME type algorithms of the MIME Sniffing standard. The blob of a
   // response carries the final MIME type, and `overrideMimeType` parses its
   // argument, so both live here rather than in a second module.
   function isHttpWhitespace(character: string | undefined): boolean {
-    return character === '\u0020' || character === '\u0009' ||
-           character === '\u000a' || character === '\u000d';
+    return (
+      character === '\u0020' ||
+      character === '\u0009' ||
+      character === '\u000a' ||
+      character === '\u000d'
+    );
   }
 
   function isTokenCodePoint(character: string | undefined): boolean {
@@ -321,8 +380,7 @@
   function isQuotedStringCodePoint(character: string | undefined): boolean {
     if (character === undefined) return false;
     var code = character.charCodeAt(0);
-    return code === 0x09 || (code >= 0x20 && code <= 0x7e) ||
-           (code >= 0x80 && code <= 0xff);
+    return code === 0x09 || (code >= 0x20 && code <= 0x7e) || (code >= 0x80 && code <= 0xff);
   }
 
   function allCodePoints(text: string, test: (character: string) => boolean): boolean {
@@ -366,7 +424,10 @@
 
   // Parsing a MIME type gives a record or `null` for a failure.
   function parseMimeType(input: unknown): XhrMimeRecord | null {
-    var text = String(input).replace(/^[\u0009\u000a\u000d\u0020]+|[\u0009\u000a\u000d\u0020]+$/g, '');
+    var text = String(input).replace(
+      /^[\u0009\u000a\u000d\u0020]+|[\u0009\u000a\u000d\u0020]+$/g,
+      '',
+    );
     var position = 0;
     var type = '';
     while (position < text.length && text[position] !== '/') {
@@ -387,7 +448,7 @@
     var record: XhrMimeRecord = {
       type: type.toLowerCase(),
       subtype: subtype.toLowerCase(),
-      parameters: []
+      parameters: [],
     };
     var seen: string[] = [];
     while (position < text.length) {
@@ -396,8 +457,7 @@
         position += 1;
       }
       var name = '';
-      while (position < text.length && text[position] !== ';' &&
-             text[position] !== '=') {
+      while (position < text.length && text[position] !== ';' && text[position] !== '=') {
         name += text[position++]!;
       }
       name = name.toLowerCase();
@@ -425,9 +485,12 @@
       // A quoted value may be empty; a value with a code point outside the
       // quoted-string set drops the whole parameter. An empty unquoted value has
       // already been skipped above.
-      if (name === '' || !allCodePoints(name, isTokenCodePoint) ||
-          (value !== '' && !allCodePoints(value, isQuotedStringCodePoint)) ||
-          seen.indexOf('\u0000' + name) !== -1) {
+      if (
+        name === '' ||
+        !allCodePoints(name, isTokenCodePoint) ||
+        (value !== '' && !allCodePoints(value, isQuotedStringCodePoint)) ||
+        seen.indexOf('\u0000' + name) !== -1
+      ) {
         continue;
       }
       seen.push('\u0000' + name);
@@ -504,8 +567,8 @@
     var text = '';
     for (var index = 0; index + 1 < bytes.length; index += 2) {
       var code = littleEndian
-        ? (bytes[index]! | (bytes[index + 1]! << 8))
-        : ((bytes[index]! << 8) | bytes[index + 1]!);
+        ? bytes[index]! | (bytes[index + 1]! << 8)
+        : (bytes[index]! << 8) | bytes[index + 1]!;
       text += String.fromCharCode(code);
     }
     if (bytes.length % 2 === 1) {
@@ -544,9 +607,16 @@
 
   function isShiftJisLabel(label: unknown): boolean {
     var name = String(label).trim().toLowerCase();
-    return name === 'shift_jis' || name === 'shift-jis' || name === 'sjis' ||
-      name === 'csshiftjis' || name === 'ms932' || name === 'ms_kanji' ||
-      name === 'windows-31j' || name === 'x-sjis';
+    return (
+      name === 'shift_jis' ||
+      name === 'shift-jis' ||
+      name === 'sjis' ||
+      name === 'csshiftjis' ||
+      name === 'ms932' ||
+      name === 'ms_kanji' ||
+      name === 'windows-31j' ||
+      name === 'x-sjis'
+    );
   }
 
   function decodeShiftJis(bytes: Uint8Array): string {
@@ -676,7 +746,10 @@
   function textOfBytes(bytes: Uint8Array): string {
     var text = '';
     for (var offset = 0; offset < bytes.length; offset += 8192) {
-      text += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 8192) as unknown as number[]);
+      text += String.fromCharCode.apply(
+        null,
+        bytes.subarray(offset, offset + 8192) as unknown as number[],
+      );
     }
     return text;
   }
@@ -744,7 +817,11 @@
   }
 
   // The answer of an object URL: the whole blob, or the one range it holds.
-  function blobAnswer(bytes: Uint8Array, type: unknown, range: unknown): { status: number; statusText: string; headers: string; text: string } | null {
+  function blobAnswer(
+    bytes: Uint8Array,
+    type: unknown,
+    range: unknown,
+  ): { status: number; statusText: string; headers: string; text: string } | null {
     var size = bytes.length;
     var contentType = typeof type === 'string' ? type : '';
     var flat = 'Content-Type\u0000' + contentType + '\n';
@@ -760,7 +837,10 @@
     flat += 'Content-Length\u0000' + slice.length + '\n';
     flat += 'Content-Range\u0000bytes ' + part.start + '-' + part.end + '/' + size + '\n';
     return {
-      status: 206, statusText: 'Partial Content', headers: flat, text: textOfBytes(slice)
+      status: 206,
+      statusText: 'Partial Content',
+      headers: flat,
+      text: textOfBytes(slice),
     };
   }
 
@@ -785,8 +865,13 @@
   // `instanceof`, so they come from the event classes of the realm.
 
   var PROGRESS: Record<string, boolean> = {
-    loadstart: true, progress: true, load: true, error: true, abort: true,
-    loadend: true, timeout: true
+    loadstart: true,
+    progress: true,
+    load: true,
+    error: true,
+    abort: true,
+    loadend: true,
+    timeout: true,
   };
 
   function makeEvent(type: string, target: unknown, loaded: number, total: number): Event {
@@ -794,11 +879,16 @@
       return { type: type, target: target, currentTarget: target } as unknown as Event;
     }
     var kind = PROGRESS[type] === true ? 'progress' : 'event';
-    return globalThis.__zipTrustedEvent(kind, type, {
-      lengthComputable: total > 0,
-      loaded: loaded,
-      total: total
-    }, target) as unknown as Event;
+    return globalThis.__zipTrustedEvent(
+      kind,
+      type,
+      {
+        lengthComputable: total > 0,
+        loaded: loaded,
+        total: total,
+      },
+      target,
+    ) as unknown as Event;
   }
 
   // The announced length of a response, or zero when it has no
@@ -833,8 +923,11 @@
   }
 
   function clearTimeoutTimer(state: XhrState): void {
-    if (state.timeout_timer !== null && state.timeout_timer !== undefined &&
-        typeof globalThis.clearTimeout === 'function') {
+    if (
+      state.timeout_timer !== null &&
+      state.timeout_timer !== undefined &&
+      typeof globalThis.clearTimeout === 'function'
+    ) {
       globalThis.clearTimeout(state.timeout_timer as number | undefined);
     }
     state.timeout_timer = null;
@@ -847,15 +940,23 @@
       if (typeof globalThis.__zipFetchCancel === 'function') {
         globalThis.__zipFetchCancel(state.id);
       }
-      if ((globalThis as unknown as ZipXhrGlobals).__zipXhrPending !== undefined &&
-          (globalThis as unknown as ZipXhrGlobals).__zipXhrPending !== null &&
-          typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrPending!.delete === 'function') {
-        (globalThis as unknown as { __zipXhrPending: Map<number, unknown> }).__zipXhrPending.delete(state.id);
+      if (
+        (globalThis as unknown as ZipXhrGlobals).__zipXhrPending !== undefined &&
+        (globalThis as unknown as ZipXhrGlobals).__zipXhrPending !== null &&
+        typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrPending!.delete === 'function'
+      ) {
+        (globalThis as unknown as { __zipXhrPending: Map<number, unknown> }).__zipXhrPending.delete(
+          state.id,
+        );
       }
-      if ((globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
-          (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null &&
-          typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrParts!.delete === 'function') {
-        (globalThis as unknown as { __zipXhrParts: Map<number, unknown> }).__zipXhrParts.delete(state.id);
+      if (
+        (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
+        (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null &&
+        typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrParts!.delete === 'function'
+      ) {
+        (globalThis as unknown as { __zipXhrParts: Map<number, unknown> }).__zipXhrParts.delete(
+          state.id,
+        );
       }
       state.id = -1;
     }
@@ -935,9 +1036,13 @@
     var handlers: Record<string, unknown> = {};
     var upload = Object.create(XMLHttpRequestUpload.prototype) as XhrUpload;
     upload.__listeners = listeners;
-    ['loadstart', 'progress', 'abort', 'error', 'load', 'timeout', 'loadend'].forEach(function (type: string) {
+    ['loadstart', 'progress', 'abort', 'error', 'load', 'timeout', 'loadend'].forEach(function (
+      type: string,
+    ) {
       Object.defineProperty(upload, 'on' + type, {
-        get: function () { return handlers[type] || null; },
+        get: function () {
+          return handlers[type] || null;
+        },
         set: function (value: unknown) {
           if (typeof value === 'function') {
             handlers[type] = value;
@@ -949,10 +1054,13 @@
             handlers[type] = null;
           }
         },
-        configurable: true
+        configurable: true,
       });
     });
-    upload.addEventListener = function (type: string, listener: (this: unknown, event: unknown) => void) {
+    upload.addEventListener = function (
+      type: string,
+      listener: (this: unknown, event: unknown) => void,
+    ) {
       if (typeof listener !== 'function') return;
       var ownerState = STATE.get(owner);
       if (ownerState !== undefined) {
@@ -966,7 +1074,10 @@
       }
       list.push(listener);
     };
-    upload.removeEventListener = function (type: string, listener: (this: unknown, event: unknown) => void) {
+    upload.removeEventListener = function (
+      type: string,
+      listener: (this: unknown, event: unknown) => void,
+    ) {
       var list = listeners.get(String(type));
       if (list === undefined) return;
       var index = list.indexOf(listener);
@@ -1003,7 +1114,6 @@
     }
   }
 
-
   function XMLHttpRequest(this: ZipXhrRequest) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'XMLHttpRequest': use 'new'");
@@ -1033,11 +1143,16 @@
       timeout_timer: null,
       send_time: 0,
       id: -1,
-      generation: 0
+      generation: 0,
     });
   }
 
-  XMLHttpRequest.prototype.open = function open(this: ZipXhrRequest, method: string, url: string, async?: boolean): void {
+  XMLHttpRequest.prototype.open = function open(
+    this: ZipXhrRequest,
+    method: string,
+    url: string,
+    async?: boolean,
+  ): void {
     var state = stateOf(this);
     var sync = async === false;
     // A blocking request cannot carry a timeout, so a request that already has
@@ -1074,7 +1189,11 @@
     }
   };
 
-  XMLHttpRequest.prototype.setRequestHeader = function setRequestHeader(this: ZipXhrRequest, name: string, value: string): void {
+  XMLHttpRequest.prototype.setRequestHeader = function setRequestHeader(
+    this: ZipXhrRequest,
+    name: string,
+    value: string,
+  ): void {
     var state = stateOf(this);
     if (state.readyState !== 1 || state.sent === true) {
       throw domException('The request is not open', 'InvalidStateError');
@@ -1102,8 +1221,11 @@
     // A shared buffer can change under the request, so the standard refuses one
     // as a body and accepts only the buffer a typed array copies.
     if (typeof globalThis.SharedArrayBuffer === 'function') {
-      if (body instanceof globalThis.SharedArrayBuffer ||
-          (ArrayBuffer.isView(body) && (body as ArrayBufferView).buffer instanceof globalThis.SharedArrayBuffer)) {
+      if (
+        body instanceof globalThis.SharedArrayBuffer ||
+        (ArrayBuffer.isView(body) &&
+          (body as ArrayBufferView).buffer instanceof globalThis.SharedArrayBuffer)
+      ) {
         throw new TypeError('A SharedArrayBuffer is not a valid body');
       }
     }
@@ -1121,8 +1243,8 @@
     state.upload_bytes = uploadBytes;
     // `send` snapshots the upload listeners registered so far: only those
     // force a preflight and receive the completion events of the upload.
-    state.upload_events = state.upload_listeners === true && state.sync !== true &&
-      init.text !== null;
+    state.upload_events =
+      state.upload_listeners === true && state.sync !== true && init.text !== null;
     // A blocking request announces nothing before its answer: the standard
     // fires the start events of an asynchronous transfer only, and the response
     // reaches the page before `send` returns.
@@ -1150,8 +1272,8 @@
       flat += state.headers_sent[index]![0] + '\u0000' + state.headers_sent[index]![1] + '\n';
     }
     var payload = init.text;
-    var forcePreflight = state.upload_events === true &&
-      state.method !== 'GET' && state.method !== 'HEAD';
+    var forcePreflight =
+      state.upload_events === true && state.method !== 'GET' && state.method !== 'HEAD';
     var credentials = CREDENTIALS.get(this) === true ? 'include' : 'same-origin';
     var referrer = pageUrl();
     var policy = referrerPolicy();
@@ -1171,7 +1293,9 @@
       }
       if (typeof globalThis.__zipCSPAllowFetch === 'function' && cspDoc !== null) {
         var cspTarget = state.url;
-        try { cspTarget = new URL(state.url!, cspDoc.baseURI || cspDoc.URL).href; } catch (ignored) {}
+        try {
+          cspTarget = new URL(state.url!, cspDoc.baseURI || cspDoc.URL).href;
+        } catch (ignored) {}
         if (globalThis.__zipCSPAllowFetch(cspDoc, 'connect-src', cspTarget, {}) === false) {
           cspBlocked = true;
         }
@@ -1190,13 +1314,29 @@
         setReadyState(this, 4);
         throw domException('The request failed', 'NetworkError');
       }
-      var answer = typeof globalThis.__zipFetchSync === 'function'
-          ? (globalThis.__zipFetchSync(state.method, state.url, flat, payload,
-                                     'follow', referrer, policy, '', credentials, 'cors', false) as unknown[] | null)
+      var answer =
+        typeof globalThis.__zipFetchSync === 'function'
+          ? (globalThis.__zipFetchSync(
+              state.method,
+              state.url,
+              flat,
+              payload,
+              'follow',
+              referrer,
+              policy,
+              '',
+              credentials,
+              'cors',
+              false,
+            ) as unknown[] | null)
           : null;
-      if (answer !== null && answer !== undefined &&
-          typeof answer[5] === 'string' && answer[5] !== '' &&
-          !cspAllowsConnect(answer[5] as string, state.url!)) {
+      if (
+        answer !== null &&
+        answer !== undefined &&
+        typeof answer[5] === 'string' &&
+        answer[5] !== '' &&
+        !cspAllowsConnect(answer[5] as string, state.url!)
+      ) {
         answer = null;
       }
       if (answer === null || answer === undefined) {
@@ -1214,10 +1354,10 @@
       var blocking = stateOf(this);
       blocking.upload_complete = true;
       blocking.status = answer[1] as number;
-      blocking.statusText = typeof answer[2] === 'string' ? answer[2] as string : '';
+      blocking.statusText = typeof answer[2] === 'string' ? (answer[2] as string) : '';
       blocking.headers = parseFlatHeaders(answer[3]);
-      blocking.text = typeof answer[4] === 'string' ? answer[4] as string : '';
-      blocking.responseUrl = typeof answer[5] === 'string' ? answer[5] as string : '';
+      blocking.text = typeof answer[4] === 'string' ? (answer[4] as string) : '';
+      blocking.responseUrl = typeof answer[5] === 'string' ? (answer[5] as string) : '';
       setReadyState(this, 4);
       // A listener of that event may abort, and then no transfer ends.
       if (stateOf(this).sent !== true) {
@@ -1248,23 +1388,38 @@
     // The identifier the host gave this send, so a response of an earlier
     // request on the same object is dropped after `open` and `send` again.
     var settleId = -1;
-    var settle = function (ok: unknown, status: number, statusText: unknown, headers: unknown, text: unknown, url?: unknown): void {
+    var settle = function (
+      ok: unknown,
+      status: number,
+      statusText: unknown,
+      headers: unknown,
+      text: unknown,
+      url?: unknown,
+    ): void {
       var record = stateOf(request);
       if (record.sent !== true || record.id !== settleId) {
         return;
       }
       ACTIVE.delete(request);
       clearTimeoutTimer(record);
-      if ((globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
-          (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null &&
-          typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrParts!.delete === 'function') {
-        (globalThis as unknown as { __zipXhrParts: Map<number, unknown> }).__zipXhrParts.delete(settleId);
+      if (
+        (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
+        (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null &&
+        typeof (globalThis as unknown as ZipXhrGlobals).__zipXhrParts!.delete === 'function'
+      ) {
+        (globalThis as unknown as { __zipXhrParts: Map<number, unknown> }).__zipXhrParts.delete(
+          settleId,
+        );
       }
       // The response has left the wire, so a listener that aborts must not
       // cancel an identifier the host already settled.
       record.id = -1;
-      if (ok === true && typeof url === 'string' && url !== '' &&
-          !cspAllowsConnect(url, record.url!)) {
+      if (
+        ok === true &&
+        typeof url === 'string' &&
+        url !== '' &&
+        !cspAllowsConnect(url, record.url!)
+      ) {
         ok = false;
       }
       // A network error never reaches HEADERS_RECEIVED: the response is a
@@ -1350,7 +1505,13 @@
     // The host reports the head and each body piece of a streaming response
     // through this handler, so the state reaches HEADERS_RECEIVED and LOADING
     // before the whole body has arrived.
-    var receive = function (kind: unknown, first: unknown, second: unknown, third: unknown, fourth: unknown): void {
+    var receive = function (
+      kind: unknown,
+      first: unknown,
+      second: unknown,
+      third: unknown,
+      fourth: unknown,
+    ): void {
       var record = stateOf(request);
       if (record.sent !== true || record.id !== settleId) {
         return;
@@ -1369,9 +1530,9 @@
           }
         }
         record.status = first as number;
-        record.statusText = typeof second === 'string' ? second as string : '';
+        record.statusText = typeof second === 'string' ? (second as string) : '';
         record.headers = parseFlatHeaders(third);
-        record.responseUrl = typeof fourth === 'string' ? fourth as string : '';
+        record.responseUrl = typeof fourth === 'string' ? (fourth as string) : '';
         setReadyState(request, 2);
         return;
       }
@@ -1390,7 +1551,9 @@
     };
     // An object URL names a blob of this realm. The bytes come from it, so the
     // host never sees the request and the range rules of Fetch apply here.
-    var object = objectUrlOf(state.url) as { arrayBuffer?: () => Promise<ArrayBuffer>; size?: number; type?: string } | undefined;
+    var object = objectUrlOf(state.url) as
+      | { arrayBuffer?: () => Promise<ArrayBuffer>; size?: number; type?: string }
+      | undefined;
     if (object !== undefined && typeof object.arrayBuffer === 'function') {
       // The object URL answers from this realm, so its identifier is the one
       // that settles the request; `__zipXhrPending` is not involved.
@@ -1409,8 +1572,11 @@
         return;
       }
       object.arrayBuffer().then(function (buffer) {
-        var answer = blobAnswer(new Uint8Array(buffer), object!.type as string,
-                                ranged === null ? null : ranged[1]);
+        var answer = blobAnswer(
+          new Uint8Array(buffer),
+          object!.type as string,
+          ranged === null ? null : ranged[1],
+        );
         if (answer === null) {
           if (stateOf(request).sent === true) {
             settle(false, 0, '', '', '');
@@ -1427,9 +1593,20 @@
       fire(this, 'loadend');
       return;
     }
-    var id = globalThis.__zipFetchStart(state.method, state.url, flat, payload,
-                                       'follow', referrer, policy, '', credentials, 'cors',
-                                       forcePreflight, true);
+    var id = globalThis.__zipFetchStart(
+      state.method,
+      state.url,
+      flat,
+      payload,
+      'follow',
+      referrer,
+      policy,
+      '',
+      credentials,
+      'cors',
+      forcePreflight,
+      true,
+    );
     if (typeof id !== 'number' || id < 0) {
       fire(this, 'error');
       fire(this, 'loadend');
@@ -1439,8 +1616,10 @@
     settleId = id;
     ACTIVE.add(this);
     (globalThis as unknown as ZipXhrGlobals).__zipXhrPending!.set(id, settle);
-    if ((globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
-        (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null) {
+    if (
+      (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== undefined &&
+      (globalThis as unknown as ZipXhrGlobals).__zipXhrParts !== null
+    ) {
       (globalThis as unknown as ZipXhrGlobals).__zipXhrParts!.set(id, receive);
     }
     var timeout = TIMEOUT.get(this) || 0;
@@ -1501,16 +1680,21 @@
     get: function (this: ZipXhrRequest) {
       if (this.__upload === undefined) {
         Object.defineProperty(this, '__upload', {
-          value: makeUpload(this), writable: false, configurable: false
+          value: makeUpload(this),
+          writable: false,
+          configurable: false,
         });
       }
       return this.__upload;
     },
-    configurable: true
+    configurable: true,
   });
 
   // Every value of one name is combined with a comma, as a header list does.
-  XMLHttpRequest.prototype.getResponseHeader = function getResponseHeader(this: ZipXhrRequest, name: string): string | null {
+  XMLHttpRequest.prototype.getResponseHeader = function getResponseHeader(
+    this: ZipXhrRequest,
+    name: string,
+  ): string | null {
     var state = stateOf(this);
     var wanted = String(name).toLowerCase();
     var values = [];
@@ -1556,7 +1740,7 @@
         if (name === 'status') return state.status;
         return state.statusText;
       },
-      configurable: true
+      configurable: true,
     });
   });
 
@@ -1569,7 +1753,7 @@
       }
       return decodedText(stateOf(this));
     },
-    configurable: true
+    configurable: true,
   });
 
   Object.defineProperty(XMLHttpRequest.prototype, 'response', {
@@ -1609,7 +1793,7 @@
       }
       return null;
     },
-    configurable: true
+    configurable: true,
   });
 
   // The URL of the response: the last hop of a redirect chain, and the empty
@@ -1624,7 +1808,7 @@
       }
       return typeof state.responseUrl === 'string' ? state.responseUrl : '';
     },
-    configurable: true
+    configurable: true,
   });
 
   // A document response: an HTML or XML final MIME type, parsed by the
@@ -1644,8 +1828,10 @@
       var mime = finalMimeType(state);
       var essence = mime.type + '/' + mime.subtype;
       var html = essence === 'text/html';
-      var xml = essence === 'text/xml' || essence === 'application/xml' ||
-                mime.subtype.slice(-4) === '+xml';
+      var xml =
+        essence === 'text/xml' ||
+        essence === 'application/xml' ||
+        mime.subtype.slice(-4) === '+xml';
       if (!html && !xml) {
         return null;
       }
@@ -1660,19 +1846,26 @@
         return null;
       }
       try {
-        var parsed = new globalThis.DOMParser().parseFromString(state.text, essence as DOMParserSupportedType);
+        var parsed = new globalThis.DOMParser().parseFromString(
+          state.text,
+          essence as DOMParserSupportedType,
+        );
         state.document = parsed;
       } catch (error) {
         state.document = null;
       }
       return state.document;
     },
-    configurable: true
+    configurable: true,
   });
 
-
   var TYPES: Record<string, boolean> = {
-    '': true, arraybuffer: true, blob: true, document: true, json: true, text: true
+    '': true,
+    arraybuffer: true,
+    blob: true,
+    document: true,
+    json: true,
+    text: true,
   };
 
   // The response type is fixed once the body is loading, and a synchronous
@@ -1688,7 +1881,10 @@
         return;
       }
       // A worker has no document, so the document response type is ignored.
-      if (value === 'document' && (globalThis as unknown as ZipXhrGlobals).__zipWorkerRealm === true) {
+      if (
+        value === 'document' &&
+        (globalThis as unknown as ZipXhrGlobals).__zipWorkerRealm === true
+      ) {
         return;
       }
       if (state.readyState === 3 || state.readyState === 4) {
@@ -1699,7 +1895,7 @@
       }
       this.__responseType = value;
     },
-    configurable: true
+    configurable: true,
   });
 
   // A blocking request has no timer, so the attribute refuses a value on one.
@@ -1741,7 +1937,7 @@
         }
       }
     },
-    configurable: true
+    configurable: true,
   });
 
   // The attribute is fixed once the request is in flight: only the unsent and
@@ -1760,25 +1956,33 @@
       }
       CREDENTIALS.set(this, next === true);
     },
-    configurable: true
+    configurable: true,
   });
 
-  XMLHttpRequest.prototype.overrideMimeType = function overrideMimeType(this: ZipXhrRequest, mime: unknown): void {
+  XMLHttpRequest.prototype.overrideMimeType = function overrideMimeType(
+    this: ZipXhrRequest,
+    mime: unknown,
+  ): void {
     var state = stateOf(this);
     if (state.readyState === 3 || state.readyState === 4) {
       throw domException('The MIME type is fixed', 'InvalidStateError');
     }
     // A MIME type that does not parse becomes `application/octet-stream`, as
     // the standard says, so a later read of the blob never sees a failure.
-    state.override = parseMimeType(String(mime)) ||
-      { type: 'application', subtype: 'octet-stream', parameters: [] };
+    state.override = parseMimeType(String(mime)) || {
+      type: 'application',
+      subtype: 'octet-stream',
+      parameters: [],
+    };
   };
 
   // `window.stop()` aborts every asynchronous request of the page in a later
   // task, so the page that calls it receives the abort events asynchronously.
   globalThis.__zipXhrStopAll = function () {
     var active: ZipXhrRequest[] = [];
-    ACTIVE.forEach(function (request) { active.push(request); });
+    ACTIVE.forEach(function (request) {
+      active.push(request);
+    });
     for (var index = 0; index < active.length; index += 1) {
       (function (request: ZipXhrRequest): void {
         var state = stateOf(request);
@@ -1819,13 +2023,16 @@
     }
   };
 
-  (globalThis as unknown as { XMLHttpRequestUpload?: unknown }).XMLHttpRequestUpload = XMLHttpRequestUpload;
+  (globalThis as unknown as { XMLHttpRequestUpload?: unknown }).XMLHttpRequestUpload =
+    XMLHttpRequestUpload;
 
   Object.defineProperty(XMLHttpRequest.prototype, Symbol.toStringTag, {
-    value: 'XMLHttpRequest', configurable: true
+    value: 'XMLHttpRequest',
+    configurable: true,
   });
   Object.defineProperty(XMLHttpRequestUpload.prototype, Symbol.toStringTag, {
-    value: 'XMLHttpRequestUpload', configurable: true
+    value: 'XMLHttpRequestUpload',
+    configurable: true,
   });
 
   Object.defineProperty(XMLHttpRequest, 'UNSENT', { value: 0 });
@@ -1843,21 +2050,36 @@
   // script elements already started. A clone or import of such a script keeps
   // the started mark, as the cloning steps of HTML say, and does not run.
   function markStartedCopy(source: unknown, copy: unknown): void {
-    if (source === null || source === undefined || typeof source !== 'object' ||
-        copy === null || copy === undefined || typeof copy !== 'object') {
+    if (
+      source === null ||
+      source === undefined ||
+      typeof source !== 'object' ||
+      copy === null ||
+      copy === undefined ||
+      typeof copy !== 'object'
+    ) {
       return;
     }
-    if ((source as { nodeType?: number }).nodeType === 1 &&
-        (source as { localName?: string }).localName === 'script' &&
-        typeof globalThis.__zipScriptHasStarted === 'function' &&
-        typeof globalThis.__zipScriptMarkStarted === 'function' &&
-        globalThis.__zipScriptHasStarted(source) === true) {
+    if (
+      (source as { nodeType?: number }).nodeType === 1 &&
+      (source as { localName?: string }).localName === 'script' &&
+      typeof globalThis.__zipScriptHasStarted === 'function' &&
+      typeof globalThis.__zipScriptMarkStarted === 'function' &&
+      globalThis.__zipScriptHasStarted(source) === true
+    ) {
       globalThis.__zipScriptMarkStarted(copy);
     }
-    var from = (source as { childNodes?: { length: number; [index: number]: unknown } | null }).childNodes;
-    var to = (copy as { childNodes?: { length: number; [index: number]: unknown } | null }).childNodes;
-    if (from === undefined || from === null || to === undefined || to === null ||
-        from.length !== to.length) {
+    var from = (source as { childNodes?: { length: number; [index: number]: unknown } | null })
+      .childNodes;
+    var to = (copy as { childNodes?: { length: number; [index: number]: unknown } | null })
+      .childNodes;
+    if (
+      from === undefined ||
+      from === null ||
+      to === undefined ||
+      to === null ||
+      from.length !== to.length
+    ) {
       return;
     }
     for (var index = 0; index < from.length; index += 1) {
@@ -1866,16 +2088,17 @@
   }
   function wrapImportNode() {
     var document_ = globalThis.document;
-    if (document_ === null || document_ === undefined ||
-        typeof document_.importNode !== 'function' ||
-        (document_ as unknown as ZipXhrDocument).__zipXhrImportNode === true) {
+    if (
+      document_ === null ||
+      document_ === undefined ||
+      typeof document_.importNode !== 'function' ||
+      (document_ as unknown as ZipXhrDocument).__zipXhrImportNode === true
+    ) {
       return;
     }
     var host = document_.importNode;
     var wrapped = function importNode(this: Document, node: Node, deep?: boolean) {
-      var copy = arguments.length > 1
-        ? host.call(this, node, deep)
-        : host.call(this, node);
+      var copy = arguments.length > 1 ? host.call(this, node, deep) : host.call(this, node);
       markStartedCopy(node, copy);
       return copy;
     };
@@ -1888,15 +2111,21 @@
   // `XMLHttpRequest` integrates with.
   function installPermissionsPolicy() {
     var document_ = globalThis.document;
-    if (document_ === null || document_ === undefined ||
-        typeof document_ !== 'object' || (document_ as unknown as ZipXhrDocument).permissionsPolicy !== undefined) {
+    if (
+      document_ === null ||
+      document_ === undefined ||
+      typeof document_ !== 'object' ||
+      (document_ as unknown as ZipXhrDocument).permissionsPolicy !== undefined
+    ) {
       return;
     }
     Object.defineProperty(document_, 'permissionsPolicy', {
       value: {
-        features: function features() { return ['sync-xhr']; }
+        features: function features() {
+          return ['sync-xhr'];
+        },
       },
-      configurable: true
+      configurable: true,
     });
   }
   installPermissionsPolicy();

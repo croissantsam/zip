@@ -14,7 +14,8 @@
   }
   Object.setPrototypeOf(Document.prototype, Node.prototype);
   Object.defineProperty(Document.prototype, Symbol.toStringTag, {
-    value: 'Document', configurable: true
+    value: 'Document',
+    configurable: true,
   });
   // `document.caretPositionFromPoint` and `caretRangeFromPoint` read the
   // SVG text layout of the page when a text element is under the point.
@@ -23,33 +24,40 @@
       if (typeof globalThis.__zipSvgCaretFromPoint !== 'function') return null;
       return globalThis.__zipSvgCaretFromPoint(Number(x), Number(y));
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(Document.prototype, 'caretRangeFromPoint', {
     value: function (this: Document, x: unknown, y: unknown) {
       if (typeof globalThis.__zipSvgCaretFromPoint !== 'function') return null;
-      var position = globalThis.__zipSvgCaretFromPoint(Number(x), Number(y)) as { offsetNode: Node; offset: number } | null;
+      var position = globalThis.__zipSvgCaretFromPoint(Number(x), Number(y)) as {
+        offsetNode: Node;
+        offset: number;
+      } | null;
       if (position === null) return null;
       var range = this.createRange();
       range.setStart(position.offsetNode, position.offset);
       range.setEnd(position.offsetNode, position.offset);
       return range;
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(Document.prototype, 'elementFromPoint', {
     value: function (this: Document, x: unknown, y: unknown) {
       if (typeof globalThis.__zipSvgElementFromPoint !== 'function') return null;
       return globalThis.__zipSvgElementFromPoint(this, Number(x), Number(y));
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(Document.prototype, 'elementsFromPoint', {
     value: function (this: Document, x: unknown, y: unknown) {
       if (typeof globalThis.__zipSvgElementsFromPoint !== 'function') return [];
       return globalThis.__zipSvgElementsFromPoint(this, Number(x), Number(y));
     },
-    writable: true, configurable: true
+    writable: true,
+    configurable: true,
   });
   // `document.forms` is the live collection of the forms of the document.
   Object.defineProperty(Document.prototype, 'scrollingElement', {
@@ -57,41 +65,52 @@
       if (this.compatMode === 'BackCompat') return this.body || this.documentElement;
       return this.documentElement || this.body;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   // `document.forms` is the live collection of the forms of the document.
   Object.defineProperty(Document.prototype, 'forms', {
-    get: function (this: Document) { return globalThis.__zipDocumentForms(this); },
-    configurable: true
+    get: function (this: Document) {
+      return globalThis.__zipDocumentForms(this);
+    },
+    configurable: true,
   });
   // `document.scripts` is the live collection of the script elements.
   Object.defineProperty(Document.prototype, 'scripts', {
-    get: function (this: Document) { return globalThis.__zipDocumentScripts(this); },
-    configurable: true
+    get: function (this: Document) {
+      return globalThis.__zipDocumentScripts(this);
+    },
+    configurable: true,
   });
   // `document.all` is the legacy HTMLAllCollection of the document.
   Object.defineProperty(Document.prototype, 'all', {
     get: function (this: Document) {
       return typeof globalThis.__zipDocumentAll === 'function'
-        ? globalThis.__zipDocumentAll(this) : undefined;
+        ? globalThis.__zipDocumentAll(this)
+        : undefined;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   // `document.currentScript` is the script that is running right now, or null.
   Object.defineProperty(Document.prototype, 'currentScript', {
     get: function (this: Document) {
       return typeof globalThis.__zipCurrentScriptOf === 'function'
-        ? globalThis.__zipCurrentScriptOf(this) : null;
+        ? globalThis.__zipCurrentScriptOf(this)
+        : null;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   // `document.styleSheets` lists the active style sheets of the document.
   Object.defineProperty(Document.prototype, 'styleSheets', {
     get: function (this: Document) {
       return typeof globalThis.__zipDocumentStyleSheets === 'function'
-        ? globalThis.__zipDocumentStyleSheets(this) : [];
+        ? globalThis.__zipDocumentStyleSheets(this)
+        : [];
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
 
   interface FontFaceRecord {
@@ -144,29 +163,47 @@
   var FONT_SETS = new WeakMap<object, FontFaceSetRecord>();
   var MATH_FONT_REQUESTS: Record<string, Promise<unknown>> = {};
   function fontFamilyKey(family: unknown) {
-    return String(family).replace(/^[\s"']+|[\s"']+$/g, '').toLowerCase();
+    return String(family)
+      .replace(/^[\s"']+|[\s"']+$/g, '')
+      .toLowerCase();
   }
-  function fontSourceUrl(face: { __zipSource?: unknown; __zipDocument?: FontDocumentLike }): string | null {
+  function fontSourceUrl(face: {
+    __zipSource?: unknown;
+    __zipDocument?: FontDocumentLike;
+  }): string | null {
     var source = String(face.__zipSource || '');
     var match = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/i.exec(source);
     if (match === null) return null;
-    var raw = (match[1] !== undefined ? match[1] :
-      (match[2] !== undefined ? match[2] : match[3]))!.trim();
+    var raw = (
+      match[1] !== undefined ? match[1] : match[2] !== undefined ? match[2] : match[3]
+    )!.trim();
     if (raw === '' || raw.slice(0, 5).toLowerCase() === 'data:') return null;
     var doc: FontDocumentLike | undefined = face.__zipDocument || globalThis.document;
-    var base = (doc && (doc.baseURI || doc.URL) || (globalThis.location && globalThis.location.href) || '') as string;
-    try { return new URL(raw, base).href; } catch (error) { return raw; }
+    var base = ((doc && (doc.baseURI || doc.URL)) ||
+      (globalThis.location && globalThis.location.href) ||
+      '') as string;
+    try {
+      return new URL(raw, base).href;
+    } catch (error) {
+      return raw;
+    }
   }
   function parseLoadedFont(face: FontFaceRecord, buffer: ArrayBuffer | null) {
-    if (buffer === null || buffer === undefined ||
-        typeof globalThis.__zipParseMathFont !== 'function') {
+    if (
+      buffer === null ||
+      buffer === undefined ||
+      typeof globalThis.__zipParseMathFont !== 'function'
+    ) {
       return;
     }
     try {
       var metrics = globalThis.__zipParseMathFont(new Uint8Array(buffer));
       if (metrics === null || metrics === undefined) return;
-      if (!(globalThis as unknown as { __zipMathFonts?: unknown }).__zipMathFonts) (globalThis as unknown as { __zipMathFonts: unknown }).__zipMathFonts = {};
-      (globalThis as unknown as { __zipMathFonts: Record<string, unknown> }).__zipMathFonts[fontFamilyKey(face.family)] = metrics;
+      if (!(globalThis as unknown as { __zipMathFonts?: unknown }).__zipMathFonts)
+        (globalThis as unknown as { __zipMathFonts: unknown }).__zipMathFonts = {};
+      (globalThis as unknown as { __zipMathFonts: Record<string, unknown> }).__zipMathFonts[
+        fontFamilyKey(face.family)
+      ] = metrics;
       var url = fontSourceUrl(face);
       if (url !== null) MATH_FONT_REQUESTS[url] = Promise.resolve(metrics);
     } catch (error) {}
@@ -186,7 +223,9 @@
         settled = true;
         face.status = 'loaded';
         if (typeof globalThis.__zipFontFaceLoaded === 'function') {
-          try { globalThis.__zipFontFaceLoaded(face); } catch (error) {}
+          try {
+            globalThis.__zipFontFaceLoaded(face);
+          } catch (error) {}
         }
         if (face.__zipResolveLoaded) face.__zipResolveLoaded(face);
         resolve(face);
@@ -226,7 +265,12 @@
     });
     return face.__zipLoading;
   }
-  function FontFace(this: FontFaceRecord, family: unknown, source: unknown, descriptors?: FontDescriptors | null) {
+  function FontFace(
+    this: FontFaceRecord,
+    family: unknown,
+    source: unknown,
+    descriptors?: FontDescriptors | null,
+  ) {
     if (!(this instanceof FontFace)) {
       throw new TypeError("Failed to construct 'FontFace': Please use the 'new' operator.");
     }
@@ -241,13 +285,19 @@
     var buffer = null;
     if (typeof source === 'string') {
       text = source;
-    } else if (source !== null && typeof source === 'object' &&
-        (typeof (source as { byteLength?: unknown }).byteLength === 'number' || source instanceof ArrayBuffer)) {
+    } else if (
+      source !== null &&
+      typeof source === 'object' &&
+      (typeof (source as { byteLength?: unknown }).byteLength === 'number' ||
+        source instanceof ArrayBuffer)
+    ) {
       if (source instanceof ArrayBuffer) buffer = source;
       else if ((source as { buffer?: unknown }).buffer instanceof ArrayBuffer) {
-        buffer = new Uint8Array((source as { buffer: ArrayBuffer }).buffer,
+        buffer = new Uint8Array(
+          (source as { buffer: ArrayBuffer }).buffer,
           (source as { byteOffset?: number }).byteOffset || 0,
-          (source as { byteLength: number }).byteLength).slice().buffer;
+          (source as { byteLength: number }).byteLength,
+        ).slice().buffer;
       }
       text = 'url(data:font/woff;base64,)';
     } else {
@@ -256,18 +306,24 @@
     this.family = name;
     this.__zipSource = text;
     this.__zipBuffer = buffer;
-    var desc: FontDescriptors = descriptors !== null && typeof descriptors === 'object' ? descriptors : {};
+    var desc: FontDescriptors =
+      descriptors !== null && typeof descriptors === 'object' ? descriptors : {};
     this.style = desc.style !== undefined ? String(desc.style) : 'normal';
     this.weight = desc.weight !== undefined ? String(desc.weight) : 'normal';
     this.stretch = desc.stretch !== undefined ? String(desc.stretch) : 'normal';
     this.unicodeRange = desc.unicodeRange !== undefined ? String(desc.unicodeRange) : 'U+0-10FFFF';
     this.variant = desc.variant !== undefined ? String(desc.variant) : 'normal';
-    this.featureSettings = desc.featureSettings !== undefined ? String(desc.featureSettings) : 'normal';
-    this.variationSettings = desc.variationSettings !== undefined ? String(desc.variationSettings) : 'normal';
+    this.featureSettings =
+      desc.featureSettings !== undefined ? String(desc.featureSettings) : 'normal';
+    this.variationSettings =
+      desc.variationSettings !== undefined ? String(desc.variationSettings) : 'normal';
     this.display = desc.display !== undefined ? String(desc.display) : 'auto';
-    this.ascentOverride = desc.ascentOverride !== undefined ? String(desc.ascentOverride) : 'normal';
-    this.descentOverride = desc.descentOverride !== undefined ? String(desc.descentOverride) : 'normal';
-    this.lineGapOverride = desc.lineGapOverride !== undefined ? String(desc.lineGapOverride) : 'normal';
+    this.ascentOverride =
+      desc.ascentOverride !== undefined ? String(desc.ascentOverride) : 'normal';
+    this.descentOverride =
+      desc.descentOverride !== undefined ? String(desc.descentOverride) : 'normal';
+    this.lineGapOverride =
+      desc.lineGapOverride !== undefined ? String(desc.lineGapOverride) : 'normal';
     this.status = 'unloaded';
     this.__zipLoading = undefined;
     var resolveLoaded: ((face: FontFaceRecord) => void) | null = null;
@@ -278,26 +334,39 @@
     });
     this.__zipResolveLoaded = resolveLoaded;
   }
-  FontFace.prototype.load = function (this: FontFaceRecord) { return loadFace(this); };
+  FontFace.prototype.load = function (this: FontFaceRecord) {
+    return loadFace(this);
+  };
   Object.defineProperty(FontFace.prototype, Symbol.toStringTag, {
-    value: 'FontFace', configurable: true
+    value: 'FontFace',
+    configurable: true,
   });
-  if (typeof globalThis.FontFace !== 'function') (globalThis as unknown as { FontFace: unknown }).FontFace = FontFace;
+  if (typeof globalThis.FontFace !== 'function')
+    (globalThis as unknown as { FontFace: unknown }).FontFace = FontFace;
   function FontFaceSet(this: FontFaceSetRecord) {
     this.__zipFaces = [];
     this.__zipReady = Promise.resolve(this);
     this.status = 'loaded';
   }
   Object.defineProperty(FontFaceSet.prototype, 'size', {
-    get: function (this: FontFaceSetRecord) { return this.__zipFaces.length; }, configurable: true
+    get: function (this: FontFaceSetRecord) {
+      return this.__zipFaces.length;
+    },
+    configurable: true,
   });
   Object.defineProperty(FontFaceSet.prototype, 'ready', {
     get: function (this: FontFaceSetRecord) {
       if (this.__zipFaces.length === 0) return Promise.resolve(this);
-      return this.load().then(function (this: FontFaceSetRecord) { return this; });
-    }, configurable: true
+      return this.load().then(function (this: FontFaceSetRecord) {
+        return this;
+      });
+    },
+    configurable: true,
   });
-  FontFaceSet.prototype.__zipScanDocument = function (this: FontFaceSetRecord, doc: FontDocumentLike) {
+  FontFaceSet.prototype.__zipScanDocument = function (
+    this: FontFaceSetRecord,
+    doc: FontDocumentLike,
+  ) {
     var nodes = doc.querySelectorAll ? doc.querySelectorAll('style') : [];
     for (var index = 0; index < nodes.length; index++) {
       var text = typeof nodes[index]!.textContent === 'string' ? nodes[index]!.textContent! : '';
@@ -312,22 +381,38 @@
         if (family === '') continue;
         var urlMatch = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/i.exec(sourceMatch[1]!);
         if (urlMatch === null) continue;
-        var raw = (urlMatch[1] !== undefined ? urlMatch[1] :
-          (urlMatch[2] !== undefined ? urlMatch[2] : urlMatch[3]))!.trim();
+        var raw = (
+          urlMatch[1] !== undefined
+            ? urlMatch[1]
+            : urlMatch[2] !== undefined
+              ? urlMatch[2]
+              : urlMatch[3]
+        )!.trim();
         if (raw === '') continue;
-        var base = (doc.baseURI || doc.URL ||
-          (globalThis.location && globalThis.location.href) || '') as string;
+        var base = (doc.baseURI ||
+          doc.URL ||
+          (globalThis.location && globalThis.location.href) ||
+          '') as string;
         var resolved;
-        try { resolved = new URL(raw, base).href; } catch (error) { resolved = raw; }
+        try {
+          resolved = new URL(raw, base).href;
+        } catch (error) {
+          resolved = raw;
+        }
         for (var old = 0; old < this.__zipFaces.length; old++) {
-          if (this.__zipFaces[old]!.family === family &&
-              this.__zipFaces[old]!.__zipSource === 'url("' + resolved + '")') {
+          if (
+            this.__zipFaces[old]!.family === family &&
+            this.__zipFaces[old]!.__zipSource === 'url("' + resolved + '")'
+          ) {
             family = null;
             break;
           }
         }
         if (family === null) continue;
-        var face = new (FontFace as unknown as new (family: string, source: string) => FontFaceRecord)(family, 'url("' + resolved + '")');
+        var face = new (FontFace as unknown as new (
+          family: string,
+          source: string,
+        ) => FontFaceRecord)(family, 'url("' + resolved + '")');
         face.__zipDocument = doc;
         this.add(face);
       }
@@ -345,15 +430,25 @@
     this.__zipFaces.splice(at, 1);
     return true;
   };
-  FontFaceSet.prototype.has = function (this: FontFaceSetRecord, face: FontFaceRecord) { return this.__zipFaces.indexOf(face) >= 0; };
-  FontFaceSet.prototype.clear = function (this: FontFaceSetRecord) { this.__zipFaces.length = 0; };
-  FontFaceSet.prototype.forEach = function (this: FontFaceSetRecord, callback: (face: FontFaceRecord, key: FontFaceRecord, set: FontFaceSetRecord) => void, thisArg?: unknown) {
+  FontFaceSet.prototype.has = function (this: FontFaceSetRecord, face: FontFaceRecord) {
+    return this.__zipFaces.indexOf(face) >= 0;
+  };
+  FontFaceSet.prototype.clear = function (this: FontFaceSetRecord) {
+    this.__zipFaces.length = 0;
+  };
+  FontFaceSet.prototype.forEach = function (
+    this: FontFaceSetRecord,
+    callback: (face: FontFaceRecord, key: FontFaceRecord, set: FontFaceSetRecord) => void,
+    thisArg?: unknown,
+  ) {
     var faces = this.__zipFaces.slice();
     for (var index = 0; index < faces.length; index += 1) {
       callback.call(thisArg, faces[index]!, faces[index]!, this);
     }
   };
-  FontFaceSet.prototype.values = function (this: FontFaceSetRecord) { return this.__zipFaces.slice()[Symbol.iterator](); };
+  FontFaceSet.prototype.values = function (this: FontFaceSetRecord) {
+    return this.__zipFaces.slice()[Symbol.iterator]();
+  };
   FontFaceSet.prototype.keys = FontFaceSet.prototype.values;
   FontFaceSet.prototype.entries = function (this: FontFaceSetRecord) {
     var out: Array<[FontFaceRecord, FontFaceRecord]> = [];
@@ -372,10 +467,14 @@
     }
     return Promise.all(loads);
   };
-  FontFaceSet.prototype.check = function () { return true; };
+  FontFaceSet.prototype.check = function () {
+    return true;
+  };
   FontFaceSet.prototype.addEventListener = function () {};
   FontFaceSet.prototype.removeEventListener = function () {};
-  FontFaceSet.prototype.dispatchEvent = function () { return true; };
+  FontFaceSet.prototype.dispatchEvent = function () {
+    return true;
+  };
   // `document.fonts` is the font face set of the document. Fonts are
   // available as soon as the document loads, so `ready` is resolved.
   Object.defineProperty(Document.prototype, 'fonts', {
@@ -390,40 +489,45 @@
       FONT_SETS.set(this, faceSet);
       return faceSet;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   // `document.images` is the live collection of the image elements.
   Object.defineProperty(Document.prototype, 'images', {
     get: function () {
       return typeof globalThis.__zipDocumentImages === 'function'
-        ? globalThis.__zipDocumentImages(this) : null;
+        ? globalThis.__zipDocumentImages(this)
+        : null;
     },
-    configurable: true
+    configurable: true,
   });
   // `document.links` is the live collection of `a` and `area` elements that
   // hold an `href` attribute.
   Object.defineProperty(Document.prototype, 'links', {
     get: function () {
       return typeof globalThis.__zipDocumentLinks === 'function'
-        ? globalThis.__zipDocumentLinks(this) : null;
+        ? globalThis.__zipDocumentLinks(this)
+        : null;
     },
-    configurable: true
+    configurable: true,
   });
   // `document.embeds` and `document.plugins` are the same live collection of
   // the embed elements of the document.
   Object.defineProperty(Document.prototype, 'embeds', {
     get: function () {
       return typeof globalThis.__zipDocumentEmbeds === 'function'
-        ? globalThis.__zipDocumentEmbeds(this) : null;
+        ? globalThis.__zipDocumentEmbeds(this)
+        : null;
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(Document.prototype, 'plugins', {
     get: function () {
       return typeof globalThis.__zipDocumentEmbeds === 'function'
-        ? globalThis.__zipDocumentEmbeds(this) : null;
+        ? globalThis.__zipDocumentEmbeds(this)
+        : null;
     },
-    configurable: true
+    configurable: true,
   });
 
   // `document.designMode` is a state of one document: `off` until a script
@@ -432,31 +536,49 @@
   // API reads it, and an editing command runs only while it is on.
   var DESIGN_MODE = new WeakMap();
   var COMMANDS: Record<string, boolean> = {
-    delete: true, forwarddelete: true, inserthtml: true, inserttext: true,
-    insertparagraph: true, insertlinebreak: true, undo: true, redo: true,
-    selectall: true, bold: true, italic: true, underline: true,
-    strikethrough: true, subscript: true, superscript: true, createlink: true,
-    unlink: true, formatblock: true, indent: true, outdent: true,
-    copy: true, cut: true, paste: true
+    delete: true,
+    forwarddelete: true,
+    inserthtml: true,
+    inserttext: true,
+    insertparagraph: true,
+    insertlinebreak: true,
+    undo: true,
+    redo: true,
+    selectall: true,
+    bold: true,
+    italic: true,
+    underline: true,
+    strikethrough: true,
+    subscript: true,
+    superscript: true,
+    createlink: true,
+    unlink: true,
+    formatblock: true,
+    indent: true,
+    outdent: true,
+    copy: true,
+    cut: true,
+    paste: true,
   };
   Object.defineProperty(Document.prototype, 'designMode', {
-    get: function (this: Document) { return DESIGN_MODE.get(this) === true ? 'on' : 'off'; },
+    get: function (this: Document) {
+      return DESIGN_MODE.get(this) === true ? 'on' : 'off';
+    },
     set: function (this: Document, value: unknown) {
       var text = String(value).toLowerCase();
       if (text === 'on') DESIGN_MODE.set(this, true);
       else if (text === 'off') DESIGN_MODE.set(this, false);
     },
-    configurable: true
+    configurable: true,
   });
-  globalThis.__zipDesignMode = (function (document: Document): boolean {
+  globalThis.__zipDesignMode = function (document: Document): boolean {
     return DESIGN_MODE.get(document) === true;
-  }) as unknown as (...args: unknown[]) => unknown;
+  } as unknown as (...args: unknown[]) => unknown;
   // The command API belongs to an HTML document alone: another document
   // throws `InvalidStateError`, as the standard says.
   function requireHtmlDocument(document: Document): void {
     if (document.contentType !== 'text/html') {
-      throw new DOMException(
-        'The document is not an HTML document', 'InvalidStateError');
+      throw new DOMException('The document is not an HTML document', 'InvalidStateError');
     }
   }
   Document.prototype.queryCommandSupported = function (this: Document, command: unknown) {
@@ -473,24 +595,38 @@
 
   // The text control that has the focus of a document, or null. The focus
   // state belongs to `interfaces`, so the read goes through its hook.
-  function focusedControl(document: Document): (Element & {
-      value?: unknown; selectionStart?: number | null; selectionEnd?: number | null;
-      setRangeText?: (...args: unknown[]) => unknown; select?: () => unknown;
-    }) | null {
-    var active = (typeof globalThis.__zipActiveElement === 'function'
-      ? globalThis.__zipActiveElement(document) : null) as (Element & {
-        value?: unknown; selectionStart?: number | null; selectionEnd?: number | null;
-        setRangeText?: (...args: unknown[]) => unknown; select?: () => unknown;
-      }) | null;
+  function focusedControl(document: Document):
+    | (Element & {
+        value?: unknown;
+        selectionStart?: number | null;
+        selectionEnd?: number | null;
+        setRangeText?: (...args: unknown[]) => unknown;
+        select?: () => unknown;
+      })
+    | null {
+    var active = (
+      typeof globalThis.__zipActiveElement === 'function'
+        ? globalThis.__zipActiveElement(document)
+        : null
+    ) as
+      | (Element & {
+          value?: unknown;
+          selectionStart?: number | null;
+          selectionEnd?: number | null;
+          setRangeText?: (...args: unknown[]) => unknown;
+          select?: () => unknown;
+        })
+      | null;
     if (active === null || active === undefined || active === document.body) return null;
     return active.localName === 'input' || active.localName === 'textarea' ? active : null;
   }
 
   // `execCommand('delete')`: the selection goes, or the character before the
   // caret of a focused text control.
-  globalThis.__zipDeleteSelection = (function (document: Document): boolean {
-    var selection = (typeof globalThis.getSelection === 'function'
-      ? globalThis.getSelection() : null) as Selection | null | undefined;
+  globalThis.__zipDeleteSelection = function (document: Document): boolean {
+    var selection = (
+      typeof globalThis.getSelection === 'function' ? globalThis.getSelection() : null
+    ) as Selection | null | undefined;
     if (selection === null || selection === undefined) return false;
     if (selection.isCollapsed === true) {
       var control = focusedControl(document);
@@ -508,11 +644,11 @@
     }
     selection.deleteFromDocument();
     return true;
-  }) as unknown as (...args: unknown[]) => unknown;
+  } as unknown as (...args: unknown[]) => unknown;
 
   // `execCommand('insertHTML')`: a focused text control takes the text of the
   // markup, and a design-mode document takes its nodes at the selection.
-  globalThis.__zipInsertHTML = (function (document: Document, html: unknown): unknown {
+  globalThis.__zipInsertHTML = function (document: Document, html: unknown): unknown {
     var text = String(html);
     var parsed: Document | null = null;
     try {
@@ -528,8 +664,9 @@
       return globalThis.__zipInsertText(control, plain === null ? '' : String(plain));
     }
     if (DESIGN_MODE.get(document) !== true) return false;
-    var selection = (typeof globalThis.getSelection === 'function'
-      ? globalThis.getSelection() : null) as Selection | null | undefined;
+    var selection = (
+      typeof globalThis.getSelection === 'function' ? globalThis.getSelection() : null
+    ) as Selection | null | undefined;
     if (selection === null || selection === undefined || selection.rangeCount === 0) return false;
     var body = parsed === null ? null : parsed.body;
     if (body === null) return false;
@@ -539,18 +676,19 @@
     while (body.firstChild !== null) fragment.appendChild(body.firstChild);
     range.insertNode(fragment);
     return true;
-  }) as unknown as (...args: unknown[]) => unknown;
+  } as unknown as (...args: unknown[]) => unknown;
 
   // `execCommand('selectAll')`: the value of a focused text control, or the
   // contents of the topmost modal dialog, or the body of the document.
-  globalThis.__zipSelectAll = (function (document: Document): boolean {
+  globalThis.__zipSelectAll = function (document: Document): boolean {
     var control = focusedControl(document);
     if (control !== null) {
       control.select!();
       return true;
     }
-    var selection = (typeof globalThis.getSelection === 'function'
-      ? globalThis.getSelection() : null) as Selection | null | undefined;
+    var selection = (
+      typeof globalThis.getSelection === 'function' ? globalThis.getSelection() : null
+    ) as Selection | null | undefined;
     var body = document.body;
     if (selection === null || selection === undefined || body === null) return false;
     var target = body;
@@ -558,9 +696,14 @@
     if (Array.isArray(topLayer)) {
       for (var index = topLayer.length - 1; index >= 0; index--) {
         var dialog = topLayer[index] as Element | null | undefined;
-        if (dialog !== null && dialog !== undefined && dialog.isConnected === true &&
-            dialog.ownerDocument === document && typeof dialog.matches === 'function' &&
-            dialog.matches(':modal') === true) {
+        if (
+          dialog !== null &&
+          dialog !== undefined &&
+          dialog.isConnected === true &&
+          dialog.ownerDocument === document &&
+          typeof dialog.matches === 'function' &&
+          dialog.matches(':modal') === true
+        ) {
           target = dialog as HTMLElement;
           break;
         }
@@ -571,8 +714,7 @@
     selection.removeAllRanges();
     selection.addRange(range);
     return true;
-  }) as unknown as (...args: unknown[]) => unknown;
-
+  } as unknown as (...args: unknown[]) => unknown;
 
   (globalThis as unknown as { Document: unknown }).Document = Document;
   // The HTML standard keeps HTMLDocument as a legacy alias of Document.
@@ -585,7 +727,8 @@
   }
   Object.setPrototypeOf(XMLDocument.prototype, Document.prototype);
   Object.defineProperty(XMLDocument.prototype, Symbol.toStringTag, {
-    value: 'XMLDocument', configurable: true
+    value: 'XMLDocument',
+    configurable: true,
   });
   (globalThis as unknown as { XMLDocument: unknown }).XMLDocument = XMLDocument;
 
@@ -597,32 +740,49 @@
   }
   Object.setPrototypeOf(DocumentType.prototype, Node.prototype);
   Object.defineProperty(DocumentType.prototype, Symbol.toStringTag, {
-    value: 'DocumentType', configurable: true
+    value: 'DocumentType',
+    configurable: true,
   });
   ['name', 'publicId', 'systemId'].forEach(function (part) {
     Object.defineProperty(DocumentType.prototype, part, {
-      get: function () { return globalThis.__zipDoctypePart(this, part); },
-      configurable: true
+      get: function () {
+        return globalThis.__zipDoctypePart(this, part);
+      },
+      configurable: true,
     });
   });
   Object.defineProperty(DocumentType, Symbol.hasInstance, {
     value: function (value: unknown) {
-      return typeof value === 'object' && value !== null && (value as { nodeType?: unknown }).nodeType === 10;
+      return (
+        typeof value === 'object' &&
+        value !== null &&
+        (value as { nodeType?: unknown }).nodeType === 10
+      );
     },
-    configurable: true
+    configurable: true,
   });
   (globalThis as unknown as { DocumentType: unknown }).DocumentType = DocumentType;
 
   // The implementation object is shared, so it copies the document that handed
   // it out onto the node it makes. `document.implementation` records it.
   ['createDocumentType', 'createDocument', 'createHTMLDocument'].forEach(function (name: string) {
-    var prototype = DOMImplementation.prototype as unknown as Record<string, (this: { __zipDocument?: unknown }, ...args: unknown[]) => unknown>;
+    var prototype = DOMImplementation.prototype as unknown as Record<
+      string,
+      (this: { __zipDocument?: unknown }, ...args: unknown[]) => unknown
+    >;
     var original = prototype[name]!;
     prototype[name] = function (this: { __zipDocument?: unknown }) {
-      var result = original.apply(this, arguments as unknown as unknown[]) as { nodeType?: unknown; __zipOwner?: unknown } | null;
+      var result = original.apply(this, arguments as unknown as unknown[]) as {
+        nodeType?: unknown;
+        __zipOwner?: unknown;
+      } | null;
       var owner = this.__zipDocument;
-      if (owner !== undefined && result !== null && typeof result === 'object' &&
-          result.nodeType === 10) {
+      if (
+        owner !== undefined &&
+        result !== null &&
+        typeof result === 'object' &&
+        result.nodeType === 10
+      ) {
         result.__zipOwner = owner;
       }
       return result;
@@ -677,16 +837,20 @@
     if (current !== null && current !== undefined && current.nodeType === 9) {
       return globalThis.__zipDocumentObject(current) as DocumentHostNode;
     }
-    var owner = (current === null || current === undefined ? undefined : current.__zipOwner) as DocumentHostNode | undefined;
+    var owner = (current === null || current === undefined ? undefined : current.__zipOwner) as
+      | DocumentHostNode
+      | undefined;
     if (owner === undefined) {
       owner = node.__zipOwner as DocumentHostNode | undefined;
     }
-    return owner === undefined ? globalThis.document as unknown as DocumentHostNode : owner;
+    return owner === undefined ? (globalThis.document as unknown as DocumentHostNode) : owner;
   }
 
   Object.defineProperty(Node.prototype, 'ownerDocument', {
-    get: function (this: DocumentHostNode) { return documentOf(this); },
-    configurable: true
+    get: function (this: DocumentHostNode) {
+      return documentOf(this);
+    },
+    configurable: true,
   });
 
   // The base URL of a document is the URL of its first HTML `<base>` element
@@ -726,8 +890,11 @@
   }
 
   function documentBaseURL(document: DocumentHostLike): string {
-    var fallback = (typeof document.__zipFallbackBaseURL === 'string'
-      ? document.__zipFallbackBaseURL : document.URL) as string;
+    var fallback = (
+      typeof document.__zipFallbackBaseURL === 'string'
+        ? document.__zipFallbackBaseURL
+        : document.URL
+    ) as string;
     var copied = document.__zipBaseURL;
     var baseFallback = typeof copied === 'string' ? copied : fallback;
     if (typeof document.getElementsByTagName === 'function') {
@@ -743,12 +910,18 @@
         }
         var blockedKey = String(href);
         if (element.__zipCSPBlockedBase === blockedKey) continue;
-        if (typeof globalThis.__zipCSPAllowFetch === 'function' &&
-            typeof globalThis.__zipCSPHasPolicies === 'function' &&
-            (globalThis.__zipCSPHasPolicies(document) as boolean) === true &&
-            globalThis.__zipCSPAllowFetch(document, 'base-uri', resolved,
-              {element: element, blockedURI: resolved}) === false) {
-          try { element.__zipCSPBlockedBase = blockedKey; } catch (error) {}
+        if (
+          typeof globalThis.__zipCSPAllowFetch === 'function' &&
+          typeof globalThis.__zipCSPHasPolicies === 'function' &&
+          (globalThis.__zipCSPHasPolicies(document) as boolean) === true &&
+          globalThis.__zipCSPAllowFetch(document, 'base-uri', resolved, {
+            element: element,
+            blockedURI: resolved,
+          }) === false
+        ) {
+          try {
+            element.__zipCSPBlockedBase = blockedKey;
+          } catch (error) {}
           continue;
         }
         return resolved;
@@ -759,10 +932,13 @@
 
   Object.defineProperty(Node.prototype, 'baseURI', {
     get: function (this: DocumentHostNode & DocumentHostLike) {
-      var document = (this.nodeType === 9 ? this : this.ownerDocument) as DocumentHostLike | null | undefined;
+      var document = (this.nodeType === 9 ? this : this.ownerDocument) as
+        | DocumentHostLike
+        | null
+        | undefined;
       return !document ? null : documentBaseURL(document);
     },
-    configurable: true
+    configurable: true,
   });
 
   // The page document is the document of the window. A document a script makes
@@ -781,7 +957,7 @@
       var read = globalThis.__zipDefaultViewOf;
       return typeof read === 'function' ? read(this) : null;
     },
-    configurable: true
+    configurable: true,
   });
 
   // `document.domain` starts as the host of the URL of the document. A write
@@ -806,15 +982,17 @@
     set: function (this: DocumentHostLike, value: unknown) {
       var host = documentHost(this);
       var wanted = String(value);
-      if (wanted !== host &&
-          (host === '' || host.length <= wanted.length ||
-           host.slice(host.length - wanted.length - 1) !== '.' + wanted)) {
-        throw new DOMException(
-          'The domain is not a suffix of the host', 'SecurityError');
+      if (
+        wanted !== host &&
+        (host === '' ||
+          host.length <= wanted.length ||
+          host.slice(host.length - wanted.length - 1) !== '.' + wanted)
+      ) {
+        throw new DOMException('The domain is not a suffix of the host', 'SecurityError');
       }
       this.__zipDomain = wanted;
     },
-    configurable: true
+    configurable: true,
   });
 
   // `document.referrer` is the address of the page that loaded this one. A
@@ -824,7 +1002,7 @@
       var noted = this.__zipReferrer;
       return typeof noted === 'string' ? noted : '';
     },
-    configurable: true
+    configurable: true,
   });
 
   // A document cannot go through `Node.prototype.cloneNode`, which copies one
@@ -835,7 +1013,14 @@
   // source leaves it alone, and a `<base>` inserted into the copy wins over it.
   Object.defineProperty(Document.prototype, 'cloneNode', {
     value: function (this: DocumentHostLike, deep: unknown) {
-      var copy = globalThis.__zipCloneDocument(this, Boolean(deep)) as (DocumentHostLike & { __zipDocumentURL?: unknown; __zipBaseURL?: unknown; __zipFallbackBaseURL?: unknown; __zipAllowDeclarativeShadowRoots?: unknown }) | null;
+      var copy = globalThis.__zipCloneDocument(this, Boolean(deep)) as
+        | (DocumentHostLike & {
+            __zipDocumentURL?: unknown;
+            __zipBaseURL?: unknown;
+            __zipFallbackBaseURL?: unknown;
+            __zipAllowDeclarativeShadowRoots?: unknown;
+          })
+        | null;
       if (copy !== null && copy !== undefined) {
         var url = this.__zipDocumentURL;
         if (typeof url === 'string') {
@@ -854,7 +1039,7 @@
       return copy;
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   // A document has focus only when it has a browsing context. A document made
@@ -864,21 +1049,28 @@
       return this.defaultView !== null && this.defaultView !== undefined;
     },
     writable: true,
-    configurable: true
+    configurable: true,
   });
 
   // `Document.parseHTMLUnsafe` parses a full document and lets its declarative
   // shadow roots attach, as the parser of a page does.
-  if (typeof Document === 'function' &&
-      typeof (Document as unknown as { parseHTMLUnsafe?: unknown }).parseHTMLUnsafe !== 'function') {
+  if (
+    typeof Document === 'function' &&
+    typeof (Document as unknown as { parseHTMLUnsafe?: unknown }).parseHTMLUnsafe !== 'function'
+  ) {
     Object.defineProperty(Document, 'parseHTMLUnsafe', {
       value: function (input: unknown) {
         var parsed = globalThis.__zipParseHTML(String(input));
-        var doc = globalThis.__zipDocumentObject(parsed) as { __zipAllowDeclarativeShadowRoots?: unknown };
-        var url = globalThis.document && typeof globalThis.document.URL === 'string'
-          ? globalThis.document.URL : '';
+        var doc = globalThis.__zipDocumentObject(parsed) as {
+          __zipAllowDeclarativeShadowRoots?: unknown;
+        };
+        var url =
+          globalThis.document && typeof globalThis.document.URL === 'string'
+            ? globalThis.document.URL
+            : '';
         Object.defineProperty(doc, '__zipDocumentURL', {
-          value: url, configurable: true
+          value: url,
+          configurable: true,
         });
         doc.__zipAllowDeclarativeShadowRoots = true;
         if (typeof globalThis.__zipAttachDeclarativeShadowRoots === 'function') {
@@ -887,7 +1079,7 @@
         return doc;
       },
       writable: true,
-      configurable: true
+      configurable: true,
     });
   }
 })();

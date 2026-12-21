@@ -9,12 +9,27 @@
   'use strict';
 
   interface SwBridgeInfo {
-    url: string; method: string; mode: string; keepalive: boolean; redirect: string;
-    referrer: string; referrerPolicy: string; cache: string; credentials: string;
-    duplex: string; integrity: string; destination: string;
-    isReloadNavigation: boolean; isHistoryNavigation: boolean; nullBody: boolean;
-    headers: unknown[][]; signal: { aborted: boolean } | null | undefined;
-    status: number; statusText: string; type: string; redirected: boolean;
+    url: string;
+    method: string;
+    mode: string;
+    keepalive: boolean;
+    redirect: string;
+    referrer: string;
+    referrerPolicy: string;
+    cache: string;
+    credentials: string;
+    duplex: string;
+    integrity: string;
+    destination: string;
+    isReloadNavigation: boolean;
+    isHistoryNavigation: boolean;
+    nullBody: boolean;
+    headers: unknown[][];
+    signal: { aborted: boolean } | null | undefined;
+    status: number;
+    statusText: string;
+    type: string;
+    redirected: boolean;
   }
   interface SwBridge {
     requestInfo(request: unknown): SwBridgeInfo;
@@ -25,15 +40,33 @@
     requestFrom(stored: unknown): Request;
   }
   interface SwRequestInfo {
-    url: string; method: string; mode: string; keepalive: boolean; redirect: string;
-    referrer: string; referrerPolicy: string; cache: string; credentials: string;
-    duplex: string; integrity: string; destination: string;
-    isReloadNavigation: boolean; isHistoryNavigation: boolean; nullBody: boolean;
-    headers: unknown[][]; signal?: { aborted?: boolean; reason?: unknown } | null | undefined;
+    url: string;
+    method: string;
+    mode: string;
+    keepalive: boolean;
+    redirect: string;
+    referrer: string;
+    referrerPolicy: string;
+    cache: string;
+    credentials: string;
+    duplex: string;
+    integrity: string;
+    destination: string;
+    isReloadNavigation: boolean;
+    isHistoryNavigation: boolean;
+    nullBody: boolean;
+    headers: unknown[][];
+    signal?: { aborted?: boolean; reason?: unknown } | null | undefined;
   }
   interface SwResponseInfo {
-    status: number; statusText: string; type: string; url: string;
-    redirected: boolean; nullBody: boolean; headers: unknown[][]; body?: unknown;
+    status: number;
+    statusText: string;
+    type: string;
+    url: string;
+    redirected: boolean;
+    nullBody: boolean;
+    headers: unknown[][];
+    body?: unknown;
   }
   interface SwCacheRecord {
     name: string;
@@ -58,7 +91,6 @@
   }
 
   var CACHE_RECORDS = new WeakMap<object, SwCacheRecord>();
-
 
   function isHttpUrl(url: unknown): boolean {
     return /^https?:\/\//i.test(String(url));
@@ -102,9 +134,12 @@
   }
 
   // Reports whether one stored entry matches a query request.
-  function entryMatches(entry: { request: SwRequestInfo; response: SwResponseInfo }, request: SwRequestInfo, options: { ignoreSearch?: boolean; ignoreMethod?: boolean; ignoreVary?: boolean }): boolean {
-    if (options.ignoreMethod !== true &&
-        entry.request.method !== request.method) {
+  function entryMatches(
+    entry: { request: SwRequestInfo; response: SwResponseInfo },
+    request: SwRequestInfo,
+    options: { ignoreSearch?: boolean; ignoreMethod?: boolean; ignoreVary?: boolean },
+  ): boolean {
+    if (options.ignoreMethod !== true && entry.request.method !== request.method) {
       return false;
     }
     var left = stripFragment(entry.request.url);
@@ -151,7 +186,9 @@
       isReloadNavigation: info.isReloadNavigation === true,
       isHistoryNavigation: info.isHistoryNavigation === true,
       nullBody: info.nullBody === true,
-      headers: info.headers.map(function (pair: unknown[]): unknown[] { return [pair[0], pair[1]]; })
+      headers: info.headers.map(function (pair: unknown[]): unknown[] {
+        return [pair[0], pair[1]];
+      }),
     };
   }
 
@@ -173,10 +210,9 @@
       redirected: info.redirected === true,
       nullBody: info.nullBody === true,
       headers: headers,
-      body: body
+      body: body,
     };
   }
-
 
   function toRequest(input: unknown): Request {
     if (input instanceof Request) {
@@ -199,26 +235,37 @@
     return toRequest(input);
   }
 
-  function queryOptions(options: unknown): { ignoreSearch?: boolean; ignoreMethod?: boolean; ignoreVary?: boolean } {
+  function queryOptions(options: unknown): {
+    ignoreSearch?: boolean;
+    ignoreMethod?: boolean;
+    ignoreVary?: boolean;
+  } {
     if (options === undefined || options === null) {
       return {};
     }
     return {
       ignoreSearch: (options as { ignoreSearch?: unknown }).ignoreSearch === true,
       ignoreMethod: (options as { ignoreMethod?: unknown }).ignoreMethod === true,
-      ignoreVary: (options as { ignoreVary?: unknown }).ignoreVary === true
+      ignoreVary: (options as { ignoreVary?: unknown }).ignoreVary === true,
     };
   }
 
   function abortReason(signal: SwSignalLike | null | undefined): unknown {
-    if (signal !== undefined && signal !== null &&
-        signal.reason !== undefined && signal.reason !== null) {
+    if (
+      signal !== undefined &&
+      signal !== null &&
+      signal.reason !== undefined &&
+      signal.reason !== null
+    ) {
       return signal.reason;
     }
     return new globalThis.DOMException('The operation was aborted.', 'AbortError');
   }
 
-  function guardAbort(signal: SwSignalLike | null | undefined, work: () => unknown): Promise<unknown> {
+  function guardAbort(
+    signal: SwSignalLike | null | undefined,
+    work: () => unknown,
+  ): Promise<unknown> {
     return new Promise(function (resolve, reject) {
       if (signal !== undefined && signal !== null && signal.aborted === true) {
         reject(abortReason(signal));
@@ -230,36 +277,47 @@
         done = true;
         reject(abortReason(signal));
       }
-      if (signal !== undefined && signal !== null &&
-          typeof signal.addEventListener === 'function') {
+      if (
+        signal !== undefined &&
+        signal !== null &&
+        typeof signal.addEventListener === 'function'
+      ) {
         signal.addEventListener('abort', onAbort);
       }
       function cleanup(): void {
-        if (signal !== undefined && signal !== null &&
-            typeof signal.removeEventListener === 'function') {
+        if (
+          signal !== undefined &&
+          signal !== null &&
+          typeof signal.removeEventListener === 'function'
+        ) {
           signal.removeEventListener('abort', onAbort);
         }
       }
       Promise.resolve()
         .then(work)
-        .then(function (value) {
-          if (done) return;
-          done = true;
-          cleanup();
-          resolve(value);
-        }, function (error) {
-          if (done) return;
-          done = true;
-          cleanup();
-          reject(error);
-        });
+        .then(
+          function (value) {
+            if (done) return;
+            done = true;
+            cleanup();
+            resolve(value);
+          },
+          function (error) {
+            if (done) return;
+            done = true;
+            cleanup();
+            reject(error);
+          },
+        );
     });
   }
 
-
   // Reads the response body into a byte string for the store. A null body is
   // not consumed and stays unused.
-  function storedResponse(response: unknown, info: { nullBody?: boolean }): Promise<SwResponseInfo> {
+  function storedResponse(
+    response: unknown,
+    info: { nullBody?: boolean },
+  ): Promise<SwResponseInfo> {
     if (info.nullBody) {
       return Promise.resolve(entryResponseInfo(response, null));
     }
@@ -287,7 +345,11 @@
     return null;
   }
 
-  function addEntry(record: SwCacheRecord, requestInfo: SwRequestInfo, responseInfo: SwResponseInfo): void {
+  function addEntry(
+    record: SwCacheRecord,
+    requestInfo: SwRequestInfo,
+    responseInfo: SwResponseInfo,
+  ): void {
     var entry = { request: requestInfo, response: responseInfo };
     var kept: Array<{ request: SwRequestInfo; response: SwResponseInfo }> = [];
     for (var index = 0; index < record.entries.length; index++) {
@@ -299,7 +361,11 @@
     record.entries = kept;
   }
 
-  function putInto(record: SwCacheRecord, input: unknown, responseInput: unknown): Promise<unknown> {
+  function putInto(
+    record: SwCacheRecord,
+    input: unknown,
+    responseInput: unknown,
+  ): Promise<unknown> {
     if (input === undefined || responseInput === undefined) {
       return Promise.reject(new TypeError('Cache.put requires a request and a response'));
     }
@@ -331,8 +397,11 @@
     return guardAbort(requestInfo.signal, function () {
       return storedResponse(responseInput, bridge.responseInfo(responseInput));
     }).then(function (responseInfo: unknown) {
-      if (requestInfo.signal !== undefined && requestInfo.signal !== null &&
-          requestInfo.signal.aborted === true) {
+      if (
+        requestInfo.signal !== undefined &&
+        requestInfo.signal !== null &&
+        requestInfo.signal.aborted === true
+      ) {
         throw abortReason(requestInfo.signal);
       }
       addEntry(record, requestInfo, responseInfo as SwResponseInfo);
@@ -361,8 +430,10 @@
   function discardResponses(responses: Response[]): void {
     for (var index = 0; index < responses.length; index++) {
       try {
-        if (responses[index]!.body !== null &&
-            typeof responses[index]!.body!.cancel === 'function') {
+        if (
+          responses[index]!.body !== null &&
+          typeof responses[index]!.body!.cancel === 'function'
+        ) {
           responses[index]!.body!.cancel().catch(function () {});
         }
       } catch (error) {}
@@ -405,46 +476,54 @@
     var chain: Promise<unknown> = Promise.resolve();
     for (var fetchIndex = 0; fetchIndex < requests.length; fetchIndex++) {
       (function (request: Request) {
-        chain = chain.then(function () {
-          return fetchForAdd(request);
-        }).then(function (response: Response) {
-          responses.push(response);
-        });
+        chain = chain
+          .then(function () {
+            return fetchForAdd(request);
+          })
+          .then(function (response: Response) {
+            responses.push(response);
+          });
       })(requests[fetchIndex]!);
     }
-    return chain.then(function () {
-      var bodyChain: Promise<unknown> = Promise.resolve();
-      for (var index = 0; index < requests.length; index++) {
-        (function (position: number) {
-          bodyChain = bodyChain.then(function () {
-            var response = responses[position]!;
-            var requestInfo = entryRequestInfo(requests[position]!);
-            return storedResponse(response, bridge.responseInfo(response))
-              .then(function (responseInfo: SwResponseInfo) {
+    return chain
+      .then(function () {
+        var bodyChain: Promise<unknown> = Promise.resolve();
+        for (var index = 0; index < requests.length; index++) {
+          (function (position: number) {
+            bodyChain = bodyChain.then(function () {
+              var response = responses[position]!;
+              var requestInfo = entryRequestInfo(requests[position]!);
+              return storedResponse(response, bridge.responseInfo(response)).then(function (
+                responseInfo: SwResponseInfo,
+              ) {
                 pending.push({ request: requestInfo, response: responseInfo });
               });
-          });
-        })(index);
-      }
-      return bodyChain;
-    }).then(function () {
-      var accumulated = record.entries.slice();
-      for (var index = 0; index < pending.length; index++) {
-        for (var other = 0; other < accumulated.length; other++) {
-          if (entryMatches(accumulated[other]!, pending[index]!.request, {})) {
-            throw new globalThis.DOMException(
-              'Cache.addAll has duplicate entries', 'InvalidStateError');
-          }
+            });
+          })(index);
         }
-        accumulated.push(pending[index]!);
-      }
-      for (var storeIndex = 0; storeIndex < pending.length; storeIndex++) {
-        record.entries.push(pending[storeIndex]!);
-      }
-    }).catch(function (error) {
-      discardResponses(responses);
-      throw error;
-    });
+        return bodyChain;
+      })
+      .then(function () {
+        var accumulated = record.entries.slice();
+        for (var index = 0; index < pending.length; index++) {
+          for (var other = 0; other < accumulated.length; other++) {
+            if (entryMatches(accumulated[other]!, pending[index]!.request, {})) {
+              throw new globalThis.DOMException(
+                'Cache.addAll has duplicate entries',
+                'InvalidStateError',
+              );
+            }
+          }
+          accumulated.push(pending[index]!);
+        }
+        for (var storeIndex = 0; storeIndex < pending.length; storeIndex++) {
+          record.entries.push(pending[storeIndex]!);
+        }
+      })
+      .catch(function (error) {
+        discardResponses(responses);
+        throw error;
+      });
   }
 
   // An opaque-origin document (a sandboxed frame without allow-same-origin)
@@ -452,7 +531,9 @@
   function denied(): Error | null {
     if ((globalThis as unknown as { __zipOpaqueOrigin: unknown }).__zipOpaqueOrigin === true) {
       return new globalThis.DOMException(
-        'Cache Storage is not available in an opaque origin', 'SecurityError');
+        'Cache Storage is not available in an opaque origin',
+        'SecurityError',
+      );
     }
     return null;
   }
@@ -475,80 +556,94 @@
     throw new TypeError('Illegal constructor');
   }
   Object.defineProperty(Cache.prototype, Symbol.toStringTag, {
-    value: 'Cache', configurable: true
+    value: 'Cache',
+    configurable: true,
   });
 
-
-  function defineMethod(prototype: object, name: string, method: (...args: unknown[]) => unknown): void {
+  function defineMethod(
+    prototype: object,
+    name: string,
+    method: (...args: unknown[]) => unknown,
+  ): void {
     Object.defineProperty(prototype, name, {
-      value: method, writable: true, configurable: true
+      value: method,
+      writable: true,
+      configurable: true,
     });
   }
 
-  defineMethod(Cache.prototype, 'match', function match(this: unknown, request: unknown, options: unknown) {
-    var record = cacheRecordOf(this);
-    var blocked = denied();
-    if (blocked !== null) {
-      return Promise.reject(blocked);
-    }
-    if (request === undefined) {
-      return Promise.reject(new TypeError('Cache.match requires a request'));
-    }
-    var query;
-    try {
-      query = entryRequestInfo(toRequest(request));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    if (query.method !== 'GET' && query.method !== 'HEAD') {
-      return Promise.resolve(undefined);
-    }
-    var settings = queryOptions(options);
-    if (!isHttpUrl(query.url)) {
-      return Promise.resolve(undefined);
-    }
-    for (var index = 0; index < record.entries.length; index++) {
-      if (entryMatches(record.entries[index]!, query, settings)) {
-        return Promise.resolve(bridge.responseFrom(record.entries[index]!.response));
+  defineMethod(
+    Cache.prototype,
+    'match',
+    function match(this: unknown, request: unknown, options: unknown) {
+      var record = cacheRecordOf(this);
+      var blocked = denied();
+      if (blocked !== null) {
+        return Promise.reject(blocked);
       }
-    }
-    return Promise.resolve(undefined);
-  });
-
-  defineMethod(Cache.prototype, 'matchAll', function matchAll(this: unknown, request: unknown, options: unknown) {
-    var record = cacheRecordOf(this);
-    var blocked = denied();
-    if (blocked !== null) {
-      return Promise.reject(blocked);
-    }
-    if (request === undefined) {
-      var all: unknown[] = [];
+      if (request === undefined) {
+        return Promise.reject(new TypeError('Cache.match requires a request'));
+      }
+      var query;
+      try {
+        query = entryRequestInfo(toRequest(request));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      if (query.method !== 'GET' && query.method !== 'HEAD') {
+        return Promise.resolve(undefined);
+      }
+      var settings = queryOptions(options);
+      if (!isHttpUrl(query.url)) {
+        return Promise.resolve(undefined);
+      }
       for (var index = 0; index < record.entries.length; index++) {
-        all.push(bridge.responseFrom(record.entries[index]!.response));
+        if (entryMatches(record.entries[index]!, query, settings)) {
+          return Promise.resolve(bridge.responseFrom(record.entries[index]!.response));
+        }
       }
-      return Promise.resolve(all);
-    }
-    var query;
-    try {
-      query = entryRequestInfo(toRequest(request));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    if (query.method !== 'GET' && query.method !== 'HEAD') {
-      return Promise.resolve([]);
-    }
-    var settings = queryOptions(options);
-    if (!isHttpUrl(query.url)) {
-      return Promise.resolve([]);
-    }
-    var results: unknown[] = [];
-    for (var index = 0; index < record.entries.length; index++) {
-      if (entryMatches(record.entries[index]!, query, settings)) {
-        results.push(bridge.responseFrom(record.entries[index]!.response));
+      return Promise.resolve(undefined);
+    },
+  );
+
+  defineMethod(
+    Cache.prototype,
+    'matchAll',
+    function matchAll(this: unknown, request: unknown, options: unknown) {
+      var record = cacheRecordOf(this);
+      var blocked = denied();
+      if (blocked !== null) {
+        return Promise.reject(blocked);
       }
-    }
-    return Promise.resolve(results);
-  });
+      if (request === undefined) {
+        var all: unknown[] = [];
+        for (var index = 0; index < record.entries.length; index++) {
+          all.push(bridge.responseFrom(record.entries[index]!.response));
+        }
+        return Promise.resolve(all);
+      }
+      var query;
+      try {
+        query = entryRequestInfo(toRequest(request));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      if (query.method !== 'GET' && query.method !== 'HEAD') {
+        return Promise.resolve([]);
+      }
+      var settings = queryOptions(options);
+      if (!isHttpUrl(query.url)) {
+        return Promise.resolve([]);
+      }
+      var results: unknown[] = [];
+      for (var index = 0; index < record.entries.length; index++) {
+        if (entryMatches(record.entries[index]!, query, settings)) {
+          results.push(bridge.responseFrom(record.entries[index]!.response));
+        }
+      }
+      return Promise.resolve(results);
+    },
+  );
 
   defineMethod(Cache.prototype, 'add', function add(this: unknown, request: unknown) {
     var record = cacheRecordOf(this);
@@ -587,89 +682,100 @@
     return addAllInto(record, requests);
   });
 
-  defineMethod(Cache.prototype, 'put', function put(this: unknown, request: unknown, response: unknown) {
-    var record = cacheRecordOf(this);
-    var blocked = denied();
-    if (blocked !== null) {
-      return Promise.reject(blocked);
-    }
-    return putInto(record, request, response);
-  });
-
-  defineMethod(Cache.prototype, 'delete', function deleteEntry(this: unknown, request: unknown, options: unknown) {
-    var record = cacheRecordOf(this);
-    var blocked = denied();
-    if (blocked !== null) {
-      return Promise.reject(blocked);
-    }
-    if (request === undefined) {
-      return Promise.reject(new TypeError('Cache.delete requires a request'));
-    }
-    var query;
-    try {
-      query = entryRequestInfo(toRequest(request));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    if (query.method !== 'GET' && query.method !== 'HEAD') {
-      return Promise.resolve(false);
-    }
-    var settings = queryOptions(options);
-    if (!isHttpUrl(query.url)) {
-      return Promise.resolve(false);
-    }
-    var kept: Array<{ request: SwRequestInfo; response: SwResponseInfo }> = [];
-    var removed = false;
-    for (var index = 0; index < record.entries.length; index++) {
-      if (entryMatches(record.entries[index]!, query, settings)) {
-        removed = true;
-      } else {
-        kept.push(record.entries[index]!);
+  defineMethod(
+    Cache.prototype,
+    'put',
+    function put(this: unknown, request: unknown, response: unknown) {
+      var record = cacheRecordOf(this);
+      var blocked = denied();
+      if (blocked !== null) {
+        return Promise.reject(blocked);
       }
-    }
-    if (removed) {
-      record.entries = kept;
-    }
-    return Promise.resolve(removed);
-  });
+      return putInto(record, request, response);
+    },
+  );
 
-  defineMethod(Cache.prototype, 'keys', function keys(this: unknown, request: unknown, options: unknown) {
-    var record = cacheRecordOf(this);
-    var blocked = denied();
-    if (blocked !== null) {
-      return Promise.reject(blocked);
-    }
-    if (request === undefined) {
-      var all: unknown[] = [];
+  defineMethod(
+    Cache.prototype,
+    'delete',
+    function deleteEntry(this: unknown, request: unknown, options: unknown) {
+      var record = cacheRecordOf(this);
+      var blocked = denied();
+      if (blocked !== null) {
+        return Promise.reject(blocked);
+      }
+      if (request === undefined) {
+        return Promise.reject(new TypeError('Cache.delete requires a request'));
+      }
+      var query;
+      try {
+        query = entryRequestInfo(toRequest(request));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      if (query.method !== 'GET' && query.method !== 'HEAD') {
+        return Promise.resolve(false);
+      }
+      var settings = queryOptions(options);
+      if (!isHttpUrl(query.url)) {
+        return Promise.resolve(false);
+      }
+      var kept: Array<{ request: SwRequestInfo; response: SwResponseInfo }> = [];
+      var removed = false;
       for (var index = 0; index < record.entries.length; index++) {
-        all.push(bridge.requestFrom(record.entries[index]!.request));
+        if (entryMatches(record.entries[index]!, query, settings)) {
+          removed = true;
+        } else {
+          kept.push(record.entries[index]!);
+        }
       }
-      return Promise.resolve(all);
-    }
-    var query;
-    try {
-      query = entryRequestInfo(toRequest(request));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    if (query.method !== 'GET' && query.method !== 'HEAD') {
-      return Promise.resolve([]);
-    }
-    var settings = queryOptions(options);
-    if (!isHttpUrl(query.url)) {
-      return Promise.resolve([]);
-    }
-    var results: unknown[] = [];
-    for (var position = 0; position < record.entries.length; position++) {
-      if (entryMatches(record.entries[position]!, query, settings)) {
-        results.push(bridge.requestFrom(record.entries[position]!.request));
+      if (removed) {
+        record.entries = kept;
       }
-    }
-    return Promise.resolve(results);
-  });
+      return Promise.resolve(removed);
+    },
+  );
+
+  defineMethod(
+    Cache.prototype,
+    'keys',
+    function keys(this: unknown, request: unknown, options: unknown) {
+      var record = cacheRecordOf(this);
+      var blocked = denied();
+      if (blocked !== null) {
+        return Promise.reject(blocked);
+      }
+      if (request === undefined) {
+        var all: unknown[] = [];
+        for (var index = 0; index < record.entries.length; index++) {
+          all.push(bridge.requestFrom(record.entries[index]!.request));
+        }
+        return Promise.resolve(all);
+      }
+      var query;
+      try {
+        query = entryRequestInfo(toRequest(request));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      if (query.method !== 'GET' && query.method !== 'HEAD') {
+        return Promise.resolve([]);
+      }
+      var settings = queryOptions(options);
+      if (!isHttpUrl(query.url)) {
+        return Promise.resolve([]);
+      }
+      var results: unknown[] = [];
+      for (var position = 0; position < record.entries.length; position++) {
+        if (entryMatches(record.entries[position]!, query, settings)) {
+          results.push(bridge.requestFrom(record.entries[position]!.request));
+        }
+      }
+      return Promise.resolve(results);
+    },
+  );
 
   (globalThis as unknown as { Cache: unknown }).Cache = Cache;
-
 
   function findRecord(name: unknown): SwCacheRecord | null {
     for (var index = 0; index < store.records.length; index++) {
@@ -684,7 +790,8 @@
     throw new TypeError('Illegal constructor');
   }
   Object.defineProperty(CacheStorage.prototype, Symbol.toStringTag, {
-    value: 'CacheStorage', configurable: true
+    value: 'CacheStorage',
+    configurable: true,
   });
 
   defineMethod(CacheStorage.prototype, 'open', function open(this: unknown, name: unknown) {
@@ -745,47 +852,57 @@
     return Promise.resolve(names);
   });
 
-  defineMethod(CacheStorage.prototype, 'match', function match(this: unknown, request: unknown, options: unknown) {
-    var blocked = denied();
-    if (blocked !== null) {
-      return Promise.reject(blocked);
-    }
-    if (request === undefined) {
-      return Promise.reject(new TypeError('CacheStorage.match requires a request'));
-    }
-    var query;
-    try {
-      query = entryRequestInfo(toRequest(request));
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    if (query.method !== 'GET' && query.method !== 'HEAD') {
-      return Promise.resolve(undefined);
-    }
-    if (!isHttpUrl(query.url)) {
-      return Promise.resolve(undefined);
-    }
-    var settings = queryOptions(options);
-    var cacheName = options !== undefined && options !== null &&
-      (options as { cacheName?: unknown }).cacheName !== undefined ? String((options as { cacheName?: unknown }).cacheName) : null;
-    for (var cacheIndex = 0; cacheIndex < store.records.length; cacheIndex++) {
-      if (cacheName !== null && store.records[cacheIndex]!.name !== cacheName) {
-        continue;
+  defineMethod(
+    CacheStorage.prototype,
+    'match',
+    function match(this: unknown, request: unknown, options: unknown) {
+      var blocked = denied();
+      if (blocked !== null) {
+        return Promise.reject(blocked);
       }
-      var entries = store.records[cacheIndex]!.entries;
-      for (var entryIndex = 0; entryIndex < entries.length; entryIndex++) {
-        if (entryMatches(entries[entryIndex]!, query, settings)) {
-          return Promise.resolve(bridge.responseFrom(entries[entryIndex]!.response));
+      if (request === undefined) {
+        return Promise.reject(new TypeError('CacheStorage.match requires a request'));
+      }
+      var query;
+      try {
+        query = entryRequestInfo(toRequest(request));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      if (query.method !== 'GET' && query.method !== 'HEAD') {
+        return Promise.resolve(undefined);
+      }
+      if (!isHttpUrl(query.url)) {
+        return Promise.resolve(undefined);
+      }
+      var settings = queryOptions(options);
+      var cacheName =
+        options !== undefined &&
+        options !== null &&
+        (options as { cacheName?: unknown }).cacheName !== undefined
+          ? String((options as { cacheName?: unknown }).cacheName)
+          : null;
+      for (var cacheIndex = 0; cacheIndex < store.records.length; cacheIndex++) {
+        if (cacheName !== null && store.records[cacheIndex]!.name !== cacheName) {
+          continue;
+        }
+        var entries = store.records[cacheIndex]!.entries;
+        for (var entryIndex = 0; entryIndex < entries.length; entryIndex++) {
+          if (entryMatches(entries[entryIndex]!, query, settings)) {
+            return Promise.resolve(bridge.responseFrom(entries[entryIndex]!.response));
+          }
         }
       }
-    }
-    return Promise.resolve(undefined);
-  });
+      return Promise.resolve(undefined);
+    },
+  );
 
   (globalThis as unknown as { CacheStorage: unknown }).CacheStorage = CacheStorage;
 
   var storage = Object.create(CacheStorage.prototype);
   Object.defineProperty(globalThis, 'caches', {
-    value: storage, writable: true, configurable: true
+    value: storage,
+    writable: true,
+    configurable: true,
   });
 })();

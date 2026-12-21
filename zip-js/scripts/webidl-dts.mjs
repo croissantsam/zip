@@ -16,10 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const defaultInterfacesDir = resolve(root, '../tests/wpt/interfaces');
-export const webidlParserPath = resolve(
-  root,
-  '../tests/wpt/resources/webidl2/lib/webidl2.js',
-);
+export const webidlParserPath = resolve(root, '../tests/wpt/resources/webidl2/lib/webidl2.js');
 
 const PRIMITIVES = {
   boolean: 'boolean',
@@ -231,9 +228,7 @@ function buildModel(interfacesDir, parserPath) {
   const partials = [];
 
   for (const file of files) {
-    const ast = WebIDL2.parse(
-      readFileSync(join(interfacesDir, file.name), 'utf8'),
-    );
+    const ast = WebIDL2.parse(readFileSync(join(interfacesDir, file.name), 'utf8'));
     for (const decl of ast) {
       if (decl.type === 'includes') {
         includes.push({ target: decl.target, mixin: decl.includes });
@@ -307,9 +302,7 @@ export function generateWebIDLDeclarations(
     if (!node) return 'unknown';
     let text;
     if (node.generic) {
-      const nodes = Array.isArray(node.idlType)
-        ? node.idlType
-        : [node.idlType];
+      const nodes = Array.isArray(node.idlType) ? node.idlType : [node.idlType];
       const args = nodes.map(tsType);
       switch (node.generic) {
         case 'sequence':
@@ -331,16 +324,12 @@ export function generateWebIDLDeclarations(
           text = `AsyncIterable<${args[0]}>`;
           break;
         default:
-          text = args.length === 0
-            ? 'unknown'
-            : `${node.generic}<${args.join(', ')}>`;
+          text = args.length === 0 ? 'unknown' : `${node.generic}<${args.join(', ')}>`;
       }
     } else if (node.union || Array.isArray(node.idlType)) {
       const nodes = Array.isArray(node.idlType) ? node.idlType : [node];
       const mapped = nodes.map(tsType);
-      const filtered = mapped.filter(
-        (part) => !TRUSTED_STRING_TYPES.has(part),
-      );
+      const filtered = mapped.filter((part) => !TRUSTED_STRING_TYPES.has(part));
       const parts = [...new Set(filtered.length > 0 ? filtered : ['string'])];
       text = parts.length === 1 ? parts[0] : parts.join(' | ');
     } else if (typeof node.idlType === 'string') {
@@ -358,9 +347,7 @@ export function generateWebIDLDeclarations(
 
   function arrayType(node) {
     const text = tsType(node);
-    return node.union || node.nullable || node.generic === 'sequence'
-      ? `(${text})[]`
-      : `${text}[]`;
+    return node.union || node.nullable || node.generic === 'sequence' ? `(${text})[]` : `${text}[]`;
   }
 
   function params(args) {
@@ -370,10 +357,7 @@ export function generateWebIDLDeclarations(
       .map((arg, index) => {
         const name = paramName(arg.name, index, used);
         let type = tsType(arg.idlType);
-        if (
-          hasExtAttrs(arg.extAttrs, 'LegacyNullToEmptyString') &&
-          !type.includes('null')
-        ) {
+        if (hasExtAttrs(arg.extAttrs, 'LegacyNullToEmptyString') && !type.includes('null')) {
           type = `${type} | null`;
         }
         if (arg.variadic) return `...${name}: ${arrayType(arg.idlType)}`;
@@ -564,8 +548,7 @@ export function generateWebIDLDeclarations(
         }
         const declaredType = tsType(member.idlType);
         const override =
-          inherited.attrs.has(member.name) &&
-          inherited.attrs.get(member.name) !== declaredType;
+          inherited.attrs.has(member.name) && inherited.attrs.get(member.name) !== declaredType;
         if (override) {
           const putForwards = hasExtAttrs(member.extAttrs, 'PutForwards');
           const readonly = member.readonly && !putForwards ? 'readonly ' : '';
@@ -593,9 +576,7 @@ export function generateWebIDLDeclarations(
               : 'toString(): string;',
           );
         } else if (member.special === 'legacycaller' || !member.name) {
-          lines.push(
-            `(${params(member.arguments)}): ${returnType(member.idlType)};`,
-          );
+          lines.push(`(${params(member.arguments)}): ${returnType(member.idlType)};`);
         } else {
           lines.push(signature(member, member.name, methodReturn(member)));
         }
@@ -611,9 +592,7 @@ export function generateWebIDLDeclarations(
     }
     const seen = new Set();
     const indexLine = (key, value) =>
-      key === 'string'
-        ? `[index: string]: any;`
-        : `[index: ${key}]: ${value};`;
+      key === 'string' ? `[index: string]: any;` : `[index: ${key}]: ${value};`;
     for (const getter of getters) {
       const arg = getter.arguments?.[0];
       const key = indexKeyType(arg);
@@ -667,9 +646,7 @@ export function generateWebIDLDeclarations(
       );
       if (operations.length === 1 && !operations[0].name.includes('?')) {
         callbackOperation = operations[0];
-        lines.push(
-          `  (${params(operations[0].arguments)}): ${returnType(operations[0].idlType)};`,
-        );
+        lines.push(`  (${params(operations[0].arguments)}): ${returnType(operations[0].idlType)};`);
       }
     }
     for (const member of members) {
@@ -697,9 +674,7 @@ export function generateWebIDLDeclarations(
             continue;
           }
           const html = hasExtAttrs(ctor.extAttrs, 'HTMLConstructor');
-          const list = html && (ctor.arguments ?? []).length === 0
-            ? ''
-            : params(ctor.arguments);
+          const list = html && (ctor.arguments ?? []).length === 0 ? '' : params(ctor.arguments);
           statics.push(`new(${list}): ${name};`);
         }
       } else {
@@ -771,9 +746,7 @@ export function generateWebIDLDeclarations(
   for (const name of [...model.enums.keys()].sort()) {
     if (collidesWithLib(name)) continue;
     const entry = model.enums.get(name);
-    const values = entry.decl.values
-      .map((value) => JSON.stringify(value.value))
-      .join(' | ');
+    const values = entry.decl.values.map((value) => JSON.stringify(value.value)).join(' | ');
     output.push(`type ${name} = ${values};`);
   }
   for (const name of [...model.typedefs.keys()].sort()) {
@@ -785,9 +758,7 @@ export function generateWebIDLDeclarations(
     if (collidesWithLib(name)) continue;
     const entry = model.callbacks.get(name);
     const decl = entry.decl;
-    output.push(
-      `type ${name} = (${params(decl.arguments)}) => ${returnType(decl.idlType)};`,
-    );
+    output.push(`type ${name} = (${params(decl.arguments)}) => ${returnType(decl.idlType)};`);
   }
   for (const name of [...model.dictionaries.keys()].sort()) {
     if (collidesWithLib(name)) continue;
@@ -859,12 +830,9 @@ export function generateWebIDLDeclarations(
     }
     for (const name of [...operations.keys()].sort()) {
       for (const operation of operations.get(name)) {
-        const result = name === 'getComputedStyle'
-          ? 'CSSStyleDeclaration'
-          : returnType(operation.idlType);
-        output.push(
-          `declare function ${name}(${params(operation.arguments)}): ${result};`,
-        );
+        const result =
+          name === 'getComputedStyle' ? 'CSSStyleDeclaration' : returnType(operation.idlType);
+        output.push(`declare function ${name}(${params(operation.arguments)}): ${result};`);
       }
     }
   }

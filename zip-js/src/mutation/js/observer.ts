@@ -1,4 +1,3 @@
-
 (function () {
   'use strict';
 
@@ -25,7 +24,9 @@
     attributeNamespace: string | null;
     oldValue: string | null;
   }
-  interface MutationRecordHost { __state: MutationRecordState }
+  interface MutationRecordHost {
+    __state: MutationRecordState;
+  }
   interface MutationObserverLike {
     __callback: (...args: unknown[]) => unknown;
     __records: MutationRecordState[];
@@ -49,18 +50,34 @@
   }
   function report(name: keyof MutationRecordState) {
     return {
-      get: function (this: MutationRecordHost) { return this.__state[name]; },
-      configurable: true
+      get: function (this: MutationRecordHost) {
+        return this.__state[name];
+      },
+      configurable: true,
     };
   }
   MutationRecord.prototype = Object.create(Object.prototype);
   Object.defineProperty(MutationRecord.prototype, 'constructor', {
-    value: MutationRecord, writable: true, configurable: true
+    value: MutationRecord,
+    writable: true,
+    configurable: true,
   });
-  ['type', 'target', 'addedNodes', 'removedNodes', 'previousSibling',
-   'nextSibling', 'attributeName', 'attributeNamespace', 'oldValue'
+  [
+    'type',
+    'target',
+    'addedNodes',
+    'removedNodes',
+    'previousSibling',
+    'nextSibling',
+    'attributeName',
+    'attributeNamespace',
+    'oldValue',
   ].forEach(function (name) {
-    Object.defineProperty(MutationRecord.prototype, name, report(name as keyof MutationRecordState));
+    Object.defineProperty(
+      MutationRecord.prototype,
+      name,
+      report(name as keyof MutationRecordState),
+    );
   });
 
   function invalid(message: string) {
@@ -81,7 +98,11 @@
     (globalThis as unknown as { __zipHasObservers: unknown }).__zipHasObservers = active;
   }
 
-  function observe(this: MutationObserverLike, target: Node, options?: MutationObserverOptions | null) {
+  function observe(
+    this: MutationObserverLike,
+    target: Node,
+    options?: MutationObserverOptions | null,
+  ) {
     if (!(this instanceof MutationObserver)) {
       throw invalid("Failed to execute 'observe': Illegal invocation.");
     }
@@ -90,16 +111,18 @@
     }
     var settings = options === null || options === undefined ? {} : options;
     var childList = Boolean(settings.childList);
-    var attributes = settings.attributes === undefined
-      ? (settings.attributeOldValue !== undefined || settings.attributeFilter !== undefined)
-      : Boolean(settings.attributes);
-    var characterData = settings.characterData === undefined
-      ? settings.characterDataOldValue !== undefined
-      : Boolean(settings.characterData);
+    var attributes =
+      settings.attributes === undefined
+        ? settings.attributeOldValue !== undefined || settings.attributeFilter !== undefined
+        : Boolean(settings.attributes);
+    var characterData =
+      settings.characterData === undefined
+        ? settings.characterDataOldValue !== undefined
+        : Boolean(settings.characterData);
     if (!childList && !attributes && !characterData) {
       throw invalid(
         "Failed to execute 'observe': At least one of childList, attributes, " +
-        'or characterData is required.'
+          'or characterData is required.',
       );
     }
     var attributeOldValue = Boolean(settings.attributeOldValue);
@@ -108,9 +131,7 @@
       throw invalid("Failed to execute 'observe': attributeOldValue requires attributes.");
     }
     if (characterDataOldValue && !characterData) {
-      throw invalid(
-        "Failed to execute 'observe': characterDataOldValue requires characterData."
-      );
+      throw invalid("Failed to execute 'observe': characterDataOldValue requires characterData.");
     }
     var attributeFilter: string[] | null = null;
     if (settings.attributeFilter !== undefined) {
@@ -127,7 +148,7 @@
       subtree: Boolean(settings.subtree),
       attributeOldValue: attributeOldValue,
       characterDataOldValue: characterDataOldValue,
-      attributeFilter: attributeFilter
+      attributeFilter: attributeFilter,
     };
     for (var index = 0; index < this.__observations.length; index++) {
       if (this.__observations[index]!.transient === true) continue;
@@ -170,7 +191,7 @@
     if (typeof callback !== 'function') {
       throw invalid(
         "Failed to construct 'MutationObserver': The callback provided as " +
-        'parameter 1 is not a function.'
+          'parameter 1 is not a function.',
       );
     }
     this.__callback = callback;
@@ -207,7 +228,6 @@
       observations = kept;
     }
     return observations;
-
   }
 
   function isDescendant(root: Node, node: Node) {
@@ -219,13 +239,20 @@
     return false;
   }
 
-  function observed(observation: MutationObservation, type: string, target: Node,
-      attributeName: string | null) {
+  function observed(
+    observation: MutationObservation,
+    type: string,
+    target: Node,
+    attributeName: string | null,
+  ) {
     if (type === 'childList' && !observation.childList) return false;
     if (type === 'attributes' && !observation.attributes) return false;
     if (type === 'characterData' && !observation.characterData) return false;
-    if (type === 'attributes' && observation.attributeFilter !== null &&
-        observation.attributeFilter.indexOf(attributeName!) === -1) {
+    if (
+      type === 'attributes' &&
+      observation.attributeFilter !== null &&
+      observation.attributeFilter.indexOf(attributeName!) === -1
+    ) {
       return false;
     }
     if (observation.target === target) return true;
@@ -264,8 +291,8 @@
           // exception is reported in the global of its callback.
           var callback = observer.__callback;
           var realm = (typeof globalThis.__zipRealmGlobalOf === 'function'
-            ? globalThis.__zipRealmGlobalOf(callback) : null) as unknown as
-            { __zipReportException?: (error: unknown) => void } | null;
+            ? globalThis.__zipRealmGlobalOf(callback)
+            : null) as unknown as { __zipReportException?: (error: unknown) => void } | null;
           if (realm && typeof realm.__zipReportException === 'function') {
             realm.__zipReportException(error);
           } else if (typeof globalThis.__zipReportException === 'function') {
@@ -281,9 +308,17 @@
     queueNotification();
   }
 
-  function record(type: string, target: Node, added: Node[], removed: Node[],
-      previous: Node | null, next: Node | null, name: string | undefined,
-      namespace: string | undefined, oldValue: string | null | undefined) {
+  function record(
+    type: string,
+    target: Node,
+    added: Node[],
+    removed: Node[],
+    previous: Node | null,
+    next: Node | null,
+    name: string | undefined,
+    namespace: string | undefined,
+    oldValue: string | null | undefined,
+  ) {
     if ((globalThis.__zipHasObservers as unknown) !== true) return;
     // A node removed from a subtree watched with `subtree` stays watched until
     // the observers are notified, so a write inside it still queues a record.
@@ -312,7 +347,7 @@
               characterDataOldValue: source.characterDataOldValue,
               attributeFilter: source.attributeFilter,
               transient: true,
-              source: source
+              source: source,
             });
             addedTransient = true;
           }
@@ -331,7 +366,7 @@
       nextSibling: next,
       attributeName: name === undefined ? null : name,
       attributeNamespace: namespace === undefined ? null : namespace,
-      oldValue: oldValue === undefined ? null : oldValue
+      oldValue: oldValue === undefined ? null : oldValue,
     };
     for (var index = 0; index < observers.length; index++) {
       var observer = observers[index]!;
@@ -356,19 +391,28 @@
           nextSibling: state.nextSibling,
           attributeName: state.attributeName,
           attributeNamespace: state.attributeNamespace,
-          oldValue: oldValue
+          oldValue: oldValue,
         };
-        enqueue(observer, Object.create(MutationRecord.prototype, {
-          __state: { value: copy, writable: true, configurable: true }
-        }));
+        enqueue(
+          observer,
+          Object.create(MutationRecord.prototype, {
+            __state: { value: copy, writable: true, configurable: true },
+          }),
+        );
       }
     }
   }
 
   (globalThis as unknown as { __zipMutationRecord: unknown }).__zipMutationRecord = function (
-    type: string, target: Node, added: Node[], removed: Node[],
-    previous: Node | null, next: Node | null, name: string | undefined,
-    namespace: string | undefined, oldValue: string | null | undefined
+    type: string,
+    target: Node,
+    added: Node[],
+    removed: Node[],
+    previous: Node | null,
+    next: Node | null,
+    name: string | undefined,
+    namespace: string | undefined,
+    oldValue: string | null | undefined,
   ) {
     record(type, target, added, removed, previous, next, name, namespace, oldValue);
   };
@@ -376,16 +420,18 @@
   // observer receives the records of one parser step together. V8 runs a
   // microtask checkpoint when each call from Rust returns, so a batch keeps
   // the notification promise from being queued until the last record.
-  (globalThis as unknown as { __zipBeginMutationBatch: unknown }).__zipBeginMutationBatch = function () {
-    batching = true;
-  };
-  (globalThis as unknown as { __zipEndMutationBatch: unknown }).__zipEndMutationBatch = function () {
-    batching = false;
-    if (pendingNotifications) {
-      pendingNotifications = false;
-      queueNotification();
-    }
-  };
+  (globalThis as unknown as { __zipBeginMutationBatch: unknown }).__zipBeginMutationBatch =
+    function () {
+      batching = true;
+    };
+  (globalThis as unknown as { __zipEndMutationBatch: unknown }).__zipEndMutationBatch =
+    function () {
+      batching = false;
+      if (pendingNotifications) {
+        pendingNotifications = false;
+        queueNotification();
+      }
+    };
 
   (globalThis as unknown as { MutationObserver: unknown }).MutationObserver = MutationObserver;
   (globalThis as unknown as { MutationRecord: unknown }).MutationRecord = MutationRecord;

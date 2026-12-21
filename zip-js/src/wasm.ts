@@ -44,30 +44,42 @@
     if (response === null || typeof response !== 'object') {
       throw new TypeError('WebAssembly compilation: expected a Response');
     }
-    if (((response as Partial<StreamingResponse>).headers ?? null) === null ||
-        typeof (response as Partial<StreamingResponse>).headers !== 'object' ||
-        typeof (response as StreamingResponse).headers.get !== 'function' ||
-        !('body' in response) || !('bodyUsed' in response)) {
+    if (
+      ((response as Partial<StreamingResponse>).headers ?? null) === null ||
+      typeof (response as Partial<StreamingResponse>).headers !== 'object' ||
+      typeof (response as StreamingResponse).headers.get !== 'function' ||
+      !('body' in response) ||
+      !('bodyUsed' in response)
+    ) {
       throw new TypeError('WebAssembly compilation: expected a Response');
     }
-    if ((response as StreamingResponse).type === 'error' ||
-        (response as StreamingResponse).type === 'opaque') {
+    if (
+      (response as StreamingResponse).type === 'error' ||
+      (response as StreamingResponse).type === 'opaque'
+    ) {
       throw new TypeError('WebAssembly compilation: opaque or error response');
     }
-    if ((response as StreamingResponse).status < 200 ||
-        (response as StreamingResponse).status >= 300) {
-      throw new TypeError('WebAssembly compilation: HTTP status ' + (response as StreamingResponse).status);
+    if (
+      (response as StreamingResponse).status < 200 ||
+      (response as StreamingResponse).status >= 300
+    ) {
+      throw new TypeError(
+        'WebAssembly compilation: HTTP status ' + (response as StreamingResponse).status,
+      );
     }
     // The bare type, exactly: any parameter — a trailing `;`, a charset —
     // rejects, as any other essence does.
     var mime = String((response as StreamingResponse).headers.get('content-type') || '')
-      .trim().toLowerCase();
+      .trim()
+      .toLowerCase();
     if (mime !== 'application/wasm') {
       throw new TypeError('WebAssembly compilation: invalid MIME type');
     }
-    if ((response as StreamingResponse).bodyUsed === true ||
-        ((response as StreamingResponse).body !== null &&
-         (response as StreamingResponse).body!.locked === true)) {
+    if (
+      (response as StreamingResponse).bodyUsed === true ||
+      ((response as StreamingResponse).body !== null &&
+        (response as StreamingResponse).body!.locked === true)
+    ) {
       throw new TypeError('WebAssembly compilation: body already used');
     }
     if ((response as StreamingResponse).body === null) {
@@ -110,12 +122,16 @@
   function compileStreaming(source: unknown): Promise<WebAssembly.Module> {
     return Promise.resolve(source)
       .then(readResponse)
-      .then(function (bytes) { return new WebAssembly.Module(bytes as unknown as BufferSource); });
+      .then(function (bytes) {
+        return new WebAssembly.Module(bytes as unknown as BufferSource);
+      });
   }
 
   // The WebIDL signature counts one required argument, so the length is
   // 1 and the import object travels through `arguments`.
-  function instantiateStreaming(source: unknown): Promise<WebAssembly.WebAssemblyInstantiatedSource> {
+  function instantiateStreaming(
+    source: unknown,
+  ): Promise<WebAssembly.WebAssemblyInstantiatedSource> {
     var importObject = arguments[1];
     return compileStreaming(source).then(function (module) {
       return WebAssembly.instantiate(module, importObject).then(function (instance) {
@@ -125,9 +141,15 @@
   }
 
   Object.defineProperty(WebAssembly, 'compileStreaming', {
-    value: compileStreaming, writable: true, enumerable: true, configurable: true
+    value: compileStreaming,
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(WebAssembly, 'instantiateStreaming', {
-    value: instantiateStreaming, writable: true, enumerable: true, configurable: true
+    value: instantiateStreaming,
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
 })();

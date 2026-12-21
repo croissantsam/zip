@@ -24,25 +24,29 @@
 
   var elementProto = globalThis.Element.prototype;
   var rangeProto = globalThis.Range.prototype;
-  var staticProto = globalThis.StaticRange === undefined
-    ? null
-    : globalThis.StaticRange.prototype;
+  var staticProto = globalThis.StaticRange === undefined ? null : globalThis.StaticRange.prototype;
 
   // The two range kinds share one interface, as the DOM standard says.
   function AbstractRange() {
     throw new TypeError('Illegal constructor');
   }
   Object.defineProperty(AbstractRange.prototype, Symbol.toStringTag, {
-    value: 'AbstractRange', configurable: true
+    value: 'AbstractRange',
+    configurable: true,
   });
   ['startContainer', 'startOffset', 'endContainer', 'endOffset'].forEach(function (name) {
     Object.defineProperty(AbstractRange.prototype, name, {
-      get: function () { return undefined; }, configurable: true
+      get: function () {
+        return undefined;
+      },
+      configurable: true,
     });
   });
   Object.defineProperty(AbstractRange.prototype, 'collapsed', {
-    get: function () { return this.startOffset === this.endOffset; },
-    configurable: true
+    get: function () {
+      return this.startOffset === this.endOffset;
+    },
+    configurable: true,
   });
   (globalThis as unknown as { AbstractRange: unknown }).AbstractRange = AbstractRange;
   if (Object.getPrototypeOf(rangeProto) !== AbstractRange.prototype) {
@@ -105,8 +109,10 @@
     if (element === null || element === undefined) {
       return;
     }
-    if (element.ownerDocument !== range.__document ||
-        (range.__connected && element.isConnected !== true)) {
+    if (
+      element.ownerDocument !== range.__document ||
+      (range.__connected && element.isConnected !== true)
+    ) {
       forget(range);
       return;
     }
@@ -128,40 +134,74 @@
   }
   Object.setPrototypeOf(OpaqueRange.prototype, AbstractRange.prototype);
   Object.defineProperty(OpaqueRange.prototype, Symbol.toStringTag, {
-    value: 'OpaqueRange', configurable: true
+    value: 'OpaqueRange',
+    configurable: true,
   });
   Object.defineProperty(OpaqueRange.prototype, 'startContainer', {
-    get: function () { return undefined; }, configurable: true
+    get: function () {
+      return undefined;
+    },
+    configurable: true,
   });
   Object.defineProperty(OpaqueRange.prototype, 'endContainer', {
-    get: function () { return undefined; }, configurable: true
+    get: function () {
+      return undefined;
+    },
+    configurable: true,
   });
   Object.defineProperty(OpaqueRange.prototype, 'startOffset', {
-    get: function (this: OpaqueRangeState) { refresh(this); return this.__start; }, configurable: true
+    get: function (this: OpaqueRangeState) {
+      refresh(this);
+      return this.__start;
+    },
+    configurable: true,
   });
   Object.defineProperty(OpaqueRange.prototype, 'endOffset', {
-    get: function (this: OpaqueRangeState) { refresh(this); return this.__end; }, configurable: true
+    get: function (this: OpaqueRangeState) {
+      refresh(this);
+      return this.__end;
+    },
+    configurable: true,
   });
   Object.defineProperty(OpaqueRange.prototype, 'collapsed', {
-    get: function (this: OpaqueRangeState) { refresh(this); return this.__start === this.__end; },
-    configurable: true
+    get: function (this: OpaqueRangeState) {
+      refresh(this);
+      return this.__start === this.__end;
+    },
+    configurable: true,
   });
   Object.defineProperty(OpaqueRange.prototype, 'disconnect', {
-    value: function (this: OpaqueRangeState) { forget(this); },
-    writable: true, enumerable: true, configurable: true
+    value: function (this: OpaqueRangeState) {
+      forget(this);
+    },
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(OpaqueRange.prototype, 'getClientRects', {
-    value: function () { return []; },
-    writable: true, enumerable: true, configurable: true
+    value: function () {
+      return [];
+    },
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(OpaqueRange.prototype, 'getBoundingClientRect', {
     value: function () {
       return {
-        x: 0, y: 0, width: 0, height: 0,
-        top: 0, right: 0, bottom: 0, left: 0
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
       };
     },
-    writable: true, enumerable: true, configurable: true
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   (globalThis as unknown as { OpaqueRange: unknown }).OpaqueRange = OpaqueRange;
 
@@ -172,15 +212,13 @@
       }
       var type = controlType(this);
       if (type === null) {
-        throw new DOMException(
-          'The element has no value range.', 'NotSupportedError');
+        throw new DOMException('The element has no value range.', 'NotSupportedError');
       }
       var length = lengthOf(this);
       var first = toIndex(start === undefined ? 0 : start);
       var last = toIndex(end === undefined ? first : end);
       if (first > length || last > length) {
-        throw new DOMException(
-          'The offset is past the end of the value.', 'IndexSizeError');
+        throw new DOMException('The offset is past the end of the value.', 'IndexSizeError');
       }
       if (last < first) {
         last = first;
@@ -195,13 +233,20 @@
       rangesOf(this).push(range);
       return range;
     },
-    writable: true, enumerable: true, configurable: true
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
 
   var valueDescriptor = Object.getOwnPropertyDescriptor(elementProto, 'value');
-  var readValue: (element: unknown) => unknown = valueDescriptor !== undefined && typeof valueDescriptor.get === 'function'
-    ? function (element: unknown) { return (valueDescriptor!.get as (this: unknown) => unknown).call(element); }
-    : function () { return undefined; };
+  var readValue: (element: unknown) => unknown =
+    valueDescriptor !== undefined && typeof valueDescriptor.get === 'function'
+      ? function (element: unknown) {
+          return (valueDescriptor!.get as (this: unknown) => unknown).call(element);
+        }
+      : function () {
+          return undefined;
+        };
 
   // A `value` assignment replaces the whole text of the control.
   function collapsedByValue(element: OpaqueElement): void {
@@ -238,13 +283,14 @@
       start += 1;
     }
     var tail = 0;
-    while (tail < shorter - start &&
-           before.charCodeAt(before.length - 1 - tail) ===
-             after.charCodeAt(after.length - 1 - tail)) {
+    while (
+      tail < shorter - start &&
+      before.charCodeAt(before.length - 1 - tail) === after.charCodeAt(after.length - 1 - tail)
+    ) {
       tail += 1;
     }
     var oldEnd = before.length - tail;
-    var delta = (after.length - tail) - oldEnd;
+    var delta = after.length - tail - oldEnd;
     for (var index = 0; index < list.length; index += 1) {
       var range = list[index]!;
       if (range.__element === null) {
@@ -267,7 +313,7 @@
         }
       },
       enumerable: valueDescriptor.enumerable!,
-      configurable: true
+      configurable: true,
     });
   }
 
@@ -286,7 +332,7 @@
       },
       writable: textDescriptor.writable!,
       enumerable: textDescriptor.enumerable!,
-      configurable: true
+      configurable: true,
     });
   }
 
@@ -314,11 +360,14 @@
     return set;
   }
   Object.defineProperty(Highlight.prototype, Symbol.toStringTag, {
-    value: 'Highlight', configurable: true
+    value: 'Highlight',
+    configurable: true,
   });
   Object.defineProperty(Highlight.prototype, 'size', {
-    get: function (this: object) { return highlightSet(this).size; },
-    configurable: true
+    get: function (this: object) {
+      return highlightSet(this).size;
+    },
+    configurable: true,
   });
   Highlight.prototype.add = function (this: object, range: unknown) {
     if (!(range instanceof AbstractRange)) {
@@ -338,7 +387,9 @@
   };
   Highlight.prototype.forEach = function (this: object, callback: unknown, thisArg?: unknown) {
     (highlightSet(this) as Set<unknown>).forEach(
-      callback as (value: unknown, value2: unknown, set: Set<unknown>) => void, thisArg);
+      callback as (value: unknown, value2: unknown, set: Set<unknown>) => void,
+      thisArg,
+    );
   };
   Highlight.prototype.values = function (this: object) {
     return highlightSet(this).values();
@@ -357,11 +408,14 @@
   }
   var HIGHLIGHTS = new Map<string, OpaqueRangeState>();
   Object.defineProperty(HighlightRegistry.prototype, Symbol.toStringTag, {
-    value: 'HighlightRegistry', configurable: true
+    value: 'HighlightRegistry',
+    configurable: true,
   });
   Object.defineProperty(HighlightRegistry.prototype, 'size', {
-    get: function (this: unknown) { return HIGHLIGHTS.size; },
-    configurable: true
+    get: function (this: unknown) {
+      return HIGHLIGHTS.size;
+    },
+    configurable: true,
   });
   HighlightRegistry.prototype.set = function (this: unknown, name: unknown, highlight: unknown) {
     if (!(highlight instanceof Highlight)) {
@@ -370,7 +424,9 @@
     HIGHLIGHTS.set(String(name), highlight as OpaqueRangeState);
     return this;
   };
-  HighlightRegistry.prototype.clear = function (this: unknown) { HIGHLIGHTS.clear(); };
+  HighlightRegistry.prototype.clear = function (this: unknown) {
+    HIGHLIGHTS.clear();
+  };
   HighlightRegistry.prototype.delete = function (this: unknown, name: unknown) {
     return HIGHLIGHTS.delete(String(name));
   };
@@ -380,16 +436,33 @@
   HighlightRegistry.prototype.has = function (this: unknown, name: unknown) {
     return HIGHLIGHTS.has(String(name));
   };
-  HighlightRegistry.prototype.forEach = function (this: unknown, callback: unknown, thisArg?: unknown) {
+  HighlightRegistry.prototype.forEach = function (
+    this: unknown,
+    callback: unknown,
+    thisArg?: unknown,
+  ) {
     HIGHLIGHTS.forEach(function (this: unknown, highlight: OpaqueRangeState, name: string) {
-      (callback as (this: unknown, h: unknown, n: string, r: unknown) => void).call(thisArg, highlight, name, this);
+      (callback as (this: unknown, h: unknown, n: string, r: unknown) => void).call(
+        thisArg,
+        highlight,
+        name,
+        this,
+      );
     }, this);
   };
-  HighlightRegistry.prototype.keys = function (this: unknown) { return HIGHLIGHTS.keys(); };
-  HighlightRegistry.prototype.values = function (this: unknown) { return HIGHLIGHTS.values(); };
-  HighlightRegistry.prototype.entries = function (this: unknown) { return HIGHLIGHTS.entries(); };
+  HighlightRegistry.prototype.keys = function (this: unknown) {
+    return HIGHLIGHTS.keys();
+  };
+  HighlightRegistry.prototype.values = function (this: unknown) {
+    return HIGHLIGHTS.values();
+  };
+  HighlightRegistry.prototype.entries = function (this: unknown) {
+    return HIGHLIGHTS.entries();
+  };
   HighlightRegistry.prototype[Symbol.iterator] = HighlightRegistry.prototype.entries;
-  HighlightRegistry.prototype.highlightsFromPoint = function (this: unknown) { return []; };
+  HighlightRegistry.prototype.highlightsFromPoint = function (this: unknown) {
+    return [];
+  };
   (globalThis as unknown as { HighlightRegistry: unknown }).HighlightRegistry = HighlightRegistry;
   if (globalThis.CSS === undefined || globalThis.CSS === null) {
     (globalThis as unknown as { CSS: unknown }).CSS = {};
@@ -397,7 +470,9 @@
   if (globalThis.CSS.highlights === undefined) {
     Object.defineProperty(globalThis.CSS, 'highlights', {
       value: Object.create(HighlightRegistry.prototype),
-      writable: true, enumerable: true, configurable: true
+      writable: true,
+      enumerable: true,
+      configurable: true,
     });
   }
 })();

@@ -18,20 +18,26 @@
 
   function defineOnMedia(name: string, descriptor: PropertyDescriptor) {
     var targets = [];
-    if (typeof globalThis.HTMLMediaElement === 'function' &&
-        globalThis.HTMLMediaElement.prototype !== null &&
-        globalThis.HTMLMediaElement.prototype !== undefined) {
+    if (
+      typeof globalThis.HTMLMediaElement === 'function' &&
+      globalThis.HTMLMediaElement.prototype !== null &&
+      globalThis.HTMLMediaElement.prototype !== undefined
+    ) {
       targets.push(globalThis.HTMLMediaElement.prototype);
     }
-    if (typeof globalThis.Element === 'function' &&
-        globalThis.Element.prototype !== null &&
-        globalThis.Element.prototype !== undefined) {
+    if (
+      typeof globalThis.Element === 'function' &&
+      globalThis.Element.prototype !== null &&
+      globalThis.Element.prototype !== undefined
+    ) {
       targets.push(globalThis.Element.prototype);
     }
     for (var index = 0; index < targets.length; index++) {
       var target = targets[index];
-      if (typeof Object.getOwnPropertyDescriptor === 'function' &&
-          Object.getOwnPropertyDescriptor(target, name) !== undefined) {
+      if (
+        typeof Object.getOwnPropertyDescriptor === 'function' &&
+        Object.getOwnPropertyDescriptor(target, name) !== undefined
+      ) {
         continue;
       }
       Object.defineProperty(target, name, descriptor);
@@ -43,17 +49,18 @@
       return typeof value === 'number' ? value : NaN;
     },
     configurable: true,
-    enumerable: true
+    enumerable: true,
   });
   defineOnMedia('src', {
     get: function (this: MediaElementLike & { getAttribute?: (name: string) => string | null }) {
-      var raw = typeof this.getAttribute === 'function'
-        ? this.getAttribute('src') : null;
+      var raw = typeof this.getAttribute === 'function' ? this.getAttribute('src') : null;
       return raw === null || raw === undefined ? '' : String(raw);
     },
-    set: function (this: MediaElementLike & { setAttribute(name: string, value: string): void }, value: unknown) {
-      if (this === null || typeof this !== 'object' ||
-          typeof this.setAttribute !== 'function') {
+    set: function (
+      this: MediaElementLike & { setAttribute(name: string, value: string): void },
+      value: unknown,
+    ) {
+      if (this === null || typeof this !== 'object' || typeof this.setAttribute !== 'function') {
         return;
       }
       if (this.localName !== 'audio' && this.localName !== 'video') {
@@ -61,11 +68,15 @@
       }
       this.setAttribute('src', String(value));
       if (typeof globalThis.__zipStartMediaLoad === 'function') {
-        (globalThis.__zipStartMediaLoad as (media: MediaElementLike & { setAttribute(name: string, value: string): void }) => void)(this);
+        (
+          globalThis.__zipStartMediaLoad as (
+            media: MediaElementLike & { setAttribute(name: string, value: string): void },
+          ) => void
+        )(this);
       }
     },
     configurable: true,
-    enumerable: true
+    enumerable: true,
   });
 
   interface Dispatchable {
@@ -88,8 +99,11 @@
   }
 
   function fire(target: unknown, type: string) {
-    if (target === null || target === undefined ||
-        typeof (target as Dispatchable).dispatchEvent !== 'function') {
+    if (
+      target === null ||
+      target === undefined ||
+      typeof (target as Dispatchable).dispatchEvent !== 'function'
+    ) {
       return;
     }
     try {
@@ -97,11 +111,10 @@
     } catch (error) {}
   }
 
-  function sourceFor(media: MediaSourceNode): {url: string; node: MediaChild} | null {
-    var src = typeof media.getAttribute === 'function'
-      ? media.getAttribute('src') : null;
+  function sourceFor(media: MediaSourceNode): { url: string; node: MediaChild } | null {
+    var src = typeof media.getAttribute === 'function' ? media.getAttribute('src') : null;
     if (src !== null && src !== undefined && String(src).trim() !== '') {
-      return {url: String(src).trim(), node: media as MediaChild};
+      return { url: String(src).trim(), node: media as MediaChild };
     }
     var children = media.childNodes;
     if (children === undefined || children === null) {
@@ -109,17 +122,20 @@
     }
     if (children !== undefined && children !== null) {
       for (var index = 0; index < children.length; index++) {
-        var child = (typeof children.item === 'function'
-          ? children.item(index) : children[index]) as MediaChild | null | undefined;
-        if (child === null || child === undefined || child.nodeType !== 1 ||
-            child.localName !== 'source') {
+        var child = (
+          typeof children.item === 'function' ? children.item(index) : children[index]
+        ) as MediaChild | null | undefined;
+        if (
+          child === null ||
+          child === undefined ||
+          child.nodeType !== 1 ||
+          child.localName !== 'source'
+        ) {
           continue;
         }
-        var childSrc = typeof child.getAttribute === 'function'
-          ? child.getAttribute('src') : null;
-        if (childSrc !== null && childSrc !== undefined &&
-            String(childSrc).trim() !== '') {
-          return {url: String(childSrc).trim(), node: child};
+        var childSrc = typeof child.getAttribute === 'function' ? child.getAttribute('src') : null;
+        if (childSrc !== null && childSrc !== undefined && String(childSrc).trim() !== '') {
+          return { url: String(childSrc).trim(), node: child };
         }
       }
     }
@@ -127,21 +143,36 @@
   }
 
   function u32(bytes: Uint8Array, offset: number): number {
-    return ((bytes[offset]!) | ((bytes[offset + 1]!) << 8) |
-      ((bytes[offset + 2]!) << 16) | ((bytes[offset + 3]!) << 24)) >>> 0;
+    return (
+      (bytes[offset]! |
+        (bytes[offset + 1]! << 8) |
+        (bytes[offset + 2]! << 16) |
+        (bytes[offset + 3]! << 24)) >>>
+      0
+    );
   }
 
   function parseDuration(bytes: Uint8Array): number {
-    if (bytes.length >= 44 &&
-        bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 &&
-        bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x41 &&
-        bytes[10] === 0x56 && bytes[11] === 0x45) {
+    if (
+      bytes.length >= 44 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x41 &&
+      bytes[10] === 0x56 &&
+      bytes[11] === 0x45
+    ) {
       var offset = 12;
       var byteRate = 0;
       while (offset + 8 <= bytes.length) {
         var id = String.fromCharCode(
-          bytes[offset]!, bytes[offset + 1]!,
-          bytes[offset + 2]!, bytes[offset + 3]!);
+          bytes[offset]!,
+          bytes[offset + 1]!,
+          bytes[offset + 2]!,
+          bytes[offset + 3]!,
+        );
         var size = u32(bytes, offset + 4);
         if (id === 'fmt ' && size >= 12 && offset + 16 <= bytes.length) {
           byteRate = u32(bytes, offset + 8 + 8);
@@ -154,22 +185,29 @@
     // WebM: find the Segment Info element and read TimecodeScale and
     // Duration from it.
     for (var index = 0; index + 4 < bytes.length; index++) {
-      if (bytes[index] === 0x15 && bytes[index + 1] === 0x49 &&
-          bytes[index + 2] === 0xa9 && bytes[index + 3] === 0x66) {
+      if (
+        bytes[index] === 0x15 &&
+        bytes[index + 1] === 0x49 &&
+        bytes[index + 2] === 0xa9 &&
+        bytes[index + 3] === 0x66
+      ) {
         var limit = Math.min(bytes.length, index + 1024);
         var scale = 1000000;
         var ticks = NaN;
         for (var cursor = index + 4; cursor + 2 < limit; cursor++) {
-          if (bytes[cursor] === 0x2a && bytes[cursor + 1] === 0xd7 &&
-              bytes[cursor + 2] === 0xb1 && cursor + 4 < limit) {
-            var scaleSize = (bytes[cursor + 3]!) & 0x7f;
+          if (
+            bytes[cursor] === 0x2a &&
+            bytes[cursor + 1] === 0xd7 &&
+            bytes[cursor + 2] === 0xb1 &&
+            cursor + 4 < limit
+          ) {
+            var scaleSize = bytes[cursor + 3]! & 0x7f;
             var scaleValue = 0;
             for (var s = 0; s < scaleSize; s++) {
-              scaleValue = scaleValue * 256 + (bytes[cursor + 4 + s]!);
+              scaleValue = scaleValue * 256 + bytes[cursor + 4 + s]!;
             }
             if (scaleValue > 0) scale = scaleValue;
-          } else if (bytes[cursor] === 0x44 && bytes[cursor + 1] === 0x89 &&
-                     cursor + 3 < limit) {
+          } else if (bytes[cursor] === 0x44 && bytes[cursor + 1] === 0x89 && cursor + 3 < limit) {
             var sizeByte = bytes[cursor + 2]!;
             var length = sizeByte & 0x7f;
             var start = cursor + 3;
@@ -183,7 +221,7 @@
           }
         }
         if (isFinite(ticks) && ticks > 0) {
-          return ticks * scale / 1e9;
+          return (ticks * scale) / 1e9;
         }
         break;
       }
@@ -191,12 +229,19 @@
     return NaN;
   }
 
-  (globalThis as unknown as { __zipParseMediaDuration: unknown }).__zipParseMediaDuration = parseDuration;
+  (globalThis as unknown as { __zipParseMediaDuration: unknown }).__zipParseMediaDuration =
+    parseDuration;
 
-  (globalThis as unknown as { __zipStartMediaLoad: unknown }).__zipStartMediaLoad = function (media: MediaElementLike | null | undefined) {
-    if (media === null || media === undefined || typeof media !== 'object' ||
-        media.nodeType !== 1 ||
-        (media.localName !== 'audio' && media.localName !== 'video')) {
+  (globalThis as unknown as { __zipStartMediaLoad: unknown }).__zipStartMediaLoad = function (
+    media: MediaElementLike | null | undefined,
+  ) {
+    if (
+      media === null ||
+      media === undefined ||
+      typeof media !== 'object' ||
+      media.nodeType !== 1 ||
+      (media.localName !== 'audio' && media.localName !== 'video')
+    ) {
       return;
     }
     var doc = media.ownerDocument;
@@ -207,10 +252,12 @@
     if (selected === null) {
       return;
     }
-    var base = typeof doc.baseURI === 'string' && doc.baseURI !== ''
-      ? doc.baseURI
-      : (typeof location === 'object' && location !== null
-        ? location.href : undefined);
+    var base =
+      typeof doc.baseURI === 'string' && doc.baseURI !== ''
+        ? doc.baseURI
+        : typeof location === 'object' && location !== null
+          ? location.href
+          : undefined;
     var url = selected.url;
     try {
       if (typeof URL === 'function' && typeof base === 'string' && base !== '') {
@@ -233,53 +280,65 @@
       });
       return;
     }
-    Promise.resolve().then(function () {
-      return (fetcher as (url: string, kind: string) => unknown)(url, kind) as {
-        ok?: boolean;
-        arrayBuffer?: () => Promise<ArrayBufferLike>;
-      };
-    }).then(function (response) {
-      if (STATE.get(media) !== url) {
-        return;
-      }
-      if (response && response.ok === false) {
-        fire(selected!.node, 'error');
-        return;
-      }
-      var finish = function (duration: number) {
-        if (STATE.get(media) !== url) {
-          return;
-        }
-        if (isFinite(duration)) {
-          DURATION.set(media, duration);
-        }
-        try { media._readyState = 4; } catch (error) {}
-        fire(media, 'loadedmetadata');
-        fire(media, 'durationchange');
-        fire(media, 'loadeddata');
-        fire(media, 'canplay');
-        fire(media, 'canplaythrough');
-      };
-      if (response && typeof response.arrayBuffer === 'function') {
-        Promise.resolve().then(function () {
-          return response.arrayBuffer!();
-        }).then(function (buffer) {
-          var duration = NaN;
-          try {
-            duration = parseDuration(new Uint8Array(buffer));
-          } catch (error) {}
-          finish(duration);
-        }, function () {
-          finish(NaN);
-        });
-      } else {
-        finish(NaN);
-      }
-    }, function () {
-      if (STATE.get(media) !== url) {
-        return;
-      }
-      fire(selected!.node, 'error');
-    });
+    Promise.resolve()
+      .then(function () {
+        return (fetcher as (url: string, kind: string) => unknown)(url, kind) as {
+          ok?: boolean;
+          arrayBuffer?: () => Promise<ArrayBufferLike>;
+        };
+      })
+      .then(
+        function (response) {
+          if (STATE.get(media) !== url) {
+            return;
+          }
+          if (response && response.ok === false) {
+            fire(selected!.node, 'error');
+            return;
+          }
+          var finish = function (duration: number) {
+            if (STATE.get(media) !== url) {
+              return;
+            }
+            if (isFinite(duration)) {
+              DURATION.set(media, duration);
+            }
+            try {
+              media._readyState = 4;
+            } catch (error) {}
+            fire(media, 'loadedmetadata');
+            fire(media, 'durationchange');
+            fire(media, 'loadeddata');
+            fire(media, 'canplay');
+            fire(media, 'canplaythrough');
+          };
+          if (response && typeof response.arrayBuffer === 'function') {
+            Promise.resolve()
+              .then(function () {
+                return response.arrayBuffer!();
+              })
+              .then(
+                function (buffer) {
+                  var duration = NaN;
+                  try {
+                    duration = parseDuration(new Uint8Array(buffer));
+                  } catch (error) {}
+                  finish(duration);
+                },
+                function () {
+                  finish(NaN);
+                },
+              );
+          } else {
+            finish(NaN);
+          }
+        },
+        function () {
+          if (STATE.get(media) !== url) {
+            return;
+          }
+          fire(selected!.node, 'error');
+        },
+      );
   };
 })();

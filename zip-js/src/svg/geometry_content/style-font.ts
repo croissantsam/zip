@@ -18,33 +18,121 @@
     segmentRangeLength?: (segment: unknown, from: number, to: number) => number;
     segmentAt?: (segment: unknown, t: number) => SvgPoint | null;
   }
-  interface SvgPoint { x: number; y: number; }
-  interface PositionState { x: number; y: number; }
-  interface TextContext { font: SvgFont; writingMode: string; direction: string; orientation: string; }
-  interface SvgSegment { type?: string; x0: number; y0: number; x1: number; y1: number; }
-  interface SvgSubpath { points?: SvgPoint[]; segments?: SvgSegment[]; }
-  interface FontSnapshot { signature: string; snapshot: Record<string, unknown> | null; }
-  interface ComputedDecl { getPropertyValue(name: string): string | null | undefined; }
-  interface BoxRect { x: number; y: number; width: number; height: number; }
-  interface TextCluster {
-    start: number; end: number; advance: number;
-    x?: number | undefined; y?: number | undefined; endX?: number | undefined; endY?: number | undefined;
-    rotation?: number | undefined; orientationRotation?: number | undefined;
-    character?: string | undefined; spacing?: number | undefined;
-    element?: Element | undefined; font?: SvgFont | undefined;
-    writingMode?: string | undefined; direction?: string | undefined; orientation?: string | undefined;
-    run?: TextRun | undefined; box?: BoxRect | undefined;
-    visualStart?: number | undefined; visualEnd?: number | undefined; visualLeft?: number | undefined;
-    char?: string | undefined; length?: number | undefined;
+  interface SvgPoint {
+    x: number;
+    y: number;
   }
-  interface TextChar { char: string; x: number; y: number; endX: number; endY: number; rotation: number; advance: number; length: number; box: BoxRect; run: TextRun; }
-  interface TextRun { node: Node; text: string; element: Element; font: SvgFont; chars: TextChar[]; onPath: boolean; }
-  interface PathContext { geometry: SvgGeometry | null; total: number; distance: number; advance: number; glyphAdvance?: number | undefined; advances?: number[] | undefined; gap?: number | undefined; }
-  interface HtmlLayoutCache { signature: string; layout: { width: number; height: number; font: SvgFont; cells: Array<{ left: number; width: number } | undefined> }; }
-  interface TextLayout { root: Element; runs: TextRun[]; }
-  interface TextLayoutCache { signature: string; layout: TextLayout; }
-  interface LayoutCounter { index: number; }
-  interface FontContext { font: SvgFont; }
+  interface PositionState {
+    x: number;
+    y: number;
+  }
+  interface TextContext {
+    font: SvgFont;
+    writingMode: string;
+    direction: string;
+    orientation: string;
+  }
+  interface SvgSegment {
+    type?: string;
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+  }
+  interface SvgSubpath {
+    points?: SvgPoint[];
+    segments?: SvgSegment[];
+  }
+  interface FontSnapshot {
+    signature: string;
+    snapshot: Record<string, unknown> | null;
+  }
+  interface ComputedDecl {
+    getPropertyValue(name: string): string | null | undefined;
+  }
+  interface BoxRect {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }
+  interface TextCluster {
+    start: number;
+    end: number;
+    advance: number;
+    x?: number | undefined;
+    y?: number | undefined;
+    endX?: number | undefined;
+    endY?: number | undefined;
+    rotation?: number | undefined;
+    orientationRotation?: number | undefined;
+    character?: string | undefined;
+    spacing?: number | undefined;
+    element?: Element | undefined;
+    font?: SvgFont | undefined;
+    writingMode?: string | undefined;
+    direction?: string | undefined;
+    orientation?: string | undefined;
+    run?: TextRun | undefined;
+    box?: BoxRect | undefined;
+    visualStart?: number | undefined;
+    visualEnd?: number | undefined;
+    visualLeft?: number | undefined;
+    char?: string | undefined;
+    length?: number | undefined;
+  }
+  interface TextChar {
+    char: string;
+    x: number;
+    y: number;
+    endX: number;
+    endY: number;
+    rotation: number;
+    advance: number;
+    length: number;
+    box: BoxRect;
+    run: TextRun;
+  }
+  interface TextRun {
+    node: Node;
+    text: string;
+    element: Element;
+    font: SvgFont;
+    chars: TextChar[];
+    onPath: boolean;
+  }
+  interface PathContext {
+    geometry: SvgGeometry | null;
+    total: number;
+    distance: number;
+    advance: number;
+    glyphAdvance?: number | undefined;
+    advances?: number[] | undefined;
+    gap?: number | undefined;
+  }
+  interface HtmlLayoutCache {
+    signature: string;
+    layout: {
+      width: number;
+      height: number;
+      font: SvgFont;
+      cells: Array<{ left: number; width: number } | undefined>;
+    };
+  }
+  interface TextLayout {
+    root: Element;
+    runs: TextRun[];
+  }
+  interface TextLayoutCache {
+    signature: string;
+    layout: TextLayout;
+  }
+  interface LayoutCounter {
+    index: number;
+  }
+  interface FontContext {
+    font: SvgFont;
+  }
   interface SvgGeometry {
     point?: SvgPoint | null | undefined;
     subpaths?: SvgSubpath[] | undefined;
@@ -64,9 +152,15 @@
   var BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   var LATO = (globalThis.__zipSvgLatoMetrics as unknown as SvgLatoMetrics | undefined) || null;
 
-  function firstNumberList(text: string | null | undefined, basis: number | undefined, fontSize: number) {
+  function firstNumberList(
+    text: string | null | undefined,
+    basis: number | undefined,
+    fontSize: number,
+  ) {
     if (text === null || text === undefined) return null;
-    var parts = String(text).replace(/^\s+|\s+$/g, '').split(/[\s,]+/);
+    var parts = String(text)
+      .replace(/^\s+|\s+$/g, '')
+      .split(/[\s,]+/);
     if (parts.length === 0 || parts[0] === '') return null;
     var emMatch = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))em$/i.exec(parts[0]!);
     if (emMatch !== null && Number.isFinite(fontSize)) {
@@ -75,18 +169,81 @@
     return parseNumberText(parts[0]!, basis);
   }
   var SNAPSHOT_CACHE: WeakMap<Element, FontSnapshot> = new WeakMap();
-  var STYLE_ATTRIBUTES = ['class', 'style', 'dir', 'direction', 'open', 'popover',
-    'inert', 'hidden', 'closedby', 'disabled', 'checked', 'selected',
-    'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-opacity', 'stroke-width',
-    'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray',
-    'stroke-dashoffset', 'opacity', 'visibility', 'display', 'pointer-events',
-    'color', 'paint-order', 'clip-path', 'clip-rule', 'mask', 'filter',
-    'marker-start', 'marker-mid', 'marker-end', 'transform', 'd', 'points',
-    'x', 'y', 'x1', 'y1', 'x2', 'y2', 'dx', 'dy', 'width', 'height', 'rx', 'ry',
-    'cx', 'cy', 'r', 'viewBox', 'preserveAspectRatio', 'font', 'font-family',
-    'font-size', 'font-weight', 'font-style', 'font-size-adjust', 'text-anchor',
-    'dominant-baseline', 'writing-mode', 'letter-spacing', 'word-spacing',
-    'text-decoration', 'textLength', 'lengthAdjust', 'startOffset', 'path', 'href'];
+  var STYLE_ATTRIBUTES = [
+    'class',
+    'style',
+    'dir',
+    'direction',
+    'open',
+    'popover',
+    'inert',
+    'hidden',
+    'closedby',
+    'disabled',
+    'checked',
+    'selected',
+    'fill',
+    'fill-opacity',
+    'fill-rule',
+    'stroke',
+    'stroke-opacity',
+    'stroke-width',
+    'stroke-linecap',
+    'stroke-linejoin',
+    'stroke-miterlimit',
+    'stroke-dasharray',
+    'stroke-dashoffset',
+    'opacity',
+    'visibility',
+    'display',
+    'pointer-events',
+    'color',
+    'paint-order',
+    'clip-path',
+    'clip-rule',
+    'mask',
+    'filter',
+    'marker-start',
+    'marker-mid',
+    'marker-end',
+    'transform',
+    'd',
+    'points',
+    'x',
+    'y',
+    'x1',
+    'y1',
+    'x2',
+    'y2',
+    'dx',
+    'dy',
+    'width',
+    'height',
+    'rx',
+    'ry',
+    'cx',
+    'cy',
+    'r',
+    'viewBox',
+    'preserveAspectRatio',
+    'font',
+    'font-family',
+    'font-size',
+    'font-weight',
+    'font-style',
+    'font-size-adjust',
+    'text-anchor',
+    'dominant-baseline',
+    'writing-mode',
+    'letter-spacing',
+    'word-spacing',
+    'text-decoration',
+    'textLength',
+    'lengthAdjust',
+    'startOffset',
+    'path',
+    'href',
+  ];
   function styleCacheSignature(element: Element) {
     var parts: string[] = [];
     var node = element;
@@ -99,10 +256,14 @@
           if (value !== null && value !== undefined) parts.push(name + '=' + value);
         }
         if (node.localName === 'dialog' && typeof node.matches === 'function') {
-          try { parts.push('modal=' + (node.matches(':modal') ? '1' : '0')); } catch (error) {}
+          try {
+            parts.push('modal=' + (node.matches(':modal') ? '1' : '0'));
+          } catch (error) {}
         }
         if (typeof node.matches === 'function') {
-          try { parts.push('popoveropen=' + (node.matches(':popover-open') ? '1' : '0')); } catch (error) {}
+          try {
+            parts.push('popoveropen=' + (node.matches(':popover-open') ? '1' : '0'));
+          } catch (error) {}
         }
       }
       node = node.parentNode as Element;
@@ -115,11 +276,14 @@
     var signature = styleCacheSignature(element);
     var cached = SNAPSHOT_CACHE.get(element) as FontSnapshot | undefined;
     if (cached !== undefined && cached.signature === signature) return cached.snapshot;
-    var snapshot = (globalThis.__zipComputedSnapshot as unknown as (el: Element) => Record<string, unknown> | null)(element);
-    SNAPSHOT_CACHE.set(element, {signature: signature, snapshot: snapshot});
+    var snapshot = (
+      globalThis.__zipComputedSnapshot as unknown as (el: Element) => Record<string, unknown> | null
+    )(element);
+    SNAPSHOT_CACHE.set(element, { signature: signature, snapshot: snapshot });
     return snapshot;
   }
-  (globalThis as unknown as { __zipSvgStyleSnapshot: unknown }).__zipSvgStyleSnapshot = styleSnapshot;
+  (globalThis as unknown as { __zipSvgStyleSnapshot: unknown }).__zipSvgStyleSnapshot =
+    styleSnapshot;
   function computedStyleValue(element: Element, name: string): string | null {
     var hitStyles = globalThis.__zipSvgHitStyles;
     if (hitStyles instanceof Map) {
@@ -136,8 +300,10 @@
       }
     }
     var view = element.ownerDocument && element.ownerDocument.defaultView;
-    var getter = view && typeof view.getComputedStyle === 'function'
-      ? view.getComputedStyle : globalThis.getComputedStyle;
+    var getter =
+      view && typeof view.getComputedStyle === 'function'
+        ? view.getComputedStyle
+        : globalThis.getComputedStyle;
     if (typeof getter !== 'function') return null;
     try {
       var declaration = getter(element);
@@ -151,7 +317,9 @@
     }
   }
   function parseFontShorthand(text: string) {
-    var tokens = String(text).replace(/^\s+|\s+$/g, '').split(/\s+/);
+    var tokens = String(text)
+      .replace(/^\s+|\s+$/g, '')
+      .split(/\s+/);
     var size: string | null = null;
     var family: string | null = null;
     for (var index = 0; index < tokens.length; index++) {
@@ -162,10 +330,15 @@
         break;
       }
     }
-    return {size: size, family: family === '' ? null : family};
+    return { size: size, family: family === '' ? null : family };
   }
 
-  function spacingValue(element: Element, name: string, fontSize: number, inherited: number | undefined): number | undefined {
+  function spacingValue(
+    element: Element,
+    name: string,
+    fontSize: number,
+    inherited: number | undefined,
+  ): number | undefined {
     var text = computedStyleValue(element, name) || styleValue(element, name);
     if (text === null || text === undefined) return inherited;
     text = String(text).trim().toLowerCase();
@@ -186,32 +359,36 @@
     advance?: number | undefined;
   }
   function fontOf(element: Element, inherited: SvgFont | null | undefined): SvgFont {
-    var font: SvgFont = {size: inherited && inherited.size !== undefined ? inherited.size : 16,
+    var font: SvgFont = {
+      size: inherited && inherited.size !== undefined ? inherited.size : 16,
       ahem: inherited ? inherited.ahem === true : false,
       lato: inherited ? inherited.lato === true : false,
       family: inherited ? inherited.family : undefined,
       ligatures: inherited ? inherited.ligatures !== false : true,
       kerning: inherited ? inherited.kerning !== false : true,
-      letterSpacing: inherited && inherited.letterSpacing !== undefined
-        ? inherited.letterSpacing : 0,
-      wordSpacing: inherited && inherited.wordSpacing !== undefined
-        ? inherited.wordSpacing : 0};
-    var ligatureText = computedStyleValue(element, 'font-variant-ligatures') ||
+      letterSpacing:
+        inherited && inherited.letterSpacing !== undefined ? inherited.letterSpacing : 0,
+      wordSpacing: inherited && inherited.wordSpacing !== undefined ? inherited.wordSpacing : 0,
+    };
+    var ligatureText =
+      computedStyleValue(element, 'font-variant-ligatures') ||
       styleValue(element, 'font-variant-ligatures');
     if (ligatureText !== null && ligatureText !== undefined) {
       var ligatureLower = String(ligatureText).trim().toLowerCase();
       if (ligatureLower === 'none') font.ligatures = false;
       else if (ligatureLower !== '') font.ligatures = true;
     }
-    var kerningText = computedStyleValue(element, 'font-kerning') ||
-      styleValue(element, 'font-kerning');
+    var kerningText =
+      computedStyleValue(element, 'font-kerning') || styleValue(element, 'font-kerning');
     if (kerningText !== null && kerningText !== undefined) {
       var kerningLower = String(kerningText).trim().toLowerCase();
       if (kerningLower === 'none') font.kerning = false;
       else if (kerningLower === 'normal' || kerningLower === 'auto') font.kerning = true;
     }
-    var sizeText: string | null | undefined = computedStyleValue(element, 'font-size') || styleValue(element, 'font-size');
-    var family: string | null | undefined = computedStyleValue(element, 'font-family') || styleValue(element, 'font-family');
+    var sizeText: string | null | undefined =
+      computedStyleValue(element, 'font-size') || styleValue(element, 'font-size');
+    var family: string | null | undefined =
+      computedStyleValue(element, 'font-family') || styleValue(element, 'font-family');
     if (sizeText === null || family === null) {
       var shorthand = computedStyleValue(element, 'font') || styleValue(element, 'font');
       if (shorthand !== null) {
@@ -230,8 +407,8 @@
       }
       if (value !== null && value >= 0) font.size = value;
     }
-    var adjustText = computedStyleValue(element, 'font-size-adjust') ||
-      styleValue(element, 'font-size-adjust');
+    var adjustText =
+      computedStyleValue(element, 'font-size-adjust') || styleValue(element, 'font-size-adjust');
     if (adjustText !== null && adjustText !== undefined) {
       var adjustNumber = Number(String(adjustText).trim());
       if (Number.isFinite(adjustNumber) && adjustNumber === 0) font.size = 0;
@@ -256,7 +433,7 @@
       if (node.localName === 'text') break;
       node = node.parentNode as Element;
     }
-    var font: SvgFont = {size: 16, ahem: false, advance: 9.6};
+    var font: SvgFont = { size: 16, ahem: false, advance: 9.6 };
     for (var index = chain.length - 1; index >= 0; index--) {
       font = fontOf(chain[index]!, font);
     }
@@ -292,7 +469,8 @@
       if (current.nodeType === 1 && current.getAttribute('id') === id) return current;
       var children = current.childNodes;
       if (children) {
-        for (var index = children.length - 1; index >= 0; index--) stack.push(children[index] as Element);
+        for (var index = children.length - 1; index >= 0; index--)
+          stack.push(children[index] as Element);
       }
     }
     return null;
@@ -300,12 +478,18 @@
   function resolveTextPathGeometry(textPath: Element): SvgGeometry | null {
     var raw = attributeValue(textPath, 'path');
     if (raw !== null && raw !== undefined && String(raw).trim() !== '') {
-      var inline = (globalThis.__zipSvgPathGeometry as unknown as (p: string) => SvgGeometry | null)(String(raw));
+      var inline = (
+        globalThis.__zipSvgPathGeometry as unknown as (p: string) => SvgGeometry | null
+      )(String(raw));
       if (inline !== null) return inline;
     }
     var href: string | null | undefined = textPath.getAttribute('href');
     if (href === null || href === undefined) {
-      try { href = textPath.getAttributeNS(XLINK_NS, 'href'); } catch (error) { href = null; }
+      try {
+        href = textPath.getAttributeNS(XLINK_NS, 'href');
+      } catch (error) {
+        href = null;
+      }
       if (href === null || href === undefined) href = textPath.getAttribute('xlink:href');
     }
     if (href === null || href === undefined) return null;
@@ -315,13 +499,15 @@
     if (target === null || typeof API.shapeGeometry !== 'function') return null;
     var geometry = API.shapeGeometry(target);
     if (geometry === null || geometry === undefined) return null;
-    var matrix = typeof API.elementTransform === 'function'
-      ? API.elementTransform(target) : null;
+    var matrix = typeof API.elementTransform === 'function' ? API.elementTransform(target) : null;
     if (matrix === null) {
       var css = computedStyleValue(target, 'transform');
-      if (css !== null && css.toLowerCase() !== 'none' &&
-          typeof API.parseCssTransform === 'function') {
-        matrix = API.parseCssTransform(css, {x: 0, y: 0, width: 0, height: 0});
+      if (
+        css !== null &&
+        css.toLowerCase() !== 'none' &&
+        typeof API.parseCssTransform === 'function'
+      ) {
+        matrix = API.parseCssTransform(css, { x: 0, y: 0, width: 0, height: 0 });
       }
     }
     if (matrix !== null && typeof API.transformGeometry === 'function') {
@@ -338,16 +524,20 @@
   }
   function geometryStartPoint(geometry: SvgGeometry | null | undefined): SvgPoint | null {
     if (geometry === null || geometry === undefined) return null;
-    if (geometry.point !== undefined && geometry.point !== null &&
-        Number.isFinite(geometry.point.x) && Number.isFinite(geometry.point.y)) {
-      return {x: geometry.point.x, y: geometry.point.y};
+    if (
+      geometry.point !== undefined &&
+      geometry.point !== null &&
+      Number.isFinite(geometry.point.x) &&
+      Number.isFinite(geometry.point.y)
+    ) {
+      return { x: geometry.point.x, y: geometry.point.y };
     }
     var subpaths = geometry.subpaths || [];
     for (var s = 0; s < subpaths.length; s++) {
       var points = subpaths[s]!.points || [];
-      if (points.length > 0) return {x: points[0]!.x, y: points[0]!.y};
+      if (points.length > 0) return { x: points[0]!.x, y: points[0]!.y };
       var segments = subpaths[s]!.segments || [];
-      if (segments.length > 0) return {x: segments[0]!.x0, y: segments[0]!.y0};
+      if (segments.length > 0) return { x: segments[0]!.x0, y: segments[0]!.y0 };
     }
     return null;
   }
@@ -364,11 +554,12 @@
         var segment = segments[index]!;
         var length = API.segmentLength!(segment);
         if (!(length > 0)) continue;
-        last = {x: segment.x1, y: segment.y1};
+        last = { x: segment.x1, y: segment.y1 };
         if (remaining <= length + 1e-9) {
           var t = Math.min(1, Math.max(0, remaining / length));
           if (segment.type !== 'line' && segment.type !== 'arc') {
-            var low = 0, high = 1;
+            var low = 0,
+              high = 1;
             for (var step = 0; step < 20; step++) {
               var middle = (low + high) / 2;
               if (API.segmentRangeLength!(segment, 0, middle) < remaining) low = middle;
@@ -390,25 +581,35 @@
     var dx = after.x - before.x;
     var dy = after.y - before.y;
     if (dx === 0 && dy === 0) return 0;
-    return Math.atan2(dy, dx) * 180 / Math.PI;
+    return (Math.atan2(dy, dx) * 180) / Math.PI;
   }
-  function glyphBox(start: SvgPoint, end: SvgPoint, rotation: number, ascent: number, descent: number) {
-    var radians = rotation * Math.PI / 180;
-    var nx = -Math.sin(radians), ny = Math.cos(radians);
+  function glyphBox(
+    start: SvgPoint,
+    end: SvgPoint,
+    rotation: number,
+    ascent: number,
+    descent: number,
+  ) {
+    var radians = (rotation * Math.PI) / 180;
+    var nx = -Math.sin(radians),
+      ny = Math.cos(radians);
     var points: number[][] = [
       [start.x - nx * ascent, start.y - ny * ascent],
       [start.x + nx * descent, start.y + ny * descent],
       [end.x - nx * ascent, end.y - ny * ascent],
-      [end.x + nx * descent, end.y + ny * descent]
+      [end.x + nx * descent, end.y + ny * descent],
     ];
-    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    var minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
     for (var index = 0; index < points.length; index++) {
       if (points[index]![0]! < minX) minX = points[index]![0]!;
       if (points[index]![0]! > maxX) maxX = points[index]![0]!;
       if (points[index]![1]! < minY) minY = points[index]![1]!;
       if (points[index]![1]! > maxY) maxY = points[index]![1]!;
     }
-    return {x: minX, y: minY, width: maxX - minX, height: maxY - minY};
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
   }
   function inheritedAttribute(element: Element, name: string, fallback: string): string {
     var node: Element | null | undefined = element;
@@ -422,39 +623,45 @@
     return fallback;
   }
   function spacingAfter(element: Element, character: string, font: SvgFont): number {
-    var letter = computedStyleValue(element, 'letter-spacing') ||
-      styleValue(element, 'letter-spacing');
-    var word = computedStyleValue(element, 'word-spacing') ||
-      styleValue(element, 'word-spacing');
+    var letter =
+      computedStyleValue(element, 'letter-spacing') || styleValue(element, 'letter-spacing');
+    var word = computedStyleValue(element, 'word-spacing') || styleValue(element, 'word-spacing');
     var total = 0;
-    if (letter !== null && String(letter).trim() !== '' &&
-        String(letter).trim().toLowerCase() !== 'normal') {
+    if (
+      letter !== null &&
+      String(letter).trim() !== '' &&
+      String(letter).trim().toLowerCase() !== 'normal'
+    ) {
       var letterValue = parseNumberText(String(letter).trim(), font.size);
       if (letterValue !== null) total += letterValue;
     }
-    if (character === ' ' && word !== null && String(word).trim() !== '' &&
-        String(word).trim().toLowerCase() !== 'normal') {
+    if (
+      character === ' ' &&
+      word !== null &&
+      String(word).trim() !== '' &&
+      String(word).trim().toLowerCase() !== 'normal'
+    ) {
       var wordValue = parseNumberText(String(word).trim(), font.size);
       if (wordValue !== null) total += wordValue;
     }
     return total;
   }
   function notRendered(element: Element): boolean {
-    var display = computedStyleValue(element, 'display') ||
-      styleValue(element, 'display');
+    var display = computedStyleValue(element, 'display') || styleValue(element, 'display');
     return display !== null && String(display).trim().toLowerCase() === 'none';
   }
   (globalThis as unknown as { __zipSvgNotRendered: unknown }).__zipSvgNotRendered = notRendered;
   function baselineOffset(element: Element, font: SvgFont): number {
-    var value = computedStyleValue(element, 'dominant-baseline') ||
+    var value =
+      computedStyleValue(element, 'dominant-baseline') ||
       styleValue(element, 'dominant-baseline') ||
       inheritedAttribute(element, 'dominant-baseline', 'auto');
     value = String(value).trim().toLowerCase();
     if (value === 'middle' || value === 'central') return font.size * 0.3;
-    if (value === 'hanging' || value === 'text-before-edge' ||
-        value === 'text-top') return font.size * 0.644;
-    if (value === 'ideographic' || value === 'text-after-edge' ||
-        value === 'text-bottom') return -font.size * 0.2;
+    if (value === 'hanging' || value === 'text-before-edge' || value === 'text-top')
+      return font.size * 0.644;
+    if (value === 'ideographic' || value === 'text-after-edge' || value === 'text-bottom')
+      return -font.size * 0.2;
     return 0;
   }
   function countCharsUnder(element: Element): number {
@@ -466,7 +673,9 @@
       if (node.nodeType === 3) {
         var content = node.textContent;
         if (content !== null && content !== undefined) {
-          var text = String(content).replace(/[\t\n\r ]+/g, ' ').replace(/^ +| +$/g, '');
+          var text = String(content)
+            .replace(/[\t\n\r ]+/g, ' ')
+            .replace(/^ +| +$/g, '');
           total += text.length;
         }
       } else if (node.nodeType === 1 && (node as Element).namespaceURI === SVG_NS) {
@@ -493,7 +702,9 @@
   function numberList(element: Element, name: string, fontSize: number): number[] | null {
     var raw = attributeValue(element, name);
     if (raw === null || raw === undefined) return null;
-    var parts = String(raw).replace(/^\s+|\s+$/g, '').split(/[\s,]+/);
+    var parts = String(raw)
+      .replace(/^\s+|\s+$/g, '')
+      .split(/[\s,]+/);
     var list: number[] = [];
     for (var index = 0; index < parts.length; index++) {
       var part = parts[index]!;
@@ -511,8 +722,14 @@
     var text = computedOrPresentation(element, 'writing-mode');
     if (text === null) return inherited ? inherited.writingMode : 'horizontal-tb';
     text = text.toLowerCase();
-    if (text === 'horizontal-tb' || text === 'vertical-rl' || text === 'vertical-lr' ||
-        text === 'sideways-rl' || text === 'sideways-lr') return text;
+    if (
+      text === 'horizontal-tb' ||
+      text === 'vertical-rl' ||
+      text === 'vertical-lr' ||
+      text === 'sideways-rl' ||
+      text === 'sideways-lr'
+    )
+      return text;
     return inherited ? inherited.writingMode : 'horizontal-tb';
   }
   function directionOf(element: Element, inherited: TextContext | null | undefined): string {
@@ -529,18 +746,20 @@
   }
   function baseDirection(writingMode: string, direction: string): SvgPoint {
     if (writingMode === 'horizontal-tb') {
-      return direction === 'rtl' ? {x: -1, y: 0} : {x: 1, y: 0};
+      return direction === 'rtl' ? { x: -1, y: 0 } : { x: 1, y: 0 };
     }
-    if (writingMode === 'sideways-lr') return {x: 0, y: -1};
-    return {x: 0, y: 1};
+    if (writingMode === 'sideways-lr') return { x: 0, y: -1 };
+    return { x: 0, y: 1 };
   }
   function isWideChar(code: number): boolean {
-    return (code >= 0x2e80 && code <= 0x30ff) ||
+    return (
+      (code >= 0x2e80 && code <= 0x30ff) ||
       (code >= 0x3400 && code <= 0x4dbf) ||
       (code >= 0x4e00 && code <= 0x9fff) ||
       (code >= 0xac00 && code <= 0xd7af) ||
       (code >= 0xf900 && code <= 0xfaff) ||
-      (code >= 0xff00 && code <= 0xffef);
+      (code >= 0xff00 && code <= 0xffef)
+    );
   }
   function orientationRotationFor(character: string, ctx: TextContext): number {
     var mode = ctx.writingMode;
@@ -559,13 +778,16 @@
     return 0;
   }
   function isCombiningMark(code: number): boolean {
-    return (code >= 0x0300 && code <= 0x036f) ||
+    return (
+      (code >= 0x0300 && code <= 0x036f) ||
       (code >= 0x1ab0 && code <= 0x1aff) ||
       (code >= 0x1dc0 && code <= 0x1dff) ||
       (code >= 0x20d0 && code <= 0x20ff) ||
       (code >= 0xfe20 && code <= 0xfe2f) ||
       (code >= 0xfe00 && code <= 0xfe0f) ||
-      code === 0x200c || code === 0x200d;
+      code === 0x200c ||
+      code === 0x200d
+    );
   }
   function isDependentVowel(code: number): boolean {
     if (code < 0x0900 || code > 0x0dff) return false;
@@ -588,7 +810,7 @@
     if (font.lato && LATO !== null) return LATO.advance(character) * font.size;
     var code = character.charCodeAt(0);
     if (code > 0x02ff) return font.size * 0.55;
-    if ('ijlI1.,;:!|\'`'.indexOf(character) !== -1) return font.size * 0.28;
+    if ("ijlI1.,;:!|'`".indexOf(character) !== -1) return font.size * 0.28;
     if ('frt()-[]"'.indexOf(character) !== -1) return font.size * 0.34;
     if ('mwMW'.indexOf(character) !== -1) return font.size * 0.86;
     if (character === ' ') return font.size * 0.28;
@@ -605,21 +827,24 @@
       var start = index;
       var character = text.charAt(index);
       if (latoLigatures) {
-        var latoMatch: {length: number; width: number} | null = null;
+        var latoMatch: { length: number; width: number } | null = null;
         var candidates = ['ffi', 'ffl', 'ff', 'fi', 'fl'];
         for (var candidate = 0; candidate < candidates.length; candidate++) {
           var piece = candidates[candidate]!;
           if (text.substr(index, piece.length) === piece) {
             var ligatureWidth = LATO!.ligature(piece);
             if (ligatureWidth !== undefined) {
-              latoMatch = {length: piece.length, width: ligatureWidth};
+              latoMatch = { length: piece.length, width: ligatureWidth };
               break;
             }
           }
         }
         if (latoMatch !== null) {
-          clusters.push({start: start, end: start + latoMatch.length,
-            advance: latoMatch.width * font.size});
+          clusters.push({
+            start: start,
+            end: start + latoMatch.length,
+            advance: latoMatch.width * font.size,
+          });
           index += latoMatch.length;
           continue;
         }
@@ -627,15 +852,17 @@
         var three = text.substr(index, 3);
         var two = text.substr(index, 2);
         if (three === 'ffi' || three === 'ffl') {
-          var threeSum = glyphWidth(font, three.charAt(0)) +
-            glyphWidth(font, three.charAt(1)) + glyphWidth(font, three.charAt(2));
-          clusters.push({start: start, end: start + 3, advance: threeSum * 0.72});
+          var threeSum =
+            glyphWidth(font, three.charAt(0)) +
+            glyphWidth(font, three.charAt(1)) +
+            glyphWidth(font, three.charAt(2));
+          clusters.push({ start: start, end: start + 3, advance: threeSum * 0.72 });
           index += 3;
           continue;
         }
         if (two === 'fi' || two === 'fl' || two === 'ff') {
           var twoSum = glyphWidth(font, two.charAt(0)) + glyphWidth(font, two.charAt(1));
-          clusters.push({start: start, end: start + 2, advance: twoSum * 0.72});
+          clusters.push({ start: start, end: start + 2, advance: twoSum * 0.72 });
           index += 2;
           continue;
         }
@@ -649,7 +876,7 @@
         }
         break;
       }
-      clusters.push({start: start, end: index, advance: glyphWidth(font, character)});
+      clusters.push({ start: start, end: index, advance: glyphWidth(font, character) });
     }
     if (shaping && font.kerning !== false && font.lato && LATO !== null) {
       for (var k = 0; k + 1 < clusters.length; k++) {
@@ -662,10 +889,12 @@
   }
   function isRtlCharacter(character: string): boolean {
     var code = character.charCodeAt(0);
-    return (code >= 0x0590 && code <= 0x05ff) ||
+    return (
+      (code >= 0x0590 && code <= 0x05ff) ||
       (code >= 0x0600 && code <= 0x08ff) ||
       (code >= 0xfb1d && code <= 0xfdff) ||
-      (code >= 0xfe70 && code <= 0xfeff);
+      (code >= 0xfe70 && code <= 0xfeff)
+    );
   }
   function bidiVisualOrder(clusters: TextCluster[], text: string, rtl: boolean): number[] {
     var count = clusters.length;
@@ -674,8 +903,10 @@
     if (count <= 1) return order;
     var classes: number[] = [];
     for (var c = 0; c < count; c++) {
-      var ch = clusters[c]!.character !== undefined
-        ? clusters[c]!.character! : text.charAt(clusters[c]!.start);
+      var ch =
+        clusters[c]!.character !== undefined
+          ? clusters[c]!.character!
+          : text.charAt(clusters[c]!.start);
       if (isRtlCharacter(ch)) classes.push(1);
       else if (/[A-Za-z0-9\u00c0-\u02ff]/.test(ch)) classes.push(2);
       else classes.push(0);
@@ -683,19 +914,28 @@
     var base = rtl ? 1 : 2;
     var index = 0;
     while (index < count) {
-      if (classes[index] !== 0) { index++; continue; }
+      if (classes[index] !== 0) {
+        index++;
+        continue;
+      }
       var start = index;
       while (index < count && classes[index] === 0) index++;
       var end = index;
-      var before: number | null = null, after: number | null = null;
+      var before: number | null = null,
+        after: number | null = null;
       for (var p = start - 1; p >= 0; p--) {
-        if (classes[p] !== 0) { before = classes[p]!; break; }
+        if (classes[p] !== 0) {
+          before = classes[p]!;
+          break;
+        }
       }
       for (var q = end; q < count; q++) {
-        if (classes[q] !== 0) { after = classes[q]!; break; }
+        if (classes[q] !== 0) {
+          after = classes[q]!;
+          break;
+        }
       }
-      var resolved: number = before !== null && after !== null && before === after
-        ? before : base;
+      var resolved: number = before !== null && after !== null && before === after ? before : base;
       for (var r = start; r < end; r++) classes[r] = resolved;
     }
     function levelOf(value: number): number {
@@ -728,14 +968,19 @@
     }
     return order;
   }
-  function assignVisualPositions(clusters: TextCluster[], text: string, rtl: boolean, lineLeft: number): void {
+  function assignVisualPositions(
+    clusters: TextCluster[],
+    text: string,
+    rtl: boolean,
+    lineLeft: number,
+  ): void {
     var order = bidiVisualOrder(clusters, text, rtl);
     var cursor = lineLeft;
     for (var o = 0; o < order.length; o++) {
       var cluster = clusters[order[o]!]!;
       var advance = cluster.advance;
-      var character = cluster.character !== undefined
-        ? cluster.character : text.charAt(cluster.start);
+      var character =
+        cluster.character !== undefined ? cluster.character : text.charAt(cluster.start);
       var charRtl = isRtlCharacter(character);
       cluster.visualStart = charRtl ? cursor + advance : cursor;
       cluster.visualEnd = charRtl ? cursor : cursor + advance;
@@ -756,17 +1001,37 @@
   }
   var HTML_LAYOUT_CACHE: WeakMap<Element, HtmlLayoutCache> = new WeakMap();
   var TEXT_LAYOUT_CACHE: WeakMap<Element, TextLayoutCache> = new WeakMap();
-  var LAYOUT_ATTRIBUTES = ['class', 'style', 'dir', 'direction', 'x', 'y', 'dx', 'dy',
-    'rotate', 'text-anchor', 'textLength', 'lengthAdjust', 'writing-mode',
-    'dominant-baseline', 'text-orientation', 'startOffset', 'href', 'path',
-    'letter-spacing', 'display'];
+  var LAYOUT_ATTRIBUTES = [
+    'class',
+    'style',
+    'dir',
+    'direction',
+    'x',
+    'y',
+    'dx',
+    'dy',
+    'rotate',
+    'text-anchor',
+    'textLength',
+    'lengthAdjust',
+    'writing-mode',
+    'dominant-baseline',
+    'text-orientation',
+    'startOffset',
+    'href',
+    'path',
+    'letter-spacing',
+    'display',
+  ];
   function elementSignaturePart(element: Element): string {
     var out = '<' + (element.localName || '');
     if (typeof element.getAttribute === 'function') {
       for (var a = 0; a < LAYOUT_ATTRIBUTES.length; a++) {
         var name = LAYOUT_ATTRIBUTES[a]!;
-        var value = typeof API.attributeText === 'function'
-          ? API.attributeText(element, name) : element.getAttribute(name);
+        var value =
+          typeof API.attributeText === 'function'
+            ? API.attributeText(element, name)
+            : element.getAttribute(name);
         if (value !== null && value !== undefined) out += ' ' + name + '=' + value;
       }
     }
@@ -778,25 +1043,42 @@
     var depth = 0;
     while (ancestor !== null && ancestor !== undefined && ancestor.nodeType === 1 && depth < 2) {
       if (typeof ancestor.getAttribute === 'function') {
-        out += (ancestor.getAttribute('class') || '') + '\u0001' +
-          (ancestor.getAttribute('style') || '') + '\u0001' +
-          (ancestor.getAttribute('dir') || '') + '\u0001' +
-          (ancestor.getAttribute('direction') || '') + '\u0002';
+        out +=
+          (ancestor.getAttribute('class') || '') +
+          '\u0001' +
+          (ancestor.getAttribute('style') || '') +
+          '\u0001' +
+          (ancestor.getAttribute('dir') || '') +
+          '\u0001' +
+          (ancestor.getAttribute('direction') || '') +
+          '\u0002';
       }
       ancestor = ancestor.parentNode as Element | null | undefined;
       depth++;
     }
     function walk(node: Node) {
       if (node.nodeType === 3) {
-        out += '|' + String((node as CharacterData).data === undefined ? node.textContent : (node as CharacterData).data);
+        out +=
+          '|' +
+          String(
+            (node as CharacterData).data === undefined
+              ? node.textContent
+              : (node as CharacterData).data,
+          );
         return;
       }
       if (node.nodeType !== 1) return;
       if (typeof (node as Element).getAttribute === 'function') {
-        out += '<' + ((node as Element).localName || '') + '\u0001' +
-          ((node as Element).getAttribute('class') || '') + '\u0001' +
-          ((node as Element).getAttribute('style') || '') + '\u0001' +
-          ((node as Element).getAttribute('dir') || '') + '\u0001' +
+        out +=
+          '<' +
+          ((node as Element).localName || '') +
+          '\u0001' +
+          ((node as Element).getAttribute('class') || '') +
+          '\u0001' +
+          ((node as Element).getAttribute('style') || '') +
+          '\u0001' +
+          ((node as Element).getAttribute('dir') || '') +
+          '\u0001' +
           ((node as Element).getAttribute('direction') || '');
       }
       var children = node.childNodes;
@@ -814,27 +1096,45 @@
     var depth = 0;
     while (ancestor !== null && ancestor !== undefined && ancestor.nodeType === 1 && depth < 8) {
       if (typeof ancestor.getAttribute === 'function') {
-        out += (ancestor.getAttribute('class') || '') + '\u0001' +
-          (ancestor.getAttribute('style') || '') + '\u0001' +
-          (ancestor.getAttribute('direction') || '') + '\u0001' +
-          (ancestor.getAttribute('writing-mode') || '') + '\u0002';
+        out +=
+          (ancestor.getAttribute('class') || '') +
+          '\u0001' +
+          (ancestor.getAttribute('style') || '') +
+          '\u0001' +
+          (ancestor.getAttribute('direction') || '') +
+          '\u0001' +
+          (ancestor.getAttribute('writing-mode') || '') +
+          '\u0002';
       }
       ancestor = ancestor.parentNode as Element | null | undefined;
       depth++;
     }
     function walk(node: Node) {
       if (node.nodeType === 3) {
-        out += '|' + String((node as CharacterData).data === undefined ? node.textContent : (node as CharacterData).data);
+        out +=
+          '|' +
+          String(
+            (node as CharacterData).data === undefined
+              ? node.textContent
+              : (node as CharacterData).data,
+          );
         return;
       }
       if (node.nodeType !== 1) return;
       out += elementSignaturePart(node as Element);
       if ((node as Element).localName === 'textPath') {
-        var href = typeof API.attributeText === 'function'
-          ? API.attributeText(node, 'href') : (node as Element).getAttribute('href');
+        var href =
+          typeof API.attributeText === 'function'
+            ? API.attributeText(node, 'href')
+            : (node as Element).getAttribute('href');
         if (href === null || href === undefined) {
-          try { href = (node as Element).getAttributeNS(XLINK_NS, 'href'); } catch (error) { href = null; }
-          if (href === null || href === undefined) href = (node as Element).getAttribute('xlink:href');
+          try {
+            href = (node as Element).getAttributeNS(XLINK_NS, 'href');
+          } catch (error) {
+            href = null;
+          }
+          if (href === null || href === undefined)
+            href = (node as Element).getAttribute('xlink:href');
         }
         if (href !== null && href !== undefined) {
           var link = String(href).trim();
@@ -843,9 +1143,10 @@
             if (target !== null && typeof target.getAttribute === 'function') {
               var targetAttrs = ['d', 'transform'];
               for (var ta = 0; ta < targetAttrs.length; ta++) {
-                var targetValue = typeof API.attributeText === 'function'
-                  ? API.attributeText(target, targetAttrs[ta]!)
-                  : target.getAttribute(targetAttrs[ta]!);
+                var targetValue =
+                  typeof API.attributeText === 'function'
+                    ? API.attributeText(target, targetAttrs[ta]!)
+                    : target.getAttribute(targetAttrs[ta]!);
                 if (targetValue !== null && targetValue !== undefined) {
                   out += ' ' + targetAttrs[ta] + '=' + targetValue;
                 }
@@ -868,31 +1169,31 @@
     var cached = HTML_LAYOUT_CACHE.get(element) as HtmlLayoutCache | undefined;
     if (cached !== undefined && cached.signature === signature) return cached.layout;
     var font = inheritedFont(element);
-    var text = String(element.textContent === null || element.textContent === undefined
-      ? '' : element.textContent);
+    var text = String(
+      element.textContent === null || element.textContent === undefined ? '' : element.textContent,
+    );
     var clusters = textClusters(text, font);
     for (var i = 0; i < clusters.length; i++) {
       var cluster = clusters[i]!;
       cluster.character = text.charAt(cluster.start);
-      cluster.spacing = font.letterSpacing! +
-        (cluster.character === ' ' ? font.wordSpacing! : 0);
+      cluster.spacing = font.letterSpacing! + (cluster.character === ' ' ? font.wordSpacing! : 0);
     }
     var total = 0;
     for (var t = 0; t < clusters.length; t++) total += clusters[t]!.advance + clusters[t]!.spacing!;
     var baseRtl = htmlDirection(element) === 'rtl';
     var order = bidiVisualOrder(clusters, text, baseRtl);
     var cursor = 0;
-    var cells: Array<{left: number; width: number} | undefined> = new Array(text.length);
+    var cells: Array<{ left: number; width: number } | undefined> = new Array(text.length);
     for (var o = 0; o < order.length; o++) {
       var current = clusters[order[o]!]!;
       var left = cursor;
       for (var ci = current.start; ci < current.end; ci++) {
-        cells[ci] = {left: left, width: ci === current.start ? current.advance : 0};
+        cells[ci] = { left: left, width: ci === current.start ? current.advance : 0 };
       }
       cursor += current.advance + current.spacing!;
     }
-    var layout = {width: total, height: font.size, font: font, cells: cells};
-    HTML_LAYOUT_CACHE.set(element, {signature: signature, layout: layout} as HtmlLayoutCache);
+    var layout = { width: total, height: font.size, font: font, cells: cells };
+    HTML_LAYOUT_CACHE.set(element, { signature: signature, layout: layout } as HtmlLayoutCache);
     return layout;
   }
   function collectTextContent(element: Element): string {
@@ -904,7 +1205,11 @@
         return;
       }
       if (node.nodeType !== 1 && node.nodeType !== 11) return;
-      if (node.nodeType === 1 && (SKIP_CHARS as Record<string, boolean>)[String((node as Element).localName)] === true) return;
+      if (
+        node.nodeType === 1 &&
+        (SKIP_CHARS as Record<string, boolean>)[String((node as Element).localName)] === true
+      )
+        return;
       var children = node.childNodes;
       if (children !== null && children !== undefined) {
         for (var index = 0; index < children.length; index++) walk(children[index]!);
@@ -913,7 +1218,7 @@
     walk(element);
     return out;
   }
-  var SKIP_CHARS = {desc: true, title: true, metadata: true};
+  var SKIP_CHARS = { desc: true, title: true, metadata: true };
   function normalizeTextNode(element: Element, node: Node): string {
     var content = node.textContent;
     if (content === null || content === undefined) return '';
@@ -921,16 +1226,26 @@
     var parent = node.parentNode;
     if (parent !== null && parent !== undefined) {
       var siblings = parent.childNodes;
-      var hasBefore = false, hasAfter = false;
+      var hasBefore = false,
+        hasAfter = false;
       for (var i = 0; i < siblings.length; i++) {
         var sibling = siblings[i]!;
         if (sibling === node) continue;
         if (sibling.nodeType === 3) {
-          if (String((sibling as CharacterData).data === undefined ? sibling.textContent : (sibling as CharacterData).data) !== '') {
+          if (
+            String(
+              (sibling as CharacterData).data === undefined
+                ? sibling.textContent
+                : (sibling as CharacterData).data,
+            ) !== ''
+          ) {
             if (i < indexOfNode(siblings, node)) hasBefore = true;
             else hasAfter = true;
           }
-        } else if (sibling.nodeType === 1 && (SKIP_CHARS as Record<string, boolean>)[String((sibling as Element).localName)] !== true) {
+        } else if (
+          sibling.nodeType === 1 &&
+          (SKIP_CHARS as Record<string, boolean>)[String((sibling as Element).localName)] !== true
+        ) {
           if (i < indexOfNode(siblings, node)) hasBefore = true;
           else hasAfter = true;
         }
@@ -944,7 +1259,15 @@
     for (var i = 0; i < list.length; i++) if (list[i] === node) return i;
     return -1;
   }
-  function layoutPathChildren(parent: Element, fontContext: FontContext, pathContext: PathContext, runs: TextRun[], ctx: TextContext, rotateList: number[] | null, counter: LayoutCounter): void {
+  function layoutPathChildren(
+    parent: Element,
+    fontContext: FontContext,
+    pathContext: PathContext,
+    runs: TextRun[],
+    ctx: TextContext,
+    rotateList: number[] | null,
+    counter: LayoutCounter,
+  ): void {
     var font = fontOf(parent, fontContext.font);
     var children = parent.childNodes;
     if (children === null || children === undefined) return;
@@ -956,43 +1279,73 @@
         var ascent = font.size * 0.8;
         var descent = font.size * 0.2;
         var chars: TextChar[] = [];
-        var run: TextRun = {node: node, text: text, element: parent, chars: chars,
-                   font: font, onPath: true};
+        var run: TextRun = {
+          node: node,
+          text: text,
+          element: parent,
+          chars: chars,
+          font: font,
+          onPath: true,
+        };
         for (var c = 0; c < text.length; c++) {
           var distance = pathContext.distance;
-          var glyphAdvance = pathContext.advances !== undefined &&
-            counter.index < pathContext.advances.length
-            ? pathContext.advances[counter.index]!
-            : (pathContext.glyphAdvance !== undefined
-              ? pathContext.glyphAdvance : pathContext.advance);
+          var glyphAdvance =
+            pathContext.advances !== undefined && counter.index < pathContext.advances.length
+              ? pathContext.advances[counter.index]!
+              : pathContext.glyphAdvance !== undefined
+                ? pathContext.glyphAdvance
+                : pathContext.advance;
           var start = geometryPointAt(pathContext.geometry!, distance);
           var end = geometryPointAt(pathContext.geometry!, distance + glyphAdvance);
-          if (start === null) start = {x: 0, y: 0};
+          if (start === null) start = { x: 0, y: 0 };
           if (end === null) end = start;
           if (pathContext.total <= 0) end = start;
-          var pathAngle = pathContext.total > 0
-            ? geometryRotationAt(pathContext.geometry!, distance) : 0;
-          var rotateValue = rotateList !== null && counter.index < rotateList.length
-            ? rotateList[counter.index]! : 0;
-          var rotation = pathAngle + rotateValue +
-            pathRotationDelta(text.charAt(c), ctx);
+          var pathAngle =
+            pathContext.total > 0 ? geometryRotationAt(pathContext.geometry!, distance) : 0;
+          var rotateValue =
+            rotateList !== null && counter.index < rotateList.length
+              ? rotateList[counter.index]!
+              : 0;
+          var rotation = pathAngle + rotateValue + pathRotationDelta(text.charAt(c), ctx);
           counter.index++;
           var box = glyphBox(start, end, rotation, ascent, descent);
           var pathSpacing = spacingAfter(parent, text.charAt(c), font);
           var step = glyphAdvance + pathSpacing + (pathContext.gap || 0);
-          chars.push({char: text.charAt(c), x: start.x, y: start.y,
-                      endX: end.x, endY: end.y, rotation: rotation,
-                      advance: glyphAdvance, length: step,
-                      box: box, run: run});
+          chars.push({
+            char: text.charAt(c),
+            x: start.x,
+            y: start.y,
+            endX: end.x,
+            endY: end.y,
+            rotation: rotation,
+            advance: glyphAdvance,
+            length: step,
+            box: box,
+            run: run,
+          });
           pathContext.distance += step;
         }
         runs.push(run);
       } else if (node.nodeType === 1 && (node as Element).namespaceURI === SVG_NS) {
-        layoutPathChildren(node as Element, {font: font}, pathContext, runs, ctx, rotateList, counter);
+        layoutPathChildren(
+          node as Element,
+          { font: font },
+          pathContext,
+          runs,
+          ctx,
+          rotateList,
+          counter,
+        );
       }
     }
   }
-  function applyTextLength(clusters: TextCluster[], ctx: TextContext, state: PositionState, rawLength: string | null | undefined, rawAdjust: string | null | undefined): void {
+  function applyTextLength(
+    clusters: TextCluster[],
+    ctx: TextContext,
+    state: PositionState,
+    rawLength: string | null | undefined,
+    rawAdjust: string | null | undefined,
+  ): void {
     if (clusters.length === 0) return;
     var natural = 0;
     for (var index = 0; index < clusters.length; index++) natural += clusters[index]!.advance;
@@ -1026,13 +1379,18 @@
     state.y += directionVector.y * delta;
   }
 
-  function layoutChildren(element: Element, parentCtx: TextContext | null, state: PositionState, runs: TextRun[]): TextCluster[] {
+  function layoutChildren(
+    element: Element,
+    parentCtx: TextContext | null,
+    state: PositionState,
+    runs: TextRun[],
+  ): TextCluster[] {
     var font = fontOf(element, parentCtx ? parentCtx.font : null);
     var ctx = {
       font: font,
       writingMode: writingModeOf(element, parentCtx),
       direction: directionOf(element, parentCtx),
-      orientation: orientationOf(element, parentCtx)
+      orientation: orientationOf(element, parentCtx),
     };
     var fontSize = font.size;
     var lists = {
@@ -1040,7 +1398,7 @@
       y: numberList(element, 'y', fontSize),
       dx: numberList(element, 'dx', fontSize),
       dy: numberList(element, 'dy', fontSize),
-      rotate: numberList(element, 'rotate', fontSize)
+      rotate: numberList(element, 'rotate', fontSize),
     };
     if (lists.x !== null) state.x = lists.x[0]!;
     if (lists.y !== null) state.y = lists.y[0]!;
@@ -1054,7 +1412,14 @@
           var text = normalizeTextNode(element, node);
           if (text === '') continue;
           var groups = textClusters(text, font);
-          var run: TextRun = {node: node, text: text, element: element, font: font, chars: [], onPath: false};
+          var run: TextRun = {
+            node: node,
+            text: text,
+            element: element,
+            font: font,
+            chars: [],
+            onPath: false,
+          };
           for (var g = 0; g < groups.length; g++) {
             var cluster = groups[g]!;
             var ci = localChars + cluster.start;
@@ -1062,8 +1427,8 @@
             if (lists.y !== null && ci < lists.y.length) state.y = lists.y[ci]!;
             if (lists.dx !== null && ci < lists.dx.length) state.x += lists.dx[ci]!;
             if (lists.dy !== null && ci < lists.dy.length) state.y += lists.dy[ci]!;
-            var rotation = lists.rotate !== null && ci < lists.rotate.length
-              ? lists.rotate[ci]! : 0;
+            var rotation =
+              lists.rotate !== null && ci < lists.rotate.length ? lists.rotate[ci]! : 0;
             cluster.x = state.x;
             cluster.y = state.y;
             cluster.character = text.charAt(cluster.start);
@@ -1082,8 +1447,10 @@
             state.y += directionVector.y * step;
             for (var inside = cluster.start + 1; inside < cluster.end; inside++) {
               var innerIndex = localChars + inside;
-              if (lists.dx !== null && innerIndex < lists.dx.length) state.x += lists.dx[innerIndex]!;
-              if (lists.dy !== null && innerIndex < lists.dy.length) state.y += lists.dy[innerIndex]!;
+              if (lists.dx !== null && innerIndex < lists.dx.length)
+                state.x += lists.dx[innerIndex]!;
+              if (lists.dy !== null && innerIndex < lists.dy.length)
+                state.y += lists.dy[innerIndex]!;
             }
             clusters.push(cluster);
             run.chars.push(cluster as unknown as TextChar);
@@ -1101,10 +1468,12 @@
               var parsedOffset = parseNumberText(offsetText, total);
               if (parsedOffset !== null) {
                 if (offsetText.charAt(offsetText.length - 1) !== '%') {
-                  var declaredLength = geometry !== null && geometry !== undefined
-                    ? (geometry as { declaredPathLength?: number }).declaredPathLength : undefined;
+                  var declaredLength =
+                    geometry !== null && geometry !== undefined
+                      ? (geometry as { declaredPathLength?: number }).declaredPathLength
+                      : undefined;
                   if (declaredLength! > 0) {
-                    parsedOffset = parsedOffset * total / declaredLength!;
+                    parsedOffset = (parsedOffset * total) / declaredLength!;
                   } else if (declaredLength! === 0 && parsedOffset !== 0) {
                     parsedOffset = total;
                   }
@@ -1125,10 +1494,14 @@
             var naturalWidth = 0;
             for (var pw = 0; pw < advances.length; pw++) naturalWidth += advances[pw]!;
             var textLengthRaw = attributeValue(node as Element, 'textLength');
-            var textLength = textLengthRaw === null || textLengthRaw === undefined
-              ? null : parseNumberText(String(textLengthRaw).trim(), naturalWidth);
+            var textLength =
+              textLengthRaw === null || textLengthRaw === undefined
+                ? null
+                : parseNumberText(String(textLengthRaw).trim(), naturalWidth);
             var hasTextLength = textLength !== null && textLength >= 0;
-            var adjust = String(attributeValue(node as Element, 'lengthAdjust') || 'spacing').trim();
+            var adjust = String(
+              attributeValue(node as Element, 'lengthAdjust') || 'spacing',
+            ).trim();
             var gap = 0;
             var renderedWidth = naturalWidth;
             if (hasTextLength) {
@@ -1144,12 +1517,28 @@
             var anchor = inheritedAttribute(node as Element, 'text-anchor', 'start');
             var rtl = ctx.direction === 'rtl';
             if (anchor === 'middle') startOffset -= renderedWidth / 2;
-            else if (anchor === 'start') { if (rtl) startOffset -= renderedWidth; }
-            else if (anchor === 'end') { if (!rtl) startOffset -= renderedWidth; }
-            var pathContext: PathContext = {geometry: geometry, total: total, distance: startOffset,
-                               advance: naturalAdvance!, advances: advances, gap: gap};
-            layoutPathChildren(node as Element, {font: pathFont}, pathContext, runs, ctx, lists.rotate,
-              {index: localChars});
+            else if (anchor === 'start') {
+              if (rtl) startOffset -= renderedWidth;
+            } else if (anchor === 'end') {
+              if (!rtl) startOffset -= renderedWidth;
+            }
+            var pathContext: PathContext = {
+              geometry: geometry,
+              total: total,
+              distance: startOffset,
+              advance: naturalAdvance!,
+              advances: advances,
+              gap: gap,
+            };
+            layoutPathChildren(
+              node as Element,
+              { font: pathFont },
+              pathContext,
+              runs,
+              ctx,
+              lists.rotate,
+              { index: localChars },
+            );
             localChars += charCount;
           } else {
             var childClusters = layoutChildren(node as Element, ctx, state, runs);
@@ -1171,8 +1560,11 @@
   }
   function finalizeCluster(cluster: TextCluster): void {
     var font = cluster.font!;
-    if (cluster.writingMode === 'horizontal-tb' &&
-        cluster.visualStart !== undefined && !(cluster.rotation)) {
+    if (
+      cluster.writingMode === 'horizontal-tb' &&
+      cluster.visualStart !== undefined &&
+      !cluster.rotation
+    ) {
       cluster.x = cluster.visualStart;
       cluster.endX = cluster.visualEnd;
       cluster.endY = cluster.y;
@@ -1181,13 +1573,14 @@
         x: Math.min(cluster.x!, cluster.endX!),
         y: cluster.y! + bidiShift - font.size * 0.8,
         width: cluster.advance,
-        height: font.size
+        height: font.size,
       };
       return;
     }
     var base = baseDirection(cluster.writingMode!, cluster.direction!);
-    var radians = (cluster.rotation || 0) * Math.PI / 180;
-    var cos = Math.cos(radians), sin = Math.sin(radians);
+    var radians = ((cluster.rotation || 0) * Math.PI) / 180;
+    var cos = Math.cos(radians),
+      sin = Math.sin(radians);
     var dirX = base.x * cos - base.y * sin;
     var dirY = base.x * sin + base.y * cos;
     cluster.endX = cluster.x! + dirX * cluster.advance;
@@ -1195,9 +1588,14 @@
     var ascent = font.size * 0.8;
     var descent = font.size * 0.2;
     if (cluster.rotation) {
-      var angle = Math.atan2(dirY, dirX) * 180 / Math.PI;
-      cluster.box = glyphBox({x: cluster.x!, y: cluster.y!},
-        {x: cluster.endX, y: cluster.endY!}, angle, ascent, descent);
+      var angle = (Math.atan2(dirY, dirX) * 180) / Math.PI;
+      cluster.box = glyphBox(
+        { x: cluster.x!, y: cluster.y! },
+        { x: cluster.endX, y: cluster.endY! },
+        angle,
+        ascent,
+        descent,
+      );
       return;
     }
     var shift = baselineOffset(cluster.element!, font);
@@ -1206,14 +1604,14 @@
         x: Math.min(cluster.x!, cluster.endX!),
         y: cluster.y! + shift - ascent,
         width: cluster.advance,
-        height: ascent + descent
+        height: ascent + descent,
       };
     } else {
       cluster.box = {
         x: cluster.x!,
         y: Math.min(cluster.y!, cluster.endY!),
         width: font.size,
-        height: cluster.advance
+        height: cluster.advance,
       };
     }
   }
@@ -1227,24 +1625,31 @@
         var cluster = run.chars[g]! as unknown as TextCluster;
         finalizeCluster(cluster);
         for (var ci = cluster.start; ci < cluster.end; ci++) {
-          chars.push({char: text.charAt(ci),
-            x: cluster.x!, y: cluster.y!,
-            endX: cluster.endX!, endY: cluster.endY!,
+          chars.push({
+            char: text.charAt(ci),
+            x: cluster.x!,
+            y: cluster.y!,
+            endX: cluster.endX!,
+            endY: cluster.endY!,
             rotation: (cluster.orientationRotation || 0) + (cluster.rotation || 0),
             advance: cluster.advance,
-            length: ci === cluster.start
-              ? cluster.advance! + (cluster.spacing || 0) : 0,
-            box: cluster.box! ,
-            run: run});
+            length: ci === cluster.start ? cluster.advance! + (cluster.spacing || 0) : 0,
+            box: cluster.box!,
+            run: run,
+          });
         }
       }
       run.chars = chars;
     }
   }
   function textAnchorOf(element: Element): string {
-    var value = computedStyleValue(element, 'text-anchor') ||
-      styleValue(element, 'text-anchor') || inheritedAttribute(element, 'text-anchor', 'start');
-    return String(value || 'start').trim().toLowerCase();
+    var value =
+      computedStyleValue(element, 'text-anchor') ||
+      styleValue(element, 'text-anchor') ||
+      inheritedAttribute(element, 'text-anchor', 'start');
+    return String(value || 'start')
+      .trim()
+      .toLowerCase();
   }
   function finishTextLayout(root: Element, clusters: TextCluster[]): void {
     if (clusters.length === 0) return;
@@ -1253,8 +1658,7 @@
     var horizontal = true;
     for (var i = 0; i < clusters.length; i++) {
       total += clusters[i]!.advance + (clusters[i]!.spacing || 0);
-      var character = clusters[i]!.character !== undefined
-        ? clusters[i]!.character! : '';
+      var character = clusters[i]!.character !== undefined ? clusters[i]!.character! : '';
       if (isRtlCharacter(character)) anyRtl = true;
       if (clusters[i]!.writingMode !== 'horizontal-tb') horizontal = false;
     }
@@ -1269,8 +1673,7 @@
       var lineLeft = baseRtl ? firstX - total : firstX;
       var synthetic = '';
       for (var c = 0; c < clusters.length; c++) {
-        synthetic += clusters[c]!.character !== undefined
-          ? clusters[c]!.character! : ' ';
+        synthetic += clusters[c]!.character !== undefined ? clusters[c]!.character! : ' ';
       }
       assignVisualPositions(clusters, synthetic, baseRtl, lineLeft);
       for (var b = 0; b < clusters.length; b++) {
@@ -1298,12 +1701,12 @@
     var cached = TEXT_LAYOUT_CACHE.get(root);
     if (cached !== undefined && cached.signature === signature) return cached.layout;
     var runs: TextRun[] = [];
-    var state: PositionState = {x: 0, y: 0};
+    var state: PositionState = { x: 0, y: 0 };
     var clusters = layoutChildren(root, null, state, runs);
     finishTextLayout(root, clusters);
     finalizeRuns(runs);
-    var layout = {root: root, runs: runs};
-    TEXT_LAYOUT_CACHE.set(root, {signature: signature, layout: layout});
+    var layout = { root: root, runs: runs };
+    TEXT_LAYOUT_CACHE.set(root, { signature: signature, layout: layout });
     return layout;
   }
   function runsFor(element: Element): { layout: TextLayout; runs: TextRun[] } {
@@ -1315,7 +1718,7 @@
         selected.push(run);
       }
     }
-    return {layout: layout, runs: selected};
+    return { layout: layout, runs: selected };
   }
   function textBox(element: Element): BoxRect | null {
     var selected = runsFor(element).runs;
@@ -1338,14 +1741,27 @@
     }
     return chars;
   }
-  function htmlTextRangeRect(startNode: Node, startOffset: number, endNode: Node, endOffset: number): { x: number; y: number; width: number; height: number } | null {
+  function htmlTextRangeRect(
+    startNode: Node,
+    startOffset: number,
+    endNode: Node,
+    endOffset: number,
+  ): { x: number; y: number; width: number; height: number } | null {
     var parent = startNode.parentElement || startNode.parentNode;
-    if (!parent || parent.nodeType !== 1 || (parent as Element).namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+    if (
+      !parent ||
+      parent.nodeType !== 1 ||
+      (parent as Element).namespaceURI !== 'http://www.w3.org/1999/xhtml'
+    ) {
       return null;
     }
     if (startNode === endNode) {
       var layout = htmlTextLayout(parent as Element);
-      var text = String((startNode as CharacterData).data === undefined ? startNode.textContent : (startNode as CharacterData).data);
+      var text = String(
+        (startNode as CharacterData).data === undefined
+          ? startNode.textContent
+          : (startNode as CharacterData).data,
+      );
       var baseOffset = 0;
       if (String(parent.textContent || '') !== text) {
         var siblings = parent.childNodes;
@@ -1353,34 +1769,50 @@
         for (var s = 0; s < siblings.length; s++) {
           if (siblings[s] === startNode) break;
           if (siblings[s]!.nodeType === 3) {
-            offset += String((siblings[s] as CharacterData).data || siblings[s]!.textContent || '').length;
+            offset += String(
+              (siblings[s] as CharacterData).data || siblings[s]!.textContent || '',
+            ).length;
           }
         }
         baseOffset = offset;
       }
       var start = Number(startOffset) || 0;
       var end = Number(endOffset) || 0;
-      if (start > end) { var swap = start; start = end; end = swap; }
-      var minLeft = Infinity, maxRight = -Infinity;
+      if (start > end) {
+        var swap = start;
+        start = end;
+        end = swap;
+      }
+      var minLeft = Infinity,
+        maxRight = -Infinity;
       for (var index = start; index < end; index++) {
         var cell = layout.cells[baseOffset + index];
         if (cell === undefined) continue;
         if (cell.left < minLeft) minLeft = cell.left;
         if (cell.left + cell.width > maxRight) maxRight = cell.left + cell.width;
       }
-      if (minLeft === Infinity) { minLeft = 0; maxRight = 0; }
-      var rect = typeof (parent as Element).getBoundingClientRect === 'function'
-        ? (parent as Element).getBoundingClientRect() : null;
+      if (minLeft === Infinity) {
+        minLeft = 0;
+        maxRight = 0;
+      }
+      var rect =
+        typeof (parent as Element).getBoundingClientRect === 'function'
+          ? (parent as Element).getBoundingClientRect()
+          : null;
       return {
         x: (rect ? rect.x : 0) + minLeft,
         y: rect ? rect.y : 0,
         width: maxRight - minLeft,
-        height: rect && rect.height > 0 ? rect.height : layout.height
+        height: rect && rect.height > 0 ? rect.height : layout.height,
       };
     }
     var font = inheritedFont(parent as Element);
     function measure(node: Node, from: number, to: number): number {
-      var text = String((node as CharacterData).data === undefined ? node.textContent : (node as CharacterData).data);
+      var text = String(
+        (node as CharacterData).data === undefined
+          ? node.textContent
+          : (node as CharacterData).data,
+      );
       var width = 0;
       var clusters = textClusters(text, font);
       for (var index = 0; index < clusters.length; index++) {
@@ -1388,7 +1820,8 @@
         if (cluster.end <= from || cluster.start >= to) continue;
         var ratio = 1;
         if (cluster.start < from || cluster.end > to) {
-          ratio = Math.max(0, Math.min(cluster.end, to) - Math.max(cluster.start, from)) /
+          ratio =
+            Math.max(0, Math.min(cluster.end, to) - Math.max(cluster.start, from)) /
             (cluster.end - cluster.start);
         }
         width += cluster.advance * ratio;
@@ -1398,32 +1831,50 @@
     var startOffsetNumber = Number(startOffset) || 0;
     var endOffsetNumber = Number(endOffset) || 0;
     var width = 0;
-    width += measure(startNode, startOffsetNumber, String((startNode as CharacterData).data || '').length);
+    width += measure(
+      startNode,
+      startOffsetNumber,
+      String((startNode as CharacterData).data || '').length,
+    );
     width += measure(endNode, 0, endOffsetNumber);
-    var parentRect = typeof (parent as Element).getBoundingClientRect === 'function'
-      ? (parent as Element).getBoundingClientRect() : null;
+    var parentRect =
+      typeof (parent as Element).getBoundingClientRect === 'function'
+        ? (parent as Element).getBoundingClientRect()
+        : null;
     return {
       x: parentRect ? parentRect.x : 0,
       y: parentRect ? parentRect.y : 0,
       width: width,
-      height: parentRect && parentRect.height > 0 ? parentRect.height : font.size
+      height: parentRect && parentRect.height > 0 ? parentRect.height : font.size,
     };
   }
-  (globalThis as unknown as { __zipSvgHtmlTextLayout: unknown }).__zipSvgHtmlTextLayout = htmlTextLayout;
-  (globalThis as unknown as { __zipSvgHtmlInlineWidth: unknown }).__zipSvgHtmlInlineWidth = function (element: Element) {
-    return htmlTextLayout(element).width;
-  };
-  function rangeClientRect(startNode: Node | null | undefined, startOffset: number, endNode: Node | null | undefined, endOffset: number): BoxRect | null {
+  (globalThis as unknown as { __zipSvgHtmlTextLayout: unknown }).__zipSvgHtmlTextLayout =
+    htmlTextLayout;
+  (globalThis as unknown as { __zipSvgHtmlInlineWidth: unknown }).__zipSvgHtmlInlineWidth =
+    function (element: Element) {
+      return htmlTextLayout(element).width;
+    };
+  function rangeClientRect(
+    startNode: Node | null | undefined,
+    startOffset: number,
+    endNode: Node | null | undefined,
+    endOffset: number,
+  ): BoxRect | null {
     if (!startNode || !endNode || startNode.nodeType !== 3 || endNode.nodeType !== 3) return null;
     var textElement: Node | null | undefined = startNode.parentNode;
-    while (textElement && textElement.nodeType === 1 && (textElement as Element).localName !== 'text') {
+    while (
+      textElement &&
+      textElement.nodeType === 1 &&
+      (textElement as Element).localName !== 'text'
+    ) {
       textElement = textElement.parentNode;
     }
     if (!textElement || textElement.nodeType !== 1) {
       return htmlTextRangeRect(startNode, startOffset, endNode as Node, endOffset);
     }
     var layout = buildTextLayout(textElement as Element);
-    var startIndex = -1, endIndex = -1;
+    var startIndex = -1,
+      endIndex = -1;
     for (var index = 0; index < layout.runs.length; index++) {
       if (layout.runs[index]!.node === startNode) startIndex = index;
       if (layout.runs[index]!.node === endNode) endIndex = index;
@@ -1441,16 +1892,22 @@
       }
     }
     if (result === null) return null;
-    if (typeof (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM === 'function') {
+    if (
+      typeof (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM ===
+      'function'
+    ) {
       var matrix = (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM();
       if (matrix !== null && matrix !== undefined) {
         var points = [
           [result.x, result.y],
           [result.x + result.width, result.y],
           [result.x, result.y + result.height],
-          [result.x + result.width, result.y + result.height]
+          [result.x + result.width, result.y + result.height],
         ];
-        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        var minX = Infinity,
+          minY = Infinity,
+          maxX = -Infinity,
+          maxY = -Infinity;
         for (var p = 0; p < points.length; p++) {
           var x = matrix.a * points[p]![0]! + matrix.c * points[p]![1]! + matrix.e;
           var y = matrix.b * points[p]![0]! + matrix.d * points[p]![1]! + matrix.f;
@@ -1459,24 +1916,41 @@
           if (y < minY) minY = y;
           if (y > maxY) maxY = y;
         }
-        return {x: minX, y: minY, width: maxX - minX, height: maxY - minY};
+        return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
       }
     }
-    return {x: result.x, y: result.y, width: result.width, height: result.height};
+    return { x: result.x, y: result.y, width: result.width, height: result.height };
   }
 
   var INTRINSIC_CACHE: Map<string, ImageSize | null> = new Map();
 
-
-  interface ImageSize { width: number; height: number; noRatio?: boolean | undefined; }
-  interface Matrix { a: number; b: number; c: number; d: number; e: number; f: number; }
-  interface FetchAnswer extends Array<unknown> { 1: number; 4: string; }
+  interface ImageSize {
+    width: number;
+    height: number;
+    noRatio?: boolean | undefined;
+  }
+  interface Matrix {
+    a: number;
+    b: number;
+    c: number;
+    d: number;
+    e: number;
+    f: number;
+  }
+  interface FetchAnswer extends Array<unknown> {
+    1: number;
+    4: string;
+  }
   function byteAt(text: string, index: number): number {
     return text.charCodeAt(index) & 255;
   }
   function readU32(text: string, index: number): number {
-    return byteAt(text, index) * 0x1000000 + byteAt(text, index + 1) * 0x10000 +
-           byteAt(text, index + 2) * 0x100 + byteAt(text, index + 3);
+    return (
+      byteAt(text, index) * 0x1000000 +
+      byteAt(text, index + 1) * 0x10000 +
+      byteAt(text, index + 2) * 0x100 +
+      byteAt(text, index + 3)
+    );
   }
   function decodeBase64(text: string): string {
     var clean = String(text).replace(/[^A-Za-z0-9+/=]/g, '');
@@ -1495,12 +1969,17 @@
   }
   function parsePng(text: string): ImageSize | null {
     if (text.length < 24) return null;
-    if (byteAt(text, 0) !== 137 || byteAt(text, 1) !== 80 ||
-        byteAt(text, 2) !== 78 || byteAt(text, 3) !== 71) return null;
+    if (
+      byteAt(text, 0) !== 137 ||
+      byteAt(text, 1) !== 80 ||
+      byteAt(text, 2) !== 78 ||
+      byteAt(text, 3) !== 71
+    )
+      return null;
     var width = readU32(text, 16);
     var height = readU32(text, 20);
     if (!(width > 0) || !(height > 0)) return null;
-    return {width: width, height: height};
+    return { width: width, height: height };
   }
   function parseGif(text: string): ImageSize | null {
     if (text.length < 10) return null;
@@ -1508,7 +1987,7 @@
     var width = byteAt(text, 6) | (byteAt(text, 7) << 8);
     var height = byteAt(text, 8) | (byteAt(text, 9) << 8);
     if (!(width > 0) || !(height > 0)) return null;
-    return {width: width, height: height};
+    return { width: width, height: height };
   }
   function parseSvg(text: string): ImageSize | null {
     var tag = /<svg\b([^>]*)>/i.exec(text);
@@ -1522,28 +2001,29 @@
     var width = parseNumberText(attribute('width'));
     var height = parseNumberText(attribute('height'));
     if (width !== null && height !== null && width > 0 && height > 0) {
-      return {width: width, height: height};
+      return { width: width, height: height };
     }
     var ratio = null;
     var viewBox: string | null = attribute('viewBox') || attribute('viewbox');
     if (viewBox !== null) {
       var parts = viewBox.replace(/^\s+|\s+$/g, '').split(/[\s,]+/);
       if (parts.length === 4) {
-        var vw = Number(parts[2]), vh = Number(parts[3]);
+        var vw = Number(parts[2]),
+          vh = Number(parts[3]);
         if (vw > 0 && vh > 0) ratio = vw / vh;
       }
     }
     var hasWidth = width !== null && width > 0;
     var hasHeight = height !== null && height > 0;
-    if (hasWidth && hasHeight) return {width: width!, height: height!};
+    if (hasWidth && hasHeight) return { width: width!, height: height! };
     if (hasWidth) {
-      return {width: width!, height: ratio === null ? 150 : width! / ratio};
+      return { width: width!, height: ratio === null ? 150 : width! / ratio };
     }
     if (hasHeight) {
-      return {width: ratio === null ? 300 : height! * ratio, height: height!};
+      return { width: ratio === null ? 300 : height! * ratio, height: height! };
     }
-    if (ratio === null) return {width: 300, height: 150, noRatio: true};
-    return {width: 300, height: 300 / ratio};
+    if (ratio === null) return { width: 300, height: 150, noRatio: true };
+    return { width: 300, height: 300 / ratio };
   }
   function parseImageBytes(text: string): ImageSize | null {
     return parsePng(text) || parseGif(text) || parseSvg(text);
@@ -1569,12 +2049,18 @@
       var data = href.slice(comma + 1);
       if (/;base64/i.test(meta)) {
         if (typeof globalThis.atob === 'function') {
-          try { return globalThis.atob(data.replace(/\s+/g, '')); } catch (error) {}
+          try {
+            return globalThis.atob(data.replace(/\s+/g, ''));
+          } catch (error) {}
         }
         return decodeBase64(data);
       }
       if (/image\/svg\+xml/i.test(meta) || !/image\//i.test(meta)) {
-        try { return decodeURIComponent(data); } catch (error) { return data; }
+        try {
+          return decodeURIComponent(data);
+        } catch (error) {
+          return data;
+        }
       }
       return null;
     }
@@ -1582,8 +2068,11 @@
     try {
       var doc = element.ownerDocument || globalThis.document;
       var referrer = doc && typeof doc.baseURI === 'string' ? doc.baseURI : '';
-      var answer = (globalThis.__zipFetchSync as unknown as (...args: unknown[]) => FetchAnswer | null | undefined)('GET', url, '', null, 'follow',
-        referrer, '', '', 'same-origin', 'cors', false);
+      var answer = (
+        globalThis.__zipFetchSync as unknown as (
+          ...args: unknown[]
+        ) => FetchAnswer | null | undefined
+      )('GET', url, '', null, 'follow', referrer, '', '', 'same-origin', 'cors', false);
       if (answer === null || answer === undefined) return null;
       var status = typeof answer[1] === 'number' ? answer[1] : 0;
       if (status !== 0 && (status < 200 || status >= 300)) return null;
@@ -1629,19 +2118,26 @@
       c: -matrix.c / determinant,
       d: matrix.a / determinant,
       e: (matrix.c * matrix.f - matrix.d * matrix.e) / determinant,
-      f: (matrix.b * matrix.e - matrix.a * matrix.f) / determinant
+      f: (matrix.b * matrix.e - matrix.a * matrix.f) / determinant,
     };
   }
-  function caretPositionFromPoint(clientX: number, clientY: number): { offsetNode: Node; offset: number } | null {
+  function caretPositionFromPoint(
+    clientX: number,
+    clientY: number,
+  ): { offsetNode: Node; offset: number } | null {
     var document_ = globalThis.document;
     if (!document_ || typeof document_.querySelectorAll !== 'function') return null;
     var texts = document_.querySelectorAll('text');
     for (var t = 0; t < texts.length; t++) {
       var textElement = texts[t]!;
       var layout = buildTextLayout(textElement);
-      var matrix = typeof (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM === 'function'
-        ? (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM() : null;
-      var localX = clientX, localY = clientY;
+      var matrix =
+        typeof (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM ===
+        'function'
+          ? (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM()
+          : null;
+      var localX = clientX,
+        localY = clientY;
       if (matrix !== null && matrix !== undefined) {
         var inverse = invertMatrix(matrix);
         if (inverse === null) continue;
@@ -1652,32 +2148,43 @@
         var run = layout.runs[r]!;
         for (var c = 0; c < run.chars.length; c++) {
           var box = run.chars[c]!.box;
-          if (localX >= box.x && localX <= box.x + box.width &&
-              localY >= box.y && localY <= box.y + box.height) {
-            return {offsetNode: run.node, offset: c};
+          if (
+            localX >= box.x &&
+            localX <= box.x + box.width &&
+            localY >= box.y &&
+            localY <= box.y + box.height
+          ) {
+            return { offsetNode: run.node, offset: c };
           }
         }
       }
     }
     return null;
   }
-  (globalThis as unknown as { __zipSvgCaretFromPoint: unknown }).__zipSvgCaretFromPoint = caretPositionFromPoint;
+  (globalThis as unknown as { __zipSvgCaretFromPoint: unknown }).__zipSvgCaretFromPoint =
+    caretPositionFromPoint;
   if (globalThis.document && typeof globalThis.document.caretPositionFromPoint !== 'function') {
     try {
-      (globalThis.document as unknown as { caretPositionFromPoint: unknown }).caretPositionFromPoint = function (x: unknown, y: unknown) {
+      (
+        globalThis.document as unknown as { caretPositionFromPoint: unknown }
+      ).caretPositionFromPoint = function (x: unknown, y: unknown) {
         return caretPositionFromPoint(Number(x), Number(y));
       };
     } catch (error) {}
   }
-  if (typeof globalThis.Document === 'function' && globalThis.Document.prototype &&
-      typeof globalThis.Document.prototype.caretPositionFromPoint !== 'function') {
+  if (
+    typeof globalThis.Document === 'function' &&
+    globalThis.Document.prototype &&
+    typeof globalThis.Document.prototype.caretPositionFromPoint !== 'function'
+  ) {
     try {
       Object.defineProperty(globalThis.Document.prototype, 'caretPositionFromPoint', {
-        configurable: true, writable: true,
+        configurable: true,
+        writable: true,
         value: function (x: unknown, y: unknown) {
           if (typeof globalThis.__zipSvgCaretFromPoint !== 'function') return null;
           return globalThis.__zipSvgCaretFromPoint(Number(x), Number(y));
-        }
+        },
       });
     } catch (error) {}
   }
@@ -1685,18 +2192,25 @@
   function transformPoint(matrix: Matrix, x: number, y: number): { x: number; y: number } {
     return {
       x: matrix.a * x + matrix.c * y + matrix.e,
-      y: matrix.b * x + matrix.d * y + matrix.f
+      y: matrix.b * x + matrix.d * y + matrix.f,
     };
   }
   function boxToClient(element: Element, box: BoxRect): BoxRect {
-    var matrix = typeof (element as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM === 'function'
-      ? (element as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM() : null;
+    var matrix =
+      typeof (element as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM === 'function'
+        ? (element as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM()
+        : null;
     if (matrix === null || matrix === undefined) return box;
     var points = [
-      [box.x, box.y], [box.x + box.width, box.y],
-      [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]
+      [box.x, box.y],
+      [box.x + box.width, box.y],
+      [box.x, box.y + box.height],
+      [box.x + box.width, box.y + box.height],
     ];
-    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    var minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
     for (var index = 0; index < points.length; index++) {
       var point = transformPoint(matrix, points[index]![0]!, points[index]![1]!);
       if (point.x < minX) minX = point.x;
@@ -1704,13 +2218,15 @@
       if (point.y < minY) minY = point.y;
       if (point.y > maxY) maxY = point.y;
     }
-    return {x: minX, y: minY, width: maxX - minX, height: maxY - minY};
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
   }
   (globalThis as unknown as { __zipSvgBoxToClient: unknown }).__zipSvgBoxToClient = boxToClient;
 
   (globalThis as unknown as { __zipSvgTextBox: unknown }).__zipSvgTextBox = textBox;
   (globalThis as unknown as { __zipSvgTextChars: unknown }).__zipSvgTextChars = textChars;
   (globalThis as unknown as { __zipSvgTextFont: unknown }).__zipSvgTextFont = inheritedFont;
-  (globalThis as unknown as { __zipSvgRangeClientRect: unknown }).__zipSvgRangeClientRect = rangeClientRect;
-  (globalThis as unknown as { __zipSvgImageIntrinsic: unknown }).__zipSvgImageIntrinsic = imageIntrinsic;
+  (globalThis as unknown as { __zipSvgRangeClientRect: unknown }).__zipSvgRangeClientRect =
+    rangeClientRect;
+  (globalThis as unknown as { __zipSvgImageIntrinsic: unknown }).__zipSvgImageIntrinsic =
+    imageIntrinsic;
 })();

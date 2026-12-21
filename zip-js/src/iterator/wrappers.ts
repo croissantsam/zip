@@ -8,9 +8,11 @@
     parentNode: NodeLike | null;
   }
 
-  var prototypes = globalThis.__zipPrototypes as unknown as {
-    node?: Record<string, Function & { __zipTraversalWrap?: boolean }>;
-  } | undefined;
+  var prototypes = globalThis.__zipPrototypes as unknown as
+    | {
+        node?: Record<string, Function & { __zipTraversalWrap?: boolean }>;
+      }
+    | undefined;
   if (!prototypes || !prototypes.node) {
     return;
   }
@@ -32,10 +34,7 @@
     return node.parentNode ? [node] : [];
   }
 
-  function wrap(
-    name: string,
-    collect: (self: unknown, args: IArguments) => unknown[]
-  ) {
+  function wrap(name: string, collect: (self: unknown, args: IArguments) => unknown[]) {
     var original = proto[name] as Function & { __zipTraversalWrap?: boolean };
     if (typeof original !== 'function' || original.__zipTraversalWrap) {
       return;
@@ -56,17 +55,28 @@
     // A case reads `length` to count the arguments of a method, so the wrapper
     // repeats the count of the method it wraps.
     Object.defineProperty(wrapped, 'length', {
-      value: original.length, configurable: true
+      value: original.length,
+      configurable: true,
     });
     Object.defineProperty(proto, name, {
-      value: wrapped, writable: true, configurable: true
+      value: wrapped,
+      writable: true,
+      configurable: true,
     });
   }
 
-  wrap('removeChild', function (self: unknown, args: IArguments) { return [args[0]]; });
-  wrap('remove', function (self: unknown) { return [self]; });
-  wrap('appendChild', function (self: unknown, args: IArguments) { return movingNodes(args[0]); });
-  wrap('insertBefore', function (self: unknown, args: IArguments) { return movingNodes(args[0]); });
+  wrap('removeChild', function (self: unknown, args: IArguments) {
+    return [args[0]];
+  });
+  wrap('remove', function (self: unknown) {
+    return [self];
+  });
+  wrap('appendChild', function (self: unknown, args: IArguments) {
+    return movingNodes(args[0]);
+  });
+  wrap('insertBefore', function (self: unknown, args: IArguments) {
+    return movingNodes(args[0]);
+  });
   wrap('replaceChild', function (self: unknown, args: IArguments) {
     return movingNodes(args[0]).concat([args[1]]);
   });

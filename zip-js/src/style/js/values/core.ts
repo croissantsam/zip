@@ -1,4 +1,3 @@
-
 (function () {
   'use strict';
 
@@ -25,16 +24,30 @@
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
   var COLOR_NAMES: Record<string, string> = {
-    black: 'rgb(0, 0, 0)', white: 'rgb(255, 255, 255)',
-    red: 'rgb(255, 0, 0)', green: 'rgb(0, 128, 0)', blue: 'rgb(0, 0, 255)',
-    yellow: 'rgb(255, 255, 0)', gray: 'rgb(128, 128, 128)',
-    grey: 'rgb(128, 128, 128)', lime: 'rgb(0, 255, 0)', navy: 'rgb(0, 0, 128)',
-    purple: 'rgb(128, 0, 128)', silver: 'rgb(192, 192, 192)',
-    maroon: 'rgb(128, 0, 0)', olive: 'rgb(128, 128, 0)', teal: 'rgb(0, 128, 128)'
+    black: 'rgb(0, 0, 0)',
+    white: 'rgb(255, 255, 255)',
+    red: 'rgb(255, 0, 0)',
+    green: 'rgb(0, 128, 0)',
+    blue: 'rgb(0, 0, 255)',
+    yellow: 'rgb(255, 255, 0)',
+    gray: 'rgb(128, 128, 128)',
+    grey: 'rgb(128, 128, 128)',
+    lime: 'rgb(0, 255, 0)',
+    navy: 'rgb(0, 0, 128)',
+    purple: 'rgb(128, 0, 128)',
+    silver: 'rgb(192, 192, 192)',
+    maroon: 'rgb(128, 0, 0)',
+    olive: 'rgb(128, 128, 0)',
+    teal: 'rgb(0, 128, 128)',
   };
   var LENGTH_FACTORS: Record<string, number> = {
-    px: 1, 'in': 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6,
-    pt: 96 / 72, pc: 16
+    px: 1,
+    in: 96,
+    cm: 96 / 2.54,
+    mm: 96 / 25.4,
+    q: 96 / 101.6,
+    pt: 96 / 72,
+    pc: 16,
   };
   interface SvgDef {
     kind: string;
@@ -53,133 +66,265 @@
     single?: boolean;
   }
   var SVG_DEFS: Record<string, SvgDef> = {
-    cx: {kind: 'length', geom: true, initial: '0px'},
-    cy: {kind: 'length', geom: true, initial: '0px'},
-    r: {kind: 'length', geom: true, nonneg: true, initial: '0px'},
-    rx: {kind: 'length', geom: true, nonneg: true, allowAuto: true, initial: 'auto'},
-    ry: {kind: 'length', geom: true, nonneg: true, allowAuto: true, initial: 'auto'},
-    x: {kind: 'length', geom: true, initial: '0px'},
-    y: {kind: 'length', geom: true, initial: '0px'},
-    width: {kind: 'length', geom: true, nonneg: true, resolvePercent: true,
-      allowAuto: true, axis: 'width', initial: '0px'},
-    height: {kind: 'length', geom: true, nonneg: true, resolvePercent: true,
-      allowAuto: true, axis: 'height', initial: '0px'},
-    fill: {kind: 'paint', initial: 'rgb(0, 0, 0)', inherited: true},
-    stroke: {kind: 'paint', initial: 'none', inherited: true},
-    opacity: {kind: 'alpha', initial: '1'},
-    'fill-opacity': {kind: 'alpha', initial: '1', inherited: true},
-    'stroke-opacity': {kind: 'alpha', initial: '1', inherited: true},
-    'stop-opacity': {kind: 'alpha', initial: '1'},
-    'flood-opacity': {kind: 'alpha', initial: '1'},
-    'fill-rule': {kind: 'enum', values: ['nonzero', 'evenodd'],
-      initial: 'nonzero', inherited: true},
-    'clip-rule': {kind: 'enum', values: ['nonzero', 'evenodd'],
-      initial: 'nonzero', inherited: true},
-    'stroke-width': {kind: 'length', unitless: 'number', nonneg: true,
-      initial: '1px', inherited: true},
-    'stroke-linecap': {kind: 'enum', values: ['butt', 'round', 'square'],
-      initial: 'butt', inherited: true},
-    'stroke-linejoin': {kind: 'enum',
+    cx: { kind: 'length', geom: true, initial: '0px' },
+    cy: { kind: 'length', geom: true, initial: '0px' },
+    r: { kind: 'length', geom: true, nonneg: true, initial: '0px' },
+    rx: { kind: 'length', geom: true, nonneg: true, allowAuto: true, initial: 'auto' },
+    ry: { kind: 'length', geom: true, nonneg: true, allowAuto: true, initial: 'auto' },
+    x: { kind: 'length', geom: true, initial: '0px' },
+    y: { kind: 'length', geom: true, initial: '0px' },
+    width: {
+      kind: 'length',
+      geom: true,
+      nonneg: true,
+      resolvePercent: true,
+      allowAuto: true,
+      axis: 'width',
+      initial: '0px',
+    },
+    height: {
+      kind: 'length',
+      geom: true,
+      nonneg: true,
+      resolvePercent: true,
+      allowAuto: true,
+      axis: 'height',
+      initial: '0px',
+    },
+    fill: { kind: 'paint', initial: 'rgb(0, 0, 0)', inherited: true },
+    stroke: { kind: 'paint', initial: 'none', inherited: true },
+    opacity: { kind: 'alpha', initial: '1' },
+    'fill-opacity': { kind: 'alpha', initial: '1', inherited: true },
+    'stroke-opacity': { kind: 'alpha', initial: '1', inherited: true },
+    'stop-opacity': { kind: 'alpha', initial: '1' },
+    'flood-opacity': { kind: 'alpha', initial: '1' },
+    'fill-rule': {
+      kind: 'enum',
+      values: ['nonzero', 'evenodd'],
+      initial: 'nonzero',
+      inherited: true,
+    },
+    'clip-rule': {
+      kind: 'enum',
+      values: ['nonzero', 'evenodd'],
+      initial: 'nonzero',
+      inherited: true,
+    },
+    'stroke-width': {
+      kind: 'length',
+      unitless: 'number',
+      nonneg: true,
+      initial: '1px',
+      inherited: true,
+    },
+    'stroke-linecap': {
+      kind: 'enum',
+      values: ['butt', 'round', 'square'],
+      initial: 'butt',
+      inherited: true,
+    },
+    'stroke-linejoin': {
+      kind: 'enum',
       values: ['miter', 'miter-clip', 'round', 'bevel', 'arcs'],
-      initial: 'miter', inherited: true},
-    'stroke-miterlimit': {kind: 'number', nonneg: true, initial: '4', inherited: true},
-    'stroke-dasharray': {kind: 'dasharray', initial: 'none', inherited: true},
-    'stroke-dashoffset': {kind: 'length', unitless: 'number', initial: '0px',
-      inherited: true},
-    'color-interpolation': {kind: 'enum', values: ['auto', 'srgb', 'linearrgb'],
-      initial: 'srgb', inherited: true},
-    'image-rendering': {kind: 'enum',
-      values: ['auto', 'optimizespeed', 'optimizequality', 'smooth',
-        'high-quality', 'pixelated', 'crispedges'], initial: 'auto', inherited: true},
-    'shape-rendering': {kind: 'enum',
+      initial: 'miter',
+      inherited: true,
+    },
+    'stroke-miterlimit': { kind: 'number', nonneg: true, initial: '4', inherited: true },
+    'stroke-dasharray': { kind: 'dasharray', initial: 'none', inherited: true },
+    'stroke-dashoffset': { kind: 'length', unitless: 'number', initial: '0px', inherited: true },
+    'color-interpolation': {
+      kind: 'enum',
+      values: ['auto', 'srgb', 'linearrgb'],
+      initial: 'srgb',
+      inherited: true,
+    },
+    'image-rendering': {
+      kind: 'enum',
+      values: [
+        'auto',
+        'optimizespeed',
+        'optimizequality',
+        'smooth',
+        'high-quality',
+        'pixelated',
+        'crispedges',
+      ],
+      initial: 'auto',
+      inherited: true,
+    },
+    'shape-rendering': {
+      kind: 'enum',
       values: ['auto', 'optimizespeed', 'crispedges', 'geometricprecision'],
-      initial: 'auto', inherited: true},
-    'text-rendering': {kind: 'enum',
+      initial: 'auto',
+      inherited: true,
+    },
+    'text-rendering': {
+      kind: 'enum',
       values: ['auto', 'optimizespeed', 'optimizelegibility', 'geometricprecision'],
-      initial: 'auto', inherited: true},
-    'paint-order': {kind: 'paintOrder', initial: 'normal', inherited: true},
-    'marker-start': {kind: 'marker', initial: 'none', inherited: true},
-    'marker-mid': {kind: 'marker', initial: 'none', inherited: true},
-    'marker-end': {kind: 'marker', initial: 'none', inherited: true},
-    marker: {kind: 'marker', initial: 'none', inherited: true},
-    'stop-color': {kind: 'color', initial: 'rgb(0, 0, 0)'},
-    'pointer-events': {kind: 'enum',
-      values: ['auto', 'none', 'bounding-box', 'visiblepainted', 'visiblefill',
-        'visiblestroke', 'visible', 'painted', 'fill', 'stroke', 'all'],
-      initial: 'auto', inherited: true},
-    'text-anchor': {kind: 'enum', values: ['start', 'middle', 'end'],
-      initial: 'start', inherited: true},
-    'vector-effect': {kind: 'enum', values: ['none', 'non-scaling-stroke'],
-      initial: 'none'},
-    transform: {kind: 'transform', initial: 'none'},
-    scale: {kind: 'raw', initial: 'none'},
-    'path-length': {kind: 'length', nonneg: true, allowNone: true,
-      allowPercent: false, allowUnitlessZero: true, initial: 'none'},
-    'dominant-baseline': {kind: 'enum',
-      values: ['auto', 'text-before-edge', 'text-after-edge', 'middle', 'central',
-        'mathematical', 'hanging', 'ideographic', 'alphabetic'],
-      initial: 'auto', inherited: true},
-    'text-decoration-color': {kind: 'color', initial: 'currentcolor', inherited: true},
-    'text-decoration-line': {kind: 'enum',
+      initial: 'auto',
+      inherited: true,
+    },
+    'paint-order': { kind: 'paintOrder', initial: 'normal', inherited: true },
+    'marker-start': { kind: 'marker', initial: 'none', inherited: true },
+    'marker-mid': { kind: 'marker', initial: 'none', inherited: true },
+    'marker-end': { kind: 'marker', initial: 'none', inherited: true },
+    marker: { kind: 'marker', initial: 'none', inherited: true },
+    'stop-color': { kind: 'color', initial: 'rgb(0, 0, 0)' },
+    'pointer-events': {
+      kind: 'enum',
+      values: [
+        'auto',
+        'none',
+        'bounding-box',
+        'visiblepainted',
+        'visiblefill',
+        'visiblestroke',
+        'visible',
+        'painted',
+        'fill',
+        'stroke',
+        'all',
+      ],
+      initial: 'auto',
+      inherited: true,
+    },
+    'text-anchor': {
+      kind: 'enum',
+      values: ['start', 'middle', 'end'],
+      initial: 'start',
+      inherited: true,
+    },
+    'vector-effect': { kind: 'enum', values: ['none', 'non-scaling-stroke'], initial: 'none' },
+    transform: { kind: 'transform', initial: 'none' },
+    scale: { kind: 'raw', initial: 'none' },
+    'path-length': {
+      kind: 'length',
+      nonneg: true,
+      allowNone: true,
+      allowPercent: false,
+      allowUnitlessZero: true,
+      initial: 'none',
+    },
+    'dominant-baseline': {
+      kind: 'enum',
+      values: [
+        'auto',
+        'text-before-edge',
+        'text-after-edge',
+        'middle',
+        'central',
+        'mathematical',
+        'hanging',
+        'ideographic',
+        'alphabetic',
+      ],
+      initial: 'auto',
+      inherited: true,
+    },
+    'text-decoration-color': { kind: 'color', initial: 'currentcolor', inherited: true },
+    'text-decoration-line': {
+      kind: 'enum',
       values: ['none', 'underline', 'overline', 'line-through', 'blink'],
-      initial: 'none', inherited: true},
-    'text-decoration-style': {kind: 'enum',
+      initial: 'none',
+      inherited: true,
+    },
+    'text-decoration-style': {
+      kind: 'enum',
       values: ['solid', 'double', 'dotted', 'dashed', 'wavy'],
-      initial: 'solid', inherited: true},
-    'border-spacing': {kind: 'spacing', initial: '0px', inherited: true},
-    'shape-margin': {kind: 'length', nonneg: true, allowUnitlessZero: true,
-      initial: '0px'},
-    'inline-size': {kind: 'length', geom: false, nonneg: true, allowAuto: true,
-      allowUnitlessZero: true, initial: 'auto'},
-    'baseline-source': {kind: 'enum', values: ['auto', 'first', 'last'],
-      initial: 'auto'},
-    visibility: {kind: 'enum', values: ['visible', 'hidden', 'collapse'],
-      initial: 'visible', inherited: true},
-    d: {kind: 'd', initial: 'none'},
-    'alignment-baseline': {kind: 'enum',
-      values: ['auto', 'baseline', 'before-edge', 'after-edge', 'middle', 'central',
-        'text-before-edge', 'text-after-edge', 'text-top', 'text-bottom',
-        'ideographic', 'alphabetic', 'mathematical', 'hanging'], initial: 'auto', inherited: true},
-    'baseline-shift': {kind: 'length', unitless: 'number', initial: '0px',
-      inherited: true},
-    'clip-path': {kind: 'marker', initial: 'none'},
-    clip: {kind: 'raw', initial: 'auto'},
-    'color-interpolation-filters': {kind: 'enum',
-      values: ['auto', 'srgb', 'linearrgb'], initial: 'linearrgb', inherited: true},
-    cursor: {kind: 'raw', initial: 'auto', inherited: true},
-    direction: {kind: 'enum', values: ['ltr', 'rtl'], initial: 'ltr', inherited: true},
-    'font-family': {kind: 'raw', initial: '', inherited: true},
-    'font-size-adjust': {kind: 'raw', initial: 'none', inherited: true},
-    'font-stretch': {kind: 'raw', initial: 'normal', inherited: true},
-    'font-style': {kind: 'raw', initial: 'normal', inherited: true},
-    'font-variant': {kind: 'raw', initial: 'normal', inherited: true},
-    'font-weight': {kind: 'raw', initial: 'normal', inherited: true},
-    'glyph-orientation-vertical': {kind: 'raw', initial: 'auto', inherited: true},
-    'letter-spacing': {kind: 'raw', initial: 'normal', inherited: true},
-    'lighting-color': {kind: 'color', initial: 'rgb(255, 255, 255)'},
-    'flood-color': {kind: 'color', initial: 'rgb(0, 0, 0)'},
-    'mask-type': {kind: 'enum', values: ['alpha', 'luminance'], initial: 'luminance'},
-    mask: {kind: 'marker', initial: 'none'},
-    filter: {kind: 'marker', initial: 'none'},
-    overflow: {kind: 'enum', values: ['visible', 'hidden', 'scroll', 'auto'],
-      initial: 'visible'},
-    'text-decoration': {kind: 'raw', initial: 'none', inherited: true},
-    'text-overflow': {kind: 'enum', values: ['clip', 'ellipsis'], initial: 'clip'},
-    'transform-origin': {kind: 'raw', initial: '50% 50%'},
-    'unicode-bidi': {kind: 'enum',
+      initial: 'solid',
+      inherited: true,
+    },
+    'border-spacing': { kind: 'spacing', initial: '0px', inherited: true },
+    'shape-margin': { kind: 'length', nonneg: true, allowUnitlessZero: true, initial: '0px' },
+    'inline-size': {
+      kind: 'length',
+      geom: false,
+      nonneg: true,
+      allowAuto: true,
+      allowUnitlessZero: true,
+      initial: 'auto',
+    },
+    'baseline-source': { kind: 'enum', values: ['auto', 'first', 'last'], initial: 'auto' },
+    visibility: {
+      kind: 'enum',
+      values: ['visible', 'hidden', 'collapse'],
+      initial: 'visible',
+      inherited: true,
+    },
+    d: { kind: 'd', initial: 'none' },
+    'alignment-baseline': {
+      kind: 'enum',
+      values: [
+        'auto',
+        'baseline',
+        'before-edge',
+        'after-edge',
+        'middle',
+        'central',
+        'text-before-edge',
+        'text-after-edge',
+        'text-top',
+        'text-bottom',
+        'ideographic',
+        'alphabetic',
+        'mathematical',
+        'hanging',
+      ],
+      initial: 'auto',
+      inherited: true,
+    },
+    'baseline-shift': { kind: 'length', unitless: 'number', initial: '0px', inherited: true },
+    'clip-path': { kind: 'marker', initial: 'none' },
+    clip: { kind: 'raw', initial: 'auto' },
+    'color-interpolation-filters': {
+      kind: 'enum',
+      values: ['auto', 'srgb', 'linearrgb'],
+      initial: 'linearrgb',
+      inherited: true,
+    },
+    cursor: { kind: 'raw', initial: 'auto', inherited: true },
+    direction: { kind: 'enum', values: ['ltr', 'rtl'], initial: 'ltr', inherited: true },
+    'font-family': { kind: 'raw', initial: '', inherited: true },
+    'font-size-adjust': { kind: 'raw', initial: 'none', inherited: true },
+    'font-stretch': { kind: 'raw', initial: 'normal', inherited: true },
+    'font-style': { kind: 'raw', initial: 'normal', inherited: true },
+    'font-variant': { kind: 'raw', initial: 'normal', inherited: true },
+    'font-weight': { kind: 'raw', initial: 'normal', inherited: true },
+    'glyph-orientation-vertical': { kind: 'raw', initial: 'auto', inherited: true },
+    'letter-spacing': { kind: 'raw', initial: 'normal', inherited: true },
+    'lighting-color': { kind: 'color', initial: 'rgb(255, 255, 255)' },
+    'flood-color': { kind: 'color', initial: 'rgb(0, 0, 0)' },
+    'mask-type': { kind: 'enum', values: ['alpha', 'luminance'], initial: 'luminance' },
+    mask: { kind: 'marker', initial: 'none' },
+    filter: { kind: 'marker', initial: 'none' },
+    overflow: { kind: 'enum', values: ['visible', 'hidden', 'scroll', 'auto'], initial: 'visible' },
+    'text-decoration': { kind: 'raw', initial: 'none', inherited: true },
+    'text-overflow': { kind: 'enum', values: ['clip', 'ellipsis'], initial: 'clip' },
+    'transform-origin': { kind: 'raw', initial: '50% 50%' },
+    'unicode-bidi': {
+      kind: 'enum',
       values: ['normal', 'embed', 'isolate', 'bidi-override', 'isolate-override', 'plaintext'],
-      initial: 'normal'},
-    'white-space': {kind: 'enum',
+      initial: 'normal',
+    },
+    'white-space': {
+      kind: 'enum',
       values: ['normal', 'pre', 'nowrap', 'pre-wrap', 'pre-line', 'break-spaces'],
-      initial: 'normal', inherited: true},
-    'word-spacing': {kind: 'raw', initial: 'normal', inherited: true},
-    'writing-mode': {kind: 'enum',
-      values: ['horizontal-tb', 'vertical-rl', 'vertical-lr',
-        'sideways-rl', 'sideways-lr'],
-      initial: 'horizontal-tb', inherited: true},
-    'text-orientation': {kind: 'enum',
+      initial: 'normal',
+      inherited: true,
+    },
+    'word-spacing': { kind: 'raw', initial: 'normal', inherited: true },
+    'writing-mode': {
+      kind: 'enum',
+      values: ['horizontal-tb', 'vertical-rl', 'vertical-lr', 'sideways-rl', 'sideways-lr'],
+      initial: 'horizontal-tb',
+      inherited: true,
+    },
+    'text-orientation': {
+      kind: 'enum',
       values: ['mixed', 'upright', 'sideways'],
-      initial: 'mixed', inherited: true}
+      initial: 'mixed',
+      inherited: true,
+    },
   };
   var CSS_COLOR_KEYWORDS = (
     'aliceblue antiquewhite aqua aquamarine azure beige bisque black ' +
@@ -210,12 +355,24 @@
     CSS_COLOR_SET[CSS_COLOR_KEYWORDS[keywordIndex]!] = true;
   }
   var CMS_KEYWORDS: Record<string, boolean> = {
-    inherit: true, initial: true, unset: true, revert: true
+    inherit: true,
+    initial: true,
+    unset: true,
+    revert: true,
   };
 
-
-  interface StyleCtx { fontSize?: number; rootFontSize?: number; viewport?: { width: number; height: number }; resolvePercent?: boolean; }
-  interface CalcValue { length: boolean; num?: number; px?: number; pct?: number; }
+  interface StyleCtx {
+    fontSize?: number;
+    rootFontSize?: number;
+    viewport?: { width: number; height: number };
+    resolvePercent?: boolean;
+  }
+  interface CalcValue {
+    length: boolean;
+    num?: number;
+    px?: number;
+    pct?: number;
+  }
   function fmtNum(value: number): string {
     if (!isFinite(value)) return '0';
     var rounded = Math.round(value * 1000000) / 1000000;
@@ -242,8 +399,8 @@
       return rootForLine * 1.2;
     }
     if (lower === 'vw' || lower === 'vh' || lower === 'vmin' || lower === 'vmax') {
-      var width = ctx && ctx.viewport ? ctx.viewport.width : (globalThis.innerWidth || 1024);
-      var height = ctx && ctx.viewport ? ctx.viewport.height : (globalThis.innerHeight || 768);
+      var width = ctx && ctx.viewport ? ctx.viewport.width : globalThis.innerWidth || 1024;
+      var height = ctx && ctx.viewport ? ctx.viewport.height : globalThis.innerHeight || 768;
       if (lower === 'vw') return width / 100;
       if (lower === 'vh') return height / 100;
       if (lower === 'vmin') return Math.min(width, height) / 100;
@@ -261,24 +418,23 @@
         index++;
         continue;
       }
-      if (ch === '(' || ch === ')' || ch === '+' || ch === '-' ||
-          ch === '*' || ch === '/') {
+      if (ch === '(' || ch === ')' || ch === '+' || ch === '-' || ch === '*' || ch === '/') {
         tokens.push(ch);
         index++;
         continue;
       }
-      var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)/i
-        .exec(source.slice(index));
+      var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)/i.exec(
+        source.slice(index),
+      );
       if (match === null) return null;
-      tokens.push({literal: true, number: Number(match[1]!),
-        unit: match[2]!.toLowerCase()});
+      tokens.push({ literal: true, number: Number(match[1]!), unit: match[2]!.toLowerCase() });
       index += match[0].length;
     }
     if (tokens.length === 0) return null;
     var pos = 0;
     function scaleValue(value: CalcValue, factor: number): CalcValue {
-      if (!value.length) return {length: false, num: value.num! * factor};
-      return {length: true, px: value.px! * factor, pct: value.pct! * factor};
+      if (!value.length) return { length: false, num: value.num! * factor };
+      return { length: true, px: value.px! * factor, pct: value.pct! * factor };
     }
     function primary(): CalcValue | null {
       var token = tokens[pos];
@@ -298,14 +454,14 @@
       }
       if (typeof token === 'object' && token.literal === true) {
         pos++;
-        if (token.unit === '') return {length: false, num: token.number};
+        if (token.unit === '') return { length: false, num: token.number };
         if (!numeric) {
-          return {length: true, px: 0, pct: token.unit === '%' ? token.number : 0};
+          return { length: true, px: 0, pct: token.unit === '%' ? token.number : 0 };
         }
-        if (token.unit === '%') return {length: true, px: 0, pct: token.number};
-        var factor = lengthFactor(token.unit, ctx || {fontSize: 16});
+        if (token.unit === '%') return { length: true, px: 0, pct: token.number };
+        var factor = lengthFactor(token.unit, ctx || { fontSize: 16 });
         if (factor === null) return null;
-        return {length: true, px: token.number * factor, pct: 0};
+        return { length: true, px: token.number * factor, pct: 0 };
       }
       return null;
     }
@@ -317,8 +473,14 @@
         var right = primary();
         if (right === null) return null;
         if (operator === '*') {
-          if (!right.length) { value = scaleValue(value, right.num!); continue; }
-          if (!value.length) { value = scaleValue(right, value.num!); continue; }
+          if (!right.length) {
+            value = scaleValue(value, right.num!);
+            continue;
+          }
+          if (!value.length) {
+            value = scaleValue(right, value.num!);
+            continue;
+          }
           return null;
         }
         if (right.length || right.num === 0) return null;
@@ -335,10 +497,13 @@
         if (right === null || right.length !== value.length) return null;
         var sign = operator === '-' ? -1 : 1;
         if (!value.length) {
-          value = {length: false, num: value.num! + sign * right.num!};
+          value = { length: false, num: value.num! + sign * right.num! };
         } else {
-          value = {length: true, px: value.px! + sign * right.px!,
-            pct: value.pct! + sign * right.pct!};
+          value = {
+            length: true,
+            px: value.px! + sign * right.px!,
+            pct: value.pct! + sign * right.pct!,
+          };
         }
       }
       return value;
@@ -347,24 +512,34 @@
     if (result === null || pos !== tokens.length) return null;
     return result;
   }
-  function formatComputedLength(value: CalcValue, def: SvgDef, ctx: StyleCtx | null | undefined): string {
+  function formatComputedLength(
+    value: CalcValue,
+    def: SvgDef,
+    ctx: StyleCtx | null | undefined,
+  ): string {
     if (!value.length) return 'calc(' + fmtNum(value.num!) + ')';
     var px = value.px!;
     var pct = value.pct!;
     if (def.resolvePercent && ctx && ctx.resolvePercent && ctx.viewport) {
       var basis = def.axis === 'height' ? ctx.viewport.height : ctx.viewport.width;
-      px += pct * basis / 100;
+      px += (pct * basis) / 100;
       pct = 0;
     }
     if (pct !== 0 && px !== 0) {
-      return 'calc(' + fmtNum(pct) + '% ' + (px < 0 ? '-' : '+') + ' ' +
-        fmtNum(Math.abs(px)) + 'px)';
+      return (
+        'calc(' + fmtNum(pct) + '% ' + (px < 0 ? '-' : '+') + ' ' + fmtNum(Math.abs(px)) + 'px)'
+      );
     }
     if (pct !== 0) return fmtNum(pct) + '%';
     if (def.nonneg && px < 0) px = 0;
     return fmtNum(px) + 'px';
   }
-  function normalizeLength(def: SvgDef, raw: unknown, mode: string, ctx?: StyleCtx | null): string | null {
+  function normalizeLength(
+    def: SvgDef,
+    raw: unknown,
+    mode: string,
+    ctx?: StyleCtx | null,
+  ): string | null {
     var text = String(raw).trim();
     if (text === '') return null;
     var lower = text.toLowerCase();
@@ -402,17 +577,42 @@
           if (termMatch === null) return null;
           pos += termMatch[0].length;
           var termUnit = termMatch[2]!.toLowerCase();
-          if (termUnit === '' || termUnit === '%' ||
-              lengthFactor(termUnit, {fontSize: 16}) === null) return null;
+          if (
+            termUnit === '' ||
+            termUnit === '%' ||
+            lengthFactor(termUnit, { fontSize: 16 }) === null
+          )
+            return null;
           var termValue = Number(termMatch[1]!) * sign;
-          if (sums[termUnit] === undefined) { sums[termUnit] = 0; order.push(termUnit); }
+          if (sums[termUnit] === undefined) {
+            sums[termUnit] = 0;
+            order.push(termUnit);
+          }
           sums[termUnit] = sums[termUnit]! + termValue;
           firstTerm = false;
         }
         if (order.length === 0) return null;
-        var priority: Record<string, number> = {em: 0, rem: 1, ex: 2, ch: 3, cap: 4, ic: 5, lh: 6, rlh: 7,
-          vw: 8, vh: 9, vmin: 10, vmax: 11, cm: 12, mm: 13, q: 14, 'in': 15,
-          pt: 16, pc: 17, px: 18};
+        var priority: Record<string, number> = {
+          em: 0,
+          rem: 1,
+          ex: 2,
+          ch: 3,
+          cap: 4,
+          ic: 5,
+          lh: 6,
+          rlh: 7,
+          vw: 8,
+          vh: 9,
+          vmin: 10,
+          vmax: 11,
+          cm: 12,
+          mm: 13,
+          q: 14,
+          in: 15,
+          pt: 16,
+          pc: 17,
+          px: 18,
+        };
         order.sort(function (a, b) {
           var pa = priority[a] === undefined ? 50 : priority[a];
           var pb = priority[b] === undefined ? 50 : priority[b];
@@ -427,7 +627,7 @@
         return 'calc(' + calcParts.join(' + ') + ')';
       }
       var numeric = mode === 'computed';
-      var value = calcExpression(text.slice(5, -1), numeric, ctx || {fontSize: 16});
+      var value = calcExpression(text.slice(5, -1), numeric, ctx || { fontSize: 16 });
       if (value === null) return null;
       if (!numeric) {
         if (!value.length) return 'calc(' + fmtNum(value.num!) + ')';
@@ -458,18 +658,18 @@
         return null;
       }
     }
-    if (unit !== '%' && lengthFactor(unit, {fontSize: 16}) === null) return null;
+    if (unit !== '%' && lengthFactor(unit, { fontSize: 16 }) === null) return null;
     if (def.allowPercent === false && unit === '%') return null;
     if (def.nonneg && number < 0) return null;
     if (mode !== 'computed') return fmtNum(number) + unit;
     if (unit === '%') {
       if (def.resolvePercent && ctx && ctx.resolvePercent && ctx.viewport) {
         var basis = def.axis === 'height' ? ctx.viewport.height : ctx.viewport.width;
-        return fmtNum(number * basis / 100) + 'px';
+        return fmtNum((number * basis) / 100) + 'px';
       }
       return fmtNum(number) + '%';
     }
-    var px = number * lengthFactor(unit, ctx || {fontSize: 16})!;
+    var px = number * lengthFactor(unit, ctx || { fontSize: 16 })!;
     if (def.nonneg && px < 0) px = 0;
     return fmtNum(px) + 'px';
   }
@@ -533,7 +733,11 @@
     if (!isFinite(number) || number < 0 || number > 1) return null;
     return number;
   }
-  function parseRgbFunction(inner: string, withAlpha: boolean, alphaRequired: boolean): string | null {
+  function parseRgbFunction(
+    inner: string,
+    withAlpha: boolean,
+    alphaRequired: boolean,
+  ): string | null {
     var parts = inner.split(',');
     if (withAlpha) {
       if (parts.length !== 3 && parts.length !== 4) return null;
@@ -572,7 +776,7 @@
     var value = Number(match[1]!);
     var unit = (match[2] || 'deg').toLowerCase();
     if (!isFinite(value)) return null;
-    if (unit === 'rad') value = value * 180 / Math.PI;
+    if (unit === 'rad') value = (value * 180) / Math.PI;
     else if (unit === 'grad') value = value * 0.9;
     else if (unit === 'turn') value = value * 360;
     value = value % 360;
@@ -587,7 +791,11 @@
     if (!isFinite(value) || value < 0 || value > 100) return null;
     return value / 100;
   }
-  function parseHslFunction(inner: string, withAlpha: boolean, alphaRequired: boolean): string | null {
+  function parseHslFunction(
+    inner: string,
+    withAlpha: boolean,
+    alphaRequired: boolean,
+  ): string | null {
     var parts = inner.split(',');
     if (withAlpha) {
       if (parts.length !== 3 && parts.length !== 4) return null;
@@ -604,15 +812,30 @@
       if (alpha === null) return null;
     }
     var c = (1 - Math.abs(2 * lightness - 1)) * saturation;
-    var x = c * (1 - Math.abs((hue / 60) % 2 - 1));
+    var x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
     var m = lightness - c / 2;
-    var r = 0, g = 0, b = 0;
-    if (hue < 60) { r = c; g = x; }
-    else if (hue < 120) { r = x; g = c; }
-    else if (hue < 180) { g = c; b = x; }
-    else if (hue < 240) { g = x; b = c; }
-    else if (hue < 300) { r = x; b = c; }
-    else { r = c; b = x; }
+    var r = 0,
+      g = 0,
+      b = 0;
+    if (hue < 60) {
+      r = c;
+      g = x;
+    } else if (hue < 120) {
+      r = x;
+      g = c;
+    } else if (hue < 180) {
+      g = c;
+      b = x;
+    } else if (hue < 240) {
+      g = x;
+      b = c;
+    } else if (hue < 300) {
+      r = x;
+      b = c;
+    } else {
+      r = c;
+      b = x;
+    }
     return formatRgbColor((r + m) * 255, (g + m) * 255, (b + m) * 255, alpha);
   }
   function parseColor(text: string): string | null {
@@ -657,9 +880,11 @@
   }
   function namedColorToRgb(name: string): string | null {
     if (COLOR_NAMES[name] !== undefined) return COLOR_NAMES[name];
-    if (CSS_COLOR_SET[name] === true &&
-        typeof globalThis.__zipParseColorValue === 'function' &&
-        typeof globalThis.__zipSerializeCssColor === 'function') {
+    if (
+      CSS_COLOR_SET[name] === true &&
+      typeof globalThis.__zipParseColorValue === 'function' &&
+      typeof globalThis.__zipSerializeCssColor === 'function'
+    ) {
       try {
         var parsed = globalThis.__zipParseColorValue(name, null);
         if (parsed !== null && parsed !== undefined) {
@@ -667,9 +892,15 @@
           if (typeof out === 'string' && out !== '') {
             var srgb = /^color\(srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)\)$/.exec(out);
             if (srgb !== null) {
-              return 'rgb(' + Math.round(Number(srgb[1]!) * 255) + ', ' +
-                Math.round(Number(srgb[2]!) * 255) + ', ' +
-                Math.round(Number(srgb[3]!) * 255) + ')';
+              return (
+                'rgb(' +
+                Math.round(Number(srgb[1]!) * 255) +
+                ', ' +
+                Math.round(Number(srgb[2]!) * 255) +
+                ', ' +
+                Math.round(Number(srgb[3]!) * 255) +
+                ')'
+              );
             }
             return out;
           }
@@ -701,8 +932,7 @@
       if (match[1] === '') return null;
       var rest = match[2]!.trim();
       if (rest === '') return 'url(' + match[1] + ')';
-      var fallback = rest.toLowerCase() === 'none'
-        ? 'none' : normalizeColor(rest);
+      var fallback = rest.toLowerCase() === 'none' ? 'none' : normalizeColor(rest);
       if (fallback === null) return null;
       return 'url(' + match[1] + ') ' + fallback;
     }
@@ -731,7 +961,7 @@
     }
     if (current !== '') parts.push(current);
     if (parts.length === 0) return null;
-    var def: SvgDef = {kind: 'length', unitless: 'number', nonneg: true, initial: 'none'};
+    var def: SvgDef = { kind: 'length', unitless: 'number', nonneg: true, initial: 'none' };
     var out: string[] = [];
     for (var index = 0; index < parts.length; index++) {
       var value = normalizeLength(def, parts[index], mode, ctx);
@@ -774,14 +1004,16 @@
     var value = Number(match[1]);
     var unit = (match[2] || 'deg').toLowerCase();
     if (!isFinite(value)) return null;
-    if (unit === 'rad') return value * 180 / Math.PI;
+    if (unit === 'rad') return (value * 180) / Math.PI;
     if (unit === 'grad') return value * 0.9;
     if (unit === 'turn') return value * 360;
     return value;
   }
   function transformLength(text: string): number | null {
     if (text === '0') return 0;
-    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(px|in|cm|mm|q|pt|pc)?$/i.exec(text);
+    var match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)(px|in|cm|mm|q|pt|pc)?$/i.exec(
+      text,
+    );
     if (match === null) return null;
     var value = Number(match[1]);
     if (!isFinite(value)) return null;
@@ -797,7 +1029,7 @@
       first[0]! * second[2]! + first[2]! * second[3]!,
       first[1]! * second[2]! + first[3]! * second[3]!,
       first[0]! * second[4]! + first[2]! * second[5]! + first[4]!,
-      first[1]! * second[4]! + first[3]! * second[5]! + first[5]!
+      first[1]! * second[4]! + first[3]! * second[5]! + first[5]!,
     ];
   }
   function parseTransformList(text: unknown, mode: string): string | null {
@@ -813,7 +1045,12 @@
     while ((match = pattern.exec(source)) !== null) {
       rest = rest.replace(match[0], '').trim();
       var name = match[1]!.toLowerCase();
-      var args = match[2]!.trim().split(/[\s,]+/).filter(function (item: string) { return item !== ''; });
+      var args = match[2]!
+        .trim()
+        .split(/[\s,]+/)
+        .filter(function (item: string) {
+          return item !== '';
+        });
       var next = null;
       if (name === 'matrix' && args.length === 6) {
         var values = args.map(Number);
@@ -841,25 +1078,28 @@
       } else if (name === 'rotate' && (args.length === 1 || args.length === 3)) {
         var angle = transformAngle(args[0]!);
         if (angle !== null) {
-          var radians = angle * Math.PI / 180;
-          var cos = Math.cos(radians), sin = Math.sin(radians);
+          var radians = (angle * Math.PI) / 180;
+          var cos = Math.cos(radians),
+            sin = Math.sin(radians);
           next = [cos, sin, -sin, cos, 0, 0];
           if (args.length === 3) {
             var cx = transformLength(args[1]!);
             var cy = transformLength(args[2]!);
             if (cx === null || cy === null) next = null;
             else {
-              next = multiplyTransform([1, 0, 0, 1, cx, cy],
-                multiplyTransform(next, [1, 0, 0, 1, -cx, -cy]));
+              next = multiplyTransform(
+                [1, 0, 0, 1, cx, cy],
+                multiplyTransform(next, [1, 0, 0, 1, -cx, -cy]),
+              );
             }
           }
         }
       } else if (name === 'skewx' && args.length === 1) {
         var ax = transformAngle(args[0]!);
-        if (ax !== null) next = [1, 0, Math.tan(ax * Math.PI / 180), 1, 0, 0];
+        if (ax !== null) next = [1, 0, Math.tan((ax * Math.PI) / 180), 1, 0, 0];
       } else if (name === 'skewy' && args.length === 1) {
         var ay = transformAngle(args[0]!);
-        if (ay !== null) next = [1, Math.tan(ay * Math.PI / 180), 0, 1, 0, 0];
+        if (ay !== null) next = [1, Math.tan((ay * Math.PI) / 180), 0, 1, 0, 0];
       }
       if (next === null) return null;
       matrix = multiplyTransform(matrix, next);
@@ -867,14 +1107,26 @@
     }
     if (!found || rest !== '') return null;
     if (mode !== 'computed') return source;
-    return 'matrix(' + fmtNum(matrix[0]!) + ', ' + fmtNum(matrix[1]!) + ', ' +
-      fmtNum(matrix[2]!) + ', ' + fmtNum(matrix[3]!) + ', ' +
-      fmtNum(matrix[4]!) + ', ' + fmtNum(matrix[5]!) + ')';
+    return (
+      'matrix(' +
+      fmtNum(matrix[0]!) +
+      ', ' +
+      fmtNum(matrix[1]!) +
+      ', ' +
+      fmtNum(matrix[2]!) +
+      ', ' +
+      fmtNum(matrix[3]!) +
+      ', ' +
+      fmtNum(matrix[4]!) +
+      ', ' +
+      fmtNum(matrix[5]!) +
+      ')'
+    );
   }
   function normalizeSvgSpecified(name: string, raw: unknown, mode: string): string | null {
     var def = SVG_DEFS[name];
     if (def === undefined) return String(raw).trim();
-    var ctx = {fontSize: 16};
+    var ctx = { fontSize: 16 };
     if (def.kind === 'raw') return String(raw).trim();
     if (def.kind === 'length') return normalizeLength(def, raw, mode, ctx);
     if (def.kind === 'alpha') return normalizeAlpha(raw, mode);
@@ -883,11 +1135,15 @@
       var tdParts = String(raw).trim().toLowerCase().split(/\s+/);
       if (tdParts.length === 1) {
         var tdSingle = tdParts[0];
-        if (tdSingle === 'none' || tdSingle === 'spelling-error' ||
-            tdSingle === 'grammar-error') return tdSingle;
+        if (tdSingle === 'none' || tdSingle === 'spelling-error' || tdSingle === 'grammar-error')
+          return tdSingle;
       }
-      var tdAllowed: Record<string, boolean> = {underline: true, overline: true, 'line-through': true,
-        blink: true};
+      var tdAllowed: Record<string, boolean> = {
+        underline: true,
+        overline: true,
+        'line-through': true,
+        blink: true,
+      };
       var tdSeen: Record<string, boolean> = Object.create(null);
       for (var tdi = 0; tdi < tdParts.length; tdi++) {
         var tdWord = tdParts[tdi]!;
@@ -901,7 +1157,12 @@
     if (def.kind === 'spacing') {
       var spacingParts = String(raw).trim().split(/\s+/);
       if (spacingParts.length < 1 || spacingParts.length > 2) return null;
-      var spacingDef: SvgDef = {kind: 'length', unitless: 'number', nonneg: true, initial: 'none'};
+      var spacingDef: SvgDef = {
+        kind: 'length',
+        unitless: 'number',
+        nonneg: true,
+        initial: 'none',
+      };
       var spacingOut: string[] = [];
       for (var si = 0; si < spacingParts.length; si++) {
         var spacingItem = normalizeLength(spacingDef, spacingParts[si]!, mode, ctx);
@@ -910,7 +1171,7 @@
       }
       return spacingOut.join(' ');
     }
-    if (def.kind === 'marker') return normalizePaint(raw, {single: true} as SvgDef);
+    if (def.kind === 'marker') return normalizePaint(raw, { single: true } as SvgDef);
     if (def.kind === 'dasharray') return normalizeDasharray(raw, mode, ctx);
     if (def.kind === 'paintOrder') return normalizePaintOrder(raw);
     if (def.kind === 'color') return normalizeColor(raw);
@@ -923,7 +1184,10 @@
       if (pathMatch === null) return null;
       var pathBody = pathMatch[2]!;
       if (typeof globalThis.__zipSvgPathSpecifiedString === 'function') {
-        var canonical = globalThis.__zipSvgPathSpecifiedString(pathBody) as string | null | undefined;
+        var canonical = globalThis.__zipSvgPathSpecifiedString(pathBody) as
+          | string
+          | null
+          | undefined;
         if (canonical === null || canonical === undefined) return null;
         pathBody = canonical;
       }
@@ -931,7 +1195,6 @@
     }
     return null;
   }
-
 
   var PROPERTIES = (
     'align-content align-items align-self alignment-baseline animation animation-composition ' +
@@ -1102,13 +1365,20 @@
   function textOf(element: Element): string {
     // Only the null-namespace `style` attribute is inline style; a namespaced
     // attribute of the same name stays out of it.
-    var text = (globalThis.__zipGetAttributeNS !== undefined
-      ? globalThis.__zipGetAttributeNS(element, '', 'style')
-      : globalThis.__zipAttributeGet(element, 'style', false)) as string | null | undefined;
+    var text = (
+      globalThis.__zipGetAttributeNS !== undefined
+        ? globalThis.__zipGetAttributeNS(element, '', 'style')
+        : globalThis.__zipAttributeGet(element, 'style', false)
+    ) as string | null | undefined;
     if (text === null) return '';
-    if (element !== null && element !== undefined &&
-        typeof (element as unknown as { __zipCSPBlockedStyleAttr?: string }).__zipCSPBlockedStyleAttr === 'string' &&
-        (element as unknown as { __zipCSPBlockedStyleAttr?: string }).__zipCSPBlockedStyleAttr === text) {
+    if (
+      element !== null &&
+      element !== undefined &&
+      typeof (element as unknown as { __zipCSPBlockedStyleAttr?: string })
+        .__zipCSPBlockedStyleAttr === 'string' &&
+      (element as unknown as { __zipCSPBlockedStyleAttr?: string }).__zipCSPBlockedStyleAttr ===
+        text
+    ) {
       return '';
     }
     return text as string;
@@ -1118,19 +1388,67 @@
   // taken from the inline style first, then from an ancestor, then from the
   // defaults of the element.
   var INLINE_TAGS: Record<string, boolean> = {
-    span: true, a: true, em: true, strong: true, b: true, i: true, u: true,
-    s: true, small: true, big: true, code: true, kbd: true, samp: true,
-    var: true, cite: true, q: true, abbr: true, time: true, label: true,
-    sub: true, sup: true, mark: true, bdi: true, bdo: true, br: true,
-    wbr: true, img: true, input: true, select: true, textarea: true,
-    button: true, output: true, meter: true, progress: true, canvas: true,
-    iframe: true, object: true, embed: true, video: true, audio: true, map: true,
-    font: true, tt: true, del: true, ins: true
+    span: true,
+    a: true,
+    em: true,
+    strong: true,
+    b: true,
+    i: true,
+    u: true,
+    s: true,
+    small: true,
+    big: true,
+    code: true,
+    kbd: true,
+    samp: true,
+    var: true,
+    cite: true,
+    q: true,
+    abbr: true,
+    time: true,
+    label: true,
+    sub: true,
+    sup: true,
+    mark: true,
+    bdi: true,
+    bdo: true,
+    br: true,
+    wbr: true,
+    img: true,
+    input: true,
+    select: true,
+    textarea: true,
+    button: true,
+    output: true,
+    meter: true,
+    progress: true,
+    canvas: true,
+    iframe: true,
+    object: true,
+    embed: true,
+    video: true,
+    audio: true,
+    map: true,
+    font: true,
+    tt: true,
+    del: true,
+    ins: true,
   };
   var NO_DISPLAY_TAGS: Record<string, boolean> = {
-    head: true, script: true, style: true, meta: true, link: true, title: true,
-    template: true, base: true, param: true, source: true, track: true,
-    datalist: true, area: true, noscript: true
+    head: true,
+    script: true,
+    style: true,
+    meta: true,
+    link: true,
+    title: true,
+    template: true,
+    base: true,
+    param: true,
+    source: true,
+    track: true,
+    datalist: true,
+    area: true,
+    noscript: true,
   };
 
   // `hidden=until-found` keeps the box and hides its content instead.
@@ -1141,13 +1459,26 @@
   }
 
   var SVG_INLINE_DISPLAY: Record<string, boolean> = {
-    defs: true, title: true, desc: true, metadata: true, symbol: true,
-    marker: true, clippath: true, mask: true, lineargradient: true,
-    radialgradient: true, pattern: true, script: true, style: true
+    defs: true,
+    title: true,
+    desc: true,
+    metadata: true,
+    symbol: true,
+    marker: true,
+    clippath: true,
+    mask: true,
+    lineargradient: true,
+    radialgradient: true,
+    pattern: true,
+    script: true,
+    style: true,
   };
   function defaultDisplay(element: Element): string {
-    if (typeof element.hasAttribute === 'function' && element.hasAttribute('hidden') &&
-        !hiddenUntilFound(element)) {
+    if (
+      typeof element.hasAttribute === 'function' &&
+      element.hasAttribute('hidden') &&
+      !hiddenUntilFound(element)
+    ) {
       return 'none';
     }
     var tag = String(element.localName || '').toLowerCase();
@@ -1162,10 +1493,14 @@
         }
       }
       if (tag === 'math') {
-        var mathDisplay = typeof element.getAttribute === 'function'
-          ? element.getAttribute('display') : null;
-        if (mathDisplay !== null && mathDisplay !== undefined &&
-            String(mathDisplay).trim().toLowerCase() === 'block') return 'block';
+        var mathDisplay =
+          typeof element.getAttribute === 'function' ? element.getAttribute('display') : null;
+        if (
+          mathDisplay !== null &&
+          mathDisplay !== undefined &&
+          String(mathDisplay).trim().toLowerCase() === 'block'
+        )
+          return 'block';
         return 'inline';
       }
       return 'inline';
@@ -1174,24 +1509,23 @@
       return 'inline';
     }
     if (NO_DISPLAY_TAGS[tag] === true) return 'none';
-    var hasPopoverAttribute = typeof element.hasAttribute === 'function' &&
-      element.hasAttribute('popover');
+    var hasPopoverAttribute =
+      typeof element.hasAttribute === 'function' && element.hasAttribute('popover');
     if (tag === 'dialog') {
       if (typeof element.hasAttribute === 'function' && element.hasAttribute('open')) {
         return 'block';
       }
       if (hasPopoverAttribute) {
         try {
-          if (typeof element.matches === 'function' &&
-              element.matches(':popover-open') === true) return 'block';
+          if (typeof element.matches === 'function' && element.matches(':popover-open') === true)
+            return 'block';
         } catch (error) {}
       }
       return 'none';
     }
     if (hasPopoverAttribute) {
       try {
-        if (typeof element.matches === 'function' &&
-            element.matches(':popover-open') === true) {
+        if (typeof element.matches === 'function' && element.matches(':popover-open') === true) {
           return INLINE_TAGS[tag] === true ? 'inline' : 'block';
         }
       } catch (error) {}
@@ -1246,7 +1580,6 @@
     return isFinite(number) ? number : 0;
   }
 
-
   interface MediaListLike {
     length: number;
     item(index: number): string;
@@ -1268,26 +1601,75 @@
   }
 
   var COUNTER_STYLE_FORBIDDEN = [
-    'initial', 'inherit', 'unset', 'revert', 'revert-layer', 'default',
-    'none', 'decimal', 'disc', 'circle', 'square', 'disclosure-open',
-    'disclosure-closed'
+    'initial',
+    'inherit',
+    'unset',
+    'revert',
+    'revert-layer',
+    'default',
+    'none',
+    'decimal',
+    'disc',
+    'circle',
+    'square',
+    'disclosure-open',
+    'disclosure-closed',
   ];
   var COUNTER_STYLE_PREDEFINED = [
-    'decimal-leading-zero', 'arabic-indic', 'armenian', 'upper-armenian',
-    'lower-armenian', 'bengali', 'cambodian', 'khmer', 'cjk-decimal',
-    'devanagari', 'georgian', 'gujarati', 'gurmukhi', 'hebrew', 'kannada',
-    'lao', 'malayalam', 'mongolian', 'myanmar', 'oriya', 'persian',
-    'lower-roman', 'upper-roman', 'tamil', 'telugu', 'thai', 'tibetan',
-    'lower-alpha', 'lower-latin', 'upper-alpha', 'upper-latin', 'lower-greek',
-    'hiragana', 'hiragana-iroha', 'katakana', 'katakana-iroha', 'cjk-earthly-branch',
-    'cjk-heavenly-stem', 'japanese-informal', 'japanese-formal',
-    'korean-hangul-formal', 'korean-hanja-informal', 'korean-hanja-formal',
-    'simp-chinese-informal', 'simp-chinese-formal', 'trad-chinese-informal',
-    'trad-chinese-formal', 'ethiopic-numeric'
+    'decimal-leading-zero',
+    'arabic-indic',
+    'armenian',
+    'upper-armenian',
+    'lower-armenian',
+    'bengali',
+    'cambodian',
+    'khmer',
+    'cjk-decimal',
+    'devanagari',
+    'georgian',
+    'gujarati',
+    'gurmukhi',
+    'hebrew',
+    'kannada',
+    'lao',
+    'malayalam',
+    'mongolian',
+    'myanmar',
+    'oriya',
+    'persian',
+    'lower-roman',
+    'upper-roman',
+    'tamil',
+    'telugu',
+    'thai',
+    'tibetan',
+    'lower-alpha',
+    'lower-latin',
+    'upper-alpha',
+    'upper-latin',
+    'lower-greek',
+    'hiragana',
+    'hiragana-iroha',
+    'katakana',
+    'katakana-iroha',
+    'cjk-earthly-branch',
+    'cjk-heavenly-stem',
+    'japanese-informal',
+    'japanese-formal',
+    'korean-hangul-formal',
+    'korean-hanja-informal',
+    'korean-hanja-formal',
+    'simp-chinese-informal',
+    'simp-chinese-formal',
+    'trad-chinese-informal',
+    'trad-chinese-formal',
+    'ethiopic-numeric',
   ];
   function counterStyleIdent(word: string): boolean {
-    return /^--?[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*$/.test(word) ||
-      /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*$/.test(word);
+    return (
+      /^--?[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*$/.test(word) ||
+      /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*$/.test(word)
+    );
   }
   function parseCounterSymbols(text: unknown): string[] | null {
     var source = String(text);
@@ -1304,8 +1686,15 @@
         var closed = false;
         while (index < source.length) {
           var code = source.charAt(index);
-          if (code === '\\') { index += 2; continue; }
-          if (code === quote) { closed = true; index++; break; }
+          if (code === '\\') {
+            index += 2;
+            continue;
+          }
+          if (code === quote) {
+            closed = true;
+            index++;
+            break;
+          }
           index++;
         }
         if (!closed) return null;
@@ -1333,8 +1722,7 @@
     if (ext !== null) {
       var target = ext[1];
       var lower = target!.toLowerCase();
-      if (!counterStyleIdent(target!) ||
-          COUNTER_STYLE_FORBIDDEN.indexOf(lower) !== -1) return null;
+      if (!counterStyleIdent(target!) || COUNTER_STYLE_FORBIDDEN.indexOf(lower) !== -1) return null;
       if (COUNTER_STYLE_PREDEFINED.indexOf(lower) !== -1) target = lower;
       return 'extends ' + target;
     }
@@ -1424,11 +1812,19 @@
   function makeCounterStyleRule(name: unknown, body: unknown): Record<string, unknown> {
     var rule = Object.create(CSSCounterStyleRule.prototype);
     var data = {
-      name: String(name).trim(), system: '', symbols: '', additiveSymbols: '',
-      negative: '', prefix: '', suffix: '', range: '', pad: '', fallback: '',
-      speakAs: ''
+      name: String(name).trim(),
+      system: '',
+      symbols: '',
+      additiveSymbols: '',
+      negative: '',
+      prefix: '',
+      suffix: '',
+      range: '',
+      pad: '',
+      fallback: '',
+      speakAs: '',
     };
-    Object.defineProperty(rule, '__zipCounter', {value: data, configurable: true});
+    Object.defineProperty(rule, '__zipCounter', { value: data, configurable: true });
     var declarations = parse(String(body));
     for (var index = 0; index < declarations.length; index++) {
       var item = declarations[index];
@@ -1436,14 +1832,24 @@
       var property = String(item.name).toLowerCase();
       var value = String(item.value).trim();
       if (property === 'system') data.system = parseCounterSystem(value) || data.system;
-      else if (property === 'symbols') data.symbols = parseCounterSymbols(value) ? parseCounterSymbols(value)!.join(' ') : data.symbols;
-      else if (property === 'additive-symbols') data.additiveSymbols = parseCounterAdditive(value) || data.additiveSymbols;
-      else if (property === 'negative') data.negative = parseCounterNegative(value) || data.negative;
-      else if (property === 'prefix') { var prefix = parseCounterSymbols(value); if (prefix && prefix.length === 1) data.prefix = prefix[0]!; }
-      else if (property === 'suffix') { var suffix = parseCounterSymbols(value); if (suffix && suffix.length === 1) data.suffix = suffix[0]!; }
-      else if (property === 'range') data.range = parseCounterRange(value) || data.range;
+      else if (property === 'symbols')
+        data.symbols = parseCounterSymbols(value)
+          ? parseCounterSymbols(value)!.join(' ')
+          : data.symbols;
+      else if (property === 'additive-symbols')
+        data.additiveSymbols = parseCounterAdditive(value) || data.additiveSymbols;
+      else if (property === 'negative')
+        data.negative = parseCounterNegative(value) || data.negative;
+      else if (property === 'prefix') {
+        var prefix = parseCounterSymbols(value);
+        if (prefix && prefix.length === 1) data.prefix = prefix[0]!;
+      } else if (property === 'suffix') {
+        var suffix = parseCounterSymbols(value);
+        if (suffix && suffix.length === 1) data.suffix = suffix[0]!;
+      } else if (property === 'range') data.range = parseCounterRange(value) || data.range;
       else if (property === 'pad') data.pad = parseCounterPad(value) || data.pad;
-      else if (property === 'fallback') data.fallback = parseCounterFallback(value) || data.fallback;
+      else if (property === 'fallback')
+        data.fallback = parseCounterFallback(value) || data.fallback;
       else if (property === 'speak-as') data.speakAs = value;
     }
     return rule;
@@ -1452,17 +1858,23 @@
     throw new TypeError('Illegal constructor');
   }
   function counterData(rule: object): Record<string, string> {
-    if (rule === null || typeof rule !== 'object' ||
-        (rule as { __zipCounter?: Record<string, string> }).__zipCounter === undefined) {
+    if (
+      rule === null ||
+      typeof rule !== 'object' ||
+      (rule as { __zipCounter?: Record<string, string> }).__zipCounter === undefined
+    ) {
       throw new TypeError('Illegal invocation');
     }
     return (rule as { __zipCounter?: Record<string, string> }).__zipCounter!;
   }
   function counterGetter(property: string, key?: string): () => string {
-    return function (this: Record<string, string>): string { return counterData(this)[key || property]!; };
+    return function (this: Record<string, string>): string {
+      return counterData(this)[key || property]!;
+    };
   }
   Object.defineProperty(CSSCounterStyleRule.prototype, Symbol.toStringTag, {
-    value: 'CSSCounterStyleRule', configurable: true
+    value: 'CSSCounterStyleRule',
+    configurable: true,
   });
   Object.defineProperty(CSSCounterStyleRule.prototype, 'name', {
     get: counterGetter('name'),
@@ -1472,16 +1884,24 @@
       if (!counterStyleIdent(text)) return;
       var lower = text.toLowerCase();
       if (COUNTER_STYLE_FORBIDDEN.indexOf(lower) !== -1) return;
-      (data as { name: string }).name = COUNTER_STYLE_PREDEFINED.indexOf(lower) !== -1 ? lower : text;
+      (data as { name: string }).name =
+        COUNTER_STYLE_PREDEFINED.indexOf(lower) !== -1 ? lower : text;
       syncCounterRule(this);
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   var COUNTER_DESCRIPTORS = [
-    ['system', 'system'], ['symbols', 'symbols'],
-    ['additiveSymbols', 'additive-symbols'], ['negative', 'negative'],
-    ['prefix', 'prefix'], ['suffix', 'suffix'], ['range', 'range'],
-    ['pad', 'pad'], ['fallback', 'fallback'], ['speakAs', 'speak-as']
+    ['system', 'system'],
+    ['symbols', 'symbols'],
+    ['additiveSymbols', 'additive-symbols'],
+    ['negative', 'negative'],
+    ['prefix', 'prefix'],
+    ['suffix', 'suffix'],
+    ['range', 'range'],
+    ['pad', 'pad'],
+    ['fallback', 'fallback'],
+    ['speakAs', 'speak-as'],
   ];
   for (var counterIndex = 0; counterIndex < COUNTER_DESCRIPTORS.length; counterIndex++) {
     (function (key, cssName) {
@@ -1490,8 +1910,12 @@
         parseValue = function (value: string, data: Record<string, string>): string | null {
           var parsed = parseCounterSystem(value);
           if (parsed === null) return null;
-          if ((data as { system?: string }).system !== '' &&
-              counterStyleSystemName(parsed) !== counterStyleSystemName((data as { system?: string }).system)) return null;
+          if (
+            (data as { system?: string }).system !== '' &&
+            counterStyleSystemName(parsed) !==
+              counterStyleSystemName((data as { system?: string }).system)
+          )
+            return null;
           return parsed;
         };
       } else if (key === 'symbols') {
@@ -1499,8 +1923,11 @@
           var symbols = parseCounterSymbols(value);
           if (symbols === null) return null;
           var system = counterStyleSystemName((data as { system?: string }).system);
-          if ((system === 'alphabetic' || system === 'numeric' ||
-               system === 'symbolic') && symbols.length < 2) return null;
+          if (
+            (system === 'alphabetic' || system === 'numeric' || system === 'symbolic') &&
+            symbols.length < 2
+          )
+            return null;
           return symbols.join(' ');
         };
       } else if (key === 'additiveSymbols') {
@@ -1514,7 +1941,9 @@
       } else if (key === 'fallback') {
         parseValue = parseCounterFallback;
       } else if (key === 'speakAs') {
-        parseValue = function (value: string) { return value.trim() === '' ? null : value.trim(); };
+        parseValue = function (value: string) {
+          return value.trim() === '' ? null : value.trim();
+        };
       } else {
         parseValue = function (value: string) {
           var symbols = parseCounterSymbols(value);
@@ -1522,7 +1951,9 @@
           return symbols[0]!;
         };
       }
-      function getter(this: Record<string, string>): string { return counterData(this)[key!]!; }
+      function getter(this: Record<string, string>): string {
+        return counterData(this)[key!]!;
+      }
       function setter(this: Record<string, string>, value: unknown) {
         var data = counterData(this);
         var parsed = parseValue(String(value), data);
@@ -1531,7 +1962,10 @@
         syncCounterRule(this);
       }
       Object.defineProperty(CSSCounterStyleRule.prototype, key!, {
-        get: getter, set: setter, enumerable: true, configurable: true
+        get: getter,
+        set: setter,
+        enumerable: true,
+        configurable: true,
       });
       void cssName;
     })(COUNTER_DESCRIPTORS[counterIndex]![0], COUNTER_DESCRIPTORS[counterIndex]![1]);
@@ -1559,12 +1993,16 @@
       for (var key in parsed) data[key] = parsed[key]!;
       syncCounterRule(this);
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSCounterStyleRule.prototype, 'type', {
-    value: 11, enumerable: true, configurable: true
+    value: 11,
+    enumerable: true,
+    configurable: true,
   });
-  (globalThis as unknown as { CSSCounterStyleRule: unknown }).CSSCounterStyleRule = CSSCounterStyleRule;
+  (globalThis as unknown as { CSSCounterStyleRule: unknown }).CSSCounterStyleRule =
+    CSSCounterStyleRule;
 
   // Splits a stylesheet into top-level rules. Nested blocks of an at-rule are
   // kept in the text of that rule; the selectors and declarations of plain
@@ -1592,12 +2030,19 @@
       while (index < length) {
         var code = source.charAt(index);
         if (quote !== '') {
-          if (code === '\\') { index += 2; continue; }
+          if (code === '\\') {
+            index += 2;
+            continue;
+          }
           if (code === quote) quote = '';
           index++;
           continue;
         }
-        if (code === '"' || code === "'") { quote = code; index++; continue; }
+        if (code === '"' || code === "'") {
+          quote = code;
+          index++;
+          continue;
+        }
         if (source.slice(index, index + 2) === '/*') {
           var nextComment = source.indexOf('*/', index + 2);
           index = nextComment === -1 ? length : nextComment + 2;
@@ -1610,7 +2055,7 @@
       if (source.charAt(index) === ';') {
         var semiPrelude = source.slice(start, index).trim();
         if (/^@import\b/i.test(semiPrelude)) {
-          rules.push({importPrelude: semiPrelude});
+          rules.push({ importPrelude: semiPrelude });
         }
         index++;
         continue;
@@ -1623,12 +2068,19 @@
       while (index < length && depth > 0) {
         var bodyCode = source.charAt(index);
         if (quote !== '') {
-          if (bodyCode === '\\') { index += 2; continue; }
+          if (bodyCode === '\\') {
+            index += 2;
+            continue;
+          }
           if (bodyCode === quote) quote = '';
           index++;
           continue;
         }
-        if (bodyCode === '"' || bodyCode === "'") { quote = bodyCode; index++; continue; }
+        if (bodyCode === '"' || bodyCode === "'") {
+          quote = bodyCode;
+          index++;
+          continue;
+        }
         if (source.slice(index, index + 2) === '/*') {
           var bodyComment = source.indexOf('*/', index + 2);
           index = bodyComment === -1 ? length : bodyComment + 2;
@@ -1647,7 +2099,7 @@
         rules.push({
           selectorText: prelude,
           cssText: prelude + ' {' + body + '}',
-          declarations: parse(body)
+          declarations: parse(body),
         });
       }
     }
@@ -1660,15 +2112,19 @@
       item: function (index: number) {
         var position = toUnsignedLong(index);
         return position >= rules.length ? null : rules[position];
-      }
+      },
     };
     Object.defineProperty(list, Symbol.iterator, {
-      value: function () { return rules[Symbol.iterator](); },
-      configurable: true
+      value: function () {
+        return rules[Symbol.iterator]();
+      },
+      configurable: true,
     });
     for (var index = 0; index < rules.length; index++) {
       Object.defineProperty(list, index, {
-        value: rules[index], enumerable: true, configurable: true
+        value: rules[index],
+        enumerable: true,
+        configurable: true,
       });
     }
     return list as unknown as StyleSheetListLike;
@@ -1678,21 +2134,24 @@
     throw new TypeError('Illegal constructor');
   }
   Object.defineProperty(CSSImportRule.prototype, Symbol.toStringTag, {
-    value: 'CSSImportRule', configurable: true
+    value: 'CSSImportRule',
+    configurable: true,
   });
   Object.defineProperty(CSSImportRule.prototype, 'styleSheet', {
     get: function () {
       if (this.__zipImportSheet === undefined) throw new TypeError('Illegal invocation');
       return this.__zipImportSheet;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSImportRule.prototype, 'href', {
     get: function () {
       if (this.__zipImportHref === undefined) throw new TypeError('Illegal invocation');
       return this.__zipImportHref;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSImportRule.prototype, 'media', {
     get: function () {
@@ -1703,12 +2162,13 @@
         item: function (index) {
           var position = toUnsignedLong(index);
           return position < parts.length ? parts[position]! : '';
-        }
+        },
       };
       list.mediaText = 'all';
       return list;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   (globalThis as unknown as { CSSImportRule: unknown }).CSSImportRule = CSSImportRule;
   function StyleSheet() {
@@ -1720,7 +2180,8 @@
   }
   Object.setPrototypeOf(CSSStyleSheet.prototype, StyleSheet.prototype);
   Object.defineProperty(CSSStyleSheet.prototype, Symbol.toStringTag, {
-    value: 'CSSStyleSheet', configurable: true
+    value: 'CSSStyleSheet',
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'cssRules', {
     get: function () {
@@ -1734,7 +2195,7 @@
       return rules.list;
     },
     enumerable: true,
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'ownerRule', {
     get: function () {
@@ -1742,7 +2203,8 @@
       if (state === undefined) throw new TypeError('Illegal invocation');
       return state.ownerRule === undefined ? null : state.ownerRule;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'insertRule', {
     value: function (ruleText: unknown, index: number) {
@@ -1757,11 +2219,14 @@
       for (var ri = 0; ri < parsed.length; ri++) {
         if (parsed[ri]!.__zipCounter !== undefined) {
           Object.defineProperty(parsed[ri], '__zipSheet', {
-            value: this, configurable: true
+            value: this,
+            configurable: true,
           });
         } else {
           Object.defineProperty(parsed[ri], 'type', {
-            value: 1, enumerable: true, configurable: true
+            value: 1,
+            enumerable: true,
+            configurable: true,
           });
         }
         inserted.push(parsed[ri]);
@@ -1772,7 +2237,9 @@
       state.list = undefined;
       return position;
     },
-    writable: true, enumerable: true, configurable: true
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'deleteRule', {
     value: function (index: number) {
@@ -1785,14 +2252,17 @@
       state.rules.splice(position, 1);
       state.list = undefined;
     },
-    writable: true, enumerable: true, configurable: true
+    writable: true,
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'type', {
     get: function () {
       if (SHEETS.get(this) === undefined) throw new TypeError('Illegal invocation');
       return 'text/css';
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'disabled', {
     get: function () {
@@ -1805,7 +2275,8 @@
       if (state === undefined) throw new TypeError('Illegal invocation');
       state.disabled = Boolean(value);
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'ownerNode', {
     get: function () {
@@ -1813,7 +2284,8 @@
       if (state === undefined) throw new TypeError('Illegal invocation');
       return state.ownerNode === undefined ? null : state.ownerNode;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'parentStyleSheet', {
     get: function () {
@@ -1821,7 +2293,8 @@
       if (state === undefined) throw new TypeError('Illegal invocation');
       return state.parentStyleSheet === undefined ? null : state.parentStyleSheet;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'href', {
     get: function () {
@@ -1829,7 +2302,8 @@
       if (state === undefined) throw new TypeError('Illegal invocation');
       return state.href === undefined ? null : state.href;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'title', {
     get: function () {
@@ -1837,34 +2311,42 @@
       if (state === undefined) throw new TypeError('Illegal invocation');
       return state.title === undefined ? null : state.title;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   Object.defineProperty(CSSStyleSheet.prototype, 'media', {
     get: function () {
       var state = SHEETS.get(this);
       if (state === undefined) throw new TypeError('Illegal invocation');
       var value = state.mediaValue === undefined ? 'all' : state.mediaValue;
-      var parts = String(value).split(',').map(function (part) { return part.trim(); });
+      var parts = String(value)
+        .split(',')
+        .map(function (part) {
+          return part.trim();
+        });
       var list: MediaListLike = {
         length: parts.length,
         item: function (index) {
           var position = toUnsignedLong(index);
           return position < parts.length ? parts[position]! : '';
-        }
+        },
       };
       for (var mi = 0; mi < parts.length; mi++) {
-        Object.defineProperty(list, mi, {value: parts[mi], enumerable: true, configurable: true});
+        Object.defineProperty(list, mi, { value: parts[mi], enumerable: true, configurable: true });
       }
       list.mediaText = value;
       return list;
     },
-    enumerable: true, configurable: true
+    enumerable: true,
+    configurable: true,
   });
   (globalThis as unknown as { CSSStyleSheet: unknown }).CSSStyleSheet = CSSStyleSheet;
   type StyleSheetDocument = Document;
   globalThis.__zipDocumentStyleSheets = function (document: StyleSheetDocument) {
-    var nodes = document && typeof document.querySelectorAll === 'function'
-      ? document.querySelectorAll('style,link') : [];
+    var nodes =
+      document && typeof document.querySelectorAll === 'function'
+        ? document.querySelectorAll('style,link')
+        : [];
     var sheets: StyleSheetListLike = [];
     for (var si = 0; si < nodes.length; si++) {
       var node = nodes[si];
@@ -1884,7 +2366,6 @@
     return sheets;
   } as unknown as (...args: unknown[]) => unknown;
 
-
   function makeSheet(text: unknown): CSSStyleSheet {
     var sheet = Object.create(CSSStyleSheet.prototype);
     var rawRules = parseRules(text);
@@ -1892,55 +2373,82 @@
     for (var index = 0; index < rawRules.length; index++) {
       var rawRule = rawRules[index];
       if (rawRule!.importPrelude !== undefined) {
-        var importMatch = /^@import\s+(?:url\(\s*)?(['"]?)([^'\"\)\s]+)\1/i.exec(rawRule!.importPrelude);
+        var importMatch = /^@import\s+(?:url\(\s*)?(['"]?)([^'\"\)\s]+)\1/i.exec(
+          rawRule!.importPrelude,
+        );
         if (importMatch === null) continue;
         var importHref = importMatch[2];
         var importRule = Object.create(CSSImportRule.prototype);
         var importSheet = Object.create(CSSStyleSheet.prototype);
-        Object.defineProperty(importRule, 'type', {value: 3, enumerable: true, configurable: true});
+        Object.defineProperty(importRule, 'type', {
+          value: 3,
+          enumerable: true,
+          configurable: true,
+        });
         Object.defineProperty(importRule, 'cssText', {
-          value: rawRule!.importPrelude + ';', enumerable: true, configurable: true
+          value: rawRule!.importPrelude + ';',
+          enumerable: true,
+          configurable: true,
         });
         Object.defineProperty(importRule, '__zipImportSheet', {
-          value: importSheet, configurable: true
+          value: importSheet,
+          configurable: true,
         });
         Object.defineProperty(importRule, '__zipImportHref', {
-          value: importHref, configurable: true
+          value: importHref,
+          configurable: true,
         });
         SHEETS.set(importSheet, {
-          rules: [], disabled: false, ownerNode: null, href: importHref,
-          title: null, mediaValue: 'all', parentStyleSheet: sheet,
-          ownerRule: importRule
+          rules: [],
+          disabled: false,
+          ownerNode: null,
+          href: importHref,
+          title: null,
+          mediaValue: 'all',
+          parentStyleSheet: sheet,
+          ownerRule: importRule,
         });
         rules.push(importRule);
         continue;
       }
       if (rawRule!.__zipCounter !== undefined) {
         Object.defineProperty(rawRule, '__zipSheet', {
-          value: sheet, configurable: true
+          value: sheet,
+          configurable: true,
         });
         rules.push(rawRule);
         continue;
       }
       Object.defineProperty(rawRule, 'type', {
-        value: 1, enumerable: true, configurable: true
+        value: 1,
+        enumerable: true,
+        configurable: true,
       });
       rules.push(rawRule);
     }
-    SHEETS.set(sheet, {rules: rules, disabled: false, ownerNode: null,
-      href: null, title: null, mediaValue: 'all', parentStyleSheet: null,
-      ownerRule: null});
+    SHEETS.set(sheet, {
+      rules: rules,
+      disabled: false,
+      ownerNode: null,
+      href: null,
+      title: null,
+      mediaValue: 'all',
+      parentStyleSheet: null,
+      ownerRule: null,
+    });
     return sheet;
   }
 
   function styleElementBlockedByCSP(element: Element | null | undefined): boolean {
-    return element !== null && element !== undefined &&
-      (element as unknown as { __zipCSPBlockedStyle?: boolean }).__zipCSPBlockedStyle === true;
+    return (
+      element !== null &&
+      element !== undefined &&
+      (element as unknown as { __zipCSPBlockedStyle?: boolean }).__zipCSPBlockedStyle === true
+    );
   }
   function styleElementTypeIsCss(element: Element): boolean {
     if (styleElementBlockedByCSP(element)) return false;
-    var raw = typeof element.getAttribute === 'function'
-      ? element.getAttribute('type') : null;
+    var raw = typeof element.getAttribute === 'function' ? element.getAttribute('type') : null;
     if (raw === null || raw === undefined || String(raw).trim() === '') return true;
     return String(raw).trim().toLowerCase() === 'text/css';
   }
@@ -1957,8 +2465,7 @@
     return false;
   }
   function styleMediaMatches(element: Element): boolean {
-    var raw = typeof element.getAttribute === 'function'
-      ? element.getAttribute('media') : null;
+    var raw = typeof element.getAttribute === 'function' ? element.getAttribute('media') : null;
     if (raw === null || raw === undefined || String(raw).trim() === '') return true;
     var queries = String(raw).split(',');
     for (var index = 0; index < queries.length; index++) {
@@ -1975,8 +2482,8 @@
     }
     if (!styleElementTypeIsCss(element)) return null;
     var text = typeof element.textContent === 'string' ? element.textContent : '';
-    var media = typeof element.getAttribute === 'function'
-      ? (element.getAttribute('media') || '') : '';
+    var media =
+      typeof element.getAttribute === 'function' ? element.getAttribute('media') || '' : '';
     var cached = STYLE_SHEETS.get(element);
     if (cached !== undefined && cached.text === text && cached.media === media) {
       return cached.sheet;
@@ -1985,17 +2492,19 @@
     SHEETS.get(sheet).ownerNode = element;
     SHEETS.get(sheet).title = element.getAttribute('title') || '';
     SHEETS.get(sheet).mediaValue = media === '' ? 'all' : media;
-    STYLE_SHEETS.set(element, {text: text, media: media, sheet: sheet});
+    STYLE_SHEETS.set(element, { text: text, media: media, sheet: sheet });
     return sheet;
   }
 
   function relTokens(element: Element): string[] {
-    var raw = typeof element.getAttribute === 'function'
-      ? element.getAttribute('rel') : null;
+    var raw = typeof element.getAttribute === 'function' ? element.getAttribute('rel') : null;
     if (raw === null || raw === undefined) return [];
-    return String(raw).toLowerCase().split(/[\t\n\f\r ]+/).filter(function (token) {
-      return token !== '';
-    });
+    return String(raw)
+      .toLowerCase()
+      .split(/[\t\n\f\r ]+/)
+      .filter(function (token) {
+        return token !== '';
+      });
   }
 
   function isStylesheetLink(element: Element): boolean {
@@ -2017,13 +2526,15 @@
     var name = title === null || title === undefined ? '' : String(title).trim();
     if (name === '') return false;
     var document_ = element.ownerDocument || globalThis.document;
-    return document_ !== null && document_ !== undefined &&
-      (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle === name;
+    return (
+      document_ !== null &&
+      document_ !== undefined &&
+      (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle === name
+    );
   }
 
   function linkCssText(element: Element): string {
-    var href = typeof element.getAttribute === 'function'
-      ? element.getAttribute('href') : null;
+    var href = typeof element.getAttribute === 'function' ? element.getAttribute('href') : null;
     if (href === null || href === undefined) return '';
     var value = String(href).trim();
     if (value.slice(0, 5).toLowerCase() !== 'data:') return '';
@@ -2046,8 +2557,7 @@
     __zipStylePending?: boolean;
   }
   globalThis.__zipSetStylePending = function (element: StylePendingElement, pending: unknown) {
-    if (element === null || typeof element !== 'object' ||
-        element.localName !== 'style') {
+    if (element === null || typeof element !== 'object' || element.localName !== 'style') {
       return;
     }
     if (pending) {
@@ -2056,30 +2566,48 @@
       delete element.__zipStylePending;
     }
   } as unknown as (...args: unknown[]) => unknown;
-  function cssPageInfo(element: Element | Document | null | undefined): { doc: Document | null; page: string; policy: string; base: string } {
-    var doc = element && element.ownerDocument
-      ? element.ownerDocument
-      : (typeof document === 'undefined' ? null : document);
+  function cssPageInfo(element: Element | Document | null | undefined): {
+    doc: Document | null;
+    page: string;
+    policy: string;
+    base: string;
+  } {
+    var doc =
+      element && element.ownerDocument
+        ? element.ownerDocument
+        : typeof document === 'undefined'
+          ? null
+          : document;
     var page = '';
     if (typeof globalThis.__zipPolicyPageUrl === 'function') {
       page = globalThis.__zipPolicyPageUrl(doc) as string;
-    } else if (doc && typeof doc.URL === 'string' && doc.URL !== 'about:blank' &&
-               doc.URL !== 'about:srcdoc') {
+    } else if (
+      doc &&
+      typeof doc.URL === 'string' &&
+      doc.URL !== 'about:blank' &&
+      doc.URL !== 'about:srcdoc'
+    ) {
       page = doc.URL;
     }
     var policy = '';
     if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
       policy = globalThis.__zipReferrerPolicyOf(doc) as string;
-    } else if (doc && typeof (doc as unknown as { __zipReferrerPolicy?: unknown }).__zipReferrerPolicy === 'string') {
+    } else if (
+      doc &&
+      typeof (doc as unknown as { __zipReferrerPolicy?: unknown }).__zipReferrerPolicy === 'string'
+    ) {
       policy = (doc as unknown as { __zipReferrerPolicy?: string }).__zipReferrerPolicy!;
     }
     if (page === '' || page === 'about:blank' || page === 'about:srcdoc') {
       try {
-        if (globalThis.parent && globalThis.parent !== (globalThis as unknown) &&
-            globalThis.parent.location &&
-            typeof globalThis.parent.location.href === 'string' &&
-            globalThis.parent.location.href !== 'about:blank' &&
-            globalThis.parent.location.href !== 'about:srcdoc') {
+        if (
+          globalThis.parent &&
+          globalThis.parent !== (globalThis as unknown) &&
+          globalThis.parent.location &&
+          typeof globalThis.parent.location.href === 'string' &&
+          globalThis.parent.location.href !== 'about:blank' &&
+          globalThis.parent.location.href !== 'about:srcdoc'
+        ) {
           page = globalThis.parent.location.href;
         }
       } catch (error) {}
@@ -2087,11 +2615,9 @@
     if (typeof policy !== 'string' || policy === '') {
       policy = 'strict-origin-when-cross-origin';
     }
-    var base = doc && typeof doc.baseURI === 'string' && doc.baseURI !== ''
-      ? doc.baseURI : page;
-    return {doc: doc, page: page, policy: policy, base: base};
+    var base = doc && typeof doc.baseURI === 'string' && doc.baseURI !== '' ? doc.baseURI : page;
+    return { doc: doc, page: page, policy: policy, base: base };
   }
-
 
   type StyleDocument = Document;
   type StyleElement = Element & {
@@ -2112,8 +2638,7 @@
 
   function cssResolve(value: unknown, base: unknown): string | null {
     var text = String(value).trim();
-    if (text === '' || text.charAt(0) === '#' ||
-        /^(?:data|blob|about|javascript):/i.test(text)) {
+    if (text === '' || text.charAt(0) === '#' || /^(?:data|blob|about|javascript):/i.test(text)) {
       return null;
     }
     try {
@@ -2123,13 +2648,18 @@
     }
   }
 
-  function cssResponsePolicy(response: CssFetchResponse | null | undefined, fallback: string | null | undefined): string {
+  function cssResponsePolicy(
+    response: CssFetchResponse | null | undefined,
+    fallback: string | null | undefined,
+  ): string {
     try {
-      if (response && response.headers &&
-          typeof response.headers.get === 'function') {
+      if (response && response.headers && typeof response.headers.get === 'function') {
         var raw = response.headers.get('referrer-policy');
-        if (typeof raw === 'string' && raw !== '' &&
-            typeof globalThis.__zipParseReferrerPolicy === 'function') {
+        if (
+          typeof raw === 'string' &&
+          raw !== '' &&
+          typeof globalThis.__zipParseReferrerPolicy === 'function'
+        ) {
           var parts = raw.split(',');
           var chosen: unknown = null;
           for (var index = 0; index < parts.length; index++) {
@@ -2147,29 +2677,41 @@
     if (typeof globalThis.__zipFetchCss === 'function') {
       return globalThis.__zipFetchCss as unknown as CssFetcher;
     }
-    return typeof globalThis.fetch === 'function' ? globalThis.fetch as unknown as CssFetcher : null;
+    return typeof globalThis.fetch === 'function'
+      ? (globalThis.fetch as unknown as CssFetcher)
+      : null;
   }
 
   function loadCssResource(url: string, referrer: unknown, policy: unknown): Promise<unknown> {
     var fetcher = cssFetcher();
     if (fetcher === null) return Promise.resolve();
     var init = {
-      method: 'GET', mode: 'no-cors', credentials: 'omit',
-      referrer: (referrer as string) || '', referrerPolicy: (policy as string) || ''
+      method: 'GET',
+      mode: 'no-cors',
+      credentials: 'omit',
+      referrer: (referrer as string) || '',
+      referrerPolicy: (policy as string) || '',
     };
     try {
-      return fetcher(url, init).then(function (response) {
-        if (response && typeof response.text === 'function') {
-          return response.text().catch(function () {});
-        }
-        return undefined;
-      }).catch(function () {});
+      return fetcher(url, init)
+        .then(function (response) {
+          if (response && typeof response.text === 'function') {
+            return response.text().catch(function () {});
+          }
+          return undefined;
+        })
+        .catch(function () {});
     } catch (error) {
       return Promise.resolve();
     }
   }
 
-  function loadCssSheet(url: string, referrer: unknown, policy: unknown, element?: StyleElement | null): Promise<{ text: string; url: string; policy: string } | null> {
+  function loadCssSheet(
+    url: string,
+    referrer: unknown,
+    policy: unknown,
+    element?: StyleElement | null,
+  ): Promise<{ text: string; url: string; policy: string } | null> {
     var fetcher = cssFetcher();
     if (fetcher === null) return Promise.resolve(null);
     interface CssFetchInit {
@@ -2181,40 +2723,62 @@
       __zipCSPElement?: unknown;
     }
     var init: CssFetchInit = {
-      method: 'GET', mode: 'no-cors', credentials: 'omit',
-      referrer: (referrer as string) || '', referrerPolicy: (policy as string) || ''
+      method: 'GET',
+      mode: 'no-cors',
+      credentials: 'omit',
+      referrer: (referrer as string) || '',
+      referrerPolicy: (policy as string) || '',
     };
     if (element !== undefined && element !== null) {
       init.__zipCSPElement = element;
     }
     try {
-      return fetcher(url, init).then(function (response) {
-        if (!response || response.ok === false) return null;
-        var sheetPolicy = cssResponsePolicy(response, policy as string | null | undefined);
-        var finalUrl = typeof response.url === 'string' && response.url !== ''
-          ? response.url : url;
-        return response.text!().then(function (text) {
-          return {
-            text: text === null || text === undefined ? '' : String(text),
-            url: finalUrl,
-            policy: sheetPolicy
-          };
+      return fetcher(url, init)
+        .then(function (response) {
+          if (!response || response.ok === false) return null;
+          var sheetPolicy = cssResponsePolicy(response, policy as string | null | undefined);
+          var finalUrl =
+            typeof response.url === 'string' && response.url !== '' ? response.url : url;
+          return response.text!().then(function (text) {
+            return {
+              text: text === null || text === undefined ? '' : String(text),
+              url: finalUrl,
+              policy: sheetPolicy,
+            };
+          });
+        })
+        .catch(function () {
+          return null;
         });
-      }).catch(function () {
-        return null;
-      });
     } catch (error) {
       return Promise.resolve(null);
     }
   }
 
-  function loadCssSheetSync(url: string, referrer: unknown, policy: unknown, element: unknown): { text: string; url: string; policy: string } | null {
+  function loadCssSheetSync(
+    url: string,
+    referrer: unknown,
+    policy: unknown,
+    element: unknown,
+  ): { text: string; url: string; policy: string } | null {
     if (typeof globalThis.__zipFetchSync !== 'function') return null;
     var current = url;
     for (var hops = 0; hops < 20; hops++) {
-      var answer = globalThis.__zipFetchSync('GET', current, '', null,
-        'manual', referrer || '', policy || '', '', 'omit', 'no-cors',
-        false, false, referrer || '');
+      var answer = globalThis.__zipFetchSync(
+        'GET',
+        current,
+        '',
+        null,
+        'manual',
+        referrer || '',
+        policy || '',
+        '',
+        'omit',
+        'no-cors',
+        false,
+        false,
+        referrer || '',
+      );
       if (!answer) return null;
       var answerRow = answer as unknown[];
       var status = answerRow[1] as number;
@@ -2231,9 +2795,12 @@
         if (!location) return null;
         var next = cssResolve(location, current);
         if (next === null) return null;
-        if (element !== undefined && element !== null &&
-            typeof globalThis.__zipCSPAllowStyle === 'function' &&
-            globalThis.__zipCSPAllowStyle(element, next, null) === false) {
+        if (
+          element !== undefined &&
+          element !== null &&
+          typeof globalThis.__zipCSPAllowStyle === 'function' &&
+          globalThis.__zipCSPAllowStyle(element, next, null) === false
+        ) {
           return null;
         }
         current = next;
@@ -2243,29 +2810,37 @@
       return {
         text: String(answerRow[4] || ''),
         url: current,
-        policy: (policy as string) || ''
+        policy: (policy as string) || '',
       };
     }
     return null;
   }
 
-  function triggerCssText(text: unknown, base: unknown, referrer: unknown, policy: unknown, depth: number): Promise<unknown> {
+  function triggerCssText(
+    text: unknown,
+    base: unknown,
+    referrer: unknown,
+    policy: unknown,
+    depth: number,
+  ): Promise<unknown> {
     if (typeof text !== 'string' || text === '') return Promise.resolve();
     var level = depth === undefined ? 0 : depth;
     if (level > 6) return Promise.resolve();
     var tasks: Promise<unknown>[] = [];
-    var importPattern = /@import\s+(?:url\(\s*(?:'([^']*)'|"([^"]*)"|([^)\s]*))\s*\)|'([^']*)'|"([^"]*)")/gi;
+    var importPattern =
+      /@import\s+(?:url\(\s*(?:'([^']*)'|"([^"]*)"|([^)\s]*))\s*\)|'([^']*)'|"([^"]*)")/gi;
     var match;
     while ((match = importPattern.exec(text)) !== null) {
       var raw = match[1] || match[2] || match[3] || match[4] || match[5] || '';
       var imported = cssResolve(raw, base);
       if (imported === null) continue;
       (function (importUrl) {
-        tasks.push(loadCssSheet(importUrl, referrer, policy).then(function (sheet) {
-          if (sheet === null) return undefined;
-          return triggerCssText(sheet.text, sheet.url, sheet.url,
-                                sheet.policy, level + 1);
-        }));
+        tasks.push(
+          loadCssSheet(importUrl, referrer, policy).then(function (sheet) {
+            if (sheet === null) return undefined;
+            return triggerCssText(sheet.text, sheet.url, sheet.url, sheet.policy, level + 1);
+          }),
+        );
       })(imported);
     }
     var rest = text.replace(/@import[^;]*(?:;|$)/gi, ' ');
@@ -2279,20 +2854,25 @@
     for (var fontIndex = 0; fontIndex < fontFaces.length; fontIndex++) {
       var fontUrlMatch;
       while ((fontUrlMatch = fontUrlPattern.exec(fontFaces[fontIndex]!)) !== null) {
-        var fontRaw = fontUrlMatch[1] !== undefined ? fontUrlMatch[1]
-          : (fontUrlMatch[2] !== undefined ? fontUrlMatch[2] : fontUrlMatch[3]);
+        var fontRaw =
+          fontUrlMatch[1] !== undefined
+            ? fontUrlMatch[1]
+            : fontUrlMatch[2] !== undefined
+              ? fontUrlMatch[2]
+              : fontUrlMatch[3];
         var fontResolved = cssResolve(fontRaw, base);
-        if (fontResolved !== null && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-            globalThis.document) {
-          globalThis.__zipCSPAllowFetch(
-            globalThis.document, 'font-src', fontResolved, {});
+        if (
+          fontResolved !== null &&
+          typeof globalThis.__zipCSPAllowFetch === 'function' &&
+          globalThis.document
+        ) {
+          globalThis.__zipCSPAllowFetch(globalThis.document, 'font-src', fontResolved, {});
         }
       }
     }
     var urlPattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi;
     while ((match = urlPattern.exec(rest)) !== null) {
-      var rawUrl = match[1] !== undefined ? match[1]
-        : (match[2] !== undefined ? match[2] : match[3]);
+      var rawUrl = match[1] !== undefined ? match[1] : match[2] !== undefined ? match[2] : match[3];
       var resolved = cssResolve(rawUrl, base);
       if (resolved !== null) {
         tasks.push(loadCssResource(resolved, referrer, policy));
@@ -2323,14 +2903,22 @@
   }
 
   globalThis.__zipProcessLink = function (link: StyleElement) {
-    if (link === null || typeof link !== 'object' || link.nodeType !== 1 ||
-        link.localName !== 'link' || link.isConnected !== true) {
+    if (
+      link === null ||
+      typeof link !== 'object' ||
+      link.nodeType !== 1 ||
+      link.localName !== 'link' ||
+      link.isConnected !== true
+    ) {
       return;
     }
     if (isStylesheetLink(link) && isAlternateLink(link)) {
       var alternateTitle = link.getAttribute('title');
-      if (alternateTitle === null || alternateTitle === undefined ||
-          String(alternateTitle).trim() === '') {
+      if (
+        alternateTitle === null ||
+        alternateTitle === undefined ||
+        String(alternateTitle).trim() === ''
+      ) {
         return;
       }
     }
@@ -2338,65 +2926,92 @@
       var rel = relTokens(link);
       if (rel.indexOf('prefetch') !== -1) {
         var prefetchOwner = link.ownerDocument;
-        if (prefetchOwner === null || prefetchOwner === undefined ||
-            prefetchOwner.defaultView === null || prefetchOwner.defaultView === undefined) {
+        if (
+          prefetchOwner === null ||
+          prefetchOwner === undefined ||
+          prefetchOwner.defaultView === null ||
+          prefetchOwner.defaultView === undefined
+        ) {
           return;
         }
         if (PREFETCH_STARTED.has(link)) {
           return;
         }
         PREFETCH_STARTED.add(link);
-        var prefetchHref = typeof link.getAttribute === 'function'
-          ? link.getAttribute('href') : null;
+        var prefetchHref =
+          typeof link.getAttribute === 'function' ? link.getAttribute('href') : null;
         var prefetchInfo = cssPageInfo(link);
-        var prefetchUrl = prefetchHref === null || prefetchHref === undefined
-          ? '' : cssResolve(prefetchHref, prefetchInfo.base);
-        if (prefetchUrl === null || prefetchUrl === '' ||
-            typeof globalThis.fetch !== 'function') {
+        var prefetchUrl =
+          prefetchHref === null || prefetchHref === undefined
+            ? ''
+            : cssResolve(prefetchHref, prefetchInfo.base);
+        if (prefetchUrl === null || prefetchUrl === '' || typeof globalThis.fetch !== 'function') {
           Promise.resolve().then(function () {
             dispatchLinkEvent(link, 'error');
           });
           return;
         }
-        Promise.resolve().then(function () {
-          return globalThis.fetch(prefetchUrl as string, {
-            method: 'GET', mode: 'no-cors', credentials: 'omit'
-          });
-        }).then(function () {
-          dispatchLinkEvent(link, 'load');
-        }, function () {
-          dispatchLinkEvent(link, 'error');
-        });
+        Promise.resolve()
+          .then(function () {
+            return globalThis.fetch(prefetchUrl as string, {
+              method: 'GET',
+              mode: 'no-cors',
+              credentials: 'omit',
+            });
+          })
+          .then(
+            function () {
+              dispatchLinkEvent(link, 'load');
+            },
+            function () {
+              dispatchLinkEvent(link, 'error');
+            },
+          );
         return;
       }
       if (rel.indexOf('preload') !== -1) {
-        var asValue = typeof link.getAttribute === 'function'
-          ? link.getAttribute('as') : null;
+        var asValue = typeof link.getAttribute === 'function' ? link.getAttribute('as') : null;
         if (asValue !== null && asValue !== undefined) {
           var asName = String(asValue).trim().toLowerCase();
-          var preloadDirective = asName === 'font' ? 'font-src'
-            : asName === 'image' ? 'img-src'
-            : asName === 'script' ? 'script-src'
-            : asName === 'style' ? 'style-src'
-            : asName === 'audio' || asName === 'video' || asName === 'track'
-              ? 'media-src'
-            : asName === 'document' || asName === 'iframe' ? 'frame-src'
-            : asName === 'fetch' ? 'connect-src'
-            : asName === 'manifest' ? 'manifest-src'
-            : 'default-src';
+          var preloadDirective =
+            asName === 'font'
+              ? 'font-src'
+              : asName === 'image'
+                ? 'img-src'
+                : asName === 'script'
+                  ? 'script-src'
+                  : asName === 'style'
+                    ? 'style-src'
+                    : asName === 'audio' || asName === 'video' || asName === 'track'
+                      ? 'media-src'
+                      : asName === 'document' || asName === 'iframe'
+                        ? 'frame-src'
+                        : asName === 'fetch'
+                          ? 'connect-src'
+                          : asName === 'manifest'
+                            ? 'manifest-src'
+                            : 'default-src';
           var preloadOwner = link.ownerDocument;
           var preloadInfo = cssPageInfo(link);
-          var preloadHref = typeof link.getAttribute === 'function'
-            ? link.getAttribute('href') : null;
-          var preloadUrl = preloadHref === null || preloadHref === undefined
-            ? '' : cssResolve(preloadHref, preloadInfo.base);
+          var preloadHref =
+            typeof link.getAttribute === 'function' ? link.getAttribute('href') : null;
+          var preloadUrl =
+            preloadHref === null || preloadHref === undefined
+              ? ''
+              : cssResolve(preloadHref, preloadInfo.base);
           var preloadAllowed = true;
-          if (preloadUrl !== null && preloadUrl !== '' &&
-              preloadOwner !== null && preloadOwner !== undefined &&
-              typeof globalThis.__zipCSPAllowFetch === 'function') {
-            preloadAllowed = globalThis.__zipCSPAllowFetch(
-              preloadOwner, preloadDirective, preloadUrl,
-              {element: link, effective: preloadDirective}) !== false;
+          if (
+            preloadUrl !== null &&
+            preloadUrl !== '' &&
+            preloadOwner !== null &&
+            preloadOwner !== undefined &&
+            typeof globalThis.__zipCSPAllowFetch === 'function'
+          ) {
+            preloadAllowed =
+              globalThis.__zipCSPAllowFetch(preloadOwner, preloadDirective, preloadUrl, {
+                element: link,
+                effective: preloadDirective,
+              }) !== false;
           }
           Promise.resolve().then(function () {
             dispatchLinkEvent(link, preloadAllowed ? 'load' : 'error');
@@ -2406,28 +3021,37 @@
       return;
     }
     var owner = link.ownerDocument;
-    if (owner === null || owner === undefined ||
-        owner.defaultView === null || owner.defaultView === undefined) {
+    if (
+      owner === null ||
+      owner === undefined ||
+      owner.defaultView === null ||
+      owner.defaultView === undefined
+    ) {
       return;
     }
     if (LINK_STATE.has(link)) {
       return;
     }
-    var state: { scheduled: boolean; sheet: CSSStyleSheet | null; done: boolean } = {scheduled: true, sheet: null, done: false};
+    var state: { scheduled: boolean; sheet: CSSStyleSheet | null; done: boolean } = {
+      scheduled: true,
+      sheet: null,
+      done: false,
+    };
     LINK_STATE.set(link, state);
     var info = cssPageInfo(link);
-    var href = typeof link.getAttribute === 'function'
-      ? link.getAttribute('href') : null;
-    var url = href === null || href === undefined
-      ? '' : cssResolve(href, info.base);
+    var href = typeof link.getAttribute === 'function' ? link.getAttribute('href') : null;
+    var url = href === null || href === undefined ? '' : cssResolve(href, info.base);
     if (url === null) url = '';
     var policy = info.policy;
     if (typeof globalThis.__zipReferrerPolicyOf === 'function') {
       var own = globalThis.__zipReferrerPolicyOf(link);
       if (typeof own === 'string' && own !== '') policy = own;
     }
-    if (url !== '' && typeof globalThis.__zipCSPAllowStyle === 'function' &&
-        globalThis.__zipCSPAllowStyle(link, url, null) === false) {
+    if (
+      url !== '' &&
+      typeof globalThis.__zipCSPAllowStyle === 'function' &&
+      globalThis.__zipCSPAllowStyle(link, url, null) === false
+    ) {
       state.done = true;
       var emptySheet = makeSheet('');
       state.sheet = emptySheet;
@@ -2449,7 +3073,10 @@
         if (link.isConnected === true) dispatchLinkLoad(link);
       });
     };
-    if (url === '' || href !== null && String(href).trim().slice(0, 5).toLowerCase() === 'data:') {
+    if (
+      url === '' ||
+      (href !== null && String(href).trim().slice(0, 5).toLowerCase() === 'data:')
+    ) {
       if (link.__zipParserInserted === true) {
         finish(linkCssText(link), info.base, info.policy);
         return;
@@ -2459,10 +3086,12 @@
       });
       return;
     }
-    var parsingNow = typeof globalThis.__zipIsParsing === 'function' &&
-      globalThis.__zipIsParsing() === true;
-    if ((link.__zipParserInserted === true || parsingNow) &&
-        typeof globalThis.__zipFetchSync === 'function') {
+    var parsingNow =
+      typeof globalThis.__zipIsParsing === 'function' && globalThis.__zipIsParsing() === true;
+    if (
+      (link.__zipParserInserted === true || parsingNow) &&
+      typeof globalThis.__zipFetchSync === 'function'
+    ) {
       var syncLoaded = loadCssSheetSync(url, info.page, policy, link);
       if (syncLoaded !== null) {
         finish(syncLoaded.text, syncLoaded.url, syncLoaded.policy);
@@ -2519,36 +3148,55 @@
   }
 
   globalThis.__zipProcessStyle = function (element: StyleElement) {
-    if (element === null || typeof element !== 'object' ||
-        element.nodeType !== 1 || element.localName !== 'style' ||
-        element.isConnected !== true) {
+    if (
+      element === null ||
+      typeof element !== 'object' ||
+      element.nodeType !== 1 ||
+      element.localName !== 'style' ||
+      element.isConnected !== true
+    ) {
       return;
     }
     var text = typeof element.textContent === 'string' ? element.textContent : '';
-    if (typeof globalThis.__zipCSPAllowStyle === 'function' &&
-        element.__zipCSPInlineChecked !== text) {
+    if (
+      typeof globalThis.__zipCSPAllowStyle === 'function' &&
+      element.__zipCSPInlineChecked !== text
+    ) {
       element.__zipCSPInlineChecked = text;
       if (globalThis.__zipCSPAllowStyle(element, null, text) === false) {
         element.__zipCSPBlockedStyle = true;
-        setTimeout(function () { dispatchStyleEvent(element, 'error'); }, 0);
+        setTimeout(function () {
+          dispatchStyleEvent(element, 'error');
+        }, 0);
         return;
       }
       element.__zipCSPBlockedStyle = false;
       globalThis.__zipTriggerInlineStyle(element, text);
-      setTimeout(function () { dispatchStyleEvent(element, 'load'); }, 0);
+      setTimeout(function () {
+        dispatchStyleEvent(element, 'load');
+      }, 0);
       return;
     }
     globalThis.__zipTriggerInlineStyle(element, text);
   } as unknown as (...args: unknown[]) => unknown;
 
   function decodeXmlEntities(text: unknown): string {
-    return String(text).replace(/&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|apos));/g,
+    return String(text).replace(
+      /&(?:#x([0-9a-fA-F]+)|#([0-9]+)|(amp|lt|gt|quot|apos));/g,
       function (match: string, hex: string, dec: string, name: string): string {
         if (hex !== undefined) {
-          try { return String.fromCodePoint(parseInt(hex, 16)); } catch (error) { return match; }
+          try {
+            return String.fromCodePoint(parseInt(hex, 16));
+          } catch (error) {
+            return match;
+          }
         }
         if (dec !== undefined) {
-          try { return String.fromCodePoint(parseInt(dec, 10)); } catch (error) { return match; }
+          try {
+            return String.fromCodePoint(parseInt(dec, 10));
+          } catch (error) {
+            return match;
+          }
         }
         if (name === 'amp') return '&';
         if (name === 'lt') return '<';
@@ -2556,20 +3204,30 @@
         if (name === 'quot') return '"';
         if (name === 'apos') return "'";
         return match;
-      });
+      },
+    );
   }
 
   globalThis.__zipProcessStylesheetPI = function (node: StyleProcessingInstruction) {
-    if (node === null || typeof node !== 'object' || node.nodeType !== 7 ||
-        node.target !== 'xml-stylesheet') {
+    if (
+      node === null ||
+      typeof node !== 'object' ||
+      node.nodeType !== 7 ||
+      node.target !== 'xml-stylesheet'
+    ) {
       return;
     }
-    var data = node.nodeValue === null || node.nodeValue === undefined
-      ? '' : String(node.nodeValue);
+    var data =
+      node.nodeValue === null || node.nodeValue === undefined ? '' : String(node.nodeValue);
     var hrefMatch = /href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))/i.exec(data);
     if (hrefMatch === null) return;
-    var href = decodeXmlEntities(hrefMatch[1] !== undefined ? hrefMatch[1]
-      : (hrefMatch[2] !== undefined ? hrefMatch[2] : hrefMatch[3]));
+    var href = decodeXmlEntities(
+      hrefMatch[1] !== undefined
+        ? hrefMatch[1]
+        : hrefMatch[2] !== undefined
+          ? hrefMatch[2]
+          : hrefMatch[3],
+    );
     var info = cssPageInfo(node.ownerDocument || globalThis.document);
     var url = cssResolve(href, info.base);
     if (url === null) return;
@@ -2579,10 +3237,8 @@
     });
   } as unknown as (...args: unknown[]) => unknown;
 
-
   globalThis.__zipProcessDocumentStylesheets = function (document_) {
-    if (document_ === null || document_ === undefined ||
-        typeof document_ !== 'object') {
+    if (document_ === null || document_ === undefined || typeof document_ !== 'object') {
       return;
     }
     function walk(node: Node): void {
@@ -2600,8 +3256,11 @@
           globalThis.__zipProcessLink(node);
         }
       }
-      for (var child = node.firstChild; child !== null && child !== undefined;
-           child = child.nextSibling) {
+      for (
+        var child = node.firstChild;
+        child !== null && child !== undefined;
+        child = child.nextSibling
+      ) {
         walk(child);
       }
     }
@@ -2611,9 +3270,13 @@
   var BACKGROUND_CHECKS = typeof WeakMap === 'function' ? new WeakMap() : null;
 
   function checkBackgroundImageCSP(element: Element | null | undefined): void {
-    if (element === null || element === undefined || element.nodeType !== 1 ||
-        element.isConnected !== true ||
-        typeof globalThis.__zipCSPAllowFetch !== 'function') {
+    if (
+      element === null ||
+      element === undefined ||
+      element.nodeType !== 1 ||
+      element.isConnected !== true ||
+      typeof globalThis.__zipCSPAllowFetch !== 'function'
+    ) {
       return;
     }
     var document_ = element.ownerDocument;
@@ -2626,8 +3289,7 @@
     var urls = [];
     var match;
     while ((match = pattern.exec(value)) !== null) {
-      var raw = match[1] !== undefined ? match[1]
-        : (match[2] !== undefined ? match[2] : match[3]);
+      var raw = match[1] !== undefined ? match[1] : match[2] !== undefined ? match[2] : match[3];
       var url = String(raw === undefined ? '' : raw).trim();
       if (url !== '' && url !== 'none') urls.push(url);
     }
@@ -2639,21 +3301,28 @@
       BACKGROUND_CHECKS.set(element, key);
     }
     for (var index = 0; index < urls.length; index++) {
-      globalThis.__zipCSPAllowFetch(document_, 'img-src', urls[index],
-        {effective: 'img-src', element: element, noPosition: true});
+      globalThis.__zipCSPAllowFetch(document_, 'img-src', urls[index], {
+        effective: 'img-src',
+        element: element,
+        noPosition: true,
+      });
     }
   }
 
-  function triggerStyleAttribute(element: Element | null | undefined, name: unknown, value: unknown): void {
-    if (element === null || typeof element !== 'object' ||
-        element.nodeType !== 1) {
+  function triggerStyleAttribute(
+    element: Element | null | undefined,
+    name: unknown,
+    value: unknown,
+  ): void {
+    if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
       return;
     }
     var key = String(name).toLowerCase();
     var text = value === null || value === undefined ? '' : String(value);
-    if (element.localName === 'link' &&
-        (key === 'rel' || key === 'type' || key === 'media' ||
-         key === 'title' || key === 'href')) {
+    if (
+      element.localName === 'link' &&
+      (key === 'rel' || key === 'type' || key === 'media' || key === 'title' || key === 'href')
+    ) {
       if (key === 'media' || key === 'title' || key === 'type') {
         return;
       }
@@ -2670,19 +3339,30 @@
       return;
     }
     if (key === 'class' || key === 'id') {
-      try { checkBackgroundImageCSP(element); } catch (error) {}
+      try {
+        checkBackgroundImageCSP(element);
+      } catch (error) {}
       return;
     }
     if (key === 'style') {
-      if ((globalThis as unknown as { __zipCSPBypassStyleAttribute: boolean | undefined }).__zipCSPBypassStyleAttribute !== true &&
-          typeof globalThis.__zipCSPAllowStyle === 'function' &&
-          globalThis.__zipCSPAllowStyle(element, null, text, 'style-attr') === false) {
-        (element as unknown as { __zipCSPBlockedStyleAttr?: string | null }).__zipCSPBlockedStyleAttr = text;
+      if (
+        (globalThis as unknown as { __zipCSPBypassStyleAttribute: boolean | undefined })
+          .__zipCSPBypassStyleAttribute !== true &&
+        typeof globalThis.__zipCSPAllowStyle === 'function' &&
+        globalThis.__zipCSPAllowStyle(element, null, text, 'style-attr') === false
+      ) {
+        (
+          element as unknown as { __zipCSPBlockedStyleAttr?: string | null }
+        ).__zipCSPBlockedStyleAttr = text;
         return;
       }
-      (element as unknown as { __zipCSPBlockedStyleAttr?: string | null }).__zipCSPBlockedStyleAttr = null;
+      (
+        element as unknown as { __zipCSPBlockedStyleAttr?: string | null }
+      ).__zipCSPBlockedStyleAttr = null;
       globalThis.__zipTriggerInlineStyle(element, text);
-      try { checkBackgroundImageCSP(element); } catch (error) {}
+      try {
+        checkBackgroundImageCSP(element);
+      } catch (error) {}
       try {
         if (typeof globalThis.__zipNotifyFrameVisibilityChange === 'function') {
           globalThis.__zipNotifyFrameVisibilityChange();
@@ -2690,8 +3370,18 @@
       } catch (error) {}
       return;
     }
-    var presentation = ['background', 'fill', 'stroke', 'filter', 'clip-path',
-      'marker-start', 'marker-mid', 'marker-end', 'mask', 'mask-image'];
+    var presentation = [
+      'background',
+      'fill',
+      'stroke',
+      'filter',
+      'clip-path',
+      'marker-start',
+      'marker-mid',
+      'marker-end',
+      'mask',
+      'mask-image',
+    ];
     if (presentation.indexOf(key) === -1) return;
     if (key === 'background' && text.indexOf('url(') === -1) {
       text = 'url(' + text + ')';
@@ -2699,12 +3389,16 @@
     globalThis.__zipTriggerInlineStyle(element, text);
   }
 
-  globalThis.__zipStyleAttributeSet = triggerStyleAttribute as unknown as (...args: unknown[]) => unknown;
+  globalThis.__zipStyleAttributeSet = triggerStyleAttribute as unknown as (
+    ...args: unknown[]
+  ) => unknown;
   var previousAttributeSet = globalThis.__zipAttributeSet;
   if (typeof previousAttributeSet === 'function') {
     globalThis.__zipAttributeSet = function (element, name, value) {
       var result = previousAttributeSet.apply(this, arguments as unknown as unknown[]);
-      try { triggerStyleAttribute(element as Element | null | undefined, name, value); } catch (error) {}
+      try {
+        triggerStyleAttribute(element as Element | null | undefined, name, value);
+      } catch (error) {}
       return result;
     };
   }
@@ -2712,7 +3406,9 @@
   if (typeof previousAttributeSetNS === 'function') {
     globalThis.__zipAttributeSetNS = function (element, namespace, prefix, localName, value) {
       var result = previousAttributeSetNS.apply(this, arguments as unknown as unknown[]);
-      try { triggerStyleAttribute(element as Element | null | undefined, localName, value); } catch (error) {}
+      try {
+        triggerStyleAttribute(element as Element | null | undefined, localName, value);
+      } catch (error) {}
       return result;
     };
   }
@@ -2749,25 +3445,49 @@
       if (scopedKey !== undefined) return scopedKey;
     }
     var nodes = document_.querySelectorAll('style,link');
-    var parts: string[] = ['t=' + String((document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle === undefined
-      ? '' : (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle)];
+    var parts: string[] = [
+      't=' +
+        String(
+          (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle ===
+            undefined
+            ? ''
+            : (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle,
+        ),
+    ];
     for (var index = 0; index < nodes.length; index++) {
       var node = nodes[index];
       if (node!.localName === 'style') {
-        parts.push('s' + (styleElementTypeIsCss(node!) ? '1' : '0') +
-          '\u0001' + (node!.getAttribute('media') || '') +
-          '\u0001' + (styleMediaMatches(node!) ? '1' : '0') +
-          '\u0001' + (typeof node!.textContent === 'string' ? node!.textContent : '') +
-          '\u0001' + rulesKey(sheetRulesForNode(node!)));
+        parts.push(
+          's' +
+            (styleElementTypeIsCss(node!) ? '1' : '0') +
+            '\u0001' +
+            (node!.getAttribute('media') || '') +
+            '\u0001' +
+            (styleMediaMatches(node!) ? '1' : '0') +
+            '\u0001' +
+            (typeof node!.textContent === 'string' ? node!.textContent : '') +
+            '\u0001' +
+            rulesKey(sheetRulesForNode(node!)),
+        );
       } else if (node!.localName === 'link') {
-        parts.push('l' + (linkActive(node!) ? '1' : '0') +
-          '\u0001' + (node!.getAttribute('media') || '') +
-          '\u0001' + (styleMediaMatches(node!) ? '1' : '0') +
-          '\u0001' + (node!.getAttribute('rel') || '') +
-          '\u0001' + (node!.getAttribute('title') || '') +
-          '\u0001' + (node!.getAttribute('href') || '') +
-          '\u0001' + linkCssText(node!) +
-          '\u0001' + rulesKey(sheetRulesForNode(node!)));
+        parts.push(
+          'l' +
+            (linkActive(node!) ? '1' : '0') +
+            '\u0001' +
+            (node!.getAttribute('media') || '') +
+            '\u0001' +
+            (styleMediaMatches(node!) ? '1' : '0') +
+            '\u0001' +
+            (node!.getAttribute('rel') || '') +
+            '\u0001' +
+            (node!.getAttribute('title') || '') +
+            '\u0001' +
+            (node!.getAttribute('href') || '') +
+            '\u0001' +
+            linkCssText(node!) +
+            '\u0001' +
+            rulesKey(sheetRulesForNode(node!)),
+        );
       }
     }
     var key = parts.join('\u0000');
@@ -2782,14 +3502,17 @@
       return cached.rules;
     }
     var rules = parseRules(text);
-    STYLE_RULES.set(node, {text: text, rules: rules});
+    STYLE_RULES.set(node, { text: text, rules: rules });
     return rules;
   }
 
   function documentStylesheets(element: Element): unknown[] {
     var document_ = element.ownerDocument || globalThis.document;
-    if (document_ === null || document_ === undefined ||
-        typeof document_.querySelectorAll !== 'function') {
+    if (
+      document_ === null ||
+      document_ === undefined ||
+      typeof document_.querySelectorAll !== 'function'
+    ) {
       return [];
     }
     var key = stylesheetKey(document_);
@@ -2807,15 +3530,14 @@
         for (var at = 0; at < styleRules.length; at++) {
           rules.push(styleRules[at]);
         }
-      } else if (node!.localName === 'link' && linkActive(node!) &&
-          styleMediaMatches(node!)) {
+      } else if (node!.localName === 'link' && linkActive(node!) && styleMediaMatches(node!)) {
         var linkRules = sheetRulesForNode(node!);
         for (var pos = 0; pos < linkRules.length; pos++) {
           rules.push(linkRules[pos]);
         }
       }
     }
-    DOC_RULES.set(document_, {key: key, rules: rules});
+    DOC_RULES.set(document_, { key: key, rules: rules });
     return rules;
   }
 
@@ -2834,15 +3556,18 @@
     var nodes = document_.querySelectorAll('style,link');
     for (var index = 0; index < nodes.length; index++) {
       var node = nodes[index];
-      var text = node!.localName === 'style'
-        ? (typeof node!.textContent === 'string' ? node!.textContent : '')
-        : linkCssText(node!);
+      var text =
+        node!.localName === 'style'
+          ? typeof node!.textContent === 'string'
+            ? node!.textContent
+            : ''
+          : linkCssText(node!);
       if (text && /@keyframes|animation\s*:|transition\s*:/i.test(String(text))) {
         value = true;
         break;
       }
     }
-    ANIMATION_SHEETS.set(document_, {key: key, value: value});
+    ANIMATION_SHEETS.set(document_, { key: key, value: value });
     return value;
   }
 
@@ -2851,8 +3576,10 @@
       return false;
     }
     if (element.namespaceURI === SVG_NS) return true;
-    if (typeof globalThis.__zipElementHasAnimations === 'function' &&
-        globalThis.__zipElementHasAnimations(element)) {
+    if (
+      typeof globalThis.__zipElementHasAnimations === 'function' &&
+      globalThis.__zipElementHasAnimations(element)
+    ) {
       return true;
     }
     var styleText = textOf(element);
@@ -2872,13 +3599,14 @@
       if (scopedItems !== undefined) return scopedItems;
     }
     var items: StyleItem[] = [];
-    var animated = !SKIP_ANIMATED_LOOKUP &&
+    var animated =
+      !SKIP_ANIMATED_LOOKUP &&
       typeof globalThis.__zipSvgAnimatedValue === 'function' &&
       elementHasAnimations(element);
     var rules = documentStylesheets(element);
     for (var index = 0; index < rules.length; index++) {
       if (typeof (rules[index] as { selectorText?: unknown }).selectorText !== 'string') continue;
-      var selectors = ((rules[index] as { selectorText: string }).selectorText).split(',');
+      var selectors = (rules[index] as { selectorText: string }).selectorText.split(',');
       var matched = false;
       for (var at = 0; at < selectors.length; at++) {
         var selector = selectors[at]!.trim();
@@ -2893,22 +3621,24 @@
             if (element.namespaceURI === SVG_NS) {
               selectorMatched = element.hasAttribute(attrSelectorName);
             } else {
-              selectorMatched = element.hasAttribute(attrSelectorName) ||
+              selectorMatched =
+                element.hasAttribute(attrSelectorName) ||
                 element.hasAttribute(attrSelectorName.toLowerCase());
             }
           } else if (/^[A-Za-z][A-Za-z0-9-]*$/.test(selector)) {
             if (element.namespaceURI === SVG_NS) {
               selectorMatched = String(element.localName || '') === selector;
             } else {
-              selectorMatched = String(element.localName || '').toLowerCase() ===
-                selector.toLowerCase();
+              selectorMatched =
+                String(element.localName || '').toLowerCase() === selector.toLowerCase();
             }
           } else if (/^\.[A-Za-z_][A-Za-z0-9_-]*$/.test(selector)) {
             var classText = element.getAttribute('class');
             if (animated) {
               try {
                 var animatedClass = globalThis.__zipSvgAnimatedValue(element, 'class');
-                if (animatedClass !== null && animatedClass !== undefined) classText = String(animatedClass);
+                if (animatedClass !== null && animatedClass !== undefined)
+                  classText = String(animatedClass);
               } catch (error) {}
             }
             if (classText !== null && classText !== undefined) {
@@ -2931,8 +3661,7 @@
       if (!matched) continue;
       var declarations = (rules[index] as { declarations?: StyleItem[] }).declarations!;
       for (var pos = 0; pos < declarations.length; pos++) {
-        put(items, declarations[pos]!.name, declarations[pos]!.value,
-          declarations[pos]!.important);
+        put(items, declarations[pos]!.name, declarations[pos]!.value, declarations[pos]!.important);
       }
     }
     if (COMPUTED_SCOPE_SHEET_ITEMS !== null) {
@@ -2940,7 +3669,6 @@
     }
     return items;
   }
-
 
   function inlineItemsFor(element: Element): StyleItem[] {
     if (COMPUTED_SCOPE_INLINE !== null) {
@@ -3008,16 +3736,27 @@
     return value + 'px';
   }
 
-  function mathmlAttribute(element: Element | Node | null | undefined, name: string): string | null {
-    if (element === null || element === undefined ||
-        typeof (element as Element).getAttribute !== 'function') return null;
+  function mathmlAttribute(
+    element: Element | Node | null | undefined,
+    name: string,
+  ): string | null {
+    if (
+      element === null ||
+      element === undefined ||
+      typeof (element as Element).getAttribute !== 'function'
+    )
+      return null;
     var value = (element as Element).getAttribute(name);
     if (value === null || value === undefined) return null;
     return String(value).trim();
   }
   function isMathmlElement(element: Node | null | undefined): element is Element {
-    return element !== null && element !== undefined && element.nodeType === 1 &&
-      (element as Element).namespaceURI === MATHML_NS;
+    return (
+      element !== null &&
+      element !== undefined &&
+      element.nodeType === 1 &&
+      (element as Element).namespaceURI === MATHML_NS
+    );
   }
   function mathAccentAttr(element: Element, name: string): boolean {
     var value = mathmlAttribute(element, name);
@@ -3028,9 +3767,15 @@
     var childIndex = childElementIndex(parent, child);
     if (parentTag === 'mfrac') return true;
     if (parentTag === 'mroot') return childIndex === 1;
-    if (parentTag === 'msub' || parentTag === 'msup' || parentTag === 'msubsup' ||
-        parentTag === 'munder' || parentTag === 'mover' || parentTag === 'munderover' ||
-        parentTag === 'mmultiscripts') {
+    if (
+      parentTag === 'msub' ||
+      parentTag === 'msup' ||
+      parentTag === 'msubsup' ||
+      parentTag === 'munder' ||
+      parentTag === 'mover' ||
+      parentTag === 'munderover' ||
+      parentTag === 'mmultiscripts'
+    ) {
       return childIndex > 0;
     }
     return false;
@@ -3057,8 +3802,8 @@
         if (loweredStyle === 'true') return 'normal';
         if (loweredStyle === 'false') return 'compact';
       }
-      if (isMathmlElement(node.parentNode) &&
-          mathPositionCompact(node.parentNode, node)) return 'compact';
+      if (isMathmlElement(node.parentNode) && mathPositionCompact(node.parentNode, node))
+        return 'compact';
       var tag = String(node.localName || '').toLowerCase();
       if (tag === 'math') {
         var display = mathmlAttribute(node, 'display');
@@ -3090,8 +3835,7 @@
         increment = mathStyleOf(parent) === 'compact' ? 1 : 0;
       } else if (parentTag === 'mroot') {
         increment = childIndex === 1 ? 2 : 0;
-      } else if (parentTag === 'msub' || parentTag === 'msup' ||
-                 parentTag === 'msubsup') {
+      } else if (parentTag === 'msub' || parentTag === 'msup' || parentTag === 'msubsup') {
         increment = childIndex > 0 ? 1 : 0;
       } else if (parentTag === 'munder') {
         increment = childIndex > 0 && !mathAccentAttr(parent, 'accentunder') ? 1 : 0;
@@ -3209,18 +3953,15 @@
       else if (loweredStyle === 'false') hints.push(['math-style', 'compact']);
     }
     var scriptlevel = mathmlAttribute(element, 'scriptlevel');
-    if (scriptlevel !== null &&
-        (/^\d+$/.test(scriptlevel) || /^[+-]\d+$/.test(scriptlevel))) {
+    if (scriptlevel !== null && (/^\d+$/.test(scriptlevel) || /^[+-]\d+$/.test(scriptlevel))) {
       hints.push(['math-depth', String(mathDepthFor(element))]);
     }
     var mathvariant = mathmlAttribute(element, 'mathvariant');
-    if (mathvariant !== null && tag === 'mi' &&
-        mathvariant.toLowerCase() === 'normal') {
+    if (mathvariant !== null && tag === 'mi' && mathvariant.toLowerCase() === 'normal') {
       hints.push(['text-transform', 'none']);
     }
     return hints;
   }
-
 
   // Maps the presentational HTML attributes of one element to declarations.
   // They come from the rendering section of the HTML standard: dimension
@@ -3229,32 +3970,38 @@
     var tag = String(element.localName || '');
     var hints: [string, unknown][] = [];
     function add(name: string, value: unknown): void {
-      if (value !== null && value !== undefined) hints.push([name, value] as unknown as [string, unknown]);
+      if (value !== null && value !== undefined)
+        hints.push([name, value] as unknown as [string, unknown]);
     }
     if (element.namespaceURI === MATHML_NS) return mathmlHints(element) as [string, unknown][];
-    if ((tag === 'a' || tag === 'area') &&
-        typeof element.hasAttribute === 'function' && element.hasAttribute('href')) {
+    if (
+      (tag === 'a' || tag === 'area') &&
+      typeof element.hasAttribute === 'function' &&
+      element.hasAttribute('href')
+    ) {
       add('cursor', 'pointer');
     }
     if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return hints;
-    if ((tag === 'bdi' || htmlAttribute(element, 'dir') !== null) &&
-        typeof globalThis.__zipDirectionality === 'function') {
+    if (
+      (tag === 'bdi' || htmlAttribute(element, 'dir') !== null) &&
+      typeof globalThis.__zipDirectionality === 'function'
+    ) {
       add('direction', globalThis.__zipDirectionality(element));
     }
     if (tag === 'del') add('text-decoration-line', 'line-through');
     if (tag === 'ins') add('text-decoration-line', 'underline');
     var DIMENSIONS: Record<string, Record<string, boolean>> = {
-      hr: {width: true},
-      iframe: {width: true, height: true},
-      marquee: {width: true, height: true},
-      video: {width: true, height: true},
-      object: {width: true, height: true},
-      embed: {width: true, height: true},
-      img: {width: true, height: true},
-      td: {width: false, height: false},
-      table: {width: false, height: true},
-      tr: {height: true},
-      col: {width: true}
+      hr: { width: true },
+      iframe: { width: true, height: true },
+      marquee: { width: true, height: true },
+      video: { width: true, height: true },
+      object: { width: true, height: true },
+      embed: { width: true, height: true },
+      img: { width: true, height: true },
+      td: { width: false, height: false },
+      table: { width: false, height: true },
+      tr: { height: true },
+      col: { width: true },
     };
     var dimensions = DIMENSIONS[tag];
     if (dimensions !== undefined) {
@@ -3263,8 +4010,8 @@
         if (raw !== null) add(property, dimensionValue(raw, dimensions[property]!));
       }
     }
-    var inputImage = tag === 'input' &&
-      asciiLower(htmlAttribute(element, 'type') || '') === 'image';
+    var inputImage =
+      tag === 'input' && asciiLower(htmlAttribute(element, 'type') || '') === 'image';
     if (inputImage) {
       var inputWidth = htmlAttribute(element, 'width');
       if (inputWidth !== null) add('width', dimensionValue(inputWidth, true));
@@ -3273,8 +4020,12 @@
     }
     // A `<source width|height>` inside `<picture>` maps to the image beside
     // it when the image has no own value for the property.
-    if (tag === 'img' && element.parentNode !== null &&
-        element.parentNode !== undefined && (element.parentNode as Element).localName === 'picture') {
+    if (
+      tag === 'img' &&
+      element.parentNode !== null &&
+      element.parentNode !== undefined &&
+      (element.parentNode as Element).localName === 'picture'
+    ) {
       var sibling = element.previousElementSibling;
       while (sibling !== null && sibling !== undefined && sibling.localName === 'source') {
         if (htmlAttribute(element, 'width') === null) {
@@ -3289,8 +4040,13 @@
       }
     }
     // `hspace` and `vspace` map to margins on embedded content and marquees.
-    if (tag === 'embed' || tag === 'img' || tag === 'object' || tag === 'marquee' ||
-        (tag === 'input' && asciiLower(htmlAttribute(element, 'type') || '') === 'image')) {
+    if (
+      tag === 'embed' ||
+      tag === 'img' ||
+      tag === 'object' ||
+      tag === 'marquee' ||
+      (tag === 'input' && asciiLower(htmlAttribute(element, 'type') || '') === 'image')
+    ) {
       var hspace = htmlAttribute(element, 'hspace');
       if (hspace !== null) {
         var horizontal = dimensionValue(hspace, true);
@@ -3305,8 +4061,11 @@
       }
     }
     // The spacing and border attributes that map to pixel lengths.
-    if (tag === 'img' || tag === 'object' ||
-        (tag === 'input' && asciiLower(htmlAttribute(element, 'type') || '') === 'image')) {
+    if (
+      tag === 'img' ||
+      tag === 'object' ||
+      (tag === 'input' && asciiLower(htmlAttribute(element, 'type') || '') === 'image')
+    ) {
       var border = htmlAttribute(element, 'border');
       if (border !== null) {
         var width = pixelLengthValue(border);
@@ -3337,11 +4096,14 @@
       if (topMargin !== null) add('margin-top', pixelLengthValue(topMargin));
       // The margin attributes of a frame or an iframe map to its document body.
       var ownerDocument = element.ownerDocument;
-      var view = ownerDocument === null || ownerDocument === undefined
-        ? null : ownerDocument.defaultView;
+      var view =
+        ownerDocument === null || ownerDocument === undefined ? null : ownerDocument.defaultView;
       var frame = view === null || view === undefined ? null : view.frameElement;
-      if (frame !== null && frame !== undefined &&
-          (frame.localName === 'iframe' || frame.localName === 'frame')) {
+      if (
+        frame !== null &&
+        frame !== undefined &&
+        (frame.localName === 'iframe' || frame.localName === 'frame')
+      ) {
         var frameWidth = htmlAttribute(frame, 'marginwidth');
         if (frameWidth !== null) {
           var fw = pixelLengthValue(frameWidth);
@@ -3362,16 +4124,18 @@
   function parentElementOf(element: Element | null | undefined): Element | null {
     var parent = element ? element.parentNode : null;
     return parent !== null && parent !== undefined && parent.nodeType === 1
-      ? parent as Element : null;
+      ? (parent as Element)
+      : null;
   }
   function resolveAttrFunction(element: Element, raw: string): string | null {
-    var match = /^attr\(\s*([^,\s)]+)(?:\s+([^,)]+))?(?:\s*,\s*([^)]+))?\s*\)$/i.exec(String(raw).trim());
+    var match = /^attr\(\s*([^,\s)]+)(?:\s+([^,)]+))?(?:\s*,\s*([^)]+))?\s*\)$/i.exec(
+      String(raw).trim(),
+    );
     if (match === null) return raw;
     var attrName = match[1];
     var unit = match[2] === undefined ? '' : String(match[2]).trim();
     var fallback = match[3] === undefined ? null : String(match[3]).trim();
-    var value = typeof element.getAttribute === 'function'
-      ? element.getAttribute(attrName!) : null;
+    var value = typeof element.getAttribute === 'function' ? element.getAttribute(attrName!) : null;
     if (value === null || value === undefined || String(value).trim() === '') {
       return fallback;
     }
@@ -3380,20 +4144,33 @@
     return value;
   }
   var SKIP_ANIMATED_LOOKUP = false;
-  function elementRaw(element: Element | null | undefined, name: string, includeAttribute: boolean): { raw: string; source: string } | null {
+  function elementRaw(
+    element: Element | null | undefined,
+    name: string,
+    includeAttribute: boolean,
+  ): { raw: string; source: string } | null {
     if (element === null || element === undefined || element.nodeType !== 1) return null;
-    if (!SKIP_ANIMATED_LOOKUP && typeof globalThis.__zipSvgAnimatedValue === 'function' &&
-        elementHasAnimations(element)) {
+    if (
+      !SKIP_ANIMATED_LOOKUP &&
+      typeof globalThis.__zipSvgAnimatedValue === 'function' &&
+      elementHasAnimations(element)
+    ) {
       try {
-        var animated = globalThis.__zipSvgAnimatedValue(element, name === 'path-length' ? 'pathLength' : name);
+        var animated = globalThis.__zipSvgAnimatedValue(
+          element,
+          name === 'path-length' ? 'pathLength' : name,
+        );
         if (animated !== null && animated !== undefined) {
-          return {raw: String(animated), source: 'animation'};
+          return { raw: String(animated), source: 'animation' };
         }
       } catch (error) {}
     }
     var attribute = null;
-    if (includeAttribute && element.namespaceURI === SVG_NS &&
-        typeof element.getAttribute === 'function') {
+    if (
+      includeAttribute &&
+      element.namespaceURI === SVG_NS &&
+      typeof element.getAttribute === 'function'
+    ) {
       var attributeName = name === 'path-length' ? 'pathLength' : name;
       if (name === 'transform') {
         var localName = String(element.localName || '');
@@ -3404,7 +4181,7 @@
       }
       var rawAttribute = element.getAttribute(attributeName);
       if (rawAttribute !== null && rawAttribute !== undefined) {
-        attribute = {raw: String(rawAttribute), source: 'attr'};
+        attribute = { raw: String(rawAttribute), source: 'attr' };
       }
     }
     var inlineItems = inlineItemsFor(element);
@@ -3415,7 +4192,7 @@
         inlineValue = resolveAttrFunction(element, inlineValue);
         if (inlineValue === null) return null;
       }
-      return {raw: inlineValue, source: 'inline'};
+      return { raw: inlineValue, source: 'inline' };
     }
     var sheetItems = stylesheetItems(element);
     var sheetPosition = find(sheetItems, name);
@@ -3425,17 +4202,24 @@
         sheetValue = resolveAttrFunction(element, sheetValue);
         if (sheetValue === null) return null;
       }
-      return {raw: sheetValue, source: 'sheet'};
+      return { raw: sheetValue, source: 'sheet' };
     }
     return attribute;
   }
   function metaColorSchemeValue(element: Element): string {
-    var document_ = element && element.ownerDocument
-      ? element.ownerDocument : globalThis.document;
-    if (document_ === null || document_ === undefined ||
-        typeof document_.querySelectorAll !== 'function') return 'light';
+    var document_ = element && element.ownerDocument ? element.ownerDocument : globalThis.document;
+    if (
+      document_ === null ||
+      document_ === undefined ||
+      typeof document_.querySelectorAll !== 'function'
+    )
+      return 'light';
     var metas: NodeListOf<Element>;
-    try { metas = document_.querySelectorAll('meta'); } catch (error) { return 'light'; }
+    try {
+      metas = document_.querySelectorAll('meta');
+    } catch (error) {
+      return 'light';
+    }
     for (var index = 0; index < metas.length; index++) {
       var meta = metas[index];
       if (meta === null || meta === undefined || meta.nodeType !== 1) continue;
@@ -3445,7 +4229,10 @@
       if (String(name).trim().toLowerCase() !== 'color-scheme') continue;
       var content = meta.getAttribute('content');
       if (content === null || content === undefined) continue;
-      var tokens = String(content).trim().toLowerCase().split(/[\t\n\f\r ]+/);
+      var tokens = String(content)
+        .trim()
+        .toLowerCase()
+        .split(/[\t\n\f\r ]+/);
       var valid = tokens.length > 0;
       var hasLight = false;
       var hasDark = false;
@@ -3453,7 +4240,10 @@
         var token = tokens[at];
         if (token === 'light') hasLight = true;
         else if (token === 'dark') hasDark = true;
-        else if (token !== 'only' && token !== 'normal') { valid = false; break; }
+        else if (token !== 'only' && token !== 'normal') {
+          valid = false;
+          break;
+        }
       }
       if (!valid || (!hasLight && !hasDark && tokens.indexOf('normal') === -1)) continue;
       return hasDark && !hasLight ? 'dark' : 'light';
@@ -3475,12 +4265,10 @@
     return metaColorSchemeValue(element);
   }
   function canvasTextColor(element: Element): string {
-    return colorSchemeOf(element) === 'dark'
-      ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)';
+    return colorSchemeOf(element) === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)';
   }
   function canvasColor(element: Element): string {
-    return colorSchemeOf(element) === 'dark'
-      ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)';
+    return colorSchemeOf(element) === 'dark' ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)';
   }
   function computedColorOf(element: Element | null | undefined, depth: number): string {
     if (element === null || element === undefined || element.nodeType !== 1 || depth > 64) {
@@ -3491,21 +4279,30 @@
       var lower = String(found.raw).trim().toLowerCase();
       if (lower === 'canvastext') return canvasTextColor(element);
       if (lower === 'initial') return 'rgb(0, 0, 0)';
-      if (lower === 'inherit' || lower === 'unset' || lower === 'revert' ||
-          lower === 'currentcolor') {
+      if (
+        lower === 'inherit' ||
+        lower === 'unset' ||
+        lower === 'revert' ||
+        lower === 'currentcolor'
+      ) {
         return computedColorOf(element.parentNode as Element | null, depth + 1);
       }
-      if (typeof globalThis.__zipParseColorValue === 'function' &&
-          typeof globalThis.__zipSerializeCssColor === 'function' &&
-          /\bfrom\b/i.test(String(found.raw))) {
+      if (
+        typeof globalThis.__zipParseColorValue === 'function' &&
+        typeof globalThis.__zipSerializeCssColor === 'function' &&
+        /\bfrom\b/i.test(String(found.raw))
+      ) {
         var relative = globalThis.__zipParseColorValue(String(found.raw), element);
         if (relative !== null) {
           return globalThis.__zipSerializeCssColor(relative, true) as string;
         }
       }
       var normalized = normalizeColor(found.raw);
-      if (normalized !== null && normalized !== 'currentcolor' &&
-          CMS_KEYWORDS[normalized] !== true) {
+      if (
+        normalized !== null &&
+        normalized !== 'currentcolor' &&
+        CMS_KEYWORDS[normalized] !== true
+      ) {
         var named = namedColorToRgb(normalized);
         if (named !== null) return named;
         return normalized;
@@ -3515,25 +4312,29 @@
       var mathcolor = mathmlAttribute(element, 'mathcolor');
       if (mathcolor !== null && mathcolor !== '') {
         var mathNormalized = normalizeColor(mathcolor);
-        if (mathNormalized !== null && mathNormalized !== 'currentcolor' &&
-            CMS_KEYWORDS[mathNormalized] !== true) {
+        if (
+          mathNormalized !== null &&
+          mathNormalized !== 'currentcolor' &&
+          CMS_KEYWORDS[mathNormalized] !== true
+        ) {
           var mathNamed = namedColorToRgb(mathNormalized);
           if (mathNamed !== null) return mathNamed;
           return mathNormalized;
         }
       }
     }
-    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-        element.localName === 'hr') {
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'hr') {
       return 'gray';
     }
-    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-        element.localName === 'dialog') {
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'dialog') {
       return canvasTextColor(element);
     }
     var parentColorNode = element.parentNode;
-    if (parentColorNode === null || parentColorNode === undefined ||
-        parentColorNode.nodeType !== 1) {
+    if (
+      parentColorNode === null ||
+      parentColorNode === undefined ||
+      parentColorNode.nodeType !== 1
+    ) {
       return canvasTextColor(element);
     }
     return computedColorOf(parentColorNode as Element, depth + 1);
@@ -3548,7 +4349,7 @@
     var number = Number(match[1]);
     var unit = match[2]!.toLowerCase();
     if (unit === '' || unit === 'px') return number;
-    if (unit === '%') return parentSize * number / 100;
+    if (unit === '%') return (parentSize * number) / 100;
     if (unit === 'em') return parentSize * number;
     if (unit === 'rem') return 16 * number;
     if (unit === 'ex' || unit === 'ch') return parentSize * number * 0.5;
@@ -3574,7 +4375,9 @@
         var shorthandFound = elementRaw(current, 'font', current!.namespaceURI === SVG_NS);
         if (shorthandFound !== null) {
           var shorthandText = String(shorthandFound.raw).trim();
-          var sizeMatch = /(?:^|\s)([0-9.]+(?:px|pt|pc|cm|mm|in|em|rem|%))(?:\s|\/|$)/i.exec(shorthandText);
+          var sizeMatch = /(?:^|\s)([0-9.]+(?:px|pt|pc|cm|mm|in|em|rem|%))(?:\s|\/|$)/i.exec(
+            shorthandText,
+          );
           if (sizeMatch !== null) rawSize = sizeMatch[1]!;
         }
       }
@@ -3589,7 +4392,8 @@
         if (mathmlNode) {
           var nodeDepth = mathDepthFor(current!);
           var parentDepth = isMathmlElement(current!.parentNode as Element)
-            ? mathDepthFor(current!.parentNode as Element) : 0;
+            ? mathDepthFor(current!.parentNode as Element)
+            : 0;
           var depthDelta = nodeDepth - parentDepth;
           if (depthDelta !== 0) size = size * Math.pow(0.71, depthDelta);
         }
@@ -3641,12 +4445,11 @@
       }
       return computedMathLength(text, fontSize, false);
     }
-    return computedMathLength(text, fontSize,
-      name === 'letter-spacing' || name === 'word-spacing');
+    return computedMathLength(text, fontSize, name === 'letter-spacing' || name === 'word-spacing');
   }
   function mathRootDefaults(items: StyleItem[], fontSize: number): void {
     var defaults: Record<string, string> = {
-      'direction': 'ltr',
+      direction: 'ltr',
       'writing-mode': 'horizontal-tb',
       'font-family': 'math',
       'text-indent': '0px',
@@ -3654,7 +4457,7 @@
       'line-height': 'normal',
       'word-spacing': '0px',
       'font-style': 'normal',
-      'font-weight': '400'
+      'font-weight': '400',
     };
     var names = Object.keys(defaults);
     for (var index = 0; index < names.length; index++) {
@@ -3683,7 +4486,7 @@
       depth++;
     }
     if (svg === null) {
-      return {width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768};
+      return { width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768 };
     }
     function dimension(name: string, fallback: number): number {
       if (svg === null || typeof svg.getAttribute !== 'function') return fallback;
@@ -3695,15 +4498,15 @@
       var unit = match[2]!.toLowerCase();
       if (unit === '' || unit === 'px') return number > 0 ? number : fallback;
       if (unit === '%') {
-        var extent = name === 'width' ? (globalThis.innerWidth || 1024)
-          : (globalThis.innerHeight || 768);
-        return number > 0 ? number * extent / 100 : fallback;
+        var extent =
+          name === 'width' ? globalThis.innerWidth || 1024 : globalThis.innerHeight || 768;
+        return number > 0 ? (number * extent) / 100 : fallback;
       }
-      var factor = lengthFactor(unit, {fontSize: 16});
+      var factor = lengthFactor(unit, { fontSize: 16 });
       if (factor === null) return fallback;
       return number > 0 ? number * factor : fallback;
     }
-    return {width: dimension('width', 300), height: dimension('height', 150)};
+    return { width: dimension('width', 300), height: dimension('height', 150) };
   }
   function sizingResolved(element: Element, name: string): boolean {
     if (name !== 'width' && name !== 'height') return false;
@@ -3711,15 +4514,29 @@
     return local === 'rect' || local === 'image' || local === 'foreignObject';
   }
   var SVG_NON_RENDERED: Record<string, boolean> = {
-    defs: true, title: true, desc: true, metadata: true, symbol: true,
-    marker: true, clipPath: true, mask: true, linearGradient: true,
-    radialGradient: true, pattern: true, script: true, style: true, filter: true
+    defs: true,
+    title: true,
+    desc: true,
+    metadata: true,
+    symbol: true,
+    marker: true,
+    clipPath: true,
+    mask: true,
+    linearGradient: true,
+    radialGradient: true,
+    pattern: true,
+    script: true,
+    style: true,
+    filter: true,
   };
   function inNonRenderedSvg(element: Element): boolean {
     var node: Node | null = element;
     while (node !== null && node !== undefined && node.nodeType === 1) {
-      if ((node as Element).namespaceURI === SVG_NS &&
-          SVG_NON_RENDERED[String((node as Element).localName || '')] === true) return true;
+      if (
+        (node as Element).namespaceURI === SVG_NS &&
+        SVG_NON_RENDERED[String((node as Element).localName || '')] === true
+      )
+        return true;
       node = node.parentNode;
     }
     return false;
@@ -3727,8 +4544,13 @@
   function sizingDefFor(element: Element, name: string): SvgDef {
     if (name === 'width' || name === 'height') {
       if (sizingResolved(element, name)) return SVG_DEFS[name]!;
-      return {kind: 'length', allowAuto: true, resolvePercent: false,
-        initial: 'auto', axis: name === 'height' ? 'height' : 'width'};
+      return {
+        kind: 'length',
+        allowAuto: true,
+        resolvePercent: false,
+        initial: 'auto',
+        axis: name === 'height' ? 'height' : 'width',
+      };
     }
     return SVG_DEFS[name]!;
   }
@@ -3751,11 +4573,17 @@
     } else if (name === 'd') {
       includeAttribute = localName === 'path';
     } else if (name === 'x' || name === 'y' || name === 'width' || name === 'height') {
-      includeAttribute = localName === 'rect' || localName === 'image' ||
-        localName === 'foreignObject' || localName === 'use';
+      includeAttribute =
+        localName === 'rect' ||
+        localName === 'image' ||
+        localName === 'foreignObject' ||
+        localName === 'use';
     } else if (name === 'fill') {
-      includeAttribute = localName !== 'animate' && localName !== 'animateMotion' &&
-        localName !== 'animateTransform' && localName !== 'set';
+      includeAttribute =
+        localName !== 'animate' &&
+        localName !== 'animateMotion' &&
+        localName !== 'animateTransform' &&
+        localName !== 'set';
     }
     var found = elementRaw(element, name, includeAttribute);
     if (found === null && name === 'font-family') {
@@ -3764,15 +4592,22 @@
         var fontFound = elementRaw(fontNode, 'font', fontNode.namespaceURI === SVG_NS);
         if (fontFound !== null) {
           var fontText = String(fontFound.raw).trim();
-          var familyMatch = /(?:^|\s)(?:[0-9.]+(?:px|pt|pc|cm|mm|in|em|rem|%))(?:\s*\/\s*[^\s]+)?\s+([\s\S]+)$/i.exec(fontText);
+          var familyMatch =
+            /(?:^|\s)(?:[0-9.]+(?:px|pt|pc|cm|mm|in|em|rem|%))(?:\s*\/\s*[^\s]+)?\s+([\s\S]+)$/i.exec(
+              fontText,
+            );
           if (familyMatch !== null) return familyMatch[1]!.trim();
         }
         fontNode = parentElementOf(fontNode);
       }
     }
-    if (found === null && name === 'cursor' &&
-        (localName === 'a' || localName === 'area') &&
-        typeof element.hasAttribute === 'function' && element.hasAttribute('href')) {
+    if (
+      found === null &&
+      name === 'cursor' &&
+      (localName === 'a' || localName === 'area') &&
+      typeof element.hasAttribute === 'function' &&
+      element.hasAttribute('href')
+    ) {
       return 'pointer';
     }
     if (found !== null) {
@@ -3780,21 +4615,23 @@
       var lower = text.toLowerCase();
       if (lower === 'inherit') {
         var inheritParent = parentElementOf(element);
-        return inheritParent === null ? def.initial
+        return inheritParent === null
+          ? def.initial
           : specifiedSvgValue(inheritParent, name, depth + 1);
       }
       if (lower === 'initial' || lower === 'revert') return def.initial;
       if (lower === 'unset') {
         if (!def.inherited) return def.initial;
         var unsetParent = parentElementOf(element);
-        return unsetParent === null ? def.initial
-          : specifiedSvgValue(unsetParent, name, depth + 1);
+        return unsetParent === null ? def.initial : specifiedSvgValue(unsetParent, name, depth + 1);
       }
-      var mode = found.source === 'attr' ||
-        (found.source === 'animation' && (def.kind === 'd' || def.geom)) ? 'attribute' : 'specified';
+      var mode =
+        found.source === 'attr' || (found.source === 'animation' && (def.kind === 'd' || def.geom))
+          ? 'attribute'
+          : 'specified';
       var normalized;
       if (name === 'width' || name === 'height') {
-        normalized = normalizeLength(def, text, mode, {fontSize: 16});
+        normalized = normalizeLength(def, text, mode, { fontSize: 16 });
       } else {
         if (name === 'path-length' && /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) {
           text += 'px';
@@ -3816,16 +4653,27 @@
     var base = '';
     try {
       var document_ = element.ownerDocument || globalThis.document;
-      base = document_ && typeof document_.baseURI === 'string'
-        ? document_.baseURI : (globalThis.location ? globalThis.location.href : '');
-    } catch (error) { base = ''; }
+      base =
+        document_ && typeof document_.baseURI === 'string'
+          ? document_.baseURI
+          : globalThis.location
+            ? globalThis.location.href
+            : '';
+    } catch (error) {
+      base = '';
+    }
     if (base === '' || typeof globalThis.URL !== 'function') return value;
-    return value.replace(/url\(\s*([\"']?)([^\"')]*)\1\s*\)/gi,
+    return value.replace(
+      /url\(\s*([\"']?)([^\"')]*)\1\s*\)/gi,
       function (whole: string, quote: string, href: string): string {
         if (href === '' || href.charAt(0) === '#') return whole;
-        try { return 'url(\"' + new globalThis.URL(href, base).href + '\")'; }
-        catch (error) { return whole; }
-      });
+        try {
+          return 'url(\"' + new globalThis.URL(href, base).href + '\")';
+        } catch (error) {
+          return whole;
+        }
+      },
+    );
   }
   function absolutizeUrlValue(value: string, element: Element): string {
     if (typeof value !== 'string' || value.indexOf('url(') !== 0) return value;
@@ -3835,8 +4683,12 @@
     if (href === '') return value;
     try {
       var document_ = element.ownerDocument || globalThis.document;
-      var base = document_ && typeof document_.baseURI === 'string'
-        ? document_.baseURI : (globalThis.location ? globalThis.location.href : '');
+      var base =
+        document_ && typeof document_.baseURI === 'string'
+          ? document_.baseURI
+          : globalThis.location
+            ? globalThis.location.href
+            : '';
       if (base !== '' && typeof globalThis.URL === 'function') {
         var resolved = new globalThis.URL(href!, base).href;
         return 'url("' + resolved + '")' + value.slice(match[0].length);
@@ -3844,7 +4696,18 @@
     } catch (error) {}
     return value;
   }
-  function computedSvgValue(name: string, specified: string, element: Element, ctx: { resolvePercent?: boolean; fontSize?: number; rootFontSize?: number; viewport?: { width: number; height: number } }, colorValue: string): string {
+  function computedSvgValue(
+    name: string,
+    specified: string,
+    element: Element,
+    ctx: {
+      resolvePercent?: boolean;
+      fontSize?: number;
+      rootFontSize?: number;
+      viewport?: { width: number; height: number };
+    },
+    colorValue: string,
+  ): string {
     if (name === 'baseline-source') return 'auto';
     var def = sizingDefFor(element, name);
     if (def.kind === 'transform') {
@@ -3855,8 +4718,10 @@
       var pathText = specified;
       var wrapped = /^path\(\s*"([\s\S]*)"\s*\)$/i.exec(specified);
       if (wrapped !== null) pathText = wrapped[1]!;
-      var formatted = typeof globalThis.__zipSvgPathAbsoluteString === 'function'
-        ? (globalThis.__zipSvgPathAbsoluteString(pathText) as string | null) : null;
+      var formatted =
+        typeof globalThis.__zipSvgPathAbsoluteString === 'function'
+          ? (globalThis.__zipSvgPathAbsoluteString(pathText) as string | null)
+          : null;
       if (formatted === null || formatted === undefined || formatted === '') return 'none';
       return 'path("' + formatted.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")';
     }
@@ -3904,7 +4769,10 @@
       var ch = text.charAt(i);
       if (ch === '(') depth += 1;
       else if (ch === ')') depth -= 1;
-      else if (ch === ',' && depth === 0) { head = text.slice(0, i); break; }
+      else if (ch === ',' && depth === 0) {
+        head = text.slice(0, i);
+        break;
+      }
     }
     var match = /url\(\s*(['"]?)([^'")]*)\1\s*\)/i.exec(head);
     if (match !== null) return match[0];
@@ -3915,16 +4783,18 @@
     return 'none';
   }
 
-
-  interface StyleItem { name: string; value: string; important: boolean; }
+  interface StyleItem {
+    name: string;
+    value: string;
+    important: boolean;
+  }
 
   // The color of a `background` shorthand value, or null when it has none.
   function backgroundShorthandColor(raw: unknown): string | null {
     var text = String(raw).trim();
     if (text === '') return null;
     var lower = text.toLowerCase();
-    if (lower === 'inherit' || lower === 'initial' || lower === 'unset' ||
-        lower === 'revert') {
+    if (lower === 'inherit' || lower === 'initial' || lower === 'unset' || lower === 'revert') {
       return null;
     }
     var direct = computedBackgroundColor(text);
@@ -3954,8 +4824,8 @@
   }
 
   function systemLanguageMatches(element: Element): boolean {
-    var raw: string | null = typeof element.getAttribute === 'function'
-      ? element.getAttribute('systemLanguage') : null;
+    var raw: string | null =
+      typeof element.getAttribute === 'function' ? element.getAttribute('systemLanguage') : null;
     if (raw === null || raw === undefined) return true;
     var value = String(raw).trim();
     if (value === '') return false;
@@ -3980,8 +4850,8 @@
       for (var r = 0; r < ranges.length; r++) {
         var range = String(ranges[r]).trim().toLowerCase();
         if (range === '') continue;
-        if (tag === range || tag.indexOf(range + '-') === 0 ||
-            range.indexOf(tag + '-') === 0) return true;
+        if (tag === range || tag.indexOf(range + '-') === 0 || range.indexOf(tag + '-') === 0)
+          return true;
       }
     }
     return false;
@@ -4003,8 +4873,13 @@
       if (node.namespaceURI === SVG_NS) {
         if (!systemLanguageMatches(node)) return false;
         var parent: Element | null = node.parentNode as Element | null;
-        if (parent !== null && parent !== undefined && parent.nodeType === 1 &&
-            parent.namespaceURI === SVG_NS && parent.localName === 'switch') {
+        if (
+          parent !== null &&
+          parent !== undefined &&
+          parent.nodeType === 1 &&
+          parent.namespaceURI === SVG_NS &&
+          parent.localName === 'switch'
+        ) {
           if (switchActiveChild(parent) !== node) return false;
         }
       }
@@ -4014,7 +4889,9 @@
     return true;
   }
   function computedItems(element: Element, pseudo: string): StyleItem[] {
-    var previousSkipAnimation = (globalThis as unknown as { __zipSkipCssAnimationLookup: boolean | undefined }).__zipSkipCssAnimationLookup;
+    var previousSkipAnimation = (
+      globalThis as unknown as { __zipSkipCssAnimationLookup: boolean | undefined }
+    ).__zipSkipCssAnimationLookup;
     var previousKeys = COMPUTED_SCOPE_KEYS;
     var previousSheetItems = COMPUTED_SCOPE_SHEET_ITEMS;
     var previousInline = COMPUTED_SCOPE_INLINE;
@@ -4023,13 +4900,16 @@
     if (COMPUTED_SCOPE_INLINE === null) COMPUTED_SCOPE_INLINE = new Map();
     var document_ = element.ownerDocument || globalThis.document;
     var styleText = textOf(element);
-    (globalThis as unknown as { __zipSkipCssAnimationLookup: boolean }).__zipSkipCssAnimationLookup =
-      !(styleText && /animation|transition/i.test(styleText)) &&
-      !documentHasAnimations(document_);
+    (
+      globalThis as unknown as { __zipSkipCssAnimationLookup: boolean }
+    ).__zipSkipCssAnimationLookup =
+      !(styleText && /animation|transition/i.test(styleText)) && !documentHasAnimations(document_);
     try {
       return computedItemsInner(element, pseudo);
     } finally {
-      (globalThis as unknown as { __zipSkipCssAnimationLookup: boolean | undefined }).__zipSkipCssAnimationLookup = previousSkipAnimation;
+      (
+        globalThis as unknown as { __zipSkipCssAnimationLookup: boolean | undefined }
+      ).__zipSkipCssAnimationLookup = previousSkipAnimation;
       COMPUTED_SCOPE_KEYS = previousKeys;
       COMPUTED_SCOPE_SHEET_ITEMS = previousSheetItems;
       COMPUTED_SCOPE_INLINE = previousInline;
@@ -4057,63 +4937,81 @@
       put(items, inline[at]!.name, inline[at]!.value, inline[at]!.important);
     }
     if (find(items, 'direction') === -1) {
-      var directionParent: Node | null = element.assignedSlot !== null &&
-        element.assignedSlot !== undefined ? element.assignedSlot : element.parentNode;
-      if (directionParent !== null && directionParent !== undefined &&
-          directionParent.nodeType === 11 &&
-          (directionParent as ShadowRoot).host !== null &&
-          (directionParent as ShadowRoot).host !== undefined) {
+      var directionParent: Node | null =
+        element.assignedSlot !== null && element.assignedSlot !== undefined
+          ? element.assignedSlot
+          : element.parentNode;
+      if (
+        directionParent !== null &&
+        directionParent !== undefined &&
+        directionParent.nodeType === 11 &&
+        (directionParent as ShadowRoot).host !== null &&
+        (directionParent as ShadowRoot).host !== undefined
+      ) {
         directionParent = (directionParent as ShadowRoot).host;
       }
       var inheritedDirection = 'ltr';
-      if (directionParent !== null && directionParent !== undefined &&
-          directionParent.nodeType === 1) {
+      if (
+        directionParent !== null &&
+        directionParent !== undefined &&
+        directionParent.nodeType === 1
+      ) {
         var parentDirectionItems = computedItems(directionParent as Element, '');
         var parentDirectionPosition = find(parentDirectionItems, 'direction');
         if (parentDirectionPosition !== -1) {
           var parentDirection = String(parentDirectionItems[parentDirectionPosition]!.value)
-            .trim().toLowerCase();
+            .trim()
+            .toLowerCase();
           if (parentDirection === 'rtl') inheritedDirection = 'rtl';
         }
       }
       put(items, 'direction', inheritedDirection, false);
     }
-    if (typeof globalThis.__zipSvgAnimatedValue === 'function' &&
-        elementHasAnimations(element)) {
+    if (typeof globalThis.__zipSvgAnimatedValue === 'function' && elementHasAnimations(element)) {
       var animatedNames = ['display', 'position', 'float'];
       for (var ai = 0; ai < animatedNames.length; ai++) {
         var animatedName = animatedNames[ai];
         if (find(items, animatedName!) !== -1) continue;
         try {
           var animatedValue = globalThis.__zipSvgAnimatedValue(element, animatedName);
-          if (animatedValue !== null && animatedValue !== undefined &&
-              String(animatedValue).trim() !== '') {
+          if (
+            animatedValue !== null &&
+            animatedValue !== undefined &&
+            String(animatedValue).trim() !== ''
+          ) {
             put(items, animatedName!, String(animatedValue).trim(), false);
           }
         } catch (error) {}
       }
     }
-    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-        inNonRenderedSvg(element)) {
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' && inNonRenderedSvg(element)) {
       if (find(items, 'width') === -1) put(items, 'width', 'auto', false);
       if (find(items, 'height') === -1) put(items, 'height', 'auto', false);
     }
-    if (find(items, 'display') === -1 && element.namespaceURI === SVG_NS &&
-        typeof element.getAttribute === 'function') {
+    if (
+      find(items, 'display') === -1 &&
+      element.namespaceURI === SVG_NS &&
+      typeof element.getAttribute === 'function'
+    ) {
       var displayAttribute = element.getAttribute('display');
-      if (displayAttribute !== null && displayAttribute !== undefined &&
-          String(displayAttribute).trim() !== '') {
+      if (
+        displayAttribute !== null &&
+        displayAttribute !== undefined &&
+        String(displayAttribute).trim() !== ''
+      ) {
         put(items, 'display', String(displayAttribute).trim(), false);
       }
     }
     if (find(items, 'display') === -1) {
       var displayValue = defaultDisplay(element);
-      if (typeof globalThis.__zipSvgAnimatedValue === 'function' &&
-          elementHasAnimations(element)) {
+      if (typeof globalThis.__zipSvgAnimatedValue === 'function' && elementHasAnimations(element)) {
         try {
           var animatedDisplay = globalThis.__zipSvgAnimatedValue(element, 'display');
-          if (animatedDisplay !== null && animatedDisplay !== undefined &&
-              String(animatedDisplay).trim() !== '') {
+          if (
+            animatedDisplay !== null &&
+            animatedDisplay !== undefined &&
+            String(animatedDisplay).trim() !== ''
+          ) {
             displayValue = String(animatedDisplay).trim();
           }
         } catch (error) {}
@@ -4123,15 +5021,21 @@
     if (element.namespaceURI === SVG_NS && !conditionalAllowed(element)) {
       put(items, 'display', 'none', false);
     }
-    var dialogElement = element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-      element.localName === 'dialog';
+    var dialogElement =
+      element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'dialog';
     var dialogModal = false;
     if (dialogElement && typeof element.matches === 'function') {
-      try { dialogModal = element.matches(':modal') === true; } catch (error) {}
+      try {
+        dialogModal = element.matches(':modal') === true;
+      } catch (error) {}
     }
     if (find(items, 'visibility') === -1) {
-      put(items, 'visibility', dialogModal ? 'visible' :
-        inherited(element, 'visibility', 'visible'), false);
+      put(
+        items,
+        'visibility',
+        dialogModal ? 'visible' : inherited(element, 'visibility', 'visible'),
+        false,
+      );
     }
     if (dialogElement) {
       var positionIndex = find(items, 'position');
@@ -4159,17 +5063,23 @@
         put(items, 'border-width', '2px', false);
       }
     }
-    var popoverElement = element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-      typeof element.hasAttribute === 'function' && element.hasAttribute('popover');
+    var popoverElement =
+      element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+      typeof element.hasAttribute === 'function' &&
+      element.hasAttribute('popover');
     var popoverOpen = false;
     if (popoverElement && typeof element.matches === 'function') {
-      try { popoverOpen = element.matches(':popover-open') === true; } catch (error) {}
+      try {
+        popoverOpen = element.matches(':popover-open') === true;
+      } catch (error) {}
     }
     if (popoverOpen) {
       if (find(items, 'position') === -1) put(items, 'position', 'fixed', false);
       if (find(items, 'inset') === -1) {
-        if (find(items, 'top') === -1 && find(items, 'bottom') === -1) put(items, 'top', '0', false);
-        if (find(items, 'left') === -1 && find(items, 'right') === -1) put(items, 'left', '0', false);
+        if (find(items, 'top') === -1 && find(items, 'bottom') === -1)
+          put(items, 'top', '0', false);
+        if (find(items, 'left') === -1 && find(items, 'right') === -1)
+          put(items, 'left', '0', false);
       }
       if (find(items, 'overflow') === -1) put(items, 'overflow', 'auto', false);
     }
@@ -4180,15 +5090,21 @@
     put(items, 'color', computedColor, false);
     var colorPosition = find(items, 'color');
     if (colorPosition !== -1) {
-      var colorMatch = /^rgba\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*(?:,\s*1(?:\.0+)?\s*)?\)$/i.exec(items[colorPosition]!.value);
+      var colorMatch =
+        /^rgba\(\s*([0-9]+)\s*,\s*([0-9]+)\s*,\s*([0-9]+)\s*(?:,\s*1(?:\.0+)?\s*)?\)$/i.exec(
+          items[colorPosition]!.value,
+        );
       if (colorMatch !== null) {
-        items[colorPosition]!.value = 'rgb(' + colorMatch[1] + ', ' + colorMatch[2] + ', ' + colorMatch[3] + ')';
+        items[colorPosition]!.value =
+          'rgb(' + colorMatch[1] + ', ' + colorMatch[2] + ', ' + colorMatch[3] + ')';
       }
     }
     if (find(items, 'background-color') === -1 && find(items, 'background') === -1) {
       var defaultBackground = 'rgba(0, 0, 0, 0)';
-      if (element.namespaceURI === MATHML_NS &&
-          String(element.localName || '').toLowerCase() === 'merror') {
+      if (
+        element.namespaceURI === MATHML_NS &&
+        String(element.localName || '').toLowerCase() === 'merror'
+      ) {
         defaultBackground = 'rgb(255, 255, 224)';
       }
       put(items, 'background-color', dialogElement ? 'Canvas' : defaultBackground, false);
@@ -4213,15 +5129,14 @@
     }
     if (find(items, 'background-image') === -1) {
       var shorthandPos = find(items, 'background');
-      var shorthandImage = shorthandPos !== -1
-        ? backgroundShorthandImage(items[shorthandPos]!.value) : 'none';
+      var shorthandImage =
+        shorthandPos !== -1 ? backgroundShorthandImage(items[shorthandPos]!.value) : 'none';
       put(items, 'background-image', shorthandImage, false);
     }
     if (find(items, 'content-visibility') === -1) {
       put(items, 'content-visibility', hiddenUntilFound(element) ? 'hidden' : 'visible', false);
     }
-    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-        element.localName === 'canvas') {
+    if (element.namespaceURI === 'http://www.w3.org/1999/xhtml' && element.localName === 'canvas') {
       if (find(items, 'width') === -1) {
         put(items, 'width', canvasDimension(element, 'width', 300) + 'px', false);
       }
@@ -4261,14 +5176,20 @@
           mathDisplayValue = 'none';
         }
         var mathPositionPos = find(items, 'position');
-        var mathPositionValue = mathPositionPos === -1 ? 'static'
-          : String(items[mathPositionPos]!.value).trim().toLowerCase();
+        var mathPositionValue =
+          mathPositionPos === -1
+            ? 'static'
+            : String(items[mathPositionPos]!.value).trim().toLowerCase();
         var mathFloatPos = find(items, 'float');
-        var mathFloatValue = mathFloatPos === -1 ? 'none'
-          : String(items[mathFloatPos]!.value).trim().toLowerCase();
-        if ((mathPositionValue === 'absolute' || mathPositionValue === 'fixed' ||
-             mathFloatValue === 'left' || mathFloatValue === 'right') &&
-            (mathDisplayValue === 'inline' || mathDisplayValue === 'inline-block')) {
+        var mathFloatValue =
+          mathFloatPos === -1 ? 'none' : String(items[mathFloatPos]!.value).trim().toLowerCase();
+        if (
+          (mathPositionValue === 'absolute' ||
+            mathPositionValue === 'fixed' ||
+            mathFloatValue === 'left' ||
+            mathFloatValue === 'right') &&
+          (mathDisplayValue === 'inline' || mathDisplayValue === 'inline-block')
+        ) {
           put(items, 'display', 'block', false);
         }
       }
@@ -4277,13 +5198,17 @@
         if (mathTag === 'mi') {
           put(items, 'text-transform', 'math-auto', false);
         } else {
-          var inheritedTransform = inherited(element.parentNode as Element, 'text-transform', 'none');
+          var inheritedTransform = inherited(
+            element.parentNode as Element,
+            'text-transform',
+            'none',
+          );
           put(items, 'text-transform', inheritedTransform, false);
         }
       }
       var mathDirPos = find(items, 'direction');
-      var mathRtl = mathDirPos !== -1 &&
-        String(items[mathDirPos]!.value).trim().toLowerCase() === 'rtl';
+      var mathRtl =
+        mathDirPos !== -1 && String(items[mathDirPos]!.value).trim().toLowerCase() === 'rtl';
       var inlineStart = mathRtl ? 'right' : 'left';
       var inlineEnd = mathRtl ? 'left' : 'right';
       var logicalPrefixes = ['padding', 'margin'];
@@ -4311,14 +5236,17 @@
             put(items, prefix + '-bottom', blockValue, blockImportant);
           }
         }
-        if (prefix === 'padding' && mathTag === 'mfrac' &&
-            find(items, 'padding') === -1 &&
-            find(items, 'padding-inline') === -1 &&
-            find(items, 'padding-block') === -1 &&
-            find(items, 'padding-left') === -1 &&
-            find(items, 'padding-right') === -1 &&
-            find(items, 'padding-inline-start') === -1 &&
-            find(items, 'padding-inline-end') === -1) {
+        if (
+          prefix === 'padding' &&
+          mathTag === 'mfrac' &&
+          find(items, 'padding') === -1 &&
+          find(items, 'padding-inline') === -1 &&
+          find(items, 'padding-block') === -1 &&
+          find(items, 'padding-left') === -1 &&
+          find(items, 'padding-right') === -1 &&
+          find(items, 'padding-inline-start') === -1 &&
+          find(items, 'padding-inline-end') === -1
+        ) {
           put(items, 'padding-left', '1px', false);
           put(items, 'padding-right', '1px', false);
         }
@@ -4326,7 +5254,7 @@
           [prefix + '-block-start', prefix + '-top'],
           [prefix + '-block-end', prefix + '-bottom'],
           [prefix + '-inline-start', prefix + '-' + inlineStart],
-          [prefix + '-inline-end', prefix + '-' + inlineEnd]
+          [prefix + '-inline-end', prefix + '-' + inlineEnd],
         ];
         for (var sm = 0; sm < sideMap.length; sm++) {
           var logPos = find(items, sideMap[sm]![0]!);
@@ -4346,18 +5274,22 @@
     }
     if (element.namespaceURI === 'http://www.w3.org/1999/xhtml') {
       var htmlCtx = {
-        fontSize: preFontSize, rootFontSize: preRootFontSize,
-        viewport: {width: globalThis.innerWidth || 1024,
-                   height: globalThis.innerHeight || 768}
+        fontSize: preFontSize,
+        rootFontSize: preRootFontSize,
+        viewport: { width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768 },
       };
-      var htmlLengthDef = {kind: 'length', unitless: 'number'};
+      var htmlLengthDef = { kind: 'length', unitless: 'number' };
       var htmlLengths = ['width', 'height'];
       for (var hlIndex = 0; hlIndex < htmlLengths.length; hlIndex++) {
         var hlName = htmlLengths[hlIndex];
         var hlPos = find(items, hlName!);
         if (hlPos === -1) continue;
-        var hlNormalized = normalizeLength(htmlLengthDef as SvgDef, items[hlPos]!.value,
-          'computed', htmlCtx);
+        var hlNormalized = normalizeLength(
+          htmlLengthDef as SvgDef,
+          items[hlPos]!.value,
+          'computed',
+          htmlCtx,
+        );
         if (hlNormalized !== null) items[hlPos]!.value = hlNormalized;
       }
     }
@@ -4378,16 +5310,20 @@
       var viewport = svgViewportSize(element);
       var displayPosition = find(items, 'display');
       var displayValue: string = displayPosition === -1 ? '' : items[displayPosition]!.value;
-      var ctx = {fontSize: fontSize, rootFontSize: preRootFontSize, viewport: viewport,
-        resolvePercent: displayValue !== 'none' && displayValue !== 'contents'};
+      var ctx = {
+        fontSize: fontSize,
+        rootFontSize: preRootFontSize,
+        viewport: viewport,
+        resolvePercent: displayValue !== 'none' && displayValue !== 'contents',
+      };
       var svgNames = Object.keys(SVG_DEFS);
       var isSvgElement = element.namespaceURI === SVG_NS;
       for (var svgIndex = 0; svgIndex < svgNames.length; svgIndex++) {
         var propertyName = svgNames[svgIndex];
         if (propertyName === 'marker') continue;
         if (!isSvgElement) {
-          if (propertyName === 'width' || propertyName === 'height' ||
-              propertyName === 'transform') continue;
+          if (propertyName === 'width' || propertyName === 'height' || propertyName === 'transform')
+            continue;
           var inlinePosition = find(items, propertyName!);
           var animatedRaw = null;
           try {
@@ -4403,17 +5339,25 @@
       }
       var indentPosition = find(items, 'text-indent');
       if (indentPosition !== -1) {
-        var indentValue = normalizeLength({kind: 'length', initial: '0px'},
-          items[indentPosition]!.value, 'computed', ctx);
+        var indentValue = normalizeLength(
+          { kind: 'length', initial: '0px' },
+          items[indentPosition]!.value,
+          'computed',
+          ctx,
+        );
         if (indentValue !== null) items[indentPosition]!.value = indentValue;
       }
       var markerStart = find(items, 'marker-start');
       var markerMid = find(items, 'marker-mid');
       var markerEnd = find(items, 'marker-end');
       var markerValue = '';
-      if (markerStart !== -1 && markerMid !== -1 && markerEnd !== -1 &&
-          items[markerStart]!.value === items[markerMid]!.value &&
-          items[markerStart]!.value === items[markerEnd]!.value) {
+      if (
+        markerStart !== -1 &&
+        markerMid !== -1 &&
+        markerEnd !== -1 &&
+        items[markerStart]!.value === items[markerMid]!.value &&
+        items[markerStart]!.value === items[markerEnd]!.value
+      ) {
         markerValue = items[markerStart]!.value;
       }
       put(items, 'marker', markerValue, false);
@@ -4451,20 +5395,31 @@
     var document_ = element.ownerDocument || globalThis.document;
     var dialogState = '';
     if (element.localName === 'dialog' && typeof element.matches === 'function') {
-      try { dialogState = element.matches(':modal') ? 'modal' : 'dialog'; } catch (error) {}
+      try {
+        dialogState = element.matches(':modal') ? 'modal' : 'dialog';
+      } catch (error) {}
     }
     var popoverState = '';
-    if (typeof element.hasAttribute === 'function' && element.hasAttribute('popover') &&
-        typeof element.matches === 'function') {
-      try { popoverState = element.matches(':popover-open') ? 'open' : 'closed'; } catch (error) {}
+    if (
+      typeof element.hasAttribute === 'function' &&
+      element.hasAttribute('popover') &&
+      typeof element.matches === 'function'
+    ) {
+      try {
+        popoverState = element.matches(':popover-open') ? 'open' : 'closed';
+      } catch (error) {}
     }
     var focusState = '';
     if (typeof globalThis.__zipFocusGeneration === 'function') {
-      try { focusState = String(globalThis.__zipFocusGeneration()); } catch (error) {}
+      try {
+        focusState = String(globalThis.__zipFocusGeneration());
+      } catch (error) {}
     }
     var directionState = '';
     if (typeof globalThis.__zipDirectionality === 'function') {
-      try { directionState = globalThis.__zipDirectionality(element) as string; } catch (error) {}
+      try {
+        directionState = globalThis.__zipDirectionality(element) as string;
+      } catch (error) {}
     }
     var parts: string[] = [
       stylesheetKey(document_),
@@ -4480,8 +5435,11 @@
       String(nodeKey(element.parentNode)),
       String(nodeKey(element.previousElementSibling)),
       String(nodeKey(element.nextElementSibling)),
-      String(element.parentNode && element.parentNode.childNodes
-        ? element.parentNode.childNodes.length : 0)
+      String(
+        element.parentNode && element.parentNode.childNodes
+          ? element.parentNode.childNodes.length
+          : 0,
+      ),
     ];
     if (typeof globalThis.__zipSmilCacheKey === 'function') {
       try {
@@ -4492,13 +5450,18 @@
     var node: Node | null = element.parentNode;
     var depth = 0;
     while (node !== null && node !== undefined && node.nodeType === 1 && depth < 64) {
-      parts.push(String(nodeKey(node)) + ':' + ((node as Element).localName || '') + ':' + attributesKey(node as Element));
+      parts.push(
+        String(nodeKey(node)) +
+          ':' +
+          ((node as Element).localName || '') +
+          ':' +
+          attributesKey(node as Element),
+      );
       node = node.parentNode;
       depth++;
     }
     return parts.join('\u0002');
   }
-
 
   function itemsOf(target: CSSStyleDeclaration): StyleItem[] {
     if (COMPUTED.has(target)) {
@@ -4509,7 +5472,7 @@
         return cached.items;
       }
       var items = computedItems(element, COMPUTED.get(target));
-      COMPUTED_ITEMS.set(target, {key: key, items: items});
+      COMPUTED_ITEMS.set(target, { key: key, items: items });
       return items;
     }
     return parse(textOf(elementOf(target)));
@@ -4520,11 +5483,15 @@
     if (COMPUTED.has(target)) return;
     var element = elementOf(target);
     var serialized = serialize(items);
-    (globalThis as unknown as { __zipCSPBypassStyleAttribute: boolean }).__zipCSPBypassStyleAttribute = true;
+    (
+      globalThis as unknown as { __zipCSPBypassStyleAttribute: boolean }
+    ).__zipCSPBypassStyleAttribute = true;
     try {
       globalThis.__zipAttributeSet(element, 'style', serialized);
     } finally {
-      (globalThis as unknown as { __zipCSPBypassStyleAttribute: boolean }).__zipCSPBypassStyleAttribute = false;
+      (
+        globalThis as unknown as { __zipCSPBypassStyleAttribute: boolean }
+      ).__zipCSPBypassStyleAttribute = false;
     }
     (element as unknown as { __zipCSSOMStyleAttr?: string }).__zipCSSOMStyleAttr = serialized;
   }
@@ -4533,36 +5500,61 @@
     throw new TypeError('Illegal constructor');
   }
   Object.defineProperty(CSSStyleDeclaration.prototype, Symbol.toStringTag, {
-    value: 'CSSStyleDeclaration', configurable: true
+    value: 'CSSStyleDeclaration',
+    configurable: true,
   });
 
-  function accessor(name: string, get: (this: CSSStyleDeclaration) => unknown, set?: (this: CSSStyleDeclaration, value: unknown) => void): void {
+  function accessor(
+    name: string,
+    get: (this: CSSStyleDeclaration) => unknown,
+    set?: (this: CSSStyleDeclaration, value: unknown) => void,
+  ): void {
     Object.defineProperty(CSSStyleDeclaration.prototype, name, {
-      get: get, set: set, enumerable: true, configurable: true
+      get: get,
+      set: set,
+      enumerable: true,
+      configurable: true,
     } as PropertyDescriptor);
   }
 
-  function method(name: string, value: (this: CSSStyleDeclaration, ...args: unknown[]) => unknown): void {
+  function method(
+    name: string,
+    value: (this: CSSStyleDeclaration, ...args: unknown[]) => unknown,
+  ): void {
     Object.defineProperty(CSSStyleDeclaration.prototype, name, {
-      value: value, writable: true, enumerable: true, configurable: true
+      value: value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
     });
   }
 
   accessor(
     'cssText',
-    function () { return serialize(itemsOf(this)); },
+    function () {
+      return serialize(itemsOf(this));
+    },
     function (text) {
       elementOf(this);
       if (COMPUTED.has(this)) return;
       commit(this, parse(String(text)));
-    }
+    },
   );
-  accessor('length', function () { return itemsOf(this).length; });
-  accessor('parentRule', function () { elementOf(this); return null; });
+  accessor('length', function () {
+    return itemsOf(this).length;
+  });
+  accessor('parentRule', function () {
+    elementOf(this);
+    return null;
+  });
   accessor(
     'overlay',
-    function () { return this.getPropertyValue('overlay'); },
-    function (value) { this.setProperty('overlay', value as string | null); }
+    function () {
+      return this.getPropertyValue('overlay');
+    },
+    function (value) {
+      this.setProperty('overlay', value as string | null);
+    },
   );
 
   // The standard returns the property name here, not the serialized
@@ -4699,13 +5691,17 @@
             put(items, name, text, false);
           }
           commit(this, items);
-        }
+        },
       );
     });
   });
 
   var handler: ProxyHandler<CSSStyleDeclaration> = {
-    get: function (target: CSSStyleDeclaration, key: string | symbol, receiver: CSSStyleDeclaration) {
+    get: function (
+      target: CSSStyleDeclaration,
+      key: string | symbol,
+      receiver: CSSStyleDeclaration,
+    ) {
       if (typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key)) {
         var items = itemsOf(receiver);
         var position = toUnsignedLong(key);
@@ -4727,7 +5723,12 @@
       if (typeof key === 'string' && SVG_DEFS[key] !== undefined) return true;
       return Reflect.has(target, key);
     },
-    set: function (target: CSSStyleDeclaration, key: string | symbol, value: unknown, receiver: CSSStyleDeclaration) {
+    set: function (
+      target: CSSStyleDeclaration,
+      key: string | symbol,
+      value: unknown,
+      receiver: CSSStyleDeclaration,
+    ) {
       return Reflect.set(target, key, value, receiver);
     },
     getOwnPropertyDescriptor: function (target: CSSStyleDeclaration, key: string | symbol) {
@@ -4739,11 +5740,13 @@
         }
         return {
           value: items[position]!.name,
-          writable: false, enumerable: true, configurable: true
+          writable: false,
+          enumerable: true,
+          configurable: true,
         };
       }
       return Reflect.getOwnPropertyDescriptor(target, key);
-    }
+    },
   };
 
   function prepareDeclaration(name: string, raw: unknown, element: Element): string | null {
@@ -4765,10 +5768,8 @@
     }
     var def = SVG_DEFS[name];
     if (def === undefined) return text;
-    var isSvg = element !== null && element !== undefined &&
-      element.namespaceURI === SVG_NS;
-    if ((name === 'width' || name === 'height' || name === 'x' || name === 'y') &&
-        !isSvg) {
+    var isSvg = element !== null && element !== undefined && element.namespaceURI === SVG_NS;
+    if ((name === 'width' || name === 'height' || name === 'x' || name === 'y') && !isSvg) {
       return text;
     }
     var normalized = normalizeSvgSpecified(name, text, 'specified');
@@ -4837,7 +5838,8 @@
   function getComputedStyle(element: Element, pseudo?: string | null): CSSStyleDeclaration {
     if (!element || typeof element !== 'object' || element.nodeType !== 1) {
       throw new TypeError(
-        "Failed to execute 'getComputedStyle': parameter 1 is not of type 'Element'.");
+        "Failed to execute 'getComputedStyle': parameter 1 is not of type 'Element'.",
+      );
     }
     return computedFor(element, pseudo);
   }
@@ -4857,13 +5859,18 @@
       var depth = 0;
       while (node !== null && node !== undefined && node.nodeType === 1 && depth < 64) {
         var styleText = node.getAttribute ? node.getAttribute('style') : null;
-        if (styleText !== null && styleText !== undefined &&
-            /animation|transition/i.test(String(styleText))) {
+        if (
+          styleText !== null &&
+          styleText !== undefined &&
+          /animation|transition/i.test(String(styleText))
+        ) {
           animationsActiveCache = true;
           break;
         }
-        if (typeof globalThis.__zipElementHasAnimations === 'function' &&
-            globalThis.__zipElementHasAnimations(node)) {
+        if (
+          typeof globalThis.__zipElementHasAnimations === 'function' &&
+          globalThis.__zipElementHasAnimations(node)
+        ) {
           animationsActiveCache = true;
           break;
         }
@@ -4890,7 +5897,9 @@
       var previousSkip = SKIP_ANIMATED_LOOKUP;
       SNAPSHOT_SHEETS = sheetMap;
       if (!animationsActive()) SKIP_ANIMATED_LOOKUP = true;
-      try { return fn(); } finally {
+      try {
+        return fn();
+      } finally {
         SNAPSHOT_SHEETS = previous;
         SKIP_ANIMATED_LOOKUP = previousSkip;
       }
@@ -4905,7 +5914,12 @@
       withSheets(function () {
         var sheetItems = stylesheetItems(element);
         for (var sheet = 0; sheet < sheetItems.length; sheet++) {
-          put(preview!, sheetItems[sheet]!.name, sheetItems[sheet]!.value, sheetItems[sheet]!.important);
+          put(
+            preview!,
+            sheetItems[sheet]!.name,
+            sheetItems[sheet]!.value,
+            sheetItems[sheet]!.important,
+          );
         }
       });
       var inline = parse(textOf(element));
@@ -4915,9 +5929,11 @@
       return preview;
     }
     function computeValue(name: string): string {
-      if ((name === 'width' || name === 'height') &&
-          element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-          inNonRenderedSvg(element)) {
+      if (
+        (name === 'width' || name === 'height') &&
+        element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+        inNonRenderedSvg(element)
+      ) {
         return 'auto';
       }
       if (name === 'font-size') {
@@ -4947,8 +5963,12 @@
             var rootElement = element.ownerDocument && element.ownerDocument.documentElement;
             rootFontSizeCache = rootElement ? computedFontSizeFor(rootElement) : 16;
           }
-          var ctx = {fontSize: fontSizeCache as number, rootFontSize: rootFontSizeCache as number,
-            viewport: svgViewportSize(element), resolvePercent: true};
+          var ctx = {
+            fontSize: fontSizeCache as number,
+            rootFontSize: rootFontSizeCache as number,
+            viewport: svgViewportSize(element),
+            resolvePercent: true,
+          };
           return computedSvgValue(name, specified, element, ctx, colorCache);
         }) as string;
       }
@@ -4960,7 +5980,11 @@
       return fullPosition === -1 ? '' : fullItems[fullPosition]!.value;
     }
     return new Proxy(cache, {
-      get: function (target: Record<string, string>, name: string | symbol, receiver: CSSStyleDeclaration) {
+      get: function (
+        target: Record<string, string>,
+        name: string | symbol,
+        receiver: CSSStyleDeclaration,
+      ) {
         if (typeof name !== 'string') return undefined;
         if (name === 'overlay' && COMPUTED.get(receiver) === '::backdrop') return 'none';
         if (name in target) return target[name];
@@ -4974,24 +5998,28 @@
       set: function (target: Record<string, string>, name: string | symbol, value: string) {
         (target as Record<string | symbol, string>)[name] = value;
         return true;
-      }
+      },
     });
   } as unknown as (...args: unknown[]) => unknown;
   Object.defineProperty(getComputedStyle, 'length', { value: 1, configurable: true });
   globalThis.getComputedStyle = getComputedStyle;
 
   Object.defineProperty(Element.prototype, 'style', {
-    get: function (this: Element) { return declarationFor(requireElement(this)); },
+    get: function (this: Element) {
+      return declarationFor(requireElement(this));
+    },
     // The attribute is `[PutForwards=cssText]`, so a write replaces the text
     // of the `style` attribute instead of the declaration object.
     set: function (this: Element, value: unknown) {
       commit(declarationFor(requireElement(this)), parse(String(value)));
     },
     enumerable: true,
-    configurable: true
+    configurable: true,
   });
 
-  globalThis.__zipComputedFontSize = computedFontSizeFor as unknown as (...args: unknown[]) => unknown;
+  globalThis.__zipComputedFontSize = computedFontSizeFor as unknown as (
+    ...args: unknown[]
+  ) => unknown;
   globalThis.__zipLengthFactor = function (unit: unknown, element: Element | null | undefined) {
     var font = 16;
     var root = 16;
@@ -5002,9 +6030,9 @@
       if (rootEl) root = computedFontSizeFor(rootEl);
     }
     return lengthFactor(unit, {
-      fontSize: font, rootFontSize: root,
-      viewport: {width: globalThis.innerWidth || 1024,
-                 height: globalThis.innerHeight || 768}
+      fontSize: font,
+      rootFontSize: root,
+      viewport: { width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768 },
     });
   } as unknown as (...args: unknown[]) => unknown;
   globalThis.__zipCssSupports = function (property: unknown, value: unknown) {
@@ -5013,16 +6041,25 @@
     if (text === '') return false;
     if (name === 'glyph-orientation-horizontal') return false;
     if (SVG_DEFS[name] === undefined) return PROPERTIES.indexOf(name) !== -1;
-    if (name === 'marker') return normalizePaint(text, {single: true} as SvgDef) !== null;
+    if (name === 'marker') return normalizePaint(text, { single: true } as SvgDef) !== null;
     return normalizeSvgSpecified(name, text, 'specified') !== null;
   };
-  (globalThis as unknown as { CSSStyleDeclaration: unknown }).CSSStyleDeclaration = CSSStyleDeclaration;
+  (globalThis as unknown as { CSSStyleDeclaration: unknown }).CSSStyleDeclaration =
+    CSSStyleDeclaration;
 
-
-  interface KeywordValue { value: string; }
-  interface UnitValue { value: number; unit: string; }
-  interface StyleMap { _element?: Element; }
-  interface StylableElement extends Element { style: CSSStyleDeclaration; }
+  interface KeywordValue {
+    value: string;
+  }
+  interface UnitValue {
+    value: number;
+    unit: string;
+  }
+  interface StyleMap {
+    _element?: Element;
+  }
+  interface StylableElement extends Element {
+    style: CSSStyleDeclaration;
+  }
   type UnitCtor = new (value: unknown, unit: unknown) => UnitValue;
   type KeywordCtor = new (value: unknown) => KeywordValue;
   function CSSKeywordValue(this: KeywordValue, value: unknown) {
@@ -5031,9 +6068,12 @@
     }
     this.value = String(value);
   }
-  CSSKeywordValue.prototype.toString = function (this: KeywordValue) { return this.value; };
+  CSSKeywordValue.prototype.toString = function (this: KeywordValue) {
+    return this.value;
+  };
   Object.defineProperty(CSSKeywordValue.prototype, Symbol.toStringTag, {
-    value: 'CSSKeywordValue', configurable: true
+    value: 'CSSKeywordValue',
+    configurable: true,
   });
   (globalThis as unknown as { CSSKeywordValue: unknown }).CSSKeywordValue = CSSKeywordValue;
 
@@ -5048,15 +6088,42 @@
     return String(this.value) + (this.unit === 'number' ? '' : this.unit);
   };
   Object.defineProperty(CSSUnitValue.prototype, Symbol.toStringTag, {
-    value: 'CSSUnitValue', configurable: true
+    value: 'CSSUnitValue',
+    configurable: true,
   });
   (globalThis as unknown as { CSSUnitValue: unknown }).CSSUnitValue = CSSUnitValue;
   if (typeof globalThis.CSS !== 'object' || globalThis.CSS === null) {
     (globalThis as unknown as { CSS: Record<string, unknown> }).CSS = {};
   }
-  ['px', 'cm', 'mm', 'q', 'in', 'pt', 'pc', 'em', 'ex', 'ch', 'rem',
-   'lh', 'rlh', 'vw', 'vh', 'vmin', 'vmax', 'vb', 'vi', 'svw', 'svh',
-   'lvw', 'lvh', 'dvw', 'dvh', 'cap', 'ic'].forEach(function (unit) {
+  [
+    'px',
+    'cm',
+    'mm',
+    'q',
+    'in',
+    'pt',
+    'pc',
+    'em',
+    'ex',
+    'ch',
+    'rem',
+    'lh',
+    'rlh',
+    'vw',
+    'vh',
+    'vmin',
+    'vmax',
+    'vb',
+    'vi',
+    'svw',
+    'svh',
+    'lvw',
+    'lvh',
+    'dvw',
+    'dvh',
+    'cap',
+    'ic',
+  ].forEach(function (unit) {
     if (typeof (globalThis.CSS as unknown as Record<string, unknown>)[unit] !== 'function') {
       (globalThis.CSS as unknown as Record<string, unknown>)[unit] = function (value: unknown) {
         return new (CSSUnitValue as unknown as UnitCtor)(value, unit);
@@ -5078,43 +6145,48 @@
     throw new TypeError('Illegal constructor');
   }
   Object.defineProperty(StylePropertyMap.prototype, Symbol.toStringTag, {
-    value: 'StylePropertyMap', configurable: true
+    value: 'StylePropertyMap',
+    configurable: true,
   });
   var STYLE_MAPS = new WeakMap();
   function styleMapFor(element: Element): StyleMap {
     var existing = STYLE_MAPS.get(element);
     if (existing !== undefined) return existing;
     var map = Object.create(StylePropertyMap.prototype);
-    Object.defineProperty(map, '_element', {value: element, configurable: true});
+    Object.defineProperty(map, '_element', { value: element, configurable: true });
     STYLE_MAPS.set(element, map);
     return map;
   }
   function styleMapElement(map: unknown): StylableElement {
-    if (!map || typeof map !== 'object' ||
-        (map as StyleMap)._element === undefined) {
+    if (!map || typeof map !== 'object' || (map as StyleMap)._element === undefined) {
       throw new TypeError('Illegal invocation');
     }
     return (map as StyleMap)._element! as StylableElement;
   }
   Object.defineProperties(StylePropertyMap.prototype, {
     size: {
-      get: function (this: StyleMap) { return styleMapElement(this).style.length; },
-      configurable: true
+      get: function (this: StyleMap) {
+        return styleMapElement(this).style.length;
+      },
+      configurable: true,
     },
     set: {
       value: function (this: StyleMap, property: unknown, value: unknown) {
         var element = styleMapElement(this);
-        var text = value !== null && typeof value === 'object' &&
+        var text =
+          value !== null &&
+          typeof value === 'object' &&
           (value as { value?: unknown }).value !== undefined
-          ? ((value as { unit?: unknown }).unit !== undefined &&
-             (value as { unit?: unknown }).unit !== null
+            ? (value as { unit?: unknown }).unit !== undefined &&
+              (value as { unit?: unknown }).unit !== null
               ? String((value as { value?: unknown }).value) +
                 String((value as { unit?: unknown }).unit)
-              : String((value as { value?: unknown }).value))
-          : String(value);
+              : String((value as { value?: unknown }).value)
+            : String(value);
         element.style.setProperty(String(property), text);
       },
-      writable: true, configurable: true
+      writable: true,
+      configurable: true,
     },
     get: {
       value: function (this: StyleMap, property: unknown) {
@@ -5127,13 +6199,15 @@
         }
         return new (CSSKeywordValue as unknown as KeywordCtor)(value);
       },
-      writable: true, configurable: true
+      writable: true,
+      configurable: true,
     },
     has: {
       value: function (this: StyleMap, property: unknown) {
         return styleMapElement(this).style.getPropertyValue(String(property)) !== '';
       },
-      writable: true, configurable: true
+      writable: true,
+      configurable: true,
     },
     delete: {
       value: function (this: StyleMap, property: unknown) {
@@ -5142,7 +6216,8 @@
         element.style.removeProperty(String(property));
         return had;
       },
-      writable: true, configurable: true
+      writable: true,
+      configurable: true,
     },
     clear: {
       value: function (this: StyleMap) {
@@ -5155,15 +6230,18 @@
           element.style.removeProperty(names[at]!);
         }
       },
-      writable: true, configurable: true
-    }
+      writable: true,
+      configurable: true,
+    },
   });
   (globalThis as unknown as { StylePropertyMap: unknown }).StylePropertyMap = StylePropertyMap;
   Object.defineProperty(Element.prototype, 'attributeStyleMap', {
-    get: function (this: Element) { return styleMapFor(requireElement(this)); },
-    enumerable: true, configurable: true
+    get: function (this: Element) {
+      return styleMapFor(requireElement(this));
+    },
+    enumerable: true,
+    configurable: true,
   });
-
 
   // A parsed element keeps `Element.prototype`, so the accessor sits there
   // and checks the name of the element.
@@ -5178,7 +6256,7 @@
       return null;
     },
     enumerable: true,
-    configurable: true
+    configurable: true,
   });
 
   function workletDataText(href: string): string | null {
@@ -5211,12 +6289,16 @@
       } catch (error) {
         continue;
       }
-      if (typeof globalThis.__zipMixedContentURL === 'function' &&
-          globalThis.__zipMixedContentURL(target, 'script', doc) === null) {
+      if (
+        typeof globalThis.__zipMixedContentURL === 'function' &&
+        globalThis.__zipMixedContentURL(target, 'script', doc) === null
+      ) {
         return false;
       }
-      if (typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false) {
+      if (
+        typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false
+      ) {
         return false;
       }
     }
@@ -5225,8 +6307,11 @@
 
   function workletFetch(href: string, doc: Document | null): PromiseLike<unknown> {
     var check = function (next: string): boolean {
-      if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false) {
+      if (
+        doc &&
+        typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'script-src', next, {}) === false
+      ) {
         return false;
       }
       return true;
@@ -5236,32 +6321,45 @@
       text?: () => PromiseLike<unknown>;
     }
     if (typeof globalThis.__zipFetchScript === 'function') {
-      return (globalThis.__zipFetchScript(href, {
-        method: 'GET', mode: 'no-cors', credentials: 'same-origin'
-      }, check) as Promise<WorkletFetchResponse>).then(function (response) {
-        if (!response || response.ok === false) {
+      return (
+        globalThis.__zipFetchScript(
+          href,
+          {
+            method: 'GET',
+            mode: 'no-cors',
+            credentials: 'same-origin',
+          },
+          check,
+        ) as Promise<WorkletFetchResponse>
+      ).then(
+        function (response) {
+          if (!response || response.ok === false) {
+            throw workletAbortError();
+          }
+          if (typeof response.text === 'function') {
+            return response.text().then(function (text) {
+              if (!workletImportsAllowed(text, href, doc)) {
+                throw workletAbortError();
+              }
+              return undefined;
+            });
+          }
+          return undefined;
+        },
+        function () {
           throw workletAbortError();
-        }
-        if (typeof response.text === 'function') {
-          return response.text().then(function (text) {
-            if (!workletImportsAllowed(text, href, doc)) {
-              throw workletAbortError();
-            }
-            return undefined;
-          });
-        }
-        return undefined;
-      }, function () {
-        throw workletAbortError();
-      });
+        },
+      );
     }
     return Promise.resolve();
   }
 
   function workletAddModule(url: unknown): PromiseLike<unknown> {
     var doc = typeof document === 'undefined' ? null : document;
-    var base = doc && (doc.URL || doc.baseURI) ||
-      (typeof location === 'object' && location && location.href) || '';
+    var base =
+      (doc && (doc.URL || doc.baseURI)) ||
+      (typeof location === 'object' && location && location.href) ||
+      '';
     var href: string;
     try {
       href = new URL(String(url), base).href;
@@ -5272,12 +6370,17 @@
         return Promise.reject(new TypeError('Failed to load worklet module'));
       }
     }
-    if (typeof globalThis.__zipMixedContentURL === 'function' &&
-        globalThis.__zipMixedContentURL(href, 'script', doc) === null) {
+    if (
+      typeof globalThis.__zipMixedContentURL === 'function' &&
+      globalThis.__zipMixedContentURL(href, 'script', doc) === null
+    ) {
       return Promise.reject(workletAbortError());
     }
-    if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-        globalThis.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false) {
+    if (
+      doc &&
+      typeof globalThis.__zipCSPAllowFetch === 'function' &&
+      globalThis.__zipCSPAllowFetch(doc, 'script-src', href, {}) === false
+    ) {
       return Promise.reject(new TypeError('Failed to load worklet module'));
     }
     if (href.indexOf('data:') === 0) {
@@ -5291,38 +6394,51 @@
       } catch (error) {
         return Promise.reject(new TypeError('Failed to load worklet module'));
       }
-      if (typeof globalThis.__zipMixedContentURL === 'function' &&
-          globalThis.__zipMixedContentURL(target, 'script', doc) === null) {
+      if (
+        typeof globalThis.__zipMixedContentURL === 'function' &&
+        globalThis.__zipMixedContentURL(target, 'script', doc) === null
+      ) {
         return Promise.reject(workletAbortError());
       }
-      if (doc && typeof globalThis.__zipCSPAllowFetch === 'function' &&
-          globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false) {
+      if (
+        doc &&
+        typeof globalThis.__zipCSPAllowFetch === 'function' &&
+        globalThis.__zipCSPAllowFetch(doc, 'script-src', target, {}) === false
+      ) {
         return Promise.reject(new TypeError('Failed to load worklet module'));
       }
       return workletFetch(target, doc);
     }
     if (href.indexOf('blob:') === 0) {
-      var blob = typeof globalThis.__zipObjectUrl === 'function'
-        ? (globalThis.__zipObjectUrl(href) as { text?: () => PromiseLike<unknown> } | undefined) : undefined;
+      var blob =
+        typeof globalThis.__zipObjectUrl === 'function'
+          ? (globalThis.__zipObjectUrl(href) as { text?: () => PromiseLike<unknown> } | undefined)
+          : undefined;
       if (!blob || typeof blob.text !== 'function') return Promise.resolve();
-      return blob.text().then(function (text) {
-        if (!workletImportsAllowed(text, href, doc)) {
+      return blob.text().then(
+        function (text) {
+          if (!workletImportsAllowed(text, href, doc)) {
+            throw workletAbortError();
+          }
+          return undefined;
+        },
+        function () {
           throw workletAbortError();
-        }
-        return undefined;
-      }, function () {
-        throw workletAbortError();
-      });
+        },
+      );
     }
     return workletFetch(href, doc);
   }
 
   function makeWorklet(name: string): { addModule: (url: unknown) => PromiseLike<unknown> } {
     var worklet = {
-      addModule: function addModule(url: unknown) { return workletAddModule(url); }
+      addModule: function addModule(url: unknown) {
+        return workletAddModule(url);
+      },
     };
     Object.defineProperty(worklet, Symbol.toStringTag, {
-      value: name, configurable: true
+      value: name,
+      configurable: true,
     });
     return worklet;
   }
@@ -5332,17 +6448,25 @@
   }
   if ((globalThis.CSS as unknown as { paintWorklet?: unknown }).paintWorklet === undefined) {
     Object.defineProperty(globalThis.CSS, 'paintWorklet', {
-      value: makeWorklet('PaintWorklet'), enumerable: true, configurable: true
+      value: makeWorklet('PaintWorklet'),
+      enumerable: true,
+      configurable: true,
     });
   }
   if ((globalThis.CSS as unknown as { layoutWorklet?: unknown }).layoutWorklet === undefined) {
     Object.defineProperty(globalThis.CSS, 'layoutWorklet', {
-      value: makeWorklet('LayoutWorklet'), enumerable: true, configurable: true
+      value: makeWorklet('LayoutWorklet'),
+      enumerable: true,
+      configurable: true,
     });
   }
-  if ((globalThis.CSS as unknown as { animationWorklet?: unknown }).animationWorklet === undefined) {
+  if (
+    (globalThis.CSS as unknown as { animationWorklet?: unknown }).animationWorklet === undefined
+  ) {
     Object.defineProperty(globalThis.CSS, 'animationWorklet', {
-      value: makeWorklet('AnimationWorklet'), enumerable: true, configurable: true
+      value: makeWorklet('AnimationWorklet'),
+      enumerable: true,
+      configurable: true,
     });
   }
 })();

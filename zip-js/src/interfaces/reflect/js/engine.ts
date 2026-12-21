@@ -6,8 +6,27 @@
   }
   (globalThis as unknown as { __zipReflectInstalled: boolean }).__zipReflectInstalled = true;
 
-  interface ReflectSpec { t: string; a?: string | undefined; fb?: number | undefined; d?: unknown; k?: string[] | undefined; i?: string | null | undefined; nc?: Record<string, string | null> | undefined; q?: number | undefined; lo?: number | undefined; hi?: number | undefined; c?: number | undefined; }
-  interface ReflectElement { nodeType?: number; localName?: string; namespaceURI?: string | null; ownerDocument?: (Document & { __zipCSPHasHeaderPolicy?: boolean }) | null; getAttribute?: (name: string) => string | null; parentNode?: ReflectElement | null; }
+  interface ReflectSpec {
+    t: string;
+    a?: string | undefined;
+    fb?: number | undefined;
+    d?: unknown;
+    k?: string[] | undefined;
+    i?: string | null | undefined;
+    nc?: Record<string, string | null> | undefined;
+    q?: number | undefined;
+    lo?: number | undefined;
+    hi?: number | undefined;
+    c?: number | undefined;
+  }
+  interface ReflectElement {
+    nodeType?: number;
+    localName?: string;
+    namespaceURI?: string | null;
+    ownerDocument?: (Document & { __zipCSPHasHeaderPolicy?: boolean }) | null;
+    getAttribute?: (name: string) => string | null;
+    parentNode?: ReflectElement | null;
+  }
   type ReflectRow = Record<string, ReflectSpec | string>;
   var TABLE = globalThis.__zipReflectTable as unknown as Record<string, ReflectRow>;
   delete (globalThis as unknown as { __zipReflectTable?: unknown }).__zipReflectTable;
@@ -15,24 +34,49 @@
   // The hidden attribute bridges of `attrs`: a reflected write never calls a
   // page method, so an overridden `getAttribute` or `setAttribute` has no
   // effect on the value, and every write still reaches the observers.
-  var attrGet = globalThis.__zipAttributeGet as unknown as (element: ReflectElement, name: string, flag: boolean) => string | null | undefined;
-  var attrGetNS = globalThis.__zipGetAttributeNS as unknown as (element: ReflectElement, ns: string, name: string) => string | null | undefined;
-  var attrSet = globalThis.__zipAttributeSet as unknown as (element: ReflectElement, attr: string, text: string) => void;
+  var attrGet = globalThis.__zipAttributeGet as unknown as (
+    element: ReflectElement,
+    name: string,
+    flag: boolean,
+  ) => string | null | undefined;
+  var attrGetNS = globalThis.__zipGetAttributeNS as unknown as (
+    element: ReflectElement,
+    ns: string,
+    name: string,
+  ) => string | null | undefined;
+  var attrSet = globalThis.__zipAttributeSet as unknown as (
+    element: ReflectElement,
+    attr: string,
+    text: string,
+  ) => void;
   var reflectBaseAttrSet = attrSet;
-  var attrRemove = globalThis.__zipAttributeRemove as unknown as (element: ReflectElement, attr: string, flag: boolean) => void;
+  var attrRemove = globalThis.__zipAttributeRemove as unknown as (
+    element: ReflectElement,
+    attr: string,
+    flag: boolean,
+  ) => void;
   function writeReflected(element: ReflectElement, attr: string, text: string): void {
     reflectBaseAttrSet(element, attr, text);
     if (typeof globalThis.__zipStyleAttributeSet === 'function') {
-      try { (globalThis.__zipStyleAttributeSet as unknown as (e: ReflectElement, a: string, t: string) => void)(element, attr, text); } catch (error) {}
+      try {
+        (
+          globalThis.__zipStyleAttributeSet as unknown as (
+            e: ReflectElement,
+            a: string,
+            t: string,
+          ) => void
+        )(element, attr, text);
+      } catch (error) {}
     }
   }
 
   function getAttr(element: ReflectElement, name: string): string | null {
     // A reflected HTML attribute is the null-namespace one, for the same
     // reason a namespaced `style` or `slot` stays out of the HTML property.
-    var value = typeof attrGetNS === 'function'
-      ? attrGetNS(element, '', name)
-      : attrGet(element, name, false);
+    var value =
+      typeof attrGetNS === 'function'
+        ? attrGetNS(element, '', name)
+        : attrGet(element, name, false);
     return value === undefined ? null : value;
   }
 
@@ -44,83 +88,217 @@
   var COMMON: Record<string, ReflectSpec | string> = {
     title: 's',
     lang: 's',
-    dir: {t: 'e', k: ['ltr', 'rtl', 'auto']},
-    className: {t: 's', a: 'class'},
+    dir: { t: 'e', k: ['ltr', 'rtl', 'auto'] },
+    className: { t: 's', a: 'class' },
     autofocus: 'b',
     hidden: 'b',
     inert: 'b',
-    accessKey: {t: 's', a: 'accesskey'},
-    tabIndex: {t: 'i', d: -1}
+    accessKey: { t: 's', a: 'accesskey' },
+    tabIndex: { t: 'i', d: -1 },
   };
   // ARIA reflection: an enumerated attribute of the tentative ARIA model,
   // and the nullable strings of the rest of the ARIA state.
   var ARIA: Record<string, ReflectSpec> = {
-    role: {t: 'S', a: 'role'},
-    ariaAtomic: {t: 'e', d: null, k: ['true', 'false'], i: 'false',
-      nc: {'': 'false'}, q: 1, a: 'aria-atomic'},
-    ariaAutoComplete: {t: 'e', d: 'none', k: ['inline', 'list', 'both', 'none'],
-      i: 'none', q: 1, a: 'aria-autocomplete'},
-    ariaBrailleLabel: {t: 'S', a: 'aria-braillelabel'},
-    ariaBrailleRoleDescription: {t: 'S', a: 'aria-brailleroledescription'},
-    ariaBusy: {t: 'e', d: 'false', k: ['true', 'false'], i: 'false',
-      nc: {'': 'false'}, q: 1, a: 'aria-busy'},
-    ariaChecked: {t: 'e', d: null, k: ['true', 'false', 'mixed'], i: null,
-      nc: {'': null}, q: 1, a: 'aria-checked'},
-    ariaColCount: {t: 'S', a: 'aria-colcount'},
-    ariaColIndex: {t: 'S', a: 'aria-colindex'},
-    ariaColIndexText: {t: 'S', a: 'aria-colindextext'},
-    ariaColSpan: {t: 'S', a: 'aria-colspan'},
-    ariaCurrent: {t: 'e', d: 'false',
+    role: { t: 'S', a: 'role' },
+    ariaAtomic: {
+      t: 'e',
+      d: null,
+      k: ['true', 'false'],
+      i: 'false',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-atomic',
+    },
+    ariaAutoComplete: {
+      t: 'e',
+      d: 'none',
+      k: ['inline', 'list', 'both', 'none'],
+      i: 'none',
+      q: 1,
+      a: 'aria-autocomplete',
+    },
+    ariaBrailleLabel: { t: 'S', a: 'aria-braillelabel' },
+    ariaBrailleRoleDescription: { t: 'S', a: 'aria-brailleroledescription' },
+    ariaBusy: {
+      t: 'e',
+      d: 'false',
+      k: ['true', 'false'],
+      i: 'false',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-busy',
+    },
+    ariaChecked: {
+      t: 'e',
+      d: null,
+      k: ['true', 'false', 'mixed'],
+      i: null,
+      nc: { '': null },
+      q: 1,
+      a: 'aria-checked',
+    },
+    ariaColCount: { t: 'S', a: 'aria-colcount' },
+    ariaColIndex: { t: 'S', a: 'aria-colindex' },
+    ariaColIndexText: { t: 'S', a: 'aria-colindextext' },
+    ariaColSpan: { t: 'S', a: 'aria-colspan' },
+    ariaCurrent: {
+      t: 'e',
+      d: 'false',
       k: ['page', 'step', 'location', 'date', 'time', 'true', 'false'],
-      i: 'true', nc: {'': 'false'}, q: 1, a: 'aria-current'},
-    ariaDescription: {t: 'S', a: 'aria-description'},
-    ariaDisabled: {t: 'e', d: 'false', k: ['true', 'false'], i: 'false',
-      nc: {'': 'false'}, q: 1, a: 'aria-disabled'},
-    ariaExpanded: {t: 'e', d: null, k: ['true', 'false'], i: null,
-      nc: {'': null}, q: 1, a: 'aria-expanded'},
-    ariaHasPopup: {t: 'e', d: null,
+      i: 'true',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-current',
+    },
+    ariaDescription: { t: 'S', a: 'aria-description' },
+    ariaDisabled: {
+      t: 'e',
+      d: 'false',
+      k: ['true', 'false'],
+      i: 'false',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-disabled',
+    },
+    ariaExpanded: {
+      t: 'e',
+      d: null,
+      k: ['true', 'false'],
+      i: null,
+      nc: { '': null },
+      q: 1,
+      a: 'aria-expanded',
+    },
+    ariaHasPopup: {
+      t: 'e',
+      d: null,
       k: ['true', 'false', 'menu', 'dialog', 'listbox', 'tree', 'grid'],
-      i: 'false', q: 1, a: 'aria-haspopup'},
-    ariaHidden: {t: 'e', d: 'false', k: ['true', 'false'], i: 'false',
-      nc: {'': 'false'}, q: 1, a: 'aria-hidden'},
-    ariaInvalid: {t: 'e', d: 'false', k: ['true', 'false', 'spelling', 'grammar'],
-      i: 'true', nc: {'': 'false'}, q: 1, a: 'aria-invalid'},
-    ariaKeyShortcuts: {t: 'S', a: 'aria-keyshortcuts'},
-    ariaLabel: {t: 'S', a: 'aria-label'},
-    ariaLevel: {t: 'S', a: 'aria-level'},
-    ariaLive: {t: 'e', d: 'off', k: ['polite', 'assertive', 'off'], i: 'off',
-      q: 1, a: 'aria-live'},
-    ariaModal: {t: 'e', d: 'false', k: ['true', 'false'], i: 'false',
-      nc: {'': 'false'}, q: 1, a: 'aria-modal'},
-    ariaMultiLine: {t: 'e', d: 'false', k: ['true', 'false'], i: 'false',
-      nc: {'': 'false'}, q: 1, a: 'aria-multiline'},
-    ariaMultiSelectable: {t: 'e', d: 'false', k: ['true', 'false'], i: 'false',
-      nc: {'': 'false'}, q: 1, a: 'aria-multiselectable'},
-    ariaOrientation: {t: 'e', d: null, k: ['horizontal', 'vertical'], i: null,
-      nc: {'': null}, q: 1, a: 'aria-orientation'},
-    ariaPlaceholder: {t: 'S', a: 'aria-placeholder'},
-    ariaPosInSet: {t: 'S', a: 'aria-posinset'},
-    ariaPressed: {t: 'e', d: null, k: ['true', 'false', 'mixed'], i: null,
-      nc: {'': null}, q: 1, a: 'aria-pressed'},
-    ariaReadOnly: {t: 'e', d: 'false', k: ['true', 'false'], i: 'false',
-      nc: {'': 'false'}, q: 1, a: 'aria-readonly'},
-    ariaRelevant: {t: 'S', a: 'aria-relevant'},
-    ariaRequired: {t: 'e', d: 'false', k: ['true', 'false'], i: 'false',
-      nc: {'': 'false'}, q: 1, a: 'aria-required'},
-    ariaRoleDescription: {t: 'S', a: 'aria-roledescription'},
-    ariaRowCount: {t: 'S', a: 'aria-rowcount'},
-    ariaRowIndex: {t: 'S', a: 'aria-rowindex'},
-    ariaRowIndexText: {t: 'S', a: 'aria-rowindextext'},
-    ariaRowSpan: {t: 'S', a: 'aria-rowspan'},
-    ariaSelected: {t: 'e', d: null, k: ['true', 'false'], i: null,
-      nc: {'': null}, q: 1, a: 'aria-selected'},
-    ariaSetSize: {t: 'S', a: 'aria-setsize'},
-    ariaSort: {t: 'e', d: 'none', k: ['ascending', 'descending', 'other', 'none'],
-      i: 'none', q: 1, a: 'aria-sort'},
-    ariaValueMax: {t: 'S', a: 'aria-valuemax'},
-    ariaValueMin: {t: 'S', a: 'aria-valuemin'},
-    ariaValueNow: {t: 'S', a: 'aria-valuenow'},
-    ariaValueText: {t: 'S', a: 'aria-valuetext'}
+      i: 'false',
+      q: 1,
+      a: 'aria-haspopup',
+    },
+    ariaHidden: {
+      t: 'e',
+      d: 'false',
+      k: ['true', 'false'],
+      i: 'false',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-hidden',
+    },
+    ariaInvalid: {
+      t: 'e',
+      d: 'false',
+      k: ['true', 'false', 'spelling', 'grammar'],
+      i: 'true',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-invalid',
+    },
+    ariaKeyShortcuts: { t: 'S', a: 'aria-keyshortcuts' },
+    ariaLabel: { t: 'S', a: 'aria-label' },
+    ariaLevel: { t: 'S', a: 'aria-level' },
+    ariaLive: {
+      t: 'e',
+      d: 'off',
+      k: ['polite', 'assertive', 'off'],
+      i: 'off',
+      q: 1,
+      a: 'aria-live',
+    },
+    ariaModal: {
+      t: 'e',
+      d: 'false',
+      k: ['true', 'false'],
+      i: 'false',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-modal',
+    },
+    ariaMultiLine: {
+      t: 'e',
+      d: 'false',
+      k: ['true', 'false'],
+      i: 'false',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-multiline',
+    },
+    ariaMultiSelectable: {
+      t: 'e',
+      d: 'false',
+      k: ['true', 'false'],
+      i: 'false',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-multiselectable',
+    },
+    ariaOrientation: {
+      t: 'e',
+      d: null,
+      k: ['horizontal', 'vertical'],
+      i: null,
+      nc: { '': null },
+      q: 1,
+      a: 'aria-orientation',
+    },
+    ariaPlaceholder: { t: 'S', a: 'aria-placeholder' },
+    ariaPosInSet: { t: 'S', a: 'aria-posinset' },
+    ariaPressed: {
+      t: 'e',
+      d: null,
+      k: ['true', 'false', 'mixed'],
+      i: null,
+      nc: { '': null },
+      q: 1,
+      a: 'aria-pressed',
+    },
+    ariaReadOnly: {
+      t: 'e',
+      d: 'false',
+      k: ['true', 'false'],
+      i: 'false',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-readonly',
+    },
+    ariaRelevant: { t: 'S', a: 'aria-relevant' },
+    ariaRequired: {
+      t: 'e',
+      d: 'false',
+      k: ['true', 'false'],
+      i: 'false',
+      nc: { '': 'false' },
+      q: 1,
+      a: 'aria-required',
+    },
+    ariaRoleDescription: { t: 'S', a: 'aria-roledescription' },
+    ariaRowCount: { t: 'S', a: 'aria-rowcount' },
+    ariaRowIndex: { t: 'S', a: 'aria-rowindex' },
+    ariaRowIndexText: { t: 'S', a: 'aria-rowindextext' },
+    ariaRowSpan: { t: 'S', a: 'aria-rowspan' },
+    ariaSelected: {
+      t: 'e',
+      d: null,
+      k: ['true', 'false'],
+      i: null,
+      nc: { '': null },
+      q: 1,
+      a: 'aria-selected',
+    },
+    ariaSetSize: { t: 'S', a: 'aria-setsize' },
+    ariaSort: {
+      t: 'e',
+      d: 'none',
+      k: ['ascending', 'descending', 'other', 'none'],
+      i: 'none',
+      q: 1,
+      a: 'aria-sort',
+    },
+    ariaValueMax: { t: 'S', a: 'aria-valuemax' },
+    ariaValueMin: { t: 'S', a: 'aria-valuemin' },
+    ariaValueNow: { t: 'S', a: 'aria-valuenow' },
+    ariaValueText: { t: 'S', a: 'aria-valuetext' },
   };
   for (var ariaName in ARIA) COMMON[ariaName] = ARIA[ariaName]!;
   for (var tagName in TABLE) {
@@ -131,10 +309,9 @@
   }
   // `form.action` and `formAction` of a button or an input report the URL of
   // the document when the attribute is absent or empty.
-  TABLE['form']!['action'] = {t: 'u', fb: 1};
-  TABLE['input']!['formAction'] = {t: 'u', fb: 1};
-  TABLE['button']!['formAction'] = {t: 'u', fb: 1};
-
+  TABLE['form']!['action'] = { t: 'u', fb: 1 };
+  TABLE['input']!['formAction'] = { t: 'u', fb: 1 };
+  TABLE['button']!['formAction'] = { t: 'u', fb: 1 };
 
   function asciiLower(text: string): string {
     return String(text).replace(/[A-Z]/g, function (character: string) {
@@ -196,8 +373,11 @@
       position++;
     }
     if (position >= input.length) return null;
-    if (input.charAt(position) === '.' && position + 1 < input.length &&
-        /^[0-9]$/.test(input.charAt(position + 1))) {
+    if (
+      input.charAt(position) === '.' &&
+      position + 1 < input.length &&
+      /^[0-9]$/.test(input.charAt(position + 1))
+    ) {
       value = 0;
     } else if (!/^[0-9]$/.test(input.charAt(position))) {
       return null;
@@ -217,8 +397,10 @@
         position++;
       }
     }
-    if (position < input.length &&
-        (input.charAt(position) === 'e' || input.charAt(position) === 'E')) {
+    if (
+      position < input.length &&
+      (input.charAt(position) === 'e' || input.charAt(position) === 'E')
+    ) {
       position++;
       if (position < input.length) {
         if (input.charAt(position) === '-') {
@@ -276,8 +458,12 @@
       } catch (error) {}
     }
     var location = globalThis.location;
-    if (location !== null && typeof location === 'object' &&
-        typeof location.href === 'string' && location.href !== '') {
+    if (
+      location !== null &&
+      typeof location === 'object' &&
+      typeof location.href === 'string' &&
+      location.href !== ''
+    ) {
       return location.href;
     }
     return 'about:blank';
@@ -315,7 +501,8 @@
         break;
       }
     }
-    var result = match !== null ? match : (spec.i !== undefined ? spec.i : (spec.d !== undefined ? spec.d : ''));
+    var result =
+      match !== null ? match : spec.i !== undefined ? spec.i : spec.d !== undefined ? spec.d : '';
     if (result !== null && typeof result === 'object') {
       return keywords.length > 0 ? keywords[keywords.length - 1]! : '';
     }
@@ -325,7 +512,6 @@
     }
     return result;
   }
-
 
   var PREVIOUS: Record<string, PropertyDescriptor | null> = {};
   // A nonce lives in an internal slot: the IDL setter never writes the
@@ -338,7 +524,9 @@
     return raw === null ? '' : String(raw);
   }
 
-  (globalThis as unknown as { __zipHideNonceElement: unknown }).__zipHideNonceElement = function (element: ReflectElement | null | undefined) {
+  (globalThis as unknown as { __zipHideNonceElement: unknown }).__zipHideNonceElement = function (
+    element: ReflectElement | null | undefined,
+  ) {
     if (element === null || typeof element !== 'object' || element.nodeType !== 1) return;
     var doc = element.ownerDocument;
     if (!doc || doc.__zipCSPHasHeaderPolicy !== true) return;
@@ -350,15 +538,24 @@
     NONCE.set(element, value);
   };
 
-  (globalThis as unknown as { __zipSyncNonceFromAttribute: unknown }).__zipSyncNonceFromAttribute = function (element: ReflectElement | null | undefined) {
-    if (element === null || typeof element !== 'object' || element.nodeType !== 1) return;
-    var raw = getAttr(element, 'nonce');
-    NONCE.set(element, raw === null ? '' : String(raw));
-  };
+  (globalThis as unknown as { __zipSyncNonceFromAttribute: unknown }).__zipSyncNonceFromAttribute =
+    function (element: ReflectElement | null | undefined) {
+      if (element === null || typeof element !== 'object' || element.nodeType !== 1) return;
+      var raw = getAttr(element, 'nonce');
+      NONCE.set(element, raw === null ? '' : String(raw));
+    };
 
-  (globalThis as unknown as { __zipCopyNonce: unknown }).__zipCopyNonce = function (source: unknown, copy: unknown) {
-    if (source !== null && typeof source === 'object' && copy !== null &&
-        typeof copy === 'object' && NONCE.has(source)) {
+  (globalThis as unknown as { __zipCopyNonce: unknown }).__zipCopyNonce = function (
+    source: unknown,
+    copy: unknown,
+  ) {
+    if (
+      source !== null &&
+      typeof source === 'object' &&
+      copy !== null &&
+      typeof copy === 'object' &&
+      NONCE.has(source)
+    ) {
       NONCE.set(copy, NONCE.get(source));
     }
   };
@@ -390,9 +587,8 @@
     return (spec.a !== undefined ? spec.a : name).toLowerCase();
   }
 
-
   function reflectRead(element: ReflectElement, name: string, spec: ReflectSpec | string): unknown {
-    if (typeof spec === 'string') spec = {t: spec};
+    if (typeof spec === 'string') spec = { t: spec };
     if (name === 'nonce' && NONCE.has(element)) {
       return NONCE.get(element);
     }
@@ -436,7 +632,12 @@
         if (typeof fallback === 'object') {
           return spec.k!.length > 0 ? spec.k![spec.k!.length - 1] : '';
         }
-        if (typeof fallback === 'string' && spec.nc !== undefined && spec.nc !== null && spec.nc[fallback] !== undefined) {
+        if (
+          typeof fallback === 'string' &&
+          spec.nc !== undefined &&
+          spec.nc !== null &&
+          spec.nc[fallback] !== undefined
+        ) {
           return spec.nc[fallback];
         }
         return fallback;
@@ -499,8 +700,13 @@
     return undefined;
   }
 
-  function reflectWrite(element: ReflectElement, name: string, spec: ReflectSpec | string, value: unknown): void {
-    if (typeof spec === 'string') spec = {t: spec};
+  function reflectWrite(
+    element: ReflectElement,
+    name: string,
+    spec: ReflectSpec | string,
+    value: unknown,
+  ): void {
+    if (typeof spec === 'string') spec = { t: spec };
     if (name === 'nonce') {
       NONCE.set(element, String(value));
       return;
@@ -528,8 +734,11 @@
     }
     if (kind === 'u') {
       writeReflected(element, attr, String(value));
-      if (element.localName === 'img' && attr === 'src' &&
-          typeof globalThis.__zipImageSourceChanged === 'function') {
+      if (
+        element.localName === 'img' &&
+        attr === 'src' &&
+        typeof globalThis.__zipImageSourceChanged === 'function'
+      ) {
         (globalThis.__zipImageSourceChanged as unknown as (el: ReflectElement) => void)(element);
       }
       return;
@@ -611,7 +820,6 @@
     return row[name];
   }
 
-
   var NAMES: Record<string, boolean> = Object.create(null);
   for (var tagName in TABLE) {
     var entries = TABLE[tagName]!;
@@ -631,8 +839,12 @@
           if (NAMES[name] === true) throw new TypeError('Illegal invocation');
           return undefined;
         }
-        if (name === 'type' && old !== undefined && typeof old.get === 'function' &&
-            (this.localName === 'input' || this.localName === 'button')) {
+        if (
+          name === 'type' &&
+          old !== undefined &&
+          typeof old.get === 'function' &&
+          (this.localName === 'input' || this.localName === 'button')
+        ) {
           return old.get.call(this);
         }
         var spec = entryFor(this, name);
@@ -645,8 +857,12 @@
           if (NAMES[name] === true) throw new TypeError('Illegal invocation');
           return;
         }
-        if (name === 'type' && old !== undefined && typeof old.set === 'function' &&
-            (this.localName === 'input' || this.localName === 'button')) {
+        if (
+          name === 'type' &&
+          old !== undefined &&
+          typeof old.set === 'function' &&
+          (this.localName === 'input' || this.localName === 'button')
+        ) {
           old.set.call(this, value);
           return;
         }
@@ -665,11 +881,14 @@
         if (this !== null && typeof this === 'object') {
           try {
             Object.defineProperty(this, name, {
-              value: value, writable: true, enumerable: true, configurable: true
+              value: value,
+              writable: true,
+              enumerable: true,
+              configurable: true,
             });
           } catch (error) {}
         }
-      }
+      },
     });
   }
 
@@ -696,39 +915,42 @@
         throw new TypeError('Illegal invocation');
       }
       NONCE.set(this, String(value));
-    }
+    },
   });
   if (typeof globalThis.HTMLIFrameElement === 'function') {
     installAccessor(globalThis.HTMLIFrameElement.prototype, 'csp');
     var cspDescriptor = Object.getOwnPropertyDescriptor(
-      globalThis.HTMLIFrameElement.prototype, 'csp');
+      globalThis.HTMLIFrameElement.prototype,
+      'csp',
+    );
     if (cspDescriptor !== undefined) {
       cspDescriptor.enumerable = true;
       if (typeof cspDescriptor.get === 'function') {
         Object.defineProperty(cspDescriptor.get, 'name', {
-          value: 'get csp', configurable: true
+          value: 'get csp',
+          configurable: true,
         });
       }
       if (typeof cspDescriptor.set === 'function') {
         Object.defineProperty(cspDescriptor.set, 'name', {
-          value: 'set csp', configurable: true
+          value: 'set csp',
+          configurable: true,
         });
       }
-      Object.defineProperty(globalThis.HTMLIFrameElement.prototype,
-        'csp', cspDescriptor);
+      Object.defineProperty(globalThis.HTMLIFrameElement.prototype, 'csp', cspDescriptor);
     }
   }
   if (typeof globalThis.HTMLBodyElement === 'function') {
     installAccessor(globalThis.HTMLBodyElement.prototype, 'text');
   }
-  ['HTMLSourceElement', 'HTMLLinkElement', 'HTMLMetaElement',
-   'HTMLStyleElement'].forEach(function (interfaceName: string) {
+  ['HTMLSourceElement', 'HTMLLinkElement', 'HTMLMetaElement', 'HTMLStyleElement'].forEach(function (
+    interfaceName: string,
+  ) {
     var constructor = (globalThis as unknown as Record<string, unknown>)[interfaceName];
     if (typeof constructor === 'function') {
       installAccessor((constructor as { prototype: object }).prototype, 'media');
     }
   });
-
 
   // ----- `translate`: a boolean that reads the attribute and inherits -----
 
@@ -741,8 +963,8 @@
     var node: ReflectElement | null | undefined = element;
     for (var depth = 0; depth < 64 && node !== null && node !== undefined; depth++) {
       if (node.nodeType !== 1) break;
-      var raw: string | null | undefined = typeof node.getAttribute === 'function'
-        ? node.getAttribute('translate') : null;
+      var raw: string | null | undefined =
+        typeof node.getAttribute === 'function' ? node.getAttribute('translate') : null;
       if (raw !== null && raw !== undefined) {
         var value = asciiLower(String(raw));
         // The empty string maps to the `yes` state, as the standard says.
@@ -766,17 +988,22 @@
       if (this === null || typeof this !== 'object' || this.nodeType !== 1) return;
       if (this.namespaceURI !== XHTML) return;
       writeReflected(this, 'translate', value ? 'yes' : 'no');
-    }
+    },
   });
-
 
   // ----- URL parts of a link -----
 
-  var LINKS: Record<string, boolean> = {a: true, area: true};
+  var LINKS: Record<string, boolean> = { a: true, area: true };
 
   function isLink(element: ReflectElement | Element | null | undefined): boolean {
-    return element !== null && element !== undefined && typeof element === 'object' && element.nodeType === 1 &&
-      element.namespaceURI === XHTML && LINKS[String(element.localName)] === true;
+    return (
+      element !== null &&
+      element !== undefined &&
+      typeof element === 'object' &&
+      element.nodeType === 1 &&
+      element.namespaceURI === XHTML &&
+      LINKS[String(element.localName)] === true
+    );
   }
 
   function linkURL(element: ReflectElement): URL | null {
@@ -788,8 +1015,17 @@
     return null;
   }
 
-  var PARTS = ['protocol', 'username', 'password', 'host', 'hostname', 'port',
-               'pathname', 'search', 'hash'];
+  var PARTS = [
+    'protocol',
+    'username',
+    'password',
+    'host',
+    'hostname',
+    'port',
+    'pathname',
+    'search',
+    'hash',
+  ];
   PARTS.forEach(function (part: string) {
     var old = Object.getOwnPropertyDescriptor(Element.prototype, part);
     Object.defineProperty(Element.prototype, part, {
@@ -815,7 +1051,7 @@
           return;
         }
         if (old !== undefined && typeof old.set === 'function') old.set.call(this, value);
-      }
+      },
     });
   });
   Object.defineProperty(Element.prototype, 'origin', {
@@ -824,16 +1060,17 @@
       if (!isLink(this)) return undefined;
       var url = linkURL(this);
       return url === null ? '' : String(url.origin);
-    }
+    },
   });
-
 
   // ----- The reflected properties of a document -----
 
-  (globalThis as unknown as { __zipReflectDocument: unknown }).__zipReflectDocument = function (document: (Document & { __zipReflectDocument?: boolean }) | null | undefined) {
+  (globalThis as unknown as { __zipReflectDocument: unknown }).__zipReflectDocument = function (
+    document: (Document & { __zipReflectDocument?: boolean }) | null | undefined,
+  ) {
     if (document === null || typeof document !== 'object') return;
     if (document.__zipReflectDocument === true) return;
-    Object.defineProperty(document!, '__zipReflectDocument', {value: true});
+    Object.defineProperty(document!, '__zipReflectDocument', { value: true });
     function onRoot(idlName: string, attribute: string, spec: ReflectSpec | string): void {
       Object.defineProperty(document!, idlName, {
         configurable: true,
@@ -847,11 +1084,11 @@
           var element = document!.documentElement;
           if (element === null || element === undefined) return;
           reflectWrite(element, attribute, spec, value);
-        }
+        },
       });
     }
     function onBody(idlName: string, attribute: string): void {
-      var spec = {t: 's0', a: attribute};
+      var spec = { t: 's0', a: attribute };
       Object.defineProperty(document!, idlName, {
         configurable: true,
         enumerable: false,
@@ -864,10 +1101,10 @@
           var body = document!.body;
           if (body === null || body === undefined) return;
           reflectWrite(body, attribute, spec, value);
-        }
+        },
       });
     }
-    onRoot('dir', 'dir', {t: 'e', k: ['ltr', 'rtl', 'auto']});
+    onRoot('dir', 'dir', { t: 'e', k: ['ltr', 'rtl', 'auto'] });
     onBody('fgColor', 'text');
     onBody('linkColor', 'link');
     onBody('vlinkColor', 'vlink');

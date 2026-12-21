@@ -25,7 +25,10 @@ npm run build  # transpile every bundle and write the .js files
 npm run dev    # watch src/ and bundles.json, rebuild on each change
 npm run check  # fail if a .js file is missing or out of date
 npm run lint   # lint every bundle with Oxc (oxlint)
+npm run format # format src and scripts with Oxc (oxfmt)
+npm run format:check # fail if src or scripts need formatting
 npm run typecheck # typecheck every bundle; no `any` type allowed
+npm run verify   # format:check, lint, typecheck and check in order
 npm run webidl # print the DOM declarations generated from WPT WebIDL
 ```
 
@@ -43,8 +46,10 @@ sources. Cargo runs the build automatically through `build.rs`, so a committed
   `generated-types/**/*.d.ts`.
 - `npm run types` writes `generated-types/webidl.d.ts` (browser types from the
   pinned WPT WebIDL) and `generated-types/host-globals.d.ts` (`__zip*` host
-  bridges). The directory is ignored by Git. `npm run build` also creates it
-  when it is missing; rerun `npm run types` after a WPT interface change.
+  bridges). The directory is ignored by Git. `npm run build`, `lint` and
+  `typecheck` rewrite it when it is missing or older than a `.ts` source, a
+  WPT `.idl` file or the generator; `build.rs` watches the same inputs.
+  `npm run types` forces a rewrite.
 - `npx tsrs --lsp -stdio` (or any TypeScript language server) works directly on
   every `src/**/*.ts` bundle. The compiler options come from `tsconfig.json`
   with the TypeScript DOM library replaced by the WebIDL declarations.
@@ -52,14 +57,40 @@ sources. Cargo runs the build automatically through `build.rs`, so a committed
 ## Linting with Oxc
 
 - `npm run lint` runs `oxlint` from `node_modules` directly on the bundle files
-  with `.oxlintrc.json`. A diagnostic is printed at the file, line and column
-  the caller edits.
+  with `.oxlintrc.json`, `--type-aware` and `--type-check`. The type-aware pass
+  uses `tsrs-lint` from the installed `tsrs` package, so the same run applies
+  type-aware rules and reports TypeScript errors. A diagnostic is printed at
+  the file, line and column the caller edits.
+- If `generated-types/` is missing, `npm run lint` writes it first so the
+  type-aware pass has the WebIDL and `__zip*` declarations.
 - `.oxlintrc.json` turns on the `correctness` category as errors. Rules that
   contradict the WebIDL compatibility code (unused variables, `no-this-alias`,
   `no-eval`, control characters in regular expressions, and similar style
-  rules) are off. Add a new rule only when the current bundles pass it.
-- A lint failure blocks the `typescript` CI job, together with `check` and
-  `typecheck`.
+  rules) are off, as are the type-aware rules that the existing bundles do not
+  pass yet (`no-base-to-string`, `no-redundant-type-constituents`,
+  `no-floating-promises`, `no-meaningless-void-operator`, `no-implied-eval`,
+  `unbound-method`). Add a new rule only when the current bundles pass it.
+- A lint failure blocks the `typescript` CI job, together with `check`,
+  `format:check` and `typecheck`.
+
+## Verify and pre-commit
+
+- `npm run verify` runs `format:check`, `lint`, `typecheck` and `check` in that
+  order and stops at the first failure.
+- `.githooks/pre-commit` runs `npm run verify`. Enable it once per clone with
+  `git config core.hooksPath .githooks`. Use `git commit --no-verify` only for
+  an emergency; CI still runs the same checks.
+- CI runs the same four checks as separate steps in the `typescript` job.
+
+## Formatting with Oxc
+
+- `npm run format` runs `oxfmt` on `src` and `scripts` with `.oxfmtrc.json`
+  (single quotes, 100 columns, 2 spaces, semicolons, trailing commas). Generated
+  `.js` files, `generated-types/` and JSON manifests are ignored.
+- `npm run format:check` is the CI guard. Run `npm run format` after editing a
+  `.ts` bundle or a script.
+- A formatting change must not change behavior: rebuild the `.js` files and run
+  `lint` and `typecheck`.
 
 ## Browser types from WebIDL
 

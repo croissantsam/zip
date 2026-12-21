@@ -111,7 +111,6 @@
   var STREAMS = new WeakMap<object, ReadableState>();
   var READERS = new WeakMap<object, ReaderEntry>();
 
-
   function stateOf(stream: object): ReadableState {
     var state = STREAMS.get(stream);
     if (state === undefined) {
@@ -133,7 +132,9 @@
   function iterResult(value: unknown, done: boolean) {
     var result = { value: value, done: done };
     Object.defineProperty(result, 'then', {
-      value: undefined, writable: true, configurable: true
+      value: undefined,
+      writable: true,
+      configurable: true,
     });
     return result;
   }
@@ -190,8 +191,7 @@
         if (done.view === undefined) {
           done.resolve(iterResult(undefined, true));
         } else {
-          done.resolve(iterResult(
-            new Uint8Array(done.view.buffer, done.view.byteOffset, 0), true));
+          done.resolve(iterResult(new Uint8Array(done.view.buffer, done.view.byteOffset, 0), true));
         }
       }
     }
@@ -213,15 +213,21 @@
       state.controller.error(error);
       return;
     }
-    if (result !== null && result !== undefined &&
-        typeof (result as { then?: unknown }).then === 'function') {
-      (result as { then: (ok: () => void, fail: (error: unknown) => void) => void }).then(function () {
-        state.pulling = false;
-        pull(state);
-      }, function (error: unknown) {
-        state.pulling = false;
-        state.controller.error(error);
-      });
+    if (
+      result !== null &&
+      result !== undefined &&
+      typeof (result as { then?: unknown }).then === 'function'
+    ) {
+      (result as { then: (ok: () => void, fail: (error: unknown) => void) => void }).then(
+        function () {
+          state.pulling = false;
+          pull(state);
+        },
+        function (error: unknown) {
+          state.pulling = false;
+          state.controller.error(error);
+        },
+      );
     } else {
       state.pulling = false;
     }
@@ -260,8 +266,7 @@
       return Promise.resolve(byobDeliver(state, view));
     }
     if (state.closed) {
-      return Promise.resolve(iterResult(
-        new Uint8Array(view.buffer, view.byteOffset, 0), true));
+      return Promise.resolve(iterResult(new Uint8Array(view.buffer, view.byteOffset, 0), true));
     }
     var promise = new Promise(function (resolve, reject) {
       state.waiters.push({ resolve: resolve, reject: reject, view: view });
@@ -288,7 +293,7 @@
       pulling: false,
       reader: null,
       controller: null as unknown as StreamController,
-      disturbed: false
+      disturbed: false,
     };
     STREAMS.set(this as object, state);
     state.controller = {
@@ -316,8 +321,8 @@
           return;
         }
         state.errored = true;
-        state.error = reason === undefined
-          ? domException('The stream was errored', 'AbortError') : reason;
+        state.error =
+          reason === undefined ? domException('The stream was errored', 'AbortError') : reason;
         var watchers = state.closeWaiters;
         state.closeWaiters = [];
         for (var index = 0; index < watchers.length; index++) {
@@ -330,7 +335,7 @@
           return 0;
         }
         return 1;
-      }
+      },
     };
     if (typeof state.source.start === 'function') {
       try {
@@ -375,9 +380,13 @@
     return reader;
   }
 
-  ReadableStream.prototype.getReader = function getReader(this: ReadableStreamLike, options?: unknown) {
+  ReadableStream.prototype.getReader = function getReader(
+    this: ReadableStreamLike,
+    options?: unknown,
+  ) {
     var state = stateOf(this);
-    var mode = options === undefined || options === null ? undefined : (options as { mode?: unknown }).mode;
+    var mode =
+      options === undefined || options === null ? undefined : (options as { mode?: unknown }).mode;
     if (mode === undefined) {
       return makeReader(this, state, READER);
     }
@@ -391,7 +400,7 @@
     get: function (this: object) {
       return stateOf(this).reader !== null;
     },
-    configurable: true
+    configurable: true,
   });
 
   function cancelStream(state: ReadableState, reason: unknown): Promise<unknown> {
@@ -423,20 +432,24 @@
       value: method,
       writable: true,
       enumerable: true,
-      configurable: true
+      configurable: true,
     });
   }
 
   function defineReaderPrototype(prototype: object, tag: string, withView: boolean) {
-    defineReaderMethod(prototype, 'read', withView
-      ? function read(this: object, view: StreamView) {
-          var state = readerState(this);
-          return byobRead(state.state, view);
-        }
-      : function read(this: object) {
-          var state = readerState(this);
-          return readFrom(state.state);
-        });
+    defineReaderMethod(
+      prototype,
+      'read',
+      withView
+        ? function read(this: object, view: StreamView) {
+            var state = readerState(this);
+            return byobRead(state.state, view);
+          }
+        : function read(this: object) {
+            var state = readerState(this);
+            return readFrom(state.state);
+          },
+    );
     defineReaderMethod(prototype, 'cancel', function cancel(this: object, reason?: unknown) {
       var entry = readerState(this);
       return cancelStream(entry.state, reason);
@@ -451,11 +464,11 @@
       get: function (this: object) {
         return readerState(this).closed;
       },
-      configurable: true
+      configurable: true,
     });
     Object.defineProperty(prototype, Symbol.toStringTag, {
       value: tag,
-      configurable: true
+      configurable: true,
     });
   }
 
@@ -463,12 +476,14 @@
   defineReaderPrototype(BYOB_READER, 'ReadableStreamBYOBReader', true);
   Object.defineProperty(ReadableStream.prototype, Symbol.toStringTag, {
     value: 'ReadableStream',
-    configurable: true
+    configurable: true,
   });
 
-  (globalThis as unknown as {
-    __zipReadableDisturbed: (stream: object) => boolean;
-  }).__zipReadableDisturbed = function (stream: object) {
+  (
+    globalThis as unknown as {
+      __zipReadableDisturbed: (stream: object) => boolean;
+    }
+  ).__zipReadableDisturbed = function (stream: object) {
     var state = STREAMS.get(stream);
     return state !== undefined && state.disturbed === true;
   };
@@ -484,7 +499,15 @@
       if (chunk instanceof DataView) {
         return new DataView(copy, chunk.byteOffset, chunk.byteLength);
       }
-      return new ((chunk as unknown as { constructor: new (buffer: ArrayBufferLike, byteOffset: number, length: number) => ArrayBufferView }).constructor)(copy, chunk.byteOffset, (chunk as unknown as { length: number }).length);
+      return new (
+        chunk as unknown as {
+          constructor: new (
+            buffer: ArrayBufferLike,
+            byteOffset: number,
+            length: number,
+          ) => ArrayBufferView;
+        }
+      ).constructor(copy, chunk.byteOffset, (chunk as unknown as { length: number }).length);
     }
     return chunk;
   }
@@ -499,44 +522,52 @@
     var cancelled = [false, false];
     var reader = this.getReader();
     function branch(index: number) {
-      return new (ReadableStream as unknown as new (source?: UnderlyingSource, strategy?: unknown) => object)({
-        start: function (controller) { controllers[index] = controller; },
+      return new (ReadableStream as unknown as new (
+        source?: UnderlyingSource,
+        strategy?: unknown,
+      ) => object)({
+        start: function (controller) {
+          controllers[index] = controller;
+        },
         cancel: function (reason: unknown) {
           cancelled[index] = true;
           if (cancelled[0] && cancelled[1]) {
             return reader.cancel(reason);
           }
           return undefined;
-        }
+        },
       });
     }
     var first = branch(0);
     var second = branch(1);
     function pump() {
-      reader.read().then(function (result) {
-        if (result.done) {
-          controllers[0]!.close();
-          controllers[1]!.close();
-          return;
-        }
-        if (!cancelled[0]) {
-          try {
-            controllers[0]!.enqueue(result.value);
-          } catch (error) {}
-        }
-        if (!cancelled[1]) {
-          try {
-            controllers[1]!.enqueue(cloneChunk(result.value));
-          } catch (error) {}
-        }
-        if (cancelled[0] && cancelled[1]) {
-          return;
-        }
-        pump();
-      }, function (error: unknown) {
-        controllers[0]!.error(error);
-        controllers[1]!.error(error);
-      });
+      reader.read().then(
+        function (result) {
+          if (result.done) {
+            controllers[0]!.close();
+            controllers[1]!.close();
+            return;
+          }
+          if (!cancelled[0]) {
+            try {
+              controllers[0]!.enqueue(result.value);
+            } catch (error) {}
+          }
+          if (!cancelled[1]) {
+            try {
+              controllers[1]!.enqueue(cloneChunk(result.value));
+            } catch (error) {}
+          }
+          if (cancelled[0] && cancelled[1]) {
+            return;
+          }
+          pump();
+        },
+        function (error: unknown) {
+          controllers[0]!.error(error);
+          controllers[1]!.error(error);
+        },
+      );
     }
     pump();
     return [first, second];
@@ -563,7 +594,11 @@
     preventCancel?: boolean;
     preventClose?: boolean;
   }
-  ReadableStream.prototype.pipeTo = function pipeTo(this: ReadableStreamLike, destination: PipeDestination, options?: PipeOptions) {
+  ReadableStream.prototype.pipeTo = function pipeTo(
+    this: ReadableStreamLike,
+    destination: PipeDestination,
+    options?: PipeOptions,
+  ) {
     var sourceState = stateOf(this);
     if (sourceState.reader !== null) {
       return Promise.reject(new TypeError('The stream is locked'));
@@ -588,15 +623,18 @@
         writer.releaseLock();
         return Promise.reject(signal.reason);
       }
-      unlisten = globalThis.__zipAddAbortAlgorithm(signal, function (this: ReadableStreamLike) {
-        aborted = true;
-        if (!preventAbort) {
-          destination.abort(signal!.reason).catch(function () {});
-        }
-        if (!preventCancel) {
-          this.cancel(signal!.reason).catch(function () {});
-        }
-      }.bind(this)) as () => void;
+      unlisten = globalThis.__zipAddAbortAlgorithm(
+        signal,
+        function (this: ReadableStreamLike) {
+          aborted = true;
+          if (!preventAbort) {
+            destination.abort(signal!.reason).catch(function () {});
+          }
+          if (!preventCancel) {
+            this.cancel(signal!.reason).catch(function () {});
+          }
+        }.bind(this),
+      ) as () => void;
     }
     function cleanup() {
       if (unlisten !== null) {
@@ -605,40 +643,46 @@
       }
     }
     function step(): Promise<unknown> {
-      return reader.read().then(function (result) {
-        if (result.done) {
-          if (preventClose) {
-            writer.releaseLock();
-            cleanup();
-            return undefined;
+      return reader.read().then(
+        function (result) {
+          if (result.done) {
+            if (preventClose) {
+              writer.releaseLock();
+              cleanup();
+              return undefined;
+            }
+            return writer.close().then(function () {
+              writer.releaseLock();
+              cleanup();
+              return undefined;
+            });
           }
-          return writer.close().then(function () {
-            writer.releaseLock();
+          return writer.write(result.value).then(step, function (error: unknown) {
             cleanup();
-            return undefined;
+            if (!preventCancel) {
+              reader.cancel(error).catch(function () {});
+            }
+            throw error;
           });
-        }
-        return writer.write(result.value).then(step, function (error: unknown) {
+        },
+        function (error: unknown) {
           cleanup();
-          if (!preventCancel) {
-            reader.cancel(error).catch(function () {});
+          if (!preventAbort) {
+            return writer.abort(error).then(
+              function () {
+                writer.releaseLock();
+                throw error;
+              },
+              function () {
+                writer.releaseLock();
+                throw error;
+              },
+            );
           }
+          writer.releaseLock();
           throw error;
-        });
-      }, function (error: unknown) {
-        cleanup();
-        if (!preventAbort) {
-          return writer.abort(error).then(function () {
-            writer.releaseLock();
-            throw error;
-          }, function () {
-            writer.releaseLock();
-            throw error;
-          });
-        }
-        writer.releaseLock();
-        throw error;
-      });
+        },
+      );
     }
     return step().then(function () {
       if (aborted) {
@@ -647,24 +691,35 @@
     });
   };
 
-  ReadableStream.prototype.pipeThrough = function pipeThrough(this: ReadableStreamLike, transform: unknown, options?: PipeOptions) {
-    if (transform === null || typeof transform !== 'object' ||
-        (transform as { readable?: unknown }).readable === undefined ||
-        (transform as { writable?: unknown }).writable === undefined) {
+  ReadableStream.prototype.pipeThrough = function pipeThrough(
+    this: ReadableStreamLike,
+    transform: unknown,
+    options?: PipeOptions,
+  ) {
+    if (
+      transform === null ||
+      typeof transform !== 'object' ||
+      (transform as { readable?: unknown }).readable === undefined ||
+      (transform as { writable?: unknown }).writable === undefined
+    ) {
       throw new TypeError('The transform is not a TransformStream');
     }
     var source = this;
     var pipe = source.pipeTo((transform as { writable: PipeDestination }).writable, options);
     pipe.catch(function (error: unknown) {
       try {
-        if ((transform as { readable?: { cancel?: (reason: unknown) => unknown } }).readable && typeof (transform as { readable?: { cancel?: unknown } }).readable!.cancel === 'function') {
-          (transform as { readable: { cancel: (reason: unknown) => unknown } }).readable.cancel(error);
+        if (
+          (transform as { readable?: { cancel?: (reason: unknown) => unknown } }).readable &&
+          typeof (transform as { readable?: { cancel?: unknown } }).readable!.cancel === 'function'
+        ) {
+          (transform as { readable: { cancel: (reason: unknown) => unknown } }).readable.cancel(
+            error,
+          );
         }
       } catch (ignored) {}
     });
     return (transform as { readable: unknown }).readable;
   };
-
 
   // --------------------------------------------------------- WritableStream --
 
@@ -708,7 +763,7 @@
       closeResolve: null,
       closeReject: null,
       closedResolved: false,
-      closedRejected: false
+      closedRejected: false,
     };
     state.closePromise = new Promise(function (resolve, reject) {
       state.closeResolve = resolve;
@@ -724,11 +779,17 @@
           catch: (handler: (reason: unknown) => void) => unknown;
         }
         var result = state.sink.start({
-          error: function (reason: unknown) { failWritable(state, reason); },
-          get desiredSize(): number { return state.state === 'writable' ? 1 : 0; }
+          error: function (reason: unknown) {
+            failWritable(state, reason);
+          },
+          get desiredSize(): number {
+            return state.state === 'writable' ? 1 : 0;
+          },
         }) as ThenableLike | null | undefined;
         if (result && typeof result.then === 'function') {
-          result.catch(function (reason: unknown) { failWritable(state, reason); });
+          result.catch(function (reason: unknown) {
+            failWritable(state, reason);
+          });
         }
       } catch (error) {
         failWritable(state, error);
@@ -831,9 +892,21 @@
       }
       op!.resolve(undefined);
     };
-    if (result !== null && result !== undefined && typeof (result as { then?: unknown }).then === 'function') {
-      (result as { then: (ok: (value: unknown) => void, fail: (reason: unknown) => void) => void }).then(function (value) { settled(true, value); },
-                  function (reason: unknown) { settled(false, reason); });
+    if (
+      result !== null &&
+      result !== undefined &&
+      typeof (result as { then?: unknown }).then === 'function'
+    ) {
+      (
+        result as { then: (ok: (value: unknown) => void, fail: (reason: unknown) => void) => void }
+      ).then(
+        function (value) {
+          settled(true, value);
+        },
+        function (reason: unknown) {
+          settled(false, reason);
+        },
+      );
     } else {
       settled(true, result);
     }
@@ -861,7 +934,7 @@
     get: function (this: object) {
       return writableStateOf(this).writer !== null;
     },
-    configurable: true
+    configurable: true,
   });
 
   WritableStream.prototype.abort = function abort(this: object, reason?: unknown) {
@@ -884,9 +957,11 @@
       var finish = function (error?: unknown) {
         if (!state.closedRejected) {
           state.closedRejected = true;
-          state.closeReject!(reason === undefined
-            ? new DOMException('The stream was aborted', 'AbortError')
-            : reason);
+          state.closeReject!(
+            reason === undefined
+              ? new DOMException('The stream was aborted', 'AbortError')
+              : reason,
+          );
         }
         if (error !== undefined) {
           reject(error);
@@ -898,7 +973,12 @@
         try {
           var result = state.sink.abort(reason);
           if (result && typeof (result as { then?: unknown }).then === 'function') {
-            (result as { then: (ok: () => void, fail: (error: unknown) => void) => void }).then(function () { finish(); }, finish);
+            (result as { then: (ok: () => void, fail: (error: unknown) => void) => void }).then(
+              function () {
+                finish();
+              },
+              finish,
+            );
             return;
           }
         } catch (error) {
@@ -919,8 +999,9 @@
       return Promise.resolve(undefined);
     }
     if (state.state === 'errored' || state.state === 'closing') {
-      return Promise.reject(state.state === 'errored'
-        ? state.storedError : new TypeError('The stream is closing'));
+      return Promise.reject(
+        state.state === 'errored' ? state.storedError : new TypeError('The stream is closing'),
+      );
     }
     return new Promise(function (resolve, reject) {
       state.queue.push({ type: 'close', resolve: resolve, reject: reject });
@@ -930,19 +1011,22 @@
 
   Object.defineProperty(WritableStream.prototype, Symbol.toStringTag, {
     value: 'WritableStream',
-    configurable: true
+    configurable: true,
   });
 
   var WRITER = WritableStreamDefaultWriter.prototype;
   Object.defineProperty(WRITER, Symbol.toStringTag, {
     value: 'WritableStreamDefaultWriter',
-    configurable: true
+    configurable: true,
   });
 
   function writerReady(state: WritableState): Promise<unknown> {
     if (state.state === 'errored' || (state as WritableState & { released?: boolean }).released) {
-      return Promise.reject(state.storedError !== undefined
-        ? state.storedError : new TypeError('The writer is released'));
+      return Promise.reject(
+        state.storedError !== undefined
+          ? state.storedError
+          : new TypeError('The writer is released'),
+      );
     }
     return Promise.resolve(undefined);
   }
@@ -999,10 +1083,13 @@
       return Promise.resolve(undefined);
     }
     if (state.state === 'closing') {
-      return state.closePromise!.then(function () {}, function () {});
+      return state.closePromise!.then(
+        function () {},
+        function () {},
+      );
     }
-    var abortError = reason === undefined
-      ? new DOMException('The stream was aborted', 'AbortError') : reason;
+    var abortError =
+      reason === undefined ? new DOMException('The stream was aborted', 'AbortError') : reason;
     state.state = 'errored';
     state.storedError = abortError;
     var queued = state.queue;
@@ -1032,7 +1119,12 @@
         try {
           var result = state.sink.abort(reason);
           if (result && typeof (result as { then?: unknown }).then === 'function') {
-            (result as { then: (ok: () => void, fail: (error: unknown) => void) => void }).then(function () { finish(); }, finish);
+            (result as { then: (ok: () => void, fail: (error: unknown) => void) => void }).then(
+              function () {
+                finish();
+              },
+              finish,
+            );
             return;
           }
         } catch (error) {
@@ -1059,14 +1151,14 @@
     get: function (this: object) {
       return writableWriterState(this).state.closePromise;
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(WRITER, 'ready', {
     get: function (this: object) {
       var entry = writableWriterState(this);
       return writerReady(entry.state);
     },
-    configurable: true
+    configurable: true,
   });
   Object.defineProperty(WRITER, 'desiredSize', {
     get: function (this: object): number | null {
@@ -1075,19 +1167,30 @@
       if (state.state === 'closed' || state.state === 'closing') return 0;
       return state.queue.length > 0 || state.active ? 0 : 1;
     },
-    configurable: true
+    configurable: true,
   });
 
-
-  function TextDecoderStream(this: TextDecoderStreamInstance, label?: string, options?: TextDecoderOptions) {
+  function TextDecoderStream(
+    this: TextDecoderStreamInstance,
+    label?: string,
+    options?: TextDecoderOptions,
+  ) {
     if (!new.target) {
       throw new TypeError("Failed to construct 'TextDecoderStream': use 'new'");
     }
-    var decoder = new (globalThis.TextDecoder as unknown as new (label?: string, options?: TextDecoderOptions) => TextDecoder)(label, options);
+    var decoder = new (globalThis.TextDecoder as unknown as new (
+      label?: string,
+      options?: TextDecoderOptions,
+    ) => TextDecoder)(label, options);
     var controller: StreamController | null = null;
     var pending = new Uint8Array(0);
-    var readable = new (ReadableStream as unknown as new (source?: UnderlyingSource, strategy?: unknown) => object)({
-      start: function (value) { controller = value; }
+    var readable = new (ReadableStream as unknown as new (
+      source?: UnderlyingSource,
+      strategy?: unknown,
+    ) => object)({
+      start: function (value) {
+        controller = value;
+      },
     });
     function decodeBytes(bytes: Uint8Array, last: boolean) {
       if (decoder.encoding !== 'utf-8' || last) {
@@ -1125,7 +1228,10 @@
       }
       return new Uint8Array(0);
     }
-    var writable = new (WritableStream as unknown as new (sink?: WritableSink, strategy?: unknown) => object)({
+    var writable = new (WritableStream as unknown as new (
+      sink?: WritableSink,
+      strategy?: unknown,
+    ) => object)({
       write: function (chunk: unknown) {
         var text = decodeBytes(toBytes(chunk), false);
         if (text !== '') {
@@ -1142,7 +1248,7 @@
       },
       abort: function (reason: unknown) {
         controller!.error(reason);
-      }
+      },
     });
     this.readable = readable;
     this.writable = writable;
@@ -1150,7 +1256,7 @@
   }
   Object.defineProperty(TextDecoderStream.prototype, Symbol.toStringTag, {
     value: 'TextDecoderStream',
-    configurable: true
+    configurable: true,
   });
 
   (globalThis as unknown as { ReadableStream: unknown }).ReadableStream = ReadableStream;
@@ -1161,6 +1267,5 @@
   (globalThis as unknown as { WritableStream: unknown }).WritableStream = WritableStream;
   (globalThis as unknown as { WritableStreamDefaultWriter: unknown }).WritableStreamDefaultWriter =
     WritableStreamDefaultWriter;
-  (globalThis as unknown as { TextDecoderStream: unknown }).TextDecoderStream =
-    TextDecoderStream;
+  (globalThis as unknown as { TextDecoderStream: unknown }).TextDecoderStream = TextDecoderStream;
 })();

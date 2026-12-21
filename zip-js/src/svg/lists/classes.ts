@@ -1,4 +1,3 @@
-
 (function () {
   'use strict';
 
@@ -8,7 +7,13 @@
   globalThis.__zipSvgInterfaceNamed('SVGStringList');
   globalThis.__zipSvgInterfaceNamed('SVGTransformList');
 
-  interface ListItem { [key: string]: unknown; valueAsString?: string; value?: number; x?: number; y?: number; }
+  interface ListItem {
+    [key: string]: unknown;
+    valueAsString?: string;
+    value?: number;
+    x?: number;
+    y?: number;
+  }
   interface ListState {
     kind: string;
     object: Record<string, unknown>;
@@ -29,7 +34,16 @@
     bind?: (item: ListItem, guard: (() => void) | null, changed: (() => void) | null) => void;
     format?: (item: ListItem) => string;
   }
-  interface TransformPart { type: number; angle: number; a: number; b: number; c: number; d: number; e: number; f: number; }
+  interface TransformPart {
+    type: number;
+    angle: number;
+    a: number;
+    b: number;
+    c: number;
+    d: number;
+    e: number;
+    f: number;
+  }
 
   var formatNumber = function (value: number): string {
     return globalThis.__zipSvgFormatNumber(value) as string;
@@ -87,9 +101,11 @@
   function parseStringList(raw: unknown, attr?: string): string[] {
     if (attr === 'systemLanguage') {
       if (raw === null || raw === undefined) return [];
-      return String(raw).split(',').map(function (part: string): string {
-        return part.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
-      });
+      return String(raw)
+        .split(',')
+        .map(function (part: string): string {
+          return part.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
+        });
     }
     return tokens(raw);
   }
@@ -123,7 +139,7 @@
     if (numbers.length % 2 === 1) numbers.pop();
     var points: Array<{ x: number; y: number }> = [];
     for (var pair = 0; pair < numbers.length; pair += 2) {
-      points.push({x: numbers[pair]!, y: numbers[pair + 1]!});
+      points.push({ x: numbers[pair]!, y: numbers[pair + 1]! });
     }
     return points;
   }
@@ -151,7 +167,10 @@
       var args: number[] = [];
       while (true) {
         skipSpace();
-        if (index < length && text[index] === ')') { index++; break; }
+        if (index < length && text[index] === ')') {
+          index++;
+          break;
+        }
         if (index < length && text[index] === ',') {
           index++;
           skipSpace();
@@ -180,38 +199,73 @@
   function transformFromFunction(name: string, args: number[]): TransformPart | null {
     if (name === 'matrix') {
       if (args.length !== 6) return null;
-      return {type: 1, angle: 0, a: args[0]!, b: args[1]!, c: args[2]!,
-              d: args[3]!, e: args[4]!, f: args[5]!};
+      return {
+        type: 1,
+        angle: 0,
+        a: args[0]!,
+        b: args[1]!,
+        c: args[2]!,
+        d: args[3]!,
+        e: args[4]!,
+        f: args[5]!,
+      };
     }
     if (name === 'translate') {
       if (args.length !== 1 && args.length !== 2) return null;
-      var tx = args[0]!, ty = args.length === 2 ? args[1]! : 0;
-      return {type: 2, angle: 0, a: 1, b: 0, c: 0, d: 1, e: tx, f: ty};
+      var tx = args[0]!,
+        ty = args.length === 2 ? args[1]! : 0;
+      return { type: 2, angle: 0, a: 1, b: 0, c: 0, d: 1, e: tx, f: ty };
     }
     if (name === 'scale') {
       if (args.length !== 1 && args.length !== 2) return null;
-      var sx = args[0]!, sy = args.length === 2 ? args[1]! : sx;
-      return {type: 3, angle: 0, a: sx, b: 0, c: 0, d: sy, e: 0, f: 0};
+      var sx = args[0]!,
+        sy = args.length === 2 ? args[1]! : sx;
+      return { type: 3, angle: 0, a: sx, b: 0, c: 0, d: sy, e: 0, f: 0 };
     }
     if (name === 'rotate') {
       if (args.length !== 1 && args.length !== 3) return null;
       var angle = args[0]!;
       var cx = args.length === 3 ? args[1]! : 0;
       var cy = args.length === 3 ? args[2]! : 0;
-      var radians = angle * Math.PI / 180;
-      var cos = Math.cos(radians), sin = Math.sin(radians);
-      return {type: 4, angle: angle, a: cos, b: sin, c: -sin, d: cos,
-              e: cx - cos * cx + sin * cy, f: cy - sin * cx - cos * cy};
+      var radians = (angle * Math.PI) / 180;
+      var cos = Math.cos(radians),
+        sin = Math.sin(radians);
+      return {
+        type: 4,
+        angle: angle,
+        a: cos,
+        b: sin,
+        c: -sin,
+        d: cos,
+        e: cx - cos * cx + sin * cy,
+        f: cy - sin * cx - cos * cy,
+      };
     }
     if (name === 'skewX') {
       if (args.length !== 1) return null;
-      return {type: 5, angle: args[0]!, a: 1, b: 0,
-              c: Math.tan(args[0]! * Math.PI / 180), d: 1, e: 0, f: 0};
+      return {
+        type: 5,
+        angle: args[0]!,
+        a: 1,
+        b: 0,
+        c: Math.tan((args[0]! * Math.PI) / 180),
+        d: 1,
+        e: 0,
+        f: 0,
+      };
     }
     if (name === 'skewY') {
       if (args.length !== 1) return null;
-      return {type: 6, angle: args[0]!, a: 1,
-              b: Math.tan(args[0]! * Math.PI / 180), c: 0, d: 1, e: 0, f: 0};
+      return {
+        type: 6,
+        angle: args[0]!,
+        a: 1,
+        b: Math.tan((args[0]! * Math.PI) / 180),
+        c: 0,
+        d: 1,
+        e: 0,
+        f: 0,
+      };
     }
     return null;
   }
@@ -221,64 +275,107 @@
   var KINDS: Record<string, ListKind> = {
     number: {
       parse: parseNumberList,
-      constructor: function () { return globalThis.SVGNumber as unknown as new (...args: unknown[]) => object; },
-      make: function (value: unknown) { return globalThis.__zipSvgMakeNumber(value) as ListItem; },
-      write: function (item: ListItem, value: unknown) { globalThis.__zipSvgNumberWriteRaw(item, value); },
-      clone: function (item: ListItem) { return globalThis.__zipSvgNumberClone(item) as ListItem; },
+      constructor: function () {
+        return globalThis.SVGNumber as unknown as new (...args: unknown[]) => object;
+      },
+      make: function (value: unknown) {
+        return globalThis.__zipSvgMakeNumber(value) as ListItem;
+      },
+      write: function (item: ListItem, value: unknown) {
+        globalThis.__zipSvgNumberWriteRaw(item, value);
+      },
+      clone: function (item: ListItem) {
+        return globalThis.__zipSvgNumberClone(item) as ListItem;
+      },
       bind: function (item: ListItem, guard: (() => void) | null, changed: (() => void) | null) {
         globalThis.__zipSvgNumberBind(item, guard, changed);
       },
       format: function (item: ListItem) {
         return formatNumber(globalThis.__zipSvgNumberRead(item) as number);
-      }
+      },
     },
     length: {
       parse: parseLengthList,
-      constructor: function () { return globalThis.SVGLength as unknown as new (...args: unknown[]) => object; },
-      make: function (value: unknown) { return globalThis.__zipSvgMakeLength(value) as ListItem; },
-      write: function (item: ListItem, value: unknown) { globalThis.__zipSvgLengthWriteRaw(item, value); },
-      clone: function (item: ListItem) { return globalThis.__zipSvgLengthClone(item) as ListItem; },
+      constructor: function () {
+        return globalThis.SVGLength as unknown as new (...args: unknown[]) => object;
+      },
+      make: function (value: unknown) {
+        return globalThis.__zipSvgMakeLength(value) as ListItem;
+      },
+      write: function (item: ListItem, value: unknown) {
+        globalThis.__zipSvgLengthWriteRaw(item, value);
+      },
+      clone: function (item: ListItem) {
+        return globalThis.__zipSvgLengthClone(item) as ListItem;
+      },
       bind: function (item: ListItem, guard: (() => void) | null, changed: (() => void) | null) {
         globalThis.__zipSvgLengthBind(item, guard, changed);
       },
-      format: function (item: ListItem) { return String(item.valueAsString); }
+      format: function (item: ListItem) {
+        return String(item.valueAsString);
+      },
     },
     point: {
       parse: parsePointList,
-      constructor: function () { return globalThis.SVGPoint as unknown as new (...args: unknown[]) => object; },
-      make: function (value: unknown) { return globalThis.__zipSvgMakePoint((value as { x: unknown; y: unknown }).x, (value as { x: unknown; y: unknown }).y) as ListItem; },
-      write: function (item: ListItem, value: unknown) { globalThis.__zipSvgPointWriteRaw(item, value); },
-      clone: function (item: ListItem) { return globalThis.__zipSvgPointClone(item) as ListItem; },
+      constructor: function () {
+        return globalThis.SVGPoint as unknown as new (...args: unknown[]) => object;
+      },
+      make: function (value: unknown) {
+        return globalThis.__zipSvgMakePoint(
+          (value as { x: unknown; y: unknown }).x,
+          (value as { x: unknown; y: unknown }).y,
+        ) as ListItem;
+      },
+      write: function (item: ListItem, value: unknown) {
+        globalThis.__zipSvgPointWriteRaw(item, value);
+      },
+      clone: function (item: ListItem) {
+        return globalThis.__zipSvgPointClone(item) as ListItem;
+      },
       bind: function (item: ListItem, guard: (() => void) | null, changed: (() => void) | null) {
         globalThis.__zipSvgPointBind(item, guard, changed);
       },
       format: function (item: ListItem) {
         var point = globalThis.__zipSvgPointRead(item) as { x: number; y: number };
         return formatNumber(point.x) + ',' + formatNumber(point.y);
-      }
+      },
     },
     transform: {
       parse: parseTransformList,
-      constructor: function () { return globalThis.SVGTransform as unknown as new (...args: unknown[]) => object; },
+      constructor: function () {
+        return globalThis.SVGTransform as unknown as new (...args: unknown[]) => object;
+      },
       make: function (value: unknown) {
         var item = globalThis.__zipSvgMakeTransform() as ListItem;
         globalThis.__zipSvgTransformWriteRaw(item, value);
         return item;
       },
-      write: function (item: ListItem, value: unknown) { globalThis.__zipSvgTransformWriteRaw(item, value); },
-      clone: function (item: ListItem) { return globalThis.__zipSvgTransformClone(item) as ListItem; },
+      write: function (item: ListItem, value: unknown) {
+        globalThis.__zipSvgTransformWriteRaw(item, value);
+      },
+      clone: function (item: ListItem) {
+        return globalThis.__zipSvgTransformClone(item) as ListItem;
+      },
       bind: function (item: ListItem, guard: (() => void) | null, changed: (() => void) | null) {
         globalThis.__zipSvgTransformBind(item, guard, changed);
       },
       format: function (item: ListItem) {
-        var raw = globalThis.__zipSvgTransformRead(item) as { a: number; b: number; c: number; d: number; e: number; f: number };
-        return 'matrix(' + [raw.a, raw.b, raw.c, raw.d, raw.e, raw.f]
-          .map(formatNumber).join(',') + ')';
-      }
+        var raw = globalThis.__zipSvgTransformRead(item) as {
+          a: number;
+          b: number;
+          c: number;
+          d: number;
+          e: number;
+          f: number;
+        };
+        return (
+          'matrix(' + [raw.a, raw.b, raw.c, raw.d, raw.e, raw.f].map(formatNumber).join(',') + ')'
+        );
+      },
     },
     string: {
-      parse: parseStringList
-    } as ListKind
+      parse: parseStringList,
+    } as ListKind,
   };
 
   var LIST_STATE = new WeakMap<object, ListState>();
@@ -308,10 +405,17 @@
   function bindItem(state: ListState, item: ListItem): void {
     var kind = KINDS[state.kind]!;
     var guard = state.readonly ? throwReadOnly : null;
-    var changed = state.readonly ? null : function () { itemChanged(state, item); };
+    var changed = state.readonly
+      ? null
+      : function () {
+          itemChanged(state, item);
+        };
     kind.bind!(item, guard, changed);
-    if (state.kind === 'length' && state.element &&
-        typeof globalThis.__zipSvgLengthSetContext === 'function') {
+    if (
+      state.kind === 'length' &&
+      state.element &&
+      typeof globalThis.__zipSvgLengthSetContext === 'function'
+    ) {
       globalThis.__zipSvgLengthSetContext(item, state.element, state.attr);
     }
     ATTACHED.set(item as unknown as object, state);
@@ -350,9 +454,14 @@
       if (Object.prototype.hasOwnProperty.call(list, String(index))) continue;
       (function (slot: number) {
         Object.defineProperty(list, String(slot), {
-          configurable: true, enumerable: true,
-          get: function () { return publicGetItem(state.object, slot); },
-          set: function (value: unknown) { publicReplaceItem(state.object, value, slot); }
+          configurable: true,
+          enumerable: true,
+          get: function () {
+            return publicGetItem(state.object, slot);
+          },
+          set: function (value: unknown) {
+            publicReplaceItem(state.object, value, slot);
+          },
         });
       })(index);
     }
@@ -399,12 +508,25 @@
     syncIndices(state);
   }
 
-  function makeList(kind: string, prototype: object, element: unknown, attr: unknown, readonly: unknown): object {
+  function makeList(
+    kind: string,
+    prototype: object,
+    element: unknown,
+    attr: unknown,
+    readonly: unknown,
+  ): object {
     var list = Object.create(prototype) as Record<string, unknown>;
-    var state: ListState = {kind: kind, object: list,
-                 element: (element as Element | null | undefined) || null,
-                 attr: (attr as string | null | undefined) || null, readonly: !!readonly,
-                 lastRaw: undefined, items: [], indexCount: 0, registered: false};
+    var state: ListState = {
+      kind: kind,
+      object: list,
+      element: (element as Element | null | undefined) || null,
+      attr: (attr as string | null | undefined) || null,
+      readonly: !!readonly,
+      lastRaw: undefined,
+      items: [],
+      indexCount: 0,
+      registered: false,
+    };
     LIST_STATE.set(list, state);
     register(state);
     synchronize(state);
@@ -529,24 +651,38 @@
     if (state.readonly) throwReadOnly();
     if (state.kind !== 'transform') return null;
     if (state.items.length === 0) return null;
-    var matrix = {a: 1, b: 0, c: 0, d: 1, e: 0, f: 0};
+    var matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
     for (var index = 0; index < state.items.length; index++) {
-      var raw = globalThis.__zipSvgTransformRead(state.items[index]!) as { a: number; b: number; c: number; d: number; e: number; f: number };
+      var raw = globalThis.__zipSvgTransformRead(state.items[index]!) as {
+        a: number;
+        b: number;
+        c: number;
+        d: number;
+        e: number;
+        f: number;
+      };
       matrix = {
         a: matrix.a * raw.a + matrix.c * raw.b,
         b: matrix.b * raw.a + matrix.d * raw.b,
         c: matrix.a * raw.c + matrix.c * raw.d,
         d: matrix.b * raw.c + matrix.d * raw.d,
         e: matrix.a * raw.e + matrix.c * raw.f + matrix.e,
-        f: matrix.b * raw.e + matrix.d * raw.f + matrix.f
+        f: matrix.b * raw.e + matrix.d * raw.f + matrix.f,
       };
     }
     for (var old = 0; old < state.items.length; old++) {
       detachItem(state, state.items[old]!);
     }
-    var item = KINDS['transform']!.make!({type: 1, angle: 0, a: matrix.a, b: matrix.b,
-                                     c: matrix.c, d: matrix.d, e: matrix.e,
-                                     f: matrix.f});
+    var item = KINDS['transform']!.make!({
+      type: 1,
+      angle: 0,
+      a: matrix.a,
+      b: matrix.b,
+      c: matrix.c,
+      d: matrix.d,
+      e: matrix.e,
+      f: matrix.f,
+    });
     bindItem(state, item);
     state.items = [item];
     syncIndices(state);
@@ -554,32 +690,49 @@
     return item;
   }
 
-  function namedFunction(name: string, length: number, body: (this: unknown, ...args: unknown[]) => unknown): (...args: unknown[]) => unknown {
-    var wrapper = function (this: unknown): unknown { return body.apply(this, arguments as unknown as unknown[]); };
-    Object.defineProperty(wrapper, 'name', {value: name, configurable: true});
-    Object.defineProperty(wrapper, 'length', {value: length, configurable: true});
+  function namedFunction(
+    name: string,
+    length: number,
+    body: (this: unknown, ...args: unknown[]) => unknown,
+  ): (...args: unknown[]) => unknown {
+    var wrapper = function (this: unknown): unknown {
+      return body.apply(this, arguments as unknown as unknown[]);
+    };
+    Object.defineProperty(wrapper, 'name', { value: name, configurable: true });
+    Object.defineProperty(wrapper, 'length', { value: length, configurable: true });
     return wrapper;
   }
   function define(target: object, name: string, value: unknown): void {
     if (typeof value === 'function') {
       if (value.name !== name) {
         try {
-          Object.defineProperty(value, 'name', {value: name, configurable: true});
+          Object.defineProperty(value, 'name', { value: name, configurable: true });
         } catch (error) {}
       }
       Object.defineProperty(target, name, {
-        value: value, writable: true, enumerable: true, configurable: true
+        value: value,
+        writable: true,
+        enumerable: true,
+        configurable: true,
       });
       return;
     }
     Object.defineProperty(target, name, {
-      value: value, writable: false, enumerable: true, configurable: false
+      value: value,
+      writable: false,
+      enumerable: true,
+      configurable: false,
     });
   }
-  function accessor(target: object, name: string, read: (this: unknown, ...args: unknown[]) => unknown): void {
+  function accessor(
+    target: object,
+    name: string,
+    read: (this: unknown, ...args: unknown[]) => unknown,
+  ): void {
     Object.defineProperty(target, name, {
-      configurable: true, enumerable: true,
-      get: namedFunction('get ' + name, 0, read) as unknown as () => unknown
+      configurable: true,
+      enumerable: true,
+      get: namedFunction('get ' + name, 0, read) as unknown as () => unknown,
     });
   }
   function defineListMethods(prototype: object, kind: string): void {
@@ -593,7 +746,9 @@
       synchronize(state);
       return state.items.length;
     });
-    define(prototype, 'clear', function (this: unknown) { publicClear(this); });
+    define(prototype, 'clear', function (this: unknown) {
+      publicClear(this);
+    });
     define(prototype, 'initialize', function (this: unknown, value: unknown) {
       if (arguments.length < 1) throw new TypeError('initialize needs 1 argument.');
       return publicInitialize(this, value);
@@ -649,7 +804,11 @@
   }
 
   var ANIMATED_LIST_STATE = new WeakMap<object, { base: object; anim: object }>();
-  function installAnimatedList(prototype: object, kind: string, listPrototype: object): (element: unknown, attr: unknown) => unknown {
+  function installAnimatedList(
+    prototype: object,
+    kind: string,
+    listPrototype: object,
+  ): (element: unknown, attr: unknown) => unknown {
     accessor(prototype, 'baseVal', function (this: unknown) {
       var state = ANIMATED_LIST_STATE.get(this as object)!;
       synchronize(LIST_STATE.get(state.base)!);
@@ -667,20 +826,28 @@
       var wrapper = Object.create(prototype) as object;
       var base = makeList(kind, listPrototype, element, attr, false);
       var anim = makeList(kind, listPrototype, element, attr, true);
-      ANIMATED_LIST_STATE.set(wrapper, {base: base, anim: anim});
-      return cacheFor(element, key, function () { return wrapper; });
+      ANIMATED_LIST_STATE.set(wrapper, { base: base, anim: anim });
+      return cacheFor(element, key, function () {
+        return wrapper;
+      });
     };
   }
 
   globalThis.__zipSvgAnimatedLengthList = installAnimatedList(
-    globalThis.SVGAnimatedLengthList.prototype, 'length',
-    globalThis.SVGLengthList.prototype);
+    globalThis.SVGAnimatedLengthList.prototype,
+    'length',
+    globalThis.SVGLengthList.prototype,
+  );
   globalThis.__zipSvgAnimatedNumberList = installAnimatedList(
-    globalThis.SVGAnimatedNumberList.prototype, 'number',
-    globalThis.SVGNumberList.prototype);
+    globalThis.SVGAnimatedNumberList.prototype,
+    'number',
+    globalThis.SVGNumberList.prototype,
+  );
   globalThis.__zipSvgAnimatedTransformList = installAnimatedList(
-    globalThis.SVGAnimatedTransformList.prototype, 'transform',
-    globalThis.SVGTransformList.prototype);
+    globalThis.SVGAnimatedTransformList.prototype,
+    'transform',
+    globalThis.SVGTransformList.prototype,
+  );
 
   globalThis.__zipSvgPointList = function (element: unknown, attr: unknown) {
     return cacheFor(element, 'points:' + attr, function () {

@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSync } from 'oxc-parser';
+import { ensureEditorTypes } from './editor-types.mjs';
 import { generateWebIDLDeclarations } from './webidl-dts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,6 +52,7 @@ const allGlobals = [...hostNames]
   .sort()
   .map((name) => `declare var ${name}: (...args: unknown[]) => unknown;`)
   .join('\n');
+ensureEditorTypes();
 const webidlDeclarations = generateWebIDLDeclarations();
 
 const tempDir = mkdtempSync(join(tmpdir(), 'zip-js-typecheck-'));

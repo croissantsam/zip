@@ -17,9 +17,12 @@ interface TokenState {
   var STATE = new WeakMap<object, TokenState>();
   var LISTS = new WeakMap<object, Record<string, object>>();
 
-  function DOMTokenList() { throw new TypeError('Illegal constructor'); }
+  function DOMTokenList() {
+    throw new TypeError('Illegal constructor');
+  }
   Object.defineProperty(DOMTokenList.prototype, Symbol.toStringTag, {
-    value: 'DOMTokenList', configurable: true
+    value: 'DOMTokenList',
+    configurable: true,
   });
 
   function whitespace(code: number): boolean {
@@ -31,16 +34,23 @@ interface TokenState {
     var start = -1;
     var i;
     function take(token: string) {
-      if (tokens.indexOf(token) === -1) { tokens.push(token); }
+      if (tokens.indexOf(token) === -1) {
+        tokens.push(token);
+      }
     }
     for (i = 0; i < value.length; i++) {
       if (whitespace(value.charCodeAt(i))) {
-        if (start >= 0) { take(value.slice(start, i)); start = -1; }
+        if (start >= 0) {
+          take(value.slice(start, i));
+          start = -1;
+        }
       } else if (start < 0) {
         start = i;
       }
     }
-    if (start >= 0) { take(value.slice(start)); }
+    if (start >= 0) {
+      take(value.slice(start));
+    }
     return tokens;
   }
 
@@ -64,7 +74,9 @@ interface TokenState {
 
   function requireList(list: object): TokenState {
     var state = STATE.get(list);
-    if (state === undefined) { throw new TypeError('Illegal invocation'); }
+    if (state === undefined) {
+      throw new TypeError('Illegal invocation');
+    }
     return state;
   }
 
@@ -74,7 +86,9 @@ interface TokenState {
 
   function hasWhitespace(value: string): boolean {
     for (var i = 0; i < value.length; i++) {
-      if (whitespace(value.charCodeAt(i))) { return true; }
+      if (whitespace(value.charCodeAt(i))) {
+        return true;
+      }
     }
     return false;
   }
@@ -84,14 +98,17 @@ interface TokenState {
   }
 
   function invalidCharacterError(): DOMException {
-    return new DOMException(
-      'The token provided contains whitespace.', 'InvalidCharacterError');
+    return new DOMException('The token provided contains whitespace.', 'InvalidCharacterError');
   }
 
   function token(argument: unknown): string {
     var value = String(argument);
-    if (isEmpty(value)) { throw syntaxError(); }
-    if (hasWhitespace(value)) { throw invalidCharacterError(); }
+    if (isEmpty(value)) {
+      throw syntaxError();
+    }
+    if (hasWhitespace(value)) {
+      throw invalidCharacterError();
+    }
     return value;
   }
 
@@ -100,21 +117,31 @@ interface TokenState {
   function tokenPair(first: unknown, second: unknown): [string, string] {
     var left = String(first);
     var right = String(second);
-    if (isEmpty(left) || isEmpty(right)) { throw syntaxError(); }
-    if (hasWhitespace(left) || hasWhitespace(right)) { throw invalidCharacterError(); }
+    if (isEmpty(left) || isEmpty(right)) {
+      throw syntaxError();
+    }
+    if (hasWhitespace(left) || hasWhitespace(right)) {
+      throw invalidCharacterError();
+    }
     return [left, right];
   }
 
   function toUnsignedLong(value: unknown): number {
     var number = Number(value);
-    if (!isFinite(number) || number === 0) { return 0; }
+    if (!isFinite(number) || number === 0) {
+      return 0;
+    }
     number = Math.trunc(number) % 4294967296;
     return number < 0 ? number + 4294967296 : number;
   }
 
   function isIndex(key: PropertyKey): boolean {
-    if (typeof key !== 'string') { return false; }
-    if (key === '' || String(toUnsignedLong(key)) !== key) { return false; }
+    if (typeof key !== 'string') {
+      return false;
+    }
+    if (key === '' || String(toUnsignedLong(key)) !== key) {
+      return false;
+    }
     return Number(key) < INDEX_LIMIT;
   }
 
@@ -135,10 +162,14 @@ interface TokenState {
     var state = requireList(this);
     var wanted: string[] = [];
     var i;
-    for (i = 0; i < arguments.length; i++) { wanted.push(token(arguments[i])); }
+    for (i = 0; i < arguments.length; i++) {
+      wanted.push(token(arguments[i]));
+    }
     var next = tokensOf(state);
     for (i = 0; i < wanted.length; i++) {
-      if (next.indexOf(wanted[i]!) === -1) { next.push(wanted[i]!); }
+      if (next.indexOf(wanted[i]!) === -1) {
+        next.push(wanted[i]!);
+      }
     }
     update(state, next);
   }
@@ -147,7 +178,9 @@ interface TokenState {
     var state = requireList(this);
     var unwanted: string[] = [];
     var i;
-    for (i = 0; i < arguments.length; i++) { unwanted.push(token(arguments[i])); }
+    for (i = 0; i < arguments.length; i++) {
+      unwanted.push(token(arguments[i]));
+    }
     var next = tokensOf(state).filter(function (value) {
       return unwanted.indexOf(value) === -1;
     });
@@ -160,7 +193,9 @@ interface TokenState {
     var tokens = tokensOf(state);
     var present = tokens.indexOf(value) !== -1;
     var wanted = force === undefined ? !present : Boolean(force);
-    if (wanted === present) { return present; }
+    if (wanted === present) {
+      return present;
+    }
     var next = tokens.slice();
     if (wanted) {
       next.push(value);
@@ -178,42 +213,69 @@ interface TokenState {
     var other = pair[1];
     var tokens = tokensOf(state);
     var position = tokens.indexOf(value);
-    if (position === -1) { return false; }
+    if (position === -1) {
+      return false;
+    }
     // The token takes the place of `token` in the ordered set, and the set
     // keeps the first occurrence of each name.
     var next: string[] = [];
     for (var i = 0; i < tokens.length; i++) {
       var candidate = tokens[i] === value ? other : tokens[i]!;
-      if (next.indexOf(candidate) === -1) { next.push(candidate); }
+      if (next.indexOf(candidate) === -1) {
+        next.push(candidate);
+      }
     }
     update(state, next);
     return true;
   }
 
   var HTML_LINK_TYPES = [
-    'alternate', 'author', 'canonical', 'dns-prefetch', 'help', 'icon', 'license',
-    'manifest', 'modulepreload', 'next', 'pingback', 'preconnect', 'prefetch',
-    'preload', 'prerender', 'search', 'stylesheet'
+    'alternate',
+    'author',
+    'canonical',
+    'dns-prefetch',
+    'help',
+    'icon',
+    'license',
+    'manifest',
+    'modulepreload',
+    'next',
+    'pingback',
+    'preconnect',
+    'prefetch',
+    'preload',
+    'prerender',
+    'search',
+    'stylesheet',
   ];
 
   function supports(this: object, argument: unknown): boolean {
     var state = requireList(this);
     var element = state.element;
     var value = String(argument).toLowerCase();
-    if (state.attribute === 'rel' && element &&
-        element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-        (element.localName === 'link' || element.localName === 'a' ||
-         element.localName === 'area')) {
+    if (
+      state.attribute === 'rel' &&
+      element &&
+      element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+      (element.localName === 'link' || element.localName === 'a' || element.localName === 'area')
+    ) {
       if (element.localName === 'link') {
         return HTML_LINK_TYPES.indexOf(value) !== -1;
       }
-      return value === 'noreferrer' || value === 'noopener' || value === 'opener' ||
-        HTML_LINK_TYPES.indexOf(value) !== -1;
+      return (
+        value === 'noreferrer' ||
+        value === 'noopener' ||
+        value === 'opener' ||
+        HTML_LINK_TYPES.indexOf(value) !== -1
+      );
     }
-    if (state.attribute === 'rel' && element &&
-        (element.namespaceURI === 'http://www.w3.org/2000/svg' ||
-         element.namespaceURI === 'http://www.w3.org/1998/Math/MathML') &&
-        element.localName === 'a') {
+    if (
+      state.attribute === 'rel' &&
+      element &&
+      (element.namespaceURI === 'http://www.w3.org/2000/svg' ||
+        element.namespaceURI === 'http://www.w3.org/1998/Math/MathML') &&
+      element.localName === 'a'
+    ) {
       return value === 'noreferrer' || value === 'noopener' || value === 'opener';
     }
     throw new TypeError('No supported tokens.');
@@ -227,11 +289,15 @@ interface TokenState {
     toggle: toggle,
     replace: replace,
     supports: supports,
-    toString: function (this: object) { return attribute(requireList(this)); }
+    toString: function (this: object) {
+      return attribute(requireList(this));
+    },
   };
   Object.keys(methods).forEach(function (name: string) {
     Object.defineProperty(DOMTokenList.prototype, name, {
-      value: methods[name], writable: true, configurable: true
+      value: methods[name],
+      writable: true,
+      configurable: true,
     });
   });
 
@@ -241,31 +307,40 @@ interface TokenState {
   ITERABLE.forEach(function (name: string) {
     Object.defineProperty(DOMTokenList.prototype, name, {
       value: (Array.prototype as unknown as Record<string, unknown>)[name],
-      writable: true, configurable: true
+      writable: true,
+      configurable: true,
     });
   });
   Object.defineProperty(DOMTokenList.prototype, Symbol.iterator, {
-    value: typeof Array.prototype.values === 'function'
-      ? Array.prototype.values
-      : Array.prototype[Symbol.iterator],
-    writable: true, configurable: true
+    value:
+      typeof Array.prototype.values === 'function'
+        ? Array.prototype.values
+        : Array.prototype[Symbol.iterator],
+    writable: true,
+    configurable: true,
   });
   Object.defineProperty(DOMTokenList.prototype, 'length', {
-    get: function (this: object): number { return tokensOf(requireList(this)).length; },
-    configurable: true
+    get: function (this: object): number {
+      return tokensOf(requireList(this)).length;
+    },
+    configurable: true,
   });
   Object.defineProperty(DOMTokenList.prototype, 'value', {
-    get: function (this: object): string { return attribute(requireList(this)); },
+    get: function (this: object): string {
+      return attribute(requireList(this));
+    },
     set: function (this: object, given: unknown) {
       var state = requireList(this);
       state.element.setAttribute(state.attribute, String(given));
     },
-    configurable: true
+    configurable: true,
   });
 
   function createList(element: TokenElement, name: string): object {
     var target = Object.create(DOMTokenList.prototype);
-    function live(): string[] { return tokensOf(STATE.get(list)!); }
+    function live(): string[] {
+      return tokensOf(STATE.get(list)!);
+    }
     var list: object = new Proxy(target, {
       get: function (self: object, key: PropertyKey, receiver: unknown) {
         if (isIndex(key)) {
@@ -275,21 +350,29 @@ interface TokenState {
         return Reflect.get(self, key, receiver);
       },
       has: function (self: object, key: PropertyKey) {
-        if (isIndex(key)) { return Number(key) < live().length; }
+        if (isIndex(key)) {
+          return Number(key) < live().length;
+        }
         return Reflect.has(self, key);
       },
       set: function (self: object, key: PropertyKey, value: unknown, receiver: unknown) {
-        if (isIndex(key) && Number(key) < live().length) { return false; }
+        if (isIndex(key) && Number(key) < live().length) {
+          return false;
+        }
         return Reflect.set(self, key, value, receiver);
       },
       deleteProperty: function (self: object, key: PropertyKey) {
-        if (isIndex(key) && Number(key) < live().length) { return false; }
+        if (isIndex(key) && Number(key) < live().length) {
+          return false;
+        }
         return Reflect.deleteProperty(self, key);
       },
       ownKeys: function (self: object) {
         var keys: (string | symbol)[] = [];
         var tokens = live();
-        for (var i = 0; i < tokens.length; i++) { keys.push(String(i)); }
+        for (var i = 0; i < tokens.length; i++) {
+          keys.push(String(i));
+        }
         return keys.concat(Reflect.ownKeys(self));
       },
       getOwnPropertyDescriptor: function (self: object, key: PropertyKey) {
@@ -298,15 +381,19 @@ interface TokenState {
           if (Number(key) < tokens.length) {
             return {
               value: tokens[Number(key)],
-              writable: false, enumerable: true, configurable: true
+              writable: false,
+              enumerable: true,
+              configurable: true,
             };
           }
           return undefined;
         }
         var descriptor = Reflect.getOwnPropertyDescriptor(self, key);
-        if (descriptor !== undefined) { descriptor.configurable = true; }
+        if (descriptor !== undefined) {
+          descriptor.configurable = true;
+        }
         return descriptor;
-      }
+      },
     });
     STATE.set(list, { element: element, attribute: name });
     return list;
@@ -332,26 +419,31 @@ interface TokenState {
     name: string,
     attribute: string,
     supported: (element: TokenElement) => boolean,
-    reflect?: boolean
+    reflect?: boolean,
   ) {
-    Object.defineProperty((globalThis.__zipPrototypes as unknown as { element: object }).element, name, {
-      get: function (this: TokenElement) {
-        // The getter is on `Element.prototype`, so an element that the
-        // interface does not cover reads `undefined` and not a list.
-        if (!supported(this)) { return undefined; }
-        return listOf(this, attribute);
+    Object.defineProperty(
+      (globalThis.__zipPrototypes as unknown as { element: object }).element,
+      name,
+      {
+        get: function (this: TokenElement) {
+          // The getter is on `Element.prototype`, so an element that the
+          // interface does not cover reads `undefined` and not a list.
+          if (!supported(this)) {
+            return undefined;
+          }
+          return listOf(this, attribute);
+        },
+        // An assignment is ignored, so a strict-mode write does not throw,
+        // unless the attribute forwards its value to the content attribute.
+        set: function (this: TokenElement, value: unknown) {
+          if (reflect === true && supported(this) && typeof this.setAttribute === 'function') {
+            this.setAttribute(attribute, String(value));
+          }
+        },
+        enumerable: true,
+        configurable: true,
       },
-      // An assignment is ignored, so a strict-mode write does not throw,
-      // unless the attribute forwards its value to the content attribute.
-      set: function (this: TokenElement, value: unknown) {
-        if (reflect === true && supported(this) &&
-            typeof this.setAttribute === 'function') {
-          this.setAttribute(attribute, String(value));
-        }
-      },
-      enumerable: true,
-      configurable: true
-    });
+    );
   }
 
   var HTML = 'http://www.w3.org/1999/xhtml';
@@ -362,32 +454,47 @@ interface TokenState {
   }
 
   // `classList` is on every element, in every namespace.
-  defineTokenList('classList', 'class', function () { return true; });
+  defineTokenList('classList', 'class', function () {
+    return true;
+  });
   // `relList` follows the link elements of HTML, and `a` in SVG and MathML,
   // as the HTML and SVG standards split it.
   defineTokenList('relList', 'rel', function (element: TokenElement) {
-    if (isOneOf(element, ['a']) &&
-        (element.namespaceURI === SVG || element.namespaceURI === MATHML)) {
+    if (
+      isOneOf(element, ['a']) &&
+      (element.namespaceURI === SVG || element.namespaceURI === MATHML)
+    ) {
       return true;
     }
-    return element.namespaceURI === HTML &&
-           isOneOf(element, ['a', 'area', 'link']);
+    return element.namespaceURI === HTML && isOneOf(element, ['a', 'area', 'link']);
   });
-  defineTokenList('htmlFor', 'for', function (element: TokenElement) {
-    return element.namespaceURI === HTML && isOneOf(element, ['output']);
-  }, true);
-  defineTokenList('sandbox', 'sandbox', function (element: TokenElement) {
-    return element.namespaceURI === HTML && isOneOf(element, ['iframe']);
-  }, true);
+  defineTokenList(
+    'htmlFor',
+    'for',
+    function (element: TokenElement) {
+      return element.namespaceURI === HTML && isOneOf(element, ['output']);
+    },
+    true,
+  );
+  defineTokenList(
+    'sandbox',
+    'sandbox',
+    function (element: TokenElement) {
+      return element.namespaceURI === HTML && isOneOf(element, ['iframe']);
+    },
+    true,
+  );
   defineTokenList('sizes', 'sizes', function (element: TokenElement) {
     return element.namespaceURI === HTML && isOneOf(element, ['link']);
   });
   // The interface object is a global of its own, though a page reaches a list
   // through `classList`.
   (globalThis as unknown as { DOMTokenList: unknown }).DOMTokenList = DOMTokenList;
-  (globalThis as unknown as {
-    __zipTokenListFor: (element: TokenElement, attribute: string) => object;
-  }).__zipTokenListFor = function (element: TokenElement, attribute: string) {
+  (
+    globalThis as unknown as {
+      __zipTokenListFor: (element: TokenElement, attribute: string) => object;
+    }
+  ).__zipTokenListFor = function (element: TokenElement, attribute: string) {
     return listOf(element, attribute);
   };
 })();

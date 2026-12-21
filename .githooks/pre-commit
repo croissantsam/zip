@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+cd zip-js
+if [ ! -d node_modules ]; then
+  echo "pre-commit: run 'npm ci' in zip-js first" >&2
+  exit 1
+fi
+npm run verify

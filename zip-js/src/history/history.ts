@@ -1,8 +1,9 @@
-
 (function () {
   'use strict';
 
-  if ((globalThis as unknown as { __zipHistoryInstalled?: boolean }).__zipHistoryInstalled === true) {
+  if (
+    (globalThis as unknown as { __zipHistoryInstalled?: boolean }).__zipHistoryInstalled === true
+  ) {
     return;
   }
   (globalThis as unknown as { __zipHistoryInstalled?: boolean }).__zipHistoryInstalled = true;
@@ -38,12 +39,18 @@
   if (!(length >= 1)) {
     length = 1;
   }
-  var initialURL = typeof globalThis.location === 'object' && globalThis.location !== null &&
-    typeof globalThis.location.href === 'string' && globalThis.location.href !== ''
-    ? globalThis.location.href
-    : (typeof globalThis.document === 'object' && globalThis.document !== null &&
-       typeof globalThis.document.URL === 'string' && globalThis.document.URL !== ''
-       ? globalThis.document.URL : 'about:blank');
+  var initialURL =
+    typeof globalThis.location === 'object' &&
+    globalThis.location !== null &&
+    typeof globalThis.location.href === 'string' &&
+    globalThis.location.href !== ''
+      ? globalThis.location.href
+      : typeof globalThis.document === 'object' &&
+          globalThis.document !== null &&
+          typeof globalThis.document.URL === 'string' &&
+          globalThis.document.URL !== ''
+        ? globalThis.document.URL
+        : 'about:blank';
   for (var slot = 0; slot < length; slot++) {
     entries.push(null);
     urls.push(initialURL);
@@ -81,13 +88,18 @@
   function jointLength() {
     var topWindow = globalThis;
     try {
-      if ((globalThis as unknown as { top?: unknown }).top && (globalThis as unknown as { top?: unknown }).top !== globalThis) {
+      if (
+        (globalThis as unknown as { top?: unknown }).top &&
+        (globalThis as unknown as { top?: unknown }).top !== globalThis
+      ) {
         topWindow = (globalThis as unknown as { top: typeof globalThis }).top;
       }
     } catch (error) {}
     var total = entries.length;
     try {
-      var topNavigation = (topWindow as unknown as { navigation?: { entries?: () => { length: number } } }).navigation;
+      var topNavigation = (
+        topWindow as unknown as { navigation?: { entries?: () => { length: number } } }
+      ).navigation;
       if (topNavigation && typeof topNavigation.entries === 'function') {
         total = topNavigation.entries().length;
       }
@@ -95,16 +107,35 @@
     function addFrames(view: { document?: Document } | null | undefined, depth: number): void {
       if (depth > 8) return;
       var doc: Document | null | undefined = null;
-      try { doc = (view as { document?: Document }).document; } catch (error) { return; }
+      try {
+        doc = (view as { document?: Document }).document;
+      } catch (error) {
+        return;
+      }
       if (!doc || typeof doc.querySelectorAll !== 'function') return;
       var frames = null;
-      try { frames = doc.querySelectorAll('iframe,frame'); } catch (error) { return; }
+      try {
+        frames = doc.querySelectorAll('iframe,frame');
+      } catch (error) {
+        return;
+      }
       for (var index = 0; index < frames.length; index++) {
         var child: Window | null = null;
-        try { child = (frames[index] as HTMLIFrameElement).contentWindow; } catch (error) { child = null; }
+        try {
+          child = (frames[index] as HTMLIFrameElement).contentWindow;
+        } catch (error) {
+          child = null;
+        }
         if (!child) continue;
         try {
-          var nav = (child as unknown as { navigation?: { entries?: () => { length: number }; activation?: { navigationType?: string } } }).navigation;
+          var nav = (
+            child as unknown as {
+              navigation?: {
+                entries?: () => { length: number };
+                activation?: { navigationType?: string };
+              };
+            }
+          ).navigation;
           if (nav && typeof nav.entries === 'function') {
             var count = nav.entries().length;
             if (count > 1) {
@@ -125,19 +156,25 @@
   }
 
   Object.defineProperty(history, 'length', {
-    get: function () { return jointLength(); },
+    get: function () {
+      return jointLength();
+    },
     configurable: true,
-    enumerable: true
+    enumerable: true,
   });
 
   Object.defineProperty(history, 'state', {
-    get: function () { return entries[current]!; },
+    get: function () {
+      return entries[current]!;
+    },
     configurable: true,
-    enumerable: true
+    enumerable: true,
   });
 
   Object.defineProperty(history, 'scrollRestoration', {
-    get: function () { return scrollRestoration; },
+    get: function () {
+      return scrollRestoration;
+    },
     set: function (value: unknown) {
       var text = String(value);
       if (text === 'auto' || text === 'manual') {
@@ -145,7 +182,7 @@
       }
     },
     configurable: true,
-    enumerable: true
+    enumerable: true,
   });
 
   // `pushState(state, unused, url)`: the second argument is part of the
@@ -155,13 +192,15 @@
     if (arguments.length < 2) {
       throw new TypeError(
         "Failed to execute 'pushState' on 'History': 2 arguments required, but only " +
-        arguments.length + ' present.'
+          arguments.length +
+          ' present.',
       );
     }
     var text = serializeState(state);
-    var url = arguments.length > 2 && arguments[2] !== undefined && arguments[2] !== null
-      ? String(arguments[2])
-      : '';
+    var url =
+      arguments.length > 2 && arguments[2] !== undefined && arguments[2] !== null
+        ? String(arguments[2])
+        : '';
     var stored = parseState(text);
     if (notifyNavigation(url, stored, 'push') === false) {
       return;
@@ -174,9 +213,15 @@
     urls.push(target);
     current = entries.length - 1;
     try {
-      if ((globalThis as unknown as { top?: unknown }).top && (globalThis as unknown as { top?: unknown }).top !== globalThis &&
-          typeof (globalThis as unknown as { top: { __zipNavigationPruneForward?: unknown } }).top.__zipNavigationPruneForward === 'function') {
-        (globalThis as unknown as { top: { __zipNavigationPruneForward: () => void } }).top.__zipNavigationPruneForward();
+      if (
+        (globalThis as unknown as { top?: unknown }).top &&
+        (globalThis as unknown as { top?: unknown }).top !== globalThis &&
+        typeof (globalThis as unknown as { top: { __zipNavigationPruneForward?: unknown } }).top
+          .__zipNavigationPruneForward === 'function'
+      ) {
+        (
+          globalThis as unknown as { top: { __zipNavigationPruneForward: () => void } }
+        ).top.__zipNavigationPruneForward();
       }
     } catch (error) {}
   }
@@ -190,13 +235,15 @@
     if (arguments.length < 2) {
       throw new TypeError(
         "Failed to execute 'replaceState' on 'History': 2 arguments required, but only " +
-        arguments.length + ' present.'
+          arguments.length +
+          ' present.',
       );
     }
     var text = serializeState(state);
-    var url = arguments.length > 2 && arguments[2] !== undefined && arguments[2] !== null
-      ? String(arguments[2])
-      : '';
+    var url =
+      arguments.length > 2 && arguments[2] !== undefined && arguments[2] !== null
+        ? String(arguments[2])
+        : '';
     var stored = parseState(text);
     replaceStateDepth += 1;
     try {
@@ -223,9 +270,12 @@
       delta = 0;
     }
     delta = delta < 0 ? Math.ceil(delta) : Math.floor(delta);
-    if (delta !== 0 && globalThis.frameElement &&
-        typeof globalThis.__zipFrameHistoryGo === 'function' &&
-        globalThis.__zipFrameHistoryGo(delta) === true) {
+    if (
+      delta !== 0 &&
+      globalThis.frameElement &&
+      typeof globalThis.__zipFrameHistoryGo === 'function' &&
+      globalThis.__zipFrameHistoryGo(delta) === true
+    ) {
       return;
     }
     if (delta === 0) {
@@ -256,7 +306,8 @@
       }
     }
     globalThis.__zipDispatchPopState(
-      entries[current] === null ? '' : JSON.stringify(entries[current]));
+      entries[current] === null ? '' : JSON.stringify(entries[current]),
+    );
   }
 
   globalThis.__zipHistorySync = function (url, state, type) {
@@ -276,7 +327,9 @@
     current = entries.length - 1;
   };
 
-  (globalThis as unknown as { __zipHistorySetIndex: Function }).__zipHistorySetIndex = function (index: number): void {
+  (globalThis as unknown as { __zipHistorySetIndex: Function }).__zipHistorySetIndex = function (
+    index: number,
+  ): void {
     if (index >= 0 && index < entries.length) {
       current = index;
     }
@@ -300,7 +353,9 @@
     entries.length = 0;
     urls.length = 0;
     for (var slot = 0; slot < list.length; slot++) {
-      entries.push(states && (states as unknown[])[slot] !== undefined ? (states as unknown[])[slot] : null);
+      entries.push(
+        states && (states as unknown[])[slot] !== undefined ? (states as unknown[])[slot] : null,
+      );
       urls.push(String(list[slot]));
     }
     var at = Number(index);
@@ -308,8 +363,12 @@
   };
 
   globalThis.__zipHistoryCurrentStateText = function () {
-    if (current < 0 || current >= entries.length || entries[current] === null ||
-        entries[current] === undefined) {
+    if (
+      current < 0 ||
+      current >= entries.length ||
+      entries[current] === null ||
+      entries[current] === undefined
+    ) {
       return '';
     }
     try {
@@ -322,21 +381,38 @@
   Object.defineProperty(pushState, 'length', { value: 2, configurable: true });
   Object.defineProperty(replaceState, 'length', { value: 2, configurable: true });
   Object.defineProperty(history, 'pushState', {
-    value: pushState, writable: true, configurable: true, enumerable: true
+    value: pushState,
+    writable: true,
+    configurable: true,
+    enumerable: true,
   });
   Object.defineProperty(history, 'replaceState', {
-    value: replaceState, writable: true, configurable: true, enumerable: true
+    value: replaceState,
+    writable: true,
+    configurable: true,
+    enumerable: true,
   });
   Object.defineProperty(history, 'go', {
-    value: go, writable: true, configurable: true, enumerable: true
+    value: go,
+    writable: true,
+    configurable: true,
+    enumerable: true,
   });
   Object.defineProperty(history, 'back', {
-    value: function back() { (go as unknown as (this: unknown, ...args: unknown[]) => void).call(history, -1); },
-    writable: true, configurable: true, enumerable: true
+    value: function back() {
+      (go as unknown as (this: unknown, ...args: unknown[]) => void).call(history, -1);
+    },
+    writable: true,
+    configurable: true,
+    enumerable: true,
   });
   Object.defineProperty(history, 'forward', {
-    value: function forward() { (go as unknown as (this: unknown, ...args: unknown[]) => void).call(history, 1); },
-    writable: true, configurable: true, enumerable: true
+    value: function forward() {
+      (go as unknown as (this: unknown, ...args: unknown[]) => void).call(history, 1);
+    },
+    writable: true,
+    configurable: true,
+    enumerable: true,
   });
 
   // The event of a traversal, as a task, so a page that sets `onpopstate` after
@@ -345,7 +421,10 @@
     var state = parseState(text);
     var event: Event;
     if (typeof globalThis.__zipTrustedPopState === 'function') {
-      event = (globalThis.__zipTrustedPopState as unknown as (s: unknown, w: unknown) => Event)(state, globalThis);
+      event = (globalThis.__zipTrustedPopState as unknown as (s: unknown, w: unknown) => Event)(
+        state,
+        globalThis,
+      );
     } else {
       event = new PopStateEvent('popstate', { state: state });
     }
@@ -353,14 +432,19 @@
   }
   globalThis.__zipDispatchPopState = function (text) {
     if (typeof setTimeout === 'function') {
-      setTimeout(function () { firePopState(text as string); }, 0);
+      setTimeout(function () {
+        firePopState(text as string);
+      }, 0);
     } else {
       firePopState(text as string);
     }
   };
-  (globalThis as unknown as { __zipDispatchPopStateSync: unknown }).__zipDispatchPopStateSync = firePopState;
+  (globalThis as unknown as { __zipDispatchPopStateSync: unknown }).__zipDispatchPopStateSync =
+    firePopState;
 
   Object.defineProperty(globalThis, 'history', {
-    value: history, writable: false, configurable: true
+    value: history,
+    writable: false,
+    configurable: true,
   });
 })();
