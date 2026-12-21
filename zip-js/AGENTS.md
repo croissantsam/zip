@@ -93,15 +93,21 @@ into the brick and not into this crate. Never depend on `zip-engine`, `zip-ffi`,
 
 ## Build
 
-The JavaScript side lives in TypeScript under `src/**/*.ts`. Each bundle is
-one complete `.ts` file listed in `scripts/bundles.json` (its `entry` maps to
-the generated `.js` in `out`), so every source file is a valid standalone file
-for editors and language servers. The Rust modules embed the generated `.js`
-with `include_str!`. Transpilation and typechecking use `tsrs`, the Rust port of
+The JavaScript side lives in TypeScript under `src/**/*.ts`. The sources are
+real ES modules with `import` and `export`. Each bundle in
+`scripts/bundles.json` is one entry module (`entry`, for example
+`src/observable/index.ts`) whose graph Rolldown bundles into one IIFE script
+written to the generated `.js` in `out`. The Rust modules embed the generated
+`.js` with `include_str!`. Typechecking uses `tsrs`, the Rust port of
 TypeScript 7. The generated `.js` files are not committed: `build.rs` runs
 `node scripts/build.mjs` before the crate compiles, so `cargo build`
-regenerates them when a `.ts` bundle or a build script changes. Node.js and
+regenerates them when a `.ts` source or a build script changes. Node.js and
 `npm ci` in `zip-js/` are therefore required to build the crate.
+
+No `.ts` file under `src/` or `scripts/` may exceed 1000 lines. `npm run size`
+enforces the rule; files that were already larger are listed in
+`scripts/file-size-baseline.json` and may not grow. Split a large area into
+modules under its folder and import them from the area's `index.ts`.
 
 After editing a `.ts` bundle, run the build, the lint and the typecheck:
 
@@ -115,7 +121,8 @@ npm run check    # fails if a generated .js is missing or out of date
 npm run lint     # lint every bundle with Oxc (correctness + perf, no any) and tsrs-lint
 npm run format   # format src and scripts with Oxc (oxfmt)
 npm run typecheck # semantic check of every bundle
-npm run verify   # run format:check, lint, typecheck and check in order
+npm run size     # fail when a TypeScript source exceeds 1000 lines
+npm run verify   # run format:check, lint, typecheck, check and size in order
 ```
 
 The tracked pre-commit hook in `.githooks/pre-commit` runs `npm run verify`.

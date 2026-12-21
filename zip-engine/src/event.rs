@@ -53,6 +53,17 @@ pub enum EngineEvent {
         /// Final URL.
         url: Arc<str>,
     },
+    /// A network navigation failed before a new document committed.
+    NavigationFailed {
+        /// Page that was navigating.
+        page: PageId,
+        /// Navigation attempt.
+        navigation: NavigationId,
+        /// Requested URL, normalized.
+        url: Arc<str>,
+        /// Readable failure reason.
+        message: String,
+    },
     /// The document lifecycle changed.
     LifecycleChanged {
         /// Affected page.
@@ -78,6 +89,7 @@ impl EngineEvent {
             | Self::NavigationStarted { page, .. }
             | Self::NavigationCommitted { page, .. }
             | Self::NavigationFinished { page, .. }
+            | Self::NavigationFailed { page, .. }
             | Self::LifecycleChanged { page, .. }
             | Self::ViewportChanged { page, .. } => *page,
         }

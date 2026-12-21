@@ -28,8 +28,8 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
   viewport, four bytes per pixel in row-major sRGB. Layout boxes and display
   lists stay private.
 - `Engine::open_window`: another page in the same context for `about:blank`,
-  `data:text/html` and registered `blob:` URLs, with an opener and an optional
-  target name. `Engine::open_frame`: a child browsing context under a page.
+  `data:text/html`, registered `blob:` and `http:` or `https:` URLs, with an
+  opener and an optional target name. `Engine::open_frame`: a child browsing context under a page.
   Neither models a tab strip.
 - `Page::register_blob_document`, `Page::revoke_blob_document`,
   `Page::blob_store`, `BlobStore`, `BlobDocument`: the text documents behind a
@@ -79,9 +79,20 @@ part of the embedding API yet. DOM documents stay private to pages.
   events to make room.
 - `shutdown` is idempotent, releases all state and makes fallible operations
   return `EngineError::Shutdown`.
-- Navigation is synchronous. It accepts `about:blank`, a `data:text/html` URL
-  in its percent or base64 form, and a `blob:` URL that the same page
-  registered. Do not imply network support.
+- Navigation to `about:blank`, a `data:text/html` URL in its percent or
+  base64 form, and a `blob:` URL that the same page registered is synchronous.
+  An `http:` or `https:` navigation starts one worker thread and returns after
+  queueing `NavigationStarted` and the `Loading` lifecycle; the remaining
+  events arrive when the host calls `Engine::next_event`. The worker sends one
+  `GET` through the engine `HttpNetwork`, follows redirects, decodes the body
+  with the `charset` of `Content-Type`, inlines the `<link rel="stylesheet">`
+  sheets it finds as `<style>` elements, and prefetches the document images
+  into the resource cache. A failed fetch gives
+  `EngineEvent::NavigationFailed` and `Page::navigation_error`; the previous
+  document stays in place. Every page that the engine creates gets the shared
+  default network, a resource loader, a frame loader and a script loader
+  backed by it; `Page::set_network` still replaces or removes the network of
+  page scripts.
 - Session history keeps at most 50 entries. A pushed or replaced URL resolves
   against the current entry, and a cross-origin URL returns
   `EngineError::HistorySecurityError`. A history move changes the page URL but
@@ -108,8 +119,10 @@ part of the embedding API yet. DOM documents stay private to pages.
   `Page::take_form_submissions`. A page keeps at most 16 of them.
 - `Page::reload` prepares the entry URL again through `prepare_navigation`, so
   it reloads `about:blank`, a `data:text/html` address and a `blob:` address the
-  page still holds. A reload keeps the history entry and drops the changes a
-  script made to the document.
+  page still holds at once. An `http:` or `https:` reload starts one worker
+  thread, returns with the lifecycle at `Loading`, and delivers the document
+  (or its failure) when the host calls `Engine::next_event`. A reload keeps
+  the history entry and drops the changes a script made to the document.
 - `Engine::open_window` creates its page in the opener's context and notes the
   opener and the target name. A name that an open page of that context already
   has reuses the page and navigates it; a reserved name (`_blank`, `_self`,

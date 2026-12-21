@@ -4,7 +4,6 @@ use crate::dom;
 use crate::{with_session, with_session_mut};
 use v8::{FunctionCallbackArguments, Local, PinScope, ReturnValue, Value};
 use zip_dom::NodeId;
-
 /// Replaces the children of an element with a parsed fragment.
 ///
 /// `xml` selects the XML parser: a markup error then throws `SyntaxError` and

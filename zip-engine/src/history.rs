@@ -1,9 +1,12 @@
 //! Bounded session history of one page.
 
 use crate::error::EngineError;
-use crate::page::{DocumentLifecycle, Page};
+use crate::navigation::fetch_document;
+use crate::page::{DocumentLifecycle, Page, PendingReload};
 use crate::url::prepare_navigation;
 use std::sync::Arc;
+use std::sync::mpsc::channel;
+use std::thread;
 use zip_net::Url;
 
 /// The number of entries a page keeps.
@@ -240,14 +243,19 @@ impl Page {
     /// Reloads the document of the current entry.
     ///
     /// The engine prepares the entry URL again, so `about:blank`, a
-    /// `data:text/html` URL and a `blob:` URL the page still holds reload. The
-    /// history entry stays the same, the document loses the changes a script
-    /// made, and the lifecycle returns to [`DocumentLifecycle::Complete`].
+    /// `data:text/html` URL and a `blob:` URL the page still holds reload at
+    /// once. An `http:` or `https:` URL starts one worker thread and returns
+    /// with the lifecycle at [`DocumentLifecycle::Loading`]; the document
+    /// arrives when the host polls [`Engine::next_event`](crate::Engine::next_event).
+    /// The history entry stays the same, and the document loses the changes a
+    /// script made.
     ///
     /// # Errors
     ///
     /// Returns [`EngineError::InvalidUrl`] when the page has no address, and
-    /// the error of `prepare_navigation` when the address cannot reload.
+    /// the error of `prepare_navigation` when the address cannot reload. An
+    /// `http:` or `https:` reload of a page with no network returns
+    /// [`EngineError::NetworkError`].
     pub fn reload(&mut self) -> Result<(), EngineError> {
         let url = self
             .url
@@ -257,11 +265,65 @@ impl Page {
             .filter(|url| !url.is_empty())
             .ok_or_else(|| EngineError::InvalidUrl { url: String::new() })?;
         let target = prepare_navigation(&url, &self.blobs)?;
+        if target.network {
+            let Some(resources) = self.document_resources.clone() else {
+                return Err(EngineError::NetworkError {
+                    url: target.url.to_string(),
+                    message: "the page has no network".to_owned(),
+                });
+            };
+            let (sender, receiver) = channel();
+            let fetch_url = target.url.to_string();
+            let spawned = thread::Builder::new()
+                .name("zip-reload".to_owned())
+                .spawn(move || {
+                    let result = fetch_document(&resources, &fetch_url);
+                    let _ = sender.send(result);
+                });
+            if spawned.is_err() {
+                return Err(EngineError::NetworkError {
+                    url: target.url.to_string(),
+                    message: "cannot start the reload worker".to_owned(),
+                });
+            }
+            self.reload_receiver = Some(PendingReload {
+                receiver,
+                url: target.url.to_string(),
+            });
+            self.navigation_error = None;
+            self.lifecycle = DocumentLifecycle::Loading;
+            return Ok(());
+        }
         let document = zip_dom::parse_document(target.html.as_deref().unwrap_or_default());
         self.title = document.title();
         self.document = Some(document);
         self.url = Some(target.url);
+        self.navigation_error = None;
         self.lifecycle = DocumentLifecycle::Complete;
         Ok(())
+    }
+
+    /// Returns the finished result of a network reload, when one arrived.
+    pub(crate) fn take_reload_result(
+        &mut self,
+    ) -> Option<Result<crate::navigation::LoadedDocument, EngineError>> {
+        let pending = self.reload_receiver.as_ref()?;
+        match pending.receiver.try_recv() {
+            Ok(result) => {
+                self.reload_receiver = None;
+                Some(result)
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                let url = self
+                    .reload_receiver
+                    .take()
+                    .map_or_else(String::new, |pending| pending.url);
+                Some(Err(EngineError::NetworkError {
+                    url,
+                    message: "the reload worker stopped".to_owned(),
+                }))
+            }
+        }
     }
 }

@@ -4,9 +4,16 @@ use crate::context::{BrowserContext, ContextConfig};
 use crate::error::EngineError;
 use crate::event::EngineEvent;
 use crate::ids::{ContextId, NavigationId, PageId, allocate};
+use crate::navigation::{
+    FinishedFetch, LoadedDocument, ResourceCache, fetch_document, frame_loader, script_loader,
+};
+use crate::net::{HttpNetwork, SharedNetwork};
 use crate::page::{DocumentLifecycle, Page};
 use crate::url::prepare_navigation;
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread;
 use zip_base::ViewportSize;
 
 mod control;
@@ -56,16 +63,23 @@ pub struct PageConfig {
 ///
 /// # Current navigation behavior
 ///
-/// [`Engine::navigate`] completes synchronously. It loads an empty document
-/// for `about:blank`, parses a `data:text/html` URL in its percent or base64
-/// form, and reads the document a host registered behind a `blob:` URL.
-/// Network navigation arrives with milestone M4.
+/// [`Engine::navigate`] completes synchronously for `about:blank`, a
+/// `data:text/html` URL in its percent or base64 form, and a `blob:` URL that
+/// the page registered. An `http:` or `https:` navigation starts a worker
+/// thread and returns at once; its events arrive as the host polls
+/// [`Engine::next_event`].
 pub struct Engine {
     config: EngineConfig,
     contexts: HashMap<ContextId, BrowserContext>,
     pages: HashMap<PageId, Page>,
     events: VecDeque<EngineEvent>,
     closed: VecDeque<PageId>,
+    network: SharedNetwork,
+    resources: ResourceCache,
+    fetch_sender: Sender<FinishedFetch>,
+    fetch_receiver: Receiver<FinishedFetch>,
+    deferred_fetches: VecDeque<FinishedFetch>,
+    deferred_reloads: VecDeque<(PageId, Result<LoadedDocument, EngineError>)>,
     next_context_id: u64,
     next_page_id: u64,
     next_navigation_id: u64,
@@ -75,12 +89,21 @@ pub struct Engine {
 impl Engine {
     /// Creates an engine with the given limits.
     pub fn new(config: EngineConfig) -> Self {
+        let network = HttpNetwork::new().shared();
+        let resources = ResourceCache::new(network.clone());
+        let (fetch_sender, fetch_receiver) = channel();
         Self {
             config,
             contexts: HashMap::new(),
             pages: HashMap::new(),
             events: VecDeque::new(),
             closed: VecDeque::new(),
+            network,
+            resources,
+            fetch_sender,
+            fetch_receiver,
+            deferred_fetches: VecDeque::new(),
+            deferred_reloads: VecDeque::new(),
             next_context_id: 0,
             next_page_id: 0,
             next_navigation_id: 0,
@@ -181,8 +204,14 @@ impl Engine {
 
         let raw = allocate(&mut self.next_page_id).ok_or(EngineError::IdSpaceExhausted)?;
         let id = PageId::from_non_zero(raw);
-        self.pages
-            .insert(id, Page::new(id, context_id, config.viewport));
+        let mut page = Page::new(id, context_id, config.viewport);
+        page.set_network(Some(Box::new(self.network.clone())));
+        page.document_resources = Some(self.resources.clone());
+        page.set_resource_loader(Some(self.resources.loader()));
+        page.set_frame_loader(Some(frame_loader(self.network.clone())));
+        page.set_script_loader(Some(script_loader(self.network.clone())));
+        page.set_worker_script_loader(Some(script_loader(self.network.clone())));
+        self.pages.insert(id, page);
         if let Some(context) = self.contexts.get_mut(&context_id) {
             context.pages.push(id);
         }
@@ -237,8 +266,10 @@ impl Engine {
 
     /// Starts a navigation and returns its identifier.
     ///
-    /// The whole placeholder navigation completes before this function
-    /// returns. The event queue holds the transitions in order.
+    /// A document that needs no socket is parsed before this function returns.
+    /// An `http:` or `https:` URL starts one worker thread and returns after
+    /// queueing `NavigationStarted` and the `Loading` lifecycle; the remaining
+    /// events arrive as the host polls [`Engine::next_event`].
     pub fn navigate(&mut self, page_id: PageId, url: &str) -> Result<NavigationId, EngineError> {
         if self.shutdown {
             return Err(EngineError::Shutdown);
@@ -250,42 +281,95 @@ impl Engine {
             .blobs
             .clone();
         let target = prepare_navigation(url, &blobs)?;
+        let requested_url = target.url.clone();
         self.ensure_event_capacity(6)?;
         let raw = allocate(&mut self.next_navigation_id).ok_or(EngineError::IdSpaceExhausted)?;
         let navigation = NavigationId::from_non_zero(raw);
-        let page = self
-            .pages
-            .get_mut(&page_id)
-            .ok_or(EngineError::UnknownPage(page_id))?;
+        if target.network {
+            return self.start_network_navigation(page_id, navigation, requested_url);
+        }
+        self.begin_navigation(page_id, navigation, requested_url);
+        let loaded = LoadedDocument {
+            url: target.url,
+            document: zip_dom::parse_document(target.html.as_deref().unwrap_or_default()),
+        };
+        self.apply_loaded(page_id, navigation, loaded);
+        Ok(navigation)
+    }
 
-        page.lifecycle = DocumentLifecycle::Loading;
+    /// Starts the worker thread of one network navigation.
+    fn start_network_navigation(
+        &mut self,
+        page_id: PageId,
+        navigation: NavigationId,
+        requested_url: Arc<str>,
+    ) -> Result<NavigationId, EngineError> {
+        let sender = self.fetch_sender.clone();
+        let resources = self.resources.clone();
+        let worker_url = requested_url.to_string();
+        let fetch_url = worker_url.clone();
+        let url_for_result = requested_url.clone();
+        let spawned = thread::Builder::new()
+            .name("zip-navigate".to_owned())
+            .spawn(move || {
+                let result = fetch_document(&resources, &fetch_url);
+                let _ = sender.send(FinishedFetch {
+                    page: page_id,
+                    navigation,
+                    url: url_for_result,
+                    result,
+                });
+            });
+        if spawned.is_err() {
+            return Err(EngineError::NetworkError {
+                url: worker_url,
+                message: "cannot start the navigation worker".to_owned(),
+            });
+        }
+        self.begin_navigation(page_id, navigation, requested_url);
+        Ok(navigation)
+    }
+
+    /// Sets the page to `Loading` and queues the first two navigation events.
+    fn begin_navigation(&mut self, page_id: PageId, navigation: NavigationId, url: Arc<str>) {
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.lifecycle = DocumentLifecycle::Loading;
+            page.navigation_error = None;
+        }
         self.events.push_back(EngineEvent::NavigationStarted {
             page: page_id,
             navigation,
-            url: target.url.clone(),
+            url,
         });
         self.events.push_back(EngineEvent::LifecycleChanged {
             page: page_id,
             lifecycle: DocumentLifecycle::Loading,
         });
+    }
 
-        let document = zip_dom::parse_document(target.html.as_deref().unwrap_or_default());
-        page.title = document.title();
-        page.document = Some(document);
-        page.url = Some(target.url.clone());
-        page.commit_navigation(target.url.clone());
-        page.lifecycle = DocumentLifecycle::Interactive;
+    /// Installs a loaded document and queues the remaining navigation events.
+    fn apply_loaded(&mut self, page_id: PageId, navigation: NavigationId, loaded: LoadedDocument) {
+        let url = loaded.url;
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.title = loaded.document.title();
+            page.document = Some(loaded.document);
+            page.url = Some(url.clone());
+            page.commit_navigation(url.clone());
+            page.navigation_error = None;
+            page.lifecycle = DocumentLifecycle::Interactive;
+        }
         self.events.push_back(EngineEvent::NavigationCommitted {
             page: page_id,
             navigation,
-            url: target.url.clone(),
+            url: url.clone(),
         });
         self.events.push_back(EngineEvent::LifecycleChanged {
             page: page_id,
             lifecycle: DocumentLifecycle::Interactive,
         });
-
-        page.lifecycle = DocumentLifecycle::Complete;
+        if let Some(page) = self.pages.get_mut(&page_id) {
+            page.lifecycle = DocumentLifecycle::Complete;
+        }
         self.events.push_back(EngineEvent::LifecycleChanged {
             page: page_id,
             lifecycle: DocumentLifecycle::Complete,
@@ -293,9 +377,133 @@ impl Engine {
         self.events.push_back(EngineEvent::NavigationFinished {
             page: page_id,
             navigation,
-            url: target.url,
+            url,
         });
-        Ok(navigation)
+    }
+
+    /// Moves finished network navigations into the page state and event queue.
+    pub(super) fn collect_finished(&mut self) {
+        loop {
+            let finished = match self.deferred_fetches.pop_front() {
+                Some(finished) => finished,
+                None => match self.fetch_receiver.try_recv() {
+                    Ok(finished) => finished,
+                    Err(_) => break,
+                },
+            };
+            if let Err(finished) = self.try_apply_finished(finished) {
+                self.deferred_fetches.push_front(finished);
+                break;
+            }
+        }
+        self.collect_reloads();
+    }
+
+    /// Moves finished network reloads into the page state and event queue.
+    fn collect_reloads(&mut self) {
+        let page_ids: Vec<PageId> = self.pages.keys().copied().collect();
+        for page_id in page_ids {
+            let Some(result) = self
+                .pages
+                .get_mut(&page_id)
+                .and_then(Page::take_reload_result)
+            else {
+                continue;
+            };
+            if self.events.len().saturating_add(1) > self.config.max_events {
+                self.deferred_reloads.push_back((page_id, result));
+                continue;
+            }
+            self.apply_reload(page_id, result);
+        }
+        while let Some((page_id, result)) = self.deferred_reloads.pop_front() {
+            if !self.pages.contains_key(&page_id) {
+                continue;
+            }
+            if self.events.len().saturating_add(1) > self.config.max_events {
+                self.deferred_reloads.push_front((page_id, result));
+                break;
+            }
+            self.apply_reload(page_id, result);
+        }
+    }
+
+    /// Installs the result of one finished network reload.
+    fn apply_reload(&mut self, page_id: PageId, result: Result<LoadedDocument, EngineError>) {
+        let lifecycle = match result {
+            Ok(loaded) => {
+                if let Some(page) = self.pages.get_mut(&page_id) {
+                    page.title = loaded.document.title();
+                    page.document = Some(loaded.document);
+                    page.url = Some(loaded.url);
+                    page.navigation_error = None;
+                    page.lifecycle = DocumentLifecycle::Complete;
+                }
+                DocumentLifecycle::Complete
+            }
+            Err(error) => {
+                let message = error.to_string();
+                if let Some(page) = self.pages.get_mut(&page_id) {
+                    page.navigation_error = Some(message);
+                    let restored = if page.document.is_some() {
+                        DocumentLifecycle::Complete
+                    } else {
+                        DocumentLifecycle::Empty
+                    };
+                    page.lifecycle = restored;
+                    restored
+                } else {
+                    DocumentLifecycle::Empty
+                }
+            }
+        };
+        self.events.push_back(EngineEvent::LifecycleChanged {
+            page: page_id,
+            lifecycle,
+        });
+    }
+
+    /// Applies one finished navigation when the event queue has room.
+    fn try_apply_finished(&mut self, finished: FinishedFetch) -> Result<(), FinishedFetch> {
+        if !self.pages.contains_key(&finished.page) {
+            return Ok(());
+        }
+        let needed = match &finished.result {
+            Ok(_) => 4,
+            Err(_) => 2,
+        };
+        if self.events.len().saturating_add(needed) > self.config.max_events {
+            return Err(finished);
+        }
+        match finished.result {
+            Ok(loaded) => self.apply_loaded(finished.page, finished.navigation, loaded),
+            Err(error) => {
+                let message = error.to_string();
+                let lifecycle = if let Some(page) = self.pages.get_mut(&finished.page) {
+                    page.navigation_error = Some(message.clone());
+                    let restored = if page.document.is_some() {
+                        DocumentLifecycle::Complete
+                    } else {
+                        DocumentLifecycle::Empty
+                    };
+                    page.lifecycle = restored;
+                    restored
+                } else {
+                    DocumentLifecycle::Empty
+                };
+                self.events.push_back(EngineEvent::LifecycleChanged {
+                    page: finished.page,
+                    lifecycle,
+                });
+                self.events.push_back(EngineEvent::NavigationFailed {
+                    page: finished.page,
+                    navigation: finished.navigation,
+                    url: finished.url,
+                    message,
+                });
+            }
+        }
+        Ok(())
     }
 
     fn record_closed(&mut self, page_id: PageId) {

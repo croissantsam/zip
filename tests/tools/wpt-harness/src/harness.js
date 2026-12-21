@@ -1525,6 +1525,32 @@
       return '1';
     },
 
+    // One poll of the event loop: the delay of the next timer, and whether a
+    // timer ran now. The runner calls this instead of `nextDelay` and `step`
+    // one after the other, because each evaluation compiles its source again.
+    poll: function () {
+      var delay = this.nextDelay();
+      var stepped = delay === '0' ? this.step() : '0';
+      return delay + ',' + stepped;
+    },
+
+    // The loop state in one call: debug state, pending, waiting, declared,
+    // a due network timeout, and the console lines written so far. The log is
+    // last because its text can contain any character.
+    status: function () {
+      return this.debug() + '|' + this.pending() + '|' + this.waiting() + '|' +
+        this.declared() + '|' + this.due() + '|' + globalThis.__zipGetLog();
+    },
+
+    // One quiet turn in one call: the poll result and the loop state. When a
+    // timer ran, the runner reads the state again after its microtasks, because
+    // promise jobs can change the test counts.
+    turn: function () {
+      var head = this.poll();
+      var state = this.status();
+      return head + '|' + state;
+    },
+
     report: function () {
       return report();
     },

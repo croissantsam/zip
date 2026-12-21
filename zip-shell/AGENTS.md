@@ -2,7 +2,7 @@
 
 ## Responsibility
 
-The macOS SwiftUI application. It owns windows, the address bar, the status row
+The macOS SwiftUI application. It owns windows, the tab strip, the address bar, the status row
 and the event poll. It owns no HTML, CSS, script, layout or rendering logic.
 
 It talks to the engine only through `CZip`, the Clang module over
@@ -21,8 +21,9 @@ It talks to the engine only through `CZip`, the Clang module over
 - The ABI is not thread-safe. Every `zip-ffi` call runs on the main actor.
 - `BrowserModel` is the only type that calls the engine.
 - Copy a `zip_engine_last_error` message at once; the pointer is borrowed.
-- `zip_engine_copy_page_url`, `zip_engine_copy_page_title` and
-  `zip_engine_copy_page_pixels` need two passes: length first, then the buffer.
+- `zip_engine_copy_page_url`, `zip_engine_copy_page_title`,
+  `zip_engine_copy_page_pixels` and `zip_engine_copy_page_full_pixels` need
+  two passes: length first, then the buffer.
 - Check the ABI version at startup and refuse to run on a mismatch.
 - Read the page URL and state from the engine. Never keep a second copy as the
   source of truth.
@@ -39,10 +40,17 @@ The app needs `libzip_ffi.a` from `target/debug` and the macOS system libraries
 
 ## Limits
 
-There is no page input, no favicon and no reload, stop, back or forward. The
-page area shows the pixels of `zip_engine_copy_page_pixels` at the page
-viewport size, and the title with a placeholder when no frame exists. The frame
-is copied after a navigation finishes and after a viewport change, not on every
-poll. The engine paints block boxes, their background colours, borders,
-gradients, shadows, outlines and Ahem text. An image or another font still
-gives an approximate result.
+Tabs map one to one to pages of the shared context. The tab strip creates a
+page with `zip_engine_create_page`, closes it with `zip_engine_close_page`,
+selects it, and picks the neighbor after a close; closing the last tab opens a
+fresh home tab. There is no page input, no favicon and no reload, stop, back or
+forward. The page area shows the pixels of `zip_engine_copy_page_full_pixels`
+(viewport width, whole content height) inside a vertical `ScrollView`, and the
+title with a placeholder when no frame exists. The frame is copied after a
+navigation finishes and after a viewport change, not on every poll. The shell
+registers a system font (`Arial.ttf`, then `Geneva.ttf`, then `Helvetica.ttc`
+on macOS) through `zip_engine_set_page_default_font`, so pages draw real
+glyphs; with no font file the engine draws synthetic Ahem squares. The engine
+paints block boxes, their background colours, borders, gradients, shadows and
+outlines. An image still gives an approximate result. Scrolling is vertical
+only; fixed and sticky boxes scroll with the content.

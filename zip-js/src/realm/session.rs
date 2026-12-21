@@ -51,6 +51,7 @@ pub struct ScriptRealm<'a> {
     context: Global<v8::Context>,
     isolate: Rc<RefCell<OwnedIsolate>>,
     id: u64,
+    scripts: crate::eval::ScriptCache,
 }
 
 impl<'a> ScriptRealm<'a> {
@@ -160,6 +161,7 @@ impl<'a> ScriptRealm<'a> {
             context,
             isolate: shared_isolate,
             id,
+            scripts: crate::eval::ScriptCache::default(),
         })
     }
 
@@ -275,12 +277,13 @@ impl<'a> ScriptRealm<'a> {
         let _activation = RealmActivation::enter(self.id);
         let mut isolate = self.isolate.borrow_mut();
         let (writes_before, bytes_before, nodes_before) = crate::counts();
+        let scripts = &mut self.scripts;
         let completion = {
             let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut *isolate));
             let scope = &mut handle_scope.init();
             let context = Local::new(scope, &self.context);
             let scope = &mut v8::ContextScope::new(scope, context);
-            crate::eval_in_scope(scope, source)?
+            scripts.eval(scope, source)?
         };
         let (writes, bytes, nodes) = crate::counts();
         Ok(ScriptEvaluation {

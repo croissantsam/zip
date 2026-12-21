@@ -1,30 +1,37 @@
-// Lints the TypeScript bundles of zip-js with Oxc (oxlint) and its type-aware
+// Lints the TypeScript sources of zip-js with Oxc (oxlint) and its type-aware
 // backend tsrs-lint.
 //
-// Each bundle is one complete TypeScript file listed in `scripts/bundles.json`,
-// so oxlint can read the files directly. Diagnostics point at the file, line
-// and column the caller edits. `--type-aware` lets type-aware lint rules run,
-// and `--type-check` reports TypeScript errors from the same tsrs-lint pass.
+// Every `.ts` file under `src/` is linted, so imports between modules are
+// checked like any other TypeScript source. Diagnostics point at the file,
+// line and column the caller edits. `--type-aware` lets type-aware lint rules
+// run, and `--type-check` reports TypeScript errors from the same tsrs-lint
+// pass.
 //
 // Usage (in zip-js):
-//   npm run lint                 all bundles
-//   npm run lint -- <substring>  only bundles whose output path matches
+//   npm run lint                 every source file
+//   npm run lint -- <substring>  only files whose path matches, or that belong
+//                                to a bundle whose output path matches
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listTypeScriptFiles, loadBundles } from './bundles.mjs';
 import { ensureEditorTypes } from './editor-types.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const manifestPath = join(root, 'scripts', 'bundles.json');
 const configPath = join(root, '.oxlintrc.json');
 const filter = process.argv[2] ?? '';
 
-const bundles = JSON.parse(readFileSync(manifestPath, 'utf8')).filter((bundle) =>
-  bundle.out.includes(filter),
-);
-const files = bundles.map((bundle) => join(root, bundle.entry));
+let files = listTypeScriptFiles('src');
+if (filter !== '') {
+  const bundleDirs = loadBundles()
+    .filter((bundle) => bundle.out.includes(filter))
+    .map((bundle) => `${dirname(bundle.entry)}/`);
+  files = files.filter(
+    (file) => file.includes(filter) || bundleDirs.some((dir) => file.startsWith(dir)),
+  );
+}
+const absoluteFiles = files.map((file) => join(root, file));
 ensureEditorTypes();
 
 const binary = join(
@@ -43,7 +50,7 @@ const result = spawnSync(
     '--deny-warnings',
     '--type-aware',
     '--type-check',
-    ...files,
+    ...absoluteFiles,
   ],
   { cwd: root, encoding: 'utf8' },
 );
@@ -74,7 +81,7 @@ for (const diagnostic of diagnostics) {
 }
 
 if (diagnostics.length > 0) {
-  console.error(`lint failed: ${diagnostics.length} diagnostics in ${bundles.length} bundles`);
+  console.error(`lint failed: ${diagnostics.length} diagnostics in ${files.length} files`);
   process.exit(1);
 }
-console.log(`lint passed: ${bundles.length} bundles, no warnings or errors`);
+console.log(`lint passed: ${files.length} files, no warnings or errors`);

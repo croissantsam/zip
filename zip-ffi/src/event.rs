@@ -23,6 +23,8 @@ pub enum ZipEventKind {
     LifecycleChanged = 6,
     /// The page viewport changed.
     ViewportChanged = 7,
+    /// A network navigation failed.
+    NavigationFailed = 8,
 }
 
 /// Document lifecycle values exposed across the ABI.
@@ -127,6 +129,13 @@ pub(crate) fn map_event(event: &EngineEvent) -> ZipEvent {
             page, navigation, ..
         } => {
             mapped.kind = ZipEventKind::NavigationFinished;
+            mapped.page_id = page.get();
+            mapped.navigation_id = navigation.get();
+        }
+        EngineEvent::NavigationFailed {
+            page, navigation, ..
+        } => {
+            mapped.kind = ZipEventKind::NavigationFailed;
             mapped.page_id = page.get();
             mapped.navigation_id = navigation.get();
         }

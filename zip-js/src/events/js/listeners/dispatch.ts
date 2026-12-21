@@ -1,0 +1,441 @@
+import { Event } from './event';
+import { FileReader } from './file-reader';
+import {
+  documentTarget,
+  states,
+  STATE,
+  eventAccessor,
+  invalidState,
+  isNode,
+  treeRoot,
+  isShadowRoot,
+  retarget,
+  realmGlobalOf,
+  isActiveGlobal,
+  isActiveTarget,
+  keyOf,
+  parentOf,
+  insideShadowTree,
+  listFor,
+  removeListener,
+  PASSIVE_INPUT_TYPES,
+  addEventListener,
+  removeEventListener,
+  callListener,
+  realmError,
+  reportException,
+  windowEventIsOurs,
+  setEventForRealm,
+} from './state';
+import type { HandlerFn, EventLike, NodeLike, EventState, EventInitDict } from './types';
+
+export function EventTarget() {}
+
+EventTarget.prototype.addEventListener = addEventListener;
+EventTarget.prototype.removeEventListener = removeEventListener;
+EventTarget.prototype.dispatchEvent = dispatchEvent;
+Object.defineProperty(EventTarget.prototype, 'constructor', {
+  value: EventTarget,
+  writable: true,
+  configurable: true,
+});
+
+// A FileReader with the state constants of the interface and the basic
+// Blob read methods.
+
+export function invoke(
+  event: EventLike,
+  state: EventState,
+  currentTarget: unknown,
+  phase: unknown,
+  shows: unknown,
+) {
+  var key = keyOf(currentTarget);
+  if (key === null) return;
+  var list = listFor(key, state.type, false);
+  // A content attribute handler is a listener that does not capture, so it
+  // runs with the bubble listeners, in the place of its first write.
+  var inline = phase === 3 ? dynamicContentHandler(currentTarget, state.type) : null;
+  if (
+    inline !== null &&
+    (!isActiveTarget(currentTarget) || !isActiveGlobal(realmGlobalOf(inline)))
+  ) {
+    inline = null;
+  }
+  if (inline === null && (list === null || list.length === 0)) return;
+  if (inline !== null) {
+    state.currentTarget = currentTarget;
+    var inlineRestore = null;
+    if (shows) {
+      var hidden =
+        state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget as object);
+      inlineRestore = setEventForRealm(realmGlobalOf(inline), hidden ? undefined : event);
+    }
+    try {
+      try {
+        if (typeof globalThis.__zipPushRealmGlobal === 'function') {
+          globalThis.__zipPushRealmGlobal(realmGlobalOf(inline));
+        }
+        try {
+          inline.call(currentTarget, event);
+        } finally {
+          if (typeof globalThis.__zipPopRealmGlobal === 'function') {
+            globalThis.__zipPopRealmGlobal();
+          }
+        }
+      } catch (error) {
+        state.errors += 1;
+        var inlineRealm = realmGlobalOf(inline);
+        reportException(realmError(error, inlineRealm), inlineRealm);
+      }
+    } finally {
+      if (inlineRestore !== null) inlineRestore();
+    }
+    if (state.stopImmediate) return;
+  }
+  if (list === null || list.length === 0) return;
+  var snapshot = list.slice();
+  for (var i = 0; i < snapshot.length; i += 1) {
+    var listener = snapshot[i]!;
+    if (listener.removed) continue;
+    if (phase === 1 && !listener.capture) continue;
+    if (phase === 3 && listener.capture) continue;
+    if (!isActiveTarget(currentTarget)) return;
+    if (!isActiveGlobal(listener.realm)) continue;
+    if (listener.once) removeListener(key, state.type, listener);
+    state.currentTarget = currentTarget;
+    state.passive = listener.passive;
+    var listenerRestore = null;
+    if (shows) {
+      var hiddenTarget =
+        state.shadowHidden !== undefined && state.shadowHidden.has(currentTarget as object);
+      listenerRestore = setEventForRealm(listener.realm, hiddenTarget ? undefined : event);
+    }
+    try {
+      try {
+        if (typeof globalThis.__zipPushRealmGlobal === 'function') {
+          globalThis.__zipPushRealmGlobal(
+            listener.realm === undefined ? globalThis : listener.realm,
+          );
+        }
+        try {
+          callListener(listener, currentTarget, event);
+        } finally {
+          if (typeof globalThis.__zipPopRealmGlobal === 'function') {
+            globalThis.__zipPopRealmGlobal();
+          }
+        }
+      } catch (error) {
+        state.errors += 1;
+        reportException(realmError(error, listener.realm), listener.realm);
+      }
+      if (typeof globalThis.__zipPerformMicrotaskCheckpoint === 'function') {
+        try {
+          globalThis.__zipPerformMicrotaskCheckpoint();
+        } catch (ignored) {}
+      }
+      // A browser runs the microtask checkpoint after a callback and before
+      // it clears the current event, so a promise that an `error` listener
+      // resolves still sees `window.event`.
+    } finally {
+      if (listenerRestore !== null) {
+        // A promise that an `error` listener resolves runs its microtasks
+        // before the dispatch clears the current event, as a browser does.
+        if (state.type === 'error' && listener.realm !== globalThis) {
+          // A cross-realm listener may resolve a promise that reads
+          // `window.event` of its own realm. Keep that value until the
+          // microtasks run, then clear it in the next task.
+          var restoreRealm = listener.realm === undefined ? globalThis : listener.realm;
+          if (typeof (restoreRealm as { setTimeout?: unknown }).setTimeout === 'function') {
+            (
+              restoreRealm as { setTimeout: (callback: () => void, ms: number) => unknown }
+            ).setTimeout(listenerRestore, 0);
+          }
+        } else {
+          listenerRestore();
+        }
+      }
+    }
+    state.passive = false;
+    if (state.stopImmediate) return;
+  }
+}
+
+// A `submit` or `reset` event that a form fires stays out of a form around it:
+// an inner form submits or resets on its own (HTML standard). Nested forms are
+// invalid markup, but the tree can hold them.
+export function stopsAtAncestorForm(currentTarget: unknown, state: EventState) {
+  if (state.type !== 'submit' && state.type !== 'reset') return false;
+  if (currentTarget === null || currentTarget === undefined) return false;
+  if (currentTarget === state.target) return false;
+  var currentRecord = currentTarget as NodeLike;
+  if (currentRecord.nodeType !== 1) return false;
+  return currentRecord.localName === 'form';
+}
+
+export var SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+export var USE_POINTER_OVER = new WeakMap();
+
+export function useTargetForEvent(use: unknown) {
+  var useRecord = use as NodeLike;
+  if (
+    use === null ||
+    use === undefined ||
+    useRecord.nodeType !== 1 ||
+    useRecord.namespaceURI !== SVG_NAMESPACE ||
+    useRecord.localName !== 'use'
+  ) {
+    return null;
+  }
+  var href = typeof useRecord.getAttribute === 'function' ? useRecord.getAttribute('href') : null;
+  if (
+    (href === null || href === undefined || href === '') &&
+    typeof useRecord.getAttributeNS === 'function'
+  ) {
+    href = useRecord.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+  }
+  if (typeof href !== 'string' || href.charAt(0) !== '#') return null;
+  var document_ = useRecord.ownerDocument as NodeLike | null | undefined;
+  if (
+    document_ === null ||
+    document_ === undefined ||
+    typeof document_.getElementById !== 'function'
+  ) {
+    return null;
+  }
+  return document_.getElementById(href.slice(1));
+}
+
+export function useHandlesEvent(use: unknown, type: string) {
+  if (dynamicContentHandler(use, type) !== null) return true;
+  var key = keyOf(use);
+  if (key === null) return false;
+  var list = listFor(key, type, false);
+  return list !== null && list.length > 0;
+}
+
+export function forwardUsePointerEvent(target: unknown, state: EventState) {
+  if (state.type !== 'click' && state.type !== 'mouseover') return;
+  if (useHandlesEvent(target, state.type)) return;
+  var referenced = useTargetForEvent(target);
+  if (referenced === null) return;
+  try {
+    function dispatchCopy(type: string) {
+      var copy = new (Event as unknown as new (type: string, init?: EventInitDict) => object)(
+        type,
+        {
+          bubbles: false,
+          cancelable: state.cancelable,
+        },
+      );
+      var copyState = states.get(copy);
+      if (copyState !== undefined) copyState.trusted = state.trusted;
+      (referenced as { dispatchEvent: (event: unknown) => boolean }).dispatchEvent(copy);
+    }
+    if (state.type === 'click' && USE_POINTER_OVER.get(target as object) !== true) {
+      dispatchCopy('mouseover');
+    }
+    if (state.type === 'mouseover') USE_POINTER_OVER.set(target as object, true);
+    dispatchCopy(state.type);
+    if (state.type === 'click') USE_POINTER_OVER.delete(target as object);
+  } catch (error) {}
+}
+
+export function dispatchEvent(this: unknown, event: EventLike) {
+  var state = states.get(event);
+  if (state === undefined && event !== null && typeof event === 'object') {
+    state = (event as unknown as Record<symbol, EventState>)[STATE];
+  }
+  if (state === undefined) {
+    throw new TypeError(
+      "Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'.",
+    );
+  }
+  if (state.dispatching) {
+    throw invalidState('The event is already being dispatched.');
+  }
+  if (!state.initialized) {
+    throw invalidState('The event has not been initialized.');
+  }
+  // A trusted event is trusted on the dispatch the agent makes for it. A
+  // script that dispatches it again makes it untrusted (DOM standard).
+  if (state.trusted === true && state.freshTrust !== true) {
+    state.trusted = false;
+  }
+  state.freshTrust = false;
+  var target = this === null || this === undefined ? globalThis : this;
+  if (keyOf(target) === null) return true;
+  // A canceled event whose target is its own retargeted related target
+  // returns false with no listener and clears its target state.
+  var originalRelated = state.relatedTarget;
+  if (
+    state.canceled &&
+    target === retarget(originalRelated, target) &&
+    target !== originalRelated
+  ) {
+    state.target = null;
+    if (originalRelated !== undefined) state.relatedTarget = null;
+    state.path = [];
+    return false;
+  }
+
+  forwardUsePointerEvent(target, state);
+  var path = [target];
+  var current = parentOf(target, state.composed);
+  while (current !== null && current !== undefined) {
+    path.push(current);
+    current = parentOf(current, state.composed);
+  }
+  // A trusted mouse event or click does not reach a disabled form control
+  // or its ancestors. A child below a disabled control still receives it.
+  var clickFilterActive =
+    state.trusted === true ||
+    (state.type === 'click' &&
+      globalThis.__zipClickInProgress !== null &&
+      globalThis.__zipClickInProgress !== undefined);
+  if (
+    clickFilterActive &&
+    (state.type === 'mousedown' ||
+      state.type === 'mouseup' ||
+      state.type === 'click' ||
+      state.type === 'dblclick') &&
+    typeof globalThis.__zipDisabledMouseTarget === 'function'
+  ) {
+    var disabledAt = -1;
+    for (var disabledIndex = 0; disabledIndex < path.length; disabledIndex += 1) {
+      if (globalThis.__zipDisabledMouseTarget(path[disabledIndex]) === true) {
+        disabledAt = disabledIndex;
+        break;
+      }
+    }
+    if (disabledAt === 0) {
+      state.target = null;
+      state.path = [];
+      return true;
+    }
+    if (disabledAt > 0) path = path.slice(0, disabledAt);
+  }
+  // The window is the last target of the page document, as the DOM path has
+  // it. A document a script made has no window of its own.
+  if (path[path.length - 1]! === documentTarget) path.push(globalThis);
+  // A wheel or touch event from the input pipeline is not cancelable when a
+  // passive listener on its path handles it, because the browser cannot wait
+  // for that listener to cancel. A script-made event keeps its own flag.
+  if (
+    state.trusted === true &&
+    state.cancelable === true &&
+    PASSIVE_INPUT_TYPES[state.type] === true
+  ) {
+    for (var scan = 0; scan < path.length; scan += 1) {
+      var scanKey = keyOf(path[scan]);
+      if (scanKey === null) continue;
+      var scanList = listFor(scanKey, state.type, false);
+      if (scanList === null) continue;
+      for (var at = 0; at < scanList.length; at += 1) {
+        if (scanList[at]!.passive && !scanList[at]!.removed) {
+          state.cancelable = false;
+          break;
+        }
+      }
+      if (!state.cancelable) break;
+    }
+  }
+
+  var root = path.length - 1;
+  // The activation behavior of a click event runs with the dispatch: the
+  // target or the nearest ancestor that has one takes its new state before
+  // the listeners run, and the rest of the behavior runs after them.
+  var activation = null;
+  if (state.type === 'click' && typeof globalThis.__zipClickSetup === 'function') {
+    try {
+      activation = globalThis.__zipClickSetup(path, state.bubbles, event);
+    } catch (error) {
+      activation = null;
+    }
+  }
+  // The stop flags keep the value they had before the dispatch: a listener
+  // that called stopPropagation before it sent the event stops everything,
+  // as a browser does.
+  var showsDispatch = eventAccessor !== null && windowEventIsOurs();
+  // A related target of a shadow tree stands for its host unless the target
+  // sits in the same tree. A target or a related target inside a shadow tree
+  // leaves the event with no target after the dispatch, as the DOM standard
+  // says, so the shadow tree does not leak to the listeners outside it.
+  var previousRelated = state.relatedTarget;
+  var hasRelated = previousRelated !== undefined;
+  var clearTargets =
+    (isNode(target) && isShadowRoot(treeRoot(target))) ||
+    (isShadowRoot(previousRelated) && isNode(target) && treeRoot(target) === documentTarget);
+  if (hasRelated) state.relatedTarget = retarget(previousRelated, target);
+  state.target = target;
+  state.path = path.slice();
+  state.shadowHidden = new WeakSet();
+  for (var hiddenIndex = 0; hiddenIndex < path.length; hiddenIndex += 1) {
+    var pathNode = path[hiddenIndex];
+    if (
+      pathNode !== null &&
+      (typeof pathNode === 'object' || typeof pathNode === 'function') &&
+      insideShadowTree(pathNode)
+    ) {
+      state.shadowHidden.add(pathNode as object);
+    }
+  }
+  state.phase = 0;
+  state.currentTarget = null;
+  state.dispatching = true;
+  try {
+    var index;
+    for (index = root; index > 0 && !state.stop; index -= 1) {
+      state.phase = 1;
+      invoke(event, state, path[index]!, 1, showsDispatch);
+    }
+    if (!state.stop) {
+      // At the target the capture listeners run before the bubble listeners,
+      // and a stopped capture listener also stops the bubble listeners.
+      state.phase = 2;
+      invoke(event, state, path[0]!, 1, showsDispatch);
+      if (!state.stop) invoke(event, state, path[0]!, 3, showsDispatch);
+      for (index = 1; index <= root && state.bubbles && !state.stop; index += 1) {
+        if (stopsAtAncestorForm(path[index]!, state)) break;
+        state.phase = 3;
+        invoke(event, state, path[index]!, 3, showsDispatch);
+      }
+    }
+  } finally {
+    if (clearTargets) {
+      state.target = null;
+      if (hasRelated) state.relatedTarget = null;
+    }
+    state.shadowHidden = undefined;
+    state.dispatching = false;
+    state.stop = false;
+    state.stopImmediate = false;
+    state.currentTarget = null;
+    state.phase = 0;
+    state.passive = false;
+    state.path = [];
+  }
+  // The rest of the activation behavior runs after the dispatch, so a
+  // listener sees the event in its finished state.
+  if (activation !== null && typeof globalThis.__zipClickFinish === 'function') {
+    try {
+      globalThis.__zipClickFinish(activation, event, state.canceled);
+    } catch (error) {
+      state.errors += 1;
+    }
+  }
+  return !state.canceled;
+}
+
+let contentHandlerImpl: ((target: unknown, type: string) => HandlerFn | null) | null = null;
+
+// Registers the content attribute handler reader, which lives in the handler
+// module; the dispatch reads it through this hook so the handler module loads
+// after the event classes.
+export function setContentHandler(read: (target: unknown, type: string) => HandlerFn | null): void {
+  contentHandlerImpl = read;
+}
+
+function dynamicContentHandler(target: unknown, type: string): HandlerFn | null {
+  return contentHandlerImpl === null ? null : contentHandlerImpl(target, type);
+}

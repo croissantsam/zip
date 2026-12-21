@@ -1,3 +1,5 @@
+import { animatedMayApply, svgBlockState } from './animation-block';
+
 (function () {
   'use strict';
 
@@ -4970,7 +4972,7 @@
         directionParent !== undefined &&
         directionParent.nodeType === 1
       ) {
-        var parentDirectionItems = computedItems(directionParent as Element, '');
+        var parentDirectionItems = itemsOf(computedFor(directionParent as Element, ''));
         var parentDirectionPosition = find(parentDirectionItems, 'direction');
         if (parentDirectionPosition !== -1) {
           var parentDirection = String(parentDirectionItems[parentDirectionPosition]!.value)
@@ -5307,18 +5309,10 @@
         if (hlNormalized !== null) items[hlPos]!.value = hlNormalized;
       }
     }
-    var needsSvgBlock = element.namespaceURI === SVG_NS;
-    if (!needsSvgBlock && typeof globalThis.__zipSvgAnimatedValue === 'function') {
-      for (var inlineIndex = 0; inlineIndex < inline.length; inlineIndex++) {
-        if (SVG_DEFS[inline[inlineIndex]!.name] !== undefined) {
-          needsSvgBlock = true;
-          break;
-        }
-      }
-      if (!needsSvgBlock && elementHasAnimations(element)) {
-        needsSvgBlock = true;
-      }
-    }
+    var svgAnimated = svgBlockState(element, inline, SVG_DEFS, elementHasAnimations);
+    var needsSvgBlock = svgAnimated.needs;
+    var animatedProperties = svgAnimated.properties;
+    var animatedPropertiesKnown = svgAnimated.known;
     if (needsSvgBlock) {
       var fontSize = preFontSize;
       var viewport = svgViewportSize(element);
@@ -5339,12 +5333,17 @@
           if (propertyName === 'width' || propertyName === 'height' || propertyName === 'transform')
             continue;
           var inlinePosition = find(items, propertyName!);
-          var animatedRaw = null;
-          try {
-            animatedRaw = globalThis.__zipSvgAnimatedValue(element, propertyName);
-          } catch (error) {}
-          if (inlinePosition === -1 && (animatedRaw === null || animatedRaw === undefined)) {
-            continue;
+          if (inlinePosition === -1) {
+            if (!animatedMayApply(propertyName!, animatedPropertiesKnown, animatedProperties)) {
+              continue;
+            }
+            var animatedRaw = null;
+            try {
+              animatedRaw = globalThis.__zipSvgAnimatedValue(element, propertyName);
+            } catch (error) {}
+            if (animatedRaw === null || animatedRaw === undefined) {
+              continue;
+            }
           }
         }
         var specified = specifiedSvgValue(element, propertyName!, 0);

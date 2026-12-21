@@ -41,6 +41,13 @@ pub enum EngineError {
         /// Rejected URL.
         url: String,
     },
+    /// A network navigation failed before a document was loaded.
+    NetworkError {
+        /// URL of the navigation.
+        url: String,
+        /// Readable failure reason.
+        message: String,
+    },
     /// A `blob:` URL names a document that the page does not hold.
     UnknownBlob {
         /// Rejected URL.
@@ -87,6 +94,9 @@ impl fmt::Display for EngineError {
                 write!(formatter, "unsupported URL scheme: {scheme}")
             }
             Self::UnsupportedUrl { url } => write!(formatter, "unsupported URL: {url}"),
+            Self::NetworkError { url, message } => {
+                write!(formatter, "network navigation to {url} failed: {message}")
+            }
             Self::UnknownBlob { url } => {
                 write!(formatter, "no document for the blob URL: {url}")
             }

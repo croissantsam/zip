@@ -34,6 +34,8 @@ pub enum ZipStatus {
     InternalError = 12,
     /// The engine event queue is full. Poll events and retry.
     EventQueueFull = 13,
+    /// A network navigation failed before a document was loaded.
+    NetworkError = 14,
 }
 
 pub(crate) fn status_for(error: &EngineError) -> ZipStatus {
@@ -47,6 +49,7 @@ pub(crate) fn status_for(error: &EngineError) -> ZipStatus {
         EngineError::InvalidUrl { .. } => ZipStatus::InvalidUrl,
         EngineError::UnsupportedScheme { .. } => ZipStatus::UnsupportedScheme,
         EngineError::UnsupportedUrl { .. } => ZipStatus::UnsupportedUrl,
+        EngineError::NetworkError { .. } => ZipStatus::NetworkError,
         EngineError::EventQueueFull { .. } => ZipStatus::EventQueueFull,
         EngineError::IdSpaceExhausted => ZipStatus::IdExhausted,
         _ => ZipStatus::InternalError,

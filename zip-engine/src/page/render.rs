@@ -2,8 +2,16 @@
 
 use super::Page;
 use std::collections::HashMap;
+use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
+use zip_layout::{FontSet, Layout};
 use zip_paint::RgbaImage;
+
+/// The largest canvas height, in pixels, that [`Page::render_full`] allocates.
+///
+/// The cap bounds memory: a 900 pixel wide page at this height takes about
+/// 59 MiB. A page taller than this scrolls only up to the cap.
+pub const MAX_FULL_HEIGHT: u32 = 16_384;
 
 impl Page {
     /// Renders the page into a new image at the current viewport size.
@@ -15,6 +23,28 @@ impl Page {
     /// the buffer does not fit.
     #[must_use]
     pub fn render(&self) -> Option<RgbaImage> {
+        let (layout, fonts, images) = self.layout_and_images();
+        zip_paint::paint_with_images(&layout, self.viewport, &fonts, &images)
+    }
+
+    /// Renders the whole page, not only the viewport.
+    ///
+    /// The image is as wide as the viewport and as tall as the page content,
+    /// at least the viewport height and at most [`MAX_FULL_HEIGHT`] pixels. A
+    /// host shows a window on this image and scrolls it. Returns `None` when
+    /// the viewport has a zero side or the buffer does not fit.
+    #[must_use]
+    pub fn render_full(&self) -> Option<RgbaImage> {
+        let (layout, fonts, images) = self.layout_and_images();
+        let height = layout
+            .content_height(self.viewport.height())
+            .min(MAX_FULL_HEIGHT);
+        let size = ViewportSize::new(self.viewport.width(), height);
+        zip_paint::paint_with_images(&layout, size, &fonts, &images)
+    }
+
+    /// Lays out the page and loads the fonts and images that painting reads.
+    fn layout_and_images(&self) -> (Layout, FontSet, HashMap<String, RgbaImage>) {
         let mut fonts = self.fonts.borrow().clone();
         let mut images = HashMap::new();
         let mut sizes = HashMap::new();
@@ -38,7 +68,8 @@ impl Page {
                     collect_resources(document, document.root(), &mut urls, &mut styles);
                     for css in &styles {
                         for (family, url) in font_faces(css) {
-                            if let Some(bytes) = (loader.0)(&url) {
+                            let requested = resolve_resource(self.url.as_deref(), &url);
+                            if let Some(bytes) = (loader.0)(&requested) {
                                 fonts.add_face(&family, &bytes);
                             }
                         }
@@ -48,10 +79,13 @@ impl Page {
                         if images.contains_key(&url) {
                             continue;
                         }
-                        let Some(bytes) = (loader.0)(&url) else {
+                        let requested = resolve_resource(self.url.as_deref(), &url);
+                        let Some(bytes) = (loader.0)(&requested) else {
                             continue;
                         };
-                        let load = |resource: &str| (loader.0)(resource);
+                        let load = |resource: &str| {
+                            (loader.0)(&resolve_resource(Some(&requested), resource))
+                        };
                         let mut decoded = zip_paint::decode_image(&bytes);
                         let is_svg =
                             decoded.is_none() && crate::svg_image::looks_like_svg_bytes(&bytes);
@@ -96,18 +130,20 @@ impl Page {
             && let Some(loader) = self.resource_loader.as_ref()
         {
             let targets = image_targets(&layout);
-            let load = |resource: &str| (loader.0)(resource);
             for (url, (width, height)) in targets {
                 let loaded;
+                let requested = resolve_resource(self.url.as_deref(), &url);
                 let bytes = if let Some(bytes) = svg_sources.get(&url) {
                     bytes.as_slice()
                 } else {
-                    let Some(bytes) = (loader.0)(&url) else {
+                    let Some(bytes) = (loader.0)(&requested) else {
                         continue;
                     };
                     loaded = bytes;
                     loaded.as_slice()
                 };
+                let load =
+                    |resource: &str| (loader.0)(&resolve_resource(Some(&requested), resource));
                 if !svg_sources.contains_key(&url) && !crate::svg_image::looks_like_svg_bytes(bytes)
                 {
                     continue;
@@ -119,8 +155,21 @@ impl Page {
                 }
             }
         }
-        zip_paint::paint_with_images(&layout, self.viewport, &fonts, &images)
+        (layout, fonts, images)
     }
+}
+
+/// Resolves one resource URL against the page URL when it is relative.
+fn resolve_resource(base: Option<&str>, raw: &str) -> String {
+    let raw = raw.trim();
+    if raw.starts_with("data:") {
+        return raw.to_owned();
+    }
+    let Some(base) = base.filter(|base| !base.is_empty()) else {
+        return raw.to_owned();
+    };
+    zip_net::Url::parse_with_base(Some(base), raw)
+        .map_or_else(|_| raw.to_owned(), |url| url.as_str().to_owned())
 }
 
 /// Returns the painted pixel size of each image URL in one layout.

@@ -12,11 +12,15 @@
 //! - Absolute URL parsing through `zip-net` for navigation validation.
 //! - Synchronous navigation for `about:blank`, `data:text/html` URLs in their
 //!   percent or base64 form, and the documents a host registers behind a
-//!   `blob:` URL, with HTML parsing through `html5lib-parser`.
+//!   `blob:` URL, with HTML parsing through `html5lib-parser`. An `http:` or
+//!   `https:` navigation and reload run on a worker thread; their results
+//!   arrive through [`Engine::next_event`]. The worker inlines linked
+//!   stylesheets and prefetches images through the engine network.
 //! - Pages own their parsed `zip-dom` document. Embedders can read only safe
 //!   document summaries such as the title; internal DOM types never cross the
 //!   API boundary.
-//! - Ordered lifecycle and navigation events.
+//! - Ordered lifecycle and navigation events, including
+//!   [`EngineEvent::NavigationFailed`] for a network failure.
 //! - Bounded session history on a page: entries, state and traversal without a
 //!   document reload. A traversal records a `popstate` payload that the host
 //!   takes with [`Page::take_popstate`], and `history.go(0)` reloads the entry.
@@ -37,8 +41,7 @@
 //!   [`ScriptEvaluation`]: the completion text, the `document.write` counts and
 //!   the number of nodes added. Navigation does not run page scripts yet.
 //!
-//! Network navigation starts with milestone M4. CSS, layout and real paint
-//! follow later milestones. [`Page::render`] returns the canvas of the viewport
+//! CSS, layout and real paint follow later milestones. [`Page::render`] returns the canvas of the viewport
 //! as an [`RgbaImage`], so a host has pixels to show while the rest arrives.
 //! Block layout lives in the `zip-layout` crate, and computed styles in
 //! `zip-style`; both stay private to the engine.
@@ -53,6 +56,7 @@ mod event;
 mod frame;
 mod history;
 mod ids;
+mod navigation;
 mod net;
 mod page;
 mod svg_image;

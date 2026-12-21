@@ -5,35 +5,35 @@
   },
   {
     "out": "src/attrs/js/core.js",
-    "entry": "src/attrs/js/core.ts"
+    "entry": "src/attrs/js/core/index.ts"
   },
   {
     "out": "src/audio/core/helpers.js",
-    "entry": "src/audio/core/helpers.ts"
+    "entry": "src/audio/core/helpers/index.ts"
   },
   {
     "out": "src/bindings/classes/core.js",
-    "entry": "src/bindings/classes/core.ts"
+    "entry": "src/bindings/classes/core/index.ts"
   },
   {
     "out": "src/bindings/document/js/core.js",
-    "entry": "src/bindings/document/js/core.ts"
+    "entry": "src/bindings/document/js/core/index.ts"
   },
   {
     "out": "src/canvas/color.js",
-    "entry": "src/canvas/color.ts"
+    "entry": "src/canvas/color/index.ts"
   },
   {
     "out": "src/collections/js/header.js",
-    "entry": "src/collections/js/header.ts"
+    "entry": "src/collections/js/header/index.ts"
   },
   {
     "out": "src/connection/image_source/00-intro.js",
-    "entry": "src/connection/image_source/00-intro.ts"
+    "entry": "src/connection/image_source/00-intro/index.ts"
   },
   {
     "out": "src/connection/js/current-script.js",
-    "entry": "src/connection/js/current-script.ts"
+    "entry": "src/connection/js/current-script/index.ts"
   },
   {
     "out": "src/crypto.js",
@@ -41,23 +41,23 @@
   },
   {
     "out": "src/csp/js/parse.js",
-    "entry": "src/csp/js/parse.ts"
+    "entry": "src/csp/js/parse/index.ts"
   },
   {
     "out": "src/custom_elements/js/header.js",
-    "entry": "src/custom_elements/js/header.ts"
+    "entry": "src/custom_elements/js/header/index.ts"
   },
   {
     "out": "src/events/js/listeners.js",
-    "entry": "src/events/js/listeners.ts"
+    "entry": "src/events/js/listeners/index.ts"
   },
   {
     "out": "src/form_data/js/header.js",
-    "entry": "src/form_data/js/header.ts"
+    "entry": "src/form_data/js/header/index.ts"
   },
   {
     "out": "src/frame/js/helpers.js",
-    "entry": "src/frame/js/helpers.ts"
+    "entry": "src/frame/js/helpers/index.ts"
   },
   {
     "out": "src/history/history.js",
@@ -65,15 +65,15 @@
   },
   {
     "out": "src/interfaces/inner_text/js/css.js",
-    "entry": "src/interfaces/inner_text/js/css.ts"
+    "entry": "src/interfaces/inner_text/js/css/index.ts"
   },
   {
     "out": "src/interfaces/js/helpers.js",
-    "entry": "src/interfaces/js/helpers.ts"
+    "entry": "src/interfaces/js/helpers/index.ts"
   },
   {
     "out": "src/interfaces/reflect/js/engine.js",
-    "entry": "src/interfaces/reflect/js/engine.ts"
+    "entry": "src/interfaces/reflect/js/engine/index.ts"
   },
   {
     "out": "src/iterator/classes.js",
@@ -101,19 +101,19 @@
   },
   {
     "out": "src/navigation/js/core.js",
-    "entry": "src/navigation/js/core.ts"
+    "entry": "src/navigation/js/core/index.ts"
   },
   {
     "out": "src/net/js/intro.js",
-    "entry": "src/net/js/intro.ts"
+    "entry": "src/net/js/intro/index.ts"
   },
   {
     "out": "src/net/js/stream/preamble.js",
     "entry": "src/net/js/stream/preamble.ts"
   },
   {
-    "out": "src/observable/js/state.js",
-    "entry": "src/observable/js/state.ts"
+    "out": "src/observable/observable.js",
+    "entry": "src/observable/index.ts"
   },
   {
     "out": "src/positional/classes.js",
@@ -129,7 +129,7 @@
   },
   {
     "out": "src/range/js/helpers.js",
-    "entry": "src/range/js/helpers.ts"
+    "entry": "src/range/js/helpers/index.ts"
   },
   {
     "out": "src/range/js/live.js",
@@ -145,15 +145,15 @@
   },
   {
     "out": "src/shadow/js/core.js",
-    "entry": "src/shadow/js/core.ts"
+    "entry": "src/shadow/js/core/index.ts"
   },
   {
     "out": "src/smil/js/timeline-state.js",
-    "entry": "src/smil/js/timeline-state.ts"
+    "entry": "src/smil/js/timeline-state/index.ts"
   },
   {
     "out": "src/streaming/classes.js",
-    "entry": "src/streaming/classes.ts"
+    "entry": "src/streaming/classes/index.ts"
   },
   {
     "out": "src/style/js/values/core.js",
@@ -161,7 +161,7 @@
   },
   {
     "out": "src/svg/elements/js/interfaces.js",
-    "entry": "src/svg/elements/js/interfaces.ts"
+    "entry": "src/svg/elements/js/interfaces/index.ts"
   },
   {
     "out": "src/svg/geometry_clip.js",
@@ -169,7 +169,7 @@
   },
   {
     "out": "src/svg/geometry_content/style-font.js",
-    "entry": "src/svg/geometry_content/style-font.ts"
+    "entry": "src/svg/geometry_content/style-font/index.ts"
   },
   {
     "out": "src/svg/geometry_ctm.js",
@@ -181,7 +181,7 @@
   },
   {
     "out": "src/svg/geometry_hit/fill.js",
-    "entry": "src/svg/geometry_hit/fill.ts"
+    "entry": "src/svg/geometry_hit/fill/index.ts"
   },
   {
     "out": "src/svg/geometry_layout/box-helpers.js",
@@ -189,11 +189,11 @@
   },
   {
     "out": "src/svg/geometry_length.js",
-    "entry": "src/svg/geometry_length.ts"
+    "entry": "src/svg/geometry_length/index.ts"
   },
   {
     "out": "src/svg/geometry_metrics.js",
-    "entry": "src/svg/geometry_metrics.ts"
+    "entry": "src/svg/geometry_metrics/index.ts"
   },
   {
     "out": "src/svg/geometry_path.js",
@@ -217,7 +217,7 @@
   },
   {
     "out": "src/svg/types/js/numbers-length.js",
-    "entry": "src/svg/types/js/numbers-length.ts"
+    "entry": "src/svg/types/js/numbers-length/index.ts"
   },
   {
     "out": "src/sw/js/00-intro.js",
@@ -249,10 +249,10 @@
   },
   {
     "out": "src/xhr/js/helpers.js",
-    "entry": "src/xhr/js/helpers.ts"
+    "entry": "src/xhr/js/helpers/index.ts"
   },
   {
     "out": "src/xpath/js/preamble.js",
-    "entry": "src/xpath/js/preamble.ts"
+    "entry": "src/xpath/js/preamble/index.ts"
   }
 ]

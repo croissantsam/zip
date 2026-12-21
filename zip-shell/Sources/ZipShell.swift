@@ -58,6 +58,11 @@ final class ZipEngine {
         return page
     }
 
+    func closePage(page: UInt64) throws {
+        let status = zip_engine_close_page(handle, page)
+        guard status == ZIP_STATUS_OK else { throw failure(status) }
+    }
+
     func navigate(page: UInt64, to url: String) throws {
         var navigation: UInt64 = 0
         let status = zip_engine_navigate(handle, page, url, &navigation)
@@ -66,6 +71,16 @@ final class ZipEngine {
 
     func setViewport(page: UInt64, width: UInt32, height: UInt32) throws {
         let status = zip_engine_set_viewport(handle, page, width, height)
+        guard status == ZIP_STATUS_OK else { throw failure(status) }
+    }
+
+    /// Registers a system font as the default face of one page, so text draws
+    /// with real glyphs instead of the synthetic Ahem squares.
+    func setDefaultFont(page: UInt64, data: Data) throws {
+        let status = data.withUnsafeBytes { raw in
+            zip_engine_set_page_default_font(
+                handle, page, raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
+        }
         guard status == ZIP_STATUS_OK else { throw failure(status) }
     }
 
@@ -83,36 +98,43 @@ final class ZipEngine {
     }
 
     func pageURL(page: UInt64) -> String {
-        var length = 0
-        guard zip_engine_copy_page_url(handle, page, nil, 0, &length) == ZIP_STATUS_BUFFER_TOO_SMALL
-        else { return "" }
-        var buffer = [CChar](repeating: 0, count: length + 1)
-        guard zip_engine_copy_page_url(handle, page, &buffer, buffer.count, &length) == ZIP_STATUS_OK
-        else { return "" }
-        return String(cString: buffer)
+        copyPageText(page: page, select: zip_engine_copy_page_url)
     }
 
     func pageTitle(page: UInt64) -> String {
+        copyPageText(page: page, select: zip_engine_copy_page_title)
+    }
+
+    func pageError(page: UInt64) -> String {
+        copyPageText(page: page, select: zip_engine_copy_page_error)
+    }
+
+    /// Copies one page string with the two-pass rule of the C ABI.
+    private func copyPageText(
+        page: UInt64,
+        select: (OpaquePointer?, UInt64, UnsafeMutablePointer<CChar>?, Int, UnsafeMutablePointer<Int>?) -> ZipStatus
+    ) -> String {
         var length = 0
-        guard zip_engine_copy_page_title(handle, page, nil, 0, &length) == ZIP_STATUS_BUFFER_TOO_SMALL
+        guard select(handle, page, nil, 0, &length) == ZIP_STATUS_BUFFER_TOO_SMALL
         else { return "" }
         var buffer = [CChar](repeating: 0, count: length + 1)
-        guard zip_engine_copy_page_title(handle, page, &buffer, buffer.count, &length) == ZIP_STATUS_OK
+        guard select(handle, page, &buffer, buffer.count, &length) == ZIP_STATUS_OK
         else { return "" }
         return String(cString: buffer)
     }
 
-    /// Returns the rendered page at the page viewport size, or nil.
+    /// Returns the rendered page at the page viewport width and the whole
+    /// content height, so the shell can scroll the image, or nil.
     func pageFrame(page: UInt64) -> ZipFrame? {
         var width: UInt32 = 0
         var height: UInt32 = 0
         var length = 0
-        guard zip_engine_copy_page_pixels(
+        guard zip_engine_copy_page_full_pixels(
             handle, page, nil, 0, &width, &height, &length) == ZIP_STATUS_BUFFER_TOO_SMALL,
             length > 0
         else { return nil }
         var pixels = [UInt8](repeating: 0, count: length)
-        guard zip_engine_copy_page_pixels(
+        guard zip_engine_copy_page_full_pixels(
             handle, page, &pixels, pixels.count, &width, &height, &length) == ZIP_STATUS_OK
         else { return nil }
         return ZipFrame(width: Int(width), height: Int(height), pixels: pixels)
@@ -126,33 +148,25 @@ final class ZipEngine {
     }
 }
 
-/// The only object that calls the engine. Window state maps to a context and
-/// a page; the engine keeps no browser UI state.
-@MainActor
-final class BrowserModel: ObservableObject {
-    /// The first pass of the WPT reftest suite, as a data URL. The engine
-    /// paints the 100 by 100 black box and the page has no text.
-    static let startURL =
-        "data:text/html,<title>animation-duration-infinite</title>"
-        + "<style>div{width:100px;height:100px;background-color:black;"
-        + "animation-name:slide;animation-duration:calc(infinity*1s)}"
-        + "@keyframes slide{to{margin-left:100px}}</style><div></div>"
+/// The view state of one tab. The page identifier is the tab identity, and the
+/// engine stays the source of truth for the URL, title and lifecycle.
+struct BrowserTab: Identifiable {
+    let id: UInt64
+    var addressText: String
+    var committedURL = ""
+    var pageTitle = ""
+    var lifecycle: ZipDocumentLifecycle = ZIP_LIFECYCLE_EMPTY
+    var viewportWidth: UInt32 = 0
+    var viewportHeight: UInt32 = 0
+    var error: ZipError?
+    var frame: CGImage?
+    var frameInfo = "none"
 
-    @Published var addressText = BrowserModel.startURL
-    @Published private(set) var committedURL = ""
-    @Published private(set) var pageTitle = ""
-    @Published private(set) var lifecycle: ZipDocumentLifecycle = ZIP_LIFECYCLE_EMPTY
-    @Published private(set) var viewportWidth: UInt32 = 0
-    @Published private(set) var viewportHeight: UInt32 = 0
-    @Published private(set) var eventCount = 0
-    @Published private(set) var error: ZipError?
-    @Published private(set) var frame: CGImage?
-    @Published private(set) var frameInfo = "none"
-
-    private var engine: ZipEngine?
-    private var context: UInt64 = 0
-    private var page: UInt64 = 0
-    private var timer: Timer?
+    var displayTitle: String {
+        if !pageTitle.isEmpty { return pageTitle }
+        if !committedURL.isEmpty { return committedURL }
+        return "New Tab"
+    }
 
     var lifecycleLabel: String {
         if lifecycle == ZIP_LIFECYCLE_EMPTY { return "empty" }
@@ -161,15 +175,42 @@ final class BrowserModel: ObservableObject {
         if lifecycle == ZIP_LIFECYCLE_COMPLETE { return "complete" }
         return "unknown"
     }
+}
+
+/// The only object that calls the engine. It owns the tab list; each tab maps
+/// to one page of the shared context.
+@MainActor
+final class BrowserModel: ObservableObject {
+    /// The home page the shell opens for a new tab.
+    static let startURL = "https://www.google.com/"
+
+    @Published private(set) var tabs: [BrowserTab] = []
+    @Published private(set) var selectedTabID: UInt64?
+    @Published private(set) var eventCount = 0
+    @Published private(set) var error: ZipError?
+
+    private var engine: ZipEngine?
+    private var fontData: Data?
+    private var context: UInt64 = 0
+    private var timer: Timer?
+
+    var selectedTab: BrowserTab? {
+        tabs.first { $0.id == selectedTabID }
+    }
+
+    /// The error shown in the status row: the tab error wins.
+    var statusError: ZipError? {
+        selectedTab?.error ?? error
+    }
 
     func start() {
         guard engine == nil else { return }
         do {
             let engine = try ZipEngine()
+            fontData = Self.loadSystemFont()
             context = try engine.createContext()
-            page = try engine.createPage(context: context, width: 900, height: 560)
             self.engine = engine
-            trySelf(Self.startURL)
+            openTab(url: Self.startURL)
             startPolling()
         } catch let error as ZipError {
             self.error = error
@@ -178,19 +219,75 @@ final class BrowserModel: ObservableObject {
         }
     }
 
+    /// Opens a new tab at the home page and selects it.
+    func newTab() {
+        openTab(url: Self.startURL)
+    }
+
+    /// Selects one tab.
+    ///
+    /// The frame of the tab is kept between switches, so selecting does not
+    /// call the engine to render the page again.
+    func selectTab(id: UInt64) {
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        selectedTabID = id
+        if tabs[index].frame == nil {
+            refreshFrame(page: id)
+        }
+    }
+
+    /// Closes one tab. Closing the last tab opens a fresh home tab.
+    func closeTab(id: UInt64) {
+        guard let engine else { return }
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        do {
+            try engine.closePage(page: id)
+            error = nil
+        } catch let error as ZipError {
+            self.error = error
+        } catch {
+            self.error = ZipError(status: ZIP_STATUS_INTERNAL_ERROR, message: "\(error)")
+        }
+        let wasSelected = selectedTabID == id
+        tabs.remove(at: index)
+        if wasSelected {
+            if tabs.isEmpty {
+                selectedTabID = nil
+                openTab(url: Self.startURL)
+            } else {
+                let next = tabs[min(index, tabs.count - 1)]
+                selectedTabID = next.id
+                refreshTab(page: next.id)
+                if next.frame == nil {
+                    refreshFrame(page: next.id)
+                }
+            }
+        }
+    }
+
+    /// Updates the address text of the selected tab as the user types.
+    func setAddress(_ text: String) {
+        guard let index = selectedIndex else { return }
+        tabs[index].addressText = text
+    }
+
     func navigateToAddress() {
-        trySelf(addressText)
+        guard let index = selectedIndex else { return }
+        navigate(page: tabs[index].id, to: tabs[index].addressText)
     }
 
     func setViewport(size: CGSize) {
-        guard let engine, page != 0 else { return }
+        guard let engine, let index = selectedIndex else { return }
+        let tab = tabs[index]
         let width = UInt32(max(size.width.rounded(), 1))
         let height = UInt32(max(size.height.rounded(), 1))
-        guard width != viewportWidth || height != viewportHeight else { return }
+        guard width != tab.viewportWidth || height != tab.viewportHeight else { return }
         do {
-            try engine.setViewport(page: page, width: width, height: height)
+            try engine.setViewport(page: tab.id, width: width, height: height)
             error = nil
-            refreshFrame()
+            tabs[index].viewportWidth = width
+            tabs[index].viewportHeight = height
+            refreshFrame(page: tab.id)
         } catch let error as ZipError {
             self.error = error
         } catch {
@@ -198,36 +295,74 @@ final class BrowserModel: ObservableObject {
         }
     }
 
-    private func trySelf(_ url: String) {
-        guard let engine, page != 0 else { return }
-        addressText = url
+    private var selectedIndex: Int? {
+        guard let id = selectedTabID else { return nil }
+        return tabs.firstIndex { $0.id == id }
+    }
+
+    private func openTab(url: String) {
+        guard let engine else { return }
+        do {
+            let page = try engine.createPage(context: context, width: 900, height: 560)
+            if let fontData {
+                do {
+                    try engine.setDefaultFont(page: page, data: fontData)
+                } catch {
+                    // A missing or bad system font leaves the Ahem fallback.
+                }
+            }
+            var tab = BrowserTab(id: page, addressText: url)
+            if let state = engine.state(page: page) {
+                tab.lifecycle = state.lifecycle
+                tab.viewportWidth = state.viewport_width
+                tab.viewportHeight = state.viewport_height
+            }
+            tabs.append(tab)
+            selectedTabID = page
+            error = nil
+            navigate(page: page, to: url)
+            refreshTab(page: page)
+            refreshFrame(page: page)
+        } catch let error as ZipError {
+            self.error = error
+        } catch {
+            self.error = ZipError(status: ZIP_STATUS_INTERNAL_ERROR, message: "\(error)")
+        }
+    }
+
+    private func navigate(page: UInt64, to url: String) {
+        guard let engine, let index = tabs.firstIndex(where: { $0.id == page }) else { return }
+        tabs[index].addressText = url
         do {
             try engine.navigate(page: page, to: url)
+            tabs[index].error = nil
             error = nil
         } catch let error as ZipError {
-            self.error = error
+            tabs[index].error = error
         } catch {
-            self.error = ZipError(status: ZIP_STATUS_INTERNAL_ERROR, message: "\(error)")
+            tabs[index].error = ZipError(status: ZIP_STATUS_INTERNAL_ERROR, message: "\(error)")
         }
-        refresh()
-        refreshFrame()
+        refreshTab(page: page)
     }
 
-    /// Copies the rendered page and turns it into an image for the window.
-    private func refreshFrame() {
-        guard let engine, page != 0, let snapshot = engine.pageFrame(page: page) else {
-            frame = nil
-            frameInfo = "none"
+    /// Copies the rendered page of one tab and turns it into an image.
+    private func refreshFrame(page: UInt64) {
+        guard let engine,
+            let index = tabs.firstIndex(where: { $0.id == page })
+        else { return }
+        guard let snapshot = engine.pageFrame(page: page) else {
+            tabs[index].frame = nil
+            tabs[index].frameInfo = "none"
             return
         }
-        self.frame = Self.makeImage(snapshot)
+        tabs[index].frame = Self.makeImage(snapshot)
         var painted = 0
-        for index in stride(from: 0, to: snapshot.pixels.count - 3, by: 4)
-        where snapshot.pixels[index] != 255 || snapshot.pixels[index + 1] != 255
-            || snapshot.pixels[index + 2] != 255 {
+        for pixel in stride(from: 0, to: snapshot.pixels.count - 3, by: 4)
+        where snapshot.pixels[pixel] != 255 || snapshot.pixels[pixel + 1] != 255
+            || snapshot.pixels[pixel + 2] != 255 {
             painted += 1
         }
-        frameInfo = "\(snapshot.width)x\(snapshot.height) painted \(painted)"
+        tabs[index].frameInfo = "\(snapshot.width)x\(snapshot.height) painted \(painted)"
     }
 
     /// Builds an image from RGBA bytes. The engine writes opaque alpha, so the
@@ -250,6 +385,21 @@ final class BrowserModel: ObservableObject {
             intent: .defaultIntent)
     }
 
+    /// Reads one system font file once, so pages draw real glyphs.
+    private static func loadSystemFont() -> Data? {
+        let paths = [
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/System/Library/Fonts/Geneva.ttf",
+            "/System/Library/Fonts/Helvetica.ttc",
+        ]
+        for path in paths {
+            if let data = FileManager.default.contents(atPath: path), !data.isEmpty {
+                return data
+            }
+        }
+        return nil
+    }
+
     private func startPolling() {
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -262,32 +412,58 @@ final class BrowserModel: ObservableObject {
         guard let engine else { return }
         while let event = engine.poll() {
             eventCount += 1
-            if event.kind == ZIP_EVENT_NAVIGATION_COMMITTED {
-                committedURL = engine.pageURL(page: page)
-                pageTitle = engine.pageTitle(page: page)
-            }
-            if event.kind == ZIP_EVENT_VIEWPORT_CHANGED {
-                viewportWidth = event.viewport_width
-                viewportHeight = event.viewport_height
-            }
-            if event.kind == ZIP_EVENT_NAVIGATION_FINISHED {
-                refreshFrame()
+            let page = event.page_id
+            guard let index = tabs.firstIndex(where: { $0.id == page }) else { continue }
+            switch event.kind {
+            case ZIP_EVENT_NAVIGATION_COMMITTED:
+                tabs[index].committedURL = engine.pageURL(page: page)
+                tabs[index].pageTitle = engine.pageTitle(page: page)
+                tabs[index].error = nil
+            case ZIP_EVENT_NAVIGATION_FAILED:
+                let message = engine.pageError(page: page)
+                tabs[index].error = ZipError(
+                    status: ZIP_STATUS_NETWORK_ERROR,
+                    message: message.isEmpty ? "navigation failed" : message)
+            case ZIP_EVENT_VIEWPORT_CHANGED:
+                tabs[index].viewportWidth = event.viewport_width
+                tabs[index].viewportHeight = event.viewport_height
+            case ZIP_EVENT_NAVIGATION_FINISHED:
+                refreshFrame(page: page)
+            default:
+                break
             }
         }
-        refresh()
+        if let id = selectedTabID {
+            refreshTab(page: id)
+        }
     }
 
-    private func refresh() {
-        guard let engine, let state = engine.state(page: page) else { return }
-        lifecycle = state.lifecycle
-        viewportWidth = state.viewport_width
-        viewportHeight = state.viewport_height
-        if committedURL.isEmpty {
-            committedURL = engine.pageURL(page: page)
+    private func refreshTab(page: UInt64) {
+        guard let engine,
+            let index = tabs.firstIndex(where: { $0.id == page }),
+            let state = engine.state(page: page)
+        else { return }
+        let old = tabs[index]
+        var tab = old
+        tab.lifecycle = state.lifecycle
+        tab.viewportWidth = state.viewport_width
+        tab.viewportHeight = state.viewport_height
+        if tab.committedURL.isEmpty {
+            tab.committedURL = engine.pageURL(page: page)
         }
         let title = engine.pageTitle(page: page)
-        if title != pageTitle {
-            pageTitle = title
+        if title != tab.pageTitle {
+            tab.pageTitle = title
+        }
+        // Assign only when something changed, so the 100 ms poll does not
+        // publish a new value and redraw the window on every tick.
+        if tab.lifecycle != old.lifecycle
+            || tab.viewportWidth != old.viewportWidth
+            || tab.viewportHeight != old.viewportHeight
+            || tab.committedURL != old.committedURL
+            || tab.pageTitle != old.pageTitle
+        {
+            tabs[index] = tab
         }
     }
 }
@@ -297,6 +473,8 @@ struct BrowserWindowView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            tabStrip
+            Divider()
             addressBar
             Divider()
             pageArea
@@ -306,12 +484,70 @@ struct BrowserWindowView: View {
         .frame(minWidth: 720, minHeight: 480)
     }
 
+    private var tabStrip: some View {
+        HStack(spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(model.tabs) { tab in
+                        tabItem(tab)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+            }
+            Button {
+                model.newTab()
+            } label: {
+                Image(systemName: "plus")
+                    .frame(width: 24, height: 24)
+            }
+            .buttonStyle(.plain)
+            .help("New tab")
+            .padding(.trailing, 6)
+        }
+        .frame(height: 36)
+    }
+
+    private func tabItem(_ tab: BrowserTab) -> some View {
+        let selected = tab.id == model.selectedTabID
+        return HStack(spacing: 6) {
+            Text(tab.displayTitle)
+                .font(.callout)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 180, alignment: .leading)
+            Button {
+                model.closeTab(id: tab.id)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .frame(width: 16, height: 16)
+            }
+            .buttonStyle(.plain)
+            .help("Close tab")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(
+            selected ? Color.accentColor.opacity(0.22) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            model.selectTab(id: tab.id)
+        }
+    }
+
     private var addressBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "globe")
-            TextField("URL", text: $model.addressText)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { model.navigateToAddress() }
+            TextField(
+                "URL",
+                text: Binding(
+                    get: { model.selectedTab?.addressText ?? "" },
+                    set: { model.setAddress($0) })
+            )
+            .textFieldStyle(.roundedBorder)
+            .onSubmit { model.navigateToAddress() }
             Button("Go") { model.navigateToAddress() }
                 .keyboardShortcut(.return, modifiers: [])
         }
@@ -321,11 +557,15 @@ struct BrowserWindowView: View {
     private var pageArea: some View {
         ZStack(alignment: .topLeading) {
             Color(nsColor: .textBackgroundColor)
-            if let frame = model.frame {
-                Image(decorative: frame, scale: 1)
-                    .resizable()
-                    .interpolation(.none)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if let frame = model.selectedTab?.frame {
+                ScrollView(.vertical) {
+                    Image(decorative: frame, scale: 1)
+                        .resizable()
+                        .interpolation(.none)
+                        .frame(
+                            width: CGFloat(frame.width), height: CGFloat(frame.height),
+                            alignment: .topLeading)
+                }
             } else {
                 placeholder
             }
@@ -338,40 +578,44 @@ struct BrowserWindowView: View {
                     .onChange(of: proxy.size) { _, size in model.setViewport(size: size) }
             }
         )
+        .id(model.selectedTabID)
     }
 
     private var placeholder: some View {
-        VStack(spacing: 10) {
-                Image(systemName: "doc.richtext")
-                    .font(.system(size: 44))
-                    .foregroundStyle(.secondary)
-                Text(model.pageTitle.isEmpty ? "Untitled page" : model.pageTitle)
-                    .font(.largeTitle.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 40)
-                Text("Page title read from the engine.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Text(model.committedURL)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 40)
+        let tab = model.selectedTab
+        return VStack(spacing: 10) {
+            Image(systemName: "doc.richtext")
+                .font(.system(size: 44))
+                .foregroundStyle(.secondary)
+            Text(tab?.pageTitle.isEmpty == false ? tab!.pageTitle : "Untitled page")
+                .font(.largeTitle.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .textSelection(.enabled)
+                .padding(.horizontal, 40)
+            Text("Page title read from the engine.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Text(tab?.committedURL ?? "")
+                .font(.caption.monospaced())
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .textSelection(.enabled)
+                .padding(.horizontal, 40)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var statusBar: some View {
-        HStack(spacing: 16) {
-            Text("lifecycle: \(model.lifecycleLabel)")
-            Text("viewport: \(model.viewportWidth)x\(model.viewportHeight)")
+        let tab = model.selectedTab
+        return HStack(spacing: 16) {
+            Text("lifecycle: \(tab?.lifecycleLabel ?? "empty")")
+            Text("viewport: \(tab?.viewportWidth ?? 0)x\(tab?.viewportHeight ?? 0)")
+            Text("tabs: \(model.tabs.count)")
             Text("events: \(model.eventCount)")
             Spacer()
-            if let error = model.error {
+            if let error = model.statusError {
                 Text(error.message)
                     .foregroundStyle(.red)
                     .lineLimit(1)
@@ -401,23 +645,55 @@ struct ZipShellApp: App {
         }
     }
 
-    /// Headless check for the build script. Starts the browser model, lets the
-    /// event poll run, prints the engine state and exits.
+    /// Headless check for the build script. Starts the browser model, waits
+    /// for the home page and exits.
     @MainActor
     private static func runCheck() {
         let model = BrowserModel()
         model.start()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-        print("lifecycle \(model.lifecycleLabel)")
-        print("title \(model.pageTitle)")
-        print("viewport \(model.viewportWidth)x\(model.viewportHeight)")
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            if let tab = model.selectedTab, tab.lifecycle == ZIP_LIFECYCLE_COMPLETE {
+                break
+            }
+            if model.statusError != nil {
+                break
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+        let firstID = model.selectedTab?.id
+        let homeOK = model.statusError == nil && model.selectedTab?.lifecycle == ZIP_LIFECYCLE_COMPLETE
+        model.newTab()
+        let secondDeadline = Date().addingTimeInterval(10)
+        while Date() < secondDeadline {
+            if model.selectedTab?.lifecycle == ZIP_LIFECYCLE_COMPLETE || model.statusError != nil {
+                break
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        }
+        let secondID = model.selectedTab?.id
+        let twoTabs = model.tabs.count == 2 && secondID != nil && secondID != firstID
+        if let firstID { model.selectTab(id: firstID) }
+        let switched = model.selectedTabID == firstID
+        if let secondID { model.closeTab(id: secondID) }
+        let closed = model.tabs.count == 1 && model.selectedTabID == firstID
+        let tab = model.selectedTab
+        print("tabs \(model.tabs.count)")
+        print("two tabs \(twoTabs)")
+        print("tab switch \(switched)")
+        print("tab close \(closed)")
+        print("lifecycle \(tab?.lifecycleLabel ?? "none")")
+        print("title \(tab?.pageTitle ?? "")")
+        print("viewport \(tab?.viewportWidth ?? 0)x\(tab?.viewportHeight ?? 0)")
         print("events \(model.eventCount)")
-        print("url \(model.committedURL)")
-        print("frame \(model.frameInfo)")
-        if let error = model.error {
+        print("url \(tab?.committedURL ?? "")")
+        print("frame \(tab?.frameInfo ?? "none")")
+        if let error = model.statusError {
             print("error \(error.message)")
         }
-        let ok = model.error == nil && model.lifecycle == ZIP_LIFECYCLE_COMPLETE
+        let ok =
+            model.statusError == nil && homeOK && twoTabs && switched && closed
+            && model.tabs.count == 1
         exit(ok ? 0 : 2)
     }
 }

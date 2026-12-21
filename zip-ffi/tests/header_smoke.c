@@ -99,7 +99,7 @@ int main(void) {
               viewport_event.viewport_height == 768,
           "viewport event size");
 
-    check(zip_engine_navigate(engine, page, "https://example.test/",
+    check(zip_engine_navigate(engine, page, "ftp://example.test/",
                               &navigation) == ZIP_STATUS_UNSUPPORTED_SCHEME,
           "unsupported scheme status");
     const char *message = zip_engine_last_error(engine);
@@ -142,6 +142,23 @@ int main(void) {
               "white canvas pixel");
         free(pixels);
     }
+
+    uint32_t full_width = 0;
+    uint32_t full_height = 0;
+    size_t full_length = 0;
+    check(zip_engine_copy_page_full_pixels(engine, page, NULL, 0, &full_width,
+                                           &full_height, &full_length) ==
+              ZIP_STATUS_BUFFER_TOO_SMALL,
+          "full pixels size query");
+    check(full_width == 1024 && full_height >= 768, "full pixels size");
+    uint8_t invalid_font[] = {0, 1, 2};
+    check(zip_engine_set_page_default_font(engine, page, invalid_font,
+                                           sizeof(invalid_font)) ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "bad default font status");
+    check(zip_engine_set_page_default_font(engine, page, NULL, 0) ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "empty default font status");
 
     check(zip_engine_close_page(engine, 0) == ZIP_STATUS_INVALID_ARGUMENT,
           "zero page identifier");

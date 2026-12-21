@@ -4,8 +4,8 @@ This is a plan, not a new part of the charter. The shell rules stay in §17 and
 the dependency rules stay in §5.
 
 Status: the first window exists in `zip-shell/`. It covers engine lifetime,
-one context, one page, the address bar, the viewport and the event poll. The
-page area is a placeholder. The plan needs no engine change.
+one context, the tab strip, one page per tab, the address bar, the viewport
+and the event poll. The plan needs no engine change.
 
 ## Boundary
 

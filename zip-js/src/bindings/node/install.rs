@@ -27,6 +27,7 @@ pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), S
     set_function(scope, global, "__zipClosest", node_closest);
     set_function(scope, global, "__zipChildAt", child_at);
     set_function(scope, global, "__zipChildCount", child_count);
+    set_function(scope, global, "__zipDocumentRevision", document_revision);
     set_function(scope, global, "__zipInnerHTML", inner_html);
     set_function(scope, global, "__zipSetInnerHTML", set_inner_html);
     set_function(scope, global, "__zipOuterHTML", outer_html);

@@ -249,6 +249,51 @@ unsafe fn copy_page_text(
     ZipStatus::Ok
 }
 
+/// Copies the failure message of the last network navigation of a page.
+///
+/// The buffer rules are the same as for [`zip_engine_copy_page_url`]. A page
+/// with no navigation failure gives a length of zero and needs a one-byte
+/// buffer.
+///
+/// # Safety
+///
+/// `engine` must point to a live handle. `out_length` must be null or point to
+/// writable storage for one `size_t`. `buffer` must be null or point to
+/// writable storage for `capacity` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_engine_copy_page_error(
+    engine: *mut ZipEngine,
+    page_id: u64,
+    buffer: *mut c_char,
+    capacity: usize,
+    out_length: *mut usize,
+) -> ZipStatus {
+    // SAFETY: The caller guarantees a live handle for the duration of the call.
+    let engine = match unsafe { engine_mut(engine) } {
+        Ok(engine) => engine,
+        Err(status) => return status,
+    };
+    if out_length.is_null() {
+        return engine.set_failure(ZipStatus::NullPointer, "out_length must not be null");
+    }
+    let Some(page_id) = PageId::from_raw(page_id) else {
+        return engine.set_failure(ZipStatus::InvalidArgument, "page_id must be non-zero");
+    };
+
+    // SAFETY: The caller promises a writable length slot and either a null
+    // buffer or writable storage for `capacity` bytes.
+    unsafe {
+        copy_page_text(
+            engine,
+            page_id,
+            buffer,
+            capacity,
+            out_length,
+            Page::navigation_error,
+        )
+    }
+}
+
 /// Copies the pixels of the current page as 8-bit RGBA.
 ///
 /// The layout is row-major from the top row, four bytes per pixel, at the page
@@ -272,6 +317,107 @@ pub unsafe extern "C" fn zip_engine_copy_page_pixels(
     out_height: *mut u32,
     out_length: *mut usize,
 ) -> ZipStatus {
+    // SAFETY: The caller promises the same pointer rules as this function.
+    unsafe {
+        copy_page_pixels(
+            engine, page_id, buffer, capacity, out_width, out_height, out_length, false,
+        )
+    }
+}
+
+/// Sets the default font of a page from a TrueType or OpenType file.
+///
+/// The engine copies the bytes; the caller keeps ownership of `data`. Text
+/// that names no font, and any generic family, draws with this font instead of
+/// the synthetic Ahem squares. Returns [`ZipStatus::InvalidArgument`] when the
+/// bytes do not parse, which leaves the page unchanged.
+///
+/// # Safety
+///
+/// `engine` must point to a live handle. `data` must be null or point to
+/// readable storage for `length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_engine_set_page_default_font(
+    engine: *mut ZipEngine,
+    page_id: u64,
+    data: *const u8,
+    length: usize,
+) -> ZipStatus {
+    // SAFETY: The caller guarantees a live handle for the duration of the call.
+    let engine = match unsafe { engine_mut(engine) } {
+        Ok(engine) => engine,
+        Err(status) => return status,
+    };
+    if data.is_null() && length > 0 {
+        return engine.set_failure(
+            ZipStatus::NullPointer,
+            "data must not be null when length > 0",
+        );
+    }
+    let Some(page_id) = PageId::from_raw(page_id) else {
+        return engine.set_failure(ZipStatus::InvalidArgument, "page_id must be non-zero");
+    };
+    // SAFETY: The caller promises readable storage for `length` bytes, and the
+    // slice is borrowed only for this call.
+    let bytes = if length == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(data, length) }
+    };
+    match engine.engine.set_default_font(page_id, bytes) {
+        Ok(true) => ZipStatus::Ok,
+        Ok(false) => engine.set_failure(ZipStatus::InvalidArgument, "font data does not parse"),
+        Err(error) => engine.set_engine_failure(&error),
+    }
+}
+
+/// Copies the pixels of the whole current page as 8-bit RGBA.
+///
+/// This works like [`zip_engine_copy_page_pixels`], but the image is as tall
+/// as the whole page content, not only the viewport, so a host can scroll it.
+/// The width stays the viewport width and the height is capped at 16384
+/// pixels. A fixed-height element stays at its place in the image and scrolls
+/// with the content.
+///
+/// # Safety
+///
+/// `engine` must point to a live handle. `out_width`, `out_height` and
+/// `out_length` must be null or point to writable storage for one value each.
+/// `buffer` must be null or point to writable storage for `capacity` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn zip_engine_copy_page_full_pixels(
+    engine: *mut ZipEngine,
+    page_id: u64,
+    buffer: *mut u8,
+    capacity: usize,
+    out_width: *mut u32,
+    out_height: *mut u32,
+    out_length: *mut usize,
+) -> ZipStatus {
+    // SAFETY: The caller promises the same pointer rules as this function.
+    unsafe {
+        copy_page_pixels(
+            engine, page_id, buffer, capacity, out_width, out_height, out_length, true,
+        )
+    }
+}
+
+/// Copies page pixels, viewport only or whole content, into a caller buffer.
+///
+/// # Safety
+///
+/// Same pointer rules as [`zip_engine_copy_page_pixels`].
+#[allow(clippy::too_many_arguments)]
+unsafe fn copy_page_pixels(
+    engine: *mut ZipEngine,
+    page_id: u64,
+    buffer: *mut u8,
+    capacity: usize,
+    out_width: *mut u32,
+    out_height: *mut u32,
+    out_length: *mut usize,
+    full: bool,
+) -> ZipStatus {
     // SAFETY: The caller guarantees a live handle for the duration of the call.
     let engine = match unsafe { engine_mut(engine) } {
         Ok(engine) => engine,
@@ -292,7 +438,15 @@ pub unsafe extern "C" fn zip_engine_copy_page_pixels(
             return engine.set_engine_failure(&EngineError::UnknownPage(page_id));
         };
         let viewport = page.viewport();
-        (viewport.width(), viewport.height(), page.render())
+        let image = if full {
+            page.render_full()
+        } else {
+            page.render()
+        };
+        let height = image
+            .as_ref()
+            .map_or(viewport.height(), |image| image.height());
+        (viewport.width(), height, image)
     };
     let required = (width as usize)
         .saturating_mul(height as usize)

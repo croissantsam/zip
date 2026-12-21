@@ -1,3 +1,5 @@
+import { animMap, animNames, animationsApply, installAnimHook } from './style-hook';
+
 (function () {
   'use strict';
 
@@ -830,22 +832,9 @@
   }
   function cssAnimationValue(element: KeyframeOwner, prop: string): string | null {
     if ((globalThis.__zipSkipCssAnimationLookup as unknown as boolean) === true) return null;
-    var map = inlineMap(element);
-    var sheetMap = stylesheetAnimationMap(element);
-    if (sheetMap !== null) {
-      for (var sheetName in sheetMap) {
-        if (map[sheetName] === undefined) map[sheetName] = sheetMap[sheetName]!;
-      }
-    }
-    expandAnimationShorthand(map);
-    var names = (map['animation-name'] || '')
-      .split(',')
-      .map(function (item: string) {
-        return item.trim();
-      })
-      .filter(function (item: string) {
-        return item !== '' && item !== 'none';
-      });
+    if (!animationsApply(element)) return null;
+    var map = animMap(element, inlineMap, stylesheetAnimationMap, expandAnimationShorthand);
+    var names = animNames(map);
     if (names.length === 0) return null;
     var durations = (map['animation-duration'] || '0s').split(',').map(function (item: string) {
       return parseTime(item.trim());
@@ -1192,6 +1181,15 @@
     last![prop] = attributeOrInline(element, prop);
     return null;
   }
+
+  installAnimHook(
+    inlineMap,
+    stylesheetAnimationMap,
+    expandAnimationShorthand,
+    cssKeyframesFor,
+    WA,
+    TRANSITIONS,
+  );
 
   (globalThis as unknown as { __zipSvgAnimatedValue: unknown }).__zipSvgAnimatedValue =
     animatedValue;

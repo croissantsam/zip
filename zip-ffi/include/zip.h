@@ -36,7 +36,8 @@ typedef enum ZipStatus {
     ZIP_STATUS_ID_EXHAUSTED = 10,
     ZIP_STATUS_BUFFER_TOO_SMALL = 11,
     ZIP_STATUS_INTERNAL_ERROR = 12,
-    ZIP_STATUS_EVENT_QUEUE_FULL = 13
+    ZIP_STATUS_EVENT_QUEUE_FULL = 13,
+    ZIP_STATUS_NETWORK_ERROR = 14
 } ZipStatus;
 
 typedef enum ZipEventKind {
@@ -47,7 +48,8 @@ typedef enum ZipEventKind {
     ZIP_EVENT_NAVIGATION_COMMITTED = 4,
     ZIP_EVENT_NAVIGATION_FINISHED = 5,
     ZIP_EVENT_LIFECYCLE_CHANGED = 6,
-    ZIP_EVENT_VIEWPORT_CHANGED = 7
+    ZIP_EVENT_VIEWPORT_CHANGED = 7,
+    ZIP_EVENT_NAVIGATION_FAILED = 8
 } ZipEventKind;
 
 typedef enum ZipDocumentLifecycle {
@@ -142,6 +144,17 @@ ZipStatus zip_engine_copy_page_title(ZipEngine *engine,
                                      size_t *out_length);
 
 /*
+ * Copies the failure message of the last network navigation of a page. The
+ * buffer rules are the same as zip_engine_copy_page_url. A page with no
+ * navigation failure gives a length of 0 and needs a one-byte buffer.
+ */
+ZipStatus zip_engine_copy_page_error(ZipEngine *engine,
+                                     uint64_t page_id,
+                                     char *buffer,
+                                     size_t capacity,
+                                     size_t *out_length);
+
+/*
  * Copies the pixels of the current page into a caller buffer: 8-bit RGBA,
  * row-major from the top row, four bytes per pixel, at the page viewport size.
  * out_width and out_height receive that size, and out_length the byte count.
@@ -156,6 +169,31 @@ ZipStatus zip_engine_copy_page_pixels(ZipEngine *engine,
                                       uint32_t *out_width,
                                       uint32_t *out_height,
                                       size_t *out_length);
+
+/*
+ * Sets the default font of a page from a TrueType or OpenType file. The engine
+ * copies the bytes. Text that names no font, and any generic family, draws
+ * with this font instead of the synthetic test squares. Returns
+ * ZIP_STATUS_INVALID_ARGUMENT when the bytes do not parse.
+ */
+ZipStatus zip_engine_set_page_default_font(ZipEngine *engine,
+                                           uint64_t page_id,
+                                           const uint8_t *data,
+                                           size_t length);
+
+/*
+ * Copies the pixels of the whole page: same layout and buffer rules as
+ * zip_engine_copy_page_pixels, but the image is as tall as the page content
+ * instead of the viewport, so the host can scroll it. The width stays the
+ * viewport width and the height is capped at 16384 pixels.
+ */
+ZipStatus zip_engine_copy_page_full_pixels(ZipEngine *engine,
+                                           uint64_t page_id,
+                                           uint8_t *buffer,
+                                           size_t capacity,
+                                           uint32_t *out_width,
+                                           uint32_t *out_height,
+                                           size_t *out_length);
 
 /*
  * Returns the message for the most recent failed call, or NULL. The pointer is

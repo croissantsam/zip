@@ -1,81 +1,37 @@
-// Compiles the TypeScript bundles of zip-js into the JavaScript files that
-// the Rust modules embed with `include_str!`.
+// Compiles the TypeScript module graphs of zip-js into the JavaScript files
+// that the Rust modules embed with `include_str!`.
 //
-// Each bundle is one complete TypeScript file listed in `scripts/bundles.json`.
-// It is transpiled with tsrs, the Rust port of TypeScript 7, and written beside
-// the source as `.js`, which keeps every `include_str!("...js")` in the Rust
-// code unchanged. The `.ts` files keep their bundle wrapper once they are
-// read by the editor or the typechecker, so each file is valid on its own.
+// Each bundle in `scripts/bundles.json` is one entry module. Rolldown bundles
+// it and its imports into one IIFE script and writes it to `out`, beside the
+// source as `.js`, which keeps every `include_str!("...js")` in the Rust code
+// unchanged. Each bundle stays valid on its own for the editor and the
+// typechecker.
 //
 // Modes (in zip-js):
-//   npm run build   transpile every bundle and write the `.js` files
+//   npm run build   bundle every entry and write the `.js` files
 //   npm run dev     rebuild on every change under `src/` (Ctrl+C stops)
 //   npm run check   fail if any `.js` file is missing or out of date
 //
 // Syntax errors in a bundle stop the build.
 
 import { existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { API, DiagnosticCategory, ModuleKind, NewLineKind, ScriptTarget } from 'tsrs/sync';
+import { join } from 'node:path';
+import { bundleAll, manifestPath, root } from './bundles.mjs';
 import { ensureEditorTypes } from './editor-types.mjs';
 import { defaultInterfacesDir, webidlParserPath } from './webidl-dts.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const manifestPath = join(root, 'scripts', 'bundles.json');
-const api = new API({ cwd: root });
-
-// tsrs follows TypeScript 7, which adds `"use strict";` to a script module.
-// The bundles are strict only inside their own function scope; strip the
-// compiler prologue so the emitted JavaScript keeps its previous form.
-function stripPrologue(text) {
-  return text.startsWith('"use strict";\n') ? text.slice('"use strict";\n'.length) : text;
-}
-
-/** Transpiles every bundle in memory and returns the results. */
-function transpileAll() {
-  const bundles = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  const results = [];
-  for (const bundle of bundles) {
-    const source = readFileSync(join(root, bundle.entry), 'utf8');
-
-    const result = api.transpileModule(source, {
-      fileName: bundle.out.replace(/\.js$/, '.ts'),
-      reportDiagnostics: true,
-      compilerOptions: {
-        target: ScriptTarget.ESNext,
-        module: ModuleKind.None,
-        removeComments: false,
-        newLine: NewLineKind.LF,
-        sourceMap: false,
-      },
-    });
-
-    const errors = (result.diagnostics ?? []).filter(
-      (d) => d.category === DiagnosticCategory.Error,
-    );
-    results.push({
-      out: bundle.out,
-      text: stripPrologue(result.outputText),
-      errors: errors.map((d) => d.text),
-    });
-  }
-  return results;
-}
-
 /** Runs one pass in the given mode; returns true when the pass passed. */
-function run(mode) {
-  const results = transpileAll();
+async function run(mode) {
+  let results;
+  try {
+    results = await bundleAll();
+  } catch (error) {
+    console.error(String(error));
+    return false;
+  }
   let ok = true;
   let changed = 0;
   for (const item of results) {
-    if (item.errors.length > 0) {
-      ok = false;
-      for (const message of item.errors) {
-        console.error(`${item.out}: ${message}`);
-      }
-      continue;
-    }
     const path = join(root, item.out);
     if (mode === 'check') {
       let current = null;
@@ -84,7 +40,7 @@ function run(mode) {
       } catch {
         // A missing output is reported as stale below.
       }
-      if (current !== item.text) {
+      if (current !== item.code) {
         ok = false;
         console.error(`${item.out}: out of date, run "npm run build"`);
       }
@@ -96,8 +52,8 @@ function run(mode) {
     } catch {
       // The first build writes every file.
     }
-    if (previous !== item.text) {
-      writeFileSync(path, item.text, 'utf8');
+    if (previous !== item.code) {
+      writeFileSync(path, item.code, 'utf8');
       changed += 1;
     }
   }
@@ -107,7 +63,7 @@ function run(mode) {
     console.log(ok ? `rebuilt, ${changed} files changed` : 'build failed');
   } else {
     if (ok) {
-      console.log(`transpiled ${results.length} bundles, wrote ${changed} .js files`);
+      console.log(`bundled ${results.length} bundles, wrote ${changed} .js files`);
     }
   }
   return ok;
@@ -125,20 +81,20 @@ if (mode !== 'check') {
 
 if (mode === 'watch') {
   process.on('SIGINT', () => {
-    api.close();
     process.exit(0);
   });
-  run('watch');
-  let timer = null;
+  let running = false;
   const trigger = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
+    if (running) return;
+    running = true;
+    setTimeout(async () => {
       try {
         ensureEditorTypes();
-        run('watch');
+        await run('watch');
       } catch (error) {
         console.error(String(error));
       }
+      running = false;
     }, 100);
   };
   const watchTargets = [
@@ -156,12 +112,7 @@ if (mode === 'watch') {
   }
   console.log('watching src/, WebIDL interfaces and generator scripts (Ctrl+C stops)');
 } else {
-  let ok = false;
-  try {
-    ok = run(mode);
-  } finally {
-    api.close();
-  }
+  const ok = await run(mode);
   if (!ok) {
     process.exit(1);
   }

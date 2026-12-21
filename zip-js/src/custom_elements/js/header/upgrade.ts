@@ -1,0 +1,198 @@
+import type { CustomCallback, CustomDefinition, CustomNode, CustomState } from './types';
+import {
+  CONSTRUCTING,
+  REGISTRIES,
+  STATES,
+  XHTML,
+  isValidName,
+  report,
+  setConstructing,
+} from './state';
+import { documentRealmOf, registryFor, walk } from './traversal';
+
+export function definitionFor(element: CustomNode): CustomDefinition | undefined {
+  if (
+    element === null ||
+    typeof element !== 'object' ||
+    element.nodeType !== 1 ||
+    element.namespaceURI !== XHTML
+  ) {
+    return undefined;
+  }
+  var localName = element.localName;
+  if (typeof localName !== 'string') {
+    return undefined;
+  }
+  var isValue = null;
+  if (typeof element.getAttribute === 'function') {
+    var raw = element.getAttribute('is');
+    if (typeof raw === 'string' && raw !== '') {
+      isValue = raw;
+    }
+  }
+  var name: string;
+  if (isValue !== null) {
+    name = isValue;
+  } else if (isValidName(localName)) {
+    name = localName;
+  } else {
+    return undefined;
+  }
+  var registry = registryFor(element);
+  var record = REGISTRIES.get(registry);
+  if (record === undefined) {
+    return undefined;
+  }
+  var definition = record.definitions.get(name);
+  if (definition === undefined) {
+    return undefined;
+  }
+  if (definition.extends !== null && definition.extends !== localName) {
+    return undefined;
+  }
+  return definition;
+}
+
+// True when `element` is an HTML element that names a custom definition.
+export function isCandidate(element: CustomNode): boolean {
+  if (
+    element === null ||
+    typeof element !== 'object' ||
+    element.nodeType !== 1 ||
+    element.namespaceURI !== XHTML
+  ) {
+    return false;
+  }
+  var localName = element.localName;
+  if (typeof localName !== 'string') {
+    return false;
+  }
+  if (typeof element.getAttribute === 'function') {
+    var raw = element.getAttribute('is');
+    if (typeof raw === 'string' && raw !== '') {
+      return true;
+    }
+  }
+  return isValidName(localName);
+}
+
+// Upgrades `element` to `definition`. Returns true when the constructor ran.
+export function upgrade(
+  element: CustomNode,
+  definition: CustomDefinition,
+  registry: object,
+): boolean {
+  var existing = STATES.get(element);
+  if (existing !== undefined && existing.state === 'custom') {
+    return false;
+  }
+  STATES.set(element, { state: 'custom', def: definition, registry: registry, connected: false });
+  if (Object.getPrototypeOf(element) !== definition.ctor.prototype) {
+    Object.setPrototypeOf(element, definition.ctor.prototype);
+  }
+  var frame = { ctor: definition.ctor, element: element, def: definition, used: false };
+  var previous = CONSTRUCTING;
+  setConstructing(frame);
+  try {
+    Reflect.construct(
+      definition.ctor as unknown as Function,
+      [],
+      definition.ctor as unknown as Function,
+    );
+  } catch (error) {
+    STATES.set(element, { state: 'failed', def: definition, registry: registry });
+    report(error);
+  } finally {
+    setConstructing(previous);
+  }
+  return true;
+}
+
+export function callCallback(
+  callback: CustomCallback | null | undefined,
+  element: CustomNode,
+): void {
+  if (callback === null || callback === undefined) {
+    return;
+  }
+  try {
+    callback.call(element);
+  } catch (error) {
+    report(error);
+  }
+}
+
+// Upgrades the unknown candidate `element` when its registry defines it.
+// The upgrade runs in the realm of the node document, which owns the
+// registry and the constructor of the definition.
+export function upgradeCandidate(element: CustomNode): CustomState | undefined {
+  var view = documentRealmOf(element);
+  if (
+    view !== null &&
+    (view as unknown) !== globalThis &&
+    typeof view.__zipCustomElementUpgradeCandidate === 'function'
+  ) {
+    return view.__zipCustomElementUpgradeCandidate(element);
+  }
+  return upgradeCandidateLocal(element);
+}
+
+export function upgradeCandidateLocal(element: CustomNode): CustomState | undefined {
+  var state = STATES.get(element);
+  if (state !== undefined && state.state === 'custom') {
+    return state;
+  }
+  var definition = definitionFor(element);
+  if (definition === undefined) {
+    if (isCandidate(element) && state === undefined) {
+      STATES.set(element, {
+        state: 'undefined',
+        def: undefined,
+        registry: registryFor(element),
+      });
+    }
+    return STATES.get(element);
+  }
+  upgrade(element, definition, definition.registry);
+  return STATES.get(element);
+}
+
+// Finds the unknown candidate elements of a registered definition under
+// `root`, in shadow-including tree order.
+export function collectUpgrades(
+  root: CustomNode | null | undefined,
+  definition: CustomDefinition,
+  registry: object,
+  found: CustomNode[],
+): void {
+  if (root === null || root === undefined) {
+    return;
+  }
+  walk(root, function (element) {
+    if (element.nodeType !== 1 || element.namespaceURI !== XHTML) {
+      return;
+    }
+    if (registryFor(element) !== registry) {
+      return;
+    }
+    var state = STATES.get(element);
+    if (state !== undefined && state.state !== 'undefined') {
+      return;
+    }
+    var localName = element.localName;
+    if (definition.extends === null) {
+      if (localName !== definition.name) {
+        return;
+      }
+    } else {
+      if (localName !== definition.extends) {
+        return;
+      }
+      var raw = typeof element.getAttribute === 'function' ? element.getAttribute('is') : null;
+      if (raw !== definition.name) {
+        return;
+      }
+    }
+    found.push(element);
+  });
+}

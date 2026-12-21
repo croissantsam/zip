@@ -35,6 +35,9 @@ impl FrameDocuments {
     #[must_use]
     pub fn load(&self, url: &str) -> Option<String> {
         let target = prepare_navigation(url, &self.blobs).ok()?;
+        if target.network {
+            return None;
+        }
         Some(target.html.unwrap_or_default())
     }
 }

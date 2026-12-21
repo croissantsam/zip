@@ -125,6 +125,15 @@ pub(crate) fn child_count(
         .unwrap_or(0);
     return_value.set(v8::Integer::new(scope, i32::try_from(count).unwrap_or(i32::MAX)).into());
 }
+/// Returns a counter that grows with every tree or attribute write.
+pub(crate) fn document_revision(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let revision = with_session(|session| session.document.revision()).unwrap_or(0);
+    return_value.set(v8::Number::new(scope, revision as f64).into());
+}
 /// Creates a `Text`, `Comment` or `DocumentFragment` node for a constructor.
 pub(crate) fn construct_node(
     scope: &mut PinScope<'_, '_>,

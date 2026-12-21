@@ -102,8 +102,8 @@ pub use host::{
     ScriptSource, SharedFrameLoader, SharedScriptLoader,
 };
 pub use net::{
-    CredentialsMode, NetError, Network, Request, RequestCache, RequestId, RequestMode, Response,
-    ResponsePart,
+    CredentialsMode, NetError, Network, RedirectMode, Request, RequestCache, RequestId,
+    RequestMode, Response, ResponsePart,
 };
 pub use realm::{ScriptAbort, ScriptEvaluation, ScriptRealm};
 pub use window::{WindowError, WindowHost};

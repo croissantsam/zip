@@ -291,8 +291,66 @@ function buildModel(interfacesDir, parserPath) {
   return model;
 }
 
+/**
+ * Splits one oversized `interface` declaration into several merged
+ * declarations of the same name, each under `limit` lines. Other top-level
+ * declarations are kept whole.
+ */
+function splitInterface(chunk, limit) {
+  const lines = chunk.split('\n');
+  if (lines.length <= limit) return [chunk];
+  const header = lines[0];
+  if (!/^interface [A-Za-z0-9_$]+[^{]*\{$/.test(header)) return [chunk];
+  const end = lines.indexOf('}');
+  if (end === -1) return [chunk];
+  const body = lines.slice(1, end);
+  const size = Math.max(1, limit - 2);
+  const pieces = [];
+  for (let index = 0; index < body.length; index += size) {
+    pieces.push(`${header}\n${body.slice(index, index + size).join('\n')}\n}`);
+  }
+  const rest = lines
+    .slice(end + 1)
+    .join('\n')
+    .trim();
+  if (rest === '') return pieces;
+  return [...pieces, ...splitInterface(rest, limit)];
+}
+
+/** Splits top-level declarations into files of at most `limit` lines. */
+export function splitDeclarationFiles(output, limit = 900) {
+  const files = [];
+  let current = [];
+  let lines = 0;
+  for (const original of output) {
+    for (const chunk of splitInterface(original, limit)) {
+      const chunkLines = chunk.split('\n').length;
+      if (current.length > 0 && lines + chunkLines > limit) {
+        files.push(`${current.join('\n')}\n`);
+        current = [];
+        lines = 0;
+      }
+      current.push(chunk);
+      lines += chunkLines;
+    }
+  }
+  if (current.length > 0) files.push(`${current.join('\n')}\n`);
+  return files;
+}
+
 /** Generates the global `.d.ts` text from a WebIDL interfaces folder. */
 export function generateWebIDLDeclarations(
+  interfacesDir = defaultInterfacesDir,
+  parserPath = webidlParserPath,
+) {
+  return generateWebIDLDeclarationFiles(interfacesDir, parserPath).join('\n');
+}
+
+/**
+ * Generates the global `.d.ts` files from a WebIDL interfaces folder. Each
+ * file stays under 1000 lines and holds whole top-level declarations.
+ */
+export function generateWebIDLDeclarationFiles(
   interfacesDir = defaultInterfacesDir,
   parserPath = webidlParserPath,
 ) {
@@ -914,7 +972,7 @@ export function generateWebIDLDeclarations(
     }
   }
 
-  return `${output.join('\n')}\n`;
+  return splitDeclarationFiles(output);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

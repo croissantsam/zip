@@ -10,6 +10,7 @@ use crate::error::EngineError;
 use crate::frame::FrameDocuments;
 use crate::history::{HistoryEntry, SessionHistory};
 use crate::ids::{ContextId, PageId};
+use crate::navigation::{LoadedDocument, ResourceCache};
 use crate::window_host::{FormSubmission, WindowBridge, WindowRequest, WindowSlot};
 use std::cell::RefCell;
 use std::fmt;
@@ -45,6 +46,12 @@ impl fmt::Display for DocumentLifecycle {
     }
 }
 
+/// One reload that a worker thread is fetching.
+pub(crate) struct PendingReload {
+    pub(crate) receiver: std::sync::mpsc::Receiver<Result<LoadedDocument, EngineError>>,
+    pub(crate) url: String,
+}
+
 /// A host closure that resolves a resource URL to its bytes.
 #[allow(clippy::type_complexity)]
 struct ResourceLoader(Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync + 'static>);
@@ -74,6 +81,9 @@ pub struct Page {
     pub(crate) parent_frame: Option<PageId>,
     pub(crate) frames: Vec<PageId>,
     pub(crate) pending_popstate: Option<HistoryEntry>,
+    pub(crate) navigation_error: Option<String>,
+    pub(crate) document_resources: Option<ResourceCache>,
+    pub(crate) reload_receiver: Option<PendingReload>,
     pub(crate) blobs: BlobStore,
     pub(crate) window_host: Option<Arc<WindowBridge>>,
     pub(crate) window_requests: Vec<WindowRequest>,
@@ -85,7 +95,7 @@ pub struct Page {
     frame_loader: Option<SharedFrameLoader>,
     script_loader: Option<SharedScriptLoader>,
     worker_script_loader: Option<SharedScriptLoader>,
-    network: Option<Rc<dyn Network>>,
+    pub(crate) network: Option<Rc<dyn Network>>,
     cookie_bridge: Option<Arc<dyn CookieBridge>>,
 }
 
@@ -227,6 +237,12 @@ impl Page {
         self.document
             .as_ref()
             .map_or(0, |document| count_frames(document, document.root()))
+    }
+
+    /// Returns the reason of the last failed network navigation, if any.
+    #[must_use]
+    pub fn navigation_error(&self) -> Option<&str> {
+        self.navigation_error.as_deref()
     }
 
     /// Returns the document title, when the document has one.

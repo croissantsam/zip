@@ -1,0 +1,254 @@
+import { __audioInternal, audioTypeError } from './base';
+import { wakeAllAudioContexts } from './render';
+import type {
+  AudioCtor,
+  AudioPlaybackStatsState,
+  BaseAudioContextInternal,
+  MediaStreamState,
+  MediaStreamTrackState,
+} from './types';
+
+export function AudioPlaybackStats(
+  this: AudioPlaybackStatsState,
+  context: BaseAudioContextInternal | null,
+  token: unknown,
+) {
+  if (token !== __audioInternal) {
+    throw audioTypeError('Illegal constructor');
+  }
+  this._context = context || null;
+  this._totalDuration = 0;
+  this._underrunDuration = 0;
+  this._underrunEvents = 0;
+  this._averageLatency = 0;
+  this._minimumLatency = 0;
+  this._maximumLatency = 0;
+  this._startStamp = null;
+  this._dirty = true;
+}
+AudioPlaybackStats.prototype._now = function (this: AudioPlaybackStatsState) {
+  if (
+    typeof performance !== 'undefined' &&
+    performance !== null &&
+    typeof performance.now === 'function'
+  ) {
+    return performance.now();
+  }
+  return Date.now();
+};
+AudioPlaybackStats.prototype._onContextRunning = function (this: AudioPlaybackStatsState) {
+  this._startStamp = this._now();
+  this._dirty = true;
+  var self = this;
+  void Promise.resolve().then(function () {
+    self._dirty = true;
+  });
+};
+AudioPlaybackStats.prototype._onContextStopped = function (this: AudioPlaybackStatsState) {
+  if (this._startStamp !== null) {
+    var elapsed = (this._now() - this._startStamp) / 1000;
+    if (elapsed > 0) {
+      this._totalDuration += elapsed;
+    }
+    this._startStamp = null;
+  }
+  this._dirty = true;
+  var self = this;
+  void Promise.resolve().then(function () {
+    self._dirty = true;
+  });
+};
+AudioPlaybackStats.prototype._sync = function (this: AudioPlaybackStatsState) {
+  if (!this._dirty) {
+    return;
+  }
+  this._dirty = false;
+  var context = this._context;
+  if (context && context._state === 'running' && !context._closing) {
+    if (this._startStamp === null) {
+      this._startStamp = this._now();
+    }
+    var now = this._now();
+    var elapsed = (now - this._startStamp) / 1000;
+    if (elapsed > 0) {
+      this._totalDuration += elapsed;
+      this._startStamp = now;
+    }
+  }
+  var self = this;
+  void Promise.resolve().then(function () {
+    self._dirty = true;
+  });
+};
+[
+  'underrunDuration',
+  'underrunEvents',
+  'totalDuration',
+  'averageLatency',
+  'minimumLatency',
+  'maximumLatency',
+].forEach(function (name) {
+  Object.defineProperty(AudioPlaybackStats.prototype, name, {
+    get: function (this: AudioPlaybackStatsState) {
+      this._sync();
+      return this[('_' + name) as keyof AudioPlaybackStatsState];
+    },
+    enumerable: true,
+    configurable: true,
+  });
+});
+AudioPlaybackStats.prototype.resetLatency = function (this: AudioPlaybackStatsState) {
+  this._sync();
+  this._averageLatency = this._averageLatency;
+  this._minimumLatency = this._averageLatency;
+  this._maximumLatency = this._averageLatency;
+};
+AudioPlaybackStats.prototype.toJSON = function (this: AudioPlaybackStatsState) {
+  return {
+    underrunDuration: this.underrunDuration,
+    underrunEvents: this.underrunEvents,
+    totalDuration: this.totalDuration,
+    averageLatency: this.averageLatency,
+    minimumLatency: this.minimumLatency,
+    maximumLatency: this.maximumLatency,
+  };
+};
+Object.defineProperty(AudioPlaybackStats.prototype, Symbol.toStringTag, {
+  value: 'AudioPlaybackStats',
+  configurable: true,
+});
+
+// AudioWorklet, its global scope and ports live in worklet.js.
+
+// A minimal `MediaStream` and `MediaStreamTrack`. An audio track remembers the
+// MediaStreamAudioDestinationNode of the stream that made it, and a clone
+// shares that source while keeping its own enabled and ended state.
+export var NEXT_TRACK_ID = 0;
+export function MediaStreamTrack(this: MediaStreamTrackState, kind: string, source: unknown) {
+  NEXT_TRACK_ID += 1;
+  this.id = 'zip-track-' + NEXT_TRACK_ID;
+  this.kind = kind || 'audio';
+  this._enabled = true;
+  this.muted = false;
+  this.readyState = 'live';
+  this._source = source || null;
+}
+Object.defineProperty(MediaStreamTrack.prototype, 'enabled', {
+  get: function (this: MediaStreamTrackState) {
+    return this._enabled;
+  },
+  set: function (this: MediaStreamTrackState, value: unknown) {
+    this._enabled = Boolean(value);
+    wakeAllAudioContexts();
+  },
+  enumerable: true,
+  configurable: true,
+});
+MediaStreamTrack.prototype.stop = function (this: MediaStreamTrackState) {
+  this.readyState = 'ended';
+  wakeAllAudioContexts();
+};
+MediaStreamTrack.prototype.clone = function (this: MediaStreamTrackState) {
+  var copy = new (MediaStreamTrack as unknown as AudioCtor<MediaStreamTrackState>)(
+    this.kind,
+    this._source,
+  );
+  return copy;
+};
+Object.defineProperty(MediaStreamTrack.prototype, Symbol.toStringTag, {
+  value: 'MediaStreamTrack',
+  configurable: true,
+});
+
+export function MediaStream(this: MediaStreamState, tracks?: ArrayLike<unknown>) {
+  this._tracks = [];
+  this.id = 'zip-stream';
+  if (tracks !== undefined && tracks !== null && typeof tracks.length === 'number') {
+    for (var index = 0; index < tracks.length; ++index) {
+      this._tracks.push(tracks[index] as { kind?: string });
+    }
+  }
+}
+MediaStream.prototype.getTracks = function (this: MediaStreamState) {
+  return this._tracks.slice();
+};
+MediaStream.prototype.getAudioTracks = function (this: MediaStreamState) {
+  return this._tracks.filter(function (track) {
+    return track && track.kind === 'audio';
+  });
+};
+MediaStream.prototype.getVideoTracks = function (this: MediaStreamState) {
+  return this._tracks.filter(function (track) {
+    return track && track.kind === 'video';
+  });
+};
+MediaStream.prototype.addTrack = function (this: MediaStreamState, track: { kind?: string }) {
+  this._tracks.push(track);
+  wakeAllAudioContexts();
+};
+MediaStream.prototype.removeTrack = function (this: MediaStreamState, track: unknown) {
+  this._tracks = this._tracks.filter(function (item) {
+    return item !== track;
+  });
+  wakeAllAudioContexts();
+};
+Object.defineProperty(MediaStream.prototype, Symbol.toStringTag, {
+  value: 'MediaStream',
+  configurable: true,
+});
+
+// A small MediaDevices surface for the audio output tests: a default output,
+// two named outputs, and a microphone capture that resolves to a live track.
+export function installMediaDevices() {
+  if (typeof globalThis.navigator === 'undefined' || globalThis.navigator === null) {
+    try {
+      (globalThis as unknown as { navigator: unknown }).navigator = {
+        userAgent: 'Zip/0.1',
+        platform: '',
+        language: 'en',
+        languages: ['en'],
+      };
+    } catch (error) {
+      return;
+    }
+  }
+  if (globalThis.navigator.mediaDevices !== undefined) {
+    return;
+  }
+  var devices = {
+    getUserMedia: function (constraints: unknown) {
+      void constraints;
+      var stream = new (MediaStream as unknown as AudioCtor<MediaStreamState>)();
+      stream.addTrack(
+        new (MediaStreamTrack as unknown as AudioCtor<{ kind?: string }>)('audio', null),
+      );
+      return Promise.resolve(stream);
+    },
+    enumerateDevices: function () {
+      return Promise.resolve([
+        {
+          deviceId: 'default',
+          kind: 'audioinput',
+          label: 'Default microphone',
+          groupId: 'default',
+        },
+        { deviceId: '', kind: 'audiooutput', label: 'Default output', groupId: 'default' },
+        { deviceId: 'device-1', kind: 'audiooutput', label: 'Speaker 1', groupId: 'group-1' },
+        { deviceId: 'device-2', kind: 'audiooutput', label: 'Speaker 2', groupId: 'group-2' },
+      ]);
+    },
+    selectAudioOutput: function () {
+      return Promise.resolve({
+        deviceId: 'device-1',
+        kind: 'audiooutput',
+        label: 'Speaker 1',
+        groupId: 'group-1',
+      });
+    },
+  };
+  Object.defineProperty(globalThis.navigator, 'mediaDevices', {
+    value: devices,
+    configurable: true,
+  });
+}
+installMediaDevices();

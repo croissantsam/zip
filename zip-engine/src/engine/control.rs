@@ -90,8 +90,26 @@ impl Engine {
         Ok(())
     }
 
+    /// Sets the default font of a page from a font file.
+    ///
+    /// The bytes must be a TrueType or OpenType file. Text of the page that
+    /// names no font, and any generic family, draws with this font instead of
+    /// the synthetic Ahem squares. Returns `false` when the bytes do not
+    /// parse, which leaves the page unchanged.
+    pub fn set_default_font(&mut self, page_id: PageId, data: &[u8]) -> Result<bool, EngineError> {
+        if self.shutdown {
+            return Err(EngineError::Shutdown);
+        }
+        Ok(self.page_mut(page_id)?.set_default_font(data))
+    }
+
     /// Removes and returns the oldest queued event.
+    ///
+    /// Calls [`Engine::navigate`](crate::Engine::navigate) workers that
+    /// finished since the last poll are applied first, so their events appear
+    /// here in order.
     pub fn next_event(&mut self) -> Option<EngineEvent> {
+        self.collect_finished();
         self.events.pop_front()
     }
 
@@ -108,6 +126,8 @@ impl Engine {
         self.contexts.clear();
         self.events.clear();
         self.closed.clear();
+        self.deferred_fetches.clear();
+        self.deferred_reloads.clear();
     }
 
     /// Returns `true` after [`Engine::shutdown`] ran.

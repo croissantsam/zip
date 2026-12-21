@@ -75,7 +75,7 @@ work in progress, not technical debt. The counts below come from
 
 ---
 
-### M4 — Networking 🟡 **HTTP STACK DONE, NAVIGATION NOT CONNECTED**
+### M4 — Networking 🟡 **HTTP STACK AND NAVIGATION DONE**
 
 | Component | Status | Evidence |
 |---|---|---|
@@ -83,9 +83,9 @@ work in progress, not technical debt. The counts below come from
 | Cookie jar | ✅ | `zip-net` — 22/82 pass (60 remaining) |
 | HTTP cache | ✅ | `zip-net` |
 | URL/data: navigation | ✅ | Synchronous, works |
-| **Network navigation** | ❌ | Not implemented — `HttpNetwork` exists but navigation doesn't use it for http/https |
-| TLS | ❌ | Not implemented |
-| Resource loading (images, fonts, etc.) | 🟡 | `fetch`/`XHR` work in page scripts; image/font loading via network not connected to layout/paint |
+| **Network navigation** | ✅ | `Engine::navigate` fetches `http:`/`https:` on a worker thread and reports events through `next_event`; `Page::reload` fetches synchronously |
+| TLS | ✅ | `zip-net` with `rustls` and the Mozilla root store |
+| Resource loading (images, fonts, etc.) | 🟡 | Linked stylesheets are inlined and images are prefetched through the engine network; frames and external scripts have network loaders. Fonts still use Ahem metrics and `link` sheets cover only the network part; `@import` and responsive `media` are not applied |
 
 **fetch/**: 28 pass, 37 fail, 213 skip (250 remaining)
 **xhr/**: 159 pass, 79 fail, 7 skip (86 remaining)
@@ -125,7 +125,7 @@ work in progress, not technical debt. The counts below come from
 |---|---|---|
 | SwiftUI macOS app | ✅ | `zip-shell/` — one window, calls `zip-ffi` pixel call |
 | FFI integration | ✅ | Consumes `zip-ffi` only |
-| Window lifecycle | 🟡 | One window opens; tabs, browser UI not built |
+| Window lifecycle | 🟡 | One window opens with a tab strip: new, select and close tabs over the pages of one context. No back/forward, reload or page input yet |
 
 ---
 

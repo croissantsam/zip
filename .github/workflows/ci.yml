@@ -63,6 +63,8 @@ jobs:
         run: npm run format:check
       - name: Typecheck bundles
         run: npm run typecheck
+      - name: Check TypeScript file size
+        run: npm run size
 
   conformance:
     name: Conformance expectations

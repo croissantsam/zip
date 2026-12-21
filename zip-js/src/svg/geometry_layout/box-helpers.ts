@@ -88,6 +88,7 @@
     children?: ArrayLike<TreeNode> & { length: number };
     getAttribute(name: string): string | null;
     hasAttribute(name: string): boolean;
+    getAttributeNames?(): string[];
     assignedNodes(options?: { flatten?: boolean }): TreeNode[];
     matches(selector: string): boolean;
   }
@@ -2369,6 +2370,13 @@
     'minsize',
     'voffset',
   ];
+  var LAYOUT_ATTR_EXACT: Record<string, boolean> = {};
+  var LAYOUT_ATTR_LOWER: Record<string, string> = {};
+  for (var layoutAttrIndex = 0; layoutAttrIndex < LAYOUT_ATTRS.length; layoutAttrIndex++) {
+    var layoutAttrName = LAYOUT_ATTRS[layoutAttrIndex]!;
+    LAYOUT_ATTR_EXACT[layoutAttrName] = true;
+    LAYOUT_ATTR_LOWER[layoutAttrName.toLowerCase()] = layoutAttrName;
+  }
   function layoutSignature(root: TreeNode) {
     var parts: string[] = [];
     function walk(element: TreeNode) {
@@ -2376,24 +2384,58 @@
       var name = element.localName || '';
       if (element.namespaceURI === HTML_NS && SKIP_HTML[name]! && name !== 'style') return;
       if (element.namespaceURI === SVG_NS && SKIP_SVG[name]! && name !== 'style') return;
-      if (element !== root) {
-        var inlineStyle = element.getAttribute ? element.getAttribute('style') : null;
-        if (inlineStyle && /(?:^|;)\s*display\s*:\s*none\b/i.test(String(inlineStyle))) return;
-        if (element.hasAttribute && element.hasAttribute('hidden')) return;
-      }
-      parts.push(name);
-      if (typeof element.getAttribute === 'function') {
-        for (var a = 0; a < LAYOUT_ATTRS.length; a++) {
-          var value = element.getAttribute(LAYOUT_ATTRS[a]!);
-          if (value !== null && value !== undefined) parts.push(LAYOUT_ATTRS[a]! + '=' + value);
+      var attrParts: string[] = [];
+      var inlineStyle: string | null = null;
+      var hidden = false;
+      var hasPopover = false;
+      var attrNames: string[] | null = null;
+      if (typeof element.getAttributeNames === 'function') {
+        try {
+          attrNames = element.getAttributeNames();
+        } catch (error) {
+          attrNames = null;
         }
       }
+      if (attrNames !== null) {
+        for (var na = 0; na < attrNames.length; na++) {
+          var presentName = attrNames[na]!;
+          if (presentName === 'style') inlineStyle = element.getAttribute('style');
+          if (presentName === 'hidden') hidden = true;
+          if (presentName === 'popover') hasPopover = true;
+          var canonicalAttr: string | null = null;
+          if (LAYOUT_ATTR_EXACT[presentName] === true) {
+            canonicalAttr = presentName;
+          } else if (element.namespaceURI === HTML_NS) {
+            canonicalAttr = LAYOUT_ATTR_LOWER[presentName.toLowerCase()] || null;
+          }
+          if (canonicalAttr !== null) {
+            var presentValue = element.getAttribute(canonicalAttr);
+            if (presentValue !== null && presentValue !== undefined) {
+              attrParts.push(canonicalAttr + '=' + presentValue);
+            }
+          }
+        }
+      } else if (typeof element.getAttribute === 'function') {
+        for (var a = 0; a < LAYOUT_ATTRS.length; a++) {
+          var value = element.getAttribute(LAYOUT_ATTRS[a]!);
+          if (value !== null && value !== undefined) attrParts.push(LAYOUT_ATTRS[a]! + '=' + value);
+        }
+        inlineStyle = element.getAttribute('style');
+        hidden = typeof element.hasAttribute === 'function' && element.hasAttribute('hidden');
+        hasPopover = typeof element.hasAttribute === 'function' && element.hasAttribute('popover');
+      }
+      if (element !== root) {
+        if (inlineStyle && /(?:^|;)\s*display\s*:\s*none\b/i.test(String(inlineStyle))) return;
+        if (hidden) return;
+      }
+      parts.push(name);
+      for (var ai = 0; ai < attrParts.length; ai++) parts.push(attrParts[ai]!);
       if (name === 'dialog' && typeof element.matches === 'function') {
         try {
           parts.push('modal=' + (element.matches(':modal') ? '1' : '0'));
         } catch (error) {}
       }
-      if (typeof element.matches === 'function') {
+      if (hasPopover && typeof element.matches === 'function') {
         try {
           parts.push('popoveropen=' + (element.matches(':popover-open') ? '1' : '0'));
         } catch (error) {}
@@ -2429,8 +2471,8 @@
     var root = document_ && document_.documentElement;
     if (!root) return new Map();
     var viewport = viewportRect();
-    var signature =
-      viewport.width + 'x' + viewport.height + '|' + layoutSignature(root as unknown as TreeNode);
+    var rev = (globalThis as { __zipDocumentRevision?: () => number }).__zipDocumentRevision;
+    var signature = viewport.width + 'x' + viewport.height + '|' + (typeof rev === 'function' ? 'r' + String(rev()) : layoutSignature(root as unknown as TreeNode));
     var layoutCached = LAYOUT_CACHE.get(root);
     if (layoutCached !== undefined && layoutCached.signature === signature) {
       return layoutCached.boxes;

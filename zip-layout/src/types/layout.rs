@@ -132,4 +132,38 @@ impl Layout {
     pub fn image_urls(&self) -> &[String] {
         &self.image_urls
     }
+
+    /// Returns the height of the page content in CSS pixels, at least the
+    /// viewport height and rounded up to a whole pixel.
+    ///
+    /// A host uses this height to paint the whole document beyond the
+    /// viewport. The value is not capped here; a host that allocates a canvas
+    /// must cap it to its own memory limit.
+    #[must_use]
+    pub fn content_height(&self, viewport_height: u32) -> u32 {
+        let mut bottom = viewport_height as f32;
+        let boxes = self
+            .root
+            .iter()
+            .chain(self.body.iter())
+            .chain(self.children.iter());
+        for block in boxes {
+            bottom = bottom.max(block.y + block.height);
+        }
+        for run in &self.text {
+            bottom = bottom.max(run.y + run.height);
+        }
+        for rule in &self.rules {
+            bottom = bottom.max(rule.y + rule.height);
+        }
+        for shape in &self.svg {
+            let half = shape.stroke_width / 2.0;
+            for subpath in &shape.subpaths {
+                for point in subpath {
+                    bottom = bottom.max(point[1] + half);
+                }
+            }
+        }
+        bottom.ceil().clamp(1.0, f32::from(u16::MAX)) as u32
+    }
 }

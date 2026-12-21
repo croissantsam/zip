@@ -108,25 +108,43 @@ pub(super) fn run_realm(
         // Ensure microtasks run so promise state changes (e.g., AudioContext
         // statechange events) are processed even without a platform task.
         realm.run_microtasks();
-        drain_console(realm);
         // Only a timer with no delay runs now; a delayed one waits, because a
         // browser would wait too. Every turn still evaluates, so V8 runs the
-        // microtask queue of a promise chain that can finish the test.
-        let delay = evaluate(realm, "__zipHarness.nextDelay();")?
+        // microtask queue of a promise chain that can finish the test. One
+        // `turn` call gives the poll result and the state on a quiet turn.
+        let turn = evaluate(realm, "__zipHarness.turn();")?.unwrap_or_default();
+        let (head, rest) = match turn.split_once('|') {
+            Some(pair) => pair,
+            None => (turn.as_str(), ""),
+        };
+        let mut poll_fields = head.splitn(2, ',');
+        let delay = poll_fields
+            .next()
             .and_then(|value| value.parse::<i64>().ok())
             .unwrap_or(-1);
-        let stepped = if delay == 0 {
-            evaluate(realm, "__zipHarness.step();")?
-        } else {
-            evaluate(realm, "0;")?
+        let stepped = poll_fields.next().map(str::to_owned);
+        // A timer ran: run the microtasks, then read the state again, because
+        // promise jobs can finish tests or declare new ones.
+        let mut status = rest.to_owned();
+        if delay == 0 {
+            realm.run_microtasks();
+            status = evaluate(realm, "__zipHarness.status();")?.unwrap_or_default();
+        }
+        let mut status_fields = status.splitn(6, '|');
+        let state = status_fields.next().unwrap_or("0,0,0,0,-1").to_owned();
+        let parse_count = |value: Option<&str>| {
+            value
+                .and_then(|text| text.parse::<usize>().ok())
+                .unwrap_or(0)
         };
-        realm.run_microtasks();
-        drain_console(realm);
-        let state =
-            evaluate(realm, "__zipHarness.debug();")?.unwrap_or_else(|| "0,0,0,0,-1".to_owned());
-        let pending = evaluate(realm, "__zipHarness.pending();")?
-            .and_then(|value| value.parse::<usize>().ok())
-            .unwrap_or(0);
+        let pending = parse_count(status_fields.next());
+        let waiting = parse_count(status_fields.next());
+        let declared = parse_count(status_fields.next());
+        let due_now = status_fields.next() == Some("1");
+        let logs = status_fields.next().unwrap_or("");
+        if !logs.is_empty() {
+            eprintln!("[CONSOLE] {logs}");
+        }
         if debug && (stall == 0 || stall % 100 == 0) {
             eprintln!(
                 "debug {path}: settled={settled} step={stepped:?} state={state} pending={pending}"
@@ -137,12 +155,6 @@ pub(super) fn run_realm(
         // no test yet may still declare one from a queued zero-delay callback,
         // as a test that awaits an animation frame before `promise_test` does.
         if pending == 0 {
-            let waiting = evaluate(realm, "__zipHarness.waiting();")?
-                .and_then(|value| value.parse::<usize>().ok())
-                .unwrap_or(0);
-            let declared = evaluate(realm, "__zipHarness.declared();")?
-                .and_then(|value| value.parse::<usize>().ok())
-                .unwrap_or(0);
             // A file that has declared no test yet may still get its first test
             // from the answer of a pending request.
             let waiting_for_first_test = declared == 0 && network.pending();
@@ -161,8 +173,7 @@ pub(super) fn run_realm(
         if network.pending() {
             // A delayed timer whose compressed delay has passed still runs,
             // so an `XMLHttpRequest` timeout fires before a slow response.
-            let due = evaluate(realm, "__zipHarness.due();")?.is_some_and(|value| value == "1");
-            if due {
+            if due_now {
                 let _ = evaluate(realm, "__zipHarness.stepDue();")?;
                 realm.run_microtasks();
                 drain_console(realm);
@@ -191,8 +202,12 @@ pub(super) fn run_realm(
             // A turn is a few evaluations, so 400 of them can pass in less
             // wall-clock time than a V8 background task (a WebAssembly
             // compilation, for one) needs to finish and post its task.
-            // Sleep briefly so quiet turns still give real time to pass.
-            std::thread::sleep(Duration::from_millis(1));
+            // Sleep briefly so quiet turns still give real time to pass. One
+            // millisecond every fourth turn gives the same hundred milliseconds
+            // over a full stall budget, with a quarter of the waits.
+            if stall % 4 == 0 {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             continue;
         }
         // A test that never settles ends the file. Its pending tests stay

@@ -5,11 +5,17 @@ The Rust modules embed the generated JavaScript with `include_str!`.
 
 ## Bundles
 
-- Each bundle is one complete `.ts` file, wrapped in its own function scope. It
-  is valid on its own, so editors and language servers parse and check it
-  directly.
-- `scripts/bundles.json` lists every bundle with its `.ts` source (`entry`) and
-  generated `.js` path (`out`).
+- The sources under `src/` are ES modules with `import` and `export`. An area
+  keeps its modules under its folder (for example `src/observable/js/`) and one
+  entry module `src/<area>/index.ts` that calls its `install` function.
+- `scripts/bundles.json` lists every bundle with its entry module (`entry`) and
+  generated `.js` path (`out`). Rolldown bundles the module graph of the entry
+  into one IIFE script written to `out`; the Rust modules embed that script
+  with `include_str!`.
+- No `.ts` file under `src/` or `scripts/` may exceed 1000 lines. `npm run size`
+  fails on a file over the limit or over its entry in
+  `scripts/file-size-baseline.json`. Remove a baseline entry once its file is
+  split under the limit.
 - Do not edit a generated `.js` file. The `.js` files are not committed:
   `zip-js/build.rs` runs `node scripts/build.mjs` before the crate compiles.
   Node.js and `npm ci` in `zip-js/` are required to build the crate.
@@ -27,8 +33,9 @@ npm run check  # fail if a .js file is missing or out of date
 npm run lint   # lint every bundle with Oxc (oxlint), including no `any`
 npm run format # format src and scripts with Oxc (oxfmt)
 npm run format:check # fail if src or scripts need formatting
-npm run typecheck # typecheck every bundle
-npm run verify   # format:check, lint, typecheck and check in order
+npm run typecheck # typecheck every source file
+npm run size      # fail when a TypeScript source exceeds 1000 lines
+npm run verify   # format:check, lint, typecheck, check and size in order
 npm run webidl # print the DOM declarations generated from WPT WebIDL
 ```
 
@@ -56,8 +63,8 @@ sources. Cargo runs the build automatically through `build.rs`, so a committed
 
 ## Linting with Oxc
 
-- `npm run lint` runs `oxlint` from `node_modules` directly on the bundle files
-  with `.oxlintrc.json`, `--type-aware` and `--type-check`. The type-aware pass
+- `npm run lint` runs `oxlint` from `node_modules` directly on every `.ts` file
+  under `src/` with `.oxlintrc.json`, `--type-aware` and `--type-check`. The type-aware pass
   uses `tsrs-lint` from the installed `tsrs` package, so the same run applies
   type-aware rules and reports TypeScript errors. A diagnostic is printed at
   the file, line and column the caller edits.
@@ -101,10 +108,12 @@ sources. Cargo runs the build automatically through `build.rs`, so a committed
 
 - The DOM types are generated from the pinned WebIDL in
   `tests/wpt/interfaces/*.idl` with the `webidl2` parser that ships in
-  `tests/wpt/resources/webidl2`. `scripts/webidl-dts.mjs` builds them in
+  `tests/wpt/resources/webidl2`.   `scripts/webidl-dts.mjs` builds them in
   memory when `scripts/editor-types.mjs` writes `generated-types/`; `typecheck`
   and `lint` read those files, so the checked signatures follow the same
-  specification version as the conformance suite. No `.d.ts` is committed;
+  specification version as the conformance suite. The generator splits the
+  declarations into `webidl-NN.d.ts` files of at most 1000 lines, because no
+  generated file may exceed the limit either. No `.d.ts` is committed;
   `npm run types` writes them to `generated-types/` for the editor.
 - `scripts/webidl-supplement.d.ts` holds the TypeScript helpers that TypeScript's
   DOM library adds and WebIDL does not model: generic `NodeListOf` and
@@ -127,17 +136,17 @@ sources. Cargo runs the build automatically through `build.rs`, so a committed
 ## Typechecking
 
 - The compiler is `tsrs` (the Rust port of TypeScript 7), run by
-  `scripts/typecheck.mjs` over a temporary project. The compiler options come
+  `scripts/typecheck.mjs` directly over `tsconfig.json`, which includes
+  `src/**/*.ts` and `generated-types/**/*.d.ts`. The compiler options come
   from `tsconfig.json` (ESNext target, ESNext module, bundler resolution,
   `types: []`, `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
   `noImplicitOverride`, `noPropertyAccessFromIndexSignature`,
   `useUnknownInCatchVariables`, `noImplicitReturns`,
   `noFallthroughCasesInSwitch`). `typecheck.mjs` forces `lib: ["ESNext"]` and
   disables `incremental`; the TypeScript DOM library is not loaded.
-- Each bundle is copied to the temporary project with an `export {};` marker
-  at the end, so it is a module without moving any line. Every parameter, `this`
-  in a method, and local value must have a real type or a contextual type.
-  Diagnostics point at the source file, line and column the caller edits.
+- Every parameter, `this` in a method, and local value must have a real type
+  or a contextual type. Diagnostics point at the source file, line and column
+  the caller edits.
 - The `any` type is forbidden. `npm run lint` rejects it with
   `typescript/no-explicit-any`.
 - Fix a type error with a real type, a small local interface, `unknown` plus

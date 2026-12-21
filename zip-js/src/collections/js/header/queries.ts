@@ -1,0 +1,231 @@
+import type { CollectionNode } from './types';
+import { ELEMENT_CHILDREN, XHTML_NS } from './state';
+import { collectionFrom, intrinsic, requireArgument } from './collection';
+
+export function elementChildren(node: CollectionNode): CollectionNode[] {
+  var children: CollectionNode[] = [];
+  var child = intrinsic(node, 'firstChild') as CollectionNode | null;
+  while (child !== null) {
+    if (intrinsic(child, 'nodeType') === 1) {
+      children.push(child);
+    }
+    child = intrinsic(child, 'nextSibling') as CollectionNode | null;
+  }
+  return children;
+}
+
+export function descendants(
+  root: CollectionNode,
+  test: (node: CollectionNode) => boolean,
+): CollectionNode[] {
+  var found: CollectionNode[] = [];
+  function walk(node: CollectionNode): void {
+    var child = intrinsic(node, 'firstChild') as CollectionNode | null;
+    if (child === undefined) {
+      throw new Error('UNDEF firstChild node=' + node + ' root=' + root + ' nt=' + intrinsic(node, 'nodeType'));
+    }
+    while (child !== null) {
+      if (intrinsic(child, 'nodeType') === 1 && test(child)) {
+        found.push(child);
+      }
+      walk(child);
+      child = intrinsic(child, 'nextSibling') as CollectionNode | null;
+    }
+  }
+  walk(root);
+  return found;
+}
+
+// `nodeName` uppercases an HTML name, so the qualified name comes from the
+// local name and the prefix.
+export function qualifiedName(element: CollectionNode): string {
+  var prefix = intrinsic(element, 'prefix') as string | null | undefined;
+  if (prefix === null || prefix === undefined || prefix === '') {
+    return intrinsic(element, 'localName') as string;
+  }
+  return prefix + ':' + (intrinsic(element, 'localName') as string);
+}
+
+// Only ASCII letters fold: a name such as `aÇ` keeps its `Ç`.
+export function asciiLowercase(value: string): string {
+  return value.replace(/[A-Z]/g, function (letter: string) {
+    return letter.toLowerCase();
+  });
+}
+
+// In an HTML document the argument is lowercased and an element in the HTML
+// namespace matches that name. An element in another namespace must match the
+// argument exactly, so a query keeps the case an SVG or MathML tree uses.
+export function matchesTag(element: CollectionNode, wanted: string, htmlness: boolean): boolean {
+  var name = qualifiedName(element);
+  if (typeof name !== 'string') {
+    return false;
+  }
+  // The argument is lowercased for an element in the HTML namespace, and only
+  // while the collection was made in an HTML document. A collection keeps the
+  // document it was made in, so adopting its root into an XML document does
+  // not change what it already holds, and a new collection in that document
+  // compares the names exactly.
+  if (htmlness === true && intrinsic(element, 'namespaceURI') === XHTML_NS) {
+    return name === asciiLowercase(wanted);
+  }
+  return name === wanted;
+}
+
+// An empty namespace string means the null namespace, and an element with no
+// namespace reports null.
+export function matchesNamespace(element: CollectionNode, namespace: unknown): boolean {
+  if (namespace === '*') {
+    return true;
+  }
+  var actual = intrinsic(element, 'namespaceURI');
+  if (actual === undefined) {
+    actual = null;
+  }
+  if (actual === '') {
+    actual = null;
+  }
+  if (namespace === null || namespace === undefined || namespace === '') {
+    return actual === null;
+  }
+  return actual === String(namespace);
+}
+
+export function matchesClasses(element: CollectionNode, tokens: string[]): boolean {
+  var attribute = element.getAttribute('class');
+  if (attribute === null) {
+    return false;
+  }
+  var parts = String(attribute).split(/[\t\n\f\r ]+/);
+  for (var index = 0; index < tokens.length; index++) {
+    if (parts.indexOf(tokens[index]!) === -1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export var queries = {
+  getElementsByTagName: function (this: CollectionNode, name: unknown) {
+    requireArgument('getElementsByTagName', arguments.length);
+    var root = this;
+    var wanted = String(name);
+    var document = (
+      intrinsic(root, 'nodeType') === 9 ? root : intrinsic(root, 'ownerDocument')
+    ) as CollectionNode | null;
+    var htmlness =
+      document !== null && document !== undefined && document.contentType === 'text/html';
+    return collectionFrom(function () {
+      if (wanted === '*') {
+        return descendants(root, function () {
+          return true;
+        });
+      }
+      return descendants(root, function (element) {
+        return matchesTag(element, wanted, htmlness);
+      });
+    });
+  },
+  getElementsByTagNameNS: function (this: CollectionNode, namespace: unknown, localName: unknown) {
+    requireArgument('getElementsByTagNameNS', arguments.length);
+    var root = this;
+    var space = namespace === undefined ? null : namespace;
+    var local = String(localName);
+    return collectionFrom(function () {
+      return descendants(root, function (element) {
+        var named = local === '*' || intrinsic(element, 'localName') === local;
+        return named && matchesNamespace(element, space);
+      });
+    });
+  },
+  getElementsByClassName: function (this: CollectionNode, names: unknown) {
+    requireArgument('getElementsByClassName', arguments.length);
+    var root = this;
+    var tokens = String(names)
+      .split(/[\t\n\f\r ]+/)
+      .filter(function (token: string) {
+        return token !== '';
+      });
+    return collectionFrom(function () {
+      if (tokens.length === 0) {
+        return [];
+      }
+      return descendants(root, function (element) {
+        return matchesClasses(element, tokens);
+      });
+    });
+  },
+};
+
+(globalThis as unknown as { __zipLiveCollection: unknown }).__zipLiveCollection = function (
+  items: () => CollectionNode[],
+) {
+  return collectionFrom(items);
+};
+
+export var NODE = (globalThis.__zipPrototypes as unknown as { node: object }).node;
+export var ELEMENT = (globalThis.__zipPrototypes as unknown as { element: object }).element;
+
+Object.keys(queries).forEach(function (name: string) {
+  Object.defineProperty(ELEMENT, name, {
+    value: (queries as Record<string, unknown>)[name],
+    writable: true,
+    configurable: true,
+  });
+});
+
+Object.defineProperty(NODE, 'children', {
+  get: function (this: CollectionNode) {
+    var node: CollectionNode = this;
+    var existing = ELEMENT_CHILDREN.get(node);
+    if (existing) {
+      return existing;
+    }
+    var collection = collectionFrom(function () {
+      return elementChildren(node);
+    });
+    ELEMENT_CHILDREN.set(node, collection);
+    return collection;
+  },
+  configurable: true,
+});
+Object.defineProperty(NODE, 'childElementCount', {
+  get: function (this: CollectionNode) {
+    return elementChildren(this).length;
+  },
+  configurable: true,
+});
+Object.defineProperty(NODE, 'firstElementChild', {
+  get: function (this: CollectionNode) {
+    var list = elementChildren(this);
+    return list.length ? list[0] : null;
+  },
+  configurable: true,
+});
+Object.defineProperty(NODE, 'lastElementChild', {
+  get: function (this: CollectionNode) {
+    var list = elementChildren(this);
+    return list.length ? list[list.length - 1] : null;
+  },
+  configurable: true,
+});
+Object.defineProperty(NODE, 'nextElementSibling', {
+  get: function (this: CollectionNode) {
+    var sibling = intrinsic(this, 'nextSibling') as CollectionNode | null;
+    while (sibling !== null && intrinsic(sibling, 'nodeType') !== 1) {
+      sibling = intrinsic(sibling, 'nextSibling') as CollectionNode | null;
+    }
+    return sibling;
+  },
+  configurable: true,
+});
+Object.defineProperty(NODE, 'previousElementSibling', {
+  get: function (this: CollectionNode) {
+    var sibling = intrinsic(this, 'previousSibling') as CollectionNode | null;
+    while (sibling !== null && intrinsic(sibling, 'nodeType') !== 1) {
+      sibling = intrinsic(sibling, 'previousSibling') as CollectionNode | null;
+    }
+    return sibling;
+  },
+  configurable: true,
+});

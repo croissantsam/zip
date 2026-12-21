@@ -9,14 +9,17 @@ use zip_net::{DataUrl, Url, decode_html_with_charset};
 pub(crate) struct NavigationTarget {
     pub(crate) url: Arc<str>,
     pub(crate) html: Option<String>,
+    /// True when `html` still has to be fetched from a network.
+    pub(crate) network: bool,
 }
 
 /// Validates a URL and prepares the document source for the navigation.
 ///
 /// `about:blank` loads an empty document. A `data:text/html` URL is decoded,
 /// in its percent or its base64 form, and loaded directly. A `blob:` URL reads
-/// the document a host registered in `blobs`. Network schemes and other media
-/// types return explicit unsupported errors.
+/// the document a host registered in `blobs`. An `http:` or `https:` URL is
+/// marked for a network fetch in [`load_network_document`]. Other schemes and
+/// media types return explicit unsupported errors.
 pub(crate) fn prepare_navigation(
     raw: &str,
     blobs: &BlobStore,
@@ -39,6 +42,7 @@ pub(crate) fn prepare_navigation(
             Ok(NavigationTarget {
                 url: Arc::from("about:blank"),
                 html: None,
+                network: false,
             })
         }
         "data" => {
@@ -63,8 +67,14 @@ pub(crate) fn prepare_navigation(
             Ok(NavigationTarget {
                 url: Arc::from(url.as_str()),
                 html: Some(decoded.text),
+                network: false,
             })
         }
+        "http" | "https" => Ok(NavigationTarget {
+            url: Arc::from(url.as_str()),
+            html: None,
+            network: true,
+        }),
         "blob" => {
             let address = url.as_str();
             let document = blobs.get(address).ok_or_else(|| EngineError::UnknownBlob {
@@ -85,12 +95,21 @@ pub(crate) fn prepare_navigation(
             Ok(NavigationTarget {
                 url: Arc::from(address),
                 html: Some(decoded.text),
+                network: false,
             })
         }
         scheme => Err(EngineError::UnsupportedScheme {
             scheme: scheme.to_owned(),
         }),
     }
+}
+
+/// Returns the `charset` parameter of the `Content-Type` response field.
+pub(crate) fn content_type_charset(headers: &[(String, String)]) -> Option<&str> {
+    headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+        .and_then(|(_, value)| charset_parameter(value))
 }
 
 /// Returns the `charset` parameter of a media type, in lowercase.
