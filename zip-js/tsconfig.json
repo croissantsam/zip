@@ -3,7 +3,7 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "lib": ["ESNext"],
 
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
@@ -31,4 +31,5 @@
     /* Emit */
     "noEmit": true
   },
+  "include": ["src/**/*.ts", "generated-types/**/*.d.ts"]
 }

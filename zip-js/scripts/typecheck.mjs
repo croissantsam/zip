@@ -1,13 +1,13 @@
-// Typechecks the TypeScript fragments of zip-js as complete scripts.
+// Typechecks the TypeScript bundles of zip-js.
 //
-// A fragment is not a module or a full script: several fragments form one
-// bundle listed in `scripts/bundles.json`. This script builds each bundle in
-// memory, writes the bundles and the browser declarations to a temporary
-// project, and runs tsrs (the Rust port of TypeScript 7) over that project.
+// Each bundle is one complete TypeScript file listed in `scripts/bundles.json`
+// and is valid on its own for editors and language servers. This script writes
+// the bundles and the browser declarations to a temporary project and runs
+// tsrs (the Rust port of TypeScript 7) over that project.
 //
 // Browser declarations come from the pinned WebIDL in `tests/wpt/interfaces`,
 // not from TypeScript's DOM library. The `any` keyword is rejected with
-// `oxc-parser` on the same bundle text.
+// `oxc-parser` on the same source.
 //
 // Usage (in zip-js):
 //   npm run typecheck                 all bundles
@@ -26,31 +26,14 @@ const manifestPath = join(root, 'scripts', 'bundles.json');
 const configPath = join(root, 'tsconfig.json');
 const filter = process.argv[2] ?? '';
 
-// The bundle runs as a script, but typechecking it as a module keeps the
-// fragment's own class declarations separate from the WebIDL declarations.
-const MODULE_PREFIX = 'export {};\n';
-
-const bundles = JSON.parse(readFileSync(manifestPath, 'utf8'));
-
-const sources = bundles
+const sources = JSON.parse(readFileSync(manifestPath, 'utf8'))
   .filter((bundle) => bundle.out.includes(filter))
   .map((bundle, index) => {
-    const parts = bundle.parts.map((rel) => ({
-      rel,
-      text: readFileSync(join(root, rel), 'utf8'),
-    }));
-    const offsets = [];
-    let position = MODULE_PREFIX.length;
-    for (const part of parts) {
-      offsets.push({ start: position, end: position + part.text.length, part });
-      position += part.text.length + 1;
-    }
-    const text = MODULE_PREFIX + parts.map((part) => part.text).join('\n');
+    const text = readFileSync(join(root, bundle.entry), 'utf8');
     return {
       out: bundle.out,
+      entry: bundle.entry,
       file: `bundle-${index}.ts`,
-      parts,
-      offsets,
       text,
       lineStarts: lineStarts(text),
     };
@@ -75,7 +58,9 @@ let total = 0;
 
 try {
   for (const item of sources) {
-    writeFileSync(join(tempDir, item.file), item.text, 'utf8');
+    // Make each bundle a module without moving any original line: the marker
+    // goes after the code, so diagnostics keep their own line numbers.
+    writeFileSync(join(tempDir, item.file), `${item.text}\nexport {};\n`, 'utf8');
   }
   const globalsFile = '__host_globals__.d.ts';
   const webidlFile = '__webidl__.d.ts';
@@ -120,26 +105,23 @@ try {
   const byFile = new Map(sources.map((item) => [item.file, item]));
   const diagnostics = parseDiagnostics(`${result.stdout}${result.stderr}`);
   for (const diagnostic of diagnostics) {
+    total += 1;
     if (diagnostic.file === undefined) {
-      total += 1;
       console.error(`typecheck: ${diagnostic.message}`);
       continue;
     }
     const name = basename(diagnostic.file);
     const item = byFile.get(name);
     if (item === undefined) {
-      total += 1;
       console.error(`${name}:${diagnostic.line}:${diagnostic.column} ${diagnostic.message}`);
       continue;
     }
-    total += 1;
-    const at = locate(item, offsetAt(item, diagnostic.line, diagnostic.column));
-    console.error(`${at.rel}:${at.line}:${at.column} ${diagnostic.message}`);
+    console.error(`${item.entry}:${diagnostic.line}:${diagnostic.column} ${diagnostic.message}`);
   }
 
   // `any` is forbidden in the binding sources: report every TSAnyKeyword node.
   for (const item of sources) {
-    const parsed = parseSync(item.file, item.text, { lang: 'ts' });
+    const parsed = parseSync(item.entry, item.text, { lang: 'ts' });
     const visit = (node) => {
       if (Array.isArray(node)) {
         for (const child of node) visit(child);
@@ -148,8 +130,8 @@ try {
       if (node === null || typeof node !== 'object') return;
       if (node.type === 'TSAnyKeyword') {
         total += 1;
-        const at = locate(item, node.start);
-        console.error(`${at.rel}:${at.line}:${at.column} 'any' is forbidden`);
+        const at = positionAt(item, node.start);
+        console.error(`${item.entry}:${at.line}:${at.column} 'any' is forbidden`);
       }
       for (const [key, value] of Object.entries(node)) {
         if (key === 'parent') continue;
@@ -222,9 +204,15 @@ function lineStarts(text) {
   return starts;
 }
 
-function offsetAt(item, line, column) {
-  const lineStart = item.lineStarts[line - 1] ?? 0;
-  return lineStart + Math.max(column - 1, 0);
+function positionAt(item, offset) {
+  let low = 0;
+  let high = item.lineStarts.length - 1;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (item.lineStarts[middle] <= offset) low = middle;
+    else high = middle - 1;
+  }
+  return { line: low + 1, column: offset - item.lineStarts[low] + 1 };
 }
 
 function parseDiagnostics(output) {
@@ -257,14 +245,4 @@ function parseDiagnostics(output) {
     }
   }
   return diagnostics;
-}
-
-// Maps a bundle offset back to its fragment and one-based line and column.
-function locate(item, offset) {
-  const part =
-    item.offsets.find((o) => offset >= o.start && offset < o.end) ?? item.offsets[item.offsets.length - 1];
-  if (part === undefined) return { rel: item.out, line: 1, column: 1 };
-  const before = item.text.slice(part.start, offset);
-  const lines = before.split('\n');
-  return { rel: part.part.rel, line: lines.length, column: lines[lines.length - 1].length + 1 };
 }

@@ -9,6 +9,7 @@
     "check": "node scripts/build.mjs --check",
     "lint": "node scripts/lint.mjs",
     "typecheck": "node scripts/typecheck.mjs",
+    "types": "node scripts/editor-types.mjs",
     "webidl": "node scripts/webidl-dts.mjs"
   },
   "devDependencies": {

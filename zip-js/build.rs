@@ -1,7 +1,6 @@
 //! Build script for zip-js: regenerates the JavaScript bundles from the
-//! TypeScript fragments before the crate compiles.
+//! TypeScript sources before the crate compiles.
 
-use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -13,14 +12,19 @@ fn main() {
     let manifest = scripts.join("bundles.json");
     println!("cargo:rerun-if-changed={}", build_script.display());
     println!("cargo:rerun-if-changed={}", manifest.display());
-    for name in ["package.json", "package-lock.json"] {
+    for name in [
+        "package.json",
+        "package-lock.json",
+        "scripts/editor-types.mjs",
+        "scripts/webidl-dts.mjs",
+    ] {
         let path = manifest_dir.join(name);
         println!("cargo:rerun-if-changed={}", path.display());
     }
 
     let source_dir = manifest_dir.join("src");
     let mut inputs = Vec::new();
-    collect(&source_dir, "ts", &mut inputs);
+    collect(&source_dir, ".ts", &mut inputs);
     for path in &inputs {
         println!("cargo:rerun-if-changed={}", path.display());
     }
@@ -39,21 +43,34 @@ fn main() {
     }
 
     let mut outputs = Vec::new();
-    collect(&source_dir, "js", &mut outputs);
+    collect(&source_dir, ".js", &mut outputs);
     for path in &outputs {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
+    let mut generated = Vec::new();
+    collect(
+        &manifest_dir.join("generated-types"),
+        ".d.ts",
+        &mut generated,
+    );
+    for path in &generated {
         println!("cargo:rerun-if-changed={}", path.display());
     }
 }
 
-fn collect(dir: &Path, extension: &str, out: &mut Vec<PathBuf>) {
+fn collect(dir: &Path, suffix: &str, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect(&path, extension, out);
-        } else if path.extension() == Some(OsStr::new(extension)) {
+            collect(&path, suffix, out);
+        } else if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.ends_with(suffix))
+        {
             out.push(path);
         }
     }

@@ -1,643 +1,258 @@
 [
   {
     "out": "src/animations/js/core.js",
-    "parts": [
-      "src/animations/js/core.ts",
-      "src/animations/js/timing.ts",
-      "src/animations/js/values.ts",
-      "src/animations/js/keyframes.ts",
-      "src/animations/js/transitions.ts",
-      "src/animations/js/web-animations.ts",
-      "src/animations/js/hooks.ts"
-    ]
+    "entry": "src/animations/js/core.ts"
   },
   {
     "out": "src/attrs/js/core.js",
-    "parts": [
-      "src/attrs/js/core.ts",
-      "src/attrs/js/attr.ts",
-      "src/attrs/js/map.ts",
-      "src/attrs/js/element.ts",
-      "src/attrs/js/document.ts"
-    ]
+    "entry": "src/attrs/js/core.ts"
   },
   {
     "out": "src/audio/core/helpers.js",
-    "parts": [
-      "src/audio/core/helpers.ts",
-      "src/audio/core/audio-buffer.ts",
-      "src/audio/core/mixing.ts",
-      "src/audio/core/audio-param.ts",
-      "src/audio/nodes-base.ts",
-      "src/audio/nodes-sources.ts",
-      "src/audio/nodes-oscillator.ts",
-      "src/audio/nodes-channel.ts",
-      "src/audio/nodes-filter.ts",
-      "src/audio/nodes-effects.ts",
-      "src/audio/nodes-media.ts",
-      "src/audio/context-events.ts",
-      "src/audio/context-listener.ts",
-      "src/audio/context-render.ts",
-      "src/audio/context-base.ts",
-      "src/audio/context-offline.ts",
-      "src/audio/context-realtime.ts",
-      "src/audio/context-media-element.ts",
-      "src/audio/context-globals.ts",
-      "src/audio/worklet-processor.ts",
-      "src/audio/worklet-port.ts",
-      "src/audio/worklet-scope.ts",
-      "src/audio/worklet-node.ts",
-      "src/audio/worklet-idl.ts"
-    ]
+    "entry": "src/audio/core/helpers.ts"
   },
   {
     "out": "src/bindings/classes/core.js",
-    "parts": [
-      "src/bindings/classes/core.ts",
-      "src/bindings/classes/lists.ts",
-      "src/bindings/classes/element.ts",
-      "src/bindings/classes/character-data.ts",
-      "src/bindings/classes/node.ts",
-      "src/bindings/classes/live-lists.ts"
-    ]
+    "entry": "src/bindings/classes/core.ts"
   },
   {
     "out": "src/bindings/document/js/core.js",
-    "parts": [
-      "src/bindings/document/js/core.ts",
-      "src/bindings/document/js/fonts.ts",
-      "src/bindings/document/js/editing.ts",
-      "src/bindings/document/js/document.ts"
-    ]
+    "entry": "src/bindings/document/js/core.ts"
   },
   {
     "out": "src/canvas/color.js",
-    "parts": [
-      "src/canvas/color.ts",
-      "src/canvas/color_syntax.ts",
-      "src/canvas/raster/geometry.ts",
-      "src/canvas/raster/raster-stroke.ts",
-      "src/canvas/raster/compositing.ts",
-      "src/canvas/raster/paint.ts",
-      "src/canvas/raster/blur.ts",
-      "src/canvas/pen.ts",
-      "src/canvas/image/inflate.ts",
-      "src/canvas/image/png-filter.ts",
-      "src/canvas/image/decoders.ts",
-      "src/canvas/image/image-decode.ts",
-      "src/canvas/image/encode.ts",
-      "src/canvas/context-core.ts",
-      "src/canvas/context-2d.ts",
-      "src/canvas/context-transform.ts",
-      "src/canvas/context-paint.ts",
-      "src/canvas/context-text.ts",
-      "src/canvas/context-images.ts",
-      "src/canvas/context-offscreen.ts",
-      "src/canvas/context-elements/element-methods.ts",
-      "src/canvas/context-elements/offscreen-css.ts",
-      "src/canvas/context-elements/structured-clone.ts",
-      "src/canvas/context-elements/matrix-parse.ts",
-      "src/canvas/context-elements/matrix-classes.ts",
-      "src/canvas/context-elements/fonts.ts"
-    ]
+    "entry": "src/canvas/color.ts"
   },
   {
     "out": "src/collections/js/header.js",
-    "parts": [
-      "src/collections/js/header.ts",
-      "src/collections/js/collection.ts",
-      "src/collections/js/queries.ts",
-      "src/collections/js/forms.ts",
-      "src/collections/js/document-collections.ts",
-      "src/collections/js/all-collection.ts"
-    ]
+    "entry": "src/collections/js/header.ts"
   },
   {
     "out": "src/connection/image_source/00-intro.js",
-    "parts": [
-      "src/connection/image_source/00-intro.ts",
-      "src/connection/image_source/10-srcset.ts",
-      "src/connection/image_source/20-css-tokens.ts",
-      "src/connection/image_source/30-media.ts",
-      "src/connection/image_source/40-sizes.ts",
-      "src/connection/image_source/50-sources.ts"
-    ]
+    "entry": "src/connection/image_source/00-intro.ts"
   },
   {
     "out": "src/connection/js/current-script.js",
-    "parts": [
-      "src/connection/js/current-script.ts",
-      "src/connection/js/mime.ts",
-      "src/connection/js/referrer.ts",
-      "src/connection/js/scripts.ts",
-      "src/connection/js/execution.ts",
-      "src/connection/js/image-events.ts",
-      "src/connection/js/image-load.ts",
-      "src/connection/js/connection-hooks.ts"
-    ]
+    "entry": "src/connection/js/current-script.ts"
   },
   {
     "out": "src/crypto.js",
-    "parts": [
-      "src/crypto.ts"
-    ]
+    "entry": "src/crypto.ts"
   },
   {
     "out": "src/csp/js/parse.js",
-    "parts": [
-      "src/csp/js/parse.ts",
-      "src/csp/js/checks.ts",
-      "src/csp/js/source-match.ts",
-      "src/csp/js/hashes-reporting.ts",
-      "src/csp/js/enforce.ts",
-      "src/csp/js/handlers.ts",
-      "src/csp/js/eval.ts",
-      "src/csp/js/events.ts",
-      "src/csp/js/observers.ts"
-    ]
+    "entry": "src/csp/js/parse.ts"
   },
   {
     "out": "src/custom_elements/js/header.js",
-    "parts": [
-      "src/custom_elements/js/header.ts",
-      "src/custom_elements/js/registry.ts",
-      "src/custom_elements/js/upgrade.ts",
-      "src/custom_elements/js/element.ts",
-      "src/custom_elements/js/hooks.ts"
-    ]
+    "entry": "src/custom_elements/js/header.ts"
   },
   {
     "out": "src/events/js/listeners.js",
-    "parts": [
-      "src/events/js/listeners.ts",
-      "src/events/js/dispatch.ts",
-      "src/events/js/file-reader.ts",
-      "src/events/js/event-classes.ts",
-      "src/events/js/input-events.ts",
-      "src/events/js/messages.ts",
-      "src/events/js/target-globals.ts",
-      "src/events/js/handlers.ts",
-      "src/events/js/network.ts"
-    ]
+    "entry": "src/events/js/listeners.ts"
   },
   {
     "out": "src/form_data/js/header.js",
-    "parts": [
-      "src/form_data/js/header.ts",
-      "src/form_data/js/entries.ts",
-      "src/form_data/js/form-data.ts",
-      "src/form_data/js/submission.ts",
-      "src/form_data/js/encoding.ts",
-      "src/form_data/js/navigation.ts",
-      "src/form_data/js/submit.ts",
-      "src/form_data/js/events.ts"
-    ]
+    "entry": "src/form_data/js/header.ts"
   },
   {
     "out": "src/frame/js/helpers.js",
-    "parts": [
-      "src/frame/js/helpers.ts",
-      "src/frame/js/csp_parse.ts",
-      "src/frame/js/csp_intersect.ts",
-      "src/frame/js/csp_enforce.ts",
-      "src/frame/js/source.ts",
-      "src/frame/js/history.ts",
-      "src/frame/js/location.ts",
-      "src/frame/js/policy.ts",
-      "src/frame/js/build.ts",
-      "src/frame/js/schedule.ts",
-      "src/frame/js/tree.ts"
-    ]
+    "entry": "src/frame/js/helpers.ts"
   },
   {
     "out": "src/history/history.js",
-    "parts": [
-      "src/history/history.ts"
-    ]
+    "entry": "src/history/history.ts"
   },
   {
     "out": "src/interfaces/inner_text/js/css.js",
-    "parts": [
-      "src/interfaces/inner_text/js/css.ts",
-      "src/interfaces/inner_text/js/styles.ts",
-      "src/interfaces/inner_text/js/builder.ts",
-      "src/interfaces/inner_text/js/collect.ts",
-      "src/interfaces/inner_text/js/properties.ts"
-    ]
+    "entry": "src/interfaces/inner_text/js/css.ts"
   },
   {
     "out": "src/interfaces/js/helpers.js",
-    "parts": [
-      "src/interfaces/js/helpers.ts",
-      "src/interfaces/js/selection.ts",
-      "src/interfaces/js/interfaces.ts",
-      "src/interfaces/js/focus.ts",
-      "src/interfaces/js/selectors.ts",
-      "src/interfaces/js/activation/state.ts",
-      "src/interfaces/js/activation/actions.ts",
-      "src/interfaces/js/activation/links.ts",
-      "src/interfaces/js/activation/clicks.ts",
-      "src/interfaces/js/forms.ts",
-      "src/interfaces/js/controls.ts",
-      "src/interfaces/js/tables.ts",
-      "src/interfaces/js/elements.ts",
-      "src/interfaces/js/validation/attributes.ts",
-      "src/interfaces/js/validation/constraints.ts",
-      "src/interfaces/js/validation/validity.ts",
-      "src/interfaces/js/validation/patterns.ts",
-      "src/interfaces/js/validation/values.ts",
-      "src/interfaces/js/validation/stepping.ts",
-      "src/interfaces/js/validation/api.ts",
-      "src/interfaces/js/dialog/details.ts",
-      "src/interfaces/js/dialog/dialog-state.ts",
-      "src/interfaces/js/dialog/dialog-reflection.ts",
-      "src/interfaces/js/dialog/dialog-methods.ts",
-      "src/interfaces/js/dialog/dialog-hooks.ts"
-    ]
+    "entry": "src/interfaces/js/helpers.ts"
   },
   {
     "out": "src/interfaces/reflect/js/engine.js",
-    "parts": [
-      "src/interfaces/reflect/js/engine.ts",
-      "src/interfaces/reflect/js/parsers.ts",
-      "src/interfaces/reflect/js/state.ts",
-      "src/interfaces/reflect/js/accessors.ts",
-      "src/interfaces/reflect/js/install.ts",
-      "src/interfaces/reflect/js/translate.ts",
-      "src/interfaces/reflect/js/links.ts",
-      "src/interfaces/reflect/js/document.ts"
-    ]
+    "entry": "src/interfaces/reflect/js/engine.ts"
   },
   {
     "out": "src/iterator/classes.js",
-    "parts": [
-      "src/iterator/classes.ts"
-    ]
+    "entry": "src/iterator/classes.ts"
   },
   {
     "out": "src/iterator/wrappers.js",
-    "parts": [
-      "src/iterator/wrappers.ts"
-    ]
+    "entry": "src/iterator/wrappers.ts"
   },
   {
     "out": "src/media.js",
-    "parts": [
-      "src/media.ts"
-    ]
+    "entry": "src/media.ts"
   },
   {
     "out": "src/mixed.js",
-    "parts": [
-      "src/mixed.ts"
-    ]
+    "entry": "src/mixed.ts"
   },
   {
     "out": "src/mutation/js/observer.js",
-    "parts": [
-      "src/mutation/js/observer.ts",
-      "src/mutation/js/records.ts",
-      "src/mutation/js/globals.ts"
-    ]
+    "entry": "src/mutation/js/observer.ts"
   },
   {
     "out": "src/namespaces/classes.js",
-    "parts": [
-      "src/namespaces/classes.ts"
-    ]
+    "entry": "src/namespaces/classes.ts"
   },
   {
     "out": "src/navigation/js/core.js",
-    "parts": [
-      "src/navigation/js/core.ts",
-      "src/navigation/js/entries.ts",
-      "src/navigation/js/intercept.ts",
-      "src/navigation/js/handlers/run.ts",
-      "src/navigation/js/handlers/navigation.ts",
-      "src/navigation/js/handlers/navigate.ts",
-      "src/navigation/js/handlers/traverse.ts",
-      "src/navigation/js/handlers/traverse-result.ts",
-      "src/navigation/js/handlers/results.ts",
-      "src/navigation/js/history.ts",
-      "src/navigation/js/hooks.ts",
-      "src/navigation/js/location.ts"
-    ]
+    "entry": "src/navigation/js/core.ts"
   },
   {
     "out": "src/net/js/intro.js",
-    "parts": [
-      "src/net/js/intro.ts",
-      "src/net/js/guards.ts",
-      "src/net/js/headers.ts",
-      "src/net/js/body.ts",
-      "src/net/js/request.ts",
-      "src/net/js/response.ts",
-      "src/net/js/fetch.ts",
-      "src/net/js/exports.ts"
-    ]
+    "entry": "src/net/js/intro.ts"
   },
   {
     "out": "src/net/js/stream/preamble.js",
-    "parts": [
-      "src/net/js/stream/preamble.ts",
-      "src/net/js/stream/readable.ts",
-      "src/net/js/stream/writable.ts",
-      "src/net/js/stream/text-decoder.ts"
-    ]
+    "entry": "src/net/js/stream/preamble.ts"
   },
   {
     "out": "src/observable/js/state.js",
-    "parts": [
-      "src/observable/js/state.ts",
-      "src/observable/js/subscriber.ts",
-      "src/observable/js/observable.ts",
-      "src/observable/js/operators.ts",
-      "src/observable/js/consumers.ts",
-      "src/observable/js/higher.ts"
-    ]
+    "entry": "src/observable/js/state.ts"
   },
   {
     "out": "src/positional/classes.js",
-    "parts": [
-      "src/positional/classes.ts"
-    ]
+    "entry": "src/positional/classes.ts"
   },
   {
     "out": "src/processing/classes.js",
-    "parts": [
-      "src/processing/classes.ts"
-    ]
+    "entry": "src/processing/classes.ts"
   },
   {
     "out": "src/processing/wrapper.js",
-    "parts": [
-      "src/processing/wrapper.ts"
-    ]
+    "entry": "src/processing/wrapper.ts"
   },
   {
     "out": "src/range/js/helpers.js",
-    "parts": [
-      "src/range/js/helpers.ts",
-      "src/range/js/operations.ts",
-      "src/range/js/live-apply.ts",
-      "src/range/js/range-class.ts"
-    ]
+    "entry": "src/range/js/helpers.ts"
   },
   {
     "out": "src/range/js/live.js",
-    "parts": [
-      "src/range/js/live.ts"
-    ]
+    "entry": "src/range/js/live.ts"
   },
   {
     "out": "src/range/js/opaque.js",
-    "parts": [
-      "src/range/js/opaque.ts"
-    ]
+    "entry": "src/range/js/opaque.ts"
   },
   {
     "out": "src/serializer/classes.js",
-    "parts": [
-      "src/serializer/classes.ts"
-    ]
+    "entry": "src/serializer/classes.ts"
   },
   {
     "out": "src/shadow/js/core.js",
-    "parts": [
-      "src/shadow/js/core.ts",
-      "src/shadow/js/declarative.ts",
-      "src/shadow/js/slots.ts",
-      "src/shadow/js/clone.ts",
-      "src/shadow/js/slot-api.ts",
-      "src/shadow/js/template.ts",
-      "src/shadow/js/serialization.ts",
-      "src/shadow/js/internals.ts"
-    ]
+    "entry": "src/shadow/js/core.ts"
   },
   {
     "out": "src/smil/js/timeline-state.js",
-    "parts": [
-      "src/smil/js/timeline-state.ts",
-      "src/smil/js/timing.ts",
-      "src/smil/js/values.ts",
-      "src/smil/js/paths.ts",
-      "src/smil/js/animation/10-values.ts",
-      "src/smil/js/animation/20-interpolate.ts",
-      "src/smil/js/animation/30-transform-motion.ts",
-      "src/smil/js/animation/40-validation.ts",
-      "src/smil/js/animation/50-value.ts",
-      "src/smil/js/events.ts",
-      "src/smil/js/methods.ts"
-    ]
+    "entry": "src/smil/js/timeline-state.ts"
   },
   {
     "out": "src/streaming/classes.js",
-    "parts": [
-      "src/streaming/classes.ts"
-    ]
+    "entry": "src/streaming/classes.ts"
   },
   {
     "out": "src/style/js/values/core.js",
-    "parts": [
-      "src/style/js/values/core.ts",
-      "src/style/js/values/numeric.ts",
-      "src/style/js/values/color.ts",
-      "src/style/js/values/transforms.ts",
-      "src/style/js/properties.ts",
-      "src/style/js/cssom/rules.ts",
-      "src/style/js/cssom/links.ts",
-      "src/style/js/cssom/loading.ts",
-      "src/style/js/cssom/processing.ts",
-      "src/style/js/attributes.ts",
-      "src/style/js/hints.ts",
-      "src/style/js/computed.ts",
-      "src/style/js/declaration.ts",
-      "src/style/js/typed-om.ts",
-      "src/style/js/worklets.ts"
-    ]
+    "entry": "src/style/js/values/core.ts"
   },
   {
     "out": "src/svg/elements/js/interfaces.js",
-    "parts": [
-      "src/svg/elements/js/interfaces.ts",
-      "src/svg/elements/js/property-setup.ts",
-      "src/svg/elements/js/property-anchors.ts",
-      "src/svg/elements/js/animation-events.ts"
-    ]
+    "entry": "src/svg/elements/js/interfaces.ts"
   },
   {
     "out": "src/svg/geometry_clip.js",
-    "parts": [
-      "src/svg/geometry_clip.ts"
-    ]
+    "entry": "src/svg/geometry_clip.ts"
   },
   {
     "out": "src/svg/geometry_content/style-font.js",
-    "parts": [
-      "src/svg/geometry_content/style-font.ts",
-      "src/svg/geometry_content/text-clusters.ts",
-      "src/svg/geometry_content/text-layout.ts",
-      "src/svg/geometry_content/range-image.ts"
-    ]
+    "entry": "src/svg/geometry_content/style-font.ts"
   },
   {
     "out": "src/svg/geometry_ctm.js",
-    "parts": [
-      "src/svg/geometry_ctm.ts"
-    ]
+    "entry": "src/svg/geometry_ctm.ts"
   },
   {
     "out": "src/svg/geometry_hit_stroke.js",
-    "parts": [
-      "src/svg/geometry_hit_stroke.ts"
-    ]
+    "entry": "src/svg/geometry_hit_stroke.ts"
   },
   {
     "out": "src/svg/geometry_hit/fill.js",
-    "parts": [
-      "src/svg/geometry_hit/fill.ts",
-      "src/svg/geometry_hit/element.ts",
-      "src/svg/geometry_hit/shape-text.ts",
-      "src/svg/geometry_hit/html-hit.ts",
-      "src/svg/geometry_hit/document-hit.ts"
-    ]
+    "entry": "src/svg/geometry_hit/fill.ts"
   },
   {
     "out": "src/svg/geometry_layout/box-helpers.js",
-    "parts": [
-      "src/svg/geometry_layout/box-helpers.ts",
-      "src/svg/geometry_layout/math-boxes.ts",
-      "src/svg/geometry_layout/math-flow.ts",
-      "src/svg/geometry_layout/document-rects.ts"
-    ]
+    "entry": "src/svg/geometry_layout/box-helpers.ts"
   },
   {
     "out": "src/svg/geometry_length.js",
-    "parts": [
-      "src/svg/geometry_length.ts"
-    ]
+    "entry": "src/svg/geometry_length.ts"
   },
   {
     "out": "src/svg/geometry_metrics.js",
-    "parts": [
-      "src/svg/geometry_metrics.ts"
-    ]
+    "entry": "src/svg/geometry_metrics.ts"
   },
   {
     "out": "src/svg/geometry_path.js",
-    "parts": [
-      "src/svg/geometry_path.ts"
-    ]
+    "entry": "src/svg/geometry_path.ts"
   },
   {
     "out": "src/svg/geometry_shapes.js",
-    "parts": [
-      "src/svg/geometry_shapes.ts"
-    ]
+    "entry": "src/svg/geometry_shapes.ts"
   },
   {
     "out": "src/svg/geometry_stroke.js",
-    "parts": [
-      "src/svg/geometry_stroke.ts"
-    ]
+    "entry": "src/svg/geometry_stroke.ts"
   },
   {
     "out": "src/svg/geometry.js",
-    "parts": [
-      "src/svg/geometry.ts"
-    ]
+    "entry": "src/svg/geometry.ts"
   },
   {
     "out": "src/svg/lists/classes.js",
-    "parts": [
-      "src/svg/lists/classes.ts"
-    ]
+    "entry": "src/svg/lists/classes.ts"
   },
   {
     "out": "src/svg/types/js/numbers-length.js",
-    "parts": [
-      "src/svg/types/js/numbers-length.ts",
-      "src/svg/types/js/angle-rect-point.ts",
-      "src/svg/types/js/transform-animated.ts",
-      "src/svg/types/js/viewbox.ts",
-      "src/svg/types/js/enums.ts",
-      "src/svg/types/js/enum-animated.ts"
-    ]
+    "entry": "src/svg/types/js/numbers-length.ts"
   },
   {
     "out": "src/sw/js/00-intro.js",
-    "parts": [
-      "src/sw/js/00-intro.ts",
-      "src/sw/js/10-entries.ts",
-      "src/sw/js/20-requests.ts",
-      "src/sw/js/30-cache.ts",
-      "src/sw/js/40-methods.ts",
-      "src/sw/js/50-storage.ts"
-    ]
+    "entry": "src/sw/js/00-intro.ts"
   },
   {
     "out": "src/tokens/classes.js",
-    "parts": [
-      "src/tokens/classes.ts"
-    ]
+    "entry": "src/tokens/classes.ts"
   },
   {
     "out": "src/wasm.js",
-    "parts": [
-      "src/wasm.ts"
-    ]
+    "entry": "src/wasm.ts"
   },
   {
     "out": "src/window/js/events.js",
-    "parts": [
-      "src/window/js/events.ts",
-      "src/window/js/documents.ts",
-      "src/window/js/proxy.ts",
-      "src/window/js/accessors.ts",
-      "src/window/js/frame.ts",
-      "src/window/js/open.ts",
-      "src/window/js/forms.ts",
-      "src/window/js/misc.ts"
-    ]
+    "entry": "src/window/js/events.ts"
   },
   {
     "out": "src/worker/js/page.js",
-    "parts": [
-      "src/worker/js/page.ts"
-    ]
+    "entry": "src/worker/js/page.ts"
   },
   {
     "out": "src/worker/js/preamble.js",
-    "parts": [
-      "src/worker/js/preamble.ts"
-    ]
+    "entry": "src/worker/js/preamble.ts"
   },
   {
     "out": "src/worker/js/surface.js",
-    "parts": [
-      "src/worker/js/surface.ts"
-    ]
+    "entry": "src/worker/js/surface.ts"
   },
   {
     "out": "src/xhr/js/helpers.js",
-    "parts": [
-      "src/xhr/js/helpers.ts",
-      "src/xhr/js/mime.ts",
-      "src/xhr/js/decode.ts",
-      "src/xhr/js/events.ts",
-      "src/xhr/js/request.ts",
-      "src/xhr/js/prototype.ts"
-    ]
+    "entry": "src/xhr/js/helpers.ts"
   },
   {
     "out": "src/xpath/js/preamble.js",
-    "parts": [
-      "src/xpath/js/preamble.ts",
-      "src/xpath/js/tree.ts",
-      "src/xpath/js/lexer.ts",
-      "src/xpath/js/parser.ts",
-      "src/xpath/js/evaluate.ts",
-      "src/xpath/js/result.ts"
-    ]
+    "entry": "src/xpath/js/preamble.ts"
   }
 ]

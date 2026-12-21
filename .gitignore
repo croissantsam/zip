@@ -3,3 +3,4 @@
 /zip-shell/build
 /zip-js/node_modules
 /zip-js/src/**/*.js
+/zip-js/generated-types

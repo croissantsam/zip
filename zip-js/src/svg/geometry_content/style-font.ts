@@ -594,3 +594,1123 @@
     if (character === ' ') return font.size * 0.28;
     return font.size * 0.55;
   }
+
+  function textClusters(text: string, font: SvgFont): TextCluster[] {
+    var clusters: TextCluster[] = [];
+    var shaping = !font.ahem && font.letterSpacing === 0;
+    var latoLigatures = shaping && font.ligatures !== false && font.lato && LATO !== null;
+    var legacyLigatures = shaping && font.ligatures !== false && !font.lato;
+    var index = 0;
+    while (index < text.length) {
+      var start = index;
+      var character = text.charAt(index);
+      if (latoLigatures) {
+        var latoMatch: {length: number; width: number} | null = null;
+        var candidates = ['ffi', 'ffl', 'ff', 'fi', 'fl'];
+        for (var candidate = 0; candidate < candidates.length; candidate++) {
+          var piece = candidates[candidate]!;
+          if (text.substr(index, piece.length) === piece) {
+            var ligatureWidth = LATO!.ligature(piece);
+            if (ligatureWidth !== undefined) {
+              latoMatch = {length: piece.length, width: ligatureWidth};
+              break;
+            }
+          }
+        }
+        if (latoMatch !== null) {
+          clusters.push({start: start, end: start + latoMatch.length,
+            advance: latoMatch.width * font.size});
+          index += latoMatch.length;
+          continue;
+        }
+      } else if (legacyLigatures) {
+        var three = text.substr(index, 3);
+        var two = text.substr(index, 2);
+        if (three === 'ffi' || three === 'ffl') {
+          var threeSum = glyphWidth(font, three.charAt(0)) +
+            glyphWidth(font, three.charAt(1)) + glyphWidth(font, three.charAt(2));
+          clusters.push({start: start, end: start + 3, advance: threeSum * 0.72});
+          index += 3;
+          continue;
+        }
+        if (two === 'fi' || two === 'fl' || two === 'ff') {
+          var twoSum = glyphWidth(font, two.charAt(0)) + glyphWidth(font, two.charAt(1));
+          clusters.push({start: start, end: start + 2, advance: twoSum * 0.72});
+          index += 2;
+          continue;
+        }
+      }
+      index++;
+      while (index < text.length) {
+        var nextCode = text.charCodeAt(index);
+        if (isCombiningMark(nextCode) || isDependentVowel(nextCode)) {
+          index++;
+          continue;
+        }
+        break;
+      }
+      clusters.push({start: start, end: index, advance: glyphWidth(font, character)});
+    }
+    if (shaping && font.kerning !== false && font.lato && LATO !== null) {
+      for (var k = 0; k + 1 < clusters.length; k++) {
+        var left = text.charAt(clusters[k]!.end - 1);
+        var right = text.charAt(clusters[k + 1]!.start);
+        clusters[k]!.advance += LATO!.kerning(left, right) * font.size;
+      }
+    }
+    return clusters;
+  }
+  function isRtlCharacter(character: string): boolean {
+    var code = character.charCodeAt(0);
+    return (code >= 0x0590 && code <= 0x05ff) ||
+      (code >= 0x0600 && code <= 0x08ff) ||
+      (code >= 0xfb1d && code <= 0xfdff) ||
+      (code >= 0xfe70 && code <= 0xfeff);
+  }
+  function bidiVisualOrder(clusters: TextCluster[], text: string, rtl: boolean): number[] {
+    var count = clusters.length;
+    var order: number[] = [];
+    for (var i = 0; i < count; i++) order.push(i);
+    if (count <= 1) return order;
+    var classes: number[] = [];
+    for (var c = 0; c < count; c++) {
+      var ch = clusters[c]!.character !== undefined
+        ? clusters[c]!.character! : text.charAt(clusters[c]!.start);
+      if (isRtlCharacter(ch)) classes.push(1);
+      else if (/[A-Za-z0-9\u00c0-\u02ff]/.test(ch)) classes.push(2);
+      else classes.push(0);
+    }
+    var base = rtl ? 1 : 2;
+    var index = 0;
+    while (index < count) {
+      if (classes[index] !== 0) { index++; continue; }
+      var start = index;
+      while (index < count && classes[index] === 0) index++;
+      var end = index;
+      var before: number | null = null, after: number | null = null;
+      for (var p = start - 1; p >= 0; p--) {
+        if (classes[p] !== 0) { before = classes[p]!; break; }
+      }
+      for (var q = end; q < count; q++) {
+        if (classes[q] !== 0) { after = classes[q]!; break; }
+      }
+      var resolved: number = before !== null && after !== null && before === after
+        ? before : base;
+      for (var r = start; r < end; r++) classes[r] = resolved;
+    }
+    function levelOf(value: number): number {
+      if (value === 1) return 1;
+      if (rtl) return 2;
+      return 0;
+    }
+    var levels: number[] = [];
+    var highest = 0;
+    for (var l = 0; l < count; l++) {
+      var level = levelOf(classes[l]!);
+      levels.push(level);
+      if (level > highest) highest = level;
+    }
+    for (var level = highest; level >= 1; level--) {
+      var pos = 0;
+      while (pos < count) {
+        if (levels[order[pos]!]! >= level) {
+          var begin = pos;
+          while (pos < count && levels[order[pos]!]! >= level) pos++;
+          for (var a = begin, b = pos - 1; a < b; a++, b--) {
+            var swap = order[a]!;
+            order[a] = order[b]!;
+            order[b] = swap;
+          }
+        } else {
+          pos++;
+        }
+      }
+    }
+    return order;
+  }
+  function assignVisualPositions(clusters: TextCluster[], text: string, rtl: boolean, lineLeft: number): void {
+    var order = bidiVisualOrder(clusters, text, rtl);
+    var cursor = lineLeft;
+    for (var o = 0; o < order.length; o++) {
+      var cluster = clusters[order[o]!]!;
+      var advance = cluster.advance;
+      var character = cluster.character !== undefined
+        ? cluster.character : text.charAt(cluster.start);
+      var charRtl = isRtlCharacter(character);
+      cluster.visualStart = charRtl ? cursor + advance : cursor;
+      cluster.visualEnd = charRtl ? cursor : cursor + advance;
+      cluster.visualLeft = cursor;
+      cursor += advance + (cluster.spacing || 0);
+    }
+  }
+  function htmlDirection(element: Element): string {
+    var attribute = element.getAttribute && element.getAttribute('dir');
+    if (attribute !== null && attribute !== undefined && String(attribute).trim() !== '') {
+      return String(attribute).trim().toLowerCase() === 'rtl' ? 'rtl' : 'ltr';
+    }
+    if (typeof (element as HTMLElement).dir === 'string' && (element as HTMLElement).dir !== '') {
+      return (element as HTMLElement).dir.toLowerCase() === 'rtl' ? 'rtl' : 'ltr';
+    }
+    var value = computedStyleValue(element, 'direction') || styleValue(element, 'direction');
+    return value !== null && String(value).trim().toLowerCase() === 'rtl' ? 'rtl' : 'ltr';
+  }
+  var HTML_LAYOUT_CACHE: WeakMap<Element, HtmlLayoutCache> = new WeakMap();
+  var TEXT_LAYOUT_CACHE: WeakMap<Element, TextLayoutCache> = new WeakMap();
+  var LAYOUT_ATTRIBUTES = ['class', 'style', 'dir', 'direction', 'x', 'y', 'dx', 'dy',
+    'rotate', 'text-anchor', 'textLength', 'lengthAdjust', 'writing-mode',
+    'dominant-baseline', 'text-orientation', 'startOffset', 'href', 'path',
+    'letter-spacing', 'display'];
+  function elementSignaturePart(element: Element): string {
+    var out = '<' + (element.localName || '');
+    if (typeof element.getAttribute === 'function') {
+      for (var a = 0; a < LAYOUT_ATTRIBUTES.length; a++) {
+        var name = LAYOUT_ATTRIBUTES[a]!;
+        var value = typeof API.attributeText === 'function'
+          ? API.attributeText(element, name) : element.getAttribute(name);
+        if (value !== null && value !== undefined) out += ' ' + name + '=' + value;
+      }
+    }
+    return out;
+  }
+  function htmlLayoutSignatureOf(element: Element): string {
+    var out = '';
+    var ancestor: Element | null | undefined = element.parentNode as Element | null | undefined;
+    var depth = 0;
+    while (ancestor !== null && ancestor !== undefined && ancestor.nodeType === 1 && depth < 2) {
+      if (typeof ancestor.getAttribute === 'function') {
+        out += (ancestor.getAttribute('class') || '') + '\u0001' +
+          (ancestor.getAttribute('style') || '') + '\u0001' +
+          (ancestor.getAttribute('dir') || '') + '\u0001' +
+          (ancestor.getAttribute('direction') || '') + '\u0002';
+      }
+      ancestor = ancestor.parentNode as Element | null | undefined;
+      depth++;
+    }
+    function walk(node: Node) {
+      if (node.nodeType === 3) {
+        out += '|' + String((node as CharacterData).data === undefined ? node.textContent : (node as CharacterData).data);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (typeof (node as Element).getAttribute === 'function') {
+        out += '<' + ((node as Element).localName || '') + '\u0001' +
+          ((node as Element).getAttribute('class') || '') + '\u0001' +
+          ((node as Element).getAttribute('style') || '') + '\u0001' +
+          ((node as Element).getAttribute('dir') || '') + '\u0001' +
+          ((node as Element).getAttribute('direction') || '');
+      }
+      var children = node.childNodes;
+      if (children !== null && children !== undefined) {
+        for (var c = 0; c < children.length; c++) walk(children[c]!);
+      }
+      out += '>';
+    }
+    walk(element);
+    return out;
+  }
+  function textLayoutSignatureOf(element: Element): string {
+    var out = '';
+    var ancestor: Element | null | undefined = element.parentNode as Element | null | undefined;
+    var depth = 0;
+    while (ancestor !== null && ancestor !== undefined && ancestor.nodeType === 1 && depth < 8) {
+      if (typeof ancestor.getAttribute === 'function') {
+        out += (ancestor.getAttribute('class') || '') + '\u0001' +
+          (ancestor.getAttribute('style') || '') + '\u0001' +
+          (ancestor.getAttribute('direction') || '') + '\u0001' +
+          (ancestor.getAttribute('writing-mode') || '') + '\u0002';
+      }
+      ancestor = ancestor.parentNode as Element | null | undefined;
+      depth++;
+    }
+    function walk(node: Node) {
+      if (node.nodeType === 3) {
+        out += '|' + String((node as CharacterData).data === undefined ? node.textContent : (node as CharacterData).data);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      out += elementSignaturePart(node as Element);
+      if ((node as Element).localName === 'textPath') {
+        var href = typeof API.attributeText === 'function'
+          ? API.attributeText(node, 'href') : (node as Element).getAttribute('href');
+        if (href === null || href === undefined) {
+          try { href = (node as Element).getAttributeNS(XLINK_NS, 'href'); } catch (error) { href = null; }
+          if (href === null || href === undefined) href = (node as Element).getAttribute('xlink:href');
+        }
+        if (href !== null && href !== undefined) {
+          var link = String(href).trim();
+          if (link.charAt(0) === '#') {
+            var target = resolveElementById(node as Element, link.slice(1));
+            if (target !== null && typeof target.getAttribute === 'function') {
+              var targetAttrs = ['d', 'transform'];
+              for (var ta = 0; ta < targetAttrs.length; ta++) {
+                var targetValue = typeof API.attributeText === 'function'
+                  ? API.attributeText(target, targetAttrs[ta]!)
+                  : target.getAttribute(targetAttrs[ta]!);
+                if (targetValue !== null && targetValue !== undefined) {
+                  out += ' ' + targetAttrs[ta] + '=' + targetValue;
+                }
+              }
+            }
+          }
+        }
+      }
+      var children = node.childNodes;
+      if (children !== null && children !== undefined) {
+        for (var c = 0; c < children.length; c++) walk(children[c]!);
+      }
+      out += '>';
+    }
+    walk(element);
+    return out;
+  }
+  function htmlTextLayout(element: Element) {
+    var signature = htmlLayoutSignatureOf(element);
+    var cached = HTML_LAYOUT_CACHE.get(element) as HtmlLayoutCache | undefined;
+    if (cached !== undefined && cached.signature === signature) return cached.layout;
+    var font = inheritedFont(element);
+    var text = String(element.textContent === null || element.textContent === undefined
+      ? '' : element.textContent);
+    var clusters = textClusters(text, font);
+    for (var i = 0; i < clusters.length; i++) {
+      var cluster = clusters[i]!;
+      cluster.character = text.charAt(cluster.start);
+      cluster.spacing = font.letterSpacing! +
+        (cluster.character === ' ' ? font.wordSpacing! : 0);
+    }
+    var total = 0;
+    for (var t = 0; t < clusters.length; t++) total += clusters[t]!.advance + clusters[t]!.spacing!;
+    var baseRtl = htmlDirection(element) === 'rtl';
+    var order = bidiVisualOrder(clusters, text, baseRtl);
+    var cursor = 0;
+    var cells: Array<{left: number; width: number} | undefined> = new Array(text.length);
+    for (var o = 0; o < order.length; o++) {
+      var current = clusters[order[o]!]!;
+      var left = cursor;
+      for (var ci = current.start; ci < current.end; ci++) {
+        cells[ci] = {left: left, width: ci === current.start ? current.advance : 0};
+      }
+      cursor += current.advance + current.spacing!;
+    }
+    var layout = {width: total, height: font.size, font: font, cells: cells};
+    HTML_LAYOUT_CACHE.set(element, {signature: signature, layout: layout} as HtmlLayoutCache);
+    return layout;
+  }
+  function collectTextContent(element: Element): string {
+    var out = '';
+    function walk(node: Node | null | undefined) {
+      if (node === null || node === undefined) return;
+      if (node.nodeType === 3) {
+        out += normalizeTextNode(node.parentNode as Element, node);
+        return;
+      }
+      if (node.nodeType !== 1 && node.nodeType !== 11) return;
+      if (node.nodeType === 1 && (SKIP_CHARS as Record<string, boolean>)[String((node as Element).localName)] === true) return;
+      var children = node.childNodes;
+      if (children !== null && children !== undefined) {
+        for (var index = 0; index < children.length; index++) walk(children[index]!);
+      }
+    }
+    walk(element);
+    return out;
+  }
+  var SKIP_CHARS = {desc: true, title: true, metadata: true};
+  function normalizeTextNode(element: Element, node: Node): string {
+    var content = node.textContent;
+    if (content === null || content === undefined) return '';
+    var text = String(content).replace(/[\t\n\r ]+/g, ' ');
+    var parent = node.parentNode;
+    if (parent !== null && parent !== undefined) {
+      var siblings = parent.childNodes;
+      var hasBefore = false, hasAfter = false;
+      for (var i = 0; i < siblings.length; i++) {
+        var sibling = siblings[i]!;
+        if (sibling === node) continue;
+        if (sibling.nodeType === 3) {
+          if (String((sibling as CharacterData).data === undefined ? sibling.textContent : (sibling as CharacterData).data) !== '') {
+            if (i < indexOfNode(siblings, node)) hasBefore = true;
+            else hasAfter = true;
+          }
+        } else if (sibling.nodeType === 1 && (SKIP_CHARS as Record<string, boolean>)[String((sibling as Element).localName)] !== true) {
+          if (i < indexOfNode(siblings, node)) hasBefore = true;
+          else hasAfter = true;
+        }
+      }
+      if (!hasBefore) text = text.replace(/^ +/, '');
+      if (!hasAfter) text = text.replace(/ +$/, '');
+    }
+    return text;
+  }
+  function indexOfNode(list: ArrayLike<Node>, node: Node): number {
+    for (var i = 0; i < list.length; i++) if (list[i] === node) return i;
+    return -1;
+  }
+  function layoutPathChildren(parent: Element, fontContext: FontContext, pathContext: PathContext, runs: TextRun[], ctx: TextContext, rotateList: number[] | null, counter: LayoutCounter): void {
+    var font = fontOf(parent, fontContext.font);
+    var children = parent.childNodes;
+    if (children === null || children === undefined) return;
+    for (var index = 0; index < children.length; index++) {
+      var node = children[index]!;
+      if (node.nodeType === 3) {
+        var text = normalizeTextNode(parent, node);
+        if (text === '') continue;
+        var ascent = font.size * 0.8;
+        var descent = font.size * 0.2;
+        var chars: TextChar[] = [];
+        var run: TextRun = {node: node, text: text, element: parent, chars: chars,
+                   font: font, onPath: true};
+        for (var c = 0; c < text.length; c++) {
+          var distance = pathContext.distance;
+          var glyphAdvance = pathContext.advances !== undefined &&
+            counter.index < pathContext.advances.length
+            ? pathContext.advances[counter.index]!
+            : (pathContext.glyphAdvance !== undefined
+              ? pathContext.glyphAdvance : pathContext.advance);
+          var start = geometryPointAt(pathContext.geometry!, distance);
+          var end = geometryPointAt(pathContext.geometry!, distance + glyphAdvance);
+          if (start === null) start = {x: 0, y: 0};
+          if (end === null) end = start;
+          if (pathContext.total <= 0) end = start;
+          var pathAngle = pathContext.total > 0
+            ? geometryRotationAt(pathContext.geometry!, distance) : 0;
+          var rotateValue = rotateList !== null && counter.index < rotateList.length
+            ? rotateList[counter.index]! : 0;
+          var rotation = pathAngle + rotateValue +
+            pathRotationDelta(text.charAt(c), ctx);
+          counter.index++;
+          var box = glyphBox(start, end, rotation, ascent, descent);
+          var pathSpacing = spacingAfter(parent, text.charAt(c), font);
+          var step = glyphAdvance + pathSpacing + (pathContext.gap || 0);
+          chars.push({char: text.charAt(c), x: start.x, y: start.y,
+                      endX: end.x, endY: end.y, rotation: rotation,
+                      advance: glyphAdvance, length: step,
+                      box: box, run: run});
+          pathContext.distance += step;
+        }
+        runs.push(run);
+      } else if (node.nodeType === 1 && (node as Element).namespaceURI === SVG_NS) {
+        layoutPathChildren(node as Element, {font: font}, pathContext, runs, ctx, rotateList, counter);
+      }
+    }
+  }
+  function applyTextLength(clusters: TextCluster[], ctx: TextContext, state: PositionState, rawLength: string | null | undefined, rawAdjust: string | null | undefined): void {
+    if (clusters.length === 0) return;
+    var natural = 0;
+    for (var index = 0; index < clusters.length; index++) natural += clusters[index]!.advance;
+    if (!(natural > 0)) return;
+    var target = parseNumberText(String(rawLength).trim(), natural);
+    if (target === null || !(target >= 0)) return;
+    var glyphs = String(rawAdjust || '').trim() === 'spacingAndGlyphs';
+    var directionVector = baseDirection(ctx.writingMode, ctx.direction);
+    if (glyphs) {
+      var scale = target / natural;
+      var offset = 0;
+      for (var g = 0; g < clusters.length; g++) {
+        var cluster = clusters[g]!;
+        var shift = offset * (scale - 1);
+        cluster.x = cluster.x! + directionVector.x * shift;
+        cluster.y = cluster.y! + directionVector.y * shift;
+        offset += cluster.advance;
+        cluster.advance *= scale;
+      }
+    } else if (clusters.length > 1) {
+      var gap = (target - natural) / (clusters.length - 1);
+      var moved = 0;
+      for (var s = 0; s < clusters.length; s++) {
+        if (s > 0) moved += gap;
+        clusters[s]!.x = clusters[s]!.x! + directionVector.x * moved;
+        clusters[s]!.y = clusters[s]!.y! + directionVector.y * moved;
+      }
+    }
+    var delta = target - natural;
+    state.x += directionVector.x * delta;
+    state.y += directionVector.y * delta;
+  }
+
+  function layoutChildren(element: Element, parentCtx: TextContext | null, state: PositionState, runs: TextRun[]): TextCluster[] {
+    var font = fontOf(element, parentCtx ? parentCtx.font : null);
+    var ctx = {
+      font: font,
+      writingMode: writingModeOf(element, parentCtx),
+      direction: directionOf(element, parentCtx),
+      orientation: orientationOf(element, parentCtx)
+    };
+    var fontSize = font.size;
+    var lists = {
+      x: numberList(element, 'x', fontSize),
+      y: numberList(element, 'y', fontSize),
+      dx: numberList(element, 'dx', fontSize),
+      dy: numberList(element, 'dy', fontSize),
+      rotate: numberList(element, 'rotate', fontSize)
+    };
+    if (lists.x !== null) state.x = lists.x[0]!;
+    if (lists.y !== null) state.y = lists.y[0]!;
+    var localChars = 0;
+    var clusters: TextCluster[] = [];
+    var children = element.childNodes;
+    if (children !== null && children !== undefined) {
+      for (var index = 0; index < children.length; index++) {
+        var node = children[index]!;
+        if (node.nodeType === 3) {
+          var text = normalizeTextNode(element, node);
+          if (text === '') continue;
+          var groups = textClusters(text, font);
+          var run: TextRun = {node: node, text: text, element: element, font: font, chars: [], onPath: false};
+          for (var g = 0; g < groups.length; g++) {
+            var cluster = groups[g]!;
+            var ci = localChars + cluster.start;
+            if (lists.x !== null && ci < lists.x.length) state.x = lists.x[ci]!;
+            if (lists.y !== null && ci < lists.y.length) state.y = lists.y[ci]!;
+            if (lists.dx !== null && ci < lists.dx.length) state.x += lists.dx[ci]!;
+            if (lists.dy !== null && ci < lists.dy.length) state.y += lists.dy[ci]!;
+            var rotation = lists.rotate !== null && ci < lists.rotate.length
+              ? lists.rotate[ci]! : 0;
+            cluster.x = state.x;
+            cluster.y = state.y;
+            cluster.character = text.charAt(cluster.start);
+            cluster.rotation = rotation;
+            cluster.orientationRotation = orientationRotationFor(text.charAt(cluster.start), ctx);
+            cluster.spacing = spacingAfter(element, text.charAt(cluster.start), font);
+            cluster.element = element;
+            cluster.font = font;
+            cluster.writingMode = ctx.writingMode;
+            cluster.direction = ctx.direction;
+            cluster.orientation = ctx.orientation;
+            cluster.run = run;
+            var directionVector = baseDirection(ctx.writingMode, ctx.direction);
+            var step = cluster.advance + cluster.spacing!;
+            state.x += directionVector.x * step;
+            state.y += directionVector.y * step;
+            for (var inside = cluster.start + 1; inside < cluster.end; inside++) {
+              var innerIndex = localChars + inside;
+              if (lists.dx !== null && innerIndex < lists.dx.length) state.x += lists.dx[innerIndex]!;
+              if (lists.dy !== null && innerIndex < lists.dy.length) state.y += lists.dy[innerIndex]!;
+            }
+            clusters.push(cluster);
+            run.chars.push(cluster as unknown as TextChar);
+          }
+          localChars += text.length;
+          runs.push(run);
+        } else if (node.nodeType === 1 && (node as Element).namespaceURI === SVG_NS) {
+          if ((node as Element).localName === 'textPath') {
+            var geometry = resolveTextPathGeometry(node as Element);
+            var total = geometry === null || !API.geometryTotal ? 0 : API.geometryTotal(geometry);
+            var startRaw = attributeValue(node as Element, 'startOffset');
+            var startOffset = 0;
+            if (startRaw !== null && startRaw !== undefined && String(startRaw).trim() !== '') {
+              var offsetText = String(startRaw).trim();
+              var parsedOffset = parseNumberText(offsetText, total);
+              if (parsedOffset !== null) {
+                if (offsetText.charAt(offsetText.length - 1) !== '%') {
+                  var declaredLength = geometry !== null && geometry !== undefined
+                    ? (geometry as { declaredPathLength?: number }).declaredPathLength : undefined;
+                  if (declaredLength! > 0) {
+                    parsedOffset = parsedOffset * total / declaredLength!;
+                  } else if (declaredLength! === 0 && parsedOffset !== 0) {
+                    parsedOffset = total;
+                  }
+                }
+                startOffset = parsedOffset;
+              }
+            }
+            var pathFont = fontOf(node as Element, font);
+            var pathText = collectTextContent(node as Element);
+            var charCount = pathText.length;
+            var naturalAdvance = pathFont.advance;
+            var shaped = textClusters(pathText, pathFont);
+            var advances: number[] = [];
+            for (var pc = 0; pc < charCount; pc++) advances.push(0);
+            for (var sc = 0; sc < shaped.length; sc++) {
+              advances[shaped[sc]!.start]! += shaped[sc]!.advance;
+            }
+            var naturalWidth = 0;
+            for (var pw = 0; pw < advances.length; pw++) naturalWidth += advances[pw]!;
+            var textLengthRaw = attributeValue(node as Element, 'textLength');
+            var textLength = textLengthRaw === null || textLengthRaw === undefined
+              ? null : parseNumberText(String(textLengthRaw).trim(), naturalWidth);
+            var hasTextLength = textLength !== null && textLength >= 0;
+            var adjust = String(attributeValue(node as Element, 'lengthAdjust') || 'spacing').trim();
+            var gap = 0;
+            var renderedWidth = naturalWidth;
+            if (hasTextLength) {
+              if (adjust === 'spacingAndGlyphs') {
+                var scale = naturalWidth > 0 ? textLength! / naturalWidth : 1;
+                for (var ps = 0; ps < advances.length; ps++) advances[ps]! *= scale;
+                renderedWidth = textLength!;
+              } else if (charCount > 1) {
+                gap = (textLength! - naturalWidth) / (charCount - 1);
+                renderedWidth = textLength!;
+              }
+            }
+            var anchor = inheritedAttribute(node as Element, 'text-anchor', 'start');
+            var rtl = ctx.direction === 'rtl';
+            if (anchor === 'middle') startOffset -= renderedWidth / 2;
+            else if (anchor === 'start') { if (rtl) startOffset -= renderedWidth; }
+            else if (anchor === 'end') { if (!rtl) startOffset -= renderedWidth; }
+            var pathContext: PathContext = {geometry: geometry, total: total, distance: startOffset,
+                               advance: naturalAdvance!, advances: advances, gap: gap};
+            layoutPathChildren(node as Element, {font: pathFont}, pathContext, runs, ctx, lists.rotate,
+              {index: localChars});
+            localChars += charCount;
+          } else {
+            var childClusters = layoutChildren(node as Element, ctx, state, runs);
+            clusters = clusters.concat(childClusters);
+            for (var cc = 0; cc < childClusters.length; cc++) {
+              localChars += childClusters[cc]!.end - childClusters[cc]!.start;
+            }
+          }
+        }
+      }
+    }
+    if (element.localName !== 'textPath') {
+      var lengthRaw = attributeValue(element, 'textLength');
+      if (lengthRaw !== null && lengthRaw !== undefined && String(lengthRaw).trim() !== '') {
+        applyTextLength(clusters, ctx, state, lengthRaw, attributeValue(element, 'lengthAdjust'));
+      }
+    }
+    return clusters;
+  }
+  function finalizeCluster(cluster: TextCluster): void {
+    var font = cluster.font!;
+    if (cluster.writingMode === 'horizontal-tb' &&
+        cluster.visualStart !== undefined && !(cluster.rotation)) {
+      cluster.x = cluster.visualStart;
+      cluster.endX = cluster.visualEnd;
+      cluster.endY = cluster.y;
+      var bidiShift = baselineOffset(cluster.element!, font);
+      cluster.box = {
+        x: Math.min(cluster.x!, cluster.endX!),
+        y: cluster.y! + bidiShift - font.size * 0.8,
+        width: cluster.advance,
+        height: font.size
+      };
+      return;
+    }
+    var base = baseDirection(cluster.writingMode!, cluster.direction!);
+    var radians = (cluster.rotation || 0) * Math.PI / 180;
+    var cos = Math.cos(radians), sin = Math.sin(radians);
+    var dirX = base.x * cos - base.y * sin;
+    var dirY = base.x * sin + base.y * cos;
+    cluster.endX = cluster.x! + dirX * cluster.advance;
+    cluster.endY = cluster.y! + dirY * cluster.advance;
+    var ascent = font.size * 0.8;
+    var descent = font.size * 0.2;
+    if (cluster.rotation) {
+      var angle = Math.atan2(dirY, dirX) * 180 / Math.PI;
+      cluster.box = glyphBox({x: cluster.x!, y: cluster.y!},
+        {x: cluster.endX, y: cluster.endY!}, angle, ascent, descent);
+      return;
+    }
+    var shift = baselineOffset(cluster.element!, font);
+    if (cluster.writingMode === 'horizontal-tb') {
+      cluster.box = {
+        x: Math.min(cluster.x!, cluster.endX!),
+        y: cluster.y! + shift - ascent,
+        width: cluster.advance,
+        height: ascent + descent
+      };
+    } else {
+      cluster.box = {
+        x: cluster.x!,
+        y: Math.min(cluster.y!, cluster.endY!),
+        width: font.size,
+        height: cluster.advance
+      };
+    }
+  }
+  function finalizeRuns(runs: TextRun[]): void {
+    for (var r = 0; r < runs.length; r++) {
+      var run = runs[r]!;
+      if (run.onPath) continue;
+      var chars: TextChar[] = [];
+      var text = run.text;
+      for (var g = 0; g < run.chars.length; g++) {
+        var cluster = run.chars[g]! as unknown as TextCluster;
+        finalizeCluster(cluster);
+        for (var ci = cluster.start; ci < cluster.end; ci++) {
+          chars.push({char: text.charAt(ci),
+            x: cluster.x!, y: cluster.y!,
+            endX: cluster.endX!, endY: cluster.endY!,
+            rotation: (cluster.orientationRotation || 0) + (cluster.rotation || 0),
+            advance: cluster.advance,
+            length: ci === cluster.start
+              ? cluster.advance! + (cluster.spacing || 0) : 0,
+            box: cluster.box! ,
+            run: run});
+        }
+      }
+      run.chars = chars;
+    }
+  }
+  function textAnchorOf(element: Element): string {
+    var value = computedStyleValue(element, 'text-anchor') ||
+      styleValue(element, 'text-anchor') || inheritedAttribute(element, 'text-anchor', 'start');
+    return String(value || 'start').trim().toLowerCase();
+  }
+  function finishTextLayout(root: Element, clusters: TextCluster[]): void {
+    if (clusters.length === 0) return;
+    var total = 0;
+    var anyRtl = false;
+    var horizontal = true;
+    for (var i = 0; i < clusters.length; i++) {
+      total += clusters[i]!.advance + (clusters[i]!.spacing || 0);
+      var character = clusters[i]!.character !== undefined
+        ? clusters[i]!.character! : '';
+      if (isRtlCharacter(character)) anyRtl = true;
+      if (clusters[i]!.writingMode !== 'horizontal-tb') horizontal = false;
+    }
+    if (!horizontal) return;
+    var baseRtl = directionOf(root, null) === 'rtl';
+    var anchor = textAnchorOf(root);
+    var shift = 0;
+    if (anchor === 'middle') shift = baseRtl ? total / 2 : -total / 2;
+    else if (anchor === 'end') shift = baseRtl ? total : -total;
+    if (baseRtl || anyRtl) {
+      var firstX = clusters[0]!.x!;
+      var lineLeft = baseRtl ? firstX - total : firstX;
+      var synthetic = '';
+      for (var c = 0; c < clusters.length; c++) {
+        synthetic += clusters[c]!.character !== undefined
+          ? clusters[c]!.character! : ' ';
+      }
+      assignVisualPositions(clusters, synthetic, baseRtl, lineLeft);
+      for (var b = 0; b < clusters.length; b++) {
+        clusters[b]!.visualStart = clusters[b]!.visualStart! + shift;
+        clusters[b]!.visualEnd = clusters[b]!.visualEnd! + shift;
+        clusters[b]!.visualLeft = clusters[b]!.visualLeft! + shift;
+      }
+    } else if (shift !== 0) {
+      for (var s = 0; s < clusters.length; s++) clusters[s]!.x = clusters[s]!.x! + shift;
+    }
+  }
+  function buildTextLayout(element: Element): TextLayout {
+    var root = element;
+    if (element.localName !== 'text') {
+      var ancestor: Element | null | undefined = element.parentNode as Element | null | undefined;
+      while (ancestor !== null && ancestor !== undefined && ancestor.nodeType === 1) {
+        if (ancestor.localName === 'text') {
+          root = ancestor;
+          break;
+        }
+        ancestor = ancestor.parentNode as Element | null | undefined;
+      }
+    }
+    var signature = textLayoutSignatureOf(root);
+    var cached = TEXT_LAYOUT_CACHE.get(root);
+    if (cached !== undefined && cached.signature === signature) return cached.layout;
+    var runs: TextRun[] = [];
+    var state: PositionState = {x: 0, y: 0};
+    var clusters = layoutChildren(root, null, state, runs);
+    finishTextLayout(root, clusters);
+    finalizeRuns(runs);
+    var layout = {root: root, runs: runs};
+    TEXT_LAYOUT_CACHE.set(root, {signature: signature, layout: layout});
+    return layout;
+  }
+  function runsFor(element: Element): { layout: TextLayout; runs: TextRun[] } {
+    var layout = buildTextLayout(element);
+    var selected: TextRun[] = [];
+    for (var index = 0; index < layout.runs.length; index++) {
+      var run = layout.runs[index]!;
+      if (isInside(run.node, element) || isInside(run.element, element)) {
+        selected.push(run);
+      }
+    }
+    return {layout: layout, runs: selected};
+  }
+  function textBox(element: Element): BoxRect | null {
+    var selected = runsFor(element).runs;
+    var result: BoxRect | null = null;
+    for (var index = 0; index < selected.length; index++) {
+      var chars = selected[index]!.chars;
+      for (var c = 0; c < chars.length; c++) {
+        result = unionBox(result, chars[c]!.box) as BoxRect | null;
+      }
+    }
+    return result;
+  }
+  function textChars(element: Element): TextChar[] {
+    var selected = runsFor(element).runs;
+    var chars: TextChar[] = [];
+    for (var index = 0; index < selected.length; index++) {
+      for (var c = 0; c < selected[index]!.chars.length; c++) {
+        chars.push(selected[index]!.chars[c]!);
+      }
+    }
+    return chars;
+  }
+  function htmlTextRangeRect(startNode: Node, startOffset: number, endNode: Node, endOffset: number): { x: number; y: number; width: number; height: number } | null {
+    var parent = startNode.parentElement || startNode.parentNode;
+    if (!parent || parent.nodeType !== 1 || (parent as Element).namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+      return null;
+    }
+    if (startNode === endNode) {
+      var layout = htmlTextLayout(parent as Element);
+      var text = String((startNode as CharacterData).data === undefined ? startNode.textContent : (startNode as CharacterData).data);
+      var baseOffset = 0;
+      if (String(parent.textContent || '') !== text) {
+        var siblings = parent.childNodes;
+        var offset = 0;
+        for (var s = 0; s < siblings.length; s++) {
+          if (siblings[s] === startNode) break;
+          if (siblings[s]!.nodeType === 3) {
+            offset += String((siblings[s] as CharacterData).data || siblings[s]!.textContent || '').length;
+          }
+        }
+        baseOffset = offset;
+      }
+      var start = Number(startOffset) || 0;
+      var end = Number(endOffset) || 0;
+      if (start > end) { var swap = start; start = end; end = swap; }
+      var minLeft = Infinity, maxRight = -Infinity;
+      for (var index = start; index < end; index++) {
+        var cell = layout.cells[baseOffset + index];
+        if (cell === undefined) continue;
+        if (cell.left < minLeft) minLeft = cell.left;
+        if (cell.left + cell.width > maxRight) maxRight = cell.left + cell.width;
+      }
+      if (minLeft === Infinity) { minLeft = 0; maxRight = 0; }
+      var rect = typeof (parent as Element).getBoundingClientRect === 'function'
+        ? (parent as Element).getBoundingClientRect() : null;
+      return {
+        x: (rect ? rect.x : 0) + minLeft,
+        y: rect ? rect.y : 0,
+        width: maxRight - minLeft,
+        height: rect && rect.height > 0 ? rect.height : layout.height
+      };
+    }
+    var font = inheritedFont(parent as Element);
+    function measure(node: Node, from: number, to: number): number {
+      var text = String((node as CharacterData).data === undefined ? node.textContent : (node as CharacterData).data);
+      var width = 0;
+      var clusters = textClusters(text, font);
+      for (var index = 0; index < clusters.length; index++) {
+        var cluster = clusters[index]!;
+        if (cluster.end <= from || cluster.start >= to) continue;
+        var ratio = 1;
+        if (cluster.start < from || cluster.end > to) {
+          ratio = Math.max(0, Math.min(cluster.end, to) - Math.max(cluster.start, from)) /
+            (cluster.end - cluster.start);
+        }
+        width += cluster.advance * ratio;
+      }
+      return width;
+    }
+    var startOffsetNumber = Number(startOffset) || 0;
+    var endOffsetNumber = Number(endOffset) || 0;
+    var width = 0;
+    width += measure(startNode, startOffsetNumber, String((startNode as CharacterData).data || '').length);
+    width += measure(endNode, 0, endOffsetNumber);
+    var parentRect = typeof (parent as Element).getBoundingClientRect === 'function'
+      ? (parent as Element).getBoundingClientRect() : null;
+    return {
+      x: parentRect ? parentRect.x : 0,
+      y: parentRect ? parentRect.y : 0,
+      width: width,
+      height: parentRect && parentRect.height > 0 ? parentRect.height : font.size
+    };
+  }
+  (globalThis as unknown as { __zipSvgHtmlTextLayout: unknown }).__zipSvgHtmlTextLayout = htmlTextLayout;
+  (globalThis as unknown as { __zipSvgHtmlInlineWidth: unknown }).__zipSvgHtmlInlineWidth = function (element: Element) {
+    return htmlTextLayout(element).width;
+  };
+  function rangeClientRect(startNode: Node | null | undefined, startOffset: number, endNode: Node | null | undefined, endOffset: number): BoxRect | null {
+    if (!startNode || !endNode || startNode.nodeType !== 3 || endNode.nodeType !== 3) return null;
+    var textElement: Node | null | undefined = startNode.parentNode;
+    while (textElement && textElement.nodeType === 1 && (textElement as Element).localName !== 'text') {
+      textElement = textElement.parentNode;
+    }
+    if (!textElement || textElement.nodeType !== 1) {
+      return htmlTextRangeRect(startNode, startOffset, endNode as Node, endOffset);
+    }
+    var layout = buildTextLayout(textElement as Element);
+    var startIndex = -1, endIndex = -1;
+    for (var index = 0; index < layout.runs.length; index++) {
+      if (layout.runs[index]!.node === startNode) startIndex = index;
+      if (layout.runs[index]!.node === endNode) endIndex = index;
+    }
+    if (startIndex < 0 || endIndex < 0 || endIndex < startIndex) return null;
+    var result: BoxRect | null = null;
+    for (var r = startIndex; r <= endIndex; r++) {
+      var run = layout.runs[r]!;
+      var from = r === startIndex ? Number(startOffset) || 0 : 0;
+      var to = r === endIndex ? Number(endOffset) || 0 : run.text.length;
+      if (from < 0) from = 0;
+      if (to > run.text.length) to = run.text.length;
+      for (var c = from; c < to; c++) {
+        result = unionBox(result, run.chars[c]!.box) as BoxRect | null;
+      }
+    }
+    if (result === null) return null;
+    if (typeof (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM === 'function') {
+      var matrix = (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM();
+      if (matrix !== null && matrix !== undefined) {
+        var points = [
+          [result.x, result.y],
+          [result.x + result.width, result.y],
+          [result.x, result.y + result.height],
+          [result.x + result.width, result.y + result.height]
+        ];
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (var p = 0; p < points.length; p++) {
+          var x = matrix.a * points[p]![0]! + matrix.c * points[p]![1]! + matrix.e;
+          var y = matrix.b * points[p]![0]! + matrix.d * points[p]![1]! + matrix.f;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+        return {x: minX, y: minY, width: maxX - minX, height: maxY - minY};
+      }
+    }
+    return {x: result.x, y: result.y, width: result.width, height: result.height};
+  }
+
+  var INTRINSIC_CACHE: Map<string, ImageSize | null> = new Map();
+
+
+  interface ImageSize { width: number; height: number; noRatio?: boolean | undefined; }
+  interface Matrix { a: number; b: number; c: number; d: number; e: number; f: number; }
+  interface FetchAnswer extends Array<unknown> { 1: number; 4: string; }
+  function byteAt(text: string, index: number): number {
+    return text.charCodeAt(index) & 255;
+  }
+  function readU32(text: string, index: number): number {
+    return byteAt(text, index) * 0x1000000 + byteAt(text, index + 1) * 0x10000 +
+           byteAt(text, index + 2) * 0x100 + byteAt(text, index + 3);
+  }
+  function decodeBase64(text: string): string {
+    var clean = String(text).replace(/[^A-Za-z0-9+/=]/g, '');
+    var out = '';
+    for (var index = 0; index < clean.length; index += 4) {
+      var c0 = BASE64.indexOf(clean.charAt(index));
+      var c1 = BASE64.indexOf(clean.charAt(index + 1));
+      var c2 = clean.charAt(index + 2) === '=' ? -1 : BASE64.indexOf(clean.charAt(index + 2));
+      var c3 = clean.charAt(index + 3) === '=' ? -1 : BASE64.indexOf(clean.charAt(index + 3));
+      if (c0 < 0 || c1 < 0) break;
+      out += String.fromCharCode((c0 << 2) | (c1 >> 4));
+      if (c2 >= 0) out += String.fromCharCode(((c1 & 15) << 4) | (c2 >> 2));
+      if (c2 >= 0 && c3 >= 0) out += String.fromCharCode(((c2 & 3) << 6) | c3);
+    }
+    return out;
+  }
+  function parsePng(text: string): ImageSize | null {
+    if (text.length < 24) return null;
+    if (byteAt(text, 0) !== 137 || byteAt(text, 1) !== 80 ||
+        byteAt(text, 2) !== 78 || byteAt(text, 3) !== 71) return null;
+    var width = readU32(text, 16);
+    var height = readU32(text, 20);
+    if (!(width > 0) || !(height > 0)) return null;
+    return {width: width, height: height};
+  }
+  function parseGif(text: string): ImageSize | null {
+    if (text.length < 10) return null;
+    if (byteAt(text, 0) !== 71 || byteAt(text, 1) !== 73 || byteAt(text, 2) !== 70) return null;
+    var width = byteAt(text, 6) | (byteAt(text, 7) << 8);
+    var height = byteAt(text, 8) | (byteAt(text, 9) << 8);
+    if (!(width > 0) || !(height > 0)) return null;
+    return {width: width, height: height};
+  }
+  function parseSvg(text: string): ImageSize | null {
+    var tag = /<svg\b([^>]*)>/i.exec(text);
+    if (tag === null) return null;
+    var attrs = tag[1]!;
+    function attribute(name: string): string | null {
+      var pattern = new RegExp('(^|\\s)' + name + '\\s*=\\s*["\']([^"\']*)["\']', 'i');
+      var match = pattern.exec(attrs);
+      return match === null ? null : match[2]!;
+    }
+    var width = parseNumberText(attribute('width'));
+    var height = parseNumberText(attribute('height'));
+    if (width !== null && height !== null && width > 0 && height > 0) {
+      return {width: width, height: height};
+    }
+    var ratio = null;
+    var viewBox: string | null = attribute('viewBox') || attribute('viewbox');
+    if (viewBox !== null) {
+      var parts = viewBox.replace(/^\s+|\s+$/g, '').split(/[\s,]+/);
+      if (parts.length === 4) {
+        var vw = Number(parts[2]), vh = Number(parts[3]);
+        if (vw > 0 && vh > 0) ratio = vw / vh;
+      }
+    }
+    var hasWidth = width !== null && width > 0;
+    var hasHeight = height !== null && height > 0;
+    if (hasWidth && hasHeight) return {width: width!, height: height!};
+    if (hasWidth) {
+      return {width: width!, height: ratio === null ? 150 : width! / ratio};
+    }
+    if (hasHeight) {
+      return {width: ratio === null ? 300 : height! * ratio, height: height!};
+    }
+    if (ratio === null) return {width: 300, height: 150, noRatio: true};
+    return {width: 300, height: 300 / ratio};
+  }
+  function parseImageBytes(text: string): ImageSize | null {
+    return parsePng(text) || parseGif(text) || parseSvg(text);
+  }
+  function resolvedUrl(element: Element, href: string): string {
+    try {
+      var doc = element.ownerDocument || globalThis.document;
+      var base = doc && typeof doc.baseURI === 'string' ? doc.baseURI : '';
+      if (base === '' && globalThis.location && typeof globalThis.location.href === 'string') {
+        base = globalThis.location.href;
+      }
+      if (typeof globalThis.URL === 'function' && base !== '') {
+        return new globalThis.URL(href, base).href;
+      }
+    } catch (error) {}
+    return href;
+  }
+  function loadText(element: Element, href: string, url: string): string | null {
+    if (/^data:/i.test(href)) {
+      var comma = href.indexOf(',');
+      if (comma < 0) return null;
+      var meta = href.slice(5, comma);
+      var data = href.slice(comma + 1);
+      if (/;base64/i.test(meta)) {
+        if (typeof globalThis.atob === 'function') {
+          try { return globalThis.atob(data.replace(/\s+/g, '')); } catch (error) {}
+        }
+        return decodeBase64(data);
+      }
+      if (/image\/svg\+xml/i.test(meta) || !/image\//i.test(meta)) {
+        try { return decodeURIComponent(data); } catch (error) { return data; }
+      }
+      return null;
+    }
+    if (typeof globalThis.__zipFetchSync !== 'function') return null;
+    try {
+      var doc = element.ownerDocument || globalThis.document;
+      var referrer = doc && typeof doc.baseURI === 'string' ? doc.baseURI : '';
+      var answer = (globalThis.__zipFetchSync as unknown as (...args: unknown[]) => FetchAnswer | null | undefined)('GET', url, '', null, 'follow',
+        referrer, '', '', 'same-origin', 'cors', false);
+      if (answer === null || answer === undefined) return null;
+      var status = typeof answer[1] === 'number' ? answer[1] : 0;
+      if (status !== 0 && (status < 200 || status >= 300)) return null;
+      return typeof answer[4] === 'string' ? answer[4] : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function imageIntrinsic(element: Element): ImageSize | null {
+    var href = element.getAttribute('href');
+    if (href === null || href === undefined) {
+      try {
+        href = element.getAttributeNS(XLINK_NS, 'href');
+      } catch (error) {
+        href = null;
+      }
+    }
+    if (href === null || href === undefined) {
+      href = element.getAttribute('xlink:href');
+    }
+    if (href === null || href === undefined) return null;
+    href = String(href).replace(/^\s+|\s+$/g, '');
+    if (href === '') return null;
+    var key = /^data:/i.test(href) ? href : resolvedUrl(element, href);
+    if (INTRINSIC_CACHE.has(key)) return INTRINSIC_CACHE.get(key) ?? null;
+    var bytes = loadText(element, href, key);
+    var size = bytes === null ? null : parseImageBytes(bytes);
+    if (INTRINSIC_CACHE.size >= 64) {
+      var first = INTRINSIC_CACHE.keys().next();
+      if (!first.done) INTRINSIC_CACHE.delete(first.value as string);
+    }
+    INTRINSIC_CACHE.set(key, size);
+    return size;
+  }
+
+  function invertMatrix(matrix: Matrix): Matrix | null {
+    var determinant = matrix.a * matrix.d - matrix.b * matrix.c;
+    if (!(Math.abs(determinant) > 1e-12)) return null;
+    return {
+      a: matrix.d / determinant,
+      b: -matrix.b / determinant,
+      c: -matrix.c / determinant,
+      d: matrix.a / determinant,
+      e: (matrix.c * matrix.f - matrix.d * matrix.e) / determinant,
+      f: (matrix.b * matrix.e - matrix.a * matrix.f) / determinant
+    };
+  }
+  function caretPositionFromPoint(clientX: number, clientY: number): { offsetNode: Node; offset: number } | null {
+    var document_ = globalThis.document;
+    if (!document_ || typeof document_.querySelectorAll !== 'function') return null;
+    var texts = document_.querySelectorAll('text');
+    for (var t = 0; t < texts.length; t++) {
+      var textElement = texts[t]!;
+      var layout = buildTextLayout(textElement);
+      var matrix = typeof (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM === 'function'
+        ? (textElement as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM() : null;
+      var localX = clientX, localY = clientY;
+      if (matrix !== null && matrix !== undefined) {
+        var inverse = invertMatrix(matrix);
+        if (inverse === null) continue;
+        localX = inverse.a * clientX + inverse.c * clientY + inverse.e;
+        localY = inverse.b * clientX + inverse.d * clientY + inverse.f;
+      }
+      for (var r = 0; r < layout.runs.length; r++) {
+        var run = layout.runs[r]!;
+        for (var c = 0; c < run.chars.length; c++) {
+          var box = run.chars[c]!.box;
+          if (localX >= box.x && localX <= box.x + box.width &&
+              localY >= box.y && localY <= box.y + box.height) {
+            return {offsetNode: run.node, offset: c};
+          }
+        }
+      }
+    }
+    return null;
+  }
+  (globalThis as unknown as { __zipSvgCaretFromPoint: unknown }).__zipSvgCaretFromPoint = caretPositionFromPoint;
+  if (globalThis.document && typeof globalThis.document.caretPositionFromPoint !== 'function') {
+    try {
+      (globalThis.document as unknown as { caretPositionFromPoint: unknown }).caretPositionFromPoint = function (x: unknown, y: unknown) {
+        return caretPositionFromPoint(Number(x), Number(y));
+      };
+    } catch (error) {}
+  }
+  if (typeof globalThis.Document === 'function' && globalThis.Document.prototype &&
+      typeof globalThis.Document.prototype.caretPositionFromPoint !== 'function') {
+    try {
+      Object.defineProperty(globalThis.Document.prototype, 'caretPositionFromPoint', {
+        configurable: true, writable: true,
+        value: function (x: unknown, y: unknown) {
+          if (typeof globalThis.__zipSvgCaretFromPoint !== 'function') return null;
+          return globalThis.__zipSvgCaretFromPoint(Number(x), Number(y));
+        }
+      });
+    } catch (error) {}
+  }
+
+  function transformPoint(matrix: Matrix, x: number, y: number): { x: number; y: number } {
+    return {
+      x: matrix.a * x + matrix.c * y + matrix.e,
+      y: matrix.b * x + matrix.d * y + matrix.f
+    };
+  }
+  function boxToClient(element: Element, box: BoxRect): BoxRect {
+    var matrix = typeof (element as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM === 'function'
+      ? (element as Element & { getScreenCTM(): DOMMatrix | null }).getScreenCTM() : null;
+    if (matrix === null || matrix === undefined) return box;
+    var points = [
+      [box.x, box.y], [box.x + box.width, box.y],
+      [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]
+    ];
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (var index = 0; index < points.length; index++) {
+      var point = transformPoint(matrix, points[index]![0]!, points[index]![1]!);
+      if (point.x < minX) minX = point.x;
+      if (point.x > maxX) maxX = point.x;
+      if (point.y < minY) minY = point.y;
+      if (point.y > maxY) maxY = point.y;
+    }
+    return {x: minX, y: minY, width: maxX - minX, height: maxY - minY};
+  }
+  (globalThis as unknown as { __zipSvgBoxToClient: unknown }).__zipSvgBoxToClient = boxToClient;
+
+  (globalThis as unknown as { __zipSvgTextBox: unknown }).__zipSvgTextBox = textBox;
+  (globalThis as unknown as { __zipSvgTextChars: unknown }).__zipSvgTextChars = textChars;
+  (globalThis as unknown as { __zipSvgTextFont: unknown }).__zipSvgTextFont = inheritedFont;
+  (globalThis as unknown as { __zipSvgRangeClientRect: unknown }).__zipSvgRangeClientRect = rangeClientRect;
+  (globalThis as unknown as { __zipSvgImageIntrinsic: unknown }).__zipSvgImageIntrinsic = imageIntrinsic;
+})();

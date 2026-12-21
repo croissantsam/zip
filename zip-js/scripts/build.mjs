@@ -1,25 +1,24 @@
-// Compiles the TypeScript fragments of zip-js into the JavaScript files that
+// Compiles the TypeScript bundles of zip-js into the JavaScript files that
 // the Rust modules embed with `include_str!`.
 //
-// The page-facing classes live in TypeScript fragments. A fragment is not a
-// module: several fragments form one script (a bundle listed in
-// `scripts/bundles.json`), so each bundle is transpiled as one unit with tsrs,
-// the Rust port of TypeScript 7. The output is written beside the first
-// fragment of the bundle as `.js`, which keeps every `include_str!("...js")`
-// in the Rust code unchanged.
+// Each bundle is one complete TypeScript file listed in `scripts/bundles.json`.
+// It is transpiled with tsrs, the Rust port of TypeScript 7, and written beside
+// the source as `.js`, which keeps every `include_str!("...js")` in the Rust
+// code unchanged. The `.ts` files keep their bundle wrapper once they are
+// read by the editor or the typechecker, so each file is valid on its own.
 //
 // Modes (in zip-js):
 //   npm run build   transpile every bundle and write the `.js` files
 //   npm run dev     rebuild on every change under `src/` (Ctrl+C stops)
 //   npm run check   fail if any `.js` file is missing or out of date
 //
-// The fragments are transpiled, not typechecked as modules. Syntax errors in
-// a bundle stop the build.
+// Syntax errors in a bundle stop the build.
 
 import { readFileSync, watch, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { API, DiagnosticCategory, ModuleKind, NewLineKind, ScriptTarget } from 'tsrs/sync';
+import { editorTypesPresent, writeEditorTypes } from './editor-types.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifestPath = join(root, 'scripts', 'bundles.json');
@@ -37,9 +36,7 @@ function transpileAll() {
   const bundles = JSON.parse(readFileSync(manifestPath, 'utf8'));
   const results = [];
   for (const bundle of bundles) {
-    const source = bundle.parts
-      .map((rel) => readFileSync(join(root, rel), 'utf8'))
-      .join('\n');
+    const source = readFileSync(join(root, bundle.entry), 'utf8');
 
     const result = api.transpileModule(source, {
       fileName: bundle.out.replace(/\.js$/, '.ts'),
@@ -120,6 +117,10 @@ const mode = process.argv.includes('--watch')
   : process.argv.includes('--check')
     ? 'check'
     : 'build';
+
+if (mode !== 'check' && !editorTypesPresent()) {
+  writeEditorTypes();
+}
 
 if (mode === 'watch') {
   process.on('SIGINT', () => {
