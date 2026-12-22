@@ -27,8 +27,8 @@ scope. A file passes only when every test it declares passes.
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
 | Pass whole | 23,264 | 36.0 % | — |
-| Fail | 34,312 | 53.1 % | 82.9 % |
-| Skip | 6,922 | 10.7 % | 16.7 % |
+| Fail | 34,216 | 52.9 % | 82.7 % |
+| Skip | 7,018 | 10.9 % | 17.0 % |
 | Not run | 150 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
 
@@ -43,7 +43,7 @@ has no runner yet.
 | `scroll-animations/` | 271 | 4 | 230 | 37 | 0 | 267 | 0.6 % |
 | 217 other long-tail areas | 8,038 | 740 | 6,808 | 490 | 0 | 7,298 | 17.6 % |
 | `css/` testharness | 8,522 | 926 | 7,153 | 443 | 0 | 7,596 | 18.3 % |
-| `html/` outside parser | 8,949 | 3,676 | 3,401 | 1,872 | 0 | 5,273 | 12.7 % |
+| `html/` outside parser | 8,949 | 3,676 | 3,305 | 1,968 | 0 | 5,273 | 12.7 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
 | `svg/` | 1,587 | 809 | 33 | 745 | 0 | 778 | 1.9 % |
 | `referrer-policy/` | 1,483 | 1,397 | 85 | 1 | 0 | 86 | 0.2 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **23,264** | **34,312** | **6,922** | **150** | **41,384** | 100 % |
+| **Total** | **64,648** | **23,264** | **34,216** | **7,018** | **150** | **41,384** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:

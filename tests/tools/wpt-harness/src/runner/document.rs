@@ -55,6 +55,9 @@ pub(super) fn run_document(server: &Server, path: &str) -> FileOutcome {
         Err(error) => return failure(path, format!("cannot load the test file: {error}")),
     };
     let html = decode_document(&bytes, &headers);
+    if let Some(reason) = manual_reason(path, &html) {
+        return skipped(path, reason);
+    }
     // Every `Referrer-Policy` field joins the list, as the WPT server sends
     // each duplicate field line and the standard reads the combined value.
     let policies: Vec<&str> = headers
@@ -152,6 +155,95 @@ pub(super) fn run_document(server: &Server, path: &str) -> FileOutcome {
         combined.detail = skip_detail;
     }
     combined
+}
+
+/// Returns the reason when a document is a manual test that waits for a person.
+///
+/// WPT marks one with `<meta name=flags content="...interact...">`, and also
+/// names its file `-manual.html` or `-manual.htm`. The harness has no person to
+/// click, type or press a key, so the file is skipped and not failed.
+fn manual_reason(path: &str, html: &str) -> Option<&'static str> {
+    const REASON: &str = "manual test: needs a user";
+    if path.ends_with("-manual.html") || path.ends_with("-manual.htm") {
+        return Some(REASON);
+    }
+    let lower = html.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    while let Some(at) = rest.find("<meta") {
+        let end = rest[at..].find('>').map_or(rest.len(), |end| at + end + 1);
+        let tag = &rest[at..end];
+        let flags = attribute_value(tag, "name").is_some_and(|name| name.trim() == "flags");
+        let interact = attribute_value(tag, "content").is_some_and(|content| {
+            content
+                .split_ascii_whitespace()
+                .any(|word| word == "interact")
+        });
+        if flags && interact {
+            return Some(REASON);
+        }
+        rest = &rest[end..];
+    }
+    None
+}
+
+/// Reads the value of one attribute of a lowercased tag such as `<meta ...>`.
+fn attribute_value<'a>(tag: &'a str, wanted: &str) -> Option<&'a str> {
+    let bytes = tag.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        while index < bytes.len()
+            && (bytes[index].is_ascii_whitespace()
+                || bytes[index] == b'<'
+                || bytes[index] == b'/'
+                || bytes[index] == b'>')
+        {
+            index += 1;
+        }
+        let start = index;
+        while index < bytes.len()
+            && !bytes[index].is_ascii_whitespace()
+            && bytes[index] != b'='
+            && bytes[index] != b'>'
+        {
+            index += 1;
+        }
+        let name = &tag[start..index];
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        let mut value = "";
+        if index < bytes.len() && bytes[index] == b'=' {
+            index += 1;
+            while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+                index += 1;
+            }
+            if index < bytes.len() && (bytes[index] == b'"' || bytes[index] == b'\'') {
+                let quote = bytes[index];
+                index += 1;
+                let value_start = index;
+                while index < bytes.len() && bytes[index] != quote {
+                    index += 1;
+                }
+                value = &tag[value_start..index];
+                if index < bytes.len() {
+                    index += 1;
+                }
+            } else {
+                let value_start = index;
+                while index < bytes.len()
+                    && !bytes[index].is_ascii_whitespace()
+                    && bytes[index] != b'>'
+                {
+                    index += 1;
+                }
+                value = &tag[value_start..index];
+            }
+        }
+        if name == wanted {
+            return Some(value);
+        }
+    }
+    None
 }
 
 /// Runs one `.any.js` or `.window.js` test as the document the WPT server

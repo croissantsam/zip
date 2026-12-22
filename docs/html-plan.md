@@ -158,9 +158,11 @@ not this plan". Within the plan, the rows map to the workstream steps:
 
 The largest shared causes behind those rows:
 
-- `forms/constraints` and `interactive-elements/commands/legend`: the whole file
-  declares no test because a helper or an element API throws at load (14 + 8
-  files). Fix the first missing API and the file declares its tests again.
+- `forms/constraints` and `interactive-elements/commands/legend`: these 22
+  files are manual tests (`-manual.html` or `<meta name=flags
+  content=interact>`). They need a person to click, type or press a key, so no
+  API fix makes them pass. The harness now skips them with a reason. See
+  "Objectif 100 %" at the end of this page.
 - `speculative-parsing/generated/*`: 76 files end with one test that never
   finishes because the page waits for a load event or a resource that the
   loader does not settle. This is step 8 (preload scanner) and step 6 (document
@@ -484,3 +486,75 @@ and `zip-wpt-html-parser` still passes all 1,973 cases.
   counts in `conformance-status.md` come from the last full run.
 - No upstream case is edited, the parser suite stays green in its brick, and
   the workspace checks pass.
+
+## Objectif 100 %
+
+The steps above cover the three in-plan workstreams. To pass every in-scope
+file of `html/` (8,949 files: 3,676 pass, 3,401 fail, 1,872 skipped at pin
+`3d7a5a5`), the work goes on in phases after workstream C.
+
+### Triage of the failing files (2026-12-22)
+
+Every in-scope `fail` line of `wpt.html.expectations` (3,336; the record counts
+3,401 with its own path filter) was classed by what the document carries:
+
+| Kind | In-scope failing files | What it needs |
+|---|---:|---|
+| Automatic testharness | 2,713 | the workstreams and phases below |
+| Names `testdriver` | 527 | a driver bridge in `zip-wpt-harness`: pointer, mouse, key and click actions |
+| Manual (`-manual.html` or `<meta name=flags content=...interact...>`) | 96 | a person; skipped, never passed |
+
+The `testdriver` group is about one failing file in five. Its largest
+directories are `customizable-select` (51), `user-activation` (51), `popovers`
+(46), `focusgroup` and its subdirectories (44), `interestfor` (25), `menu`
+(20), `editing/dnd` (26) and `forms/the-select-element` (13). The harness
+serves `testdriver.js` today, but every action command throws because no
+browser executes it.
+
+The 96 manual tests are skipped by the harness now with the reason `manual
+test: needs a user`, instead of failing with `the file declared no tests`.
+Their expectation lines changed from `fail` to `skip`. They stay in the
+remaining count: a skip is not a pass.
+
+The skip lines of `html/` are mostly three groups: reftests that carry a
+`match` or `mismatch` link and that `zip-wpt-harness` does not paint; files
+that load `testharness.js` only from a module or from another document; and
+support documents with no harness, which the record's scope rule already
+excludes.
+
+### The phases
+
+Do workstream A to C of this page first, in batches of three fixes. Then:
+
+| Phase | Scope | Files | Needs |
+|---|---|---:|---|
+| D | `testdriver` bridge | 527 fail lines across all phases | A command channel from `testdriver.js` to the harness: `click`, `send_keys`, pointer and key actions, `action_sequence`, `get_top_layer_elements`; delivers events to the page as trusted input |
+| E | Scripting model | `webappapis/scripting` 98, `dynamic-markup-insertion` 88, `syntax/parsing` 29, `the-xhtml-syntax` 13, `dom/partial-updates` 13 | Document stream and `document.open`/`write`/`close`, job queue, custom element upgrade and scoped registries, flattened tree |
+| F | Layout and paint | `rendering` 112, `interaction` rest of 153, `dialog`/`popover`/`details` geometry, `editing` 131, `user-activation` 52 | Box geometry in `zip-layout`, top layer, `getBoundingClientRect`, sequential focus with visible boxes, scroll, `contenteditable` |
+| G | Canvas | `canvas/element` 318, `canvas/offscreen` 86 | A 2D context over `zip-paint`, then `OffscreenCanvas` with the worker model |
+| H | Media | `media-elements` ~288, `video` 24, `audio` 9, tracks | Decoder, playback state machine, tracks; own plan as for `webaudio/` |
+| I | Browsing contexts | `browsers` 512, `editing/dnd` 107, `cross-origin-opener-policy` 112, `cross-origin-embedder-policy` 71, `document-isolation-policy` 44, `anonymous-iframe` 14 | Several documents per page, history traversal, named windows, origins, sandboxing, then the COOP/COEP reporting suites |
+| J | Workers and runner | the `.worker.js` skips and the runner skips of `html/` | A worker runtime, and a runner for the HTML reftests (`match`/`mismatch` through `zip-wpt-reftest` or a paint-capable harness) |
+| K | New APIs | `permission-element` 66, `interestfor` 33, `capability-delegation` 7, `obsolete` 7, `links` 2, `meta` 1, small groups | Implement when stable at the pin; otherwise record the gap in `conformance/gaps.md` |
+
+Order: D in parallel with A to C (it unblocks `customizable-select`,
+`user-activation`, `popovers`, `focusgroup` and `menu`); then E and F in
+parallel on disjoint files; then G and I in parallel; H with its own plan;
+J and K at the end.
+
+### Gates
+
+- Phase D: one file that calls `test_driver.click` or `send_keys` passes whole,
+  and the `testdriver` fail lines move down by directory.
+- Phase E: `webappapis/scripting` keeps only cross-document `document.open`
+  cases with a recorded reason.
+- Phase F: each `rendering/` directory either passes or has a fail line that
+  names the missing paint feature.
+- Phase G: the `canvas/element` files that need no worker and no system font
+  pass.
+- Phase I: `browsers/` keeps only files that need WebDriver or a second
+  process, each with a precise reason.
+- Phase J: every remaining skip line names the runner capability it waits for.
+- End: one full `html` run, `compare --complete` green, the counts in
+  `docs/conformance-status.md` from that run, and every remaining file a skip
+  with a reason that names a subsystem.

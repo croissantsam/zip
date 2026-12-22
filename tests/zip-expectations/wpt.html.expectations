@@ -444,11 +444,11 @@ fail html/browsers/history/the-history-interface/joint_session_history/002.html 
 skip html/browsers/history/the-history-interface/joint_session_history/filler.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-history-interface/non-automated/history_entry.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_1-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_1-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.7s
+skip html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_1-manual.html @wpt.html manual test: needs a user
 skip html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_2-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_2-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
+skip html/browsers/history/the-history-interface/non-automated/traverse_the_history_unload_prompt_2-manual.html @wpt.html manual test: needs a user
 skip html/browsers/history/the-history-interface/non-automated/traverse_the_session_history_unload_prompt_1-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/non-automated/traverse_the_session_history_unload_prompt_1-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
+skip html/browsers/history/the-history-interface/non-automated/traverse_the_session_history_unload_prompt_1-manual.html @wpt.html manual test: needs a user
 fail html/browsers/history/the-history-interface/traverse-during-beforeunload.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.6s
 fail html/browsers/history/the-history-interface/traverse-during-unload.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.6s
 skip html/browsers/history/the-history-interface/traverse_the_history_1-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -522,21 +522,21 @@ fail html/browsers/history/the-location-interface/location_search.html @wpt.html
 fail html/browsers/history/the-location-interface/no-browsing-context.window.js @wpt.html 46 tests, 4 passed, 42 failed, 0 timed out, 4.1s
 skip html/browsers/history/the-location-interface/non-automated/manual_click_assign_during_load-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-location-interface/non-automated/manual_click_assign_during_load-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-location-interface/non-automated/manual_click_assign_during_load-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
+skip html/browsers/history/the-location-interface/non-automated/manual_click_assign_during_load-manual.html @wpt.html manual test: needs a user
 skip html/browsers/history/the-location-interface/non-automated/manual_click_location_replace_during_load-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-location-interface/non-automated/manual_click_location_replace_during_load-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-location-interface/non-automated/manual_click_location_replace_during_load-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
-fail html/browsers/history/the-location-interface/non-automated/manual_click_replace_during_load-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
+skip html/browsers/history/the-location-interface/non-automated/manual_click_location_replace_during_load-manual.html @wpt.html manual test: needs a user
+skip html/browsers/history/the-location-interface/non-automated/manual_click_replace_during_load-manual.html @wpt.html manual test: needs a user
 skip html/browsers/history/the-location-interface/non-automated/manual_form_submit_assign_during_load-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-location-interface/non-automated/manual_form_submit_assign_during_load-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-location-interface/non-automated/manual_form_submit_assign_during_load-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
+skip html/browsers/history/the-location-interface/non-automated/manual_form_submit_assign_during_load-manual.html @wpt.html manual test: needs a user
 skip html/browsers/history/the-location-interface/non-automated/reload_in_resize-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-location-interface/non-automated/reload_in_resize-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
+skip html/browsers/history/the-location-interface/non-automated/reload_in_resize-manual.html @wpt.html manual test: needs a user
 skip html/browsers/history/the-location-interface/reload_document_open_write-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-location-interface/reload_document_write-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-location-interface/reload_document_write_onload-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/browsers/history/the-location-interface/reload_document_write_onload.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
-fail html/browsers/history/the-location-interface/reload_post_1-manual.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
+skip html/browsers/history/the-location-interface/reload_post_1-manual.html @wpt.html manual test: needs a user
 fail html/browsers/history/the-location-interface/replace-with-nested-iframe.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.7s
 skip html/browsers/history/the-location-interface/same-hash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-location-interface/same_origin_frame.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -555,18 +555,18 @@ skip html/browsers/history/the-session-history-of-browsing-contexts/navigation-i
 skip html/browsers/history/the-session-history-of-browsing-contexts/navigation-in-onload_form-submission-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-session-history-of-browsing-contexts/navigation-in-onload_form-submission-dynamic-iframe.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-session-history-of-browsing-contexts/navigation-in-onload_form-submission-iframe.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/offline/application-cache-api/api_status_checking-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
-fail html/browsers/offline/application-cache-api/api_status_downloading-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
-fail html/browsers/offline/application-cache-api/api_status_obsolete-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
-fail html/browsers/offline/application-cache-api/api_status_updateready-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
-fail html/browsers/offline/application-cache-api/api_swapcache-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
+skip html/browsers/offline/application-cache-api/api_status_checking-manual.html @wpt.html manual test: needs a user
+skip html/browsers/offline/application-cache-api/api_status_downloading-manual.html @wpt.html manual test: needs a user
+skip html/browsers/offline/application-cache-api/api_status_obsolete-manual.html @wpt.html manual test: needs a user
+skip html/browsers/offline/application-cache-api/api_status_updateready-manual.html @wpt.html manual test: needs a user
+skip html/browsers/offline/application-cache-api/api_swapcache-manual.html @wpt.html manual test: needs a user
 skip html/browsers/offline/browser-state/navigator_online_event-manual.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/browsers/offline/browser-state/navigator_online_online.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
-fail html/browsers/offline/introduction-4/event_downloading-manual.html @wpt.html 1 tests, 1 passed, 0 failed, 0 timed out, 0.5s
-fail html/browsers/offline/introduction-4/event_error-manual.html @wpt.html 1 tests, 1 passed, 0 failed, 0 timed out, 0.5s
-fail html/browsers/offline/introduction-4/event_obsolete-manual.html @wpt.html 1 tests, 1 passed, 0 failed, 0 timed out, 0.7s
-fail html/browsers/offline/introduction-4/event_updateready-manual.html @wpt.html 1 tests, 1 passed, 0 failed, 0 timed out, 0.7s
-fail html/browsers/offline/introduction-4/event_updateready_swapcache-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.4s
+skip html/browsers/offline/introduction-4/event_downloading-manual.html @wpt.html manual test: needs a user
+skip html/browsers/offline/introduction-4/event_error-manual.html @wpt.html manual test: needs a user
+skip html/browsers/offline/introduction-4/event_obsolete-manual.html @wpt.html manual test: needs a user
+skip html/browsers/offline/introduction-4/event_updateready-manual.html @wpt.html manual test: needs a user
+skip html/browsers/offline/introduction-4/event_updateready_swapcache-manual.html @wpt.html manual test: needs a user
 skip html/browsers/offline/manifest_main_empty-manual.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/offline/manifest_notchanged_online-manual.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/offline/manifest_section_empty-manual.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
@@ -723,11 +723,11 @@ skip html/browsers/the-window-object/garbage-collection-and-browsing-contexts/di
 fail html/browsers/the-window-object/garbage-collection-and-browsing-contexts/discard_iframe_history_4.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.0s
 skip html/browsers/the-window-object/garbage-collection-and-browsing-contexts/non-automated/discard_iframe_history_1-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/the-window-object/garbage-collection-and-browsing-contexts/non-automated/discard_iframe_history_1-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/the-window-object/garbage-collection-and-browsing-contexts/non-automated/discard_iframe_history_1-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.4s
+skip html/browsers/the-window-object/garbage-collection-and-browsing-contexts/non-automated/discard_iframe_history_1-manual.html @wpt.html manual test: needs a user
 skip html/browsers/the-window-object/garbage-collection-and-browsing-contexts/non-automated/discard_iframe_history_2-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/the-window-object/garbage-collection-and-browsing-contexts/non-automated/discard_iframe_history_2-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/the-window-object/garbage-collection-and-browsing-contexts/non-automated/discard_iframe_history_2-3.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/the-window-object/garbage-collection-and-browsing-contexts/non-automated/discard_iframe_history_2-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.3s
+skip html/browsers/the-window-object/garbage-collection-and-browsing-contexts/non-automated/discard_iframe_history_2-manual.html @wpt.html manual test: needs a user
 fail html/browsers/the-window-object/length-attribute.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail html/browsers/the-window-object/name-attribute.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail html/browsers/the-window-object/named-access-on-the-window-object/basics.html @wpt.html 6 tests, 5 passed, 1 failed, 0 timed out, 0.3s
@@ -3798,7 +3798,7 @@ skip html/editing/dnd/datastore/013-1.xhtml @wpt.html 0 tests, 0 passed, 0 faile
 skip html/editing/dnd/datastore/013.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/datastore/014-1.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/datastore/014.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/editing/dnd/datastore/015-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
+skip html/editing/dnd/datastore/015-manual.html @wpt.html manual test: needs a user
 skip html/editing/dnd/datastore/016.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/datastore/017.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/datastore/018.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -3951,19 +3951,19 @@ skip html/editing/dnd/events/dragstart-event-manual.html @wpt.html 0 tests, 0 pa
 skip html/editing/dnd/events/drop-event-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/events/events-cross-document-suite-HELPER-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/events/events-cross-document-suite-HELPER-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/editing/dnd/events/events-cross-document-suite-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail html/editing/dnd/events/events-file-suite-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
+skip html/editing/dnd/events/events-cross-document-suite-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/events/events-file-suite-manual.html @wpt.html manual test: needs a user
 skip html/editing/dnd/events/events-non-draggable-001-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/events/events-non-draggable-002-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/editing/dnd/events/events-suite-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
+skip html/editing/dnd/events/events-suite-manual.html @wpt.html manual test: needs a user
 skip html/editing/dnd/events/helper-drag-me-input-with-circle.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/events/helper-drag-me-link-with-circle.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/events/helper-drag-me-p-with-circle.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/events/helper-drop-here-body-circle.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/editing/dnd/events/historical-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.8s
+skip html/editing/dnd/events/historical-manual.html @wpt.html manual test: needs a user
 fail html/editing/dnd/events/pointer-suppression.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.1s
-fail html/editing/dnd/events/relatedTarget-attribute-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.8s
-fail html/editing/dnd/events/ua-shadow-contents-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
+skip html/editing/dnd/events/relatedTarget-attribute-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/events/ua-shadow-contents-manual.html @wpt.html manual test: needs a user
 skip html/editing/dnd/file/001-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/file/002-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/file/003-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -4578,10 +4578,10 @@ skip html/editing/dnd/svg/066.svg @wpt.html 0 tests, 0 passed, 0 failed, 0 timed
 skip html/editing/dnd/svg/067.svg @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/svg/helper-drop-selection-here-textArea.svg @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/editing/dnd/synthetic/001.html @wpt.html 16 tests, 0 passed, 16 failed, 0 timed out, 0.7s
-fail html/editing/dnd/synthetic/005-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.8s
-fail html/editing/dnd/synthetic/006-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.6s
-fail html/editing/dnd/target-origin/001-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.7s
-fail html/editing/dnd/target-origin/002-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.7s
+skip html/editing/dnd/synthetic/005-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/synthetic/006-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/target-origin/001-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/target-origin/002-manual.html @wpt.html manual test: needs a user
 skip html/editing/dnd/target-origin/003-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/target-origin/004-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/target-origin/004-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -4595,7 +4595,7 @@ skip html/editing/dnd/target-origin/010-manual.html @wpt.html 0 tests, 0 passed,
 skip html/editing/dnd/target-origin/011-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/target-origin/012-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/target-origin/013-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/editing/dnd/target-origin/101-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.7s
+skip html/editing/dnd/target-origin/101-manual.html @wpt.html manual test: needs a user
 skip html/editing/dnd/target-origin/102-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/target-origin/103-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/target-origin/103-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -4628,38 +4628,38 @@ fail html/editing/dnd/target-origin/202.html @wpt.html 1 tests, 0 passed, 1 fail
 skip html/editing/dnd/target-origin/HELPER-mustallow.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/target-origin/HELPER-mustblock.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/target-origin/HELPER-showorigin.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/editing/dnd/the-datatransfer-interface/DataTransfer-types-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.7s
+skip html/editing/dnd/the-datatransfer-interface/DataTransfer-types-manual.html @wpt.html manual test: needs a user
 skip html/editing/dnd/the-datatransfer-interface/dnd-datatransfer-setdragimage-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/editing/dnd/the-datatransfer-interface/dndTransferCases-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.6s
+skip html/editing/dnd/the-datatransfer-interface/dndTransferCases-manual.html @wpt.html manual test: needs a user
 skip html/editing/dnd/the-datatransfer-interface/effectAllowed-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/the-datatransfer-interface/files-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/editing/dnd/the-datatransfer-interface/protectedDragDataTransfer-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail html/editing/dnd/the-datatransfer-interface/protectedPasteDataTransfer-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
+skip html/editing/dnd/the-datatransfer-interface/protectedDragDataTransfer-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-datatransfer-interface/protectedPasteDataTransfer-manual.html @wpt.html manual test: needs a user
 skip html/editing/dnd/the-datatransfer-interface/setData-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/the-datatransfer-interface/types-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/editing/dnd/the-datatransferitem-interface/getAsString-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail html/editing/dnd/the-dragevent-interface/dragevent-manual.html @wpt.html 14 tests, 10 passed, 4 failed, 0 timed out, 0.5s
+skip html/editing/dnd/the-datatransferitem-interface/getAsString-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dragevent-interface/dragevent-manual.html @wpt.html manual test: needs a user
 fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute.html @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 1.0s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_data_item_file_type-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 1.0s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_data_item_kind_file-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 1.1s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_data_item_kind_string-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 1.1s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_data_item_string_type-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 1.0s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_inputbox_element-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 1.0s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_inputbox_element_dbcs-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.6s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_link_element-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.7s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_case_insensitive_COpy-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_case_insensitive_STRING-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_case_insensitive_String_-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_case_insensitive_linK-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_copy-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_foo-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_link-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_move-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_multiple_values_foo_bar_move-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_multiple_values_foo_link-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_multiple_values_move_copy-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_not_specified-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
-fail html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_unordered_unique_space_separated-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_data_item_file_type-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_data_item_kind_file-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_data_item_kind_string-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_data_item_string_type-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_inputbox_element-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_inputbox_element_dbcs-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_link_element-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_case_insensitive_COpy-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_case_insensitive_STRING-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_case_insensitive_String_-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_case_insensitive_linK-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_copy-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_foo-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_link-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_move-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_multiple_values_foo_bar_move-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_multiple_values_foo_link-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_multiple_values_move_copy-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_not_specified-manual.html @wpt.html manual test: needs a user
+skip html/editing/dnd/the-dropzone-attribute/dropzone_attribute_value_unordered_unique_space_separated-manual.html @wpt.html manual test: needs a user
 fail html/editing/editing-0/autocapitalization/autocapitalize.html @wpt.html 8 tests, 0 passed, 8 failed, 0 timed out, 0.4s
 skip html/editing/editing-0/autocorrection/autocorrect-off-touch-keyboard-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/editing/editing-0/autocorrection/autocorrection.html @wpt.html 9 tests, 1 passed, 8 failed, 0 timed out, 0.5s
@@ -5716,9 +5716,9 @@ fail html/semantics/embedded-content/media-elements/loading-the-media-resource/r
 fail html/semantics/embedded-content/media-elements/loading-the-media-resource/resource-selection-pointer-remove-text.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail html/semantics/embedded-content/media-elements/loading-the-media-resource/resource-selection-source-media-env-change.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.4s
 fail html/semantics/embedded-content/media-elements/loading-the-media-resource/resource-selection-source-media.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/semantics/embedded-content/media-elements/loading-the-media-resource/stable-state-beforeunload-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
-fail html/semantics/embedded-content/media-elements/loading-the-media-resource/stable-state-dialogs-manual.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.3s
-fail html/semantics/embedded-content/media-elements/loading-the-media-resource/stable-state-print-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
+skip html/semantics/embedded-content/media-elements/loading-the-media-resource/stable-state-beforeunload-manual.html @wpt.html manual test: needs a user
+skip html/semantics/embedded-content/media-elements/loading-the-media-resource/stable-state-dialogs-manual.html @wpt.html manual test: needs a user
+skip html/semantics/embedded-content/media-elements/loading-the-media-resource/stable-state-print-manual.html @wpt.html manual test: needs a user
 fail html/semantics/embedded-content/media-elements/location-of-the-media-resource/currentSrc.html @wpt.html 18 tests, 0 passed, 18 failed, 0 timed out, 0.3s
 fail html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html @wpt.html 24 tests, 0 passed, 24 failed, 0 timed out, 8.8s
 fail html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html @wpt.html 24 tests, 0 passed, 24 failed, 0 timed out, 9.1s
@@ -6238,7 +6238,7 @@ fail html/semantics/embedded-content/the-img-element/invisible-image.html @wpt.h
 skip html/semantics/embedded-content/the-img-element/ismap/img-ismap-coordinates-iframe-after.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/embedded-content/the-img-element/ismap/img-ismap-coordinates-iframe-before.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/embedded-content/the-img-element/ismap/img-ismap-coordinates-iframe-inside.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/embedded-content/the-img-element/ismap/img-ismap-coordinates-manual.html @wpt.html 3 tests, 0 passed, 0 failed, 3 timed out, 1.2s
+skip html/semantics/embedded-content/the-img-element/ismap/img-ismap-coordinates-manual.html @wpt.html manual test: needs a user
 fail html/semantics/embedded-content/the-img-element/list-of-available-images-copied-between-controlled-documents.https.optional.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.5s
 fail html/semantics/embedded-content/the-img-element/list-of-available-images-matching.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
 fail html/semantics/embedded-content/the-img-element/many-same-src.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
@@ -6342,20 +6342,20 @@ fail html/semantics/forms/constraints/form-validation-checkValidity.html @wpt.ht
 fail html/semantics/forms/constraints/form-validation-reportValidity.html @wpt.html timed out after 180s, 0 tests, 0 passed, 0 failed, 1 timed out
 skip html/semantics/forms/constraints/number-input-lang-validationMessage-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/constraints/reportValidity-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/forms/constraints/tooLong-input-email-delete-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/forms/constraints/tooLong-input-password-delete-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/forms/constraints/tooLong-input-search-delete-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/forms/constraints/tooLong-input-tel-delete-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/forms/constraints/tooLong-input-text-delete-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/forms/constraints/tooLong-input-url-delete-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/forms/constraints/tooLong-textarea-delete-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/forms/constraints/tooShort-input-email-add-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/forms/constraints/tooShort-input-password-add-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.6s
-fail html/semantics/forms/constraints/tooShort-input-search-add-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail html/semantics/forms/constraints/tooShort-input-tel-add-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.7s
-fail html/semantics/forms/constraints/tooShort-input-text-add-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/forms/constraints/tooShort-input-url-add-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.6s
-fail html/semantics/forms/constraints/tooShort-textarea-add-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.7s
+skip html/semantics/forms/constraints/tooLong-input-email-delete-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooLong-input-password-delete-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooLong-input-search-delete-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooLong-input-tel-delete-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooLong-input-text-delete-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooLong-input-url-delete-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooLong-textarea-delete-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooShort-input-email-add-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooShort-input-password-add-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooShort-input-search-add-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooShort-input-tel-add-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooShort-input-text-add-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooShort-input-url-add-manual.html @wpt.html manual test: needs a user
+skip html/semantics/forms/constraints/tooShort-textarea-add-manual.html @wpt.html manual test: needs a user
 skip html/semantics/forms/customizable-combobox/customizable-combobox-appearance.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/forms/customizable-combobox/customizable-combobox-beforefilter.tentative.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
 fail html/semantics/forms/customizable-combobox/customizable-combobox-filtered-pseudo.tentative.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.5s
@@ -6456,9 +6456,9 @@ skip html/semantics/forms/the-input-element/disabled-attempt-focus-crash.html @w
 skip html/semantics/forms/the-input-element/disabled-click-picker-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/disabled-file-input-click-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/dynamic-value-update.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/forms/the-input-element/event-select-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
+skip html/semantics/forms/the-input-element/event-select-manual.html @wpt.html manual test: needs a user
 skip html/semantics/forms/the-input-element/file-input-reset-shared-file-list.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/forms/the-input-element/file-manual.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 0.9s
+skip html/semantics/forms/the-input-element/file-manual.html @wpt.html manual test: needs a user
 skip html/semantics/forms/the-input-element/focus-dynamic-type-change-on-blur.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/focus-dynamic-type-change.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/hidden-charset-case-sensitive-child.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -6475,7 +6475,7 @@ skip html/semantics/forms/the-input-element/input-type-number-rtl-invalid-crash.
 skip html/semantics/forms/the-input-element/input-untrusted-key-event.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/invalid-datalist-options-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/large-step-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/forms/the-input-element/maxlength-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
+skip html/semantics/forms/the-input-element/maxlength-manual.html @wpt.html manual test: needs a user
 skip html/semantics/forms/the-input-element/multiline-placeholder-cr.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/multiline-placeholder-crlf.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/multiline-placeholder.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -6816,7 +6816,7 @@ skip html/semantics/forms/the-textarea-element/text-area-disconnected-firefox-bu
 skip html/semantics/forms/the-textarea-element/textarea-newline-bidi.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/forms/the-textarea-element/textarea-placeholder-lineheight.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 0.8s
 skip html/semantics/forms/the-textarea-element/textarea-placeholder-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/forms/the-textarea-element/textarea-select-event-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
+skip html/semantics/forms/the-textarea-element/textarea-select-event-manual.html @wpt.html manual test: needs a user
 skip html/semantics/forms/the-textarea-element/textarea-select-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-textarea-element/textarea-selection-range-intersects-character-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-textarea-element/textarea-splittext-with-range-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -6827,7 +6827,7 @@ skip html/semantics/forms/the-textarea-element/wrap-enumerated-ascii-case-insens
 skip html/semantics/forms/the-textarea-element/wrap-reflect-1a.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-textarea-element/wrap-reflect-1b.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/forms/the-textarea-element/wrapping-transformation.window.js @wpt.html 8 tests, 5 passed, 3 failed, 0 timed out, 0.7s
-fail html/semantics/grouping-content/the-li-element/grouping-li-novalue-manual.html @wpt.html 3 tests, 0 passed, 0 failed, 3 timed out, 1.4s
+skip html/semantics/grouping-content/the-li-element/grouping-li-novalue-manual.html @wpt.html manual test: needs a user
 skip html/semantics/grouping-content/the-li-element/grouping-li-reftest-001.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/grouping-content/the-li-element/grouping-li-reftest-002.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/grouping-content/the-li-element/grouping-li-reftest-003.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -6859,14 +6859,14 @@ skip html/semantics/grouping-content/the-ol-element/reversed-1e.html @wpt.html 0
 skip html/semantics/grouping-content/the-ol-element/reversed-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/grouping-content/the-pre-element/grouping-pre-reftest-001.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/grouping-content/the-pre-element/pre-newline-bidi.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/interactive-elements/commands/legend/first-input-after-legend-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/interactive-elements/commands/legend/first-input-before-legend-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail html/semantics/interactive-elements/commands/legend/first-input-inside-legend-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/interactive-elements/commands/legend/focusable-legend-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail html/semantics/interactive-elements/commands/legend/focusable-legend-sibling-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail html/semantics/interactive-elements/commands/legend/input-outside-fieldset-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
-fail html/semantics/interactive-elements/commands/legend/label-sibling-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/semantics/interactive-elements/commands/legend/no-fieldset-parent-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
+skip html/semantics/interactive-elements/commands/legend/first-input-after-legend-manual.html @wpt.html manual test: needs a user
+skip html/semantics/interactive-elements/commands/legend/first-input-before-legend-manual.html @wpt.html manual test: needs a user
+skip html/semantics/interactive-elements/commands/legend/first-input-inside-legend-manual.html @wpt.html manual test: needs a user
+skip html/semantics/interactive-elements/commands/legend/focusable-legend-manual.html @wpt.html manual test: needs a user
+skip html/semantics/interactive-elements/commands/legend/focusable-legend-sibling-manual.html @wpt.html manual test: needs a user
+skip html/semantics/interactive-elements/commands/legend/input-outside-fieldset-manual.html @wpt.html manual test: needs a user
+skip html/semantics/interactive-elements/commands/legend/label-sibling-manual.html @wpt.html manual test: needs a user
+skip html/semantics/interactive-elements/commands/legend/no-fieldset-parent-manual.html @wpt.html manual test: needs a user
 fail html/semantics/interactive-elements/commands/option/option-accesskey-dirtiness.html @wpt.html 2 tests, 0 passed, 1 failed, 1 timed out, 1.3s
 fail html/semantics/interactive-elements/commands/option/option-accesskey.html @wpt.html 3 tests, 0 passed, 0 failed, 3 timed out, 1.2s
 fail html/semantics/interactive-elements/contextmenu-historical.html @wpt.html 11 tests, 8 passed, 3 failed, 0 timed out, 0.5s
@@ -7519,7 +7519,7 @@ skip html/semantics/scripting-1/the-script-element/module/dynamic-import/microta
 fail html/semantics/scripting-1/the-script-element/module/dynamic-import/microtasks/with-import-assertions.any.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 skip html/semantics/scripting-1/the-script-element/module/dynamic-import/microtasks/worklet-ref.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 skip html/semantics/scripting-1/the-script-element/module/dynamic-import/microtasks/worklet.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/scripting-1/the-script-element/module/dynamic-import/no-active-script-classic-manual.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 1.1s
+skip html/semantics/scripting-1/the-script-element/module/dynamic-import/no-active-script-classic-manual.html @wpt.html manual test: needs a user
 skip html/semantics/scripting-1/the-script-element/module/dynamic-import/no-active-script-module-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/scripting-1/the-script-element/module/dynamic-import/propagate-nonce-external-classic.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 skip html/semantics/scripting-1/the-script-element/module/dynamic-import/propagate-nonce-external-module.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -8347,7 +8347,7 @@ skip html/webappapis/scripting/event-loops/microtask_before_prepare_the_script_e
 fail html/webappapis/scripting/event-loops/new-scroll-event-dispatched-at-next-updating-rendering-time.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.1s
 fail html/webappapis/scripting/event-loops/opaque-origin-same-agent.window.js @wpt.html 3 tests, 1 passed, 0 failed, 2 timed out, 2.1s
 fail html/webappapis/scripting/event-loops/raf-from-animation-event-serviced-in-same-rendering-update.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
-fail html/webappapis/scripting/event-loops/task_microtask_ordering-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.5s
+skip html/webappapis/scripting/event-loops/task_microtask_ordering-manual.html @wpt.html manual test: needs a user
 fail html/webappapis/scripting/event-loops/task_microtask_ordering.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 0.8s
 fail html/webappapis/scripting/event-loops/worker_microtask_after_raf.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
 fail html/webappapis/scripting/events/body-onload.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
@@ -8355,7 +8355,7 @@ fail html/webappapis/scripting/events/compile-event-handler-lexical-scopes-form-
 fail html/webappapis/scripting/events/compile-event-handler-lexical-scopes.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.7s
 fail html/webappapis/scripting/events/compile-event-handler-settings-objects.html @wpt.html needs the document stream and scripting model; stopped at 5s limit
 fail html/webappapis/scripting/events/compile-event-handler-symbol-unscopables.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.6s
-fail html/webappapis/scripting/events/contextmenu-event-manual.htm @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
+skip html/webappapis/scripting/events/contextmenu-event-manual.htm @wpt.html manual test: needs a user
 fail html/webappapis/scripting/events/event-handler-all-global-events.html @wpt.html 375 tests, 222 passed, 153 failed, 0 timed out, 2.6s
 fail html/webappapis/scripting/events/event-handler-attributes-body-alt.html @wpt.html 118 tests, 36 passed, 82 failed, 0 timed out, 1.4s
 fail html/webappapis/scripting/events/event-handler-attributes-body-window.html @wpt.html 140 tests, 36 passed, 104 failed, 0 timed out, 1.7s
@@ -8380,7 +8380,7 @@ fail html/webappapis/scripting/events/event-handler-processing-algorithm-error/w
 skip html/webappapis/scripting/events/event-handler-processing-algorithm-error/workerglobalscope-runtime-error.worker.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/webappapis/scripting/events/event-handler-processing-algorithm-error/workerglobalscope-synthetic-errorevent.worker.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/webappapis/scripting/events/event-handler-processing-algorithm-error/workerglobalscope-synthetic-event.worker.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/webappapis/scripting/events/event-handler-processing-algorithm-manual.html @wpt.html 4 tests, 0 passed, 0 failed, 4 timed out, 1.4s
+skip html/webappapis/scripting/events/event-handler-processing-algorithm-manual.html @wpt.html manual test: needs a user
 fail html/webappapis/scripting/events/event-handler-processing-algorithm.html @wpt.html 7 tests, 2 passed, 5 failed, 0 timed out, 0.5s
 fail html/webappapis/scripting/events/event-handler-removal.window.js @wpt.html 5 tests, 2 passed, 3 failed, 0 timed out, 0.6s
 fail html/webappapis/scripting/events/event-handler-sourcetext.html @wpt.html 5 tests, 0 passed, 5 failed, 0 timed out, 0.4s
@@ -8457,7 +8457,7 @@ fail html/webappapis/system-state-and-capabilities/the-navigator-object/historic
 fail html/webappapis/system-state-and-capabilities/the-navigator-object/navigator-window-controls-overlay.tentative.html @wpt.html 7 tests, 0 passed, 7 failed, 0 timed out, 0.5s
 fail html/webappapis/system-state-and-capabilities/the-navigator-object/navigator.any.js @wpt.html 12 tests, 2 passed, 10 failed, 0 timed out, 0.6s
 fail html/webappapis/system-state-and-capabilities/the-navigator-object/navigator_user_agent.https.tentative.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.5s
-fail html/webappapis/system-state-and-capabilities/the-navigator-object/navigatorcookies-cookieenabled-false-manual.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
+skip html/webappapis/system-state-and-capabilities/the-navigator-object/navigatorcookies-cookieenabled-false-manual.html @wpt.html manual test: needs a user
 fail html/webappapis/system-state-and-capabilities/the-navigator-object/navigatorlanguage.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail html/webappapis/system-state-and-capabilities/the-navigator-object/per-global.window.js @wpt.html 8 tests, 4 passed, 4 failed, 0 timed out, 2.0s
 fail html/webappapis/system-state-and-capabilities/the-navigator-object/plugins-and-mimetypes.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.9s
@@ -8487,4 +8487,4 @@ skip html/webappapis/user-prompts/newline-normalization-manual.html @wpt.html 0 
 fail html/webappapis/user-prompts/print-during-beforeunload.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail html/webappapis/user-prompts/print-during-unload.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail html/webappapis/user-prompts/print-in-detached-frame.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/webappapis/user-prompts/print-manual.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.8s
+skip html/webappapis/user-prompts/print-manual.html @wpt.html manual test: needs a user
