@@ -220,7 +220,7 @@ Gate: `css/css-viewport` scope green against its expectations; no regression in
 | 2. Events and ordering | **done, partial** (2026-12-22) | non-manual `visual-viewport/` set | 18 pass; 3 fail (pinch zoom, popup viewport) |
 | 3. Meta viewport | **done, partial** (2026-12-22) | `css/css-device-adapt` | 7 files pass whole; width in `zip-layout` still reads numbers only |
 | 4. Segments | **in progress** (2026-12-22) | `viewport/`, `viewport-segments/` | `viewport/` 1/1, segments property and change event pass; `env()` file fails |
-| 5. Units and zoom | **in progress** (2026-12-22) | `css/css-viewport`, `cssom-view` | harness 16 pass, 18 fail (zoom parsing/computed/sign, line-height, text-indent, word-spacing pass); layout zoom not done |
+| 5. Units and zoom | **in progress** (2026-12-22) | `css/css-viewport`, `cssom-view` | harness 19 pass, 15 fail (zoom parsing/computed/sign, computed lengths and inherit/svg computed style pass); layout zoom not done |
 
 Every step keeps the same ritual as the other areas: the filtered run before
 the change is the failing test (§16), then the TypeScript checks in `zip-js/`

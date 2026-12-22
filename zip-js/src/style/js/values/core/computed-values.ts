@@ -577,6 +577,8 @@ export function specifiedSvgValue(element: Element, name: string, depth: number)
     var normalized;
     if (name === 'width' || name === 'height') {
       normalized = normalizeLength(def, text, mode, { fontSize: 16 });
+    } else if (name === 'filter' && /^[a-z-]+\(/i.test(text)) {
+      normalized = text;
     } else {
       if (name === 'path-length' && /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) {
         text += 'px';

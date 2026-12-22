@@ -21,4 +21,8 @@
   sign comparison). The realm computed style always carries `zoom`, defaulting
   to `1`. Computed `line-height`, `text-indent`, `word-spacing`,
   `letter-spacing` and `tab-size` resolve lengths, percentages and the
-  inherited `lh`/`rlh` line heights, and resolve `inherit`/`initial`.
+  inherited `lh`/`rlh` line heights, and resolve `inherit`/`initial`
+  (`values/core/text-lengths.ts`). CSS-wide keywords on any declared property
+  resolve to the parent computed value or the property initial value; the
+  `filter` property accepts CSS filter functions on SVG elements and
+  `CSS.supports` accepts CSS-wide keywords for any known property.

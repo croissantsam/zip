@@ -380,6 +380,8 @@ export function prepareDeclaration(
   if (color !== undefined) return color;
   var size = checkSize(name, text);
   if (size !== undefined) return size;
+  // CSS filter functions on an SVG element are not the SVG marker keywords.
+  if (name === 'filter' && /^[a-z-]+\(/i.test(text) && balanced(text)) return text;
   var def = SVG_DEFS[name];
   if (def === undefined) return text;
   var isSvg = element !== null && element !== undefined && element.namespaceURI === SVG_NS;

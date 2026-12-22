@@ -57,6 +57,7 @@ import {
 import type { StyleItem } from './computed-values';
 import { CSSStyleDeclaration } from './declaration';
 import { computedFor } from './computed-style';
+import { computedTextLengths, pxValue } from './text-lengths';
 import { computedZoomValue } from './zoom-value';
 
 export function backgroundShorthandColor(raw: unknown): string | null {
@@ -194,18 +195,64 @@ export function computedItems(element: Element, pseudo: string): StyleItem[] {
   return result;
 }
 
+function isInheritedProperty(name: string): boolean {
+  var names = (
+    'border-collapse border-spacing color cursor direction font font-family font-size ' +
+    'font-style font-variant font-weight letter-spacing line-height list-style ' +
+    'list-style-position list-style-type quotes tab-size text-align text-indent ' +
+    'text-transform visibility white-space word-spacing writing-mode'
+  ).split(' ');
+  return names.indexOf(name) !== -1;
+}
+
+function initialComputedValue(name: string, keyword: string): string {
+  var def = SVG_DEFS[name];
+  if (def !== undefined) return def.initial;
+  var initialValues: Record<string, string> = {
+    width: 'auto',
+    height: 'auto',
+    'min-width': 'auto',
+    'min-height': 'auto',
+    'max-width': 'none',
+    'max-height': 'none',
+    margin: '0px',
+    'margin-top': '0px',
+    'margin-right': '0px',
+    'margin-bottom': '0px',
+    'margin-left': '0px',
+    padding: '0px',
+    'padding-top': '0px',
+    'padding-right': '0px',
+    'padding-bottom': '0px',
+    'padding-left': '0px',
+    top: 'auto',
+    right: 'auto',
+    bottom: 'auto',
+    left: 'auto',
+    inset: 'auto',
+    'border-width': 'medium',
+    'border-spacing': '0px',
+    'box-shadow': 'none',
+    filter: 'none',
+    'line-height': 'normal',
+    'scroll-padding': 'auto',
+    'scroll-margin': '0px',
+    'text-decoration-thickness': 'auto',
+    'text-shadow': 'none',
+    'text-underline-offset': 'auto',
+    '-webkit-text-stroke-width': '0px',
+    'stroke-width': '1px',
+  };
+  var initial = initialValues[name];
+  return initial === undefined ? keyword : initial;
+}
+
 function parentComputedValue(element: Element, name: string): string | null {
   var parentNode = element.parentNode;
   if (parentNode === null || parentNode === undefined || parentNode.nodeType !== 1) return null;
   var parentItems = itemsOf(computedFor(parentNode as Element, ''));
   var position = find(parentItems, name);
   return position === -1 ? null : parentItems[position]!.value;
-}
-
-function pxValue(value: string | null): number | null {
-  if (value === null) return null;
-  var match = /^(-?\d+(?:\.\d+)?)px$/.exec(value.trim());
-  return match === null ? null : Number(match[1]);
 }
 
 function rootLineHeightOf(element: Element, rootFontSize: number): number {
@@ -237,6 +284,35 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   var inline = inlineItemsFor(element);
   for (var at = 0; at < inline.length; at++) {
     put(items, inline[at]!.name, inline[at]!.value, inline[at]!.important);
+  }
+  // Resolve the CSS-wide keywords on every declared property. `inherit` and
+  // `unset` on an inherited property take the parent's computed value;
+  // `initial`, `revert` and the other keywords take the initial value.
+  for (var wideIndex = 0; wideIndex < items.length; wideIndex++) {
+    var wideItem = items[wideIndex]!;
+    var wideLower = String(wideItem.value).trim().toLowerCase();
+    if (
+      wideLower !== 'inherit' &&
+      wideLower !== 'initial' &&
+      wideLower !== 'unset' &&
+      wideLower !== 'revert' &&
+      wideLower !== 'revert-layer'
+    ) {
+      continue;
+    }
+    if (wideLower !== 'initial' && wideLower !== 'revert' && wideLower !== 'revert-layer') {
+      if (wideLower === 'inherit' || isInheritedProperty(wideItem.name)) {
+        var wideParent = parentComputedValue(element, wideItem.name);
+        if (
+          wideParent !== null &&
+          !/^(?:inherit|initial|unset|revert|revert-layer)$/i.test(wideParent.trim())
+        ) {
+          wideItem.value = wideParent;
+          continue;
+        }
+      }
+    }
+    wideItem.value = initialComputedValue(wideItem.name, wideLower);
   }
   var zoomPosition = find(items, 'zoom');
   if (zoomPosition === -1) {
@@ -591,100 +667,16 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     }
     if (mathTag === 'math') mathRootDefaults(items, preFontSize);
   }
-  // Computed values of the text lengths, `line-height` and `tab-size` under
-  // the element's own font size and the inherited line height. `lh` and `rlh`
-  // read the inherited and root line heights.
   if (element.namespaceURI !== SVG_NS) {
-    var textCtx = {
-      fontSize: preFontSize,
-      rootFontSize: preRootFontSize,
-      lineHeight: pxValue(parentComputedValue(element, 'line-height')) ?? preFontSize * 1.2,
-      rootLineHeight: rootLineHeightOf(element, preRootFontSize),
-      viewport: {
-        width: globalThis.innerWidth || 1024,
-        height: globalThis.innerHeight || 768,
+    computedTextLengths(
+      items,
+      preFontSize,
+      preRootFontSize,
+      function (name: string): string | null {
+        return parentComputedValue(element, name);
       },
-      resolvePercent: false,
-    };
-    function resolved(raw: string | null, name: string, initial: string): string | null {
-      if (raw === null) {
-        var inheritedValue = parentComputedValue(element, name);
-        return inheritedValue === null ? initial : inheritedValue;
-      }
-      var lower = raw.trim().toLowerCase();
-      if (lower === 'inherit' || lower === 'unset') {
-        return parentComputedValue(element, name) ?? initial;
-      }
-      if (lower === 'initial' || lower === 'revert' || lower === 'revert-layer') return initial;
-      return raw;
-    }
-    var linePosition = find(items, 'line-height');
-    var lineRaw = resolved(
-      linePosition === -1 ? null : items[linePosition]!.value,
-      'line-height',
-      'normal',
+      rootLineHeightOf(element, preRootFontSize),
     );
-    if (lineRaw !== null) {
-      var lowerLine = lineRaw.trim().toLowerCase();
-      if (lowerLine === 'normal') {
-        put(items, 'line-height', 'normal', false);
-      } else {
-        var linePx = lineHeightPx(lineRaw, preFontSize, textCtx.lineHeight, textCtx.rootLineHeight);
-        if (linePx !== null) put(items, 'line-height', fmtNum(linePx) + 'px', false);
-        else if (/^[+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(lowerLine)) {
-          put(items, 'line-height', fmtNum(Number(lowerLine)), false);
-        }
-      }
-    }
-    var ownLinePosition = find(items, 'line-height');
-    var ownLinePx = ownLinePosition === -1 ? null : pxValue(items[ownLinePosition]!.value);
-    if (ownLinePx !== null) textCtx.lineHeight = ownLinePx;
-    var textLengthNames: Array<{ name: string; initial: string; allowNormal: boolean }> = [
-      { name: 'text-indent', initial: '0px', allowNormal: false },
-      { name: 'word-spacing', initial: '0px', allowNormal: true },
-      { name: 'letter-spacing', initial: 'normal', allowNormal: true },
-    ];
-    for (var tl = 0; tl < textLengthNames.length; tl++) {
-      var entry = textLengthNames[tl]!;
-      var position = find(items, entry.name);
-      var rawLength = resolved(
-        position === -1 ? null : items[position]!.value,
-        entry.name,
-        entry.initial,
-      );
-      if (rawLength === null) continue;
-      var lowerLength = rawLength.trim().toLowerCase();
-      if (lowerLength === 'normal' && entry.allowNormal) {
-        put(items, entry.name, 'normal', false);
-        continue;
-      }
-      var def: SvgDef = {
-        kind: 'length',
-        initial: entry.initial,
-        allowUnitlessZero: true,
-        allowPercent: entry.name !== 'letter-spacing' && entry.name !== 'word-spacing',
-      };
-      var normalizedLength = normalizeLength(def, rawLength, 'computed', textCtx);
-      if (normalizedLength !== null) put(items, entry.name, normalizedLength, false);
-    }
-    var tabPosition = find(items, 'tab-size');
-    if (tabPosition !== -1) {
-      var tabRaw = resolved(items[tabPosition]!.value, 'tab-size', '8');
-      if (tabRaw !== null) {
-        var lowerTab = tabRaw.trim().toLowerCase();
-        if (/^[+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(lowerTab)) {
-          put(items, 'tab-size', fmtNum(Number(lowerTab)), false);
-        } else {
-          var tabLength = normalizeLength(
-            { kind: 'length', initial: '8', allowUnitlessZero: true },
-            tabRaw,
-            'computed',
-            textCtx,
-          );
-          if (tabLength !== null) put(items, 'tab-size', tabLength, false);
-        }
-      }
-    }
   }
   if (find(items, 'font-family') === -1) {
     var inheritedFamily = inheritedFontFamilyOf(element);

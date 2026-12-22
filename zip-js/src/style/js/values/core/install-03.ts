@@ -318,6 +318,10 @@ export function installPart3(): void {
     var text = value === null || value === undefined ? '' : String(value).trim();
     if (text === '') return false;
     if (name === 'glyph-orientation-horizontal') return false;
+    if (/^(?:inherit|initial|unset|revert|revert-layer)$/i.test(text)) {
+      return SVG_DEFS[name] !== undefined || PROPERTIES.indexOf(name) !== -1;
+    }
+    if (name === 'filter' && text !== 'none') return /^[a-z-]+\(/i.test(text);
     if (SVG_DEFS[name] === undefined) return PROPERTIES.indexOf(name) !== -1;
     if (name === 'marker') return normalizePaint(text, { single: true } as SvgDef) !== null;
     return normalizeSvgSpecified(name, text, 'specified') !== null;
