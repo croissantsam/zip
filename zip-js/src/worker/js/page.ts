@@ -394,8 +394,7 @@ import {
           ? (options as { extendedLifetime?: unknown }).extendedLifetime
           : undefined;
       extendedLifetime = extendedValue === true;
-      sharedKey =
-        partitionSite() + '\n' + pageOrigin() + '\n' + href + '\n' + workerName;
+      sharedKey = partitionSite() + '\n' + pageOrigin() + '\n' + href + '\n' + workerName;
       var existing = zipHost.__zipSharedWorkerLookup(
         sharedKey,
         isModule,
@@ -761,7 +760,13 @@ import {
       if (target === undefined) return;
     } else {
       var worker = workers.get(id);
-      if (worker === undefined) return;
+      if (worker === undefined) {
+        var swDeliver = (globalThis as unknown as Record<string, unknown>)['__zipSwDeliver'];
+        if (typeof swDeliver === 'function') {
+          (swDeliver as (id: unknown, data: unknown, ports: unknown) => void)(id, data, ports);
+        }
+        return;
+      }
       target = workerTarget(worker);
     }
     var list = Array.isArray(ports) ? ports : [];

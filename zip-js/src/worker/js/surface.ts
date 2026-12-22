@@ -497,10 +497,20 @@ interface ZipWorkerPort {
   }
   zipHost.__zipWorkerOnMessage = function (data, ports, clientId) {
     var list = Array.isArray(ports) ? ports : [];
+    var source = undefined;
+    var sourceLookup = (globalThis as unknown as Record<string, unknown>)['__zipSwClientSource'];
+    if (typeof sourceLookup === 'function') {
+      source = (sourceLookup as (id: unknown) => unknown)(Number(clientId) || 0);
+    }
     var event = new globalThis.MessageEvent('message', {
       data: restoreFileLists(data, list),
       ports: list,
+      source: source,
     });
+    var adapt = (globalThis as unknown as Record<string, unknown>)['__zipSwAdaptMessage'];
+    if (typeof adapt === 'function') {
+      (adapt as (event: unknown) => void)(event);
+    }
     if ((zipHost as unknown as ZipWorkerScopeGlobals).__zipWorkerShared === true) {
       var port = sharedPorts.get(Number(clientId) || 0);
       if (port === undefined) return;

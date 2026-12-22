@@ -655,6 +655,17 @@ pub(crate) fn worker_post_to_worker(
     });
 }
 
+/// Runs `__zipDetachBuffer`: detaches one transferred ArrayBuffer.
+pub(crate) fn worker_detach_buffer(
+    _scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    if let Ok(buffer) = Local::<v8::ArrayBuffer>::try_from(arguments.get(0)) {
+        let _ = buffer.detach(None);
+    }
+}
+
 /// Runs `__zipWorkerAddClient` on the page: registers one shared worker client
 /// and fires its `connect` event in the worker realm.
 pub(crate) fn worker_add_client(

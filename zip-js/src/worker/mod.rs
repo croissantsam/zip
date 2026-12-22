@@ -40,8 +40,8 @@ pub(crate) use messaging::{
     locks_release_owner, locks_set_release,
 };
 use messaging::{
-    shared_worker_lookup, shared_worker_register, worker_add_client, worker_post_to_worker,
-    worker_terminate, worker_timer_fire,
+    shared_worker_lookup, shared_worker_register, worker_add_client, worker_detach_buffer,
+    worker_post_to_worker, worker_terminate, worker_timer_fire,
 };
 
 /// Installs the page-side `Worker` class and its host bridge in one realm.
@@ -53,5 +53,6 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::set_function(scope, "__zipSharedWorkerLookup", shared_worker_lookup);
     crate::js_modules::set_function(scope, "__zipSharedWorkerRegister", shared_worker_register);
     crate::js_modules::set_function(scope, "__zipWorkerTimerFire", worker_timer_fire);
+    crate::js_modules::set_function(scope, "__zipDetachBuffer", worker_detach_buffer);
     crate::js_modules::run(scope, "src/worker/js/page.js")
 }

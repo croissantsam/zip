@@ -118,9 +118,15 @@ export function createEvent(interfaceName: unknown) {
 // a port to check the listener order of such a target.
 export var PORT_PEERS = new WeakMap();
 
+var pendingLaterTasks = 0;
 export function laterTask(callback: unknown) {
   if (typeof globalThis.setTimeout === 'function') {
-    globalThis.setTimeout(callback as () => void, 0);
+    var delay = pendingLaterTasks;
+    pendingLaterTasks += 1;
+    globalThis.setTimeout(function () {
+      if (pendingLaterTasks > 0) pendingLaterTasks -= 1;
+      (callback as () => void)();
+    }, delay);
     return;
   }
   void Promise.resolve().then(callback as () => void);
@@ -256,6 +262,56 @@ function clonePort(port: unknown): unknown {
   return clone;
 }
 
+function clonePortMessage(
+  value: unknown,
+  seen: Map<object, unknown>,
+  transfers: unknown[],
+  detach: unknown[],
+): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  var key = value as object;
+  var existing = seen.get(key);
+  if (existing !== undefined) return existing;
+  if (value instanceof ArrayBuffer) {
+    if (transfers.indexOf(value) >= 0) detach.push(value);
+    var bufferCopy = value.slice(0);
+    seen.set(key, bufferCopy);
+    return bufferCopy;
+  }
+  if (ArrayBuffer.isView(value)) {
+    var view = value as { buffer: ArrayBuffer; byteOffset: number; byteLength: number };
+    var copied = clonePortMessage(view.buffer, seen, transfers, detach) as ArrayBuffer;
+    var cloned: unknown;
+    if (Object.prototype.toString.call(value) === '[object DataView]') {
+      cloned = new DataView(copied, view.byteOffset, view.byteLength);
+    } else {
+      var Ctor = (value as { constructor: new (b: ArrayBuffer, o: number, l: number) => unknown })
+        .constructor;
+      cloned = new Ctor(copied, view.byteOffset, (value as { length?: number }).length as number);
+    }
+    seen.set(key, cloned);
+    return cloned;
+  }
+  if (Array.isArray(value)) {
+    var copy: unknown[] = [];
+    seen.set(key, copy);
+    for (var index = 0; index < value.length; index += 1) {
+      if (index in value) copy[index] = clonePortMessage(value[index], seen, transfers, detach);
+    }
+    return copy;
+  }
+  var proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return value;
+  var plain: Record<string, unknown> = {};
+  seen.set(key, plain);
+  var keys = Object.keys(value as Record<string, unknown>);
+  for (var keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
+    var name = keys[keyIndex]!;
+    plain[name] = clonePortMessage((value as Record<string, unknown>)[name], seen, transfers, detach);
+  }
+  return plain;
+}
+
 // A message reaches the other port in a later task, as the HTML standard has
 // it, so a listener of the sending script does not see it during the call.
 MessagePort.prototype.postMessage = function (this: object, message: unknown, transfer?: unknown) {
@@ -265,6 +321,7 @@ MessagePort.prototype.postMessage = function (this: object, message: unknown, tr
     return;
   }
   var ports: unknown[] = [];
+  var transfers: unknown[] = [];
   var items = readTransfer(transfer);
   for (var index = 0; index < items.length; index += 1) {
     var item = items[index];
@@ -277,13 +334,26 @@ MessagePort.prototype.postMessage = function (this: object, message: unknown, tr
       ports.push(clonePort(item));
       continue;
     }
-    if (ArrayBuffer.isView(item) || item instanceof ArrayBuffer) continue;
+    if (item instanceof ArrayBuffer) {
+      transfers.push(item);
+      continue;
+    }
+    if (ArrayBuffer.isView(item)) continue;
     throw new DOMException('The object cannot be transferred.', 'DataCloneError');
   }
+  var detach: unknown[] = [];
+  var cloned = clonePortMessage(message, new Map<object, unknown>(), transfers, detach);
   var event = new (MessageEvent as unknown as new (
     type: string,
     init?: EventInitDict,
-  ) => EventLike)('message', { data: message, ports: ports });
+  ) => EventLike)('message', { data: cloned, ports: ports });
+  var detachBuffer = (zipHost as unknown as { __zipDetachBuffer?: (b: unknown) => void })
+    .__zipDetachBuffer;
+  if (typeof detachBuffer === 'function') {
+    for (var detachIndex = 0; detachIndex < detach.length; detachIndex += 1) {
+      detachBuffer(detach[detachIndex]);
+    }
+  }
   laterTask(function () {
     if (PORT_CLOSED.has(peer)) return;
     peer.dispatchEvent(event);

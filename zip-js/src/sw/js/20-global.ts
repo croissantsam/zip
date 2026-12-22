@@ -7,21 +7,31 @@ import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
+  interface WorkerDataLike {
+    state: string;
+    scriptURL: string;
+    scope: string;
+    key: number;
+  }
+  interface RegistrationDataLike {
+    scope: string;
+    [key: string]: unknown;
+  }
   interface SwInternal {
-    makeWorkerPair: (
-      scope: string,
-      scriptURL: string,
-    ) => {
-      worker: object;
-      registration: object;
-    };
-    workerTransition: (worker: object, state: string, kind: string) => void;
+    workerData: () => WorkerDataLike | null;
+    workerWrapper: (data: WorkerDataLike) => object;
+    registrationWrapper: (record: RegistrationDataLike) => object;
+    skipWaiting: (data: WorkerDataLike) => Promise<undefined>;
+    clientsClaim: () => Promise<undefined>;
+    matchAllClients: (includeUncontrolled: boolean) => object[];
+    getClient: (id: unknown) => object | undefined;
     newEvent: (type: string) => Event;
   }
   interface SwHost {
     __zipWorkerService?: boolean;
     __zipWorkerUrl?: string;
     __zipSwScope?: string;
+    __zipSwWorkerKey?: number;
     __zipSwInternal?: SwInternal;
   }
 
@@ -31,7 +41,6 @@ import { host as zipHost } from 'zip:host';
   var workerScope = (globalThis as { WorkerGlobalScope?: { prototype: object } }).WorkerGlobalScope;
   if (internal === undefined || workerScope === undefined) return;
   var eventCtor = globalThis.Event as unknown as { prototype: object };
-  var eventProto = eventCtor.prototype;
 
   function installInterface(name: string, ctor: unknown, parentCtor: unknown): object {
     var parent = parentCtor as { prototype: object } | null;
@@ -88,13 +97,27 @@ import { host as zipHost } from 'zip:host';
     });
   }
   function defineHandler(proto: object, handlers: WeakMap<object, unknown>, name: string): void {
+    var type = name.slice(2);
     Object.defineProperty(proto, name, {
       get: function (this: object) {
         var handler = handlers.get(this);
         return handler === undefined ? null : handler;
       },
       set: function (this: object, value: unknown) {
-        handlers.set(this, typeof value === 'function' ? value : null);
+        var previous = handlers.get(this);
+        if (typeof previous === 'function') {
+          try {
+            globalThis.removeEventListener(type, previous as EventListener);
+          } catch (error) {}
+        }
+        if (typeof value === 'function') {
+          handlers.set(this, value);
+          try {
+            globalThis.addEventListener(type, value as EventListener);
+          } catch (error) {}
+        } else {
+          handlers.set(this, null);
+        }
       },
       enumerable: true,
       configurable: true,
@@ -108,6 +131,21 @@ import { host as zipHost } from 'zip:host';
   var lifecycleRecords = new WeakMap<object, LifecycleRecord>();
   var pendingCount = 0;
 
+  function trackWaitUntil(self: object, f: unknown): void {
+    var found = lifecycleRecords.get(self);
+    if (found === undefined) {
+      lifecycleRecords.set(self, { pending: 0 });
+      found = lifecycleRecords.get(self)!;
+    }
+    found.pending += 1;
+    pendingCount += 1;
+    var record = found;
+    var settle = function (): void {
+      if (record.pending > 0) record.pending -= 1;
+      if (pendingCount > 0) pendingCount -= 1;
+    };
+    Promise.resolve(f as PromiseLike<unknown>).then(settle, settle);
+  }
   function ExtendableEvent() {
     throw new TypeError('Illegal constructor');
   }
@@ -127,16 +165,33 @@ import { host as zipHost } from 'zip:host';
           "Failed to execute 'waitUntil' on 'ExtendableEvent': Illegal invocation.",
         );
       }
-      var record = found;
-      record.pending += 1;
-      pendingCount += 1;
-      var settle = function (): void {
-        if (record.pending > 0) record.pending -= 1;
-        if (pendingCount > 0) pendingCount -= 1;
-      };
-      Promise.resolve(f as PromiseLike<unknown>).then(settle, settle);
+      trackWaitUntil(this, f);
     },
   );
+  Object.defineProperty(globalThis, '__zipSwAdaptMessage', {
+    value: function (event: object): void {
+      if (lifecycleRecords.has(event) || Object.prototype.hasOwnProperty.call(event, 'waitUntil')) {
+        return;
+      }
+      Object.defineProperty(event, 'waitUntil', {
+        value: function (this: object, f: unknown) {
+          if (arguments.length < 1) {
+            throw new TypeError(
+              "Failed to execute 'waitUntil' on 'ExtendableEvent': 1 argument required.",
+            );
+          }
+          trackWaitUntil(event, f);
+        },
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+      lifecycleRecords.set(event, { pending: 0 });
+    },
+    writable: false,
+    enumerable: false,
+    configurable: false,
+  });
 
   function InstallEvent() {
     throw new TypeError('Illegal constructor');
@@ -204,15 +259,17 @@ import { host as zipHost } from 'zip:host';
     if (arguments.length < 1) {
       throw new TypeError("Failed to execute 'get' on 'Clients': 1 argument required.");
     }
-    void id;
-    return Promise.resolve(undefined);
+    return Promise.resolve(internal!.getClient(id));
   });
   defineMethod(
     clientsProto,
     'matchAll',
     function matchAll(options: unknown) {
-      void options;
-      return Promise.resolve([]);
+      var includeUncontrolled = false;
+      if (options !== undefined && options !== null && typeof options === 'object') {
+        includeUncontrolled = (options as { includeUncontrolled?: unknown }).includeUncontrolled === true;
+      }
+      return Promise.resolve(internal!.matchAllClients(includeUncontrolled));
     },
     0,
   );
@@ -224,26 +281,25 @@ import { host as zipHost } from 'zip:host';
     return Promise.resolve(null);
   });
   defineMethod(clientsProto, 'claim', function claim() {
-    return Promise.resolve(undefined);
+    return internal!.clientsClaim();
   });
   var clients = Object.create(clientsProto) as object;
 
   // ---- ServiceWorkerGlobalScope --------------------------------------------
+  var data = internal.workerData();
   var scope = String(host.__zipSwScope || '');
   var scriptURL = String(host.__zipWorkerUrl || '');
-  var pair = internal.makeWorkerPair(scope, scriptURL);
-  var selfWorker = pair.worker;
-  var registration = pair.registration;
+  var selfWorker = data !== null ? internal.workerWrapper(data) : null;
+  var registration =
+    data !== null
+      ? internal.registrationWrapper((data as unknown as { record: RegistrationDataLike }).record)
+      : null;
   var handlers = new WeakMap<object, unknown>();
 
   function ServiceWorkerGlobalScope() {
     throw new TypeError('Illegal constructor');
   }
-  var swProto = installInterface(
-    'ServiceWorkerGlobalScope',
-    ServiceWorkerGlobalScope,
-    (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope,
-  );
+  var swProto = installInterface('ServiceWorkerGlobalScope', ServiceWorkerGlobalScope, workerScope);
   function globalGetter(name: string, get: () => unknown): void {
     if (get.name !== 'get ' + name) {
       Object.defineProperty(get, 'name', { value: 'get ' + name, configurable: true });
@@ -264,39 +320,65 @@ import { host as zipHost } from 'zip:host';
     return selfWorker;
   });
   defineMethod(swProto, 'skipWaiting', function skipWaiting() {
-    return Promise.resolve(undefined);
+    if (data === null) return Promise.resolve(undefined);
+    return internal!.skipWaiting(data);
   });
+  function installGlobalHandler(name: string): void {
+    var type = name.slice(2);
+    Object.defineProperty(globalThis, name, {
+      get: function () {
+        var handler = handlers.get(globalThis as object);
+        return handler === undefined ? null : handler;
+      },
+      set: function (value: unknown) {
+        var previous = handlers.get(globalThis as object);
+        if (typeof previous === 'function') {
+          try {
+            globalThis.removeEventListener(type, previous as EventListener);
+          } catch (error) {}
+        }
+        if (typeof value === 'function') {
+          handlers.set(globalThis as object, value);
+          try {
+            globalThis.addEventListener(type, value as EventListener);
+          } catch (error) {}
+        } else {
+          handlers.set(globalThis as object, null);
+        }
+      },
+      enumerable: true,
+      configurable: true,
+    });
+  }
   defineHandler(swProto, handlers, 'oninstall');
   defineHandler(swProto, handlers, 'onactivate');
   defineHandler(swProto, handlers, 'onfetch');
   defineHandler(swProto, handlers, 'onmessage');
   defineHandler(swProto, handlers, 'onmessageerror');
+  installGlobalHandler('oninstall');
+  installGlobalHandler('onactivate');
+  installGlobalHandler('onfetch');
+  installGlobalHandler('onmessage');
+  installGlobalHandler('onmessageerror');
   Object.setPrototypeOf(globalThis, swProto);
 
   function dispatchLocal(type: string, event: Event): void {
     var target = globalThis as unknown as {
       dispatchEvent?: (event: Event) => boolean;
-      [key: string]: unknown;
     };
-    if (typeof target.dispatchEvent === 'function') target.dispatchEvent(event);
-    var handler = target['on' + type];
-    if (typeof handler === 'function') {
-      (handler as (this: object, event: Event) => unknown).call(globalThis, event);
+    if (typeof target.dispatchEvent === 'function') {
+      try {
+        target.dispatchEvent(event);
+      } catch (error) {}
     }
+    void type;
   }
 
   var dispatchLifecycle = function (kind: string): void {
     if (kind === 'install' || kind === 'activate') {
-      var state = kind === 'install' ? 'installing' : 'activating';
-      internal!.workerTransition(selfWorker, state, kind);
       var event = makeLifecycleEvent(kind);
       dispatchLocal(kind, event as unknown as Event);
       return;
-    }
-    if (kind === 'installed') {
-      internal!.workerTransition(selfWorker, 'installed', 'installed');
-    } else if (kind === 'activated') {
-      internal!.workerTransition(selfWorker, 'activated', 'activated');
     }
   };
   var pendingReporter = function (): number {
@@ -314,4 +396,6 @@ import { host as zipHost } from 'zip:host';
     enumerable: false,
     configurable: false,
   });
+  void scope;
+  void scriptURL;
 })();

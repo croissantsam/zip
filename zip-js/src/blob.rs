@@ -121,9 +121,11 @@ const CLASSES: &str = r#"
       return new Uint8Array(0);
     }
     if (value instanceof ArrayBuffer) {
+      if (value.byteLength === 0) return new Uint8Array(0);
       return new Uint8Array(value);
     }
     if (ArrayBuffer.isView(value)) {
+      if (value.byteLength === 0) return new Uint8Array(0);
       return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
     }
     return encodeUtf8(String(value));

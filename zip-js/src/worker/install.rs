@@ -98,6 +98,7 @@ pub(crate) fn worker_create(
             outside: &page,
             service_worker: false,
             scope: "",
+            worker_key: 0,
         },
     ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
@@ -122,6 +123,7 @@ pub(crate) fn spawn_service_worker(
     url: &str,
     outside: Option<&str>,
     scope_href: &str,
+    worker_key: u64,
 ) -> Result<u64, ServiceWorkerStartError> {
     let loaded = load_worker_script(
         url,
@@ -151,6 +153,7 @@ pub(crate) fn spawn_service_worker(
             outside: outside.unwrap_or(""),
             service_worker: true,
             scope: scope_href,
+            worker_key,
         },
     )
     .map_err(|_| ServiceWorkerStartError::Script)
@@ -303,6 +306,8 @@ struct WorkerInstall<'a> {
     service_worker: bool,
     /// The registration scope of a service worker.
     scope: &'a str,
+    /// The shared registry key of a service worker record.
+    worker_key: u64,
 }
 
 /// Creates the realm of one worker and starts its script.
@@ -323,6 +328,7 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         outside,
         service_worker,
         scope: worker_scope,
+        worker_key,
     } = install;
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
@@ -354,6 +360,7 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
             credentials,
             service_worker,
             worker_scope,
+            worker_key,
             id,
         )?;
         if let Some(host) = crate::js_modules::host(scope) {
@@ -434,6 +441,7 @@ fn install_worker(
     credentials: &str,
     service_worker: bool,
     worker_scope: &str,
+    worker_key: u64,
     worker_id: u64,
 ) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/worker/js/preamble.js")?;
@@ -528,6 +536,13 @@ fn install_worker(
                 scope,
                 key.into(),
                 v8::Number::new(scope, worker_id as f64).into(),
+            );
+        }
+        if let Some(key) = string(scope, "__zipSwWorkerKey") {
+            host.set(
+                scope,
+                key.into(),
+                v8::Number::new(scope, worker_key as f64).into(),
             );
         }
     }

@@ -25,6 +25,10 @@ use v8::{
 static STORE: crate::realm_local::RealmLocal<RefCell<Option<Global<Object>>>> =
     crate::realm_local::RealmLocal::new(Default::default);
 
+/// The service worker registration registry shared by every realm of the page.
+static REGISTRY: crate::realm_local::RealmLocal<RefCell<Option<Global<Object>>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+
 /// Installs the service worker and Cache Storage classes into one realm.
 ///
 /// The first realm of a page makes the store; every later frame or worker
@@ -43,6 +47,24 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         && let Some(key) = crate::bindings::string(scope, "__zipCacheStore")
     {
         host.set(scope, key.into(), store.into());
+    }
+    let existing_registry = REGISTRY.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|registry| Local::new(scope, registry))
+    });
+    let registry = match existing_registry {
+        Some(registry) => registry,
+        None => {
+            let registry = Object::new(scope);
+            REGISTRY.with(|cell| *cell.borrow_mut() = Some(Global::new(scope, registry)));
+            registry
+        }
+    };
+    if let Some(host) = crate::js_modules::host(scope)
+        && let Some(key) = crate::bindings::string(scope, "__zipSwRegistry")
+    {
+        host.set(scope, key.into(), registry.into());
     }
     crate::js_modules::set_function(scope, "__zipSwCreate", sw_create);
     crate::js_modules::set_function(scope, "__zipSwDispatch", sw_dispatch);
@@ -69,6 +91,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
 /// Releases the shared cache store when the page realm closes.
 pub(crate) fn clear() {
     STORE.clear_active();
+    REGISTRY.clear_active();
 }
 
 /// Runs `__zipSwCreate`: opens a service worker realm for a script URL.
@@ -80,8 +103,10 @@ fn sw_create(
     let url = arguments.get(0).to_rust_string_lossy(scope);
     let page = arguments.get(1).to_rust_string_lossy(scope);
     let scope_href = arguments.get(2).to_rust_string_lossy(scope);
+    let worker_key = arguments.get(3).number_value(scope).unwrap_or(0.0) as u64;
     let outside = (!page.is_empty()).then_some(page.as_str());
-    let code = match crate::worker::spawn_service_worker(scope, &url, outside, &scope_href) {
+    let code =
+        match crate::worker::spawn_service_worker(scope, &url, outside, &scope_href, worker_key) {
         Ok(id) => id as i32,
         Err(crate::worker::ServiceWorkerStartError::Load) => 0,
         Err(crate::worker::ServiceWorkerStartError::Script) => -1,
