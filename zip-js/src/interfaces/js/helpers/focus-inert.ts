@@ -265,6 +265,11 @@ export function isProgrammaticallyFocusable(element: El) {
   if (name === 'input' && inputType(element) === 'hidden') return false;
   var order = parseTabIndex(plainGet(element, 'tabindex'));
   if (order !== null || plainGet(element, 'tabindex') !== null) return order !== null;
+  // The root svg element of an SVG document is focusable without tabindex.
+  if (name === 'svg' && element.namespaceURI === 'http://www.w3.org/2000/svg') {
+    var view_ = element.ownerDocument;
+    if (view_ !== null && view_ !== undefined && view_.documentElement === element) return true;
+  }
   if (delegatesFocusOf(element)) return true;
   if (
     name === 'button' ||
@@ -279,6 +284,12 @@ export function isProgrammaticallyFocusable(element: El) {
     (name === 'a' || name === 'area') &&
     typeof element.hasAttribute === 'function' &&
     element.hasAttribute('href')
+  )
+    return true;
+  if (
+    (name === 'audio' || name === 'video') &&
+    typeof element.hasAttribute === 'function' &&
+    element.hasAttribute('controls')
   )
     return true;
   return isContentEditable(element);
