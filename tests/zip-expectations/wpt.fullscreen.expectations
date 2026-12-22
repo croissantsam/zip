@@ -8,8 +8,6 @@ fail fullscreen/api/document-exit-fullscreen-nested-shadow-dom.html @wpt.fullscr
 fail fullscreen/api/document-exit-fullscreen-nested.html @wpt.fullscreen 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail fullscreen/api/document-exit-fullscreen-timing.html @wpt.fullscreen 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail fullscreen/api/document-exit-fullscreen-twice.html @wpt.fullscreen 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail fullscreen/api/document-exit-fullscreen.html @wpt.fullscreen 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail fullscreen/api/document-fullscreen-element.html @wpt.fullscreen 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail fullscreen/api/document-fullscreen-enabled-active-document.html @wpt.fullscreen 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail fullscreen/api/document-fullscreen-enabled-cross-origin.sub.html @wpt.fullscreen 4 tests, 0 passed, 4 failed, 0 timed out, 0.6s
 fail fullscreen/api/document-fullscreen-enabled-removing-allowfullscreen.sub.html @wpt.fullscreen 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s

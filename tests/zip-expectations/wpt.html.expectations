@@ -8162,9 +8162,6 @@ fail html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-7.htm
 fail html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-8.htm @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
 fail html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-9.htm @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
 fail html/the-xhtml-syntax/parsing-xhtml-documents/xml-stylesheet-blocking.xhtml @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/user-activation/activation-trigger-keyboard-enter.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.5s
-fail html/user-activation/activation-trigger-mouse-left.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.1s
-fail html/user-activation/activation-trigger-mouse-right.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.8s
 fail html/user-activation/activation-trigger-pointerevent.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 6.5s
 fail html/user-activation/consumption-crossorigin.sub.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail html/user-activation/consumption-sameorigin.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s

@@ -550,9 +550,16 @@ every command on a later microtask so a listener registered before the await
 sees the events. Seven files started to pass: `button-activate-keyup-prevented`,
 `click-behavior-optional`, `activation-trigger-keyboard-escape`,
 `no-activation-thru-escape-key`, `hidden-until-found-002`,
-`historical-search-event` and `focus-02`. The full command set of WebDriver
-(actions with multiple sources, `testdriver-actions.js`, BiDi) and the
-fullscreen consumer of transient activation are still missing.
+`historical-search-event` and `focus-02`. Then `activation-trigger-keyboard-enter`,
+`activation-trigger-mouse-left` and `activation-trigger-mouse-right` passed
+with a small Fullscreen API in `zip-js`
+(`src/bindings/document/js/core/fullscreen.ts`): `requestFullscreen`,
+`exitFullscreen`, `fullscreenElement`, `fullscreenEnabled`, the
+`fullscreenchange` event and the activation consumed by a request. Two
+`fullscreen/` files pass with it. The full command set of WebDriver (actions
+with multiple sources, BiDi), the inactive-document check of
+`fullscreenEnabled` and the pen/touch pointer activation order are still
+missing.
 
 ### Gates
 

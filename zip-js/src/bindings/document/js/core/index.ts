@@ -8,6 +8,7 @@ import { installDesignMode } from './design-mode';
 import { installDocumentClasses } from './document-classes';
 import { installDocumentHost } from './document-host';
 import { installDocumentView } from './document-view';
+import { installFullscreen } from './fullscreen';
 
 if ((zipHost as unknown as { __zipDocumentClasses?: boolean }).__zipDocumentClasses === true) {
   // The classes are already installed in this realm.
@@ -20,4 +21,5 @@ if ((zipHost as unknown as { __zipDocumentClasses?: boolean }).__zipDocumentClas
   installDocumentClasses();
   installDocumentHost();
   installDocumentView();
+  installFullscreen();
 }

@@ -934,7 +934,7 @@
       if (pointerType === 'touch') {
         dispatch(downTarget, touchEvent('touchstart', downTarget, pointer.x, pointer.y));
       }
-      if (pointerType === 'mouse' && button === 0) {
+      if (pointerType === 'mouse') {
         activateTransiently();
       }
       dispatch(downTarget, mouseEvent('pointerdown', pointer.x, pointer.y, button, pointer.buttons));
@@ -1021,10 +1021,13 @@
             windowState(globalThis).releasePointerCapture(0);
           }
         }
-      } else if (upButton === 1) {
+      } else if (upButton !== 0) {
+        // `auxclick` fires for every non-primary button; a right click also
+        // sends `contextmenu`.
         dispatch(upTarget, mouseEvent('auxclick', pointer.x, pointer.y, upButton, 0));
-      } else if (upButton === 2) {
-        dispatch(upTarget, mouseEvent('contextmenu', pointer.x, pointer.y, upButton, 0));
+        if (upButton === 2) {
+          dispatch(upTarget, mouseEvent('contextmenu', pointer.x, pointer.y, upButton, 0));
+        }
       }
       return;
     }

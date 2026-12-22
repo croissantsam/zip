@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 23,695 of 64,648 test files pass whole = 36.7 %.**
+**WPT progress: 23,700 of 64,648 test files pass whole = 36.7 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,8 +26,8 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 23,695 | 36.7 % | — |
-| Fail | 34,327 | 53.1 % | 83.8 % |
+| Pass whole | 23,700 | 36.7 % | — |
+| Fail | 34,322 | 53.1 % | 83.8 % |
 | Skip | 6,476 | 10.0 % | 15.8 % |
 | Not run | 150 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
@@ -43,7 +43,7 @@ has no runner yet.
 | `scroll-animations/` | 271 | 4 | 230 | 37 | 0 | 267 | 0.6 % |
 | 217 other long-tail areas | 8,038 | 740 | 6,808 | 490 | 0 | 7,298 | 17.6 % |
 | `css/` testharness | 8,522 | 926 | 7,153 | 443 | 0 | 7,596 | 18.3 % |
-| `html/` outside parser | 8,949 | 3,683 | 3,298 | 1,968 | 0 | 5,266 | 12.7 % |
+| `html/` outside parser | 8,949 | 3,686 | 3,295 | 1,968 | 0 | 5,263 | 12.7 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
 | `svg/` | 1,587 | 1,232 | 152 | 203 | 0 | 355 | 0.9 % |
 | `referrer-policy/` | 1,483 | 1,397 | 85 | 1 | 0 | 86 | 0.2 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **23,695** | **34,327** | **6,476** | **150** | **40,953** | 100 % |
+| **Total** | **64,648** | **23,700** | **34,322** | **6,476** | **150** | **40,948** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -104,7 +104,7 @@ WebDriver fail or skip with a recorded reason:
 | `webmessaging/` | 106 | 42 | 64 | 0 | 0 | 64 | 0.2 % |
 | `encrypted-media/` | 99 | 0 | 99 | 0 | 0 | 99 | 0.2 % |
 | `media-source/` | 96 | 1 | 94 | 1 | 0 | 95 | 0.2 % |
-| `fullscreen/` | 92 | 2 | 84 | 6 | 0 | 90 | 0.2 % |
+| `fullscreen/` | 92 | 4 | 82 | 6 | 0 | 88 | 0.2 % |
 | `soft-navigation-heuristics/` | 92 | 1 | 91 | 0 | 0 | 91 | 0.2 % |
 | `resources/` | 90 | 42 | 48 | 0 | 0 | 48 | 0.1 % |
 | `webmcp/` | 85 | 1 | 84 | 0 | 0 | 84 | 0.2 % |
@@ -297,7 +297,7 @@ WebDriver fail or skip with a recorded reason:
 | `web-monetization/` | 1 | 0 | 1 | 0 | 0 | 1 | 0.0 % |
 | `webrtc-ice/` | 1 | 0 | 1 | 0 | 0 | 1 | 0.0 % |
 | `webtransport/` | 1 | 0 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Long-tail areas (218)** | **8,309** | **744** | **7,038** | **527** | **0** | **7,565** | 18.3 % |
+| **Long-tail areas (218)** | **8,309** | **746** | **7,036** | **527** | **0** | **7,563** | 18.3 % |
 
 The html5lib parser cases in `html/syntax/parsing/resources/*.dat` pass whole,
 and all 1,376 `url/` cases pass.

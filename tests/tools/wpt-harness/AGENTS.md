@@ -81,7 +81,8 @@ runs promise jobs between steps and page network work advances.
   except Escape, a mouse pointerdown and a non-mouse pointerup give the page
   transient user activation through `userActivationActive`. Enter activates a
   button, link, summary or button-like input on keydown, and Space on keyup; a
-  prevented keydown blocks both. Tab skips an element with `hidden` or `inert`
+  prevented keydown blocks both. A right click sends `auxclick` and
+  `contextmenu` on release. Tab skips an element with `hidden` or `inert`
   and one inside an ancestor that has it. Every command runs on a later
   microtask, as a WebDriver round trip does, so a listener the test registers
   before it awaits the command sees the events. It also fills
