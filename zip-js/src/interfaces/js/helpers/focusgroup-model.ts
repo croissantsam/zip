@@ -31,7 +31,14 @@ export function parseFocusgroup(value: string): FocusgroupTokens | null {
   if (parts.indexOf('none') !== -1) {
     return { inline: false, block: false, wrap: false, memory: false, none: true };
   }
-  var behavior = BEHAVIORS[parts[0]!];
+  // The behavior token may come after modifiers or unknown tokens.
+  var behavior: { inline: boolean; block: boolean; wrap: boolean } | undefined = undefined;
+  for (var ti = 0; ti < parts.length; ti++) {
+    if (BEHAVIORS[parts[ti]!] !== undefined) {
+      behavior = BEHAVIORS[parts[ti]!];
+      break;
+    }
+  }
   if (behavior === undefined) return null;
   var result: FocusgroupTokens = {
     inline: behavior.inline,
@@ -42,7 +49,7 @@ export function parseFocusgroup(value: string): FocusgroupTokens | null {
   };
   var explicitInline = false;
   var explicitBlock = false;
-  for (var i = 1; i < parts.length; i++) {
+  for (var i = 0; i < parts.length; i++) {
     var token = parts[i]!;
     if (token === 'inline') explicitInline = true;
     else if (token === 'block') explicitBlock = true;

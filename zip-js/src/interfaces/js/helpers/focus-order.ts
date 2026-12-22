@@ -7,7 +7,7 @@ import {
   shadowRootOf,
 } from './focus-inert';
 import type { El } from './focus-inert';
-import { activeOf } from './focus-helpers';
+import { activeOf, radioGroup } from './focus-helpers';
 import type { Doc } from './core-types';
 import { plainGet, plainHas } from './core-types';
 import { inputType } from './focus-inert';
@@ -132,6 +132,13 @@ function naturallyFocusable(element: El): boolean {
     return true;
   }
   if (
+    (name === 'video' || name === 'audio') &&
+    typeof element.hasAttribute === 'function' &&
+    element.hasAttribute('controls')
+  ) {
+    return true;
+  }
+  if (
     (name === 'a' || name === 'area') &&
     typeof element.hasAttribute === 'function' &&
     element.hasAttribute('href')
@@ -215,6 +222,10 @@ export function rememberFocusgroupItem(owner: El, _from: El, to: El): void {
 // The nearest focusgroup ancestor whose items contain `node`. An opt-out
 // subtree (`none`) owns nothing, so its focusable elements stay normal stops.
 function nearestGroupOwner(node: El): GroupEntry | null {
+  // An element with `focusgroup="none"` opts itself out: it stays an ordinary
+  // tab stop and is not an item of an enclosing group.
+  var own = focusgroupTokens(node);
+  if (own !== null && own.none) return null;
   var current = composedParent(node);
   var guard = 0;
   while (current !== null && guard < 512) {
@@ -566,7 +577,12 @@ function excludedScopeOrder(active: El): Order | null {
 // The next or previous sequentially focusable element in tree order, inside
 // the document. A native directional input handler uses this to escape its
 // focusgroup to the adjacent item instead of jumping to the segment entry.
-function adjacentFocusable(document_: El, active: El, backward: boolean): El | null {
+function adjacentFocusable(
+  document_: El,
+  active: El,
+  backward: boolean,
+  skip: Set<El> | null,
+): El | null {
   var all: El[] = [];
   function walk(element: El): void {
     if (isSequentiallyFocusable(element)) all.push(element);
@@ -577,28 +593,69 @@ function adjacentFocusable(document_: El, active: El, backward: boolean): El | n
   for (var r = 0; r < roots.length; r++) walk(roots[r]!);
   var index = all.indexOf(active);
   if (index === -1) return null;
-  var next = backward ? index - 1 : index + 1;
-  if (next < 0 || next >= all.length) return null;
-  return all[next]!;
+  var step = backward ? -1 : 1;
+  for (var at = index + step; at >= 0 && at < all.length; at += step) {
+    var candidate = all[at]!;
+    if (skip !== null && skip.has(candidate)) continue;
+    return candidate;
+  }
+  return null;
 }
 
 export function moveSequentialFocus(document_: El, backward: boolean): void {
   var active = activeOf(document_ as unknown as Doc) as unknown as El | null | undefined;
+  var activeOwner: GroupEntry | null = null;
   if (active !== null && active !== undefined && active.nodeType === 1) {
-    var activeOwner = nearestGroupOwner(active);
-    if (activeOwner !== null) {
-      if (activeOwner.tokens.memory) GROUP_MEMORY.set(activeOwner.node, active);
-      if (hasNativeDirectionalInput(active)) {
-        var adjacent = adjacentFocusable(document_, active, backward);
-        if (adjacent !== null) {
-          focusElementCore(adjacent);
-          return;
-        }
-      }
+    activeOwner = nearestGroupOwner(active);
+    if (activeOwner !== null && activeOwner.tokens.memory) {
+      GROUP_MEMORY.set(activeOwner.node, active);
     }
   }
   var order = buildOrder(document_);
   var list = order.focusables;
+  if (activeOwner !== null && active !== null && active !== undefined && active.nodeType === 1) {
+    if (hasNativeDirectionalInput(active)) {
+      var skip: Set<El> | null = null;
+      if (isRadioInput(active)) {
+        skip = new Set<El>();
+        var radios = radioGroup(active);
+        for (var ri = 0; ri < radios.length; ri++) skip.add(radios[ri]!);
+      }
+      var adjacent = adjacentFocusable(document_, active, backward, skip);
+      if (adjacent !== null) {
+        focusElementCore(adjacent);
+        return;
+      }
+    }
+    // A negative-tabindex element inside a group is not a tab stop: Tab leaves
+    // the whole focusgroup in that direction instead of choosing its entry.
+    if (!isSequentiallyFocusable(active)) {
+      var ownerRoot = activeOwner.node;
+      var rootTree = order.tree.get(ownerRoot);
+      if (rootTree === undefined) rootTree = 0;
+      var activeTree = order.tree.get(active);
+      if (activeTree === undefined) activeTree = rootTree;
+      var escape: El | null = null;
+      if (backward) {
+        for (var bi = 0; bi < list.length; bi++) {
+          if (list[bi]!.tree < rootTree) escape = list[bi]!.node;
+        }
+      } else {
+        for (var fi = 0; fi < list.length; fi++) {
+          var candidateNode = list[fi]!.node;
+          if (list[fi]!.tree <= activeTree) continue;
+          var candidateOwner = nearestGroupOwner(candidateNode);
+          if (candidateOwner !== null && candidateOwner.node === ownerRoot) continue;
+          escape = candidateNode;
+          break;
+        }
+      }
+      if (escape !== null) {
+        focusElementCore(escape);
+        return;
+      }
+    }
+  }
   if (list.length === 0) return;
 
   var index = -1;
@@ -660,10 +717,11 @@ export function moveSequentialFocus(document_: El, backward: boolean): void {
       }
       if (next === null) next = list[list.length - 1]!.node;
     } else {
+      var bestTree = Infinity;
       for (var fi = 0; fi < list.length; fi++) {
-        if (list[fi]!.tree > activeTree) {
+        if (list[fi]!.tree > activeTree && list[fi]!.tree < bestTree) {
+          bestTree = list[fi]!.tree;
           next = list[fi]!.node;
-          break;
         }
       }
       if (next === null) next = list[0]!.node;
