@@ -250,6 +250,31 @@ interface TokenState {
     'stylesheet',
   ];
 
+  var FOCUSGROUP_TOKENS = [
+    'toolbar',
+    'tablist',
+    'radiogroup',
+    'listbox',
+    'menu',
+    'menubar',
+    'wrap',
+    'nowrap',
+    'inline',
+    'block',
+    'nomemory',
+    'none',
+    'feed',
+    'grid',
+    'itemcontrols',
+    'noitemcontrols',
+    'manual',
+    'rowwrap',
+    'colwrap',
+    'flow',
+    'rowflow',
+    'colflow',
+  ];
+
   function supports(this: object, argument: unknown): boolean {
     var state = requireList(this);
     var element = state.element;
@@ -278,6 +303,9 @@ interface TokenState {
       element.localName === 'a'
     ) {
       return value === 'noreferrer' || value === 'noopener' || value === 'opener';
+    }
+    if (state.attribute === 'focusgroup') {
+      return FOCUSGROUP_TOKENS.indexOf(value) !== -1;
     }
     throw new TypeError('No supported tokens.');
   }
@@ -488,6 +516,15 @@ interface TokenState {
   defineTokenList('sizes', 'sizes', function (element: TokenElement) {
     return element.namespaceURI === HTML && isOneOf(element, ['link']);
   });
+  // `focusGroup` is on the HTMLOrSVGOrMathMLElement mixin, so every element.
+  defineTokenList(
+    'focusGroup',
+    'focusgroup',
+    function () {
+      return true;
+    },
+    true,
+  );
   // The interface object is a global of its own, though a page reaches a list
   // through `classList`.
   (globalThis as unknown as { DOMTokenList: unknown }).DOMTokenList = DOMTokenList;

@@ -4839,7 +4839,6 @@ fail html/interaction/focus/focusgroup/tentative/grid-navigation/simple-case-wit
 fail html/interaction/focus/focusgroup/tentative/grid-navigation/simple-case.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 5.5s
 fail html/interaction/focus/focusgroup/tentative/grid-navigation/wraps-in-both-axes.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 5.4s
 fail html/interaction/focus/focusgroup/tentative/home-end-keys.optional.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/interaction/focus/focusgroup/tentative/idl-reflection.html @wpt.html 21 tests, 1 passed, 20 failed, 0 timed out, 0.5s
 fail html/interaction/focus/focusgroup/tentative/opt-out-barriers/complex-nested-opt-out.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/interaction/focus/focusgroup/tentative/opt-out-barriers/none-creates-barriers.html @wpt.html 3 tests, 1 passed, 2 failed, 0 timed out, 4.6s
 fail html/interaction/focus/focusgroup/tentative/opt-out-barriers/none-opt-out-direct-child.html @wpt.html 3 tests, 1 passed, 2 failed, 0 timed out, 3.0s

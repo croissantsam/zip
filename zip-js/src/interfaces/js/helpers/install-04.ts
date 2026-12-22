@@ -432,6 +432,7 @@ define(Element.prototype, 'showPicker', function showPicker() {
   state['userActivationActive'] = false;
 });
 
+booleanAttribute('focusGroupStart', 'focusgroupstart', null);
 booleanAttribute('required', 'required', { input: true, select: true, textarea: true });
 
 booleanAttribute('readOnly', 'readonly', TEXT_CONTROLS);
