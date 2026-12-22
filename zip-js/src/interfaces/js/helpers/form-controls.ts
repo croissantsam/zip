@@ -3,6 +3,8 @@ import { host as zipHost } from 'zip:host';
 import { plainGet, plainHas } from './core-types';
 import {
   AUTOCOMPLETE_TOKENS,
+  CONTROL_SELECTIONS,
+  EDIT_TEXT,
   FILES,
   FILE_LISTS,
   SELECTIONS,
@@ -25,8 +27,8 @@ import { unitsOf } from './validation-patterns';
 import { unitsText } from './validity-state';
 import type { El } from './focus-inert';
 import { inputType } from './focus-inert';
-import { BAD_INPUT, FOCUS_VALUE, USER_EDIT } from './interfaces-core';
-import { getter, setter } from './focus-helpers';
+import { BAD_INPUT, FOCUS_VALUE, USER_EDIT, USER_MODIFIED } from './interfaces-core';
+import { activeOf, getter, setter } from './focus-helpers';
 import { formAttribute } from './forms-submit';
 
 export function finishValueChange(element: El) {
@@ -310,8 +312,130 @@ export function storeSelection(element: El, start: number, end: number, directio
   SELECTIONS.set(element, { start: start, end: end, direction: dir });
 }
 
+export function editingText(element: El) {
+  var raw = EDIT_TEXT.get(element);
+  return raw === undefined ? controlValue(element) : raw;
+}
+
+// Stores the sanitized value of a user edit to an email control and keeps the
+// raw text the user typed for the displayed value and the selection.
+export function applyEmailEdit(element: El, raw: string) {
+  EDIT_TEXT.set(element, raw);
+  VALUES.set(element, sanitizeInputValue(element, raw));
+  BAD_INPUT.delete(element);
+  USER_EDIT.add(element);
+  USER_MODIFIED.add(element);
+}
+
+// A number control keeps a raw editing text because its intermediate states
+// ("1e", "1.") are not valid floating-point numbers yet. The value is empty
+// while the raw text is invalid and badInput is set, except for a trailing
+// decimal point, which the value ignores.
+export function applyNumberEdit(element: El, raw: string) {
+  EDIT_TEXT.set(element, raw);
+  BAD_INPUT.delete(element);
+  if (isValidFloat(raw)) {
+    VALUES.set(element, raw);
+  } else if (/^[+-]?\d+\.$/.test(raw)) {
+    VALUES.set(element, raw.slice(0, -1));
+  } else {
+    VALUES.set(element, '');
+    if (raw !== '') BAD_INPUT.add(element);
+  }
+  USER_EDIT.add(element);
+  USER_MODIFIED.add(element);
+}
+
+// The text a number control accepts while the user types: a mantissa (digits,
+// one optional point, an optional leading minus sign), or that mantissa with a
+// digit and an exponent (e or E, one optional sign, digits). Anything else is
+// a rejected key, as a second sign after the exponent letter is.
+function numberTextAllowed(text: string) {
+  // A valid floating-point number has no leading plus sign, so a leading '+'
+  // key is rejected too.
+  if (/^-?\d*\.?\d*$/.test(text)) return true;
+  return /^-?(\d+\.?\d*|\.?\d+)[eE][+-]?\d*$/.test(text);
+}
+
+// Applies one key to the editing text of an email or number control: an arrow
+// key moves the internal caret, Backspace and Delete remove text, and any other
+// key inserts at the caret. A number control rejects a key that would break
+// its number grammar and keeps its text and caret. The test harness typing
+// simulation calls this through `userInputKey`.
+export function userInputKey(element: El, key: unknown) {
+  if (element === null || typeof element !== 'object' || !isInput(element)) return;
+  var kind = inputType(element);
+  if (kind !== 'number' && kind !== 'email') return;
+  var text = String(key);
+  if (text === '') return;
+  var raw = editingText(element);
+  var selection = CONTROL_SELECTIONS.get(element);
+  var start = selection === undefined ? raw.length : selection.start;
+  var end = selection === undefined ? raw.length : selection.end;
+  if (start > raw.length) start = raw.length;
+  if (end > raw.length) end = raw.length;
+  if (end < start) end = start;
+  var nextStart = start;
+  var nextEnd = end;
+  var next = raw;
+  if (text === '\uE012') {
+    nextStart = start === end ? Math.max(0, start - 1) : start;
+    nextEnd = nextStart;
+  } else if (text === '\uE014') {
+    nextStart = start === end ? Math.min(raw.length, end + 1) : end;
+    nextEnd = nextStart;
+  } else if (text === '\uE003') {
+    var from = start === end ? Math.max(0, start - 1) : start;
+    next = raw.slice(0, from) + raw.slice(end);
+    nextStart = from;
+    nextEnd = from;
+  } else if (text === '\uE017') {
+    var to = start === end ? Math.min(raw.length, end + 1) : end;
+    next = raw.slice(0, start) + raw.slice(to);
+    nextStart = start;
+    nextEnd = start;
+  } else {
+    var code = text.charCodeAt(0);
+    if (code >= 0xe000 && code <= 0xf8ff) return;
+    var candidate = raw.slice(0, start) + text + raw.slice(end);
+    if (kind === 'number' && numberTextAllowed(candidate) === false) return;
+    next = candidate;
+    nextStart = start + text.length;
+    nextEnd = nextStart;
+  }
+  CONTROL_SELECTIONS.set(element, { start: nextStart, end: nextEnd });
+  if (next === raw) return;
+  if (kind === 'number') applyNumberEdit(element, next);
+  else applyEmailEdit(element, next);
+}
+
+// The text of the realm selection when the focused element is a text control:
+// `getSelection().toString()` answers the selected text of a focused control.
+zipHost.__zipControlSelectionText = function () {
+  var document = globalThis.document;
+  if (document === null || document === undefined) return null;
+  var active = activeOf(document as unknown as El) as unknown as El | null | undefined;
+  if (active === null || active === undefined || isTextControl(active) === false) return null;
+  var raw = editingText(active);
+  var selection = CONTROL_SELECTIONS.get(active);
+  if (selection === undefined) {
+    if (selectionApplies(active) === false) return '';
+    selection = selectionOf(active);
+  }
+  var start = Math.max(0, Math.min(selection.start, raw.length));
+  var end = Math.max(start, Math.min(selection.end, raw.length));
+  return raw.slice(start, end);
+} as unknown as (...args: unknown[]) => unknown;
+
+// Returns the editing text of a control for the `userInputText` hook.
+export function userInputText(element: El) {
+  return editingText(element);
+}
+
 export function storeValue(element: El, text: string) {
   BAD_INPUT.delete(element);
+  EDIT_TEXT.delete(element);
+  CONTROL_SELECTIONS.delete(element);
   if (isInput(element) && inputType(element) === 'file') {
     text = String(text);
     if (String(text) !== '') {

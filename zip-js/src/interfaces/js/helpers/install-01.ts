@@ -3,6 +3,7 @@
 import { host as zipHost } from 'zip:host';
 import { PARSER_FORMS, plainGet, plainHas } from './core-types';
 import {
+  CONTROL_SELECTIONS,
   FILES,
   LABELABLE,
   Option,
@@ -11,11 +12,10 @@ import {
   asciiLower,
   previousRemove,
 } from './tables-data';
-import { NON_SELECTABLE, isValidFloat, trustedEvent } from './form-state';
+import { NON_SELECTABLE, trustedEvent } from './form-state';
 import type { El } from './focus-inert';
 import { elementById, inputType } from './focus-inert';
 import {
-  BAD_INPUT,
   HTMLElement,
   USER_EDIT,
   USER_MODIFIED,
@@ -58,7 +58,15 @@ import {
   isCommandButton,
   selectPrototype,
 } from './forms-submit';
-import { sanitizeInputValue, selectionApplies, storeValue } from './form-controls';
+import {
+  applyEmailEdit,
+  applyNumberEdit,
+  editingText,
+  sanitizeInputValue,
+  selectionApplies,
+  storeValue,
+  userInputKey,
+} from './form-controls';
 import { addOptionToSelect } from './select-tables';
 import { indeterminateOf, optionsCollection } from './select-output';
 import { resetControls } from './validation-validity';
@@ -112,19 +120,30 @@ zipHost.__zipAdoptTree = adoptTree as unknown as (...args: unknown[]) => unknown
 windowState(globalThis)['userInputValue'] = function (element: El, raw: unknown) {
   if (element === null || typeof element !== 'object') return;
   var text = String(raw);
-  if (inputType(element) === 'number' && isValidFloat(text) === false) {
-    if (/^[+-]?\d+\.$/.test(text) && isValidFloat(text.slice(0, -1))) {
-      storeValue(element, text.slice(0, -1));
-    } else {
-      BAD_INPUT.add(element);
-      VALUES.set(element, '');
-    }
+  var kind = inputType(element);
+  if (kind === 'number') {
+    applyNumberEdit(element, text);
+    CONTROL_SELECTIONS.set(element, { start: text.length, end: text.length });
+  } else if (kind === 'email') {
+    applyEmailEdit(element, text);
+    CONTROL_SELECTIONS.set(element, { start: text.length, end: text.length });
   } else {
     storeValue(element, raw as unknown as string);
+    USER_EDIT.add(element);
+    USER_MODIFIED.add(element);
   }
-  USER_EDIT.add(element);
-  USER_MODIFIED.add(element);
 } as unknown as (...args: unknown[]) => unknown;
+
+// One key press in the editing text of an email or number control. The typing
+// simulation of the harness calls this hook.
+windowState(globalThis)['userInputKey'] = userInputKey as unknown as (
+  ...args: unknown[]
+) => unknown;
+
+// The editing text of a text control, the raw text the user typed.
+windowState(globalThis)['userInputText'] = editingText as unknown as (
+  ...args: unknown[]
+) => unknown;
 
 zipHost.__zipFormOwnerFor = function (element: El) {
   if (element === null || typeof element !== 'object') return null;

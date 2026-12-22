@@ -316,6 +316,16 @@ export var VALUES = new WeakMap();
 
 export var SELECTIONS = new WeakMap();
 
+// The raw text a user typed into an email or number control. Its sanitized
+// value lives in VALUES, but the displayed text keeps what the user typed, so
+// the value can change while the editing text stays (an email keeps its
+// spaces, a number keeps "1e" on its way to "1e+1").
+export var EDIT_TEXT = new WeakMap();
+
+// The internal caret and selection of a control whose selectionStart is null
+// (email, number). No DOM accessor exposes it, but the editing text needs it.
+export var CONTROL_SELECTIONS = new WeakMap();
+
 export var CUSTOM_ERRORS = new WeakMap();
 
 export var FILES = new WeakMap();

@@ -276,7 +276,13 @@ const CLASSES: &str = r#"
   }
   Object.defineProperty(Selection.prototype, 'toString', {
     value: function () {
-      if (this.__range === null) return '';
+      if (this.__range === null) {
+        // A focused text control owns the selection: its selected text is what
+        // `toString()` answers, even when the document has no range.
+        var controlText = typeof zipHost.__zipControlSelectionText === 'function'
+          ? zipHost.__zipControlSelectionText() : null;
+        return controlText === null || controlText === undefined ? '' : controlText;
+      }
       var text = String(this.__range);
       try {
         var start = this.__range.startContainer;

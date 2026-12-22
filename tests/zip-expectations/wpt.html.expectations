@@ -6457,7 +6457,6 @@ skip html/semantics/forms/the-input-element/disabled-attempt-focus-crash.html @w
 skip html/semantics/forms/the-input-element/disabled-click-picker-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/disabled-file-input-click-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/dynamic-value-update.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/forms/the-input-element/email-set-value.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail html/semantics/forms/the-input-element/event-select-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
 skip html/semantics/forms/the-input-element/file-input-reset-shared-file-list.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/forms/the-input-element/file-manual.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 0.9s
@@ -6483,7 +6482,6 @@ skip html/semantics/forms/the-input-element/multiline-placeholder-cr.html @wpt.h
 skip html/semantics/forms/the-input-element/multiline-placeholder-crlf.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/multiline-placeholder.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/number-does-not-render-if-invalid-value.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/forms/the-input-element/number-invalid-scientific-key-events.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.8s
 skip html/semantics/forms/the-input-element/number-renders-even-if-invalid-typed.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/placeholder-update-no-value.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/placeholder-update.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

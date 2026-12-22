@@ -2,7 +2,7 @@
 // index.ts imports the parts in order, so each patch runs in source order.
 import { host as zipHost } from 'zip:host';
 import { plainGet, plainHas } from './core-types';
-import { DISABLEABLE, FILES, FILE_LISTS, VALUES } from './tables-data';
+import { CONTROL_SELECTIONS, DISABLEABLE, FILES, FILE_LISTS, VALUES } from './tables-data';
 import {
   INPUT_ONLY,
   STEP_TYPES,
@@ -22,6 +22,7 @@ import { INDETERMINATE, INDETERMINATE_DIRTY, getter, setter } from './focus-help
 import {
   controlValue,
   defaultValueOf,
+  editingText,
   isInput,
   isTextControl,
   isTextarea,
@@ -286,7 +287,15 @@ define(
 
 define(Element.prototype, 'select', function select() {
   if (!isTextControl(this)) return;
-  if (!selectionApplies(this)) return;
+  if (!selectionApplies(this)) {
+    // An email field has no selection API, but `select()` selects its whole
+    // editing text, and `getSelection()` reads it back.
+    if (isInput(this) && inputType(this) === 'email') {
+      var rawLength = editingText(this).length;
+      CONTROL_SELECTIONS.set(this, { start: 0, end: rawLength });
+    }
+    return;
+  }
   var length = controlValue(this).length;
   var previous = selectionOf(this);
   storeSelection(this, 0, length, 'none');

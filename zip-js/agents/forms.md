@@ -41,6 +41,13 @@
 - A color input reads and formats values through the canvas color bundle,
   which the sanitizer installs on demand with `__zipCanvasLazy()`. An email
   value turns a non-ASCII domain into its ASCII form through the URL parser.
+- An email or number control keeps the raw editing text the user typed
+  (`EDIT_TEXT`) apart from its sanitized value, and its internal caret and
+  selection (`CONTROL_SELECTIONS`) apart from the selection accessors, which
+  stay null. A number key that breaks the number grammar is rejected and leaves
+  the text and caret alone. The typing simulation of the harness calls
+  `userInputKey` for these two types, and `getSelection().toString()` reads the
+  focused control's selected editing text through `__zipControlSelectionText`.
 
 - `FormData` is an ordered entry list. A `Blob` in an entry is a `File`
   named `blob`, or the filename the author gave, and a form-built `FormData`

@@ -622,6 +622,15 @@
   function insertText(element, text) {
     if (element === null || element === undefined) return;
     if (element.disabled === true || element.readOnly === true) return;
+    // An email or number field keeps its raw editing text and its own caret
+    // inside the engine: the DOM exposes no selection for it, so the key goes
+    // to the engine hook that owns the caret.
+    var rawKind = element.localName === 'input' ? String(element.type || '').toLowerCase() : '';
+    if ((rawKind === 'email' || rawKind === 'number') &&
+        typeof windowState(globalThis).userInputKey === 'function') {
+      windowState(globalThis).userInputKey(element, text);
+      return;
+    }
     var value = element.value === null || element.value === undefined
       ? '' : String(element.value);
     var start = typeof element.selectionStart === 'number'
