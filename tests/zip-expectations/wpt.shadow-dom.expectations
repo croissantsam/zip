@@ -5,11 +5,9 @@ fail shadow-dom/Document-caretPositionFromPoint-input-type-change.tentative.html
 fail shadow-dom/Document-caretPositionFromPoint.tentative.html @wpt.shadow-dom 14 tests, 0 passed, 14 failed, 0 timed out, 0.2s
 fail shadow-dom/Document-prototype-currentScript.html @wpt.shadow-dom 8 tests, 2 passed, 6 failed, 0 timed out, 0.1s
 fail shadow-dom/DocumentOrShadowRoot-prototype-elementFromPoint.html @wpt.shadow-dom 41 tests, 0 passed, 41 failed, 0 timed out, 0.3s
-fail shadow-dom/Extensions-to-Event-Interface.html @wpt.shadow-dom 16 tests, 7 passed, 9 failed, 0 timed out, 0.1s
 fail shadow-dom/HighlightRegistry-highlightsFromPoint.html @wpt.shadow-dom 4 tests, 0 passed, 4 failed, 0 timed out, 0.1s
 fail shadow-dom/MouseEvent-prototype-offsetX-offsetY.html @wpt.shadow-dom 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 fail shadow-dom/accesskey.tentative.html @wpt.shadow-dom 2 tests, 0 passed, 0 failed, 2 timed out, 0.6s
-fail shadow-dom/capturing-and-bubbling-event-listeners-across-shadow-trees.html @wpt.shadow-dom 5 tests, 1 passed, 4 failed, 0 timed out, 0.1s
 skip shadow-dom/crashtests/add-host-child-element-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/crashtests/add-host-child-text-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/crashtests/character-data-set-data-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -88,13 +86,7 @@ skip shadow-dom/directionality-002.tentative.html @wpt.shadow-dom 0 tests, 0 pas
 skip shadow-dom/directionality-003-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail shadow-dom/dragenter-related-target.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/dragleave-related-target.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail shadow-dom/event-composed-path-with-related-target.html @wpt.shadow-dom 13 tests, 3 passed, 10 failed, 0 timed out, 0.1s
-fail shadow-dom/event-composed-path.html @wpt.shadow-dom 11 tests, 1 passed, 10 failed, 0 timed out, 0.1s
 skip shadow-dom/event-on-pseudo-element-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail shadow-dom/event-post-dispatch-listenerless.html @wpt.shadow-dom 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
-fail shadow-dom/event-post-dispatch-no-listeners.html @wpt.shadow-dom 5 tests, 1 passed, 4 failed, 0 timed out, 0.1s
-fail shadow-dom/event-post-dispatch.html @wpt.shadow-dom 16 tests, 11 passed, 5 failed, 0 timed out, 0.1s
-fail shadow-dom/event-with-related-target.html @wpt.shadow-dom 18 tests, 4 passed, 14 failed, 0 timed out, 0.1s
 fail shadow-dom/execcommand-insertList-in-shadow.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/delegatesFocus-highlight-sibling.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/focus-navigation-radio-group-shadow-roots.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
@@ -316,7 +308,6 @@ fail shadow-dom/untriaged/elements-and-dom-objects/extensions-to-element-interfa
 fail shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-004.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-006.html @wpt.shadow-dom 2 tests, 1 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-007.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-fail shadow-dom/untriaged/events/event-dispatch/test-003.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/untriaged/html-elements-in-shadow-trees/inert-html-elements/test-001.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 skip shadow-dom/untriaged/shadow-trees/nested-shadow-trees/nested_tree_reftest.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip shadow-dom/untriaged/shadow-trees/reprojection/reprojection-001.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

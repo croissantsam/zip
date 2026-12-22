@@ -10,13 +10,15 @@ import {
   isNode,
   treeRoot,
   isShadowRoot,
+  assignedSlotOf,
+  eventParent,
+  isClosedRoot,
   retarget,
+  shadowIncludingInside,
   realmGlobalOf,
   isActiveGlobal,
   isActiveTarget,
   keyOf,
-  parentOf,
-  insideShadowTree,
   listFor,
   removeListener,
   PASSIVE_INPUT_TYPES,
@@ -28,7 +30,14 @@ import {
   windowEventIsOurs,
   setEventForRealm,
 } from './state';
-import type { HandlerFn, EventLike, NodeLike, EventState, EventInitDict } from './types';
+import type {
+  HandlerFn,
+  EventLike,
+  NodeLike,
+  EventState,
+  EventInitDict,
+  EventPathItem,
+} from './types';
 
 export function EventTarget() {}
 
@@ -51,6 +60,7 @@ export function invoke(
   phase: unknown,
   shows: unknown,
 ) {
+  if (state.stop) return;
   var key = keyOf(currentTarget);
   if (key === null) return;
   var list = listFor(key, state.type, false);
@@ -240,6 +250,44 @@ export function forwardUsePointerEvent(target: unknown, state: EventState) {
   } catch (error) {}
 }
 
+function appendEventPathItem(
+  items: EventPathItem[],
+  invocationTarget: unknown,
+  shadowAdjustedTarget: unknown,
+  relatedTarget: unknown,
+  touchTargets: unknown[],
+  slotInClosedTree: boolean,
+) {
+  items.push({
+    invocationTarget: invocationTarget,
+    invocationTargetInShadowTree:
+      isNode(invocationTarget) && isShadowRoot(treeRoot(invocationTarget)),
+    shadowAdjustedTarget: shadowAdjustedTarget,
+    relatedTarget: relatedTarget,
+    touchTargets: touchTargets,
+    rootOfClosedTree: isClosedRoot(invocationTarget),
+    slotInClosedTree: slotInClosedTree,
+  });
+}
+
+function retargetTouchTargets(touchTargets: unknown[], against: unknown) {
+  var out: unknown[] = [];
+  for (var index = 0; index < touchTargets.length; index += 1) {
+    out.push(retarget(touchTargets[index], against));
+  }
+  return out;
+}
+
+function prepareInvoke(state: EventState, items: EventPathItem[], index: number) {
+  var targetIndex = index;
+  while (targetIndex > 0 && items[targetIndex]!.shadowAdjustedTarget === null) {
+    targetIndex -= 1;
+  }
+  state.target = items[targetIndex]!.shadowAdjustedTarget;
+  state.relatedTarget = items[index]!.relatedTarget;
+  state.touchTargetList = items[index]!.touchTargets;
+}
+
 export function dispatchEvent(this: unknown, event: EventLike) {
   var state = states.get(event);
   if (state === undefined && event !== null && typeof event === 'object') {
@@ -264,27 +312,79 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   state.freshTrust = false;
   var target = this === null || this === undefined ? globalThis : this;
   if (keyOf(target) === null) return true;
-  // A canceled event whose target is its own retargeted related target
-  // returns false with no listener and clears its target state.
-  var originalRelated = state.relatedTarget;
-  if (
-    state.canceled &&
-    target === retarget(originalRelated, target) &&
-    target !== originalRelated
-  ) {
-    state.target = null;
-    if (originalRelated !== undefined) state.relatedTarget = null;
-    state.path = [];
-    return false;
-  }
-
   forwardUsePointerEvent(target, state);
-  var path = [target];
-  var current = parentOf(target, state.composed);
-  while (current !== null && current !== undefined) {
-    path.push(current);
-    current = parentOf(current, state.composed);
+  // Build the event path as the DOM standard says: each item names its
+  // invocation target, the shadow-adjusted target of the tree it belongs to
+  // and the related target retargeted against it. A path stops at the shadow
+  // root when the target and the related target retarget to the same object,
+  // so a shadow tree does not leak spurious related events outside itself.
+  var originalRelated = state.relatedTarget;
+  var originalTouches = Array.isArray(state.touchTargetList) ? state.touchTargetList : [];
+  var relatedAtTarget = retarget(originalRelated, target);
+  var items: EventPathItem[] = [];
+  var clearTargets = false;
+  if (target !== relatedAtTarget || target === originalRelated) {
+    appendEventPathItem(
+      items,
+      target,
+      target,
+      relatedAtTarget,
+      retargetTouchTargets(originalTouches, target),
+      false,
+    );
+    var adjustedTarget = target;
+    var slottable: unknown = assignedSlotOf(target) !== null ? target : null;
+    var slotInClosedTree = false;
+    var parent: unknown = eventParent(target, target, state.composed);
+    while (parent !== null) {
+      if (slottable !== null) {
+        slottable = null;
+        if (isClosedRoot(treeRoot(parent))) slotInClosedTree = true;
+      }
+      if (assignedSlotOf(parent) !== null) slottable = parent;
+      var parentRelated = retarget(originalRelated, parent);
+      var parentTouches = retargetTouchTargets(originalTouches, parent);
+      if (!isNode(parent) || shadowIncludingInside(treeRoot(adjustedTarget), parent)) {
+        appendEventPathItem(items, parent, null, parentRelated, parentTouches, slotInClosedTree);
+      } else if (parent === parentRelated) {
+        parent = null;
+      } else {
+        adjustedTarget = parent;
+        appendEventPathItem(
+          items,
+          parent,
+          adjustedTarget,
+          parentRelated,
+          parentTouches,
+          slotInClosedTree,
+        );
+      }
+      if (parent !== null) parent = eventParent(parent, target, state.composed);
+      slotInClosedTree = false;
+    }
+    var clearItem: EventPathItem | null = null;
+    for (var clearIndex = items.length - 1; clearIndex >= 0; clearIndex -= 1) {
+      if (items[clearIndex]!.shadowAdjustedTarget !== null) {
+        clearItem = items[clearIndex]!;
+        break;
+      }
+    }
+    if (clearItem !== null) {
+      var clearCandidates = [clearItem.shadowAdjustedTarget, clearItem.relatedTarget].concat(
+        clearItem.touchTargets,
+      );
+      for (var clearAt = 0; clearAt < clearCandidates.length; clearAt += 1) {
+        var candidate = clearCandidates[clearAt];
+        if (isNode(candidate) && isShadowRoot(treeRoot(candidate))) {
+          clearTargets = true;
+          break;
+        }
+      }
+    }
   }
+  var path = items.map(function (item) {
+    return item.invocationTarget;
+  });
   // A trusted mouse event or click does not reach a disabled form control
   // or its ancestors. A child below a disabled control still receives it.
   var clickFilterActive =
@@ -312,11 +412,11 @@ export function dispatchEvent(this: unknown, event: EventLike) {
       state.path = [];
       return true;
     }
-    if (disabledAt > 0) path = path.slice(0, disabledAt);
+    if (disabledAt > 0) {
+      path = path.slice(0, disabledAt);
+      items = items.slice(0, disabledAt);
+    }
   }
-  // The window is the last target of the page document, as the DOM path has
-  // it. A document a script made has no window of its own.
-  if (path[path.length - 1]! === documentTarget) path.push(globalThis);
   // A wheel or touch event from the input pipeline is not cancelable when a
   // passive listener on its path handles it, because the browser cannot wait
   // for that listener to cancel. A script-made event keeps its own flag.
@@ -340,7 +440,6 @@ export function dispatchEvent(this: unknown, event: EventLike) {
     }
   }
 
-  var root = path.length - 1;
   // The activation behavior of a click event runs with the dispatch: the
   // target or the nearest ancestor that has one takes its new state before
   // the listeners run, and the rest of the behavior runs after them.
@@ -356,54 +455,64 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   // that called stopPropagation before it sent the event stops everything,
   // as a browser does.
   var showsDispatch = eventAccessor !== null && windowEventIsOurs();
-  // A related target of a shadow tree stands for its host unless the target
-  // sits in the same tree. A target or a related target inside a shadow tree
-  // leaves the event with no target after the dispatch, as the DOM standard
-  // says, so the shadow tree does not leak to the listeners outside it.
-  var previousRelated = state.relatedTarget;
-  var hasRelated = previousRelated !== undefined;
-  var clearTargets =
-    (isNode(target) && isShadowRoot(treeRoot(target))) ||
-    (isShadowRoot(previousRelated) && isNode(target) && treeRoot(target) === documentTarget);
-  if (hasRelated) state.relatedTarget = retarget(previousRelated, target);
-  state.target = target;
-  state.path = path.slice();
+  state.path = items.slice();
   state.shadowHidden = new WeakSet();
-  for (var hiddenIndex = 0; hiddenIndex < path.length; hiddenIndex += 1) {
-    var pathNode = path[hiddenIndex];
+  for (var hiddenIndex = 0; hiddenIndex < items.length; hiddenIndex += 1) {
+    var hiddenItem = items[hiddenIndex]!;
     if (
-      pathNode !== null &&
-      (typeof pathNode === 'object' || typeof pathNode === 'function') &&
-      insideShadowTree(pathNode)
+      hiddenItem.invocationTargetInShadowTree &&
+      hiddenItem.invocationTarget !== null &&
+      (typeof hiddenItem.invocationTarget === 'object' ||
+        typeof hiddenItem.invocationTarget === 'function')
     ) {
-      state.shadowHidden.add(pathNode as object);
+      state.shadowHidden.add(hiddenItem.invocationTarget as object);
     }
   }
   state.phase = 0;
+  var dispatchTarget = items.length > 0 ? items[0]!.invocationTarget : target;
   state.currentTarget = null;
   state.dispatching = true;
   try {
     var index;
-    for (index = root; index > 0 && !state.stop; index -= 1) {
-      state.phase = 1;
-      invoke(event, state, path[index]!, 1, showsDispatch);
+    for (index = items.length - 1; index >= 0; index -= 1) {
+      var captureItem = items[index]!;
+      state.phase = captureItem.shadowAdjustedTarget !== null ? 2 : 1;
+      prepareInvoke(state, items, index);
+      invoke(event, state, captureItem.invocationTarget, 1, showsDispatch);
     }
-    if (!state.stop) {
-      // At the target the capture listeners run before the bubble listeners,
-      // and a stopped capture listener also stops the bubble listeners.
-      state.phase = 2;
-      invoke(event, state, path[0]!, 1, showsDispatch);
-      if (!state.stop) invoke(event, state, path[0]!, 3, showsDispatch);
-      for (index = 1; index <= root && state.bubbles && !state.stop; index += 1) {
-        if (stopsAtAncestorForm(path[index]!, state)) break;
+    for (index = 0; index < items.length; index += 1) {
+      var bubbleItem = items[index]!;
+      if (bubbleItem.shadowAdjustedTarget !== null) {
+        state.phase = 2;
+      } else {
+        if (!state.bubbles) continue;
         state.phase = 3;
-        invoke(event, state, path[index]!, 3, showsDispatch);
       }
+      if (stopsAtAncestorForm(bubbleItem.invocationTarget, state)) break;
+      prepareInvoke(state, items, index);
+      invoke(event, state, bubbleItem.invocationTarget, 3, showsDispatch);
     }
   } finally {
     if (clearTargets) {
       state.target = null;
-      if (hasRelated) state.relatedTarget = null;
+      state.relatedTarget = null;
+      state.touchTargetList = [];
+    }
+    // The source of a ToggleEvent or CommandEvent retargets against the
+    // target's document once dispatch ends, as the HTML standard says.
+    if (state.sourceRetargets === true && state.source !== null && state.source !== undefined) {
+      var targetNode = dispatchTarget as unknown as { ownerDocument?: unknown } | null;
+      var targetDocument =
+        targetNode !== null && targetNode !== undefined
+          ? targetNode.ownerDocument || targetNode
+          : null;
+      if (
+        targetDocument !== null &&
+        targetDocument !== undefined &&
+        typeof targetDocument === 'object'
+      ) {
+        state.source = retarget(state.source, targetDocument);
+      }
     }
     state.shadowHidden = undefined;
     state.dispatching = false;

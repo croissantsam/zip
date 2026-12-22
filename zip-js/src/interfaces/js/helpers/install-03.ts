@@ -428,7 +428,7 @@ setter(optionPrototype, 'text', function (value) {
   }
 });
 
-getter(Element.prototype, 'label', function () {
+getter(optionPrototype, 'label', function () {
   if (this === null || typeof this !== 'object' || this.localName !== 'option') {
     return undefined;
   }
@@ -436,7 +436,7 @@ getter(Element.prototype, 'label', function () {
   return label !== null ? String(label) : optionTextOf(this);
 });
 
-setter(Element.prototype, 'label', function (value) {
+setter(optionPrototype, 'label', function (value) {
   if (this === null || typeof this !== 'object' || this.localName !== 'option') return;
   this.setAttribute('label', value === null ? '' : String(value));
 });

@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 30,021 of 64,648 test files pass whole = 46.4 %.**
+**WPT progress: 30,030 of 64,648 test files pass whole = 46.5 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,8 +26,8 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 30,021 | 46.4 % | — |
-| Fail | 28,936 | 44.8 % | 83.6 % |
+| Pass whole | 30,030 | 46.5 % | — |
+| Fail | 28,927 | 44.7 % | 83.6 % |
 | Skip | 5,536 | 8.6 % | 16.0 % |
 | Not run | 155 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
@@ -50,7 +50,7 @@ has no runner yet.
 | `content-security-policy/` | 899 | 729 | 161 | 9 | 0 | 170 | 0.5 % |
 | `mathml/` | 500 | 268 | 195 | 37 | 0 | 232 | 0.7 % |
 | `navigation-api/` | 494 | 356 | 138 | 0 | 0 | 138 | 0.4 % |
-| `shadow-dom/` | 396 | 110 | 258 | 28 | 0 | 286 | 0.8 % |
+| `shadow-dom/` | 396 | 119 | 249 | 28 | 0 | 277 | 0.8 % |
 | `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.9 % |
 | `service-workers/` | 278 | 3 | 274 | 1 | 0 | 275 | 0.8 % |
 | `fetch/` | 278 | 92 | 175 | 11 | 0 | 186 | 0.5 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **30,021** | **28,936** | **5,536** | **155** | **34,627** | 100 % |
+| **Total** | **64,648** | **30,030** | **28,927** | **5,536** | **155** | **34,618** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:

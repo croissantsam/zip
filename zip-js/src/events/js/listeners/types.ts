@@ -40,7 +40,17 @@ export interface NodeLike {
   frameElement?: unknown;
   __zipFrameActive?: boolean;
   __zipCanonicalWindow?: unknown;
+  mode?: string;
   [key: symbol]: unknown;
+}
+export interface EventPathItem {
+  invocationTarget: unknown;
+  invocationTargetInShadowTree: boolean;
+  shadowAdjustedTarget: unknown;
+  relatedTarget: unknown;
+  touchTargets: unknown[];
+  rootOfClosedTree: boolean;
+  slotInClosedTree: boolean;
 }
 export interface EventState {
   type: string;
@@ -56,7 +66,7 @@ export interface EventState {
   target: unknown;
   currentTarget: unknown;
   phase: number;
-  path: unknown[];
+  path: EventPathItem[];
   errors: number;
   detail: unknown;
   timeStamp: number;
@@ -64,11 +74,14 @@ export interface EventState {
   freshTrust?: boolean | undefined;
   shadowHidden?: WeakSet<object> | undefined;
   relatedTarget?: unknown;
+  touchTargetList?: unknown[];
   view?: unknown;
   data?: unknown;
   origin?: string;
   lastEventId?: string;
   source?: unknown;
+  sourceRetargets?: boolean;
+  command?: unknown;
   ports?: unknown;
   oldState?: string;
   newState?: string;

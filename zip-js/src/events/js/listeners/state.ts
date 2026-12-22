@@ -102,8 +102,17 @@ export function treeRoot(node: unknown): unknown {
 }
 
 export function isShadowRoot(value: unknown): boolean {
-  if (!isNode(value)) return false;
-  return value.host !== null && value.host !== undefined;
+  if (!isNode(value) || value.nodeType !== 11) return false;
+  return value.host !== null && value.host !== undefined && isNode(value.host);
+}
+
+export function isClosedRoot(value: unknown): boolean {
+  if (!isShadowRoot(value)) return false;
+  try {
+    return (value as NodeLike).mode === 'closed';
+  } catch (ignored) {
+    return false;
+  }
 }
 
 // True when `node` sits in the tree of `root`, `root` included.
@@ -274,25 +283,37 @@ export function keyOf(target: unknown) {
   return 'object:' + extra;
 }
 
-// The next target up the path. A slottable node follows its assigned slot, a
-// shadow root has no parent node, so a composed event crosses it to its host
-// and a plain one stops there, as the event path of the DOM standard says.
-export function parentOf(target: unknown, composed: unknown) {
-  if (target === null || target === undefined || target === documentTarget) return null;
-  var targetRecord = target as NodeLike;
-  // The event path follows the assigned slot even when that slot sits in a
-  // closed shadow tree; only the `assignedSlot` getter hides it.
+// The slot a slottable node is assigned to. The walk follows it even when the
+// slot sits in a closed shadow tree; only the `assignedSlot` getter hides it.
+export function assignedSlotOf(target: unknown) {
+  if (target === null || target === undefined) return null;
   if (typeof zipHost.__zipAssignedSlotInternal === 'function') {
     var internal = zipHost.__zipAssignedSlotInternal(target);
     if (internal !== null && internal !== undefined) return internal;
   }
-  var slot = targetRecord.assignedSlot;
-  if (slot !== null && slot !== undefined) return slot;
-  var parent = targetRecord.parentNode;
-  if (parent !== null && parent !== undefined) return parent;
-  if (!composed) return null;
-  var host = targetRecord.host;
-  return host === null || host === undefined ? null : host;
+  if (typeof target !== 'object' && typeof target !== 'function') return null;
+  var slot = (target as NodeLike).assignedSlot;
+  return slot === null || slot === undefined ? null : slot;
+}
+
+// The next target up the event path, as the DOM standard's get the parent
+// algorithm says: a slottable node follows its assigned slot, a shadow root
+// crosses to its host only for a composed event from another tree, and the
+// page document crosses to its window.
+export function eventParent(target: unknown, firstTarget: unknown, composed: unknown) {
+  if (target === null || target === undefined) return null;
+  if (target === documentTarget) return globalThis;
+  if (target === globalThis) return null;
+  if (!isNode(target)) return null;
+  if (isShadowRoot(target)) {
+    if (!composed && target === treeRoot(firstTarget)) return null;
+    var host = (target as NodeLike).host;
+    return host === null || host === undefined ? null : host;
+  }
+  var slot = assignedSlotOf(target);
+  if (slot !== null) return slot;
+  var parent = (target as NodeLike).parentNode;
+  return parent === null || parent === undefined ? null : parent;
 }
 
 // A node of a shadow tree has no window of its own, so `window.event` stays

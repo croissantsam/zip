@@ -1,5 +1,5 @@
 import { getter, setter, constant, field } from './event-helpers';
-import { states, STATE, stateOf, retarget, noType } from './state';
+import { states, STATE, stateOf, noType } from './state';
 import type { EventInitDict } from './types';
 
 export function Event(this: object, type: unknown, eventInitDict?: EventInitDict | null) {
@@ -51,13 +51,7 @@ export function isTrustedGetter(this: object) {
 
 getter(Event.prototype, 'type', field('type'));
 export function targetGetter(this: object) {
-  var state = stateOf(this);
-  var target = state.target;
-  var current = state.currentTarget;
-  if (current === null || current === undefined || target === null || target === undefined) {
-    return target;
-  }
-  return retarget(target, current);
+  return stateOf(this).target;
 }
 getter(Event.prototype, 'target', targetGetter);
 getter(Event.prototype, 'srcElement', targetGetter);
@@ -87,7 +81,48 @@ Event.prototype.stopImmediatePropagation = function (this: object) {
   state.stopImmediate = true;
 };
 Event.prototype.composedPath = function (this: object) {
-  return stateOf(this).path.slice();
+  var composedPath: unknown[] = [];
+  var state = stateOf(this);
+  var path = state.path;
+  if (path.length === 0) return composedPath;
+  var currentTarget = state.currentTarget;
+  composedPath.push(currentTarget);
+  var currentTargetIndex = 0;
+  var currentTargetHiddenSubtreeLevel = 0;
+  var index = path.length - 1;
+  while (index >= 0) {
+    var item = path[index]!;
+    if (item.rootOfClosedTree) currentTargetHiddenSubtreeLevel += 1;
+    if (item.invocationTarget === currentTarget) {
+      currentTargetIndex = index;
+      break;
+    }
+    if (item.slotInClosedTree) currentTargetHiddenSubtreeLevel -= 1;
+    index -= 1;
+  }
+  var currentHiddenLevel = currentTargetHiddenSubtreeLevel;
+  var maxHiddenLevel = currentTargetHiddenSubtreeLevel;
+  for (index = currentTargetIndex - 1; index >= 0; index -= 1) {
+    item = path[index]!;
+    if (item.rootOfClosedTree) currentHiddenLevel += 1;
+    if (currentHiddenLevel <= maxHiddenLevel) composedPath.unshift(item.invocationTarget);
+    if (item.slotInClosedTree) {
+      currentHiddenLevel -= 1;
+      if (currentHiddenLevel < maxHiddenLevel) maxHiddenLevel = currentHiddenLevel;
+    }
+  }
+  currentHiddenLevel = currentTargetHiddenSubtreeLevel;
+  maxHiddenLevel = currentTargetHiddenSubtreeLevel;
+  for (index = currentTargetIndex + 1; index < path.length; index += 1) {
+    item = path[index]!;
+    if (item.slotInClosedTree) currentHiddenLevel += 1;
+    if (currentHiddenLevel <= maxHiddenLevel) composedPath.push(item.invocationTarget);
+    if (item.rootOfClosedTree) {
+      currentHiddenLevel -= 1;
+      if (currentHiddenLevel < maxHiddenLevel) maxHiddenLevel = currentHiddenLevel;
+    }
+  }
+  return composedPath;
 };
 Event.prototype.initEvent = function (
   this: object,
