@@ -21,4 +21,6 @@ mod results;
 pub use compare::{CompareError, Comparison, compare};
 pub use expectations::{Expectation, ExpectationFile, ExpectedStatus, parse_expectations};
 pub use format::FormatError;
-pub use results::{Observation, ObservedStatus, ResultFile, parse_results};
+pub use results::{
+    MergeError, Observation, ObservedStatus, ResultFile, merge_results, parse_results,
+};

@@ -248,8 +248,7 @@ gh run download <run-id> -n wpt-html-results
 
 The `job` input takes a job id from `.github/workflows/ci.yml`: `rust`,
 `typescript`, `conformance`, `conformance-wpt`, `conformance-wpt-url`,
-`conformance-wpt-dom`, `conformance-wpt-domparsing`, `conformance-wpt-html`,
-`conformance-wpt-mathml`, `conformance-wpt-areas`,
+`conformance-wpt-dom`, `conformance-wpt-domparsing`, `conformance-wpt-html`, `conformance-wpt-html-compare`, `conformance-wpt-mathml`, `conformance-wpt-areas`,
 `conformance-wpt-longtail`, `c-abi` or `benchmark`. An empty `job` runs all
 jobs. The branch must contain the current workflow file; rebase on `main`
 first when it does not.

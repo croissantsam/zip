@@ -15,6 +15,8 @@
 
 use crate::format::{FormatError, is_relative_path, is_revision, is_suite_name, take_token};
 use std::collections::{HashMap, HashSet};
+use std::error::Error;
+use std::fmt;
 
 /// The outcome of one test in a suite run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,4 +163,113 @@ impl ResultFile {
             .map(|observation| (observation.path.as_str(), observation.status))
             .collect()
     }
+
+    /// Writes the file in the results format, in path order.
+    #[must_use]
+    pub fn file_text(&self) -> String {
+        let mut text = String::from("# zip-conformance results v1\n");
+        text.push_str(&format!("suite {}\n", self.suite));
+        text.push_str(&format!("revision {}\n", self.revision));
+        for observation in &self.observations {
+            let directive = match observation.status {
+                ObservedStatus::Pass => "pass",
+                ObservedStatus::Fail => "fail",
+                ObservedStatus::Skip => "skip",
+            };
+            text.push_str(&format!("{directive} {}\n", observation.path));
+        }
+        text
+    }
+}
+
+/// An error when merging several results files into one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MergeError {
+    /// No results file was given.
+    Empty,
+    /// Two files come from different suites.
+    SuiteMismatch {
+        /// Suite named by the first file.
+        expected: String,
+        /// Suite named by the other file.
+        observed: String,
+    },
+    /// Two files pin different suite revisions.
+    RevisionMismatch {
+        /// Revision pinned by the first file.
+        expected: String,
+        /// Revision pinned by the other file.
+        observed: String,
+    },
+    /// The same test path has an outcome in two files.
+    DuplicatePath {
+        /// Test path that appears twice.
+        path: String,
+    },
+}
+
+impl fmt::Display for MergeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Empty => formatter.write_str("no results files to merge"),
+            Self::SuiteMismatch { expected, observed } => {
+                write!(
+                    formatter,
+                    "suite mismatch: first file names {expected}, another names {observed}"
+                )
+            }
+            Self::RevisionMismatch { expected, observed } => write!(
+                formatter,
+                "revision mismatch: first file pins {expected}, another pins {observed}"
+            ),
+            Self::DuplicatePath { path } => write!(formatter, "test path in two files: {path}"),
+        }
+    }
+}
+
+impl Error for MergeError {}
+
+/// Merges the results files of one suite run into one file.
+///
+/// The files must name one suite and pin one revision, and no test path may
+/// appear in two files. The outcomes are sorted by path.
+///
+/// # Errors
+///
+/// Returns [`MergeError`] when the list is empty, when the suite or revision
+/// differs between files, or when a path appears in two files.
+pub fn merge_results(files: &[ResultFile]) -> Result<ResultFile, MergeError> {
+    let Some(first) = files.first() else {
+        return Err(MergeError::Empty);
+    };
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut observations = Vec::new();
+    for file in files {
+        if file.suite != first.suite {
+            return Err(MergeError::SuiteMismatch {
+                expected: first.suite.clone(),
+                observed: file.suite.clone(),
+            });
+        }
+        if file.revision != first.revision {
+            return Err(MergeError::RevisionMismatch {
+                expected: first.revision.clone(),
+                observed: file.revision.clone(),
+            });
+        }
+        for observation in &file.observations {
+            if !seen.insert(observation.path.as_str()) {
+                return Err(MergeError::DuplicatePath {
+                    path: observation.path.clone(),
+                });
+            }
+            observations.push(observation.clone());
+        }
+    }
+    observations.sort_by(|left, right| left.path.cmp(&right.path));
+    Ok(ResultFile {
+        suite: first.suite.clone(),
+        revision: first.revision.clone(),
+        observations,
+    })
 }

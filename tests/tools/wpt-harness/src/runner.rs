@@ -23,6 +23,7 @@ use crate::discover::{Kind, discover};
 use crate::http::Server;
 use crate::limits::short_limit;
 use crate::scripts::{Extraction, PageScript, extract, extract_xml, wrap_script_test};
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
@@ -40,7 +41,7 @@ use zip_engine::{
 use zip_net::Client;
 
 use document::{PageFields, RealmJob, run_document, run_script_test, run_xml_document};
-pub use options::{RunError, RunOptions};
+pub use options::{RunError, RunOptions, Shard};
 pub use outcome::{FileOutcome, RunSummary};
 
 /// Runs every document test of one WPT directory.
@@ -102,6 +103,15 @@ pub fn run_suite_with(
             directory: suite.join(directory),
         });
     }
+    if let Some(shard) = options.shard {
+        candidates = shard_by_directory(candidates, shard)?;
+        if candidates.is_empty() {
+            return Ok(RunSummary {
+                revision: revision.to_owned(),
+                outcomes: Vec::new(),
+            });
+        }
+    }
     let run_limit = options.file_time_limit.max(1);
     let server = Arc::new(Server::start(suite.to_path_buf()).map_err(RunError::Server)?);
     let mut outcomes = Vec::with_capacity(candidates.len());
@@ -154,6 +164,47 @@ pub fn run_suite_with(
         revision: revision.to_owned(),
         outcomes,
     })
+}
+
+/// Keeps the candidates of one shard of a directory-balanced split.
+///
+/// The directory of a file is its parent path below the suite. Every file of
+/// one directory stays in the same shard. The longest directory first, each
+/// directory goes to the shard with the fewest files, so the shards hold about
+/// the same count.
+fn shard_by_directory(
+    mut candidates: Vec<Candidate>,
+    shard: Shard,
+) -> Result<Vec<Candidate>, RunError> {
+    if shard.count == 0 || shard.index >= shard.count {
+        return Err(RunError::InvalidShard {
+            index: shard.index,
+            count: shard.count,
+        });
+    }
+    let directory_of = |path: &str| path.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
+    let mut sizes: BTreeMap<String, usize> = BTreeMap::new();
+    for candidate in &candidates {
+        *sizes.entry(directory_of(&candidate.path)).or_insert(0) += 1;
+    }
+    let mut directories: Vec<(String, usize)> = sizes.into_iter().collect();
+    directories.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
+    let mut loads = vec![0usize; shard.count];
+    let mut owners: BTreeMap<String, usize> = BTreeMap::new();
+    for (directory, size) in directories {
+        let mut chosen = 0;
+        for slot in 1..shard.count {
+            if loads[slot] < loads[chosen] {
+                chosen = slot;
+            }
+        }
+        loads[chosen] += size;
+        owners.insert(directory, chosen);
+    }
+    candidates.retain(|candidate| {
+        owners.get(&directory_of(&candidate.path)).copied() == Some(shard.index)
+    });
+    Ok(candidates)
 }
 
 /// Returns the wall-clock limit of one file: the run limit, or the short limit

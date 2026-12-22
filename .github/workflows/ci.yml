@@ -194,11 +194,20 @@ jobs:
           --expectations tests/zip-expectations/wpt.domparsing.expectations
           --results target/wpt.domparsing.results --complete
 
+  # The html suite runs in shards that keep every directory whole, so one
+  # folder and its subfolders go to one runner and the shards hold about the
+  # same number of files. The compare job merges the shard results into one
+  # file. Select `conformance-wpt-html` (or `conformance-wpt-html-compare`) to
+  # run every shard and the compare.
   conformance-wpt-html:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' }}
-    name: WPT html harness
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' || inputs.job == 'conformance-wpt-html-compare' }}
+    name: WPT html harness (${{ matrix.shard }}/12)
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -208,9 +217,36 @@ jobs:
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
       - name: Run the html cases
-        run: cargo run -p zip-wpt-harness -- html --out target/wpt.html.results
-      - name: Upload the html results
+        run: cargo run -p zip-wpt-harness -- html --shards 12 --shard ${{ matrix.shard }} --out target/wpt.html.${{ matrix.shard }}.results
+      - name: Upload the html shard results
         if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-html-results-${{ matrix.shard }}
+          path: target/wpt.html.${{ matrix.shard }}.results
+
+  conformance-wpt-html-compare:
+    if: ${{ always() && needs.conformance-wpt-html.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' || inputs.job == 'conformance-wpt-html-compare') }}
+    name: WPT html results
+    needs: conformance-wpt-html
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Download the html shard results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wpt-html-results-*
+          path: target/html-parts
+          merge-multiple: true
+      - name: Merge the html shard results
+        run: cargo run -p zip-conformance -- merge --out target/wpt.html.results target/html-parts/*.results
+      - name: Upload the html results
         uses: actions/upload-artifact@v4
         with:
           name: wpt-html-results

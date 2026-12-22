@@ -23,7 +23,8 @@ runs promise jobs between steps and page network work advances.
 - `run_suite_matching(..., filter)`: run the files whose path contains one part.
 - `run_suite_with(suite, directory, revision, options)`: run with `RunOptions`:
   one or more path filters, the number of files to run at the same time
-  (`jobs`), and the wall-clock limit of one file (`file_time_limit`).
+  (`jobs`), the wall-clock limit of one file (`file_time_limit`), and one
+  shard of a directory-balanced split (`shard: Some(Shard { index, count })`).
 - `RunSummary`, `FileOutcome`: per-file counts, the first failure and the
   results file.
 - `HarnessServer`: the server alone, with `origin` and `second_origin`, so a
@@ -214,6 +215,12 @@ runs promise jobs between steps and page network work advances.
   loopback server. Results stay in path order, because the main thread puts
   every outcome back in the slot of its candidate. The file limit is held per
   worker thread, so each file can carry its own limit.
+- `--shards N --shard K` splits a run into shards that keep every directory
+  whole: a directory and its subdirectories go to one shard, the largest
+  directory first to the lightest shard, so the shards hold about the same
+  number of files. The shards are disjoint and cover every candidate; merge
+  their results files with `zip-conformance merge` for a full compare. A shard
+  with no directory writes a results file with no outcome.
 - A file listed in `src/short-limits.txt` waits on a capability the harness
   lacks (a worker, a popup, a second origin, the top layer, layout) and never
   settles. It is stopped after 5 seconds instead of the run limit, so a full
@@ -338,6 +345,10 @@ cargo run -p zip-wpt-harness -- html --filter html/semantics/forms \
 
 # Run with fewer or more worker threads.
 cargo run -p zip-wpt-harness -- html --jobs 8 --out target/wpt.html.results
+
+# Run one shard of a directory-balanced split, and merge the shards.
+cargo run -p zip-wpt-harness -- html --shards 12 --shard 0 --out target/wpt.html.0.results
+cargo run -p zip-conformance -- merge --out target/wpt.html.results target/wpt.html.*.results
 
 # Serve the checkout and read one resource with curl, before a case uses it.
 cargo run -p zip-wpt-harness -- --serve

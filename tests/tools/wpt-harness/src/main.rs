@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use zip_wpt_harness::{RunOptions, run_suite_with};
+use zip_wpt_harness::{RunOptions, Shard, run_suite_with};
 
 const HELP: &str = "\
 Zip WPT browser harness (testharness.js cases)
@@ -21,6 +21,8 @@ Options:
   --filter PART      Run only files whose path contains PART (repeatable)
   --jobs N           Run N files at the same time (default: one per core)
   --timeout SECS     Stop one file after SECS seconds (default: 300)
+  --shards N         Split the directories into N shards of about equal size
+  --shard K          Run shard K of the split (zero-based, needs --shards)
   --details          Print the test counts and first failure of every file
   --failures         Print the first failure of each failed file to stderr
   --serve            Serve DIRECTORY and wait, instead of running it
@@ -45,6 +47,8 @@ struct Options {
     filters: Vec<String>,
     jobs: usize,
     timeout: Option<u64>,
+    shards: Option<usize>,
+    shard: Option<usize>,
     details: bool,
     failures: bool,
     serve: bool,
@@ -89,6 +93,8 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut filters = Vec::new();
     let mut jobs = std::thread::available_parallelism().map_or(4, |count| count.get());
     let mut timeout = None;
+    let mut shards = None;
+    let mut shard = None;
     let mut details = false;
     let mut failures = false;
     let mut serve = false;
@@ -133,6 +139,22 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
                 timeout = Some(seconds);
                 index += 2;
             }
+            "--shards" => {
+                shards = Some(
+                    value(args, index, "--shards")?
+                        .parse()
+                        .map_err(|_| "--shards needs a positive number".to_owned())?,
+                );
+                index += 2;
+            }
+            "--shard" => {
+                shard = Some(
+                    value(args, index, "--shard")?
+                        .parse()
+                        .map_err(|_| "--shard needs a zero-based number".to_owned())?,
+                );
+                index += 2;
+            }
             "--details" => {
                 details = true;
                 index += 1;
@@ -158,6 +180,15 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         }
     }
 
+    match (shards, shard) {
+        (Some(0), _) => return Err("--shards needs a positive number".to_owned()),
+        (Some(count), Some(index)) if index >= count => {
+            return Err(format!("--shard {index} is outside a split of {count}"));
+        }
+        (Some(_), None) => return Err("--shards requires --shard K".to_owned()),
+        (None, Some(_)) => return Err("--shard requires --shards N".to_owned()),
+        _ => {}
+    }
     let directory = match directory {
         Some(directory) => directory,
         // `--serve` needs no directory: it serves the whole checkout.
@@ -172,6 +203,8 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         filters,
         jobs,
         timeout,
+        shards,
+        shard,
         details,
         failures,
         serve,
@@ -199,6 +232,9 @@ fn run(options: &Options) -> Result<(), String> {
     };
     if let Some(timeout) = options.timeout {
         run_options.file_time_limit = timeout;
+    }
+    if let (Some(count), Some(index)) = (options.shards, options.shard) {
+        run_options.shard = Some(Shard { index, count });
     }
     let summary = run_suite_with(&options.suite, &options.directory, &revision, &run_options)
         .map_err(|error| error.to_string())?;

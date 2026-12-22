@@ -21,6 +21,13 @@ pub enum RunError {
     },
     /// The loopback server could not start.
     Server(String),
+    /// The requested shard is outside its split.
+    InvalidShard {
+        /// Zero-based shard index that was requested.
+        index: usize,
+        /// Number of shards in the split.
+        count: usize,
+    },
 }
 
 impl fmt::Display for RunError {
@@ -33,11 +40,27 @@ impl fmt::Display for RunError {
                 write!(formatter, "cannot read {}: {message}", path.display())
             }
             Self::Server(message) => formatter.write_str(message),
+            Self::InvalidShard { index, count } => {
+                write!(formatter, "shard {index} is outside a split of {count}")
+            }
         }
     }
 }
 
 impl Error for RunError {}
+
+/// One shard of a split that keeps every directory whole.
+///
+/// The directories of the run are ordered from the largest to the smallest and
+/// each one goes to the lightest shard, so every shard holds about the same
+/// number of files. Files of one directory never land in two shards.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shard {
+    /// Zero-based index of the shard to run.
+    pub index: usize,
+    /// Total number of shards in the split.
+    pub count: usize,
+}
 
 /// Options for one suite run.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +76,11 @@ pub struct RunOptions {
     pub jobs: usize,
     /// Wall-clock limit for one file, in seconds.
     pub file_time_limit: u64,
+    /// Run one shard of a directory-balanced split.
+    ///
+    /// `None` runs every file. An empty shard runs no file and writes a
+    /// results file with no outcome.
+    pub shard: Option<Shard>,
 }
 
 impl Default for RunOptions {
@@ -61,6 +89,7 @@ impl Default for RunOptions {
             filters: Vec::new(),
             jobs: 1,
             file_time_limit: DEFAULT_FILE_TIME_LIMIT,
+            shard: None,
         }
     }
 }

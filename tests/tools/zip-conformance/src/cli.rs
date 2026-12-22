@@ -9,6 +9,7 @@ Zip conformance expectations (milestone M1)
 Usage:
   zip-conformance check [--expectations DIR]
   zip-conformance compare --expectations FILE --results FILE [--complete]
+  zip-conformance merge [--out FILE] RESULTS...
   zip-conformance baseline --expectations FILE --results FILE --owner HANDLE
       [--log FILE] [--reason TEXT] [--force]
   zip-conformance update --expectations FILE --results FILE [--log FILE]
@@ -17,6 +18,7 @@ Usage:
 Commands:
   check      Parse every *.expectations file and report its entries
   compare    Compare one suite run with its expectation file
+  merge      Merge the results files of one suite run into one file
   baseline   Write an expectation file from one run; every non-pass is recorded
   update     Rewrite one expectation file from a new run; keep known reasons
 
@@ -24,6 +26,7 @@ Options:
   --expectations DIR|FILE  Directory for check (default: tests/zip-expectations),
                            expectation file for compare and baseline
   --results FILE           Results file written by a suite runner
+  --out FILE               Output file for merge (default: stdout)
   --complete               Fail when an expectation has no result; use this for
                            the full nightly run
   --owner HANDLE           Owner for every baseline entry, such as @wpt.domparsing
@@ -48,6 +51,10 @@ pub(crate) enum Command {
         expectations: PathBuf,
         results: PathBuf,
         complete: bool,
+    },
+    Merge {
+        out: Option<PathBuf>,
+        results: Vec<PathBuf>,
     },
     Baseline {
         expectations: PathBuf,
@@ -88,8 +95,10 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
     let mut owner: Option<String> = None;
     let mut reason: Option<String> = None;
     let mut log: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
     let mut complete = false;
     let mut force = false;
+    let mut positionals: Vec<String> = Vec::new();
     let mut index = 0;
 
     while index < args.len() {
@@ -121,6 +130,11 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
                 log = Some(PathBuf::from(value));
                 index += 2;
             }
+            "--out" => {
+                let value = take_value(args, index, "--out")?;
+                out = Some(PathBuf::from(value));
+                index += 2;
+            }
             "--complete" => {
                 complete = true;
                 index += 1;
@@ -133,10 +147,11 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
                 return Err(error(format!("unknown option: {argument}")));
             }
             argument => {
-                if subcommand.is_some() {
-                    return Err(error(format!("unexpected argument: {argument}")));
+                if subcommand.is_none() {
+                    subcommand = Some(argument.to_owned());
+                } else {
+                    positionals.push(argument.to_owned());
                 }
-                subcommand = Some(argument.to_owned());
                 index += 1;
             }
         }
@@ -144,6 +159,12 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
 
     match subcommand.as_deref() {
         Some("check") => {
+            if let Some(argument) = positionals.first() {
+                return Err(error(format!("unexpected argument: {argument}")));
+            }
+            if out.is_some() {
+                return Err(error("--out requires the merge command"));
+            }
             if results.is_some() {
                 return Err(error("--results requires the compare command"));
             }
@@ -158,6 +179,12 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
             })
         }
         Some("compare") => {
+            if let Some(argument) = positionals.first() {
+                return Err(error(format!("unexpected argument: {argument}")));
+            }
+            if out.is_some() {
+                return Err(error("--out requires the merge command"));
+            }
             if owner.is_some() || reason.is_some() || log.is_some() || force {
                 return Err(error("baseline options require the baseline command"));
             }
@@ -170,7 +197,28 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
                 complete,
             })
         }
+        Some("merge") => {
+            if expectations.is_some() || results.is_some() {
+                return Err(error("merge takes the result files as arguments"));
+            }
+            if complete || force || owner.is_some() || reason.is_some() || log.is_some() {
+                return Err(error("merge takes no options other than --out"));
+            }
+            if positionals.is_empty() {
+                return Err(error("merge requires at least one RESULTS file"));
+            }
+            Ok(Command::Merge {
+                out,
+                results: positionals.into_iter().map(PathBuf::from).collect(),
+            })
+        }
         Some("baseline") => {
+            if let Some(argument) = positionals.first() {
+                return Err(error(format!("unexpected argument: {argument}")));
+            }
+            if out.is_some() {
+                return Err(error("--out requires the merge command"));
+            }
             if complete {
                 return Err(error("--complete requires the compare command"));
             }
@@ -193,6 +241,12 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
             })
         }
         Some("update") => {
+            if let Some(argument) = positionals.first() {
+                return Err(error(format!("unexpected argument: {argument}")));
+            }
+            if out.is_some() {
+                return Err(error("--out requires the merge command"));
+            }
             if complete || force {
                 return Err(error("update does not take --complete or --force"));
             }
@@ -216,7 +270,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
         }
         Some(other) => Err(error(format!("unknown command: {other}"))),
         None => Err(error(
-            "missing command: expected check, compare, baseline or update",
+            "missing command: expected check, compare, merge, baseline or update",
         )),
     }
 }

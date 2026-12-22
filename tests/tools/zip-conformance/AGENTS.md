@@ -18,6 +18,7 @@ Suite runners live in `tests/tools`.
 
 - `parse_expectations`, `ExpectationFile`, `Expectation`, `ExpectedStatus`.
 - `parse_results`, `ResultFile`, `Observation`, `ObservedStatus`.
+- `merge_results`, `MergeError`: merge the results files of one suite run.
 - `compare`, `Comparison`, `CompareError`.
 - `FormatError`: typed failures for both file kinds.
 
@@ -29,6 +30,9 @@ Suite runners live in `tests/tools`.
 - Test paths are suite-relative: no leading `/`, no `\`, no empty or dot
   segment, no whitespace. A path appears once per file.
 - `compare` rejects a suite or revision mismatch before it looks at outcomes.
+- `merge` keeps the outcome of every path once: the files must name one
+  suite and pin one revision, and a path in two files is an error. The merged
+  outcomes are in path order.
 - An unexpected failure fails the comparison. An unexpected pass is reported
   and does not fail it. A recorded failure that the runner skipped is counted
   as `skipped_by_runner`, and a recorded skip that the runner executed is
@@ -62,7 +66,7 @@ Suite runners live in `tests/tools`.
 | `src/results.rs` | Results file parser and outcome map |
 | `src/compare.rs` | Comparison rules and `Comparison` |
 | `src/cli.rs` | Argument parsing for the binary |
-| `src/main.rs` | `check`, `compare`, `baseline` and `update` commands, exit codes, output |
+| `src/main.rs` | `check`, `compare`, `merge`, `baseline` and `update` commands, exit codes, output |
 
 ## Dependencies
 
@@ -88,6 +92,10 @@ cargo run -p zip-conformance -- update \
   --results target/wpt.area.results \
   --expectations tests/zip-expectations/wpt.area.expectations \
   --owner @wpt.area --log target/wpt.area.log
+
+# Merge the results files of the shards of one run.
+cargo run -p zip-conformance -- merge \
+  --out target/wpt.area.results target/wpt.area.*.results
 ```
 
 There is no test of this tool. The suites are its check: run a suite runner and

@@ -10,9 +10,11 @@ mod cli;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use zip_conformance::{ExpectedStatus, ObservedStatus, compare, parse_expectations, parse_results};
+use zip_conformance::{
+    ExpectedStatus, ObservedStatus, compare, merge_results, parse_expectations, parse_results,
+};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -55,6 +57,14 @@ fn execute(args: &[String], out: &mut impl Write, err: &mut impl Write) -> ExitC
                     ExitCode::SUCCESS
                 }
             }
+            Err(message) => fail(err, &message),
+        },
+        Ok(cli::Command::Merge {
+            out: destination,
+            results,
+        }) => match merge_files(&destination, &results) {
+            Ok(report) if emit(out, &report) => ExitCode::SUCCESS,
+            Ok(_) => ExitCode::from(1),
             Err(message) => fail(err, &message),
         },
         Ok(cli::Command::Baseline {
@@ -194,6 +204,34 @@ fn compare_files(
     }
     let failed = comparison.failed();
     Ok((report, failed))
+}
+
+/// Merges the results files of one suite run.
+///
+/// Writes the merged file to `out`, or prints it when no file is given.
+fn merge_files(out: &Option<PathBuf>, results: &[PathBuf]) -> Result<String, String> {
+    let mut files = Vec::with_capacity(results.len());
+    for path in results {
+        let text = read(path)?;
+        let parsed =
+            parse_results(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+        files.push(parsed);
+    }
+    let merged = merge_results(&files).map_err(|error| error.to_string())?;
+    let text = merged.file_text();
+    match out {
+        Some(path) => {
+            std::fs::write(path, &text)
+                .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+            Ok(format!(
+                "{}: {} files merged, {} outcomes\n",
+                path.display(),
+                results.len(),
+                merged.observations.len()
+            ))
+        }
+        None => Ok(text),
+    }
 }
 
 /// Writes an expectation file from one results file.
