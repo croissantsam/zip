@@ -1705,6 +1705,20 @@
       // the jar. A single realm needs no context, so the command is accepted
       // and ignored.
       driver.set_test_context = function () { return Promise.resolve(); };
+      driver.set_permission = function (permission_params, context) {
+        return Promise.resolve().then(function () {
+          var params = permission_params || {};
+          var descriptor = params.descriptor || params;
+          var state = windowState(globalThis);
+          if (typeof state.permissionSet === 'function') {
+            state.permissionSet(descriptor.name, params.state);
+          }
+        });
+      };
+      driver.set_storage_access = function (origin, embedding_origin, blocked, context) {
+        // Storage access rules belong to the cookie partition of phase 3.
+        return Promise.resolve();
+      };
       driver.set_display_features = function (features) {
         return Promise.resolve().then(function () {
           var list = [];

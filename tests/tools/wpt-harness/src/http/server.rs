@@ -7,8 +7,9 @@ use super::ports::Ports;
 use rustls::ServerConfig;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
@@ -23,6 +24,8 @@ pub(crate) struct Server {
     ca_der: Vec<u8>,
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
+    /// The WebTransport over HTTP/3 server of the run, when it started.
+    webtransport: Option<Child>,
 }
 
 impl Server {
@@ -32,12 +35,18 @@ impl Server {
         let (second_listener, second_address) = listen()?;
         let (https_first_listener, https_first_address) = listen()?;
         let (https_second_listener, https_second_address) = listen()?;
+        let webtransport_port = UdpSocket::bind("127.0.0.1:0")
+            .and_then(|socket| socket.local_addr())
+            .map_err(|error| format!("cannot bind the WebTransport port: {error}"))?
+            .port();
         let ports = Ports {
             first: first_address.port(),
             second: second_address.port(),
             https_first: https_first_address.port(),
             https_second: https_second_address.port(),
+            webtransport_h3: webtransport_port,
         };
+        let webtransport = start_webtransport(&root, webtransport_port);
         let tls_config = Arc::new(load_tls_config(&root)?);
         let ca_path = root.join("tools/certs/cacert.pem");
         let ca = CertificateDer::from_pem_file(&ca_path)
@@ -69,6 +78,7 @@ impl Server {
             ca_der,
             stop,
             threads,
+            webtransport,
         })
     }
 
@@ -111,6 +121,47 @@ impl Server {
     /// Returns the DER bytes of the CA certificate of the HTTPS ports.
     pub(crate) fn root_certificate(&self) -> &[u8] {
         &self.ca_der
+    }
+}
+
+/// Starts the WPT WebTransport over HTTP/3 server for one run.
+///
+/// The server is the Python server of `tests/wpt/tools/webtransport` with
+/// its `aioquic` requirement. `ZIP_WEBTRANSPORT_PYTHON` names the interpreter
+/// that has `aioquic`; without it the harness tries `python3`. A server that
+/// does not start only leaves the WebTransport cases waiting, so a failure is
+/// reported on stderr and the run goes on.
+fn start_webtransport(root: &Path, port: u16) -> Option<Child> {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/webtransport_server.py");
+    let python = std::env::var("ZIP_WEBTRANSPORT_PYTHON").unwrap_or_else(|_| "python3".to_owned());
+    let cert = root.join("tools/certs/web-platform.test.pem");
+    let key = root.join("tools/certs/web-platform.test.key");
+    let child = Command::new(python)
+        .arg(&script)
+        .arg(root)
+        .arg(port.to_string())
+        .arg(&cert)
+        .arg(&key)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .ok();
+    let Some(mut child) = child else {
+        eprintln!(
+            "zip-wpt-harness: cannot start the WebTransport server (set ZIP_WEBTRANSPORT_PYTHON)"
+        );
+        return None;
+    };
+    thread::sleep(Duration::from_millis(400));
+    match child.try_wait() {
+        Ok(None) => Some(child),
+        _ => {
+            eprintln!(
+                "zip-wpt-harness: the WebTransport server stopped; check aioquic and ZIP_WEBTRANSPORT_PYTHON"
+            );
+            None
+        }
     }
 }
 
@@ -177,6 +228,10 @@ impl HarnessServer {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        if let Some(mut child) = self.webtransport.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
         self.stop.store(true, Ordering::Relaxed);
         // One connection wakes each listener that is between polls.
         for port in [

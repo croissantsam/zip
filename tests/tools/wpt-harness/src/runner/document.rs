@@ -311,7 +311,51 @@ pub(super) fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         reporting_endpoints: reporting_endpoints.as_deref(),
         report_to: report_to.as_deref(),
     };
-    run_html(server, path, &wrapper.html, &fields)
+    if wrapper.variants.is_empty() {
+        return run_html(server, path, &wrapper.html, &fields);
+    }
+    let mut combined = FileOutcome {
+        path: path.to_owned(),
+        status: ObservedStatus::Pass,
+        tests: 0,
+        passed: 0,
+        failed: 0,
+        timeouts: 0,
+        detail: None,
+        first_failure: None,
+    };
+    let mut all_skipped = true;
+    let mut skip_detail = None;
+    for variant in &wrapper.variants {
+        let variant_path = format!("{path}{variant}");
+        let outcome = run_html(server, &variant_path, &wrapper.html, &fields);
+        combined.tests += outcome.tests;
+        combined.passed += outcome.passed;
+        combined.failed += outcome.failed;
+        combined.timeouts += outcome.timeouts;
+        if outcome.status != ObservedStatus::Skip {
+            all_skipped = false;
+        } else if skip_detail.is_none() {
+            skip_detail = outcome.detail.clone();
+        }
+        if outcome.status == ObservedStatus::Fail {
+            combined.status = ObservedStatus::Fail;
+            if combined.detail.is_none() {
+                combined.detail = outcome.detail;
+            }
+            if combined.first_failure.is_none() {
+                combined.first_failure = outcome.first_failure;
+            }
+        } else if outcome.status == ObservedStatus::Skip && combined.status != ObservedStatus::Fail
+        {
+            combined.detail = skip_detail.clone();
+        }
+    }
+    if all_skipped {
+        combined.status = ObservedStatus::Skip;
+        combined.detail = skip_detail;
+    }
+    combined
 }
 
 /// The markup that a live parse reads into the document of the page.

@@ -37,6 +37,7 @@ pub(crate) fn worker_create(
     let date_base = arguments.get(10).number_value(scope).unwrap_or(0.0);
     let force_failure = arguments.get(11).boolean_value(scope);
     let credentials_text = arguments.get(12).to_rust_string_lossy(scope);
+    let top_level = arguments.get(13).boolean_value(scope);
     let credentials = if credentials_text.is_empty() {
         "same-origin".to_owned()
     } else {
@@ -99,6 +100,7 @@ pub(crate) fn worker_create(
             service_worker: false,
             scope: "",
             worker_key: 0,
+            top_level,
         },
     ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
@@ -128,6 +130,7 @@ pub(crate) fn spawn_service_worker(
     outside: Option<&str>,
     scope_href: &str,
     worker_key: u64,
+    top_level: bool,
 ) -> Result<u64, ServiceWorkerStartError> {
     let loaded = match load_worker_script_detailed(
         url,
@@ -166,10 +169,14 @@ pub(crate) fn spawn_service_worker(
             service_worker: true,
             scope: scope_href,
             worker_key,
+            top_level,
         },
     )
     .map_err(|_| ServiceWorkerStartError::Script)
 }
+
+/// The source text, final URL, referrer policy and CSP of a loaded script.
+type LoadedScript = (String, String, Option<String>, Option<String>);
 
 /// Loads a worker script: `None` when loading fails, `Some(Err(()))` for a bad MIME type.
 pub(super) fn load_worker_script_detailed(
@@ -179,7 +186,7 @@ pub(super) fn load_worker_script_detailed(
     credentials: &str,
     destination: &str,
     mode: &str,
-) -> Option<Result<(String, String, Option<String>, Option<String>), ()>> {
+) -> Option<Result<LoadedScript, ()>> {
     if let Some(text) = data_script_source(url) {
         return Some(Ok((
             text,
@@ -241,6 +248,22 @@ pub(super) fn load_worker_script_detailed(
     Some(Ok((loaded.text, final_url, policy, loaded.csp)))
 }
 
+/// Reads the `Service-Worker-Allowed` field of a service worker script reply.
+pub(crate) fn service_worker_allowed_header(url: &str, referrer: Option<&str>) -> Option<String> {
+    let request = crate::ScriptRequest {
+        url: url.to_owned(),
+        client: referrer.map(str::to_owned),
+        referrer: referrer.map(str::to_owned),
+        referrer_policy: "strict-origin-when-cross-origin".to_owned(),
+        credentials: "same-origin".to_owned(),
+        destination: "serviceworker".to_owned(),
+        mode: "same-origin".to_owned(),
+        charset: None,
+    };
+    let loaded = crate::load_worker_script_resource(&request)?;
+    loaded.service_worker_allowed
+}
+
 /// Loads a worker script: the decoded `data:` URL, or the host loader.
 pub(super) fn load_worker_script(
     url: &str,
@@ -249,7 +272,7 @@ pub(super) fn load_worker_script(
     credentials: &str,
     destination: &str,
     mode: &str,
-) -> Option<(String, String, Option<String>, Option<String>)> {
+) -> Option<LoadedScript> {
     load_worker_script_detailed(
         url,
         referrer,
@@ -345,6 +368,8 @@ struct WorkerInstall<'a> {
     scope: &'a str,
     /// The shared registry key of a service worker record.
     worker_key: u64,
+    /// True when the document or worker that owns this realm is top-level.
+    top_level: bool,
 }
 
 /// Creates the realm of one worker and starts its script.
@@ -366,6 +391,7 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         service_worker,
         scope: worker_scope,
         worker_key,
+        top_level,
     } = install;
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
@@ -399,6 +425,7 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
             worker_scope,
             worker_key,
             id,
+            top_level,
         )?;
         if let Some(host) = crate::js_modules::host(scope) {
             if let Some(owner) = owner
@@ -480,6 +507,7 @@ fn install_worker(
     worker_scope: &str,
     worker_key: u64,
     worker_id: u64,
+    top_level: bool,
 ) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/worker/js/preamble.js")?;
     crate::crypto::install_lazy(scope)?;
@@ -517,6 +545,9 @@ fn install_worker(
         }
         if let Some(key) = string(scope, "__zipWorkerDateBase") {
             host.set(scope, key.into(), v8::Number::new(scope, date_base).into());
+        }
+        if let Some(key) = string(scope, "__zipWorkerTopLevel") {
+            host.set(scope, key.into(), v8::Boolean::new(scope, top_level).into());
         }
     }
     if shared && let Some(key) = string(scope, "__zipWorkerShared") {
@@ -583,5 +614,6 @@ fn install_worker(
             );
         }
     }
+    crate::permissions::install(scope)?;
     crate::sw::install(scope)
 }

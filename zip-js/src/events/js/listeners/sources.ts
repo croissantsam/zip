@@ -8,8 +8,8 @@ import type {
   FetchSyncAnswer,
   EventSourceInstance,
   WebSocketInstance,
-  WebTransportInstance,
 } from './types';
+import './webtransport';
 
 export function cspDocumentForNetwork() {
   if (typeof document !== 'undefined' && document !== null) return document;
@@ -274,61 +274,6 @@ installHandler(WebSocket.prototype, 'onclose');
 installHandler(WebSocket.prototype, 'onmessage');
 Object.defineProperty(globalThis, 'WebSocket', {
   value: WebSocket,
-  writable: true,
-  configurable: true,
-});
-
-export function WebTransport(this: WebTransportInstance, url: unknown, options: unknown) {
-  if (!new.target) {
-    throw new TypeError("Failed to construct 'WebTransport': Please use the 'new' operator.");
-  }
-  var raw = String(url);
-  var href = raw;
-  try {
-    var base =
-      typeof document !== 'undefined' && document && document.baseURI
-        ? document.baseURI
-        : typeof location !== 'undefined' && (location as unknown as { href?: string }).href
-          ? (location as unknown as { href?: string }).href
-          : undefined;
-    href = new URL(raw, base).href;
-  } catch (error) {}
-  this.url = href;
-  var self = this;
-  var resolveClosed: (() => void) | null = null;
-  this.closed = new Promise<void>(function (resolve) {
-    resolveClosed = resolve as () => void;
-  });
-  this.__zipCloseTransport = function () {
-    if (resolveClosed !== null) resolveClosed();
-  };
-  this.ready = Promise.resolve();
-  var doc = cspDocumentForNetwork();
-  var extra: { effective: string; requireWebTransportHashes?: boolean } = {
-    effective: 'connect-src',
-  };
-  if (options && (options as EventInitDict).serverCertificateHashes) {
-    extra.requireWebTransportHashes = true;
-  }
-  if (
-    doc &&
-    typeof zipHost.__zipCSPAllowFetch === 'function' &&
-    zipHost.__zipCSPAllowFetch(doc, 'connect-src', href, extra) === false
-  ) {
-    throw new DOMException('WebTransport connection blocked', 'WebTransportError');
-  }
-}
-WebTransport.prototype = Object.create(Object.prototype);
-Object.defineProperty(WebTransport.prototype, 'constructor', {
-  value: WebTransport,
-  writable: true,
-  configurable: true,
-});
-WebTransport.prototype.close = function (this: WebTransportInstance) {
-  if (typeof this.__zipCloseTransport === 'function') this.__zipCloseTransport();
-};
-Object.defineProperty(globalThis, 'WebTransport', {
-  value: WebTransport,
   writable: true,
   configurable: true,
 });

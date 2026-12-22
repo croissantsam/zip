@@ -2,7 +2,10 @@
 
 use super::{HttpNetwork, SharedNetwork};
 use std::sync::Arc;
-use zip_js::{CookieBridge, NetError, Network, Request, RequestId, Response, ResponsePart};
+use zip_js::{
+    CookieBridge, NetError, Network, Request, RequestId, Response, ResponsePart,
+    WebTransportCommand, WebTransportEvent, WebTransportRequest,
+};
 
 impl SharedNetwork {
     /// Returns the cookies a page reads through `document.cookie` for `url`.
@@ -153,6 +156,18 @@ impl Network for SharedNetwork {
     fn cookie_bridge(&self) -> Option<std::sync::Arc<dyn zip_js::CookieBridge>> {
         let bridge: std::sync::Arc<dyn zip_js::CookieBridge> = self.0.clone();
         Some(bridge)
+    }
+
+    fn webtransport_start(&self, request: WebTransportRequest) -> Result<u64, NetError> {
+        self.0.webtransport_start(request)
+    }
+
+    fn webtransport_command(&self, id: u64, command: WebTransportCommand) -> Result<(), NetError> {
+        self.0.webtransport_command(id, command)
+    }
+
+    fn take_webtransport_events(&self, into: &mut Vec<(u64, WebTransportEvent)>) {
+        self.0.take_webtransport_events(into);
     }
 }
 

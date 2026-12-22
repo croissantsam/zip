@@ -424,6 +424,11 @@ import {
       dateBase,
       forceFailure,
       credentials,
+      (function () {
+        var topObject = (globalThis as { top?: unknown }).top;
+        if (topObject === undefined) return zipHost.__zipWorkerTopLevel === true;
+        return topObject === globalThis;
+      })(),
     ) as number;
     if (!(id > 0)) {
       throw new TypeError('Failed to load worker script');

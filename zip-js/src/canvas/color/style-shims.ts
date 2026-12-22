@@ -142,6 +142,22 @@ export function cloneStructuredValue(
   ) {
     throw domError('DataCloneError', 'a DOM node cannot be cloned');
   }
+  var transportError = (
+    globalThis as unknown as {
+      WebTransportError?: new (message: string, options: Record<string, unknown>) => object;
+    }
+  ).WebTransportError;
+  if (typeof transportError === 'function' && value instanceof transportError) {
+    var sourceError = value as unknown as {
+      message?: unknown;
+      source?: unknown;
+      streamErrorCode?: unknown;
+    };
+    return new transportError(String(sourceError.message ?? ''), {
+      source: sourceError.source,
+      streamErrorCode: sourceError.streamErrorCode,
+    });
+  }
   var object: Record<string, unknown> = {};
   seen.set(value, object);
   for (var key in value) {

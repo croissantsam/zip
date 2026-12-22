@@ -497,7 +497,7 @@ fn layout<'f>(
                     lines: remaining,
                     ellipsis: ellipsis.clone(),
                 };
-                lines = clamp::apply(lines, &budget, style, fonts, wrap_width);
+                lines = clamp::apply(lines, &budget, style, fonts, wrap_width, true);
             }
             if let Sink::Flow(flow) = sink
                 && let ClampMode::Apply { remaining, .. } = &mut flow.clamp.mode
@@ -511,7 +511,7 @@ fn layout<'f>(
         }
         _ => {
             if let Some(clamp) = clamp::read(clamp_style, wrap_width, style.line_height) {
-                lines = clamp::apply(lines, &clamp, style, fonts, wrap_width);
+                lines = clamp::apply(lines, &clamp, style, fonts, wrap_width, false);
             }
         }
     }

@@ -205,15 +205,23 @@ fn relayout(line: &mut Line, start: usize, x: f32) {
 const FIT_TOLERANCE: f32 = 0.001;
 
 /// Applies the clamp to the lines of one block.
+///
+/// `overflow` tells that more content follows these lines in the same clamp
+/// scope. When it is true, the ellipsis is added even on a line that is the
+/// last kept line by itself, as the text pass holds the clamp point there.
 pub(super) fn apply(
     mut lines: Vec<Line>,
     clamp: &Clamp,
     style: TextStyle,
     fonts: &FontSet,
     width: f32,
+    overflow: bool,
 ) -> Vec<Line> {
     let keep = clamp.lines;
-    if lines.len() <= keep {
+    if lines.len() <= keep && !overflow {
+        return lines;
+    }
+    if lines.len() < keep {
         return lines;
     }
     if keep == 0 {

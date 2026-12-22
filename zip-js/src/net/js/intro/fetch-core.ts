@@ -282,6 +282,47 @@ export function fetchInternalCore(
       resolve(responseFor(local));
       return;
     }
+    if (target.indexOf('/__zip-push/') !== -1) {
+      var deliver = (
+        zipHost as unknown as {
+          __zipPushDeliver?: (
+            method: string,
+            url: string,
+            body: string,
+            encoding: string,
+            ttl: string,
+          ) => number;
+        }
+      ).__zipPushDeliver;
+      if (typeof deliver === 'function') {
+        var pushBody = record.buffer === null ? '' : toByteStringBody(record.buffer);
+        var pushStatus = deliver(
+          record.method,
+          target,
+          pushBody,
+          combinedValue(record.state.list, 'content-encoding') ?? '',
+          combinedValue(record.state.list, 'ttl') ?? '',
+        );
+        if (typeof pushStatus === 'number' && pushStatus > 0) {
+          resolve(
+            responseFor({
+              status: pushStatus,
+              statusText: pushStatus === 201 ? 'Created' : 'Bad Request',
+              type: 'basic',
+              url: target,
+              redirected: false,
+              nullBody: false,
+              signal: record.signal,
+              state: { list: [['content-length', '0']], guard: 'immutable' },
+              bodyUsed: false,
+              buffer: new Uint8Array(0),
+              stream: null,
+            }),
+          );
+          return;
+        }
+      }
+    }
     if (typeof zipHost.__zipFetchStart !== 'function') {
       reject(new TypeError('fetch is not supported by this host'));
       return;

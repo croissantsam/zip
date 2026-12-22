@@ -280,6 +280,23 @@ interface TokenState {
     'colflow',
   ];
 
+  var SANDBOX_TOKENS: string[] = [
+    'allow-downloads',
+    'allow-forms',
+    'allow-modals',
+    'allow-orientation-lock',
+    'allow-pointer-lock',
+    'allow-popups',
+    'allow-popups-to-escape-sandbox',
+    'allow-presentation',
+    'allow-same-origin',
+    'allow-scripts',
+    'allow-storage-access-by-user-activation',
+    'allow-top-navigation',
+    'allow-top-navigation-by-user-activation',
+    'allow-top-navigation-to-custom-protocols',
+  ];
+
   function supports(this: object, argument: unknown): boolean {
     var state = requireList(this);
     var element = state.element;
@@ -317,6 +334,9 @@ interface TokenState {
     }
     if (state.attribute === 'focusgroup') {
       return FOCUSGROUP_TOKENS.indexOf(value) !== -1;
+    }
+    if (state.attribute === 'sandbox') {
+      return SANDBOX_TOKENS.indexOf(value) !== -1;
     }
     throw new TypeError('No supported tokens.');
   }

@@ -186,7 +186,9 @@ import { host as zipHost } from 'zip:host';
   }
   function ExtendableMessageEvent(this: object, type: unknown, init?: unknown): void {
     if (!(this instanceof ExtendableMessageEvent)) {
-      throw new TypeError("Failed to construct 'ExtendableMessageEvent': constructor requires 'new'.");
+      throw new TypeError(
+        "Failed to construct 'ExtendableMessageEvent': constructor requires 'new'.",
+      );
     }
     if (arguments.length < 1) {
       throw new TypeError("Failed to construct 'ExtendableMessageEvent': 1 argument required.");
@@ -198,8 +200,7 @@ import { host as zipHost } from 'zip:host';
     }
     var dataValue = dict['data'] === undefined ? null : dict['data'];
     var originValue = dict['origin'] === undefined ? '' : String(dict['origin']);
-    var lastEventIdValue =
-      dict['lastEventId'] === undefined ? '' : String(dict['lastEventId']);
+    var lastEventIdValue = dict['lastEventId'] === undefined ? '' : String(dict['lastEventId']);
     var rawSource = dict['source'] === undefined ? null : dict['source'];
     if (rawSource !== null) {
       var sourceOk = isMessagePortValue(rawSource) || rawSource === selfWorker;
@@ -291,8 +292,10 @@ import { host as zipHost } from 'zip:host';
       if (
         typeof messageEventCtor === 'function' &&
         (event as { type?: unknown }).type === 'message' &&
-        !(event instanceof
-          (ExtendableMessageEvent as unknown as new (...args: unknown[]) => unknown))
+        !(
+          event instanceof
+          (ExtendableMessageEvent as unknown as new (...args: unknown[]) => unknown)
+        )
       ) {
         Object.setPrototypeOf(event, ExtendableMessageEvent.prototype);
         var messageEvent = event as unknown as {
@@ -302,9 +305,7 @@ import { host as zipHost } from 'zip:host';
         if (typeof messageEvent.origin === 'string' && messageEvent.origin === '') {
           var sourceValue = messageEvent.source as { url?: unknown } | null | undefined;
           var sourceUrl =
-            sourceValue !== null &&
-            sourceValue !== undefined &&
-            typeof sourceValue.url === 'string'
+            sourceValue !== null && sourceValue !== undefined && typeof sourceValue.url === 'string'
               ? sourceValue.url
               : '';
           var originValue = '';
@@ -336,7 +337,15 @@ import { host as zipHost } from 'zip:host';
           var rawSource = messageEvent.source as Record<string, unknown>;
           if (typeof rawSource['postMessage'] === 'function') {
             var wrappedClient = Object.create(windowClientProto) as Record<string, unknown>;
-            var keys = ['id', 'url', 'type', 'frameType', 'visibilityState', 'focused', 'postMessage'];
+            var keys = [
+              'id',
+              'url',
+              'type',
+              'frameType',
+              'visibilityState',
+              'focused',
+              'postMessage',
+            ];
             for (var keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
               var key = keys[keyIndex]!;
               if (key in rawSource) {
@@ -451,7 +460,8 @@ import { host as zipHost } from 'zip:host';
     function matchAll(options: unknown) {
       var includeUncontrolled = false;
       if (options !== undefined && options !== null && typeof options === 'object') {
-        includeUncontrolled = (options as { includeUncontrolled?: unknown }).includeUncontrolled === true;
+        includeUncontrolled =
+          (options as { includeUncontrolled?: unknown }).includeUncontrolled === true;
       }
       return Promise.resolve(internal!.matchAllClients(includeUncontrolled));
     },

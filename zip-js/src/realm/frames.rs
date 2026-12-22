@@ -74,6 +74,8 @@ pub(crate) fn open_frame_realm<'s>(
             crate::navigation::install(scope)?;
             crate::viewport::install(scope)?;
             crate::streaming::install(scope)?;
+            crate::permissions::install(scope)?;
+            crate::storage_access::install(scope)?;
             crate::sw::install(scope)?;
             crate::bindings::hide_interfaces(scope)?;
             Ok(())

@@ -51,7 +51,25 @@ export function byobDeliver(state: ReadableState, view: StreamView) {
   if (count < bytes.length) {
     state.queue.unshift(bytes.subarray(count));
   }
+  if (state.source.onRead !== undefined) {
+    state.source.onRead(count);
+  }
   return iterResult(new Uint8Array(view.buffer, view.byteOffset, count), false);
+}
+
+// Errors the stream when a chunk does not fit the BYOB view of a datagram
+// stream, because a datagram must never be split.
+function byobOverflow(state: ReadableState, view: StreamView): boolean {
+  if (state.source.byobErrorOnOverflow !== true || state.queue.length === 0) {
+    return false;
+  }
+  var chunk = state.queue[0];
+  var bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk as ArrayBufferLike);
+  if (bytes.length <= view.byteLength) {
+    return false;
+  }
+  state.controller.error(new RangeError('The chunk is larger than the view'));
+  return true;
 }
 
 // Resolves the reader that waits for the next chunk, or rejects it when the
@@ -70,8 +88,17 @@ export function settle(state: ReadableState) {
     while (state.waiters.length > 0 && state.queue.length > 0) {
       var waiter = state.waiters.shift()!;
       if (waiter.view === undefined) {
-        waiter.resolve(iterResult(state.queue.shift(), false));
+        var chunk = state.queue.shift();
+        if (state.source.onRead !== undefined) {
+          var size = chunk instanceof Uint8Array ? chunk.byteLength : 0;
+          state.source.onRead(size);
+        }
+        waiter.resolve(iterResult(chunk, false));
       } else {
+        if (byobOverflow(state, waiter.view)) {
+          waiter.reject(state.error);
+          return;
+        }
         waiter.resolve(byobDeliver(state, waiter.view));
       }
     }
@@ -131,7 +158,12 @@ export function readFrom(state: ReadableState): Promise<unknown> {
     return Promise.reject(state.error);
   }
   if (state.queue.length > 0) {
-    return Promise.resolve(iterResult(state.queue.shift(), false));
+    var next = state.queue.shift();
+    if (state.source.onRead !== undefined) {
+      var size = next instanceof Uint8Array ? next.byteLength : 0;
+      state.source.onRead(size);
+    }
+    return Promise.resolve(iterResult(next, false));
   }
   if (state.closed) {
     return Promise.resolve(iterResult(undefined, true));
@@ -155,6 +187,9 @@ export function byobRead(state: ReadableState, view: StreamView): Promise<unknow
     return Promise.reject(state.error);
   }
   if (state.queue.length > 0) {
+    if (byobOverflow(state, view)) {
+      return Promise.reject(state.error);
+    }
     return Promise.resolve(byobDeliver(state, view));
   }
   if (state.closed) {

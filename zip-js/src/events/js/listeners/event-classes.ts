@@ -307,7 +307,12 @@ function clonePortMessage(
   var keys = Object.keys(value as Record<string, unknown>);
   for (var keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
     var name = keys[keyIndex]!;
-    plain[name] = clonePortMessage((value as Record<string, unknown>)[name], seen, transfers, detach);
+    plain[name] = clonePortMessage(
+      (value as Record<string, unknown>)[name],
+      seen,
+      transfers,
+      detach,
+    );
   }
   return plain;
 }

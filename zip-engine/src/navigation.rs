@@ -392,6 +392,7 @@ pub(crate) fn script_loader(network: SharedNetwork) -> ScriptLoader {
         });
         let csp = header(&response, "content-security-policy");
         let allow_origin = header(&response, "access-control-allow-origin");
+        let service_worker_allowed = header(&response, "service-worker-allowed");
         Some(ScriptSource {
             text: crate::decode_script_body(&response.body, request.charset.as_deref()),
             content_type: header(&response, "content-type"),
@@ -401,6 +402,7 @@ pub(crate) fn script_loader(network: SharedNetwork) -> ScriptLoader {
             url_list: response.url_list,
             allow_origin,
             csp,
+            service_worker_allowed,
         })
     })
 }

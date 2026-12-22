@@ -86,9 +86,6 @@ fn classify(name: &str) -> Option<Kind> {
     {
         return None;
     }
-    if name.ends_with(".sub.window.js") || name.ends_with(".sub.any.js") {
-        return Some(Kind::Skip("sub test included by another file"));
-    }
     if name.ends_with(".any.js") || name.ends_with(".window.js") {
         return Some(Kind::ScriptTest);
     }

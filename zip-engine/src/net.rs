@@ -21,7 +21,10 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
-use zip_js::{CookieBridge, NetError, Network, Request, RequestId, Response, ResponsePart};
+use zip_js::{
+    CookieBridge, NetError, Network, Request, RequestId, Response, ResponsePart,
+    WebTransportCommand, WebTransportEvent, WebTransportRequest,
+};
 use zip_net::{CancelToken, Client, Url};
 
 use crate::EngineError;
@@ -52,6 +55,19 @@ struct Shared {
     cancelled: Mutex<HashSet<u64>>,
     /// The stop token of each request that is on the wire.
     tokens: Mutex<HashMap<u64, CancelToken>>,
+    /// The WebTransport sessions of the network and their pending events.
+    webtransport: Mutex<WebTransportState>,
+}
+
+/// The WebTransport sessions one network keeps.
+#[derive(Default)]
+struct WebTransportState {
+    /// Sessions by the identifier the page sees.
+    sessions: HashMap<u64, zip_net::WebTransportSession>,
+    /// Events no realm took yet, in arrival order.
+    events: Vec<(u64, WebTransportEvent)>,
+    /// The last identifier given to a page.
+    next: u64,
 }
 
 impl Shared {
@@ -232,7 +248,13 @@ impl HttpNetwork {
     /// an empty timer queue.
     #[must_use]
     pub fn pending(&self) -> bool {
-        self.started() > self.settled()
+        if self.started() > self.settled() {
+            return true;
+        }
+        let Ok(state) = self.shared.webtransport.lock() else {
+            return false;
+        };
+        !state.sessions.is_empty() || !state.events.is_empty()
     }
 
     /// Returns how many requests a page started.
@@ -299,6 +321,134 @@ impl Network for HttpNetwork {
 
     fn cancel(&self, id: RequestId) {
         self.shared.cancel(id);
+    }
+
+    fn webtransport_start(&self, request: WebTransportRequest) -> Result<u64, NetError> {
+        let options = zip_net::WebTransportOptions {
+            protocols: request.protocols,
+            origin: request.origin,
+            server_certificate_hashes: request.server_certificate_hashes,
+            headers: request.headers,
+            anticipated_bidi: request.anticipated_bidi,
+            anticipated_uni: request.anticipated_uni,
+        };
+        let session = self
+            .client
+            .webtransport_connect(&request.url, &options)
+            .map_err(|error| NetError::Failed(error.to_string()))?;
+        let mut state = self
+            .shared
+            .webtransport
+            .lock()
+            .map_err(|_| NetError::Unavailable)?;
+        state.next += 1;
+        let id = state.next;
+        state.sessions.insert(id, session);
+        Ok(id)
+    }
+
+    fn webtransport_command(&self, id: u64, command: WebTransportCommand) -> Result<(), NetError> {
+        let mut state = self
+            .shared
+            .webtransport
+            .lock()
+            .map_err(|_| NetError::Unavailable)?;
+        let sent = state
+            .sessions
+            .get(&id)
+            .is_some_and(|session| session.send(net_command(command)));
+        if sent {
+            Ok(())
+        } else {
+            state.sessions.remove(&id);
+            Err(NetError::Failed("the session stopped".to_owned()))
+        }
+    }
+
+    fn take_webtransport_events(&self, into: &mut Vec<(u64, WebTransportEvent)>) {
+        let Ok(mut state) = self.shared.webtransport.lock() else {
+            return;
+        };
+        let mut finished = Vec::new();
+        let mut pending = Vec::new();
+        for (id, session) in &state.sessions {
+            for event in session.take_events() {
+                if matches!(
+                    event,
+                    zip_net::WebTransportEvent::Closed { .. }
+                        | zip_net::WebTransportEvent::ConnectFailed { .. }
+                        | zip_net::WebTransportEvent::ConnectError(_)
+                ) {
+                    finished.push(*id);
+                }
+                pending.push((*id, net_event(event)));
+            }
+        }
+        state.events.extend(pending);
+        for id in finished {
+            state.sessions.remove(&id);
+        }
+        into.append(&mut state.events);
+    }
+}
+
+/// Turns one page command into the command of `zip-net`.
+fn net_command(command: WebTransportCommand) -> zip_net::WebTransportCommand {
+    match command {
+        WebTransportCommand::OpenBidi(id) => zip_net::WebTransportCommand::OpenBidi(id),
+        WebTransportCommand::OpenUni(id) => zip_net::WebTransportCommand::OpenUni(id),
+        WebTransportCommand::Write { id, data } => zip_net::WebTransportCommand::Write { id, data },
+        WebTransportCommand::Finish(id) => zip_net::WebTransportCommand::Finish(id),
+        WebTransportCommand::Reset { id, code } => zip_net::WebTransportCommand::Reset { id, code },
+        WebTransportCommand::Stop { id, code } => zip_net::WebTransportCommand::Stop { id, code },
+        WebTransportCommand::Datagram(data) => zip_net::WebTransportCommand::Datagram(data),
+        WebTransportCommand::Close { code, reason } => {
+            zip_net::WebTransportCommand::Close { code, reason }
+        }
+    }
+}
+
+/// Turns one session event into the event of the page bridge.
+fn net_event(event: zip_net::WebTransportEvent) -> WebTransportEvent {
+    match event {
+        zip_net::WebTransportEvent::Ready {
+            status,
+            protocol,
+            headers,
+        } => WebTransportEvent::Ready {
+            status,
+            protocol,
+            headers,
+        },
+        zip_net::WebTransportEvent::ConnectFailed { status, headers } => {
+            WebTransportEvent::ConnectFailed { status, headers }
+        }
+        zip_net::WebTransportEvent::ConnectError(message) => {
+            WebTransportEvent::ConnectError(message)
+        }
+        zip_net::WebTransportEvent::Stream {
+            id,
+            readable,
+            writable,
+        } => WebTransportEvent::Stream {
+            id,
+            readable,
+            writable,
+        },
+        zip_net::WebTransportEvent::Data { id, data } => WebTransportEvent::Data { id, data },
+        zip_net::WebTransportEvent::Finish { id } => WebTransportEvent::Finish { id },
+        zip_net::WebTransportEvent::Reset { id, error_code } => {
+            WebTransportEvent::Reset { id, error_code }
+        }
+        zip_net::WebTransportEvent::StopSending { id, error_code } => {
+            WebTransportEvent::StopSending { id, error_code }
+        }
+        zip_net::WebTransportEvent::Datagram(data) => WebTransportEvent::Datagram(data),
+        zip_net::WebTransportEvent::Draining => WebTransportEvent::Draining,
+        zip_net::WebTransportEvent::Closed { code, reason } => {
+            WebTransportEvent::Closed { code, reason }
+        }
+        zip_net::WebTransportEvent::Error(message) => WebTransportEvent::Error(message),
     }
 }
 

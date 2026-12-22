@@ -132,7 +132,7 @@ pub(super) fn same_site(url: &Url, page_origin: &str) -> bool {
 }
 
 /// Reports whether two host names are same-site.
-pub(super) fn same_site_hosts(left: &str, right: &str) -> bool {
+pub fn same_site_hosts(left: &str, right: &str) -> bool {
     if left.eq_ignore_ascii_case(right) {
         return true;
     }

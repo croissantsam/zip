@@ -42,6 +42,9 @@ export function ReadableStream(this: object, source?: UnderlyingSource, strategy
   };
   STREAMS.set(this as object, state);
   state.controller = {
+    bufferedAmount: function () {
+      return state.queue.length;
+    },
     enqueue: function (chunk: unknown) {
       if (state.closed || state.errored) {
         throw new TypeError('The stream is closed');
@@ -53,6 +56,19 @@ export function ReadableStream(this: object, source?: UnderlyingSource, strategy
       if (state.closed || state.errored) {
         return;
       }
+      state.closed = true;
+      var watchers = state.closeWaiters;
+      state.closeWaiters = [];
+      for (var index = 0; index < watchers.length; index++) {
+        watchers[index]!.resolve(undefined);
+      }
+      settle(state);
+    },
+    discard: function () {
+      if (state.closed || state.errored) {
+        return;
+      }
+      state.queue.length = 0;
       state.closed = true;
       var watchers = state.closeWaiters;
       state.closeWaiters = [];
@@ -136,6 +152,9 @@ ReadableStream.prototype.getReader = function getReader(
     return makeReader(this, state, READER);
   }
   if (mode === 'byob') {
+    if (state.source.byob === false) {
+      throw new TypeError('The stream does not support BYOB readers');
+    }
     return makeReader(this, state, BYOB_READER);
   }
   throw new TypeError("The reader mode is not 'byob' or undefined");

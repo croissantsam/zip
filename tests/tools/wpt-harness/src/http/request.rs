@@ -2,7 +2,7 @@
 
 use super::connection::Connection;
 use super::ports::Ports;
-use super::websocket::websocket_responder;
+use super::websocket::{echo_cookie_responder, websocket_responder};
 use super::{HOST, handlers, python};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use std::io::{Read, Write};
@@ -72,11 +72,14 @@ fn handle_connection(
     let Some(mut request) = read_request(&mut stream, scheme)? else {
         return Ok(());
     };
-    if request.path() == "/stash_responder"
+    if matches!(request.path(), "/stash_responder" | "/echo-cookie")
         && request.headers.iter().any(|(name, value)| {
             name.eq_ignore_ascii_case("upgrade") && value.to_ascii_lowercase().contains("websocket")
         })
     {
+        if request.path() == "/echo-cookie" {
+            return echo_cookie_responder(&mut stream, &request);
+        }
         return websocket_responder(&mut stream, &request, stash);
     }
     // The report store waits for a timeout in real seconds. A test with a long

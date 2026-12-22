@@ -173,6 +173,7 @@ pub(super) fn frame_source(
     // `.js` file makes it start with `<script>`, so the frame runs nothing at
     // all, and its own copy of `testdriver.js` never installs the driver.
     let content_type = header("content-type").and_then(|value| zip_net::extract_mime_type(&value));
+    let html = String::from_utf8_lossy(&response.body).into_owned();
     let document = match content_type.as_deref() {
         Some(field) => field
             .split(';')
@@ -182,10 +183,16 @@ pub(super) fn frame_source(
             .eq_ignore_ascii_case("text/html"),
         None => {
             let name = target.path.rsplit('/').next().unwrap_or("");
-            !name.contains('.') || name.ends_with(".html") || name.ends_with(".htm")
+            let trimmed = html.trim_start().to_ascii_lowercase();
+            trimmed.starts_with("<!doctype html")
+                || trimmed.starts_with("<html")
+                || trimmed.starts_with("<head")
+                || trimmed.starts_with("<body")
+                || !name.contains('.')
+                || name.ends_with(".html")
+                || name.ends_with(".htm")
         }
     };
-    let html = String::from_utf8_lossy(&response.body).into_owned();
     // The driver is for the cookie cases, whose frames load `testdriver.js` or
     // the cookie helper. Adding it to every frame leaves its script text in the
     // `textContent` of the frame body, which a case that reads the body sees.
@@ -271,5 +278,6 @@ pub(super) fn script_source(
         url_list: response.url_list,
         allow_origin,
         csp,
+        service_worker_allowed: header("service-worker-allowed"),
     })
 }

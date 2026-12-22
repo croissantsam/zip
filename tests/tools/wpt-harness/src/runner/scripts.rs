@@ -135,6 +135,7 @@ pub(super) fn run_scripts(
                 url_list: vec![url.to_owned()],
                 allow_origin: None,
                 csp: None,
+                service_worker_allowed: None,
             });
         }
         script_source(&script_origin, &base, request, &script_network)

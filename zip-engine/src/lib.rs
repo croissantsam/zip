@@ -59,6 +59,7 @@ mod error;
 mod event;
 mod frame;
 mod history;
+mod ice;
 mod ids;
 mod navigation;
 mod net;

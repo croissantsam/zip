@@ -79,9 +79,17 @@ import {
   }
   interface SwHost {
     __zipSwRegistry?: RegistryData;
-    __zipSwCreate?: (url: string, pageHref: string, scopeHref: string, key: number) => number;
+    __zipSwCreate?: (
+      url: string,
+      pageHref: string,
+      scopeHref: string,
+      key: number,
+      topLevel: boolean,
+    ) => number;
+    __zipWorkerTopLevel?: boolean;
     __zipSwDispatch?: (id: number, kind: string) => boolean;
     __zipSwPending?: (id: number) => number;
+    __zipSwAllowedScope?: (url: string, referrer: string) => string | null;
     __zipWorkerPostToWorker?: (
       id: number,
       data: unknown,
@@ -105,7 +113,8 @@ import {
   var hostPostToWorker =
     typeof host.__zipWorkerPostToWorker === 'function' ? host.__zipWorkerPostToWorker : undefined;
   var registry = host.__zipSwRegistry as RegistryData | undefined;
-  var dbgPage = (globalThis as unknown as { __zipSwRegistry?: Record<string, unknown> }).__zipSwRegistry;
+  var dbgPage = (globalThis as unknown as { __zipSwRegistry?: Record<string, unknown> })
+    .__zipSwRegistry;
   if (registry === undefined || registry === null) {
     registry = {
       records: {},
@@ -177,18 +186,14 @@ import {
     }
     if (ArrayBuffer.isView(value)) {
       var view = value as { buffer: ArrayBuffer; byteOffset: number; byteLength: number };
-      var copiedBuffer = cloneClientValue(
-        view.buffer,
-        seen,
-        transfers,
-        detach,
-      ) as ArrayBuffer;
+      var copiedBuffer = cloneClientValue(view.buffer, seen, transfers, detach) as ArrayBuffer;
       var clonedView: unknown;
       if (Object.prototype.toString.call(value) === '[object DataView]') {
         clonedView = new DataView(copiedBuffer, view.byteOffset, view.byteLength);
       } else {
-        var viewCtor = (value as { constructor: new (b: ArrayBuffer, o: number, l: number) => unknown })
-          .constructor;
+        var viewCtor = (
+          value as { constructor: new (b: ArrayBuffer, o: number, l: number) => unknown }
+        ).constructor;
         var viewLength = (value as { length?: number }).length;
         clonedView = new viewCtor(copiedBuffer, view.byteOffset, viewLength as number);
       }
@@ -210,7 +215,12 @@ import {
     var keys = Object.keys(value as Record<string, unknown>);
     for (var keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
       var name = keys[keyIndex]!;
-      plain[name] = cloneClientValue((value as Record<string, unknown>)[name], seen, transfers, detach);
+      plain[name] = cloneClientValue(
+        (value as Record<string, unknown>)[name],
+        seen,
+        transfers,
+        detach,
+      );
     }
     return plain;
   }
@@ -241,8 +251,7 @@ import {
       clientUrl?: () => string;
       clientFrameType?: () => string;
     };
-    var url =
-      hook !== undefined && typeof cast.clientUrl === 'function' ? cast.clientUrl() : '';
+    var url = hook !== undefined && typeof cast.clientUrl === 'function' ? cast.clientUrl() : '';
     var frameType =
       hook !== undefined && typeof cast.clientFrameType === 'function'
         ? cast.clientFrameType()
@@ -403,6 +412,11 @@ import {
   }
   function inScope(url: string, scope: string): boolean {
     return url === scope || url.indexOf(scope) === 0;
+  }
+  function realmTopLevel(): boolean {
+    var topObject = (globalThis as { top?: unknown }).top;
+    if (topObject === undefined) return host.__zipWorkerTopLevel === true;
+    return topObject === globalThis;
   }
   function currentRealmId(): number {
     return Number(host.__zipSwWorkerId) || 0;
@@ -650,6 +664,12 @@ import {
     var registration = Object.create(ServiceWorkerRegistration.prototype) as object;
     registrationWrappers.set(record, registration);
     registrationByWrapper.set(registration, record);
+    Object.defineProperty(registration, '__zipRegistrationRecord', {
+      value: record,
+      writable: false,
+      enumerable: false,
+      configurable: true,
+    });
     return registration;
   }
   function registrationWrapperOf(record: RegistrationData | null): object | null {
@@ -692,7 +712,9 @@ import {
     var found = registrationByWrapper.get(this);
     if (found === undefined) return Promise.reject(new TypeError('Illegal invocation'));
     if (found.unregistered) {
-      return Promise.reject(new TypeError('Failed to update a ServiceWorker: the registration is unregistered'));
+      return Promise.reject(
+        new TypeError('Failed to update a ServiceWorker: the registration is unregistered'),
+      );
     }
     if (typeof host.__zipSwCreate !== 'function' || found.scriptURL === '') {
       return Promise.resolve(this);
@@ -886,7 +908,13 @@ import {
     }
     record.installing = data;
     var pageHref = baseHref();
-    var workerId = host.__zipSwCreate(record.scriptURL, pageHref, record.scope, data.key);
+    var workerId = host.__zipSwCreate(
+      record.scriptURL,
+      pageHref,
+      record.scope,
+      data.key,
+      realmTopLevel(),
+    );
     if (typeof workerId !== 'number' || workerId <= 0) {
       if (record.installing === data) record.installing = null;
       delete registry!.workers[String(data.key)];
@@ -963,7 +991,8 @@ import {
     var data = currentWorkerData();
     if (data === null) return Promise.resolve(undefined);
     var record = data.record;
-    if (record === undefined || record === null) return Promise.reject(new DOMException('The worker is not active', 'InvalidStateError'));
+    if (record === undefined || record === null)
+      return Promise.reject(new DOMException('The worker is not active', 'InvalidStateError'));
     if (record.active !== data) {
       return Promise.reject(new DOMException('The worker is not active', 'InvalidStateError'));
     }
@@ -1129,13 +1158,24 @@ import {
         }
         var scopeHref = withoutFragment(scope.href);
         if (scopeHref.indexOf(scriptDirectory(scriptHref)) !== 0) {
-          throw new DOMException(
-            'Failed to register a ServiceWorker: scope ' +
-              scopeHref +
-              ' is not within script directory ' +
-              scriptDirectory(scriptHref),
-            'SecurityError',
-          );
+          var allowedHref = '';
+          if (typeof host.__zipSwAllowedScope === 'function') {
+            var allowedRaw = host.__zipSwAllowedScope(scriptHref, baseHref());
+            if (typeof allowedRaw === 'string' && allowedRaw !== '') {
+              try {
+                allowedHref = new URL(allowedRaw, scriptHref).href;
+              } catch (error) {}
+            }
+          }
+          if (allowedHref === '' || scopeHref.indexOf(allowedHref) !== 0) {
+            throw new DOMException(
+              'Failed to register a ServiceWorker: scope ' +
+                scopeHref +
+                ' is not within script directory ' +
+                scriptDirectory(scriptHref),
+              'SecurityError',
+            );
+          }
         }
         var typeValue = setting['type'];
         if (typeValue !== undefined && String(typeValue) !== 'classic') {
@@ -1182,7 +1222,13 @@ import {
           setWorkerState(record.installing, 'redundant');
         }
         record.installing = data;
-        var workerId = host.__zipSwCreate(scriptHref, baseHref(), scopeHref, data.key);
+        var workerId = host.__zipSwCreate(
+          scriptHref,
+          baseHref(),
+          scopeHref,
+          data.key,
+          realmTopLevel(),
+        );
         if (workerId === -1 || workerId === -3) {
           record.installing = null;
           delete registry!.workers[String(data.key)];
@@ -1617,14 +1663,26 @@ import {
         Object.prototype,
     ) as Record<string, unknown>;
     var sender = currentWorkerData();
-    Object.defineProperty(client, 'id', { value: String(cast.clientId), configurable: true, enumerable: true });
-    Object.defineProperty(client, 'url', { value: cast.clientUrl(), configurable: true, enumerable: true });
+    Object.defineProperty(client, 'id', {
+      value: String(cast.clientId),
+      configurable: true,
+      enumerable: true,
+    });
+    Object.defineProperty(client, 'url', {
+      value: cast.clientUrl(),
+      configurable: true,
+      enumerable: true,
+    });
     Object.defineProperty(client, 'frameType', {
       value: cast.clientFrameType(),
       configurable: true,
       enumerable: true,
     });
-    Object.defineProperty(client, 'type', { value: 'window', configurable: true, enumerable: true });
+    Object.defineProperty(client, 'type', {
+      value: 'window',
+      configurable: true,
+      enumerable: true,
+    });
     Object.defineProperty(client, 'postMessage', {
       value: function (message: unknown, transferOptions?: unknown) {
         deliverToClient(hook, message, transferOptions, sender === null ? undefined : sender.key);
@@ -1693,5 +1751,8 @@ import {
     matchAllClients: matchAllClients,
     getClient: getClient,
     newEvent: newEvent,
+    registrationRecord: function (wrapper: object): RegistrationData | null {
+      return registrationByWrapper.get(wrapper) ?? null;
+    },
   };
 })();

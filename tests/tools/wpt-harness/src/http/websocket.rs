@@ -5,20 +5,16 @@ use super::{Connection, Request, percent_decode};
 use std::io::{Read, Write};
 use std::path::Path;
 
-/// Answers one `/stash_responder` WebSocket: handshake, one echo message and
-/// the matching stash action, as `websockets/handlers/stash_responder_wsh.py`.
-pub(super) fn websocket_responder(
-    stream: &mut Connection,
-    request: &Request,
-    stash: &Path,
-) -> std::io::Result<()> {
+/// Writes the WebSocket handshake response. Returns `false` when the request
+/// has no `Sec-WebSocket-Key` header.
+fn websocket_handshake(stream: &mut Connection, request: &Request) -> std::io::Result<bool> {
     let Some(key) = request
         .headers
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case("sec-websocket-key"))
         .map(|(_, value)| value.trim().to_owned())
     else {
-        return Ok(());
+        return Ok(false);
     };
     let accept = base64_encode(&sha1(
         format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
@@ -28,6 +24,51 @@ pub(super) fn websocket_responder(
     );
     stream.write_all(handshake.as_bytes())?;
     stream.flush()?;
+    Ok(true)
+}
+
+/// Answers one `/echo-cookie` WebSocket with the request `Cookie` header, or
+/// `(none)`, as `websockets/handlers/echo-cookie_wsh.py`.
+pub(super) fn echo_cookie_responder(
+    stream: &mut Connection,
+    request: &Request,
+) -> std::io::Result<()> {
+    if !websocket_handshake(stream, request)? {
+        return Ok(());
+    }
+    let body = request
+        .headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("cookie"))
+        .map(|(_, value)| value.as_str())
+        .unwrap_or("(none)");
+    let payload = body.as_bytes();
+    if payload.len() > 64 * 1024 {
+        return Ok(());
+    }
+    let mut frame = vec![0x81u8];
+    if payload.len() < 126 {
+        frame.push(payload.len() as u8);
+    } else {
+        frame.push(126);
+        frame.extend_from_slice(&(payload.len() as u16).to_be_bytes());
+    }
+    frame.extend_from_slice(payload);
+    stream.write_all(&frame)?;
+    stream.flush()?;
+    Ok(())
+}
+
+/// Answers one `/stash_responder` WebSocket: handshake, one echo message and
+/// the matching stash action, as `websockets/handlers/stash_responder_wsh.py`.
+pub(super) fn websocket_responder(
+    stream: &mut Connection,
+    request: &Request,
+    stash: &Path,
+) -> std::io::Result<()> {
+    if !websocket_handshake(stream, request)? {
+        return Ok(());
+    }
     let mut header = [0u8; 2];
     stream.read_exact(&mut header)?;
     let mut length = u64::from(header[1] & 0x7f);

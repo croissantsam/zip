@@ -57,7 +57,8 @@ export function defineElementAttribute(
 ): void {
   const existing = Object.getOwnPropertyDescriptor(proto, name);
   if (existing === undefined) {
-    const track = (globalThis as unknown as { HTMLTrackElement?: { prototype?: object } }).HTMLTrackElement;
+    const track = (globalThis as unknown as { HTMLTrackElement?: { prototype?: object } })
+      .HTMLTrackElement;
     if (track === undefined || track.prototype !== proto) {
       return;
     }

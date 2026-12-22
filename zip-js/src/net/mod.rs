@@ -31,10 +31,16 @@ use crate::ScriptError;
 mod bridge;
 mod install;
 mod types;
+mod webtransport;
 
 pub(crate) use bridge::*;
 pub(crate) use install::*;
 pub use types::{
     CredentialsMode, NetError, Network, RedirectMode, Request, RequestCache, RequestId,
-    RequestMode, Response, ResponsePart,
+    RequestMode, Response, ResponsePart, WebTransportCommand, WebTransportEvent,
+    WebTransportRequest,
+};
+pub(crate) use webtransport::{
+    command_host, deliver as deliver_webtransport, start_host,
+    take_events as take_webtransport_events,
 };

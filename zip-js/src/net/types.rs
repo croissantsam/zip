@@ -269,6 +269,137 @@ impl fmt::Display for NetError {
 
 impl std::error::Error for NetError {}
 
+/// What the page asked a `WebTransport` session to connect to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebTransportRequest {
+    /// The absolute session URL.
+    pub url: String,
+    /// Subprotocols the page offered.
+    pub protocols: Vec<String>,
+    /// The `Origin` header of the page.
+    pub origin: String,
+    /// SHA-256 digests of pinned server certificates.
+    pub server_certificate_hashes: Vec<Vec<u8>>,
+    /// Extra request headers, lowercased names, after the page filter.
+    pub headers: Vec<(String, String)>,
+    /// Anticipated concurrent incoming bidirectional streams.
+    pub anticipated_bidi: Option<u32>,
+    /// Anticipated concurrent incoming unidirectional streams.
+    pub anticipated_uni: Option<u32>,
+}
+
+/// One command to a running WebTransport session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WebTransportCommand {
+    /// Opens a bidirectional stream with the given page identifier.
+    OpenBidi(u32),
+    /// Opens a unidirectional stream with the given page identifier.
+    OpenUni(u32),
+    /// Writes bytes to a stream.
+    Write {
+        /// The page identifier of the stream.
+        id: u32,
+        /// The bytes to write.
+        data: Vec<u8>,
+    },
+    /// Ends the send side of a stream.
+    Finish(u32),
+    /// Resets the send side of a stream.
+    Reset {
+        /// The page identifier of the stream.
+        id: u32,
+        /// The WebTransport error code.
+        code: u32,
+    },
+    /// Stops the receive side of a stream.
+    Stop {
+        /// The page identifier of the stream.
+        id: u32,
+        /// The WebTransport error code.
+        code: u32,
+    },
+    /// Sends one datagram.
+    Datagram(Vec<u8>),
+    /// Closes the session with a code and a reason.
+    Close {
+        /// The close code.
+        code: u32,
+        /// The close reason.
+        reason: String,
+    },
+}
+
+/// One event a WebTransport session reports to its page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WebTransportEvent {
+    /// The session handshake succeeded.
+    Ready {
+        /// The HTTP/3 status code.
+        status: u16,
+        /// The negotiated subprotocol.
+        protocol: String,
+        /// The response headers.
+        headers: Vec<(String, String)>,
+    },
+    /// The server refused the handshake with a non-2xx status.
+    ConnectFailed {
+        /// The HTTP/3 status code.
+        status: u16,
+        /// The response headers.
+        headers: Vec<(String, String)>,
+    },
+    /// The connection failed before the handshake finished.
+    ConnectError(String),
+    /// The server opened a stream.
+    Stream {
+        /// The page identifier of the stream.
+        id: u32,
+        /// Whether the page can read it.
+        readable: bool,
+        /// Whether the page can write it.
+        writable: bool,
+    },
+    /// Data arrived on a stream.
+    Data {
+        /// The page identifier of the stream.
+        id: u32,
+        /// The bytes that arrived.
+        data: Vec<u8>,
+    },
+    /// The peer ended the receive side of a stream.
+    Finish {
+        /// The page identifier of the stream.
+        id: u32,
+    },
+    /// The peer reset a stream.
+    Reset {
+        /// The page identifier of the stream.
+        id: u32,
+        /// The WebTransport error code, when the reset carried one.
+        error_code: Option<u32>,
+    },
+    /// The peer stopped the send side of a stream.
+    StopSending {
+        /// The page identifier of the stream.
+        id: u32,
+        /// The WebTransport error code.
+        error_code: u32,
+    },
+    /// One datagram arrived.
+    Datagram(Vec<u8>),
+    /// The server asked the session to drain.
+    Draining,
+    /// The session closed.
+    Closed {
+        /// The close code, when the close carried one.
+        code: Option<u32>,
+        /// The close reason.
+        reason: String,
+    },
+    /// The connection failed or was lost.
+    Error(String),
+}
+
 /// The transport a realm uses for page requests.
 ///
 /// The host owns the sockets, the cache and the cookies. The realm owns the
@@ -324,6 +455,27 @@ pub trait Network {
     /// clock by the delay, so a cache that ages an entry by its clock can
     /// follow. A host that keeps no such clock ignores the call.
     fn advance_time(&self, _millis: u64) {}
+
+    /// Starts one WebTransport session and returns its identifier.
+    ///
+    /// A host without WebTransport returns an error, and the `ready` promise
+    /// of the page rejects.
+    fn webtransport_start(&self, _request: WebTransportRequest) -> Result<u64, NetError> {
+        Err(NetError::UnsupportedUrl)
+    }
+
+    /// Sends one command to a WebTransport session.
+    fn webtransport_command(
+        &self,
+        _id: u64,
+        _command: WebTransportCommand,
+    ) -> Result<(), NetError> {
+        Err(NetError::Unavailable)
+    }
+
+    /// Moves every WebTransport event that arrived since the last call out of
+    /// the queue.
+    fn take_webtransport_events(&self, _into: &mut Vec<(u64, WebTransportEvent)>) {}
 }
 
 impl<T: Network + ?Sized> Network for Box<T> {
@@ -357,5 +509,17 @@ impl<T: Network + ?Sized> Network for Box<T> {
 
     fn advance_time(&self, millis: u64) {
         (**self).advance_time(millis);
+    }
+
+    fn webtransport_start(&self, request: WebTransportRequest) -> Result<u64, NetError> {
+        (**self).webtransport_start(request)
+    }
+
+    fn webtransport_command(&self, id: u64, command: WebTransportCommand) -> Result<(), NetError> {
+        (**self).webtransport_command(id, command)
+    }
+
+    fn take_webtransport_events(&self, into: &mut Vec<(u64, WebTransportEvent)>) {
+        (**self).take_webtransport_events(into);
     }
 }

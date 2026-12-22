@@ -11,8 +11,10 @@ import { host as zipHost } from 'zip:host';
 import { ReadableStream, ReadableStreamBYOBReader, ReadableStreamDefaultReader } from './readable';
 import './readable-tee';
 import './readable-pipe';
+import './readable-values';
 import { WritableStream, WritableStreamDefaultWriter } from './writable';
 import { TextDecoderStream } from './text-decoder-stream';
+import { TextEncoderStream } from './text-encoder-stream';
 
 export function install(): void {
   if ((zipHost.__zipStreamClasses as unknown) === true) {
@@ -29,6 +31,12 @@ export function install(): void {
   (globalThis as unknown as { WritableStreamDefaultWriter: unknown }).WritableStreamDefaultWriter =
     WritableStreamDefaultWriter;
   (globalThis as unknown as { TextDecoderStream: unknown }).TextDecoderStream = TextDecoderStream;
+  (globalThis as unknown as { TextEncoderStream: unknown }).TextEncoderStream = TextEncoderStream;
+  var ensure = (zipHost as unknown as { __zipEnsureWebTransportClasses?: () => void })
+    .__zipEnsureWebTransportClasses;
+  if (typeof ensure === 'function') {
+    ensure();
+  }
 }
 
 install();

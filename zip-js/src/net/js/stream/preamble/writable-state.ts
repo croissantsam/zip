@@ -35,6 +35,16 @@ export function failWritable(state: WritableState, error: unknown) {
   void previous;
 }
 
+export function flushWriterReady(state: WritableState) {
+  if (state.state === 'writable' && !state.active && state.queue.length === 0) {
+    var waiters = state.readyWaiters;
+    state.readyWaiters = [];
+    for (var index = 0; index < waiters.length; index += 1) {
+      waiters[index]!();
+    }
+  }
+}
+
 export function finishWritable(state: WritableState) {
   if (state.closedResolved || state.closedRejected) {
     return;
@@ -58,6 +68,7 @@ export function pumpWritable(state: WritableState) {
       result = state.sink.write!(op.chunk);
     } else if (op.type === 'close') {
       state.state = 'closing';
+      state.pendingClose = op;
       result = typeof state.sink.close === 'function' ? state.sink.close() : undefined;
     } else {
       result = typeof state.sink.abort === 'function' ? state.sink.abort(op.reason) : undefined;
@@ -94,9 +105,14 @@ export function pumpWritable(state: WritableState) {
       }
       op!.resolve(undefined);
       pumpWritable(state);
+      flushWriterReady(state);
       return;
     }
     if (op!.type === 'close') {
+      state.pendingClose = undefined;
+      if (state.state === 'errored') {
+        return;
+      }
       if (!ok) {
         state.state = 'errored';
         state.storedError = value;
@@ -110,9 +126,11 @@ export function pumpWritable(state: WritableState) {
       state.state = 'closed';
       finishWritable(state);
       op!.resolve(undefined);
+      flushWriterReady(state);
       return;
     }
     op!.resolve(undefined);
+    flushWriterReady(state);
   };
   if (
     result !== null &&

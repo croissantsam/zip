@@ -80,6 +80,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use whatwg_url_parser::{Url, UrlError};
 
+pub use cors_check::same_site_hosts;
 pub use metadata::FetchMetadata;
 pub use request::{CacheMode, CredentialsRequestMode, HttpRequest, RequestMode};
 pub use response::HttpResponse;
@@ -277,5 +278,27 @@ struct HostMapping {
 impl Default for Client {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl Client {
+    /// Returns the TLS configuration of the client, when it has one.
+    pub(crate) fn tls_configuration(&self) -> Option<Arc<ClientConfig>> {
+        self.tls.clone()
+    }
+
+    /// Returns the loopback address of one mapped host, when the client
+    /// overrides its resolution.
+    pub(crate) fn mapped_address(&self, host: &str, port: u16) -> Option<SocketAddr> {
+        let lowered = host.trim_matches(['[', ']']).to_ascii_lowercase();
+        self.hosts
+            .iter()
+            .find(|mapping| {
+                lowered == mapping.suffix
+                    || (lowered.len() > mapping.suffix.len()
+                        && lowered.ends_with(&mapping.suffix)
+                        && lowered.as_bytes()[lowered.len() - mapping.suffix.len() - 1] == b'.')
+            })
+            .map(|mapping| SocketAddr::new(mapping.address, port))
     }
 }

@@ -51,6 +51,7 @@ pub(super) fn load_script(suite: &Path, request: &ScriptRequest) -> Option<Scrip
         url_list: vec![url.to_owned()],
         allow_origin: None,
         csp: None,
+        service_worker_allowed: None,
     })
 }
 

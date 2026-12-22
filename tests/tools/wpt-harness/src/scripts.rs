@@ -87,6 +87,8 @@ pub(crate) struct ScriptTest {
     pub(crate) html: String,
     /// Why the file cannot run, when it cannot.
     pub(crate) skip: Option<&'static str>,
+    /// The query variants the file declares with `META: variant=`.
+    pub(crate) variants: Vec<String>,
 }
 
 /// Builds the wrapper document of one script-only test.
@@ -99,7 +101,7 @@ pub(crate) fn wrap_script_test(path: &str, source: &str) -> ScriptTest {
     let mut scripts: Vec<&str> = Vec::new();
     let mut title: Option<&str> = None;
     let mut long_timeout = false;
-    let mut variants = false;
+    let mut variants: Vec<String> = Vec::new();
     for line in source.lines() {
         let Some(comment) = line.strip_prefix("//") else {
             continue;
@@ -127,14 +129,20 @@ pub(crate) fn wrap_script_test(path: &str, source: &str) -> ScriptTest {
             }
         } else if let Some(value) = meta.strip_prefix("timeout=") {
             long_timeout = value.trim() == "long";
-        } else if meta.starts_with("variant=") {
-            variants = true;
+        } else if let Some(value) = meta.strip_prefix("variant=") {
+            let value = value.trim();
+            if value.starts_with('?') {
+                variants.push(value.to_owned());
+            }
         }
     }
     let any = path.ends_with(".any.js");
-    let skip = if variants {
-        Some("needs the WPT variant wrapper")
-    } else if any && !globals.is_empty() && !globals.contains(&"window") {
+    let module = globals.contains(&"window-module");
+    let skip = if any
+        && !globals.is_empty()
+        && !globals.contains(&"window")
+        && !globals.contains(&"window-module")
+    {
         Some("runs only in a worker")
     } else {
         None
@@ -162,8 +170,19 @@ pub(crate) fn wrap_script_test(path: &str, source: &str) -> ScriptTest {
         ));
     }
     html.push_str("<div id=log></div>\n");
-    html.push_str(&format!("<script src=\"/{}\"></script>\n", attribute(path)));
-    ScriptTest { html, skip }
+    if module {
+        html.push_str(&format!(
+            "<script type=\"module\" src=\"/{}\"></script>\n",
+            attribute(path)
+        ));
+    } else {
+        html.push_str(&format!("<script src=\"/{}\"></script>\n", attribute(path)));
+    }
+    ScriptTest {
+        html,
+        skip,
+        variants,
+    }
 }
 
 /// Escapes `value` for a double-quoted HTML attribute.

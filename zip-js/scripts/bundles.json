@@ -240,6 +240,18 @@
     "entry": "src/sw/js/20-global.ts"
   },
   {
+    "out": "src/sw/js/30-push.js",
+    "entry": "src/sw/js/30-push.ts"
+  },
+  {
+    "out": "src/permissions.js",
+    "entry": "src/permissions.ts"
+  },
+  {
+    "out": "src/storage_access.js",
+    "entry": "src/storage_access.ts"
+  },
+  {
     "out": "src/tokens/classes.js",
     "entry": "src/tokens/classes.ts"
   },

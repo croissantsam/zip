@@ -69,6 +69,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::set_function(scope, "__zipSwCreate", sw_create);
     crate::js_modules::set_function(scope, "__zipSwDispatch", sw_dispatch);
     crate::js_modules::set_function(scope, "__zipSwPending", sw_pending);
+    crate::js_modules::set_function(scope, "__zipSwAllowedScope", sw_allowed_scope);
     let scope = &mut ContextScope::new(scope, scope.get_current_context());
     crate::js_modules::run(scope, "src/sw/js/00-intro.js")?;
     crate::js_modules::run(scope, "src/sw/js/10-container.js")?;
@@ -85,7 +86,31 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     if service_worker {
         crate::js_modules::run(scope, "src/sw/js/20-global.js")?;
     }
+    crate::push::install(scope)?;
     Ok(())
+}
+
+/// Runs `__zipSwAllowedScope(url, referrer)`: the `Service-Worker-Allowed`
+/// value of the script reply, or null.
+fn sw_allowed_scope(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let referrer = arguments.get(1).to_rust_string_lossy(scope);
+    let allowed = crate::worker::service_worker_allowed_header(
+        &url,
+        (!referrer.is_empty()).then_some(referrer.as_str()),
+    );
+    match allowed {
+        Some(value) => {
+            if let Some(text) = v8::String::new(scope, &value) {
+                return_value.set(text.into());
+            }
+        }
+        None => return_value.set(v8::null(scope).into()),
+    }
 }
 
 /// Releases the shared cache store when the page realm closes.
@@ -104,15 +129,22 @@ fn sw_create(
     let page = arguments.get(1).to_rust_string_lossy(scope);
     let scope_href = arguments.get(2).to_rust_string_lossy(scope);
     let worker_key = arguments.get(3).number_value(scope).unwrap_or(0.0) as u64;
+    let top_level = arguments.get(4).boolean_value(scope);
     let outside = (!page.is_empty()).then_some(page.as_str());
-    let code =
-        match crate::worker::spawn_service_worker(scope, &url, outside, &scope_href, worker_key) {
-            Ok(id) => id as i32,
-            Err(crate::worker::ServiceWorkerStartError::Load) => 0,
-            Err(crate::worker::ServiceWorkerStartError::Script) => -1,
-            Err(crate::worker::ServiceWorkerStartError::Mime) => -2,
-            Err(crate::worker::ServiceWorkerStartError::Redirect) => -3,
-        };
+    let code = match crate::worker::spawn_service_worker(
+        scope,
+        &url,
+        outside,
+        &scope_href,
+        worker_key,
+        top_level,
+    ) {
+        Ok(id) => id as i32,
+        Err(crate::worker::ServiceWorkerStartError::Load) => 0,
+        Err(crate::worker::ServiceWorkerStartError::Script) => -1,
+        Err(crate::worker::ServiceWorkerStartError::Mime) => -2,
+        Err(crate::worker::ServiceWorkerStartError::Redirect) => -3,
+    };
     return_value.set(Integer::new(scope, code).into());
 }
 

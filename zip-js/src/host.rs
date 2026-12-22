@@ -85,6 +85,8 @@ pub struct ScriptSource {
     pub allow_origin: Option<String>,
     /// The `Content-Security-Policy` field of the response, if it has one.
     pub csp: Option<String>,
+    /// The `Service-Worker-Allowed` field of the response, if it has one.
+    pub service_worker_allowed: Option<String>,
 }
 
 /// One request for a script resource a host loads.

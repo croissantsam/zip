@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-1 test files: 0 pass, 1 fail, 0 skip, 0 not run. Remaining: 1 (0.0 % of all remaining).
+47 test files: 37 pass, 9 fail, 1 skip, 0 not run. Remaining: 10 (0.0 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -12,8 +12,8 @@ From `target/wpt.webtransport.results` (the last full area run). Each scope runs
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `webtransport/` | 2 | 0 | 1 | 1 |
-| **Total** | **2** | **0** | **1** | **1** |
+| `webtransport/` | 47 | 37 | 9 | 1 |
+| **Total** | **47** | **37** | **9** | **1** |
 
 ## Commands
 

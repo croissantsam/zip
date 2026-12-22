@@ -195,7 +195,8 @@ export function runScripts(frame: FrameElement): void {
           ? (windowState(moduleWindow)['realmDocumentUrl'] as string)
           : '';
     }
-    var modulePage = referrerPageUrl();
+    var frameUrl = (document_ as { URL?: unknown }).URL;
+    var modulePage = typeof frameUrl === 'string' && frameUrl !== '' ? frameUrl : referrerPageUrl();
     var modulePolicy =
       typeof zipHost.__zipReferrerPolicyOf === 'function'
         ? zipHost.__zipReferrerPolicyOf(document_)

@@ -13,6 +13,8 @@ export interface CloseWatcher {
   reject: (reason: unknown) => void;
 }
 export interface StreamController {
+  bufferedAmount?: () => number;
+  discard?: () => void;
   enqueue(chunk: unknown): void;
   close(): void;
   error(reason?: unknown): void;
@@ -22,6 +24,9 @@ export interface UnderlyingSource {
   start?: (controller: StreamController) => unknown;
   pull?: (controller: StreamController) => unknown;
   cancel?: (reason: unknown) => unknown;
+  byob?: boolean;
+  byobErrorOnOverflow?: boolean;
+  onRead?: (bytes: number) => void;
 }
 export interface ReadableState {
   source: UnderlyingSource;
@@ -80,6 +85,8 @@ export interface WritableState {
   closeReject: ((reason?: unknown) => void) | null;
   closedResolved: boolean;
   closedRejected: boolean;
+  pendingClose?: WritableOperation;
+  readyWaiters: Array<() => void>;
 }
 export interface WritableEntry {
   stream: object;
@@ -87,6 +94,12 @@ export interface WritableEntry {
   released: boolean;
 }
 export interface TextDecoderStreamInstance {
+  readable: unknown;
+  writable: unknown;
+  encoding: string;
+}
+
+export interface TextEncoderStreamInstance {
   readable: unknown;
   writable: unknown;
   encoding: string;

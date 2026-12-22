@@ -28,19 +28,25 @@ mod cookie;
 mod data;
 mod encoding;
 mod http;
+pub mod ice;
 mod mime;
 mod mixed;
+mod webtransport;
 
 pub use cancel::CancelToken;
 pub use data::{DataUrl, DataUrlError};
 pub use encoding::{DecodeError, DecodedHtml, TextEncoding, decode_html, decode_html_with_charset};
 pub use http::{
     CacheMode, Client, CredentialsRequestMode, FetchMetadata, Fetched, HttpError, HttpRequest,
-    HttpResponse, RedirectPolicy, RequestMode, ResponseProgress, referrer_for,
+    HttpResponse, RedirectPolicy, RequestMode, ResponseProgress, referrer_for, same_site_hosts,
 };
 pub use mime::extract_mime_type;
 pub use mixed::{
     MixedContentAction, is_optionally_blockable, is_potentially_trustworthy_url,
     mixed_content_action,
+};
+pub use webtransport::{
+    WebTransportCommand, WebTransportError, WebTransportEvent, WebTransportOptions,
+    WebTransportSession,
 };
 pub use whatwg_url_parser::{Url, UrlError};

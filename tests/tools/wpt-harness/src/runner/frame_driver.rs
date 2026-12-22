@@ -96,6 +96,68 @@ pub(super) const FRAME_DRIVER: &str = r#"(function () {
     } catch (error) {}
   }
   driver.set_test_context = function () { return Promise.resolve(); };
+  // `SetFirstPartyCookie` opens a popup page that writes a cookie and posts a
+  // message to its opener. The page realm gets this helper from harness.js; a
+  // frame realm needs the same one, with the popup as a hidden child frame.
+  function openPopup(url) {
+    if (url === undefined || url === null) return null;
+    var text = String(url).trim();
+    if (/^(javascript:|about:|data:|blob:)/i.test(text)) return null;
+    var base = '';
+    try {
+      if (globalThis.location && typeof globalThis.location.href === 'string') {
+        base = globalThis.location.href;
+      }
+      if (!base && globalThis.document && typeof globalThis.document.URL === 'string') {
+        base = globalThis.document.URL;
+      }
+    } catch (error) {}
+    var absolute;
+    try {
+      absolute = new URL(text, base || 'http://localhost/').href;
+    } catch (error) {
+      absolute = text;
+    }
+    var frame = globalThis.document.createElement('iframe');
+    frame.__zipPopupOpener = globalThis;
+    frame.style.display = 'none';
+    frame.src = absolute;
+    var host = globalThis.document.body || globalThis.document.documentElement;
+    host.appendChild(frame);
+    return frame.contentWindow || frame;
+  }
+  try {
+    Object.defineProperty(globalThis, 'open', {
+      value: function (url, target, features, rel) { return openPopup(url); },
+      writable: true,
+      configurable: true
+    });
+  } catch (error) {
+    try { globalThis.open = function (url) { return openPopup(url); }; } catch (ignored) {}
+  }
+  driver.set_permission = function (permission_params, context) {
+    return Promise.resolve().then(function () {
+      var params = permission_params || {};
+      var descriptor = params.descriptor || params;
+      var state = globalThis[Symbol.for('zip.window.state')];
+      if (state && typeof state.permissionSet === 'function') {
+        state.permissionSet(descriptor.name, params.state);
+      }
+    });
+  };
+  driver.set_storage_access = function (origin, embedding_origin, blocked, context) {
+    return Promise.resolve();
+  };
+  driver.click = function (element) {
+    return Promise.resolve().then(function () {
+      var frameState = globalThis[Symbol.for('zip.window.state')];
+      if (frameState) frameState.userActivationActive = true;
+      if (element && typeof element.click === 'function') element.click();
+      setTimeout(function () {
+        if (frameState) frameState.userActivationActive = false;
+      }, 0);
+    });
+  };
   driver.delete_all_cookies = function () {
     var all = entries();
     var places = paths();
@@ -137,6 +199,9 @@ pub(super) const FRAME_DRIVER: &str = r#"(function () {
       typeof globalThis.test_driver !== 'object') {
     globalThis.test_driver = {
       set_test_context: driver.set_test_context,
+      set_permission: driver.set_permission,
+      set_storage_access: driver.set_storage_access,
+      click: driver.click,
       delete_all_cookies: driver.delete_all_cookies,
       get_all_cookies: driver.get_all_cookies,
       get_named_cookie: driver.get_named_cookie

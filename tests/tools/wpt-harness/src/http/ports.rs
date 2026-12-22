@@ -20,6 +20,8 @@ pub(crate) struct Ports {
     pub(crate) https_first: u16,
     /// The second HTTPS port, so a secure case can reach a second origin.
     pub(crate) https_second: u16,
+    /// The UDP port of the WebTransport over HTTP/3 server.
+    pub(crate) webtransport_h3: u16,
 }
 
 impl Ports {
@@ -30,6 +32,7 @@ impl Ports {
             "https" | "https-local" | "https-public" | "wss" => {
                 (self.https_first, self.https_second)
             }
+            "webtransport-h3" => (self.webtransport_h3, self.webtransport_h3),
             _ => return None,
         };
         match index {

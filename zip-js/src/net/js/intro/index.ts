@@ -22,7 +22,7 @@ import { REQUESTS, RESPONSES } from './state';
 import { bodyBytes, bodyRecord } from './body';
 import { responseFor } from './response';
 import { attachBody } from './body';
-import { Headers } from './headers';
+import { Headers, headersFor } from './headers';
 import { Request } from './request';
 import { Response } from './response';
 import { fetch } from './fetch-core';
@@ -44,6 +44,12 @@ import { fetch } from './fetch-core';
   installFetchBridges();
 
   (globalThis as unknown as { Headers: unknown }).Headers = Headers;
+  zipHost.__zipMakeHeaders = function (list: unknown, guard: unknown) {
+    return headersFor({
+      list: list as [string, string][],
+      guard: guard as Parameters<typeof headersFor>[0]['guard'],
+    });
+  };
   (globalThis as unknown as { Request: unknown }).Request = Request;
   (globalThis as unknown as { Response: unknown }).Response = Response;
   (globalThis as unknown as { fetch: unknown }).fetch = fetch;

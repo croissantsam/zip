@@ -30,6 +30,7 @@ export function WritableStream(this: object, sink?: unknown, strategy?: unknown)
     closeReject: null,
     closedResolved: false,
     closedRejected: false,
+    readyWaiters: [],
   };
   state.closePromise = new Promise(function (resolve, reject) {
     state.closeResolve = resolve;
@@ -175,7 +176,14 @@ export function writerReady(state: WritableState): Promise<unknown> {
       state.storedError !== undefined ? state.storedError : new TypeError('The writer is released'),
     );
   }
-  return Promise.resolve(undefined);
+  if (state.state === 'writable' && !state.active && state.queue.length === 0) {
+    return Promise.resolve(undefined);
+  }
+  return new Promise(function (resolve) {
+    state.readyWaiters.push(function () {
+      resolve(undefined);
+    });
+  });
 }
 
 WRITER.write = function write(this: object, chunk: unknown) {
@@ -229,14 +237,27 @@ WRITER.abort = function abort(this: object, reason?: unknown) {
   if (state.state === 'closed') {
     return Promise.resolve(undefined);
   }
-  if (state.state === 'closing') {
-    return state.closePromise!.then(
-      function () {},
-      function () {},
-    );
-  }
   var abortError =
     reason === undefined ? new DOMException('The stream was aborted', 'AbortError') : reason;
+  if (state.state === 'closing') {
+    state.state = 'errored';
+    state.storedError = abortError;
+    state.active = false;
+    if (state.pendingClose !== undefined) {
+      state.pendingClose.reject(abortError);
+      state.pendingClose = undefined;
+    }
+    if (!state.closedRejected) {
+      state.closedRejected = true;
+      state.closeReject!(abortError);
+    }
+    if (typeof state.sink.abort === 'function') {
+      try {
+        state.sink.abort(reason);
+      } catch (ignored) {}
+    }
+    return Promise.reject(abortError);
+  }
   state.state = 'errored';
   state.storedError = abortError;
   var queued = state.queue;
