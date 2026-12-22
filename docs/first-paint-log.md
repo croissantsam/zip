@@ -501,3 +501,20 @@ For the current full-run numbers, see [`conformance-status.md`](conformance-stat
   26,600 cases; the record row counts 14,301 pass, 9,742 fail, 2,475 skip and
   150 not run of 26,668, and the WPT total is 30,353 pass whole of 64,648
   (47.0 %).
+
+- Scripted reftest resources (2026-12-22): the script path opened the page at
+  `http://web-platform.test/...`, so the engine resolved local URLs against
+  that origin and the runner rejected them as remote; every scripted page
+  lost its images, fonts and other resources. The runner now maps that origin
+  back to a suite-root path. Full reftest run: 14,376 pass, 9,754 fail and
+  2,470 skip of 26,600 cases (+18 pass, -12 fail, -6 skip net). The run flips
+  59 cases: 24 recorded failures and 8 skips now pass, 9 passes and 5 skips
+  fail on newly loaded resources, and 13 move between fail and skip. Among
+  the gains are `background-position-xy-three-four-values-passthru.html` and
+  the object-view-box and image-orientation dynamic cases; newly recorded
+  failures include `selection-image-002.html` (no selection paint) and the
+  `object-view-box` fit cases. CSSOM `background-position-x/y` aliases are
+  still absent: the passthru script's assignment is a no-op and the page
+  passes on its original style. The record row counts 14,319 pass, 9,730
+  fail, 2,469 skip and 150 not run of 26,668; the WPT total is 30,387 pass
+  whole of 64,648 (47.0 %).

@@ -38,6 +38,9 @@ const SETTLE_FRAMES: usize = 2;
 /// Virtual milliseconds of one frame of the prelude clock.
 const FRAME_MILLIS: u32 = 16;
 
+/// Synthetic origin the runner opens scripted pages at.
+const SUITE_ORIGIN: &str = "http://web-platform.test/";
+
 /// Stops a page script that runs longer than [`SCRIPT_TIME_LIMIT`].
 struct Watchdog {
     /// Sends the end signal to the watchdog thread.
@@ -106,7 +109,18 @@ pub(crate) fn render(
     let resource_suite = suite.to_path_buf();
     let resource_page = page_path.to_owned();
     page.set_resource_loader(Some(Box::new(move |url| {
-        super::resources::load_resource(&resource_suite, &resource_page, url)
+        // The engine resolves relative URLs against the page URL, so a page
+        // opened with a script requests `http://web-platform.test/...`. Map
+        // the suite origin back to a suite-root path, as the probe already
+        // treats those files as local.
+        let local = url
+            .strip_prefix(SUITE_ORIGIN)
+            .map(|rest| format!("/{rest}"));
+        super::resources::load_resource(
+            &resource_suite,
+            &resource_page,
+            local.as_deref().unwrap_or(url),
+        )
     })));
     let script_suite = suite.to_path_buf();
     page.set_script_loader(Some(Box::new(move |request: &ScriptRequest| {

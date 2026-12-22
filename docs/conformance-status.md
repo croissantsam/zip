@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 30,369 of 64,648 test files pass whole = 47.0 %.**
+**WPT progress: 30,387 of 64,648 test files pass whole = 47.0 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,9 +26,9 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 30,369 | 47.0 % | — |
-| Fail | 28,567 | 44.2 % | 83.3 % |
-| Skip | 5,561 | 8.6 % | 16.2 % |
+| Pass whole | 30,387 | 47.0 % | — |
+| Fail | 28,555 | 44.2 % | 83.3 % |
+| Skip | 5,555 | 8.6 % | 16.2 % |
 | Not run | 151 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
 
@@ -39,7 +39,7 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 26,668 | 14,301 | 9,742 | 2,475 | 150 | 12,367 | 36.1 % |
+| `css/` reftests | 26,668 | 14,319 | 9,730 | 2,469 | 150 | 12,349 | 36.0 % |
 | `scroll-animations/` | 271 | 4 | 230 | 37 | 0 | 267 | 0.8 % |
 | 217 other long-tail areas | 8,038 | 740 | 6,808 | 490 | 0 | 7,298 | 21.3 % |
 | `css/` testharness | 8,174 | 1,179 | 6,995 | 0 | 0 | 6,995 | 20.4 % |
@@ -51,7 +51,7 @@ has no runner yet.
 | `mathml/` | 500 | 268 | 195 | 37 | 0 | 232 | 0.7 % |
 | `navigation-api/` | 494 | 356 | 138 | 0 | 0 | 138 | 0.4 % |
 | `shadow-dom/` | 396 | 167 | 201 | 28 | 0 | 229 | 0.7 % |
-| `webvtt/` | 328 | 74 | 0 | 254 | 0 | 256 | 0.8 % |
+| `webvtt/` | 328 | 74 | 0 | 254 | 0 | 256 | 0.7 % |
 | `service-workers/` | 278 | 34 | 243 | 1 | 0 | 277 | 0.8 % |
 | `fetch/` | 278 | 102 | 165 | 11 | 0 | 176 | 0.5 % |
 | `xhr/` | 245 | 159 | 86 | 0 | 0 | 86 | 0.3 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **30,369** | **28,567** | **5,561** | **151** | **34,279** | 100 % |
+| **Total** | **64,648** | **30,387** | **28,555** | **5,555** | **151** | **34,261** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -93,7 +93,7 @@ WebDriver fail or skip with a recorded reason:
 | `webxr/` | 174 | 2 | 172 | 0 | 0 | 172 | 0.5 % |
 | `core-aam/` | 169 | 0 | 169 | 0 | 0 | 169 | 0.5 % |
 | `intersection-observer/` | 164 | 1 | 162 | 1 | 0 | 163 | 0.5 % |
-| `web-animations/` | 162 | 15 | 129 | 18 | 0 | 147 | 0.4 % |
+| `web-animations/` | 162 | 25 | 119 | 18 | 0 | 137 | 0.4 % |
 | `selection/` | 157 | 33 | 104 | 20 | 0 | 124 | 0.4 % |
 | `infrastructure/` | 150 | 13 | 81 | 56 | 0 | 137 | 0.4 % |
 | `resource-timing/` | 142 | 12 | 130 | 0 | 0 | 130 | 0.4 % |
