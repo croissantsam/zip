@@ -275,7 +275,13 @@ export function isCommandButton(element: El) {
   if (element.localName !== 'button') return false;
   var commandFor = element.getAttribute('commandfor');
   var command = element.getAttribute('command');
-  return commandFor !== null && commandFor !== '' && command !== null && command !== '';
+  // `commandForElement` can hold an element with no id. The attribute then
+  // reads as an empty string, but the button still names its target.
+  var hasTarget = commandFor !== null && commandFor !== '';
+  if (!hasTarget) {
+    hasTarget = COMMAND_FOR_CHOSEN.get(element) !== undefined;
+  }
+  return hasTarget && command !== null && command !== '';
 }
 
 export function commandTarget(element: El) {

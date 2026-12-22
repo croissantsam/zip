@@ -7786,8 +7786,6 @@ skip html/semantics/text-level-semantics/the-ruby-element/ruby-usage-notref.html
 skip html/semantics/text-level-semantics/the-ruby-element/ruby-usage.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/text-level-semantics/the-wbr-element/wbr-element.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/the-button-element/command-and-commandfor/command-close-target-non-dialog-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/the-button-element/command-and-commandfor/commandfor-shadow-host.html @wpt.html 5 tests, 0 passed, 5 failed, 0 timed out, 0.3s
-fail html/semantics/the-button-element/command-and-commandfor/event-dispatch-shadow.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html @wpt.html 11 tests, 0 passed, 11 failed, 0 timed out, 1.7s
 skip html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html @wpt.html timed out after 180s, 1 tests, 0 passed, 0 failed, 1 timed out

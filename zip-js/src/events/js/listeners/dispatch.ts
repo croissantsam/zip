@@ -284,7 +284,10 @@ function prepareInvoke(state: EventState, items: EventPathItem[], index: number)
     targetIndex -= 1;
   }
   state.target = items[targetIndex]!.shadowAdjustedTarget;
-  state.relatedTarget = items[index]!.relatedTarget;
+  // A ToggleEvent or CommandEvent keeps its source off `relatedTarget`: the
+  // property stays undefined, while the path still stops at the source's
+  // shadow-including tree (HTML standard).
+  if (state.sourceRetargets !== true) state.relatedTarget = items[index]!.relatedTarget;
   state.touchTargetList = items[index]!.touchTargets;
 }
 
@@ -318,12 +321,18 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   // and the related target retargeted against it. A path stops at the shadow
   // root when the target and the related target retarget to the same object,
   // so a shadow tree does not leak spurious related events outside itself.
-  var originalRelated = state.relatedTarget;
+  var sourceRelated =
+    state.sourceRetargets === true && state.source !== null && state.source !== undefined;
+  var originalRelated = sourceRelated ? state.source : state.relatedTarget;
   var originalTouches = Array.isArray(state.touchTargetList) ? state.touchTargetList : [];
   var relatedAtTarget = retarget(originalRelated, target);
   var items: EventPathItem[] = [];
   var clearTargets = false;
-  if (target !== relatedAtTarget || target === originalRelated) {
+  // A source-bearing event starts its path at the target even when the
+  // source retargets to the target: a button in a shadow tree can target its
+  // own host (commandfor, HTML standard). Only the walk outwards stops at the
+  // source's tree.
+  if (sourceRelated || target !== relatedAtTarget || target === originalRelated) {
     appendEventPathItem(
       items,
       target,
@@ -495,7 +504,7 @@ export function dispatchEvent(this: unknown, event: EventLike) {
   } finally {
     if (clearTargets) {
       state.target = null;
-      state.relatedTarget = null;
+      if (!sourceRelated) state.relatedTarget = null;
       state.touchTargetList = [];
     }
     // The source of a ToggleEvent or CommandEvent retargets against the

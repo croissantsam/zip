@@ -66,16 +66,33 @@ export function performCommand(button: El) {
     if (typeof trust === 'function') (trust as (event: unknown) => unknown)(commandEvent);
     if (target.dispatchEvent(commandEvent) === false) return;
   }
+  // A closing command passes the button's `value` as the result. A button
+  // with no `value` attribute leaves the dialog's returnValue unchanged.
+  var hasResult = typeof button.hasAttribute === 'function' && button.hasAttribute('value');
+  var result =
+    hasResult && typeof button.getAttribute === 'function'
+      ? String(button.getAttribute('value'))
+      : '';
   if (target.localName === 'dialog') {
     if (name === 'show-modal') {
       if (target.isConnected === true) showDialog(target, true, button);
     } else if (name === 'close') {
-      if (dialogOpen(target)) closeDialog(target, undefined, false, button);
+      if (dialogOpen(target)) closeDialog(target, result, hasResult, button);
     } else if (name === 'request-close') {
-      if (dialogOpen(target)) requestDialogClose(target, undefined, false, false, button);
+      if (dialogOpen(target)) requestDialogClose(target, result, hasResult, false, button);
     } else if (name === 'toggle-open') {
-      if (dialogOpen(target)) closeDialog(target, undefined, false, button);
+      if (dialogOpen(target)) closeDialog(target, result, hasResult, button);
       else if (target.isConnected === true) showDialog(target, true, button);
+    }
+  }
+  if (target.localName === 'input' && (name === 'step-up' || name === 'step-down')) {
+    var stepper = target as unknown as { stepUp?: (n: number) => void; stepDown?: (n: number) => void };
+    try {
+      if (name === 'step-up' && typeof stepper.stepUp === 'function') stepper.stepUp(1);
+      else if (name === 'step-down' && typeof stepper.stepDown === 'function')
+        stepper.stepDown(1);
+    } catch (error) {
+      // An input that does not support stepping ignores the command.
     }
   }
   try {
