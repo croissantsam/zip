@@ -6470,7 +6470,6 @@ skip html/semantics/forms/the-input-element/input-text-overflow-ellipsis-scroll.
 fail html/semantics/forms/the-input-element/input-type-button.html @wpt.html 5 tests, 4 passed, 1 failed, 0 timed out, 13.7s
 skip html/semantics/forms/the-input-element/input-type-change-during-activation-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/input-type-change-empty-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/forms/the-input-element/input-type-checkbox-switch-activation.window.js @wpt.html 9 tests, 6 passed, 3 failed, 0 timed out, 1.3s
 fail html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.js @wpt.html 11 tests, 4 passed, 7 failed, 0 timed out, 1.8s
 skip html/semantics/forms/the-input-element/input-type-number-rtl-invalid-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/input-untrusted-key-event.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

@@ -312,8 +312,10 @@ zipHost.__zipClickFinish = function (
     } else {
       setChecked(target, true);
     }
-    // The input and change events follow only a rendered control (HTML standard).
-    if (token.before !== true && rendered(target)) {
+    // The input and change events follow only a rendered control (HTML
+    // standard). An unchecked checkbox changes state on every click, so it
+    // always fires them; a radio that was already checked does not.
+    if ((inputType(target) === 'checkbox' || token.before !== true) && rendered(target)) {
       fire(target, 'input', true, false);
       fire(target, 'change', true, false);
     }
