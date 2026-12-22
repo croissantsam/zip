@@ -155,18 +155,28 @@ fn visible_side(side: Option<(f32, [u8; 4])>) -> Option<(f32, [u8; 4])> {
 /// Ahem is a square, and this slice has no way to rotate one.
 pub(crate) fn runs(runs: &[TextRun], boxes: &[BlockBox]) -> Vec<TextRun> {
     let mut mapped = runs.to_vec();
-    for block in boxes {
+    for (box_index, block) in boxes.iter().enumerate() {
         let Some(transform) = block.transform else {
             continue;
         };
         for run in &mut mapped {
             let centre_x = run.x + run.width / 2.0;
             let centre_y = run.y + run.height / 2.0;
-            if centre_x < block.x
-                || centre_y < block.y
-                || centre_x > block.x + block.width
-                || centre_y > block.y + block.height
-            {
+            let inside = centre_x >= block.x
+                && centre_y >= block.y
+                && centre_x <= block.x + block.width
+                && centre_y <= block.y + block.height;
+            // A run belongs to its owning box or to an ancestor box that comes
+            // before it in paint order. A later sibling that overlaps the owner
+            // does not move its text.
+            let owned = match run.owner {
+                Some(owner) => {
+                    let owner = owner as usize;
+                    owner == box_index || (owner > box_index && inside)
+                }
+                None => inside,
+            };
+            if !owned {
                 continue;
             }
             let determinant = transform.a * transform.d - transform.b * transform.c;

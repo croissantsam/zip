@@ -132,4 +132,6 @@ pub struct TextRun {
     pub paint: Option<InlinePaint>,
     /// `z-index` of the block that holds the run.
     pub z_index: i32,
+    /// Index in the box list of the block that owns the run, when known.
+    pub owner: Option<u32>,
 }

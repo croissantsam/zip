@@ -308,6 +308,13 @@ pub(super) fn layout_children_range_floating(
         );
         let mut bottom = child_top + height;
         if height == 0.0 && clearance.is_none() {
+            // A relative box still takes its offset when its height is zero;
+            // the offset moves its overflowing text as well as its box.
+            if scheme(style) == Scheme::Relative {
+                let offsets = relative_offsets(style, content.width, content.height);
+                let (dx, dy) = relative_delta(&offsets);
+                shift_runs(&mut flow.runs[run_start..], dx, dy);
+            }
             // A box of zero height with no border and no padding lets its top
             // and bottom margins collapse with each other and with the margins
             // around it: nothing advances, and the largest margin survives.

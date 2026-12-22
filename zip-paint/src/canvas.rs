@@ -122,7 +122,14 @@ pub(super) fn paint_with_assets(
         boxes.push(body);
     }
     boxes.extend_from_slice(children);
-    let runs = transform::runs(layout.text(), &boxes);
+    let offset = boxes.len().saturating_sub(children.len());
+    let mut source = layout.text().to_vec();
+    if offset > 0 {
+        for run in &mut source {
+            run.owner = run.owner.map(|owner| owner + offset as u32);
+        }
+    }
+    let runs = transform::runs(&source, &boxes);
     let (negative, non_negative): (Vec<_>, Vec<_>) =
         runs.iter().copied().partition(|run| run.z_index < 0);
     let (normal, mut positive): (Vec<_>, Vec<_>) =

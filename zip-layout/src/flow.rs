@@ -73,6 +73,13 @@ pub(crate) use size::{clamp_height, clamp_width};
 pub(crate) use stacking::stacking_info;
 pub(crate) use types::{BlockPlace, BlockSize, Containing, Flow};
 
+/// Sets the owning box index of every run added from `start` onward.
+fn mark_runs(runs: &mut [TextRun], start: usize, index: usize) {
+    for run in &mut runs[start..] {
+        run.owner = Some(index as u32);
+    }
+}
+
 /// The body of [`layout_block`], with the floats that line boxes must keep
 /// clear of.
 #[allow(clippy::too_many_arguments)]
@@ -267,8 +274,10 @@ fn layout_block_inner(
             fonts: flow.fonts,
             images: Some(flow.image_sizes),
         };
+        let before_start = flow.runs.len();
         before_height =
             text::layout_inline_in(inline, inside, &float::Floats::new(), outside, None, flow);
+        mark_runs(&mut flow.runs, before_start, index);
         child_content.y += before_height;
     }
     let middle_split = if general
@@ -309,6 +318,7 @@ fn layout_block_inner(
                     fonts: flow.fonts,
                     images: Some(flow.image_sizes),
                 };
+                let segment_start = flow.runs.len();
                 let height = text::layout_inline_segment_in(
                     inline_content,
                     segment,
@@ -318,6 +328,7 @@ fn layout_block_inner(
                     None,
                     flow,
                 );
+                mark_runs(&mut flow.runs, segment_start, index);
                 top += height;
             }
             if segment < block_children.len() {
@@ -368,8 +379,10 @@ fn layout_block_inner(
             fonts: flow.fonts,
             images: Some(flow.image_sizes),
         };
+        let middle_start = flow.runs.len();
         middle_inline_height =
             text::layout_inline_in(inline_content, inside, &before_floats, outside, None, flow);
+        mark_runs(&mut flow.runs, middle_start, index);
         let after_content = ContentRect {
             y: child_content.y + before_height_blocks + middle_inline_height,
             ..child_content
@@ -472,7 +485,10 @@ fn layout_block_inner(
             fonts: flow.fonts,
             images: Some(flow.image_sizes),
         };
-        text::layout_inline_in(content, inside, &floats, outside, clip, flow)
+        let text_start = flow.runs.len();
+        let height = text::layout_inline_in(content, inside, &floats, outside, clip, flow);
+        mark_runs(&mut flow.runs, text_start, index);
+        height
     };
     let self_collapsing = content.height.is_none()
         && crate::margin::through_margin(document, node, styles, parent.width).is_some();

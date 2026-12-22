@@ -65,6 +65,7 @@ pub(super) fn setup(
     content: ContentRect,
     column_repeat: Option<&super::lanes::AutoRepeat>,
     row_repeat: Option<&super::lanes::AutoRepeat>,
+    parent_block: Option<f32>,
 ) -> GridSetup {
     let writing = style.map_or(String::new(), |style| {
         style
@@ -170,6 +171,27 @@ pub(super) fn setup(
         0.0
     } else if column_lanes {
         content.width
+    } else if row_lanes {
+        // A percentage `fit-tolerance` resolves against the used block size
+        // of the row grid. When the block size is automatic, the explicit
+        // row tracks give its intrinsic size; an aspect ratio or a stretched
+        // block size grows it, and `min-block-size`/`max-block-size` clamp it.
+        let intrinsic_rows = rows
+            .iter()
+            .map(|track| match track {
+                Track::Px(value) => value.max(0.0),
+                Track::Flex { min, .. } => min.max(0.0),
+                Track::Auto { min, .. } => min.max(0.0),
+            })
+            .sum::<f32>()
+            + row_gap * rows.len().saturating_sub(1) as f32;
+        let height_auto = matches!(length(style, PropertyId::Height), Some(Length::Auto) | None);
+        let basis = match content.height {
+            Some(height) if height_auto => height.max(intrinsic_rows),
+            Some(height) => height,
+            None => intrinsic_rows,
+        };
+        crate::flow::clamp_height(style, parent_block, content.width, basis)
     } else {
         content.height.unwrap_or(0.0)
     };

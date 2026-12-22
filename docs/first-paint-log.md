@@ -535,3 +535,20 @@ For the current full-run numbers, see [`conformance-status.md`](conformance-stat
   run belong to parallel work not part of this change, so the record row adds
   only the 21: 14,340 pass, 9,730 fail, 2,469 skip and 150 not run of 26,668;
   the WPT total is 30,408 pass whole of 64,648 (47.0 %).
+
+- Fit-tolerance percentage basis and transform text ownership (2026-12-22):
+  a row-lanes grid resolves a percentage `fit-tolerance` against its used
+  block size, taking the intrinsic row tracks, aspect ratio, stretch and the
+  parent's definite block size into account; text runs now carry their owning
+  box index, so a transformed sibling no longer moves another box's text.
+  Zero-height relative boxes also shift their overflowing text. Focused
+  grid-lanes run: 538 pass, 417 fail, 21 skip of 976 (from 530 pass, 425 fail,
+  21 skip; 8 fail to pass, no losses); the transforms filter keeps
+  `transform-propagate-inherit-boolean-001.html` green and gains `css-skew-001`
+  and `fractional-scale-gradient-bg-obscure-red-bg`. A full reftest run in the
+  shared tree gave 14,425 pass, 9,807 fail and 2,368 skip of 26,600 cases; the
+  10 css pages this change moves from fail to pass are the 8 grid-lanes cases
+  and the 2 transforms cases, with no losses. Other moves in that run belong
+  to parallel work not part of this change, so the record row adds only the
+  10: 14,350 pass, 9,730 fail, 2,469 skip and 150 not run of 26,668; the WPT
+  total is 30,418 pass whole of 64,648 (47.0 %).

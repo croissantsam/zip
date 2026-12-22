@@ -50,6 +50,7 @@ pub(super) fn emit_control<'f>(
             clip: frame.clip,
             paint: Some(paint_frame),
             z_index: frame.z_index,
+            owner: None,
         });
     }
     let (across, down) = control.inner_origin();
@@ -322,6 +323,7 @@ pub(super) fn emit_inline_box<'f>(
             clip: frame.clip,
             paint: Some(paint_frame),
             z_index: frame.z_index,
+            owner: None,
         });
     }
     let (across, down) = inside.inner_origin();

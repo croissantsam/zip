@@ -220,6 +220,7 @@ pub(super) fn emit<'f>(
                             None
                         },
                         z_index: frame.z_index,
+                        owner: None,
                     };
                     append(sink.runs(), run);
                 }
@@ -253,6 +254,7 @@ pub(super) fn emit<'f>(
                 } else {
                     None
                 },
+                owner: None,
             };
             append(sink.runs(), run);
         }

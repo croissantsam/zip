@@ -110,6 +110,17 @@ pub(crate) fn intrinsic_width(
         return regular_intrinsic_width(document, styles, node, style, available, fonts, maximum);
     }
     let definite_height = crate::length_px(Some(style), PropertyId::Height, available.max(0.0));
+    let parent_block = document
+        .node(node)
+        .and_then(|node| node.parent())
+        .and_then(|node| {
+            let parent_style = styles.get(node)?;
+            let declared = parent_style.get(PropertyId::Height);
+            if declared.contains('%') {
+                return None;
+            }
+            crate::length_px(Some(parent_style), PropertyId::Height, 0.0)
+        });
     let setup = setup::setup(
         Some(style),
         ContentRect {
@@ -120,6 +131,7 @@ pub(crate) fn intrinsic_width(
         },
         None,
         None,
+        parent_block,
     );
     if !setup.row_lanes {
         return regular_intrinsic_width(document, styles, node, style, available, fonts, maximum);
@@ -313,11 +325,23 @@ pub(crate) fn layout_grid(
             gap,
         )
     });
+    let parent_block = document
+        .node(parent)
+        .and_then(|node| node.parent())
+        .and_then(|node| {
+            let parent_style = styles.get(node)?;
+            let declared = parent_style.get(PropertyId::Height);
+            if declared.contains('%') {
+                return None;
+            }
+            crate::length_px(Some(parent_style), PropertyId::Height, 0.0)
+        });
     let setup = setup::setup(
         style,
         content,
         repeat_sizes.as_ref(),
         row_repeat_sizes.as_ref(),
+        parent_block,
     );
     let requests = items::collect_requests(
         document,
