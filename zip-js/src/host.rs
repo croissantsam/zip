@@ -161,6 +161,9 @@ pub type SharedScriptLoader = Rc<RefCell<ScriptLoader>>;
 /// network, cookie jar, window manager or loaders.
 #[derive(Default)]
 pub struct RealmHost {
+    /// The layout viewport size of the realm in CSS pixels, or `None` for the
+    /// 1024 by 768 default.
+    pub viewport: Option<(u32, u32)>,
     /// The transport under `fetch` and `XMLHttpRequest`.
     pub network: Option<Rc<dyn Network>>,
     /// The cookie jar that `document.cookie` reads and writes.
@@ -175,4 +178,6 @@ pub struct RealmHost {
     pub script_loader: Option<SharedScriptLoader>,
     /// The loader that a worker uses for its script and its `importScripts`.
     pub worker_script_loader: Option<SharedScriptLoader>,
+    /// The ICE transport bridge under `RTCIceTransport`.
+    pub ice_bridge: Option<Rc<dyn crate::IceBridge>>,
 }

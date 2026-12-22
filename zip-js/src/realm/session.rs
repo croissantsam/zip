@@ -121,6 +121,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::xhr::install(scope))
                 .and_then(|()| crate::events::install(scope))
                 .and_then(|()| crate::webvtt::install(scope))
+                .and_then(|()| crate::webrtc::install_ice(scope))
                 .map(|()| crate::interfaces::document_installed(scope))
                 .and_then(|()| crate::worker::install(scope))
                 .and_then(|()| crate::window::install(scope))
@@ -136,6 +137,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::audio::install_lazy(scope))
                 .and_then(|()| crate::positional::install(scope))
                 .and_then(|()| crate::navigation::install(scope))
+                .and_then(|()| crate::viewport::install(scope))
                 .and_then(|()| crate::streaming::install(scope))
                 .and_then(|()| crate::sw::install(scope))
                 .and_then(|()| crate::bindings::hide_interfaces(scope));
@@ -180,6 +182,7 @@ impl<'a> ScriptRealm<'a> {
         let mut isolate = self.isolate.borrow_mut();
         let finished = crate::net::take_finished();
         let parts = crate::net::take_parts();
+        let webtransport = crate::net::take_webtransport_events();
         // V8 background work (a WebAssembly.compile, for one) finishes on
         // platform tasks, not on promise jobs: run what is ready without
         // blocking, then let its promise jobs settle below. This runs
@@ -196,7 +199,8 @@ impl<'a> ScriptRealm<'a> {
             }
             ran_task = true;
         }
-        let mut count = finished.len() + parts.len();
+        let delivered = finished.len() + parts.len() + webtransport.len();
+        let mut count = delivered;
         let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut *isolate));
         let scope = &mut handle_scope.init();
         let context = Local::new(scope, &self.context);
@@ -207,8 +211,12 @@ impl<'a> ScriptRealm<'a> {
         for (id, result) in finished {
             crate::net::settle(scope, id, result);
         }
+        for (id, event) in webtransport {
+            crate::net::deliver_webtransport(scope, id, event);
+        }
+        count += crate::webrtc::pump(scope);
         count += crate::worker::pump(scope);
-        if ran_task {
+        if ran_task || delivered > 0 {
             count += 1;
             scope.perform_microtask_checkpoint();
         }

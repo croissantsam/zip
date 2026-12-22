@@ -125,6 +125,26 @@ export function applyScrollForURL(url: unknown, restoreY: unknown) {
   setTargetFragment(url);
 }
 
+// Queues the `scroll` event of the window after a scroll the page asked for,
+// and `scrollend` after a smooth scroll. One task keeps a burst of writes to
+// one event, as a browser does.
+var scrollEventPending = false;
+function queueScrollEvent(smooth: boolean) {
+  if (scrollEventPending) return;
+  scrollEventPending = true;
+  setTimeout(function () {
+    scrollEventPending = false;
+    try {
+      globalThis.dispatchEvent(new Event('scroll'));
+    } catch (error) {}
+    if (smooth) {
+      try {
+        globalThis.dispatchEvent(new Event('scrollend'));
+      } catch (error) {}
+    }
+  }, 0);
+}
+
 export function installScrollSurface() {
   function define(name: string, value: unknown) {
     try {
@@ -161,15 +181,18 @@ export function installScrollSurface() {
       x: { left?: number; top?: number } | string | number | null | undefined,
       y: unknown,
     ) {
+      var smooth = false;
       if (x !== null && typeof x === 'object') {
         if (typeof x.left === 'number') S.scrollX = x.left;
         if (typeof x.top === 'number') S.scrollY = x.top;
+        smooth = (x as { behavior?: unknown }).behavior === 'smooth';
       } else {
         S.scrollX = Number(x) || 0;
         S.scrollY = Number(y) || 0;
       }
       S.scrollAnchor = null;
       S.scrollGeneration += 1;
+      queueScrollEvent(smooth);
     },
   );
   define(
@@ -194,6 +217,7 @@ export function installScrollSurface() {
         S.scrollY += dy;
       }
       S.scrollGeneration += 1;
+      queueScrollEvent(false);
     },
   );
   define('scroll', function scroll(x: unknown, y: unknown) {

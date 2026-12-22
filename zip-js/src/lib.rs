@@ -91,7 +91,9 @@ mod template_for;
 mod tokens;
 mod traversal;
 mod url_api;
+mod viewport;
 mod wasm;
+mod webrtc;
 mod webvtt;
 mod window;
 mod worker;
@@ -106,9 +108,11 @@ pub use host::{
 };
 pub use net::{
     CredentialsMode, NetError, Network, RedirectMode, Request, RequestCache, RequestId,
-    RequestMode, Response, ResponsePart,
+    RequestMode, Response, ResponsePart, WebTransportCommand, WebTransportEvent,
+    WebTransportRequest,
 };
 pub use realm::{ScriptAbort, ScriptEvaluation, ScriptRealm};
+pub use webrtc::{IceBridge, IceCandidate, IceEvent, IceParameters};
 pub use webvtt::{
     WebVttCue, WebVttNode, WebVttNodeKind, WebVttNumber, WebVttRegionData, WebVttSnapshot,
     WebVttTrackStyle,
@@ -117,7 +121,7 @@ pub use window::{WindowError, WindowHost};
 
 pub(crate) use eval::{eval_in_scope, initialize_v8};
 pub(crate) use services::{
-    cookie_bridge, document_url, has_frame_loader, load_frame_source, load_script_resource,
-    load_worker_script_resource, network, set_realm_host, window_host,
+    cookie_bridge, document_url, has_frame_loader, ice_bridge, load_frame_source,
+    load_script_resource, load_worker_script_resource, network, set_realm_host, window_host,
 };
 pub(crate) use session::{begin, clear_realm, counts, end, with_session, with_session_mut};

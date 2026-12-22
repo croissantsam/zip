@@ -56,6 +56,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::xhr::install(scope)?;
             crate::events::install(scope)?;
             crate::webvtt::install(scope)?;
+            crate::webrtc::install_ice(scope)?;
             crate::interfaces::document_installed(scope);
             crate::worker::install(scope)?;
             crate::window::install(scope)?;
@@ -71,6 +72,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::audio::install_lazy(scope)?;
             crate::positional::install(scope)?;
             crate::navigation::install(scope)?;
+            crate::viewport::install(scope)?;
             crate::streaming::install(scope)?;
             crate::sw::install(scope)?;
             crate::bindings::hide_interfaces(scope)?;

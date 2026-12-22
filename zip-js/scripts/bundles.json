@@ -88,6 +88,10 @@
     "entry": "src/media.ts"
   },
   {
+    "out": "src/webrtc.js",
+    "entry": "src/webrtc/index.ts"
+  },
+  {
     "out": "src/webvtt.js",
     "entry": "src/webvtt/index.ts"
   },
@@ -238,6 +242,10 @@
   {
     "out": "src/tokens/classes.js",
     "entry": "src/tokens/classes.ts"
+  },
+  {
+    "out": "src/viewport/js/core.js",
+    "entry": "src/viewport/js/core/index.ts"
   },
   {
     "out": "src/wasm.js",

@@ -6,6 +6,7 @@ import { parseLength, styleValue } from './style';
 import { viewportRect } from './viewport';
 import { SCROLL, inSkippedSubtree, layoutDocumentBoxes, scrollsOverflow } from './layout';
 import { imageNaturalSize } from '../../../shared/image-natural-size';
+import { syncFrameViewport } from '../../../shared/frame-viewport';
 export function clientRect(x: number, y: number, width: number, height: number) {
   return {
     x: x,
@@ -89,6 +90,9 @@ function scrolledRect(
 }
 export function elementClientRect(element: TreeNode) {
   if (element.isConnected !== true) return null;
+  if (element.localName === 'iframe' || element.localName === 'frame') {
+    syncFrameViewport(element);
+  }
   if (inSkippedSubtree(element)) return null;
   var boxes = layoutDocumentBoxes(element);
   var box = boxes.get(element);
@@ -296,6 +300,9 @@ Object.defineProperty(Element.prototype, 'offsetParent', {
 
 export function clientSize(element: TreeNode, axis: string) {
   if (element === null || typeof element !== 'object' || element.nodeType !== 1) return 0;
+  if (element.localName === 'iframe' || element.localName === 'frame') {
+    syncFrameViewport(element);
+  }
   if (element.localName === 'img') {
     var natural: Record<string, number> | null = null;
     try {

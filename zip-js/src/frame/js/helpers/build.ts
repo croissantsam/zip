@@ -1,4 +1,5 @@
 import { windowState } from '../../../shared/window-state';
+import { installFrameViewport } from './viewport';
 import { host as zipHost } from 'zip:host';
 import { requiredCspEnforced } from './csp-directive';
 import { combineRequiredCsp, originOfUrl, validRequiredCsp } from './csp-host';
@@ -556,6 +557,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     configurable: true,
   });
   window_.frameElement = frame;
+  installFrameViewport(frame, window_);
   for (var index = 0; index < TIMERS.length; index++) {
     var name = TIMERS[index]!;
     if (

@@ -40,6 +40,16 @@ pub(crate) fn document_url() -> String {
     with_services(|host| host.document_url.clone())
 }
 
+/// Returns the layout viewport size of the active realm in CSS pixels.
+pub(crate) fn viewport_size() -> (u32, u32) {
+    with_services(|host| host.viewport.unwrap_or((1024, 768)))
+}
+
+/// Returns the ICE transport bridge of the active realm.
+pub(crate) fn ice_bridge() -> Option<Rc<dyn crate::IceBridge>> {
+    with_services(|host| host.ice_bridge.clone())
+}
+
 /// Returns the window host of the active realm.
 pub(crate) fn window_host() -> Option<Arc<dyn WindowHost>> {
     with_services(|host| host.window_host.clone())

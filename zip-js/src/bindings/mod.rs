@@ -152,6 +152,7 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
         "CommandEvent",
         "SecurityPolicyViolationEvent",
         "Origin",
+        "VisualViewport",
         "EventTarget",
         "AbortController",
         "AbortSignal",

@@ -3,6 +3,7 @@
 use super::{DocumentLifecycle, Page};
 use crate::error::EngineError;
 use crate::window_host::{FormSubmission, WindowBridge, WindowRequest};
+use std::rc::Rc;
 use std::sync::Arc;
 use zip_dom::Document;
 use zip_js::{RealmHost, ScriptHost, ScriptOutcome, ScriptRealm};
@@ -20,6 +21,7 @@ impl Page {
         let bridge = Arc::new(WindowBridge::new(self));
         self.window_host = Some(bridge.clone());
         let host = RealmHost {
+            viewport: Some((self.viewport.width(), self.viewport.height())),
             network: self.network.clone(),
             cookie_bridge: self.cookie_bridge.clone(),
             document_url: self.url.as_deref().unwrap_or("").to_owned(),
@@ -27,6 +29,7 @@ impl Page {
             frame_loader: self.frame_loader.clone(),
             script_loader: self.script_loader.clone(),
             worker_script_loader: self.worker_script_loader.clone(),
+            ice_bridge: Some(Rc::new(crate::ice::EngineIce::new())),
         };
         ScriptRealm::open_with(self, host).map_err(EngineError::from)
     }

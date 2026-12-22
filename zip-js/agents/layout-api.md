@@ -16,7 +16,19 @@
   example `clientTop` first) never shadows them.
   `Element.hidden` reflects the `hidden` attribute: `until-found` in any ASCII
   case reads and sets that string, another value reads true, and an absent
-  attribute reads false. `getComputedStyle(element)` answers a read-only
+  attribute reads false.   One viewport record lives on the window state under `viewport`
+  (`src/shared/viewport.ts`): the layout viewport size, the visual viewport
+  scale and offset, and the display-feature segments. The host gives the
+  layout size in CSS pixels through `RealmHost::viewport`; a realm with no
+  host size keeps 1024 by 768. `innerWidth`, `innerHeight`, `outerWidth` and
+  `outerHeight` read it, and `window.visualViewport` (`src/viewport/js/`)
+  answers its width, height, scale, offsets and page offsets; its `pageLeft`
+  and `pageTop` read `scrollX` and `scrollY`. A frame window records its own
+  size from the content box of its frame element, and a frame size change
+  sends `resize` to the frame window before its visual viewport. A window
+  scroll queues `scroll` (and `scrollend` after a smooth scroll) on the window,
+  not on the visual viewport.
+  `getComputedStyle(element)` answers a read-only
   declaration with `display`, `visibility`, `color` and `content-visibility`:
   `display` is `none` for a hidden element except `hidden=until-found`, which
   gives `content-visibility: hidden`.
