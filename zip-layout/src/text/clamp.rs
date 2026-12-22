@@ -114,7 +114,7 @@ pub(super) fn read(
     if auto && lines.is_none() {
         let height = height_limit(style, content_width, line_height)?;
         let count = (height / line_height.max(f32::EPSILON)).floor() as usize;
-        lines = Some(count.max(1));
+        lines = Some(count);
     }
     let count = lines?;
     let ellipsis = if no_ellipsis {
@@ -128,10 +128,34 @@ pub(super) fn read(
     })
 }
 
-/// Resolves a `max-height` in CSS pixels, with `lh` against `line_height`.
+/// Resolves the block size constraint of `line-clamp: auto` in CSS pixels.
+///
+/// The constraint is the smaller of a definite `height` and a definite
+/// `max-height`, raised to `min-height` when one exists. `None` means no
+/// constraint: neither `height` nor `max-height` is definite, and a
+/// `min-height` alone does not clamp.
 fn height_limit(style: &ComputedStyle<'_>, content_width: f32, line_height: f32) -> Option<f32> {
-    let text = style.get(PropertyId::MaxHeight).trim();
-    if text.is_empty() || text.eq_ignore_ascii_case("none") {
+    let height = limit_px(style, PropertyId::Height, content_width, line_height);
+    let max = limit_px(style, PropertyId::MaxHeight, content_width, line_height);
+    let limit = match (height, max) {
+        (Some(height), Some(max)) => height.min(max),
+        (Some(height), None) => height,
+        (None, Some(max)) => max,
+        (None, None) => return None,
+    };
+    let min = limit_px(style, PropertyId::MinHeight, content_width, line_height);
+    Some(min.map_or(limit, |floor| floor.max(limit)))
+}
+
+/// Resolves one block size property, with `lh` against `line_height`.
+fn limit_px(
+    style: &ComputedStyle<'_>,
+    property: PropertyId,
+    content_width: f32,
+    line_height: f32,
+) -> Option<f32> {
+    let text = style.get(property).trim();
+    if text.is_empty() || text.eq_ignore_ascii_case("auto") || text.eq_ignore_ascii_case("none") {
         return None;
     }
     if let Some(number) = text.strip_suffix("lh") {
@@ -141,7 +165,7 @@ fn height_limit(style: &ComputedStyle<'_>, content_width: f32, line_height: f32)
             .ok()
             .map(|value| value * line_height);
     }
-    crate::length_px(Some(style), PropertyId::MaxHeight, content_width)
+    crate::length_px(Some(style), property, content_width)
 }
 
 /// Reports whether a line may break between two placed items.

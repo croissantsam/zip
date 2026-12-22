@@ -566,3 +566,13 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   tree the full run goes from 14,425 pass, 9,948 fail and 2,227 skip to 14,556
   pass, 9,948 fail and 2,096 skip of 26,600 cases. The smoke set still matches
   its expectations.
+
+- `line-clamp: auto` block size limit (2026-12-22): `zip-layout/src/text/clamp.rs`
+  read only `max-height` for `line-clamp: auto`, and forced at least one line.
+  It now takes the smaller of a definite `height` and a definite `max-height`,
+  raises that to `min-height` when one exists, ignores a lone `min-height`, and
+  keeps zero lines when the limit is zero. Full reftest run before and after:
+  5 cases move from fail to pass with no losses, 4 of them in
+  `css/css-overflow/line-clamp` (`line-clamp-auto-005`, `-011`, `-014`, `-037`)
+  and one in `css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-003`.
+  The smoke set still matches its expectations.
