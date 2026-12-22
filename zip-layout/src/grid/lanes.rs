@@ -17,6 +17,15 @@ use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
 /// possible start. The items then size the hypothetical tracks with the usual
 /// minimum and maximum contribution rules. Each entry of the listing takes the
 /// largest copy by index.
+/// Hypothetical sizes of an intrinsic auto repeat and the largest number of
+/// lane tracks the items can occupy.
+pub(super) struct AutoRepeat {
+    /// Hypothetical size of each entry of the repeated listing.
+    pub(super) entries: Vec<f32>,
+    /// Sum of the grid axis spans of the items, used to cap the tracks.
+    pub(super) limit: usize,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn auto_repeat_sizes(
     document: &Document,
@@ -26,7 +35,7 @@ pub(super) fn auto_repeat_sizes(
     fonts: &FontSet,
     available: f32,
     gap: f32,
-) -> Option<Vec<f32>> {
+) -> Option<AutoRepeat> {
     auto_repeat_entries(
         document,
         styles,
@@ -54,7 +63,7 @@ pub(super) fn auto_repeat_row_sizes(
     content: ContentRect,
     containing: Containing,
     gap: f32,
-) -> Option<Vec<f32>> {
+) -> Option<AutoRepeat> {
     auto_repeat_entries(
         document,
         styles,
@@ -151,7 +160,7 @@ fn auto_repeat_entries(
     base: f32,
     gap: f32,
     rows: Option<RowTarget<'_>>,
-) -> Option<Vec<f32>> {
+) -> Option<AutoRepeat> {
     let (before, listing, after) =
         grid_style::auto_repeat_segments(style, property, base, true, gap)?;
     let inner = grid_style::parse_list(style, &listing, base, gap);
@@ -162,6 +171,7 @@ fn auto_repeat_entries(
     let parent_node = document.node(parent)?;
     let mut items: Vec<(usize, f32, f32)> = Vec::new();
     let mut max_span = 1usize;
+    let mut span_sum = 0usize;
     for child in parent_node.children() {
         if !is_item(document, *child) {
             continue;
@@ -217,6 +227,7 @@ fn auto_repeat_entries(
             }
         };
         max_span = max_span.max(span);
+        span_sum += span;
         items.push((span, min, max));
     }
     if items.is_empty() {
@@ -351,7 +362,10 @@ fn auto_repeat_entries(
             entry_sizes[entry] = entry_sizes[entry].max(limits[at]);
         }
     }
-    Some(entry_sizes)
+    Some(AutoRepeat {
+        entries: entry_sizes,
+        limit: span_sum.max(1),
+    })
 }
 
 /// Re-sizes the columns of a vertical-writing grid from the laid-out items.

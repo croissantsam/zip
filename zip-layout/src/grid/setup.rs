@@ -63,8 +63,8 @@ pub(super) struct GridSetup {
 pub(super) fn setup(
     style: Option<&ComputedStyle<'_>>,
     content: ContentRect,
-    column_repeat: Option<&[f32]>,
-    row_repeat: Option<&[f32]>,
+    column_repeat: Option<&super::lanes::AutoRepeat>,
+    row_repeat: Option<&super::lanes::AutoRepeat>,
 ) -> GridSetup {
     let writing = style.map_or(String::new(), |style| {
         style
@@ -129,7 +129,8 @@ pub(super) fn setup(
         inline_size,
         inline_definite,
         column_gap,
-        column_repeat,
+        column_repeat.map(|repeat| repeat.entries.as_slice()),
+        column_repeat.map(|repeat| repeat.limit),
     );
     let explicit_cols = columns.len();
     let (rows, row_fit, row_lines) = grid_style::named_tracks_sized(
@@ -138,7 +139,8 @@ pub(super) fn setup(
         block_size,
         block_definite,
         row_gap,
-        row_repeat,
+        row_repeat.map(|repeat| repeat.entries.as_slice()),
+        row_repeat.map(|repeat| repeat.limit),
     );
     let explicit_rows = rows.len();
     let auto_cols = grid_style::auto_tracks(style, PropertyId::GridAutoColumns, inline_size);

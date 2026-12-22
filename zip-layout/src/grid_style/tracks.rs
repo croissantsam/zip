@@ -82,7 +82,7 @@ pub(crate) fn named_tracks(
     definite: bool,
     gap: f32,
 ) -> (Vec<Track>, Vec<bool>, Vec<Vec<String>>) {
-    named_tracks_sized(style, property, base, definite, gap, None)
+    named_tracks_sized(style, property, base, definite, gap, None, None)
 }
 
 /// Reads one track template with line names and an optional hypothetical size
@@ -94,6 +94,7 @@ pub(crate) fn named_tracks_sized(
     definite: bool,
     gap: f32,
     repeat_sizes: Option<&[f32]>,
+    repeat_limit: Option<usize>,
 ) -> (Vec<Track>, Vec<bool>, Vec<Vec<String>>) {
     let Some(style) = style else {
         return (Vec::new(), Vec::new(), Vec::new());
@@ -106,6 +107,7 @@ pub(crate) fn named_tracks_sized(
         definite,
         gap,
         repeat_sizes,
+        repeat_limit,
     );
     let lines = template.lines.clone();
     let (tracks, fit) = template.into_tracks();

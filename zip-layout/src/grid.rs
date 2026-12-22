@@ -309,13 +309,6 @@ pub(crate) fn layout_grid(
             return None;
         }
         grid_style::auto_repeat_listing(style.get(PropertyId::GridTemplateRows))?;
-        if style
-            .get(PropertyId::GridTemplateRows)
-            .to_ascii_lowercase()
-            .contains("auto-fit")
-        {
-            return None;
-        }
         let gap = grid_style::gap(Some(style), false, content.width, content.height);
         lanes::auto_repeat_row_sizes(
             document,
@@ -333,8 +326,8 @@ pub(crate) fn layout_grid(
     let setup = setup::setup(
         style,
         content,
-        repeat_sizes.as_deref(),
-        row_repeat_sizes.as_deref(),
+        repeat_sizes.as_ref(),
+        row_repeat_sizes.as_ref(),
     );
     let requests = items::collect_requests(
         document,

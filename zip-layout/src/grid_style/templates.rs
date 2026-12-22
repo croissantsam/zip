@@ -132,7 +132,7 @@ pub(super) fn parse_template(
     definite: bool,
     gap: f32,
 ) -> Template {
-    parse_template_sized(value, base, font, definite, gap, None)
+    parse_template_sized(value, base, font, definite, gap, None, None)
 }
 
 /// Parses one track template, using `repeat_sizes` as the hypothetical size of
@@ -145,6 +145,7 @@ pub(super) fn parse_template_sized(
     definite: bool,
     gap: f32,
     repeat_sizes: Option<&[f32]>,
+    repeat_limit: Option<usize>,
 ) -> Template {
     let text = value.trim();
     if text.is_empty() || text.eq_ignore_ascii_case("none") {
@@ -200,8 +201,17 @@ pub(super) fn parse_template_sized(
                         fixed_count,
                         repeats,
                     );
-                    for _ in 0..repetitions {
-                        template.append(&inner, fit);
+                    let total = repetitions.saturating_mul(inner.tracks.len());
+                    let capped = repeat_limit.map_or(total, |limit| total.min(limit));
+                    if capped == total {
+                        for _ in 0..repetitions {
+                            template.append(&inner, fit);
+                        }
+                    } else {
+                        for index in 0..capped {
+                            let (track, inner_fit) = inner.tracks[index % inner.tracks.len()];
+                            template.add_track(track, inner_fit, fit);
+                        }
                     }
                     continue;
                 }
