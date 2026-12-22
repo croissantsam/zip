@@ -284,6 +284,7 @@ pub(crate) fn layout_multicol(
             image_sizes: flow.image_sizes,
             image_urls: flow.image_urls,
             svg: flow.svg,
+            clamp: ClampFlow::default(),
         };
         for (child_index, &child) in children.iter().enumerate() {
             let child_style = styles.get(child);
@@ -905,6 +906,7 @@ fn layout_spanners(
             image_sizes: flow.image_sizes,
             image_urls: flow.image_urls,
             svg: flow.svg,
+            clamp: ClampFlow::default(),
         };
         for &child in spanners {
             let child_style = styles.get(child);

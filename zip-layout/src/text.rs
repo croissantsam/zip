@@ -40,7 +40,7 @@ pub(crate) use content_size::{
 };
 
 use crate::font::FontSet;
-use crate::{Containing, ContainingBlock, ContentRect, Flow, TextRun};
+use crate::{ClampFlow, ClampMode, Containing, ContainingBlock, ContentRect, Flow, TextRun};
 use collect::{Pending, Token};
 use emit::{Frame, Sink, VerticalFrame, emit};
 use inline_box::InlineBox;
@@ -320,6 +320,29 @@ fn has_block_children(document: &Document, styles: &ComputedStyles<'_>, node: No
     })
 }
 
+/// Reports whether a style asks for a line clamp.
+pub(crate) fn clamp_requested(style: Option<&zip_style::ComputedStyle<'_>>) -> bool {
+    style.is_some_and(|computed| !clamp::is_none(computed))
+}
+
+/// Reads the line clamp of one block for the layout flow.
+///
+/// Returns the number of lines kept and the ellipsis text, or `None` when the
+/// block does not clamp or its value has no line count. `width` resolves the
+/// block size limit of `line-clamp: auto`.
+pub(crate) fn clamp_for_block(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    fonts: &FontSet,
+    width: f32,
+) -> Option<(usize, Option<String>)> {
+    let style = styles.get(node)?;
+    let line_height = block_style(document, styles, node, fonts).0.line_height;
+    let clamp = clamp::read(Some(style), width, line_height)?;
+    Some((clamp.lines, clamp.ellipsis))
+}
+
 /// Finds an ancestor whose `line-clamp` applies across the single in-flow
 /// block child that holds the inline content of `node`.
 fn clamp_ancestor(
@@ -423,7 +446,14 @@ fn layout<'f>(
     } else {
         text_indent(styles.get(node), wrap_width, style.font_size)
     };
-    let clamp_style = if styles
+    let flow_mode = match &*sink {
+        Sink::Flow(flow) => flow.clamp.mode.clone(),
+        Sink::Runs(_) => ClampMode::None,
+    };
+    let in_scope = matches!(flow_mode, ClampMode::Count | ClampMode::Apply { .. });
+    let clamp_style = if in_scope {
+        None
+    } else if styles
         .get(node)
         .is_some_and(|computed| !clamp::is_none(computed))
     {
@@ -434,6 +464,7 @@ fn layout<'f>(
     let floating = own.is_some_and(|floats| !floats.rects().is_empty())
         || outside.is_some_and(|floats| !floats.rects().is_empty());
     let balance = clamp_style.is_none()
+        && !in_scope
         && !floating
         && styles.get(node).is_some_and(|computed| {
             computed
@@ -446,8 +477,43 @@ fn layout<'f>(
     } else {
         lines::build(&tokens, wrap_width, indent, style.line_height, fonts)
     };
-    if let Some(clamp) = clamp::read(clamp_style, wrap_width, style.line_height) {
-        lines = clamp::apply(lines, &clamp, style, fonts, wrap_width);
+    match &flow_mode {
+        ClampMode::Count => {
+            if let Sink::Flow(flow) = sink {
+                flow.clamp.counted += lines.len();
+            }
+        }
+        ClampMode::Apply {
+            remaining,
+            ellipsis,
+        } => {
+            let remaining = *remaining;
+            if remaining == 0 {
+                return 0.0;
+            }
+            let clamped = lines.len() >= remaining;
+            if clamped {
+                let budget = clamp::Clamp {
+                    lines: remaining,
+                    ellipsis: ellipsis.clone(),
+                };
+                lines = clamp::apply(lines, &budget, style, fonts, wrap_width);
+            }
+            if let Sink::Flow(flow) = sink
+                && let ClampMode::Apply { remaining, .. } = &mut flow.clamp.mode
+            {
+                if clamped {
+                    *remaining = 0;
+                } else {
+                    *remaining -= lines.len();
+                }
+            }
+        }
+        _ => {
+            if let Some(clamp) = clamp::read(clamp_style, wrap_width, style.line_height) {
+                lines = clamp::apply(lines, &clamp, style, fonts, wrap_width);
+            }
+        }
     }
     let inline_size = if vertical_mode {
         declared_height.unwrap_or_else(|| lines.iter().map(|line| line.width).fold(0.0, f32::max))
@@ -633,6 +699,7 @@ fn measure_blocks(
         image_sizes: &image_sizes,
         image_urls: &mut image_urls,
         svg: &mut svg_shapes,
+        clamp: ClampFlow::default(),
     };
     crate::layout_children(
         document,

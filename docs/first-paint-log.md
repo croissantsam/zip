@@ -595,3 +595,17 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   (`block-ellipsis-024`, `block-ellipsis-bidi-002`). The line-clamp directory
   goes from 161 to 163 pass; totals 14584 to 14586 pass, 9920 to 9918 fail.
   Expectations and the smoke set match.
+
+- Block-level `line-clamp` (2026-12-22): a clamped block now counts the lines
+  of its subtree, then lays it out again with a line budget shared by its block
+  children and inline content when it overflows. The scope suspends inside
+  independent formatting contexts, fieldsets, floats and positioned boxes; past
+  the clamp point in-flow boxes and floats are hidden, while positioned boxes
+  still lay out. The ellipsis is applied by the text pass that holds the clamp
+  point, with that pass's root inline style. Full reftest before and after: 26
+  cases move from fail to pass with no losses, 25 in
+  `css/css-overflow/line-clamp` (including `line-clamp-005`, `-006`,
+  `-with-block-in-inline-001`, `webkit-line-clamp-009` to `-013`) and one in
+  `css/css-multicol`. `css/css-overflow/line-clamp` goes from 163 to 188 pass;
+  totals 14,586 to 14,612 pass and 9,918 to 9,892 fail. Expectations and the
+  smoke set match.

@@ -71,7 +71,7 @@ pub(crate) fn layout_children_contained(
 }
 pub(crate) use size::{clamp_height, clamp_width};
 pub(crate) use stacking::stacking_info;
-pub(crate) use types::{BlockPlace, BlockSize, Containing, Flow};
+pub(crate) use types::{BlockPlace, BlockSize, ClampFlow, ClampMode, Containing, Flow};
 
 /// Sets the owning box index of every run added from `start` onward.
 fn mark_runs(runs: &mut [TextRun], start: usize, index: usize) {
@@ -80,10 +80,153 @@ fn mark_runs(runs: &mut [TextRun], start: usize, index: usize) {
     }
 }
 
+/// The entries of the flow that one layout pass can append to.
+///
+/// A clamped block lays its subtree out once to count its lines, and again to
+/// apply the clamp when it overflows. The snapshot removes what the first
+/// pass appended before the second one runs.
+struct FlowSnapshot {
+    boxes: usize,
+    runs: usize,
+    rules: usize,
+    image_urls: usize,
+    svg: usize,
+}
+
+impl FlowSnapshot {
+    /// Records the current lengths of the append-only outputs of the flow.
+    fn capture(flow: &Flow<'_>) -> Self {
+        Self {
+            boxes: flow.boxes.len(),
+            runs: flow.runs.len(),
+            rules: flow.rules.len(),
+            image_urls: flow.image_urls.len(),
+            svg: flow.svg.len(),
+        }
+    }
+
+    /// Drops every output added after the snapshot.
+    fn restore(self, flow: &mut Flow<'_>) {
+        flow.boxes.truncate(self.boxes);
+        flow.runs.truncate(self.runs);
+        flow.rules.truncate(self.rules);
+        flow.image_urls.truncate(self.image_urls);
+        flow.svg.truncate(self.svg);
+    }
+}
+
+/// Lays out one block box inside or outside a `line-clamp` scope.
+///
+/// A block with its own `line-clamp` counts the lines of its subtree first.
+/// When the count stays within the clamp, that pass is the result. When it
+/// overflows, the pass is dropped and the subtree is laid out again with a
+/// line budget shared by its block children and inline content.
+#[allow(clippy::too_many_arguments)]
+fn layout_block_inner(
+    document: &Document,
+    node: NodeId,
+    styles: &ComputedStyles<'_>,
+    place: BlockPlace,
+    size: BlockSize,
+    outside: &float::Floats,
+    flow: &mut Flow<'_>,
+    independent: bool,
+) -> f32 {
+    if flow.clamp.exhausted() {
+        return 0.0;
+    }
+    if !matches!(flow.clamp.mode, ClampMode::None) {
+        let style = styles.get(node);
+        let boundary = float::establishes(style)
+            || flex::is_flex(style)
+            || grid::is_grid(style)
+            || table::is_table(style)
+            || multicol::is_multicol(style)
+            || children::is_fieldset(document, node);
+        if boundary {
+            let saved = std::mem::replace(&mut flow.clamp.mode, ClampMode::Suspended);
+            let height = layout_block_body(
+                document,
+                node,
+                styles,
+                place,
+                size,
+                outside,
+                flow,
+                independent,
+            );
+            flow.clamp.mode = saved;
+            return height;
+        }
+        return layout_block_body(
+            document,
+            node,
+            styles,
+            place,
+            size,
+            outside,
+            flow,
+            independent,
+        );
+    }
+    let clamp = if text::clamp_requested(styles.get(node)) {
+        text::clamp_for_block(document, styles, node, flow.fonts, place.parent.width)
+    } else {
+        None
+    };
+    let Some((lines, ellipsis)) = clamp else {
+        return layout_block_body(
+            document,
+            node,
+            styles,
+            place,
+            size,
+            outside,
+            flow,
+            independent,
+        );
+    };
+    let snapshot = FlowSnapshot::capture(flow);
+    flow.clamp.mode = ClampMode::Count;
+    flow.clamp.counted = 0;
+    let height = layout_block_body(
+        document,
+        node,
+        styles,
+        place,
+        size,
+        outside,
+        flow,
+        independent,
+    );
+    let total = flow.clamp.counted;
+    flow.clamp.mode = ClampMode::None;
+    if total > lines {
+        snapshot.restore(flow);
+        flow.clamp.mode = ClampMode::Apply {
+            remaining: lines,
+            ellipsis,
+        };
+        let height = layout_block_body(
+            document,
+            node,
+            styles,
+            place,
+            size,
+            outside,
+            flow,
+            independent,
+        );
+        flow.clamp.mode = ClampMode::None;
+        return height;
+    }
+    height
+}
+
 /// The body of [`layout_block`], with the floats that line boxes must keep
 /// clear of.
 #[allow(clippy::too_many_arguments)]
-fn layout_block_inner(
+fn layout_block_body(
     document: &Document,
     node: NodeId,
     styles: &ComputedStyles<'_>,

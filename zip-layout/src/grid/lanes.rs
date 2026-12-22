@@ -134,6 +134,7 @@ fn measure_item_height(
         image_sizes: target.image_sizes,
         image_urls: &mut urls,
         svg: &mut svg,
+        clamp: ClampFlow::default(),
     };
     let place = BlockPlace {
         border_top: target.content.y,

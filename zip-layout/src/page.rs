@@ -177,6 +177,7 @@ fn layout_page_body(
             image_sizes,
             image_urls: &mut image_urls,
             svg: &mut svg_shapes,
+            clamp: ClampFlow::default(),
         };
         let before_only = styles
             .before_text(body)

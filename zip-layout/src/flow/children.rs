@@ -127,6 +127,12 @@ pub(super) fn layout_children_range_floating(
             continue;
         }
         let style = styles.get(child);
+        // Past the clamp point, in-flow boxes and floats are hidden. A
+        // positioned box still paints when its containing block is before the
+        // clamp point, so it goes through its own pass below.
+        if flow.clamp.exhausted() && scheme(style) != Scheme::Absolute {
+            continue;
+        }
         // A run of table-internal boxes in a block gets one anonymous table
         // around it, so cells share a row and rows stack as a table.
         if table::is_internal(style)
@@ -204,19 +210,21 @@ pub(super) fn layout_children_range_floating(
         // A float leaves the flow: it gives no height to this block and no
         // place to the boxes after it, and it collapses no margin.
         if let Some(side) = float::side_in(style, styles.get(parent)) {
-            layout_float(
-                document,
-                child,
-                styles,
-                FloatPlace {
-                    side,
-                    line_top: top + pending_bottom,
-                    content,
-                    containing,
-                },
-                &mut floats,
-                flow,
-            );
+            suspend_clamp(flow, |flow| {
+                layout_float(
+                    document,
+                    child,
+                    styles,
+                    FloatPlace {
+                        side,
+                        line_top: top + pending_bottom,
+                        content,
+                        containing,
+                    },
+                    &mut floats,
+                    flow,
+                );
+            });
             continue;
         }
         let margin_top = if scheme(style) == Scheme::Absolute {
@@ -250,9 +258,11 @@ pub(super) fn layout_children_range_floating(
             if flow.defer_absolute && effective_z_index(document, styles, child) >= 0 {
                 deferred.push((child, child_top));
             } else {
-                layout_absolute(
-                    document, child, parent, styles, child_top, content, containing, flow,
-                );
+                suspend_clamp(flow, |flow| {
+                    layout_absolute(
+                        document, child, parent, styles, child_top, content, containing, flow,
+                    );
+                });
             }
             continue;
         }
@@ -260,16 +270,18 @@ pub(super) fn layout_children_range_floating(
             // A relative sibling is positioned too: a deferred absolute box
             // that came before it in document order paints below it.
             for (pending, pending_top) in deferred.drain(..) {
-                layout_absolute(
-                    document,
-                    pending,
-                    parent,
-                    styles,
-                    pending_top,
-                    content,
-                    containing,
-                    flow,
-                );
+                suspend_clamp(flow, |flow| {
+                    layout_absolute(
+                        document,
+                        pending,
+                        parent,
+                        styles,
+                        pending_top,
+                        content,
+                        containing,
+                        flow,
+                    );
+                });
             }
         }
         let start = flow.boxes.len();
@@ -360,9 +372,11 @@ pub(super) fn layout_children_range_floating(
         first = false;
     }
     for (child, child_top) in deferred {
-        layout_absolute(
-            document, child, parent, styles, child_top, content, containing, flow,
-        );
+        suspend_clamp(flow, |flow| {
+            layout_absolute(
+                document, child, parent, styles, child_top, content, containing, flow,
+            );
+        });
     }
     let height = top - content.y;
     if range.is_some() {
@@ -416,9 +430,20 @@ pub(crate) fn layout_children(
 
 /// Reports whether a node is an HTML `fieldset` element, which stays a block
 /// box even when its display asks for an internal table display.
-fn is_fieldset(document: &Document, node: NodeId) -> bool {
+pub(super) fn is_fieldset(document: &Document, node: NodeId) -> bool {
     document
         .node(node)
         .and_then(|current| current.as_element())
         .is_some_and(|element| element.qualified_name().eq_ignore_ascii_case("fieldset"))
+}
+
+/// Runs a layout pass outside the open `line-clamp` scope.
+///
+/// Floats and positioned boxes are out of the flow: their lines neither count
+/// toward a clamp nor are hidden past it.
+fn suspend_clamp<R>(flow: &mut Flow<'_>, layout: impl FnOnce(&mut Flow<'_>) -> R) -> R {
+    let saved = std::mem::replace(&mut flow.clamp.mode, ClampMode::Suspended);
+    let result = layout(flow);
+    flow.clamp.mode = saved;
+    result
 }

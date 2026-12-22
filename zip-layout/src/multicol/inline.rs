@@ -60,6 +60,7 @@ pub(super) fn layout_inline_multicol(
             image_sizes: flow.image_sizes,
             image_urls: flow.image_urls,
             svg: flow.svg,
+            clamp: ClampFlow::default(),
         };
         total_height = text::layout_inline_in(
             inline,

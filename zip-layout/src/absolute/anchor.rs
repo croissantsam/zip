@@ -233,6 +233,7 @@ fn measure(
         image_sizes: flow.image_sizes,
         image_urls: &mut image_urls,
         svg: &mut svg,
+        clamp: ClampFlow::default(),
     };
     let inner_parent = ContentRect {
         x: parent.x,

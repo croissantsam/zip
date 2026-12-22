@@ -50,6 +50,48 @@ pub(crate) struct Flow<'a> {
     pub(crate) image_urls: &'a mut Vec<String>,
     /// Painted SVG shapes of the page, in paint order.
     pub(crate) svg: &'a mut Vec<SvgShape>,
+    /// The `line-clamp` scope of the block being laid out, when one is open.
+    pub(crate) clamp: ClampFlow,
+}
+
+/// The state of one `line-clamp` scope during layout.
+///
+/// A clamped block is laid out twice when it overflows: first in `Count` to
+/// find how many lines its subtree holds, then in `Apply` to keep only the
+/// lines before the clamp point. A box out of the scope (an independent
+/// formatting context, a float or a positioned box) suspends the state.
+#[derive(Clone, Default)]
+pub(crate) enum ClampMode {
+    /// No clamp scope is open.
+    #[default]
+    None,
+    /// Lines are added to `ClampFlow::counted` and no clamp applies yet.
+    Count,
+    /// `remaining` lines are kept; the rest of the scope is hidden.
+    Apply {
+        /// Lines still kept before the clamp point.
+        remaining: usize,
+        /// The ellipsis text, or `None` for `no-ellipsis`.
+        ellipsis: Option<String>,
+    },
+    /// The scope does not reach the box being laid out.
+    Suspended,
+}
+
+/// The `line-clamp` state carried by the layout flow.
+#[derive(Default)]
+pub(crate) struct ClampFlow {
+    /// What the current scope asks of the boxes it reaches.
+    pub(crate) mode: ClampMode,
+    /// Lines counted by a `Count` pass.
+    pub(crate) counted: usize,
+}
+
+impl ClampFlow {
+    /// Reports whether the mode keeps the content and hides what comes next.
+    pub(crate) fn exhausted(&self) -> bool {
+        matches!(self.mode, ClampMode::Apply { remaining: 0, .. })
+    }
 }
 
 /// The box and place of one block layout pass.
