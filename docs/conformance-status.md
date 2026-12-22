@@ -52,7 +52,7 @@ has no runner yet.
 | `navigation-api/` | 494 | 356 | 138 | 0 | 0 | 138 | 0.4 % |
 | `shadow-dom/` | 396 | 167 | 201 | 28 | 0 | 229 | 0.7 % |
 | `webvtt/` | 328 | 74 | 0 | 254 | 0 | 256 | 0.7 % |
-| `service-workers/` | 278 | 34 | 243 | 1 | 0 | 277 | 0.8 % |
+| `service-workers/` | 311 | 83 | 213 | 15 | 0 | 228 | 0.7 % |
 | `fetch/` | 278 | 102 | 165 | 11 | 0 | 176 | 0.5 % |
 | `xhr/` | 245 | 159 | 86 | 0 | 0 | 86 | 0.3 % |
 | `dom/` | 693 | 582 | 105 | 5 | 1 | 111 | 0.3 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **30,387** | **28,555** | **5,555** | **151** | **34,261** | 100 % |
+| **Total** | **64,681** | **30,436** | **28,525** | **5,569** | **151** | **34,212** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
