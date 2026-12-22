@@ -2,7 +2,7 @@
 import { plainGet, plainHas } from './core-types';
 import { INTERACTIVE, LABELABLE, SVG_HREF } from './tables-data';
 import type { El } from './focus-inert';
-import { inputType } from './focus-inert';
+import { elementById, inputType } from './focus-inert';
 import { CHECKED, buttonTypeOf, radioGroup } from './focus-helpers';
 
 // A radio clears the other members of its group. The pre-activation state of
@@ -30,27 +30,33 @@ export function resetButton(element: El) {
   return element.localName === 'input' && inputType(element) === 'reset';
 }
 
+// A labelable element: a form control a label can name. A hidden input is not.
+function labelable(node: El | null | undefined): boolean {
+  if (node === null || node === undefined) return false;
+  if ((LABELABLE as Record<string, boolean>)[node.localName] !== true) return false;
+  return !(node.localName === 'input' && inputType(node) === 'hidden');
+}
+
 export function labeledControl(label: El) {
   var id = plainGet(label, 'for');
-  if (id !== null && id !== '') {
+  if (id !== null) {
+    // An empty `for` names nothing: the label does not fall back to its
+    // first labelable descendant.
+    if (id === '') return null;
     var document = label.ownerDocument;
     var root = (label.getRootNode === undefined ? document : label.getRootNode()) as unknown as El;
-    var named =
-      root === null || root === undefined || root.getElementById === undefined
-        ? null
-        : root.getElementById(id as unknown as string);
-    if (
-      named !== null &&
-      named !== undefined &&
-      (LABELABLE as Record<string, boolean>)[named.localName] === true
-    ) {
+    var named = elementById(root, String(id));
+    if (named !== null && named !== undefined && labelable(named as El)) {
       return named as El;
     }
     return null;
   }
   if (typeof label.querySelectorAll !== 'function') return null;
   var found = label.querySelectorAll('button, input, meter, output, progress, select, textarea');
-  return found.length > 0 ? found[0] : null;
+  for (var index = 0; index < found.length; index += 1) {
+    if (labelable(found[index] as unknown as El)) return found[index] as unknown as El;
+  }
+  return null;
 }
 
 export function interactiveContent(node: El) {

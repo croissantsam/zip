@@ -5,6 +5,7 @@ import { PARSER_FORMS, plainGet, plainHas } from './core-types';
 import {
   CONTROL_SELECTIONS,
   FILES,
+  LABEL_LISTS,
   LABELABLE,
   Option,
   SELECTIONS,
@@ -170,7 +171,7 @@ getter(Element.prototype, 'list', function () {
 
 getter(Element.prototype, 'labels', function () {
   if (this === null || typeof this !== 'object') return undefined;
-  if ((LABELABLE as Record<string, boolean>)[this.localName] !== true) return null;
+  if ((LABELABLE as Record<string, boolean>)[this.localName] !== true) return undefined;
   if (this.localName === 'input' && inputType(this) === 'hidden') return null;
   var element = this;
   function collect() {
@@ -181,6 +182,9 @@ getter(Element.prototype, 'labels', function () {
     if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') {
       return found;
     }
+    if (root.localName === 'label' && labeledControl(root) === element) {
+      found.push(root);
+    }
     var all = root.querySelectorAll('label');
     for (var index = 0; index < all.length; index++) {
       if (labeledControl(all[index]! as unknown as El) === element)
@@ -188,9 +192,14 @@ getter(Element.prototype, 'labels', function () {
     }
     return found;
   }
-  return typeof zipHost.__zipLiveNodeList === 'function'
-    ? zipHost.__zipLiveNodeList(collect)
-    : collect();
+  var cached = LABEL_LISTS.get(element);
+  if (cached !== undefined) return cached;
+  var list =
+    typeof zipHost.__zipLiveNodeList === 'function'
+      ? zipHost.__zipLiveNodeList(collect)
+      : collect();
+  LABEL_LISTS.set(element, list);
+  return list;
 });
 
 getter(Element.prototype, 'href', function () {
@@ -222,10 +231,11 @@ setter(Element.prototype, 'href', function (value) {
 function clickKind(target: El, path: El[]) {
   if (checkable(target)) return 'checkable';
   if (followsLink(target)) return 'follow';
-  if (isCommandButton(target)) return 'command';
-  if (pickerInput(target)) return 'picker';
+  // An explicit submit or reset type wins over the command attributes.
   if (submitButton(target)) return 'submit';
   if (resetButton(target)) return 'reset';
+  if (isCommandButton(target)) return 'command';
+  if (pickerInput(target)) return 'picker';
   if (toggles(target)) return 'toggle';
   if (forwardsToControl(target)) {
     // A click on interactive content inside the label does nothing.
@@ -472,6 +482,25 @@ define(Element.prototype, 'remove', function remove(index: number) {
     parent.removeChild(this);
   }
 });
+
+var LABEL_PROPERTIES = ['command', 'commandfor'];
+for (
+  var labelPropertyIndex = 0;
+  labelPropertyIndex < LABEL_PROPERTIES.length;
+  labelPropertyIndex += 1
+) {
+  (function (name: string) {
+    getter(Element.prototype, name, function () {
+      if (this.localName !== 'button' && this.localName !== 'input') return undefined;
+      var value = plainGet(this, name);
+      return value === null ? '' : String(value);
+    });
+    setter(Element.prototype, name, function (value) {
+      if (this.localName !== 'button' && this.localName !== 'input') return;
+      this.setAttribute(name, String(value));
+    });
+  })(LABEL_PROPERTIES[labelPropertyIndex]!);
+}
 
 getter(Element.prototype, 'type', function () {
   if (this.localName === 'input') return inputType(this);

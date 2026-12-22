@@ -64,6 +64,10 @@ export var INTERACTIVE = {
   video: true,
 };
 
+// The `labels` NodeList of a control is the same object for its whole life:
+// it stays in the map while the control is a hidden input.
+export var LABEL_LISTS = new WeakMap();
+
 // `href` of a link is its attribute resolved against the base URL of the
 // document (HTML standard). A parsed element keeps `Element.prototype`, so the
 // accessors live there and check the tag, as `form` and `checked` do.

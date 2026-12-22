@@ -285,9 +285,25 @@ export function reflect(prototype: object, name: string, fallback: unknown) {
 
 export function buttonTypeOf(element: El) {
   var value = plainGet(element, 'type');
-  if (value === null) return 'submit';
-  var lowered = asciiLower(value! as unknown as string);
-  if (lowered === 'reset' || lowered === 'button') return lowered;
+  if (value !== null) {
+    var lowered = asciiLower(value as unknown as string);
+    if (lowered === 'reset' || lowered === 'button' || lowered === 'submit') return lowered;
+  }
+  // A button in the auto state is a command button when it names a command,
+  // and a button inside a select never submits its form.
+  if (element.localName === 'button') {
+    if (
+      typeof element.hasAttribute === 'function' &&
+      (element.hasAttribute('command') || element.hasAttribute('commandfor'))
+    ) {
+      return 'button';
+    }
+    var parent = element.parentNode;
+    while (parent !== null && parent !== undefined) {
+      if (parent.localName === 'select') return 'button';
+      parent = parent.parentNode;
+    }
+  }
   return 'submit';
 }
 

@@ -134,7 +134,8 @@ function wrapTextareaValue(control: FormControlLike, text: string): string {
     }
     out.push(line);
   }
-  return out.join('\r\n');
+  // A wrapped textarea value keeps LF newlines, as the value itself does.
+  return out.join('\n');
 }
 
 function appendControl(
