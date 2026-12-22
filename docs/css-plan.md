@@ -144,65 +144,77 @@ skip says only "not triaged".
 
 Work the largest shared cause first. The order below is the default; change
 it only when the queue shows a bigger cause, and record why in this plan.
+The order was set on 2026-12-22 from the directories with the most `fail`
+lines in `wpt.reftest.expectations`; counts stay in the record and the
+expectation file, not here.
 
-1. **CSS2 core layout.** `css/CSS2`: absolute positioning and containing
-   blocks, floats and clearance, inline formatting, normal flow, margin
-   collapsing, replaced elements, background and border on the root.
-2. **Writing modes and logical properties.** `css/css-writing-modes`,
-   `css/css-logical`: vertical text, logical-to-physical mapping, bidi,
-   `text-orientation`, orthogonal flows, logical sizing.
-3. **Fragmentation.** `css/css-break`, `css/css-multicol`, `css/css-page`:
-   block and inline fragmentation, class A/B/C breaks, columns, `column-fill`,
-   `box-decoration-break`, page size and margins, print pagination.
-4. **Grid.** `css/css-grid`: track sizing, intrinsic minimums, `minmax()`,
-   `repeat()` and auto-fit, placement, subgrid, grid lanes, alignment,
-   baseline alignment, grid items and abspos, per-axis writing modes.
-5. **Flexbox.** `css/css-flexbox`: shrink and grow with min/max, `flex-basis`,
-   wrapping and `balance`, alignment, auto margins, abspos children, flex
-   fragmentation.
-6. **Inline text.** `css/css-text`, `css/css-inline`, `css/css-text-decor`,
-   `css/css-ruby`: line breaking, `word-break`, `line-break`, wrapping,
-   `text-align` and justification, `text-wrap: balance` and `pretty`,
-   `text-autospace`, `text-box-trim`, bidi runs, decorations and shadows,
-   ruby layout.
-7. **Sizing and containment.** `css/css-sizing`, `css/css-contain`,
-   `css/css-display`: intrinsic sizes, `aspect-ratio`, `min-content` and
-   `max-content`, `contain: size` and `layout`, container queries,
-   `content-visibility`.
-8. **Positioning.** `css/css-position`, `css/css-anchor-position`,
-   `css/css-sticky`: static position, `inset`, sticky offsets, anchor
-   references and fallbacks, `position-area`, `position-try`.
-9. **Transforms and motion.** `css/css-transforms`, `css/motion`,
-   `css/css-viewport`: 3D transforms, `preserve-3d`, `backface-visibility`,
-   transform origin and boxes, singular matrices, individual properties, path
-   and shape offsets, zoom.
-10. **Paint and effects.** `css/css-backgrounds`, `css/css-borders`,
-    `css/css-images`, `css/css-shapes`, `css/css-masking`,
+1. **Grid lanes.** `css/css-grid/grid-lanes`: lane placement, virtual tracks,
+   span and track sizing.
+2. **Line clamp.** `css/css-overflow/line-clamp`: block layout with ellipse.
+3. **Flexbox and grid fragmentation.** `css/css-break/flexbox`,
+   `css/css-break/grid`, `css/css-break/table`: fragmentation of flex, grid
+   and table containers.
+4. **Float shapes.** `css/css-shapes/shape-outside`: real float shapes for
+   `shape-outside`.
+5. **CSS2 core layout.** `css/CSS2/tables`, `normal-flow`, `positioning`,
+   `floats-clear`, `backgrounds`, `syntax`, `floats`, `abspos`: absolute
+   positioning and containing blocks, floats and clearance, inline
+   formatting, margin collapsing, tables, replaced elements, backgrounds.
+6. **Grid gaps and grid leftovers.** `css/css-gaps/grid`,
+   `css/css-gaps/grid-lanes`, `css/css-grid/subgrid`,
+   `css/css-grid/alignment`: gutters, subgrid, baseline alignment.
+7. **Zoom and scroll markers.** `css/css-viewport/zoom`,
+   `css/css-overflow/scroll-markers`: zoom and scroll marker boxes.
+8. **Run-in and inline boxes.** `css/css-display/run-in`,
+   `css/css-inline/initial-letter`, `css/css-inline/text-box-trim`: run-in
+   boxes, drop caps, text box trimming.
+9. **Text, clipping and highlight.** `css/css-text/white-space`,
+   `css/css-masking/clip-path`, `css/css-highlight-api/painting`: preserved
+   space and line breaking, clip paths, highlighted ranges.
+10. **Writing modes and logical properties.** `css/css-writing-modes`,
+    `css/css-logical`: vertical text, logical-to-physical mapping, bidi,
+    `text-orientation`, orthogonal flows, logical sizing.
+11. **Fragmentation and columns.** `css/css-multicol`, `css/css-page`,
+    `css/css-break` outside flex, grid and table: columns, `column-fill`,
+    `box-decoration-break`, page size and margins, print pagination.
+12. **Inline text.** `css/css-text`, `css/css-text-decor`, `css/css-ruby`:
+    `word-break`, `line-break`, wrapping, `text-align` and justification,
+    `text-wrap: balance` and `pretty`, `text-autospace`, bidi runs,
+    decorations and shadows, ruby layout.
+13. **Sizing and containment.** `css/css-sizing`, `css/css-contain`,
+    `css/css-display`: intrinsic sizes, `aspect-ratio`, `min-content` and
+    `max-content`, `contain: size` and `layout`, container queries,
+    `content-visibility`.
+14. **Positioning.** `css/css-position`, `css/css-anchor-position`,
+    `css/css-sticky`: static position, `inset`, sticky offsets, anchor
+    references and fallbacks, `position-area`, `position-try`.
+15. **Transforms and motion.** `css/css-transforms`, `css/motion`: 3D
+    transforms, `preserve-3d`, `backface-visibility`, transform origin and
+    boxes, singular matrices, individual properties, path and shape offsets.
+16. **Paint and effects.** `css/css-backgrounds`, `css/css-borders`,
+    `css/css-images`, `css/css-masking` outside `clip-path`,
     `css/filter-effects`, `css/compositing`, `css/css-shadow`: background
-    layers and clipping, corner shapes, gradients and images, `shape-outside`
-    with real float shapes, `clip-path` and `mask` over text, filters and
-    backdrop filters, blend modes, shadows and outlines.
-11. **Tables.** `css/css-tables`, `css/CSS2/tables`: column and row sizing,
-    border collapsing, captions, rowspan/colspan, anonymous table boxes.
-12. **Generated content, lists and counters.** `css/css-content`,
+    layers and clipping, corner shapes, gradients and images, masks over
+    text, filters and backdrop filters, blend modes, shadows and outlines.
+17. **Generated content, lists and counters.** `css/css-content`,
     `css/css-counter-styles`, `css/css-lists`, `css/css-pseudo`:
     `::before`/`::after` boxes, quotes, counters and ranges, marker boxes,
     first-line and first-letter, selection and highlight pseudo-elements.
-13. **Cascade, values and selectors.** `css/selectors`, `css/css-values`,
+18. **Cascade, values and selectors.** `css/selectors`, `css/css-values`,
     `css/css-conditional`, `css/css-cascade`, `css/css-variables`,
     `css/css-nesting`, `css/css-mixins`, `css/css-properties-values-api`,
     `css/css-color`: selectors and specificity, `@supports` and `@media`,
     layers and scoping, custom properties and registered properties,
     nesting, value functions, color spaces and HDR.
-14. **Animations and transitions.** `css/css-animations`,
+19. **Animations and transitions.** `css/css-animations`,
     `css/css-transitions`, `css/css-view-transitions`: keyframes, timing
     functions, interpolation, events, transitions, view-transition
     snapshots on the virtual clock.
-15. **UI and interaction.** `css/css-ui`, `css/css-highlight-api`,
-    `css/css-scroll-snap`, `css/css-scroll-anchoring`,
+20. **UI and interaction.** `css/css-ui`, `css/css-highlight-api` outside
+    painting, `css/css-scroll-snap`, `css/css-scroll-anchoring`,
     `css/css-overscroll-behavior`: box sizing, resizing, cursors, outlines,
     highlight ranges, scroll snapping and anchoring, scrollbars.
-16. **Everything left.** Remaining small directories in the queue, each with
+21. **Everything left.** Remaining small directories in the queue, each with
     a named cause.
 
 Gate: each cluster moves the row by its shared cause, the smoke set stays
@@ -211,27 +223,42 @@ green, and every loss is recorded.
 ## Phase 3: the testharness row
 
 The `css/` harness files test APIs and computed values, not pixels. Work them
-in this order, in parallel with the reftest cluster that shares the code:
+in this order, in parallel with the reftest cluster that shares the code.
+The order was set on 2026-12-22 from the directories with the most `fail`
+lines in `wpt.css.expectations`; counts stay in the record and the
+expectation file, not here.
 
-1. **Parser, cascade and values.** `selectors`, `css-values`,
-   `css-conditional`, `css-cascade`, `css-variables`, `css-logical`,
-   `css-nesting`, `css-color`: a fix here moves both rows.
-2. **CSSOM.** `cssom`, `cssom-view`, `css-parser-api`: style declarations,
+1. **Grid alignment.** `css/css-grid/alignment`: geometry of alignment, on
+   the same engine work as reftest cluster 6.
+2. **Typed OM.** `css/css-typed-om/the-stylepropertymap`,
+   `css/css-typed-om/stylevalue-subclasses`: value objects,
+   `attributeStyleMap`, `computedStyleMap` over the existing parser and
+   computed values.
+3. **Container queries.** `css/css-conditional/container-queries`: style and
+   size queries, with the containment work of Phase 2 step 13.
+4. **Text analysis and i18n.** `css/css-text/i18n`, `css/css-text/parsing`:
+   bidi, vertical text and value parsing.
+5. **Selectors.** `css/selectors/old-tests`, `css/selectors/invalidation`:
+   matching and invalidation, on the parser and style work that moves both
+   rows.
+6. **Registered properties and absolute alignment.**
+   `css/css-properties-values-api`, `css/css-align/abspos`.
+7. **Parser, cascade and values.** `css-values`, `css-conditional`,
+   `css-cascade`, `css-variables`, `css-logical`, `css-nesting`,
+   `css-color`, `css-fonts/parsing`: a fix here moves both rows.
+8. **CSSOM.** `cssom`, `cssom-view`, `css-parser-api`: style declarations,
    rule objects, `getComputedStyle`, geometry queries. Layout-dependent
    queries wait for the matching layout cluster.
-3. **Typed OM.** `css-typed-om`: value objects, `attributeStyleMap`,
-   `computedStyleMap` over the existing parser and computed values.
-4. **Registered properties.** `css-properties-values-api`.
-5. **Layout-dependent assertions.** `css-grid`, `css-flexbox`, `css-align`,
-   `css-sizing`, `css-anchor-position`, `css-overflow`, `css-scroll-snap`,
-   `css-tables`, `css-shapes`, `css-position`: geometry and used values
-   follow the reftest clusters.
-6. **Animations and transitions.** `css-animations`, `css-transitions`,
-   `css-view-transitions`: animation API, events and the virtual clock.
-7. **Worklets.** `css-paint-api`, `css-layout-api`: run the worklet script in
-   the engine realm and paint or lay out its result.
-8. **The rest.** `css-fonts`, `css-mixins`, `css-shadow`, `css-ui`,
-   `css-pseudo`, `filter-effects` and the small directories.
+9. **Layout-dependent assertions.** `css-grid` outside alignment,
+   `css-flexbox`, `css-align`, `css-sizing`, `css-anchor-position`,
+   `css-overflow`, `css-scroll-snap`, `css-tables`, `css-shapes`,
+   `css-position`: geometry and used values follow the reftest clusters.
+10. **Animations and transitions.** `css-animations`, `css-transitions`,
+    `css-view-transitions`: animation API, events and the virtual clock.
+11. **Worklets.** `css-paint-api`, `css-layout-api`: run the worklet script
+    in the engine realm and paint or lay out its result.
+12. **The rest.** `css-mixins`, `css-shadow`, `css-ui`, `css-pseudo`,
+    `filter-effects` and the small directories.
 
 ## Feature tracks
 
@@ -256,12 +283,13 @@ subset.
 3. Serve the local `url()` resources the runner rejects.
 4. Classify the `script` skips; fix timers and frames; open the animation
    track for `animationend` waits.
-5. `iframe` render into its box.
-6. CSS2 absolute positioning and containing blocks.
-7. Writing modes, logical properties and bidi.
-8. Block fragmentation and multicol columns.
-9. Text: line breaking, wrapping and alignment.
-10. Grid track sizing and subgrid; then flex shrink.
+5. Generated widgets: `css-ui/compute-kind-widget-generated` with
+   `appearance`.
+6. Grid lanes: placement and track sizing.
+7. Line clamp block layout.
+8. Fragmentation of flex, grid and table containers.
+9. Float shapes for `shape-outside`.
+10. CSS2 tables, normal flow, positioning and floats.
 
 Take the next steps from the queue after each full run.
 
