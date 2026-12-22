@@ -158,8 +158,10 @@ function fireTrackEvent(element: TreeNodeLike, type: string): void {
   if (typeof element.dispatchEvent === 'function') {
     element.dispatchEvent(event);
   }
-  if (type === 'load') {
-    const handler = element.onload;
+  if (type === 'load' || type === 'error') {
+    const handler = (element as { onload?: unknown; onerror?: unknown })[
+      type === 'load' ? 'onload' : 'onerror'
+    ];
     if (typeof handler === 'function') {
       try {
         (handler as (this: unknown, event: Event) => unknown).call(element, event);
@@ -170,32 +172,32 @@ function fireTrackEvent(element: TreeNodeLike, type: string): void {
 
 function decodeBytes(buffer: ArrayBufferLike): string {
   try {
-    return new TextDecoder('utf-8').decode(buffer as unknown as BufferSource);
+    return new TextDecoder('utf-8', { ignoreBOM: true }).decode(buffer as unknown as BufferSource);
   } catch (error) {
     return '';
   }
 }
 
-function applyCueRecord(cue: VTTCue, record: ParsedCue, regions: ParsedRegion[]): void {
+function makeRegion(record: ParsedRegion): VTTRegion {
+  const region = new VTTRegion();
+  region.__zipId = record.id;
+  region.__zipWidth = record.width;
+  region.__zipLines = record.lines;
+  region.__zipRegionAnchorX = record.regionAnchorX;
+  region.__zipRegionAnchorY = record.regionAnchorY;
+  region.__zipViewportAnchorX = record.viewportAnchorX;
+  region.__zipViewportAnchorY = record.viewportAnchorY;
+  region.__zipScroll = record.scroll;
+  return region;
+}
+
+function applyCueRecord(
+  cue: VTTCue,
+  record: ParsedCue,
+  regions: Map<string, VTTRegion>,
+): void {
   cue.__zipId = record.id;
-  cue.__zipRegion = null;
-  if (record.region !== null) {
-    for (const regionRecord of regions) {
-      if (regionRecord.id === record.region) {
-        const region = new VTTRegion();
-        region.__zipId = regionRecord.id;
-        region.__zipWidth = regionRecord.width;
-        region.__zipLines = regionRecord.lines;
-        region.__zipRegionAnchorX = regionRecord.regionAnchorX;
-        region.__zipRegionAnchorY = regionRecord.regionAnchorY;
-        region.__zipViewportAnchorX = regionRecord.viewportAnchorX;
-        region.__zipViewportAnchorY = regionRecord.viewportAnchorY;
-        region.__zipScroll = regionRecord.scroll;
-        cue.__zipRegion = region;
-        break;
-      }
-    }
-  }
+  cue.__zipRegion = record.region === null ? null : (regions.get(record.region) ?? null);
   cue.__zipVertical = record.vertical;
   cue.__zipSnapToLines = record.snapToLines;
   cue.__zipLine = record.line;
@@ -238,12 +240,10 @@ export function startTrackLoad(element: unknown): void {
   }
   const trackElement = element as TreeNodeLike;
   const media = parentMedia(trackElement);
-  if (media !== null) {
-    attachToMedia(trackElement, media);
-  }
-  if (!isConnected(trackElement)) {
+  if (media === null) {
     return;
   }
+  attachToMedia(trackElement, media);
   const source = attr(trackElement, 'src');
   if (source === null || source.trim() === '') {
     return;
@@ -295,10 +295,10 @@ export function startTrackLoad(element: unknown): void {
         return;
       }
       let textPromise: Promise<string>;
-      if (response && typeof response.text === 'function') {
-        textPromise = response.text();
-      } else if (response && typeof response.arrayBuffer === 'function') {
+      if (response && typeof response.arrayBuffer === 'function') {
         textPromise = response.arrayBuffer().then(decodeBytes);
+      } else if (response && typeof response.text === 'function') {
+        textPromise = response.text();
       } else {
         textPromise = Promise.resolve('');
       }
@@ -307,9 +307,17 @@ export function startTrackLoad(element: unknown): void {
           return;
         }
         const parsed = parseWebVTT(text);
+        if (!parsed.valid) {
+          failLoad(trackElement, data, token);
+          return;
+        }
+        const regionMap = new Map<string, VTTRegion>();
+        for (const regionRecord of parsed.regions) {
+          regionMap.set(regionRecord.id, makeRegion(regionRecord));
+        }
         for (const record of parsed.cues) {
           const cue = new VTTCue(record.startTime, record.endTime, record.text);
-          applyCueRecord(cue, record, parsed.regions);
+          applyCueRecord(cue, record, regionMap);
           data.track.addCue(cue);
         }
         data.readyState = 2;

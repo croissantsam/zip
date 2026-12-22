@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 30,213 of 64,648 test files pass whole = 46.7 %.**
+**WPT progress: 30,225 of 64,648 test files pass whole = 46.8 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,8 +26,8 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 30,213 | 46.7 % | — |
-| Fail | 28,744 | 44.5 % | 83.5 % |
+| Pass whole | 30,225 | 46.8 % | — |
+| Fail | 28,732 | 44.4 % | 83.5 % |
 | Skip | 5,536 | 8.6 % | 16.1 % |
 | Not run | 155 | 0.2 % | 0.5 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
@@ -51,7 +51,7 @@ has no runner yet.
 | `mathml/` | 500 | 268 | 195 | 37 | 0 | 232 | 0.7 % |
 | `navigation-api/` | 494 | 356 | 138 | 0 | 0 | 138 | 0.4 % |
 | `shadow-dom/` | 396 | 166 | 202 | 28 | 0 | 230 | 0.7 % |
-| `webvtt/` | 328 | 56 | 18 | 254 | 0 | 272 | 0.8 % |
+| `webvtt/` | 328 | 68 | 6 | 254 | 0 | 260 | 0.8 % |
 | `service-workers/` | 278 | 34 | 243 | 1 | 0 | 277 | 12.3 % |
 | `fetch/` | 278 | 102 | 165 | 11 | 0 | 176 | 0.5 % |
 | `xhr/` | 245 | 159 | 86 | 0 | 0 | 86 | 0.2 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **30,213** | **28,744** | **5,536** | **155** | **34,435** | 100 % |
+| **Total** | **64,648** | **30,225** | **28,732** | **5,536** | **155** | **34,423** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
