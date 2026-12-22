@@ -542,6 +542,18 @@ Order: D in parallel with A to C (it unblocks `customizable-select`,
 parallel on disjoint files; then G and I in parallel; H with its own plan;
 J and K at the end.
 
+Phase D has started. The harness bridge now sends `keyup` and `keypress`,
+activates a control on Enter keydown and Space keyup, gives transient user
+activation on a keydown except Escape and on the pointer events of the spec,
+focuses a click target, skips `hidden` subtrees in the Tab order, and runs
+every command on a later microtask so a listener registered before the await
+sees the events. Seven files started to pass: `button-activate-keyup-prevented`,
+`click-behavior-optional`, `activation-trigger-keyboard-escape`,
+`no-activation-thru-escape-key`, `hidden-until-found-002`,
+`historical-search-event` and `focus-02`. The full command set of WebDriver
+(actions with multiple sources, `testdriver-actions.js`, BiDi) and the
+fullscreen consumer of transient activation are still missing.
+
 ### Gates
 
 - Phase D: one file that calls `test_driver.click` or `send_keys` passes whole,

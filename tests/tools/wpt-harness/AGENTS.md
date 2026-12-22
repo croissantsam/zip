@@ -74,9 +74,17 @@ runs promise jobs between steps and page network work advances.
   the scripts and before any test body runs, the harness fills the cookie
   commands: `delete_all_cookies`, `get_all_cookies` and `get_named_cookie`, over
   `document.cookie`. It also fills `send_keys`, which inserts each character at
-  the caret of the control and fires `keydown`, `beforeinput` and `input`, and
-  `click`, which runs the activation of the element; the fallbacks of
-  `testdriver.js` wait for an event that nothing sends. It also fills
+  the caret of the control and fires `keydown`, `keypress`, `beforeinput`,
+  `input` and `keyup` (Escape, modifier keys and Tab send no `keypress`), and
+  `click`, which focuses a focusable target and runs its activation; the
+  fallbacks of `testdriver.js` wait for an event that nothing sends. A keydown
+  except Escape, a mouse pointerdown and a non-mouse pointerup give the page
+  transient user activation through `userActivationActive`. Enter activates a
+  button, link, summary or button-like input on keydown, and Space on keyup; a
+  prevented keydown blocks both. Tab skips an element with `hidden` or `inert`
+  and one inside an ancestor that has it. Every command runs on a later
+  microtask, as a WebDriver round trip does, so a listener the test registers
+  before it awaits the command sees the events. It also fills
   `action_sequence`, one tick at a time: a pointer move whose origin is an
   element targets that element, because the bindings lay nothing out; a press
   sends `pointerdown` and `mousedown`; a press on a draggable element starts a
@@ -113,8 +121,9 @@ runs promise jobs between steps and page network work advances.
   that declares nothing after 2,000 idle steps ends with `the file declared no
   tests`. A harness status of ERROR or TIMEOUT records its message as the
   first failure.
-- A `*-manual.html` file waits for a person to edit a control, so its test body
-  never runs here. It stays a failure with `the file declared no tests`.
+- A `*-manual.html` file, or a document with `<meta name=flags
+  content=...interact...>`, waits for a person, so it is a skip with the reason
+  `manual test: needs a user` and never a failure.
 - There is one result per test file, in path order. A file passes only when it
   declared at least one test, every test passed and no script threw. `--jobs`
   defaults to one per core; the worker count never changes the results file,

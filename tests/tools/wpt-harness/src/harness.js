@@ -602,6 +602,13 @@
     return Promise.resolve();
   }
 
+  // Gives the page transient user activation, as an activation-triggering
+  // input event does in a browser. The engine reads this flag in
+  // `requestFullscreen()` and in a frame load.
+  function activateTransiently() {
+    windowState(globalThis).userActivationActive = true;
+  }
+
   // Fires one synthetic event that carries the key or the inserted text.
   function fireEdit(element, type, data) {
     var event = new HarnessEvent(type, {bubbles: true, cancelable: true});
@@ -927,6 +934,9 @@
       if (pointerType === 'touch') {
         dispatch(downTarget, touchEvent('touchstart', downTarget, pointer.x, pointer.y));
       }
+      if (pointerType === 'mouse' && button === 0) {
+        activateTransiently();
+      }
       dispatch(downTarget, mouseEvent('pointerdown', pointer.x, pointer.y, button, pointer.buttons));
       dispatch(downTarget, mouseEvent('mousedown', pointer.x, pointer.y, button, pointer.buttons));
       if (button === 0 && typeof windowState(globalThis).selectionPointerDown === 'function') {
@@ -968,6 +978,9 @@
       }
       if (pointerType === 'touch') {
         dispatch(upTarget, touchEvent('touchend', upTarget, pointer.x, pointer.y));
+      }
+      if (pointerType !== 'mouse') {
+        activateTransiently();
       }
       dispatch(upTarget, mouseEvent('pointerup', pointer.x, pointer.y, upButton, pointer.buttons));
       dispatch(upTarget, mouseEvent('mouseup', pointer.x, pointer.y, upButton, pointer.buttons));
@@ -1021,6 +1034,9 @@
         ? document.body : document.activeElement;
       var event = new HarnessEvent(type, {bubbles: true, cancelable: true});
       try { Object.defineProperty(event, 'key', {value: action.value}); } catch (error) {}
+      if (action.type === 'keyDown' && action.value !== '\uE00C') {
+        activateTransiently();
+      }
       dispatch(keyTarget, event);
       if (action.type === 'keyDown' && event.defaultPrevented !== true &&
           keyTarget !== null && keyTarget !== undefined && keyTarget.nodeType === 1) {
@@ -1122,7 +1138,11 @@
       // Type the keys instead: a browser inserts each one at the caret and
       // fires `keydown`, `beforeinput` and `input`, so a test that watches
       // those events sees the edit.
+      // Every command runs on a later microtask, as a WebDriver round trip
+      // does: a test registers its event listener before it awaits the
+      // command, and must see the events the command sends.
       driver.send_keys = function (element, keys) {
+        return Promise.resolve().then(function () {
         var text = keys === null || keys === undefined ? '' : String(keys);
         var document = (element && element.ownerDocument) || globalThis.document;
         if (text === '\uE004') {
@@ -1133,6 +1153,7 @@
               var node = nodes[ni];
               if (node.disabled === true) continue;
               if (node.localName === 'input' && String(node.type || '').toLowerCase() === 'hidden') continue;
+              if (node.hasAttribute && node.hasAttribute('hidden')) continue;
               var raw = node.getAttribute('tabindex');
               var order = 0;
               if (raw !== null && raw !== undefined) {
@@ -1170,6 +1191,10 @@
                   break;
                 }
                 if (parent.hasAttribute && parent.hasAttribute('inert')) {
+                  hiddenAncestor = true;
+                  break;
+                }
+                if (parent.hasAttribute && parent.hasAttribute('hidden')) {
                   hiddenAncestor = true;
                   break;
                 }
@@ -1217,52 +1242,83 @@
         }
         var editable = target && target.tagName &&
           /^(?:input|textarea|select)$/i.test(target.tagName);
+        var tag = target && typeof target.localName === 'string'
+          ? String(target.localName).toLowerCase() : '';
+        var isLink = tag === 'a' && target.namespaceURI !== 'http://www.w3.org/1999/xhtml'
+          ? (typeof target.getAttribute === 'function' && target.getAttribute('href') !== null)
+          : (tag === 'a' && typeof target.hasAttribute === 'function' && target.hasAttribute('href'));
+        var activates = isLink || tag === 'button' || tag === 'summary' ||
+          (tag === 'input' &&
+            /^(?:submit|reset|button|image|checkbox|radio)$/i.test(String(target.type || '')));
         for (var index = 0; index < text.length; index += 1) {
           var key = text[index];
+          var isEnter = key === '\uE007';
+          var isSpace = key === ' ';
+          if (key !== '\uE00C') activateTransiently();
           var keydown = fireEdit(target, 'keydown', key);
-          if (key === '\uE007' && keydown !== undefined && !keydown.defaultPrevented &&
-              target !== null && target !== undefined && !editable &&
-              typeof target.click === 'function' && typeof target.localName === 'string') {
-            var tag = String(target.localName).toLowerCase();
-            var isLink = tag === 'a' && target.namespaceURI !== 'http://www.w3.org/1999/xhtml'
-              ? (typeof target.getAttribute === 'function' && target.getAttribute('href') !== null)
-              : (tag === 'a' && typeof target.hasAttribute === 'function' && target.hasAttribute('href'));
-            if (isLink || tag === 'button' || tag === 'summary') {
-              windowState(globalThis).userInitiatedClick = true;
-              try { target.click(); } finally { windowState(globalThis).userInitiatedClick = false; }
+          var prevented = keydown !== undefined && keydown !== null &&
+            keydown.defaultPrevented === true;
+          if (isEnter && !prevented && activates && !editable &&
+              target !== null && target !== undefined && typeof target.click === 'function') {
+            windowState(globalThis).userInitiatedClick = true;
+            try { target.click(); } finally { windowState(globalThis).userInitiatedClick = false; }
+          }
+          var printable = (key.length === 1 && key.charCodeAt(0) >= 0x20 &&
+            key.charCodeAt(0) !== 0x7F) || isEnter;
+          if (!prevented && printable) {
+            var keypress = fireEdit(target, 'keypress', key);
+            if (!keypress || keypress.defaultPrevented !== true) {
+              if (editable) {
+                fireEdit(target, 'beforeinput', key);
+                insertText(target, key);
+                fireEdit(target, 'input', key);
+              }
             }
           }
-          if (!editable) continue;
-          fireEdit(target, 'beforeinput', key);
-          insertText(target, key);
-          fireEdit(target, 'input', key);
+          if (isSpace && !prevented && activates && !editable &&
+              target !== null && target !== undefined && typeof target.click === 'function') {
+            windowState(globalThis).userInitiatedClick = true;
+            try { target.click(); } finally { windowState(globalThis).userInitiatedClick = false; }
+          }
+          fireEdit(target, 'keyup', key);
         }
-        return Promise.resolve();
+        });
       };
       // The vendor file is empty, so the WebDriver action sequence is not
       // available: run it here, over the pointer and key events of the realm.
       driver.action_sequence = function (actions) {
-        return performActions(actions);
+        return Promise.resolve().then(function () { return performActions(actions); });
       };
       // The fallback waits for a click that nothing sends; send the trusted
       // press and release of a pointer, then run the activation behavior of
       // the element, as a browser does for a WebDriver click.
       driver.click = function (element) {
-        if (element !== null && element !== undefined) {
-          var center = centerOf(element);
-          dispatch(element, mouseEvent('pointerdown', center[0], center[1], 0, 1));
-          dispatch(element, mouseEvent('mousedown', center[0], center[1], 0, 1));
-          dispatch(element, mouseEvent('pointerup', center[0], center[1], 0, 0));
-          dispatch(element, mouseEvent('mouseup', center[0], center[1], 0, 0));
-          windowState(globalThis).userInitiatedClick = true;
-          windowState(globalThis).userActivationActive = true;
-          try {
-            dispatch(element, mouseEvent('click', center[0], center[1], 0, 0));
-          } finally {
-            windowState(globalThis).userInitiatedClick = false;
+        return Promise.resolve().then(function () {
+          if (element !== null && element !== undefined) {
+            var center = centerOf(element);
+            activateTransiently();
+            if (element.nodeType === 1) {
+              var focusable = element.localName === 'input' ||
+                element.localName === 'textarea' || element.localName === 'select' ||
+                element.localName === 'button' || element.localName === 'iframe' ||
+                element.localName === 'summary' ||
+                (element.localName === 'a' && element.hasAttribute('href')) ||
+                (element.hasAttribute && (element.hasAttribute('tabindex') ||
+                  element.hasAttribute('contenteditable')));
+              if (focusable && typeof element.focus === 'function') element.focus();
+            }
+            dispatch(element, mouseEvent('pointerdown', center[0], center[1], 0, 1));
+            dispatch(element, mouseEvent('mousedown', center[0], center[1], 0, 1));
+            dispatch(element, mouseEvent('pointerup', center[0], center[1], 0, 0));
+            dispatch(element, mouseEvent('mouseup', center[0], center[1], 0, 0));
+            windowState(globalThis).userInitiatedClick = true;
+            try {
+              dispatch(element, mouseEvent('click', center[0], center[1], 0, 0));
+            } finally {
+              windowState(globalThis).userInitiatedClick = false;
+            }
           }
-        }
-        return Promise.resolve();
+        });
       };
       // `test_driver.click` rejects when the element is not under the point,
       // and the harness has no paint order to answer that. Send the command to
