@@ -236,13 +236,28 @@ import {
   function clientSourceFor(clientId: number): object {
     var id = String(clientId);
     var sender = isServiceWorker ? currentWorkerData() : null;
+    var hook = registry!.clientHooks[id];
+    var cast = hook as unknown as {
+      clientUrl?: () => string;
+      clientFrameType?: () => string;
+    };
+    var url =
+      hook !== undefined && typeof cast.clientUrl === 'function' ? cast.clientUrl() : '';
+    var frameType =
+      hook !== undefined && typeof cast.clientFrameType === 'function'
+        ? cast.clientFrameType()
+        : 'nested';
     return {
-      id: '',
-      url: '',
+      id: id,
+      url: url,
+      type: 'window',
+      frameType: frameType,
+      visibilityState: 'visible',
+      focused: frameType === 'top-level',
       postMessage: function (message: unknown, transferOptions?: unknown) {
-        var hook = registry!.clientHooks[id];
-        if (hook === undefined || typeof hook.clientMessage !== 'function') return;
-        deliverToClient(hook, message, transferOptions, sender === null ? undefined : sender.key);
+        var target = registry!.clientHooks[id];
+        if (target === undefined || typeof target.clientMessage !== 'function') return;
+        deliverToClient(target, message, transferOptions, sender === null ? undefined : sender.key);
       },
     };
   }
@@ -668,7 +683,10 @@ import {
   defineMethod(ServiceWorkerRegistration.prototype, 'update', function update(this: object) {
     var found = registrationByWrapper.get(this);
     if (found === undefined) return Promise.reject(new TypeError('Illegal invocation'));
-    if (typeof host.__zipSwCreate !== 'function' || found.scriptURL === '' || found.unregistered) {
+    if (found.unregistered) {
+      return Promise.reject(new TypeError('Failed to update a ServiceWorker: the registration is unregistered'));
+    }
+    if (typeof host.__zipSwCreate !== 'function' || found.scriptURL === '') {
       return Promise.resolve(this);
     }
     var self = this;
@@ -856,7 +874,16 @@ import {
     if (typeof workerId !== 'number' || workerId <= 0) {
       if (record.installing === data) record.installing = null;
       delete registry!.workers[String(data.key)];
-      reject(new TypeError('Failed to update a ServiceWorker for scope ' + record.scope));
+      if (workerId === -2) {
+        reject(
+          new DOMException(
+            'Failed to update a ServiceWorker for scope ' + record.scope + ': bad MIME type',
+            'SecurityError',
+          ),
+        );
+      } else {
+        reject(new TypeError('Failed to update a ServiceWorker for scope ' + record.scope));
+      }
       return;
     }
     data.realmId = workerId;
@@ -920,7 +947,10 @@ import {
     var data = currentWorkerData();
     if (data === null) return Promise.resolve(undefined);
     var record = data.record;
-    if (record === undefined || record === null) return Promise.resolve(undefined);
+    if (record === undefined || record === null) return Promise.reject(new DOMException('The worker is not active', 'InvalidStateError'));
+    if (record.active !== data) {
+      return Promise.reject(new DOMException('The worker is not active', 'InvalidStateError'));
+    }
     forEachRealm(function (hook) {
       hook.claim(data, record);
     });
@@ -1083,11 +1113,12 @@ import {
         }
         var scopeHref = withoutFragment(scope.href);
         if (scopeHref.indexOf(scriptDirectory(scriptHref)) !== 0) {
-          throw new TypeError(
+          throw new DOMException(
             'Failed to register a ServiceWorker: scope ' +
               scopeHref +
               ' is not within script directory ' +
               scriptDirectory(scriptHref),
+            'SecurityError',
           );
         }
         var typeValue = setting['type'];
@@ -1106,6 +1137,7 @@ import {
           existing.scriptURL === scriptHref &&
           (existing.installing !== null || existing.waiting !== null || existing.active !== null)
         ) {
+          existing.updateViaCache = cacheMode;
           return Promise.resolve(createRegistration(existing));
         }
         var record: RegistrationData;
@@ -1135,18 +1167,19 @@ import {
         }
         record.installing = data;
         var workerId = host.__zipSwCreate(scriptHref, baseHref(), scopeHref, data.key);
-        if (workerId === -1) {
+        if (workerId === -1 || workerId === -3) {
           record.installing = null;
           delete registry!.workers[String(data.key)];
+          if (record.active === null && record.waiting === null) removeRecord(record);
           throw new TypeError(
             'Failed to register a ServiceWorker for scope ' +
               scopeHref +
               ' with script ' +
               scriptHref +
-              ': the script threw during evaluation',
+              ': the script failed',
           );
         }
-        if (typeof workerId !== 'number' || workerId <= 0) {
+        if (workerId === -2) {
           record.installing = null;
           delete registry!.workers[String(data.key)];
           if (record.active === null && record.waiting === null) removeRecord(record);
@@ -1155,8 +1188,20 @@ import {
               scopeHref +
               ' with script ' +
               scriptHref +
-              ': the script failed to load or has an unsupported MIME type',
+              ': the script has an unsupported MIME type',
             'SecurityError',
+          );
+        }
+        if (typeof workerId !== 'number' || workerId <= 0) {
+          record.installing = null;
+          delete registry!.workers[String(data.key)];
+          if (record.active === null && record.waiting === null) removeRecord(record);
+          throw new TypeError(
+            'Failed to register a ServiceWorker for scope ' +
+              scopeHref +
+              ' with script ' +
+              scriptHref +
+              ': the script failed to load',
           );
         }
         data.realmId = workerId;
@@ -1181,10 +1226,18 @@ import {
             ? base
             : parseUrl(clientURL, 'client URL');
         var targetHref = withoutFragment(target.href);
+        var realmOrigin = originOf(base.href);
+        if (originOf(targetHref) !== realmOrigin) {
+          throw new DOMException(
+            'Failed to get a ServiceWorkerRegistration: the client URL is out of origin',
+            'SecurityError',
+          );
+        }
         var best: RegistrationData | null = null;
         for (var index = 0; index < registry!.scopes.length; index++) {
           var record = registry!.records[registry!.scopes[index]!];
           if (record === undefined || record.unregistered) continue;
+          if (originOf(record.scope) !== realmOrigin) continue;
           if (!inScope(targetHref, record.scope)) continue;
           if (best === null || record.scope.length > best.scope.length) best = record;
         }
@@ -1211,9 +1264,16 @@ import {
     function getRegistrations(this: object) {
       if (this !== container) return Promise.reject(new TypeError('Illegal invocation'));
       var result: object[] = [];
+      var realmOrigin = originOf(realmHref());
       for (var index = 0; index < registry!.scopes.length; index++) {
         var record = registry!.records[registry!.scopes[index]!];
-        if (record !== undefined && !record.unregistered) result.push(createRegistration(record));
+        if (
+          record !== undefined &&
+          !record.unregistered &&
+          originOf(record.scope) === realmOrigin
+        ) {
+          result.push(createRegistration(record));
+        }
       }
       return Promise.resolve(result);
     },
@@ -1338,8 +1398,6 @@ import {
         type: string,
         init: { data: unknown; ports: unknown[]; source?: unknown; origin?: string },
       ) => Event;
-      (registry as unknown as Record<string, unknown>)['__sent'] =
-        (Number((registry as unknown as Record<string, unknown>)['__sent']) || 0) + 1;
       var event = new messageEventCtor('message', {
         data: message,
         ports: list,
@@ -1397,6 +1455,16 @@ import {
       var href = currentDocumentUrl();
       if (href === '' || originOf(href) !== originOf(record.scope)) return;
       if (!inScope(href, record.scope)) return;
+      var realmOrigin = originOf(href);
+      var best: RegistrationData | null = null;
+      for (var index = 0; index < registry!.scopes.length; index++) {
+        var candidate = registry!.records[registry!.scopes[index]!];
+        if (candidate === undefined || candidate.unregistered) continue;
+        if (originOf(candidate.scope) !== realmOrigin) continue;
+        if (!inScope(href, candidate.scope)) continue;
+        if (best === null || candidate.scope.length > best.scope.length) best = candidate;
+      }
+      if (best === null || best.scope !== record.scope) return;
       if (controllerData === data) return;
       controllerData = data;
       fire(container, 'controllerchange');

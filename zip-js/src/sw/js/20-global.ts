@@ -168,10 +168,189 @@ import { host as zipHost } from 'zip:host';
       trackWaitUntil(this, f);
     },
   );
+  // ---- ExtendableMessageEvent ----------------------------------------------
+  var messageEventCtor = (globalThis as { MessageEvent?: Function }).MessageEvent;
+  function isMessagePortValue(value: unknown): boolean {
+    var portCtor = (globalThis as { MessagePort?: Function }).MessagePort;
+    if (typeof portCtor !== 'function' || value === null || typeof value !== 'object') return false;
+    try {
+      return value instanceof (portCtor as unknown as new (...args: unknown[]) => unknown);
+    } catch (error) {
+      return false;
+    }
+  }
+  function ExtendableMessageEvent(this: object, type: unknown, init?: unknown): void {
+    if (!(this instanceof ExtendableMessageEvent)) {
+      throw new TypeError("Failed to construct 'ExtendableMessageEvent': constructor requires 'new'.");
+    }
+    if (arguments.length < 1) {
+      throw new TypeError("Failed to construct 'ExtendableMessageEvent': 1 argument required.");
+    }
+    var dict: Record<string, unknown> =
+      init === undefined || init === null ? {} : (init as Record<string, unknown>);
+    if (typeof dict !== 'object' && typeof dict !== 'function') {
+      throw new TypeError("Failed to construct 'ExtendableMessageEvent': invalid initializer.");
+    }
+    var dataValue = dict['data'] === undefined ? null : dict['data'];
+    var originValue = dict['origin'] === undefined ? '' : String(dict['origin']);
+    var lastEventIdValue =
+      dict['lastEventId'] === undefined ? '' : String(dict['lastEventId']);
+    var rawSource = dict['source'] === undefined ? null : dict['source'];
+    if (rawSource !== null) {
+      var sourceOk = isMessagePortValue(rawSource) || rawSource === selfWorker;
+      if (!sourceOk && typeof rawSource === 'object') {
+        var ctorName = tryConstructorName(rawSource);
+        sourceOk =
+          ctorName === 'WindowClient' ||
+          ctorName === 'Client' ||
+          ctorName === 'ServiceWorker' ||
+          ctorName === 'MessagePort';
+      }
+      if (!sourceOk) {
+        throw new TypeError("Failed to construct 'ExtendableMessageEvent': invalid source.");
+      }
+    }
+    var portsValue = dict['ports'];
+    var portsList: unknown[] = [];
+    if (portsValue !== undefined) {
+      if (
+        portsValue === null ||
+        (typeof portsValue !== 'object' && typeof portsValue !== 'function')
+      ) {
+        throw new TypeError("Failed to construct 'ExtendableMessageEvent': invalid ports.");
+      }
+      var iterator = (portsValue as { [Symbol.iterator]?: unknown })[Symbol.iterator];
+      if (typeof iterator !== 'function') {
+        throw new TypeError("Failed to construct 'ExtendableMessageEvent': invalid ports.");
+      }
+      var iteratorResult = (iterator as () => Iterator<unknown>).call(portsValue);
+      var next: IteratorResult<unknown>;
+      while (!(next = iteratorResult.next()).done) {
+        if (!isMessagePortValue(next.value)) {
+          throw new TypeError("Failed to construct 'ExtendableMessageEvent': invalid ports.");
+        }
+        portsList.push(next.value);
+      }
+    }
+    var normalized = {
+      bubbles: dict['bubbles'] === true,
+      cancelable: dict['cancelable'] === true,
+      data: dataValue,
+      origin: originValue,
+      lastEventId: lastEventIdValue,
+      source: rawSource,
+      ports: portsList,
+    };
+    if (typeof messageEventCtor === 'function') {
+      messageEventCtor.call(this, type, normalized);
+    }
+  }
+  function tryConstructorName(value: unknown): string {
+    try {
+      var proto = Object.getPrototypeOf(value as object);
+      var ctor = proto && (proto as { constructor?: { name?: unknown } }).constructor;
+      return ctor && typeof ctor.name === 'string' ? ctor.name : '';
+    } catch (error) {
+      return '';
+    }
+  }
+  if (typeof messageEventCtor === 'function') {
+    var extendableMessageProto = Object.create(
+      (messageEventCtor as { prototype: object }).prototype,
+    );
+    Object.defineProperty(ExtendableMessageEvent, 'prototype', {
+      value: extendableMessageProto,
+      writable: false,
+    });
+    Object.defineProperty(extendableMessageProto, 'constructor', {
+      value: ExtendableMessageEvent,
+      writable: true,
+      configurable: true,
+    });
+    Object.defineProperty(extendableMessageProto, Symbol.toStringTag, {
+      value: 'ExtendableMessageEvent',
+      configurable: true,
+    });
+    Object.defineProperty(globalThis, 'ExtendableMessageEvent', {
+      value: ExtendableMessageEvent,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+  }
   Object.defineProperty(globalThis, '__zipSwAdaptMessage', {
     value: function (event: object): void {
       if (lifecycleRecords.has(event) || Object.prototype.hasOwnProperty.call(event, 'waitUntil')) {
         return;
+      }
+      if (
+        typeof messageEventCtor === 'function' &&
+        (event as { type?: unknown }).type === 'message' &&
+        !(event instanceof
+          (ExtendableMessageEvent as unknown as new (...args: unknown[]) => unknown))
+      ) {
+        Object.setPrototypeOf(event, ExtendableMessageEvent.prototype);
+        var messageEvent = event as unknown as {
+          origin?: unknown;
+          source?: unknown;
+        };
+        if (typeof messageEvent.origin === 'string' && messageEvent.origin === '') {
+          var sourceValue = messageEvent.source as { url?: unknown } | null | undefined;
+          var sourceUrl =
+            sourceValue !== null &&
+            sourceValue !== undefined &&
+            typeof sourceValue.url === 'string'
+              ? sourceValue.url
+              : '';
+          var originValue = '';
+          if (sourceUrl !== '') {
+            try {
+              originValue = new URL(sourceUrl).origin;
+            } catch (error) {}
+          }
+          if (originValue === '' && scope !== '') {
+            try {
+              originValue = new URL(scope).origin;
+            } catch (error) {}
+          }
+          Object.defineProperty(event, 'origin', {
+            value: originValue,
+            writable: false,
+            enumerable: true,
+            configurable: true,
+          });
+        }
+        if (
+          messageEvent.source !== null &&
+          messageEvent.source !== undefined &&
+          typeof messageEvent.source === 'object' &&
+          tryConstructorName(messageEvent.source) !== 'WindowClient' &&
+          tryConstructorName(messageEvent.source) !== 'ServiceWorker' &&
+          !isMessagePortValue(messageEvent.source)
+        ) {
+          var rawSource = messageEvent.source as Record<string, unknown>;
+          if (typeof rawSource['postMessage'] === 'function') {
+            var wrappedClient = Object.create(windowClientProto) as Record<string, unknown>;
+            var keys = ['id', 'url', 'type', 'frameType', 'visibilityState', 'focused', 'postMessage'];
+            for (var keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
+              var key = keys[keyIndex]!;
+              if (key in rawSource) {
+                Object.defineProperty(wrappedClient, key, {
+                  value: rawSource[key],
+                  writable: false,
+                  enumerable: true,
+                  configurable: true,
+                });
+              }
+            }
+            Object.defineProperty(event, 'source', {
+              value: wrappedClient,
+              writable: false,
+              enumerable: true,
+              configurable: true,
+            });
+          }
+        }
       }
       Object.defineProperty(event, 'waitUntil', {
         value: function (this: object, f: unknown) {
