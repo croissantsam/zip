@@ -53,6 +53,12 @@ CSS layout or the shell.
 - `CookieBridge`, `RealmHost::cookie_bridge`, `RealmHost::document_url`: the
   cookie store that `document.cookie` asks and the committed URL of the page.
   The jar stays in the host; this crate only declares the two calls.
+- `IceBridge`, `RealmHost::ice_bridge`, `IceCandidate`, `IceParameters`,
+  `IceEvent`: the host side of `RTCIceTransport`. The host owns the UDP
+  sockets and STUN checks; this crate owns the classes, candidate parsing,
+  state checks and event dispatch, and opens no socket. `ScriptRealm::pump`
+  drains the bridge events through `__zipIceEvent`. The details are in
+  [`agents/webrtc.md`](agents/webrtc.md).
 - A feature module installs through `install` and `install_document`. Those
   helpers stay `pub(crate)`, and a host uses only the items above.
 
@@ -77,6 +83,7 @@ install order are in [`agents/script-modules.md`](agents/script-modules.md).
 | Interfaces, namespaces and DOM mutation checks | [`agents/interfaces.md`](agents/interfaces.md) |
 | Realm, document roots and ES modules | [`agents/realm-modules.md`](agents/realm-modules.md) |
 | Web Audio | [`agents/audio.md`](agents/audio.md) |
+| WebRTC ICE | [`agents/webrtc.md`](agents/webrtc.md) |
 | CSS integration | [`agents/style.md`](agents/style.md) |
 | Script modules and install order | [`agents/script-modules.md`](agents/script-modules.md) |
 | TypeScript fragments, build and typecheck | [`agents/typescript.md`](agents/typescript.md) |

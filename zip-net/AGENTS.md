@@ -48,6 +48,15 @@ TLS belongs here too; connection pools belong here when implemented.
   `Client::cookies_for` and `Client::store_cookie`.
 - `HttpCache`, `CacheLookup`: the stored responses of one page, freshness, and
   validation by `ETag` or `Last-Modified`.
+- `ice::IceNetwork`, `ice::Candidate`, `ice::Parameters`, `ice::Event`: the
+  small ICE agent under `RTCIceTransport`. It opens one IPv4 loopback UDP
+  socket per transport, forms one host candidate, runs STUN Binding checks
+  with HMAC-SHA1 integrity and FINGERPRINT over `std::net`, resolves role
+  conflict in band and reports the selected pair. The limits are deliberate:
+  no IPv6 candidate, no STUN or TURN server gathering (`srflx`/`relay`), no
+  peer-reflexive candidate, no retransmission timer and no media transport.
+  The engine pump calls `IceNetwork::poll`; the network spawns no thread of
+  its own.
 
 ## Supported subset
 
@@ -279,6 +288,9 @@ before and after it, and delete the throw-away example after the run.
 | `src/http/content.rs` | `Content-Encoding` parsing and gzip, deflate, brotli, zstd decoding |
 | `src/cookie.rs` | `CookieJar`: RFC 6265 storage, the `Cookie` field, `document.cookie` |
 | `src/cache.rs` | `HttpCache`: stored responses, freshness, `304` validation |
+| `src/ice/mod.rs` | `IceNetwork`, transports, candidate gathering, start and stop |
+| `src/ice/agent.rs` | socket drain, connectivity-check schedule, role conflict, selected pair |
+| `src/ice/stun.rs` | STUN Binding codec, HMAC-SHA1, FINGERPRINT CRC-32 |
 
 ## Dependencies
 

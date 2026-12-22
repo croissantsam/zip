@@ -29,6 +29,13 @@ Zip is in development. These gaps are work in progress, not technical debt.
   harness and carry a recorded expectation line; they cannot pass until Zip
   implements the page API or a WebDriver bridge. The harness gives each file
   a 20 second limit and has no WebDriver harness.
+- `webrtc-ice/` passes its one test file (31 tests). The ICE agent is
+  deliberately small: one IPv4 loopback host candidate, no STUN or TURN server
+  gathering, no `srflx` or `relay` candidate, no peer-reflexive candidate, no
+  retransmission timer, and no media transport. The check loop is polled by the
+  realm pump on real time. The `webrtc/` interface tests that compose this
+  transport under `RTCPeerConnection` stay in `webrtc/` and its expectation
+  file.
 - Every area with a run now has its own expectation file, so no top-level
   WPT area is left `Not run`.
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`

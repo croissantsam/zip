@@ -173,6 +173,12 @@ part of the embedding API yet. DOM documents stay private to pages.
   Layout types stay private.
 - `Page::render` hands the layout to `zip-paint`, which owns the canvas and the
   box painter. See `zip-paint/AGENTS.md`.
+- `EngineIce` (in `ice.rs`) implements the `IceBridge` trait over
+  `zip_net::ice::IceNetwork`. One bridge belongs to one realm; the page pump
+  drains its events one per step. It owns no public API and never crosses
+  `zip-ffi`. The agent limits (IPv4 loopback host candidate only, no
+  STUN/TURN gathering, no retransmission) are recorded in `zip-net/AGENTS.md`
+  and `docs/conformance/gaps.md`.
 
 ## Script modules
 
