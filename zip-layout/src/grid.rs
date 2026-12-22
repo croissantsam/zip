@@ -98,6 +98,7 @@ pub(crate) fn intrinsic_width(
             height: definite_height,
         },
         None,
+        None,
     );
     if !setup.row_lanes {
         return None;
@@ -188,6 +189,7 @@ fn regular_intrinsic_width(
             width: base,
             height: None,
         },
+        None,
         None,
     );
     if setup.vertical_writing || setup.column_lanes || setup.row_lanes {
@@ -289,7 +291,9 @@ pub(crate) fn layout_grid(
         if !display.contains("grid-lanes") || is_subgrid(Some(style)) {
             return None;
         }
-        let listing = grid_style::auto_repeat_listing(style.get(PropertyId::GridTemplateColumns))?;
+        if grid_style::auto_repeat_listing(style.get(PropertyId::GridTemplateColumns)).is_none() {
+            return None;
+        }
         let gap = grid_style::gap(Some(style), true, content.width, content.height);
         lanes::auto_repeat_sizes(
             document,
@@ -299,10 +303,43 @@ pub(crate) fn layout_grid(
             flow.fonts,
             content.width,
             gap,
-            &listing,
         )
     });
-    let setup = setup::setup(style, content, repeat_sizes.as_deref());
+    let row_repeat_sizes = style.and_then(|style| {
+        let display = style.get(PropertyId::Display).to_ascii_lowercase();
+        if !display.contains("grid-lanes") || is_subgrid(Some(style)) {
+            return None;
+        }
+        if grid_style::auto_repeat_listing(style.get(PropertyId::GridTemplateRows)).is_none() {
+            return None;
+        }
+        if style
+            .get(PropertyId::GridTemplateRows)
+            .to_ascii_lowercase()
+            .contains("auto-fit")
+        {
+            return None;
+        }
+        let gap = grid_style::gap(Some(style), false, content.width, content.height);
+        lanes::auto_repeat_row_sizes(
+            document,
+            styles,
+            parent,
+            Some(style),
+            flow.fonts,
+            flow.viewport,
+            flow.image_sizes,
+            content,
+            containing,
+            gap,
+        )
+    });
+    let setup = setup::setup(
+        style,
+        content,
+        repeat_sizes.as_deref(),
+        row_repeat_sizes.as_deref(),
+    );
     let requests = items::collect_requests(
         document,
         parent,
@@ -430,15 +467,22 @@ pub(crate) fn layout_grid(
             }
         }
     }
+    let all_positions = row_lanes
+        && requests
+            .iter()
+            .all(|request| matches!(request.row, placement::Axis::Auto { .. }));
     let row_intrinsics = if !vertical_writing && !column_lanes {
         lanes::row_intrinsics(
             styles,
             flow,
             &boxes,
+            &requests,
             &col_map,
             &row_map,
             &column_sizes,
             column_gap,
+            row_map.len(),
+            all_positions,
         )
     } else {
         Vec::new()

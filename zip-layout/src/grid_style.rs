@@ -17,8 +17,8 @@ pub(crate) use alignment::{
     justify_content, justify_items, justify_self, share, swap_content,
 };
 pub(crate) use tracks::{
-    Track, auto_repeat_listing, auto_tracks, marked_tracks, named_tracks, named_tracks_sized,
-    parse_list,
+    Track, auto_repeat_listing, auto_repeat_segments, auto_tracks, marked_tracks,
+    named_tracks_sized, parse_list,
 };
 
 /// One line of a `grid-row` or `grid-column` placement.

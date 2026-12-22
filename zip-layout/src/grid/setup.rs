@@ -64,6 +64,7 @@ pub(super) fn setup(
     style: Option<&ComputedStyle<'_>>,
     content: ContentRect,
     column_repeat: Option<&[f32]>,
+    row_repeat: Option<&[f32]>,
 ) -> GridSetup {
     let writing = style.map_or(String::new(), |style| {
         style
@@ -131,12 +132,13 @@ pub(super) fn setup(
         column_repeat,
     );
     let explicit_cols = columns.len();
-    let (rows, row_fit, row_lines) = grid_style::named_tracks(
+    let (rows, row_fit, row_lines) = grid_style::named_tracks_sized(
         style,
         PropertyId::GridTemplateRows,
         block_size,
         block_definite,
         row_gap,
+        row_repeat,
     );
     let explicit_rows = rows.len();
     let auto_cols = grid_style::auto_tracks(style, PropertyId::GridAutoColumns, inline_size);

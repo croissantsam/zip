@@ -26,11 +26,117 @@ pub(super) fn auto_repeat_sizes(
     fonts: &FontSet,
     available: f32,
     gap: f32,
-    listing: &str,
 ) -> Option<Vec<f32>> {
     auto_repeat_entries(
-        document, styles, parent, style, fonts, available, gap, listing,
+        document,
+        styles,
+        parent,
+        style,
+        fonts,
+        PropertyId::GridTemplateColumns,
+        available,
+        gap,
+        None,
     )
+}
+
+/// Computes the hypothetical size of each row-track entry of a relaxed auto
+/// repeat in a row-lanes container, from measured item heights.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn auto_repeat_row_sizes(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    parent: NodeId,
+    style: Option<&ComputedStyle<'_>>,
+    fonts: &FontSet,
+    viewport: zip_base::ViewportSize,
+    image_sizes: &std::collections::HashMap<String, crate::ImageSize>,
+    content: ContentRect,
+    containing: Containing,
+    gap: f32,
+) -> Option<Vec<f32>> {
+    auto_repeat_entries(
+        document,
+        styles,
+        parent,
+        style,
+        fonts,
+        PropertyId::GridTemplateRows,
+        content.height.unwrap_or(0.0),
+        gap,
+        Some(RowTarget {
+            viewport,
+            image_sizes,
+            content,
+            containing,
+        }),
+    )
+}
+
+/// What the hypothetical row sizing needs from the layout pass.
+struct RowTarget<'a> {
+    viewport: zip_base::ViewportSize,
+    image_sizes: &'a std::collections::HashMap<String, crate::ImageSize>,
+    content: ContentRect,
+    containing: Containing,
+}
+
+/// Measures the laid-out border-box height of one item for the hypothetical
+/// row sizing, at the width it would take in its lane.
+#[allow(clippy::too_many_arguments)]
+fn measure_item_height(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    fonts: &FontSet,
+    target: &RowTarget<'_>,
+    available: f32,
+) -> f32 {
+    let style = styles.get(node);
+    let mut layout_width = available.max(0.0);
+    if let Some(keyword) = crate::style::width_keyword(style) {
+        let max = text::max_content_width(document, styles, node, layout_width, fonts);
+        let min = text::min_content_width(document, styles, node, layout_width, fonts);
+        layout_width = if keyword.eq_ignore_ascii_case("min-content") {
+            min
+        } else if keyword.eq_ignore_ascii_case("fit-content") {
+            min.max(max.min(layout_width))
+        } else {
+            max
+        };
+    } else if matches!(length(style, PropertyId::Width), None | Some(Length::Auto)) {
+        let max = text::max_content_width(document, styles, node, layout_width, fonts);
+        let min = text::min_content_width(document, styles, node, layout_width, fonts);
+        layout_width = min.max(layout_width).min(max);
+    }
+    let mut boxes = Vec::new();
+    let mut runs = Vec::new();
+    let mut rules = Vec::new();
+    let mut urls = Vec::new();
+    let mut svg = Vec::new();
+    let mut scratch = Flow {
+        boxes: &mut boxes,
+        runs: &mut runs,
+        rules: &mut rules,
+        side_borders: true,
+        defer_absolute: false,
+        viewport: target.viewport,
+        fonts,
+        image_sizes: target.image_sizes,
+        image_urls: &mut urls,
+        svg: &mut svg,
+    };
+    let place = BlockPlace {
+        border_top: target.content.y,
+        parent: ContentRect {
+            x: target.content.x,
+            y: target.content.y,
+            width: layout_width,
+            height: None,
+        },
+        containing: target.containing,
+    };
+    layout_block_item(document, node, styles, place, &mut scratch)
 }
 
 /// Computes the hypothetical size of each entry of a relaxed auto repeat.
@@ -41,11 +147,14 @@ fn auto_repeat_entries(
     parent: NodeId,
     style: Option<&ComputedStyle<'_>>,
     fonts: &FontSet,
-    available: f32,
+    property: PropertyId,
+    base: f32,
     gap: f32,
-    listing: &str,
+    rows: Option<RowTarget<'_>>,
 ) -> Option<Vec<f32>> {
-    let inner = grid_style::parse_list(style, listing, available, gap);
+    let (before, listing, after) =
+        grid_style::auto_repeat_segments(style, property, base, true, gap)?;
+    let inner = grid_style::parse_list(style, &listing, base, gap);
     if inner.is_empty() || inner.iter().all(|track| matches!(track, Track::Px(_))) {
         return None;
     }
@@ -61,41 +170,84 @@ fn auto_repeat_entries(
         if scheme(child_style) == Scheme::Absolute {
             continue;
         }
-        let axis = axis_from(
-            child_style,
-            PropertyId::GridColumnStart,
-            PropertyId::GridColumnEnd,
-            0,
-            &areas,
-            &[],
-            false,
-        );
-        let span = match axis {
-            placement::Axis::Definite { span, .. } | placement::Axis::Auto { span } => span.max(1),
+        let (span, min, max) = match &rows {
+            Some(target) => {
+                let axis = axis_from(
+                    child_style,
+                    PropertyId::GridRowStart,
+                    PropertyId::GridRowEnd,
+                    0,
+                    &areas,
+                    &[],
+                    true,
+                );
+                let span = match axis {
+                    placement::Axis::Definite { span, .. } | placement::Axis::Auto { span } => {
+                        span.max(1)
+                    }
+                };
+                let height = measure_item_height(
+                    document,
+                    styles,
+                    *child,
+                    fonts,
+                    target,
+                    target.content.width,
+                );
+                let (min, max) = height_contributions(child_style, height, target.content.width);
+                (span, min, max)
+            }
+            None => {
+                let axis = axis_from(
+                    child_style,
+                    PropertyId::GridColumnStart,
+                    PropertyId::GridColumnEnd,
+                    0,
+                    &areas,
+                    &[],
+                    false,
+                );
+                let span = match axis {
+                    placement::Axis::Definite { span, .. } | placement::Axis::Auto { span } => {
+                        span.max(1)
+                    }
+                };
+                let (min, max) = intrinsic_widths(document, styles, *child, base, fonts);
+                (span, min, max)
+            }
         };
         max_span = max_span.max(span);
-        let (min, max) = intrinsic_widths(document, styles, *child, available, fonts);
         items.push((span, min, max));
     }
     if items.is_empty() {
         return None;
     }
     let entries = inner.len();
-    let repeats = if max_span > 2 {
-        2 + (max_span - 2) / entries
-    } else {
-        1
+    // Enough copies of the listing to place every span at every start
+    // position (CSS Grid Layout Level 3, intrinsic auto repeats). The fixed
+    // tracks before and after the repeat stay in the hypothetical grid, so a
+    // spanning item can cross from one of them into the repeated tracks.
+    let repeats = 2 + max_span.saturating_sub(2) / entries;
+    let mut slots: Vec<(usize, Track)> = Vec::new();
+    for track in &before {
+        slots.push((usize::MAX, *track));
+    }
+    for _ in 0..repeats {
+        for (entry, track) in inner.iter().enumerate() {
+            slots.push((entry, *track));
+        }
+    }
+    for track in &after {
+        slots.push((usize::MAX, *track));
+    }
+    let total = slots.len();
+    let initial = |track: Track| match track {
+        Track::Px(value) => value,
+        Track::Flex { min, .. } => min,
+        Track::Auto { min, .. } => min,
     };
-    let total = repeats * entries;
-    let mut sizes: Vec<f32> = inner
-        .iter()
-        .map(|track| match *track {
-            Track::Px(value) => value,
-            Track::Flex { min, .. } => min,
-            Track::Auto { min, .. } => min,
-        })
-        .collect();
-    let mut limits: Vec<f32> = sizes.clone();
+    let mut sizes: Vec<f32> = slots.iter().map(|(_, track)| initial(*track)).collect();
+    let mut limits: Vec<f32>;
     let takes_min = |track: Track| match track {
         Track::Auto { .. } => true,
         Track::Flex { auto_min, .. } => auto_min,
@@ -111,31 +263,31 @@ fn auto_repeat_entries(
         Track::Flex { fr, .. } => fr > 0.0,
         Track::Px(_) => false,
     };
-    // Each automatic item is assumed at every possible start position. Its
-    // contribution is divided over the intrinsic tracks of the span, with
-    // fixed tracks and gutters taken out first.
+    // Each automatic item is assumed at every possible start position of the
+    // hypothetical grid. Its contribution is divided over the intrinsic tracks
+    // of the span, with fixed tracks and gutters taken out first.
     for _ in 0..8 {
         let mut changed = false;
         for &(span, min, max) in &items {
             let span = span.min(total);
             for start in 0..=total - span {
-                let covered: Vec<usize> = (start..start + span).map(|at| at % entries).collect();
+                let end = start + span;
                 let mut target = f32::NEG_INFINITY;
                 let mut fixed_sum = 0.0;
                 let mut current = 0.0;
                 let mut count = 0usize;
-                for &entry in &covered {
-                    let track = inner[entry];
-                    if takes_min(track) {
+                for at in start..end {
+                    let (entry, track) = slots[at];
+                    if entry != usize::MAX && takes_min(track) {
                         let contribution = match track {
                             Track::Auto { max_content, .. } if max_content => max,
                             _ => min,
                         };
                         target = target.max(contribution);
-                        current += sizes[entry];
+                        current += sizes[at];
                         count += 1;
                     } else {
-                        fixed_sum += sizes[entry];
+                        fixed_sum += sizes[at];
                     }
                 }
                 if count == 0 || !target.is_finite() {
@@ -145,9 +297,10 @@ fn auto_repeat_entries(
                 let current = current + fixed_sum + gap_sum;
                 if target > current + 0.001 {
                     let share = (target - current) / count as f32;
-                    for entry in 0..entries {
-                        if covered.contains(&entry) && takes_min(inner[entry]) {
-                            sizes[entry] += share;
+                    for at in start..end {
+                        let (entry, track) = slots[at];
+                        if entry != usize::MAX && takes_min(track) {
+                            sizes[at] += share;
                         }
                     }
                     changed = true;
@@ -164,19 +317,19 @@ fn auto_repeat_entries(
         for &(span, _min, max) in &items {
             let span = span.min(total);
             for start in 0..=total - span {
-                let covered: Vec<usize> = (start..start + span).map(|at| at % entries).collect();
+                let end = start + span;
                 let mut target = f32::NEG_INFINITY;
                 let mut fixed_sum = 0.0;
                 let mut current = 0.0;
                 let mut count = 0usize;
-                for &entry in &covered {
-                    let track = inner[entry];
-                    if grows(track) {
+                for at in start..end {
+                    let (entry, track) = slots[at];
+                    if entry != usize::MAX && grows(track) {
                         target = target.max(max);
-                        current += limits[entry];
+                        current += limits[at];
                         count += 1;
                     } else {
-                        fixed_sum += sizes[entry];
+                        fixed_sum += sizes[at];
                     }
                 }
                 if count == 0 || !target.is_finite() {
@@ -186,9 +339,10 @@ fn auto_repeat_entries(
                 let current = current + fixed_sum + gap_sum;
                 if target > current + 0.001 {
                     let share = (target - current) / count as f32;
-                    for entry in 0..entries {
-                        if covered.contains(&entry) && grows(inner[entry]) {
-                            limits[entry] += share;
+                    for at in start..end {
+                        let (entry, track) = slots[at];
+                        if entry != usize::MAX && grows(track) {
+                            limits[at] += share;
                         }
                     }
                     changed = true;
@@ -199,39 +353,23 @@ fn auto_repeat_entries(
             break;
         }
     }
-    for (entry, track) in inner.iter().enumerate() {
-        if let Track::Auto { max: Some(cap), .. } = track {
-            limits[entry] = limits[entry].min(cap.max(sizes[entry]));
+    for at in 0..total {
+        let (entry, track) = slots[at];
+        if entry != usize::MAX
+            && let Track::Auto { max: Some(cap), .. } = track
+        {
+            limits[at] = limits[at].min(cap.max(sizes[at]));
         }
     }
-    // Maximize the tracks: distribute the free space of the container over
-    // the expanded tracks, up to their growth limits.
-    let used = repeats as f32 * sizes.iter().sum::<f32>() + gap * (total.saturating_sub(1)) as f32;
-    let mut free = (available - used).max(0.0);
-    if free > 0.001 {
-        for _ in 0..entries + 1 {
-            let active: Vec<usize> = (0..entries)
-                .filter(|entry| limits[*entry] - sizes[*entry] > 0.001)
-                .collect();
-            if active.is_empty() || free <= 0.001 {
-                break;
-            }
-            let per_copy = free / (active.len() * repeats) as f32;
-            let mut added = 0.0;
-            for &entry in &active {
-                let capacity = limits[entry] - sizes[entry];
-                let add = per_copy.min(capacity);
-                sizes[entry] += add;
-                added += add * repeats as f32;
-            }
-            if added <= 0.0001 {
-                break;
-            }
-            free -= added;
+    // Each entry of the listing takes the largest copy by index.
+    let mut entry_sizes = vec![0.0_f32; entries];
+    for at in 0..total {
+        let (entry, _) = slots[at];
+        if entry != usize::MAX {
+            entry_sizes[entry] = entry_sizes[entry].max(limits[at]);
         }
     }
-    let _ = free;
-    Some(sizes)
+    Some(entry_sizes)
 }
 
 /// Re-sizes the columns of a vertical-writing grid from the laid-out items.
@@ -620,10 +758,13 @@ pub(super) fn row_intrinsics(
     styles: &ComputedStyles<'_>,
     flow: &Flow<'_>,
     boxes: &[ItemBox],
+    requests: &[Request],
     col_map: &[usize],
     row_map: &[usize],
     column_sizes: &[f32],
     column_gap: f32,
+    rows_len: usize,
+    all_positions: bool,
 ) -> Vec<(usize, usize, f32, f32)> {
     let mut row_intrinsics = Vec::new();
     for item in boxes {
@@ -638,12 +779,26 @@ pub(super) fn row_intrinsics(
             column_gap,
         );
         let (min, max) = height_contributions(style, block.height, base);
-        row_intrinsics.push((
-            mapped(row_map, item.placed.row),
-            item.placed.row_span,
-            min,
-            max,
-        ));
+        let span = item.placed.row_span.max(1).min(rows_len.max(1));
+        // An auto-placed item of a grid-lanes container contributes to every
+        // lane it could occupy (CSS Grid Layout Level 3, grid axis track
+        // sizing). An explicitly placed item contributes only to its lanes.
+        let automatic = requests
+            .iter()
+            .find(|request| request.node == item.placed.node)
+            .is_some_and(|request| matches!(request.row, placement::Axis::Auto { .. }));
+        if all_positions && automatic && rows_len >= span {
+            for start in 0..=rows_len - span {
+                row_intrinsics.push((mapped(row_map, start), span, min, max));
+            }
+        } else {
+            row_intrinsics.push((
+                mapped(row_map, item.placed.row),
+                item.placed.row_span,
+                min,
+                max,
+            ));
+        }
     }
     row_intrinsics
 }

@@ -262,6 +262,49 @@ pub(crate) fn auto_repeat_listing(value: &str) -> Option<String> {
     None
 }
 
+/// Splits a track template around its top-level auto repeat into the fixed
+/// tracks before it, the repeated listing text and the fixed tracks after it.
+/// Returns `None` when the template has no single auto repeat, or holds an
+/// intrinsic track outside it, which the auto repeat does not support.
+pub(crate) fn auto_repeat_segments(
+    value: &str,
+    base: f32,
+    font: f32,
+    definite: bool,
+    gap: f32,
+) -> Option<(Vec<Track>, String, Vec<Track>)> {
+    let parts = template_parts(value);
+    let mut before = Vec::new();
+    let mut after = Vec::new();
+    let mut inner: Option<String> = None;
+    for part in &parts {
+        let Part::Token(token) = part else {
+            continue;
+        };
+        if let Some((_, rest)) = auto_repeat(token) {
+            if inner.is_some() {
+                return None;
+            }
+            inner = Some(rest.to_owned());
+            continue;
+        }
+        let mut parsed = Vec::new();
+        push_track(token, base, font, definite, gap, &mut parsed);
+        let target = if inner.is_some() {
+            &mut after
+        } else {
+            &mut before
+        };
+        for (track, _) in parsed {
+            if !matches!(track, Track::Px(_)) {
+                return None;
+            }
+            target.push(track);
+        }
+    }
+    Some((before, inner?, after))
+}
+
 /// Splits a `repeat(auto-fill|auto-fit, ...)` token into whether it is
 /// `auto-fit` and the repeated track list, or returns `None` for any other
 /// token.

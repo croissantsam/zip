@@ -117,6 +117,19 @@ pub(crate) fn auto_repeat_listing(value: &str) -> Option<String> {
     template_auto_repeat_listing(value)
 }
 
+/// Splits a track template of a style property around its auto repeat.
+pub(crate) fn auto_repeat_segments(
+    style: Option<&ComputedStyle<'_>>,
+    property: PropertyId,
+    base: f32,
+    definite: bool,
+    gap: f32,
+) -> Option<(Vec<Track>, String, Vec<Track>)> {
+    let style = style?;
+    let font = font_size_px(style);
+    super::templates::auto_repeat_segments(style.get(property), base, font, definite, gap)
+}
+
 /// Parses a plain track list against a base size.
 pub(crate) fn parse_list(
     style: Option<&ComputedStyle<'_>>,
