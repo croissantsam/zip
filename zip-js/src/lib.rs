@@ -92,6 +92,7 @@ mod tokens;
 mod traversal;
 mod url_api;
 mod wasm;
+mod webvtt;
 mod window;
 mod worker;
 mod xhr;

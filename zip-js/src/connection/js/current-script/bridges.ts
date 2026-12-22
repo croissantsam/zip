@@ -122,6 +122,12 @@ export function installConnectionBridges(): void {
           }
         } else if (
           child.nodeType === 1 &&
+          child.localName === 'track' &&
+          typeof zipHost.__zipStartTrackLoad === 'function'
+        ) {
+          zipHost.__zipStartTrackLoad(child);
+        } else if (
+          child.nodeType === 1 &&
           child.localName === 'source' &&
           child.parentNode !== null &&
           child.parentNode !== undefined &&

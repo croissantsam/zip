@@ -614,6 +614,13 @@ export function installImageBridges(): void {
         if (child.nodeType === 1 && child.localName === 'use' && child.namespaceURI === SVG) {
           startUseLoad(child);
         }
+        if (
+          child.nodeType === 1 &&
+          child.localName === 'track' &&
+          typeof zipHost.__zipStartTrackLoad === 'function'
+        ) {
+          zipHost.__zipStartTrackLoad(child);
+        }
       });
     }
   };

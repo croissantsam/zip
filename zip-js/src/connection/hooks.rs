@@ -269,6 +269,7 @@ pub(crate) fn subtree_needs_connection(
                     | "audio"
                     | "video"
                     | "source"
+                    | "track"
             ) {
                 return true;
             }

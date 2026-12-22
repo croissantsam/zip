@@ -20,7 +20,8 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.service-workers.expectations` | WPT `3d7a5a5` | Known failures and skips of the `service-workers/` cases |
 | `wpt.shadow-dom.expectations` | WPT `3d7a5a5` | Known failures and skips of the `shadow-dom/` cases |
 | `wpt.navigation-api.expectations` | WPT `3d7a5a5` | Known failures and skips of the `navigation-api/` cases |
-| `wpt.webvtt.expectations` | WPT `3d7a5a5` | Known failures and skips of the `webvtt/` cases |
+| `wpt.webvtt.expectations` | WPT `3d7a5a5` | Known failures and skips of the `webvtt/` testharness cases and its out-of-scope documents |
+| `wpt.webvtt-reftest.expectations` | WPT `3d7a5a5` | Known failures and skips of the 254 `webvtt/` rendering reftests, each with a reason |
 | `wpt.fetch.expectations` | WPT `3d7a5a5` | Known failures and skips of the `fetch/` cases |
 | `wpt.cookies.expectations` | WPT `3d7a5a5` | Known failures and skips of the `cookies/` cases |
 | `wpt.xhr.expectations` | WPT `3d7a5a5` | Known failures and skips of the `xhr/` cases |
@@ -46,7 +47,10 @@ same harness. The `wpt.svg.expectations`, `wpt.referrer-policy.expectations`,
 `wpt.content-security-policy.expectations`, `wpt.mixed-content.expectations`,
 `wpt.service-workers.expectations`, `wpt.shadow-dom.expectations`,
 `wpt.navigation-api.expectations` and `wpt.webvtt.expectations` entries cover
-their areas, through the same harness. The `wpt.conformance-checkers.expectations` entries cover
+their areas, through the same harness. For `webvtt/`, `zip-wpt-reftest --filter
+webvtt` owns the 254 rendering reftests in `wpt.webvtt-reftest.expectations`;
+the harness's skip lines for those files are not their final state, and the
+record merges by path. The `wpt.conformance-checkers.expectations` entries cover
 `conformance-checkers/`, run by `zip-wpt-validator` against the
 `markup-validator` brick. The `wpt.fetch.expectations` entries cover `fetch/`, through the same harness. The `wpt.cookies.expectations` and
 `wpt.xhr.expectations` entries cover `cookies/` and `xhr/` the same way. The `wpt.css.expectations` entries cover the `css/` testharness cases, run by

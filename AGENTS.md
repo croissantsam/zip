@@ -105,6 +105,10 @@ cargo run -p zip-wpt-reftest -- --filter mathml --out target/wpt.mathml-reftest.
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.mathml-reftest.expectations \
   --results target/wpt.mathml-reftest.results --complete
+cargo run -p zip-wpt-reftest -- --filter webvtt --out target/wpt.webvtt-reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.webvtt-reftest.expectations \
+  --results target/wpt.webvtt-reftest.results --complete
 for area in svg referrer-policy content-security-policy mixed-content \
   service-workers shadow-dom navigation-api webvtt; do
   cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"

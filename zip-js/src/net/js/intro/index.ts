@@ -205,7 +205,7 @@ import { fetch } from './fetch-core';
     return fetchInternal(input, init, true, true, 'style-src', extra, false, 'style');
   } as unknown as (...args: unknown[]) => unknown;
   zipHost.__zipFetchMedia = function (input: unknown, kind: unknown, mode: unknown) {
-    var destination = kind === 'video' ? 'video' : 'audio';
+    var destination = kind === 'video' ? 'video' : kind === 'track' ? 'track' : 'audio';
     return fetchInternal(
       input,
       {

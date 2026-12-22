@@ -53,6 +53,15 @@ for area in svg referrer-policy content-security-policy mixed-content \
     --results "target/wpt.$area.results" --complete
 done
 
+# Part 2e-ter: the webvtt reftests, then compare. `zip-wpt-harness` owns the
+# 74 non-reftest testharness files; its skip lines for the 254 rendering
+# reftests are not their final state. `zip-wpt-reftest` owns those 254 files.
+cargo run -p zip-wpt-reftest -- --filter webvtt \
+  --out target/wpt.webvtt-reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.webvtt-reftest.expectations \
+  --results target/wpt.webvtt-reftest.results --complete
+
 # Part 2e-bis: the svg reftests, then compare. `zip-wpt-harness` owns the 844
 # non-reftest files; its skip lines for the 743 reftests are not their final
 # state. `zip-wpt-reftest` owns those 743 files.

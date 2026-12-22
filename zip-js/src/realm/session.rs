@@ -120,6 +120,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::wasm::install_lazy(scope))
                 .and_then(|()| crate::xhr::install(scope))
                 .and_then(|()| crate::events::install(scope))
+                .and_then(|()| crate::webvtt::install(scope))
                 .map(|()| crate::interfaces::document_installed(scope))
                 .and_then(|()| crate::worker::install(scope))
                 .and_then(|()| crate::window::install(scope))

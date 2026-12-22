@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 30,157 of 64,648 test files pass whole = 46.6 %.**
+**WPT progress: 30,213 of 64,648 test files pass whole = 46.7 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 30,157 | 46.6 % | — |
-| Fail | 28,800 | 44.6 % | 83.5 % |
-| Skip | 5,536 | 8.6 % | 16.0 % |
-| Not run | 155 | 0.2 % | 0.4 % |
+| Pass whole | 30,213 | 46.7 % | — |
+| Fail | 28,744 | 44.5 % | 83.5 % |
+| Skip | 5,536 | 8.6 % | 16.1 % |
+| Not run | 155 | 0.2 % | 0.5 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -51,7 +51,7 @@ has no runner yet.
 | `mathml/` | 500 | 268 | 195 | 37 | 0 | 232 | 0.7 % |
 | `navigation-api/` | 494 | 356 | 138 | 0 | 0 | 138 | 0.4 % |
 | `shadow-dom/` | 396 | 166 | 202 | 28 | 0 | 230 | 0.7 % |
-| `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.9 % |
+| `webvtt/` | 328 | 56 | 18 | 254 | 0 | 272 | 0.8 % |
 | `service-workers/` | 278 | 34 | 243 | 1 | 0 | 277 | 12.3 % |
 | `fetch/` | 278 | 102 | 165 | 11 | 0 | 176 | 0.5 % |
 | `xhr/` | 245 | 159 | 86 | 0 | 0 | 86 | 0.2 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **30,157** | **28,800** | **5,536** | **155** | **34,491** | 100 % |
+| **Total** | **64,648** | **30,213** | **28,744** | **5,536** | **155** | **34,435** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -320,7 +320,9 @@ pass moves the percentage. Round to one decimal place (§16).
 `wpt.dom.expectations`, `wpt.domparsing.expectations`, `wpt.fetch.expectations`,
 `wpt.html.expectations`, `wpt.url.expectations`, `wpt.url-harness.expectations`,
 `wpt.conformance-checkers.expectations`, `wpt.css.expectations`,
-`wpt.svg.expectations`, `wpt.svg-reftest.expectations`, `wpt.webaudio.expectations` and `wpt.reftest.expectations` record every failing and every skipped file, so CI
+`wpt.svg.expectations`, `wpt.svg-reftest.expectations`,
+`wpt.webvtt-reftest.expectations`, `wpt.webaudio.expectations` and
+`wpt.reftest.expectations` record every failing and every skipped file, so CI
 fails on a new failure and reports a new pass. Zip runs the parser cases, the
 `url/` JSON cases and documents, part of `dom/`, `fetch/`, `cookies/`,
 `xhr/`, `domparsing/`, `mathml/`, `html/`, the eight area harnesses, the
@@ -356,7 +358,7 @@ instead.
 
 | Suite | Path | What runs today |
 |---|---|---|
-| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; the `url/` cases; `dom/`, `domparsing/`, `mathml/`, `html/`, the `url/` documents, `fetch/`, eight other areas, the `css/` testharness cases and every other top-level area (`tests/tools/run-longtail.sh`) through `zip-wpt-harness`; the `conformance-checkers/` documents through `zip-wpt-validator`; the `css/` reftests, the `mathml/` reftests and the `svg/` reftests through `zip-wpt-reftest` |
+| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; the `url/` cases; `dom/`, `domparsing/`, `mathml/`, `html/`, the `url/` documents, `fetch/`, eight other areas, the `css/` testharness cases and every other top-level area (`tests/tools/run-longtail.sh`) through `zip-wpt-harness`; the `conformance-checkers/` documents through `zip-wpt-validator`; the `css/` reftests, the `mathml/` reftests, the `webvtt/` reftests and the `svg/` reftests through `zip-wpt-reftest` |
 
 A pin changes in three places together: the submodule checkout, the `revision`
 lines of the expectation files, and this page. `zip-conformance compare`
@@ -374,7 +376,7 @@ WPT holds the areas `css/`, `html/`, `svg/`, `mathml/`, `dom/`,
 | `zip-wpt-url` | Runs the `url/` cases against the URL brick |
 | `zip-wpt-validator` | Runs the `conformance-checkers/` documents against the `markup-validator` brick |
 | `zip-wpt-harness` | Runs the `dom/`, `domparsing/`, `mathml/`, `html/`, `url/`, `css/`, eight other areas and `fetch/` `testharness.js` cases over loopback HTTP and HTTPS |
-| `zip-wpt-reftest` | Renders and compares the `css/` reftests, the `mathml/` reftests and the `svg/` reftests, and records the reason of every skip |
+| `zip-wpt-reftest` | Renders and compares the `css/` reftests, the `mathml/` reftests, the `webvtt/` reftests and the `svg/` reftests, and records the reason of every skip |
 
 Each runner writes one results file per run in the `zip-conformance` results
 format. A comparison with the expectation file decides pass or fail. A runner
@@ -412,6 +414,7 @@ exits `0` when it finished, even when cases failed: failures are data.
 | `wpt.shadow-dom.expectations` | WPT `3d7a5a5` |
 | `wpt.navigation-api.expectations` | WPT `3d7a5a5` |
 | `wpt.webvtt.expectations` | WPT `3d7a5a5` |
+| `wpt.webvtt-reftest.expectations` | WPT `3d7a5a5` |
 | `wpt.fetch.expectations` | WPT `3d7a5a5` |
 | `wpt.css.expectations` | WPT `3d7a5a5` |
 | `wpt.<area>.expectations` | WPT `3d7a5a5` | Known failures and skips of each area in `tests/tools/longtail-areas.txt` |
@@ -445,6 +448,10 @@ compare pixels; that line does not decide the reftest file's final state.
 The same rule applies to `svg/`: the 844 non-reftest files take their state
 from `zip-wpt-harness` and `wpt.svg.expectations`; the 743 reftests take their
 state from `zip-wpt-reftest --filter svg` and `wpt.svg-reftest.expectations`.
+The same rule applies to `webvtt/`: the 74 testharness files take their state
+from `zip-wpt-harness` and `wpt.webvtt.expectations`; the 254 rendering
+reftests take their state from `zip-wpt-reftest --filter webvtt` and
+`wpt.webvtt-reftest.expectations`.
 
 
 ## Update the record

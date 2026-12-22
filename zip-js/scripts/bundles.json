@@ -88,6 +88,10 @@
     "entry": "src/media.ts"
   },
   {
+    "out": "src/webvtt.js",
+    "entry": "src/webvtt/index.ts"
+  },
+  {
     "out": "src/mixed.js",
     "entry": "src/mixed.ts"
   },

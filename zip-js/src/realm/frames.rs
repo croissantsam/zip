@@ -55,6 +55,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::wasm::install_lazy(scope)?;
             crate::xhr::install(scope)?;
             crate::events::install(scope)?;
+            crate::webvtt::install(scope)?;
             crate::interfaces::document_installed(scope);
             crate::worker::install(scope)?;
             crate::window::install(scope)?;

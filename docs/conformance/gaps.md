@@ -14,7 +14,9 @@ Zip is in development. These gaps are work in progress, not technical debt.
   [`scroll-animations-plan.md`](../scroll-animations-plan.md); its harness
   baseline exists but the scroll geometry and timeline model do not.
   `webaudio/` has its own row in "The record" and its plan is
-  [`webaudio-plan.md`](../webaudio-plan.md).
+  [`webaudio-plan.md`](../webaudio-plan.md); `webvtt/` has its own row too and
+  its plan is [`webvtt-plan.md`](../webvtt-plan.md), with its 254 rendering
+  reftests still needing a `webvtt` reftest scope.
 - Tests that need a real browser through WebDriver, a worker runtime, a
   device or an external service (`webrtc/`, `webxr/`, `webauthn/`,
   `geolocation/`, media capture and similar) run, fail or time out in the
