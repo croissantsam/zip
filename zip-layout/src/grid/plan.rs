@@ -176,11 +176,34 @@ pub(super) fn plan(
     let (columns, col_map) = collapse(columns, &drop_cols);
     let (rows, row_map) = collapse(rows, &drop_rows);
 
-    // Intrinsic widths of the items feed the `auto` columns.
+    // Intrinsic widths of the items feed the `auto` columns. In a grid-lanes
+    // container every auto-placed item contributes at every position it can
+    // span in the grid axis.
+    let auto_repeat_cols = style.is_some_and(|style| {
+        let template = style
+            .get(PropertyId::GridTemplateColumns)
+            .to_ascii_lowercase();
+        template.contains("auto-fill") || template.contains("auto-fit")
+    });
+    let independent_cols = column_lanes
+        && auto_repeat_cols
+        && columns
+            .iter()
+            .all(|track| matches!(track, Track::Auto { .. }))
+        && requests
+            .iter()
+            .all(|request| matches!(request.col, placement::Axis::Auto { .. }));
     let mut intrinsics = Vec::new();
     for placed in &grid.items {
         let (min, max) = intrinsic_widths(document, styles, placed.node, content.width, fonts);
-        intrinsics.push((mapped(&col_map, placed.col), placed.col_span, min, max));
+        let span = placed.col_span.max(1).min(columns.len().max(1));
+        if independent_cols && columns.len() >= span {
+            for start in 0..=columns.len() - span {
+                intrinsics.push((mapped(&col_map, start), span, min, max));
+            }
+        } else {
+            intrinsics.push((mapped(&col_map, placed.col), placed.col_span, min, max));
+        }
     }
     let justify_content = grid_style::justify_content(style);
     let align_content = grid_style::align_content(style);
@@ -196,6 +219,7 @@ pub(super) fn plan(
             &intrinsics,
             inline_definite,
             justify_content == ContentAlign::Stretch,
+            independent_cols,
         )
     };
     // Vertical writing swaps the tracks on the two physical axes; rows need a

@@ -124,6 +124,7 @@ pub(super) fn size_columns(
     intrinsics: &[(usize, usize, f32, f32)],
     definite: bool,
     stretch: bool,
+    independent: bool,
 ) -> Vec<f32> {
     let mut sizes: Vec<f32> = tracks
         .iter()
@@ -153,38 +154,93 @@ pub(super) fn size_columns(
     }
     // An item spanning several tracks adds its deficit to the content tracks
     // of its span, first for its minimum and then for its maximum contribution.
-    for &(col, span, min, max) in intrinsics {
-        if span <= 1 {
-            continue;
-        }
-        let content: Vec<usize> = (col..(col + span).min(tracks.len()))
-            .filter(|index| matches!(tracks.get(*index), Some(Track::Auto { .. })))
-            .collect();
-        if content.is_empty() {
-            continue;
-        }
-        let current = span_size(&sizes, col, span, gap);
-        if min > current {
-            let share = (min - current) / content.len() as f32;
-            for &index in &content {
-                sizes[index] += share;
+    // In a grid-lanes container every auto-placed item contributes at every
+    // position, and each copy sizes the tracks of its span directly.
+    if independent {
+        for &(col, span, min, max) in intrinsics {
+            if span <= 1 {
+                continue;
+            }
+            let end = (col + span).min(tracks.len());
+            let mut fixed = 0.0;
+            let mut content = 0usize;
+            for (index, size) in sizes.iter().enumerate().take(end).skip(col) {
+                if matches!(tracks.get(index), Some(Track::Auto { .. })) {
+                    content += 1;
+                } else {
+                    fixed += size.max(0.0);
+                }
+            }
+            if content == 0 {
+                continue;
+            }
+            let gap_sum = gap * (span.saturating_sub(1)) as f32;
+            let share = (min - fixed - gap_sum) / content as f32;
+            if share > 0.0 {
+                for (index, size) in sizes.iter_mut().enumerate().take(end).skip(col) {
+                    if matches!(tracks.get(index), Some(Track::Auto { .. })) && share > *size {
+                        *size = share;
+                    }
+                }
+            }
+            let mut fixed = 0.0;
+            let mut content = 0usize;
+            for (index, size) in sizes.iter().enumerate().take(end).skip(col) {
+                if matches!(tracks.get(index), Some(Track::Auto { .. })) {
+                    content += 1;
+                } else {
+                    fixed += size.max(0.0);
+                }
+            }
+            if content == 0 {
+                continue;
+            }
+            let share = (max - fixed - gap_sum) / content as f32;
+            if share > 0.0 {
+                for (index, limit) in limits.iter_mut().enumerate().take(end).skip(col) {
+                    if matches!(tracks.get(index), Some(Track::Auto { .. })) {
+                        let current = limit.unwrap_or(sizes[index]);
+                        if share > current {
+                            *limit = Some(share);
+                        }
+                    }
+                }
             }
         }
-        let autos: Vec<usize> = (col..(col + span).min(tracks.len()))
-            .filter(|index| matches!(tracks.get(*index), Some(Track::Auto { .. })))
-            .collect();
-        if autos.is_empty() {
-            continue;
-        }
-        let current_limit: f32 = (col..(col + span).min(tracks.len()))
-            .map(|index| limits[index].unwrap_or(sizes[index]))
-            .sum::<f32>()
-            + gap * (span.saturating_sub(1)) as f32;
-        if max > current_limit {
-            let share = (max - current_limit) / autos.len() as f32;
-            for &index in &autos {
-                let limit = limits[index].unwrap_or(sizes[index]);
-                limits[index] = Some(limit + share);
+    } else {
+        for &(col, span, min, max) in intrinsics {
+            if span <= 1 {
+                continue;
+            }
+            let content: Vec<usize> = (col..(col + span).min(tracks.len()))
+                .filter(|index| matches!(tracks.get(*index), Some(Track::Auto { .. })))
+                .collect();
+            if content.is_empty() {
+                continue;
+            }
+            let current = span_size(&sizes, col, span, gap);
+            if min > current {
+                let share = (min - current) / content.len() as f32;
+                for &index in &content {
+                    sizes[index] += share;
+                }
+            }
+            let autos: Vec<usize> = (col..(col + span).min(tracks.len()))
+                .filter(|index| matches!(tracks.get(*index), Some(Track::Auto { .. })))
+                .collect();
+            if autos.is_empty() {
+                continue;
+            }
+            let current_limit: f32 = (col..(col + span).min(tracks.len()))
+                .map(|index| limits[index].unwrap_or(sizes[index]))
+                .sum::<f32>()
+                + gap * (span.saturating_sub(1)) as f32;
+            if max > current_limit {
+                let share = (max - current_limit) / autos.len() as f32;
+                for &index in &autos {
+                    let limit = limits[index].unwrap_or(sizes[index]);
+                    limits[index] = Some(limit + share);
+                }
             }
         }
     }

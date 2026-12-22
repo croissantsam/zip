@@ -399,6 +399,7 @@ pub(super) fn column_sizes_for_vertical(
         &column_intrinsics,
         inline_definite,
         justify_content == ContentAlign::Stretch,
+        false,
     )
 }
 
