@@ -28,6 +28,6 @@ mod html;
 mod urls;
 
 pub(crate) use css::has_import;
-pub(crate) use fonts::mono_font;
+pub(crate) use fonts::{installed_families, mono_font, register_installed_fonts};
 pub(crate) use html::{inline_stylesheets, xhtml_self_closing};
 pub(crate) use urls::{css_urls, load_resource, supported_local};

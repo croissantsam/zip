@@ -49,10 +49,6 @@ skip workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-cross-
 skip workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-redirect-to-cross-origin.sub.any.js @wpt.workers 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip workers/interfaces/WorkerUtils/importScripts/report-error-setTimeout-same-origin.sub.any.js @wpt.workers 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip workers/interfaces/WorkerUtils/navigator/008.worker.js @wpt.workers 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail workers/modules/dedicated-worker-import-data-url-cross-origin.html @wpt.workers 4 tests, 3 passed, 1 failed, 0 timed out, 0.3s
-fail workers/modules/dedicated-worker-import-data-url.any.js @wpt.workers 9 tests, 3 passed, 6 failed, 0 timed out, 0.7s
-fail workers/modules/shared-worker-import-data-url-cross-origin.html @wpt.workers 4 tests, 3 passed, 1 failed, 0 timed out, 0.2s
-fail workers/modules/shared-worker-import-data-url.window.js @wpt.workers 9 tests, 3 passed, 6 failed, 0 timed out, 0.7s
 skip workers/multi-globals/current/current.html @wpt.workers 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip workers/multi-globals/incumbent/incumbent.html @wpt.workers 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip workers/nested_worker.worker.js @wpt.workers 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

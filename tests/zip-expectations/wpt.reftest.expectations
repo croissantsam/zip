@@ -95,8 +95,8 @@ fail css/CSS2/backgrounds/background-repeat-applies-to-014.xht @paint first diff
 fail css/CSS2/backgrounds/background-root-002.xht @paint first difference
 fail css/CSS2/backgrounds/background-root-004.xht @paint first difference
 fail css/CSS2/backgrounds/background-root-005.xht @paint first difference
-skip css/CSS2/backgrounds/background-root-006.xht @paint 1 case not rendered: a page has text (font: Verdana)
-skip css/CSS2/backgrounds/background-root-007.xht @paint 1 case not rendered: a page has text (font: Verdana)
+fail css/CSS2/backgrounds/background-root-006.xht @paint first difference
+fail css/CSS2/backgrounds/background-root-007.xht @paint first difference
 fail css/CSS2/backgrounds/background-root-008.xht @paint first difference
 fail css/CSS2/backgrounds/background-root-009.xht @paint first difference
 fail css/CSS2/backgrounds/background-root-010.xht @paint first difference
@@ -143,9 +143,7 @@ fail css/CSS2/bidi-text/bidi-box-model-013.xht @paint first difference
 fail css/CSS2/bidi-text/bidi-box-model-022.xht @paint first difference
 fail css/CSS2/bidi-text/bidi-box-model-031.xht @paint first difference
 fail css/CSS2/bidi-text/bidi-box-model-040.xht @paint first difference
-skip css/CSS2/bidi-text/bidi-breaking-001.xht @paint 1 case not rendered: a page has text (font: larger)
-skip css/CSS2/bidi-text/bidi-breaking-002.xht @paint 1 case not rendered: a page has text (font: larger)
-skip css/CSS2/bidi-text/bidi-breaking-003.xht @paint 1 case not rendered: a page has text (font: larger)
+fail css/CSS2/bidi-text/bidi-breaking-003.xht @paint first difference
 fail css/CSS2/bidi-text/direction-applies-to-013.xht @paint first difference
 fail css/CSS2/bidi-text/direction-applies-to-014.xht @paint first difference
 fail css/CSS2/bidi-text/unicode-bidi-applies-to-001.xht @paint first difference
@@ -348,7 +346,7 @@ fail css/CSS2/css1/c5526-fltclr-000.xht @paint first difference
 fail css/CSS2/css1/c561-list-displ-000.xht @paint first difference
 fail css/CSS2/css1/c563-list-type-000.xht @paint first difference
 fail css/CSS2/css1/c61-ex-len-000.xht @paint first difference
-skip css/CSS2/css1/c71-fwd-parsing-003.xht @paint 1 case not rendered: a page has text (font: highlighted)
+fail css/CSS2/css1/c71-fwd-parsing-003.xht @paint first difference
 fail css/CSS2/css21-errata/s-11-1-1b-001.html @paint first difference
 fail css/CSS2/css21-errata/s-11-1-1b-002.html @paint first difference
 fail css/CSS2/css21-errata/s-11-1-1b-003.html @paint not triaged
@@ -527,31 +525,21 @@ fail css/CSS2/floats/overhanging-float-paint-order.html @paint first difference 
 fail css/CSS2/floats/table-sizing-with-adjacent-floats.html @paint first difference at (8, 27)
 fail css/CSS2/floats/zero-width-floats-positioning.tentative.html @paint first difference at (8, 27)
 fail css/CSS2/floats/zero-width-floats.html @paint first difference at (8, 27)
-skip css/CSS2/fonts/font-042.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/fonts/font-043.xht @paint 1 case not rendered: a page has text (font: inherit)
 fail css/CSS2/fonts/font-146.xht @paint first difference
-skip css/CSS2/fonts/font-148.xht @paint 1 case not rendered: a page has text (font: calc(10)
-skip css/CSS2/fonts/font-family-008.xht @paint 1 case not rendered: a page has text (font: foo(bar))
-skip css/CSS2/fonts/font-family-011.xht @paint 1 case not rendered: a page has text (font: Marlett)
-skip css/CSS2/fonts/font-family-013.xht @paint 1 case not rendered: a page has text (font: Times)
-skip css/CSS2/fonts/font-family-014.xht @paint 1 case not rendered: a page has text (font: Missing)
+fail css/CSS2/fonts/font-148.xht @paint first difference
+skip css/CSS2/fonts/font-family-013.xht @paint 1 case not rendered: a page has text (font: Times New Roman)
+skip css/CSS2/fonts/font-family-014.xht @paint 1 case not rendered: a page has text (font: Missing Font)
 fail css/CSS2/fonts/font-family-applies-to-005.xht @paint first difference
-skip css/CSS2/fonts/font-family-invalid-characters-001.xht @paint 1 case not rendered: a page has text (font: test!foo)
-skip css/CSS2/fonts/font-family-invalid-characters-002.xht @paint 1 case not rendered: a page has text (font: test)foo)
-skip css/CSS2/fonts/font-family-invalid-characters-003.xht @paint 1 case not rendered: a page has text (font: test}foo)
-skip css/CSS2/fonts/font-family-invalid-characters-004.xht @paint 1 case not rendered: a page has text (font: test]foo)
-skip css/CSS2/fonts/font-family-invalid-characters-005.xht @paint 1 case not rendered: a page has text (font: test)
-skip css/CSS2/fonts/font-family-invalid-characters-006.xht @paint 1 case not rendered: a page has text (font: test)
+skip css/CSS2/fonts/font-family-invalid-characters-001.xht @paint 1 case not rendered: a page has text (font: test)
+fail css/CSS2/fonts/font-family-invalid-characters-002.xht @paint first difference
+fail css/CSS2/fonts/font-family-invalid-characters-004.xht @paint first difference
 skip css/CSS2/fonts/font-family-rule-001.xht @paint 1 case not rendered: a page has text (font: UnknownFont)
-skip css/CSS2/fonts/font-family-rule-002a.xht @paint 1 case not rendered: a page has text (font: White)
+skip css/CSS2/fonts/font-family-rule-002a.xht @paint 1 case not rendered: a page has text (font: White Space)
 fail css/CSS2/fonts/font-family-rule-005.xht @paint first difference
-skip css/CSS2/fonts/font-family-valid-characters-001.xht @paint 1 case not rendered: a page has text (font: test-foo)
-skip css/CSS2/fonts/font-family-valid-characters-002.xht @paint 1 case not rendered: a page has text (font: testfoo)
-skip css/CSS2/fonts/font-size-121.xht @paint 1 case not rendered: a page has text (font: Verdana)
+fail css/CSS2/fonts/font-size-121.xht @paint first difference
 fail css/CSS2/fonts/font-size-123.xht @paint first difference
-skip css/CSS2/fonts/fonts-010.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/fonts/fonts-013.xht @paint 1 case not rendered: a page has text (font: Times)
-skip css/CSS2/fonts/fonts-014.xht @paint 1 case not rendered: a page has text (font: Missing)
+skip css/CSS2/fonts/fonts-013.xht @paint 1 case not rendered: a page has text (font: Times New Roman)
+skip css/CSS2/fonts/fonts-014.xht @paint 1 case not rendered: a page has text (font: Missing Font)
 fail css/CSS2/generated-content/after-content-display-002.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-003.xht @paint first difference
 fail css/CSS2/generated-content/after-content-display-006.xht @paint first difference
@@ -599,7 +587,7 @@ fail css/CSS2/generated-content/content-173.xht @paint not triaged
 fail css/CSS2/generated-content/content-175.xht @paint first difference
 fail css/CSS2/generated-content/content-177.xht @paint first difference
 skip css/CSS2/generated-content/content-counter-001.xht @paint 1 case not rendered: the reference file is missing
-skip css/CSS2/generated-content/content-counter-004.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/CSS2/generated-content/content-counter-004.xht @paint first difference
 fail css/CSS2/generated-content/content-counter-016.xht @paint first difference
 fail css/CSS2/generated-content/quotes-036.xht @paint first difference
 fail css/CSS2/generated-content/quotes-applies-to-012.xht @paint first difference
@@ -650,7 +638,6 @@ fail css/CSS2/linebox/vertical-align-sub-001.xht @paint first difference
 fail css/CSS2/linebox/vertical-align-super-001.xht @paint first difference
 fail css/CSS2/lists/counter-increment-applies-to-012.xht @paint first difference
 fail css/CSS2/lists/counter-reset-applies-to-012.xht @paint first difference
-skip css/CSS2/lists/list-style-021.xht @paint 1 case not rendered: a page has text (font: inherit)
 skip css/CSS2/lists/list-style-image-004.xht @paint 1 case not rendered: a page needs a resource: url()
 skip css/CSS2/lists/list-style-image-007.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/CSS2/lists/list-style-position-023.xht @paint first difference
@@ -759,7 +746,7 @@ fail css/CSS2/normal-flow/inline-table-zorder-002.xht @paint first difference
 fail css/CSS2/normal-flow/inline-table-zorder-003.xht @paint first difference
 fail css/CSS2/normal-flow/inline-table-zorder-004.xht @paint first difference
 fail css/CSS2/normal-flow/inline-table-zorder-005.xht @paint first difference
-skip css/CSS2/normal-flow/inlines-002.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/CSS2/normal-flow/inlines-002.xht @paint first difference
 fail css/CSS2/normal-flow/inlines-020.xht @paint first difference
 skip css/CSS2/normal-flow/intrinsic-size-with-anonymous-block.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 fail css/CSS2/normal-flow/intrinsic-size-with-negative-margins.html @paint first difference
@@ -985,7 +972,6 @@ fail css/CSS2/selectors/pseudo-007.xht @paint first difference
 fail css/CSS2/selectors/pseudo-014.xht @paint first difference
 fail css/CSS2/selectors/pseudo-015.xht @paint first difference
 fail css/CSS2/selectors/pseudo-016.xht @paint first difference
-skip css/CSS2/selectors/selectors-001.xht @paint 1 case not rendered: a page has text (font: inherit)
 fail css/CSS2/selectors/sibling-selector-003.xht @paint first difference
 skip css/CSS2/stacking-context/composite-change-after-scroll-preserves-stacking-order.html @paint 1 case not rendered: a page runs a script
 fail css/CSS2/stacking-context/opacity-affects-block-in-inline.html @paint not triaged
@@ -1039,9 +1025,9 @@ fail css/CSS2/syntax/at-rule-011.xht @paint first difference
 fail css/CSS2/syntax/at-rule-012.xht @paint first difference
 skip css/CSS2/syntax/at-rule-013.xht @paint 1 case not rendered: a page needs a resource: @import
 fail css/CSS2/syntax/blocks-001.xht @paint first difference
-skip css/CSS2/syntax/case-sensitive-003.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/CSS2/syntax/case-sensitive-003.xht @paint first difference
 fail css/CSS2/syntax/case-sensitive-004.xht @paint first difference
-skip css/CSS2/syntax/case-sensitive-005.xht @paint 1 case not rendered: a page has text (font: larger)
+skip css/CSS2/syntax/case-sensitive-005.xht @paint 1 case not rendered: a page has text (font: bold monospace)
 fail css/CSS2/syntax/case-sensitive-007.xht @paint first difference
 fail css/CSS2/syntax/character-encoding-031.xht @paint first difference
 fail css/CSS2/syntax/character-encoding-032.xht @paint first difference
@@ -1060,7 +1046,6 @@ fail css/CSS2/syntax/eof-002.xht @paint first difference
 fail css/CSS2/syntax/eof-003.xht @paint first difference
 skip css/CSS2/syntax/eof-005.xht @paint 1 case not rendered: a page needs a resource: @import
 skip css/CSS2/syntax/eof-006.xht @paint 1 case not rendered: a page needs a resource: @import
-skip css/CSS2/syntax/escapes-001.xht @paint 1 case not rendered: a page has text (font: \)
 fail css/CSS2/syntax/escapes-009.xht @paint first difference
 fail css/CSS2/syntax/escapes-011.xht @paint first difference
 fail css/CSS2/syntax/escapes-014.xht @paint first difference
@@ -1221,25 +1206,21 @@ fail css/CSS2/text/text-transform-bicameral-006.xht @paint first difference
 fail css/CSS2/text/text-transform-bicameral-007.xht @paint first difference
 fail css/CSS2/text/white-space-007.xht @paint first difference
 fail css/CSS2/text/white-space-bidirectionality-001.xht @paint first difference
-skip css/CSS2/text/white-space-collapsing-002.xht @paint 1 case not rendered: a page has text (font: inherit)
 fail css/CSS2/text/white-space-collapsing-bidi-001.xht @paint first difference
 fail css/CSS2/text/white-space-collapsing-bidi-002.xht @paint first difference
 fail css/CSS2/text/white-space-collapsing-bidi-003.xht @paint first difference
 fail css/CSS2/text/white-space-mixed-002.xht @paint first difference
-skip css/CSS2/text/white-space-normal-003.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/text/white-space-normal-004.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/text/white-space-normal-005.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/text/white-space-normal-006.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/text/white-space-normal-007.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/text/white-space-normal-008.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/text/white-space-normal-009.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/text/white-space-nowrap-005.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/text/white-space-nowrap-006.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/CSS2/text/white-space-normal-003.xht @paint first difference
+fail css/CSS2/text/white-space-normal-004.xht @paint first difference
+fail css/CSS2/text/white-space-normal-005.xht @paint first difference
+fail css/CSS2/text/white-space-normal-006.xht @paint first difference
+fail css/CSS2/text/white-space-nowrap-005.xht @paint first difference
+fail css/CSS2/text/white-space-nowrap-006.xht @paint first difference
 fail css/CSS2/text/white-space-nowrap-attribute-001.xht @paint first difference
 fail css/CSS2/text/white-space-pre-001.xht @paint first difference
 fail css/CSS2/text/white-space-pre-002.xht @paint first difference
-skip css/CSS2/text/white-space-pre-005.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/CSS2/text/white-space-pre-006.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/CSS2/text/white-space-pre-005.xht @paint first difference
+fail css/CSS2/text/white-space-pre-006.xht @paint first difference
 fail css/CSS2/text/white-space-processing-049.xht @paint first difference
 fail css/CSS2/text/white-space-processing-054.xht @paint first difference
 fail css/CSS2/text/word-spacing-characters-001.xht @paint first difference
@@ -1253,12 +1234,10 @@ fail css/CSS2/values/numbers-units-010.xht @paint first difference
 fail css/CSS2/values/numbers-units-012.xht @paint first difference
 fail css/CSS2/values/numbers-units-013.xht @paint first difference
 fail css/CSS2/values/numbers-units-015.xht @paint first difference
-skip css/CSS2/values/numbers-units-019.xht @paint 1 case not rendered: a page has text (font: invalidFont)
 fail css/CSS2/values/numbers-units-021.xht @paint first difference
 fail css/CSS2/values/units-001.xht @paint first difference
 fail css/CSS2/values/units-002.xht @paint first difference
 fail css/CSS2/values/units-003.xht @paint first difference
-skip css/CSS2/values/units-008.xht @paint 1 case not rendered: a page has text (font: inherit)
 fail css/CSS2/visudet/content-height-001.html @paint first difference at (58, 27)
 fail css/CSS2/visudet/content-height-002.html @paint first difference at (88, 27)
 fail css/CSS2/visudet/content-height-003.html @paint first difference at (86, 27)
@@ -3521,7 +3500,6 @@ fail css/css-contain/contain-paint-cell-001.html @paint first difference at (245
 fail css/css-contain/contain-paint-cell-002.html @paint first difference at (245, 27)
 fail css/css-contain/contain-paint-clip-001.html @paint first difference at (0, 0)
 fail css/css-contain/contain-paint-clip-002.html @paint first difference at (157, 37)
-skip css/css-contain/contain-paint-clip-005.html @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-contain/contain-paint-clip-006.html @paint first difference at (183, 52)
 fail css/css-contain/contain-paint-clip-011.html @paint first difference at (108, 27)
 fail css/css-contain/contain-paint-clip-012.html @paint first difference at (8, 127)
@@ -3671,7 +3649,7 @@ fail css/css-contain/content-visibility/content-visibility-fieldset-size.html @p
 fail css/css-contain/content-visibility/content-visibility-hidden-and-float-inside-skipped-subtree.html @paint first difference at (8, 8)
 fail css/css-contain/content-visibility/content-visibility-hidden-and-innertext.html @wpt.reftest not triaged
 fail css/css-contain/content-visibility/content-visibility-hidden-backdrop.html @paint first difference at (0, 0)
-skip css/css-contain/content-visibility/content-visibility-hidden-grid-web-font-load.html @paint 1 case not rendered: a page has text (font: LateWebFont)
+fail css/css-contain/content-visibility/content-visibility-hidden-grid-web-font-load.html @paint first difference
 fail css/css-contain/content-visibility/content-visibility-hidden-with-column-spanner.html @paint first difference at (9, 8)
 fail css/css-contain/content-visibility/content-visibility-on-display-contents.html @paint first difference at (8, 27)
 skip css/css-contain/content-visibility/content-visibility-on-g.html @paint 1 case not rendered: both pages paint the same color
@@ -3731,7 +3709,6 @@ fail css/css-content/element-replacement.html @paint 1 case not rendered: a page
 fail css/css-content/pseudo-element-gradient.html @paint first difference at (8, 8)
 fail css/css-content/pseudo-element-image-set.html @paint first difference at (8, 8)
 fail css/css-content/pseudo-element-inline-box.html @paint 1 case not rendered: a page needs a resource: url()
-skip css/css-content/quotes-030.html @paint 1 case not rendered: a page has text (font: Arial)
 fail css/css-content/quotes-first-letter-003.html @paint first difference at (45, 9)
 fail css/css-content/quotes-first-letter-004.html @paint first difference at (45, 9)
 fail css/css-content/quotes-first-line.html @paint first difference at (29, 87)
@@ -4072,8 +4049,8 @@ fail css/css-flexbox/flex-aspect-ratio-img-row-011.html @paint 1 case not render
 fail css/css-flexbox/flex-aspect-ratio-img-row-015.html @paint first difference at (108, 27)
 fail css/css-flexbox/flex-aspect-ratio-percentage-height-stale-width.html @paint 1 case not rendered: a page runs a script
 fail css/css-flexbox/flex-container-line-if-empty-vertical-writing-mode.html @paint first difference at (28, 46)
-skip css/css-flexbox/flex-container-max-content-001.html @paint 1 case not rendered: a page has text (font: initial)
-skip css/css-flexbox/flex-container-min-content-001.html @paint 1 case not rendered: a page has text (font: initial)
+fail css/css-flexbox/flex-container-max-content-001.html @paint first difference
+fail css/css-flexbox/flex-container-min-content-001.html @paint first difference
 fail css/css-flexbox/flex-item-aspect-ratio-svg-use-symbol-001.html @paint first difference at (66, 1)
 fail css/css-flexbox/flex-item-aspect-ratio-svg-use-symbol-002.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
 fail css/css-flexbox/flex-item-min-block-size-intrinsic-max-block-size.html @paint first difference at (28, 57)
@@ -4374,32 +4351,18 @@ skip css/css-fonts/font-display/font-display-preload.html @paint 1 case not rend
 skip css/css-fonts/font-display/font-display.html @paint 1 case not rendered: a page has text (font: Arial)
 fail css/css-fonts/font-face-unicode-range-2.html @paint first difference at (60, 121)
 fail css/css-fonts/font-face-unicode-range-nbsp.html @paint first difference at (25, 33)
-skip css/css-fonts/font-family-name-000.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-001.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-002.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-003.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-004.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-005.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-006.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-007.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-008.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-009.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-010.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-011.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-012.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-013.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-014.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-015.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-016.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-017.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-018.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-019.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-020.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-021.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-022.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-023.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-024.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-family-name-025.html @paint 1 case not rendered: a page has text (font: CSSTest)
+fail css/css-fonts/font-family-name-006.xht @paint first difference
+fail css/css-fonts/font-family-name-009.xht @paint first difference
+fail css/css-fonts/font-family-name-010.xht @paint first difference
+fail css/css-fonts/font-family-name-011.xht @paint first difference
+fail css/css-fonts/font-family-name-012.xht @paint first difference
+fail css/css-fonts/font-family-name-016.xht @paint first difference
+skip css/css-fonts/font-family-name-017.xht @paint 1 case not rendered: a page has text (font: CSSTest Unknown)
+skip css/css-fonts/font-family-name-018.xht @paint 1 case not rendered: a page has text (font: CSSTest Unknown)
+skip css/css-fonts/font-family-name-019.xht @paint 1 case not rendered: a page has text (font: CSSTest Unknown)
+skip css/css-fonts/font-family-name-020.xht @paint 1 case not rendered: a page has text (font: CSSTest Unknown)
+skip css/css-fonts/font-family-name-021.xht @paint 1 case not rendered: a page has text (font: CSSTest Unknown)
+skip css/css-fonts/font-family-name-022.xht @paint 1 case not rendered: a page has text (font: CSSTest Unknown)
 fail css/css-fonts/font-feature-resolution-001.html @paint first difference at (439, 224)
 fail css/css-fonts/font-feature-resolution-002.html @paint first difference at (681, 262)
 fail css/css-fonts/font-feature-settings-descriptor-01.html @paint first difference at (11, 32)
@@ -4434,7 +4397,7 @@ skip css/css-fonts/font-palette-28.html @paint 1 case not rendered: both pages p
 skip css/css-fonts/font-palette-29.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-fonts/font-palette-3.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-fonts/font-palette-30.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-fonts/font-palette-31.html @paint 1 case not rendered: a page has text (font: Helvetica)
+skip css/css-fonts/font-palette-31.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-fonts/font-palette-32.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-fonts/font-palette-33.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-fonts/font-palette-34.html @paint 1 case not rendered: both pages paint the same color
@@ -4558,17 +4521,17 @@ fail css/css-fonts/font-variant-position-03.html @paint first difference at (60,
 fail css/css-fonts/font-variant-position-04.html @paint the two pages are identical
 fail css/css-fonts/font-variant-position-05.html @paint the two pages are identical
 fail css/css-fonts/font-variant-position.html @paint 1 case not rendered: a page needs a resource: url()
-skip css/css-fonts/font-weight-bolder-001.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-weight-lighter-001.xht @paint 1 case not rendered: a page has text (font: CSSTest)
-skip css/css-fonts/font-weight-normal-001.xht @paint 1 case not rendered: a page has text (font: CSSTest)
+fail css/css-fonts/font-weight-bolder-001.xht @paint first difference
+fail css/css-fonts/font-weight-lighter-001.xht @paint first difference
+fail css/css-fonts/font-weight-normal-001.xht @paint first difference
 fail css/css-fonts/hiragana-katakana-kerning.html @paint the two pages are identical
 fail css/css-fonts/lang-attribute-affects-rendering-001.html @paint the two pages are identical
 fail css/css-fonts/lang-attribute-affects-rendering-of-second-text-run.html @paint the two pages are identical
 fail css/css-fonts/line-gap-override.html @paint first difference at (10, 10)
 fail css/css-fonts/matching/fixed-stretch-style-over-weight.html @paint first difference at (46, 37)
 skip css/css-fonts/matching/font-unicode-PUA-primary-font.html @paint 1 case not rendered: a page has text (font: Arial)
-skip css/css-fonts/matching/font-unicode-presented-as-emoji-outline.html @paint 1 case not rendered: a page has text (font: Crossmark)
-skip css/css-fonts/matching/font-weight-search-direction.html @paint 1 case not rendered: a page has text (font: Times)
+fail css/css-fonts/matching/font-unicode-presented-as-emoji-outline.html @paint first difference
+fail css/css-fonts/matching/font-weight-search-direction.html @paint first difference
 fail css/css-fonts/matching/range-descriptor-reversed.html @paint first difference at (27, 20)
 fail css/css-fonts/matching/stretch-distance-over-weight-distance.html @paint first difference at (46, 20)
 fail css/css-fonts/matching/style-ranges-over-weight-direction.html @paint first difference at (46, 20)
@@ -4600,14 +4563,13 @@ fail css/css-fonts/standard-font-family-16.html @paint the two pages are identic
 fail css/css-fonts/standard-font-family-17.html @paint the two pages are identical
 fail css/css-fonts/standard-font-family-18.html @paint the two pages are identical
 fail css/css-fonts/standard-font-family-19.html @paint the two pages are identical
-skip css/css-fonts/standard-font-family-2.html @paint 1 case not rendered: a page has text (font: ui-monospaced)
+skip css/css-fonts/standard-font-family-2.html @paint 1 case not rendered: a page has text (font: .AppleSystemUIFontSerif)
 fail css/css-fonts/standard-font-family-20.html @paint the two pages are identical
 fail css/css-fonts/standard-font-family-3.html @paint the two pages are identical
-skip css/css-fonts/standard-font-family-4.html @paint 1 case not rendered: a page has text (font: ui-monospaced)
 fail css/css-fonts/standard-font-family-5.html @paint the two pages are identical
 fail css/css-fonts/standard-font-family-8.html @paint the two pages are identical
 fail css/css-fonts/standard-font-family-9.html @paint the two pages are identical
-skip css/css-fonts/standard-font-family.html @paint 1 case not rendered: a page has text (font: NS)
+skip css/css-fonts/standard-font-family.html @paint 1 case not rendered: a page has text (font: .AppleSystemUIFontSerif)
 fail css/css-fonts/synthetic-bold-combining-mark-001.html @paint first difference at (8, 106)
 skip css/css-fonts/synthetic-bold-space-width.html @paint 1 case not rendered: a page has text (font: Monaco)
 skip css/css-fonts/system-ui-ar.html @paint 1 case not rendered: a page needs a resource: url()
@@ -4617,10 +4579,9 @@ skip css/css-fonts/system-ui-ur-vs-ar.html @paint 1 case not rendered: a page ne
 skip css/css-fonts/system-ui-ur.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-fonts/system-ui-zh.html @paint the two pages are identical
 fail css/css-fonts/system-ui.html @paint the two pages are identical
-skip css/css-fonts/test-synthetic-bold.html @paint 1 case not rendered: a page has text (font: CSSTest)
 fail css/css-fonts/test-synthetic-italic-2.html @paint first difference
 fail css/css-fonts/test-synthetic-italic-3.html @paint first difference
-skip css/css-fonts/test-synthetic-italic.html @paint 1 case not rendered: a page has text (font: CSSTest)
+fail css/css-fonts/test-synthetic-italic.html @paint first difference
 fail css/css-fonts/variation-sequences.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-fonts/variations/font-weight-metrics.html @paint first difference at (545, 8)
 skip css/css-fonts/variations/ital-variable.html @paint 1 case not rendered: a page needs a resource: url()
@@ -5215,8 +5176,8 @@ fail css/css-grid/grid-lanes/baseline/grid-lanes-grid-item-self-baseline-002b.ht
 fail css/css-grid/grid-lanes/baseline/row-grid-lanes-item-baseline-cyclic-dependency-001.html @paint first difference at (214, 27)
 fail css/css-grid/grid-lanes/baseline/row-grid-lanes-item-baseline-cyclic-dependency-002.html @paint first difference at (214, 27)
 fail css/css-grid/grid-lanes/baseline/row-grid-lanes-item-baseline-cyclic-dependency-003.tentative.html @paint first difference at (214, 27)
-skip css/css-grid/grid-lanes/gap/grid-lanes-gap-001.html @paint 1 case not rendered: a page has text (font: Courier)
-skip css/css-grid/grid-lanes/gap/grid-lanes-gap-002.html @paint 1 case not rendered: a page has text (font: Courier)
+fail css/css-grid/grid-lanes/gap/grid-lanes-gap-001.html @paint first difference
+fail css/css-grid/grid-lanes/gap/grid-lanes-gap-002.html @paint first difference
 fail css/css-grid/grid-lanes/grid-lanes-columns-item-containing-block-is-grid-content-width.html @paint first difference at (8, 40)
 fail css/css-grid/grid-lanes/grid-placement/column-explicit-placement-001.html @paint first difference at (28, 124)
 fail css/css-grid/grid-lanes/grid-placement/column-explicit-placement-002.html @paint first difference at (38, 124)
@@ -5236,45 +5197,44 @@ fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-
 skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-contain-intrinsic-size-row-005.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-size-dynamic-block-size-column.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-size-dynamic-block-size-row.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-001-auto.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-001-fr.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-001-mix1.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-001-mix2.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-002-auto.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-002-fr.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-002-mix1.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-002-mix2.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-003-auto.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-003-fr.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-003-mix1.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-003-mix2.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-004-auto.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-004-fr.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-004-mix1.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-004-mix2.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-005.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-006.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-007.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-auto.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-fr.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-mix1.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-mix2.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-002-auto.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-002-fr.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-002-mix1.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-002-mix2.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-003-auto.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-003-fr.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-003-mix1.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-003-mix2.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-004-auto.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-004-fr.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-004-mix1.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-004-mix2.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-005.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-006.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-007-ref.html @paint 1 case not rendered: a page has text (font: smaller)
-skip css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-007.html @paint 1 case not rendered: a page has text (font: smaller)
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-001-auto.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-001-fr.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-001-mix1.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-001-mix2.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-002-auto.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-002-fr.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-002-mix1.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-002-mix2.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-003-auto.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-003-fr.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-003-mix1.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-003-mix2.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-004-auto.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-004-mix1.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-004-mix2.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-005.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-006.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-007.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-auto.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-fr.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-mix1.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-mix2.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-002-auto.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-002-fr.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-002-mix1.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-002-mix2.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-003-auto.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-003-fr.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-003-mix1.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-003-mix2.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-004-auto.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-004-fr.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-004-mix1.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-004-mix2.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-005.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-006.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-007-ref.html @paint first difference
+fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-007.html @paint first difference
 fail css/css-grid/grid-lanes/invalidation/grid-lanes-direction-dynamic-change-001.tentative.html @paint first difference at (58, 27)
 fail css/css-grid/grid-lanes/invalidation/grid-lanes-pack-dynamic-change.tentative.html @paint first difference at (58, 27)
 fail css/css-grid/grid-lanes/item-placement/column-auto-placement-001.html @paint first difference at (109, 47)
@@ -5403,7 +5363,6 @@ fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/baseline/row-
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/column-scrollbar-gutter-001.html @paint first difference at (8, 46)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/column-scrollbar-gutter-002.html @paint first difference at (8, 46)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/column-subgrid-abs-pos-002.html @paint first difference at (93, 5)
-skip css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/column-subgrid-button.html @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/column-subgrid-ignores-width-001.html @paint first difference at (58, 27)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/column-subgrid-writing-direction-003.html @paint first difference at (0, 19)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/column/grid-lanes-subgrid-002a.html @paint first difference at (16, 36)
@@ -5453,7 +5412,6 @@ skip css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/line-names/ro
 skip css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/line-names/row-line-names-017.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/overflow-hidden-does-not-prohibit-subgrid.html @paint first difference at (108, 27)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-subgrid-abs-pos-002.html @paint first difference at (32, 46)
-skip css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-subgrid-button.html @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-subgrid-ignores-height-001.html @paint first difference at (8, 77)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row-subgrid-standalone-column-axis-size-001.html @paint first difference at (108, 27)
 fail css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/row/grid-lanes-subgrid-001a.html @paint first difference at (408, 4)
@@ -5760,7 +5718,6 @@ fail css/css-grid/subgrid/subgrid-baseline-002.html @paint first difference at (
 fail css/css-grid/subgrid/subgrid-baseline-003.html @paint first difference at (0, 0)
 fail css/css-grid/subgrid/subgrid-baseline-004.html @paint first difference at (0, 0)
 fail css/css-grid/subgrid/subgrid-baseline-012.html @paint first difference at (108, 27)
-skip css/css-grid/subgrid/subgrid-button.html @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-grid/subgrid/subgrid-item-block-size-001.html @paint first difference at (0, 0)
 fail css/css-grid/subgrid/subgrid-item-with-margin-left-auto.html @paint first difference at (728, 10)
 fail css/css-grid/subgrid/subgrid-no-items-on-edges-002.html @paint first difference at (8, 127)
@@ -6520,8 +6477,7 @@ fail css/css-lists/li-value-reversed-006d.html @paint first difference at (11, 9
 fail css/css-lists/li-value-reversed-006e.html @paint first difference at (11, 9)
 fail css/css-lists/li-value-reversed-007b.html @wpt.reftest not triaged
 fail css/css-lists/list-item-definition.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <img>
-skip css/css-lists/list-marker-alignment.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-lists/list-marker-symbol-bidi.html @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-lists/list-marker-symbol-bidi.html @paint first difference
 fail css/css-lists/list-style-type-decimal-vertical-lr.html @paint first difference at (29, 10)
 fail css/css-lists/list-style-type-decimal-vertical-rl.html @paint first difference at (29, 10)
 fail css/css-lists/list-style-type-string-002.html @wpt.reftest first difference
@@ -6530,7 +6486,6 @@ fail css/css-lists/list-style-type-string-005a.html @wpt.reftest first differenc
 fail css/css-lists/list-style-type-string-005b.html @paint first difference at (233, 5)
 fail css/css-lists/list-style-type-string-006.html @wpt.reftest first difference
 fail css/css-lists/list-style-type-string-007.html @paint first difference at (188, 18)
-skip css/css-lists/list-type-none-style-image.html @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-lists/marker-counter.html @paint first difference at (130, 105)
 skip css/css-lists/marker-dynamic-content-change.html @paint 1 case not rendered: a page runs a script
 fail css/css-lists/nested-marker-dynamic.html @paint first difference at (16, 10)
@@ -6810,8 +6765,8 @@ fail css/css-multicol/intrinsic-width-change-column-count.html @paint first diff
 fail css/css-multicol/large-actual-column-count.html @paint first difference at (8, 27)
 fail css/css-multicol/max-height-stretch-relayout.html @paint first difference at (8, 0)
 fail css/css-multicol/moz-multicol3-column-balancing-break-inside-avoid-1.html @paint first difference at (51, 0)
-skip css/css-multicol/multicol-block-no-clip-001.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-multicol/multicol-block-no-clip-002.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-multicol/multicol-block-no-clip-001.xht @paint first difference
+fail css/css-multicol/multicol-block-no-clip-002.xht @paint first difference
 fail css/css-multicol/multicol-break-000.xht @paint first difference
 fail css/css-multicol/multicol-break-001.xht @paint first difference
 fail css/css-multicol/multicol-breaking-000.html @paint first difference at (8, 0)
@@ -6828,7 +6783,6 @@ fail css/css-multicol/multicol-breaking-nobackground-003.html @paint first diffe
 fail css/css-multicol/multicol-breaking-nobackground-004.html @paint first difference at (215, 1)
 fail css/css-multicol/multicol-breaking-nobackground-005.html @paint first difference at (13, 2)
 fail css/css-multicol/multicol-clip-scrolled-content-001.html @paint not triaged
-skip css/css-multicol/multicol-collapsing-001.xht @paint 1 case not rendered: a page has text (font: inherit)
 fail css/css-multicol/multicol-containing-002.xht @paint first difference
 fail css/css-multicol/multicol-count-002.xht @paint first difference
 fail css/css-multicol/multicol-count-computed-003.xht @paint first difference
@@ -6861,7 +6815,7 @@ fail css/css-multicol/multicol-inherit-003.xht @paint first difference
 fail css/css-multicol/multicol-list-item-002.html @paint first difference at (33, 8)
 fail css/css-multicol/multicol-margin-001.xht @paint first difference
 fail css/css-multicol/multicol-margin-003.html @paint first difference at (8, 0)
-skip css/css-multicol/multicol-margin-child-001.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-multicol/multicol-margin-child-001.xht @paint first difference
 fail css/css-multicol/multicol-nested-002.xht @paint first difference
 fail css/css-multicol/multicol-nested-005.xht @paint first difference
 fail css/css-multicol/multicol-nested-007.html @paint first difference at (8, 0)
@@ -6886,7 +6840,7 @@ fail css/css-multicol/multicol-nested-029.html @paint first difference at (12, 8
 fail css/css-multicol/multicol-nested-column-rule-002.html @paint first difference at (8, 0)
 fail css/css-multicol/multicol-nested-column-rule-003.html @paint first difference at (8, 0)
 fail css/css-multicol/multicol-nested-margin-001.xht @paint first difference
-skip css/css-multicol/multicol-nested-margin-002.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-multicol/multicol-nested-margin-002.xht @paint first difference
 fail css/css-multicol/multicol-nested-margin-003.xht @paint first difference
 fail css/css-multicol/multicol-nested-margin-004.xht @paint first difference
 fail css/css-multicol/multicol-nested-margin-005.xht @paint first difference
@@ -6914,9 +6868,9 @@ fail css/css-multicol/multicol-rule-shorthand-001.xht @paint first difference
 fail css/css-multicol/multicol-rule-shorthand-2.xht @paint first difference
 fail css/css-multicol/multicol-rule-stacking-001.xht @paint first difference
 fail css/css-multicol/multicol-scroll-content.html @paint first difference at (8, 0)
-skip css/css-multicol/multicol-span-000.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-multicol/multicol-span-all-001.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-multicol/multicol-span-all-002.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-multicol/multicol-span-000.xht @paint first difference
+fail css/css-multicol/multicol-span-all-001.xht @paint first difference
+fail css/css-multicol/multicol-span-all-002.xht @paint first difference
 fail css/css-multicol/multicol-span-all-003.xht @paint first difference
 fail css/css-multicol/multicol-span-all-005.html @paint first difference at (146, 0)
 fail css/css-multicol/multicol-span-all-006.html @paint first difference at (146, 0)
@@ -6947,21 +6901,21 @@ fail css/css-multicol/multicol-span-all-children-height-010.html @paint first di
 fail css/css-multicol/multicol-span-all-children-height-011.html @paint first difference at (8, 0)
 fail css/css-multicol/multicol-span-all-children-height-012.html @paint first difference at (8, 0)
 fail css/css-multicol/multicol-span-all-children-height-013.html @paint first difference at (8, 0)
-skip css/css-multicol/multicol-span-all-margin-001.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-multicol/multicol-span-all-margin-002.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-multicol/multicol-span-all-margin-bottom-001.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-multicol/multicol-span-all-margin-nested-001.xht @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-multicol/multicol-span-all-margin-nested-002.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-multicol/multicol-span-all-margin-001.xht @paint first difference
+fail css/css-multicol/multicol-span-all-margin-002.xht @paint first difference
+fail css/css-multicol/multicol-span-all-margin-bottom-001.xht @paint first difference
+fail css/css-multicol/multicol-span-all-margin-nested-001.xht @paint first difference
+fail css/css-multicol/multicol-span-all-margin-nested-002.xht @paint first difference
 fail css/css-multicol/multicol-span-all-margin-nested-firstchild-001.xht @paint first difference
 fail css/css-multicol/multicol-span-all-rule-001.html @paint first difference at (248, 0)
 fail css/css-multicol/multicol-span-all-rule-002.html @paint first difference
 fail css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-001.html @paint first difference at (8, 27)
 fail css/css-multicol/multicol-span-auto-size-in-vertical-writing-mode-002.html @paint first difference at (8, 27)
-skip css/css-multicol/multicol-span-float-001.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-multicol/multicol-span-float-001.xht @paint first difference
 fail css/css-multicol/multicol-span-float-002.html @paint first difference at (8, 0)
 fail css/css-multicol/multicol-span-float-003.html @paint first difference at (8, 8)
 fail css/css-multicol/multicol-span-float-004.html @paint first difference at (8, 27)
-skip css/css-multicol/multicol-span-none-001.xht @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-multicol/multicol-span-none-001.xht @paint first difference
 fail css/css-multicol/multicol-width-003.xht @paint first difference
 fail css/css-multicol/multicol-width-004.html @paint first difference at (9, 0)
 fail css/css-multicol/multicol-width-005.html @paint first difference at (9, 0)
@@ -7182,34 +7136,20 @@ fail css/css-overflow/line-clamp/line-clamp-balance-012.html @paint first differ
 fail css/css-overflow/line-clamp/line-clamp-baseline-001.html @paint first difference at (32, 89)
 fail css/css-overflow/line-clamp/line-clamp-dynamic-change-after-clean-content.html @paint first difference at (52, 27)
 fail css/css-overflow/line-clamp/line-clamp-dynamic-width-change.html @paint first difference at (52, 59)
-skip css/css-overflow/line-clamp/line-clamp-form-button-001.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-button-002.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-button-003.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-button-004.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-button-005.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-button-006.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-button-007.html @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-overflow/line-clamp/line-clamp-form-button-001.tentative.html @paint first difference
+fail css/css-overflow/line-clamp/line-clamp-form-button-002.tentative.html @paint first difference
+fail css/css-overflow/line-clamp/line-clamp-form-button-003.tentative.html @paint first difference
+fail css/css-overflow/line-clamp/line-clamp-form-button-005.html @paint first difference
+fail css/css-overflow/line-clamp/line-clamp-form-button-006.tentative.html @paint first difference
+fail css/css-overflow/line-clamp/line-clamp-form-button-007.html @paint first difference
 skip css/css-overflow/line-clamp/line-clamp-form-button-008.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-overflow/line-clamp/line-clamp-form-fieldset-001.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-fieldset-002.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-fieldset-003.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-fieldset-004.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-overflow/line-clamp/line-clamp-form-fieldset-001.tentative.html @paint first difference
+fail css/css-overflow/line-clamp/line-clamp-form-fieldset-002.tentative.html @paint first difference
+fail css/css-overflow/line-clamp/line-clamp-form-fieldset-003.tentative.html @paint first difference
+fail css/css-overflow/line-clamp/line-clamp-form-fieldset-004.tentative.html @paint first difference
 skip css/css-overflow/line-clamp/line-clamp-form-input-001.tentative.html @paint 1 case not rendered: both pages paint the same color
-skip css/css-overflow/line-clamp/line-clamp-form-input-002.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-input-003.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-input-004.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-output-001.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-output-002.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-output-003.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-output-004.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-select-001.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-select-002.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-select-003.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-select-004.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-textarea-001.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-textarea-002.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-textarea-003.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
-skip css/css-overflow/line-clamp/line-clamp-form-textarea-004.tentative.html @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-overflow/line-clamp/line-clamp-form-input-003.tentative.html @paint first difference
+fail css/css-overflow/line-clamp/line-clamp-form-select-001.tentative.html @paint first difference
 fail css/css-overflow/line-clamp/line-clamp-intrinsic-size-003.html @paint first difference at (29, 106)
 fail css/css-overflow/line-clamp/line-clamp-intrinsic-size-004.html @paint first difference at (29, 106)
 fail css/css-overflow/line-clamp/line-clamp-text-overflow-001.html @paint first difference at (356, 49)
@@ -7372,7 +7312,7 @@ fail css/css-overflow/scroll-markers/scroll-buttons-003.html @paint first differ
 fail css/css-overflow/scroll-markers/scroll-buttons-004.html @paint first difference at (8, 27)
 fail css/css-overflow/scroll-markers/scroll-buttons-appearance.html @paint first difference at (116, 49)
 fail css/css-overflow/scroll-markers/scroll-buttons-contents-appearance.html @paint first difference at (59, 9)
-skip css/css-overflow/scroll-markers/scroll-buttons-counter-appearance.html @paint 1 case not rendered: a page has text (font: unset)
+fail css/css-overflow/scroll-markers/scroll-buttons-counter-appearance.html @paint first difference
 fail css/css-overflow/scroll-markers/scroll-buttons-disabled-rtl.html @paint first difference at (0, 300)
 fail css/css-overflow/scroll-markers/scroll-buttons-disabled-snapping.html @paint first difference at (0, 90)
 fail css/css-overflow/scroll-markers/scroll-buttons-disabled-vertical-ltr.html @paint first difference at (0, 300)
@@ -7493,12 +7433,12 @@ fail css/css-overflow/text-overflow-scroll-vertical-rl-001.html @paint first dif
 fail css/css-overflow/text-overflow-scroll-vertical-rl-rtl-001.html @paint first difference at (108, 27)
 fail css/css-overflow/text-overflow-string-001.html @paint first difference at (128, 49)
 fail css/css-overflow/text-overflow-string-002.html @paint first difference at (38, 30)
-fail css/css-overflow/text-overflow-string-003.html @paint 1 case not rendered: a page has text (font: emoji-test)
+fail css/css-overflow/text-overflow-string-003.html @paint first difference
 fail css/css-overflow/text-overflow-string-004.html @paint first difference at (120, 41)
-fail css/css-overflow/text-overflow-string-005.html @paint 1 case not rendered: a page has text (font: mplus-test)
-fail css/css-overflow/text-overflow-string-006.html @paint 1 case not rendered: a page has text (font: mplus-test)
-fail css/css-overflow/text-overflow-string-007.html @paint 1 case not rendered: a page has text (font: mplus-test)
-fail css/css-overflow/text-overflow-string-008.html @paint 1 case not rendered: a page has text (font: mplus-test)
+fail css/css-overflow/text-overflow-string-005.html @paint first difference
+fail css/css-overflow/text-overflow-string-006.html @paint first difference
+fail css/css-overflow/text-overflow-string-007.html @paint first difference
+fail css/css-overflow/text-overflow-string-008.html @paint first difference
 fail css/css-overflow/text-overflow-string-009.html @paint first difference at (128, 49)
 fail css/css-overflow/text-overflow-string-010.html @paint first difference at (128, 49)
 fail css/css-overflow/text-overflow-string-011.html @paint first difference at (128, 49)
@@ -8087,11 +8027,11 @@ skip css/css-pseudo/marker-content-017.html @paint 1 case not rendered: a page n
 fail css/css-pseudo/marker-content-024.html @paint first difference at (0, 0)
 skip css/css-pseudo/marker-display-dynamic-001.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-pseudo/marker-font-properties.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-pseudo/marker-font-variant-numeric-normal.html @paint 1 case not rendered: a page has text (font: Exo)
+fail css/css-pseudo/marker-font-variant-numeric-normal.html @paint first difference
 fail css/css-pseudo/marker-hyphens.html @paint first difference at (10, 10)
 skip css/css-pseudo/marker-inherit-values.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-pseudo/marker-line-break.html @paint first difference at (10, 29)
-skip css/css-pseudo/marker-line-height.html @paint 1 case not rendered: a page has text (font: inherit)
+fail css/css-pseudo/marker-line-height.html @paint first difference
 fail css/css-pseudo/marker-list-style-position.html @paint first difference at (9, 87)
 fail css/css-pseudo/marker-overflow-wrap.html @paint first difference at (10, 29)
 fail css/css-pseudo/marker-text-combine-upright-002.html @paint first difference at (0, 0)
@@ -8210,7 +8150,7 @@ fail css/css-ruby/ruby-inlinize-blocks-003.html @paint not triaged
 fail css/css-ruby/ruby-inlinize-blocks-004.html @paint first difference at (16, 8)
 fail css/css-ruby/ruby-inlinize-recursive-simple.html @paint first difference at (84, 9)
 fail css/css-ruby/ruby-intra-level-whitespace-003.html @wpt.reftest not triaged
-skip css/css-ruby/ruby-lang-specific-style-001.html @paint 1 case not rendered: a page has text (font: !important)
+fail css/css-ruby/ruby-lang-specific-style-001.html @paint first difference
 fail css/css-ruby/ruby-line-break-suppression-001.html @paint first difference at (17, 9)
 fail css/css-ruby/ruby-line-break-suppression-003.html @paint first difference at (21, 9)
 fail css/css-ruby/ruby-line-break-suppression-005.html @paint first difference at (25, 17)
@@ -8952,7 +8892,7 @@ fail css/css-tables/table-cell-percent-height-row-groups-print.html @paint first
 fail css/css-tables/table-cell-percent-height-rowspan-fragmented-print.html @paint first difference at (0, 100)
 fail css/css-tables/table-cell-tiny-width-excess-width-distribution.html @paint first difference at (8, 27)
 fail css/css-tables/table-cell-width-0-excess-width-distribution.html @paint first difference at (288, 27)
-skip css/css-tables/table-cell-width-0.html @paint 1 case not rendered: a page has text (font: initial)
+fail css/css-tables/table-cell-width-0.html @paint first difference
 fail css/css-tables/table-has-box-sizing-border-box-001.html @paint first difference at (8, 27)
 fail css/css-tables/table-intrinsic-size-001.html @paint first difference at (8, 27)
 fail css/css-tables/table-intrinsic-size-002.html @paint first difference at (8, 27)
@@ -8982,16 +8922,13 @@ fail css/css-text-decor/ruby-text-decoration-01.html @paint first difference at 
 fail css/css-text-decor/text-combine-emphasis.html @paint the two pages are identical
 fail css/css-text-decor/text-decoration-decorating-box-001.html @paint not triaged
 fail css/css-text-decor/text-decoration-decorating-box-002.html @paint first difference at (58, 87)
-skip css/css-text-decor/text-decoration-dotted-001.html @paint 1 case not rendered: a page has text (font: Arial)
-skip css/css-text-decor/text-decoration-dotted-002.html @paint 1 case not rendered: a page has text (font: Arial)
 fail css/css-text-decor/text-decoration-inset-003.html @paint not triaged
 fail css/css-text-decor/text-decoration-inset-005.html @paint not triaged
 fail css/css-text-decor/text-decoration-inset-006.html @paint not triaged
-skip css/css-text-decor/text-decoration-inset-007.html @paint 1 case not rendered: a page has text (font: times)
-skip css/css-text-decor/text-decoration-inset-008.html @paint 1 case not rendered: a page has text (font: times)
+fail css/css-text-decor/text-decoration-inset-008.html @paint first difference
 fail css/css-text-decor/text-decoration-inset-009.html @paint not triaged
 fail css/css-text-decor/text-decoration-inset-010.html @paint the two pages are identical
-skip css/css-text-decor/text-decoration-inset-011.html @paint 1 case not rendered: a page has text (font: times)
+fail css/css-text-decor/text-decoration-inset-011.html @paint first difference
 fail css/css-text-decor/text-decoration-inset-012.html @paint not triaged
 fail css/css-text-decor/text-decoration-inset-013.html @paint not triaged
 fail css/css-text-decor/text-decoration-inset-017.html @paint first difference
@@ -9149,16 +9086,15 @@ fail css/css-text-decor/text-shadow/basic-opacity.html @paint first difference a
 fail css/css-text-decor/text-shadow/basic.html @paint first difference at (55, 34)
 fail css/css-text-decor/text-shadow/blur.html @paint the two pages are identical
 fail css/css-text-decor/text-shadow/color-inherit.html @paint first difference at (49, 28)
-skip css/css-text-decor/text-shadow/currentcolor.html @paint 1 case not rendered: a page has text (font: Georgia)
 fail css/css-text-decor/text-shadow/decorations-multiple-zorder.html @paint first difference at (68, 20)
 fail css/css-text-decor/text-shadow/multiple-noblur.html @paint first difference at (46, 25)
 fail css/css-text-decor/text-shadow/quirks-decor-noblur.html @paint first difference at (46, 25)
 fail css/css-text-decor/text-shadow/standards-decor-noblur-2.html @paint first difference at (158, 32)
 fail css/css-text-decor/text-shadow/standards-decor-noblur.html @paint first difference at (46, 25)
-skip css/css-text-decor/text-shadow/svg-fill-none.html @paint 1 case not rendered: a page has text (font: Arial)
-skip css/css-text-decor/text-shadow/svg-fill-opacity.html @paint 1 case not rendered: a page has text (font: Arial)
-skip css/css-text-decor/text-shadow/svg-stroke-dasharray.html @paint 1 case not rendered: a page has text (font: Arial)
-skip css/css-text-decor/text-shadow/svg-stroke.html @paint 1 case not rendered: a page has text (font: Arial)
+skip css/css-text-decor/text-shadow/svg-fill-none.html @paint 1 case not rendered: both pages paint the same color
+skip css/css-text-decor/text-shadow/svg-fill-opacity.html @paint 1 case not rendered: both pages paint the same color
+skip css/css-text-decor/text-shadow/svg-stroke-dasharray.html @paint 1 case not rendered: both pages paint the same color
+skip css/css-text-decor/text-shadow/svg-stroke.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-text-decor/text-shadow/text-shadow-emoji-transparent.html @paint first difference at (42, 20)
 fail css/css-text-decor/text-underline-offset-002.html @paint first difference at (72, 43)
 fail css/css-text-decor/text-underline-offset-decorating-element.html @paint first difference at (8, 78)
@@ -9174,10 +9110,6 @@ fail css/css-text-decor/text-underline-offset-zero-position.html @paint first di
 skip css/css-text-decor/text-underline-position-vertical-ja.html @paint 1 case not rendered: a page has text (font: Arial)
 fail css/css-text-decor/text-underline-position-vertical.html @paint first difference at (8, 8)
 fail css/css-text/bidi/bidi-lines-002.html @paint first difference at (87, 90)
-skip css/css-text/bidi/bidi-plaintext-001.html @paint 1 case not rendered: a page has text (font: Arial)
-skip css/css-text/bidi/bidi-plaintext-002.html @paint 1 case not rendered: a page has text (font: Arial)
-skip css/css-text/bidi/bidi-plaintext-003.html @paint 1 case not rendered: a page has text (font: Arial)
-skip css/css-text/bidi/bidi-plaintext-004.html @paint 1 case not rendered: a page has text (font: Arial)
 fail css/css-text/bidi/empty-span-001.html @paint first difference at (12, 29)
 fail css/css-text/boundary-shaping/boundary-shaping-002.html @paint not triaged
 skip css/css-text/boundary-shaping/boundary-shaping-009.html @paint 1 case not rendered: both pages paint the same color
@@ -9237,7 +9169,6 @@ fail css/css-text/letter-spacing/letter-spacing-206.html @paint first difference
 fail css/css-text/letter-spacing/letter-spacing-212.html @paint first difference at (48, 66)
 fail css/css-text/letter-spacing/letter-spacing-animating-font-size.html @paint first difference at (13, 29)
 fail css/css-text/letter-spacing/letter-spacing-animating-letter-spacing.html @paint first difference at (20, 29)
-skip css/css-text/letter-spacing/letter-spacing-bengali-yaphala-001.html @paint 1 case not rendered: a page has text (font: Bangla)
 fail css/css-text/letter-spacing/letter-spacing-bidi-003.xht @paint first difference
 fail css/css-text/letter-spacing/letter-spacing-bidi-004.xht @paint first difference
 fail css/css-text/letter-spacing/letter-spacing-bidi-005.xht @paint first difference
@@ -9345,7 +9276,7 @@ skip css/css-text/shaping/shaping_lig-000.html @paint 1 case not rendered: a pag
 fail css/css-text/tab-size/tab-size-block-ancestor.html @paint first difference at (23, 87)
 fail css/css-text/tab-size/tab-size-inheritance-001.html @paint first difference at (58, 27)
 fail css/css-text/tab-size/tab-size-integer-004.html @paint first difference at (24, 31)
-fail css/css-text/tab-size/tab-size-integer-005.html @paint 1 case not rendered: a page has text (font: without-space)
+fail css/css-text/tab-size/tab-size-integer-005.html @paint first difference
 fail css/css-text/tab-size/tab-size-spacing-001.html @paint first difference at (8, 27)
 fail css/css-text/text-align/text-align-end-016.html @paint first difference at (29, 92)
 fail css/css-text/text-align/text-align-justify-005.html @paint not triaged
@@ -9441,7 +9372,6 @@ fail css/css-text/text-spacing-trim/text-spacing-trim-dynamic-001.html @paint fi
 fail css/css-text/text-spacing-trim/text-spacing-trim-end-001.html @paint first difference at (69, 6)
 fail css/css-text/text-spacing-trim/text-spacing-trim-end-span-001.html @paint first difference at (149, 6)
 fail css/css-text/text-spacing-trim/text-spacing-trim-fallback-001.html @paint first difference at (10, 32)
-skip css/css-text/text-spacing-trim/text-spacing-trim-fallback-002.html @paint 1 case not rendered: a page has text (font: Arial)
 fail css/css-text/text-spacing-trim/text-spacing-trim-space-all-001.html @paint first difference at (29, 6)
 fail css/css-text/text-spacing-trim/text-spacing-trim-start-002.html @paint first difference at (74, 8)
 skip css/css-text/text-stroke-width-subpixel.html @paint 1 case not rendered: both pages paint the same color
@@ -9453,15 +9383,13 @@ skip css/css-text/text-transform/text-transform-capitalize-007.html @paint 1 cas
 skip css/css-text/text-transform/text-transform-capitalize-009.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-capitalize-010.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-capitalize-011.html @paint 1 case not rendered: a page needs a resource: url()
-skip css/css-text/text-transform/text-transform-capitalize-014.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-capitalize-016.html @paint 1 case not rendered: a page has text (font: Gentium)
+fail css/css-text/text-transform/text-transform-capitalize-016.html @paint first difference
 skip css/css-text/text-transform/text-transform-capitalize-018.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-capitalize-020.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-capitalize-022.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-capitalize-024.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-capitalize-026.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-capitalize-030.html @paint 1 case not rendered: a page needs a resource: url()
-skip css/css-text/text-transform/text-transform-capitalize-031.html @paint 1 case not rendered: a page has text (font: Doulos)
 fail css/css-text/text-transform/text-transform-fullwidth-001.xht @paint first difference
 fail css/css-text/text-transform/text-transform-fullwidth-009.html @paint first difference at (18, 206)
 fail css/css-text/text-transform/text-transform-fullwidth-010.html @paint first difference at (91, 410)
@@ -9469,15 +9397,14 @@ fail css/css-text/text-transform/text-transform-fullwidth-011.html @paint first 
 fail css/css-text/text-transform/text-transform-fullwidth-012.html @paint first difference at (11, 10)
 fail css/css-text/text-transform/text-transform-letter-spacing-002.html @paint first difference at (34, 66)
 fail css/css-text/text-transform/text-transform-multiple-001.html @paint first difference at (151, 28)
-skip css/css-text/text-transform/text-transform-tailoring-001.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-tailoring-001a.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-tailoring-002.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-tailoring-002a.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-tailoring-003.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-tailoring-004.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-tailoring-005.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-tailoring-document-lang-dynamic.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-tailoring-dynamic.html @paint 1 case not rendered: a page has text (font: Gentium)
+fail css/css-text/text-transform/text-transform-tailoring-001.html @paint first difference
+fail css/css-text/text-transform/text-transform-tailoring-001a.html @paint first difference
+fail css/css-text/text-transform/text-transform-tailoring-002.html @paint first difference
+fail css/css-text/text-transform/text-transform-tailoring-002a.html @paint first difference
+fail css/css-text/text-transform/text-transform-tailoring-003.html @paint first difference
+fail css/css-text/text-transform/text-transform-tailoring-005.html @paint first difference
+fail css/css-text/text-transform/text-transform-tailoring-document-lang-dynamic.html @paint first difference
+fail css/css-text/text-transform/text-transform-tailoring-dynamic.html @paint first difference
 skip css/css-text/text-transform/text-transform-upperlower-001.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-upperlower-002.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-upperlower-003.html @paint 1 case not rendered: a page needs a resource: url()
@@ -9490,10 +9417,7 @@ skip css/css-text/text-transform/text-transform-upperlower-009.html @paint 1 cas
 skip css/css-text/text-transform/text-transform-upperlower-010.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-upperlower-011.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-upperlower-012.html @paint 1 case not rendered: a page needs a resource: url()
-skip css/css-text/text-transform/text-transform-upperlower-014.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-upperlower-015.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-upperlower-016.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-upperlower-017.html @paint 1 case not rendered: a page has text (font: Gentium)
+fail css/css-text/text-transform/text-transform-upperlower-016.html @paint first difference
 skip css/css-text/text-transform/text-transform-upperlower-018.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-upperlower-019.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-upperlower-020.html @paint 1 case not rendered: a page needs a resource: url()
@@ -9508,8 +9432,8 @@ skip css/css-text/text-transform/text-transform-upperlower-030.html @paint 1 cas
 skip css/css-text/text-transform/text-transform-upperlower-031.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-upperlower-033.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-upperlower-034.html @paint 1 case not rendered: a page needs a resource: url()
-skip css/css-text/text-transform/text-transform-upperlower-035.html @paint 1 case not rendered: a page has text (font: Gentium)
-skip css/css-text/text-transform/text-transform-upperlower-038.html @paint 1 case not rendered: a page has text (font: Gentium)
+fail css/css-text/text-transform/text-transform-upperlower-035.html @paint first difference
+fail css/css-text/text-transform/text-transform-upperlower-038.html @paint first difference
 skip css/css-text/text-transform/text-transform-upperlower-039.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-upperlower-040.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-text/text-transform/text-transform-upperlower-041.html @paint 1 case not rendered: a page needs a resource: url()
@@ -10582,7 +10506,6 @@ fail css/css-values/ch-unit-018.html @paint first difference at (108, 37)
 skip css/css-values/ch-unit-019.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-values/ex-unit-002.html @paint first difference at (108, 37)
 fail css/css-values/ex-unit-003.html @paint first difference at (108, 37)
-skip css/css-values/ex-unit-004.html @paint 1 case not rendered: a page has text (font: Arial)
 skip css/css-values/ic-unit-001.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-values/ic-unit-002.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-values/ic-unit-003.html @paint 1 case not rendered: a page needs a resource: url()
@@ -10687,9 +10610,9 @@ skip css/css-variables/variable-declaration-15.html @paint 1 case not rendered: 
 skip css/css-variables/variable-declaration-16.html @paint 1 case not rendered: a page has text (font: var(--a))
 skip css/css-variables/variable-declaration-17.html @paint 1 case not rendered: a page has text (font: var(--a))
 skip css/css-variables/variable-declaration-18.html @paint 1 case not rendered: a page has text (font: var(--a))
-skip css/css-variables/variable-external-font-face-01.html @paint 1 case not rendered: a page has text (font: MyTestFontName)
-skip css/css-variables/variable-font-face-01.html @paint 1 case not rendered: a page has text (font: MyTestFontName)
-skip css/css-variables/variable-font-face-02.html @paint 1 case not rendered: a page has text (font: MyTestFontName)
+fail css/css-variables/variable-external-font-face-01.html @paint first difference
+fail css/css-variables/variable-font-face-01.html @paint first difference
+fail css/css-variables/variable-font-face-02.html @paint first difference
 fail css/css-variables/variable-generated-content-dynamic-001.html @paint first difference at (9, 10)
 skip css/css-variables/variable-reference-34.html @paint 1 case not rendered: a page needs a resource: url()
 skip css/css-variables/variable-reference-35.html @paint 1 case not rendered: a page needs a resource: url()
@@ -11764,8 +11687,8 @@ fail css/css-writing-modes/margin-collapse-vrl-022.xht @paint first difference
 fail css/css-writing-modes/margin-collapse-vrl-024.xht @paint first difference
 fail css/css-writing-modes/margin-collapse-vrl-030.xht @paint first difference
 fail css/css-writing-modes/margin-collapse-vrl-036.xht @paint first difference
-skip css/css-writing-modes/mongolian-orientation-001.html @paint 1 case not rendered: a page has text (font: Mongolian)
-skip css/css-writing-modes/mongolian-orientation-002.html @paint 1 case not rendered: a page has text (font: Mongolian)
+skip css/css-writing-modes/mongolian-orientation-001.html @paint 1 case not rendered: a page has text (font: Mongolian White)
+skip css/css-writing-modes/mongolian-orientation-002.html @paint 1 case not rendered: a page has text (font: Mongolian White)
 skip css/css-writing-modes/mongolian-span-001.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-writing-modes/nested-orthogonal-001.html @paint first difference at (108, 27)
 fail css/css-writing-modes/normal-flow-overconstrained-vlr-003.xht @paint first difference
@@ -12385,7 +12308,7 @@ skip css/printing/number-input-link-crash-print.html @paint 1 case not rendered:
 skip css/printing/page-overflow-crash-print.html @paint 1 case not rendered: both pages paint the same color
 fail css/printing/paused-animations-print.html @paint first difference at (9, 9)
 fail css/printing/pseudo-animations-print.html @paint first difference at (9, 9)
-skip css/printing/select-combobox-print.html @paint 1 case not rendered: a page has text (font: inherit)
+fail css/printing/select-combobox-print.html @paint first difference
 skip css/printing/table-overflow-quirks-frameset-crash-print.html @paint 1 case not rendered: both pages paint the same color
 skip css/printing/text-shadow-blur-print.html @paint 1 case not rendered: both pages paint the same color
 fail css/printing/transition-in-media-print.tentative.html @paint first difference at (18, 9)
@@ -12398,8 +12321,8 @@ fail css/selectors/featureless-003.html @paint first difference at (8, 27)
 fail css/selectors/featureless-004.html @paint first difference at (8, 27)
 fail css/selectors/featureless-005.html @paint first difference at (8, 27)
 fail css/selectors/first-letter-flag-001.html @paint first difference at (90, 31)
-skip css/selectors/first-line-bidi-001.html @paint 1 case not rendered: a page has text (font: arial)
-skip css/selectors/first-line-bidi-002.html @paint 1 case not rendered: a page has text (font: arial)
+fail css/selectors/first-line-bidi-001.html @paint first difference
+fail css/selectors/first-line-bidi-002.html @paint first difference
 fail css/selectors/focus-within-001.html @paint first difference at (8, 46)
 fail css/selectors/focus-within-002.html @paint first difference at (8, 46)
 fail css/selectors/focus-within-003.html @paint 1 case not rendered: a page runs a script

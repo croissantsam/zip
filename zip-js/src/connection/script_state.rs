@@ -33,7 +33,8 @@ pub(crate) fn load_script_source(
     } else {
         let request = crate::ScriptRequest {
             url,
-            referrer: (!page.is_empty()).then_some(page),
+            client: (!page.is_empty()).then(|| page.to_owned()),
+            referrer: (!page.is_empty()).then(|| page.to_owned()),
             referrer_policy: if policy.is_empty() {
                 "strict-origin-when-cross-origin".to_owned()
             } else {

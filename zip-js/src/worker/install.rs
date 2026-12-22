@@ -117,6 +117,7 @@ pub(super) fn load_worker_script(
     }
     let request = crate::ScriptRequest {
         url: url.to_owned(),
+        client: referrer.map(str::to_owned),
         referrer: referrer.map(str::to_owned),
         referrer_policy: referrer_policy.to_owned(),
         credentials: credentials.to_owned(),

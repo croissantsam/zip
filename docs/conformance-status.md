@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 23,247 of 64,648 test files pass whole = 35.9 %.**
+**WPT progress: 23,264 of 64,648 test files pass whole = 36.0 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,8 +26,8 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 23,247 | 35.9 % | — |
-| Fail | 34,329 | 53.1 % | 82.9 % |
+| Pass whole | 23,264 | 36.0 % | — |
+| Fail | 34,312 | 53.1 % | 82.9 % |
 | Skip | 6,922 | 10.7 % | 16.7 % |
 | Not run | 150 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
@@ -41,7 +41,7 @@ has no runner yet.
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `css/` reftests | 26,320 | 8,209 | 15,064 | 2,898 | 149 | 18,111 | 43.6 % |
 | `scroll-animations/` | 271 | 4 | 230 | 37 | 0 | 267 | 0.6 % |
-| 217 other long-tail areas | 8,038 | 738 | 6,810 | 490 | 0 | 7,300 | 17.6 % |
+| 217 other long-tail areas | 8,038 | 740 | 6,808 | 490 | 0 | 7,298 | 17.6 % |
 | `css/` testharness | 8,522 | 926 | 7,153 | 443 | 0 | 7,596 | 18.3 % |
 | `html/` outside parser | 8,949 | 3,676 | 3,401 | 1,872 | 0 | 5,273 | 12.7 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
@@ -53,7 +53,7 @@ has no runner yet.
 | `shadow-dom/` | 396 | 79 | 289 | 28 | 0 | 317 | 0.8 % |
 | `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.8 % |
 | `service-workers/` | 278 | 3 | 274 | 1 | 0 | 275 | 0.7 % |
-| `fetch/` | 278 | 76 | 191 | 11 | 0 | 202 | 0.5 % |
+| `fetch/` | 278 | 91 | 176 | 11 | 0 | 187 | 0.5 % |
 | `xhr/` | 245 | 159 | 86 | 0 | 0 | 86 | 0.2 % |
 | `dom/` | 693 | 582 | 105 | 5 | 1 | 111 | 0.3 % |
 | `wasm/` | 323 | 223 | 100 | 0 | 0 | 100 | 0.2 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **23,247** | **34,329** | **6,922** | **150** | **41,401** | 100 % |
+| **Total** | **64,648** | **23,264** | **34,312** | **6,922** | **150** | **41,384** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -82,7 +82,7 @@ WebDriver fail or skip with a recorded reason:
 | `scroll-animations/` | 271 | 4 | 230 | 37 | 0 | 267 | 0.6 % |
 | `wai-aria/` | 270 | 0 | 270 | 0 | 0 | 270 | 0.6 % |
 | `trusted-types/` | 235 | 19 | 215 | 1 | 0 | 216 | 0.5 % |
-| `workers/` | 232 | 222 | 10 | 0 | 0 | 10 | 0.0 % |
+| `workers/` | 232 | 224 | 8 | 0 | 0 | 8 | 0.0 % |
 | `webrtc/` | 225 | 1 | 224 | 0 | 0 | 224 | 0.5 % |
 | `custom-elements/` | 212 | 48 | 160 | 4 | 0 | 164 | 0.4 % |
 | `speculation-rules/` | 211 | 0 | 211 | 0 | 0 | 211 | 0.5 % |
@@ -297,7 +297,7 @@ WebDriver fail or skip with a recorded reason:
 | `web-monetization/` | 1 | 0 | 1 | 0 | 0 | 1 | 0.0 % |
 | `webrtc-ice/` | 1 | 0 | 1 | 0 | 0 | 1 | 0.0 % |
 | `webtransport/` | 1 | 0 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Long-tail areas (218)** | **8,309** | **742** | **7,040** | **527** | **0** | **7,567** | 18.2 % |
+| **Long-tail areas (218)** | **8,309** | **744** | **7,038** | **527** | **0** | **7,565** | 18.3 % |
 
 The html5lib parser cases in `html/syntax/parsing/resources/*.dat` pass whole,
 and all 1,376 `url/` cases pass.
@@ -334,7 +334,9 @@ skipped file of the run. The transport parts pass whole (`fetch/api/headers/`,
 `fetch/content-length/`, `fetch/content-disposition/`,
 `fetch/content-encoding/`) or nearly, and `fetch/http-cache/` passes every
 file except the popup and post-patch cases. What is left falls into groups:
-connections are not reused, so `fetch/connection-pool/` times out;
+connections are not reused, so `fetch/connection-pool/` times out, and a
+streaming response occupies the single network worker, so aborting a live
+stream times out in `fetch/api/abort/`;
 `FetchLater` and compression dictionaries are not implemented; the `Sec-Fetch-*`
 headers now cover most generated element cases, and some `https:` metadata
 checks and a few CSS and image cases still fail. `stale-while-revalidate` serves

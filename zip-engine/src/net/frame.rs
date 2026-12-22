@@ -2,7 +2,9 @@
 
 use super::HttpNetwork;
 use zip_js::Response;
-use zip_net::{CredentialsRequestMode, FetchMetadata, HttpRequest, RedirectPolicy, RequestMode, Url};
+use zip_net::{
+    CredentialsRequestMode, FetchMetadata, HttpRequest, RedirectPolicy, RequestMode, Url,
+};
 
 impl HttpNetwork {
     /// Fetches one frame document with the client of the page.
@@ -33,9 +35,11 @@ impl HttpNetwork {
 
     /// Fetches one script with a referrer, its policy and a credentials mode.
     #[must_use]
+    #[allow(clippy::too_many_arguments)]
     pub fn fetch_script_referring(
         &self,
         url: &str,
+        client: Option<&str>,
         referrer: Option<&str>,
         referrer_policy: &str,
         credentials: &str,
@@ -54,14 +58,13 @@ impl HttpNetwork {
             "include" => CredentialsRequestMode::Include,
             _ => CredentialsRequestMode::SameOrigin,
         });
-        let page = page_origin(referrer);
+        let page = page_origin(client);
         let destination = if destination.is_empty() {
             "script"
         } else {
             destination
         };
-        let metadata =
-            FetchMetadata::for_request(page.clone(), url.as_str(), destination, false);
+        let metadata = FetchMetadata::for_request(page.clone(), url.as_str(), destination, false);
         request = request.with_fetch_metadata(metadata);
         let fetched = self
             .client

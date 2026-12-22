@@ -66,9 +66,9 @@ fn resolve_specifier(base: &str, specifier: &str) -> Option<String> {
 fn load_module_source(
     scope: &mut PinScope<'_, '_>,
     url: &str,
-    page: &str,
+    client: &str,
+    referrer: &str,
     policy: &str,
-    require_cors: bool,
     credentials: &str,
     destination: &str,
 ) -> Option<(String, String)> {
@@ -95,7 +95,8 @@ fn load_module_source(
     }
     let request = crate::ScriptRequest {
         url: url.to_owned(),
-        referrer: (!page.is_empty()).then(|| page.to_owned()),
+        client: (!client.is_empty()).then(|| client.to_owned()),
+        referrer: (!referrer.is_empty()).then(|| referrer.to_owned()),
         referrer_policy: if policy.is_empty() {
             "strict-origin-when-cross-origin".to_owned()
         } else {
@@ -110,15 +111,6 @@ fn load_module_source(
         mode: "cors".to_owned(),
     };
     let source = crate::load_script_resource(&request)?;
-    if require_cors {
-        let allowed = source
-            .allow_origin
-            .as_deref()
-            .is_some_and(|value| value.split(',').any(|token| token.trim() == "*"));
-        if !allowed {
-            return None;
-        }
-    }
     let final_url = if source.url.is_empty() {
         url.to_owned()
     } else {
@@ -279,8 +271,8 @@ fn resolve_module_callback<'s>(
         scope,
         &url,
         &env.page,
+        base,
         &env.policy,
-        false,
         &env.credentials,
         destination,
     )?;
@@ -439,46 +431,24 @@ fn dynamic_import<'s>(
     } else {
         page.clone()
     };
-    let debug = std::env::var_os("ZIP_MODULE_DEBUG").is_some();
     let Some(url) = resolve_specifier(&base, &specifier) else {
-        if debug {
-            eprintln!("dyn resolve failed spec={specifier:?} base={base:?} page={page:?}");
-        }
         reject_type_error(scope, resolver, "cannot resolve module");
         return Some(promise);
     };
-    if debug {
-        eprintln!("dyn spec={specifier:?} base={base:?} page={page:?} url={url}");
-    }
-    let page_is_opaque = page.is_empty()
-        || page.starts_with("data:")
-        || page.starts_with("blob:null/")
-        || Url::parse(&page)
-            .ok()
-            .and_then(|parsed| parsed.origin())
-            .is_none();
-    let require_cors = page_is_opaque && !url.starts_with("data:");
     if !mixed_allowed(scope, context, &url) {
-        if debug {
-            eprintln!("dyn mixed blocked {url}");
-        }
         reject_type_error(scope, resolver, "cannot load module");
         return Some(promise);
     }
     let destination = module_destination(&kind);
-    let loaded = load_module_source(
+    let Some((source, final_url)) = load_module_source(
         scope,
         &url,
         &page,
+        &base,
         &policy,
-        require_cors,
         &credentials,
         destination,
-    );
-    if debug {
-        eprintln!("dyn load {url} cors={require_cors} -> {}", loaded.is_some());
-    }
-    let Some((source, final_url)) = loaded else {
+    ) else {
         reject_type_error(scope, resolver, "cannot load module");
         return Some(promise);
     };
@@ -488,9 +458,6 @@ fn dynamic_import<'s>(
         kind.clone()
     };
     if !module_allowed(scope, context, &final_url, &check_kind) {
-        if debug {
-            eprintln!("dyn csp blocked {final_url} kind={check_kind}");
-        }
         reject_type_error(scope, resolver, "cannot load module");
         return Some(promise);
     }

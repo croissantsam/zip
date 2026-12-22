@@ -11,7 +11,9 @@ use super::chromium::Chrome;
 use super::links::Link;
 use super::need::{Need, page_need};
 use super::paths::is_svg_path;
-use super::resources::{inline_stylesheets, mono_font, xhtml_self_closing};
+use super::resources::{
+    inline_stylesheets, installed_families, mono_font, register_installed_fonts, xhtml_self_closing,
+};
 use super::script;
 use super::tree::{Fonts, Probe};
 use crate::{
@@ -86,14 +88,15 @@ pub(super) fn compare_case(
     // text, as it did before real fonts existed, so its passes stay exact. A
     // page that names no font draws its text with the default face of the
     // suite.
-    let ahem = matches!(test_probe.fonts(), Fonts::AhemOnly)
-        || matches!(reference_probe.fonts(), Fonts::AhemOnly);
+    let installed = installed_families(suite);
+    let ahem = matches!(test_probe.fonts(&installed), Fonts::AhemOnly)
+        || matches!(reference_probe.fonts(&installed), Fonts::AhemOnly);
     let default_font = if ahem { None } else { default_font(suite) };
     // With no default font the engine draws Ahem for every page, so a page
     // that names no family is drawable in the same pair as a page that names
     // Ahem. A named family the harness cannot load still keeps the skip.
     let allow_no_font = default_font.is_some() || ahem;
-    if let Some(detail) = undrawable_text(test_probe, &reference_probe, allow_no_font) {
+    if let Some(detail) = undrawable_text(test_probe, &reference_probe, allow_no_font, &installed) {
         return Outcome::Skip(format!("{TEXT} ({detail})"));
     }
 
@@ -239,15 +242,22 @@ impl<'a> Pixels<'a> {
 /// passes of `css-text/white-space` into passes that Chromium disproved. A
 /// pair where one page names Ahem has no default font, so the engine draws
 /// Ahem on both pages and a page with no declaration is allowed.
-fn undrawable_text(test: &Probe, reference: &Probe, default_font: bool) -> Option<String> {
+fn undrawable_text(
+    test: &Probe,
+    reference: &Probe,
+    default_font: bool,
+    installed: &[String],
+) -> Option<String> {
     for probe in [test, reference] {
         if !probe.has_text() {
             continue;
         }
-        match probe.fonts() {
+        match probe.fonts(installed) {
             Fonts::AhemOnly => {}
             Fonts::Other => {
-                let font = probe.other_font().unwrap_or_else(|| "unknown".to_owned());
+                let font = probe
+                    .other_font(installed)
+                    .unwrap_or_else(|| "unknown".to_owned());
                 return Some(format!("font: {font}"));
             }
             Fonts::None if default_font => {}
@@ -316,6 +326,7 @@ fn render(
     if let Some(data) = mono_font(suite) {
         page.add_font_family("monospace", data);
     }
+    register_installed_fonts(&mut page, suite, html);
     let suite_path = suite.to_path_buf();
     let page_path = path.to_owned();
     page.set_resource_loader(Some(Box::new(move |url| {

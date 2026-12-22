@@ -115,13 +115,10 @@ the current `.ts` sources. Cargo runs the build automatically through
 - A lint failure blocks the `typescript` CI job, together with `check`,
   `format:check` and `typecheck`.
 
-## Verify and pre-commit
+## Verify
 
 - `npm run verify` runs `format:check`, `lint`, `typecheck` and `check` in that
   order and stops at the first failure.
-- `.githooks/pre-commit` runs `npm run verify`. Enable it once per clone with
-  `git config core.hooksPath .githooks`. Use `git commit --no-verify` only for
-  an emergency; CI still runs the same checks.
 - CI runs the same four checks as separate steps in the `typescript` job.
 
 ## Formatting with Oxc

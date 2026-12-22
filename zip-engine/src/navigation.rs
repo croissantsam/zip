@@ -375,6 +375,7 @@ pub(crate) fn script_loader(network: SharedNetwork) -> ScriptLoader {
     Box::new(move |request: &ScriptRequest| {
         let response = network.fetch_script_referring(
             &request.url,
+            request.client.as_deref(),
             request.referrer.as_deref(),
             &request.referrer_policy,
             &request.credentials,

@@ -187,6 +187,10 @@ pub(super) fn load_frame_script_source(
     } else {
         let request = crate::ScriptRequest {
             url,
+            client: {
+                let page = arguments.get(1).to_rust_string_lossy(scope);
+                (!page.is_empty()).then_some(page)
+            },
             referrer: {
                 let page = arguments.get(1).to_rust_string_lossy(scope);
                 (!page.is_empty()).then_some(page)

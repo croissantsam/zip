@@ -92,7 +92,13 @@ pub struct ScriptSource {
 pub struct ScriptRequest {
     /// The URL of the script resource.
     pub url: String,
-    /// The URL of the document or worker that made the request.
+    /// The URL of the settings object that owns the request.
+    ///
+    /// Its origin decides the CORS check and the fetch metadata. A static
+    /// module import of a worker uses the outside settings that created the
+    /// worker; a dynamic import uses the worker itself.
+    pub client: Option<String>,
+    /// The URL of the document or script that made the request, for `Referer`.
     pub referrer: Option<String>,
     /// The referrer policy to apply, such as `no-referrer`.
     pub referrer_policy: String,

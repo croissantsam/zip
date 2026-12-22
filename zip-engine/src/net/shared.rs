@@ -35,9 +35,11 @@ impl SharedNetwork {
 
     /// Fetches one script with a referrer, its policy and a credentials mode.
     #[must_use]
+    #[allow(clippy::too_many_arguments)]
     pub fn fetch_script_referring(
         &self,
         url: &str,
+        client: Option<&str>,
         referrer: Option<&str>,
         referrer_policy: &str,
         credentials: &str,
@@ -46,6 +48,7 @@ impl SharedNetwork {
     ) -> Option<Response> {
         self.0.fetch_script_referring(
             url,
+            client,
             referrer,
             referrer_policy,
             credentials,

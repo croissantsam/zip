@@ -19,9 +19,9 @@ behavior.
 ## Where workers stands
 
 The record in [`conformance-status.md`](conformance-status.md) gives 232
-in-scope files in `workers/`: **222 pass, 10 fail, 0 skip** on 2026-12-22.
-The working tree has uncommitted worker, harness and expectation changes, so
-phase 0 must confirm the baseline and protect that work before any fix.
+in-scope files in `workers/`: **224 pass, 8 fail, 0 skip** after phase 1.
+The working tree still has uncommitted worker, harness and expectation
+changes from the earlier phases, so protect that work before any fix.
 
 What exists:
 
@@ -38,20 +38,18 @@ What exists:
 - `discover.rs` still skips every `.worker.js` file ("needs a worker runtime"),
   and `fetch_tests_from_worker` does not reach the page report.
 
-## The 10 in-scope failures
+## The 8 in-scope failures
 
 | Group | Files | What the cases check |
 |---|---|---|
 | Parallelism and termination | 5 | `Worker-creation-happens-in-parallel.https.html`, `Worker-postMessage-happens-in-parallel.https.html`, `Worker-terminate-forever.html`, `Worker-terminate-forever-during-evaluation.html`, `postMessage_block.https.html`: a worker runs while the page blocks, starts and sends in parallel with the page, and stops a forever loop in bounded time. |
-| Module data URL imports | 2 | `modules/dedicated-worker-import-data-url-cross-origin.html`, `modules/shared-worker-import-data-url-cross-origin.html`: static import obeys the outside settings (creator origin), dynamic import obeys the inside settings (opaque origin for a `data:` worker), and non-data cross-origin imports are blocked. |
 | Frame history navigation | 2 | `semantics/navigation/001.html` and `002.html`: iframe link click navigation, `history.back()` in the frame, the old document's title and message timestamps. Needs the joint frame/page history. |
 | Partitioned cookies | 1 | `shared-worker-partitioned-cookies.tentative.https.html`: `Partitioned` cookie visible in a shared worker through `fetch` and `importScripts`, plus the third-party window and frame support pages. |
 
 Outside the file score but the same root causes: the
-`same-site-cookies/*.window.js` files (cookie partitioning), the module
-`*.any.js`/`*.window.js` variants, the shared-worker in-flight and teardown
-window files, and the `support/` partition pages. They move with the group
-that owns the cause.
+`same-site-cookies/*.window.js` files (cookie partitioning), the
+shared-worker in-flight and teardown window files, and the `support/`
+partition pages. They move with the group that owns the cause.
 
 ## Rules, before any code
 
@@ -88,14 +86,16 @@ updated, and the new numbers in the report.
 
 ### Phase 1 — Module data URL cross-origin imports (2 files)
 
-- Fix the module loader so static imports of a `data:` module worker use the
-  creator's origin, dynamic imports use the worker's own (opaque) origin, and
-  a non-`data:` cross-origin import is blocked by the CORS check.
-- Gate: `--filter dedicated-worker-import-data-url-cross-origin`,
-  `--filter shared-worker-import-data-url-cross-origin`, then the
-  `dedicated-worker-import-data-url.any.js` and
-  `shared-worker-import-data-url.window.js` variants.
-- **Exit:** both in-scope files pass whole.
+- Status: **done** on 2026-12-22. All 24 `workers/modules/` files pass whole
+  (218 tests). `ScriptRequest` now carries a `client` URL whose origin decides
+  CORS separately from the `referrer` URL for `Referer`. Static module
+  imports use the worker's outside settings URL as the client and the
+  importing module's URL as the referrer; root module scripts pass the
+  creator URL as the outside settings, so a `data:` worker's static imports
+  use the creator origin. Dynamic imports use the worker itself as the client,
+  so a non-`data:` cross-origin import from an opaque worker is blocked by the
+  network CORS check.
+- **Exit:** met. Both in-scope files and both module variants pass.
 
 ### Phase 2 — Parallelism and termination (5 files)
 

@@ -29,8 +29,11 @@ CSS layout or the shell.
   script its text and response type. `worker_script_loader` gives a worker
   script and its `importScripts`
   their source. A `data:` worker script is decoded by this crate, and without a
-  loader a worker uses the script loader. Nothing here reads a file or a
-  socket.
+  loader a worker uses the script loader. A `ScriptRequest` gives the `client`
+  URL whose origin decides CORS and the `referrer` URL for the `Referer`
+  field. A static module import of a worker uses the outside settings URL as
+  its client and the importing module's URL as its referrer; a dynamic import
+  uses the worker itself as its client. Nothing here reads a file or a socket.
 - `Network`, `RealmHost::network`, `Request`, `Response`, `RequestId`, `NetError`: the
   transport under `fetch`. The host starts a request and reports its response;
   this crate owns the promise. Nothing here opens a socket. A `Request` carries
@@ -149,10 +152,6 @@ npm run typecheck # semantic check of every bundle
 npm run size     # fail when a TypeScript source exceeds 1000 lines
 npm run verify   # run format:check, lint, typecheck, check and size in order
 ```
-
-The tracked pre-commit hook in `.githooks/pre-commit` runs `npm run verify`.
-Enable it once per clone with `git config core.hooksPath .githooks` (or pass
-`--no-verify` to skip it).
 
 For an editor or language server, open `zip-js/tsconfig.json`. It includes the
 source files and `generated-types/*.d.ts` (WebIDL browser types and `__zip*`

@@ -174,6 +174,7 @@ fn worklet_load(
     let page = arguments.get(1).to_rust_string_lossy(scope);
     let request = crate::ScriptRequest {
         url,
+        client: (!page.is_empty()).then(|| page.clone()),
         referrer: (!page.is_empty()).then_some(page),
         referrer_policy: "strict-origin-when-cross-origin".to_owned(),
         credentials: "same-origin".to_owned(),

@@ -246,6 +246,7 @@ pub(super) fn script_source(
     let target = resolve_resource(origin, base, url)?;
     let response = network.fetch_script_referring(
         &target.url,
+        request.client.as_deref(),
         request.referrer.as_deref(),
         &request.referrer_policy,
         &request.credentials,

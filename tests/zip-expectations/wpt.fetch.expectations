@@ -278,4 +278,3 @@ fail fetch/stale-while-revalidate/revalidate-not-blocked-by-csp.html @fetch 1 te
 fail fetch/stale-while-revalidate/stale-image.html @fetch 1 test: image width is not loaded without an image decoder
 fail fetch/cross-origin-resource-policy/scheme-restriction.https.window.js @fetch 1 tests, 0 passed, 1 failed, 0 timed out
 fail fetch/stale-while-revalidate/stale-script.html @fetch 1 tests, 0 passed, 1 failed, 0 timed out
-fail fetch/metadata/generated/element-iframe.https.sub.html @fetch 20 tests, 19 passed, 1 failed, 0 timed out
