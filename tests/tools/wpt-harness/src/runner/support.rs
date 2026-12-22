@@ -1,6 +1,7 @@
 //! Header, no-sniff, loopback and time-limit helpers.
 
 use super::*;
+use std::cell::Cell;
 
 /// Returns every value of one header, joined as the Fetch standard joins a
 /// header list: with a comma and a space, in wire order.
@@ -43,13 +44,21 @@ pub(super) fn is_loopback_authority(authority: &str) -> bool {
 /// Default limit for one file, in seconds.
 pub(super) const DEFAULT_FILE_TIME_LIMIT: u64 = 300;
 
-/// Wall-clock limit for one file, in seconds. The run sets it from its options
-/// before a worker thread reads it.
-pub(super) static FILE_TIME_LIMIT_SECS: AtomicU64 = AtomicU64::new(DEFAULT_FILE_TIME_LIMIT);
+thread_local! {
+    /// Wall-clock limit for the file this worker thread runs, in seconds. The
+    /// worker sets it before it starts one file, so each file can have its own
+    /// limit while the workers run side by side.
+    static FILE_TIME_LIMIT_SECS: Cell<u64> = const { Cell::new(DEFAULT_FILE_TIME_LIMIT) };
+}
 
-/// Returns the wall-clock limit for one file.
+/// Sets the wall-clock limit for the file the current worker thread runs.
+pub(super) fn set_file_time_limit(seconds: u64) {
+    FILE_TIME_LIMIT_SECS.with(|limit| limit.set(seconds));
+}
+
+/// Returns the wall-clock limit for the current file.
 pub(super) fn file_time_limit() -> Duration {
-    Duration::from_secs(FILE_TIME_LIMIT_SECS.load(Ordering::Relaxed))
+    Duration::from_secs(FILE_TIME_LIMIT_SECS.with(Cell::get))
 }
 
 /// Reads the image files that the `img` elements of a document name.

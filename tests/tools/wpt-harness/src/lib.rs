@@ -10,6 +10,7 @@
 
 mod discover;
 mod http;
+mod limits;
 pub mod runner;
 mod scripts;
 

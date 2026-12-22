@@ -21,14 +21,14 @@ mod variants;
 use crate::discover::Candidate;
 use crate::discover::{Kind, discover};
 use crate::http::Server;
-use crate::runner::support::FILE_TIME_LIMIT_SECS;
+use crate::limits::short_limit;
 use crate::scripts::{Extraction, PageScript, extract, extract_xml, wrap_script_test};
 use std::error::Error;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -102,14 +102,14 @@ pub fn run_suite_with(
             directory: suite.join(directory),
         });
     }
-    FILE_TIME_LIMIT_SECS.store(options.file_time_limit.max(1), Ordering::Relaxed);
+    let run_limit = options.file_time_limit.max(1);
     let server = Arc::new(Server::start(suite.to_path_buf()).map_err(RunError::Server)?);
-    let limit = Duration::from_secs(options.file_time_limit.max(1));
     let mut outcomes = Vec::with_capacity(candidates.len());
     let jobs = options.jobs.clamp(1, candidates.len());
     if jobs == 1 {
         for candidate in &candidates {
             let started = Instant::now();
+            let limit = candidate_limit(&candidate.path, run_limit);
             let outcome = run_candidate_bounded(Arc::clone(&server), candidate.clone(), limit);
             report_progress(&outcome, started);
             outcomes.push(outcome);
@@ -130,6 +130,7 @@ pub fn run_suite_with(
                             break;
                         };
                         let started = Instant::now();
+                        let limit = candidate_limit(&candidate.path, run_limit);
                         let outcome =
                             run_candidate_bounded(Arc::clone(server), candidate.clone(), limit);
                         report_progress(&outcome, started);
@@ -155,6 +156,12 @@ pub fn run_suite_with(
     })
 }
 
+/// Returns the wall-clock limit of one file: the run limit, or the short limit
+/// of a file that waits on a capability the harness lacks.
+fn candidate_limit(path: &str, run_limit: u64) -> Duration {
+    Duration::from_secs(short_limit(path).map_or(run_limit, |short| short.min(run_limit)))
+}
+
 /// Runs one discovered file with a hard wall-clock bound.
 ///
 /// V8 termination stops running scripts, but a native calculation does not
@@ -170,6 +177,8 @@ fn run_candidate_bounded(
     let path = candidate.path.clone();
     let (sender, receiver) = channel();
     thread::spawn(move || {
+        // The deadline checks of the file read the limit of their own thread.
+        support::set_file_time_limit(limit.as_secs());
         let outcome = run_candidate(server.as_ref(), &candidate);
         let _ = sender.send(outcome);
     });

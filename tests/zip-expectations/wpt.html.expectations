@@ -3,11 +3,11 @@ suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 fail html/anonymous-iframe/anonymous-iframe-popup.tentative.https.window.js @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.6s
 fail html/anonymous-iframe/anonymous-window.tentative.https.window.js @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 1.3s
-fail html/anonymous-iframe/cache-storage.tentative.https.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/anonymous-iframe/cache-storage.tentative.https.window.js @wpt.html needs cross-origin windows and storage partitioning; stopped at 5s limit
 fail html/anonymous-iframe/cookie.tentative.https.window.js @wpt.html 11 tests, 3 passed, 8 failed, 0 timed out, 12.3s
 skip html/anonymous-iframe/embedding.tentative.https.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/anonymous-iframe/hasStorageAccess.tentative.https.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
-fail html/anonymous-iframe/indexeddb.tentative.https.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/anonymous-iframe/indexeddb.tentative.https.window.js @wpt.html needs cross-origin windows and storage partitioning; stopped at 5s limit
 fail html/anonymous-iframe/initial-empty-document.tentative.https.window.js @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.8s
 fail html/anonymous-iframe/local-storage.tentative.https.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 9.3s
 fail html/anonymous-iframe/requestStorageAccess.tentative.https.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.7s
@@ -15,26 +15,26 @@ fail html/anonymous-iframe/require-corp-embed-anonymous-iframe.tentative.https.w
 fail html/anonymous-iframe/serviceworker-partitioning.tentative.https.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.3s
 fail html/anonymous-iframe/session-storage.tentative.https.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 10.6s
 fail html/anonymous-iframe/sharedworker-partitioning.tentative.https.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.8s
-fail html/anonymous-iframe/web-lock.tentative.https.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/anonymous-iframe/web-lock.tentative.https.window.js @wpt.html needs cross-origin windows and storage partitioning; stopped at 5s limit
 skip html/anonymous-iframe/worker-cookies.tentative.https.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/browsing-the-web/back-forward-cache/broadcastchannel/broadcastchannel.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/back-forward-cache/broadcastchannel/dedicatedworker.tentative.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/back-forward-cache/broadcastchannel/evict-on-message.tentative.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/back-forward-cache/eligibility/broadcast-channel.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/back-forward-cache/eligibility/inflight-fetch-1.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/back-forward-cache/eligibility/inflight-fetch-2.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/back-forward-cache/eligibility/inflight-fetch-cors.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/back-forward-cache/eligibility/inflight-fetch-redirects.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/back-forward-cache/eligibility/shared-worker-active-client.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/back-forward-cache/events.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/browsing-the-web/back-forward-cache/broadcastchannel/broadcastchannel.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/back-forward-cache/broadcastchannel/dedicatedworker.tentative.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/back-forward-cache/broadcastchannel/evict-on-message.tentative.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/back-forward-cache/eligibility/broadcast-channel.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/back-forward-cache/eligibility/inflight-fetch-1.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/back-forward-cache/eligibility/inflight-fetch-2.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/back-forward-cache/eligibility/inflight-fetch-cors.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/back-forward-cache/eligibility/inflight-fetch-redirects.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/back-forward-cache/eligibility/shared-worker-active-client.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/back-forward-cache/events.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/browsing-the-web/back-forward-cache/pushstate.https.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 16.2s
 fail html/browsers/browsing-the-web/back-forward-cache/service-worker-client-postmessage.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.2s
 fail html/browsers/browsing-the-web/back-forward-cache/service-worker-clients-claim.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 2.8s
 fail html/browsers/browsing-the-web/back-forward-cache/service-worker-clients-matchall.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail html/browsers/browsing-the-web/back-forward-cache/service-worker-controlled-after-restore.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail html/browsers/browsing-the-web/back-forward-cache/service-worker-unregister.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
-fail html/browsers/browsing-the-web/back-forward-cache/storage-events.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/back-forward-cache/timers.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/browsing-the-web/back-forward-cache/storage-events.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/back-forward-cache/timers.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/browsing-the-web/back-forward-cache/weblocks-worker.https.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.4s
 skip html/browsers/browsing-the-web/history-traversal/001-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/browsing-the-web/history-traversal/001-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -48,7 +48,7 @@ skip html/browsers/browsing-the-web/history-traversal/browsing_context_name-4.ht
 skip html/browsers/browsing-the-web/history-traversal/browsing_context_name_cross_origin-0.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/browsers/browsing-the-web/history-traversal/browsing_context_name_cross_origin.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.8s
 fail html/browsers/browsing-the-web/history-traversal/browsing_context_name_cross_origin_2.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.6s
-fail html/browsers/browsing-the-web/history-traversal/document-state.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/browsing-the-web/history-traversal/document-state.https.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/browsing-the-web/history-traversal/event-order/after-load-hash-twice.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail html/browsers/browsing-the-web/history-traversal/event-order/after-load-hash.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail html/browsers/browsing-the-web/history-traversal/event-order/after-load-replaceState.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
@@ -118,8 +118,8 @@ skip html/browsers/browsing-the-web/navigating-across-documents/abort-document-l
 fail html/browsers/browsing-the-web/navigating-across-documents/abort-document-load.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
 skip html/browsers/browsing-the-web/navigating-across-documents/abort-document-window-stop.sub.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/browsers/browsing-the-web/navigating-across-documents/about-srcdoc-navigation-blocked.window.js @wpt.html 3 tests, 2 passed, 1 failed, 0 timed out, 1.5s
-fail html/browsers/browsing-the-web/navigating-across-documents/anchor-fragment-form-submit-longfragment.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/navigating-across-documents/anchor-fragment-form-submit.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/browsing-the-web/navigating-across-documents/anchor-fragment-form-submit-longfragment.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/navigating-across-documents/anchor-fragment-form-submit.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/browsing-the-web/navigating-across-documents/child-navigates-parent-cross-origin.window.js @wpt.html 11 tests, 0 passed, 11 failed, 0 timed out, 2.6s
 fail html/browsers/browsing-the-web/navigating-across-documents/child-navigates-parent-same-origin.window.js @wpt.html 2 tests, 1 passed, 0 failed, 1 timed out, 1.9s
 fail html/browsers/browsing-the-web/navigating-across-documents/cross-origin-top-navigation-with-user-activation-in-parent.window.js @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.6s
@@ -154,7 +154,7 @@ fail html/browsers/browsing-the-web/navigating-across-documents/javascript-url-g
 fail html/browsers/browsing-the-web/navigating-across-documents/javascript-url-load-as-html.xhtml @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail html/browsers/browsing-the-web/navigating-across-documents/javascript-url-nested-history.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
 fail html/browsers/browsing-the-web/navigating-across-documents/javascript-url-object-embed-history.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.5s
-fail html/browsers/browsing-the-web/navigating-across-documents/javascript-url-reentrant-navigation.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/browsing-the-web/navigating-across-documents/javascript-url-reentrant-navigation.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/browsing-the-web/navigating-across-documents/javascript-url-return-value-handling-dynamic.html @wpt.html 10 tests, 5 passed, 5 failed, 0 timed out, 1.3s
 fail html/browsers/browsing-the-web/navigating-across-documents/javascript-url-security-check-failure.sub.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 1.2s
 fail html/browsers/browsing-the-web/navigating-across-documents/javascript-url-security-check-multi-globals.sub.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
@@ -267,32 +267,32 @@ fail html/browsers/browsing-the-web/read-media/pageload-image-in-popup.html @wpt
 fail html/browsers/browsing-the-web/read-media/pageload-image.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
 fail html/browsers/browsing-the-web/read-media/pageload-video.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
 fail html/browsers/browsing-the-web/read-text/load-text-plain.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.7s
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addEmbed.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addFrame.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addHTML.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addIframe-srcdoc-startOn.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addIframe-srcdoc.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addEmbed.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addFrame.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addHTML.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addIframe-srcdoc-startOn.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addIframe-srcdoc.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/browsing-the-web/remote-context-helper-tests/addIframe-urlType.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addIframe.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addObject.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addScripts.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addSharedWorker.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addSharedWorkerNull.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-defaults.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-extra-config.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-features.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-from-window.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-startOn.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-target.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addIframe.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addObject.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addScripts.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addSharedWorker.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addSharedWorkerNull.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-defaults.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-extra-config.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-features.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-from-window.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-startOn.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-target.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/browsing-the-web/remote-context-helper-tests/addWindow-urlType.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addWorker.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/addWorkerNull.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/constructor.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/getRequestHeaders.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/navigateToNew.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/navigation-bfcache.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/navigation-helpers.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/remote-context-helper-tests/navigation-same-document.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addWorker.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/addWorkerNull.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/constructor.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/getRequestHeaders.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/navigateToNew.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/navigation-bfcache.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/navigation-helpers.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/remote-context-helper-tests/navigation-same-document.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/browsing-the-web/scroll-to-fragid/003.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
 fail html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-parent.tentative.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 3.2s
 fail html/browsers/browsing-the-web/scroll-to-fragid/embedded-svg-document-fragment-does-not-scroll-svg-document.tentative.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.3s
@@ -385,8 +385,8 @@ skip html/browsers/browsing-the-web/unloading-documents/unload/009-1.html @wpt.h
 fail html/browsers/browsing-the-web/unloading-documents/unload/009.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.5s
 skip html/browsers/browsing-the-web/unloading-documents/unload/pagehide-manual-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/browsing-the-web/unloading-documents/unload/pagehide-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/browsing-the-web/unloading-documents/unload/unload-main-frame-cross-origin.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/browsing-the-web/unloading-documents/unload/unload-main-frame-same-origin.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/browsing-the-web/unloading-documents/unload/unload-main-frame-cross-origin.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/browsing-the-web/unloading-documents/unload/unload-main-frame-same-origin.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/joint-session-history/joint-session-history-child1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/joint-session-history/joint-session-history-child2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/joint-session-history/joint-session-history-filler.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -410,26 +410,26 @@ skip html/browsers/history/the-history-interface/blank.html @wpt.html 0 tests, 0
 skip html/browsers/history/the-history-interface/blank2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-history-interface/blank3.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/browsers/history/the-history-interface/history-associated-with-document.window.js @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 0.9s
-fail html/browsers/history/the-history-interface/history-state-after-bfcache.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/history-state-after-bfcache.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-history-interface/history_back-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/history_back_1.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/history_back_1.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/history/the-history-interface/history_back_cross_realm_method.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
 skip html/browsers/history/the-history-interface/history_entry.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-history-interface/history_forward-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-history-interface/history_forward-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/history_forward_1.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/history_forward_1.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/history/the-history-interface/history_forward_cross_realm_method.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
 fail html/browsers/history/the-history-interface/history_go_cross_realm_method.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
 skip html/browsers/history/the-history-interface/history_go_no_argument-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/history_go_no_argument.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/history_go_no_argument.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-history-interface/history_go_to_uri-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/history_go_to_uri.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/history_go_to_uri.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/history/the-history-interface/history_go_too_many_calls.optional.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 0.5s
 skip html/browsers/history/the-history-interface/history_go_undefined-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/history_go_undefined.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/history_go_undefined.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-history-interface/history_go_zero-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/history_go_zero.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/history/the-history-interface/history_go_zero_which_document.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/history_go_zero.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/history/the-history-interface/history_go_zero_which_document.window.js @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/history/the-history-interface/history_properties_only_fully_active.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail html/browsers/history/the-history-interface/history_pushstate_too_many_calls.optional.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail html/browsers/history/the-history-interface/history_pushstate_too_many_calls_ordering.optional.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.7s
@@ -454,23 +454,23 @@ fail html/browsers/history/the-history-interface/traverse-during-unload.html @wp
 skip html/browsers/history/the-history-interface/traverse_the_history_1-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/browsers/history/the-history-interface/traverse_the_history_1.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.9s
 skip html/browsers/history/the-history-interface/traverse_the_history_2-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/traverse_the_history_2.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/traverse_the_history_2.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-history-interface/traverse_the_history_3-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/traverse_the_history_3.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/traverse_the_history_3.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-history-interface/traverse_the_history_4-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/traverse_the_history_4.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/traverse_the_history_4.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-history-interface/traverse_the_history_5-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/traverse_the_history_5.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/traverse_the_history_5.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-history-interface/traverse_the_history_unload_1-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/traverse_the_history_unload_1.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/traverse_the_history_unload_1.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-history-interface/traverse_the_history_write_after_load_1-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/browsers/history/the-history-interface/traverse_the_history_write_after_load_1.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
 skip html/browsers/history/the-history-interface/traverse_the_history_write_after_load_2-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/traverse_the_history_write_after_load_2.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/traverse_the_history_write_after_load_2.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-history-interface/traverse_the_history_write_onload_1-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/traverse_the_history_write_onload_1.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/traverse_the_history_write_onload_1.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-history-interface/traverse_the_history_write_onload_2-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-history-interface/traverse_the_history_write_onload_2.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-history-interface/traverse_the_history_write_onload_2.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/history/the-location-interface/allow_prototype_cycle_through_location.sub.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.3s
 fail html/browsers/history/the-location-interface/assign-replace-from-iframe.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 1.0s
 fail html/browsers/history/the-location-interface/assign-with-nested-iframe.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.8s
@@ -542,13 +542,13 @@ skip html/browsers/history/the-location-interface/same-hash.html @wpt.html 0 tes
 skip html/browsers/history/the-location-interface/same_origin_frame.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-location-interface/scripted_click_assign_during_load-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-location-interface/scripted_click_assign_during_load-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-location-interface/scripted_click_assign_during_load.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-location-interface/scripted_click_assign_during_load.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-location-interface/scripted_click_location_assign_during_load-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-location-interface/scripted_click_location_assign_during_load-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-location-interface/scripted_click_location_assign_during_load.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-location-interface/scripted_click_location_assign_during_load.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/history/the-location-interface/scripted_form_submit_assign_during_load-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/history/the-location-interface/scripted_form_submit_assign_during_load-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/history/the-location-interface/scripted_form_submit_assign_during_load.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/history/the-location-interface/scripted_form_submit_assign_during_load.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/history/the-location-interface/security_location_0.htm @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail html/browsers/history/the-session-history-of-browsing-contexts/navigation-in-onload.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.6s
 skip html/browsers/history/the-session-history-of-browsing-contexts/navigation-in-onload_form-submission-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -583,7 +583,7 @@ fail html/browsers/origin/cross-origin-objects/cross-origin-objects-function-cac
 fail html/browsers/origin/cross-origin-objects/cross-origin-objects-function-length.html @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 2.3s
 fail html/browsers/origin/cross-origin-objects/cross-origin-objects-function-name.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 2.3s
 fail html/browsers/origin/cross-origin-objects/cross-origin-objects-on-new-window.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 2.7s
-fail html/browsers/origin/cross-origin-objects/cross-origin-objects.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/origin/cross-origin-objects/cross-origin-objects.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/origin/cross-origin-objects/frame-with-then.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/origin/cross-origin-objects/frame.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/origin/cross-origin-objects/location-properties-smoke-test.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -667,7 +667,7 @@ skip html/browsers/origin/origin-keyed-agent-clusters/popups/opener-yes-openee-n
 skip html/browsers/origin/origin-keyed-agent-clusters/popups/opener-yes-openee-yes-port.sub.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/origin/origin-keyed-agent-clusters/popups/opener-yes-openee-yes-same.sub.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/origin/origin-keyed-agent-clusters/popups/opener-yes-openee-yes-subdomain.sub.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/browsers/origin/origin-keyed-agent-clusters/regression-1399759.https.sub.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/origin/origin-keyed-agent-clusters/regression-1399759.https.sub.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 skip html/browsers/origin/origin-keyed-agent-clusters/removing-iframes.sub.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/browsers/origin/origin-keyed-agent-clusters/sandboxed-iframe-keying.sub.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/browsers/origin/origin-of-data-document.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
@@ -819,9 +819,9 @@ fail html/browsers/the-windowproxy-exotic-object/windowproxy-prototype-setting-c
 fail html/browsers/the-windowproxy-exotic-object/windowproxy-prototype-setting-goes-cross-origin-domain.sub.html @wpt.html 12 tests, 3 passed, 9 failed, 0 timed out, 0.7s
 fail html/browsers/the-windowproxy-exotic-object/windowproxy-prototype-setting-same-origin-domain.sub.html @wpt.html 8 tests, 4 passed, 4 failed, 0 timed out, 0.6s
 fail html/browsers/the-windowproxy-exotic-object/windowproxy-prototype-setting-same-origin.html @wpt.html 8 tests, 4 passed, 4 failed, 0 timed out, 0.4s
-fail html/browsers/windows/auxiliary-browsing-contexts/named-lookup-noopener.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/windows/auxiliary-browsing-contexts/named-lookup-scoped-to-browsing-context-group.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/browsers/windows/auxiliary-browsing-contexts/no-proactive-swap-when-other-contexts-in-group.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/windows/auxiliary-browsing-contexts/named-lookup-noopener.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/windows/auxiliary-browsing-contexts/named-lookup-scoped-to-browsing-context-group.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
+fail html/browsers/windows/auxiliary-browsing-contexts/no-proactive-swap-when-other-contexts-in-group.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/windows/auxiliary-browsing-contexts/opener-closed.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.3s
 fail html/browsers/windows/auxiliary-browsing-contexts/opener-multiple.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
 fail html/browsers/windows/auxiliary-browsing-contexts/opener-noopener.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.4s
@@ -840,7 +840,7 @@ fail html/browsers/windows/browsing-context-names/choose-_top-002.html @wpt.html
 fail html/browsers/windows/browsing-context-names/choose-_top-003.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.6s
 fail html/browsers/windows/browsing-context-names/choose-existing-001.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.8s
 fail html/browsers/windows/browsing-context-names/choose-existing-unpaired-surrogate.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.4s
-fail html/browsers/windows/browsing-context-names/duplicate-name-order.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/browsers/windows/browsing-context-names/duplicate-name-order.html @wpt.html needs browsing-context navigation, history and popups; stopped at 5s limit
 fail html/browsers/windows/clear-window-name-csp-sandbox.https.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 17.1s
 fail html/browsers/windows/clear-window-name.https.html @wpt.html 12 tests, 2 passed, 6 failed, 4 timed out, 19.3s
 skip html/browsers/windows/consume-user-activation/support/current.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -3289,7 +3289,7 @@ fail html/capability-delegation/delegation-consumes-activation.https.tentative.h
 fail html/capability-delegation/delegation-sender-checks.tentative.html @wpt.html 3 tests, 0 passed, 0 failed, 3 timed out, 1.1s
 fail html/capability-delegation/frame-capability-delegation-popup-blocked.tentative.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail html/cross-origin-embedder-policy/about-blank-popup.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/cross-origin-embedder-policy/blob.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-embedder-policy/blob.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/cross-origin-embedder-policy/block-local-documents-inheriting-none.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
 fail html/cross-origin-embedder-policy/cache-storage-reporting-dedicated-worker.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
 fail html/cross-origin-embedder-policy/cache-storage-reporting-document.https.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.5s
@@ -3298,10 +3298,10 @@ fail html/cross-origin-embedder-policy/cache-storage-reporting-shared-worker.htt
 fail html/cross-origin-embedder-policy/coep-frame-javascript.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
 fail html/cross-origin-embedder-policy/coep-on-response-from-service-worker.https.html @wpt.html 13 tests, 0 passed, 13 failed, 0 timed out, 0.6s
 skip html/cross-origin-embedder-policy/credentialless/cache-storage.https.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/cross-origin-embedder-policy/credentialless/cache.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-embedder-policy/credentialless/cache.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/cross-origin-embedder-policy/credentialless/cross-origin-isolated.window.js @wpt.html 5 tests, 3 passed, 2 failed, 0 timed out, 7.8s
-fail html/cross-origin-embedder-policy/credentialless/dedicated-worker.https.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-embedder-policy/credentialless/fetch.https.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-embedder-policy/credentialless/dedicated-worker.https.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
+fail html/cross-origin-embedder-policy/credentialless/fetch.https.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 skip html/cross-origin-embedder-policy/credentialless/iframe-coep-credentialless.https.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/cross-origin-embedder-policy/credentialless/iframe-coep-none.https.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/cross-origin-embedder-policy/credentialless/iframe-coep-redirect.https.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -3320,12 +3320,12 @@ fail html/cross-origin-embedder-policy/credentialless/service-worker-soft-update
 fail html/cross-origin-embedder-policy/credentialless/service-worker.https.window.js @wpt.html 5 tests, 1 passed, 4 failed, 0 timed out, 5.4s
 skip html/cross-origin-embedder-policy/credentialless/shared-worker.https.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail html/cross-origin-embedder-policy/credentialless/video.https.window.js @wpt.html 6 tests, 5 passed, 1 failed, 0 timed out, 7.2s
-fail html/cross-origin-embedder-policy/credentialless/websocket.https.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-embedder-policy/credentialless/websocket.https.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/cross-origin-embedder-policy/cross-origin-iframe-navigates-to-own-blob.https.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.7s
 fail html/cross-origin-embedder-policy/cross-origin-isolated-detached-iframe.https.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.6s
 fail html/cross-origin-embedder-policy/cross-origin-isolated-no-violation-report.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail html/cross-origin-embedder-policy/cross-origin-isolated-permission-iframe.https.window.js @wpt.html 8 tests, 5 passed, 3 failed, 0 timed out, 11.9s
-fail html/cross-origin-embedder-policy/cross-origin-isolated-permission-worker.https.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-embedder-policy/cross-origin-isolated-permission-worker.https.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/cross-origin-embedder-policy/data.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.0s
 fail html/cross-origin-embedder-policy/dedicated-worker-cache-storage.https.html @wpt.html 8 tests, 0 passed, 8 failed, 0 timed out, 0.9s
 fail html/cross-origin-embedder-policy/dedicated-worker.https.html @wpt.html 14 tests, 1 passed, 0 failed, 13 timed out, 2.0s
@@ -3369,164 +3369,164 @@ fail html/cross-origin-embedder-policy/srcdoc.https.html @wpt.html 1 tests, 0 pa
 fail html/cross-origin-embedder-policy/worker-inheritance.sub.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail html/cross-origin-opener-policy/blob-popup.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
 fail html/cross-origin-opener-policy/coep-blob-popup.https.html @wpt.html 3 tests, 0 passed, 1 failed, 2 timed out, 1.5s
-fail html/cross-origin-opener-policy/coep-navigate-popup.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/coep-navigate-popup.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
 fail html/cross-origin-opener-policy/coep-redirect.https.html @wpt.html 6 tests, 0 passed, 0 failed, 6 timed out, 2.8s
-fail html/cross-origin-opener-policy/coep-with-cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/coep-with-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/coep-with-same-site.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/coep-with-cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/coep-with-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/coep-with-same-site.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
 fail html/cross-origin-opener-policy/coop-coep-sandbox.https.html @wpt.html 4 tests, 2 passed, 0 failed, 2 timed out, 2.3s
 fail html/cross-origin-opener-policy/coop-csp-sandbox-navigate.https.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 2.7s
-fail html/cross-origin-opener-policy/coop-navigate-same-origin-csp-sandbox.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/coop-navigate-same-origin-csp-sandbox.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
 fail html/cross-origin-opener-policy/coop-navigated-history-popup.https.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.9s
 fail html/cross-origin-opener-policy/coop-navigated-popup.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
-fail html/cross-origin-opener-policy/coop-noopener-allow-popups.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/coop-popup-opener-navigates.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/coop-noopener-allow-popups.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/coop-popup-opener-navigates.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
 fail html/cross-origin-opener-policy/coop-same-origin-allow-popups-document-write.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 2.8s
-fail html/cross-origin-opener-policy/coop-sandbox-cuts-opener.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/coop-sandbox-redirects-cuts-opener.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/coop-sandbox-cuts-opener.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/coop-sandbox-redirects-cuts-opener.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
 fail html/cross-origin-opener-policy/coop-sandbox.https.html @wpt.html 4 tests, 2 passed, 0 failed, 2 timed out, 3.1s
-fail html/cross-origin-opener-policy/header-parsing-failures.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/header-parsing-successes.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/historical/coep-navigate-popup-unsafe-inherit.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-same-site.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-same-site.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/historical/popup-same-site-with-cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/historical/popup-same-site-with-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/historical/popup-same-site-with-same-site.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-same-origin-allow-popups.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-unsafe-none.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/iframe-popup-same-origin-to-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/iframe-popup-same-origin-to-unsafe-none.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/iframe-popup-unsafe-none-to-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/iframe-popup-unsafe-none-to-unsafe-none.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/javascript-url.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/navigate-to-aboutblank.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/navigate-top-to-aboutblank.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/header-parsing-failures.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/header-parsing-successes.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/historical/coep-navigate-popup-unsafe-inherit.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/historical/popup-same-origin-unsafe-allow-outgoing-with-same-site.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/historical/popup-same-site-unsafe-allow-outgoing-with-same-site.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/historical/popup-same-site-with-cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/historical/popup-same-site-with-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/historical/popup-same-site-with-same-site.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-same-origin-allow-popups.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/iframe-popup-same-origin-allow-popups-to-unsafe-none.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/iframe-popup-same-origin-to-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/iframe-popup-same-origin-to-unsafe-none.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/iframe-popup-unsafe-none-to-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/iframe-popup-unsafe-none-to-unsafe-none.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/javascript-url.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/navigate-to-aboutblank.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/navigate-top-to-aboutblank.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
 fail html/cross-origin-opener-policy/no-https.html @wpt.html 2 tests, 1 passed, 0 failed, 1 timed out, 1.8s
 fail html/cross-origin-opener-policy/non-secure-to-secure-context-navigation.https.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 2.1s
 fail html/cross-origin-opener-policy/noopener-popup-cross-origin-isolation.https.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.7s
 fail html/cross-origin-opener-policy/popup-coop-by-sw.https.html @wpt.html 8 tests, 0 passed, 8 failed, 0 timed out, 3.7s
-fail html/cross-origin-opener-policy/popup-redirect-cache.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-redirect-same-origin-allow-popups.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-same-site.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/popup-redirect-cache.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-redirect-same-origin-allow-popups.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-same-origin-allow-popups-with-same-site.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
 fail html/cross-origin-opener-policy/popup-same-origin-non-initial-about-blank.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.7s
-fail html/cross-origin-opener-policy/popup-same-origin-with-cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-same-origin-with-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-same-origin-with-same-site.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-unsafe-none-with-cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-unsafe-none-with-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-unsafe-none-with-same-site.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-unspecified-with-cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-unspecified-with-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/popup-unspecified-with-same-site.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/popup-same-origin-with-cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-same-origin-with-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-same-origin-with-same-site.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-unsafe-none-with-cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-unsafe-none-with-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-unsafe-none-with-same-site.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-unspecified-with-cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-unspecified-with-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/popup-unspecified-with-same-site.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
 fail html/cross-origin-opener-policy/popup-with-structured-header.https.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 17.7s
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro_cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro_cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-other_coop-ro.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-other_coop-ro_cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro_cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro_cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-other_coop-ro.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-other_coop-ro_cross-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-blur.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-close.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-closed.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-focus.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-frames.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-indexed-getter.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-length.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-location-get.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-location-set.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-named-getter.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-opener-get.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-opener-set.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-1.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-2.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-self.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-top.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/property-window.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/report-to-both_coop-ro.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer-no-endpoint.tentative.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-openee_coop-ro_cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-opener_coop-ro_cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-other_coop-ro.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-from-coop-page-to-other_coop-ro_cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-openee_coop-ro_cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-opener_coop-ro_cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-other_coop-ro.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/access-to-coop-page-from-other_coop-ro_cross-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-blur.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-close.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-closed.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-focus.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-frames.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-indexed-getter.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-length.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-location-get.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-location-set.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-named-getter.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-opener-get.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-opener-set.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-1.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-postmessage-2.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-self.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-top.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/property-window.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/report-to-both_coop-ro.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer-no-endpoint.tentative.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/access-reporting/reporting-observer.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
 fail html/cross-origin-opener-policy/reporting/document-reporting/report-only-four-reports.https.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 9.7s
-fail html/cross-origin-opener-policy/reporting/document-reporting/report-to-both_coop-ro.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/document-reporting/reporting-redirect-with-same-origin-allow-popups.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/document-reporting/reporting-redirect-with-unsafe-none.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-four-reports.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-from-unsafe-none.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-report-to.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-coop-navigated-opener.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-coop-navigated-popup.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-allow-popups-report-to.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-unsafe-none-report-to.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-redirect-with-same-origin-allow-popups.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/cross-origin-opener-policy/reporting/tentative/access-to-noopener-page-from-no-coop-ro.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/reporting/document-reporting/report-to-both_coop-ro.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/document-reporting/reporting-redirect-with-same-origin-allow-popups.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/document-reporting/reporting-redirect-with-unsafe-none.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-four-reports.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-from-unsafe-none.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin-report-to.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/report-only-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-coop-navigated-opener.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-coop-navigated-popup.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-report-to-must-be-string.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-allow-popups-report-to.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-coep-report-to.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin-report-to.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-same-origin.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-popup-unsafe-none-report-to.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/navigation-reporting/reporting-redirect-with-same-origin-allow-popups.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/cross-origin-opener-policy/reporting/tentative/access-to-noopener-page-from-no-coop-ro.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
 fail html/cross-origin-opener-policy/resource-popup.https.html @wpt.html 12 tests, 0 passed, 0 failed, 12 timed out, 4.9s
-fail html/cross-origin-opener-policy/tentative/noopener/coop-noopener-allow-popups-restrict-properties.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/document-isolation-policy/agent-cluster.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/document-isolation-policy/back-forward-cache-frames.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/document-isolation-policy/back-forward-cache-same-origin-frames.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/document-isolation-policy/back-forward-cache.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/cross-origin-opener-policy/tentative/noopener/coop-noopener-allow-popups-restrict-properties.https.html @wpt.html needs cross-origin windows and COOP reporting; stopped at 5s limit
+fail html/document-isolation-policy/agent-cluster.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
+fail html/document-isolation-policy/back-forward-cache-frames.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
+fail html/document-isolation-policy/back-forward-cache-same-origin-frames.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
+fail html/document-isolation-policy/back-forward-cache.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/blob-document-inherits-policy.tentative.https.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 2.0s
-fail html/document-isolation-policy/broadcast-channel.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/broadcast-channel.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 skip html/document-isolation-policy/credentialless-cache-storage-from-credentialless.https.tentative.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/document-isolation-policy/credentialless-cache-storage-from-none.https.tentative.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/document-isolation-policy/credentialless-cache-storage-from-require-corp.https.tentative.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/document-isolation-policy/credentialless-cache.tentative.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/credentialless-cache.tentative.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/credentialless-cross-origin-isolated.tentative.window.js @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 10.0s
-fail html/document-isolation-policy/credentialless-dedicated-worker.https.tentative.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/document-isolation-policy/credentialless-fetch.https.tentative.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/document-isolation-policy/credentialless-link.https.tentative.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/credentialless-dedicated-worker.https.tentative.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
+fail html/document-isolation-policy/credentialless-fetch.https.tentative.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
+fail html/document-isolation-policy/credentialless-link.https.tentative.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/credentialless-redirect.tentative.window.js @wpt.html 5 tests, 4 passed, 1 failed, 0 timed out, 13.3s
-fail html/document-isolation-policy/credentialless-script.https.tentative.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/credentialless-script.https.tentative.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/credentialless-service-worker.https.tentative.window.js @wpt.html 5 tests, 1 passed, 4 failed, 0 timed out, 6.1s
 skip html/document-isolation-policy/credentialless-shared-worker.https.tentative.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/document-isolation-policy/credentialless-video.https.tentative.window.js @wpt.html 6 tests, 5 passed, 1 failed, 0 timed out, 10.0s
-fail html/document-isolation-policy/credentialless-websocket.https.tentative.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/credentialless-websocket.https.tentative.window.js @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/cross-origin-isolated-permissions-policy-nested.tentative.https.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 1.2s
 fail html/document-isolation-policy/cross-origin-isolated-permissions-policy.tentative.https.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 7.6s
-fail html/document-isolation-policy/cross-origin-isolated.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/document-isolation-policy/data-document-history-with-policy.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/document-isolation-policy/data-document-history.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/cross-origin-isolated.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
+fail html/document-isolation-policy/data-document-history-with-policy.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
+fail html/document-isolation-policy/data-document-history.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/data-document-removed-initiator.tentative.https.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 4.6s
-fail html/document-isolation-policy/dedicated-worker.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/dedicated-worker.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/header-parsing.tentative.https.html @wpt.html 27 tests, 8 passed, 0 failed, 19 timed out, 4.5s
-fail html/document-isolation-policy/history-traversal-frames.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/history-traversal-frames.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/isolate-and-require-corp-load-from-cache-storage.tentative.https.html @wpt.html 29 tests, 0 passed, 29 failed, 0 timed out, 1.0s
 fail html/document-isolation-policy/isolate-and-require-corp.tentative.https.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 0.8s
 fail html/document-isolation-policy/location-replace-keeps-entry.tentative.https.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 9.3s
-fail html/document-isolation-policy/message-channel.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/document-isolation-policy/navigate-across-policies.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/message-channel.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
+fail html/document-isolation-policy/navigate-across-policies.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/no-secure-context-https-iframe.tentative.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.2s
 fail html/document-isolation-policy/no-secure-context.tentative.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 1.0s
 fail html/document-isolation-policy/origin-agent-cluster.tentative.https.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 7.4s
-fail html/document-isolation-policy/partial-deployment.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/partial-deployment.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/reporting-cache-storage-corp.tentative.https.html @wpt.html 9 tests, 0 passed, 9 failed, 0 timed out, 8.0s
 fail html/document-isolation-policy/reporting-cached-and-service-worker-responses.tentative.https.html @wpt.html 10 tests, 0 passed, 10 failed, 0 timed out, 10.3s
 fail html/document-isolation-policy/reporting-dedicated-worker.tentative.https.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 6.2s
-fail html/document-isolation-policy/reporting-subresource-corp.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/document-isolation-policy/reporting.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/reporting-subresource-corp.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
+fail html/document-isolation-policy/reporting.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/service-worker-coep-credentialless-proxy.https.tentative.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.2s
 fail html/document-isolation-policy/service-worker-coep-none-proxy.https.tentative.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.0s
-fail html/document-isolation-policy/shared-array-buffer.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/shared-array-buffer.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/document-isolation-policy/shared-workers.tentative.https.html @wpt.html 9 tests, 6 passed, 3 failed, 0 timed out, 18.8s
-fail html/document-isolation-policy/window-reuse.tentative.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/document-isolation-policy/window-reuse.tentative.https.html @wpt.html needs COEP and DIP reporting and workers; stopped at 5s limit
 fail html/dom/access-key-label.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 0.9s
 fail html/dom/aria-element-reflection-disconnected.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 1.1s
 fail html/dom/aria-element-reflection-labelledby.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 1.0s
@@ -3680,12 +3680,12 @@ fail html/dom/idlharness.https.html @wpt.html 6156 tests, 3493 passed, 2663 fail
 fail html/dom/partial-updates/tentative/fragment/sanitize-default.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
 fail html/dom/partial-updates/tentative/fragment/sanitize-nested.html @wpt.html 3 tests, 0 passed, 0 failed, 3 timed out, 1.0s
 fail html/dom/partial-updates/tentative/fragment/sanitize-regular.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/dom/partial-updates/tentative/fragment/sanitize-unsafe.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/dom/partial-updates/tentative/fragment/sanitize-unsafe.html @wpt.html needs the domparsing stream API; stopped at 5s limit
 fail html/dom/partial-updates/tentative/fragment/src-csp-cors.sub.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 1.1s
 fail html/dom/partial-updates/tentative/fragment/src-mime-type.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
 fail html/dom/partial-updates/tentative/fragment/src-non-html-target.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
 fail html/dom/partial-updates/tentative/fragment/src-nonce.sub.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 1.0s
-fail html/dom/partial-updates/tentative/fragment/src-parser-blocking.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/dom/partial-updates/tentative/fragment/src-parser-blocking.html @wpt.html needs the domparsing stream API; stopped at 5s limit
 fail html/dom/partial-updates/tentative/fragment/src-referrerpolicy.sub.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.6s
 fail html/dom/partial-updates/tentative/fragment/src-sri.sub.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 1.1s
 fail html/dom/partial-updates/tentative/fragment/src-streaming.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
@@ -3877,8 +3877,8 @@ skip html/editing/dnd/drop/025.html @wpt.html 0 tests, 0 passed, 0 failed, 0 tim
 skip html/editing/dnd/drop/026.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/drop/027.xhtml @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/dnd/drop/028.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/editing/dnd/drop/029.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/editing/dnd/drop/030.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/editing/dnd/drop/029.html @wpt.html needs drag-and-drop and scroll-to-text; stopped at 5s limit
+fail html/editing/dnd/drop/030.html @wpt.html needs drag-and-drop and scroll-to-text; stopped at 5s limit
 fail html/editing/dnd/drop/events-contenteditable-manual.tentative.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.5s
 fail html/editing/dnd/drop/events-contenteditable-same-element-manual.tentative.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.2s
 fail html/editing/dnd/drop/events-input-manual.tentative.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.3s
@@ -4696,7 +4696,7 @@ fail html/editing/the-hidden-attribute/beforematch-element-fragment-navigation.h
 fail html/editing/the-hidden-attribute/beforematch-element-removal-001.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
 fail html/editing/the-hidden-attribute/beforematch-element-removal-002.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
 fail html/editing/the-hidden-attribute/beforematch-infinite-loop.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail html/editing/the-hidden-attribute/beforematch-scroll-to-text-fragment.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/editing/the-hidden-attribute/beforematch-scroll-to-text-fragment.html @wpt.html needs drag-and-drop and scroll-to-text; stopped at 5s limit
 skip html/editing/the-hidden-attribute/hidden-1a.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/the-hidden-attribute/hidden-1b.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/the-hidden-attribute/hidden-1c.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -4712,7 +4712,7 @@ skip html/editing/the-hidden-attribute/hidden-until-found-004.html @wpt.html 0 t
 skip html/editing/the-hidden-attribute/hidden-until-found-005.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/editing/the-hidden-attribute/hidden-until-found-007.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/editing/the-hidden-attribute/hidden-until-found-and-details.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.4s
-fail html/editing/the-hidden-attribute/hidden-until-found-text-fragment.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/editing/the-hidden-attribute/hidden-until-found-text-fragment.html @wpt.html needs drag-and-drop and scroll-to-text; stopped at 5s limit
 fail html/infrastructure/common-dom-interfaces/collections/detached-root-gc.html @wpt.html 11 tests, 5 passed, 6 failed, 0 timed out, 1.1s
 fail html/infrastructure/common-dom-interfaces/collections/domstringlist.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.4s
 skip html/infrastructure/common-microsyntaxes/colours/parsing-legacy-colour-value-ascii-case-insensitive.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -4750,7 +4750,7 @@ fail html/infrastructure/safe-passing-of-structured-data/window-postmessage.wind
 fail html/infrastructure/terminology/plugins/text-plain.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail html/infrastructure/urls/base-url/document-base-url-changes-about-srcdoc-2.https.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
 fail html/infrastructure/urls/base-url/document-base-url-changes-after-nav-about-srcdoc.https.window.js @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 1.0s
-fail html/infrastructure/urls/base-url/document-base-url-initiated-grand-parent.https.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/infrastructure/urls/base-url/document-base-url-initiated-grand-parent.https.window.js @wpt.html needs cross-origin framing and document encoding; stopped at 5s limit
 fail html/infrastructure/urls/base-url/document-base-url-window-initiator-is-not-opener.https.window.js @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail html/infrastructure/urls/base-url/initial-about-blank-baseURI.window.js @wpt.html 6 tests, 2 passed, 2 failed, 2 timed out, 1.5s
 fail html/infrastructure/urls/base-url/matches-about-blank-base-url.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
@@ -4758,12 +4758,12 @@ fail html/infrastructure/urls/dynamic-changes-to-base-urls/dynamic-urls.sub.html
 fail html/infrastructure/urls/dynamic-changes-to-base-urls/historical.sub.xhtml @wpt.html 20 tests, 18 passed, 2 failed, 0 timed out, 1.7s
 fail html/infrastructure/urls/resolving-urls/query-encoding/attributes.sub.html @wpt.html 78 tests, 48 passed, 30 failed, 0 timed out, 4.3s
 fail html/infrastructure/urls/resolving-urls/query-encoding/lone-surrogates.sub.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 1.8s
-fail html/infrastructure/urls/resolving-urls/query-encoding/navigation.sub.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/infrastructure/urls/resolving-urls/query-encoding/navigation.sub.html @wpt.html needs cross-origin framing and document encoding; stopped at 5s limit
 skip html/infrastructure/urls/resolving-urls/query-encoding/utf-16be.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/infrastructure/urls/resolving-urls/query-encoding/utf-16le.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/infrastructure/urls/resolving-urls/query-encoding/utf-8.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/infrastructure/urls/resolving-urls/query-encoding/windows-1251.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/infrastructure/urls/resolving-urls/query-encoding/windows-1252.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/infrastructure/urls/resolving-urls/query-encoding/utf-8.html @wpt.html needs cross-origin framing and document encoding; stopped at 5s limit
+fail html/infrastructure/urls/resolving-urls/query-encoding/windows-1251.html @wpt.html needs cross-origin framing and document encoding; stopped at 5s limit
+fail html/infrastructure/urls/resolving-urls/query-encoding/windows-1252.html @wpt.html needs cross-origin framing and document encoding; stopped at 5s limit
 fail html/infrastructure/urls/terminology-0/document-base-url-about-srcdoc.https.window.js @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 1.7s
 fail html/infrastructure/urls/terminology-0/document-base-url.html @wpt.html 6 tests, 5 passed, 1 failed, 0 timed out, 2.7s
 fail html/infrastructure/urls/terminology-0/nontraditional-about-srcdoc.html @wpt.html 3 tests, 2 passed, 1 failed, 0 timed out, 1.4s
@@ -5076,7 +5076,7 @@ skip html/rendering/non-replaced-elements/tables/table-row-group-height.html @wp
 skip html/rendering/non-replaced-elements/tables/table-row-height.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/non-replaced-elements/tables/table-row-pagination-001-print.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/non-replaced-elements/tables/table-row-pagination-002-print.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/rendering/non-replaced-elements/tables/table-rules-computed-style.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/rendering/non-replaced-elements/tables/table-rules-computed-style.html @wpt.html needs layout and paint; stopped at 5s limit
 skip html/rendering/non-replaced-elements/tables/table-rules-none-rendering.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/non-replaced-elements/tables/table-rules-rendering.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/non-replaced-elements/tables/table-rules-rows-vertical.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -5117,7 +5117,7 @@ skip html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/field
 skip html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-baseline.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-oof-container-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-dynamic-pseudo.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-flexbox.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-flexbox.html @wpt.html needs layout and paint; stopped at 5s limit
 fail html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-generated-content.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.7s
 fail html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-grid.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 41.7s
 skip html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/fieldset-list-item.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -5146,7 +5146,7 @@ skip html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legen
 fail html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-position-centering.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 2.7s
 skip html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none-rendering.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-rendering.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html @wpt.html needs layout and paint; stopped at 5s limit
 skip html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-dynamic-update.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-float-abspos.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 2.6s
 skip html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-float.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -5233,7 +5233,7 @@ fail html/rendering/replaced-elements/attributes-for-embedded-content-and-images
 fail html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio-alt-text-no-src.html @wpt.html 7 tests, 5 passed, 2 failed, 0 timed out, 9.0s
 fail html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio-alt-text.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 2.2s
 fail html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio-lazy.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
-fail html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio.html @wpt.html needs layout and paint; stopped at 5s limit
 skip html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-dim.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-empty-alt-replaced-block.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-empty-alt-replaced.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.1s
@@ -5287,16 +5287,16 @@ skip html/rendering/replaced-elements/images/img-size-dynamic-while-disconnected
 skip html/rendering/replaced-elements/images/input-image-content.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/replaced-elements/images/revoked-blob-print.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/replaced-elements/images/space.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-iframe-auto.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-iframe-fixed.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-iframe-percentage.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-iframe-auto.html @wpt.html needs layout and paint; stopped at 5s limit
+fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-iframe-fixed.html @wpt.html needs layout and paint; stopped at 5s limit
+fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-iframe-percentage.html @wpt.html needs layout and paint; stopped at 5s limit
 fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-img-auto.html @wpt.html 19 tests, 0 passed, 19 failed, 0 timed out, 17.2s
 fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-img-fixed.html @wpt.html 19 tests, 0 passed, 19 failed, 0 timed out, 17.4s
 fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-img-percentage.html @wpt.html 19 tests, 0 passed, 19 failed, 0 timed out, 17.0s
-fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-object-auto.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-object-fixed.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-object-percentage.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/rendering/replaced-elements/svg-inline-sizing/svg-inline.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-object-auto.html @wpt.html needs layout and paint; stopped at 5s limit
+fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-object-fixed.html @wpt.html needs layout and paint; stopped at 5s limit
+fail html/rendering/replaced-elements/svg-embedded-sizing/svg-in-object-percentage.html @wpt.html needs layout and paint; stopped at 5s limit
+fail html/rendering/replaced-elements/svg-inline-sizing/svg-inline.html @wpt.html needs layout and paint; stopped at 5s limit
 skip html/rendering/replaced-elements/the-input-element/input-update-while-disconnected.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/replaced-elements/the-option-element/option-label-whitespace-2.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/replaced-elements/the-option-element/option-label-whitespace.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -5333,7 +5333,7 @@ skip html/rendering/replaced-elements/the-textarea-element/textarea-padding-ista
 skip html/rendering/sections/headingoffset-and-headingreset.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/the-css-user-agent-style-sheet-and-presentational-hints/body-bgcolor-attribute-change.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/the-css-user-agent-style-sheet-and-presentational-hints/pre-margin-block.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/rendering/the-details-element/auto-expand-details-text-fragment.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/rendering/the-details-element/auto-expand-details-text-fragment.html @wpt.html needs layout and paint; stopped at 5s limit
 skip html/rendering/the-details-element/details-after.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/the-details-element/details-autofocus-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/the-details-element/details-before.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -5378,7 +5378,7 @@ skip html/rendering/widgets/appearance/appearance-transition-001.html @wpt.html 
 skip html/rendering/widgets/appearance/appearance-transition-002.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/widgets/appearance/appearance-transition-003.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/rendering/widgets/appearance/default-styles.html @wpt.html 45 tests, 0 passed, 45 failed, 0 timed out, 1.1s
-fail html/rendering/widgets/baseline-alignment-and-overflow.tentative.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/rendering/widgets/baseline-alignment-and-overflow.tentative.html @wpt.html needs layout and paint; stopped at 5s limit
 skip html/rendering/widgets/button-layout/anonymous-button-content-box.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/widgets/button-layout/block-in-inline.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/widgets/button-layout/button-dynamic-content.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -5402,11 +5402,11 @@ skip html/rendering/widgets/button-layout/overflow-hidden-block-child-baseline.h
 skip html/rendering/widgets/button-layout/propagate-text-decoration.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/widgets/button-layout/scrollable-button-centering.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/widgets/button-layout/scrollbars.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/rendering/widgets/button-layout/shrink-wrap.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/rendering/widgets/button-layout/shrink-wrap.html @wpt.html needs layout and paint; stopped at 5s limit
 skip html/rendering/widgets/field-sizing-input-number-relayout.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/rendering/widgets/field-sizing-input-number.html @wpt.html 9 tests, 3 passed, 6 failed, 0 timed out, 4.7s
 skip html/rendering/widgets/field-sizing-input-text-relayout.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/rendering/widgets/field-sizing-input-text.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/rendering/widgets/field-sizing-input-text.html @wpt.html needs layout and paint; stopped at 5s limit
 skip html/rendering/widgets/field-sizing-placeholder-stretch.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/rendering/widgets/field-sizing-select.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 5.6s
 skip html/rendering/widgets/field-sizing-textarea-relayout.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -5488,7 +5488,7 @@ skip html/rendering/widgets/the-select-element/select-optgroup-dir-invalidation.
 skip html/rendering/widgets/the-select-element/select-size-001.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/rendering/widgets/the-select-element/select-size-002.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/disabled-elements/event-propagate-disabled-keyboard.tentative.html @wpt.html timed out after 180s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/semantics/disabled-elements/event-propagate-disabled.tentative.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/disabled-elements/event-propagate-disabled.tentative.html @wpt.html needs pointer actions on disabled controls; stopped at 5s limit
 fail html/semantics/document-metadata/interactions-of-styling-and-scripting/conditionally-block-rendering-on-link-media-attr.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.8s
 fail html/semantics/document-metadata/interactions-of-styling-and-scripting/dynamic-render-blocking-link-stylesheet-does-not-block-script.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.6s
 fail html/semantics/document-metadata/interactions-of-styling-and-scripting/link-stylesheet-with-non-match-media-does-not-block-render.tentative.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
@@ -5598,7 +5598,7 @@ skip html/semantics/embedded-content/bfcache/embedded-type-only.html @wpt.html 0
 skip html/semantics/embedded-content/crashtests/iframe-load-before-load.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/embedded-content/image-maps/image-map-processing-model/hash-name-reference-dynamic.html @wpt.html 8 tests, 0 passed, 8 failed, 0 timed out, 1.0s
 skip html/semantics/embedded-content/image-maps/image-map-processing-model/hash-name-reference-test-data.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/embedded-content/image-maps/image-map-processing-model/hash-name-reference.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/embedded-content/image-maps/image-map-processing-model/hash-name-reference.html @wpt.html needs image map hit testing; stopped at 5s limit
 skip html/semantics/embedded-content/media-elements/audio_controls_present-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/embedded-content/media-elements/audio_loop_base.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
 fail html/semantics/embedded-content/media-elements/audio_loop_seek_to_eos.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
@@ -6993,8 +6993,8 @@ fail html/semantics/interestfor/interestfor-event-timing.tentative.html @wpt.htm
 fail html/semantics/interestfor/interestfor-hide-popover-interest-state.tentative.html @wpt.html 5 tests, 0 passed, 5 failed, 0 timed out, 1.6s
 fail html/semantics/interestfor/interestfor-iframe-popover.tentative.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 4.8s
 fail html/semantics/interestfor/interestfor-implicit-anchor.tentative.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
-fail html/semantics/interestfor/interestfor-invoker-descendants.tentative.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/semantics/interestfor/interestfor-keyboard-behavior.tentative.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/interestfor/interestfor-invoker-descendants.tentative.html @wpt.html needs the interestfor API; stopped at 5s limit
+fail html/semantics/interestfor/interestfor-keyboard-behavior.tentative.html @wpt.html needs the interestfor API; stopped at 5s limit
 skip html/semantics/interestfor/interestfor-keyboard-invalidation.tentative.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/interestfor/interestfor-loseinterest-state-change.tentative.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.3s
 fail html/semantics/interestfor/interestfor-on-popover-behavior.tentative.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 1.5s
@@ -7239,8 +7239,8 @@ fail html/semantics/popovers/popover-anchor-multicol-display.html @wpt.html 2 te
 skip html/semantics/popovers/popover-anchor-nested-display.tentative.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/popovers/popover-and-svg.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/popovers/popover-appearance.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/popovers/popover-attribute-all-elements.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/semantics/popovers/popover-attribute-basic.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/popovers/popover-attribute-all-elements.html @wpt.html needs the top layer and layout; stopped at 5s limit
+fail html/semantics/popovers/popover-attribute-basic.html @wpt.html needs the top layer and layout; stopped at 5s limit
 skip html/semantics/popovers/popover-auto-reentrant-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/popovers/popover-backdrop-appearance.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/popovers/popover-beforetoggle-change-type-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -7249,10 +7249,10 @@ skip html/semantics/popovers/popover-contain-paint-dynamic-z-order.html @wpt.htm
 skip html/semantics/popovers/popover-dialog-appearance.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/popovers/popover-document-open.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail html/semantics/popovers/popover-events.html @wpt.html 6 tests, 5 passed, 1 failed, 0 timed out, 0.9s
-fail html/semantics/popovers/popover-focus-2.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/semantics/popovers/popover-focus-3.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/popovers/popover-focus-2.html @wpt.html needs the top layer and layout; stopped at 5s limit
+fail html/semantics/popovers/popover-focus-3.html @wpt.html needs the top layer and layout; stopped at 5s limit
 fail html/semantics/popovers/popover-focus-4.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 6.1s
-fail html/semantics/popovers/popover-focus-5.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/popovers/popover-focus-5.html @wpt.html needs the top layer and layout; stopped at 5s limit
 fail html/semantics/popovers/popover-focus-across-slot.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.5s
 skip html/semantics/popovers/popover-focus-blur-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/popovers/popover-focus-form-control.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 2.2s
@@ -7267,7 +7267,7 @@ skip html/semantics/popovers/popover-focus-previous-crash.html @wpt.html 0 tests
 fail html/semantics/popovers/popover-focus-slotted.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 1.6s
 fail html/semantics/popovers/popover-focus-source-contenteditable.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.9s
 fail html/semantics/popovers/popover-focus-tabindex.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 2.0s
-fail html/semantics/popovers/popover-focus.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/popovers/popover-focus.html @wpt.html needs the top layer and layout; stopped at 5s limit
 skip html/semantics/popovers/popover-hidden-appearance.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/popovers/popover-hidden-display.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/popovers/popover-hide-inactive-document.html @wpt.html 8 tests, 0 passed, 8 failed, 0 timed out, 2.0s
@@ -7282,16 +7282,16 @@ skip html/semantics/popovers/popover-inside-display-none.html @wpt.html 0 tests,
 fail html/semantics/popovers/popover-invoker-reset.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail html/semantics/popovers/popover-invoking-attribute-hint.html @wpt.html 700 tests, 0 passed, 700 failed, 0 timed out, 6.8s
 fail html/semantics/popovers/popover-invoking-attribute.html @wpt.html 1402 tests, 0 passed, 1402 failed, 0 timed out, 18.1s
-fail html/semantics/popovers/popover-light-dismiss-command-edge-cases.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/semantics/popovers/popover-light-dismiss-command.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/popovers/popover-light-dismiss-command-edge-cases.html @wpt.html needs the top layer and layout; stopped at 5s limit
+fail html/semantics/popovers/popover-light-dismiss-command.html @wpt.html needs the top layer and layout; stopped at 5s limit
 fail html/semantics/popovers/popover-light-dismiss-contextmenu.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
 fail html/semantics/popovers/popover-light-dismiss-flat-tree-nested.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.1s
 fail html/semantics/popovers/popover-light-dismiss-flat-tree.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.1s
-fail html/semantics/popovers/popover-light-dismiss-input-button.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/popovers/popover-light-dismiss-input-button.html @wpt.html needs the top layer and layout; stopped at 5s limit
 fail html/semantics/popovers/popover-light-dismiss-on-scroll.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail html/semantics/popovers/popover-light-dismiss-scroll-within.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail html/semantics/popovers/popover-light-dismiss-touch-scroll.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.2s
-fail html/semantics/popovers/popover-light-dismiss.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/popovers/popover-light-dismiss.html @wpt.html needs the top layer and layout; stopped at 5s limit
 skip html/semantics/popovers/popover-manual-reentrant-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/popovers/popover-minimum-role.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.5s
 fail html/semantics/popovers/popover-move-documents-during-hide.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.8s
@@ -7316,15 +7316,15 @@ skip html/semantics/popovers/popover-show-after-show-crash.html @wpt.html 0 test
 skip html/semantics/popovers/popover-slotted-host-removal-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/popovers/popover-source-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/popovers/popover-stacking-context.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/popovers/popover-stacking.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/popovers/popover-stacking.html @wpt.html needs the top layer and layout; stopped at 5s limit
 fail html/semantics/popovers/popover-target-element-disabled.html @wpt.html 7 tests, 2 passed, 5 failed, 0 timed out, 0.7s
 skip html/semantics/popovers/popover-textarea-backdrop.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/popovers/popover-toggle-source.html @wpt.html 7 tests, 1 passed, 6 failed, 0 timed out, 0.5s
 fail html/semantics/popovers/popover-top-layer-combinations.html @wpt.html 5 tests, 0 passed, 5 failed, 0 timed out, 5.0s
 fail html/semantics/popovers/popover-top-layer-interactions.html @wpt.html 9 tests, 3 passed, 6 failed, 0 timed out, 3.3s
-fail html/semantics/popovers/popover-top-layer-nesting-anchor.tentative.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/popovers/popover-top-layer-nesting-anchor.tentative.html @wpt.html needs the top layer and layout; stopped at 5s limit
 fail html/semantics/popovers/popover-top-layer-nesting-hints.html @wpt.html 20 tests, 5 passed, 15 failed, 0 timed out, 19.1s
-fail html/semantics/popovers/popover-top-layer-nesting.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/semantics/popovers/popover-top-layer-nesting.html @wpt.html needs the top layer and layout; stopped at 5s limit
 fail html/semantics/popovers/popover-types-with-hints.html @wpt.html 7 tests, 0 passed, 7 failed, 0 timed out, 0.8s
 skip html/semantics/popovers/popover-undefined-remove-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/popovers/popovertarget-disabled-fieldset.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
@@ -7901,7 +7901,7 @@ skip html/syntax/parsing/crashtests/adoption-agency-pagehide-reentrant-write.htm
 skip html/syntax/parsing/crashtests/adoption-agency-shift-001.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/syntax/parsing/crashtests/adoption-agency-swap-empty-list-001.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/syntax/parsing/crashtests/reconstruct-active-formatting-elements-001.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/syntax/parsing/custom-element-reparenting-shadow-cycle.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/syntax/parsing/custom-element-reparenting-shadow-cycle.html @wpt.html needs custom element upgrade across shadow trees; stopped at 5s limit
 fail html/syntax/parsing/custom-element-reparenting-template-cycle.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail html/syntax/parsing/custom-element-reparenting.html @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 0.9s
 fail html/syntax/parsing/doctype-system-identifier-distinction.html @wpt.html 6 tests, 2 passed, 4 failed, 0 timed out, 1.0s
@@ -7919,9 +7919,9 @@ fail html/syntax/parsing/form-element-pointer-in-template.html @wpt.html 3 tests
 fail html/syntax/parsing/foster-parenting-into-document-with-element-child.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
 fail html/syntax/parsing/foster-parenting-into-template-element.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail html/syntax/parsing/foster-parenting-moved-table.window.js @wpt.html 6 tests, 3 passed, 3 failed, 0 timed out, 0.6s
-fail html/syntax/parsing/html5lib_url.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/syntax/parsing/html5lib_write.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/syntax/parsing/html5lib_write_single.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/syntax/parsing/html5lib_url.html @wpt.html needs the browser html5lib harness over the parsing resources; stopped at 5s limit
+fail html/syntax/parsing/html5lib_write.html @wpt.html needs the browser html5lib harness over the parsing resources; stopped at 5s limit
+fail html/syntax/parsing/html5lib_write_single.html @wpt.html needs the browser html5lib harness over the parsing resources; stopped at 5s limit
 fail html/syntax/parsing/insert-into-nonempty-document.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.6s
 fail html/syntax/parsing/noscript-template-querySelector.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.3s
 fail html/syntax/parsing/parser-text-node-coalescing-and-mutations.html @wpt.html 29 tests, 7 passed, 19 failed, 3 timed out, 3.9s
@@ -8186,50 +8186,50 @@ fail html/user-activation/activation-trigger-pointerevent.html @wpt.html 3 tests
 fail html/user-activation/consumption-crossorigin.sub.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail html/user-activation/consumption-sameorigin.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail html/user-activation/detached-iframe.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
-fail html/user-activation/iframe-clicked-after-navigation-started.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/iframe-navigated-by-crossorigin-parent.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/iframe-navigated-by-itself-in-crossorigin-parent.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/iframe-navigated-to-inherited-origin.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/iframe-recreated-by-traversal.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/iframe-sandboxed-navigated-by-itself.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/iframe-traverse-to-entry-initiated-by-crossorigin-parent.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/user-activation/iframe-clicked-after-navigation-started.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/iframe-navigated-by-crossorigin-parent.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/iframe-navigated-by-itself-in-crossorigin-parent.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/iframe-navigated-to-inherited-origin.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/iframe-recreated-by-traversal.https.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/iframe-sandboxed-navigated-by-itself.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/iframe-traverse-to-entry-initiated-by-crossorigin-parent.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
 fail html/user-activation/message-event-activation-api-iframe-cross-origin.sub.tentative.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.8s
 fail html/user-activation/message-event-init.tentative.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.8s
-fail html/user-activation/navigate-initiated-by-crossorigin.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/navigate-sameorigin-chain.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/navigate-to-crossorigin-redirect.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/navigate-to-crossorigin.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/navigate-to-csp-sandboxed-document.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/navigate-to-javascript-url.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/navigate-to-sameorigin-redirect.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/navigate-to-sameorigin.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/navigate-top-initiated-by-crossorigin-iframe.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/navigate-with-coop-group-switch.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/navigation-api-entry-points.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/user-activation/navigate-initiated-by-crossorigin.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/navigate-sameorigin-chain.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/navigate-to-crossorigin-redirect.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/navigate-to-crossorigin.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/navigate-to-csp-sandboxed-document.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/navigate-to-javascript-url.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/navigate-to-sameorigin-redirect.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/navigate-to-sameorigin.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/navigate-top-initiated-by-crossorigin-iframe.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/navigate-with-coop-group-switch.https.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/navigation-api-entry-points.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
 fail html/user-activation/navigation-state-reset-crossorigin.sub.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 2.0s
 fail html/user-activation/navigation-state-reset-sameorigin.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 2.1s
 fail html/user-activation/no-activation-thru-escape-key.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 4.1s
 fail html/user-activation/propagation-crossorigin.sub.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 2.6s
 fail html/user-activation/propagation-same-and-cross-origin.sub.html @wpt.html 3 tests, 0 passed, 0 failed, 3 timed out, 2.3s
 fail html/user-activation/propagation-sameorigin.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 2.1s
-fail html/user-activation/reload-of-crossorigin-initiated-entry.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/reload-of-crossorigin-redirected-entry.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/reload-sameorigin.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/reload-through-crossorigin-redirect.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/reload-to-crossorigin.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/replace-sameorigin.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-aborted-by-204.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-after-crossorigin-redirect.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-carry-over-before-pageshow.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-forward-to-entry-initiated-by-crossorigin.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-keeps-own-activation.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-refetch-through-crossorigin-redirect.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-same-document-keeps-activation.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-started-by-crossorigin-iframe.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-to-crossorigin.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-to-entry-initiated-by-crossorigin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-to-pushed-entry.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/user-activation/traverse-to-sameorigin.https.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/user-activation/reload-of-crossorigin-initiated-entry.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/reload-of-crossorigin-redirected-entry.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/reload-sameorigin.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/reload-through-crossorigin-redirect.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/reload-to-crossorigin.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/replace-sameorigin.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-aborted-by-204.https.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-after-crossorigin-redirect.https.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-carry-over-before-pageshow.https.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-forward-to-entry-initiated-by-crossorigin.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-keeps-own-activation.https.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-refetch-through-crossorigin-redirect.https.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-same-document-keeps-activation.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-started-by-crossorigin-iframe.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-to-crossorigin.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-to-entry-initiated-by-crossorigin.https.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-to-pushed-entry.https.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
+fail html/user-activation/traverse-to-sameorigin.https.html @wpt.html needs navigation history and cross-origin frames; stopped at 5s limit
 fail html/webappapis/animation-frames/callback-cross-realm-report-exception.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.7s
 fail html/webappapis/animation-frames/callback-exception.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.8s
 fail html/webappapis/animation-frames/callback-invoked.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
@@ -8268,8 +8268,8 @@ fail html/webappapis/dynamic-markup-insertion/document-write/contentType.window.
 skip html/webappapis/dynamic-markup-insertion/document-write/empty.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/webappapis/dynamic-markup-insertion/document-write/iframe_003.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
 fail html/webappapis/dynamic-markup-insertion/document-write/iframe_004.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.0s
-fail html/webappapis/dynamic-markup-insertion/document-write/iframe_005.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/webappapis/dynamic-markup-insertion/document-write/iframe_006.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/webappapis/dynamic-markup-insertion/document-write/iframe_005.html @wpt.html needs the document stream and scripting model; stopped at 5s limit
+fail html/webappapis/dynamic-markup-insertion/document-write/iframe_006.html @wpt.html needs the document stream and scripting model; stopped at 5s limit
 fail html/webappapis/dynamic-markup-insertion/document-write/iframe_007.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 skip html/webappapis/dynamic-markup-insertion/document-write/module-delayed-iframe.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/webappapis/dynamic-markup-insertion/document-write/module-dynamic-import-iframe.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -8316,8 +8316,8 @@ skip html/webappapis/dynamic-markup-insertion/opening-the-input-stream/014-1.htm
 skip html/webappapis/dynamic-markup-insertion/opening-the-input-stream/015-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/webappapis/dynamic-markup-insertion/opening-the-input-stream/016-1.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-active-parser.window.js @wpt.html 3 tests, 0 passed, 0 failed, 3 timed out, 1.2s
-fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-header.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-immediate.window.js @wpt.html needs the document stream and scripting model; stopped at 5s limit
+fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-header.window.js @wpt.html needs the document stream and scripting model; stopped at 5s limit
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-refresh-multisecond-meta.window.js @wpt.html 3 tests, 2 passed, 0 failed, 1 timed out, 1.9s
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort-while-navigating.window.js @wpt.html 9 tests, 3 passed, 3 failed, 3 timed out, 4.7s
 skip html/webappapis/dynamic-markup-insertion/opening-the-input-stream/abort.sub.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -8325,17 +8325,17 @@ fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/aborted-p
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/active.window.js @wpt.html 7 tests, 0 passed, 7 failed, 0 timed out, 2.2s
 skip html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-exception-vs-return-origin.sub.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-exception-vs-return-xml.window.js @wpt.html 4 tests, 1 passed, 0 failed, 3 timed out, 3.0s
-fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-side-effects-ignore-opens-during-unload.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-side-effects-ignore-opens-during-unload.window.js @wpt.html needs the document stream and scripting model; stopped at 5s limit
 skip html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-side-effects-same-origin-domain.sub.window.js @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/bailout-side-effects-synchronous-script.window.js @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.8s
-fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/crbug-583445-regression.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/crbug-583445-regression.window.js @wpt.html needs the document stream and scripting model; stopped at 5s limit
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/custom-element.window.js @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 0.6s
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/document.open-02.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.7s
 skip html/webappapis/dynamic-markup-insertion/opening-the-input-stream/document.open-03-frame.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/encoding.window.js @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/event-listeners.window.js @wpt.html 18 tests, 7 passed, 11 failed, 0 timed out, 3.7s
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/form-control-state.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 1.5s
-fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/ignore-opens-during-unload.window.js @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/ignore-opens-during-unload.window.js @wpt.html needs the document stream and scripting model; stopped at 5s limit
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/location-set-and-document-open.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.2s
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/mutation-observer.window.js @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.8s
 fail html/webappapis/dynamic-markup-insertion/opening-the-input-stream/no-new-global.window.js @wpt.html 17 tests, 13 passed, 4 failed, 0 timed out, 4.3s
@@ -8364,7 +8364,7 @@ fail html/webappapis/scripting/event-loops/worker_microtask_after_raf.html @wpt.
 fail html/webappapis/scripting/events/body-onload.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
 fail html/webappapis/scripting/events/compile-event-handler-lexical-scopes-form-owner.html @wpt.html 4 tests, 1 passed, 3 failed, 0 timed out, 0.8s
 fail html/webappapis/scripting/events/compile-event-handler-lexical-scopes.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.7s
-fail html/webappapis/scripting/events/compile-event-handler-settings-objects.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/webappapis/scripting/events/compile-event-handler-settings-objects.html @wpt.html needs the document stream and scripting model; stopped at 5s limit
 fail html/webappapis/scripting/events/compile-event-handler-symbol-unscopables.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.6s
 fail html/webappapis/scripting/events/contextmenu-event-manual.htm @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.1s
 fail html/webappapis/scripting/events/event-handler-all-global-events.html @wpt.html 375 tests, 222 passed, 153 failed, 0 timed out, 2.6s
@@ -8485,7 +8485,7 @@ fail html/webappapis/system-state-and-capabilities/the-navigator-object/protocol
 fail html/webappapis/system-state-and-capabilities/the-navigator-object/protocol.https.html @wpt.html 244 tests, 0 passed, 244 failed, 0 timed out, 1.3s
 fail html/webappapis/system-state-and-capabilities/the-navigator-object/protocol.tentative.https.html @wpt.html 18 tests, 0 passed, 18 failed, 0 timed out, 0.4s
 fail html/webappapis/the-windoworworkerglobalscope-mixin/Worker_Self_Origin.html @wpt.html 6 tests, 4 passed, 2 failed, 0 timed out, 0.7s
-fail html/webappapis/timers/arguments.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
+fail html/webappapis/timers/arguments.html @wpt.html needs the document stream and scripting model; stopped at 5s limit
 fail html/webappapis/timers/errors.html @wpt.html 4 tests, 0 passed, 0 failed, 4 timed out, 1.0s
 fail html/webappapis/timers/evil-spec-example.any.js @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail html/webappapis/timers/setinterval-cross-realm-callback-report-exception.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.4s

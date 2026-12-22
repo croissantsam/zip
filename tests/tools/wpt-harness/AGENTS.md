@@ -171,7 +171,14 @@ runs promise jobs between steps and page network work advances.
 - Files can run at the same time (`jobs`, `--jobs N`, default one per core).
   Each worker thread opens one page and one realm at a time and shares the
   loopback server. Results stay in path order, because the main thread puts
-  every outcome back in the slot of its candidate.
+  every outcome back in the slot of its candidate. The file limit is held per
+  worker thread, so each file can carry its own limit.
+- A file listed in `src/short-limits.txt` waits on a capability the harness
+  lacks (a worker, a popup, a second origin, the top layer, layout) and never
+  settles. It is stopped after 5 seconds instead of the run limit, so a full
+  area run does not spend the file limit on it. The entries match the `fail`
+  lines of the expectation file whose reason names that capability; remove an
+  entry when the capability arrives.
 - The console log of a page prints only when it is not empty; an empty log
   prints nothing, so a full run does not write a line on every event-loop turn.
 - Timers run shortest delay first, and promise jobs run after each evaluation.
@@ -267,6 +274,7 @@ runs promise jobs between steps and page network work advances.
 |---|---|
 | `src/lib.rs` | Crate docs and modules |
 | `src/discover.rs` | Recursive file discovery and skip classification |
+| `src/limits.rs`, `src/short-limits.txt` | Short limit for files that wait on a missing capability |
 | `src/http/mod.rs` | Loopback HTTP and HTTPS servers, request model, HTTP client |
 | `src/http/handlers.rs` | Static file, `.headers` sidecar, `.asis`, `{{...}}` substitution |
 | `src/http/python.rs` | `*.py` handler run through `python3` |

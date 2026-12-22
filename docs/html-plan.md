@@ -30,28 +30,29 @@ two tables.
 
 Do these before the next workstream step:
 
-1. **Parallel harness.** Run files of `zip-wpt-harness` on several worker
-threads (one process per worker or a small pool over the file list). Target:
-a full `html/` run under 15 minutes. Add `--timeout SECS` so a batch run can use
-a short limit, and more than one `--filter` value.
-2. **Triage once.** Run `html --failures` over the whole area and write a table
-of failing files grouped by first error or missing API, largest group first. It
-lives in this file under "Triage". Rank the groups by files unblocked per fix.
-3. **Separate the score.** Mark each triage group `in-plan` or `out-of-plan`
-(canvas, media, dnd, popovers, browsing-the-web). Report the in-plan remaining
-number so progress is visible and sessions stop chasing out-of-plan files.
+1. **Parallel harness. Done.** `zip-wpt-harness` runs one worker thread per
+   core (`--jobs N`), takes `--timeout SECS`, and repeats `--filter`. A full
+   run of one area no longer needs one process per worker.
+2. **Triage once. Done on 2026-12-22.** The table under "Triage" groups the
+   failing files of the in-plan directories by first failure, largest group
+   first. Re-run it with the command below after a batch of fixes.
+3. **Separate the score. Done in the triage table.** Each group is marked
+   `in-plan` or `out-of-plan` (canvas, media, dnd, popovers, browsing-the-web).
+   Report the in-plan remaining number so progress is visible.
 4. **Parallel workstreams with agents.** One agent per workstream, each in its
-own files: forms, elements/focus, resource loads. One integration session owns
-the full runs, the expectations and the tables. No two agents edit one file.
+   own files: forms, elements/focus, resource loads. One integration session owns
+   the full runs, the expectations and the tables. No two agents edit one file.
 5. **Batch, then verify once.** Finish 3 to 5 independent fixes in a workstream,
 check each with a filtered run, then do one full run and one record update.
 Never run the full area per single fix.
-6. **Script the record update.** Add a `zip-conformance` mode that writes the
-new expectation lines and the two count tables from a result file, so the
-bookkeeping is one command.
-7. **Fix known never-settling timeouts.** Files that wait on a worker, a popup
-or a second origin time out at 20 s every run. Give them a recorded short
-limit or skip them in the runner until the capability exists.
+6. **Script the record update. Done.** `zip-conformance update` rewrites one
+   expectation file from a results file and keeps existing reasons;
+   `zip-conformance baseline` writes a new one.
+7. **Fix known never-settling timeouts. Done.** The 286 out-of-plan files that
+   wait forever are listed in `tests/tools/wpt-harness/src/short-limits.txt` and
+   are stopped after 5 s instead of the run limit. Their `fail` lines in
+   `wpt.html.expectations` name the missing capability. Remove an entry when
+   the capability arrives.
 
 Then run steps 1 to 8 below in batches of three, with step 1 of workstream A as
 the first batch.
@@ -84,6 +85,96 @@ on 2026-12-17, at pin `3d7a5a5`. Re-run before you trust a number.
 
 The three workstreams this plan takes are forms, HTML elements and resource
 loads. Other large groups wait and are listed at the end.
+
+## Triage
+
+Run on 2026-12-22 with the debug harness at that date, pin `3d7a5a5`:
+
+```sh
+# The 1,158 failing paths of the in-plan directories of wpt.html.expectations,
+# one --filter each, 20 s per file, 6 workers.
+target/debug/zip-wpt-harness html --out target/wpt.html.inplan.results \
+  --failures --timeout 20 --jobs 6 --filter <path> ...
+```
+
+The run records 1,023 failed files. The other 135 already pass in the working
+number so progress is visible; the working tree of that date held uncommitted
+changes in `zip-js`, `zip-dom` and `zip-layout`, so a full run after a clean
+commit can move those files. The log is `target/wpt.html.inplan.log`; it is not
+kept. The table groups files by
+directory and gives the most common cause: `mismatch` is a failed assertion,
+`never-finished` is a test whose promise never settles, `missing-api` is a
+script that reads an undefined API, `no-tests` is a script that throws before
+it declares a test, `timeout` is the 20 s wall limit, and `other` is the rest.
+
+All rows below are `in-plan`; the out-of-plan groups are counted in "Recorded,
+not this plan". Within the plan, the rows map to the workstream steps:
+
+- Steps 1 to 3 (forms): `forms/*`, `selectors/pseudo-classes`.
+- Step 4 (stateful elements and focus): `interactive-elements`, `menu`,
+  `the-button-element`, `interaction/focus`.
+- Step 5 (metadata and attributes): `document-metadata`, `dom/documents`,
+  `dom/elements`, `tabular-data`, `links`.
+- Steps 6 to 8 (resource loads): `the-iframe-element`, `the-img-element`,
+  `the-embed-element`, `the-object-element`, `the-script-element`,
+  `render-blocking`, `speculative-parsing`.
+
+| Directory | Failing | Main cause | Example first failure |
+|---|---:|---|---|
+| `html/semantics/forms/the-select-element/customizable-select` | 84 | mismatch (77) | base appearance should not propagate to nested elements which support appearance.: a |
+| `html/semantics/embedded-content/the-iframe-element` | 76 | mismatch (37) | Testing location href of iframe with input src: null: assert_equals: expected "about |
+| `html/semantics/scripting-1/the-script-element/execution-timing` | 71 | mismatch (70) |  scheduler: document.write inline in markup : assert_array_equals: expected property |
+| `html/dom/render-blocking` | 54 | mismatch (40) | blocking defers until needed element is parsed: assert_false: expected false got tru |
+| `html/semantics/embedded-content/the-img-element` | 53 | mismatch (27) | 404 response with actual image data should be rendered and load event is fired: asse |
+| `html/syntax/speculative-parsing/generated/document-write` | 38 | never-finished (38) | 1 tests never finished; harness: no message |
+| `html/syntax/speculative-parsing/generated/page-load` | 38 | never-finished (38) | 1 tests never finished; harness: no message |
+| `html/semantics/scripting-1/the-script-element` | 29 | mismatch (20) | Test 'async' attribute are reflected in the async property with removeAttribute: ass |
+| `html/interaction/focus/focusgroup/tentative/sequential-navigation` | 27 | mismatch (27) | Tab enters focusgroup at first item in tree order and exits normally: assert_equals: |
+| `html/semantics/menu/tentative` | 25 | mismatch (13) | Button with command=toggle-popover can invoke menulist popover.: assert_true: The me |
+| `html/semantics/the-button-element/command-and-commandfor` | 24 | mismatch (18) | oncommand content attribute works: assert_true: invokee has an oncommand function ex |
+| `html/semantics/forms/the-input-element` | 23 | mismatch (13) | Checkboxes should clear :active when the user tabs away from them while pressing it  |
+| `html/semantics/forms/the-select-element` | 23 | mismatch (15) | Removing a select's multiple attribute keeps the first selected option.: assert_true |
+| `html/semantics/selectors/pseudo-classes` | 23 | mismatch (22) | Clicking the label for a disabled button should make the button match the :active se |
+| `html/semantics/scripting-1/the-script-element/module/dynamic-import` | 20 | other (13) | harness: no message |
+| `html/interaction/focus/focusgroup/tentative` | 18 | mismatch (13) | Valid behavior-first token 'toolbar' enables focusgroup navigation: assert_equals: V |
+| `html/interaction/focus/focusgroup/tentative/grid-navigation` | 17 | mismatch (17) | Navigating right should not flow the focus horziontally when not supported by the fo |
+| `html/semantics/document-metadata/the-link-element` | 15 | mismatch (12) | No crossorigin attribute: assert_equals: Whether the stylesheet applies expected "rg |
+| `html/semantics/forms/constraints` | 14 | no-tests (14) | the file declared no tests |
+| `html/semantics/forms/form-submission-0` | 13 | mismatch (11) | `<button>` should have the same double-submit protection as `<input type=submit>`: asser |
+| `html/interaction/focus/the-autofocus-attribute` | 12 | mismatch (7) | Autofocus should work if an element with autofocus is inserted into a document which |
+| `html/semantics/links/downloading-resources` | 12 | mismatch (9) | Test origin header /html/semantics/links/downloading-resources/resources/: assert_eq |
+| `html/interaction/focus` | 10 | mismatch (8) | focus advances with tab key thorough object element: assert_equals: start got focus  |
+| `html/semantics/document-metadata/the-style-element` | 10 | mismatch (7) | Mutating the style element: inserting a Comment node: assert_not_equals: got disallo |
+| `html/semantics/embedded-content/the-object-element` | 10 | mismatch (8) | object.contentWindow: assert_equals: The contentWindow of the object element should  |
+| `html/dom/documents/resource-metadata-management` | 9 | mismatch (6) | document.compatMode: Quirks: assert_equals: expected "BackCompat" but got "CSS1Compa |
+| `html/semantics/embedded-content/the-img-element/decode` | 9 | missing-api (7) | SVGImageElement.prototype.decode(), href mutation tests. xlink:href changes fail dec |
+| `html/interaction/focus/focusgroup/tentative/forward-navigation` | 8 | mismatch (8) | LTR container: Left (forward in RTL) from item1 moves to item2.: assert_equals: Left |
+| `html/semantics/embedded-content/the-embed-element` | 8 | mismatch (7) | The embed element update with new content when the src attribute is set: assert_equa |
+| `html/semantics/forms/the-select-element/customizable-select-multiple-popup` | 8 | mismatch (8) | Keyboard behavior for base appearance `<select multiple size=1>`: assert_equals: appea |
+| `html/semantics/interactive-elements/commands/legend` | 8 | no-tests (8) | the file declared no tests |
+| `html/semantics/scripting-1/the-script-element/module` | 8 | mismatch (5) | Modules should be loaded with or without the credentials based on the same-origin-ne |
+| `html/interaction/focus/focusgroup/tentative/backward-navigation` | 7 | mismatch (6) | When the focus is set on a focusgroup item, directional input should move the focus  |
+| `html/interaction/focus/focusgroup/tentative/behavior-tokens` | 7 | missing-api (7) | grid: Right moves to next column: promise_test: Unhandled rejection with value: obje |
+
+The largest shared causes behind those rows:
+
+- `forms/constraints` and `interactive-elements/commands/legend`: the whole file
+  declares no test because a helper or an element API throws at load (14 + 8
+  files). Fix the first missing API and the file declares its tests again.
+- `speculative-parsing/generated/*`: 76 files end with one test that never
+  finishes because the page waits for a load event or a resource that the
+  loader does not settle. This is step 8 (preload scanner) and step 6 (document
+  load).
+- `the-script-element/execution-timing`: 70 files fail on the order of
+  `document.write`, inline and external scripts against the parser; step 8.
+- `customizable-select`: `appearance` state computed per element (77 files);
+  step 3.
+- `the-iframe-element`: 37 files on the initial `location` and 30 that wait on
+  a frame load or navigation; step 7 and step 6.
+- `render-blocking`: `blocking=render` state and `blocking.supports` (40 + 13
+  files); step 6.
+- `the-img-element`: 404 responses with image bytes, decode and lazy loads;
+  step 7.
 
 ## Workstream A: forms (340 failing files)
 
