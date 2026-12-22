@@ -41,6 +41,7 @@ import {
   followsLink,
   interactiveContent,
   labeledControl,
+  pickerInput,
   resetButton,
   setChecked,
   submitButton,
@@ -222,6 +223,7 @@ function clickKind(target: El, path: El[]) {
   if (checkable(target)) return 'checkable';
   if (followsLink(target)) return 'follow';
   if (isCommandButton(target)) return 'command';
+  if (pickerInput(target)) return 'picker';
   if (submitButton(target)) return 'submit';
   if (resetButton(target)) return 'reset';
   if (toggles(target)) return 'toggle';
@@ -337,6 +339,11 @@ zipHost.__zipClickFinish = function (
   }
   if (kind === 'toggle') {
     if (!canceled) toggleDetails(target);
+    return;
+  }
+  if (kind === 'picker') {
+    // Opening a picker uses up the transient user activation.
+    if (!canceled) windowState(globalThis)['userActivationActive'] = false;
     return;
   }
   if (kind === 'command') {

@@ -10,6 +10,7 @@ import {
   followsLink,
   labeledControl,
   linkHref,
+  pickerInput,
   resetButton,
   submitButton,
   toggles,
@@ -276,7 +277,8 @@ export function hasActivation(element: El) {
     toggles(element) ||
     forwardsToControl(element) ||
     followsLink(element) ||
-    isCommandButton(element)
+    isCommandButton(element) ||
+    pickerInput(element)
   );
 }
 

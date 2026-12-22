@@ -265,6 +265,10 @@ windowState(globalThis)['activeElement'] = function (document_: Doc) {
   return retargetToDocument(activeOf(document_) as unknown as El);
 } as unknown as (...args: unknown[]) => unknown;
 
+// `document.activeElement` asks the realm for this global function.
+(globalThis as unknown as { __zipActiveElement?: unknown }).__zipActiveElement =
+  windowState(globalThis)['activeElement'];
+
 windowState(globalThis)['setFocus'] = function (
   element: object & { ownerDocument?: { defaultView?: ViewLike | null } },
   focused: unknown,

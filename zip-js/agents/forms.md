@@ -37,7 +37,13 @@
   its form owner, and a disabled control does nothing. The finish step reads
   the activation behavior again after the listeners run, because a listener
   can change it (an input whose `type` becomes `submit`). It lives on
-  `Element.prototype` because a parsed element keeps that prototype.
+  `Element.prototype` because a parsed element keeps that prototype. A click
+  on a picker input (`color`, `date`, `datetime-local`, `file`, `month`, `time`,
+  `week`) consumes transient user activation, as `showPicker()` does. That
+  method throws `InvalidStateError` when the input is disconnected or not
+  mutable (disabled, or readonly on a type whose `readonly` applies), and
+  `NotAllowedError` without transient activation; on success it consumes the
+  activation and leaves the focus alone. Zip has no picker UI.
 - A color input reads and formats values through the canvas color bundle,
   which the sanitizer installs on demand with `__zipCanvasLazy()`. An email
   value turns a non-ASCII domain into its ASCII form through the URL parser.

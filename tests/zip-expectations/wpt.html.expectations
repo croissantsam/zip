@@ -6450,7 +6450,6 @@ fail html/semantics/forms/the-form-element/form-length.html @wpt.html 1 tests, 0
 skip html/semantics/forms/the-input-element/auto-direction-dynamic.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/forms/the-input-element/checkable-active-onblur-with-click.html @wpt.html 7 tests, 1 passed, 6 failed, 0 timed out, 3.2s
 fail html/semantics/forms/the-input-element/checkable-active-onblur.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 1.0s
-skip html/semantics/forms/the-input-element/click-user-gesture.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/cloning-steps.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/date-time-with-trusted-types.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/disabled-attempt-focus-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -6512,9 +6511,6 @@ skip html/semantics/forms/the-input-element/range-tick-marks-05.html @wpt.html 0
 fail html/semantics/forms/the-input-element/range.html @wpt.html 25 tests, 24 passed, 1 failed, 0 timed out, 0.5s
 skip html/semantics/forms/the-input-element/selection-pointer.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/forms/the-input-element/show-picker-cross-origin-iframe.html @wpt.html 4 tests, 1 passed, 0 failed, 3 timed out, 1.4s
-skip html/semantics/forms/the-input-element/show-picker-disabled-readonly.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip html/semantics/forms/the-input-element/show-picker-does-not-focus.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip html/semantics/forms/the-input-element/show-picker-user-gesture.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/type-change-to-password-when-parent-has-spellcheck-attr-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/type-change-to-password.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/type-change-to-same-type.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

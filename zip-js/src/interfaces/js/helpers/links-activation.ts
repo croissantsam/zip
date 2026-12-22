@@ -73,6 +73,22 @@ export function toggleDetails(element: El) {
   else element.setAttribute('open', '');
 }
 
+// The input types whose activation behavior opens a picker. A click on one
+// consumes transient user activation, as `showPicker()` does.
+export var PICKER_TYPES: Record<string, boolean> = {
+  color: true,
+  date: true,
+  'datetime-local': true,
+  file: true,
+  month: true,
+  time: true,
+  week: true,
+};
+
+export function pickerInput(element: El) {
+  return element.localName === 'input' && PICKER_TYPES[inputType(element)] === true;
+}
+
 export function submitButton(element: El) {
   if (element.localName === 'button') {
     return buttonTypeOf(element) === 'submit';

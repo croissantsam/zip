@@ -15,6 +15,7 @@ import {
 } from './form-state';
 import { unitsOf } from './validation-patterns';
 import { DATE_KINDS, stepError, unitsText } from './validity-state';
+import { windowState } from '../../../shared/window-state';
 import type { El } from './focus-inert';
 import { inputType, isCustomFormAssociated, isDisabledControl } from './focus-inert';
 import { USER_EDIT, USER_MODIFIED, define } from './interfaces-core';
@@ -392,6 +393,43 @@ define(Element.prototype, 'setRangeText', function setRangeText() {
     storeSelection(this, newStart, newEnd, selection.direction);
   }
   queueSelectEvent(this, selection);
+});
+
+// Input types whose `readonly` attribute applies (HTML standard). For the
+// others the attribute has no effect and the control stays mutable.
+var READONLY_INPUT_TYPES: Record<string, boolean> = {
+  text: true,
+  search: true,
+  url: true,
+  tel: true,
+  email: true,
+  password: true,
+  date: true,
+  month: true,
+  week: true,
+  time: true,
+  'datetime-local': true,
+  number: true,
+};
+
+// `showPicker()` on an input: the control must be connected and mutable, and
+// the call needs transient user activation, which it consumes. Zip has no
+// picker UI, so a successful call shows nothing and does not focus the input.
+define(Element.prototype, 'showPicker', function showPicker() {
+  if (this === null || typeof this !== 'object' || this.localName !== 'input') {
+    throw new TypeError('Illegal invocation');
+  }
+  if (this.isConnected !== true || isDisabledControl(this)) {
+    throw new DOMException('The input is not mutable', 'InvalidStateError');
+  }
+  if (READONLY_INPUT_TYPES[inputType(this)] === true && plainHas(this, 'readonly')) {
+    throw new DOMException('The input is not mutable', 'InvalidStateError');
+  }
+  var state = windowState(globalThis);
+  if (state['userActivationActive'] !== true) {
+    throw new DOMException('The picker needs a user gesture', 'NotAllowedError');
+  }
+  state['userActivationActive'] = false;
 });
 
 booleanAttribute('required', 'required', { input: true, select: true, textarea: true });
