@@ -89,10 +89,16 @@ var KEYWORD_PROPERTIES: Record<string, string> = {
   'animation-fill-mode': 'none forwards backwards both',
   'animation-play-state': 'running paused',
   'border-collapse': 'separate collapse',
+  'break-after':
+    'auto avoid avoid-page page left right recto verso avoid-column column avoid-region region',
+  'break-before':
+    'auto avoid avoid-page page left right recto verso avoid-column column avoid-region region',
+  'break-inside': 'auto avoid avoid-page avoid-column avoid-region',
   'box-decoration-break': 'slice clone',
   'box-sizing': 'content-box border-box',
   'caption-side': 'top bottom',
   clear: 'none left right both inline-start inline-end',
+  'column-span': 'none all auto',
   direction: 'ltr rtl',
   'empty-cells': 'show hide',
   'flex-direction': 'row row-reverse column column-reverse',
@@ -121,6 +127,21 @@ var WIDE_KEYWORDS: Record<string, boolean> = {
   'revert-layer': true,
 };
 
+// Grammars of number properties. `integer` rejects fractional values;
+// `allowAuto` accepts the `auto` keyword; `minOne` rejects zero and negatives.
+var NUMBER_PROPERTIES: Record<string, { integer: boolean; allowAuto: boolean; minOne: boolean }> = {
+  'column-count': { integer: true, allowAuto: true, minOne: true },
+  'flex-grow': { integer: false, allowAuto: false, minOne: false },
+  'flex-shrink': { integer: false, allowAuto: false, minOne: false },
+  orphans: { integer: true, allowAuto: false, minOne: true },
+  widows: { integer: true, allowAuto: false, minOne: true },
+  'z-index': { integer: true, allowAuto: true, minOne: false },
+};
+
+var NUMBER_SYNTAX = /^[+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/;
+var INTEGER_SYNTAX = /^[+-]?\d+$/;
+var MATH_FUNCTION = /^(?:calc|min|max|clamp)\(.*\)$/;
+
 function checkKeyword(name: string, text: string): string | null | undefined {
   var allowed = KEYWORD_PROPERTIES[name];
   if (allowed === undefined) return undefined;
@@ -132,6 +153,25 @@ function checkKeyword(name: string, text: string): string | null | undefined {
     if (words[index] === lower) return lower;
   }
   return null;
+}
+
+function checkNumber(name: string, text: string): string | null | undefined {
+  var grammar = NUMBER_PROPERTIES[name];
+  if (grammar === undefined) return undefined;
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/.test(lower)) return text;
+  if (MATH_FUNCTION.test(lower)) return text;
+  if (lower === 'auto') return grammar.allowAuto ? lower : null;
+  if (grammar.integer) {
+    if (!INTEGER_SYNTAX.test(lower)) return null;
+    var whole = parseInt(lower, 10);
+    if (grammar.minOne && whole < 1) return null;
+    return String(whole);
+  }
+  if (!NUMBER_SYNTAX.test(lower)) return null;
+  var parsed = Number(lower);
+  return isFinite(parsed) ? String(parsed) : null;
 }
 
 export function prepareDeclaration(
@@ -157,6 +197,8 @@ export function prepareDeclaration(
   }
   var keyword = checkKeyword(name, text);
   if (keyword !== undefined) return keyword;
+  var numeric = checkNumber(name, text);
+  if (numeric !== undefined) return numeric;
   var def = SVG_DEFS[name];
   if (def === undefined) return text;
   var isSvg = element !== null && element !== undefined && element.namespaceURI === SVG_NS;

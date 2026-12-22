@@ -925,13 +925,8 @@ fail css/css-break/out-of-flow-in-multicolumn-108.html @wpt.css 1 tests, 0 passe
 fail css/css-break/overflow-clip-007.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-break/page-break-important.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-break/page-break-legacy-shorthands.html @wpt.css 7 tests, 2 passed, 5 failed, 0 timed out, 0.2s
-fail css/css-break/parsing/break-after-invalid.html @wpt.css not triaged
-fail css/css-break/parsing/break-before-invalid.html @wpt.css not triaged
-fail css/css-break/parsing/break-inside-invalid.html @wpt.css not triaged
 fail css/css-break/parsing/orphans-computed.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
-fail css/css-break/parsing/orphans-invalid.html @wpt.css not triaged
 fail css/css-break/parsing/widows-computed.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
-fail css/css-break/parsing/widows-invalid.html @wpt.css not triaged
 fail css/css-break/relpos-inline-hit-testing.html @wpt.css 7 tests, 3 passed, 4 failed, 0 timed out, 0.2s
 fail css/css-break/table/border-spacing.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-break/table/repeated-section/hit-test-relative-in-transform.tentative.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
@@ -1847,13 +1842,9 @@ fail css/css-flexbox/parsing/flex-computed.html @wpt.css 41 tests, 0 passed, 41 
 fail css/css-flexbox/parsing/flex-flow-computed.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail css/css-flexbox/parsing/flex-flow-shorthand.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail css/css-flexbox/parsing/flex-flow-valid.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
-fail css/css-flexbox/parsing/flex-grow-invalid.html @wpt.css not triaged
-fail css/css-flexbox/parsing/flex-grow-valid.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/css-flexbox/parsing/flex-invalid.html @wpt.css 30 tests, 0 passed, 30 failed, 0 timed out, 0.3s
 fail css/css-flexbox/parsing/flex-serialization-from-longhands.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
 fail css/css-flexbox/parsing/flex-shorthand.html @wpt.css 68 tests, 0 passed, 68 failed, 0 timed out, 0.5s
-fail css/css-flexbox/parsing/flex-shrink-invalid.html @wpt.css not triaged
-fail css/css-flexbox/parsing/flex-shrink-valid.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/css-flexbox/parsing/flex-valid.html @wpt.css 43 tests, 6 passed, 37 failed, 0 timed out, 0.4s
 fail css/css-flexbox/parsing/order-invalid.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-flexbox/parsing/webkit-aliases.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
@@ -3443,7 +3434,6 @@ fail css/css-multicol/multicol-span-all-016.html @wpt.css 1 tests, 0 passed, 1 f
 fail css/css-multicol/nested-non-auto-inline-size-offset-top.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-multicol/offsetProps-001.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/css-multicol/parsing/column-count-computed.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
-fail css/css-multicol/parsing/column-count-invalid.html @wpt.css not triaged
 fail css/css-multicol/parsing/column-fill-computed.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-multicol/parsing/column-fill-valid.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 fail css/css-multicol/parsing/column-pseudo-computed.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
@@ -3458,7 +3448,6 @@ fail css/css-multicol/parsing/column-rule-valid.html @wpt.css 5 tests, 0 passed,
 fail css/css-multicol/parsing/column-rule-width-computed.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-multicol/parsing/column-rule-width-invalid.html @wpt.css not triaged
 fail css/css-multicol/parsing/column-rule-width-valid.html @wpt.css 5 tests, 0 passed, 5 failed, 0 timed out, 0.1s
-fail css/css-multicol/parsing/column-span-invalid.html @wpt.css not triaged
 fail css/css-multicol/parsing/column-width-computed.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-multicol/parsing/column-width-invalid.html @wpt.css not triaged
 fail css/css-multicol/parsing/column-width-valid.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
@@ -3902,7 +3891,6 @@ fail css/css-position/parsing/right-invalid.html @wpt.css 3 tests, 0 passed, 3 f
 fail css/css-position/parsing/top-computed.html @wpt.css 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
 fail css/css-position/parsing/top-invalid.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-position/parsing/z-index-computed.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
-fail css/css-position/parsing/z-index-invalid.html @wpt.css not triaged
 fail css/css-position/parsing/z-index-positioned-computed.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-position/position-absolute-abspos-table-dynamic.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-position/position-absolute-container-dynamic-002.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
