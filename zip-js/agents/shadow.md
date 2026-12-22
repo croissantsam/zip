@@ -23,3 +23,9 @@
   host whose shadow tree holds it. `ShadowRoot.activeElement` returns the active
   element itself when it is in the root's tree, else the nearest host in the
   root, and `null` for a slotted light element.
+- Sequential focus navigation (`windowState.sequentialFocusNavigation`) builds
+  a scope per document, shadow root and slot. Within a scope, positive
+  `tabindex` values come first, then zero values in tree order; a nested scope
+  expands at the place of its host or slot. A slot opens its own scope even
+  when it has no assigned nodes, and its fallback children live in that scope.
+  A host or slot with a negative `tabindex` removes its scope from the order.

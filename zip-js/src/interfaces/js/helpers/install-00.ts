@@ -63,6 +63,7 @@ import { controlValue, finishValueChange, isInput, isTextControl } from './form-
 import { directionalityOf } from './select-tables';
 import { indeterminateOf } from './select-output';
 import { pseudoCondition, valueMatchesInvalid, valueMatchesValid } from './validity-details';
+import { moveSequentialFocus } from './focus-order';
 import { POPOVER_OPEN, isDialog } from './popovers-dialog';
 import { windowState } from '../../../shared/window-state';
 
@@ -265,6 +266,15 @@ zipHost.__zipShadowRootActiveElement = shadowRootActive as unknown as (
 
 windowState(globalThis)['activeElement'] = function (document_: Doc) {
   return retargetToDocument(activeOf(document_) as unknown as El);
+} as unknown as (...args: unknown[]) => unknown;
+
+// The harness and the shell move the sequential focus with this call for Tab
+// and Shift+Tab.
+windowState(globalThis)['sequentialFocusNavigation'] = function (
+  document_: Doc,
+  backward: unknown,
+) {
+  moveSequentialFocus(document_ as unknown as El, backward === true);
 } as unknown as (...args: unknown[]) => unknown;
 
 // `document.activeElement` asks the realm for this global function.

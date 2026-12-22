@@ -1,0 +1,493 @@
+// Sequential focus navigation (Tab and Shift+Tab) over the flattened tree.
+import {
+  delegatesFocusOf,
+  focusElementCore,
+  isContentEditable,
+  isInertForFocus,
+  shadowRootOf,
+} from './focus-inert';
+import type { El } from './focus-inert';
+import { activeOf } from './focus-helpers';
+import type { Doc } from './core-types';
+import { plainGet, plainHas } from './core-types';
+import { inputType } from './focus-inert';
+import { focusgroupTokens } from './focusgroup-model';
+
+interface Entry {
+  node: El;
+  order: number;
+  tree: number;
+  focus: boolean;
+  scope?: Scope;
+}
+
+interface Scope {
+  entries: Entry[];
+  ordered: Entry[];
+}
+
+interface Order {
+  focusables: { node: El; tree: number }[];
+  tree: Map<El, number>;
+}
+
+function parseTabIndexValue(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null;
+  var text = String(raw).trim();
+  if (!/^[+-]?\d+$/.test(text)) return null;
+  var value = Number(text);
+  return Number.isFinite(value) ? value : null;
+}
+
+function elementChildren(root: El): El[] {
+  var out: El[] = [];
+  var nodes = root.childNodes;
+  if (nodes === null || nodes === undefined) return out;
+  for (var index = 0; index < nodes.length; index++) {
+    var child = nodes[index];
+    if (child !== null && child !== undefined && child.nodeType === 1) {
+      out.push(child as unknown as El);
+    }
+  }
+  return out;
+}
+
+function treeRootOf(node: El): El {
+  var current = node;
+  var guard = 0;
+  while (current.parentNode !== null && current.parentNode !== undefined && guard < 512) {
+    current = current.parentNode as El;
+    guard++;
+  }
+  return current;
+}
+
+function isInShadowTree(element: El): boolean {
+  var root = treeRootOf(element);
+  return root.nodeType === 11 && root['host'] !== null && root['host'] !== undefined;
+}
+
+function composedParent(node: El): El | null {
+  var parent = node.parentNode as El | null | undefined;
+  if (parent === null || parent === undefined) return null;
+  if (parent.nodeType === 11) {
+    var host = parent['host'] as El | null | undefined;
+    return host === null || host === undefined ? null : host;
+  }
+  return parent;
+}
+
+function computedStyleOf(element: El): { display: string; visibility: string } | null {
+  try {
+    if (typeof globalThis.getComputedStyle !== 'function') return null;
+    var style = globalThis.getComputedStyle(element as unknown as Element);
+    if (style === null || style === undefined) return null;
+    var display = '';
+    var visibility = '';
+    if (typeof style.getPropertyValue === 'function') {
+      display = String(style.getPropertyValue('display') || '').trim();
+      visibility = String(style.getPropertyValue('visibility') || '').trim();
+    }
+    if (display === '' && typeof style.display === 'string') display = style.display.trim();
+    if (visibility === '' && typeof style.visibility === 'string') {
+      visibility = style.visibility.trim();
+    }
+    return { display: display, visibility: visibility };
+  } catch (error) {
+    return null;
+  }
+}
+
+// Whether the element is rendered and can take focus. A parent with
+// display:none or hidden removes its whole subtree.
+function isRendered(element: El): boolean {
+  var style = computedStyleOf(element);
+  if (style !== null) {
+    if (style.display === 'none' || style.display === 'contents') return false;
+    if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+  }
+  var current: El | null = composedParent(element);
+  var guard = 0;
+  while (current !== null && guard < 256) {
+    guard++;
+    if (current.nodeType !== 1) break;
+    if (plainHas(current, 'hidden') || plainHas(current, 'inert')) return false;
+    var parentStyle = computedStyleOf(current);
+    if (parentStyle !== null && parentStyle.display === 'none') return false;
+    current = composedParent(current);
+  }
+  return true;
+}
+
+function naturallyFocusable(element: El): boolean {
+  var name = element.localName;
+  if (
+    name === 'button' ||
+    name === 'input' ||
+    name === 'select' ||
+    name === 'textarea' ||
+    name === 'iframe' ||
+    name === 'summary'
+  ) {
+    return true;
+  }
+  if (
+    (name === 'a' || name === 'area') &&
+    typeof element.hasAttribute === 'function' &&
+    element.hasAttribute('href')
+  ) {
+    return true;
+  }
+  return isContentEditable(element);
+}
+
+export function isSequentiallyFocusable(element: El): boolean {
+  if (element.nodeType !== 1) return false;
+  if (element['disabled'] === true) return false;
+  if (plainHas(element, 'hidden') || plainHas(element, 'inert')) return false;
+  if (isInertForFocus(element)) return false;
+  if (element.localName === 'input' && inputType(element) === 'hidden') return false;
+  var raw = plainGet(element, 'tabindex');
+  var tab = parseTabIndexValue(raw);
+  if (raw !== null && tab !== null && tab < 0) return false;
+  if (raw !== null && tab === null && !naturallyFocusable(element)) return false;
+  if (!isRendered(element)) return false;
+  if (raw !== null && tab !== null) return true;
+  if (naturallyFocusable(element)) return true;
+  return false;
+}
+
+function sortScope(scope: Scope): void {
+  var positive: Entry[] = [];
+  var rest: Entry[] = [];
+  for (var index = 0; index < scope.entries.length; index++) {
+    var entry = scope.entries[index]!;
+    if (entry.order > 0) positive.push(entry);
+    else rest.push(entry);
+  }
+  positive.sort(function (left, right) {
+    if (left.order !== right.order) return left.order - right.order;
+    return left.tree - right.tree;
+  });
+  scope.ordered = positive.concat(rest);
+  for (var second = 0; second < scope.ordered.length; second++) {
+    var child = scope.ordered[second]!.scope;
+    if (child !== undefined) sortScope(child);
+  }
+}
+
+function flattenScope(scope: Scope, out: { node: El; tree: number }[]): void {
+  for (var index = 0; index < scope.ordered.length; index++) {
+    var entry = scope.ordered[index]!;
+    if (entry.focus) out.push({ node: entry.node, tree: entry.tree });
+    if (entry.scope !== undefined) flattenScope(entry.scope, out);
+  }
+}
+
+// Builds the sequential focus navigation order: each Document, shadow root and
+// slot is a scope. Within a scope, positive tabindex values come first, then
+// the rest in tree order, and a nested scope expands at the position of its
+// host or slot. A host or slot with a negative tabindex removes its scope.
+interface GroupNode {
+  node: El;
+  tokens: NonNullable<ReturnType<typeof focusgroupTokens>>;
+  tree: number;
+}
+
+interface GroupEntry {
+  node: El;
+  tokens: NonNullable<ReturnType<typeof focusgroupTokens>>;
+}
+
+interface GroupSpan {
+  node: El;
+  tokens: NonNullable<ReturnType<typeof focusgroupTokens>>;
+  tree: number;
+}
+
+// The last item focused inside a focusgroup that remembers it.
+var GROUP_MEMORY = new WeakMap<El, El>();
+
+export function rememberFocusgroupItem(owner: El, _from: El, to: El): void {
+  if (focusgroupTokens(owner) !== null) GROUP_MEMORY.set(owner, to);
+}
+
+// The nearest focusgroup ancestor whose items contain `node`. An opt-out
+// subtree (`none`) owns nothing, so its focusable elements stay normal stops.
+function nearestGroupOwner(node: El): GroupEntry | null {
+  var current = composedParent(node);
+  var guard = 0;
+  while (current !== null && guard < 512) {
+    var tokens = focusgroupTokens(current);
+    if (tokens !== null) {
+      if (tokens.none) return null;
+      return { node: current, tokens: tokens };
+    }
+    current = composedParent(current);
+    guard++;
+  }
+  return null;
+}
+
+function isDescendantOf(node: El, ancestor: El): boolean {
+  var current = composedParent(node);
+  var guard = 0;
+  while (current !== null && guard < 512) {
+    if (current === ancestor) return true;
+    current = composedParent(current);
+    guard++;
+  }
+  return false;
+}
+
+// Collapses every focusgroup segment to a single tab stop: its
+// `focusgroupstart` item, else the remembered item, else its first item. A
+// nested focusgroup or an opt-out subtree starts a new segment.
+function collapseFocusgroups(focusables: { node: El; tree: number }[], groups: GroupSpan[]): void {
+  if (groups.length === 0) return;
+  var removed = new Set<El>();
+  for (var gi = 0; gi < groups.length; gi++) {
+    var group = groups[gi]!;
+    var boundaries: GroupSpan[] = [];
+    for (var bi = 0; bi < groups.length; bi++) {
+      var other = groups[bi]!;
+      if (other.node !== group.node && isDescendantOf(other.node, group.node)) {
+        boundaries.push(other);
+      }
+    }
+    var segments = new Map<number, El[]>();
+    for (var fi = 0; fi < focusables.length; fi++) {
+      var candidate = focusables[fi]!;
+      if (candidate.node === group.node) continue;
+      var owner = nearestGroupOwner(candidate.node);
+      if (owner === null || owner.node !== group.node) continue;
+      var segment = 0;
+      for (var bj = 0; bj < boundaries.length; bj++) {
+        var boundary = boundaries[bj]!;
+        if (boundary.tree < candidate.tree && !isDescendantOf(candidate.node, boundary.node)) {
+          segment++;
+        }
+      }
+      var list = segments.get(segment);
+      if (list === undefined) {
+        list = [];
+        segments.set(segment, list);
+      }
+      list.push(candidate.node);
+    }
+    segments.forEach(function (items: El[]) {
+      if (items.length === 0) return;
+      var entry: El | null = null;
+      for (var ii = 0; ii < items.length; ii++) {
+        if (plainHas(items[ii]!, 'focusgroupstart')) {
+          entry = items[ii]!;
+          break;
+        }
+      }
+      if (entry === null) {
+        var remembered = GROUP_MEMORY.get(group.node);
+        if (remembered !== undefined && items.indexOf(remembered) !== -1) entry = remembered;
+      }
+      if (entry === null) entry = items[0]!;
+      for (var ri = 0; ri < items.length; ri++) {
+        if (items[ri] !== entry) removed.add(items[ri]!);
+      }
+    });
+  }
+  if (removed.size > 0) {
+    var kept: { node: El; tree: number }[] = [];
+    for (var ki = 0; ki < focusables.length; ki++) {
+      if (!removed.has(focusables[ki]!.node)) kept.push(focusables[ki]!);
+    }
+    focusables.length = 0;
+    for (var kj = 0; kj < kept.length; kj++) focusables.push(kept[kj]!);
+  }
+}
+
+function buildOrder(document_: El): Order {
+  var root: Scope = { entries: [], ordered: [] };
+  var tree = new Map<El, number>();
+  var groups: GroupSpan[] = [];
+  var counter = 0;
+
+  function visitElement(element: El, scope: Scope | null): void {
+    var treeIndex = counter;
+    counter++;
+    tree.set(element, treeIndex);
+    if (scope !== null) {
+      var groupT = focusgroupTokens(element);
+      if (groupT !== null) groups.push({ node: element, tokens: groupT, tree: treeIndex });
+    }
+
+    var shadow = shadowRootOf(element);
+    if (shadow !== null) {
+      var hostRaw = plainGet(element, 'tabindex');
+      var hostTab = parseTabIndexValue(hostRaw);
+      var hostOrder = hostTab !== null && hostTab > 0 ? hostTab : 0;
+      var excluded = hostTab !== null && hostTab < 0;
+      if (scope !== null && !excluded) {
+        if (!delegatesFocusOf(element) && isSequentiallyFocusable(element)) {
+          scope.entries.push({
+            node: element,
+            order: hostOrder,
+            tree: treeIndex,
+            focus: true,
+          });
+        }
+        var hostScope: Scope = { entries: [], ordered: [] };
+        scope.entries.push({
+          node: element,
+          order: hostOrder,
+          tree: treeIndex,
+          focus: false,
+          scope: hostScope,
+        });
+        var shadowChildren = elementChildren(shadow);
+        for (var si = 0; si < shadowChildren.length; si++) {
+          visitElement(shadowChildren[si]!, hostScope);
+        }
+      } else {
+        var skippedChildren = elementChildren(shadow);
+        for (var xi = 0; xi < skippedChildren.length; xi++) {
+          visitElement(skippedChildren[xi]!, null);
+        }
+      }
+      return;
+    }
+
+    if (
+      element.localName === 'slot' &&
+      isInShadowTree(element) &&
+      typeof element['assignedNodes'] === 'function'
+    ) {
+      var assigned: El[] = [];
+      try {
+        var nodes = (element['assignedNodes'] as (options?: { flatten?: boolean }) => El[])({
+          flatten: false,
+        });
+        if (nodes !== null && nodes !== undefined) {
+          for (var ai = 0; ai < nodes.length; ai++) {
+            var assignedNode = nodes[ai];
+            if (
+              assignedNode !== null &&
+              assignedNode !== undefined &&
+              assignedNode.nodeType === 1
+            ) {
+              assigned.push(assignedNode as unknown as El);
+            }
+          }
+        }
+      } catch (error) {
+        assigned = [];
+      }
+      // Every slot of a shadow tree opens a scope, with its assigned nodes or
+      // its fallback children as the content of that scope.
+      var slotRaw = plainGet(element, 'tabindex');
+      var slotTab = parseTabIndexValue(slotRaw);
+      var slotOrder = slotTab !== null && slotTab > 0 ? slotTab : 0;
+      var skipSlot = slotTab !== null && slotTab < 0;
+      if (scope !== null && !skipSlot) {
+        var slotScope: Scope = { entries: [], ordered: [] };
+        scope.entries.push({
+          node: element,
+          order: slotOrder,
+          tree: treeIndex,
+          focus: false,
+          scope: slotScope,
+        });
+        if (assigned.length > 0) {
+          for (var aj = 0; aj < assigned.length; aj++) visitElement(assigned[aj]!, slotScope);
+        } else {
+          var fallback1 = elementChildren(element);
+          for (var af = 0; af < fallback1.length; af++) visitElement(fallback1[af]!, slotScope);
+        }
+      } else if (assigned.length > 0) {
+        for (var ak = 0; ak < assigned.length; ak++) visitElement(assigned[ak]!, null);
+      } else {
+        var fallback2 = elementChildren(element);
+        for (var ag = 0; ag < fallback2.length; ag++) visitElement(fallback2[ag]!, null);
+      }
+      return;
+    }
+
+    if (scope !== null && isSequentiallyFocusable(element)) {
+      var raw = plainGet(element, 'tabindex');
+      var tab = parseTabIndexValue(raw);
+      scope.entries.push({
+        node: element,
+        order: tab !== null && tab > 0 ? tab : 0,
+        tree: treeIndex,
+        focus: true,
+      });
+    }
+    var children = elementChildren(element);
+    for (var ci = 0; ci < children.length; ci++) visitElement(children[ci]!, scope);
+  }
+
+  var roots = elementChildren(document_);
+  for (var ri = 0; ri < roots.length; ri++) visitElement(roots[ri]!, root);
+  sortScope(root);
+  var focusables: { node: El; tree: number }[] = [];
+  flattenScope(root, focusables);
+  collapseFocusgroups(focusables, groups);
+  return { focusables: focusables, tree: tree };
+}
+
+export function moveSequentialFocus(document_: El, backward: boolean): void {
+  var active = activeOf(document_ as unknown as Doc) as unknown as El | null | undefined;
+  if (active !== null && active !== undefined && active.nodeType === 1) {
+    var activeOwner = nearestGroupOwner(active);
+    if (activeOwner !== null && activeOwner.tokens.memory) {
+      GROUP_MEMORY.set(activeOwner.node, active);
+    }
+  }
+  var order = buildOrder(document_);
+  var list = order.focusables;
+  if (list.length === 0) return;
+
+  var index = -1;
+  for (var ci = 0; ci < list.length; ci++) {
+    if (list[ci]!.node === active) {
+      index = ci;
+      break;
+    }
+  }
+  var next: El | null = null;
+  if (index >= 0) {
+    if (backward) {
+      next = list[index > 0 ? index - 1 : list.length - 1]!.node;
+    } else {
+      next = list[index + 1 < list.length ? index + 1 : 0]!.node;
+    }
+  } else {
+    var activeTree = active === null || active === undefined ? -1 : order.tree.get(active);
+    if (activeTree === undefined) {
+      var ancestor = active === null || active === undefined ? null : composedParent(active);
+      var guard = 0;
+      while (
+        ancestor !== null &&
+        (activeTree = order.tree.get(ancestor)) === undefined &&
+        guard < 256
+      ) {
+        ancestor = composedParent(ancestor);
+        guard++;
+      }
+      if (activeTree === undefined) activeTree = -1;
+    }
+    if (backward) {
+      for (var bi = 0; bi < list.length; bi++) {
+        if (list[bi]!.tree < activeTree) next = list[bi]!.node;
+      }
+      if (next === null) next = list[list.length - 1]!.node;
+    } else {
+      for (var fi = 0; fi < list.length; fi++) {
+        if (list[fi]!.tree > activeTree) {
+          next = list[fi]!.node;
+          break;
+        }
+      }
+      if (next === null) next = list[0]!.node;
+    }
+  }
+  if (next !== null && next !== active) focusElementCore(next);
+}

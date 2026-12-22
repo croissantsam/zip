@@ -1048,6 +1048,7 @@
         ? '' : String(action.value);
       var keyState = windowState(globalThis);
       if (action.type === 'keyDown') {
+        if (keyText === '\uE008') keyState.shiftPressed = true;
         if (keyText === '\uE004') {
           // Moving the focus with Tab clears the active state.
           keyState.activePointerTarget = null;
@@ -1061,13 +1062,20 @@
               /^(?:submit|reset|button|image|checkbox|radio)$/i.test(String(keyTarget.type || '')));
           keyState.activeKeyTarget = keyActivates ? keyTarget : null;
         }
-      } else if (keyText === ' ' || keyText === '\uE00D') {
-        if (keyState.activeKeyTarget === keyTarget) keyState.activeKeyTarget = null;
+      } else {
+        if (keyText === '\uE008') keyState.shiftPressed = false;
+        if (keyText === ' ' || keyText === '\uE00D') {
+          if (keyState.activeKeyTarget === keyTarget) keyState.activeKeyTarget = null;
+        }
       }
       if (action.type === 'keyDown' && action.value !== '\uE00C') {
         activateTransiently();
       }
       dispatch(keyTarget, event);
+      if (action.type === 'keyDown' && keyText === '\uE004' && event.defaultPrevented !== true) {
+        var tabNavigate = windowState(globalThis).sequentialFocusNavigation;
+        if (typeof tabNavigate === 'function') tabNavigate(document, keyState.shiftPressed === true);
+      }
       if (action.type === 'keyDown' && event.defaultPrevented !== true &&
           keyTarget !== null && keyTarget !== undefined && keyTarget.nodeType === 1) {
         var textValue = action.value === null || action.value === undefined
@@ -1176,6 +1184,11 @@
         var text = keys === null || keys === undefined ? '' : String(keys);
         var document = (element && element.ownerDocument) || globalThis.document;
         if (text === '\uE004') {
+          var navigate = windowState(globalThis).sequentialFocusNavigation;
+          if (typeof navigate === 'function') {
+            navigate(document, false);
+            return Promise.resolve();
+          }
           if (document && typeof document.querySelectorAll === 'function') {
             var nodes = document.querySelectorAll('a[href], area[href], button, input, select, textarea, iframe, summary, [contenteditable], [tabindex]');
             var candidates = [];
