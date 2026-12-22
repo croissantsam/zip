@@ -7,10 +7,10 @@ on:
   # gh workflow run ci.yml --ref <branch>
   workflow_dispatch:
     inputs:
-      html_only:
-        description: "Run only the WPT html harness job"
-        type: boolean
-        default: false
+      job:
+        description: "Job id to run (empty runs all). See the jobs in this file."
+        type: string
+        default: ""
   # The full conformance run also happens nightly.
   schedule:
     - cron: "0 4 * * *"
@@ -25,9 +25,9 @@ env:
 
 jobs:
   rust:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'rust' }}
     name: Rust checks
     runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,12 +46,12 @@ jobs:
         run: cargo test --workspace
 
   typescript:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'typescript' }}
     name: TypeScript bindings
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: zip-js
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,9 +77,9 @@ jobs:
         run: npm run size
 
   conformance:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance' }}
     name: Conformance expectations
     runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,10 +91,10 @@ jobs:
         run: cargo run -p zip-conformance -- check
 
   conformance-wpt:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt' }}
     name: WPT HTML parser
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -111,10 +111,10 @@ jobs:
           --results target/wpt.results --complete
 
   conformance-wpt-url:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-url' }}
     name: WPT url cases
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -139,10 +139,10 @@ jobs:
           --results target/wpt.url-harness.results --complete
 
   conformance-wpt-dom:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-dom' }}
     name: WPT dom harness
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -169,10 +169,10 @@ jobs:
           --results target/wpt.dom.results --complete
 
   conformance-wpt-domparsing:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-domparsing' }}
     name: WPT domparsing harness
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -190,6 +190,7 @@ jobs:
           --results target/wpt.domparsing.results --complete
 
   conformance-wpt-html:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' }}
     name: WPT html harness
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -216,10 +217,10 @@ jobs:
           --results target/wpt.html.results --complete
 
   conformance-wpt-mathml:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-mathml' }}
     name: WPT mathml harness
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -237,10 +238,10 @@ jobs:
           --results target/wpt.mathml.results --complete
 
   conformance-wpt-areas:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-areas' }}
     name: WPT area harnesses
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -261,9 +262,9 @@ jobs:
           done
 
   conformance-wpt-longtail:
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail')) }}
     name: WPT long-tail areas
     runs-on: ubuntu-latest
-    if: github.event_name == 'schedule'
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -277,9 +278,9 @@ jobs:
         run: tests/tools/run-longtail.sh
 
   c-abi:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'c-abi' }}
     name: C ABI
     runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -299,10 +300,10 @@ jobs:
         run: '"$RUNNER_TEMP/zip_ffi_smoke"'
 
   benchmark:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'benchmark' }}
     name: WPT benchmark
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
