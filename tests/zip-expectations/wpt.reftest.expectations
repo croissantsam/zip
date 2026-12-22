@@ -1755,16 +1755,8 @@ fail css/css-backgrounds/background-margin-root.html @paint first difference at 
 fail css/css-backgrounds/background-margin-transformed-root.html @paint first difference at (0, 0)
 fail css/css-backgrounds/background-margin-will-change-root.html @paint first difference at (0, 0)
 fail css/css-backgrounds/background-multiple-layers-table-cell.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-backgrounds/background-origin/origin-border-box.html @paint first difference at (8, 8)
-fail css/css-backgrounds/background-origin/origin-border-box_with_position.html @paint first difference at (8, 8)
-fail css/css-backgrounds/background-origin/origin-border-box_with_radius.html @paint first difference at (60, 8)
-fail css/css-backgrounds/background-origin/origin-border-box_with_size.html @paint first difference at (8, 8)
-fail css/css-backgrounds/background-origin/origin-content-box_with_position.html @paint first difference at (8, 8)
-fail css/css-backgrounds/background-origin/origin-content-box_with_radius.html @paint first difference at (8, 8)
-fail css/css-backgrounds/background-origin/origin-content-box_with_size.html @paint first difference at (8, 8)
-fail css/css-backgrounds/background-origin/origin-padding-box_with_position.html @paint first difference at (8, 8)
-fail css/css-backgrounds/background-origin/origin-padding-box_with_radius.html @paint first difference at (8, 8)
-fail css/css-backgrounds/background-origin/origin-padding-box_with_size.html @paint first difference at (8, 8)
+fail css/css-backgrounds/background-origin/origin-border-box_with_radius.html @paint reference paints the image child unclipped by the border radius while the test clips the background
+fail css/css-backgrounds/background-origin/origin-padding-box_with_radius.html @paint reference paints the image child unclipped by the border radius while the test clips the background
 fail css/css-backgrounds/background-position-calc-minmax-001.html @paint first difference at (8, 27)
 fail css/css-backgrounds/background-position-negative-percentage-comparison-002.html @paint first difference at (59, 51)
 fail css/css-backgrounds/background-position-negative-percentage-comparison.html @paint first difference at (59, 51)
@@ -1784,8 +1776,6 @@ fail css/css-backgrounds/background-repeat-space-6.html @paint first difference 
 fail css/css-backgrounds/background-repeat-space-7.html @paint first difference at (38, 9)
 fail css/css-backgrounds/background-repeat-space-8.html @paint first difference at (40, 8)
 fail css/css-backgrounds/background-repeat-space-9.html @paint first difference at (38, 9)
-fail css/css-backgrounds/background-repeat/background-repeat-repeat-x.xht @paint first difference
-fail css/css-backgrounds/background-repeat/background-repeat-repeat-y.xht @paint first difference
 fail css/css-backgrounds/background-repeat/background-repeat-space.xht @paint first difference
 fail css/css-backgrounds/background-repeat/gradient-repeat-spaced-with-borders.html @paint first difference at (8, 8)
 fail css/css-backgrounds/background-size-029.html @paint first difference at (59, 46)
@@ -1820,9 +1810,6 @@ fail css/css-backgrounds/box-shadow/slice-inline-fragmentation-003.html @paint n
 fail css/css-backgrounds/color-mix-currentcolor-outline-repaint-parent.html @paint first difference at (8, 27)
 fail css/css-backgrounds/color-mix-currentcolor-outline-repaint.html @paint first difference at (8, 27)
 fail css/css-backgrounds/css-box-shadow-001.html @paint first difference at (158, 177)
-fail css/css-backgrounds/css3-background-origin-border-box.html @paint first difference at (44, 27)
-fail css/css-backgrounds/css3-background-origin-content-box.html @paint first difference at (44, 27)
-fail css/css-backgrounds/css3-background-origin-padding-box.html @paint first difference at (44, 27)
 skip css/css-backgrounds/document-canvas-remove-body.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-backgrounds/hidpi/simple-bg-color.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 fail css/css-backgrounds/inset-box-shadow-scroll.html @paint first difference at (18, 18)
@@ -7020,14 +7007,8 @@ fail css/css-overflow/no-scrollable-overflow-vertical-rl-2.html @paint first dif
 fail css/css-overflow/no-scrollable-overflow-vertical-rl.html @paint first difference at (8, 27)
 fail css/css-overflow/orthogonal-writing-mode-with-scrollable-descendant.html @paint first difference at (18, 8)
 fail css/css-overflow/overflow-auto-scrollbar-gutter-intrinsic-003.html @paint not triaged
-fail css/css-overflow/overflow-body-propagation-001.html @paint first difference at (73, 119)
 skip css/css-overflow/overflow-body-propagation-002.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-overflow/overflow-body-propagation-003.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-overflow/overflow-body-propagation-005.html @paint first difference at (73, 119)
-fail css/css-overflow/overflow-body-propagation-006.html @paint first difference at (73, 119)
-fail css/css-overflow/overflow-body-propagation-007.html @paint first difference at (70, 90)
-fail css/css-overflow/overflow-body-propagation-008.html @paint first difference at (70, 90)
-fail css/css-overflow/overflow-body-propagation-009.html @paint first difference at (70, 90)
 fail css/css-overflow/overflow-body-propagation-012.html @paint first difference at (8, 8)
 skip css/css-overflow/overflow-body-propagation-013.html @paint 1 case not rendered: the reference file is missing
 fail css/css-overflow/overflow-body-propagation-014.html @paint first difference at (8, 8)

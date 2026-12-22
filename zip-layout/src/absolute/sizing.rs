@@ -283,8 +283,10 @@ pub(super) fn resolve_dimensions(
             },
             flow.image_sizes,
         ) {
+            // A replaced box fills the space between the insets only when both
+            // insets are set; with one inset it keeps its natural width.
             let fills_width =
-                declared_width.is_none() && (offsets.left.is_some() || offsets.right.is_some());
+                declared_width.is_none() && offsets.left.is_some() && offsets.right.is_some();
             if !fills_width {
                 content_width = used_width;
             }
@@ -296,7 +298,8 @@ pub(super) fn resolve_dimensions(
             });
             let fills_height = !height_keyword
                 && matches!(length(style, PropertyId::Height), Some(Length::Auto) | None)
-                && (offsets.top.is_some() || offsets.bottom.is_some());
+                && offsets.top.is_some()
+                && offsets.bottom.is_some();
             if !fills_height {
                 declared_height = Some(used_height);
             }

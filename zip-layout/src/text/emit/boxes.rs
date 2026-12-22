@@ -209,6 +209,7 @@ pub(super) fn emit_inline_box<'f>(
             || mask_layer.is_some()
             || gradient.is_some()
             || gradient2.is_some()
+            || radius > 0.0
             || inside.has_absolute_blocks(styles)
         {
             painted_as_box = true;

@@ -317,6 +317,26 @@ fn layout_page_body(
     let body_border_right = body_side_slot(1);
     let body_border_top = body_side_slot(0);
     let body_border_bottom = body_side_slot(2);
+    // `overflow` of the body propagates to the viewport when the root element
+    // keeps `overflow: visible` and neither element has paint containment;
+    // the body box itself then does not clip.
+    let paints_contained = |style: Option<&ComputedStyle<'_>>| {
+        style.is_some_and(|style| {
+            style
+                .get(PropertyId::Contain)
+                .split(|c: char| c.is_whitespace() || c == ',')
+                .any(|word| {
+                    word.eq_ignore_ascii_case("paint")
+                        || word.eq_ignore_ascii_case("layout")
+                        || word.eq_ignore_ascii_case("strict")
+                        || word.eq_ignore_ascii_case("content")
+                })
+        })
+    };
+    let propagates_body_overflow = !clips(html_style)
+        && !clips_y(html_style)
+        && !paints_contained(html_style)
+        && !paints_contained(body_style);
     let body_box = BlockBox {
         x: metrics.margin_left,
         y: margin_top,
@@ -379,8 +399,8 @@ fn layout_page_body(
         shadow: shadow::box_shadow(body_style),
         outline: shadow::outline(body_style),
         clip: None,
-        clips: clips(body_style),
-        clips_y: clips_y(body_style),
+        clips: !propagates_body_overflow && clips(body_style),
+        clips_y: !propagates_body_overflow && clips_y(body_style),
         transform: transform(
             body_style,
             Place {

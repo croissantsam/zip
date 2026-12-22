@@ -122,6 +122,10 @@ pub(super) fn collect(
                     crate::flex_style::is_flex(Some(parent))
                         || crate::grid::is_grid(Some(parent))
                         || crate::float::block_level(Some(parent))
+                        || parent
+                            .get(PropertyId::Display)
+                            .trim()
+                            .eq_ignore_ascii_case("inline-block")
                 })
         })
     {
