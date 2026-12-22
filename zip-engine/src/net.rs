@@ -15,14 +15,14 @@ mod frame;
 mod shared;
 mod transfer;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
 use zip_js::{CookieBridge, NetError, Network, Request, RequestId, Response, ResponsePart};
-use zip_net::{Client, Url};
+use zip_net::{CancelToken, Client, Url};
 
 use crate::EngineError;
 use transfer::{send, worker};
@@ -35,6 +35,12 @@ struct Job {
     request: Request,
 }
 
+/// Number of worker threads that send the requests of a network at once.
+///
+/// A streaming response holds one worker until it finishes or a page cancels
+/// it; the other workers keep the requests of the page moving.
+const WORKERS: usize = 4;
+
 /// The queue of finished requests, and the requests a page stopped.
 #[derive(Default)]
 struct Shared {
@@ -44,6 +50,8 @@ struct Shared {
     parts: Mutex<Vec<(RequestId, ResponsePart)>>,
     /// Requests that a page cancelled, by raw identifier.
     cancelled: Mutex<HashSet<u64>>,
+    /// The stop token of each request that is on the wire.
+    tokens: Mutex<HashMap<u64, CancelToken>>,
 }
 
 impl Shared {
@@ -66,6 +74,35 @@ impl Shared {
     fn push_part(&self, id: RequestId, part: ResponsePart) {
         if let Ok(mut parts) = self.parts.lock() {
             parts.push((id, part));
+        }
+    }
+
+    /// Remembers the stop token of one request that starts.
+    fn set_token(&self, id: RequestId, token: CancelToken) {
+        if let Ok(mut tokens) = self.tokens.lock() {
+            tokens.insert(id.get(), token);
+        }
+    }
+
+    /// Drops the stop token of one request that finished.
+    fn remove_token(&self, id: RequestId) {
+        if let Ok(mut tokens) = self.tokens.lock() {
+            tokens.remove(&id.get());
+        }
+    }
+
+    /// Cancels one request and closes its open socket.
+    fn cancel(&self, id: RequestId) {
+        if let Ok(mut cancelled) = self.cancelled.lock() {
+            cancelled.insert(id.get());
+        }
+        let token = self
+            .tokens
+            .lock()
+            .ok()
+            .and_then(|tokens| tokens.get(&id.get()).cloned());
+        if let Some(token) = token {
+            token.cancel();
         }
     }
 }
@@ -173,9 +210,16 @@ impl HttpNetwork {
         self.jobs
             .get_or_init(|| {
                 let (sender, receiver) = channel();
-                let _ = thread::Builder::new()
-                    .name("zip-net".to_owned())
-                    .spawn(move || worker(receiver, shared, base, client));
+                let receiver = Arc::new(Mutex::new(receiver));
+                for index in 0..WORKERS {
+                    let receiver = Arc::clone(&receiver);
+                    let shared = Arc::clone(&shared);
+                    let base = base.clone();
+                    let client = Arc::clone(&client);
+                    let _ = thread::Builder::new()
+                        .name(format!("zip-net-{index}"))
+                        .spawn(move || worker(receiver, shared, base, client));
+                }
                 sender
             })
             .clone()
@@ -245,7 +289,8 @@ impl Network for HttpNetwork {
     fn send_blocking(&self, request: Request) -> Result<Response, NetError> {
         // A synchronous `XMLHttpRequest` blocks its page by design, so it waits
         // here instead of on the worker thread.
-        send(&self.client, self.base.as_ref(), &request)
+        let token = CancelToken::new();
+        send(&self.client, self.base.as_ref(), &request, &token)
     }
 
     fn advance_time(&self, millis: u64) {
@@ -253,9 +298,7 @@ impl Network for HttpNetwork {
     }
 
     fn cancel(&self, id: RequestId) {
-        if let Ok(mut cancelled) = self.shared.cancelled.lock() {
-            cancelled.insert(id.get());
-        }
+        self.shared.cancel(id);
     }
 }
 

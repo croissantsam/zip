@@ -98,9 +98,12 @@ export function Request(this: object, input: unknown, init?: RequestInitLike | n
   if (mode === 'no-cors' && method !== 'GET' && method !== 'HEAD' && method !== 'POST') {
     throw new TypeError("'" + method + "' is not allowed in no-cors mode");
   }
+  // Hyperlink auditing sets the ping headers directly on the request, outside
+  // the guard that a page request has.
+  var internalPing = (init as unknown as Record<string, unknown>)['__zipPing'] === true;
   var state: HeaderState = {
     list: [],
-    guard: mode === 'no-cors' ? 'request-no-cors' : 'request',
+    guard: mode === 'no-cors' && !internalPing ? 'request-no-cors' : 'request',
   };
   if (init.headers !== undefined) {
     fillList(state, init.headers);

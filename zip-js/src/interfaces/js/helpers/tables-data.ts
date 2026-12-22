@@ -148,7 +148,7 @@ export function setHash(value: unknown) {
 
 // Sends one POST `PING` request for each URL of an anchor's `ping` list and
 // records a resource timing entry of type `ping` when the request settles.
-export function sendPings(value: unknown) {
+export function sendPings(value: unknown, linkTarget?: string) {
   if (typeof globalThis.fetch !== 'function') return;
   var urls = String(value).split(/[\t\n\f\r ]+/);
   for (var index = 0; index < urls.length; index += 1) {
@@ -173,13 +173,21 @@ export function sendPings(value: unknown) {
         } catch (error) {}
       }
       try {
+        var pingHeaders: Record<string, string> = { 'Content-Type': 'text/ping' };
+        if (typeof linkTarget === 'string' && linkTarget !== '') {
+          pingHeaders['Ping-To'] = linkTarget;
+        }
+        pingHeaders['Ping-From'] = baseURL();
         globalThis
           .fetch(target!, {
             method: 'POST',
+            mode: 'no-cors',
+            credentials: 'include',
             body: 'PING',
-            headers: { 'Content-Type': 'text/ping' },
+            headers: pingHeaders,
             keepalive: true,
-          })
+            __zipPing: true,
+          } as RequestInit)
           .then(record, record);
       } catch (error) {
         record();

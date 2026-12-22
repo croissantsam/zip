@@ -36,6 +36,11 @@ TLS belongs here too; connection pools belong here when implemented.
   headers the page may read. The head also carries whether the chain followed a
   redirect and every URL of the chain. A response from the cache, from a
   `data:` URL or from a request that stops at a redirect reports no piece.
+- `CancelToken`: a shared flag with a clone of the live socket. `cancel()` sets
+  the flag and shuts the socket down in both directions, so a blocked read
+  wakes. `Client::send_referring_progress_from_cancellable` and
+  `Client::send_referring_from_cancellable` take the token and report
+  `HttpError::Cancelled`; the other send methods pass no token.
 - `Client::cookies_for` and `Client::store_cookie`: the page form of the jar,
   `name=value` pairs for `document.cookie` without the `HttpOnly` cookies.
 - `CookieJar`, `StoreOutcome`: RFC 6265 storage and the `Cookie` field of a
@@ -164,14 +169,33 @@ TLS belongs here too; connection pools belong here when implemented.
   `Client::advance_time` moves the clock of the cache `millis` milliseconds
   ahead of the real time, so a harness that fires delayed timers at once sees
   a stored entry age by the delay of the timer.
+- Mixed content on redirects: a redirect from a secure context to a URL that
+  is not potentially trustworthy is refused with `HttpError::MixedContent` when
+  the request destination is blockable. The check runs before the next hop
+  leaves, so the insecure server never sees the request. A page without a
+  client origin, a source that is not a secure context, a potentially
+  trustworthy target and an optionally blockable destination pass unchanged;
+  the page applies the `upgrade-insecure-requests` rewrite before the request
+  starts.
 - Cross-Origin-Resource-Policy: a `no-cors` response is checked against the
   origin of the page. A `Cross-Origin-Resource-Policy` value that is exactly
   `same-origin` or `same-site` refuses another origin; a same-site check needs
   the same host or a parent domain, and an HTTPS response only matches an
   HTTPS initiator. An IP host matches only itself. An opaque origin `null`
   matches none, an unknown or differently cased value allows the response, and
-  every hop including a redirect response is checked. A blocked response
-  returns `HttpError::Corp`.
+  every hop including a redirect response is checked before its head goes out,
+  on the progress path too. A blocked response returns `HttpError::Corp`.
+- Opaque response blocking (ORB): a cross-origin `no-cors` response is
+  decided by `src/http/orb.rs`. JavaScript, CSS and SVG MIME types pass; the
+  never-sniffed types (PDF, archives, office formats, `dash+xml`, CSV, event
+  streams, multipart, protobuf) block; protected HTML, JSON and XML types block
+  unless the request destination is `script`, there is no `nosniff` and the
+  body starts like JavaScript (not `<`, `{` or `[`). The decision runs before a
+  progress head goes out and on the whole-response path, so a `manual`
+  redirect of an image or preload stops there; a blocked response returns
+  `HttpError::OpaqueBlocked`. `HttpRequest` carries the fetch destination from
+  the engine transfer. The CORB `application/dash+xml` allow case and the old
+  CORB empty-body script `onload` case are known WPT conflicts with ORB.
 - A `data:` URL is answered by the client, not by a socket: status `200`, the
   serialized media type of the URL as `content-type`, the length as
   `content-length`, and the decoded payload as the body. The input is the

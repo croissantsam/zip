@@ -192,7 +192,36 @@ impl Client {
         referrer: Option<&str>,
         referrer_policy: &str,
     ) -> Result<Fetched, HttpError> {
-        self.send_referring_inner(request, policy, page, referrer, referrer_policy, None)
+        self.send_referring_inner(request, policy, page, referrer, referrer_policy, None, None)
+    }
+
+    /// Sends `request` with a page origin and a token that can stop it.
+    ///
+    /// A cancel closes the open socket of the request, so a worker blocked in
+    /// a read returns at once.
+    ///
+    /// # Errors
+    ///
+    /// Every failure is an [`HttpError`], as for [`Client::send`], and
+    /// [`HttpError::Cancelled`] when the token was cancelled.
+    pub fn send_referring_from_cancellable(
+        &self,
+        request: HttpRequest,
+        policy: RedirectPolicy,
+        page: Option<&str>,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        cancel: &CancelToken,
+    ) -> Result<Fetched, HttpError> {
+        self.send_referring_inner(
+            request,
+            policy,
+            page,
+            referrer,
+            referrer_policy,
+            None,
+            Some(cancel),
+        )
     }
 
     /// Sends `request` and reports its head and body pieces as they arrive.
@@ -238,6 +267,42 @@ impl Client {
         referrer_policy: &str,
         sink: &mut dyn FnMut(ResponseProgress),
     ) -> Result<Fetched, HttpError> {
-        self.send_referring_inner(request, policy, page, referrer, referrer_policy, Some(sink))
+        self.send_referring_inner(
+            request,
+            policy,
+            page,
+            referrer,
+            referrer_policy,
+            Some(sink),
+            None,
+        )
+    }
+
+    /// Sends `request`, reports its pieces and can be stopped by a token.
+    ///
+    /// # Errors
+    ///
+    /// Every failure is an [`HttpError`], as for [`Client::send`], and
+    /// [`HttpError::Cancelled`] when the token was cancelled.
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_referring_progress_from_cancellable(
+        &self,
+        request: HttpRequest,
+        policy: RedirectPolicy,
+        page: Option<&str>,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        sink: &mut dyn FnMut(ResponseProgress),
+        cancel: &CancelToken,
+    ) -> Result<Fetched, HttpError> {
+        self.send_referring_inner(
+            request,
+            policy,
+            page,
+            referrer,
+            referrer_policy,
+            Some(sink),
+            Some(cancel),
+        )
     }
 }

@@ -206,6 +206,7 @@ pub(super) fn load_frame_script_source(
             credentials: "same-origin".to_owned(),
             destination: "script".to_owned(),
             mode: "no-cors".to_owned(),
+            charset: None,
         };
         crate::load_script_resource(&request).map(|source| source.text)
     };

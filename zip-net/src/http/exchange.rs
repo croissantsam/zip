@@ -9,8 +9,9 @@ impl Client {
         &self,
         request: &HttpRequest,
         with_cookies: bool,
+        cancel: Option<&CancelToken>,
     ) -> Result<HttpResponse, HttpError> {
-        self.send_raw(request, with_cookies)
+        self.send_raw(request, with_cookies, cancel)
     }
 
     /// Validates a stale cache entry after the page got its stored response.
@@ -22,7 +23,7 @@ impl Client {
     pub(super) fn revalidate_stale(&self, request: &HttpRequest, page_origin: Option<&str>) {
         let conditional = self.cache().conditional(request);
         let with_cookies = credentials_allowed(&conditional, page_origin);
-        let Ok(response) = self.send_once(&conditional, with_cookies) else {
+        let Ok(response) = self.send_once(&conditional, with_cookies, None) else {
             return;
         };
         if response.status == 304 {
@@ -35,7 +36,7 @@ impl Client {
     /// Sends the `OPTIONS` probe of a CORS preflight with no cookie of the
     /// page and no cookie stored from the answer.
     pub(super) fn send_preflight(&self, request: &HttpRequest) -> Result<HttpResponse, HttpError> {
-        self.send_raw(request, false)
+        self.send_raw(request, false, None)
     }
 
     /// Sends one request, with or without the cookies of the page.
@@ -43,10 +44,11 @@ impl Client {
         &self,
         request: &HttpRequest,
         with_cookies: bool,
+        cancel: Option<&CancelToken>,
     ) -> Result<HttpResponse, HttpError> {
         let mut retried = false;
         loop {
-            let (mut reader, url) = self.exchange(request, with_cookies)?;
+            let (mut reader, url) = self.exchange(request, with_cookies, cancel)?;
             let response = response::read(&mut reader, request.method(), self.max_body_bytes)?;
             self.store_cookies(with_cookies, &url, &response.headers);
             if response.status == 421 && !retried {
@@ -65,10 +67,11 @@ impl Client {
         chain: ResponseChain<'_>,
         decide: &mut dyn FnMut(&HttpResponse) -> Result<ObserveHead, HttpError>,
         emit: &mut dyn FnMut(ResponseProgress),
+        cancel: Option<&CancelToken>,
     ) -> Result<HttpResponse, HttpError> {
         let mut retried = false;
         loop {
-            let (mut reader, url) = self.exchange(request, with_cookies)?;
+            let (mut reader, url) = self.exchange(request, with_cookies, cancel)?;
             let mut head = response::read_head_response(&mut reader)?;
             // A `Set-Cookie` field never combines with another, so each one is a
             // cookie of its own, stored against the URL that answered.
@@ -113,6 +116,7 @@ impl Client {
         &self,
         request: &HttpRequest,
         with_cookies: bool,
+        cancel: Option<&CancelToken>,
     ) -> Result<(BufReader<Connection>, Url), HttpError> {
         let mut request = request.clone();
         let url = request.url();
@@ -133,6 +137,9 @@ impl Client {
         }
         let url = request.url().clone();
         let stream = connect(&host, port, self.timeout, &self.hosts)?;
+        if let Some(token) = cancel {
+            token.attach(&stream).map_err(|_| HttpError::Cancelled)?;
+        }
         stream
             .set_read_timeout(Some(self.timeout))
             .map_err(io_error)?;
@@ -272,6 +279,7 @@ impl Client {
     ///
     /// A redirect response, a validation reply of `304` and a response the
     /// CORS protocol refuses report no piece to the sink.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn send_once_with_progress(
         &self,
         request: &HttpRequest,
@@ -280,11 +288,19 @@ impl Client {
         stale: bool,
         chain: ResponseChain<'_>,
         sink: &mut dyn FnMut(ResponseProgress),
+        cancel: Option<&CancelToken>,
     ) -> Result<HttpResponse, HttpError> {
         let with_cookies = credentials_allowed(request, page_origin);
+        let mut script_sniff = false;
         let mut decide = |head: &HttpResponse| -> Result<ObserveHead, HttpError> {
+            check_corp(request, head, page_origin)?;
             if redirect(request, head)?.is_some() {
                 return Ok(ObserveHead::Skip);
+            }
+            match orb::decide(request, head, page_origin) {
+                orb::Decision::Allow => {}
+                orb::Decision::Block => return Err(HttpError::OpaqueBlocked),
+                orb::Decision::SniffScript => script_sniff = true,
             }
             if cors_mode {
                 if let Some(page) = page_origin {
@@ -300,7 +316,12 @@ impl Client {
             let headers = visible_headers(&head.headers, request, page_origin);
             Ok(ObserveHead::Emit { headers })
         };
-        self.send_raw_observed(request, with_cookies, chain, &mut decide, sink)
+        let response =
+            self.send_raw_observed(request, with_cookies, chain, &mut decide, sink, cancel)?;
+        if script_sniff && !orb::script_body_allowed(&response.body) {
+            return Err(HttpError::OpaqueBlocked);
+        }
+        Ok(response)
     }
 
     /// Sends the `OPTIONS` probe of a CORS request when it needs one, unless

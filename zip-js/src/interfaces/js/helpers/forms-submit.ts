@@ -102,7 +102,7 @@ export function followLink(element: El) {
     pingValue = linkElement.getAttribute('ping');
   }
   if (pingValue !== null && pingValue !== undefined && String(pingValue).trim() !== '') {
-    sendPings(String(pingValue));
+    sendPings(String(pingValue), target);
   }
   var sourceElement: El | null = element;
   try {

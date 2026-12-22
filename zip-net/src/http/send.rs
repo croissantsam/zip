@@ -2,6 +2,7 @@ use super::*;
 
 impl Client {
     /// Sends one request and reports its pieces to an optional sink.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn send_referring_inner(
         &self,
         mut request: HttpRequest,
@@ -10,7 +11,11 @@ impl Client {
         referrer: Option<&str>,
         referrer_policy: &str,
         mut progress: Option<&mut dyn FnMut(ResponseProgress)>,
+        cancel: Option<&CancelToken>,
     ) -> Result<Fetched, HttpError> {
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            return Err(HttpError::Cancelled);
+        }
         let mut current = referrer.map(str::to_owned);
         let page_origin = page.map(|page| {
             Url::parse(page)
@@ -46,8 +51,9 @@ impl Client {
         // cache nor a second hop takes part.
         if policy == RedirectPolicy::Stop {
             let with_cookies = credentials_allowed(&request, page_origin.as_deref());
-            let response = self.send_once(&request, with_cookies)?;
+            let response = self.send_once(&request, with_cookies, cancel)?;
             check_corp(&request, &response, page_origin.as_deref())?;
+            orb::check(&request, &response, page_origin.as_deref())?;
             if cors_mode {
                 if let Some(page) = page_origin.as_deref() {
                     if cors_applies(&request, page) {
@@ -210,6 +216,9 @@ impl Client {
         // `Origin` field of the hops after it is `null`.
         let mut tainted = false;
         let response = loop {
+            if cancel.is_some_and(CancelToken::is_cancelled) {
+                return Err(HttpError::Cancelled);
+            }
             urls.push(request.url().as_str().to_owned());
             if cors_mode && hops > 0 {
                 if let Some(page) = page_origin.as_deref() {
@@ -234,8 +243,9 @@ impl Client {
                         urls: &urls,
                     },
                     &mut **sink,
+                    cancel,
                 ),
-                None => self.send_once(&request, with_cookies),
+                None => self.send_once(&request, with_cookies, cancel),
             };
             let response = match sent {
                 Ok(response) => response,
@@ -268,6 +278,7 @@ impl Client {
             let Some(next) = redirect(&request, &response)? else {
                 break response;
             };
+            check_mixed_redirect(&request, &next, page_origin.as_deref())?;
             // A CORS redirect may only name a URL with user information when
             // the hop before and the page share its origin; any other hop to
             // such a URL is a network error.
@@ -339,7 +350,7 @@ impl Client {
             plain.remove_header("if-none-match");
             plain.remove_header("if-modified-since");
             let with_cookies = credentials_allowed(&plain, page_origin.as_deref());
-            let response = self.send_once(&plain, with_cookies)?;
+            let response = self.send_once(&plain, with_cookies, cancel)?;
             check_corp(&plain, &response, page_origin.as_deref())?;
             if cors_mode {
                 if let Some(page) = page_origin.as_deref() {

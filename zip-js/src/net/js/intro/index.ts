@@ -1,6 +1,7 @@
 import { host as zipHost } from 'zip:host';
 import { windowState } from '../../../shared/window-state';
 import type {
+  AbortSignalLike,
   BodyOwner,
   FetchInitBag,
   FetchInputLike,
@@ -13,7 +14,7 @@ import type {
   ResponseState,
 } from './types';
 import { cspDocument, fetchInternal } from './fetch-core';
-import { absoluteUrl, fetchSite, nextSite, pageOriginString } from './fetch-helpers';
+import { absoluteUrl, fetchSite, nextSite, originOf, pageOriginString } from './fetch-helpers';
 import { installGuardGlobals, pageUrl } from './guards';
 import { installFetchBridges } from './fetch-head';
 import { FORM_BOUNDARY, fromByteStringBody, serializeFormData, toByteStringBody } from './bytes';
@@ -94,7 +95,19 @@ import { fetch } from './fetch-core';
           if (hops >= 20) throw new TypeError('Failed to fetch');
           var location = response.headers.get('location');
           if (!location) throw new TypeError('Failed to fetch');
-          var next = new URL(location, response.url || current).href;
+          var nextUrl = new URL(location, response.url || current);
+          if (nextUrl.username !== '' || nextUrl.password !== '') {
+            // A redirect to a URL with credentials is a network error for a
+            // cross-origin CORS request. Any other request drops the
+            // credentials, because a request URL never carries them.
+            var redirectMode = typeof options['mode'] === 'string' ? options['mode'] : 'cors';
+            if (redirectMode === 'cors' && originOf(nextUrl.href) !== originOf(pageHref)) {
+              throw new TypeError('Failed to fetch');
+            }
+            nextUrl.username = '';
+            nextUrl.password = '';
+          }
+          var next = nextUrl.href;
           if (next.indexOf('http:') !== 0 && next.indexOf('https:') !== 0) {
             throw new TypeError('Failed to fetch');
           }
@@ -158,37 +171,29 @@ import { fetch } from './fetch-core';
     var pageHref = pageOriginString();
     var siteHint = '';
     function step(url: string, hops: number): Promise<ResponseLike> {
-      return fetchInternal(
-        url,
-        options,
-        true,
-        false,
-        'none',
-        undefined,
-        true,
-        dest,
-        siteHint,
-      ).then(function (response: ResponseLike) {
-        if (response.status >= 300 && response.status <= 399) {
-          if (hops >= 20) throw new TypeError('Failed to fetch');
-          var location = response.headers.get('location');
-          if (!location) throw new TypeError('Failed to fetch');
-          var next = new URL(location, url).href;
-          if (next.indexOf('http:') !== 0 && next.indexOf('https:') !== 0) {
-            throw new TypeError('Failed to fetch');
+      return fetchInternal(url, options, true, false, 'none', undefined, true, dest, siteHint).then(
+        function (response: ResponseLike) {
+          if (response.status >= 300 && response.status <= 399) {
+            if (hops >= 20) throw new TypeError('Failed to fetch');
+            var location = response.headers.get('location');
+            if (!location) throw new TypeError('Failed to fetch');
+            var next = new URL(location, url).href;
+            if (next.indexOf('http:') !== 0 && next.indexOf('https:') !== 0) {
+              throw new TypeError('Failed to fetch');
+            }
+            if (typeof check === 'function' && check(next) === false) {
+              throw new TypeError('Failed to fetch');
+            }
+            siteHint = nextSite(
+              siteHint === '' ? fetchSite(pageHref, base) : siteHint,
+              pageHref,
+              next,
+            );
+            return step(next, hops + 1);
           }
-          if (typeof check === 'function' && check(next) === false) {
-            throw new TypeError('Failed to fetch');
-          }
-          siteHint = nextSite(
-            siteHint === '' ? fetchSite(pageHref, base) : siteHint,
-            pageHref,
-            next,
-          );
-          return step(next, hops + 1);
-        }
-        return response;
-      });
+          return response;
+        },
+      );
     }
     return step(base, 0);
   } as unknown as (...args: unknown[]) => unknown;

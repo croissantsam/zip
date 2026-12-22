@@ -46,6 +46,8 @@ mod client;
 mod cors;
 mod cors_check;
 mod exchange;
+mod mixed_redirect;
+mod orb;
 mod preflight;
 mod redirect;
 mod referrer;
@@ -58,6 +60,7 @@ pub(crate) use transport::{io_error, is_field_value, is_token, trim_ows};
 
 use cors::*;
 use cors_check::*;
+use mixed_redirect::*;
 use preflight::*;
 use redirect::*;
 use referrer::*;
@@ -65,6 +68,7 @@ use reply::*;
 use transport::*;
 
 use crate::cache::{CacheLookup, HttpCache};
+use crate::cancel::CancelToken;
 use crate::cookie::CookieJar;
 use crate::data::{DataUrl, DataUrlError};
 use rustls::pki_types::{CertificateDer, ServerName};
@@ -107,6 +111,12 @@ pub enum HttpError {
     Cors,
     /// The `Cross-Origin-Resource-Policy` field refused the response.
     Corp,
+    /// Opaque response blocking refused a cross-origin `no-cors` response.
+    OpaqueBlocked,
+    /// A secure context refused a redirect to an insecure URL.
+    MixedContent,
+    /// The caller cancelled the request while it was in flight.
+    Cancelled,
 }
 
 impl fmt::Display for HttpError {
@@ -128,6 +138,13 @@ impl fmt::Display for HttpError {
             Self::Corp => {
                 formatter.write_str("the Cross-Origin-Resource-Policy refused the response")
             }
+            Self::OpaqueBlocked => {
+                formatter.write_str("opaque response blocking refused the response")
+            }
+            Self::MixedContent => {
+                formatter.write_str("the mixed content rules refused the redirect")
+            }
+            Self::Cancelled => formatter.write_str("the request was cancelled"),
         }
     }
 }

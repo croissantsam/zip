@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { imageNaturalSize } from '../../../../shared/image-natural-size';
 import type { ReflectSpec, ReflectElement } from './tables';
 import {
   TABLE,
@@ -178,6 +179,23 @@ import {
     if (kind === 'n') {
       var parsed = raw === null ? null : parseNonnegative(raw);
       if (parsed === null || parsed > MAX_INT) {
+        // An `img` with no width or height attribute reports its natural size.
+        if (
+          raw === null &&
+          element.localName === 'img' &&
+          (name === 'width' || name === 'height')
+        ) {
+          var natural = imageNaturalSize(element);
+          // The reader belongs to the lazy canvas domain: load it on first use.
+          if (natural === null) {
+            var trigger = (zipHost as unknown as { __zipCanvasLazy?: () => void }).__zipCanvasLazy;
+            if (typeof trigger === 'function') {
+              trigger();
+              natural = imageNaturalSize(element);
+            }
+          }
+          if (natural !== null) return Math.round(natural[name]);
+        }
         return spec.d !== undefined ? spec.d : 0;
       }
       return parsed;

@@ -126,6 +126,7 @@ export function installParserScripts(): void {
               external,
               policyPageUrl(scriptDocument),
               referrerPolicyFor(node),
+              typeof node.getAttribute === 'function' ? (node.getAttribute('charset') ?? '') : '',
             )
           : undefined
       ) as [unknown, unknown, unknown?, unknown?] | null | undefined;
@@ -233,6 +234,7 @@ export function loadExternalScript(
             url,
             policyPageUrl(scriptDocument),
             options && options.referrerPolicy ? options.referrerPolicy : referrerPolicyFor(node),
+            typeof node.getAttribute === 'function' ? (node.getAttribute('charset') ?? '') : '',
           )
         : undefined
     ) as [unknown, unknown, unknown?, unknown?] | null | undefined;
@@ -300,8 +302,10 @@ export function loadExternalScript(
         var finalUrl = typeof response.url === 'string' ? response.url : '';
         response.arrayBuffer().then(
           function (buffer: ArrayBuffer) {
+            var elementCharset =
+              typeof node.getAttribute === 'function' ? node.getAttribute('charset') : null;
             done(
-              decodeScriptBytes(new Uint8Array(buffer), contentType),
+              decodeScriptBytes(new Uint8Array(buffer), contentType, elementCharset),
               contentType,
               nosniff,
               finalUrl,

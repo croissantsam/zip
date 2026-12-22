@@ -67,6 +67,7 @@ pub struct HttpRequest {
     cache: CacheMode,
     force_preflight: bool,
     metadata: Option<FetchMetadata>,
+    destination: String,
 }
 
 impl HttpRequest {
@@ -91,6 +92,7 @@ impl HttpRequest {
             cache: CacheMode::default(),
             force_preflight: false,
             metadata: None,
+            destination: String::new(),
         })
     }
 
@@ -173,6 +175,17 @@ impl HttpRequest {
     /// Sets what cross-origin behavior the request asks for.
     pub fn with_mode(mut self, mode: RequestMode) -> Self {
         self.mode = mode;
+        self
+    }
+
+    /// Returns the `Sec-Fetch-Dest` value of the request.
+    pub fn destination(&self) -> &str {
+        &self.destination
+    }
+
+    /// Sets the `Sec-Fetch-Dest` value of the request.
+    pub fn with_destination(mut self, destination: &str) -> Self {
+        self.destination = destination.to_owned();
         self
     }
 

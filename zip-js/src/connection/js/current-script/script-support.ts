@@ -188,8 +188,15 @@ export function decodeWindows1252(bytes: ArrayLike<number>): string {
   return text;
 }
 
-export function decodeScriptBytes(bytes: ArrayLike<number>, contentType: unknown): string {
-  var label = scriptCharset(contentType);
+export function decodeScriptBytes(
+  bytes: ArrayLike<number>,
+  contentType: unknown,
+  elementCharset?: unknown,
+): string {
+  var label =
+    typeof elementCharset === 'string' && elementCharset.trim() !== ''
+      ? elementCharset.trim()
+      : scriptCharset(contentType);
   if (label !== null && label !== '') {
     if (/^(windows-1252|cp1252|iso-8859-1|latin1|us-ascii|ascii)$/i.test(label as string)) {
       return decodeWindows1252(bytes);

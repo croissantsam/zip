@@ -17,6 +17,7 @@ pub(crate) fn load_script_source(
     let url = arguments.get(0).to_rust_string_lossy(scope);
     let page = arguments.get(1).to_rust_string_lossy(scope);
     let policy = arguments.get(2).to_rust_string_lossy(scope);
+    let charset = arguments.get(3).to_rust_string_lossy(scope);
     let (text, content_type, nosniff, final_url) = if url.starts_with("data:") {
         let data = Url::parse(&url)
             .ok()
@@ -43,6 +44,7 @@ pub(crate) fn load_script_source(
             credentials: "same-origin".to_owned(),
             destination: "script".to_owned(),
             mode: "no-cors".to_owned(),
+            charset: (!charset.is_empty()).then_some(charset),
         };
         match crate::load_script_resource(&request) {
             Some(source) => (

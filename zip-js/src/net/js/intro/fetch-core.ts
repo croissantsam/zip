@@ -260,6 +260,20 @@ export function fetchInternalCore(
       return;
     }
     if (target.slice(0, 5) === 'blob:') {
+      // A blob URL belongs to the origin that created it: another page cannot
+      // read it through a cross-origin request.
+      var blobOrigin = originOf(target.slice(5));
+      var blobPageOrigin = originOf(pageUrl());
+      if (
+        blobOrigin !== null &&
+        blobOrigin !== 'null' &&
+        blobPageOrigin !== null &&
+        blobPageOrigin !== 'null' &&
+        blobOrigin !== blobPageOrigin
+      ) {
+        reject(new TypeError('Failed to fetch'));
+        return;
+      }
       var local = blobFetch(record, target);
       if (local === null) {
         reject(new TypeError('Failed to fetch'));

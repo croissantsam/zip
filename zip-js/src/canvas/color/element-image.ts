@@ -99,7 +99,16 @@ export function elementImageEntry(element: CanvasOwner): ImageEntry {
   }
   var clean = isImageOriginClean(element, src);
   var cached = IMAGE_DATA.get(element) as ImageEntry | undefined;
-  if (cached !== undefined && cached.src === src && cached.clean === clean) return cached;
+  // An earlier lookup before the image arrived is not final: ask the loaded
+  // bytes again so a later read sees the real size.
+  if (
+    cached !== undefined &&
+    cached.src === src &&
+    cached.clean === clean &&
+    cached.status !== 'unavailable'
+  ) {
+    return cached;
+  }
   var entry: ImageEntry = { src: src, status: 'unavailable', image: null, clean: clean };
   var bytes: Uint8Array | null = null;
   if (src.indexOf('data:') === 0) {

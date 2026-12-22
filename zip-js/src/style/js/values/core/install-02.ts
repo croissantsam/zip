@@ -164,6 +164,30 @@ export function installPart2(): void {
                 effective: preloadDirective,
               }) !== false;
           }
+          if (
+            preloadAllowed &&
+            preloadUrl !== null &&
+            preloadUrl !== '' &&
+            typeof globalThis.fetch === 'function'
+          ) {
+            // The preload request follows the same cross-origin rules as the
+            // request of the resource it names, so a blocked one fails here.
+            try {
+              void globalThis.fetch(preloadUrl, { mode: 'no-cors', credentials: 'omit' }).then(
+                function () {
+                  dispatchLinkEvent(link, 'load');
+                },
+                function () {
+                  dispatchLinkEvent(link, 'error');
+                },
+              );
+            } catch (error) {
+              void Promise.resolve().then(function () {
+                dispatchLinkEvent(link, 'error');
+              });
+            }
+            return;
+          }
           void Promise.resolve().then(function () {
             dispatchLinkEvent(link, preloadAllowed ? 'load' : 'error');
           });

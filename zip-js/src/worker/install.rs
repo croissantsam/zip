@@ -176,6 +176,7 @@ pub(super) fn load_worker_script(
         credentials: credentials.to_owned(),
         destination: destination.to_owned(),
         mode: mode.to_owned(),
+        charset: None,
     };
     let loaded = crate::load_worker_script_resource(&request)?;
     if !is_javascript_mime(loaded.content_type.as_deref()) {

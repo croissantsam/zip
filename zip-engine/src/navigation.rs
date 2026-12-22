@@ -393,7 +393,7 @@ pub(crate) fn script_loader(network: SharedNetwork) -> ScriptLoader {
         let csp = header(&response, "content-security-policy");
         let allow_origin = header(&response, "access-control-allow-origin");
         Some(ScriptSource {
-            text: String::from_utf8_lossy(&response.body).into_owned(),
+            text: crate::decode_script_body(&response.body, request.charset.as_deref()),
             content_type: header(&response, "content-type"),
             nosniff,
             referrer_policy: header(&response, "referrer-policy"),

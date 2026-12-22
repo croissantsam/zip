@@ -263,7 +263,7 @@ pub(super) fn script_source(
     let allow_origin = header("access-control-allow-origin");
     let csp = header("content-security-policy");
     Some(ScriptSource {
-        text: String::from_utf8_lossy(&response.body).into_owned(),
+        text: zip_engine::decode_script_body(&response.body, request.charset.as_deref()),
         content_type: header("content-type").and_then(|value| zip_net::extract_mime_type(&value)),
         referrer_policy: header("referrer-policy"),
         nosniff: determine_nosniff(&response.headers),

@@ -136,14 +136,27 @@ function cssOriginOf(value: string): string {
   }
 }
 
-function cssMimeAllowed(page: unknown, url: unknown, contentType: unknown): boolean {
-  var pageOrigin = cssOriginOf(typeof page === 'string' ? page : '');
-  var sheetOrigin = cssOriginOf(typeof url === 'string' ? url : '');
-  if (pageOrigin === '' || sheetOrigin === '' || pageOrigin === sheetOrigin) return true;
+function cssMimeAllowed(
+  page: unknown,
+  url: unknown,
+  contentType: unknown,
+  nosniff?: unknown,
+): boolean {
   var essence = String(contentType === null || contentType === undefined ? '' : contentType)
     .split(';')[0]!
     .trim()
     .toLowerCase();
+  // A `nosniff` stylesheet must be `text/css`, whatever its origin.
+  if (
+    String(nosniff === null || nosniff === undefined ? '' : nosniff)
+      .trim()
+      .toLowerCase() === 'nosniff'
+  ) {
+    return essence === 'text/css';
+  }
+  var pageOrigin = cssOriginOf(typeof page === 'string' ? page : '');
+  var sheetOrigin = cssOriginOf(typeof url === 'string' ? url : '');
+  if (pageOrigin === '' || sheetOrigin === '' || pageOrigin === sheetOrigin) return true;
   return essence === 'text/css';
 }
 
@@ -214,10 +227,15 @@ export function loadCssSheet(
         if (!response || response.ok === false) return null;
         var sheetPolicy = cssResponsePolicy(response, policy as string | null | undefined);
         var finalUrl = typeof response.url === 'string' && response.url !== '' ? response.url : url;
-        var contentType = response.headers && typeof response.headers.get === 'function'
-          ? response.headers.get('content-type')
-          : null;
-        if (!cssMimeAllowed(referrer, finalUrl, contentType)) return null;
+        var contentType =
+          response.headers && typeof response.headers.get === 'function'
+            ? response.headers.get('content-type')
+            : null;
+        var nosniff =
+          response.headers && typeof response.headers.get === 'function'
+            ? response.headers.get('x-content-type-options')
+            : null;
+        if (!cssMimeAllowed(referrer, finalUrl, contentType, nosniff)) return null;
         return response.text!().then(function (text) {
           return {
             text: text === null || text === undefined ? '' : String(text),
@@ -306,7 +324,15 @@ export function loadCssSheetSync(
         break;
       }
     }
-    if (!cssMimeAllowed(referrer, current, syncContentType)) return null;
+    var syncNosniff = '';
+    for (var nosniffRow = 0; nosniffRow < syncHeaders.length; nosniffRow++) {
+      var nosniffParts = syncHeaders[nosniffRow]!.split('\u0000');
+      if (nosniffParts.length >= 2 && nosniffParts[0]!.toLowerCase() === 'x-content-type-options') {
+        syncNosniff = nosniffParts.slice(1).join('\u0000');
+        break;
+      }
+    }
+    if (!cssMimeAllowed(referrer, current, syncContentType, syncNosniff)) return null;
     return {
       text: String(answerRow[4] || ''),
       url: current,

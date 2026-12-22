@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 30,110 of 64,648 test files pass whole = 46.6 %.**
+**WPT progress: 30,157 of 64,648 test files pass whole = 46.6 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,8 +26,8 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 30,110 | 46.6 % | — |
-| Fail | 28,847 | 44.6 % | 83.5 % |
+| Pass whole | 30,157 | 46.6 % | — |
+| Fail | 28,800 | 44.6 % | 83.5 % |
 | Skip | 5,536 | 8.6 % | 16.0 % |
 | Not run | 155 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
@@ -50,10 +50,10 @@ has no runner yet.
 | `content-security-policy/` | 899 | 729 | 161 | 9 | 0 | 170 | 0.5 % |
 | `mathml/` | 500 | 268 | 195 | 37 | 0 | 232 | 0.7 % |
 | `navigation-api/` | 494 | 356 | 138 | 0 | 0 | 138 | 0.4 % |
-| `shadow-dom/` | 396 | 119 | 249 | 28 | 0 | 277 | 0.8 % |
+| `shadow-dom/` | 396 | 166 | 202 | 28 | 0 | 230 | 0.7 % |
 | `webvtt/` | 328 | 0 | 74 | 254 | 0 | 328 | 0.9 % |
 | `service-workers/` | 278 | 34 | 243 | 1 | 0 | 277 | 12.3 % |
-| `fetch/` | 278 | 92 | 175 | 11 | 0 | 186 | 0.5 % |
+| `fetch/` | 278 | 102 | 165 | 11 | 0 | 176 | 0.5 % |
 | `xhr/` | 245 | 159 | 86 | 0 | 0 | 86 | 0.2 % |
 | `dom/` | 693 | 582 | 105 | 5 | 1 | 111 | 0.3 % |
 | `wasm/` | 323 | 223 | 100 | 0 | 0 | 100 | 0.3 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **30,110** | **28,847** | **5,536** | **155** | **34,538** | 100 % |
+| **Total** | **64,648** | **30,157** | **28,800** | **5,536** | **155** | **34,491** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -334,17 +334,19 @@ skipped file of the run. The transport parts pass whole (`fetch/api/headers/`,
 `fetch/content-length/`, `fetch/content-disposition/`,
 `fetch/content-encoding/`) or nearly, and `fetch/http-cache/` passes every
 file except the popup and post-patch cases. What is left falls into groups:
-connections are not reused, so `fetch/connection-pool/` times out, and a
-streaming response occupies the single network worker, so aborting a live
-stream times out in `fetch/api/abort/`;
-`FetchLater` and compression dictionaries are not implemented; the `Sec-Fetch-*`
-headers now cover most generated element cases, and some `https:` metadata
+connections are not reused, so `fetch/connection-pool/` times out; live
+streams can be aborted and more than one request can be in flight;
+`FetchLater` and compression dictionaries are not implemented; the `Sec-Fetch-*` headers now cover most generated element cases, and some `https:` metadata
 checks and a few CSS and image cases still fail. `stale-while-revalidate` serves
-a stale entry while it revalidates, and the stylesheet and image cases still
-need their resource paths. The rest needs a page API, a popup, a worker or mixed content
-handling. `request-consume-empty` and `response-consume-empty` expect an empty
-`FormData` body, while the standard serializes its closing boundary; those two
-WPT cases contradict each other.
+a stale entry while it revalidates. The MIME families pass except for
+documented conflicts: one `content-type/response.window.js` header fixture joins
+values with `,` instead of `, `, the CORB image test expects
+`application/dash+xml` to load while the ORB test expects a block, the old
+CORB script test expects an empty-body `onload` while ORB blocks with an error,
+and the optional HLS playback test needs HLS support. The rest needs a page API,
+a popup, a worker or mixed content handling. `request-consume-empty` and
+`response-consume-empty` expect an empty `FormData` body, while the standard
+serializes its closing boundary; those two WPT cases contradict each other.
 
 ## The suites
 

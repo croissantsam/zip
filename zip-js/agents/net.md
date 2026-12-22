@@ -66,15 +66,27 @@
   piece resolves `fetch` when the head arrives: each body piece of the transport
   is enqueued in the stream, the end closes it, and a network error after the
   head errors the stream with `TypeError` instead of rejecting the resolved
-  promise. A response with no head piece, from the cache, from a `data:` URL or
+  promise. A cross-origin `no-cors` request resolves at its head with an opaque
+  response and no readable body; the connection stays open for the stream. A
+  response with no head piece, from the cache, from a `data:` URL or
   from a request that stops at a redirect, keeps the whole-response path.
+- Aborting a `fetch` through its signal calls `__zipFetchCancel` with the
+  request id. The host cancels the token of that request, which closes its
+  socket, and the promise rejects with the abort reason or `AbortError`. A
+  request that resolved with a stream errors the stream instead.
+- Keepalive requests share a quota of 65,536 bytes across the live entries of
+  `PENDING`: a new `keepalive` request whose body would pass the quota rejects
+  with `TypeError` before it starts.
 - A `same-origin` request that lands on another origin is a network error.
   A response keeps the `basic` type only when the page origin matches every
   hop of its chain; a chain that leaves the page origin gives `cors` for a
   `cors` request and `opaque` for a `no-cors` request. A URL with an opaque
-  origin such as `data:` stays `basic`. A `manual` redirect of a same-origin
+  origin such as `data:` stays `basic`. A   `manual` redirect of a same-origin
   `no-cors` request is an opaque redirect, while a cross-origin one is a
-  network error.
+  network error. An image redirect whose `Location` URL carries credentials is
+  a network error when the request mode is `cors` and the target is another
+  origin; any other image redirect drops the credentials before the next
+  request starts.
 - A body crosses the host boundary as one code point per byte, so binary
   content survives without an array buffer handle. `TextEncoder` and
   `TextDecoder` do not exist in the isolate, so `src/net/js/*.js` carries its own
@@ -91,7 +103,14 @@
   then compile or instantiate through V8. The rest of the `WebAssembly`
   namespace is V8's own.
 - A `fetch` of a `blob:` URL of the realm reads the blob from the object URL
-  lookup without a socket. A `Range` field with one byte range answers `206`
+  lookup without a socket; a blob URL whose inner URL has another origin is a
+  network error, so a cross-origin script blob fails. A `<link rel=preload>`
+  starts a `no-cors` fetch of its URL before it fires `load` or `error`, so a
+  blocked preload fails. Hyperlink `ping` requests set `Content-Type:
+  text/ping`, `Ping-To` and `Ping-From` with the internal `__zipPing` init
+  marker, outside the `request-no-cors` header guard. A classic parser script
+  decodes with its `charset` attribute first (UTF-16 without BOM needs it),
+  then the response charset, then UTF-8. A `Range` field with one byte range answers `206`
   with `Content-Range` and the selected bytes; a range the standard rejects,
   such as several ranges, a suffix with no start or a start past the end, is a
   network error. `GET` and `HEAD` only; another method goes to the host.

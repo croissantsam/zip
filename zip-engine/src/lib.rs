@@ -68,6 +68,29 @@ mod svg_resources;
 mod url;
 mod window_host;
 
+/// Decodes a script body with the `charset` attribute of its element, when
+/// that attribute names UTF-16. Other labels and absent ones fall back to
+/// UTF-8 replacement, as the fetch of a script does.
+pub fn decode_script_body(body: &[u8], charset: Option<&str>) -> String {
+    let label = charset.unwrap_or("").trim().to_ascii_lowercase();
+    if !matches!(label.as_str(), "utf-16" | "utf-16le" | "utf-16be") {
+        return String::from_utf8_lossy(body).into_owned();
+    }
+    let little_endian =
+        label != "utf-16be" && !(body.len() >= 2 && body[0] == 0xfe && body[1] == 0xff);
+    let units: Vec<u16> = body
+        .chunks_exact(2)
+        .map(|pair| {
+            if little_endian {
+                u16::from_le_bytes([pair[0], pair[1]])
+            } else {
+                u16::from_be_bytes([pair[0], pair[1]])
+            }
+        })
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
 pub use blob::{BlobDocument, BlobStore};
 pub use context::{BrowserContext, ContextConfig};
 pub use engine::{Engine, EngineConfig, PageConfig};

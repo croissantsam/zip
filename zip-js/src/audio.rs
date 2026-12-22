@@ -180,6 +180,7 @@ fn worklet_load(
         credentials: "same-origin".to_owned(),
         destination: "audioworklet".to_owned(),
         mode: "cors".to_owned(),
+        charset: None,
     };
     if let Some(source) = crate::load_worker_script_resource(&request) {
         if let Some(text) = string(scope, &source.text) {

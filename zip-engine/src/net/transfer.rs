@@ -1,36 +1,59 @@
 //! Request transfer and wire preparation for the page network.
 
 use super::{Job, Shared};
-use std::sync::Arc;
 use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex};
 use zip_js::{CredentialsMode, NetError, Request, RequestCache, RequestId, Response, ResponsePart};
 use zip_net::{
-    CacheMode, Client, CredentialsRequestMode, FetchMetadata, Fetched, HttpRequest, RedirectPolicy,
-    RequestMode, ResponseProgress, Url,
+    CacheMode, CancelToken, Client, CredentialsRequestMode, FetchMetadata, Fetched, HttpRequest,
+    RedirectPolicy, RequestMode, ResponseProgress, Url,
 };
 
-/// Runs the requests of one network, one at a time.
+/// Runs the requests of one network on one worker thread.
 ///
 /// A cancelled request is dropped before it starts and after it finishes, so a
 /// page that stopped it never reads its response. Its error still enters the
 /// finished queue, so each started request is counted once when a realm takes
-/// it.
+/// it. A cancel of a request on the wire closes its socket through the stop
+/// token, so a worker blocked in a read returns at once.
 pub(super) fn worker(
-    jobs: Receiver<Job>,
+    jobs: Arc<Mutex<Receiver<Job>>>,
     shared: Arc<Shared>,
     base: Option<Url>,
     client: Arc<Client>,
 ) {
-    while let Ok(job) = jobs.recv() {
+    loop {
+        let job = {
+            let Ok(receiver) = jobs.lock() else {
+                return;
+            };
+            match receiver.recv() {
+                Ok(job) => job,
+                Err(_) => return,
+            }
+        };
         if shared.is_cancelled(job.id) {
             shared.push(job.id, cancelled_error());
             continue;
         }
+        let token = CancelToken::new();
+        shared.set_token(job.id, token.clone());
+        if shared.is_cancelled(job.id) {
+            token.cancel();
+        }
         let result = if job.request.stream_progress {
-            send_progress(&client, base.as_ref(), &job.request, &shared, job.id)
+            send_progress(
+                &client,
+                base.as_ref(),
+                &job.request,
+                &shared,
+                job.id,
+                &token,
+            )
         } else {
-            send(&client, base.as_ref(), &job.request)
+            send(&client, base.as_ref(), &job.request, &token)
         };
+        shared.remove_token(job.id);
         if shared.is_cancelled(job.id) {
             shared.push(job.id, cancelled_error());
             continue;
@@ -49,16 +72,18 @@ pub(super) fn send(
     client: &Client,
     base: Option<&Url>,
     request: &Request,
+    cancel: &CancelToken,
 ) -> Result<Response, NetError> {
     let (http, policy, referrer) = prepare(base, request)?;
     let page_origin = page_origin_of(base, request);
     let fetched = client
-        .send_referring_from(
+        .send_referring_from_cancellable(
             http,
             policy,
             page_origin.as_deref(),
             referrer,
             &request.referrer_policy,
+            cancel,
         )
         .map_err(|error| NetError::Failed(error.to_string()))?;
     // A 504 from an `only-if-cached` request is a network error for the page.
@@ -77,6 +102,7 @@ fn send_progress(
     request: &Request,
     shared: &Shared,
     id: RequestId,
+    cancel: &CancelToken,
 ) -> Result<Response, NetError> {
     let (http, policy, referrer) = prepare(base, request)?;
     let page_origin = page_origin_of(base, request);
@@ -105,13 +131,14 @@ fn send_progress(
         shared.push_part(id, part);
     };
     let fetched = client
-        .send_referring_progress_from(
+        .send_referring_progress_from_cancellable(
             http,
             policy,
             page_origin.as_deref(),
             referrer,
             &request.referrer_policy,
             &mut sink,
+            cancel,
         )
         .map_err(|error| NetError::Failed(error.to_string()))?;
     if request.cache == RequestCache::OnlyIfCached && fetched.response.status == 504 {
@@ -224,6 +251,7 @@ fn prepare<'a>(
         zip_js::RequestMode::NoCors => RequestMode::NoCors,
     });
     http = http.with_force_preflight(request.force_preflight);
+    http = http.with_destination(&request.destination);
     // The `Sec-Fetch-*` fields name the page that made the request and what
     // the response is for. A navigation has no client site, and a request
     // with no known page origin sends no metadata.

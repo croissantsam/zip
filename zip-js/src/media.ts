@@ -360,4 +360,20 @@ import { host as zipHost } from 'zip:host';
         },
       );
   };
+  if (
+    typeof globalThis.HTMLMediaElement === 'function' &&
+    globalThis.HTMLMediaElement.prototype !== null &&
+    globalThis.HTMLMediaElement.prototype !== undefined &&
+    typeof (globalThis.HTMLMediaElement.prototype as unknown as Record<string, unknown>)[
+      'canPlayType'
+    ] !== 'function'
+  ) {
+    Object.defineProperty(globalThis.HTMLMediaElement.prototype, 'canPlayType', {
+      value: function () {
+        return '';
+      },
+      writable: true,
+      configurable: true,
+    });
+  }
 })();

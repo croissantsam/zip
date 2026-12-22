@@ -33,6 +33,23 @@ export function startFetchHead(
     return;
   }
   if (pending.readable !== true && pending.mode === 'no-cors' && (!same || crossed)) {
+    // A cross-origin `no-cors` request resolves with an opaque response as
+    // soon as its head arrives; it has no body the page can read.
+    pending.head = true;
+    pending.resolve(
+      responseFor({
+        status: 0,
+        statusText: '',
+        type: 'opaque',
+        url: '',
+        redirected: false,
+        signal: pending.signal,
+        state: { list: [], guard: 'immutable' },
+        bodyUsed: false,
+        buffer: new Uint8Array(0),
+        stream: null,
+      }),
+    );
     return;
   }
   var responseType = pending.mode === 'cors' && (!same || crossed) ? 'cors' : 'basic';
