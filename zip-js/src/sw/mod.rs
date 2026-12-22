@@ -110,6 +110,8 @@ fn sw_create(
         Ok(id) => id as i32,
         Err(crate::worker::ServiceWorkerStartError::Load) => 0,
         Err(crate::worker::ServiceWorkerStartError::Script) => -1,
+        Err(crate::worker::ServiceWorkerStartError::Mime) => -2,
+        Err(crate::worker::ServiceWorkerStartError::Redirect) => -3,
     };
     return_value.set(Integer::new(scope, code).into());
 }

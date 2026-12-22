@@ -108,8 +108,12 @@ pub(crate) fn worker_create(
 
 /// Why a service worker realm did not start.
 pub(crate) enum ServiceWorkerStartError {
-    /// The script request failed or its response has no JavaScript MIME type.
+    /// The script request failed.
     Load,
+    /// The script response has no JavaScript MIME type.
+    Mime,
+    /// The script request was redirected.
+    Redirect,
     /// The script threw during its initial evaluation.
     Script,
 }
@@ -125,16 +129,24 @@ pub(crate) fn spawn_service_worker(
     scope_href: &str,
     worker_key: u64,
 ) -> Result<u64, ServiceWorkerStartError> {
-    let loaded = load_worker_script(
+    let loaded = match load_worker_script_detailed(
         url,
         outside,
         "strict-origin-when-cross-origin",
         "same-origin",
         "serviceworker",
         "same-origin",
-    )
-    .ok_or(ServiceWorkerStartError::Load)?;
+    ) {
+        Some(Ok(loaded)) => loaded,
+        Some(Err(())) => return Err(ServiceWorkerStartError::Mime),
+        None => return Err(ServiceWorkerStartError::Load),
+    };
     let (source, final_url, policy, csp) = loaded;
+    let requested_without_fragment = url.split('#').next().unwrap_or(url);
+    let final_without_fragment = final_url.split('#').next().unwrap_or(&final_url);
+    if final_without_fragment != requested_without_fragment {
+        return Err(ServiceWorkerStartError::Redirect);
+    }
     spawn(
         scope,
         WorkerInstall {
@@ -159,17 +171,17 @@ pub(crate) fn spawn_service_worker(
     .map_err(|_| ServiceWorkerStartError::Script)
 }
 
-/// Loads a worker script: the decoded `data:` URL, or the host loader.
-pub(super) fn load_worker_script(
+/// Loads a worker script: `None` when loading fails, `Some(Err(()))` for a bad MIME type.
+pub(super) fn load_worker_script_detailed(
     url: &str,
     referrer: Option<&str>,
     referrer_policy: &str,
     credentials: &str,
     destination: &str,
     mode: &str,
-) -> Option<(String, String, Option<String>, Option<String>)> {
+) -> Option<Result<(String, String, Option<String>, Option<String>), ()>> {
     if let Some(text) = data_script_source(url) {
-        return Some((text, url.to_owned(), Some(referrer_policy.to_owned()), None));
+        return Some(Ok((text, url.to_owned(), Some(referrer_policy.to_owned()), None)));
     }
     let request = crate::ScriptRequest {
         url: url.to_owned(),
@@ -183,7 +195,7 @@ pub(super) fn load_worker_script(
     };
     let loaded = crate::load_worker_script_resource(&request)?;
     if !is_javascript_mime(loaded.content_type.as_deref()) {
-        return None;
+        return Some(Err(()));
     }
     let initial_origin = Url::parse(url).ok().and_then(|parsed| parsed.origin());
     if destination != "script"
@@ -204,7 +216,7 @@ pub(super) fn load_worker_script(
                 .as_deref()
                 != Some(initial_origin)
             {
-                return None;
+                return Some(Err(()));
             }
         }
     }
@@ -221,7 +233,19 @@ pub(super) fn load_worker_script(
     let policy = loaded
         .referrer_policy
         .or_else(|| Some(referrer_policy.to_owned()));
-    Some((loaded.text, final_url, policy, loaded.csp))
+    Some(Ok((loaded.text, final_url, policy, loaded.csp)))
+}
+
+/// Loads a worker script: the decoded `data:` URL, or the host loader.
+pub(super) fn load_worker_script(
+    url: &str,
+    referrer: Option<&str>,
+    referrer_policy: &str,
+    credentials: &str,
+    destination: &str,
+    mode: &str,
+) -> Option<(String, String, Option<String>, Option<String>)> {
+    load_worker_script_detailed(url, referrer, referrer_policy, credentials, destination, mode)?.ok()
 }
 
 /// Reports whether a worker script response has a JavaScript MIME type.
