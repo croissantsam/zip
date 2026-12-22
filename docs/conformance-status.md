@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 30,225 of 64,648 test files pass whole = 46.8 %.**
+**WPT progress: 30,365 of 64,648 test files pass whole = 47.0 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,10 +26,10 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 30,225 | 46.8 % | — |
-| Fail | 28,732 | 44.4 % | 83.5 % |
-| Skip | 5,536 | 8.6 % | 16.1 % |
-| Not run | 155 | 0.2 % | 0.5 % |
+| Pass whole | 30,365 | 47.0 % | — |
+| Fail | 28,571 | 44.2 % | 83.3 % |
+| Skip | 5,561 | 8.6 % | 16.2 % |
+| Not run | 151 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
 
 A skipped file ran in a runner that could not test it. A file that is not run
@@ -39,22 +39,22 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 26,668 | 14,182 | 9,882 | 2,450 | 154 | 12,486 | 36.0 % |
+| `css/` reftests | 26,668 | 14,301 | 9,742 | 2,475 | 150 | 12,367 | 36.1 % |
 | `scroll-animations/` | 271 | 4 | 230 | 37 | 0 | 267 | 0.8 % |
-| 217 other long-tail areas | 8,038 | 740 | 6,808 | 490 | 0 | 7,298 | 21.0 % |
-| `css/` testharness | 8,174 | 1,171 | 7,003 | 0 | 0 | 7,003 | 20.2 % |
-| `html/` outside parser | 8,949 | 3,714 | 3,269 | 1,966 | 0 | 5,235 | 15.1 % |
+| 217 other long-tail areas | 8,038 | 740 | 6,808 | 490 | 0 | 7,298 | 21.3 % |
+| `css/` testharness | 8,174 | 1,179 | 6,995 | 0 | 0 | 6,995 | 20.4 % |
+| `html/` outside parser | 8,949 | 3,714 | 3,269 | 1,966 | 0 | 5,235 | 15.3 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.3 % |
-| `svg/` | 1,587 | 1,325 | 106 | 156 | 0 | 262 | 0.8 % |
-| `referrer-policy/` | 1,483 | 1,397 | 85 | 1 | 0 | 86 | 0.2 % |
+| `svg/` | 1,587 | 1,326 | 105 | 156 | 0 | 261 | 0.8 % |
+| `referrer-policy/` | 1,483 | 1,397 | 85 | 1 | 0 | 86 | 0.3 % |
 | `content-security-policy/` | 899 | 729 | 161 | 9 | 0 | 170 | 0.5 % |
 | `mathml/` | 500 | 268 | 195 | 37 | 0 | 232 | 0.7 % |
 | `navigation-api/` | 494 | 356 | 138 | 0 | 0 | 138 | 0.4 % |
-| `shadow-dom/` | 396 | 166 | 202 | 28 | 0 | 230 | 0.7 % |
+| `shadow-dom/` | 396 | 167 | 201 | 28 | 0 | 229 | 0.7 % |
 | `webvtt/` | 328 | 68 | 6 | 254 | 0 | 260 | 0.8 % |
-| `service-workers/` | 278 | 34 | 243 | 1 | 0 | 277 | 12.3 % |
+| `service-workers/` | 278 | 34 | 243 | 1 | 0 | 277 | 0.8 % |
 | `fetch/` | 278 | 102 | 165 | 11 | 0 | 176 | 0.5 % |
-| `xhr/` | 245 | 159 | 86 | 0 | 0 | 86 | 0.2 % |
+| `xhr/` | 245 | 159 | 86 | 0 | 0 | 86 | 0.3 % |
 | `dom/` | 693 | 582 | 105 | 5 | 1 | 111 | 0.3 % |
 | `wasm/` | 323 | 223 | 100 | 0 | 0 | 100 | 0.3 % |
 | `cookies/` | 82 | 36 | 46 | 0 | 0 | 46 | 0.1 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **30,225** | **28,732** | **5,536** | **155** | **34,423** | 100 % |
+| **Total** | **64,648** | **30,365** | **28,571** | **5,561** | **151** | **34,283** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -79,33 +79,33 @@ WebDriver fail or skip with a recorded reason:
 
 | Area | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `scroll-animations/` | 271 | 4 | 230 | 37 | 0 | 267 | 0.6 % |
-| `wai-aria/` | 270 | 0 | 270 | 0 | 0 | 270 | 0.6 % |
-| `trusted-types/` | 235 | 19 | 215 | 1 | 0 | 216 | 0.5 % |
+| `scroll-animations/` | 271 | 4 | 230 | 37 | 0 | 267 | 0.8 % |
+| `wai-aria/` | 270 | 0 | 270 | 0 | 0 | 270 | 0.8 % |
+| `trusted-types/` | 235 | 19 | 215 | 1 | 0 | 216 | 0.6 % |
 | `workers/` | 232 | 224 | 8 | 0 | 0 | 8 | 0.0 % |
-| `webrtc/` | 225 | 1 | 224 | 0 | 0 | 224 | 0.5 % |
-| `custom-elements/` | 212 | 48 | 160 | 4 | 0 | 164 | 0.4 % |
-| `speculation-rules/` | 211 | 0 | 211 | 0 | 0 | 211 | 0.5 % |
-| `editing/` | 199 | 15 | 182 | 2 | 0 | 184 | 0.4 % |
-| `upgrade-insecure-requests/` | 195 | 66 | 129 | 0 | 0 | 129 | 0.3 % |
-| `pointerevents/` | 194 | 16 | 178 | 0 | 0 | 178 | 0.4 % |
-| `accname/` | 181 | 0 | 181 | 0 | 0 | 181 | 0.4 % |
-| `webxr/` | 174 | 2 | 172 | 0 | 0 | 172 | 0.4 % |
-| `core-aam/` | 169 | 0 | 169 | 0 | 0 | 169 | 0.4 % |
-| `intersection-observer/` | 164 | 1 | 162 | 1 | 0 | 163 | 0.4 % |
-| `web-animations/` | 162 | 3 | 141 | 18 | 0 | 159 | 0.4 % |
-| `selection/` | 157 | 33 | 104 | 20 | 0 | 124 | 0.3 % |
-| `infrastructure/` | 150 | 13 | 81 | 56 | 0 | 137 | 0.3 % |
-| `resource-timing/` | 142 | 12 | 130 | 0 | 0 | 130 | 0.3 % |
-| `websockets/` | 127 | 37 | 90 | 0 | 0 | 90 | 0.2 % |
+| `webrtc/` | 225 | 1 | 224 | 0 | 0 | 224 | 0.7 % |
+| `custom-elements/` | 212 | 48 | 160 | 4 | 0 | 164 | 0.5 % |
+| `speculation-rules/` | 211 | 0 | 211 | 0 | 0 | 211 | 0.6 % |
+| `editing/` | 199 | 15 | 182 | 2 | 0 | 184 | 0.5 % |
+| `upgrade-insecure-requests/` | 195 | 66 | 129 | 0 | 0 | 129 | 0.4 % |
+| `pointerevents/` | 194 | 16 | 178 | 0 | 0 | 178 | 0.5 % |
+| `accname/` | 181 | 0 | 181 | 0 | 0 | 181 | 0.5 % |
+| `webxr/` | 174 | 2 | 172 | 0 | 0 | 172 | 0.5 % |
+| `core-aam/` | 169 | 0 | 169 | 0 | 0 | 169 | 0.5 % |
+| `intersection-observer/` | 164 | 1 | 162 | 1 | 0 | 163 | 0.5 % |
+| `web-animations/` | 162 | 15 | 129 | 18 | 0 | 147 | 0.4 % |
+| `selection/` | 157 | 33 | 104 | 20 | 0 | 124 | 0.4 % |
+| `infrastructure/` | 150 | 13 | 81 | 56 | 0 | 137 | 0.4 % |
+| `resource-timing/` | 142 | 12 | 130 | 0 | 0 | 130 | 0.4 % |
+| `websockets/` | 127 | 37 | 90 | 0 | 0 | 90 | 0.3 % |
 | `encoding/` | 116 | 3 | 109 | 4 | 0 | 113 | 0.3 % |
 | `permissions-policy/` | 112 | 2 | 109 | 1 | 0 | 110 | 0.3 % |
-| `client-hints/` | 107 | 45 | 62 | 0 | 0 | 62 | 0.1 % |
+| `client-hints/` | 107 | 45 | 62 | 0 | 0 | 62 | 0.2 % |
 | `webmessaging/` | 106 | 42 | 64 | 0 | 0 | 64 | 0.2 % |
-| `encrypted-media/` | 99 | 0 | 99 | 0 | 0 | 99 | 0.2 % |
-| `media-source/` | 96 | 1 | 94 | 1 | 0 | 95 | 0.2 % |
-| `fullscreen/` | 92 | 4 | 82 | 6 | 0 | 88 | 0.2 % |
-| `soft-navigation-heuristics/` | 92 | 1 | 91 | 0 | 0 | 91 | 0.2 % |
+| `encrypted-media/` | 99 | 0 | 99 | 0 | 0 | 99 | 0.3 % |
+| `media-source/` | 96 | 1 | 94 | 1 | 0 | 95 | 0.3 % |
+| `fullscreen/` | 92 | 4 | 82 | 6 | 0 | 88 | 0.3 % |
+| `soft-navigation-heuristics/` | 92 | 1 | 91 | 0 | 0 | 91 | 0.3 % |
 | `resources/` | 90 | 42 | 48 | 0 | 0 | 48 | 0.1 % |
 | `webmcp/` | 85 | 1 | 84 | 0 | 0 | 84 | 0.2 % |
 | `html-ruby-extensions/` | 84 | 0 | 0 | 84 | 0 | 84 | 0.2 % |
@@ -114,21 +114,21 @@ WebDriver fail or skip with a recorded reason:
 | `encoding-detection/` | 75 | 0 | 75 | 0 | 0 | 75 | 0.2 % |
 | `largest-contentful-paint/` | 75 | 0 | 75 | 0 | 0 | 75 | 0.2 % |
 | `preload/` | 73 | 6 | 66 | 1 | 0 | 67 | 0.2 % |
-| `uievents/` | 73 | 16 | 57 | 0 | 0 | 57 | 0.1 % |
+| `uievents/` | 73 | 16 | 57 | 0 | 0 | 57 | 0.2 % |
 | `event-timing/` | 72 | 0 | 72 | 0 | 0 | 72 | 0.2 % |
 | `forced-colors-mode/` | 68 | 1 | 17 | 50 | 0 | 67 | 0.2 % |
 | `payment-request/` | 66 | 2 | 64 | 0 | 0 | 64 | 0.2 % |
 | `png/` | 65 | 0 | 4 | 61 | 0 | 65 | 0.2 % |
-| `jpegxl/` | 63 | 2 | 10 | 51 | 0 | 61 | 0.1 % |
-| `clipboard-apis/` | 61 | 4 | 57 | 0 | 0 | 57 | 0.1 % |
-| `mediacapture-streams/` | 60 | 3 | 57 | 0 | 0 | 57 | 0.1 % |
-| `signed-exchange/` | 60 | 0 | 60 | 0 | 0 | 60 | 0.1 % |
-| `navigation-timing/` | 59 | 6 | 53 | 0 | 0 | 53 | 0.1 % |
-| `long-animation-frame/` | 57 | 0 | 57 | 0 | 0 | 57 | 0.1 % |
-| `quirks/` | 56 | 4 | 17 | 35 | 0 | 52 | 0.1 % |
-| `paint-timing/` | 55 | 2 | 53 | 0 | 0 | 53 | 0.1 % |
+| `jpegxl/` | 63 | 2 | 10 | 51 | 0 | 61 | 0.2 % |
+| `clipboard-apis/` | 61 | 4 | 57 | 0 | 0 | 57 | 0.2 % |
+| `mediacapture-streams/` | 60 | 3 | 57 | 0 | 0 | 57 | 0.2 % |
+| `signed-exchange/` | 60 | 0 | 60 | 0 | 0 | 60 | 0.2 % |
+| `navigation-timing/` | 59 | 6 | 53 | 0 | 0 | 53 | 0.2 % |
+| `long-animation-frame/` | 57 | 0 | 57 | 0 | 0 | 57 | 0.2 % |
+| `quirks/` | 56 | 4 | 17 | 35 | 0 | 52 | 0.2 % |
+| `paint-timing/` | 55 | 2 | 53 | 0 | 0 | 53 | 0.2 % |
 | `close-watcher/` | 53 | 3 | 50 | 0 | 0 | 50 | 0.1 % |
-| `element-timing/` | 52 | 0 | 52 | 0 | 0 | 52 | 0.1 % |
+| `element-timing/` | 52 | 0 | 52 | 0 | 0 | 52 | 0.2 % |
 | `webauthn/` | 52 | 1 | 51 | 0 | 0 | 51 | 0.1 % |
 | `container-timing/` | 51 | 0 | 51 | 0 | 0 | 51 | 0.1 % |
 | `import-maps/` | 49 | 6 | 43 | 0 | 0 | 43 | 0.1 % |
@@ -159,21 +159,21 @@ WebDriver fail or skip with a recorded reason:
 | `scroll-to-text-fragment/` | 26 | 4 | 21 | 1 | 0 | 22 | 0.1 % |
 | `notifications/` | 25 | 0 | 25 | 0 | 0 | 25 | 0.1 % |
 | `pointerlock/` | 24 | 0 | 24 | 0 | 0 | 24 | 0.1 % |
-| `webstorage/` | 24 | 4 | 20 | 0 | 0 | 20 | 0.0 % |
+| `webstorage/` | 24 | 4 | 20 | 0 | 0 | 20 | 0.1 % |
 | `cors/` | 23 | 16 | 7 | 0 | 0 | 7 | 0.0 % |
 | `speech-api/` | 23 | 1 | 22 | 0 | 0 | 22 | 0.1 % |
 | `density-size-correction/` | 22 | 0 | 2 | 20 | 0 | 22 | 0.1 % |
 | `document-picture-in-picture/` | 22 | 1 | 21 | 0 | 0 | 21 | 0.1 % |
 | `battery-status/` | 21 | 0 | 21 | 0 | 0 | 21 | 0.1 % |
-| `geolocation/` | 21 | 2 | 19 | 0 | 0 | 19 | 0.0 % |
-| `mediacapture-image/` | 21 | 1 | 20 | 0 | 0 | 20 | 0.0 % |
-| `mediacapture-record/` | 20 | 0 | 20 | 0 | 0 | 20 | 0.0 % |
-| `requestidlecallback/` | 20 | 0 | 20 | 0 | 0 | 20 | 0.0 % |
-| `secure-payment-confirmation/` | 20 | 1 | 19 | 0 | 0 | 19 | 0.0 % |
+| `geolocation/` | 21 | 2 | 19 | 0 | 0 | 19 | 0.1 % |
+| `mediacapture-image/` | 21 | 1 | 20 | 0 | 0 | 20 | 0.1 % |
+| `mediacapture-record/` | 20 | 0 | 20 | 0 | 0 | 20 | 0.1 % |
+| `requestidlecallback/` | 20 | 0 | 20 | 0 | 0 | 20 | 0.1 % |
+| `secure-payment-confirmation/` | 20 | 1 | 19 | 0 | 0 | 19 | 0.1 % |
 | `worklets/` | 20 | 3 | 17 | 0 | 0 | 17 | 0.0 % |
-| `entries-api/` | 19 | 0 | 19 | 0 | 0 | 19 | 0.0 % |
+| `entries-api/` | 19 | 0 | 19 | 0 | 0 | 19 | 0.1 % |
 | `performance-timeline/` | 19 | 3 | 16 | 0 | 0 | 16 | 0.0 % |
-| `shape-detection/` | 19 | 0 | 19 | 0 | 0 | 19 | 0.0 % |
+| `shape-detection/` | 19 | 0 | 19 | 0 | 0 | 19 | 0.1 % |
 | `longtask-timing/` | 17 | 0 | 17 | 0 | 0 | 17 | 0.0 % |
 | `picture-in-picture/` | 17 | 0 | 17 | 0 | 0 | 17 | 0.0 % |
 | `remote-playback/` | 17 | 0 | 17 | 0 | 0 | 17 | 0.0 % |
@@ -297,7 +297,7 @@ WebDriver fail or skip with a recorded reason:
 | `web-monetization/` | 1 | 0 | 1 | 0 | 0 | 1 | 0.0 % |
 | `webrtc-ice/` | 1 | 0 | 1 | 0 | 0 | 1 | 0.0 % |
 | `webtransport/` | 1 | 0 | 1 | 0 | 0 | 1 | 0.0 % |
-| **Long-tail areas (218)** | **8,309** | **746** | **7,036** | **527** | **0** | **7,563** | 18.3 % |
+| **Long-tail areas (218)** | **8,309** | **746** | **7,036** | **527** | **0** | **7,563** | 22.1 % |
 
 The html5lib parser cases in `html/syntax/parsing/resources/*.dat` pass whole,
 and all 1,376 `url/` cases pass.

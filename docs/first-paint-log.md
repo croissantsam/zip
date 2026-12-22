@@ -487,3 +487,17 @@ For the current full-run numbers, see [`conformance-status.md`](conformance-stat
   removed from the expectation files. The CSS rows of `conformance-status.md`
   were updated from these runs: 14,182 + 1,171 pass, 9,882 + 7,003 fail,
   2,450 skip and 154 not run.
+
+- CSS backgrounds and layout (2026-12-22): `background-position` reads the
+  three- and four-value forms with `center`; an inline-block with a background
+  layer, a gradient, a mask, a border radius or an absolute child paints as a
+  block box; an inline-block gives its declared height to absolute children;
+  an absolute replaced box keeps its natural size unless both insets are set;
+  inline border corners paint once; body `overflow` propagates to the viewport
+  unless paint containment stops it. `css/css-backgrounds/background-origin`
+  goes from 2 to 10 pass (the two `*_with_radius` cases stay recorded: the
+  reference paints the image child unclipped while the test clips the
+  background). Full reftest run: 14,358 pass, 9,766 fail and 2,476 skip of
+  26,600 cases; the record row counts 14,301 pass, 9,742 fail, 2,475 skip and
+  150 not run of 26,668, and the WPT total is 30,353 pass whole of 64,648
+  (47.0 %).
