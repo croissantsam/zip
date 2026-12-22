@@ -104,6 +104,13 @@ would paint over it, which CSS would not do.
   and `none` paints nothing).
 - Images and any font other than Ahem are not painted.
 
+## Performance and memory
+
+The painter works over whole images, so avoid per-pixel allocations and extra
+canvas copies. Keep clip, layer and playback buffers bounded. Measure a change
+to the painter with a filtered reftest run or the benchmark before and after
+it, and report both time and memory.
+
 ## Dependencies
 
 `zip-base` for `ViewportSize` and `zip-layout` for `Layout` and `BlockBox`.
@@ -120,3 +127,8 @@ cargo clippy -p zip-paint --all-targets -- -D warnings
 `zip-wpt-reftest` compares the pixels of a reference page with the paint of the
 same page, so it is the suite of a paint change. This crate holds no test of its
 own; `docs/conformance-status.md` records what runs.
+
+Track pass, fail and skip counts separately; never treat a skip as a pass. Run
+the smallest affected reftest first, then its directory filter, and the full
+reftest at the end or in CI/nightly. Measure a timing limit against the current
+baseline before changing it.

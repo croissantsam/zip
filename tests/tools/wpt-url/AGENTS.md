@@ -66,3 +66,14 @@ There is no test of this tool. The suite is its check: run
 
 Use `--details` for the case counts of every file and `--failures` for the
 first difference of every failed case.
+
+## Testing discipline
+
+- Run the smallest affected case first, then the related JSON file before a
+  commit; the full `url/` suite runs in CI or nightly.
+- Track passed, failed, skipped and timed-out files separately; never count a
+  skipped file as passed.
+- Investigate unexpected failures and new skips; never edit an upstream case.
+- Preserve reproducible results by recording the revision, filter and results
+  path.
+- Measure run time and memory when the runner or parser changes.

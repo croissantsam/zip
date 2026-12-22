@@ -40,6 +40,18 @@ Suite runners live in `tests/tools`.
   run has a failing or skipped path that is not in the file yet.
 - The crate has no dependencies and forbids `unsafe`.
 
+## Reporting discipline
+
+- Never treat a skipped, stale or unexecuted test as passed. Compare counts
+  for pass, fail, skip and time-out separately.
+- Update `docs/conformance-status.md` and `tests/zip-expectations/` from the
+  same real run. Take numbers from the run, never from memory.
+- Preserve reproducible results: the results file, expectation file and suite
+  revision must match.
+- Investigate an unexpected pass or failure before updating an expectation.
+- Measure run time and memory when the comparison changes; do not add a limit
+  without a measured baseline.
+
 ## Module layout
 
 | File | Responsibility |

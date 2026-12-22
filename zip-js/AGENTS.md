@@ -78,6 +78,15 @@ install order are in [`agents/script-modules.md`](agents/script-modules.md).
 | Script modules and install order | [`agents/script-modules.md`](agents/script-modules.md) |
 | TypeScript fragments, build and typecheck | [`agents/typescript.md`](agents/typescript.md) |
 
+## Performance and memory
+
+The realm and its bindings are a hot path for most WPT cases. Keep lazy module
+installation, per-realm module caches and the code cache bounded and reuse
+them. Avoid copying DOM strings, buffers and binary data more than the binding
+needs, and release per-realm state on close. Measure a binding, bundling or
+loading change with the related WPT subset before and after it, and report time
+and memory.
+
 ## Dependencies
 
 `zip-dom`, `zip-style`, `zip-net`, `html5lib-parser` and `v8`. `zip-net` is
@@ -168,3 +177,9 @@ cargo clippy -p zip-js --all-targets -- -D warnings
 A host runs the behavior through `zip-wpt-harness`, which drives
 `Page::open_script_realm` on the WPT `dom/` cases. This crate holds no test of
 its own; `docs/conformance-status.md` records what runs.
+
+Track passed, failed, skipped and timed-out tests separately; never consider a
+skipped or unexecuted test as passed. Run the smallest affected WPT case first,
+then the related `dom/` or `fetch/` regression subset; full runs stay in CI and
+nightly. Do not change a harness time limit without measuring the current
+baseline.

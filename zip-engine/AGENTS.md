@@ -179,6 +179,15 @@ part of the embedding API yet. DOM documents stay private to pages.
 Page scripts live in `zip-js`, one module per page API area. See
 `zip-js/AGENTS.md`.
 
+## Performance and memory
+
+Pages dominate RAM. Keep the event queue, session history, blob store, frame
+list, closed-page list and resource caches at their documented bounds. Avoid
+copying documents, styles, layout trees or rendered frames across the public
+API; worker threads must release request and response buffers promptly. Measure
+a navigation, rendering or page-lifecycle change before and after it and report
+time and memory.
+
 ## Dependencies
 
 `zip-base`, `zip-dom`, `zip-js`, `zip-layout`, `zip-net` and `zip-paint`.
@@ -197,3 +206,9 @@ cargo clippy -p zip-engine --all-targets -- -D warnings
 `cargo test` runs no Rust test: this crate has no unit or integration test
 file. Its conformance comes from the WPT `dom/` cases through
 `zip-wpt-harness`, and `docs/conformance-status.md` records what runs.
+
+Track passed, failed, skipped and timed-out tests separately; never count a
+skipped or unexecuted test as passed. Run the smallest affected harness case
+first, then the related `dom/` or `fetch/` regression subset; full WPT runs
+stay in CI/nightly. Do not change a harness time limit without a measured
+baseline.

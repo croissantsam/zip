@@ -175,6 +175,14 @@ declared text. The initial
 `medium` border width reads as `0px`, so `border: solid red` keeps a zero width
 where CSS would use three pixels.
 
+## Performance and memory
+
+`ComputedStyle` allocates nothing and the cascade reuses one candidate vector
+per walk; do not change that without a measurement. Avoid cloning styles or
+strings outside the single tree walk. Keep value readers streaming over the
+declared text and keep every lookup O(1). Measure a cascade change with the CSS
+reftest subset before and after it.
+
 ## Dependencies
 
 `zip-css` and `zip-dom` only. Never depend on `html5lib-parser`, `zip-engine`,
@@ -189,3 +197,7 @@ cargo clippy -p zip-style --all-targets -- -D warnings
 
 This crate has no test of its own. A gap is recorded in
 `docs/conformance-status.md` (§16).
+
+Track passed, failed, skipped and timed-out cases separately; never count a
+skipped case as passed. Run the smallest affected reftest case first, then the
+related regression subset. Full WPT runs stay in CI or nightly.

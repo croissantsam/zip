@@ -246,6 +246,21 @@ runs promise jobs between steps and page network work advances.
   work advances between steps. The realm starts a request through the
   `zip_js::Network` the host gave it, and `pump` settles its promise.
 
+## Reporting discipline
+
+- Track passed, failed, skipped and timed-out files separately. Never count a
+  skipped or unexecuted file as passed.
+- Run the smallest filtered case first, then the affected area before a commit;
+  full area runs and the full suite run in CI or nightly.
+- Never edit a test or an expectation just to hide a harness bug. Investigate
+  every unexpected failure and every new time-out.
+- Preserve reproducible results by recording the filter, revision, jobs and
+  results path. Keep results deterministic across worker counts.
+- Track wall time and memory of a run. Identify slow files and investigate
+  performance regressions.
+- Do not change the default file time limit or the quiet-turn budget without
+  first measuring the current baseline.
+
 ## Module layout
 
 | File | Responsibility |

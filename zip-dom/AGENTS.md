@@ -44,6 +44,13 @@ most, and no empty part), refuses a reserved `xmlns` prefix, and never expands
 an entity declared in the internal subset. It is bounded by a depth limit and
 never panics on malformed input.
 
+## Performance and memory
+
+The DOM tree is one arena and the engine's largest per-page allocation. Reuse
+nodes and avoid cloning documents, subtrees or attribute maps. Keep XML depth
+limits and never hold unbounded parser state. Measure a tree change with the
+html5lib cases and the benchmark before and after it.
+
 ## Dependencies
 
 - `dom-tree`, a brick of the project, by path. When the tree needs a change,
@@ -70,3 +77,7 @@ cargo clippy -p zip-dom --all-targets -- -D warnings
 This crate has no test of its own. The suite of the tree is the brick's:
 `cd third-party/dom-tree && cargo test` runs the 1,973 html5lib tree
 construction cases (§16).
+
+Track passed, failed, skipped and timed-out cases separately; never count a
+skipped case as passed. Run one relevant html5lib case first, then the brick
+suite as the regression check, and full WPT runs in CI/nightly.

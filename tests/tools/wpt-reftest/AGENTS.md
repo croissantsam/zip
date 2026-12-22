@@ -158,3 +158,15 @@ starts the browser.
 
 There is no test of this tool. The suite is its check. Use `--filter` for a
 pull request subset and no filter for the full `css` scope at night.
+
+## Testing discipline
+
+- Track pass, fail and skip counts separately; never count a skip as a pass.
+- Run one dump case first, then a focused `--filter` subset, then the full
+  scope at the end or in CI/nightly.
+- Investigate every new failure, skip and time-out; never change a test or a
+  reference to hide a bug.
+- Preserve reproducible results by recording the filter, revision, jobs,
+  browser mode and references directory.
+- Measure wall time and memory of a change. Track slow cases and performance
+  regressions, and do not change a time limit without a measured baseline.

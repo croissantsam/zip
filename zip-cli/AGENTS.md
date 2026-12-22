@@ -20,6 +20,12 @@ The engine loads `about:blank` and non-base64 `data:text/html` URLs. The
 command drains the synchronous event queue, prints the navigation lifecycle and
 prints the document title when present. Network navigation arrives with M4.
 
+## Performance and memory
+
+Keep startup work and dependencies minimal; the CLI must not load a rendering
+or network stack for `about:blank`. Bound printed output and buffers. Measure
+startup time and peak memory before and after a change that affects them.
+
 ## Tests
 
 ```sh
@@ -30,3 +36,7 @@ cargo run -p zip-cli -- about:blank
 
 This crate has no test of its own. Keep output stable and readable for
 scripts.
+
+Track pass, fail, skip and timeout results separately; never count a skipped
+case as passed. Run the smoke command first, then the related suite subset, and
+the full WPT suite in CI/nightly.

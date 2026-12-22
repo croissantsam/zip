@@ -28,6 +28,20 @@ It talks to the engine only through `CZip`, the Clang module over
 - Read the page URL and state from the engine. Never keep a second copy as the
   source of truth.
 
+## Performance and memory
+
+The shell runs on the main actor and every FFI call is synchronous. Copy page
+pixels only after a navigation or viewport change, not on every poll, and keep
+no second copy of engine state. Avoid per-frame allocations in the view. Keep
+scales and buffers bounded. Measure frame-copy cost when a change affects it.
+
+## Testing
+
+Smoke: build the bundle with `build.sh`. Regression: launch the shell and
+exercise the affected window, page or font path. Full WPT runs stay in CI and
+nightly; the shell owns no suite. Track pass, fail, skip and timeout results
+separately and never count an unexecuted check as passed.
+
 ## Build and run
 
 ```sh

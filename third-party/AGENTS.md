@@ -35,6 +35,25 @@ the rules that every brick shares.
 - A brick keeps the metadata a release needs. It publishes on crates.io, so a
   host outside Zip can use it.
 
+## Shared development rules
+
+- Bricks are developed by AI agents. Read the brick's `AGENTS.md` and its
+  suite before changing it. Prefer minimal, focused changes that respect the
+  brick boundary.
+- Never introduce a speculative API or leave a silent `TODO`.
+- Performance and memory are core priorities. Minimize allocations and copies,
+  keep tables and caches bounded, and measure with the brick's benchmark before
+  and after a significant optimization.
+- Track passed, failed, skipped and timed-out suite cases separately. Never
+  count a skipped or unexecuted case as passed. Run the smallest case first,
+  the related regression subset before a commit, and the full suite in CI or
+  nightly.
+- Do not add a time limit without first measuring the baseline.
+- Commit in the brick's own repository with Conventional Commits (`feat:`,
+  `fix:`, `perf:`, `refactor:`, `test:`, `docs:`, `build:`, `ci:`) after
+  reviewing the diff and running the brick's checks. Push validated commits;
+  never force push or overwrite another agent's work.
+
 ## Adding a brick
 
 1. Write the suite first: pick the part of the suite that tests the crate whole,

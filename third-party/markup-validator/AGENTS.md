@@ -88,6 +88,22 @@ Implemented rule families:
 - `src/syntax.rs`: the source-level HTML parse errors.
 - `src/check.rs`: parses the document, walks its elements and orders diagnostics.
 
+## Performance and memory
+
+The checker walks one document once. Avoid building intermediate strings for
+messages that already match the expected text, keep XML depth and entity
+expansion limits in force, and never hold the whole suite in memory. Measure a
+change with a filtered suite run before and after it.
+
+## Testing discipline
+
+- Run the smallest affected file first, then the related rule family before a
+  commit; the full suite runs in CI or nightly.
+- Track passed, failed, skipped and timed-out files separately; never count a
+  skipped file as passed.
+- Never edit the copied suite files or `messages.json`.
+- Measure run time and memory when a checker change affects a large family.
+
 ## Tests
 
 `tests/suite.rs` runs the copied slice of the suite: `html/elements/a/href`

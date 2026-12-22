@@ -227,6 +227,14 @@ never touches a script.
 - This crate is part of the engine, not a brick: the reftests test it through
   the painter, not alone.
 
+## Performance and memory
+
+Layout runs once per viewport and is a hot path for every reftest. Avoid
+cloning subtrees, style values or text runs; reuse buffers inside the pass.
+Keep recursion depths and temporary collections bounded. Measure a layout
+change with a filtered reftest run and `--chromium` before and after it, and
+watch render time and memory as well as pixel counts.
+
 ## Dependencies
 
 `zip-base` for `ViewportSize`, `zip-dom` for the document, `zip-style` for the
@@ -294,3 +302,8 @@ There is no unit test. The reftests are the test: a layout change shows in the
 pass and fail counts of a filtered run, and `--chromium` checks the geometry
 against a real browser. The pixel comparator also runs in CI through
 `zip-wpt-reftest`.
+
+Track pass, fail and skip counts separately; never treat a skip as a pass. Run
+a single dump case first, then the focused `--filter` subset, and the full
+reftest only at the end or in CI/nightly. Do not change a time limit without
+first measuring the existing baseline.

@@ -66,3 +66,14 @@ as an unexpected pass. Keep it current when either file format changes.
 Use `--details` to print the case counts of every file; the expectation entries
 name those counts. Use `--filter NAME --failures` to see the causes of one small
 case file before changing the parser.
+
+## Testing discipline
+
+- Run one failing case with `--filter NAME --failures` before the change and
+  again after it.
+- Treat the html5lib cases as the regression suite. Run the related directory
+  subset before a commit, and the full suite in CI or nightly.
+- Track passed, failed, skipped and timed-out cases separately; never count a
+  skipped case as passed.
+- Measure run time and memory when the reader or dumper changes.
+- Do not add a time limit without measuring the current baseline.

@@ -53,6 +53,18 @@ results file holds `pass PATH`, `fail PATH` and `skip PATH REASON`.
 - `src/runner.rs`: discovery, classification, comparison and results file.
 - `src/main.rs`: command line.
 
+## Testing discipline
+
+- Run one small filtered subset first, then the affected rule family before a
+  commit; the full `conformance-checkers/` suite runs in CI or nightly.
+- Track passed, failed, skipped and timed-out files separately; never count a
+  skipped file as passed.
+- Investigate every unexpected failure and new skip; never edit an upstream
+  case or `messages.json`.
+- Preserve reproducible results by recording the filter, revision and results
+  path.
+- Measure run time and memory when the checker changes.
+
 ## Checks
 
 ```sh

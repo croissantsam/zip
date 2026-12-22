@@ -66,6 +66,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `tests/tools/zip-conformance/` | Expectation checker for the suites |
 | `tests/tools/wpt-html-parser/` | Native runner for the WPT html5lib parser cases |
 | `tests/tools/wpt-harness/` | Browser harness for the WPT `testharness.js` cases |
+| `tests/tools/wpt-bench/` | WPT-based time and memory benchmark for Zip and Chromium |
 | `tests/tools/wpt-url/` | Native runner for the WPT `url/` cases |
 | `tests/tools/wpt-validator/` | Native runner for the WPT `conformance-checkers/` documents |
 | `tests/wpt/` | Pinned upstream suite (read-only) |
@@ -153,6 +154,7 @@ cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \
   zip-ffi/tests/header_smoke.c target/debug/libzip_ffi.a \
   -lc++ -framework CoreFoundation -o /tmp/zip_ffi_smoke
 /tmp/zip_ffi_smoke
+cargo run -p zip-wpt-bench
 cargo run -p zip-cli -- about:blank
 ```
 
@@ -198,6 +200,32 @@ test and level 2 is an integration test; Zip has neither.
   `tests/zip-expectations/` with a reason and an owner.
 - `cargo test` in a brick runs its suite, and it is the brick's only test.
 
+### Testing levels
+
+- Smoke tests: run the smallest relevant case or filtered suite after every
+  relevant change.
+- Regression tests: run the related suites or filters before a commit, and
+  check the dependent components for regressions.
+- Full WPT suite: run the full suites periodically and in CI or nightly
+  workflows.
+
+Zip still has only level 3 conformance tests. Do not add a level 1 or level 2
+test here. When no suite case covers a behavior, record the gap in
+`docs/conformance-status.md`.
+
+### Reporting and measurement
+
+- Track passed, failed, skipped and timed-out tests separately.
+- Never count a skipped or unexecuted test as passed.
+- Never modify a test to hide an implementation bug. Investigate every
+  unexpected failure.
+- Preserve reproducible results: record the command, the suite revision and
+  the expectation and results files.
+- Track execution time and memory consumption of suite runs. Identify slow
+  tests and investigate performance regressions.
+- Do not introduce an execution-time limit without first measuring the
+  existing baseline.
+
 See `docs/07-testing.md` (§16) for the full rules.
 
 ## CSS reftest work loop
@@ -239,20 +267,27 @@ run, and what does not run yet. It is the only place those numbers live:
 - Take the numbers from the run, never from memory (§16).
 - State the new numbers in the task report.
 
-## Work rules
+## AI development rules
+
+Zip is developed by AI agents. Follow these rules in every task:
 
 - Read this file, the local `AGENTS.md`, the target module and its tests before
   editing.
-- Make the smallest coherent change. Do not refactor unrelated code.
-- Start every behavior change with a failing test (§16). Keep tests close to the
-  code.
+- Understand the existing architecture before you modify code.
+- Prefer minimal, focused changes. Do not refactor unrelated code.
+- Respect existing abstractions and component boundaries.
+- Do not add unnecessary dependencies or complexity.
+- Never introduce speculative implementations for a later milestone.
+- Do not silently leave an incomplete implementation or a `TODO`. Report the
+  missing work or record the gap in `docs/conformance-status.md`.
+- Document important architectural decisions where the code they affect lives.
+- Start every behavior change with the failing suite case that covers it
+  (§16). Keep tests close to the code.
 - Use typed errors. Do not use `unwrap` or `expect` in production paths except
   for documented identifier-space limits that resource limits make unreachable.
 - Every `unsafe` block needs a `// SAFETY:` comment. Every public unsafe
   function needs a `# Safety` section.
 - Keep files near 200–400 lines. Split by responsibility, not mechanically.
-- Expect memory and CPU to matter: avoid needless clones and allocations, and
-  keep caches bounded.
 - If the CPU is fully in use, do not start more heavy local runs. Use the
   GitHub Actions CI workflow (`.github/workflows/ci.yml`) for checks and test
   runs instead.
@@ -266,6 +301,55 @@ run, and what does not run yet. It is the only place those numbers live:
   and commit it in the brick's repository. Never copy brick code into an
   engine crate or work around the dependency.
 - Do not claim a behavior works without a test or measurement.
+
+## Performance and memory
+
+Performance and RAM consumption are core priorities for Zip. In every change:
+
+- Minimize unnecessary heap allocations and avoid unnecessary memory copies.
+- Prefer efficient data structures. Consider CPU cache locality and data
+  layout where it matters.
+- Keep caches and buffers bounded, with a written limit.
+- Reduce redundant computations and avoid recomputation in hot paths.
+- Do not add a dependency or an abstraction without a measured need.
+- Measure before and after a significant optimization. Benchmark whenever a
+  meaningful performance improvement is expected; do not optimize on
+  assumption.
+- Evaluate both local and system-wide impact of a change.
+- Never sacrifice correctness for performance.
+
+## Git workflow
+
+Before starting, inspect the current branch with `git branch --show-current`,
+run `git status`, and inspect existing uncommitted changes. Never overwrite or
+discard work that belongs to another agent.
+
+After a logical task:
+
+1. Review the complete diff.
+2. Run the relevant tests.
+3. Check formatting and linting where applicable.
+4. Verify that no unrelated change was introduced. Stage only the files of the
+   change.
+5. Create a meaningful commit with a Conventional Commits message.
+6. Push the completed commit to the appropriate remote branch.
+
+Use Conventional Commits:
+
+- `feat:` new functionality.
+- `fix:` bug fixes.
+- `perf:` performance improvements.
+- `refactor:` internal restructuring.
+- `test:` tests and WPT coverage.
+- `docs:` documentation.
+- `build:` build system and dependencies.
+- `ci:` CI configuration.
+
+Push only validated commits. Never use force push. Never overwrite another
+agent's work. Respect branch protection and the existing Git workflow. Do not
+commit unrelated user changes. If a test fails, report the failure and do not
+claim the work is fully validated. If a push fails, report the exact reason.
+Never claim a successful push without confirmation.
 
 ## Current milestone
 
@@ -327,6 +411,19 @@ Engine navigation is synchronous and accepts `about:blank` and non-base64
 slice paints block boxes and Ahem text, and `zip-shell/` opens one window over
 the `zip-ffi` pixel call. Rendering surfaces are not implemented. Do not
 describe Zip as a working browser yet.
+
+## Definition of done
+
+A task is complete when:
+
+- The implementation is finished and respects the existing architecture.
+- The relevant tests and WPT suites have been executed.
+- Regressions have been investigated.
+- Performance and memory impact have been evaluated where relevant.
+- The diff has been reviewed.
+- A meaningful commit has been created and pushed when permitted.
+
+Never report an unexecuted test as successful.
 
 ## Report format
 

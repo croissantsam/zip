@@ -113,6 +113,14 @@ the `i`/`s` attribute flags and nesting. A forgiving list (`:is()`, `:where()`)
 with no valid argument matches nothing. Values and shorthand expansion are not
 parsed either.
 
+## Performance and memory
+
+The tokenizer and parser borrow source slices; do not add string copies or
+per-token allocations. Keep selector names owned only because escapes need
+decoding. Respect `MAX_NESTING_DEPTH` and `MAX_COMPOUNDS` as the recursion and
+memory bounds. Measure a parser or matcher optimization against the selector
+suites before and after it.
+
 ## Dependencies
 
 None. Never depend on `zip-dom`, `zip-engine`, `zip-ffi` or shell code.
@@ -130,3 +138,7 @@ cargo clippy -p zip-css --all-targets -- -D warnings
 
 This crate has no test of its own. Its checks are the suites that use it, and
 a gap is recorded in `docs/conformance-status.md` (§16).
+
+Track passed, failed, skipped and timed-out cases separately; never count a
+skipped case as passed. Run the smallest selector case first, then the related
+regression subset. Full WPT runs stay in CI or nightly.

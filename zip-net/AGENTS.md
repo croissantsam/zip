@@ -215,6 +215,14 @@ with a raw `0xff` byte loses it; the byte checks of safelisted `Content-Type`
 and `Range` values, private network access, and credentials-mode gating of the
 cookie jar.
 
+## Performance and memory
+
+Request and response paths must not copy header or body bytes more than
+needed. Keep the cookie jar, the HTTP cache and the preflight cache at their
+documented bounds, and keep progress buffers bounded to the body limit. Measure
+a change to the jar, the cache or the HTTP client with a loopback listener
+before and after it, and delete the throw-away example after the run.
+
 ## Invariants
 
 - URL schemes and hosts are lowercase. Default ports are not stored.
@@ -284,3 +292,8 @@ API, a popup, mixed content handling or a real clock, not the transport. Measure
 change to the jar or the cache with a throw-away example that serves
 `Set-Cookie` and `Cache-Control` over a loopback listener, and delete it after
 the run.
+
+Track passed, failed, skipped and timed-out suite cases separately; never count
+a skipped case as passed. Run the smallest related case first, the affected
+`fetch/`, `cookies/` or `xhr/` subset before a commit, and full runs in CI or
+nightly. Record run time and memory when they change.

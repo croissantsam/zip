@@ -34,6 +34,13 @@ Keep these rules:
 - Every unsafe function needs a `# Safety` section, and every unsafe block needs
   a `// SAFETY:` comment.
 
+## Performance and memory
+
+The ABI must not copy buffers more than the contract needs. Keep the two-pass
+copy pattern for URL, title and pixels, avoid temporary allocations per call
+and keep returned message pointers borrowed. Measure a hot FFI call before and
+after a change; do not add a copy for convenience.
+
 ## Dependencies
 
 `zip-engine` only. Never depend on `zip-cli`, the shell or platform crates.
@@ -58,3 +65,8 @@ The C smoke test links and runs against the real library and checks events,
 page state, URL and title copying, pixel copying and error mapping. Keep both
 current when the ABI changes. An added function keeps the ABI version; only a layout or
 behavior break changes it.
+
+Follow the three test levels: smoke (header check and smoke binary), regression
+(the related suite subset through the engine), and full WPT in CI/nightly.
+Track passed, failed, skipped and timed-out cases separately; never count a
+skipped test as passed. Report failures and the exact push or validation status.
