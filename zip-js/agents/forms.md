@@ -34,8 +34,13 @@
   `click` and runs the activation behavior of the nearest element on the path
   that has one: a checkbox or radio takes its checkedness before the listeners
   and fires `input` and `change` after them, a submit button submits through
-  its form owner, and a disabled control does nothing. It lives on
+  its form owner, and a disabled control does nothing. The finish step reads
+  the activation behavior again after the listeners run, because a listener
+  can change it (an input whose `type` becomes `submit`). It lives on
   `Element.prototype` because a parsed element keeps that prototype.
+- A color input reads and formats values through the canvas color bundle,
+  which the sanitizer installs on demand with `__zipCanvasLazy()`. An email
+  value turns a non-ASCII domain into its ASCII form through the URL parser.
 
 - `FormData` is an ordered entry list. A `Blob` in an entry is a `File`
   named `blob`, or the filename the author gave, and a form-built `FormData`

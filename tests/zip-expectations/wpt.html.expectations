@@ -6402,8 +6402,6 @@ skip html/semantics/forms/the-button-element/button-activate-frame.html @wpt.htm
 fail html/semantics/forms/the-button-element/button-activate-keyup-prevented.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.6s
 fail html/semantics/forms/the-button-element/button-click-resets-with-commandfor.html @wpt.html 3 tests, 2 passed, 1 failed, 0 timed out, 0.5s
 fail html/semantics/forms/the-button-element/button-click-submits-with-commandfor.html @wpt.html 6 tests, 3 passed, 3 failed, 0 timed out, 0.6s
-fail html/semantics/forms/the-button-element/button-click-submits.html @wpt.html 12 tests, 11 passed, 1 failed, 0 timed out, 1.1s
-fail html/semantics/forms/the-button-element/button-events.html @wpt.html 9 tests, 7 passed, 0 failed, 2 timed out, 1.5s
 skip html/semantics/forms/the-button-element/button-form-refers-to-elements-with-duplicate-ids-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/forms/the-button-element/button-type.html @wpt.html 5 tests, 3 passed, 2 failed, 0 timed out, 0.5s
 skip html/semantics/forms/the-button-element/button-untrusted-key-event.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -6460,7 +6458,6 @@ skip html/semantics/forms/the-input-element/disabled-click-picker-manual.html @w
 skip html/semantics/forms/the-input-element/disabled-file-input-click-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/dynamic-value-update.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/forms/the-input-element/email-set-value.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/semantics/forms/the-input-element/email-value-idn.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.4s
 fail html/semantics/forms/the-input-element/event-select-manual.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
 skip html/semantics/forms/the-input-element/file-input-reset-shared-file-list.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/forms/the-input-element/file-manual.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 0.9s
@@ -6475,7 +6472,6 @@ skip html/semantics/forms/the-input-element/input-text-overflow-ellipsis-scroll.
 fail html/semantics/forms/the-input-element/input-type-button.html @wpt.html 5 tests, 4 passed, 1 failed, 0 timed out, 13.7s
 skip html/semantics/forms/the-input-element/input-type-change-during-activation-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/forms/the-input-element/input-type-change-empty-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/forms/the-input-element/input-type-change-submit.html @wpt.html 20 tests, 0 passed, 2 failed, 18 timed out, 1.3s
 fail html/semantics/forms/the-input-element/input-type-checkbox-switch-activation.window.js @wpt.html 9 tests, 6 passed, 3 failed, 0 timed out, 1.3s
 fail html/semantics/forms/the-input-element/input-type-checkbox-switch-drag.optional.window.js @wpt.html 11 tests, 4 passed, 7 failed, 0 timed out, 1.8s
 skip html/semantics/forms/the-input-element/input-type-number-rtl-invalid-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

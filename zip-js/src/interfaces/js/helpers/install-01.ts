@@ -196,23 +196,40 @@ setter(Element.prototype, 'href', function (value) {
   this.setAttribute('href', String(value));
 });
 
+// The activation behavior an element has now. A listener can change it during
+// the dispatch (an input whose type becomes submit), so the finish step reads
+// it again when the setup step found no activation.
+function clickKind(target: El, path: El[]) {
+  if (checkable(target)) return 'checkable';
+  if (followsLink(target)) return 'follow';
+  if (isCommandButton(target)) return 'command';
+  if (submitButton(target)) return 'submit';
+  if (resetButton(target)) return 'reset';
+  if (toggles(target)) return 'toggle';
+  if (forwardsToControl(target)) {
+    // A click on interactive content inside the label does nothing.
+    return interactiveContent(path[0] as unknown as El) && path[0] !== target ? 'none' : 'label';
+  }
+  return 'none';
+}
+
+zipHost.__zipClickLate = function (path: El[], bubbles: boolean, event: Event) {
+  if (typeof globalThis.MouseEvent !== 'function') return null;
+  if (!(event instanceof globalThis.MouseEvent)) return null;
+  var target = activationTarget(path, bubbles);
+  if (target === null) return null;
+  var kind = clickKind(target, path);
+  if (kind === 'none' || kind === 'checkable') return null;
+  return { target: target, kind: kind, before: false };
+} as unknown as (...args: unknown[]) => unknown;
+
 zipHost.__zipClickSetup = function (path: El[], bubbles: boolean, event: Event) {
   if (typeof globalThis.MouseEvent !== 'function') return null;
   if (!(event instanceof globalThis.MouseEvent)) return null;
   var target = activationTarget(path, bubbles);
   if (target === null) return null;
   if (!checkable(target)) {
-    var kind = 'none';
-    if (followsLink(target)) kind = 'follow';
-    else if (isCommandButton(target)) kind = 'command';
-    else if (submitButton(target)) kind = 'submit';
-    else if (resetButton(target)) kind = 'reset';
-    else if (toggles(target)) kind = 'toggle';
-    else if (forwardsToControl(target)) {
-      // A click on interactive content inside the label does nothing.
-      kind = interactiveContent(path[0] as unknown as El) && path[0] !== target ? 'none' : 'label';
-    }
-    return { target: target, kind: kind, before: false };
+    return { target: target, kind: clickKind(target, path), before: false };
   }
   if (event.defaultPrevented) return { target: target, kind: 'none', before: false };
   var before = checkedOf(target);
@@ -245,10 +262,16 @@ zipHost.__zipClickFinish = function (
   token: ClickToken | null | undefined,
   event: Event,
   canceled: unknown,
+  path: El[] | null | undefined,
 ) {
   if (token === null || token === undefined) return;
   var target = token.target;
-  if (token.kind === 'checkable') {
+  var route = path === null || path === undefined ? [target] : path;
+  // A listener can change the activation behavior during the dispatch, as an
+  // input whose type becomes submit. Read the behavior of the element as it
+  // is now.
+  var kind = checkable(target) ? 'checkable' : clickKind(target, route);
+  if (kind === 'checkable') {
     if (canceled) {
       setChecked(target, token.before, true);
       if (inputType(target) === 'checkbox') {
@@ -275,11 +298,17 @@ zipHost.__zipClickFinish = function (
     }
     return;
   }
-  if (token.kind === 'follow') {
+  if (token.kind === 'checkable' && canceled) {
+    // The element stopped being checkable during the dispatch; a canceled
+    // click still puts its checkedness back.
+    setChecked(target, token.before, true);
+    return;
+  }
+  if (kind === 'follow') {
     if (!canceled) followLink(target);
     return;
   }
-  if (token.kind === 'reset') {
+  if (kind === 'reset') {
     if (canceled || target.disabled === true) return;
     var owner = formOwner(target);
     if (owner === null || owner.isConnected !== true) return;
@@ -287,16 +316,16 @@ zipHost.__zipClickFinish = function (
     if (owner.dispatchEvent(event)) resetControls(owner);
     return;
   }
-  if (token.kind === 'toggle') {
+  if (kind === 'toggle') {
     if (!canceled) toggleDetails(target);
     return;
   }
-  if (token.kind === 'command') {
+  if (kind === 'command') {
     if (canceled || target.disabled === true) return;
     performCommand(target);
     return;
   }
-  if (token.kind === 'label') {
+  if (kind === 'label') {
     if (canceled) return;
     var control = labeledControl(target);
     if (
@@ -308,7 +337,7 @@ zipHost.__zipClickFinish = function (
     }
     return;
   }
-  if (token.kind !== 'submit' || canceled) return;
+  if (kind !== 'submit' || canceled) return;
   if (target.disabled === true) return;
   submitFormFrom(formOwner(target), target, true);
 } as unknown as (...args: unknown[]) => unknown;

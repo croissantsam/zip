@@ -153,6 +153,26 @@ export function colorSpaceOf(element: El) {
   return asciiLower(String(value)) === 'display-p3' ? 'display-p3' : 'limited-srgb';
 }
 
+function trimAsciiWhitespace(text: string) {
+  return text.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
+}
+
+// The e-mail state converts the domain of each address to ASCII, as the URL
+// host parser does, so an IDN domain holds its punycode form.
+function asciiEmailDomain(token: string) {
+  var at = token.lastIndexOf('@');
+  if (at < 0) return token;
+  var domain = token.slice(at + 1);
+  if (domain === '') return token;
+  var parseUrl = zipHost.__zipUrlParse;
+  if (typeof parseUrl !== 'function') return token;
+  var flat = parseUrl('http://' + domain + '/', null);
+  if (typeof flat !== 'string') return token;
+  var host = flat.split('\u0000')[6];
+  if (typeof host !== 'string' || host === '') return token;
+  return token.slice(0, at + 1) + host;
+}
+
 export function sanitizeInputValue(element: El, raw: unknown) {
   var kind = inputType(element);
   var text = String(raw);
@@ -168,11 +188,11 @@ export function sanitizeInputValue(element: El, raw: unknown) {
       return email
         .split(',')
         .map(function (part) {
-          return part.trim();
+          return asciiEmailDomain(trimAsciiWhitespace(part));
         })
         .join(',');
     }
-    return email.trim();
+    return asciiEmailDomain(trimAsciiWhitespace(email));
   }
   if (kind === 'number') {
     return isValidFloat(text) ? text : '';
@@ -214,6 +234,15 @@ export function sanitizeInputValue(element: El, raw: unknown) {
     return String(Number(value.toFixed(10)));
   }
   if (kind === 'color') {
+    // The color parser lives in the canvas bundle, which installs on first
+    // canvas use. A color input needs it without a canvas, so start the
+    // bundle here when the parser is not there yet.
+    if (
+      typeof zipHost.__zipParseColorValue !== 'function' &&
+      typeof zipHost.__zipCanvasLazy === 'function'
+    ) {
+      zipHost.__zipCanvasLazy();
+    }
     var parse = zipHost.__zipParseColorValue;
     var format = zipHost.__zipFormatInputColor;
     if (typeof parse === 'function' && typeof format === 'function') {

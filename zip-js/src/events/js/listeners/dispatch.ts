@@ -415,10 +415,23 @@ export function dispatchEvent(this: unknown, event: EventLike) {
     state.path = [];
   }
   // The rest of the activation behavior runs after the dispatch, so a
-  // listener sees the event in its finished state.
+  // listener sees the event in its finished state. A listener can give the
+  // element an activation behavior it did not have before, as an input whose
+  // type becomes submit, so read the behavior again when none was set up.
+  if (
+    activation === null &&
+    state.type === 'click' &&
+    typeof zipHost.__zipClickLate === 'function'
+  ) {
+    try {
+      activation = zipHost.__zipClickLate(path, state.bubbles, event);
+    } catch (error) {
+      activation = null;
+    }
+  }
   if (activation !== null && typeof zipHost.__zipClickFinish === 'function') {
     try {
-      zipHost.__zipClickFinish(activation, event, state.canceled);
+      zipHost.__zipClickFinish(activation, event, state.canceled, path);
     } catch (error) {
       state.errors += 1;
     }
