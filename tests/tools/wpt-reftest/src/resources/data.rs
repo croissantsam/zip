@@ -35,6 +35,7 @@ pub(crate) fn data_url_bytes(url: &str) -> Option<Vec<u8>> {
         .filter(|head| head.eq_ignore_ascii_case("data:"))
         .and_then(|_| trimmed.get(5..))?;
     let (meta, data) = rest.split_once(',')?;
+    let data = data.split_once('#').map_or(data, |(before, _)| before);
     let meta = meta.trim().to_ascii_lowercase();
     let media = meta.split(';').next().unwrap_or("").trim();
     let supported = matches!(

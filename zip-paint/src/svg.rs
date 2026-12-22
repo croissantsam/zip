@@ -6,15 +6,20 @@
 //! alpha, so the painter needs no document and no style.
 
 use crate::RgbaImage;
+use crate::asset::{self, Assets};
 use crate::rect::blend;
-use zip_layout::{SvgGradient, SvgPattern, SvgShape};
+use zip_layout::{CornerShape, ImageLayer, SvgGradient, SvgPattern, SvgShape};
 
 mod stroke;
 use stroke::{StrokeStyle, stroke_path};
 
 /// Paints every SVG shape onto the canvas, in the order given.
-pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape]) {
+pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape], assets: &Assets<'_>) {
     for shape in shapes {
+        if let Some(embedded) = &shape.image {
+            paint_image(image, embedded, shape.clip, assets);
+            continue;
+        }
         if shape.filter_ops.is_empty() {
             paint_shape(image, shape);
             continue;
@@ -28,6 +33,64 @@ pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape]) {
         };
         composite_layer(image, &filtered, shape);
     }
+}
+
+/// Paints one embedded `<image>` element into its viewport rectangle.
+fn paint_image(
+    image: &mut RgbaImage,
+    embedded: &zip_layout::SvgImage,
+    clip: Option<[f32; 4]>,
+    assets: &Assets<'_>,
+) {
+    let Some(resource) = assets.urls.iter().position(|url| url == &embedded.url) else {
+        return;
+    };
+    let Some(source) = assets.images.get(&embedded.url) else {
+        return;
+    };
+    if source.width() == 0 || source.height() == 0 {
+        return;
+    }
+    let mut min = [f32::INFINITY, f32::INFINITY];
+    let mut max = [f32::NEG_INFINITY, f32::NEG_INFINITY];
+    for corner in &embedded.corners {
+        min[0] = min[0].min(corner[0]);
+        min[1] = min[1].min(corner[1]);
+        max[0] = max[0].max(corner[0]);
+        max[1] = max[1].max(corner[1]);
+    }
+    let width = max[0] - min[0];
+    let height = max[1] - min[1];
+    if width <= 0.0 || height <= 0.0 {
+        return;
+    }
+    let bounds = [0.0, 0.0, image.width() as f32, image.height() as f32];
+    let clip = match clip {
+        Some(clip) => [
+            clip[0].max(bounds[0]),
+            clip[1].max(bounds[1]),
+            clip[2].min(bounds[2]),
+            clip[3].min(bounds[3]),
+        ],
+        None => bounds,
+    };
+    if clip[2] <= clip[0] || clip[3] <= clip[1] {
+        return;
+    }
+    let layer = ImageLayer {
+        resource: resource as u32,
+        x: min[0],
+        y: min[1],
+        width,
+        height,
+        repeat_x: false,
+        repeat_y: false,
+        clip,
+        frame: [min[0], min[1], max[0], max[1]],
+        radius: 0.0,
+        corner_shape: CornerShape::Round,
+    };
+    asset::paint(image, &layer, assets, None);
 }
 
 /// Paints the fill and the stroke of one shape.

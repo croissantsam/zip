@@ -22,10 +22,12 @@ mod selectors;
 mod values;
 mod walker;
 
+use crate::ImageSize;
 use crate::types::SvgShape;
 use layout::{ancestor_transform, layout_root, transform_shapes};
 use length::{Matrix, parse_length};
 use rules::{collect_rules, style_of};
+use std::collections::HashMap;
 use values::parse_viewbox;
 use zip_base::ViewportSize;
 use zip_dom::{Document, Namespace, NodeId};
@@ -45,6 +47,7 @@ struct Rule {
 pub(crate) fn layout_svg_document(
     document: &Document,
     viewport: ViewportSize,
+    image_sizes: &HashMap<String, ImageSize>,
 ) -> Option<Vec<SvgShape>> {
     let root = document.node(document.root())?;
     let svg_root = root.children().iter().copied().find(|node| {
@@ -75,6 +78,7 @@ pub(crate) fn layout_svg_document(
         width,
         height,
         [0.0, 0.0],
+        image_sizes,
     ))
 }
 
@@ -99,6 +103,7 @@ pub(crate) fn layout_inline_svg(
         width.max(0.0),
         height.max(0.0),
         origin,
+        &HashMap::new(),
     );
     let ancestor = ancestor_transform(document, root, &rules);
     if ancestor != Matrix::identity() {
@@ -186,6 +191,7 @@ struct Walker<'a> {
     view_width: f32,
     view_height: f32,
     diagonal: f32,
+    image_sizes: &'a HashMap<String, ImageSize>,
     clip: Option<[f32; 4]>,
     clip_outline: Option<Vec<[f32; 2]>>,
     root_scale: f32,

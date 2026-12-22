@@ -14,6 +14,6 @@ pub use box_model::{
     FilterOp, ImageLayer, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, Transform, TransformBox,
 };
 pub use layout::{
-    Layout, LineCap, LineJoin, SvgGradient, SvgPattern, SvgPatternRect, SvgShape, SvgStop,
+    Layout, LineCap, LineJoin, SvgGradient, SvgImage, SvgPattern, SvgPatternRect, SvgShape, SvgStop,
 };
 pub use text::{BorderStyle, Decoration, Glyph, InlinePaint, TextRun};

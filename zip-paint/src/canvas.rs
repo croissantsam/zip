@@ -200,7 +200,7 @@ pub(super) fn paint_with_assets(
         }
     }
     gap::paint(&mut image, layout);
-    svg::paint(&mut image, layout.svg_shapes());
+    svg::paint(&mut image, layout.svg_shapes(), assets);
     Some(image)
 }
 

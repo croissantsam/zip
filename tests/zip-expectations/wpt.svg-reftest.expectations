@@ -41,27 +41,15 @@ fail svg/embedded/image-embedding-nested-data-url.html @wpt.svg-reftest the rend
 fail svg/embedded/image-embedding-nested-external-data-url-png.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/embedded/image-embedding-nesteder-data-url.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/embedded/image-embedding-svg-nested-svg-in-foreignobject.html @wpt.svg-reftest the rendered page differs from its reference
-skip svg/embedded/image-embedding-svg-viewref-with-viewbox.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
-skip svg/embedded/image-embedding-svg-with-auto-height.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
-skip svg/embedded/image-embedding-svg-with-fractional-viewbox.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-embedding-svg-with-near-integral-width.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-skip svg/embedded/image-embedding-svg-with-viewport-units-inline-style.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
-skip svg/embedded/image-embedding-svg-with-viewport-units.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
-skip svg/embedded/image-fractional-width-vertical-fidelity.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
-skip svg/embedded/image-large-bitmap.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-modify-href-1.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-modify-href-2.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-modify-href-3.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-modify-href-4.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
 fail svg/embedded/image-preserveaspectratio-does-not-affect-img.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/embedded/image-preserveaspectratio-ignores-svg-root-viewbox.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/embedded/image-preserveaspectratio-meet-svg-viewbox-only.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/embedded/image-preserveaspectratio-meet-svg-with-size.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/embedded/image-preserveaspectratio-none-animated-viewbox.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/embedded/image-preserveaspectratio-none-shared-document.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/embedded/image-preserveaspectratio-none-svg-viewbox-only.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/embedded/image-preserveaspectratio-overrides-svg-root.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/embedded/image-preserveaspectratio-slice-svg.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/embedded/image-remove-href-1.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-remove-href-2.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-remove-href-3.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
@@ -100,12 +88,10 @@ fail svg/layout/svg-use-symbol-opacity-print.html @wpt.svg-reftest the rendered 
 fail svg/layout/svg-use-symbol-path-print.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/layout/svg-with-percent-dimensions-relayout.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/linking/reftests/href-a-element-attr-change.html @wpt.svg-reftest 1 case not rendered: a page runs a script
-skip svg/linking/reftests/href-image-element.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/linking/reftests/href-textPath-element.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/linking/reftests/media-fragment-spatial-iframe.html @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 fail svg/linking/reftests/media-fragment-spatial-percent-viewbox-no-size.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/linking/reftests/media-fragment-spatial-percent-zero-size.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-fail svg/linking/reftests/media-fragment-spatial-svg-image-element.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/linking/reftests/url-processing-fetch-properties-001.sub.svg @wpt.svg-reftest the rendered page differs from its reference
 fail svg/linking/reftests/use-descendant-combinator-003.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/linking/reftests/use-keyframes.html @wpt.svg-reftest the rendered page differs from its reference
@@ -128,9 +114,7 @@ fail svg/painting/reftests/mask-print.svg @wpt.svg-reftest the rendered page dif
 skip svg/painting/reftests/non-scaling-stroke-002.html @wpt.svg-reftest 1 case not rendered: a page runs a script
 fail svg/painting/reftests/non-scaling-stroke-009.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/painting/reftests/non-scaling-stroke-010.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/painting/reftests/non-scaling-stroke-non-uniform-scale.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/painting/reftests/non-scaling-stroke-text-css-transform.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-fail svg/painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/painting/reftests/paint-context-001.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: url()
 skip svg/painting/reftests/paint-context-002.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: url()
 skip svg/painting/reftests/paint-context-004.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
@@ -196,7 +180,6 @@ skip svg/shapes/reftests/pathlength-003.svg @wpt.svg-reftest 1 case not rendered
 skip svg/shapes/reftests/pathlength-004b.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
 fail svg/struct/reftests/conditional-processing-never-rendered-resources.svg @wpt.svg-reftest the rendered page differs from its reference
 skip svg/struct/reftests/currentScale.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
-skip svg/struct/reftests/image-symbol.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/struct/reftests/requiredextensions-empty-string.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 fail svg/struct/reftests/requiredextensions-xhtml.tentative.svg @wpt.svg-reftest the rendered page differs from its reference
 skip svg/struct/reftests/svg-getIntersectionList-001.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
@@ -218,7 +201,6 @@ fail svg/styling/css-linked-parameters/link-parameters-feimage.html @wpt.svg-ref
 skip svg/styling/css-var-on-length-attributes-02.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/styling/css-var-on-length-attributes-04.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/styling/css-var-on-length-attributes-05.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-skip svg/styling/image-sizing-min-content.tentative.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/styling/invalidation/nth-child-of-class.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
 skip svg/styling/invalidation/nth-last-child-of-class.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
 skip svg/styling/invalidation/pct-stroke-dasharray-02.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color

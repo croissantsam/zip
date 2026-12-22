@@ -129,6 +129,7 @@ pub(super) fn layout_root(
     width: f32,
     height: f32,
     origin: [f32; 2],
+    image_sizes: &HashMap<String, crate::ImageSize>,
 ) -> Vec<SvgShape> {
     let viewbox = root_style
         .get("viewbox")
@@ -189,6 +190,7 @@ pub(super) fn layout_root(
         view_width,
         view_height,
         diagonal,
+        image_sizes,
         clip,
         clip_outline: None,
         root_scale,

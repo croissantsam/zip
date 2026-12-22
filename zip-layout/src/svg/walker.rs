@@ -1,6 +1,7 @@
 //! The SVG element walker and shape emission.
 
 mod filter;
+mod image;
 mod markers;
 mod paint;
 mod shapes;
@@ -143,6 +144,7 @@ impl Walker<'_> {
             "polygon" => self.polyline(&style, font, matrix, true),
             "path" => self.path(&style, font, matrix),
             "text" => self.text(node, &style, font, matrix, shadow_root),
+            "image" => self.image(&style, font, matrix),
             _ => {}
         }
         let z_index = style
@@ -430,6 +432,7 @@ impl Walker<'_> {
             fill,
             fill_gradient,
             fill_pattern,
+            image: None,
             stroke,
             stroke_width,
             linecap,

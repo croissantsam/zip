@@ -89,7 +89,12 @@ pub fn paint(layout: &Layout, viewport: ViewportSize, fonts: &FontSet) -> Option
 #[must_use]
 pub fn paint_svg_image(layout: &Layout, viewport: ViewportSize) -> Option<RgbaImage> {
     let mut image = RgbaImage::new(viewport.width(), viewport.height())?;
-    svg::paint(&mut image, layout.svg_shapes());
+    let images = HashMap::new();
+    let assets = asset::Assets {
+        urls: layout.image_urls(),
+        images: &images,
+    };
+    svg::paint(&mut image, layout.svg_shapes(), &assets);
     Some(image)
 }
 

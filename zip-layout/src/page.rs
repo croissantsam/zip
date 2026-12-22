@@ -39,9 +39,12 @@ pub fn layout_page_with_images(
     fonts: &FontSet,
     image_sizes: &HashMap<String, ImageSize>,
 ) -> Layout {
-    if let Some(shapes) = svg::layout_svg_document(document, viewport) {
+    if let Some(shapes) = svg::layout_svg_document(document, viewport, image_sizes) {
+        let mut image_urls = Vec::new();
+        collect_svg_image_urls(&shapes, &mut image_urls);
         return Layout {
             svg: shapes,
+            image_urls,
             ..Layout::default()
         };
     }
@@ -384,6 +387,7 @@ pub fn layout_page_with_images(
     restrict_body_clip(&body_box, &mut children, &mut runs);
     clip::apply(&mut children, &mut runs);
 
+    collect_svg_image_urls(&svg_shapes, &mut image_urls);
     Layout {
         root,
         body: Some(body_box),
@@ -392,6 +396,17 @@ pub fn layout_page_with_images(
         rules,
         svg: svg_shapes,
         image_urls,
+    }
+}
+
+/// Adds the URLs of the embedded images of SVG shapes to one URL list.
+fn collect_svg_image_urls(shapes: &[SvgShape], urls: &mut Vec<String>) {
+    for shape in shapes {
+        if let Some(image) = &shape.image
+            && !urls.iter().any(|url| url == &image.url)
+        {
+            urls.push(image.url.clone());
+        }
     }
 }
 

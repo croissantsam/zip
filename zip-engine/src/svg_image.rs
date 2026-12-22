@@ -69,6 +69,7 @@ pub(crate) fn decode_svg_image(
     url: &str,
     loader: &dyn Fn(&str) -> Option<Vec<u8>>,
     target: Option<(u32, u32)>,
+    preserve: Option<&str>,
 ) -> Option<RgbaImage> {
     let source = String::from_utf8_lossy(bytes);
     let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
@@ -92,6 +93,11 @@ pub(crate) fn decode_svg_image(
         .map(|(_, fragment)| percent_decode(fragment))
         .unwrap_or_default();
     let effects = apply_fragment(&mut document, root, &fragment);
+    if let Some(preserve) = preserve
+        && target.is_some()
+    {
+        set_attr(&mut document, root, "preserveAspectRatio", preserve);
+    }
     let crop = effects.crop;
     substitute_env(&mut document, &effects.params);
     if let Some(target) = effects.target.as_deref() {

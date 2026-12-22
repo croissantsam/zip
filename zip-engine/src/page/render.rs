@@ -206,7 +206,8 @@ impl Page {
                         let is_svg =
                             decoded.is_none() && crate::svg_image::looks_like_svg_bytes(&bytes);
                         if is_svg {
-                            decoded = crate::svg_image::decode_svg_image(&bytes, &url, &load, None);
+                            decoded =
+                                crate::svg_image::decode_svg_image(&bytes, &url, &load, None, None);
                         }
                         let Some(decoded) = decoded else {
                             continue;
@@ -258,7 +259,7 @@ impl Page {
         if !svg_sources.is_empty()
             && let Some(loader) = self.resource_loader.as_ref()
         {
-            for (url, (width, height)) in image_targets(&layout, scale) {
+            for (url, (width, height, preserve)) in image_targets(&layout, scale) {
                 let loaded;
                 let requested = resolve_resource(self.url.as_deref(), &url);
                 let bytes = if let Some(bytes) = svg_sources.get(&url) {
@@ -282,9 +283,13 @@ impl Page {
                 {
                     continue;
                 }
-                if let Some(image) =
-                    crate::svg_image::decode_svg_image(bytes, &url, &load, Some((width, height)))
-                {
+                if let Some(image) = crate::svg_image::decode_svg_image(
+                    bytes,
+                    &url,
+                    &load,
+                    Some((width, height)),
+                    preserve.as_deref(),
+                ) {
                     let shared = Arc::new(image);
                     self.image_cache
                         .borrow_mut()
@@ -317,12 +322,15 @@ fn resolve_resource(base: Option<&str>, raw: &str) -> String {
 
 /// Returns the painted pixel size of each SVG image URL in one layout, in
 /// device pixels.
-fn image_targets(layout: &zip_layout::Layout, scale: f32) -> HashMap<String, (u32, u32)> {
+fn image_targets(
+    layout: &zip_layout::Layout,
+    scale: f32,
+) -> HashMap<String, (u32, u32, Option<String>)> {
     let urls = layout.image_urls();
-    let mut targets: HashMap<String, (u32, u32)> = HashMap::new();
+    let mut targets: HashMap<String, (u32, u32, Option<String>)> = HashMap::new();
     let record = |layer: Option<&zip_layout::ImageLayer>,
                   urls: &[String],
-                  targets: &mut HashMap<String, (u32, u32)>| {
+                  targets: &mut HashMap<String, (u32, u32, Option<String>)>| {
         let Some(layer) = layer else {
             return;
         };
@@ -331,9 +339,9 @@ fn image_targets(layout: &zip_layout::Layout, scale: f32) -> HashMap<String, (u3
         };
         let width = (layer.width * scale).ceil().clamp(1.0, 8192.0) as u32;
         let height = (layer.height * scale).ceil().clamp(1.0, 8192.0) as u32;
-        let entry = targets.entry(url.clone()).or_insert((width, height));
+        let entry = targets.entry(url.clone()).or_insert((width, height, None));
         if u64::from(width) * u64::from(height) > u64::from(entry.0) * u64::from(entry.1) {
-            *entry = (width, height);
+            *entry = (width, height, None);
         }
     };
     if let Some(root) = layout.root().as_ref() {
@@ -351,6 +359,32 @@ fn image_targets(layout: &zip_layout::Layout, scale: f32) -> HashMap<String, (u3
         record(block.background_image2.as_ref(), urls, &mut targets);
         record(block.content_image.as_ref(), urls, &mut targets);
     }
+    for shape in layout.svg_shapes() {
+        let Some(image) = &shape.image else {
+            continue;
+        };
+        let mut min = [f32::INFINITY, f32::INFINITY];
+        let mut max = [f32::NEG_INFINITY, f32::NEG_INFINITY];
+        for corner in &image.corners {
+            min[0] = min[0].min(corner[0]);
+            min[1] = min[1].min(corner[1]);
+            max[0] = max[0].max(corner[0]);
+            max[1] = max[1].max(corner[1]);
+        }
+        let width = ((max[0] - min[0]) * scale).ceil().clamp(1.0, 8192.0) as u32;
+        let height = ((max[1] - min[1]) * scale).ceil().clamp(1.0, 8192.0) as u32;
+        if max[0] <= min[0] || max[1] <= min[1] {
+            continue;
+        }
+        let entry = targets.entry(image.url.clone()).or_insert((
+            width,
+            height,
+            Some(image.preserve.clone()),
+        ));
+        if u64::from(width) * u64::from(height) > u64::from(entry.0) * u64::from(entry.1) {
+            *entry = (width, height, Some(image.preserve.clone()));
+        }
+    }
     targets
 }
 
@@ -367,9 +401,16 @@ fn collect_resources(
     if let Some(element) = current.as_element() {
         let tag = element.qualified_name();
         let is_image = tag.eq_ignore_ascii_case("img");
+        let is_svg_image = tag.eq_ignore_ascii_case("image");
         let is_style = tag.eq_ignore_ascii_case("style");
         for attribute in element.attributes() {
             if is_image && attribute.name().eq_ignore_ascii_case("src") {
+                let value = attribute.value().trim();
+                if !value.is_empty() {
+                    urls.push(value.to_owned());
+                }
+            }
+            if is_svg_image && attribute.name().eq_ignore_ascii_case("href") {
                 let value = attribute.value().trim();
                 if !value.is_empty() {
                     urls.push(value.to_owned());

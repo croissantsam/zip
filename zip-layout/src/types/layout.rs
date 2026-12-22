@@ -114,6 +114,17 @@ pub struct SvgPattern {
     pub rects: Vec<SvgPatternRect>,
 }
 
+/// One embedded image of an SVG `<image>` element, in viewport pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgImage {
+    /// URL of the image, as written in the `href` attribute.
+    pub url: String,
+    /// Corners of the image rectangle in viewport pixels, clockwise from top left.
+    pub corners: [[f32; 2]; 4],
+    /// Effective `preserveAspectRatio` of the `<image>` element.
+    pub preserve: String,
+}
+
 /// One painted SVG shape, in viewport pixels.
 ///
 /// A shape carries one or more subpaths of straight segments, in paint order,
@@ -131,6 +142,8 @@ pub struct SvgShape {
     pub fill_gradient: Option<SvgGradient>,
     /// Rectangular pattern fill; `None` when the fill is not a pattern.
     pub fill_pattern: Option<SvgPattern>,
+    /// Embedded image of an `<image>` element; `None` for shapes.
+    pub image: Option<SvgImage>,
     /// Stroke color as 8-bit sRGB with straight alpha; `None` paints no stroke.
     pub stroke: Option<[u8; 4]>,
     /// Stroke width in viewport pixels. Zero when the stroke paints nothing.

@@ -280,5 +280,11 @@ impl SvgShape {
         }
         length(&mut self.dash_offset, factor);
         edges(&mut self.clip, factor);
+        if let Some(image) = &mut self.image {
+            for corner in &mut image.corners {
+                corner[0] *= factor;
+                corner[1] *= factor;
+            }
+        }
     }
 }

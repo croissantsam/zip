@@ -66,10 +66,10 @@ fn element_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
         {
             continue;
         }
-        // An `img` with no source paints no image, and one with a local or
-        // `data:` source the engine can decode is painted, so neither keeps the
-        // page out of the comparison.
-        if name.eq_ignore_ascii_case("img")
+        // An `img` or an SVG `image` with no source paints no image, and one
+        // with a local or `data:` source the engine can decode is painted, so
+        // neither keeps the page out of the comparison.
+        if (name.eq_ignore_ascii_case("img") || name.eq_ignore_ascii_case("image"))
             && source.as_deref().is_none_or(|source| {
                 source.trim().is_empty() || supported_local(suite, page, source)
             })
