@@ -1,5 +1,6 @@
 // form-controls module of the DOM interface helpers.
 import { host as zipHost } from 'zip:host';
+import type { Doc } from './core-types';
 import { plainGet, plainHas } from './core-types';
 import {
   AUTOCOMPLETE_TOKENS,
@@ -414,7 +415,7 @@ export function userInputKey(element: El, key: unknown) {
 zipHost.__zipControlSelectionText = function () {
   var document = globalThis.document;
   if (document === null || document === undefined) return null;
-  var active = activeOf(document as unknown as El) as unknown as El | null | undefined;
+  var active = activeOf(document as unknown as Doc) as unknown as El | null | undefined;
   if (active === null || active === undefined || isTextControl(active) === false) return null;
   var raw = editingText(active);
   var selection = CONTROL_SELECTIONS.get(active);
