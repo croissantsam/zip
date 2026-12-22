@@ -209,6 +209,7 @@ pub(super) fn emit_inline_box<'f>(
             || mask_layer.is_some()
             || gradient.is_some()
             || gradient2.is_some()
+            || inside.has_absolute_blocks(styles)
         {
             painted_as_box = true;
             let paint = inside.paint;
@@ -277,8 +278,8 @@ pub(super) fn emit_inline_box<'f>(
                 shadow: crate::shadow::box_shadow(style),
                 outline: crate::shadow::outline(style),
                 clip: frame.clip,
-                clips: false,
-                clips_y: false,
+                clips: inside.clips(),
+                clips_y: crate::clips_y(style),
                 transform,
                 z_index: frame.z_index,
                 transformed_ancestor: false,
@@ -437,7 +438,9 @@ pub(super) fn emit_inline_box<'f>(
             x: box_left + border[3],
             y: box_top + border[0],
             width: (outer_width - border[1] - border[3]).max(0.0),
-            height: None,
+            // A declared height gives the padding box a definite height, so a
+            // child with both `top` and `bottom` resolves against it.
+            height: declared_height.map(|_| (outer_height - border[0] - border[2]).max(0.0)),
             owner: ContainingBlock::Flow,
         }
     } else {

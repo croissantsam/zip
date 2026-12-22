@@ -239,6 +239,17 @@ impl InlineBox {
         !self.blocks.is_empty()
     }
 
+    /// True when a block child is absolutely positioned.
+    ///
+    /// Such a child paints after the inline content of its stacking context, so
+    /// the box background must paint as a block box below it, not as a
+    /// fragment over it.
+    pub(super) fn has_absolute_blocks(&self, styles: &zip_style::ComputedStyles<'_>) -> bool {
+        self.blocks
+            .iter()
+            .any(|child| crate::scheme(styles.get(*child)) == crate::Scheme::Absolute)
+    }
+
     /// Source and intrinsic size of an inline image box.
     pub(super) fn image(&self) -> Option<&(String, (u32, u32), Option<f32>)> {
         self.image.as_ref()

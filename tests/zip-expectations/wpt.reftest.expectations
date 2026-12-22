@@ -5613,10 +5613,6 @@ fail css/css-images/gradient/gradient-none-interpolation.html @paint first diffe
 fail css/css-images/gradients-with-border.html @paint first difference at (228, 8)
 fail css/css-images/image-color-basic.html @paint first difference at (8, 27)
 fail css/css-images/image-color-layered.html @paint first difference at (8, 27)
-fail css/css-images/image-color-background-combined.html @paint reference paints no absolute child of an inline-block
-fail css/css-images/image-color-background-position.html @paint reference paints no absolute child of an inline-block
-fail css/css-images/image-color-background-repeat.html @paint reference paints no absolute child of an inline-block
-fail css/css-images/image-color-background-size.html @paint reference paints no absolute child of an inline-block
 fail css/css-images/image-light-dark.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-images/image-orientation/image-orientation-background-image.html @paint first difference at (8, 8)
 skip css/css-images/image-orientation/image-orientation-background-position.html @paint 1 case not rendered: both pages paint the same color
