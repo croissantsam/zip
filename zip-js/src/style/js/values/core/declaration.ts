@@ -82,6 +82,58 @@ export var handler: ProxyHandler<CSSStyleDeclaration> = {
   },
 };
 
+// Grammars of single-keyword properties. A value is one of the listed words,
+// a CSS-wide keyword, or a substitution function that defers the check.
+var KEYWORD_PROPERTIES: Record<string, string> = {
+  'animation-composition': 'replace add accumulate',
+  'animation-fill-mode': 'none forwards backwards both',
+  'animation-play-state': 'running paused',
+  'border-collapse': 'separate collapse',
+  'box-decoration-break': 'slice clone',
+  'box-sizing': 'content-box border-box',
+  'caption-side': 'top bottom',
+  clear: 'none left right both inline-start inline-end',
+  direction: 'ltr rtl',
+  'empty-cells': 'show hide',
+  'flex-direction': 'row row-reverse column column-reverse',
+  'flex-wrap': 'nowrap wrap wrap-reverse',
+  float: 'none left right inline-start inline-end',
+  isolation: 'auto isolate',
+  'list-style-position': 'inside outside',
+  'mix-blend-mode':
+    'normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity plus-darker plus-lighter',
+  'object-fit': 'fill contain cover none scale-down',
+  'overflow-wrap': 'normal break-word anywhere',
+  'table-layout': 'auto fixed',
+  'transform-box': 'content-box border-box fill-box stroke-box view-box',
+  'unicode-bidi': 'normal embed isolate bidi-override isolate-override plaintext',
+  'user-select': 'auto text none contain all',
+  visibility: 'visible hidden collapse',
+  'word-break': 'normal break-all keep-all break-word keep-hangul manual auto-phrase',
+  'word-wrap': 'normal break-word anywhere',
+};
+
+var WIDE_KEYWORDS: Record<string, boolean> = {
+  inherit: true,
+  initial: true,
+  unset: true,
+  revert: true,
+  'revert-layer': true,
+};
+
+function checkKeyword(name: string, text: string): string | null | undefined {
+  var allowed = KEYWORD_PROPERTIES[name];
+  if (allowed === undefined) return undefined;
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/.test(lower)) return text;
+  var words = allowed.split(' ');
+  for (var index = 0; index < words.length; index++) {
+    if (words[index] === lower) return lower;
+  }
+  return null;
+}
+
 export function prepareDeclaration(
   name: string,
   raw: unknown,
@@ -103,6 +155,8 @@ export function prepareDeclaration(
     if (/^\d+$/.test(depthText)) return String(parseInt(depthText, 10));
     return null;
   }
+  var keyword = checkKeyword(name, text);
+  if (keyword !== undefined) return keyword;
   var def = SVG_DEFS[name];
   if (def === undefined) return text;
   var isSvg = element !== null && element !== undefined && element.namespaceURI === SVG_NS;

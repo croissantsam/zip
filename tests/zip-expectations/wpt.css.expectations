@@ -66,8 +66,6 @@ skip css/compositing/mix-blend-mode/mix-blend-mode-plus-lighter.html @wpt.css 0 
 fail css/compositing/parsing/background-blend-mode-computed-multiple.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.1s
 fail css/compositing/parsing/background-blend-mode-computed.html @wpt.css 19 tests, 0 passed, 19 failed, 0 timed out, 0.2s
 fail css/compositing/parsing/background-blend-mode-valid.html @wpt.css 17 tests, 0 passed, 17 failed, 0 timed out, 0.1s
-fail css/compositing/parsing/isolation-invalid.html @wpt.css not triaged
-fail css/compositing/parsing/mix-blend-mode-invalid.html @wpt.css not triaged
 fail css/compositing/test-plan/css-blending-test-plan-proposal.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail css/compositing/test-plan/test-plan.src.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail css/css-align/abspos/align-self-default-overflow-htb-ltr-htb.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
@@ -927,7 +925,6 @@ fail css/css-break/out-of-flow-in-multicolumn-108.html @wpt.css 1 tests, 0 passe
 fail css/css-break/overflow-clip-007.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-break/page-break-important.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-break/page-break-legacy-shorthands.html @wpt.css 7 tests, 2 passed, 5 failed, 0 timed out, 0.2s
-fail css/css-break/parsing/box-decoration-break-invalid.html @wpt.css not triaged
 fail css/css-break/parsing/break-after-invalid.html @wpt.css not triaged
 fail css/css-break/parsing/break-before-invalid.html @wpt.css not triaged
 fail css/css-break/parsing/break-inside-invalid.html @wpt.css not triaged
@@ -1677,7 +1674,6 @@ fail css/css-flexbox/balance/flex-flow-valid.html @wpt.css 9 tests, 0 passed, 9 
 fail css/css-flexbox/balance/flex-line-count-computed.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.1s
 fail css/css-flexbox/balance/flex-line-count-invalid.html @wpt.css not triaged
 fail css/css-flexbox/balance/flex-wrap-computed.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.1s
-fail css/css-flexbox/balance/flex-wrap-invalid.html @wpt.css not triaged
 fail css/css-flexbox/balance/flex-wrap-valid.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.1s
 fail css/css-flexbox/box-sizing-001.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.2s
 fail css/css-flexbox/box-sizing-min-max-sizes-001.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
@@ -1848,7 +1844,6 @@ fail css/css-flexbox/parsing/flex-basis-fit-content-function.html @wpt.css 17 te
 fail css/css-flexbox/parsing/flex-basis-invalid.html @wpt.css not triaged
 fail css/css-flexbox/parsing/flex-basis-stretch-function.html @wpt.css 17 tests, 3 passed, 14 failed, 0 timed out, 0.3s
 fail css/css-flexbox/parsing/flex-computed.html @wpt.css 41 tests, 0 passed, 41 failed, 0 timed out, 0.4s
-fail css/css-flexbox/parsing/flex-direction-invalid.html @wpt.css not triaged
 fail css/css-flexbox/parsing/flex-flow-computed.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail css/css-flexbox/parsing/flex-flow-shorthand.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail css/css-flexbox/parsing/flex-flow-valid.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
@@ -1860,7 +1855,6 @@ fail css/css-flexbox/parsing/flex-shorthand.html @wpt.css 68 tests, 0 passed, 68
 fail css/css-flexbox/parsing/flex-shrink-invalid.html @wpt.css not triaged
 fail css/css-flexbox/parsing/flex-shrink-valid.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/css-flexbox/parsing/flex-valid.html @wpt.css 43 tests, 6 passed, 37 failed, 0 timed out, 0.4s
-fail css/css-flexbox/parsing/flex-wrap-invalid.html @wpt.css not triaged
 fail css/css-flexbox/parsing/order-invalid.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-flexbox/parsing/webkit-aliases.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/css-flexbox/percent-height-flex-items-cross-sizes-with-mutations.html @wpt.css 21 tests, 0 passed, 21 failed, 0 timed out, 0.5s
@@ -4778,7 +4772,6 @@ fail css/css-sizing/keyword-sizes-on-replaced-element.html @wpt.css 84 tests, 0 
 fail css/css-sizing/min-max-width-contribution-box-sizing.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail css/css-sizing/min-width-max-width-precedence.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-sizing/min-width-min-content-contribution.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.1s
-fail css/css-sizing/parsing/box-sizing-invalid.html @wpt.css not triaged
 fail css/css-sizing/parsing/height-invalid.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/css-sizing/parsing/height-valid.html @wpt.css 10 tests, 9 passed, 1 failed, 0 timed out, 0.1s
 fail css/css-sizing/parsing/max-height-computed.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
@@ -4956,13 +4949,9 @@ fail css/css-tables/html5-table-formatting-3.html @wpt.css 8 tests, 0 passed, 8 
 fail css/css-tables/html5-table-formatting-fixed-layout-1.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail css/css-tables/inheritance.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.2s
 fail css/css-tables/no-overflow-with-table-cell-margins.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail css/css-tables/parsing/border-collapse-invalid.html @wpt.css not triaged
 fail css/css-tables/parsing/border-spacing-computed.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail css/css-tables/parsing/border-spacing-invalid.html @wpt.css not triaged
 fail css/css-tables/parsing/border-spacing-valid.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
-fail css/css-tables/parsing/caption-side-invalid.html @wpt.css not triaged
-fail css/css-tables/parsing/empty-cells-invalid.html @wpt.css not triaged
-fail css/css-tables/parsing/table-layout-invalid.html @wpt.css not triaged
 fail css/css-tables/percent-height-overflow-auto-in-restricted-block-size-cell.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-tables/percent-width-ignored-001.tentative.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-tables/percent-width-ignored-002.tentative.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
@@ -5243,13 +5232,11 @@ fail css/css-text/parsing/white-space-shorthand-text-wrap.html @wpt.css 6 tests,
 fail css/css-text/parsing/white-space-shorthand.html @wpt.css 96 tests, 12 passed, 84 failed, 0 timed out, 0.5s
 fail css/css-text/parsing/white-space-trim-computed.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
 fail css/css-text/parsing/white-space-trim-valid.html @wpt.css 11 tests, 0 passed, 11 failed, 0 timed out, 0.2s
-fail css/css-text/parsing/word-break-invalid.html @wpt.css not triaged
 fail css/css-text/parsing/word-space-transform-computed.html @wpt.css 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
 fail css/css-text/parsing/word-space-transform-valid.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
 fail css/css-text/parsing/word-spacing-computed.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
 fail css/css-text/parsing/word-spacing-invalid.html @wpt.css not triaged
 fail css/css-text/parsing/word-spacing-valid.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
-fail css/css-text/parsing/word-wrap-invalid.html @wpt.css not triaged
 fail css/css-text/parsing/wrap-inside-computed.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/css-text/parsing/wrap-inside-valid.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
 fail css/css-text/tab-size/tab-size-computed-value-001.html @wpt.css 11 tests, 0 passed, 11 failed, 0 timed out, 0.3s
@@ -5930,7 +5917,6 @@ fail css/css-ui/interactivity-inert-modal-dialog-ua.html @wpt.css 5 tests, 0 pas
 fail css/css-ui/outline-017.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-ui/outline-018.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-ui/outline-width-rounding.tentative.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
-fail css/css-ui/parsing/box-sizing-invalid.html @wpt.css not triaged
 fail css/css-ui/parsing/caret-color-computed.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
 fail css/css-ui/parsing/caret-color-invalid.html @wpt.css not triaged
 fail css/css-ui/parsing/cursor-computed.html @wpt.css 39 tests, 0 passed, 39 failed, 0 timed out, 0.3s
