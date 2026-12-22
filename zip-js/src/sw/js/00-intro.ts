@@ -546,14 +546,6 @@ import { windowState } from '../../shared/window-state';
     return cache as object;
   }
 
-  function cacheRecordOf(cache: unknown): SwCacheRecord {
-    var record = CACHE_RECORDS.get(cache as object);
-    if (record === undefined) {
-      throw new TypeError('Illegal invocation');
-    }
-    return record;
-  }
-
   function Cache() {
     throw new TypeError('Illegal constructor');
   }
@@ -566,10 +558,18 @@ import { windowState } from '../../shared/window-state';
     prototype: object,
     name: string,
     method: (...args: unknown[]) => unknown,
+    length?: number,
   ): void {
+    if (method.name !== name) {
+      Object.defineProperty(method, 'name', { value: name, configurable: true });
+    }
+    if (length !== undefined && method.length !== length) {
+      Object.defineProperty(method, 'length', { value: length, configurable: true });
+    }
     Object.defineProperty(prototype, name, {
       value: method,
       writable: true,
+      enumerable: true,
       configurable: true,
     });
   }
@@ -578,7 +578,10 @@ import { windowState } from '../../shared/window-state';
     Cache.prototype,
     'match',
     function match(this: unknown, request: unknown, options: unknown) {
-      var record = cacheRecordOf(this);
+      var record = CACHE_RECORDS.get(this as object);
+      if (record === undefined) {
+        return Promise.reject(new TypeError('Illegal invocation'));
+      }
       var blocked = denied();
       if (blocked !== null) {
         return Promise.reject(blocked);
@@ -606,13 +609,17 @@ import { windowState } from '../../shared/window-state';
       }
       return Promise.resolve(undefined);
     },
+    1,
   );
 
   defineMethod(
     Cache.prototype,
     'matchAll',
     function matchAll(this: unknown, request: unknown, options: unknown) {
-      var record = cacheRecordOf(this);
+      var record = CACHE_RECORDS.get(this as object);
+      if (record === undefined) {
+        return Promise.reject(new TypeError('Illegal invocation'));
+      }
       var blocked = denied();
       if (blocked !== null) {
         return Promise.reject(blocked);
@@ -645,10 +652,15 @@ import { windowState } from '../../shared/window-state';
       }
       return Promise.resolve(results);
     },
+    0,
   );
 
   defineMethod(Cache.prototype, 'add', function add(this: unknown, request: unknown) {
-    var record = cacheRecordOf(this);
+    var found = CACHE_RECORDS.get(this as object);
+    if (found === undefined) {
+      return Promise.reject(new TypeError('Illegal invocation'));
+    }
+    var record = found;
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
@@ -676,7 +688,10 @@ import { windowState } from '../../shared/window-state';
   });
 
   defineMethod(Cache.prototype, 'addAll', function addAll(this: unknown, requests: unknown) {
-    var record = cacheRecordOf(this);
+    var record = CACHE_RECORDS.get(this as object);
+    if (record === undefined) {
+      return Promise.reject(new TypeError('Illegal invocation'));
+    }
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
@@ -688,7 +703,10 @@ import { windowState } from '../../shared/window-state';
     Cache.prototype,
     'put',
     function put(this: unknown, request: unknown, response: unknown) {
-      var record = cacheRecordOf(this);
+      var record = CACHE_RECORDS.get(this as object);
+      if (record === undefined) {
+        return Promise.reject(new TypeError('Illegal invocation'));
+      }
       var blocked = denied();
       if (blocked !== null) {
         return Promise.reject(blocked);
@@ -701,7 +719,10 @@ import { windowState } from '../../shared/window-state';
     Cache.prototype,
     'delete',
     function deleteEntry(this: unknown, request: unknown, options: unknown) {
-      var record = cacheRecordOf(this);
+      var record = CACHE_RECORDS.get(this as object);
+      if (record === undefined) {
+        return Promise.reject(new TypeError('Illegal invocation'));
+      }
       var blocked = denied();
       if (blocked !== null) {
         return Promise.reject(blocked);
@@ -736,13 +757,17 @@ import { windowState } from '../../shared/window-state';
       }
       return Promise.resolve(removed);
     },
+    1,
   );
 
   defineMethod(
     Cache.prototype,
     'keys',
     function keys(this: unknown, request: unknown, options: unknown) {
-      var record = cacheRecordOf(this);
+      var record = CACHE_RECORDS.get(this as object);
+      if (record === undefined) {
+        return Promise.reject(new TypeError('Illegal invocation'));
+      }
       var blocked = denied();
       if (blocked !== null) {
         return Promise.reject(blocked);
@@ -775,8 +800,10 @@ import { windowState } from '../../shared/window-state';
       }
       return Promise.resolve(results);
     },
+    0,
   );
 
+  Object.defineProperty(Cache, 'prototype', { writable: false });
   (globalThis as unknown as { Cache: unknown }).Cache = Cache;
 
   function findRecord(name: unknown): SwCacheRecord | null {
@@ -797,6 +824,7 @@ import { windowState } from '../../shared/window-state';
   });
 
   defineMethod(CacheStorage.prototype, 'open', function open(this: unknown, name: unknown) {
+    if (this !== storage) return Promise.reject(new TypeError('Illegal invocation'));
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
@@ -814,6 +842,7 @@ import { windowState } from '../../shared/window-state';
   });
 
   defineMethod(CacheStorage.prototype, 'has', function has(this: unknown, name: unknown) {
+    if (this !== storage) return Promise.reject(new TypeError('Illegal invocation'));
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
@@ -825,6 +854,7 @@ import { windowState } from '../../shared/window-state';
   });
 
   defineMethod(CacheStorage.prototype, 'delete', function remove(this: unknown, name: unknown) {
+    if (this !== storage) return Promise.reject(new TypeError('Illegal invocation'));
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
@@ -843,6 +873,7 @@ import { windowState } from '../../shared/window-state';
   });
 
   defineMethod(CacheStorage.prototype, 'keys', function keys(this: unknown) {
+    if (this !== storage) return Promise.reject(new TypeError('Illegal invocation'));
     var blocked = denied();
     if (blocked !== null) {
       return Promise.reject(blocked);
@@ -858,6 +889,7 @@ import { windowState } from '../../shared/window-state';
     CacheStorage.prototype,
     'match',
     function match(this: unknown, request: unknown, options: unknown) {
+      if (this !== storage) return Promise.reject(new TypeError('Illegal invocation'));
       var blocked = denied();
       if (blocked !== null) {
         return Promise.reject(blocked);
@@ -897,14 +929,25 @@ import { windowState } from '../../shared/window-state';
       }
       return Promise.resolve(undefined);
     },
+    1,
   );
 
+  Object.defineProperty(CacheStorage, 'prototype', { writable: false });
   (globalThis as unknown as { CacheStorage: unknown }).CacheStorage = CacheStorage;
 
   var storage = Object.create(CacheStorage.prototype);
   Object.defineProperty(globalThis, 'caches', {
-    value: storage,
-    writable: true,
+    get: Object.defineProperty(
+      function (this: unknown) {
+        if (this !== undefined && this !== null && this !== globalThis) {
+          throw new TypeError('Illegal invocation');
+        }
+        return storage;
+      },
+      'name',
+      { value: 'get caches', configurable: true },
+    ),
+    enumerable: true,
     configurable: true,
   });
 })();

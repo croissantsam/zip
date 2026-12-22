@@ -224,6 +224,14 @@
     "entry": "src/sw/js/00-intro.ts"
   },
   {
+    "out": "src/sw/js/10-container.js",
+    "entry": "src/sw/js/10-container.ts"
+  },
+  {
+    "out": "src/sw/js/20-global.js",
+    "entry": "src/sw/js/20-global.ts"
+  },
+  {
     "out": "src/tokens/classes.js",
     "entry": "src/tokens/classes.ts"
   },

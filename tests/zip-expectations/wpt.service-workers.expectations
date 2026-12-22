@@ -6,7 +6,6 @@ fail service-workers/cache-storage/cache-storage-buckets.https.any.js @wpt.servi
 skip service-workers/cache-storage/crashtests/cache-response-clone.https.html @wpt.service-workers 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail service-workers/cache-storage/credentials.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail service-workers/cache-storage/cross-partition.https.tentative.html @wpt.service-workers 0 tests, 0 passed, 0 failed, 0 timed out, 82.9s
-fail service-workers/idlharness.https.any.js @wpt.service-workers 175 tests, 72 passed, 103 failed, 0 timed out, 1.2s
 fail service-workers/service-worker/Service-Worker-Allowed-header.https.html @wpt.service-workers 8 tests, 0 passed, 1 failed, 7 timed out, 1.1s
 fail service-workers/service-worker/ServiceWorkerGlobalScope/close.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail service-workers/service-worker/ServiceWorkerGlobalScope/error-message-event.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
@@ -24,7 +23,6 @@ fail service-workers/service-worker/about-blank-replacement.https.html @wpt.serv
 fail service-workers/service-worker/activate-event-after-install-state-change.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail service-workers/service-worker/activation-after-registration.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail service-workers/service-worker/activation.https.html @wpt.service-workers 4 tests, 0 passed, 4 failed, 0 timed out, 0.3s
-fail service-workers/service-worker/active.https.html @wpt.service-workers 2 tests, 0 passed, 1 failed, 1 timed out, 1.0s
 fail service-workers/service-worker/add-routes.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 fail service-workers/service-worker/claim-affect-other-registration.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail service-workers/service-worker/claim-fetch.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
@@ -134,7 +132,6 @@ fail service-workers/service-worker/import-scripts-resource-map.https.html @wpt.
 fail service-workers/service-worker/import-scripts-updated-flag.https.html @wpt.service-workers 4 tests, 0 passed, 4 failed, 0 timed out, 0.3s
 fail service-workers/service-worker/indexeddb.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail service-workers/service-worker/install-event-type.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
-fail service-workers/service-worker/installing.https.html @wpt.service-workers 2 tests, 0 passed, 1 failed, 1 timed out, 1.0s
 fail service-workers/service-worker/intercepted-referrer.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail service-workers/service-worker/interface-requirements-sw.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail service-workers/service-worker/invalid-blobtype.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
@@ -202,14 +199,12 @@ fail service-workers/service-worker/register-same-scope-different-script-url.htt
 fail service-workers/service-worker/register-wait-forever-in-install-worker.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail service-workers/service-worker/registering-document-gone-broadcastchannel.https.window.js @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 1.0s
 fail service-workers/service-worker/registering-document-gone-storage.https.window.js @wpt.service-workers 3 tests, 0 passed, 1 failed, 2 timed out, 1.9s
-fail service-workers/service-worker/registration-basic.https.html @wpt.service-workers 3 tests, 0 passed, 3 failed, 0 timed out, 0.7s
 fail service-workers/service-worker/registration-end-to-end.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail service-workers/service-worker/registration-events.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
 fail service-workers/service-worker/registration-iframe.https.html @wpt.service-workers 3 tests, 0 passed, 3 failed, 0 timed out, 0.7s
 fail service-workers/service-worker/registration-mime-types.https.html @wpt.service-workers 39 tests, 0 passed, 39 failed, 0 timed out, 0.8s
 fail service-workers/service-worker/registration-schedule-job.https.html @wpt.service-workers 3 tests, 0 passed, 3 failed, 0 timed out, 0.7s
 fail service-workers/service-worker/registration-scope-module-static-import.https.html @wpt.service-workers 3 tests, 0 passed, 3 failed, 0 timed out, 0.6s
-fail service-workers/service-worker/registration-scope.https.html @wpt.service-workers 10 tests, 0 passed, 10 failed, 0 timed out, 0.7s
 fail service-workers/service-worker/registration-script-module.https.html @wpt.service-workers 10 tests, 0 passed, 10 failed, 0 timed out, 0.8s
 fail service-workers/service-worker/registration-script-url.https.html @wpt.service-workers 8 tests, 0 passed, 8 failed, 0 timed out, 0.7s
 fail service-workers/service-worker/registration-script.https.html @wpt.service-workers 9 tests, 0 passed, 9 failed, 0 timed out, 0.8s
@@ -285,7 +280,6 @@ fail service-workers/service-worker/update-recovery.https.html @wpt.service-work
 fail service-workers/service-worker/update-registration-with-type.https.html @wpt.service-workers 7 tests, 0 passed, 7 failed, 0 timed out, 1.0s
 fail service-workers/service-worker/update-result.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
 fail service-workers/service-worker/update.https.html @wpt.service-workers 7 tests, 0 passed, 7 failed, 0 timed out, 1.0s
-fail service-workers/service-worker/waiting.https.html @wpt.service-workers 2 tests, 0 passed, 1 failed, 1 timed out, 1.5s
 fail service-workers/service-worker/websocket-in-service-worker.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.9s
 fail service-workers/service-worker/websocket.https.html @wpt.service-workers 1 tests, 0 passed, 1 failed, 0 timed out, 0.8s
 fail service-workers/service-worker/webvtt-cross-origin.https.html @wpt.service-workers 9 tests, 0 passed, 9 failed, 0 timed out, 0.8s

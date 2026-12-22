@@ -134,6 +134,18 @@ pub(crate) fn install_with_root(
 /// works.
 pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     const NAMES: &[&str] = &[
+        "Cache",
+        "CacheStorage",
+        "ServiceWorker",
+        "ServiceWorkerRegistration",
+        "ServiceWorkerContainer",
+        "NavigationPreloadManager",
+        "Navigator",
+        "WorkerNavigator",
+        "ServiceWorkerGlobalScope",
+        "ExtendableEvent",
+        "InstallEvent",
+        "Clients",
         "Event",
         "CustomEvent",
         "ToggleEvent",

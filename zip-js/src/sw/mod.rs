@@ -1,30 +1,31 @@
-//! Service worker storage surfaces: the Cache Storage API.
+//! Service worker surfaces: the Cache Storage API and the service worker
+//! interfaces and registration lifecycle.
 //!
 //! `caches` is one store per page, shared by the page realm, its frame realms
 //! and its worker realms. The store is a plain JavaScript object held here and
 //! given to every realm of the page, so a cache created in the page is visible
 //! in a frame or a worker without a copy. The API classes themselves are
-//! installed in each realm by `sw.js`, over the `Request` and `Response`
-//! internals that `net.js` exposes through `__zipNetBridge`.
+//! installed in each realm by `src/sw/js/00-intro.js`, over the `Request` and
+//! `Response` internals that `net.js` exposes through `__zipNetBridge`.
+//!
+//! The registration registry and the service worker interfaces live in
+//! `src/sw/js/10-container.js`. A service worker realm installs its
+//! `ServiceWorkerGlobalScope` from `src/sw/js/20-global.js`. The host bridges
+//! below create a service worker realm, dispatch its lifecycle events and read
+//! the pending `waitUntil` work of the current event.
 
 use crate::ScriptError;
 use std::cell::RefCell;
-use v8::{ContextScope, Global, Local, Object, PinScope};
+use v8::{
+    ContextScope, Function, FunctionCallbackArguments, Global, Integer, Local, Object, PinScope,
+    ReturnValue, Value,
+};
 
 /// The shared cache store of the open page realm.
 static STORE: crate::realm_local::RealmLocal<RefCell<Option<Global<Object>>>> =
     crate::realm_local::RealmLocal::new(Default::default);
 
-/// Registers the Cache Storage globals for lazy loading.
-///
-/// A read of `caches`, `CacheStorage` or `Cache` runs [`install`] the first
-/// time.
-pub(crate) fn install_lazy(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    crate::js_modules::register_lazy(scope, &["caches", "CacheStorage", "Cache"], install);
-    Ok(())
-}
-
-/// Installs the Cache Storage classes and the shared store into one realm.
+/// Installs the service worker and Cache Storage classes into one realm.
 ///
 /// The first realm of a page makes the store; every later frame or worker
 /// realm gets the same object, so the caches of one origin are one store.
@@ -43,11 +44,111 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     {
         host.set(scope, key.into(), store.into());
     }
+    crate::js_modules::set_function(scope, "__zipSwCreate", sw_create);
+    crate::js_modules::set_function(scope, "__zipSwDispatch", sw_dispatch);
+    crate::js_modules::set_function(scope, "__zipSwPending", sw_pending);
     let scope = &mut ContextScope::new(scope, scope.get_current_context());
-    crate::js_modules::run(scope, "src/sw/js/00-intro.js")
+    crate::js_modules::run(scope, "src/sw/js/00-intro.js")?;
+    crate::js_modules::run(scope, "src/sw/js/10-container.js")?;
+    let service_worker = match crate::js_modules::host(scope) {
+        Some(host) => match crate::bindings::string(scope, "__zipWorkerService") {
+            Some(key) => host
+                .get(scope, key.into())
+                .map(|value| value.boolean_value(scope))
+                .unwrap_or(false),
+            None => false,
+        },
+        None => false,
+    };
+    if service_worker {
+        crate::js_modules::run(scope, "src/sw/js/20-global.js")?;
+    }
+    Ok(())
 }
 
 /// Releases the shared cache store when the page realm closes.
 pub(crate) fn clear() {
     STORE.clear_active();
+}
+
+/// Runs `__zipSwCreate`: opens a service worker realm for a script URL.
+fn sw_create(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let url = arguments.get(0).to_rust_string_lossy(scope);
+    let page = arguments.get(1).to_rust_string_lossy(scope);
+    let scope_href = arguments.get(2).to_rust_string_lossy(scope);
+    let outside = (!page.is_empty()).then_some(page.as_str());
+    let id = crate::worker::spawn_service_worker(scope, &url, outside, &scope_href).unwrap_or(0);
+    return_value.set(Integer::new(scope, id as i32).into());
+}
+
+/// Runs `__zipSwDispatch`: dispatches one lifecycle step in a service worker realm.
+fn sw_dispatch(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let mut ok = false;
+    let raw = arguments.get(0).number_value(scope).unwrap_or(0.0);
+    if raw.is_finite() && raw > 0.0 {
+        let id = raw as u64;
+        let kind = arguments.get(1).to_rust_string_lossy(scope);
+        crate::worker::with_worker_context(scope, id, |scope| {
+            let context = scope.get_current_context();
+            let global = context.global(scope);
+            let Some(key) = crate::bindings::string(scope, "__zipSwDispatchLifecycle") else {
+                return;
+            };
+            let Some(value) = global.get(scope, key.into()) else {
+                return;
+            };
+            let Ok(function) = Local::<Function>::try_from(value) else {
+                return;
+            };
+            let Some(argument) = v8::String::new(scope, &kind) else {
+                return;
+            };
+            if function
+                .call(scope, global.into(), &[argument.into()])
+                .is_some()
+            {
+                ok = true;
+            }
+        });
+    }
+    return_value.set(v8::Boolean::new(scope, ok).into());
+}
+
+/// Runs `__zipSwPending`: reads the pending `waitUntil` count of a service worker.
+fn sw_pending(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let mut pending = 0i32;
+    let raw = arguments.get(0).number_value(scope).unwrap_or(0.0);
+    if raw.is_finite() && raw > 0.0 {
+        let id = raw as u64;
+        crate::worker::with_worker_context(scope, id, |scope| {
+            let context = scope.get_current_context();
+            let global = context.global(scope);
+            let Some(key) = crate::bindings::string(scope, "__zipSwPendingCount") else {
+                return;
+            };
+            let Some(value) = global.get(scope, key.into()) else {
+                return;
+            };
+            let Ok(function) = Local::<Function>::try_from(value) else {
+                return;
+            };
+            let undefined: Local<Value> = v8::undefined(scope).into();
+            if let Some(result) = function.call(scope, global.into(), &[undefined]) {
+                pending = result.integer_value(scope).unwrap_or(0) as i32;
+            }
+        });
+    }
+    return_value.set(Integer::new(scope, pending).into());
 }

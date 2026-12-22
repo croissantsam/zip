@@ -98,15 +98,32 @@ this order:
    `serviceworker-module`) and `fetch_tests_from_worker` result import once
    the Phase 2 worker global exists; until then those files stay `skip` lines
    with the reason. Confirm `.sub.https.html` discovery and the slowest files.
-4. **Start Phase 2 with the IDL surface, then registration.** Gate first on
-   `idlharness.https.any.js` (72 of 175 checks pass today), then on
-   `registration-basic`, `registration-scope`, `registration-mime-types`,
-   `ready.https.window.js`, `installing`, `active`, `waiting`, `activation`,
-   `ServiceWorkerGlobalScope/unregister` and `global-serviceworker`.
-5. **Then Phases 3 to 6 in order.** Probe with the single failing file before
-   each change, run the phase gate after, and update
-   `wpt.service-workers.expectations` and `docs/conformance-status.md` from the
-   same run.
+4. **Phase 2 has started: IDL surface and basic registration.**
+   `idlharness.https.any.js` now passes whole (175/175). The new
+   `zip-js/src/sw/js/10-container.ts` adds `ServiceWorker`,
+   `ServiceWorkerRegistration`, `ServiceWorkerContainer`,
+   `NavigationPreloadManager`, `Navigator`/`WorkerNavigator.serviceWorker`,
+   and fixes the Cache Storage property descriptors and method lengths.
+   `zip-js/src/sw/js/20-global.ts` installs `ServiceWorkerGlobalScope` in a
+   service worker realm, and `worker/install.rs` spawns that realm from the
+   worker loader. Whole-file passes from focused runs: `registration-basic`,
+   `registration-scope`, `registration-mime-types` (37/39 tests),
+   `installing`, `waiting` and `active`; `registration-mime-types` stays a
+   fail line for the two import-MIME cases. Those pass lines are removed from
+   `wpt.service-workers.expectations`.
+   The registration record and lifecycle currently live in the page realm's
+   JS (`10-container.ts`), not in an engine `ServiceWorkerHost`; move them to
+   `zip-engine` in Phase 3, and share them across frames and workers (needed
+   by `ready.https.window.js`, `clients.claim`, fetch interception and
+   `unregister`). Module script registration (`type: 'module'`) and
+   `skipWaiting` are not implemented yet.
+5. **Next gates.** Fix the two import-MIME registration cases, then
+   `activation`, `skip-waiting*`, `ready.https.window.js`,
+   `ServiceWorkerGlobalScope/unregister` and `global-serviceworker` once the
+   host state is shared. Run the full `service-workers` command, update
+   `docs/conformance-status.md` (the `service-workers/` row is now 8 pass /
+   269 fail / 1 skip in scope) from that run, then continue Phases 3 to 6 in
+   order.
 
 ## Decisions, before any code
 

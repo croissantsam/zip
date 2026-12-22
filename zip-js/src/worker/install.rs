@@ -96,11 +96,56 @@ pub(crate) fn worker_create(
             date_base,
             credentials: &credentials,
             outside: &page,
+            service_worker: false,
+            scope: "",
         },
     ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
         Err(_) => return_value.set(Integer::new(scope, 0).into()),
     }
+}
+
+/// Opens a service worker realm for a registration.
+///
+/// Loads the worker script with the service worker destination and opens its
+/// realm in the `ServiceWorkerGlobalScope` role. Returns `None` when the load
+/// fails or the response is not a JavaScript MIME type.
+pub(crate) fn spawn_service_worker(
+    scope: &mut PinScope<'_, '_>,
+    url: &str,
+    outside: Option<&str>,
+    scope_href: &str,
+) -> Option<u64> {
+    let loaded = load_worker_script(
+        url,
+        outside,
+        "strict-origin-when-cross-origin",
+        "same-origin",
+        "serviceworker",
+        "same-origin",
+    )?;
+    let (source, final_url, policy, csp) = loaded;
+    spawn(
+        scope,
+        WorkerInstall {
+            url: &final_url,
+            source: Some(&source),
+            shared: false,
+            is_module: false,
+            referrer_policy: policy.as_deref(),
+            owner: None,
+            csp: csp.as_deref(),
+            secure: true,
+            name: "",
+            perf_base: 0.0,
+            date_base: 0.0,
+            credentials: "same-origin",
+            outside: outside.unwrap_or(""),
+            service_worker: true,
+            scope: scope_href,
+        },
+    )
+    .ok()
 }
 
 /// Loads a worker script: the decoded `data:` URL, or the host loader.
@@ -245,6 +290,10 @@ struct WorkerInstall<'a> {
     /// use its origin and referrer; the worker's own URL is the inside setting
     /// for dynamic imports.
     outside: &'a str,
+    /// True when this realm is a service worker global.
+    service_worker: bool,
+    /// The registration scope of a service worker.
+    scope: &'a str,
 }
 
 /// Creates the realm of one worker and starts its script.
@@ -263,6 +312,8 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         date_base,
         credentials,
         outside,
+        service_worker,
+        scope: worker_scope,
     } = install;
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
@@ -292,6 +343,9 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
             perf_base,
             date_base,
             credentials,
+            service_worker,
+            worker_scope,
+            id,
         )?;
         if let Some(host) = crate::js_modules::host(scope) {
             if let Some(owner) = owner
@@ -359,6 +413,9 @@ fn install_worker(
     perf_base: f64,
     date_base: f64,
     credentials: &str,
+    service_worker: bool,
+    worker_scope: &str,
+    worker_id: u64,
 ) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/worker/js/preamble.js")?;
     crate::crypto::install_lazy(scope)?;
@@ -367,7 +424,6 @@ fn install_worker(
     crate::blob::install(scope)?;
     crate::encode::install(scope)?;
     crate::net::install(scope)?;
-    crate::sw::install_lazy(scope)?;
     {
         let global = scope.get_current_context().global(scope);
         if let Some(key) = string(scope, "__zipSecureContext") {
@@ -438,5 +494,19 @@ fn install_worker(
     crate::js_modules::set_function(scope, "__zipWorkerSetTimer", worker_set_timer);
     crate::js_modules::set_function(scope, "__zipWorkerClearTimer", worker_clear_timer);
     crate::js_modules::set_function(scope, "__zipWorkerLoadScript", worker_load_script);
-    crate::js_modules::run(scope, "src/worker/js/surface.js")
+    crate::js_modules::run(scope, "src/worker/js/surface.js")?;
+    if service_worker && let Some(host) = crate::js_modules::host(scope) {
+        if let Some(key) = string(scope, "__zipWorkerService") {
+            host.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+        }
+        if let Some(key) = string(scope, "__zipSwScope")
+            && let Some(value) = string(scope, worker_scope)
+        {
+            host.set(scope, key.into(), value.into());
+        }
+        if let Some(key) = string(scope, "__zipSwWorkerId") {
+            host.set(scope, key.into(), v8::Number::new(scope, worker_id as f64).into());
+        }
+    }
+    crate::sw::install(scope)
 }

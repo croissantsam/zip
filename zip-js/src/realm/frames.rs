@@ -51,7 +51,6 @@ pub(crate) fn open_frame_realm<'s>(
             crate::encode::install(scope)?;
             crate::cookie::install(scope)?;
             crate::net::install(scope)?;
-            crate::sw::install_lazy(scope)?;
             crate::font_math::install(scope)?;
             crate::wasm::install_lazy(scope)?;
             crate::xhr::install(scope)?;
@@ -72,6 +71,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::positional::install(scope)?;
             crate::navigation::install(scope)?;
             crate::streaming::install(scope)?;
+            crate::sw::install(scope)?;
             crate::bindings::hide_interfaces(scope)?;
             Ok(())
         })()

@@ -116,7 +116,6 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::encode::install(scope))
                 .and_then(|()| crate::cookie::install(scope))
                 .and_then(|()| crate::net::install(scope))
-                .and_then(|()| crate::sw::install_lazy(scope))
                 .and_then(|()| crate::font_math::install(scope))
                 .and_then(|()| crate::wasm::install_lazy(scope))
                 .and_then(|()| crate::xhr::install(scope))
@@ -137,6 +136,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::positional::install(scope))
                 .and_then(|()| crate::navigation::install(scope))
                 .and_then(|()| crate::streaming::install(scope))
+                .and_then(|()| crate::sw::install(scope))
                 .and_then(|()| crate::bindings::hide_interfaces(scope));
             if installed.is_ok() {
                 // A frame realm builds the wrapper of a page node in this
