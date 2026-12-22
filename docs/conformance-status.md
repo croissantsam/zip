@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 23,756 of 64,648 test files pass whole = 36.7 %.**
+**WPT progress: 23,759 of 64,648 test files pass whole = 36.7 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,8 +26,8 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 23,756 | 36.7 % | — |
-| Fail | 34,279 | 53.0 % | 83.8 % |
+| Pass whole | 23,759 | 36.7 % | — |
+| Fail | 34,276 | 53.0 % | 83.8 % |
 | Skip | 6,463 | 10.0 % | 15.8 % |
 | Not run | 150 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
@@ -45,7 +45,7 @@ has no runner yet.
 | `css/` testharness | 8,522 | 926 | 7,153 | 443 | 0 | 7,596 | 18.3 % |
 | `html/` outside parser | 8,949 | 3,693 | 3,288 | 1,968 | 0 | 5,256 | 12.8 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
-| `svg/` | 1,587 | 1,250 | 147 | 190 | 0 | 337 | 0.8 % |
+| `svg/` | 1,587 | 1,253 | 144 | 190 | 0 | 334 | 0.8 % |
 | `referrer-policy/` | 1,483 | 1,397 | 85 | 1 | 0 | 86 | 0.2 % |
 | `content-security-policy/` | 899 | 729 | 161 | 9 | 0 | 170 | 0.4 % |
 | `mathml/` | 500 | 268 | 195 | 37 | 0 | 232 | 0.6 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **23,756** | **34,279** | **6,463** | **150** | **40,892** | 100 % |
+| **Total** | **64,648** | **23,759** | **34,276** | **6,463** | **150** | **40,889** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:

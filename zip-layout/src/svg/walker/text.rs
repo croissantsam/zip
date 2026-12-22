@@ -14,6 +14,7 @@ use super::super::Walker;
 use super::super::length::{Matrix, parse_length, parse_numbers};
 use super::super::path::parse_path;
 use super::super::rules::style_of;
+use super::super::selectors::matches_shadow;
 use super::super::values::percent_decode;
 use std::collections::HashMap;
 use zip_dom::{Namespace, NodeId};
@@ -64,6 +65,37 @@ impl Walker<'_> {
         }
         if glyphs.is_empty() {
             return;
+        }
+        let mut first_letter: HashMap<String, String> = HashMap::new();
+        for rule in self.rules {
+            let mut matched = false;
+            for selector in &rule.selectors {
+                let base = selector.trim();
+                if base.len() > 14
+                    && base[base.len() - 14..].eq_ignore_ascii_case("::first-letter")
+                    && matches_shadow(
+                        self.document,
+                        node,
+                        base[..base.len() - 14].trim(),
+                        shadow_root,
+                    )
+                    .unwrap_or(false)
+                {
+                    matched = true;
+                    break;
+                }
+            }
+            if matched {
+                for (name, value) in &rule.declarations {
+                    first_letter.insert(name.clone(), value.clone());
+                }
+                first_letter.remove("font-size-adjust");
+            }
+        }
+        if !first_letter.is_empty() {
+            for (name, value) in &first_letter {
+                glyphs[0].style.insert(name.clone(), value.clone());
+            }
         }
         let n = glyphs.len();
         let ems: Vec<f32> = glyphs
@@ -278,7 +310,22 @@ impl Walker<'_> {
             if tag != "tspan" && tag != "textpath" && tag != "a" && tag != "tref" {
                 continue;
             }
-            let child_style = style_of(self.document, child, self.rules, Some(&style), shadow_root);
+            let mut child_style =
+                style_of(self.document, child, self.rules, Some(&style), shadow_root);
+            let parent_opacity = style
+                .get("opacity")
+                .and_then(|value| value.trim().parse::<f32>().ok())
+                .unwrap_or(1.0);
+            let own_opacity = child_style
+                .get("opacity")
+                .and_then(|value| value.trim().parse::<f32>().ok())
+                .unwrap_or(1.0);
+            let combined = parent_opacity * own_opacity;
+            if combined != 1.0 {
+                child_style.insert("opacity".to_owned(), format!("{combined}"));
+            } else {
+                child_style.remove("opacity");
+            }
             if child_style
                 .get("display")
                 .is_some_and(|value| value.trim().eq_ignore_ascii_case("none"))
@@ -380,10 +427,27 @@ impl Walker<'_> {
                     let r = length("r", self.diagonal).unwrap_or(0.0);
                     (r, r)
                 } else {
-                    (
-                        length("rx", self.view_width).unwrap_or(0.0),
-                        length("ry", self.view_height).unwrap_or(0.0),
-                    )
+                    let auto = |value: Option<&String>| {
+                        value.is_none_or(|value| value.trim().eq_ignore_ascii_case("auto"))
+                    };
+                    let raw_rx = style.get("rx");
+                    let raw_ry = style.get("ry");
+                    let rx = if auto(raw_rx) {
+                        None
+                    } else {
+                        length("rx", self.view_width)
+                    };
+                    let ry = if auto(raw_ry) {
+                        None
+                    } else {
+                        length("ry", self.view_height)
+                    };
+                    match (rx, ry) {
+                        (Some(rx), Some(ry)) => (rx, ry),
+                        (Some(rx), None) => (rx, rx),
+                        (None, Some(ry)) => (ry, ry),
+                        (None, None) => (0.0, 0.0),
+                    }
                 };
                 let steps = 48;
                 (0..=steps)

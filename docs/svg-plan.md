@@ -13,7 +13,7 @@ record (`conformance-status.md`, `svg/` row). The 844 non-reftest files take
 their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectations`:
 810 pass, 32 fail, 2 skip. The 743 reftests take their state from
 `zip-wpt-reftest --filter svg` and
-`tests/zip-expectations/wpt.svg-reftest.expectations`: 440 pass, 115 fail,
+`tests/zip-expectations/wpt.svg-reftest.expectations`: 443 pass, 112 fail,
 188 skip.
 
 - The reftests now run in their own runner and own expectation file. The
@@ -35,9 +35,11 @@ their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectati
   `tspan` and `textPath` now render with `x`/`y`/`dx`/`dy` lists,
   `text-anchor`, `textLength`, `lengthAdjust`, `dominant-baseline`,
   `font-size`, `font-size-adjust`, `letter-spacing`, `word-spacing` and
-  vertical writing modes. Other fonts stay unpainted. Result: 8 failures and
-  10 skips now pass; 3 skips became measurable failures
-  (`ellipse-auto-rx-textpath.html`, `first-letter.svg`, `opacity.svg`).
+  vertical writing modes, `::first-letter` rules, group opacity of nested
+  text containers, and `auto` radii on referenced ellipses. Other fonts stay
+  unpainted. Result: 8 failures and 10 skips now pass, and the 3 skips that
+  became measurable failures (`ellipse-auto-rx-textpath.html`,
+  `first-letter.svg`, `opacity.svg`) now pass too.
 - The 90 blank/blank skips split into honest blanks by design (zero radius,
   zero width or height, zero `viewBox`, `display:none`) and pages that need a
   missing paint feature (SVG text, patterns, masks, foreignObject, `use`
