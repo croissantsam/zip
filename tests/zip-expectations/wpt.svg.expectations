@@ -1,13 +1,7 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail svg/animations/accumulate-values-width-animation.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
-fail svg/animations/animate-elem-02-t-drt.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 2.3s
-fail svg/animations/animate-elem-14-t-drt.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 1.5s
-fail svg/animations/animate-elem-18-t-drt.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 2.0s
-fail svg/animations/animateMotion-path-accumulate-large-repeat.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 1.4s
 skip svg/animations/animated-classname-crash.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/animations/correct-events-for-short-animations-with-syncbases.html @wpt.svg 1 tests, 0 passed, 1 failed, 0 timed out, 1.9s
 skip svg/animations/crashtests/empty-values-list-paced-animation.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/crashtests/firefox-bug-1930221.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/crashtests/firefox-bug-1949899.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -16,18 +10,9 @@ skip svg/animations/crashtests/firefox-bug-1974334.html @wpt.svg 0 tests, 0 pass
 skip svg/animations/end-of-time-001-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/end-of-time-002-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/mpath-zero-radius-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/animations/multiple-begin-additive-animation.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 0.9s
 skip svg/animations/reference/green-100x100.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/animations/repeatn-remove-add-animation.html @wpt.svg 1 tests, 0 passed, 1 failed, 0 timed out, 10.4s
 skip svg/animations/support/green-at-3s.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/animations/svg-style-animate-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/animations/svgenum-animation-11.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 0.8s
-fail svg/animations/svgenum-animation-12.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 0.8s
-fail svg/animations/svgenum-animation-13.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
-fail svg/animations/svgenum-animation-4.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
-fail svg/animations/svgenum-animation-6.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
-fail svg/animations/svgenum-animation-8.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
-fail svg/animations/svgtransform-animation-1.html @wpt.svg 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
 skip svg/as-image/external-resource-data-url-import-helper.sub.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/as-image/external-resource-data-url-sheet-helper.sub.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/as-image/external-resource-inline-sheet-helper.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -606,7 +591,6 @@ skip svg/import/types-dom-svgstringlist-01-f-manual.svg @wpt.svg 0 tests, 0 pass
 skip svg/import/types-dom-svgtransformable-01-f-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/interact/manual/event-attribute-001-manual.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail svg/interact/scripted/non-scaling-stroke-ancestor-transform-change-hittest.html @svg observed failure
-fail svg/interact/scripted/pointer-events-fill-stroke-hittest.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 305.0s
 fail svg/interact/scripted/svg-pointer-events-bbox.html @svg observed failure
 fail svg/interact/scripted/svg-root-border-radius.html @svg observed failure
 fail svg/interact/scripted/svg-small-big-path.html @svg observed failure
@@ -635,7 +619,6 @@ skip svg/linking/reftests/support/red-viewbox-zero.svg @wpt.svg 0 tests, 0 passe
 skip svg/linking/reftests/support/squares.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/linking/reftests/support/view-invalid-viewbox.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/linking/scripted/use-iframe-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/painting/animations/stroke-dasharray-composition.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 305.0s
 skip svg/painting/currentColor-override-pserver-fallback-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/painting/currentColor-override-pserver-fill-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/painting/currentColor-override-pserver-stroke-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

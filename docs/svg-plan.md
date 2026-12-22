@@ -8,10 +8,9 @@ For a faster loop, see [`svg-speed-plan.md`](svg-speed-plan.md).
 
 ## Where SVG stands
 
-From the `svg/` runs of 2026-12-22 at pin `3d7a5a5`; the totals live in the
-record (`conformance-status.md`, `svg/` row). The 844 non-reftest files take
+From the `svg/` runs of 2026-12-22 at pin `3d7a5a5`; the totals live in the record (`conformance-status.md`, `svg/` row). The 844 non-reftest files take
 their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectations`:
-810 pass, 32 fail, 2 skip. The 743 reftests take their state from
+827 pass, 15 fail, 2 skip. The 743 reftests take their state from
 `zip-wpt-reftest --filter svg` and
 `tests/zip-expectations/wpt.svg-reftest.expectations`: 478 pass, 111 fail,
 154 skip.
@@ -56,16 +55,17 @@ their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectati
   zero width or height, zero `viewBox`, `display:none`) and pages that need a
   missing paint feature (SVG text, patterns, masks, foreignObject, `use`
   transitions). None can pass until that feature lands.
-- Open regression to check: the 2026-12-22 harness run also failed 15
-  `svg/animations` testharness files with `1 tests never finished`
-  (`accumulate-values-width-animation`, `animate-elem-02/14/18-t-drt`,
-  `animateMotion-path-accumulate-large-repeat`,
-  `multiple-begin-additive-animation`, `repeatn-remove-add-animation`,
-  `svgenum-animation-4/6/8/11/12/13`, `svgtransform-animation-1`) and two
-  files at the 300 s limit (`pointer-events-fill-stroke-hittest.html`,
-  `stroke-dasharray-composition.html`). The machine was under heavy load, but
-  `svgenum-animation-4` and `accumulate-values-width-animation` also fail
-  alone in about 1 s, so investigate them before calling them load artifacts.
+- Harness timer fix (2026-12-22): the 15 `svg/animations` files that ended
+  with `1 tests never finished` and the two files that reached the 300 s limit
+  (`pointer-events-fill-stroke-hittest.html`, `stroke-dasharray-composition.html`)
+  now pass. `zip-wpt-harness` counted a run of zero-delay timers as stall turns,
+  so the ten second testharness timeout fired while a test still chained
+  zero-delay steps (`step_timeout(..., 0)` in the animation tests). The loop now
+  counts a zero-delay timer that ran as progress and caps a busy zero-delay
+  timer at 1,000 turns. `correct-events-for-short-animations-with-syncbases.html`
+  also passes. The full harness run has 827 passed, 16 failed and 863 skipped
+  rows, 16 failed case files in the record plus `idlharness.window.js`, which
+  is outside the test-file scope.
 
 What exists today:
 

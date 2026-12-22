@@ -93,8 +93,14 @@ pub(super) fn run_realm(
     // 10 second global timeout of testharness must not stop a promise that can
     // still finish the test, so a delay costs a few turns of real work first.
     const DELAYED_AFTER: usize = 5;
+    // A test can chain more zero-delay timers than the stall budget while a
+    // ten second timeout waits in the queue. Those timers are progress, so the
+    // timeout must not run first. Only a busy zero-delay timer that never
+    // yields is capped, so a delayed timer still gets its turn.
+    const BUSY_ZERO_STEPS: usize = 1_000;
     let debug = std::env::var_os("ZIP_HARNESS_DEBUG").is_some();
     let mut stall = 0;
+    let mut zero_steps = 0;
     let mut last = String::new();
     // Steps spent with no test declared, waiting for a queued zero-delay
     // callback to declare one. A loop that declares nothing ends here.
@@ -187,9 +193,8 @@ pub(super) fn run_realm(
         }
         // A request on the wire, a timer that ran, or a change in the counts is
         // progress: the next test can start, so the stall budget resets.
-        let moved = (settled > 0 && delay < 0)
-            || (stepped.as_deref() == Some("1") && delay > 0)
-            || state != last;
+        let ran_timer = stepped.as_deref() == Some("1");
+        let moved = (settled > 0 && delay < 0) || (ran_timer && delay > 0) || state != last;
         last = state;
         if network.pending() {
             // A delayed timer whose compressed delay has passed still runs,
@@ -209,12 +214,23 @@ pub(super) fn run_realm(
         }
         if moved {
             stall = 0;
+            zero_steps = 0;
             continue;
+        }
+        if ran_timer && delay == 0 {
+            // A zero-delay timer ran without changing the test counts: still
+            // progress for a test that chains steps, but capped so a busy
+            // timer cannot starve a delayed one forever.
+            stall = 0;
+            zero_steps += 1;
+            if zero_steps < BUSY_ZERO_STEPS {
+                continue;
+            }
         }
         // Nothing else can progress, so the earliest delayed timer runs. Its
         // delay is compressed, because a test file must not cost its wall-clock
         // time; the order between timers stays the order of their delays.
-        if stall >= DELAYED_AFTER {
+        if stall >= DELAYED_AFTER || zero_steps >= BUSY_ZERO_STEPS {
             let stepped_delayed = evaluate(
                 realm,
                 "globalThis[Symbol.for('zip.window.state')].harness.stepDelayed();",
@@ -223,8 +239,10 @@ pub(super) fn run_realm(
                 realm.run_microtasks();
                 drain_console(realm);
                 stall = 0;
+                zero_steps = 0;
                 continue;
             }
+            zero_steps = 0;
         }
         if stall < STALL_TURNS {
             stall += 1;
