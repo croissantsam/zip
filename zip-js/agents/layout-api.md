@@ -27,3 +27,10 @@
   `Element.prototype` guarded by the tag, because a parsed canvas keeps that
   prototype; `width` and `height` stay on `HTMLCanvasElement.prototype`, so a
   `width` on an image input keeps its own accessor.
+
+- `focusgroup` directional navigation lives in `interfaces/js/helpers/focusgroup.ts`
+  and its token model in `focusgroup-model.ts`. A tab stop per focusgroup
+  segment is collapsed in `focus-order.ts`: the entry is the remembered item,
+  then the `focusgroupstart` item, then the first item. Nested focusgroups and
+  `none` subtrees split segments; native directional input elements keep their
+  arrow keys and escape to the adjacent focusable in tree order on Tab.

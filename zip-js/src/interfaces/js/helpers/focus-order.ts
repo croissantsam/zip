@@ -11,7 +11,7 @@ import { activeOf } from './focus-helpers';
 import type { Doc } from './core-types';
 import { plainGet, plainHas } from './core-types';
 import { inputType } from './focus-inert';
-import { focusgroupTokens } from './focusgroup-model';
+import { focusgroupTokens, hasNativeDirectionalInput } from './focusgroup-model';
 
 interface Entry {
   node: El;
@@ -278,15 +278,15 @@ function collapseFocusgroups(focusables: { node: El; tree: number }[], groups: G
     segments.forEach(function (items: El[]) {
       if (items.length === 0) return;
       var entry: El | null = null;
-      for (var ii = 0; ii < items.length; ii++) {
-        if (plainHas(items[ii]!, 'focusgroupstart')) {
-          entry = items[ii]!;
-          break;
-        }
-      }
+      var remembered = GROUP_MEMORY.get(group.node);
+      if (remembered !== undefined && items.indexOf(remembered) !== -1) entry = remembered;
       if (entry === null) {
-        var remembered = GROUP_MEMORY.get(group.node);
-        if (remembered !== undefined && items.indexOf(remembered) !== -1) entry = remembered;
+        for (var ii = 0; ii < items.length; ii++) {
+          if (plainHas(items[ii]!, 'focusgroupstart')) {
+            entry = items[ii]!;
+            break;
+          }
+        }
       }
       if (entry === null) entry = items[0]!;
       for (var ri = 0; ri < items.length; ri++) {
@@ -304,7 +304,7 @@ function collapseFocusgroups(focusables: { node: El; tree: number }[], groups: G
   }
 }
 
-function buildOrder(document_: El): Order {
+function buildOrderForRoots(roots: El[]): Order {
   var root: Scope = { entries: [], ordered: [] };
   var tree = new Map<El, number>();
   var groups: GroupSpan[] = [];
@@ -424,21 +424,177 @@ function buildOrder(document_: El): Order {
     for (var ci = 0; ci < children.length; ci++) visitElement(children[ci]!, scope);
   }
 
-  var roots = elementChildren(document_);
   for (var ri = 0; ri < roots.length; ri++) visitElement(roots[ri]!, root);
   sortScope(root);
   var focusables: { node: El; tree: number }[] = [];
   flattenScope(root, focusables);
   collapseFocusgroups(focusables, groups);
-  return { focusables: focusables, tree: tree };
+  return { focusables: keepOneRadioPerGroup(focusables), tree: tree };
+}
+
+function buildOrder(document_: El): Order {
+  return buildOrderForRoots(elementChildren(document_));
+}
+
+function isRadioInput(element: El): boolean {
+  return element.localName === 'input' && inputType(element) === 'radio';
+}
+
+function radioChecked(element: El): boolean {
+  var value = element['checked'];
+  if (value === true) return true;
+  if (value === undefined) return plainHas(element, 'checked');
+  return false;
+}
+
+interface RadioGroup {
+  root: El;
+  name: string;
+  form: unknown;
+  best: El;
+  bestTree: number;
+  checked: boolean;
+}
+
+// Only one radio button of a group takes part in the sequential order: the
+// checked one, or the first in tree order when none is checked. A shadow root
+// is its own radio button group scope.
+function keepOneRadioPerGroup(list: { node: El; tree: number }[]): { node: El; tree: number }[] {
+  var groups: RadioGroup[] = [];
+  var hasRadio = false;
+  for (var index = 0; index < list.length; index++) {
+    var item = list[index]!;
+    if (!isRadioInput(item.node)) continue;
+    hasRadio = true;
+    var name = plainGet(item.node, 'name') || '';
+    var root = treeRootOf(item.node);
+    var form = item.node['form'];
+    if (form === undefined) form = null;
+    var checked = radioChecked(item.node);
+    var group: RadioGroup | null = null;
+    for (var gi = 0; gi < groups.length; gi++) {
+      var candidate = groups[gi]!;
+      if (candidate.root === root && candidate.name === name && candidate.form === form) {
+        group = candidate;
+        break;
+      }
+    }
+    if (group === null) {
+      groups.push({
+        root: root,
+        name: name,
+        form: form,
+        best: item.node,
+        bestTree: item.tree,
+        checked: checked,
+      });
+    } else if (checked && (!group.checked || item.tree < group.bestTree)) {
+      group.best = item.node;
+      group.bestTree = item.tree;
+      group.checked = true;
+    } else if (!group.checked && item.tree < group.bestTree) {
+      group.best = item.node;
+      group.bestTree = item.tree;
+    }
+  }
+  if (!hasRadio) return list;
+  var out: { node: El; tree: number }[] = [];
+  for (var second = 0; second < list.length; second++) {
+    var entry = list[second]!;
+    if (!isRadioInput(entry.node)) {
+      out.push(entry);
+      continue;
+    }
+    for (var g = 0; g < groups.length; g++) {
+      if (groups[g]!.best === entry.node) {
+        out.push(entry);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+// The focus order of a scope removed by a negative tabindex (a host's shadow
+// tree or a slot's assigned nodes), used when the focus starts inside it.
+function excludedScopeOrder(active: El): Order | null {
+  var current: El | null = active;
+  var guard = 0;
+  while (current !== null && guard < 256) {
+    guard++;
+    var parent = composedParent(current);
+    if (parent !== null && parent.nodeType === 1) {
+      var shadow = shadowRootOf(parent);
+      if (shadow !== null) {
+        var tab = parseTabIndexValue(plainGet(parent, 'tabindex'));
+        if (tab !== null && tab < 0) return buildOrderForRoots(elementChildren(shadow));
+      }
+    }
+    var slot: El | null = null;
+    try {
+      var assigned = current['assignedSlot'];
+      if (assigned !== null && assigned !== undefined) slot = assigned as unknown as El;
+    } catch (error) {
+      slot = null;
+    }
+    if (slot !== null) {
+      var slotTab = parseTabIndexValue(plainGet(slot, 'tabindex'));
+      if (slotTab !== null && slotTab < 0) {
+        var assignedNodes: El[] = [];
+        try {
+          var nodes = (slot['assignedNodes'] as (options?: { flatten?: boolean }) => El[])({
+            flatten: false,
+          });
+          for (var ai = 0; ai < nodes.length; ai++) {
+            var node = nodes[ai];
+            if (node !== null && node !== undefined && node.nodeType === 1) {
+              assignedNodes.push(node as unknown as El);
+            }
+          }
+        } catch (error) {
+          assignedNodes = [];
+        }
+        if (assignedNodes.length > 0) return buildOrderForRoots(assignedNodes);
+      }
+    }
+    if (parent === null) break;
+    current = parent;
+  }
+  return null;
+}
+
+// The next or previous sequentially focusable element in tree order, inside
+// the document. A native directional input handler uses this to escape its
+// focusgroup to the adjacent item instead of jumping to the segment entry.
+function adjacentFocusable(document_: El, active: El, backward: boolean): El | null {
+  var all: El[] = [];
+  function walk(element: El): void {
+    if (isSequentiallyFocusable(element)) all.push(element);
+    var children = elementChildren(element);
+    for (var i = 0; i < children.length; i++) walk(children[i]!);
+  }
+  var roots = elementChildren(document_);
+  for (var r = 0; r < roots.length; r++) walk(roots[r]!);
+  var index = all.indexOf(active);
+  if (index === -1) return null;
+  var next = backward ? index - 1 : index + 1;
+  if (next < 0 || next >= all.length) return null;
+  return all[next]!;
 }
 
 export function moveSequentialFocus(document_: El, backward: boolean): void {
   var active = activeOf(document_ as unknown as Doc) as unknown as El | null | undefined;
   if (active !== null && active !== undefined && active.nodeType === 1) {
     var activeOwner = nearestGroupOwner(active);
-    if (activeOwner !== null && activeOwner.tokens.memory) {
-      GROUP_MEMORY.set(activeOwner.node, active);
+    if (activeOwner !== null) {
+      if (activeOwner.tokens.memory) GROUP_MEMORY.set(activeOwner.node, active);
+      if (hasNativeDirectionalInput(active)) {
+        var adjacent = adjacentFocusable(document_, active, backward);
+        if (adjacent !== null) {
+          focusElementCore(adjacent);
+          return;
+        }
+      }
     }
   }
   var order = buildOrder(document_);
@@ -450,6 +606,30 @@ export function moveSequentialFocus(document_: El, backward: boolean): void {
     if (list[ci]!.node === active) {
       index = ci;
       break;
+    }
+  }
+  if (index < 0 && active !== null && active !== undefined && active.nodeType === 1) {
+    var inner = excludedScopeOrder(active);
+    if (inner !== null) {
+      var innerIndex = -1;
+      for (var ii = 0; ii < inner.focusables.length; ii++) {
+        if (inner.focusables[ii]!.node === active) {
+          innerIndex = ii;
+          break;
+        }
+      }
+      if (innerIndex >= 0) {
+        var innerNext: El | null = null;
+        if (backward) {
+          if (innerIndex > 0) innerNext = inner.focusables[innerIndex - 1]!.node;
+        } else if (innerIndex + 1 < inner.focusables.length) {
+          innerNext = inner.focusables[innerIndex + 1]!.node;
+        }
+        if (innerNext !== null && innerNext !== active) {
+          focusElementCore(innerNext);
+          return;
+        }
+      }
     }
   }
   var next: El | null = null;

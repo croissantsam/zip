@@ -24,6 +24,7 @@ import {
 } from './validity-state';
 import type { El } from './focus-inert';
 import { click, elementById, inputType, isDisabledControl } from './focus-inert';
+import { ensureFocusgroupDocumentFor } from './focusgroup';
 import { BAD_INPUT, define } from './interfaces-core';
 import {
   CHECKED,
@@ -477,4 +478,5 @@ zipHost.__zipDialogSubmit = function (
 
 zipHost.__zipDialogDocumentReady = function (document_: unknown) {
   ensureDialogDocumentFor(document_ as unknown as Doc);
+  ensureFocusgroupDocumentFor(document_ as unknown as Doc);
 };
