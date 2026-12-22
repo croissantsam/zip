@@ -14,10 +14,7 @@ pub(super) fn parse_dashes(text: Option<&str>, basis: f32, font: f32, scale: f32
         return Vec::new();
     }
     let mut values = Vec::new();
-    for token in text
-        .split([',', ' ', '\t', '\n', '\r'])
-        .filter(|token| !token.is_empty())
-    {
+    for token in split_lengths(text) {
         let Some(value) = parse_length(token, basis, font) else {
             return Vec::new();
         };
@@ -37,6 +34,33 @@ pub(super) fn parse_dashes(text: Option<&str>, basis: f32, font: f32, scale: f32
         return Vec::new();
     }
     values
+}
+
+/// Splits a length list at commas and whitespace outside parentheses.
+///
+/// A `calc(...)` term keeps its spaces, so a dash list with a calculated
+/// value is read as one term, not as separate broken tokens.
+fn split_lengths(text: &str) -> Vec<&str> {
+    let mut tokens = Vec::new();
+    let mut depth = 0_i32;
+    let mut start = 0;
+    for (index, character) in text.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' | ' ' | '\t' | '\n' | '\r' if depth == 0 => {
+                if start < index {
+                    tokens.push(&text[start..index]);
+                }
+                start = index + character.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    if start < text.len() {
+        tokens.push(&text[start..]);
+    }
+    tokens
 }
 
 /// Reads one length attribute of an element, relative to `basis`.

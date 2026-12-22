@@ -27,10 +27,61 @@ use crate::types::SvgShape;
 use layout::{ancestor_transform, layout_root, transform_shapes};
 use length::{Matrix, parse_length};
 use rules::{collect_rules, style_of};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use values::parse_viewbox;
 use zip_base::ViewportSize;
 use zip_dom::{Document, Namespace, NodeId};
+
+/// Animated presentation values installed by the host around one layout.
+///
+/// The SMIL engine computes these values in the script realm. Each value wins
+/// over the presentation attribute, the stylesheet rules and the `style`
+/// attribute of its element, as an animated value does.
+#[derive(Clone, Debug, Default)]
+pub struct SvgAnimations {
+    /// Values by raw node identifier, then by lowercased attribute name.
+    values: HashMap<u32, Vec<(String, String)>>,
+}
+
+impl SvgAnimations {
+    /// Adds one animated value of one node.
+    pub fn insert(&mut self, node: u32, name: &str, value: String) {
+        let name = name.to_ascii_lowercase();
+        let entries = self.values.entry(node).or_default();
+        if let Some(entry) = entries.iter_mut().find(|entry| entry.0 == name) {
+            entry.1 = value;
+        } else {
+            entries.push((name, value));
+        }
+    }
+}
+
+thread_local! {
+    /// The animations of the layout running on this thread.
+    static ACTIVE_ANIMATIONS: RefCell<Option<SvgAnimations>> = const { RefCell::new(None) };
+}
+
+/// Runs `layout` with `animations` as the active animated values.
+pub(crate) fn with_animations<R>(animations: &SvgAnimations, layout: impl FnOnce() -> R) -> R {
+    let previous = ACTIVE_ANIMATIONS.with(|slot| slot.replace(Some(animations.clone())));
+    let result = layout();
+    ACTIVE_ANIMATIONS.with(|slot| *slot.borrow_mut() = previous);
+    result
+}
+
+/// Applies the active animated values of one node to its style map.
+fn apply_animations(node: NodeId, map: &mut HashMap<String, String>) {
+    ACTIVE_ANIMATIONS.with(|slot| {
+        if let Some(animations) = slot.borrow().as_ref()
+            && let Some(values) = animations.values.get(&node.get())
+        {
+            for (name, value) in values {
+                map.insert(name.clone(), value.clone());
+            }
+        }
+    });
+}
 
 /// One declaration block of a `<style>` element.
 struct Rule {
@@ -92,9 +143,15 @@ pub(crate) fn layout_inline_svg(
     origin: [f32; 2],
     width: f32,
     height: f32,
+    inherited_color: Option<&str>,
 ) -> Vec<SvgShape> {
     let rules = collect_rules(document);
-    let style = style_of(document, root, &rules, None, None);
+    let mut style = style_of(document, root, &rules, None, None);
+    if !style.contains_key("color")
+        && let Some(color) = inherited_color
+    {
+        style.insert("color".to_owned(), color.to_owned());
+    }
     let mut shapes = layout_root(
         document,
         &rules,

@@ -39,6 +39,37 @@ pub fn layout_page_with_images(
     fonts: &FontSet,
     image_sizes: &HashMap<String, ImageSize>,
 ) -> Layout {
+    layout_page_with_animations(
+        document,
+        viewport,
+        fonts,
+        image_sizes,
+        &SvgAnimations::default(),
+    )
+}
+
+/// Lays out one document with the sizes of its decoded image resources and
+/// the animated SVG presentation values computed by the script realm.
+#[must_use]
+pub fn layout_page_with_animations(
+    document: &Document,
+    viewport: ViewportSize,
+    fonts: &FontSet,
+    image_sizes: &HashMap<String, ImageSize>,
+    animations: &SvgAnimations,
+) -> Layout {
+    svg::with_animations(animations, || {
+        layout_page_body(document, viewport, fonts, image_sizes)
+    })
+}
+
+/// Lays out the document with the active animated values of this thread.
+fn layout_page_body(
+    document: &Document,
+    viewport: ViewportSize,
+    fonts: &FontSet,
+    image_sizes: &HashMap<String, ImageSize>,
+) -> Layout {
     if let Some(shapes) = svg::layout_svg_document(document, viewport, image_sizes) {
         let mut image_urls = Vec::new();
         collect_svg_image_urls(&shapes, &mut image_urls);

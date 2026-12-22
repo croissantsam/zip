@@ -199,8 +199,113 @@ pub(super) fn style_of(
             map.insert(name, value);
         }
     }
+    apply_static_sets(document, node, &mut map);
+    super::apply_animations(node, &mut map);
     resolve_custom_properties(&mut map);
     map
+}
+
+/// Applies the `<set>` animations that are active at time zero.
+///
+/// A `<set>` without a `begin` starts at zero. A host that runs the SMIL engine
+/// sends the final animated values already; this fallback covers trees that the
+/// engine never sees as page DOM, such as an external SVG resource copied into
+/// the document for `<use>`.
+fn apply_static_sets(document: &Document, node: NodeId, map: &mut HashMap<String, String>) {
+    let Some(current) = document.node(node) else {
+        return;
+    };
+    let id = current.data().as_element().and_then(|element| {
+        element
+            .attributes()
+            .iter()
+            .find(|attribute| attribute.name().eq_ignore_ascii_case("id"))
+            .map(|attribute| attribute.value().to_owned())
+    });
+    let mut candidates: Vec<(NodeId, bool)> = current
+        .children()
+        .iter()
+        .map(|child| (*child, true))
+        .collect();
+    if let Some(parent) = current.parent()
+        && let Some(element) = document.node(parent)
+    {
+        for sibling in element.children() {
+            if *sibling != node {
+                candidates.push((*sibling, false));
+            }
+        }
+    }
+    for (candidate, direct) in candidates {
+        let Some(element) = document
+            .node(candidate)
+            .and_then(|current| current.data().as_element())
+        else {
+            continue;
+        };
+        if !element.name().eq_ignore_ascii_case("set") {
+            continue;
+        }
+        let attribute = |name: &str| {
+            element
+                .attributes()
+                .iter()
+                .find(|attribute| {
+                    attribute.name().eq_ignore_ascii_case(name)
+                        && (name != "href"
+                            || attribute
+                                .prefix()
+                                .is_none_or(|prefix| !prefix.eq_ignore_ascii_case("xlink")))
+                })
+                .map(|attribute| attribute.value())
+        };
+        let href = attribute("href").or_else(|| {
+            element
+                .attributes()
+                .iter()
+                .find(|attribute| {
+                    attribute.name().eq_ignore_ascii_case("href")
+                        && attribute
+                            .prefix()
+                            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("xlink"))
+                })
+                .map(|attribute| attribute.value())
+        });
+        let target_ok = match href.map(str::trim) {
+            Some(href) => {
+                let Some(fragment) = href.strip_prefix('#') else {
+                    continue;
+                };
+                let Some(id) = id.as_deref() else {
+                    continue;
+                };
+                fragment == id
+            }
+            None => direct,
+        };
+        if !target_ok {
+            continue;
+        }
+        let begins_at_zero = match attribute("begin").map(str::trim) {
+            None | Some("") => true,
+            Some(begin) => begin
+                .trim_end_matches('s')
+                .parse::<f32>()
+                .is_ok_and(|value| value == 0.0),
+        };
+        if !begins_at_zero {
+            continue;
+        }
+        let Some(name) = attribute("attributeName").map(str::trim) else {
+            continue;
+        };
+        let Some(value) = attribute("to") else {
+            continue;
+        };
+        if !name.is_empty() {
+            map.insert(name.to_ascii_lowercase(), value.to_owned());
+        }
+    }
 }
 
 /// Replaces `var(--name)` references in style values with custom properties.

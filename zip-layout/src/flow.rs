@@ -564,6 +564,7 @@ fn layout_block_inner(
             [content.x, content.y],
             content.width,
             content_height,
+            style.map(|style| style.get(zip_style::PropertyId::Color)),
         );
         flow.svg.extend(shapes);
     }

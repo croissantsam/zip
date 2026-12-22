@@ -201,7 +201,7 @@ pub(super) fn layout_root(
         behind: Vec::new(),
         ahead: Vec::new(),
     };
-    walker.walk(root, None, 16.0, root_matrix, true, None);
+    walker.walk(root, Some(root_style), 16.0, root_matrix, true, None);
     let mut ordered = Vec::with_capacity(walker.shapes.len() + 1);
     let background = root_style
         .get("background-color")

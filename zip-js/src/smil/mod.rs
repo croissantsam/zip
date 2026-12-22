@@ -126,6 +126,111 @@ pub(crate) fn install_lazy(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptErr
     })
 }
 
+/// Collects the animated presentation values of the document.
+///
+/// Each entry holds the raw node identifier, the lowercased attribute name and
+/// the value, with no duplicate for one node and attribute. The realm calls it
+/// before it closes so the host can paint the animated SVG tree.
+pub(crate) fn snapshot(scope: &mut PinScope<'_, '_>) -> Vec<(u32, String, String)> {
+    const SNAPSHOT: &str = r#"(function (zipHost) {
+  'use strict';
+  var doc = globalThis.document;
+  if (!doc || typeof doc.getElementsByTagName !== 'function') return '';
+  var names = ['animate', 'set', 'animateMotion', 'animateTransform', 'animateColor'];
+  var animations = [];
+  for (var i = 0; i < names.length; i += 1) {
+    var list = doc.getElementsByTagName(names[i]);
+    if (list && list.length) {
+      for (var j = 0; j < list.length; j += 1) animations.push(list[j]);
+    }
+  }
+  if (animations.length === 0) return '';
+  var ensure = zipHost.__zipInstallSmilLazy;
+  if (typeof ensure === 'function') {
+    try { ensure(); } catch (error) {}
+  }
+  var read = zipHost.__zipSvgAnimatedValue;
+  if (typeof read !== 'function') return '';
+  var out = [];
+  var seen = {};
+  for (var a = 0; a < animations.length; a += 1) {
+    var animation = animations[a];
+    var name = animation.localName === 'animateMotion'
+      ? 'transform'
+      : animation.getAttribute('attributeName');
+    if (!name) continue;
+    var href = animation.getAttribute('href');
+    if (href === null || href === undefined) {
+      try {
+        href = animation.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+      } catch (error) {}
+    }
+    var target = null;
+    if (href) {
+      if (String(href).charAt(0) === '#') {
+        var id = String(href).slice(1).replace(/\\(.)/g, '$1');
+        target = typeof doc.getElementById === 'function' ? doc.getElementById(id) : null;
+      }
+    } else {
+      target = animation.parentElement || animation.parentNode || null;
+    }
+    if (!target || typeof target.__node !== 'number') continue;
+    var key = target.__node + '|' + String(name).toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    var value = null;
+    try { value = read(target, name); } catch (error) { value = null; }
+    if (value === null || value === undefined) continue;
+    var text = String(value);
+    if (text === '') continue;
+    out.push(
+      target.__node +
+        '\t' +
+        String(name).toLowerCase() +
+        '\t' +
+        encodeURIComponent(text)
+    );
+  }
+  return out.join('\n');
+})"#;
+    let Some(text) = crate::js_modules::run_with_host_result(scope, SNAPSHOT) else {
+        return Vec::new();
+    };
+    let mut values = Vec::new();
+    for line in text.lines() {
+        let mut fields = line.splitn(3, '\t');
+        let (Some(node), Some(name), Some(value)) = (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        let Ok(node) = node.parse::<u32>() else {
+            continue;
+        };
+        values.push((node, name.to_owned(), percent_decode(value)));
+    }
+    values
+}
+
+/// Decodes the percent escapes of one encoded snapshot value.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).ok();
+            if let Some(byte) = hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
+                out.push(byte);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Runs the lazy SMIL installer from a prototype getter.
 fn install_lazy_binding(
     scope: &mut PinScope<'_, '_>,

@@ -92,6 +92,24 @@ impl Probe {
             .collect()
     }
 
+    /// Reports whether the document holds an SVG animation element.
+    pub(crate) fn has_animation(&self) -> bool {
+        const ANIMATIONS: [&str; 5] = [
+            "animate",
+            "set",
+            "animateMotion",
+            "animateTransform",
+            "animateColor",
+        ];
+        self.nodes.iter().any(|node| {
+            node.name.as_deref().map(local_name).is_some_and(|name| {
+                ANIMATIONS
+                    .iter()
+                    .any(|animation| name.eq_ignore_ascii_case(animation))
+            })
+        })
+    }
+
     /// Reports whether the document holds a `script` element that runs.
     ///
     /// A `script` inside a `template` never runs, so its subtree is skipped.

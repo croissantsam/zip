@@ -87,7 +87,8 @@ mod woff;
 
 pub use color::{Gradient, GradientStop, Radial};
 pub use font::FontSet;
-pub use page::{ImageSize, layout_page, layout_page_with_images};
+pub use page::{ImageSize, layout_page, layout_page_with_animations, layout_page_with_images};
+pub use svg::SvgAnimations;
 pub use types::{
     BODY_MARGIN, Background, BlendMode, BlockBox, BorderStyle, BoxShadow, Clip, ContainingBlock,
     CornerShape, Decoration, FilterOp, Glyph, ImageLayer, Layout, LineCap, LineJoin,

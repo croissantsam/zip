@@ -1,23 +1,11 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail svg/animations/animate-rewind-freeze-indefinite.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
 skip svg/animations/conditional-processing-01.html @wpt.svg-reftest 1 case not rendered: a page runs a script
-fail svg/animations/invalid-attribute-type-does-not-block-other-animations.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/animations/invalid-attribute-type-does-not-block-same-group-animation.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/animations/media-fragment-override-animation.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/animations/scripted/animateMotion-animated-line.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
 skip svg/animations/scripted/clear-mapped-animation.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
-fail svg/animations/stop-animation-01.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/animations/switch-animation-01.html @wpt.svg-reftest 1 case not rendered: a page runs a script
 skip svg/animations/switch-animation-02.html @wpt.svg-reftest 1 case not rendered: a page runs a script
-fail svg/animations/use-animate-display-none-symbol-2.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/animations/use-animate-display-none-symbol.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/animations/use-external-resource-animate-href.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/animations/use-external-resource-animate.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/animations/use-instance-animate-begin-element.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/animations/use-instance-animate-event-base.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/animations/use-instance-animate-inherits-begin.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/as-image/external-resource-data-url-import.sub.html @wpt.svg-reftest 1 case not rendered: a page needs a resource: url()
 skip svg/as-image/external-resource-data-url-sheet.sub.html @wpt.svg-reftest 1 case not rendered: a page needs a resource: url()
 skip svg/as-image/external-resource-inline-sheet.html @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <object>
@@ -81,10 +69,6 @@ skip svg/layout/svg-foreign-relayout-001.html @wpt.svg-reftest 1 case not render
 skip svg/layout/svg-foreign-relayout-002.html @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 fail svg/layout/svg-intrinsic-size-invalidation.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/layout/svg-intrinsic-size-min-size.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/layout/svg-use-symbol-animateMotion-print.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/layout/svg-use-symbol-animateTransform-print.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/layout/svg-use-symbol-opacity-print.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/layout/svg-use-symbol-path-print.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/layout/svg-with-percent-dimensions-relayout.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/linking/reftests/href-a-element-attr-change.html @wpt.svg-reftest 1 case not rendered: a page runs a script
 skip svg/linking/reftests/href-textPath-element.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
@@ -100,7 +84,6 @@ fail svg/painting/animated-dashoffset-odd-dasharray.html @wpt.svg-reftest the re
 fail svg/painting/clip-path-use-dynamic-update-line.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/painting/clip-path-use-dynamic-update.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/painting/color-mix-currentcolor-fill-stroke-repaint.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/painting/currentcolor-fill-stroke-repaint.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/painting/foreignObject-overflow.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 fail svg/painting/foreignObject-visible-overflow-negative-position.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/painting/inline-svg-resize-viewport-dependent-mask.html @wpt.svg-reftest the rendered page differs from its reference
@@ -123,9 +106,6 @@ skip svg/painting/reftests/paint-order-001.svg @wpt.svg-reftest 1 case not rende
 fail svg/painting/reftests/paint-order-002.svg @wpt.svg-reftest the rendered page differs from its reference
 skip svg/painting/reftests/paint-order-003.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/painting/reftests/paint-order-text-decorations.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-fail svg/painting/reftests/svg-percent-stroke-dasharray-line-viewbox-update.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/painting/reftests/svg-percent-stroke-dasharray-path-viewbox-update.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/painting/reftests/svg-percent-stroke-dasharray-rect-viewbox-update.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/painting/reftests/text-shadow-01.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/painting/reftests/text-shadow-02.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/painting/reftests/text-shadow-03.html @wpt.svg-reftest the rendered page differs from its reference

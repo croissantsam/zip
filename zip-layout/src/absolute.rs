@@ -759,6 +759,7 @@ fn layout_absolute_styled(
             [x + left_width + padding_left, y + top_width + padding_top],
             content_width,
             content_height,
+            style.map(|style| style.get(PropertyId::Color)),
         );
         flow.svg.extend(shapes);
     }

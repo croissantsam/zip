@@ -77,7 +77,10 @@ impl Page {
             .document
             .as_ref()
             .map(document_fingerprint)
-            .unwrap_or(0);
+            .unwrap_or(0)
+            ^ self
+                .svg_animations_revision
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15);
         if let Some(cached) = self.render_cache.borrow().as_ref()
             && cached.fingerprint == fingerprint
             && cached.viewport == self.viewport
@@ -247,7 +250,13 @@ impl Page {
                         images.insert(url, shared);
                     }
                 }
-                zip_layout::layout_page_with_images(document, self.viewport, &fonts, &sizes)
+                zip_layout::layout_page_with_animations(
+                    document,
+                    self.viewport,
+                    &fonts,
+                    &sizes,
+                    &self.svg_animations.borrow(),
+                )
             }
             None => zip_layout::Layout::default(),
         };

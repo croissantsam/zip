@@ -133,11 +133,16 @@ pub(crate) fn decode_svg_image(
     };
     let viewport = ViewportSize::new(render_size.0, render_size.1);
     let fonts = zip_layout::FontSet::new();
-    let layout = zip_layout::layout_page_with_images(
+    let animations = match effects.time {
+        Some(time) => snapshot_animations(&document, time),
+        None => zip_layout::SvgAnimations::default(),
+    };
+    let layout = zip_layout::layout_page_with_animations(
         &document,
         viewport,
         &fonts,
         &std::collections::HashMap::new(),
+        &animations,
     );
     let image = zip_paint::paint_svg_image(&layout, viewport)?;
     match crop {
@@ -151,6 +156,43 @@ pub(crate) fn decode_svg_image(
         )),
         None => Some(image),
     }
+}
+
+/// Computes the animated values of one SVG image at a fixed timeline time.
+///
+/// The SMIL engine of the script realm owns the timing model, so the image is
+/// paused at `time` in a small realm and its values are copied back.
+fn snapshot_animations(document: &Document, time: f64) -> zip_layout::SvgAnimations {
+    struct Host {
+        document: Option<Document>,
+        animations: zip_layout::SvgAnimations,
+    }
+    impl zip_js::ScriptHost for Host {
+        fn take_document(&mut self) -> Option<Document> {
+            self.document.take()
+        }
+        fn restore_document(&mut self, document: Document) {
+            self.document = Some(document);
+        }
+        fn set_svg_animations(&mut self, values: Vec<(u32, String, String)>) {
+            let mut animations = zip_layout::SvgAnimations::default();
+            for (node, name, value) in values {
+                animations.insert(node, &name, value);
+            }
+            self.animations = animations;
+        }
+    }
+    let mut host = Host {
+        document: Some(document.clone()),
+        animations: zip_layout::SvgAnimations::default(),
+    };
+    if let Ok(mut realm) = zip_js::ScriptRealm::open(&mut host) {
+        let script = format!(
+            "(function () {{\n  var root = document.documentElement;\n  if (!root || typeof root.pauseAnimations !== 'function') return;\n  root.pauseAnimations();\n  root.setCurrentTime({time});\n}})()"
+        );
+        let _ = realm.eval(&script);
+    }
+    host.animations
 }
 
 /// Reports whether a text looks like an XML SVG document.

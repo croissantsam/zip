@@ -282,12 +282,12 @@ fn render_page(
     font: Option<&[u8]>,
 ) -> Option<RgbaImage> {
     if is_svg_path(path) {
-        if probe.has_script() {
+        if probe.has_script() || probe.has_animation() {
             return script::render(suite, path, html, viewport, font, true);
         }
         return render_svg(suite, path, html, viewport);
     }
-    if probe.has_script() {
+    if probe.has_script() || probe.has_animation() {
         return script::render(suite, path, html, viewport, font, false);
     }
     render(suite, path, html, viewport, font)

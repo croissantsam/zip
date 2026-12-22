@@ -385,6 +385,24 @@ pub(crate) fn run_with_host(scope: &mut PinScope<'_, '_>, source: &str) -> Optio
     Some(())
 }
 
+/// Compiles a script that is a function expression with the private host
+/// object and returns its result converted to text.
+///
+/// The function may be called during realm shutdown, so it must not leave an
+/// exception to the caller.
+pub(crate) fn run_with_host_result(scope: &mut PinScope<'_, '_>, source: &str) -> Option<String> {
+    let host = host(scope)?;
+    let text = V8String::new(scope, source)?;
+    let script = v8::Script::compile(scope, text, None)?;
+    let value = script.run(scope)?;
+    let function = Local::<Function>::try_from(value).ok()?;
+    let result = function.call(scope, host.into(), &[host.into()])?;
+    if result.is_undefined() || result.is_null() {
+        return None;
+    }
+    Some(result.to_rust_string_lossy(scope))
+}
+
 /// Returns the compiled module `id` of the current context, if it exists.
 fn cached_module<'s>(scope: &mut PinScope<'s, '_>, id: &str) -> Option<Local<'s, Module>> {
     let index = context_index(scope)?;

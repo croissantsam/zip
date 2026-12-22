@@ -108,6 +108,8 @@ pub struct ScriptRequest {
     pub destination: String,
     /// The fetch mode, such as `no-cors`, `cors` or `same-origin`.
     pub mode: String,
+    /// The `charset` attribute of the script element, if it has one.
+    pub charset: Option<String>,
 }
 
 /// The function a host gives to load the source of an external script.
@@ -130,6 +132,14 @@ pub trait ScriptHost {
     ///
     /// It runs on every close, also after a failed open or a thrown script.
     fn restore_document(&mut self, document: Document);
+
+    /// Takes the animated SVG presentation values at the end of the realm.
+    ///
+    /// Each entry holds a raw node identifier, a lowercased attribute name and
+    /// an encoded value. A host that paints SVG stores them for layout.
+    fn set_svg_animations(&mut self, values: Vec<(u32, String, String)>) {
+        let _ = values;
+    }
 }
 
 /// A frame loader shared by the page and its realms.

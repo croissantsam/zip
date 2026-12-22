@@ -97,4 +97,13 @@ impl ScriptHost for Page {
         // The realm borrowed the document, so its history writes apply here.
         self.apply_window_writes();
     }
+
+    fn set_svg_animations(&mut self, values: Vec<(u32, String, String)>) {
+        let mut animations = zip_layout::SvgAnimations::default();
+        for (node, name, value) in values {
+            animations.insert(node, &name, value);
+        }
+        *self.svg_animations.borrow_mut() = animations;
+        self.svg_animations_revision = self.svg_animations_revision.wrapping_add(1);
+    }
 }

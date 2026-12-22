@@ -8,9 +8,9 @@ mod realm;
 mod render;
 
 pub(crate) use image_cache::ImageCache;
-pub(crate) use metrics::elapsed_us;
 pub use loaders::FontKind;
 pub use metrics::PageMetrics;
+pub(crate) use metrics::elapsed_us;
 
 use crate::blob::BlobStore;
 use crate::error::EngineError;
@@ -102,6 +102,8 @@ pub struct Page {
     pub(crate) image_cache: Rc<RefCell<image_cache::ImageCache>>,
     pub(crate) resource_bytes: RefCell<HashMap<String, Option<Vec<u8>>>>,
     pub(crate) render_cache: RefCell<Option<render::RenderCache>>,
+    pub(crate) svg_animations: RefCell<zip_layout::SvgAnimations>,
+    pub(crate) svg_animations_revision: u64,
     pub(crate) fonts_revision: u64,
     pub(crate) device_scale: f32,
     resource_loader: Option<ResourceLoader>,

@@ -13,6 +13,8 @@ pub(super) struct Effects {
     pub(super) target: Option<String>,
     /// Link parameters of a fragment directive.
     pub(super) params: HashMap<String, String>,
+    /// Temporal media fragment time in seconds, when one applies.
+    pub(super) time: Option<f64>,
 }
 
 /// Applies one decoded URL fragment to the document.
@@ -25,6 +27,13 @@ pub(super) fn apply_fragment(document: &mut Document, root: NodeId, fragment: &s
     for part in directive.split('&') {
         if let Some((name, value)) = parse_param(part) {
             effects.params.insert(name, value);
+        }
+    }
+    for part in before.split('&') {
+        if let Some(value) = part.strip_prefix("t=")
+            && let Some(time) = parse_media_time(value)
+        {
+            effects.time = Some(time);
         }
     }
     if before.is_empty() {
@@ -105,6 +114,26 @@ pub(super) fn apply_fragment(document: &mut Document, root: NodeId, fragment: &s
         }
     }
     effects
+}
+
+/// Parses one temporal media fragment value, such as `npt:3,3.01`.
+///
+/// The start of the range is the frame time. Both plain seconds and an `npt:`
+/// prefix are accepted; a colon form reads hours, minutes and seconds.
+fn parse_media_time(value: &str) -> Option<f64> {
+    let start = value.split(',').next()?.trim();
+    let start = start.strip_prefix("npt:").unwrap_or(start).trim();
+    if let Some((hours, rest)) = start.split_once(':') {
+        let (minutes, seconds) = rest.split_once(':').unwrap_or(("0", rest));
+        let hours = hours.parse::<f64>().ok()?;
+        let minutes = minutes.parse::<f64>().ok()?;
+        let seconds = seconds.parse::<f64>().ok()?;
+        return Some(hours * 3600.0 + minutes * 60.0 + seconds);
+    }
+    start
+        .parse::<f64>()
+        .ok()
+        .filter(|time| time.is_finite() && *time >= 0.0)
 }
 
 /// Applies the parameters of one `svgView(...)` specification.

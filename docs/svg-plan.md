@@ -12,8 +12,15 @@ From the `svg/` runs of 2026-12-22 at pin `3d7a5a5`; the totals live in the reco
 their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectations`:
 827 pass, 15 fail, 2 skip. The 743 reftests take their state from
 `zip-wpt-reftest --filter svg` and
-`tests/zip-expectations/wpt.svg-reftest.expectations`: 478 pass, 111 fail,
+`tests/zip-expectations/wpt.svg-reftest.expectations`: 498 pass, 91 fail,
 154 skip.
+
+- The `svg/animations` reftest cluster now passes. The realm sends its SMIL
+  animated presentation values to layout before it closes, an SVG image with a
+  temporal media fragment is paused at that time in a small realm, and a
+  simple `<set>` active at time zero covers external resources copied into a
+  `<use>` tree. `svg/painting` gained calculated dash arrays, inherited
+  `currentColor` for inline SVG and dash arrays that follow a viewBox change.
 
 - The reftests now run in their own runner and own expectation file. The
   harness still writes a `skip` line for each reftest because it does not
