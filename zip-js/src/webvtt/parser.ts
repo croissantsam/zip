@@ -37,6 +37,7 @@ export interface ParsedFile {
   valid: boolean;
   cues: ParsedCue[];
   regions: ParsedRegion[];
+  styles: string[];
 }
 
 // Normalizes the line endings, strips the byte order mark and replaces NUL.
@@ -50,7 +51,7 @@ export function normalizeVtt(text: string): string {
 }
 
 function emptyFile(valid: boolean): ParsedFile {
-  return { valid: valid, cues: [], regions: [] };
+  return { valid: valid, cues: [], regions: [], styles: [] };
 }
 
 function makeCue(id: string): ParsedCue {
@@ -88,7 +89,7 @@ function makeRegion(): ParsedRegion {
 type BlockResult =
   | { kind: 'cue'; cue: ParsedCue }
   | { kind: 'region'; region: ParsedRegion }
-  | { kind: 'style' }
+  | { kind: 'style'; text: string }
   | null;
 
 interface ParseState {
@@ -162,7 +163,7 @@ function collectBlock(state: ParseState, inHeader: boolean): BlockResult {
     return { kind: 'cue', cue: cue };
   }
   if (stylesheet) {
-    return { kind: 'style' };
+    return { kind: 'style', text: buffer };
   }
   if (region !== null) {
     parseRegionSettings(region, buffer);
@@ -207,6 +208,7 @@ export function parseWebVTT(text: string): ParsedFile {
   }
   const cues: ParsedCue[] = [];
   const regions: ParsedRegion[] = state.regions;
+  const styles: string[] = [];
   while (state.position < input.length) {
     const block = collectBlock(state, false);
     if (block !== null) {
@@ -214,11 +216,13 @@ export function parseWebVTT(text: string): ParsedFile {
         cues.push(block.cue);
       } else if (block.kind === 'region') {
         regions.push(block.region);
+      } else if (block.kind === 'style') {
+        styles.push(block.text);
       }
     }
     while (state.position < input.length && input.charAt(state.position) === '\n') {
       state.position += 1;
     }
   }
-  return { valid: true, cues: cues, regions: regions };
+  return { valid: true, cues: cues, regions: regions, styles: styles };
 }

@@ -66,6 +66,7 @@ mod page;
 mod svg_image;
 mod svg_resources;
 mod url;
+mod webvtt_render;
 mod window_host;
 
 /// Decodes a script body with the `charset` attribute of its element, when

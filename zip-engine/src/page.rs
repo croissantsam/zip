@@ -104,6 +104,8 @@ pub struct Page {
     pub(crate) render_cache: RefCell<Option<render::RenderCache>>,
     pub(crate) svg_animations: RefCell<zip_layout::SvgAnimations>,
     pub(crate) svg_animations_revision: u64,
+    pub(crate) webvtt_snapshot: RefCell<zip_js::WebVttSnapshot>,
+    pub(crate) webvtt_revision: u64,
     pub(crate) fonts_revision: u64,
     pub(crate) device_scale: f32,
     resource_loader: Option<ResourceLoader>,

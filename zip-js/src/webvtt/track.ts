@@ -120,20 +120,56 @@ function installTrackElement(): void {
     typeof globalThis.HTMLTrackElement === 'function'
       ? (globalThis.HTMLTrackElement as unknown as { prototype: object })
       : null;
-  if (constructor === null || constructor.prototype === null) {
+  const targets: object[] = [];
+  if (constructor !== null && constructor.prototype !== null) {
+    targets.push(constructor.prototype);
+  }
+  for (const name of ['HTMLElement', 'Element'] as const) {
+    const value = (globalThis as Record<string, unknown>)[name] as
+      | { prototype?: object }
+      | undefined;
+    if (
+      value !== undefined &&
+      value !== null &&
+      value.prototype !== undefined &&
+      value.prototype !== null &&
+      !targets.includes(value.prototype)
+    ) {
+      targets.push(value.prototype);
+    }
+  }
+  if (targets.length === 0) {
     return;
   }
-  const proto = constructor.prototype;
   const constants: Record<string, number> = { NONE: 0, LOADING: 1, LOADED: 2, ERROR: 3 };
   for (const [name, value] of Object.entries(constants)) {
-    Object.defineProperty(constructor, name, {
-      value: value,
-      enumerable: true,
-      configurable: false,
-    });
-    Object.defineProperty(proto, name, { value: value, enumerable: true, configurable: false });
+    if (constructor !== null) {
+      Object.defineProperty(constructor, name, {
+        value: value,
+        enumerable: true,
+        configurable: false,
+      });
+    }
+    for (const target of targets) {
+      if (Object.getOwnPropertyDescriptor(target, name) === undefined) {
+        Object.defineProperty(target, name, {
+          value: value,
+          enumerable: true,
+          configurable: false,
+        });
+      }
+    }
   }
-  defineElementAttribute(proto, 'track', function (this: unknown) {
+  const define = (
+    name: string,
+    getter: (this: unknown) => unknown,
+    setter?: (this: unknown, value: unknown) => void,
+  ): void => {
+    for (const target of targets) {
+      defineElementAttribute(target, name, getter, setter);
+    }
+  };
+  define('track', function (this: unknown) {
     const element = trackElement.call(this);
     if (element === null) {
       return undefined;
@@ -144,8 +180,7 @@ function installTrackElement(): void {
     }
     return trackData(element).track;
   });
-  defineElementAttribute(
-    proto,
+  define(
     'src',
     function (this: unknown) {
       const element = trackElement.call(this);
@@ -163,8 +198,7 @@ function installTrackElement(): void {
       startTrackLoad(element);
     },
   );
-  defineElementAttribute(
-    proto,
+  define(
     'kind',
     function (this: unknown) {
       const element = trackElement.call(this);
@@ -182,8 +216,7 @@ function installTrackElement(): void {
       setTrackKind(element, String(value));
     },
   );
-  defineElementAttribute(
-    proto,
+  define(
     'srclang',
     function (this: unknown) {
       const element = trackElement.call(this);
@@ -200,8 +233,7 @@ function installTrackElement(): void {
       setAttr(element, 'srclang', String(value));
     },
   );
-  defineElementAttribute(
-    proto,
+  define(
     'label',
     function (this: unknown) {
       const element = trackElement.call(this);
@@ -218,8 +250,7 @@ function installTrackElement(): void {
       setAttr(element, 'label', String(value));
     },
   );
-  defineElementAttribute(
-    proto,
+  define(
     'default',
     function (this: unknown) {
       const element = trackElement.call(this);
@@ -236,7 +267,7 @@ function installTrackElement(): void {
       setBoolAttr(element, 'default', value);
     },
   );
-  defineElementAttribute(proto, 'readyState', function (this: unknown) {
+  define('readyState', function (this: unknown) {
     const element = trackElement.call(this);
     if (element === null) {
       return undefined;

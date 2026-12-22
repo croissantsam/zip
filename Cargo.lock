@@ -1598,6 +1598,7 @@ name = "zip-engine"
 version = "0.1.0"
 dependencies = [
  "zip-base",
+ "zip-css",
  "zip-dom",
  "zip-js",
  "zip-layout",

@@ -308,9 +308,18 @@ impl Drop for ScriptRealm<'_> {
             let scope = &mut v8::ContextScope::new(scope, context);
             crate::smil::snapshot(scope)
         };
+        let webvtt = {
+            let mut isolate = self.isolate.borrow_mut();
+            let handle_scope = std::pin::pin!(v8::HandleScope::new(&mut *isolate));
+            let scope = &mut handle_scope.init();
+            let context = Local::new(scope, &self.context);
+            let scope = &mut v8::ContextScope::new(scope, context);
+            crate::webvtt::snapshot_active(scope)
+        };
         let session = crate::end();
         crate::realm::close_frame_realms();
         self.host.set_svg_animations(animations);
+        self.host.set_webvtt_snapshot(webvtt);
         if let Some(session) = session {
             self.host.restore_document(session.document);
         }

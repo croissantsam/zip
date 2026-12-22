@@ -10,6 +10,7 @@ import {
   TextTrack,
   addTrackToList,
   makeTextTrack,
+  refreshTrackActiveCues,
   trackListOf,
 } from './objects';
 
@@ -121,6 +122,7 @@ export function trackData(element: TreeNodeLike): TrackData {
   const language = attr(element, 'srclang') ?? '';
   const media = parentMedia(element);
   const track = makeTextTrack(kind, label, language, media);
+  track.__zipElement = element as object;
   if (boolAttr(element, 'default')) {
     track.__zipMode = 'showing';
   }
@@ -311,12 +313,16 @@ export function startTrackLoad(element: unknown): void {
         for (const regionRecord of parsed.regions) {
           regionMap.set(regionRecord.id, makeRegion(regionRecord));
         }
+        for (const styleText of parsed.styles) {
+          data.track.__zipStyles.push(styleText);
+        }
         for (const record of parsed.cues) {
           const cue = new VTTCue(record.startTime, record.endTime, record.text);
           applyCueRecord(cue, record, regionMap);
           data.track.addCue(cue);
         }
         data.readyState = 2;
+        refreshTrackActiveCues(data.track);
         fireTrackEvent(trackElement, 'load');
       });
     })

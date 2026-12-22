@@ -106,4 +106,9 @@ impl ScriptHost for Page {
         *self.svg_animations.borrow_mut() = animations;
         self.svg_animations_revision = self.svg_animations_revision.wrapping_add(1);
     }
+
+    fn set_webvtt_snapshot(&mut self, snapshot: zip_js::WebVttSnapshot) {
+        *self.webvtt_snapshot.borrow_mut() = snapshot;
+        self.webvtt_revision = self.webvtt_revision.wrapping_add(1);
+    }
 }

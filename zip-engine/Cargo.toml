@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 zip-base = { path = "../zip-base" }
+zip-css = { path = "../zip-css" }
 zip-dom = { path = "../zip-dom" }
 zip-js = { path = "../zip-js" }
 zip-layout = { path = "../zip-layout" }

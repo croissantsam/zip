@@ -80,7 +80,8 @@ impl Page {
             .unwrap_or(0)
             ^ self
                 .svg_animations_revision
-                .wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            ^ self.webvtt_revision.wrapping_mul(0x517c_c1b7_2722_0a95);
         if let Some(cached) = self.render_cache.borrow().as_ref()
             && cached.fingerprint == fingerprint
             && cached.viewport == self.viewport
@@ -121,8 +122,13 @@ impl Page {
                 let external_svg = crate::svg_resources::has_external_svg_reference(original)
                     && self.resource_loader.is_some();
                 let srcset = uses_srcset(original);
-                let document = if external_svg || srcset {
+                let webvtt = self.webvtt_snapshot.borrow().clone();
+                let has_cues = !webvtt.cues.is_empty();
+                let document = if external_svg || srcset || has_cues {
                     let mut copy = original.clone();
+                    if has_cues {
+                        crate::webvtt_render::decorate(&mut copy, &webvtt);
+                    }
                     if external_svg && let Some(loader) = self.resource_loader.as_ref() {
                         let load = |url: &str| (loader.0)(url);
                         crate::svg_resources::inline_external_svg_resources(&mut copy, &load);

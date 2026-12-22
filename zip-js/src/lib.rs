@@ -109,6 +109,10 @@ pub use net::{
     RequestMode, Response, ResponsePart,
 };
 pub use realm::{ScriptAbort, ScriptEvaluation, ScriptRealm};
+pub use webvtt::{
+    WebVttCue, WebVttNode, WebVttNodeKind, WebVttNumber, WebVttRegionData, WebVttSnapshot,
+    WebVttTrackStyle,
+};
 pub use window::{WindowError, WindowHost};
 
 pub(crate) use eval::{eval_in_scope, initialize_v8};

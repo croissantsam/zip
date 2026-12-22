@@ -265,6 +265,17 @@ beside a CSS-only reference page, so this phase is the prerequisite for phase
   skip/fail; no "unsupported area" blanket skip remains.
 - Gate: run `webvtt/rendering/` by directory after each supporting change and
   keep the phase 4 families green.
+- **Status (phase 4–5 bridge):** active cues are snapped from the script realm
+  into the engine (`WebVttSnapshot`) and painted as synthetic `.zip-cue`
+  boxes; `<track>` loading works in the reftest runner through the local suite
+  network. Current `processing-model` run: **167 pass, 32 fail, 55 skip** of
+  254 cases. The remaining failures are named in
+  `wpt.webvtt-reftest.expectations` (vertical/bidi cues, mixed explicit line
+  overlap, wrapped-cue line counts, white-space wrapped cases, `::cue-region`,
+  inherited media values, one region anchor pixel, `cue_too_long`,
+  `media_404_omit_subtitles`, `media_height_19`, `size_99`, and
+  `cue-region` selectors). The 55 skips are mostly scripted pages (timed cues,
+  DOM overrides, animations) plus `<audio>`, `iframe` and `url()` cases.
 
 ## Phase 6: convergence to 100 %
 

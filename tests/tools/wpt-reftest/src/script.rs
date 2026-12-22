@@ -11,13 +11,18 @@
 //! of the engine. No socket is opened. A page script that loops forever is
 //! stopped by a watchdog and keeps the `script` skip.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
-use zip_engine::{Page, RgbaImage, ScriptAbort, ScriptRealm, ScriptRequest, ViewportSize};
+use zip_engine::{
+    NetError, Network, Page, Request, RequestId, Response, RgbaImage, ScriptAbort, ScriptRealm,
+    ScriptRequest, ViewportSize,
+};
 
 mod loader;
 mod prelude;
@@ -87,6 +92,80 @@ impl Drop for Watchdog {
     }
 }
 
+/// A network that answers the suite origin from the suite checkout.
+struct SuiteNetwork {
+    suite: PathBuf,
+    next: AtomicU64,
+    finished: Mutex<Vec<(RequestId, Result<Response, NetError>)>>,
+}
+
+impl SuiteNetwork {
+    fn new(suite: PathBuf) -> Self {
+        Self {
+            suite,
+            next: AtomicU64::new(0),
+            finished: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl Network for SuiteNetwork {
+    fn start(&self, request: Request) -> RequestId {
+        let id = RequestId::new(self.next.fetch_add(1, Ordering::Relaxed) + 1);
+        let result = self.respond(&request.url);
+        if let Ok(mut finished) = self.finished.lock() {
+            finished.push((id, result));
+        }
+        id
+    }
+
+    fn take_finished(&self, into: &mut Vec<(RequestId, Result<Response, NetError>)>) {
+        if let Ok(mut finished) = self.finished.lock() {
+            into.append(&mut finished);
+        }
+    }
+
+    fn cancel(&self, _id: RequestId) {}
+}
+
+impl SuiteNetwork {
+    fn respond(&self, url: &str) -> Result<Response, NetError> {
+        let Some(rest) = url.strip_prefix(SUITE_ORIGIN) else {
+            return Err(NetError::Failed("outside the suite".to_owned()));
+        };
+        let rest = rest.split('#').next().unwrap_or(rest);
+        let rest = rest.split('?').next().unwrap_or(rest);
+        let decoded = rest.replace("%20", " ");
+        let path = self.suite.join(decoded.trim_start_matches('/'));
+        let body = std::fs::read(&path)
+            .map_err(|error| NetError::Failed(format!("{}: {error}", path.display())))?;
+        let content_type = match path.extension().and_then(|value| value.to_str()) {
+            Some("vtt") => "text/vtt",
+            Some("css") => "text/css",
+            Some("js") => "text/javascript",
+            Some("html") => "text/html",
+            Some("png") => "image/png",
+            Some("jpg") | Some("jpeg") => "image/jpeg",
+            Some("svg") => "image/svg+xml",
+            Some("woff") => "font/woff",
+            Some("woff2") => "font/woff2",
+            Some("ttf") => "font/ttf",
+            Some("mp4") => "video/mp4",
+            Some("webm") => "video/webm",
+            _ => "application/octet-stream",
+        };
+        Ok(Response {
+            status: 200,
+            status_text: "OK".to_owned(),
+            headers: vec![("content-type".to_owned(), content_type.to_owned())],
+            body,
+            url: url.to_owned(),
+            redirected: false,
+            url_list: vec![url.to_owned()],
+        })
+    }
+}
+
 /// Renders a page after running its scripts, or returns `None` when a script
 /// cannot finish and the page keeps the `script` skip.
 pub(crate) fn render(
@@ -122,6 +201,7 @@ pub(crate) fn render(
             local.as_deref().unwrap_or(url),
         )
     })));
+    page.set_network(Some(Box::new(SuiteNetwork::new(suite.to_path_buf()))));
     let script_suite = suite.to_path_buf();
     page.set_script_loader(Some(Box::new(move |request: &ScriptRequest| {
         load_script(&script_suite, request)
@@ -160,7 +240,7 @@ pub(crate) fn render(
     if wait {
         let mut idle = 0usize;
         for _ in 0..MAX_FRAMES {
-            let _ = realm.pump();
+            let pumped = realm.pump();
             let ticked = realm
                 .eval("globalThis[Symbol.for('zip.window.state')].reftest.tick();")
                 .ok()
@@ -173,13 +253,16 @@ pub(crate) fn render(
                 wait = false;
                 break;
             }
-            if ticked == "1" {
+            if ticked == "1" || pumped > 0 {
                 idle = 0;
             } else {
                 idle += 1;
-                if idle >= 4 {
+                if idle >= 50 {
                     break;
                 }
+                // Network responses arrive on a worker thread. Give the
+                // response a turn before counting another idle frame.
+                thread::sleep(Duration::from_millis(2));
             }
         }
         if wait {

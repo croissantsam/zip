@@ -1,6 +1,7 @@
 // The text track objects: `TextTrack`, `TextTrackList`, `TextTrackCueList`
 // and the factories the track element uses.
 
+import { host as zipHost } from 'zip:host';
 import { TextTrackCue } from './cues';
 import {
   INTERNAL,
@@ -86,9 +87,11 @@ export class TextTrack extends EventTarget {
   declare __zipCues: TextTrackCue[];
   declare __zipCueList: TextTrackCueList;
   declare __zipActiveList: TextTrackCueList;
+  declare __zipStyles: string[];
   declare __zipOnCueChange: unknown;
   declare __zipCueChangeListener: unknown;
   declare __zipMedia: object | null;
+  declare __zipElement: object | null;
 
   constructor(token?: symbol, kind?: string, label?: string, language?: string) {
     super();
@@ -104,9 +107,11 @@ export class TextTrack extends EventTarget {
     this.__zipCues = [];
     this.__zipCueList = new TextTrackCueList(INTERNAL);
     this.__zipActiveList = new TextTrackCueList(INTERNAL);
+    this.__zipStyles = [];
     this.__zipOnCueChange = null;
     this.__zipCueChangeListener = null;
     this.__zipMedia = null;
+    this.__zipElement = null;
   }
 
   addCue(cue: TextTrackCue): void {
@@ -209,6 +214,10 @@ export function makeTextTrack(
   const track = new TextTrack(INTERNAL, kind, label, language);
   track.__zipMedia = media;
   return track;
+}
+
+export function refreshTrackActiveCues(track: TextTrack): void {
+  track.activeCuesAt(trackMediaTime(track));
 }
 
 export function mediaTrackList(media: object): TextTrackList | null {
@@ -350,7 +359,20 @@ export function installTrackAccessors(): void {
     },
     function (this: unknown, value: unknown) {
       const track = this as TextTrack;
+      const previous = track.__zipMode;
       track.__zipMode = enumValue(value, TRACK_MODES, track.__zipMode);
+      if (track.__zipMode !== previous) {
+        if (track.__zipMode !== 'disabled' && track.__zipElement !== null) {
+          const hook = (zipHost as unknown as { __zipStartTrackLoad?: unknown })
+            .__zipStartTrackLoad;
+          if (typeof hook === 'function') {
+            try {
+              (hook as (element: unknown) => void)(track.__zipElement);
+            } catch (error) {}
+          }
+        }
+        track.activeCuesAt(trackMediaTime(track));
+      }
     },
   );
   defineAttribute(TextTrack.prototype, 'cues', function (this: unknown) {

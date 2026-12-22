@@ -21,6 +21,7 @@ export {
   addTrackToList,
   makeTextTrack,
   makeTextTrackList,
+  refreshTrackActiveCues,
   trackListOf,
 } from './tracks';
 

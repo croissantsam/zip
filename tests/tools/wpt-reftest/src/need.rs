@@ -55,6 +55,11 @@ pub(super) fn page_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need>
 fn element_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
     let mut present = None;
     for (name, source) in probe.resource_sources() {
+        // The engine paints `<video>` boxes and their WebVTT cue boxes, so a
+        // video with local sources can reach the comparison.
+        if name.eq_ignore_ascii_case("video") {
+            continue;
+        }
         // An `iframe` with no `src`, or with an `about:blank` one, loads an
         // empty document, so it paints no content of its own. The engine lays
         // out and paints its box, so the case can reach the comparison.

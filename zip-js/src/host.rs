@@ -140,6 +140,12 @@ pub trait ScriptHost {
     fn set_svg_animations(&mut self, values: Vec<(u32, String, String)>) {
         let _ = values;
     }
+
+    /// Takes the active WebVTT cues and track style blocks at the end of the
+    /// realm, for the next render.
+    fn set_webvtt_snapshot(&mut self, snapshot: crate::WebVttSnapshot) {
+        let _ = snapshot;
+    }
 }
 
 /// A frame loader shared by the page and its realms.
