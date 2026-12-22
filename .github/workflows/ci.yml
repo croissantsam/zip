@@ -23,6 +23,11 @@ env:
   RUSTC_WRAPPER: sccache
   CARGO_INCREMENTAL: "0"
 
+# Every job is selectable in a manual run with `job=<job-id>` (empty runs all).
+# Keep this condition on every new job:
+#   if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == '<job-id>' }}
+# A job that runs only on another event combines that event with the manual
+# selection, as conformance-wpt-longtail does.
 jobs:
   rust:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'rust' }}

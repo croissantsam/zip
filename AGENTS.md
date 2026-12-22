@@ -232,6 +232,39 @@ test here. When no suite case covers a behavior, record the gap in
 
 See `docs/07-testing.md` (§16) for the full rules.
 
+## CI on a branch
+
+An agent tests its own work in CI without pushing to `main`. The workflow
+runs on every branch push, and `workflow_dispatch` can run one job alone:
+
+```sh
+git checkout -b agent/mon-sujet
+git push -u origin agent/mon-sujet          # all jobs on the branch
+gh workflow run ci.yml --ref agent/mon-sujet -f job=conformance-wpt-html
+gh run list --branch agent/mon-sujet --limit 5
+gh run watch <run-id>
+gh run download <run-id> -n wpt-html-results
+```
+
+The `job` input takes a job id from `.github/workflows/ci.yml`: `rust`,
+`typescript`, `conformance`, `conformance-wpt`, `conformance-wpt-url`,
+`conformance-wpt-dom`, `conformance-wpt-domparsing`, `conformance-wpt-html`,
+`conformance-wpt-mathml`, `conformance-wpt-areas`,
+`conformance-wpt-longtail`, `c-abi` or `benchmark`. An empty `job` runs all
+jobs. The branch must contain the current workflow file; rebase on `main`
+first when it does not.
+
+Every job in `.github/workflows/ci.yml` must stay selectable. A new job
+needs the condition below and its id added to this list, so future work keeps
+the same branch-only CI path:
+
+```yaml
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == '<job-id>' }}
+```
+
+A job that runs only on another event combines that event with the manual
+selection, as `conformance-wpt-longtail` does with `schedule`.
+
 ## CSS reftest work loop
 
 For CSS work only (`zip-style`, `zip-layout`, `zip-paint` and `css/` reftests),
@@ -294,7 +327,7 @@ Zip is developed by AI agents. Follow these rules in every task:
 - Keep files near 200–400 lines. Split by responsibility, not mechanically.
 - If the CPU is fully in use, do not start more heavy local runs. Use the
   GitHub Actions CI workflow (`.github/workflows/ci.yml`) for checks and test
-  runs instead.
+  runs instead. Push a branch and select one job; see "CI on a branch" below.
 - Update the local `AGENTS.md` when an interface, invariant or test command
   changes. When a local `AGENTS.md` is an index over `agents/*.md` topic
   files, update only the topic file that owns the invariant.

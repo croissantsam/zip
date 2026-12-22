@@ -164,7 +164,10 @@ WPT `.idl` file or the generator; `build.rs` watches those inputs so
 file by hand. CI runs `npm ci`, `npm run build`, `npm run check`, `npm run
 lint`, `npm run format:check` and `npm run typecheck` in `zip-js/` in the
 `typescript` job of `.github/workflows/ci.yml`; the Rust jobs install Node
-through `.github/actions/setup-node` before they build.
+through `.github/actions/setup-node` before they build. To check TypeScript on
+a branch only, push the branch or run
+`gh workflow run ci.yml --ref <branch> -f job=typescript`; for the harness
+jobs use `job=conformance-wpt-dom` or `job=conformance-wpt-html`.
 
 ## Tests: level 3 only
 
