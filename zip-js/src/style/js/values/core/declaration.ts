@@ -1,5 +1,6 @@
 import { DECLS, ELEMENTS, RULE_DECLS, RULE_DECL_RULES, SVG_DEFS, SVG_NS } from './state';
 import { normalizeSvgSpecified } from './normalize-svg';
+import { normalizeColor } from './normalize-color';
 import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
@@ -119,6 +120,22 @@ var KEYWORD_PROPERTIES: Record<string, string> = {
   'word-wrap': 'normal break-word anywhere',
 };
 
+// Color properties. `single` takes one color, `list` takes one to four
+// colors for the border sides, and `caret` also takes the two-value form
+// `<color> [auto | <color>]?` plus a lone `auto`.
+var COLOR_PROPERTIES: Record<string, string> = {
+  'background-color': 'single',
+  'border-bottom-color': 'list',
+  'border-color': 'list',
+  'border-left-color': 'list',
+  'border-right-color': 'list',
+  'border-top-color': 'list',
+  'caret-color': 'caret',
+  'column-rule-color': 'single',
+};
+
+var MODERN_COLOR_FUNCTION = /^(?:lab|lch|oklab|oklch|color-mix|light-dark|device-cmyk)\(/i;
+
 var WIDE_KEYWORDS: Record<string, boolean> = {
   inherit: true,
   initial: true,
@@ -153,6 +170,79 @@ function checkKeyword(name: string, text: string): string | null | undefined {
     if (words[index] === lower) return lower;
   }
   return null;
+}
+
+function balanced(text: string): boolean {
+  var depth = 0;
+  for (var index = 0; index < text.length; index++) {
+    var ch = text.charAt(index);
+    if (ch === '(') depth++;
+    else if (ch === ')') {
+      depth--;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
+function colorTokens(text: string): string[] {
+  var parts: string[] = [];
+  var current = '';
+  var depth = 0;
+  for (var index = 0; index < text.length; index++) {
+    var ch = text.charAt(index);
+    if (ch === '(') depth++;
+    else if (ch === ')' && depth > 0) depth--;
+    if (depth === 0 && /\s/.test(ch)) {
+      if (current !== '') {
+        parts.push(current);
+        current = '';
+      }
+      continue;
+    }
+    current += ch;
+  }
+  if (current !== '') parts.push(current);
+  return parts;
+}
+
+function checkColorToken(token: string): string | null {
+  if (!balanced(token)) return null;
+  var normalized = normalizeColor(token);
+  if (normalized !== null) return normalized;
+  if (MODERN_COLOR_FUNCTION.test(token)) return token;
+  return null;
+}
+
+function checkColor(name: string, text: string): string | null | undefined {
+  var mode = COLOR_PROPERTIES[name];
+  if (mode === undefined) return undefined;
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/.test(lower)) return text;
+  if (mode === 'single') return checkColorToken(text);
+  var tokens = colorTokens(text);
+  if (tokens.length === 0) return null;
+  if (mode === 'caret') {
+    if (tokens.length > 2) return null;
+    if (tokens[0]!.toLowerCase() === 'auto') {
+      return tokens.length === 1 ? 'auto' : null;
+    }
+    var first = checkColorToken(tokens[0]!);
+    if (first === null) return null;
+    if (tokens.length === 1) return first;
+    if (tokens[1]!.toLowerCase() === 'auto') return first + ' auto';
+    var second = checkColorToken(tokens[1]!);
+    return second === null ? null : first + ' ' + second;
+  }
+  if (tokens.length > 4) return null;
+  var parts: string[] = [];
+  for (var index = 0; index < tokens.length; index++) {
+    var value = checkColorToken(tokens[index]!);
+    if (value === null) return null;
+    parts.push(value);
+  }
+  return parts.join(' ');
 }
 
 function checkNumber(name: string, text: string): string | null | undefined {
@@ -199,6 +289,8 @@ export function prepareDeclaration(
   if (keyword !== undefined) return keyword;
   var numeric = checkNumber(name, text);
   if (numeric !== undefined) return numeric;
+  var color = checkColor(name, text);
+  if (color !== undefined) return color;
   var def = SVG_DEFS[name];
   if (def === undefined) return text;
   var isSvg = element !== null && element !== undefined && element.namespaceURI === SVG_NS;

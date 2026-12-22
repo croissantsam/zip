@@ -59,7 +59,8 @@ export var PROPERTIES = (
   'caret-color accent-color text-decoration-thickness text-underline-offset text-emphasis ' +
   'text-emphasis-color text-emphasis-position text-emphasis-style ' +
   '-webkit-text-fill-color -webkit-text-stroke-color -webkit-text-stroke-width ' +
-  'background-clip background-origin background-repeat background-size background-position background-attachment'
+  'background-clip background-origin background-repeat background-size background-position background-attachment ' +
+  'border-top-color border-right-color border-bottom-color border-left-color'
 ).split(' ');
 
 export var NAME = /^(--[a-z0-9_-]+|-?-?[a-z][a-z0-9-]*)$/;
