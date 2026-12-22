@@ -94,6 +94,15 @@ function collectTimestamp(cursor: Cursor): number | null {
   return value1 * 3600 + value2 * 60 + value3 + millis / 1000;
 }
 
+export function parseTimestampText(text: string): number | null {
+  const cursor: Cursor = { input: text, position: 0 };
+  const seconds = collectTimestamp(cursor);
+  if (seconds === null || cursor.position !== text.length) {
+    return null;
+  }
+  return seconds;
+}
+
 export function parsePercentageString(value: string): number | null {
   if (!/^\d+(?:\.\d+)?%$/.test(value)) {
     return null;
@@ -225,11 +234,7 @@ function parseCueSetting(
   }
 }
 
-function parseSettings(
-  cue: ParsedCue,
-  remainder: string,
-  regions: ParsedRegion[],
-): void {
+function parseSettings(cue: ParsedCue, remainder: string, regions: ParsedRegion[]): void {
   for (const setting of remainder.split(SPACE_SPLIT)) {
     const colon = setting.indexOf(':');
     if (colon <= 0 || colon === setting.length - 1) {
@@ -266,11 +271,7 @@ export function parseCueTimingsAndSettings(
   return true;
 }
 
-export function applyRegionSetting(
-  region: ParsedRegion,
-  name: string,
-  value: string,
-): void {
+export function applyRegionSetting(region: ParsedRegion, name: string, value: string): void {
   switch (name) {
     case 'id':
       region.id = value;

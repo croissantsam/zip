@@ -11,7 +11,7 @@ layout and paint inside the engine; the shell and `zip-ffi` see nothing new.
 
 At pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`, `webvtt/` holds 328
 in-scope test files, and the record in
-[`conformance-status.md`](conformance-status.md) shows 68 pass, 6 fail and
+[`conformance-status.md`](conformance-status.md) shows 72 pass, 2 fail and
 254 skip. Take new counts from a new run.
 
 The 328 files split into two groups that need different runners:
@@ -20,7 +20,7 @@ The 328 files split into two groups that need different runners:
 |---|---:|---|---|
 | `api/` testharness HTML | 25 | 23 pass, 2 fail | `non-visible-cue-with-region` needs media playback time; `cue-pseudo-parsing` needs `::cue` selectors |
 | `parsing/file-parsing/` testharness HTML | 43 | 43 pass, 0 fail | done in phase 2 |
-| `parsing/cue-text-parsing/` testharness HTML | 6 | 2 pass, 4 fail | full cue text tokenizer, entity table and tree builder |
+| `parsing/cue-text-parsing/` testharness HTML | 6 | 6 pass, 0 fail | done in phase 3 |
 | `rendering/` reftests | 254 | skip | reftest scope, video frame paint, `::cue` |
 
 `webvtt/api/idlharness.window.js` and 10 non-testharness documents (crashtests
@@ -181,6 +181,12 @@ The largest block: 43 files, all timing out today.
 
 ## Phase 3: cue text parsing and `getCueAsHTML`
 
+**State:** done. The cue text tokenizer and tree builder are in
+`zip-js/src/webvtt/cue-html.ts`, with HTML character reference matching in
+`cue-entities.ts` through the engine's HTML fragment parser; all 6
+`parsing/cue-text-parsing/` files and 79 checks pass, including Trusted Types.
+The two remaining `api/` files wait for phase 4.
+
 Six files, 79 checks, and the last dependency of `getCueAsHTML`.
 
 - **Cue text parser:** tokenise the cue payload; tags `c` (class), `i`, `b`,
@@ -276,7 +282,7 @@ beside a CSS-only reference page, so this phase is the prerequisite for phase
 | 0. Scope and record | both webvtt runs, compare | one owning runner per file, reasons recorded, record and AGENTS updated |
 | 1. API surface | `webvtt/api/` 25 files, idlharness | done: 23 of 25 API HTML pass, `idlharness` passes; two API files wait for phase 4 and media time |
 | 2. File parser and tracks | `parsing/file-parsing/` 43 files | done: all 43 pass; invalid signatures fire `error` |
-| 3. Cue text | `parsing/cue-text-parsing/` 6 files | tags, entities, timestamps and `getCueAsHTML` pass |
+| 3. Cue text | `parsing/cue-text-parsing/` 6 files | done: 6 files, 79 checks pass |
 | 4. Cue layout and `::cue` | rendering families by directory, Chromium sample | cue boxes match their references |
 | 5. Video paint and reftests | `--filter webvtt` full mapping | reftest scope runs with named reasons, no blanket skip |
 | 6. Convergence | both full runs, record | 328 of 328 pass, 100 % |

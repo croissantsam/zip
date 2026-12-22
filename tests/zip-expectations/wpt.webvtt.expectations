@@ -3,10 +3,6 @@ suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 fail webvtt/api/VTTRegion/non-visible-cue-with-region.html @wpt.webvtt 1 tests, 0 passed, 0 failed, 1 timed out, 0.3s
 fail webvtt/api/cue-pseudo-parsing.html @wpt.webvtt 8 tests, 5 passed, 3 failed, 0 timed out, 0.1s
-fail webvtt/parsing/cue-text-parsing/tests/entities.html @wpt.webvtt 25 tests, 15 passed, 10 failed, 0 timed out, 0.8s
-fail webvtt/parsing/cue-text-parsing/tests/tags.html @wpt.webvtt 28 tests, 10 passed, 18 failed, 0 timed out, 2.2s
-fail webvtt/parsing/cue-text-parsing/tests/timestamps.html @wpt.webvtt 10 tests, 4 passed, 6 failed, 0 timed out, 0.4s
-fail webvtt/parsing/cue-text-parsing/tests/tree-building.html @wpt.webvtt 10 tests, 6 passed, 4 failed, 0 timed out, 0.4s
 skip webvtt/rendering/cues-with-video/processing-model/basic-cue-rendering-expected.html @wpt.webvtt 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip webvtt/rendering/cues-with-video/processing-model/basic-cue-rendering.html @wpt.webvtt 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip webvtt/rendering/cues-with-video/processing-model/navigate_cue_position-1.html @wpt.webvtt 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

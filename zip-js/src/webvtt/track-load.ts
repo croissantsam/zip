@@ -191,11 +191,7 @@ function makeRegion(record: ParsedRegion): VTTRegion {
   return region;
 }
 
-function applyCueRecord(
-  cue: VTTCue,
-  record: ParsedCue,
-  regions: Map<string, VTTRegion>,
-): void {
+function applyCueRecord(cue: VTTCue, record: ParsedCue, regions: Map<string, VTTRegion>): void {
   cue.__zipId = record.id;
   cue.__zipRegion = record.region === null ? null : (regions.get(record.region) ?? null);
   cue.__zipVertical = record.vertical;
