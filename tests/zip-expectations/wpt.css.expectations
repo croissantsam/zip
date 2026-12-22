@@ -1476,11 +1476,6 @@ fail css/css-counter-styles/counter-style-at-rule/system-syntax.html @wpt.css 16
 fail css/css-counter-styles/cssom/cssom-name-setter-case.html @wpt.css 17 tests, 0 passed, 17 failed, 0 timed out, 0.2s
 fail css/css-counter-styles/idlharness.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail css/css-counter-styles/predefined-counter-style-names-parsing.html @wpt.css 210 tests, 55 passed, 155 failed, 0 timed out, 0.8s
-fail css/css-device-adapt/viewport-clamp-initial-scale-to-max.tentative.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail css/css-device-adapt/viewport-clamp-initial-scale-to-min.tentative.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail css/css-device-adapt/viewport-user-scalable-no-clamp-to-max.tentative.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail css/css-device-adapt/viewport-user-scalable-no-clamp-to-min.tentative.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail css/css-device-adapt/viewport-user-scalable-no-wide-content.tentative.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail css/css-display/accessibility/display-contents-role-and-label.html @wpt.css 112 tests, 0 passed, 112 failed, 0 timed out, 6.3s
 fail css/css-display/accessibility/display-contents-widget-container-roles.html @wpt.css 93 tests, 0 passed, 93 failed, 0 timed out, 2.3s
 fail css/css-display/animations/display-interpolation-none.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s

@@ -4,8 +4,50 @@
 
 import { host as zipHost } from 'zip:host';
 import { windowState } from '../../../shared/window-state';
+import { initialScaleOf, parseMetaViewport } from '../../../shared/meta-viewport';
 import { setViewportSize, viewportOf } from '../../../shared/viewport';
 import { Viewport, VisualViewport, createViewport, createVisualViewport } from './viewport';
+
+// Reads the `content` of the first `<meta name="viewport">` in the document.
+function metaViewportContent(): string | null {
+  var documentObject = (
+    globalThis as unknown as {
+      document?: { querySelectorAll?: (selector: string) => ArrayLike<Element> };
+    }
+  ).document;
+  if (
+    documentObject === undefined ||
+    documentObject === null ||
+    typeof documentObject.querySelectorAll !== 'function'
+  ) {
+    return null;
+  }
+  var metas = documentObject.querySelectorAll('meta');
+  for (var index = 0; index < metas.length; index += 1) {
+    var meta = metas[index] as Element;
+    var name = typeof meta.getAttribute === 'function' ? meta.getAttribute('name') : null;
+    if (name === null || name === undefined || String(name).toLowerCase() !== 'viewport') {
+      continue;
+    }
+    var content = typeof meta.getAttribute === 'function' ? meta.getAttribute('content') : null;
+    return content === null || content === undefined ? '' : String(content);
+  }
+  return null;
+}
+
+// A top-level page with `<meta name="viewport">` takes the clamped initial
+// scale. The realm is created before the document is parsed, so this runs on
+// the first `visualViewport` read and retries while the meta is absent.
+function applyMetaViewport(): void {
+  if (windowState(globalThis)['metaViewportApplied'] === true) return;
+  var frameElement = (globalThis as unknown as { frameElement?: unknown }).frameElement;
+  if (frameElement !== undefined && frameElement !== null) return;
+  var content = metaViewportContent();
+  if (content === null) return;
+  var record = viewportOf(globalThis);
+  record.scale = initialScaleOf(parseMetaViewport(content), record.width, record.height);
+  windowState(globalThis)['metaViewportApplied'] = true;
+}
 
 function install(): void {
   if ((zipHost.__zipViewportInstalled as unknown as boolean) === true) {
@@ -50,6 +92,7 @@ function install(): void {
 
   Object.defineProperty(globalThis, 'visualViewport', {
     get: function (): unknown {
+      applyMetaViewport();
       var state = windowState(globalThis);
       var existing = state['visualViewport'];
       if (existing !== undefined && existing !== null && typeof existing === 'object') {

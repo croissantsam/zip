@@ -32,7 +32,10 @@
   segment by default, and one segment per side of each display feature in the
   window state under `displayFeatures`; the harness
   `test_driver.set_display_features` writes that list and refreshes the
-  viewport-segments media queries.
+  viewport-segments media queries. On the first `visualViewport` read of a
+  top-level page, the first `<meta name="viewport">` sets `scale` to its
+  initial scale clamped into `[minimum-scale, maximum-scale]`
+  (`src/shared/meta-viewport.ts`).
   `getComputedStyle(element)` answers a read-only
   declaration with `display`, `visibility`, `color` and `content-visibility`:
   `display` is `none` for a hidden element except `hidden=until-found`, which
