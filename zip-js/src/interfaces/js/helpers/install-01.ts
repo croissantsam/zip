@@ -578,11 +578,17 @@ setter(Element.prototype, 'commandForElement', function (value) {
 
 getter(Element.prototype, 'checked', function () {
   if (isMenuCheckable(this)) return menuChecked(this);
-  return undefined;
+  if (this.localName !== 'input') return undefined;
+  return checkedOf(this);
 });
 
 setter(Element.prototype, 'checked', function (value) {
-  if (isMenuCheckable(this)) menuSetChecked(this, value);
+  if (isMenuCheckable(this)) {
+    menuSetChecked(this, value);
+    return;
+  }
+  if (this.localName !== 'input') return;
+  setChecked(this, value);
 });
 
 // The menu element IDL members live on their own interface prototypes and
