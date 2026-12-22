@@ -291,9 +291,7 @@ pub(crate) fn layout_grid(
         if !display.contains("grid-lanes") || is_subgrid(Some(style)) {
             return None;
         }
-        if grid_style::auto_repeat_listing(style.get(PropertyId::GridTemplateColumns)).is_none() {
-            return None;
-        }
+        grid_style::auto_repeat_listing(style.get(PropertyId::GridTemplateColumns))?;
         let gap = grid_style::gap(Some(style), true, content.width, content.height);
         lanes::auto_repeat_sizes(
             document,
@@ -310,9 +308,7 @@ pub(crate) fn layout_grid(
         if !display.contains("grid-lanes") || is_subgrid(Some(style)) {
             return None;
         }
-        if grid_style::auto_repeat_listing(style.get(PropertyId::GridTemplateRows)).is_none() {
-            return None;
-        }
+        grid_style::auto_repeat_listing(style.get(PropertyId::GridTemplateRows))?;
         if style
             .get(PropertyId::GridTemplateRows)
             .to_ascii_lowercase()
@@ -496,6 +492,7 @@ pub(crate) fn layout_grid(
             &row_intrinsics,
             track_block,
             align_content == ContentAlign::Stretch,
+            all_positions,
         )
     };
     let total_height = if let Some((_, ref positions, _)) = lane_rows {

@@ -265,92 +265,74 @@ fn auto_repeat_entries(
     };
     // Each automatic item is assumed at every possible start position of the
     // hypothetical grid. Its contribution is divided over the intrinsic tracks
-    // of the span, with fixed tracks and gutters taken out first.
-    for _ in 0..8 {
-        let mut changed = false;
-        for &(span, min, max) in &items {
-            let span = span.min(total);
-            for start in 0..=total - span {
-                let end = start + span;
-                let mut target = f32::NEG_INFINITY;
-                let mut fixed_sum = 0.0;
-                let mut current = 0.0;
-                let mut count = 0usize;
-                for at in start..end {
-                    let (entry, track) = slots[at];
-                    if entry != usize::MAX && takes_min(track) {
-                        let contribution = match track {
-                            Track::Auto { max_content, .. } if max_content => max,
-                            _ => min,
-                        };
-                        target = target.max(contribution);
-                        current += sizes[at];
-                        count += 1;
-                    } else {
-                        fixed_sum += sizes[at];
-                    }
-                }
-                if count == 0 || !target.is_finite() {
-                    continue;
-                }
-                let gap_sum = gap * (span.saturating_sub(1)) as f32;
-                let current = current + fixed_sum + gap_sum;
-                if target > current + 0.001 {
-                    let share = (target - current) / count as f32;
-                    for at in start..end {
-                        let (entry, track) = slots[at];
-                        if entry != usize::MAX && takes_min(track) {
-                            sizes[at] += share;
-                        }
-                    }
-                    changed = true;
+    // of the span, with fixed tracks and gutters taken out first. Every copy
+    // sizes its entry directly, so a copy next to a larger entry does not add
+    // its contribution on top of that entry's size.
+    for &(span, min, max) in &items {
+        let span = span.min(total);
+        for start in 0..=total - span {
+            let end = start + span;
+            let mut target = f32::NEG_INFINITY;
+            let mut fixed_sum = 0.0;
+            let mut count = 0usize;
+            for at in start..end {
+                let (entry, track) = slots[at];
+                if entry != usize::MAX && takes_min(track) {
+                    let contribution = match track {
+                        Track::Auto { max_content, .. } if max_content => max,
+                        _ => min,
+                    };
+                    target = target.max(contribution);
+                    count += 1;
+                } else {
+                    fixed_sum += sizes[at];
                 }
             }
-        }
-        if !changed {
-            break;
+            if count == 0 || !target.is_finite() {
+                continue;
+            }
+            let gap_sum = gap * (span.saturating_sub(1)) as f32;
+            let share = (target - fixed_sum - gap_sum) / count as f32;
+            if share <= 0.0 {
+                continue;
+            }
+            for at in start..end {
+                let (entry, track) = slots[at];
+                if entry != usize::MAX && takes_min(track) && share > sizes[at] {
+                    sizes[at] = share;
+                }
+            }
         }
     }
     limits = sizes.clone();
-    for _ in 0..8 {
-        let mut changed = false;
-        for &(span, _min, max) in &items {
-            let span = span.min(total);
-            for start in 0..=total - span {
-                let end = start + span;
-                let mut target = f32::NEG_INFINITY;
-                let mut fixed_sum = 0.0;
-                let mut current = 0.0;
-                let mut count = 0usize;
-                for at in start..end {
-                    let (entry, track) = slots[at];
-                    if entry != usize::MAX && grows(track) {
-                        target = target.max(max);
-                        current += limits[at];
-                        count += 1;
-                    } else {
-                        fixed_sum += sizes[at];
-                    }
-                }
-                if count == 0 || !target.is_finite() {
-                    continue;
-                }
-                let gap_sum = gap * (span.saturating_sub(1)) as f32;
-                let current = current + fixed_sum + gap_sum;
-                if target > current + 0.001 {
-                    let share = (target - current) / count as f32;
-                    for at in start..end {
-                        let (entry, track) = slots[at];
-                        if entry != usize::MAX && grows(track) {
-                            limits[at] += share;
-                        }
-                    }
-                    changed = true;
+    for &(span, _min, max) in &items {
+        let span = span.min(total);
+        for start in 0..=total - span {
+            let end = start + span;
+            let mut fixed_sum = 0.0;
+            let mut count = 0usize;
+            for at in start..end {
+                let (entry, track) = slots[at];
+                if entry != usize::MAX && grows(track) {
+                    count += 1;
+                } else {
+                    fixed_sum += sizes[at];
                 }
             }
-        }
-        if !changed {
-            break;
+            if count == 0 || !max.is_finite() {
+                continue;
+            }
+            let gap_sum = gap * (span.saturating_sub(1)) as f32;
+            let share = (max - fixed_sum - gap_sum) / count as f32;
+            if share <= 0.0 {
+                continue;
+            }
+            for at in start..end {
+                let (entry, track) = slots[at];
+                if entry != usize::MAX && grows(track) && share > limits[at] {
+                    limits[at] = share;
+                }
+            }
         }
     }
     for at in 0..total {
@@ -754,6 +736,7 @@ pub(super) fn stack_column_lanes(
 }
 
 /// Measures the row contributions of the laid-out items.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn row_intrinsics(
     styles: &ComputedStyles<'_>,
     flow: &Flow<'_>,
@@ -1007,7 +990,8 @@ pub(super) fn stack_row_lanes(
             });
         let cell_right = next_left.map_or(content.width, |left| left - column_gap);
         let style = styles.get(placed.node);
-        let width_auto = matches!(length(style, PropertyId::Width), None | Some(Length::Auto));
+        let width_auto = crate::style::width_keyword(style).is_none()
+            && matches!(length(style, PropertyId::Width), None | Some(Length::Auto));
         let auto_margin = matches!(length(style, PropertyId::MarginLeft), Some(Length::Auto))
             || matches!(length(style, PropertyId::MarginRight), Some(Length::Auto));
         let alignment = grid_style::justify_self(style, justify_items);

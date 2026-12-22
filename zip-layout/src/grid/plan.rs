@@ -207,6 +207,7 @@ pub(super) fn plan(
             &[],
             Some(content.width),
             align_content == ContentAlign::Stretch,
+            false,
         )
     } else {
         Vec::new()
