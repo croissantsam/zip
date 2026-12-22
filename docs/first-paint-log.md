@@ -485,4 +485,5 @@ For the current full-run numbers, see [`conformance-status.md`](conformance-stat
   The expectation files were reconciled with the run and both comparisons pass
   with `--complete`. The new failures are untriaged; the 49 and 446 passes are
   removed from the expectation files. The CSS rows of `conformance-status.md`
-  were not recomputed by this change.
+  were updated from these runs: 14,182 + 1,171 pass, 9,882 + 7,003 fail,
+  2,450 skip and 154 not run.
