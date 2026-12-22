@@ -7,6 +7,7 @@ import { dialogOpen, isInertNode } from './focus-inert';
 import { activeOf } from './focus-helpers';
 import { toggleDetails } from './links-activation';
 import { commandForElementOf, commandKeywordOf } from './forms-submit';
+import { menuItemSubmenu } from './menu-items';
 import {
   DETAILS_TOGGLE_SOURCE,
   DIALOG_CHANGING,
@@ -31,12 +32,27 @@ import { closeDialog, dialogFocus, ensureDialogDocument, requestDialogClose } fr
 import { windowState } from '../../../shared/window-state';
 
 export function performCommand(button: El) {
-  if (button.localName !== 'button') return;
+  var menuItem = button.localName === 'menuitem';
+  if (button.localName !== 'button' && !menuItem) return;
   // A button outside a document does not invoke its command (HTML standard).
   if (button.isConnected !== true) return;
   var name = commandKeywordOf(button);
-  if (name === '') return;
   var target = commandForElementOf(button) as unknown as El | null;
+  if (menuItem && (name === '' || target === null || target === undefined)) {
+    // A menuitem names its target with command/commandfor when it has them;
+    // another menuitem in a submenu opens that submenu's menulist.
+    if (
+      typeof button.getAttribute === 'function' &&
+      (button.getAttribute('command') !== null || button.getAttribute('commandfor') !== null)
+    ) {
+      return;
+    }
+    var submenu = menuItemSubmenu(button);
+    if (submenu === null) return;
+    target = submenu;
+    name = 'toggle-popover';
+  }
+  if (name === '') return;
   if (target === null || target === undefined) return;
   var custom = name.indexOf('--') === 0;
   var html = target.namespaceURI === 'http://www.w3.org/1999/xhtml' || target.namespaceURI === '';

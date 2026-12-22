@@ -1,7 +1,7 @@
 // Side-effect installation of the DOM interface helpers, part 2.
 // index.ts imports the parts in order, so each patch runs in source order.
 import { host as zipHost } from 'zip:host';
-import { PARSER_FORMS, plainGet, plainHas } from './core-types';
+import { HTML_NAMESPACE, PARSER_FORMS, plainGet, plainHas } from './core-types';
 import {
   CONTROL_SELECTIONS,
   FILES,
@@ -81,6 +81,8 @@ import {
   dismissMenuPopover,
   isMenuCheckable,
   menuChecked,
+  menuDefaultChanged,
+  menuItemSubmenu,
   menuSetChecked,
   queueCheckedEvent,
 } from './menu-items';
@@ -240,6 +242,9 @@ setter(Element.prototype, 'href', function (value) {
 // it again when the setup step found no activation.
 function clickKind(target: El, path: El[]) {
   if (isMenuCheckable(target)) return 'menu';
+  if (target.localName === 'menuitem') {
+    if (buttonHasMenuCommand(target) || menuItemSubmenu(target) !== null) return 'command';
+  }
   if (checkable(target)) return 'checkable';
   if (followsLink(target)) return 'follow';
   // A button with a command attribute follows its form and type: a form
@@ -532,6 +537,14 @@ function buttonHasCommand(element: El) {
   );
 }
 
+function buttonHasMenuCommand(element: El) {
+  return (
+    element.localName === 'menuitem' &&
+    typeof element.getAttribute === 'function' &&
+    (element.getAttribute('command') !== null || element.getAttribute('commandfor') !== null)
+  );
+}
+
 getter(Element.prototype, 'command', function () {
   if (this.localName !== 'button' && this.localName !== 'menuitem') return undefined;
   return commandKeywordOf(this);
@@ -571,6 +584,79 @@ getter(Element.prototype, 'checked', function () {
 setter(Element.prototype, 'checked', function (value) {
   if (isMenuCheckable(this)) menuSetChecked(this, value);
 });
+
+// The menu element IDL members live on their own interface prototypes and
+// reject a receiver of another kind, as the WebIDL brand check asks.
+function menuBrand(receiver: El, localNames: string[]) {
+  if (
+    receiver === null ||
+    typeof receiver !== 'object' ||
+    receiver.nodeType !== 1 ||
+    receiver.namespaceURI !== HTML_NAMESPACE ||
+    localNames.indexOf(receiver.localName as unknown as string) < 0
+  ) {
+    throw new TypeError('Illegal invocation');
+  }
+}
+
+function defineMenuInterface(name: string, localName: string, checkable: boolean) {
+  var ctor = (globalThis as unknown as Record<string, unknown>)[name] as
+    | { prototype?: Record<string, unknown> }
+    | undefined;
+  if (ctor === undefined || ctor === null || typeof ctor !== 'object' && typeof ctor !== 'function') return;
+  var proto = ctor.prototype;
+  if (proto === undefined || proto === null) return;
+  var localNames = [localName];
+  var named = function (fn: (this: El, value?: unknown) => unknown, label: string, length: number) {
+    Object.defineProperty(fn, 'name', { value: label, configurable: true });
+    Object.defineProperty(fn, 'length', { value: length, configurable: true });
+    return fn;
+  };
+  Object.defineProperty(proto, 'disabled', {
+    get: named(function (this: El) {
+      menuBrand(this, localNames);
+      return plainHas(this, 'disabled');
+    }, 'get disabled', 0),
+    set: named(function (this: El, value: unknown) {
+      menuBrand(this, localNames);
+      if (value) this.setAttribute('disabled', '');
+      else this.removeAttribute('disabled');
+    }, 'set disabled', 1),
+    enumerable: true,
+    configurable: true,
+  });
+  if (!checkable) return;
+  Object.defineProperty(proto, 'checked', {
+    get: named(function (this: El) {
+      menuBrand(this, localNames);
+      return menuChecked(this) === true;
+    }, 'get checked', 0),
+    set: named(function (this: El, value: unknown) {
+      menuBrand(this, localNames);
+      menuSetChecked(this, value);
+    }, 'set checked', 1),
+    enumerable: true,
+    configurable: true,
+  });
+  Object.defineProperty(proto, 'defaultChecked', {
+    get: named(function (this: El) {
+      menuBrand(this, localNames);
+      return plainHas(this, 'defaultchecked');
+    }, 'get defaultChecked', 0),
+    set: named(function (this: El, value: unknown) {
+      menuBrand(this, localNames);
+      if (value) this.setAttribute('defaultchecked', '');
+      else this.removeAttribute('defaultchecked');
+      menuDefaultChanged(this);
+    }, 'set defaultChecked', 1),
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+defineMenuInterface('HTMLMenuItemElement', 'menuitem', false);
+defineMenuInterface('HTMLMenuItemCheckboxElement', 'menuitemcheckbox', true);
+defineMenuInterface('HTMLMenuItemRadioElement', 'menuitemradio', true);
 
 getter(Element.prototype, 'type', function () {
   if (this.localName === 'input') return inputType(this);

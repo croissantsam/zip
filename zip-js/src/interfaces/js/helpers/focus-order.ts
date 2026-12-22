@@ -366,13 +366,12 @@ function buildOrderForRoots(roots: El[]): Order {
       return;
     }
 
-    if (
-      element.localName === 'slot' &&
-      isInShadowTree(element) &&
-      typeof element['assignedNodes'] === 'function'
-    ) {
+    if (element.localName === 'slot') {
       var assigned: El[] = [];
       try {
+        if (!isInShadowTree(element) || typeof element['assignedNodes'] !== 'function') {
+          throw new Error('not a slot in a shadow tree');
+        }
         var nodes = (element['assignedNodes'] as (options?: { flatten?: boolean }) => El[])({
           flatten: false,
         });
@@ -526,9 +525,11 @@ function keepOneRadioPerGroup(list: { node: El; tree: number }[]): { node: El; t
   return out;
 }
 
-// The focus order of a scope removed by a negative tabindex (a host's shadow
-// tree or a slot's assigned nodes), used when the focus starts inside it.
-function excludedScopeOrder(active: El): Order | null {
+// The focus orders of scopes removed by a negative tabindex (a host's shadow
+// tree or a slot's assigned nodes), from the nearest to the outermost, used
+// when the focus starts inside one of them.
+function excludedScopeOrders(active: El): Order[] {
+  var orders: Order[] = [];
   var current: El | null = active;
   var guard = 0;
   while (current !== null && guard < 256) {
@@ -538,7 +539,9 @@ function excludedScopeOrder(active: El): Order | null {
       var shadow = shadowRootOf(parent);
       if (shadow !== null) {
         var tab = parseTabIndexValue(plainGet(parent, 'tabindex'));
-        if (tab !== null && tab < 0) return buildOrderForRoots(elementChildren(shadow));
+        if (tab !== null && tab < 0) {
+          orders.push(buildOrderForRoots(elementChildren(shadow)));
+        }
       }
     }
     var slot: El | null = null;
@@ -565,13 +568,52 @@ function excludedScopeOrder(active: El): Order | null {
         } catch (error) {
           assignedNodes = [];
         }
-        if (assignedNodes.length > 0) return buildOrderForRoots(assignedNodes);
+        if (assignedNodes.length > 0) orders.push(buildOrderForRoots(assignedNodes));
       }
     }
     if (parent === null) break;
     current = parent;
   }
-  return null;
+  return orders;
+}
+
+// The next stop for `active` inside one removed scope: the next item of that
+// scope's order, or when `active` is itself removed, the closest item in tree
+// order after it.
+function nextInExcludedScope(order: Order, active: El, backward: boolean): El | null {
+  var list = order.focusables;
+  for (var index = 0; index < list.length; index++) {
+    if (list[index]!.node !== active) continue;
+    if (backward) return index > 0 ? list[index - 1]!.node : null;
+    return index + 1 < list.length ? list[index + 1]!.node : null;
+  }
+  var activeTree = order.tree.get(active);
+  if (activeTree === undefined) {
+    var ancestor = composedParent(active);
+    var guard = 0;
+    while (ancestor !== null && guard < 256) {
+      activeTree = order.tree.get(ancestor);
+      if (activeTree !== undefined) break;
+      ancestor = composedParent(ancestor);
+      guard++;
+    }
+  }
+  if (activeTree === undefined) return null;
+  var found: El | null = null;
+  if (backward) {
+    for (var bi = 0; bi < list.length; bi++) {
+      if (list[bi]!.tree < activeTree) found = list[bi]!.node;
+    }
+  } else {
+    var bestTree = Infinity;
+    for (var fi = 0; fi < list.length; fi++) {
+      if (list[fi]!.tree > activeTree && list[fi]!.tree < bestTree) {
+        bestTree = list[fi]!.tree;
+        found = list[fi]!.node;
+      }
+    }
+  }
+  return found;
 }
 
 // The next or previous sequentially focusable element in tree order, inside
@@ -666,26 +708,12 @@ export function moveSequentialFocus(document_: El, backward: boolean): void {
     }
   }
   if (index < 0 && active !== null && active !== undefined && active.nodeType === 1) {
-    var inner = excludedScopeOrder(active);
-    if (inner !== null) {
-      var innerIndex = -1;
-      for (var ii = 0; ii < inner.focusables.length; ii++) {
-        if (inner.focusables[ii]!.node === active) {
-          innerIndex = ii;
-          break;
-        }
-      }
-      if (innerIndex >= 0) {
-        var innerNext: El | null = null;
-        if (backward) {
-          if (innerIndex > 0) innerNext = inner.focusables[innerIndex - 1]!.node;
-        } else if (innerIndex + 1 < inner.focusables.length) {
-          innerNext = inner.focusables[innerIndex + 1]!.node;
-        }
-        if (innerNext !== null && innerNext !== active) {
-          focusElementCore(innerNext);
-          return;
-        }
+    var scopes = excludedScopeOrders(active);
+    for (var sc = 0; sc < scopes.length; sc++) {
+      var innerNext = nextInExcludedScope(scopes[sc]!, active, backward);
+      if (innerNext !== null && innerNext !== active) {
+        focusElementCore(innerNext);
+        return;
       }
     }
   }

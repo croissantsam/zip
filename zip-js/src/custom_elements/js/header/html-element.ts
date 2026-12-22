@@ -63,6 +63,19 @@ Object.defineProperty(HTMLElement.prototype, 'constructor', {
   configurable: true,
 });
 (globalThis as unknown as { HTMLElement: unknown }).HTMLElement = HTMLElement;
+// The HTML element interface objects inherit HTMLElement. Point them at the
+// wrapper so `Object.getPrototypeOf(HTMLDivElement) === HTMLElement`.
+var globalRecord = globalThis as unknown as Record<string, unknown>;
+Object.getOwnPropertyNames(globalThis).forEach(function (name) {
+  var value = globalRecord[name];
+  if (
+    typeof value === 'function' &&
+    value !== HTMLElement &&
+    Object.getPrototypeOf(value) === NativeHTMLElement
+  ) {
+    Object.setPrototypeOf(value, HTMLElement);
+  }
+});
 
 // A custom element is not an HTMLUnknownElement.
 export var Unknown = globalThis.HTMLUnknownElement;

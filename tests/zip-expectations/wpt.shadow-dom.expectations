@@ -89,7 +89,6 @@ fail shadow-dom/dragleave-related-target.html @wpt.shadow-dom 1 tests, 0 passed,
 skip shadow-dom/event-on-pseudo-element-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail shadow-dom/execcommand-insertList-in-shadow.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/delegatesFocus-highlight-sibling.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail shadow-dom/focus-navigation/focus-nested-unassignable-slots.html @wpt.shadow-dom 7 tests, 0 passed, 7 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/menu/tentative/focus-menu-elements.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/reading-flow/carousel-grid-order.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/reading-flow/flex-flow.html @wpt.shadow-dom 4 tests, 0 passed, 4 failed, 0 timed out, 0.1s
@@ -195,7 +194,6 @@ skip shadow-dom/focus/focus-pseudo-on-shadow-host-3.html @wpt.shadow-dom 0 tests
 fail shadow-dom/focus/focus-scroll-under-delegatesFocus.html @wpt.shadow-dom 1 tests, 0 passed, 0 failed, 1 timed out, 0.7s
 fail shadow-dom/focus/focus-shadowhost-display-none.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail shadow-dom/focus/focus-slot-box-generated-tabindex-0.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail shadow-dom/focus/focus-tabindex-order-shadow-varying-tabindex-3.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus/text-selection-with-delegatesFocus-text-control.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus/text-selection-with-delegatesFocus.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 skip shadow-dom/imperative-slot-api-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

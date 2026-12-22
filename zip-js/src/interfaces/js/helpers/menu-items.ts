@@ -120,6 +120,22 @@ export function queueCheckedEvent(element: El): void {
   else setTimeout(fire, 0);
 }
 
+// The menulist a submenu menuitem opens: a menuitem directly inside a submenu
+// invokes the menulist of that submenu.
+export function menuItemSubmenu(element: El): El | null {
+  if (element.localName !== 'menuitem') return null;
+  var parent = element.parentNode as El | null | undefined;
+  if (parent === null || parent === undefined || parent.localName !== 'submenu') return null;
+  var children = parent.childNodes;
+  for (var index = 0; children !== undefined && index < children.length; index++) {
+    var child = children[index] as unknown as El;
+    if (child !== null && child !== undefined && child.nodeType === 1 && child.localName === 'menulist') {
+      return child;
+    }
+  }
+  return null;
+}
+
 // Checking a menu item closes the open menu that holds it.
 export function dismissMenuPopover(element: El): void {
   var current = element.parentNode as El | null | undefined;

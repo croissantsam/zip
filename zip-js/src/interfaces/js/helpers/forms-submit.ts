@@ -16,7 +16,7 @@ import {
   toggles,
   useLinkAnchor,
 } from './links-activation';
-import { isMenuCheckable } from './menu-items';
+import { isMenuCheckable, menuItemSubmenu } from './menu-items';
 import { windowState } from '../../../shared/window-state';
 
 // The activation of a link: a `javascript:` URL runs as a script, and any
@@ -273,7 +273,7 @@ export function isCommandButton(element: El) {
   if (element === null || element === undefined || typeof element.getAttribute !== 'function') {
     return false;
   }
-  if (element.localName !== 'button') return false;
+  if (element.localName !== 'button' && element.localName !== 'menuitem') return false;
   var commandFor = element.getAttribute('commandfor');
   var command = element.getAttribute('command');
   // `commandForElement` can hold an element with no id. The attribute then
@@ -390,6 +390,7 @@ export function hasActivation(element: El) {
   return (
     checkable(element) ||
     isMenuCheckable(element) ||
+    (element.localName === 'menuitem' && menuItemSubmenu(element) !== null) ||
     submitButton(element) ||
     resetButton(element) ||
     toggles(element) ||

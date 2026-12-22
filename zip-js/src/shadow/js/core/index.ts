@@ -244,8 +244,11 @@ import {
   // continues over the moved children.
   function attachDeclarativeChildren(parent: ShadowElement): void {
     var children = parent.childNodes;
-    for (var index = 0; index < children.length; index++) {
-      attachDeclarativeIn(children[index]!);
+    // Attaching a root removes its template, so walk a snapshot of the list.
+    var list: ShadowElement[] = [];
+    for (var at = 0; at < children.length; at++) list.push(children[at]!);
+    for (var index = 0; index < list.length; index++) {
+      attachDeclarativeIn(list[index]!);
     }
   }
 

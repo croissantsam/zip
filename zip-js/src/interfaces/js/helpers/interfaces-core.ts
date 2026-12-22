@@ -158,7 +158,12 @@ export function interfaceNamed(name: string, parent: unknown) {
     },
     configurable: true,
   });
-  (globalThis as unknown as Record<string, unknown>)[name] = constructor;
+  Object.defineProperty(globalThis, name, {
+    value: constructor,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
   return constructor;
 }
 

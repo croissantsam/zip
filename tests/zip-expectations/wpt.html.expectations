@@ -6954,7 +6954,6 @@ fail html/semantics/menu/tentative/focus-menu-elements-arrowoperations.html @wpt
 fail html/semantics/menu/tentative/focus-menu-elements-nested-arrowoperations.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/menu/tentative/focus-menu-elements-side-arrowoperations.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/menu/tentative/focus-without-user-activation.html @wpt.html 4 tests, 0 passed, 0 failed, 4 timed out, 1.3s
-fail html/semantics/menu/tentative/idlharness.https.html @wpt.html 72 tests, 13 passed, 59 failed, 0 timed out, 1.6s
 skip html/semantics/menu/tentative/long-menulist-appearance.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/menu/tentative/menu-content-model-violation.html @wpt.html 36 tests, 0 passed, 36 failed, 0 timed out, 4.6s
 skip html/semantics/menu/tentative/menu-elements-default-style.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
@@ -6966,11 +6965,8 @@ fail html/semantics/menu/tentative/menu-elements-typeahead.html @wpt.html 0 test
 skip html/semantics/menu/tentative/menu-from-button-default-style.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/menu/tentative/menu-safe-triangle.optional.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/menu/tentative/menu-violation-mode-focus.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/semantics/menu/tentative/menubar-interest-command-invoker.tentative.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 13.8s
-fail html/semantics/menu/tentative/menubar-invoke-menulist.html @wpt.html 6 tests, 1 passed, 5 failed, 0 timed out, 0.5s
 fail html/semantics/menu/tentative/menuitem-activate.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 skip html/semantics/menu/tentative/menuitem-anchor-positioning.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/menu/tentative/menuitem-drag-click-event.html @wpt.html 3 tests, 2 passed, 1 failed, 0 timed out, 12.0s
 fail html/semantics/menu/tentative/menuitem-implicit-interest-invoker.tentative.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/menu/tentative/menuitem-interest-invoker.tentative.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.9s
 fail html/semantics/menu/tentative/menuitem-no-interest-button-pseudo.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 7.8s

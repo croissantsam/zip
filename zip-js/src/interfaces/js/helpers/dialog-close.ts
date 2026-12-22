@@ -58,7 +58,7 @@ export function dialogTop(document_: Doc) {
 function isPopoverInvoker(node: unknown, popover: El) {
   if (node === null || node === undefined) return false;
   var element = node as El;
-  if (element.localName !== 'button') return false;
+  if (element.localName !== 'button' && element.localName !== 'menuitem') return false;
   if (typeof element.getAttribute !== 'function') return false;
   if (element.getAttribute('commandfor') === null) return false;
   return commandForElementOf(element) === popover;

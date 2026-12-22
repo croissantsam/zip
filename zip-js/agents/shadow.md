@@ -28,4 +28,9 @@
   `tabindex` values come first, then zero values in tree order; a nested scope
   expands at the place of its host or slot. A slot opens its own scope even
   when it has no assigned nodes, and its fallback children live in that scope.
-  A host or slot with a negative `tabindex` removes its scope from the order.
+  A host or slot with a negative `tabindex` removes its scope from the order;
+  when the focus starts inside a removed scope, Tab walks that scope's own
+  order, then each enclosing removed scope, before it returns to the main
+  order. Only one radio button per group is in the order (the checked one, else
+  the first in tree order), with one group scope per shadow root. A `slot`
+  element outside a shadow tree still opens a scope over its children.
