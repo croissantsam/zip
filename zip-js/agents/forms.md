@@ -70,3 +70,9 @@
   reset also puts an `output` back to its `defaultValue`, selects the first
   option of a single select that has no selection, and resets the checkedness,
   the file list, the text values and the option selection.
+
+- Checkable menu items (`menuitemcheckbox`, `menuitemradio`) keep their
+  checkedness in `menu-items.ts`: `checked`, `defaultChecked`, `:checked`,
+  `:default`, radio exclusivity inside the nearest fieldset/menu container,
+  the queued `checked` event, and dismissal of the open menu on activation.
+  A `menulist` is a popover with an implicit auto state.

@@ -79,11 +79,19 @@ setter(Element.prototype, 'defaultSelected', function (value) {
 });
 
 getter(Element.prototype, 'defaultChecked', function () {
+  if (this.localName === 'menuitemcheckbox' || this.localName === 'menuitemradio') {
+    return plainHas(this, 'defaultchecked');
+  }
   if (this.localName !== 'input') return undefined;
   return plainHas(this, 'checked');
 });
 
 setter(Element.prototype, 'defaultChecked', function (value) {
+  if (this.localName === 'menuitemcheckbox' || this.localName === 'menuitemradio') {
+    if (value) this.setAttribute('defaultchecked', '');
+    else this.removeAttribute('defaultchecked');
+    return;
+  }
   if (this.localName !== 'input') return;
   if (value) this.setAttribute('checked', '');
   else this.removeAttribute('checked');

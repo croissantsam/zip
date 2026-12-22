@@ -77,6 +77,13 @@ import { indeterminateOf, optionsCollection } from './select-output';
 import { resetControls } from './validation-validity';
 import { selectWithPseudo, submitFormFrom } from './validity-details';
 import { performCommand } from './dialog-open';
+import {
+  dismissMenuPopover,
+  isMenuCheckable,
+  menuChecked,
+  menuSetChecked,
+  queueCheckedEvent,
+} from './menu-items';
 import { windowState } from '../../../shared/window-state';
 
 if (typeof zipHost.__zipLiveNodeList === 'function') {
@@ -232,6 +239,7 @@ setter(Element.prototype, 'href', function (value) {
 // the dispatch (an input whose type becomes submit), so the finish step reads
 // it again when the setup step found no activation.
 function clickKind(target: El, path: El[]) {
+  if (isMenuCheckable(target)) return 'menu';
   if (checkable(target)) return 'checkable';
   if (followsLink(target)) return 'follow';
   // A button with a command attribute follows its form and type: a form
@@ -268,7 +276,7 @@ zipHost.__zipClickLate = function (path: El[], bubbles: boolean, event: Event) {
   var target = activationTarget(path, bubbles);
   if (target === null) return null;
   var kind = clickKind(target, path);
-  if (kind === 'none' || kind === 'checkable') return null;
+  if (kind === 'none' || kind === 'checkable' || kind === 'menu') return null;
   return { target: target, kind: kind, before: false };
 } as unknown as (...args: unknown[]) => unknown;
 
@@ -277,6 +285,12 @@ zipHost.__zipClickSetup = function (path: El[], bubbles: boolean, event: Event) 
   if (!(event instanceof globalThis.MouseEvent)) return null;
   var target = activationTarget(path, bubbles);
   if (target === null) return null;
+  if (isMenuCheckable(target)) {
+    if (event.defaultPrevented) return { target: target, kind: 'none', before: false };
+    var menuBefore = menuChecked(target) === true;
+    menuSetChecked(target, !menuBefore);
+    return { target: target, kind: 'menu', before: menuBefore };
+  }
   if (!checkable(target)) {
     return { target: target, kind: clickKind(target, path), before: false };
   }
@@ -320,6 +334,15 @@ zipHost.__zipClickFinish = function (
   // input whose type becomes submit. Read the behavior of the element as it
   // is now.
   var kind = checkable(target) ? 'checkable' : clickKind(target, route);
+  if (kind === 'menu') {
+    if (canceled) {
+      menuSetChecked(target, token.before);
+      return;
+    }
+    if (menuChecked(target) !== token.before) queueCheckedEvent(target);
+    dismissMenuPopover(target);
+    return;
+  }
   if (kind === 'checkable') {
     if (canceled) {
       setChecked(target, token.before, true);
@@ -510,34 +533,43 @@ function buttonHasCommand(element: El) {
 }
 
 getter(Element.prototype, 'command', function () {
-  if (this.localName !== 'button') return undefined;
+  if (this.localName !== 'button' && this.localName !== 'menuitem') return undefined;
   return commandKeywordOf(this);
 });
 
 setter(Element.prototype, 'command', function (value) {
-  if (this.localName !== 'button') return;
+  if (this.localName !== 'button' && this.localName !== 'menuitem') return;
   this.setAttribute('command', String(value));
 });
 
 getter(Element.prototype, 'commandfor', function () {
-  if (this.localName !== 'button') return undefined;
+  if (this.localName !== 'button' && this.localName !== 'menuitem') return undefined;
   var value = plainGet(this, 'commandfor');
   return value === null ? '' : String(value);
 });
 
 setter(Element.prototype, 'commandfor', function (value) {
-  if (this.localName !== 'button') return;
+  if (this.localName !== 'button' && this.localName !== 'menuitem') return;
   this.setAttribute('commandfor', String(value));
 });
 
 getter(Element.prototype, 'commandForElement', function () {
-  if (this.localName !== 'button') return undefined;
+  if (this.localName !== 'button' && this.localName !== 'menuitem') return undefined;
   return commandForElementOf(this);
 });
 
 setter(Element.prototype, 'commandForElement', function (value) {
-  if (this.localName !== 'button') return;
+  if (this.localName !== 'button' && this.localName !== 'menuitem') return;
   setCommandForElement(this, value);
+});
+
+getter(Element.prototype, 'checked', function () {
+  if (isMenuCheckable(this)) return menuChecked(this);
+  return undefined;
+});
+
+setter(Element.prototype, 'checked', function (value) {
+  if (isMenuCheckable(this)) menuSetChecked(this, value);
 });
 
 getter(Element.prototype, 'type', function () {

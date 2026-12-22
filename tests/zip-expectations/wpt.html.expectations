@@ -6949,8 +6949,6 @@ fail html/semantics/links/links-created-by-a-and-area-elements/target_blank_user
 fail html/semantics/links/links-created-by-a-and-area-elements/target_blank_useractivation_multi_globals.html @wpt.html 2 tests, 0 passed, 0 failed, 2 timed out, 2.6s
 skip html/semantics/links/linktypes/alternate-css.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/links/linktypes/link-type-stylesheet/process-stylesheet-linked-resource-ascii-case-insensitive.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
-fail html/semantics/menu/tentative/button-invoke-menulist.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
-fail html/semantics/menu/tentative/checkable.html @wpt.html 15 tests, 2 passed, 13 failed, 0 timed out, 1.0s
 fail html/semantics/menu/tentative/focus-enters-menulist.html @wpt.html 6 tests, 0 passed, 6 failed, 0 timed out, 7.2s
 fail html/semantics/menu/tentative/focus-menu-elements-arrowoperations.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 7.1s
 fail html/semantics/menu/tentative/focus-menu-elements-nested-arrowoperations.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
@@ -6976,9 +6974,7 @@ fail html/semantics/menu/tentative/menuitem-drag-click-event.html @wpt.html 3 te
 fail html/semantics/menu/tentative/menuitem-implicit-interest-invoker.tentative.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/menu/tentative/menuitem-interest-invoker.tentative.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.9s
 fail html/semantics/menu/tentative/menuitem-no-interest-button-pseudo.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 7.8s
-fail html/semantics/menu/tentative/menulist-popover-attribute.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 2.2s
 fail html/semantics/menu/tentative/reparent-with-pending-violation-microtask.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/semantics/menu/tentative/uncheck-menuitem-dismiss-popover.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.6s
 fail html/semantics/menu/tentative/valid-submenu-invalid-root.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 skip html/semantics/obsolete/crashtests/marquee-inside-template-tag.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/obsolete/crashtests/marquee-zero-width.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

@@ -118,13 +118,21 @@ function physicalKey(key: string): PhysicalKey | null {
   return null;
 }
 
+// `writing-mode` and `direction` inherit: when the computed style of a
+// descendant does not name the property, read the nearest ancestor that does.
 function computedValue(element: El, name: string): string {
   try {
     if (typeof globalThis.getComputedStyle !== 'function') return '';
-    var style = globalThis.getComputedStyle(element as unknown as Element);
-    if (style === null || style === undefined) return '';
-    if (typeof style.getPropertyValue === 'function') {
-      return String(style.getPropertyValue(name) || '').trim();
+    var current: El | null = element;
+    var guard = 0;
+    while (current !== null && guard < 32) {
+      var style = globalThis.getComputedStyle(current as unknown as Element);
+      if (style !== null && style !== undefined && typeof style.getPropertyValue === 'function') {
+        var value = String(style.getPropertyValue(name) || '').trim();
+        if (value !== '') return value;
+      }
+      current = composedParent(current);
+      guard++;
     }
     return '';
   } catch (error) {

@@ -14,12 +14,17 @@ import {
   hidePopoverFor,
 } from './popovers-dialog';
 import { dialogAttributeChanged } from './dialog-open';
+import { isMenuCheckable, menuDefaultChanged } from './menu-items';
 
 // A radio button that joins a group, or changes form owner while checked,
 // clears the checkedness of the other radios in its new group.
 zipHost.__zipFormControlAttributeChanged = function (node: El | null | undefined, name: unknown) {
   if (node === null || typeof node !== 'object' || node.nodeType !== 1) return;
   var attribute = String(name).toLowerCase();
+  if (isMenuCheckable(node) && attribute === 'defaultchecked') {
+    menuDefaultChanged(node);
+    return;
+  }
   if (node.localName === 'dialog') {
     dialogAttributeChanged(node, attribute);
     if (attribute !== 'popover') return;

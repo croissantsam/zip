@@ -159,7 +159,10 @@ export function popoverType(element: El) {
     return null;
   }
   var value = element.getAttribute('popover');
-  if (value === null || value === undefined) return null;
+  if (value === null || value === undefined) {
+    // A menulist is a popover with an implicit auto state.
+    return element.localName === 'menulist' ? 'auto' : null;
+  }
   return asciiLower(String(value)) === 'manual' ? 'manual' : 'auto';
 }
 
@@ -238,7 +241,10 @@ export function showPopoverFor(popover: El, source?: unknown) {
   if (popover === null || popover === undefined || popover.nodeType !== 1) {
     throw new TypeError('Illegal invocation');
   }
-  if (typeof popover.hasAttribute !== 'function' || !popover.hasAttribute('popover')) {
+  if (
+    popover.localName !== 'menulist' &&
+    (typeof popover.hasAttribute !== 'function' || !popover.hasAttribute('popover'))
+  ) {
     throw new DOMException('The element does not have a popover attribute', 'NotSupportedError');
   }
   if (popover.isConnected !== true) {

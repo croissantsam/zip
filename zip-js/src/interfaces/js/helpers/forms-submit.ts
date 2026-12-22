@@ -16,6 +16,7 @@ import {
   toggles,
   useLinkAnchor,
 } from './links-activation';
+import { isMenuCheckable } from './menu-items';
 import { windowState } from '../../../shared/window-state';
 
 // The activation of a link: a `javascript:` URL runs as a script, and any
@@ -388,6 +389,7 @@ export interface ClickToken {
 export function hasActivation(element: El) {
   return (
     checkable(element) ||
+    isMenuCheckable(element) ||
     submitButton(element) ||
     resetButton(element) ||
     toggles(element) ||

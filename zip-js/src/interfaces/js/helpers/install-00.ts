@@ -64,6 +64,7 @@ import { directionalityOf } from './select-tables';
 import { indeterminateOf } from './select-output';
 import { pseudoCondition, valueMatchesInvalid, valueMatchesValid } from './validity-details';
 import { moveSequentialFocus } from './focus-order';
+import { isMenuCheckable, menuChecked, menuDefaultChecked } from './menu-items';
 import { POPOVER_OPEN, isDialog } from './popovers-dialog';
 import { windowState } from '../../../shared/window-state';
 
@@ -494,6 +495,10 @@ if (typeof previousMatches === 'function') {
     if (text === ':checked') {
       if (isInput(this)) return checkedOf(this);
       if (this.localName === 'option') return plainHas(this, 'selected');
+      if (isMenuCheckable(this)) return menuChecked(this) === true;
+    }
+    if (text === ':default') {
+      if (isMenuCheckable(this)) return menuDefaultChecked(this) === true;
     }
     if (text === ':valid') return valueMatchesValid(this);
     if (text === ':invalid') return valueMatchesInvalid(this);
