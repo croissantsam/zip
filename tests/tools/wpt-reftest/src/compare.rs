@@ -17,8 +17,8 @@ use super::resources::{
 use super::script;
 use super::tree::{Fonts, Probe};
 use crate::{
-    BLANK, CHROMIUM, NO_REFERENCE, NO_RENDER, Outcome, RESOURCE, SCRIPT, TEXT, UNPAINTED,
-    VIEWPORT_HEIGHT, VIEWPORT_WIDTH,
+    BLANK, CHROMIUM, NO_REFERENCE, NO_RENDER, Outcome, RESOURCE, SAME_COLOR, SCRIPT, TEXT,
+    UNPAINTED, VIEWPORT_HEIGHT, VIEWPORT_WIDTH,
 };
 
 /// Renders the case and its reference and compares their pixels.
@@ -142,7 +142,10 @@ pub(super) fn compare_case(
     // images of different colors do prove something: the engine paints a page
     // the reference does not, and the comparison must report it.
     if left.is_uniform() && right.is_uniform() && left.first_pixel() == right.first_pixel() {
-        return Outcome::Skip(BLANK.to_owned());
+        // A page with visible content that paints one color is not an honest
+        // blank pair: layout or paint dropped its boxes, so name that gap.
+        let visible = test_probe.has_visible_content() || reference_probe.has_visible_content();
+        return Outcome::Skip(if visible { SAME_COLOR } else { BLANK }.to_owned());
     }
 
     let identical = difference.pixels == 0;

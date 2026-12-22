@@ -61,6 +61,54 @@ impl Probe {
         false
     }
 
+    /// Reports whether the page holds content that should paint a box or text.
+    ///
+    /// The `html`, `head` and `body` containers alone paint nothing. Any other
+    /// element that is not a metadata element, or any non-blank text outside a
+    /// silent subtree, counts as visible content. A uniform image from such a
+    /// page means the engine painted no box, not that the page is empty.
+    pub(crate) fn has_visible_content(&self) -> bool {
+        // Subtrees with no visible content at all.
+        const SILENT_SUBTREES: [&str; 8] = [
+            "head", "title", "meta", "link", "style", "script", "noscript", "template",
+        ];
+        // Nodes that hold other content but paint nothing themselves.
+        const CONTAINERS: [&str; 5] = ["html", "body", "base", "desc", "metadata"];
+        let mut pending = vec![0];
+        while let Some(node) = pending.pop() {
+            let current = &self.nodes[node];
+            let name = current.name.as_deref().map(local_name);
+            if name.is_some_and(|name| {
+                SILENT_SUBTREES
+                    .iter()
+                    .any(|silent| name.eq_ignore_ascii_case(silent))
+            }) {
+                continue;
+            }
+            let container = name.is_some_and(|name| {
+                CONTAINERS
+                    .iter()
+                    .any(|container| name.eq_ignore_ascii_case(container))
+            });
+            if current.root_element && name == Some("svg") {
+                // The root element of an SVG document is its document element,
+                // not an inline `<svg>` that paints a replaced box.
+            } else if !container
+                && (name.is_some()
+                    || current
+                        .text
+                        .as_deref()
+                        .is_some_and(|text| !text.trim().is_empty()))
+            {
+                return true;
+            }
+            for &child in &current.children {
+                pending.push(child);
+            }
+        }
+        false
+    }
+
     /// Returns the element name and the source of every element that needs a
     /// resource.
     ///

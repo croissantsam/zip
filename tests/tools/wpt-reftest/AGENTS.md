@@ -27,7 +27,9 @@ the descriptive text of a page with a real font where the engine draws Ahem
 squares.
 
 A blank pair is a skip, never a pass, and only when both images are uniform and
-the same color: two uniform images of different colors are a measured fail.
+the same color and neither page holds visible content: a uniform pair whose
+pages hold content is a skip with its own reason, because layout or paint
+dropped the boxes. Two uniform images of different colors are a measured fail.
 
 `--chromium` makes a real browser paint the reference page. The engine's render
 of the test page is then compared with Chromium's screenshot, which catches the
@@ -91,9 +93,10 @@ case a reftest cannot catch on its own: two pages with the same wrong color.
   tree, so only a real `link` element counts. A link inside a comment, a style
   or a script is text, and a misspelled element such as one upstream `<line>`
   is not a link. The parser drops nothing else the runner needs.
-- A comparison of two uniform images is a skip with reason `blank` in both
-  modes only when they hold the same color. Two uniform images of different
-  colors are a failure, because the pair disagrees.
+- A comparison of two uniform images is a skip in both modes only when they
+  hold the same color. Two uniform images of different colors are a failure,
+  because the pair disagrees. A uniform same-color pair with visible content on
+  either page is a skip with reason `same-color`, not `blank`.
 - A skip names what it needs: `text` (a font other than Ahem), `script` (a
   module script, a script that does not finish, or a page that never releases
   `reftest-wait`), `resource` (a file the harness cannot find), `element` (an

@@ -609,3 +609,13 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `css/css-multicol`. `css/css-overflow/line-clamp` goes from 163 to 188 pass;
   totals 14,586 to 14,612 pass and 9,918 to 9,892 fail. Expectations and the
   smoke set match.
+
+- Baseline and paint-gap split (2026-12-22, commit 9efda51): a full reftest
+  run gives 26,600 case files, 14,632 pass, 9,872 fail and 2,096 skip. The
+  committed expectations lagged the engine by 14 new failures and 125 new
+  passes; both are synced in `wpt.reftest.expectations` and the full compare
+  passes with `--complete`. A uniform same-color pair now records a different
+  skip reason when either page holds visible content outside the document
+  containers: 887 of the 958 same-color skips are paint-gap skips, and 71 are
+  honest blank pairs. No pass, fail or skip count moves. The queue with the
+  split is in `target/css-queue/queue.md`.

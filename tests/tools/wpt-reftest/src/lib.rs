@@ -16,11 +16,12 @@
 //! a page has a module script or a script that does not finish, a page needs a
 //! resource the harness cannot read, a page holds an element the engine cannot
 //! paint, a page has text in a font the engine cannot draw, the engine produces
-//! no image, or both pages paint one color. Ahem, the test font of WPT, is drawable: every glyph is a filled
-//! square of the font size, so the engine needs no font file. The last rule
-//! matters:
-//! two blank images are equal, and counting them as a pass would inflate the
-//! conformance number without testing anything.
+//! no image, or both pages paint one color. Ahem, the test font of WPT, is
+//! drawable: every glyph is a filled square of the font size, so the engine
+//! needs no font file. The last rule matters: two blank images are equal, and
+//! counting them as a pass would inflate the conformance number without testing
+//! anything. A uniform same-color pair whose pages hold visible content is not
+//! an honest blank: the engine painted no box, and the skip says so.
 //!
 //! A `<link rel="stylesheet">` and an `@import` that name a local file of the
 //! suite, or a `data:text/css` URL, are inlined as a `style` element before the
@@ -77,6 +78,11 @@ const NO_REFERENCE: &str = "1 case not rendered: the reference file is missing";
 /// Reason recorded when both pages paint the same one color, so the comparison
 /// is meaningless. A blank pair must never count as a pass.
 const BLANK: &str = "1 case not rendered: both pages paint the same color";
+
+/// Reason recorded when a page holds visible content and the pair still paints
+/// one uniform color. This is not an honest blank pair: the engine laid out or
+/// painted no box, and the case is a paint gap.
+const SAME_COLOR: &str = "1 case not rendered: a page holds visible content but paints one color";
 
 /// Reason recorded when a page script cannot run or finish.
 const SCRIPT: &str = "1 case not rendered: a page runs a script";
