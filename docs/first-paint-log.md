@@ -552,3 +552,17 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   to parallel work not part of this change, so the record row adds only the
   10: 14,350 pass, 9,730 fail, 2,469 skip and 150 not run of 26,668; the WPT
   total is 30,418 pass whole of 64,648 (47.0 %).
+
+- Font shorthand in the reftest probe (2026-12-22): a `font` declaration with a
+  line height, such as `font: 16px / 32px serif`, made the probe read the
+  family list as `/ 32px serif`, so every such page kept the `text` skip. The
+  probe now skips the optional `/ line-height` token after the size. A full
+  reftest run before and after the change gives 272 flipped cases: 221 in
+  `css/css-overflow/line-clamp`, 26 in `css/css-text/line-break`, 11 in
+  `css/css-text/overflow-wrap`, 9 in `css/css-text/word-break` and 5 single
+  cases elsewhere. Of the 272, 131 were skipped and now pass, and 141 were
+  skipped and now fail; 2 old failure expectations were removed, 84 failure
+  reasons were refreshed and 3 new failure lines were added. On the shared
+  tree the full run goes from 14,425 pass, 9,948 fail and 2,227 skip to 14,556
+  pass, 9,948 fail and 2,096 skip of 26,600 cases. The smoke set still matches
+  its expectations.

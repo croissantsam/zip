@@ -281,10 +281,38 @@ fn shorthand_family(value: &str) -> Option<&str> {
         let size = !angle && (unit || FONT_SIZE_KEYWORDS.contains(&head) || function_size);
         if size {
             let rest = value[index..].trim_start();
+            let rest = if token.ends_with('/') {
+                skip_token(rest)
+            } else if let Some(after) = rest.strip_prefix('/') {
+                skip_token(after)
+            } else {
+                rest
+            };
             return if rest.is_empty() { None } else { Some(rest) };
         }
     }
     None
+}
+
+/// Skips one whitespace-delimited token, keeping balanced parentheses
+/// together, and returns the rest without its leading spaces.
+fn skip_token(value: &str) -> &str {
+    let value = value.trim_start();
+    let bytes = value.as_bytes();
+    let mut index = 0usize;
+    let mut parens = 0i32;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == b'(' {
+            parens += 1;
+        } else if byte == b')' {
+            parens -= 1;
+        } else if (byte as char).is_ascii_whitespace() && parens == 0 {
+            break;
+        }
+        index += 1;
+    }
+    value[index..].trim_start()
 }
 
 /// Returns `source` with every CSS comment replaced by a single space.
