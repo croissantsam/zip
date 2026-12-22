@@ -1,6 +1,7 @@
 import { DECLS, ELEMENTS, RULE_DECLS, RULE_DECL_RULES, SVG_DEFS, SVG_NS } from './state';
 import { normalizeSvgSpecified } from './normalize-svg';
 import { normalizeColor } from './normalize-color';
+import { normalizeLength } from './normalize-length';
 import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
@@ -136,6 +137,34 @@ var COLOR_PROPERTIES: Record<string, string> = {
 
 var MODERN_COLOR_FUNCTION = /^(?:lab|lch|oklab|oklch|color-mix|light-dark|device-cmyk)\(/i;
 
+// Size properties. Each accepts a non-negative length, percentage, calc() or
+// a content keyword. `allowAuto` adds `auto`, `allowNone` adds `none`,
+// `allowBox` adds one `content-box` or `border-box` word, and
+// `allowAvailable` adds the `available` and bare `fit-content` keywords.
+var SIZE_PROPERTIES: Record<
+  string,
+  { allowAuto: boolean; allowNone: boolean; allowBox: boolean; allowAvailable: boolean }
+> = {
+  'block-size': { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: false },
+  'inline-size': { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: false },
+  'min-block-size': { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: false },
+  'min-inline-size': { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: false },
+  'min-height': { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: false },
+  'min-width': { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: false },
+  'max-block-size': { allowAuto: false, allowNone: true, allowBox: false, allowAvailable: false },
+  'max-inline-size': { allowAuto: false, allowNone: true, allowBox: false, allowAvailable: false },
+  'max-height': { allowAuto: false, allowNone: true, allowBox: true, allowAvailable: true },
+  'max-width': { allowAuto: false, allowNone: true, allowBox: true, allowAvailable: true },
+};
+
+var SIZE_LENGTH = {
+  kind: 'length',
+  allowUnitlessZero: true,
+  allowPercent: true,
+  nonneg: true,
+  initial: 'auto',
+} as const;
+
 var WIDE_KEYWORDS: Record<string, boolean> = {
   inherit: true,
   initial: true,
@@ -245,6 +274,51 @@ function checkColor(name: string, text: string): string | null | undefined {
   return parts.join(' ');
 }
 
+function checkSizeToken(
+  token: string,
+  grammar: { allowAuto: boolean; allowNone: boolean; allowBox: boolean; allowAvailable: boolean },
+): string | null {
+  if (token === 'content-box' || token === 'border-box') {
+    return grammar.allowBox ? token : null;
+  }
+  if (token === 'auto') return grammar.allowAuto ? token : null;
+  if (token === 'none') return grammar.allowNone ? token : null;
+  if (token === 'min-content' || token === 'max-content') return token;
+  if (token === 'fit-content') return grammar.allowAvailable ? token : null;
+  if (token === 'available') return grammar.allowAvailable ? token : null;
+  if (token.slice(0, 12) === 'fit-content(' && token.charAt(token.length - 1) === ')') {
+    var inner = token.slice(12, -1).trim();
+    var normalizedInner = normalizeLength(SIZE_LENGTH, inner, 'specified');
+    return normalizedInner === null ? null : 'fit-content(' + normalizedInner + ')';
+  }
+  return normalizeLength(SIZE_LENGTH, token, 'specified');
+}
+
+function checkSize(name: string, text: string): string | null | undefined {
+  var grammar = SIZE_PROPERTIES[name];
+  if (grammar === undefined) return undefined;
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/.test(lower)) return text;
+  var tokens = colorTokens(lower);
+  if (tokens.length === 0 || tokens.length > 2) return null;
+  var size: string | null = null;
+  var box: string | null = null;
+  for (var index = 0; index < tokens.length; index++) {
+    var token = tokens[index]!;
+    if (token === 'content-box' || token === 'border-box') {
+      if (box !== null || !grammar.allowBox) return null;
+      box = token;
+      continue;
+    }
+    if (size !== null) return null;
+    size = checkSizeToken(token, grammar);
+    if (size === null) return null;
+  }
+  if (size === null) return null;
+  return box === null ? size : size + ' ' + box;
+}
+
 function checkNumber(name: string, text: string): string | null | undefined {
   var grammar = NUMBER_PROPERTIES[name];
   if (grammar === undefined) return undefined;
@@ -291,6 +365,8 @@ export function prepareDeclaration(
   if (numeric !== undefined) return numeric;
   var color = checkColor(name, text);
   if (color !== undefined) return color;
+  var size = checkSize(name, text);
+  if (size !== undefined) return size;
   var def = SVG_DEFS[name];
   if (def === undefined) return text;
   var isSvg = element !== null && element !== undefined && element.namespaceURI === SVG_NS;

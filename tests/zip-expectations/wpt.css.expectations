@@ -891,8 +891,6 @@ fail css/css-box/parsing/margin-invalid.html @wpt.css 7 tests, 4 passed, 3 faile
 fail css/css-box/parsing/margin-shorthand.html @wpt.css 20 tests, 0 passed, 20 failed, 0 timed out, 0.2s
 fail css/css-box/parsing/margin-trim-computed.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail css/css-box/parsing/margin-trim.html @wpt.css 21 tests, 15 passed, 6 failed, 0 timed out, 0.2s
-fail css/css-box/parsing/max-height-invalid.html @wpt.css not triaged
-fail css/css-box/parsing/max-width-invalid.html @wpt.css not triaged
 fail css/css-box/parsing/overflow-invalid.html @wpt.css 6 tests, 3 passed, 3 failed, 0 timed out, 0.2s
 fail css/css-box/parsing/padding-computed.html @wpt.css 13 tests, 0 passed, 13 failed, 0 timed out, 0.2s
 fail css/css-box/parsing/padding-invalid.html @wpt.css 10 tests, 5 passed, 5 failed, 0 timed out, 0.2s
@@ -3211,7 +3209,6 @@ fail css/css-logical/logicalprops-with-deferred-writing-mode.html @wpt.css 6 tes
 fail css/css-logical/logicalprops-with-variables-revert.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.1s
 fail css/css-logical/logicalprops-with-variables.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
 fail css/css-logical/parsing/block-size-computed.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.1s
-fail css/css-logical/parsing/block-size-invalid.html @wpt.css not triaged
 fail css/css-logical/parsing/border-block-color-computed.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
 fail css/css-logical/parsing/border-block-color-valid.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.1s
 fail css/css-logical/parsing/border-block-style-computed.html @wpt.css 13 tests, 0 passed, 13 failed, 0 timed out, 0.2s
@@ -3227,7 +3224,6 @@ fail css/css-logical/parsing/border-inline-valid.html @wpt.css 6 tests, 0 passed
 fail css/css-logical/parsing/border-inline-width-computed.html @wpt.css 11 tests, 0 passed, 11 failed, 0 timed out, 0.2s
 fail css/css-logical/parsing/border-inline-width-valid.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.1s
 fail css/css-logical/parsing/inline-size-computed.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.1s
-fail css/css-logical/parsing/inline-size-valid.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.1s
 fail css/css-logical/parsing/inset-block-inline-computed.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
 fail css/css-logical/parsing/inset-block-inline-shorthand.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/css-logical/parsing/inset-block-inline-valid.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
@@ -3239,13 +3235,9 @@ fail css/css-logical/parsing/margin-block-inline-invalid.html @wpt.css not triag
 fail css/css-logical/parsing/margin-block-inline-shorthand.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
 fail css/css-logical/parsing/margin-block-inline-valid.html @wpt.css 14 tests, 0 passed, 14 failed, 0 timed out, 0.2s
 fail css/css-logical/parsing/max-block-size-computed.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.1s
-fail css/css-logical/parsing/max-block-size-invalid.html @wpt.css not triaged
 fail css/css-logical/parsing/max-inline-size-computed.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.1s
-fail css/css-logical/parsing/max-inline-size-invalid.html @wpt.css not triaged
 fail css/css-logical/parsing/min-block-size-computed.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.1s
-fail css/css-logical/parsing/min-block-size-invalid.html @wpt.css not triaged
 fail css/css-logical/parsing/min-inline-size-computed.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.1s
-fail css/css-logical/parsing/min-inline-size-invalid.html @wpt.css not triaged
 fail css/css-logical/parsing/padding-block-inline-computed.html @wpt.css 16 tests, 0 passed, 16 failed, 0 timed out, 0.2s
 fail css/css-logical/parsing/padding-block-inline-invalid.html @wpt.css not triaged
 fail css/css-logical/parsing/padding-block-inline-shorthand.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
@@ -4757,21 +4749,13 @@ fail css/css-sizing/min-width-min-content-contribution.html @wpt.css 6 tests, 0 
 fail css/css-sizing/parsing/height-invalid.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/css-sizing/parsing/height-valid.html @wpt.css 10 tests, 9 passed, 1 failed, 0 timed out, 0.1s
 fail css/css-sizing/parsing/max-height-computed.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
-fail css/css-sizing/parsing/max-height-invalid.html @wpt.css not triaged
-fail css/css-sizing/parsing/max-height-valid.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.1s
 fail css/css-sizing/parsing/max-size-shorthand.html @wpt.css 15 tests, 0 passed, 15 failed, 0 timed out, 0.2s
 fail css/css-sizing/parsing/max-size-valid.html @wpt.css 14 tests, 0 passed, 14 failed, 0 timed out, 0.1s
 fail css/css-sizing/parsing/max-width-computed.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.1s
-fail css/css-sizing/parsing/max-width-invalid.html @wpt.css not triaged
-fail css/css-sizing/parsing/max-width-valid.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.2s
 fail css/css-sizing/parsing/min-height-computed.html @wpt.css 11 tests, 0 passed, 11 failed, 0 timed out, 0.1s
-fail css/css-sizing/parsing/min-height-invalid.html @wpt.css not triaged
-fail css/css-sizing/parsing/min-height-valid.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.2s
 fail css/css-sizing/parsing/min-size-shorthand.html @wpt.css 15 tests, 0 passed, 15 failed, 0 timed out, 0.2s
 fail css/css-sizing/parsing/min-size-valid.html @wpt.css 14 tests, 0 passed, 14 failed, 0 timed out, 0.1s
 fail css/css-sizing/parsing/min-width-computed.html @wpt.css 11 tests, 0 passed, 11 failed, 0 timed out, 0.1s
-fail css/css-sizing/parsing/min-width-invalid.html @wpt.css not triaged
-fail css/css-sizing/parsing/min-width-valid.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.2s
 fail css/css-sizing/parsing/size-shorthand.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/css-sizing/parsing/size-valid.html @wpt.css 10 tests, 0 passed, 10 failed, 0 timed out, 0.2s
 fail css/css-sizing/parsing/stretch-function.html @wpt.css 100 tests, 46 passed, 54 failed, 0 timed out, 0.3s
