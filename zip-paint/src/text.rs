@@ -192,18 +192,25 @@ fn paint_fragment(image: &mut RgbaImage, group: &[TextRun], inner: [bool; 2]) {
     if inner[1] {
         widths[1] = 0;
     }
+    // The top and bottom bands own the corners, so the side bands stop at
+    // them. Otherwise a translucent border paints each corner square twice.
+    let middle_top = widths[0].min(area.height);
+    let middle_height = area
+        .height
+        .saturating_sub(widths[0])
+        .saturating_sub(widths[2]);
     let rects = [
         Rect {
             x: area.x,
             y: area.y,
             width: area.width,
-            height: widths[0].min(area.height),
+            height: middle_top,
         },
         Rect {
             x: area.x + area.width.saturating_sub(widths[1]) as i32,
-            y: area.y,
+            y: area.y + middle_top as i32,
             width: widths[1].min(area.width),
-            height: area.height,
+            height: middle_height,
         },
         Rect {
             x: area.x,
@@ -213,9 +220,9 @@ fn paint_fragment(image: &mut RgbaImage, group: &[TextRun], inner: [bool; 2]) {
         },
         Rect {
             x: area.x,
-            y: area.y,
+            y: area.y + middle_top as i32,
             width: widths[3].min(area.width),
-            height: area.height,
+            height: middle_height,
         },
     ];
     for side in 0..4 {
@@ -229,6 +236,13 @@ fn paint_fragment(image: &mut RgbaImage, group: &[TextRun], inner: [bool; 2]) {
         }
         let side_area = rects[side];
         if side_area.is_empty() {
+            continue;
+        }
+        if style == zip_layout::BorderStyle::Solid {
+            // A solid side fills its band once. Drawing it as a frame would
+            // paint the corner squares a second time, which a translucent
+            // border shows as a darker corner.
+            rect::fill(image, side_area, side_area, color, 0.0);
             continue;
         }
         crate::border::frame(

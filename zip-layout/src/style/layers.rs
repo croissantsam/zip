@@ -348,6 +348,19 @@ fn edge_offset(words: &[&str], free_x: f32, free_y: f32, font: f32) -> Option<(f
     let mut vertical: Option<f32> = None;
     let mut index = 0;
     while index < words.len() {
+        if words[index].eq_ignore_ascii_case("center") {
+            // `center` gives the middle free space on the axis that is still
+            // open: `left 50px center` centres vertically.
+            if horizontal.is_none() {
+                horizontal = Some(free_x / 2.0);
+            } else if vertical.is_none() {
+                vertical = Some(free_y / 2.0);
+            } else {
+                return None;
+            }
+            index += 1;
+            continue;
+        }
         let (is_vertical, from_end) = edge(words[index])?;
         let offset = if let Some(next) = words.get(index + 1).filter(|next| edge(next).is_none()) {
             index += 2;

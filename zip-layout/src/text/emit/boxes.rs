@@ -9,7 +9,7 @@ use super::runs::meet_clip;
 use crate::font::FontSet;
 use crate::{Containing, ContainingBlock, ContentRect, TextRun};
 use zip_dom::Document;
-use zip_style::ComputedStyles;
+use zip_style::{ComputedStyles, PropertyId};
 
 /// Emits one `textarea` control in its line box.
 #[allow(clippy::too_many_arguments)]
@@ -123,8 +123,180 @@ pub(super) fn emit_inline_box<'f>(
     };
     let box_left = left + inside.margin_left() + dx;
     let box_top = top + vertical_offset + inside.margin_top() + dy;
+    // A background image, a gradient or a mask layer of an inline-block is a
+    // full box layer the inline fragment painter cannot draw, so the box is
+    // emitted as a block box. Its border, background color and outline paint
+    // there, and the inner content follows it.
+    let mut painted_as_box = false;
+    if inside.image().is_none()
+        && let Sink::Flow(flow) = sink
+    {
+        let frame_rect = [
+            box_left,
+            box_top,
+            box_left + outer_width,
+            box_top + outer_height,
+        ];
+        let radius = crate::radius(style, outer_width, outer_height);
+        let shape = crate::corner_shape(style);
+        let background_image = crate::image::background_layer(
+            style,
+            crate::image::BackgroundLayer {
+                image: PropertyId::BackgroundImage,
+                repeat: PropertyId::BackgroundRepeat,
+                position: PropertyId::BackgroundPosition,
+                size: PropertyId::BackgroundSize,
+                clip: PropertyId::BackgroundClip,
+                origin: PropertyId::BackgroundOrigin,
+                attachment: Some(PropertyId::BackgroundAttachment),
+                x: box_left,
+                y: box_top,
+                width: outer_width,
+                height: outer_height,
+                frame: frame_rect,
+                radius,
+                corner_shape: shape,
+            },
+            flow.image_sizes,
+            flow.image_urls,
+        );
+        let background_image2 = crate::image::background_layer(
+            style,
+            crate::image::BackgroundLayer {
+                image: PropertyId::BackgroundImage2,
+                repeat: PropertyId::BackgroundRepeat2,
+                position: PropertyId::BackgroundPosition2,
+                size: PropertyId::BackgroundSize2,
+                clip: PropertyId::BackgroundClip2,
+                origin: PropertyId::BackgroundOrigin2,
+                attachment: Some(PropertyId::BackgroundAttachment2),
+                x: box_left,
+                y: box_top,
+                width: outer_width,
+                height: outer_height,
+                frame: frame_rect,
+                radius,
+                corner_shape: shape,
+            },
+            flow.image_sizes,
+            flow.image_urls,
+        );
+        let mask_layer = crate::image::background_layer(
+            style,
+            crate::image::BackgroundLayer {
+                image: PropertyId::MaskImage,
+                repeat: PropertyId::MaskRepeat,
+                position: PropertyId::MaskPosition,
+                size: PropertyId::MaskSize,
+                clip: PropertyId::MaskClip,
+                origin: PropertyId::MaskOrigin,
+                attachment: None,
+                x: box_left,
+                y: box_top,
+                width: outer_width,
+                height: outer_height,
+                frame: frame_rect,
+                radius,
+                corner_shape: shape,
+            },
+            flow.image_sizes,
+            flow.image_urls,
+        );
+        let gradient = crate::gradient(style, outer_width, outer_height);
+        let gradient2 = crate::gradient2(style, outer_width, outer_height);
+        if background_image.is_some()
+            || background_image2.is_some()
+            || mask_layer.is_some()
+            || gradient.is_some()
+            || gradient2.is_some()
+        {
+            painted_as_box = true;
+            let paint = inside.paint;
+            let background = paint
+                .and_then(|paint| paint.background)
+                .filter(|color| color[3] > 0);
+            let uniform = crate::style::uniform_border(style);
+            let border_width = uniform.map_or(0.0, |(width, _, _)| width);
+            let border_color = uniform.map(|(_, color, _)| color);
+            let border_style = uniform.map_or(crate::BorderStyle::None, |(_, _, kind)| kind);
+            let sides = crate::style::border_sides(style);
+            let side_slot = |index: usize| {
+                if uniform.is_some() {
+                    return None;
+                }
+                let side = sides[index];
+                (side.width > 0.0)
+                    .then(|| side.color.map(|color| (side.width, color)))
+                    .flatten()
+            };
+            let transform = crate::transform(
+                style,
+                crate::Place {
+                    x: box_left,
+                    y: box_top,
+                    width: outer_width,
+                    height: outer_height,
+                    font: style.map_or(16.0, crate::font_size_px),
+                    containing: frame.containing.height.map(|height| {
+                        [
+                            frame.containing.x,
+                            frame.containing.y,
+                            frame.containing.width,
+                            height,
+                        ]
+                    }),
+                },
+            );
+            flow.boxes.push(crate::BlockBox {
+                x: box_left,
+                y: box_top,
+                width: outer_width,
+                height: outer_height,
+                floating: false,
+                background,
+                border_width,
+                border_color,
+                border_style,
+                border_radius: radius,
+                corner_shape: shape,
+                border_radii: crate::style::border_radii(style, outer_width, outer_height),
+                filter: crate::style::filter_ops(style, PropertyId::Filter),
+                backdrop_filter: crate::style::filter_ops(style, PropertyId::BackdropFilter),
+                blend_mode: crate::style::blend_mode(style),
+                opacity: crate::style::opacity(style),
+                transform_box: crate::style::transform_box(style),
+                mask_gradient: crate::style::mask_gradient(style, outer_width, outer_height),
+                mask_layer,
+                mask_luminance: crate::style::mask_luminance(style),
+                clip_path: crate::clip::clip_path(style, outer_width, outer_height),
+                gradient,
+                gradient2,
+                layer: crate::layer(style, box_left, box_top, outer_width, outer_height),
+                layer2: crate::layer2(style, box_left, box_top, outer_width, outer_height),
+                background_clip_text: crate::style::background_clip_text(style),
+                shadow: crate::shadow::box_shadow(style),
+                outline: crate::shadow::outline(style),
+                clip: frame.clip,
+                clips: false,
+                clips_y: false,
+                transform,
+                z_index: frame.z_index,
+                transformed_ancestor: false,
+                containing_block: ContainingBlock::Flow,
+                overflow_clip: None,
+                border_left: side_slot(3),
+                border_right: side_slot(1),
+                border_top: side_slot(0),
+                border_bottom: side_slot(2),
+                background_image,
+                background_image2,
+                content_image: None,
+            });
+        }
+    }
     if let Some(paint) = inside.paint
         && inside.image().is_none()
+        && !painted_as_box
     {
         let mut paint_frame = paint;
         paint_frame.padding = [0.0; 4];

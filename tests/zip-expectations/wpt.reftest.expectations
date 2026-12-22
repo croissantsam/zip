@@ -1759,11 +1759,9 @@ fail css/css-backgrounds/background-origin/origin-border-box.html @paint first d
 fail css/css-backgrounds/background-origin/origin-border-box_with_position.html @paint first difference at (8, 8)
 fail css/css-backgrounds/background-origin/origin-border-box_with_radius.html @paint first difference at (60, 8)
 fail css/css-backgrounds/background-origin/origin-border-box_with_size.html @paint first difference at (8, 8)
-fail css/css-backgrounds/background-origin/origin-content-box.html @paint first difference at (8, 8)
 fail css/css-backgrounds/background-origin/origin-content-box_with_position.html @paint first difference at (8, 8)
 fail css/css-backgrounds/background-origin/origin-content-box_with_radius.html @paint first difference at (8, 8)
 fail css/css-backgrounds/background-origin/origin-content-box_with_size.html @paint first difference at (8, 8)
-fail css/css-backgrounds/background-origin/origin-padding-box.html @paint first difference at (8, 8)
 fail css/css-backgrounds/background-origin/origin-padding-box_with_position.html @paint first difference at (8, 8)
 fail css/css-backgrounds/background-origin/origin-padding-box_with_radius.html @paint first difference at (8, 8)
 fail css/css-backgrounds/background-origin/origin-padding-box_with_size.html @paint first difference at (8, 8)
@@ -1771,6 +1769,7 @@ fail css/css-backgrounds/background-position-calc-minmax-001.html @paint first d
 fail css/css-backgrounds/background-position-negative-percentage-comparison-002.html @paint first difference at (59, 51)
 fail css/css-backgrounds/background-position-negative-percentage-comparison.html @paint first difference at (59, 51)
 fail css/css-backgrounds/background-position-subpixel-at-border.tentative.html @paint first difference at (238, 8)
+fail css/css-backgrounds/background-position-xy-three-four-values-passthru.html @paint CSSOM background-position-x/y alias
 fail css/css-backgrounds/background-position/background-position-right-in-body.html @paint first difference at (0, 0)
 fail css/css-backgrounds/background-repeat-round-2.html @paint first difference at (38, 9)
 fail css/css-backgrounds/background-repeat-space-10.html @paint first difference at (38, 9)
@@ -5614,6 +5613,10 @@ fail css/css-images/gradient/gradient-none-interpolation.html @paint first diffe
 fail css/css-images/gradients-with-border.html @paint first difference at (228, 8)
 fail css/css-images/image-color-basic.html @paint first difference at (8, 27)
 fail css/css-images/image-color-layered.html @paint first difference at (8, 27)
+fail css/css-images/image-color-background-combined.html @paint reference paints no absolute child of an inline-block
+fail css/css-images/image-color-background-position.html @paint reference paints no absolute child of an inline-block
+fail css/css-images/image-color-background-repeat.html @paint reference paints no absolute child of an inline-block
+fail css/css-images/image-color-background-size.html @paint reference paints no absolute child of an inline-block
 fail css/css-images/image-light-dark.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-images/image-orientation/image-orientation-background-image.html @paint first difference at (8, 8)
 skip css/css-images/image-orientation/image-orientation-background-position.html @paint 1 case not rendered: both pages paint the same color

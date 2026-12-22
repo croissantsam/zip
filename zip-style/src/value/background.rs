@@ -213,14 +213,65 @@ pub(crate) fn background_repeat(value: &str) -> Option<&str> {
 /// Reads a `background-position` value: one or two keywords, lengths or
 /// percentages.
 pub(crate) fn background_position(value: &str) -> Option<&str> {
-    let mut count = 0;
-    for word in words(value) {
-        if !is_position(word) {
-            return None;
-        }
-        count += 1;
+    let parts: Vec<&str> = words(value).collect();
+    if parts.is_empty() || parts.len() > 4 {
+        return None;
     }
-    (count > 0 && count <= 2).then(|| value.trim())
+    if !parts.iter().all(|word| is_position(word)) {
+        return None;
+    }
+    if parts.len() >= 3 && !edge_position(&parts) {
+        return None;
+    }
+    Some(value.trim())
+}
+
+/// Reads the three- and four-value form of `background-position`, where each
+/// edge keyword may carry one offset: `left 50px center`, `right 25px top 75%`.
+/// The words must name one horizontal and one vertical axis, and an offset
+/// only follows an edge keyword, not `center`.
+fn edge_position(words: &[&str]) -> bool {
+    let mut horizontal = false;
+    let mut vertical = false;
+    let mut centers = 0u8;
+    let mut index = 0;
+    while index < words.len() {
+        let word = words[index];
+        let axis = if word.eq_ignore_ascii_case("left") || word.eq_ignore_ascii_case("right") {
+            Some(false)
+        } else if word.eq_ignore_ascii_case("top") || word.eq_ignore_ascii_case("bottom") {
+            Some(true)
+        } else if word.eq_ignore_ascii_case("center") {
+            None
+        } else {
+            return false;
+        };
+        index += 1;
+        if let Some(next) = words.get(index)
+            && (is_any_length(next) || is_non_negative_percentage(next))
+        {
+            if axis.is_none() {
+                return false;
+            }
+            index += 1;
+        }
+        match axis {
+            Some(true) => {
+                if vertical {
+                    return false;
+                }
+                vertical = true;
+            }
+            Some(false) => {
+                if horizontal {
+                    return false;
+                }
+                horizontal = true;
+            }
+            None => centers += 1,
+        }
+    }
+    u8::from(horizontal) + u8::from(vertical) + centers == 2
 }
 
 /// Reads a `background-size` value: `auto`, `cover`, `contain`, or one or two
