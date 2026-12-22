@@ -101,6 +101,7 @@ export var HANDLER_NAMES = [
   'oncancel',
   'onclose',
   'onbeforetoggle',
+  'oncommand',
   'onsecuritypolicyviolation',
   // The Web Audio handler attributes: a scheduled source, a context that
   // changed state, an offline render that finished and a worklet processor

@@ -53,12 +53,15 @@ import {
 import type { ClickToken } from './forms-submit';
 import {
   activationTarget,
+  commandForElementOf,
+  commandKeywordOf,
   fire,
   followLink,
   formBase,
   forwardsToControl,
   isCommandButton,
   selectPrototype,
+  setCommandForElement,
 } from './forms-submit';
 import {
   applyEmailEdit,
@@ -231,6 +234,21 @@ setter(Element.prototype, 'href', function (value) {
 function clickKind(target: El, path: El[]) {
   if (checkable(target)) return 'checkable';
   if (followsLink(target)) return 'follow';
+  // A button with a command attribute follows its form and type: a form
+  // owner sends submit and reset to the form and lets a command button act
+  // only with an explicit `type=button`.
+  if (target.localName === 'button' && buttonHasCommand(target)) {
+    var formButton = formOwner(target);
+    if (formButton === null || formButton === undefined) {
+      return isCommandButton(target) ? 'command' : 'none';
+    }
+    var rawType = plainGet(target, 'type');
+    var typeWord = rawType === null ? '' : asciiLower(String(rawType));
+    if (typeWord === 'submit') return 'submit';
+    if (typeWord === 'reset') return 'reset';
+    if (typeWord === 'button' && isCommandButton(target)) return 'command';
+    return 'none';
+  }
   // An explicit submit or reset type wins over the command attributes.
   if (submitButton(target)) return 'submit';
   if (resetButton(target)) return 'reset';
@@ -483,24 +501,44 @@ define(Element.prototype, 'remove', function remove(index: number) {
   }
 });
 
-var LABEL_PROPERTIES = ['command', 'commandfor'];
-for (
-  var labelPropertyIndex = 0;
-  labelPropertyIndex < LABEL_PROPERTIES.length;
-  labelPropertyIndex += 1
-) {
-  (function (name: string) {
-    getter(Element.prototype, name, function () {
-      if (this.localName !== 'button' && this.localName !== 'input') return undefined;
-      var value = plainGet(this, name);
-      return value === null ? '' : String(value);
-    });
-    setter(Element.prototype, name, function (value) {
-      if (this.localName !== 'button' && this.localName !== 'input') return;
-      this.setAttribute(name, String(value));
-    });
-  })(LABEL_PROPERTIES[labelPropertyIndex]!);
+function buttonHasCommand(element: El) {
+  return (
+    element.localName === 'button' &&
+    typeof element.getAttribute === 'function' &&
+    (element.getAttribute('command') !== null || element.getAttribute('commandfor') !== null)
+  );
 }
+
+getter(Element.prototype, 'command', function () {
+  if (this.localName !== 'button') return undefined;
+  return commandKeywordOf(this);
+});
+
+setter(Element.prototype, 'command', function (value) {
+  if (this.localName !== 'button') return;
+  this.setAttribute('command', String(value));
+});
+
+getter(Element.prototype, 'commandfor', function () {
+  if (this.localName !== 'button') return undefined;
+  var value = plainGet(this, 'commandfor');
+  return value === null ? '' : String(value);
+});
+
+setter(Element.prototype, 'commandfor', function (value) {
+  if (this.localName !== 'button') return;
+  this.setAttribute('commandfor', String(value));
+});
+
+getter(Element.prototype, 'commandForElement', function () {
+  if (this.localName !== 'button') return undefined;
+  return commandForElementOf(this);
+});
+
+setter(Element.prototype, 'commandForElement', function (value) {
+  if (this.localName !== 'button') return;
+  setCommandForElement(this, value);
+});
 
 getter(Element.prototype, 'type', function () {
   if (this.localName === 'input') return inputType(this);

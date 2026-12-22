@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 30,030 of 64,648 test files pass whole = 46.5 %.**
+**WPT progress: 30,042 of 64,648 test files pass whole = 46.5 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,8 +26,8 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 30,030 | 46.5 % | — |
-| Fail | 28,927 | 44.7 % | 83.6 % |
+| Pass whole | 30,042 | 46.5 % | — |
+| Fail | 28,915 | 44.7 % | 83.6 % |
 | Skip | 5,536 | 8.6 % | 16.0 % |
 | Not run | 155 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
@@ -43,7 +43,7 @@ has no runner yet.
 | `scroll-animations/` | 271 | 4 | 230 | 37 | 0 | 267 | 0.8 % |
 | 217 other long-tail areas | 8,038 | 740 | 6,808 | 490 | 0 | 7,298 | 21.0 % |
 | `css/` testharness | 8,174 | 1,171 | 7,003 | 0 | 0 | 7,003 | 20.2 % |
-| `html/` outside parser | 8,949 | 3,702 | 3,281 | 1,966 | 0 | 5,247 | 15.1 % |
+| `html/` outside parser | 8,949 | 3,714 | 3,269 | 1,966 | 0 | 5,235 | 15.1 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.3 % |
 | `svg/` | 1,587 | 1,288 | 143 | 156 | 0 | 300 | 0.9 % |
 | `referrer-policy/` | 1,483 | 1,397 | 85 | 1 | 0 | 86 | 0.2 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **30,030** | **28,927** | **5,536** | **155** | **34,618** | 100 % |
+| **Total** | **64,648** | **30,042** | **28,915** | **5,536** | **155** | **34,606** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:

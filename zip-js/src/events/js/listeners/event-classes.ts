@@ -2,7 +2,7 @@ import { host as zipHost } from 'zip:host';
 import { EventTarget, dispatchEvent } from './dispatch';
 import { getter, field, dictionary, member, numberMember, notSupported } from './event-helpers';
 import { Event } from './event';
-import { states, stateOf, noType } from './state';
+import { states, stateOf, noType, retarget } from './state';
 import type { EventLike, EventInitDict, MessageChannelInstance } from './types';
 import { setTrustedEvent } from '../../../shared/trusted-event';
 import {
@@ -371,6 +371,7 @@ export function ToggleEvent(this: object, type: unknown, eventInitDict?: EventIn
   state.oldState = String(member(init, 'oldState', ''));
   state.newState = String(member(init, 'newState', ''));
   state.source = member(init, 'source', null);
+  state.sourceRetargets = true;
 }
 
 ToggleEvent.prototype = Object.create(Event.prototype);
@@ -383,9 +384,60 @@ Object.defineProperty(ToggleEvent.prototype, Symbol.toStringTag, {
   value: 'ToggleEvent',
   configurable: true,
 });
-['oldState', 'newState', 'source'].forEach(function (name) {
+['oldState', 'newState'].forEach(function (name) {
   getter(ToggleEvent.prototype, name, field(name));
 });
+getter(ToggleEvent.prototype, 'source', sourceField);
+
+// A command event names the command and its invoker. During dispatch its
+// source retargets against the current target, as ToggleEvent.source does.
+function sourceField(this: object) {
+  var state = stateOf(this);
+  if (
+    state.sourceRetargets === true &&
+    state.dispatching === true &&
+    state.currentTarget !== null &&
+    state.currentTarget !== undefined
+  ) {
+    return retarget(state.source, state.currentTarget);
+  }
+  return state.source;
+}
+
+export function CommandEvent(this: object, type: unknown, eventInitDict?: EventInitDict | null) {
+  if (!(this instanceof CommandEvent)) {
+    throw new TypeError("Failed to construct 'CommandEvent': constructor requires 'new'.");
+  }
+  if (arguments.length < 1) throw noType('CommandEvent');
+  var init = dictionary(eventInitDict);
+  Event.call(this, type, init);
+  var state = states.get(this)!;
+  var command = init['command'];
+  state.command = command === undefined ? '' : String(command);
+  var source = init.source;
+  if (source === undefined || source === null) {
+    state.source = null;
+  } else if (typeof source !== 'object' || (source as { nodeType?: unknown }).nodeType !== 1) {
+    throw new TypeError("Failed to construct 'CommandEvent': source is not an Element");
+  } else {
+    state.source = source;
+  }
+  state.sourceRetargets = true;
+}
+
+CommandEvent.prototype = Object.create(Event.prototype);
+Object.defineProperty(CommandEvent.prototype, 'constructor', {
+  value: CommandEvent,
+  writable: true,
+  configurable: true,
+});
+Object.defineProperty(CommandEvent.prototype, Symbol.toStringTag, {
+  value: 'CommandEvent',
+  configurable: true,
+});
+getter(CommandEvent.prototype, 'command', field('command'));
+getter(CommandEvent.prototype, 'source', sourceField);
+(globalThis as unknown as { CommandEvent: unknown }).CommandEvent = CommandEvent;
 
 (globalThis as unknown as { Event: unknown }).Event = Event;
 // The realm keeps its own constructor, so a page that deletes the global

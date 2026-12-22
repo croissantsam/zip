@@ -6,7 +6,7 @@ import type { El } from './focus-inert';
 import { dialogOpen, isInertNode } from './focus-inert';
 import { activeOf } from './focus-helpers';
 import { toggleDetails } from './links-activation';
-import { commandTarget } from './forms-submit';
+import { commandForElementOf, commandKeywordOf } from './forms-submit';
 import {
   DETAILS_TOGGLE_SOURCE,
   DIALOG_CHANGING,
@@ -22,18 +22,50 @@ import {
   dialogTopLayerAdd,
   dialogTopLayerRemove,
   fireDialogBeforeToggle,
+  hidePopoverFor,
   queueDialogTask,
   queueDialogToggle,
+  showPopoverFor,
 } from './popovers-dialog';
 import { closeDialog, dialogFocus, ensureDialogDocument, requestDialogClose } from './dialog-close';
 import { windowState } from '../../../shared/window-state';
 
 export function performCommand(button: El) {
-  var name = button.getAttribute('command');
-  if (name === null || name === undefined) return;
-  name = asciiLower(String(name).trim());
-  var target = commandTarget(button) as unknown as El | null;
+  if (button.localName !== 'button') return;
+  var name = commandKeywordOf(button);
+  if (name === '') return;
+  var target = commandForElementOf(button) as unknown as El | null;
   if (target === null || target === undefined) return;
+  var custom = name.indexOf('--') === 0;
+  var html = target.namespaceURI === 'http://www.w3.org/1999/xhtml' || target.namespaceURI === '';
+  if (!custom) {
+    if (!html) return;
+    if (
+      (name === 'show-modal' || name === 'request-close' || name === 'toggle-open') &&
+      target.localName !== 'dialog'
+    ) {
+      return;
+    }
+    if ((name === 'open' || name === 'toggle') && target.localName !== 'details') return;
+    if (name === 'close' && target.localName !== 'dialog' && target.localName !== 'details') {
+      return;
+    }
+  }
+  var CommandCtor = (globalThis as unknown as { CommandEvent?: unknown }).CommandEvent as
+    | (new (type: string, init: Record<string, unknown>) => Event)
+    | undefined;
+  if (typeof CommandCtor === 'function') {
+    var commandEvent = new CommandCtor('command', {
+      bubbles: false,
+      cancelable: true,
+      composed: true,
+      command: name,
+      source: button,
+    });
+    var trust = windowState(globalThis)['trustEvent'];
+    if (typeof trust === 'function') (trust as (event: unknown) => unknown)(commandEvent);
+    if (target.dispatchEvent(commandEvent) === false) return;
+  }
   if (target.localName === 'dialog') {
     if (name === 'show-modal') {
       if (target.isConnected === true) showDialog(target, true, button);
@@ -46,16 +78,27 @@ export function performCommand(button: El) {
       else if (target.isConnected === true) showDialog(target, true, button);
     }
   }
-  if (name === 'show-popover' && typeof target['showPopover'] === 'function') {
-    target['showPopover']();
-  } else if (name === 'hide-popover' && typeof target['hidePopover'] === 'function') {
-    target['hidePopover']();
-  } else if (name === 'toggle-popover' && typeof target['togglePopover'] === 'function') {
-    target['togglePopover']();
+  try {
+    if (name === 'show-popover') showPopoverFor(target, button);
+    else if (name === 'hide-popover') hidePopoverFor(target, button);
+    else if (name === 'toggle-popover') {
+      if (POPOVER_OPEN.has(target)) hidePopoverFor(target, button);
+      else showPopoverFor(target, button);
+    }
+  } catch (error) {
+    // A command on an element that cannot run it changes nothing.
   }
-  if (name === 'toggle' && target.localName === 'details') {
-    DETAILS_TOGGLE_SOURCE.set(target, button);
-    toggleDetails(target);
+  if (target.localName === 'details') {
+    if (name === 'toggle') {
+      DETAILS_TOGGLE_SOURCE.set(target, button);
+      toggleDetails(target);
+    } else if (name === 'open' && !target.hasAttribute('open')) {
+      DETAILS_TOGGLE_SOURCE.set(target, button);
+      target.setAttribute('open', '');
+    } else if (name === 'close' && target.hasAttribute('open')) {
+      DETAILS_TOGGLE_SOURCE.set(target, button);
+      target.removeAttribute('open');
+    }
   }
 }
 

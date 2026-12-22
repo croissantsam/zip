@@ -198,33 +198,43 @@ export function popoverTopLayerRemove(popover: El) {
   if (at !== -1) POPOVER_TOP_LAYER.splice(at, 1);
 }
 
-export function queuePopoverToggle(popover: El, oldState: string, newState: string) {
+export function queuePopoverToggle(
+  popover: El,
+  oldState: string,
+  newState: string,
+  source?: unknown,
+) {
   var pending = POPOVER_TOGGLE_PENDING.get(popover);
   if (pending !== undefined) {
     pending.newState = newState;
+    if (source !== undefined && source !== null) pending.source = source;
     return;
   }
-  pending = { oldState: oldState, newState: newState };
+  pending = {
+    oldState: oldState,
+    newState: newState,
+    source: source === undefined ? null : source,
+  };
   POPOVER_TOGGLE_PENDING.set(popover, pending);
   queueDialogTask(function () {
     POPOVER_TOGGLE_PENDING.delete(popover);
     popover.dispatchEvent(
-      dialogToggleEvent('toggle', pending.oldState, pending.newState, false, null),
+      dialogToggleEvent('toggle', pending.oldState, pending.newState, false, pending.source),
     );
   });
 }
 
-export function hidePopoverFor(popover: El) {
+export function hidePopoverFor(popover: El, source?: unknown) {
   if (!POPOVER_OPEN.has(popover)) return;
-  fireDialogBeforeToggle(popover, 'open', 'closed', false, null);
+  fireDialogBeforeToggle(popover, 'open', 'closed', false, source === undefined ? null : source);
   if (!POPOVER_OPEN.has(popover)) return;
   POPOVER_OPEN.delete(popover);
   popoverTopLayerRemove(popover);
   TOP_ORDER_OF.delete(popover);
-  queuePopoverToggle(popover, 'open', 'closed');
+  queuePopoverToggle(popover, 'open', 'closed', source);
 }
 
-export function showPopoverFor(popover: El) {
+export function showPopoverFor(popover: El, source?: unknown) {
   if (popover === null || popover === undefined || popover.nodeType !== 1) {
     throw new TypeError('Illegal invocation');
   }
@@ -241,7 +251,7 @@ export function showPopoverFor(popover: El) {
       var other = open[index];
       if (other === popover || !POPOVER_OPEN.has(other!)) continue;
       if (composedContains(other!, popover)) continue;
-      if (popoverType(other!) === 'auto') hidePopoverFor(other!);
+      if (popoverType(other!) === 'auto') hidePopoverFor(other!, source);
     }
   }
   var document_ = popover.ownerDocument;
@@ -251,12 +261,15 @@ export function showPopoverFor(popover: El) {
       POPOVER_PREVIOUS_FOCUS.set(popover, previous);
     }
   }
-  if (!fireDialogBeforeToggle(popover, 'closed', 'open', true, null)) return;
+  if (
+    !fireDialogBeforeToggle(popover, 'closed', 'open', true, source === undefined ? null : source)
+  )
+    return;
   if (POPOVER_OPEN.has(popover)) return;
   POPOVER_OPEN.add(popover);
   TOP_ORDER_OF.set(popover, ++TOP_ORDER);
   POPOVER_TOP_LAYER.push(popover);
-  queuePopoverToggle(popover, 'closed', 'open');
+  queuePopoverToggle(popover, 'closed', 'open', source);
 }
 
 export function dialogTopLayerAdd(dialog: El) {

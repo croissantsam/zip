@@ -1,6 +1,6 @@
 // forms-submit module of the DOM interface helpers.
 import { host as zipHost } from 'zip:host';
-import { DISABLEABLE, baseURL, currentHash, sendPings, setHash } from './tables-data';
+import { DISABLEABLE, asciiLower, baseURL, currentHash, sendPings, setHash } from './tables-data';
 import { trustedEvent } from './form-state';
 import type { El } from './focus-inert';
 import { inputType, isDisabledControl } from './focus-inert';
@@ -224,15 +224,55 @@ export function followLink(element: El) {
   }
 }
 
+// The command keywords a button can name. Any other value must start with
+// `--` to be a custom command; the rest reads back as an empty string.
+export var COMMAND_KEYWORDS: Record<string, boolean> = {
+  'show-modal': true,
+  close: true,
+  'request-close': true,
+  'toggle-open': true,
+  'show-popover': true,
+  'hide-popover': true,
+  'toggle-popover': true,
+  toggle: true,
+  open: true,
+  play: true,
+  pause: true,
+  'play-pause': true,
+  'toggle-muted': true,
+  'step-up': true,
+  'step-down': true,
+  'page-up': true,
+  'page-down': true,
+  'page-left': true,
+  'page-right': true,
+  'page-inline-start': true,
+  'page-inline-end': true,
+  'page-block-start': true,
+  'page-block-end': true,
+  'toggle-fullscreen': true,
+  'request-fullscreen': true,
+  'exit-fullscreen': true,
+};
+
+export function commandKeywordOf(element: El) {
+  if (element === null || element === undefined || typeof element.getAttribute !== 'function') {
+    return '';
+  }
+  var raw = element.getAttribute('command');
+  if (raw === null || raw === undefined) return '';
+  var text = String(raw).trim();
+  if (text === '') return '';
+  if (text.indexOf('--') === 0) return text;
+  var lower = asciiLower(text);
+  return COMMAND_KEYWORDS[lower] === true ? lower : '';
+}
+
 export function isCommandButton(element: El) {
   if (element === null || element === undefined || typeof element.getAttribute !== 'function') {
     return false;
   }
-  if (
-    element.localName !== 'button' &&
-    !(element.localName === 'input' && inputType(element) === 'button')
-  )
-    return false;
+  if (element.localName !== 'button') return false;
   var commandFor = element.getAttribute('commandfor');
   var command = element.getAttribute('command');
   return commandFor !== null && commandFor !== '' && command !== null && command !== '';
@@ -259,6 +299,76 @@ export function commandTarget(element: El) {
     if (fromDocument !== null && fromDocument !== undefined) return fromDocument;
   }
   return null;
+}
+
+// The element set through `commandForElement`. A value with an empty id keeps
+// the element here, because the empty id resolves no element by itself.
+export var COMMAND_FOR_CHOSEN = new WeakMap();
+
+function treeRootOf(node: El) {
+  return (typeof node.getRootNode === 'function'
+    ? node.getRootNode()
+    : node.ownerDocument) as unknown as El | null;
+}
+
+function shadowIncludingContains(ancestor: El, node: El) {
+  var current: El | null = node;
+  for (var guard = 0; guard < 256 && current !== null && current !== undefined; guard += 1) {
+    if (current === ancestor) return true;
+    if (current.parentNode !== null && current.parentNode !== undefined) {
+      current = current.parentNode as unknown as El;
+      continue;
+    }
+    var host = current['host'] as El | null | undefined;
+    if (host === null || host === undefined) return false;
+    current = host;
+  }
+  return false;
+}
+
+function commandForAllowed(button: El, value: El) {
+  var buttonRoot = treeRootOf(button);
+  var valueRoot = treeRootOf(value);
+  if (buttonRoot === null || buttonRoot === undefined) return false;
+  if (buttonRoot === valueRoot) return true;
+  return (
+    valueRoot !== null && valueRoot !== undefined && shadowIncludingContains(valueRoot, button)
+  );
+}
+
+export function setCommandForElement(button: El, value: unknown) {
+  if (value === null) {
+    COMMAND_FOR_CHOSEN.delete(button);
+    button.removeAttribute('commandfor');
+    return;
+  }
+  if (
+    value === undefined ||
+    typeof value !== 'object' ||
+    (value as { nodeType?: unknown }).nodeType !== 1
+  ) {
+    throw new TypeError('The commandForElement attribute must be an Element');
+  }
+  var element = value as El;
+  if (commandForAllowed(button, element)) COMMAND_FOR_CHOSEN.set(button, element);
+  else COMMAND_FOR_CHOSEN.delete(button);
+  var id = typeof element.getAttribute === 'function' ? element.getAttribute('id') : null;
+  button.setAttribute('commandfor', id === null || id === undefined ? '' : String(id));
+}
+
+export function commandForElementOf(button: El) {
+  var raw = typeof button.getAttribute === 'function' ? button.getAttribute('commandfor') : null;
+  var id = raw === null || raw === undefined ? '' : String(raw);
+  var chosen = COMMAND_FOR_CHOSEN.get(button) as El | undefined;
+  if (chosen !== undefined) {
+    var chosenId = typeof chosen.getAttribute === 'function' ? chosen.getAttribute('id') : null;
+    if ((chosenId === null ? '' : String(chosenId)) === id && commandForAllowed(button, chosen)) {
+      return chosen;
+    }
+    COMMAND_FOR_CHOSEN.delete(button);
+  }
+  if (id === '') return null;
+  return commandTarget(button) as unknown as El | null;
 }
 
 export interface ClickToken {
