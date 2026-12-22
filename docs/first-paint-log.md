@@ -576,3 +576,14 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `css/css-overflow/line-clamp` (`line-clamp-auto-005`, `-011`, `-014`, `-037`)
   and one in `css/css-inline/text-box-trim/text-box-trim-line-clamp-auto-003`.
   The smoke set still matches its expectations.
+
+- `ch` for a monospaced face (2026-12-22): `ch_advance` in
+  `zip-layout/src/length.rs` used 0.58 em for every family except Ahem, but the
+  monospaced face the suite registers has one advance of 0.512 em. A generic
+  `monospace` family now resolves `ch` to 0.512 em. Full reftest run before and
+  after: 25 cases move from fail to pass and 2 from pass to fail, net +23.
+  `css/css-overflow/line-clamp` goes from 157 to 161 pass (6 gains, 2 losses:
+  `block-ellipsis-024` exposes a leading-whitespace wrap difference and
+  `block-ellipsis-bidi-002` exposes RTL ellipsis placement). The gains are 8
+  line-clamp cases (including `line-clamp-balance-001`), 14 `css-text` cases
+  and 3 `css-contain` cases. The smoke set still matches its expectations.

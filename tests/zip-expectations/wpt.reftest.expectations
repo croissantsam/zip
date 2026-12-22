@@ -3197,8 +3197,6 @@ fail css/css-contain/contain-layout-ignored-cases-ib-split-001.html @paint not t
 skip css/css-contain/contain-layout-ignored-cases-no-principal-box-002.html @paint 1 case not rendered: both pages paint the same color
 skip css/css-contain/contain-layout-ignored-cases-no-principal-box-003.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-contain/contain-layout-independent-formatting-context-001.html @paint first difference at (39, 65)
-fail css/css-contain/contain-layout-ink-overflow-013.html @paint not triaged
-fail css/css-contain/contain-layout-ink-overflow-015.html @paint not triaged
 skip css/css-contain/contain-layout-select-001.tentative.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-contain/contain-layout-size-003.html @paint first difference at (8, 27)
 fail css/css-contain/contain-layout-stacking-context-001.html @paint first difference
@@ -3315,7 +3313,6 @@ fail css/css-contain/contain-strict-001.html @paint first difference at (8, 27)
 fail css/css-contain/contain-strict-002.html @paint first difference at (8, 27)
 fail css/css-contain/contain-strict-003.html @paint first difference at (8, 27)
 fail css/css-contain/contain-strict-011.html @paint first difference at (8, 8)
-fail css/css-contain/contain-style-breaks-002.html @paint not triaged
 fail css/css-contain/contain-style-breaks-004.html @paint not triaged
 fail css/css-contain/contain-style-breaks-005.html @paint not triaged
 fail css/css-contain/contain-style-counters-001.html @paint not triaged
@@ -6717,7 +6714,6 @@ fail css/css-overflow/flex-orthogonal-writing-mode-with-scrollable-descendant.ht
 fail css/css-overflow/grid-orthogonal-writing-mode-with-scrollable-descendant.html @paint first difference at (18, 8)
 skip css/css-overflow/incremental-scroll-002.html @paint 1 case not rendered: a page runs a script
 skip css/css-overflow/input-scrollable-region-001.html @paint 1 case not rendered: both pages paint the same color
-fail css/css-overflow/line-clamp/block-ellipsis-001.html @paint not triaged
 fail css/css-overflow/line-clamp/block-ellipsis-003.html @paint first difference at (74, 56)
 fail css/css-overflow/line-clamp/block-ellipsis-004.html @paint first difference at (8, 46)
 fail css/css-overflow/line-clamp/block-ellipsis-007.html @paint first difference at (9, 10)
@@ -6728,23 +6724,22 @@ fail css/css-overflow/line-clamp/block-ellipsis-013.html @paint first difference
 fail css/css-overflow/line-clamp/block-ellipsis-014.html @paint first difference at (488, 29)
 fail css/css-overflow/line-clamp/block-ellipsis-015.tentative.html @paint first difference at (488, 29)
 fail css/css-overflow/line-clamp/block-ellipsis-016.html @paint first difference at (144, 10)
-fail css/css-overflow/line-clamp/block-ellipsis-017.html @paint not triaged
 fail css/css-overflow/line-clamp/block-ellipsis-018.html @paint first difference at (8, 60)
 fail css/css-overflow/line-clamp/block-ellipsis-019.html @paint first difference at (8, 46)
 fail css/css-overflow/line-clamp/block-ellipsis-021.html @paint first difference at (8, 46)
-fail css/css-overflow/line-clamp/block-ellipsis-022.html @paint not triaged
+fail css/css-overflow/line-clamp/block-ellipsis-024.html @paint first difference at (281, 58)
 fail css/css-overflow/line-clamp/block-ellipsis-025.html @paint not triaged
 fail css/css-overflow/line-clamp/block-ellipsis-027.html @paint first difference at (528, 48)
 fail css/css-overflow/line-clamp/block-ellipsis-028.html @paint not triaged
 fail css/css-overflow/line-clamp/block-ellipsis-031.html @paint first difference at (528, 10)
 fail css/css-overflow/line-clamp/block-ellipsis-032.html @paint first difference at (214, 48)
 fail css/css-overflow/line-clamp/block-ellipsis-033.html @paint first difference at (83, 71)
-fail css/css-overflow/line-clamp/block-ellipsis-034.html @paint not triaged
 fail css/css-overflow/line-clamp/block-ellipsis-035.html @paint first difference at (409, 9)
 fail css/css-overflow/line-clamp/block-ellipsis-039.html @paint first difference at (104, 63)
 fail css/css-overflow/line-clamp/block-ellipsis-041.html @paint not triaged
 fail css/css-overflow/line-clamp/block-ellipsis-042.html @paint first difference at (28, 38)
 fail css/css-overflow/line-clamp/block-ellipsis-045.tentative.html @paint first difference at (83, 121)
+fail css/css-overflow/line-clamp/block-ellipsis-bidi-002.html @paint first difference at (37, 79)
 fail css/css-overflow/line-clamp/block-ellipsis-bidi-003.html @paint first difference at (129, 52)
 fail css/css-overflow/line-clamp/block-ellipsis-quirk-001.html @paint not triaged
 fail css/css-overflow/line-clamp/block-ellipsis-repaint-003.html @paint first difference at (13, 51)
@@ -6842,7 +6837,6 @@ fail css/css-overflow/line-clamp/line-clamp-auto-with-ruby-004.html @paint first
 fail css/css-overflow/line-clamp/line-clamp-auto-wm-vlr-001.html @paint first difference at (158, 33)
 fail css/css-overflow/line-clamp/line-clamp-auto-wm-vrl-001.html @paint first difference at (158, 33)
 fail css/css-overflow/line-clamp/line-clamp-auto-wm-vrl-002.html @paint first difference at (158, 33)
-fail css/css-overflow/line-clamp/line-clamp-balance-001.html @paint not triaged
 fail css/css-overflow/line-clamp/line-clamp-balance-002.html @paint first difference at (10, 29)
 fail css/css-overflow/line-clamp/line-clamp-balance-003.html @paint first difference at (10, 61)
 fail css/css-overflow/line-clamp/line-clamp-balance-004.html @paint first difference at (78, 31)
@@ -6884,7 +6878,6 @@ fail css/css-overflow/line-clamp/line-clamp-with-abspos-012.html @paint first di
 fail css/css-overflow/line-clamp/line-clamp-with-abspos-013.html @paint first difference at (56, 123)
 fail css/css-overflow/line-clamp/line-clamp-with-abspos-014.html @paint first difference at (56, 123)
 fail css/css-overflow/line-clamp/line-clamp-with-abspos-016.html @paint first difference at (22, 111)
-fail css/css-overflow/line-clamp/line-clamp-with-abspos-017.html @paint first difference at (66, 78)
 fail css/css-overflow/line-clamp/line-clamp-with-abspos-018.html @paint first difference at (785, 116)
 fail css/css-overflow/line-clamp/line-clamp-with-abspos-019.html @paint first difference at (57, 124)
 fail css/css-overflow/line-clamp/line-clamp-with-abspos-020.html @paint first difference at (56, 123)
@@ -8875,7 +8868,6 @@ fail css/css-text/hyphens/hyphens-auto-010.html @paint first difference at (75, 
 fail css/css-text/hyphens/hyphens-auto-inline-010.html @paint first difference at (106, 22)
 fail css/css-text/hyphens/hyphens-auto-last-word-001.html @paint first difference at (52, 78)
 fail css/css-text/hyphens/hyphens-character.html @paint first difference at (99, 8)
-fail css/css-text/hyphens/hyphens-manual-inline-012.html @paint not triaged
 fail css/css-text/hyphens/hyphens-none-012.html @paint first difference at (87, 13)
 fail css/css-text/hyphens/hyphens-none-013.html @paint first difference at (87, 13)
 fail css/css-text/hyphens/hyphens-none-014.html @paint first difference at (48, 27)
@@ -9184,14 +9176,10 @@ fail css/css-text/white-space/hanging-whitespace-003.tentative.html @paint first
 fail css/css-text/white-space/hanging-whitespace-004.html @paint first difference at (8, 96)
 fail css/css-text/white-space/line-edge-white-space-collapse-001.html @paint first difference at (43, 32)
 fail css/css-text/white-space/line-edge-white-space-collapse-002.html @paint first difference at (15, 51)
-fail css/css-text/white-space/pre-wrap-018.html @paint not triaged
 fail css/css-text/white-space/pre-wrap-float-001.html @paint not triaged
 fail css/css-text/white-space/remove-slotted-with-whitespace-sibling.html @paint not triaged
 fail css/css-text/white-space/seg-break-transformation-018.tentative.html @paint first difference at (88, 86)
 fail css/css-text/white-space/tab-bidi-001.html @paint first difference at (174, 212)
-fail css/css-text/white-space/tab-stop-threshold-001.html @paint not triaged
-fail css/css-text/white-space/tab-stop-threshold-003.html @paint not triaged
-fail css/css-text/white-space/tab-stop-threshold-005.html @paint not triaged
 fail css/css-text/white-space/tab-stop-with-float-001.html @paint first difference at (0, 19)
 fail css/css-text/white-space/text-wrap-balance-004.html @paint first difference at (600, 47)
 fail css/css-text/white-space/text-wrap-balance-005.html @paint not triaged
@@ -9200,7 +9188,6 @@ fail css/css-text/white-space/text-wrap-balance-float-001.html @paint first diff
 fail css/css-text/white-space/text-wrap-balance-float-002.html @paint first difference at (95, 14)
 fail css/css-text/white-space/text-wrap-balance-float-003.html @paint first difference at (198, 14)
 fail css/css-text/white-space/text-wrap-balance-float-004.html @paint first difference at (95, 14)
-fail css/css-text/white-space/text-wrap-balance-float-005.html @paint not triaged
 fail css/css-text/white-space/text-wrap-balance-line-clamp-002.html @paint first difference at (24, 43)
 fail css/css-text/white-space/text-wrap-balance-line-clamp-003.html @paint first difference at (24, 43)
 fail css/css-text/white-space/text-wrap-balance-line-clamp-004.html @paint first difference at (24, 43)
@@ -9223,23 +9210,15 @@ fail css/css-text/white-space/trailing-ogham-003.html @paint first difference at
 fail css/css-text/white-space/trailing-other-space-separators-001.html @paint first difference at (24, 43)
 fail css/css-text/white-space/trailing-other-space-separators-003.html @paint first difference at (24, 43)
 fail css/css-text/white-space/trailing-other-space-separators-004.html @paint first difference at (24, 43)
-fail css/css-text/white-space/trailing-space-align-start.tentative.html @paint not triaged
 fail css/css-text/white-space/trailing-space-and-text-alignment-rtl-004.html @paint first difference
 fail css/css-text/white-space/white-space-collapse-discard-001.xht @paint first difference
 fail css/css-text/white-space/white-space-collapse-preserve-breaks-001.xht @paint first difference
-fail css/css-text/white-space/white-space-intrinsic-size-004.html @paint not triaged
 fail css/css-text/white-space/white-space-intrinsic-size-013.html @paint not triaged
 fail css/css-text/white-space/white-space-intrinsic-size-022.html @paint first difference at (48, 8)
 fail css/css-text/white-space/white-space-intrinsic-size-023.html @paint first difference at (48, 8)
-fail css/css-text/white-space/white-space-normal-011.html @paint not triaged
-fail css/css-text/white-space/white-space-pre-031.html @paint not triaged
-fail css/css-text/white-space/white-space-pre-032.html @paint not triaged
-fail css/css-text/white-space/white-space-pre-034.html @paint not triaged
-fail css/css-text/white-space/white-space-pre-035.html @paint not triaged
 fail css/css-text/white-space/white-space-pre-wrap-justify-002.html @paint first difference at (131, 52)
 fail css/css-text/white-space/white-space-pre-wrap-justify-003.html @paint first difference at (326, 78)
 fail css/css-text/white-space/white-space-pre-wrap-justify-004.html @paint first difference at (141, 52)
-fail css/css-text/white-space/white-space-pre-wrap-trailing-spaces-001.html @paint not triaged
 fail css/css-text/white-space/white-space-pre-wrap-trailing-spaces-013.html @paint first difference at (29, 27)
 fail css/css-text/white-space/white-space-pre-wrap-trailing-spaces-021.html @paint not triaged
 fail css/css-text/white-space/white-space-trim-atomic-inline.html @paint first difference at (25, 28)
@@ -9287,14 +9266,12 @@ fail css/css-text/word-break/word-break-break-all-024.html @paint first differen
 fail css/css-text/word-break/word-break-break-all-026.html @paint first difference at (68, 46)
 fail css/css-text/word-break/word-break-break-all-027.html @paint first difference at (48, 66)
 fail css/css-text/word-break/word-break-break-all-032.html @paint 1 case not rendered: a page runs a script
-fail css/css-text/word-break/word-break-break-all-062.html @paint not triaged
 fail css/css-text/word-break/word-break-break-all-inline-006.html @paint first difference at (70, 133)
 fail css/css-text/word-break/word-break-break-all-inline-008.html @paint first difference at (58, 64)
 fail css/css-text/word-break/word-break-break-all-inline-009.html @paint first difference at (38, 84)
 fail css/css-text/word-break/word-break-keep-all-001.html @paint first difference at (46, 109)
 fail css/css-text/word-break/word-break-keep-all-010.html @paint 1 case not rendered: a page runs a script
 fail css/css-text/word-break/word-break-keep-all-011.html @paint first difference at (59, 27)
-fail css/css-text/word-break/word-break-keep-all-063.html @paint not triaged
 fail css/css-text/word-break/word-break-min-content-003.html @paint first difference at (58, 64)
 fail css/css-text/word-break/word-break-min-content-006.html @paint first difference at (21, 27)
 fail css/css-text/word-break/word-break-normal-001.html @paint 1 case not rendered: a page runs a script

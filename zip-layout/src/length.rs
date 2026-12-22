@@ -232,8 +232,15 @@ fn ch_advance(style: &ComputedStyle<'_>, font_size: f32) -> f32 {
         .trim()
         .trim_matches(['"', '\''])
         .trim();
-    if first.eq_ignore_ascii_case("ahem") {
+    let lower = first.to_ascii_lowercase();
+    if lower == "ahem" {
         font_size
+    } else if matches!(
+        lower.as_str(),
+        "monospace" | "ui-monospace" | "ui-monospaced"
+    ) {
+        // The monospaced face the suite registers has one advance of 0.512 em.
+        font_size * 0.512
     } else {
         font_size * 0.58
     }
