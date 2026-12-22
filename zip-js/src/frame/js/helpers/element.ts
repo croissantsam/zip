@@ -9,6 +9,7 @@ import {
   FRAGMENT,
   FRAMES_OF,
   INSERTING,
+  NAVIGATED_SOURCES,
   NAVIGATING,
   SRCDOC_BLOCKED,
   WINDOWS,
@@ -56,6 +57,9 @@ export function noteAttribute(element: unknown, name: unknown): void {
   if (!isFrame(element) || (name !== sourceName && name !== 'srcdoc')) {
     return;
   }
+  // A write of the source attribute replaces the address a navigation gave
+  // the frame, so the attribute is the source again.
+  NAVIGATED_SOURCES.delete(element);
   if (name === 'srcdoc') {
     if (plainGet(element, 'srcdoc') === null) {
       return;

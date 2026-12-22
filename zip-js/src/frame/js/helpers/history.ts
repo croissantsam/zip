@@ -6,6 +6,7 @@ import {
   DOCUMENTS,
   FIRED,
   FRAME_HISTORY,
+  NAVIGATED_SOURCES,
   NAVIGATING,
   PENDING,
   ROOTS,
@@ -255,7 +256,14 @@ export function navigateFrame(frame: FrameElement, value: unknown, options?: Nav
     frame.removeAttribute('srcdoc');
   }
   NAVIGATING.add(frame);
-  frame.setAttribute('src', String(value));
+  // An `object` has no `src` attribute: its document comes from `data`, and
+  // the standard keeps `data` when the browsing context navigates. The
+  // address of the new document is kept apart from the attribute.
+  if (frame.localName === 'object') {
+    NAVIGATED_SOURCES.set(frame, 'src:' + String(value));
+  } else {
+    frame.setAttribute('src', String(value));
+  }
   try {
     frame.__zipForceReload = true;
   } catch (error) {}

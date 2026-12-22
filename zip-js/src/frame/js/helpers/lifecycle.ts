@@ -1,9 +1,13 @@
 import { windowState } from '../../../shared/window-state';
 import { host as zipHost } from 'zip:host';
-import { plainGet } from './state';
+import { NAVIGATED_SOURCES, plainGet } from './state';
 import type { LifecycleTarget, PendingUnload } from './types';
 
 export function sourceOf(frame: Element): string {
+  var navigated = NAVIGATED_SOURCES.get(frame);
+  if (typeof navigated === 'string') {
+    return navigated;
+  }
   if (frame.localName === 'object') {
     var data = plainGet(frame, 'data');
     return data === null || data === '' ? '' : 'src:' + data;

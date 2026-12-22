@@ -33,6 +33,11 @@ export var FRAMES_OF = new WeakMap();
 
 export var SOURCES = new WeakMap();
 
+// The source a frame navigated to without a change of its attributes. An
+// `object` navigates its browsing context to a new document, but its `data`
+// attribute keeps the address it started with.
+export var NAVIGATED_SOURCES = new WeakMap();
+
 export var FIRED = new WeakMap();
 
 export var PENDING = new WeakMap();
