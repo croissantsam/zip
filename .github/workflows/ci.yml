@@ -3,6 +3,9 @@ name: CI
 on:
   push:
   pull_request:
+  # An agent can run the CI on a branch without a new commit:
+  # gh workflow run ci.yml --ref <branch>
+  workflow_dispatch:
   # The full conformance run also happens nightly.
   schedule:
     - cron: "0 4 * * *"
