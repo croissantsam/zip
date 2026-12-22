@@ -1372,7 +1372,8 @@
         if (tag === 'a' || tag === 'area') {
           return element.hasAttribute('href') ? 'link' : 'generic';
         }
-        if (tag === 'button') return 'button';
+        if (tag === 'button' || tag === 'install' || tag === 'usermedia' ||
+            tag === 'geolocation') return 'button';
         if (tag === 'input') {
           var type = String(element.type || element.getAttribute('type') || 'text').toLowerCase();
           if (type === 'hidden') return 'none';

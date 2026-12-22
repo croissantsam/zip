@@ -7083,7 +7083,6 @@ skip html/semantics/permission-element/permission-icon/icon-unique-per-type-reft
 skip html/semantics/permission-element/pseudo-elements-in-div.tentative.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/permission-element/pseudo-elements.tentative.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/permission-element/quirks-mode-no-height-is-still-bounded.tentative.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/permission-element/roles.tentative.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.7s
 skip html/semantics/permission-element/text-decoration-tentative.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/permission-element/text-stroke-and-fill.tentative.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/permission-element/unbounded-width-with-border-reftest.tentative.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

@@ -126,8 +126,8 @@ runs promise jobs between steps and page network work advances.
   `button`, `input`, `select`, `textarea`, `option`, a `tabindex` attribute, or
   non-whitespace text outside a `menuitem` or `legend`); then every menu owner
   in the tree is `group` and `menuitem`, `menuitemradio` and `menuitemcheckbox`
-  fall back to `button`, `radio` and `checkbox`. The permission element is not
-  mapped yet.
+  fall back to `button`, `radio` and `checkbox`. The capability elements
+  `install`, `usermedia` and `geolocation` map to `button`.
 - The bindings lay nothing out, so `document.elementFromPoint` and
   `document.elementsFromPoint` are harness functions: the second answers every
   element of the document, so the element the driver looks for is in the
