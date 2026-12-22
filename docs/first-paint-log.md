@@ -475,3 +475,14 @@ never from reading the code.
 For the current full-run numbers, see [`conformance-status.md`](conformance-status.md):
 10,084 pass, 13,597 fail and 2,919 skip of 26,600 `css/` reftest files.
 
+- Baseline of 2026-12-22 (uncommitted tree) and resync: the full reftest run
+  gives 14,240 pass, 9,908 fail and 2,452 skip of 26,600 cases; the full
+  testharness run gives 1,268 pass, 7,098 fail and 22,240 skip of 30,606 files
+  (22,238 skips are reftest and support files, not testharness cases). The
+  committed expectation files were out of date: 284 reftest failures and 274
+  harness failures were unrecorded, 49 reftest failures and 446 harness
+  failures now pass, and 142 reftest skips and 95 harness skips became fails.
+  The expectation files were reconciled with the run and both comparisons pass
+  with `--complete`. The new failures are untriaged; the 49 and 446 passes are
+  removed from the expectation files. The CSS rows of `conformance-status.md`
+  were not recomputed by this change.
