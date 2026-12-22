@@ -13,3 +13,8 @@
   sheet policy. Pseudo-attributes of a processing instruction decode XML
   entities in `href`. A frame document parses its stylesheets and processing
   instructions through `__zipProcessDocumentStylesheets` in the frame realm.
+- `zoom` accepts `normal`, a non-negative number or a non-negative percentage,
+  plus `calc()`; negative values and other keywords are invalid. The computed
+  value is a number: `normal` and zero compute to `1`, percentages divide by
+  100, and `calc()` mixes numbers and percentages as fractions. The realm
+  computed style always carries `zoom`, defaulting to `1`.

@@ -47,6 +47,7 @@ import {
   computedColorOf,
   computedFontSizeFor,
   computedSvgValue,
+  computedZoomValue,
   inNonRenderedSvg,
   mathRootDefaults,
   metaColorSchemeValue,
@@ -211,6 +212,13 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   var inline = inlineItemsFor(element);
   for (var at = 0; at < inline.length; at++) {
     put(items, inline[at]!.name, inline[at]!.value, inline[at]!.important);
+  }
+  var zoomPosition = find(items, 'zoom');
+  if (zoomPosition === -1) {
+    put(items, 'zoom', '1', false);
+  } else {
+    var zoomValue = computedZoomValue(items[zoomPosition]!.value);
+    items[zoomPosition]!.value = zoomValue === null ? '1' : zoomValue;
   }
   if (find(items, 'direction') === -1) {
     var directionParent: Node | null =

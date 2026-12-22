@@ -84,8 +84,8 @@ fn layout_page_body(
     };
 
     let texts = style_texts(document);
-    let media_size =
-        meta_viewport(document).unwrap_or((viewport.width() as f32, viewport.height() as f32));
+    let media_size = meta_viewport(document, viewport)
+        .unwrap_or((viewport.width() as f32, viewport.height() as f32));
     let sheets: Vec<StyleSheet<'_>> = texts
         .iter()
         .filter_map(|text| {
@@ -461,8 +461,16 @@ fn collect_svg_image_urls(shapes: &[SvgShape], urls: &mut Vec<String>) {
     }
 }
 
-/// Reads the CSS pixel width from a `<meta name="viewport">` element.
-fn meta_viewport(document: &Document) -> Option<(f32, f32)> {
+/// Reads the CSS pixel size of the media query viewport from a
+/// `<meta name="viewport">` element.
+///
+/// `width` and `height` take a positive number or `device-width` /
+/// `device-height`, which are the layout viewport size of `viewport`. A
+/// numeric `width` sets both extents, as before; a `height` alone keeps the
+/// layout width.
+fn meta_viewport(document: &Document, viewport: ViewportSize) -> Option<(f32, f32)> {
+    let device_width = viewport.width() as f32;
+    let device_height = viewport.height() as f32;
     let mut pending = vec![document.root()];
     while let Some(node) = pending.pop() {
         let Some(current) = document.node(node) else {
@@ -483,14 +491,26 @@ fn meta_viewport(document: &Document) -> Option<(f32, f32)> {
             if name.as_deref() == Some("viewport")
                 && let Some(content) = content
             {
+                let mut width = None;
+                let mut height = None;
                 for part in content.split([',', ';']) {
                     let part = part.trim();
-                    if let Some(value) = part.strip_prefix("width=")
-                        && let Ok(width) = value.trim().parse::<f32>()
-                        && width > 0.0
-                    {
-                        return Some((width, width));
+                    let (key, value) = match part.split_once('=') {
+                        Some(pair) => (pair.0.trim(), pair.1.trim()),
+                        None => continue,
+                    };
+                    let positive = value.parse::<f32>().ok().filter(|value| *value > 0.0);
+                    match key {
+                        "width" if value == "device-width" => width = Some(device_width),
+                        "width" => width = positive,
+                        "height" if value == "device-height" => height = Some(device_height),
+                        "height" => height = positive,
+                        _ => {}
                     }
+                }
+                if width.is_some() || height.is_some() {
+                    let media_width = width.or_else(|| height.map(|_| device_width))?;
+                    return Some((media_width, height.unwrap_or(media_width)));
                 }
             }
         }

@@ -1,7 +1,13 @@
 import { host as zipHost } from 'zip:host';
 import { CMS_KEYWORDS, COLOR_NAMES, LENGTH_FACTORS, MATHML_NS, S, SVG_DEFS, SVG_NS } from './state';
 import type { SvgDef } from './state';
-import { fmtNum, lengthFactor, normalizeLength, numericToken } from './normalize-length';
+import {
+  calcExpression,
+  fmtNum,
+  lengthFactor,
+  normalizeLength,
+  numericToken,
+} from './normalize-length';
 import {
   namedColorToRgb,
   normalizeAlpha,
@@ -18,6 +24,34 @@ import {
   stylesheetItems,
 } from './trees';
 import { mathDepthFor, normalizeMathSize, parentElementOf, resolveAttrFunction } from './mathml';
+
+// `zoom` computes to a number: `normal` and zero compute to 1, percentages
+// divide by 100, and `calc()` mixes numbers and percentages as fractions.
+export function computedZoomValue(raw: unknown): string | null {
+  var text = String(raw).trim().toLowerCase();
+  if (text === 'normal' || text === 'inherit' || text === 'initial' || text === 'unset') {
+    return '1';
+  }
+  var value: number | null = null;
+  if (text.slice(0, 5) === 'calc(' && text.charAt(text.length - 1) === ')') {
+    var result = calcExpression(text.slice(5, -1), false, { fontSize: 16 });
+    if (result === null) return null;
+    if (result.length) {
+      if ((result.px || 0) !== 0) return null;
+      value = (result.pct || 0) / 100;
+    } else {
+      value = result.num ?? null;
+    }
+  } else {
+    var match = /^([+]?(?:\d+(?:\.\d*)?|\.\d+))(%?)$/.exec(text);
+    if (match === null) return null;
+    value = Number(match[1]);
+    if (match[2] === '%') value = value / 100;
+  }
+  if (value === null || !isFinite(value) || value < 0) return null;
+  if (value === 0) value = 1;
+  return fmtNum(value);
+}
 
 export function elementRaw(
   element: Element | null | undefined,

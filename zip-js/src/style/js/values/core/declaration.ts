@@ -338,6 +338,18 @@ function checkNumber(name: string, text: string): string | null | undefined {
   return isFinite(parsed) ? String(parsed) : null;
 }
 
+// `zoom` takes `normal`, a non-negative number or a non-negative percentage.
+// Negative values and other keywords are invalid.
+function checkZoom(text: string): string | null {
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/.test(lower)) return text;
+  if (lower === 'normal') return lower;
+  if (MATH_FUNCTION.test(lower)) return balanced(lower) ? text : null;
+  var match = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/.exec(lower);
+  return match === null ? null : lower;
+}
+
 export function prepareDeclaration(
   name: string,
   raw: unknown,
@@ -348,9 +360,10 @@ export function prepareDeclaration(
   if (name === 'glyph-orientation-horizontal') return null;
   if (name === 'baseline-source') return 'auto';
   if (name === 'math-style' || name === 'math-shift') {
-    var keyword = text.toLowerCase();
-    return keyword === 'normal' || keyword === 'compact' ? keyword : null;
+    var mathKeyword = text.toLowerCase();
+    return mathKeyword === 'normal' || mathKeyword === 'compact' ? mathKeyword : null;
   }
+  if (name === 'zoom') return checkZoom(text);
   if (name === 'math-depth') {
     var depthText = text.toLowerCase();
     if (depthText === 'auto-add') return depthText;
@@ -359,8 +372,8 @@ export function prepareDeclaration(
     if (/^\d+$/.test(depthText)) return String(parseInt(depthText, 10));
     return null;
   }
-  var keyword = checkKeyword(name, text);
-  if (keyword !== undefined) return keyword;
+  var keywordValue = checkKeyword(name, text);
+  if (keywordValue !== undefined) return keywordValue;
   var numeric = checkNumber(name, text);
   if (numeric !== undefined) return numeric;
   var color = checkColor(name, text);
