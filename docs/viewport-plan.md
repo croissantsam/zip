@@ -217,7 +217,7 @@ Gate: `css/css-viewport` scope green against its expectations; no regression in
 |---|---|---|---|
 | 0. Baseline and branch | **done** (2026-12-22) | four filtered runs | expectation files green, manual lines are skips |
 | 1. Viewport record + `VisualViewport` | **done** (2026-12-22) | `viewport-type`, unscaled size/scroll/scale, iframe siblings | 13 files pass whole |
-| 2. Events and ordering | **done, partial** (2026-12-22) | non-manual `visual-viewport/` set | 18 pass; 3 fail (pinch zoom, popup viewport) |
+| 2. Events and ordering | **done** (2026-12-22) | non-manual `visual-viewport/` set | 19 pass; 2 fail (pinch zoom) |
 | 3. Meta viewport | **done, partial** (2026-12-22) | `css/css-device-adapt` | 7 files pass whole; width in `zip-layout` still reads numbers only |
 | 4. Segments | **done** (2026-12-22) | `viewport/`, `viewport-segments/` | `viewport/` 1/1, `viewport-segments/` 3/3 pass |
 | 5. Units and zoom | **in progress** (2026-12-22) | `css/css-viewport`, `cssom-view` | harness 19 pass, 15 fail (zoom parsing/computed/sign, computed lengths and inherit/svg computed style pass); layout zoom not done |

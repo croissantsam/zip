@@ -1,4 +1,5 @@
 import { windowState } from '../../shared/window-state';
+import { setupPopupViewport } from './popup-viewport';
 import { host as zipHost } from 'zip:host';
 import { stopAllXhr } from '../../shared/xhr-stop';
 
@@ -321,6 +322,10 @@ import { stopAllXhr } from '../../shared/xhr-stop';
       configurable: true,
     });
 
+    setupPopupViewport(proxy as unknown as Record<string, unknown>, function (type: string) {
+      return listenersOf(proxy, type);
+    });
+
     // A proxy delivers `message` to its own listeners: the page that holds it
     // is the only realm it has.
     Object.defineProperty(this, 'postMessage', {
@@ -430,6 +435,17 @@ import { stopAllXhr } from '../../shared/xhr-stop';
       if (this.__zipClosed === true) return true;
       return zipHost.__zipWindowClosed(this.__zipWindowId) === true;
     },
+    configurable: true,
+  });
+
+  Object.defineProperty(WindowProxy.prototype, 'onresize', {
+    get: function (this: WindowProxyState) {
+      return this['__zipOnresize'];
+    },
+    set: function (this: WindowProxyState, value: unknown) {
+      this['__zipOnresize'] = typeof value === 'function' ? value : null;
+    },
+    enumerable: true,
     configurable: true,
   });
 
