@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-31 test files: 0 pass, 31 fail, 0 skip, 0 not run. Remaining: 31 (0.1 % of all remaining).
+31 test files: 19 pass, 2 fail, 10 skip, 0 not run. Remaining: 12 (0.0 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -12,8 +12,8 @@ From `target/wpt.visual-viewport.results` (the last full area run). Each scope r
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `visual-viewport/` | 32 | 0 | 31 | 1 |
-| **Total** | **32** | **0** | **31** | **1** |
+| `visual-viewport/` | 32 | 19 | 2 | 11 |
+| **Total** | **32** | **19** | **2** | **11** |
 
 ## Commands
 
