@@ -188,6 +188,12 @@ jobs:
         uses: mozilla-actions/sccache-action@v0.0.11
       - name: Run the html cases
         run: cargo run -p zip-wpt-harness -- html --out target/wpt.html.results
+      - name: Upload the html results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-html-results
+          path: target/wpt.html.results
       - name: Compare with expectations
         run: >
           cargo run -p zip-conformance -- compare
