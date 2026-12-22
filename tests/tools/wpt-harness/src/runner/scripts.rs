@@ -223,6 +223,7 @@ pub(super) fn run_scripts(
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let expired = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop = done.clone();
+    let stop_after = done.clone();
     let fired = expired.clone();
     let limit = file_time_limit();
     let watchdog = thread::spawn(move || {
@@ -236,7 +237,14 @@ pub(super) fn run_scripts(
             waited += step;
         }
         fired.store(true, std::sync::atomic::Ordering::Relaxed);
-        abort.terminate();
+        // The parser catches script errors and keeps going, so one stop can
+        // be consumed by a microtask checkpoint. Keep stopping the isolate
+        // until the file worker returns, or a timed-out page keeps creating
+        // realms in its abandoned thread until V8 runs out of memory.
+        while !stop_after.load(std::sync::atomic::Ordering::Relaxed) {
+            abort.terminate();
+            std::thread::sleep(Duration::from_millis(25));
+        }
     });
     let images = preload_images(server, path, &extraction.images);
     let deadline = Instant::now() + limit;
