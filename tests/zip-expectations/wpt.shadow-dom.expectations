@@ -89,9 +89,7 @@ fail shadow-dom/dragleave-related-target.html @wpt.shadow-dom 1 tests, 0 passed,
 skip shadow-dom/event-on-pseudo-element-crash.html @wpt.shadow-dom 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail shadow-dom/execcommand-insertList-in-shadow.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/delegatesFocus-highlight-sibling.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
-fail shadow-dom/focus-navigation/focus-navigation-radio-group-shadow-roots.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/focus-nested-unassignable-slots.html @wpt.shadow-dom 7 tests, 0 passed, 7 failed, 0 timed out, 0.1s
-fail shadow-dom/focus-navigation/focus-with-negative-index.html @wpt.shadow-dom 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/menu/tentative/focus-menu-elements.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/reading-flow/carousel-grid-order.html @wpt.shadow-dom 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail shadow-dom/focus-navigation/reading-flow/flex-flow.html @wpt.shadow-dom 4 tests, 0 passed, 4 failed, 0 timed out, 0.1s

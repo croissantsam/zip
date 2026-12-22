@@ -697,7 +697,17 @@ export function moveSequentialFocus(document_: El, backward: boolean): void {
       next = list[index + 1 < list.length ? index + 1 : 0]!.node;
     }
   } else {
-    var activeTree = active === null || active === undefined ? -1 : order.tree.get(active);
+    var docAny = document_ as unknown as { body?: El; documentElement?: El };
+    if (
+      active === null ||
+      active === undefined ||
+      active === docAny.body ||
+      active === docAny.documentElement
+    ) {
+      focusElementCore(backward ? list[list.length - 1]!.node : list[0]!.node);
+      return;
+    }
+    var activeTree = order.tree.get(active);
     if (activeTree === undefined) {
       var ancestor = active === null || active === undefined ? null : composedParent(active);
       var guard = 0;
