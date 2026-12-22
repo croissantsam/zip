@@ -8,21 +8,34 @@ For a faster loop, see [`svg-speed-plan.md`](svg-speed-plan.md).
 
 ## Where SVG stands
 
-From the `svg/` run of 2026-12-17 at pin `3d7a5a5`; the totals live in the
-record (`conformance-status.md`, `svg/` row), the file list in
-`tests/zip-expectations/wpt.svg.expectations`.
+From the `svg/` runs of 2026-12-22 at pin `3d7a5a5`; the totals live in the
+record (`conformance-status.md`, `svg/` row). The 844 non-reftest files take
+their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectations`:
+810 pass, 32 fail, 2 skip. The 743 reftests take their state from
+`zip-wpt-reftest --filter svg` and
+`tests/zip-expectations/wpt.svg-reftest.expectations`: 415 pass, 112 fail,
+216 skip.
 
-- The harness runs every in-scope `testharness.js` file of the area: 839 files.
-  837 pass whole and 2 fail. All 1,587 in-scope files are now accounted for:
-  837 pass, 2 fail, 748 skip.
-- 748 in-scope files skip. Almost all are reftests with a `match` or
-  `mismatch` link; a handful are harness skips that need HTTPS, server
-  templating or a variant harness. `zip-wpt-reftest` still runs only `css/`,
-  skips a page that holds an `<svg>` element, and does not read `.svg`
-  documents. So the reftest half of the area is not run at all yet.
-- The expectation file also lists 862 out-of-scope skipped support and
-  reference files (`-ref.svg`, `resources/`, manual `.svg` files under
-  `svg/import`). They need no work.
+- The reftests now run in their own runner and own expectation file. The
+  harness still writes a `skip` line for each reftest because it does not
+  compare pixels; that line is not their final state, as for `mathml/`.
+- `wpt.svg.expectations` also lists out-of-scope skipped support and reference
+  files (`-ref.svg`, `resources/`, manual `.svg` files under `svg/import`).
+  They need no work.
+- The 216 reftest skips: 94 both pages paint the same color, 48 a page runs a
+  script, 24 a stylesheet link, 17 `<image>`, 11 `<iframe>`, 8 `url()`, 4
+  `<object>`, 5 templated HTTPS resources, 2 `<embed>`, 2 `<canvas>`, 1 missing
+  reference.
+- Open regression to check: the 2026-12-22 harness run also failed 15
+  `svg/animations` testharness files with `1 tests never finished`
+  (`accumulate-values-width-animation`, `animate-elem-02/14/18-t-drt`,
+  `animateMotion-path-accumulate-large-repeat`,
+  `multiple-begin-additive-animation`, `repeatn-remove-add-animation`,
+  `svgenum-animation-4/6/8/11/12/13`, `svgtransform-animation-1`) and two
+  files at the 300 s limit (`pointer-events-fill-stroke-hittest.html`,
+  `stroke-dasharray-composition.html`). The machine was under heavy load, but
+  `svgenum-animation-4` and `accumulate-values-width-animation` also fail
+  alone in about 1 s, so investigate them before calling them load artifacts.
 
 What exists today:
 
@@ -58,8 +71,8 @@ media fragments and fragment directives), markers and marker properties,
 `transform-origin`/`transform-box`, nested `<svg>` sizing, viewport units,
 `var()` on geometry attributes, CSS `d`/`path-length`, rectangular `clip-path`,
 and SVG `color()` spaces are in the layout and paint slices. The full filtered
-`svg/` reftest run at pin `3d7a5a5` reached 743 case files: 385 passed, 115
-failed, 243 skipped.
+`svg/` reftest run at pin `3d7a5a5` on 2026-12-22 reached 743 case files: 415
+passed, 112 failed, 216 skipped.
 
 The two `use` event-handling files in `svg/struct/scripted` and
 `svg/painting/animations/stroke-dasharray-composition.html` now pass. A full
@@ -161,7 +174,10 @@ slice and need their own subsystems first.
 
 ## Step 0: agree the baseline
 
-Do this before any change.
+Status: done on 2026-12-22. The `svg/` reftests now belong to
+`zip-wpt-reftest --filter svg` and `wpt.svg-reftest.expectations`; the harness
+expectation file no longer lists them. Steps 1-3 below stay as the reference
+for the next pin change.
 
 1. Settle the working tree. The 2026-12-17 tree has uncommitted changes in
    `docs/html-plan.md`, `tests/tools/wpt-harness/` and the `tests/wpt`

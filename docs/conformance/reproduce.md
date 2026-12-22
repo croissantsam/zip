@@ -53,6 +53,15 @@ for area in svg referrer-policy content-security-policy mixed-content \
     --results "target/wpt.$area.results" --complete
 done
 
+# Part 2e-bis: the svg reftests, then compare. `zip-wpt-harness` owns the 844
+# non-reftest files; its skip lines for the 743 reftests are not their final
+# state. `zip-wpt-reftest` owns those 743 files.
+cargo run -p zip-wpt-reftest -- --filter svg \
+  --out target/wpt.svg-reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.svg-reftest.expectations \
+  --results target/wpt.svg-reftest.results --complete
+
 # Part 2f: the conformance-checkers documents, then compare. The runner checks
 # markup directly and skips every rule family the brick does not implement yet.
 cargo run -p zip-wpt-validator -- --out target/wpt.conformance-checkers.results --details

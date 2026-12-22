@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 23,271 of 64,648 test files pass whole = 36.0 %.**
+**WPT progress: 23,687 of 64,648 test files pass whole = 36.6 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,9 +26,9 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 23,271 | 36.0 % | — |
-| Fail | 34,209 | 52.9 % | 82.7 % |
-| Skip | 7,018 | 10.9 % | 17.0 % |
+| Pass whole | 23,687 | 36.6 % | — |
+| Fail | 34,320 | 53.1 % | 83.8 % |
+| Skip | 6,491 | 10.0 % | 15.8 % |
 | Not run | 150 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
 
@@ -45,7 +45,7 @@ has no runner yet.
 | `css/` testharness | 8,522 | 926 | 7,153 | 443 | 0 | 7,596 | 18.3 % |
 | `html/` outside parser | 8,949 | 3,683 | 3,298 | 1,968 | 0 | 5,266 | 12.7 % |
 | `conformance-checkers/` | 4,172 | 4,081 | 0 | 91 | 0 | 91 | 0.2 % |
-| `svg/` | 1,587 | 809 | 33 | 745 | 0 | 778 | 1.9 % |
+| `svg/` | 1,587 | 1,225 | 144 | 218 | 0 | 362 | 0.9 % |
 | `referrer-policy/` | 1,483 | 1,397 | 85 | 1 | 0 | 86 | 0.2 % |
 | `content-security-policy/` | 899 | 729 | 161 | 9 | 0 | 170 | 0.4 % |
 | `mathml/` | 500 | 268 | 195 | 37 | 0 | 232 | 0.6 % |
@@ -62,7 +62,7 @@ has no runner yet.
 | `webaudio/` | 301 | 298 | 3 | 0 | 0 | 3 | 0.0 % |
 | `url/` | 6 | 3 | 3 | 0 | 0 | 3 | 0.0 % |
 | `mixed-content/` | 387 | 385 | 2 | 0 | 0 | 2 | 0.0 % |
-| **Total** | **64,648** | **23,271** | **34,209** | **7,018** | **150** | **41,377** | 100 % |
+| **Total** | **64,648** | **23,687** | **34,320** | **6,491** | **150** | **40,961** | 100 % |
 
 Rows are rounded to one decimal place, so the shares may not add to exactly
 100 %. The parser cases and the `url/` cases are outside the test-file score:
@@ -320,7 +320,7 @@ pass moves the percentage. Round to one decimal place (§16).
 `wpt.dom.expectations`, `wpt.domparsing.expectations`, `wpt.fetch.expectations`,
 `wpt.html.expectations`, `wpt.url.expectations`, `wpt.url-harness.expectations`,
 `wpt.conformance-checkers.expectations`, `wpt.css.expectations`,
-`wpt.svg.expectations`, `wpt.webaudio.expectations` and `wpt.reftest.expectations` record every failing and every skipped file, so CI
+`wpt.svg.expectations`, `wpt.svg-reftest.expectations`, `wpt.webaudio.expectations` and `wpt.reftest.expectations` record every failing and every skipped file, so CI
 fails on a new failure and reports a new pass. Zip runs the parser cases, the
 `url/` JSON cases and documents, part of `dom/`, `fetch/`, `cookies/`,
 `xhr/`, `domparsing/`, `mathml/`, `html/`, the eight area harnesses, the
@@ -354,7 +354,7 @@ instead.
 
 | Suite | Path | What runs today |
 |---|---|---|
-| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; the `url/` cases; `dom/`, `domparsing/`, `mathml/`, `html/`, the `url/` documents, `fetch/`, eight other areas, the `css/` testharness cases and every other top-level area (`tests/tools/run-longtail.sh`) through `zip-wpt-harness`; the `conformance-checkers/` documents through `zip-wpt-validator`; the `css/` reftests and a filtered `svg/` reftest scope through `zip-wpt-reftest` |
+| WPT | `tests/wpt` | `html/syntax/parsing/resources/*.dat`; the `url/` cases; `dom/`, `domparsing/`, `mathml/`, `html/`, the `url/` documents, `fetch/`, eight other areas, the `css/` testharness cases and every other top-level area (`tests/tools/run-longtail.sh`) through `zip-wpt-harness`; the `conformance-checkers/` documents through `zip-wpt-validator`; the `css/` reftests, the `mathml/` reftests and the `svg/` reftests through `zip-wpt-reftest` |
 
 A pin changes in three places together: the submodule checkout, the `revision`
 lines of the expectation files, and this page. `zip-conformance compare`
@@ -372,7 +372,7 @@ WPT holds the areas `css/`, `html/`, `svg/`, `mathml/`, `dom/`,
 | `zip-wpt-url` | Runs the `url/` cases against the URL brick |
 | `zip-wpt-validator` | Runs the `conformance-checkers/` documents against the `markup-validator` brick |
 | `zip-wpt-harness` | Runs the `dom/`, `domparsing/`, `mathml/`, `html/`, `url/`, `css/`, eight other areas and `fetch/` `testharness.js` cases over loopback HTTP and HTTPS |
-| `zip-wpt-reftest` | Renders and compares the `css/` reftests, the `mathml/` reftests and a filtered `svg/` scope, and records the reason of every skip |
+| `zip-wpt-reftest` | Renders and compares the `css/` reftests, the `mathml/` reftests and the `svg/` reftests, and records the reason of every skip |
 
 Each runner writes one results file per run in the `zip-conformance` results
 format. A comparison with the expectation file decides pass or fail. A runner
@@ -402,6 +402,7 @@ exits `0` when it finished, even when cases failed: failures are data.
 | `wpt.mathml-reftest.expectations` | WPT `3d7a5a5` |
 | `wpt.conformance-checkers.expectations` | WPT `3d7a5a5` |
 | `wpt.svg.expectations` | WPT `3d7a5a5` |
+| `wpt.svg-reftest.expectations` | WPT `3d7a5a5` |
 | `wpt.referrer-policy.expectations` | WPT `3d7a5a5` |
 | `wpt.content-security-policy.expectations` | WPT `3d7a5a5` |
 | `wpt.mixed-content.expectations` | WPT `3d7a5a5` |
@@ -439,6 +440,9 @@ For `mathml/`, the record row merges the two runners by path. The 217
 `zip-wpt-reftest --filter mathml` and `wpt.mathml-reftest.expectations`.
 `zip-wpt-harness` writes a `skip` result for every reftest because it does not
 compare pixels; that line does not decide the reftest file's final state.
+The same rule applies to `svg/`: the 844 non-reftest files take their state
+from `zip-wpt-harness` and `wpt.svg.expectations`; the 743 reftests take their
+state from `zip-wpt-reftest --filter svg` and `wpt.svg-reftest.expectations`.
 
 
 ## Update the record

@@ -45,8 +45,10 @@ Zip is in development. These gaps are work in progress, not technical debt.
   and an SVG paint slice: root viewport, `viewBox` with `preserveAspectRatio`,
   transforms, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and
   `path` with fill, stroke, opacity and simple style rules. Inline `<svg>` in
-  an HTML page, and the full `svg/` reftest baseline, are still skips; the
-  slice is run today with `zip-wpt-reftest --filter svg/...`. A page with a script runs
+  an HTML page is still a skip with a reason; the full `svg/` reftest scope
+  runs through `zip-wpt-reftest --filter svg` and
+  `wpt.svg-reftest.expectations`, and each remaining reftest skip names the
+  missing part. A page with a script runs
   it in the engine realm: the runner parses the document, runs inline and local
   external scripts, waits for `load` and for the removal of `reftest-wait`, and
   paints the final state. CSS animations and transitions are not implemented,
