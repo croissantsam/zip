@@ -126,7 +126,7 @@ pub(super) fn style_of(
     parent: Option<&HashMap<String, String>>,
     shadow_root: Option<NodeId>,
 ) -> HashMap<String, String> {
-    const INHERITED: [&str; 17] = [
+    const INHERITED: [&str; 27] = [
         "fill",
         "fill-opacity",
         "stroke",
@@ -138,12 +138,22 @@ pub(super) fn style_of(
         "stroke-dasharray",
         "stroke-dashoffset",
         "font-size",
+        "font-size-adjust",
+        "font-family",
+        "letter-spacing",
+        "word-spacing",
+        "text-anchor",
+        "dominant-baseline",
+        "writing-mode",
+        "text-decoration",
         "color",
         "visibility",
         "marker",
         "marker-start",
         "marker-mid",
         "marker-end",
+        "white-space",
+        "direction",
     ];
     let mut map = HashMap::new();
     if let Some(parent) = parent {

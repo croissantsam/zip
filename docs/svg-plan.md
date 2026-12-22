@@ -13,8 +13,8 @@ record (`conformance-status.md`, `svg/` row). The 844 non-reftest files take
 their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectations`:
 810 pass, 32 fail, 2 skip. The 743 reftests take their state from
 `zip-wpt-reftest --filter svg` and
-`tests/zip-expectations/wpt.svg-reftest.expectations`: 422 pass, 120 fail,
-201 skip.
+`tests/zip-expectations/wpt.svg-reftest.expectations`: 440 pass, 115 fail,
+188 skip.
 
 - The reftests now run in their own runner and own expectation file. The
   harness still writes a `skip` line for each reftest because it does not
@@ -22,7 +22,7 @@ their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectati
 - `wpt.svg.expectations` also lists out-of-scope skipped support and reference
   files (`-ref.svg`, `resources/`, manual `.svg` files under `svg/import`).
   They need no work.
-- The 201 reftest skips: 103 both pages paint the same color, 48 a page runs
+- The 188 reftest skips: 90 both pages paint the same color, 48 a page runs
   a script, 17 `<image>`, 11 `<iframe>`, 8 `url()`, 4 `<object>`, 5 templated
   HTTPS resources, 2 `<embed>`, 2 `<canvas>`, 1 missing reference.
 - Phase 1, stylesheet links: done. The reftest runner now inlines local
@@ -30,7 +30,15 @@ their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectati
   elements, with the CSS wrapped in CDATA. All 24 stylesheet skips reached the
   comparison: 7 pass, 8 fail, 9 become blank/blank skips (text pages that paint
   nothing yet).
-- The 103 blank/blank skips split into honest blanks by design (zero radius,
+- Phase 1, SVG text: done for Ahem text. `zip-layout/src/svg/walker/text.rs`
+  paints each Ahem glyph as a filled square with the text `fill`, so `text`,
+  `tspan` and `textPath` now render with `x`/`y`/`dx`/`dy` lists,
+  `text-anchor`, `textLength`, `lengthAdjust`, `dominant-baseline`,
+  `font-size`, `font-size-adjust`, `letter-spacing`, `word-spacing` and
+  vertical writing modes. Other fonts stay unpainted. Result: 8 failures and
+  10 skips now pass; 3 skips became measurable failures
+  (`ellipse-auto-rx-textpath.html`, `first-letter.svg`, `opacity.svg`).
+- The 90 blank/blank skips split into honest blanks by design (zero radius,
   zero width or height, zero `viewBox`, `display:none`) and pages that need a
   missing paint feature (SVG text, patterns, masks, foreignObject, `use`
   transitions). None can pass until that feature lands.

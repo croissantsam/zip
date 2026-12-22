@@ -6,11 +6,12 @@
 //! its outline already in viewport pixels. Paint comes from presentation
 //! attributes, simple stylesheet rules and the `style` attribute.
 //!
-//! The slice covers `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`
-//! and `path`, groups with transforms, fill and stroke colors with opacity,
-//! geometry properties in CSS, percentages and `calc()`. Gradients, patterns,
-//! markers, `use`, filters, clipping and text are not painted yet, so a shape
-//! that names them keeps only its plain color or paints nothing.
+//! The slice covers `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`,
+//! `path` and Ahem `text` with `textPath`, groups with transforms, fill and
+//! stroke colors with opacity, geometry properties in CSS, percentages and
+//! `calc()`. Patterns, markers, `use`, filters, clipping and other fonts are
+//! not painted yet, so a shape that names them keeps only its plain color or
+//! paints nothing.
 
 mod gradient;
 mod layout;

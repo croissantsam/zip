@@ -4,6 +4,7 @@ mod filter;
 mod markers;
 mod paint;
 mod shapes;
+mod text;
 mod use_chain;
 
 use super::Walker;
@@ -141,6 +142,7 @@ impl Walker<'_> {
             "polyline" => self.polyline(&style, font, matrix, false),
             "polygon" => self.polyline(&style, font, matrix, true),
             "path" => self.path(&style, font, matrix),
+            "text" => self.text(node, &style, font, matrix, shadow_root),
             _ => {}
         }
         let z_index = style
