@@ -104,6 +104,78 @@ export function mediaElementSchedulePlay(element: MediaElementLike, record: Medi
   }, 0);
 }
 
+var MEDIA_TIMELINE_TOKENS = new WeakMap<MediaElementRecord, number>();
+
+function mediaElementDispatch(element: MediaElementLike, type: string): void {
+  try {
+    element.dispatchEvent(new Event(type));
+  } catch (error) {}
+}
+
+function mediaElementNotifyTracks(element: MediaElementLike, time: number): void {
+  var hook = (zipHost as unknown as { __zipUpdateMediaTracks?: unknown }).__zipUpdateMediaTracks;
+  if (typeof hook === 'function') {
+    try {
+      (hook as (element: MediaElementLike, time: number) => void)(element, time);
+    } catch (error) {}
+  }
+}
+
+export function mediaElementStopTimeline(record: MediaElementRecord): void {
+  var token = (MEDIA_TIMELINE_TOKENS.get(record) || 0) + 1;
+  MEDIA_TIMELINE_TOKENS.set(record, token);
+}
+
+function mediaElementStartTimeline(element: MediaElementLike, record: MediaElementRecord): void {
+  if (
+    record.sampleRate > 0 ||
+    !record.loaded ||
+    !(record.duration > 0) ||
+    !isFinite(record.duration)
+  ) {
+    return;
+  }
+  var token = (MEDIA_TIMELINE_TOKENS.get(record) || 0) + 1;
+  MEDIA_TIMELINE_TOKENS.set(record, token);
+  var loadToken = record.loadToken;
+  function tick(): void {
+    if (
+      MEDIA_TIMELINE_TOKENS.get(record) !== token ||
+      record.paused ||
+      record.loadToken !== loadToken ||
+      record.srcObject !== null
+    ) {
+      return;
+    }
+    var next = record.currentTime + 0.25;
+    if (next >= record.duration) {
+      record.currentTime = record.duration;
+      record.position = 0;
+      record.paused = true;
+      record.ended = true;
+      mediaElementNotifyTracks(element, record.currentTime);
+      mediaElementDispatch(element, 'timeupdate');
+      if (!record.endedScheduled) {
+        record.endedScheduled = true;
+        setTimeout(function () {
+          record.endedScheduled = false;
+          if (record.ended) {
+            mediaElementDispatch(element, 'ended');
+          }
+        }, 0);
+      }
+      return;
+    }
+    record.currentTime = next;
+    mediaElementNotifyTracks(element, record.currentTime);
+    mediaElementDispatch(element, 'timeupdate');
+    if (MEDIA_TIMELINE_TOKENS.get(record) === token && !record.paused) {
+      setTimeout(tick, 0);
+    }
+  }
+  setTimeout(tick, 0);
+}
+
 export function mediaElementDecode(buffer: ArrayBuffer): MediaElementDecoded | null {
   var bytes = new Uint8Array(buffer);
   var view = new DataView(buffer);
@@ -172,19 +244,28 @@ export function mediaElementFinishLoad(
     for (var sourceIndex = 0; sourceIndex < record.sources.length; ++sourceIndex) {
       record.sources[sourceIndex]!._outputChannels = 1;
     }
-    // A resource that cannot be decoded is a load failure, whether the
-    // response was empty or its bytes are not media data.
-    record.loaded = false;
-    record.error = true;
-    setTimeout(function () {
-      if (token === record.loadToken) {
-        try {
-          element.dispatchEvent(new Event('error'));
-        } catch (error) {}
-      }
-    }, 0);
+    if (ok && isFinite(duration) && duration > 0) {
+      // A container we cannot decode still has a known timeline (for example
+      // a video-only or MP4 resource). It loads, plays virtually and ends at
+      // its duration instead of failing as an invalid media resource.
+      record.loaded = true;
+      record.error = null;
+      record.duration = duration;
+    } else {
+      // A resource that cannot be decoded is a load failure, whether the
+      // response was empty or its bytes are not media data.
+      record.loaded = false;
+      record.error = true;
+      setTimeout(function () {
+        if (token === record.loadToken) {
+          try {
+            element.dispatchEvent(new Event('error'));
+          } catch (error) {}
+        }
+      }, 0);
+    }
   }
-  if (ok && decoded !== null) {
+  if (ok && (decoded !== null || record.loaded)) {
     if (isFinite(duration)) {
       record.duration = duration;
     } else if (decoded !== null && decoded.sampleRate > 0 && decoded.channels.length > 0) {
@@ -200,16 +281,25 @@ export function mediaElementFinishLoad(
         element.dispatchEvent(new Event(timeline[eventIndex]!));
       } catch (error) {}
     }
+    mediaElementNotifyTracks(
+      element,
+      record.sampleRate > 0 ? record.position / record.sampleRate : record.currentTime,
+    );
   }
   if (record.autoplay && record.paused && record.srcObject === null) {
     record.paused = false;
     record.playRequested = true;
     mediaElementSchedulePlay(element, record);
   }
+  if (!record.paused && record.loaded && record.sampleRate === 0) {
+    mediaElementStartTimeline(element, record);
+  }
   mediaElementResolvePlay(record, true);
 }
 
 export function mediaElementStartLoad(element: MediaElementLike, record: MediaElementRecord) {
+  mediaElementStopTimeline(record);
+  record.currentTime = 0;
   record.loadToken += 1;
   var token = record.loadToken;
   record.loading = false;
@@ -331,6 +421,7 @@ export function mediaElementPlay(element: MediaElementLike) {
   record.ended = false;
   if (record.loaded) {
     mediaElementSchedulePlay(element, record);
+    mediaElementStartTimeline(element, record);
     return Promise.resolve();
   }
   return new Promise(function (resolve, reject) {
@@ -342,6 +433,7 @@ export function mediaElementPause(element: MediaElementLike) {
   var record = mediaElementEnsure(element);
   record.paused = true;
   record.playRequested = false;
+  mediaElementStopTimeline(record);
   try {
     element.dispatchEvent(new Event('pause'));
   } catch (error) {}

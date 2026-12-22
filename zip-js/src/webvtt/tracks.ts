@@ -148,12 +148,56 @@ export class TextTrack extends EventTarget {
   }
 
   activeCuesAt(time: number): void {
-    const active = this.__zipCues.filter(
-      (cue) => cue.__zipStartTime <= time && time < cue.__zipEndTime,
-    );
+    const active =
+      this.__zipMode === 'disabled'
+        ? []
+        : this.__zipCues.filter((cue) => cue.__zipStartTime <= time && time < cue.__zipEndTime);
+    const previous = this.__zipActiveList.__zipCues;
+    let changed = previous.length !== active.length;
+    if (!changed) {
+      for (let index = 0; index < active.length; index += 1) {
+        if (previous[index] !== active[index]) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) {
+      return;
+    }
+    for (const cue of previous) {
+      if (!active.includes(cue)) {
+        fireCueEvent(cue, 'exit');
+      }
+    }
+    for (const cue of active) {
+      if (!previous.includes(cue)) {
+        fireCueEvent(cue, 'enter');
+      }
+    }
     this.__zipActiveList.__zipCues = active;
     this.__zipActiveList.refresh();
+    fireTrackEvent(this, 'cuechange');
   }
+}
+
+function fireCueEvent(cue: TextTrackCue, type: 'enter' | 'exit'): void {
+  const event = new Event(type);
+  try {
+    cue.dispatchEvent(event);
+  } catch (error) {}
+  const handler = type === 'enter' ? cue.__zipOnEnter : cue.__zipOnExit;
+  if (typeof handler === 'function') {
+    try {
+      (handler as (this: unknown, event: Event) => unknown).call(cue, event);
+    } catch (error) {}
+  }
+}
+
+function fireTrackEvent(track: TextTrack, type: string): void {
+  try {
+    track.dispatchEvent(new Event(type));
+  } catch (error) {}
 }
 
 export function makeTextTrack(
@@ -165,6 +209,20 @@ export function makeTextTrack(
   const track = new TextTrack(INTERNAL, kind, label, language);
   track.__zipMedia = media;
   return track;
+}
+
+export function mediaTrackList(media: object): TextTrackList | null {
+  return mediaLists.get(media) ?? null;
+}
+
+export function updateTextTracksAt(media: object, time: number): void {
+  const list = mediaTrackList(media);
+  if (list === null) {
+    return;
+  }
+  for (const track of list.__zipTracks) {
+    track.activeCuesAt(time);
+  }
 }
 
 export function makeTextTrackList(): TextTrackList {

@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import { audioDomError, audioTypeError, f32 } from './base';
 import {
   MEDIA_ELEMENT_RECORD_LIST,
@@ -418,13 +419,26 @@ if (typeof globalThis.HTMLMediaElement === 'function' && globalThis.HTMLMediaEle
     'currentTime',
     function () {
       var record = mediaElementEnsure(this);
-      return record.sampleRate > 0 ? record.position / record.sampleRate : 0;
+      return record.sampleRate > 0 ? record.position / record.sampleRate : record.currentTime;
     },
     function (value) {
       var record = mediaElementEnsure(this);
       var seconds = Number(value);
-      if (record.sampleRate > 0 && isFinite(seconds)) {
-        record.position = Math.max(0, seconds * record.sampleRate);
+      if (!isFinite(seconds)) {
+        return;
+      }
+      var time = Math.max(0, seconds);
+      record.currentTime = time;
+      if (record.sampleRate > 0) {
+        record.position = time * record.sampleRate;
+      }
+      record.ended = false;
+      var hook = (zipHost as unknown as { __zipUpdateMediaTracks?: unknown })
+        .__zipUpdateMediaTracks;
+      if (typeof hook === 'function') {
+        try {
+          (hook as (element: unknown, time: number) => void)(this, time);
+        } catch (error) {}
       }
     },
   );
@@ -452,3 +466,8 @@ if (typeof globalThis.HTMLMediaElement === 'function' && globalThis.HTMLMediaEle
   });
   mediaDefineMethod('setSinkId', mediaElementSetSinkId);
 }
+
+try {
+  (zipHost as unknown as { __zipMediaElementInstalled?: boolean }).__zipMediaElementInstalled =
+    true;
+} catch (error) {}

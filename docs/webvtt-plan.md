@@ -11,14 +11,14 @@ layout and paint inside the engine; the shell and `zip-ffi` see nothing new.
 
 At pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`, `webvtt/` holds 328
 in-scope test files, and the record in
-[`conformance-status.md`](conformance-status.md) shows 72 pass, 2 fail and
+[`conformance-status.md`](conformance-status.md) shows 74 pass, 0 fail and
 254 skip. Take new counts from a new run.
 
 The 328 files split into two groups that need different runners:
 
 | Part | Files | Current state | Needs |
 |---|---:|---|---|
-| `api/` testharness HTML | 25 | 23 pass, 2 fail | `non-visible-cue-with-region` needs media playback time; `cue-pseudo-parsing` needs `::cue` selectors |
+| `api/` testharness HTML | 25 | 25 pass, 0 fail | done: media playback time and `::cue(...)` selector parsing |
 | `parsing/file-parsing/` testharness HTML | 43 | 43 pass, 0 fail | done in phase 2 |
 | `parsing/cue-text-parsing/` testharness HTML | 6 | 6 pass, 0 fail | done in phase 3 |
 | `rendering/` reftests | 254 | skip | reftest scope, video frame paint, `::cue` |
@@ -108,10 +108,9 @@ the truth before any fix.
 ## Phase 1: the WebVTT API surface
 
 **State:** done. `VTTCue`, `VTTRegion`, `TextTrack*`, `track` loading and
-`getCueAsHTML` are in `zip-js/src/webvtt/`; 23 of the 25 `api/` HTML files and
-`idlharness.window.js` pass. The two remaining `api/` files need phase 4
-(`cue-pseudo-parsing.html`) and media playback time
-(`non-visible-cue-with-region.html`). The parser and cue text work that grew
+`getCueAsHTML` are in `zip-js/src/webvtt/`; all 25 `api/` HTML files and
+`idlharness.window.js` pass. Media playback time and `::cue(...)` selector
+parsing landed with the phase 4 work. The parser and cue text work that grew
 with phase 1 already passes 31 of 43 file-parsing and 2 of 6 cue-text files;
 their remaining cases stay recorded in `wpt.webvtt.expectations` for phases 2
 and 3.
@@ -185,7 +184,7 @@ The largest block: 43 files, all timing out today.
 `zip-js/src/webvtt/cue-html.ts`, with HTML character reference matching in
 `cue-entities.ts` through the engine's HTML fragment parser; all 6
 `parsing/cue-text-parsing/` files and 79 checks pass, including Trusted Types.
-The two remaining `api/` files wait for phase 4.
+The two remaining `api/` files are now covered by phase 4 work.
 
 Six files, 79 checks, and the last dependency of `getCueAsHTML`.
 
@@ -208,6 +207,11 @@ Six files, 79 checks, and the last dependency of `getCueAsHTML`.
   the three tree-dumping helpers must stay untouched.
 
 ## Phase 4: cue layout, `::cue` styling and painting
+
+**State:** in progress. `::cue(...)` parsing, media playback time and cue
+enter/exit events pass all 25 `api/` files (74 of 74 testharness files in
+scope, 251 checks). Cue selectors in the matcher/cascade, cue box layout and
+painting, and the 254 rendering reftests remain.
 
 Now the engine can draw a cue in a video box. This phase feeds the 254
 reftests and its last step depends on the video element paint of phase 5.

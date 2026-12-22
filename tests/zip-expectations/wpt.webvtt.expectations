@@ -1,8 +1,6 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail webvtt/api/VTTRegion/non-visible-cue-with-region.html @wpt.webvtt 1 tests, 0 passed, 0 failed, 1 timed out, 0.3s
-fail webvtt/api/cue-pseudo-parsing.html @wpt.webvtt 8 tests, 5 passed, 3 failed, 0 timed out, 0.1s
 skip webvtt/rendering/cues-with-video/processing-model/basic-cue-rendering-expected.html @wpt.webvtt 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip webvtt/rendering/cues-with-video/processing-model/basic-cue-rendering.html @wpt.webvtt 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip webvtt/rendering/cues-with-video/processing-model/navigate_cue_position-1.html @wpt.webvtt 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

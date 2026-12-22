@@ -338,6 +338,10 @@ impl<'t, 'a> Parser<'t, 'a> {
                     let canonical = match function.as_str() {
                         "part" => parse_part(arguments)?,
                         "slotted" => parse_slotted(arguments, self.in_has, self.strict)?,
+                        "cue" | "cue-region" => {
+                            parse_arguments(arguments, false, self.in_has, self.strict)?;
+                            raw_text(arguments)
+                        }
                         _ => raw_text(arguments),
                     };
                     return Ok((
@@ -567,7 +571,10 @@ fn is_named_pseudo_element(name: &str) -> bool {
 
 /// Reports whether a function-form name is a pseudo-element.
 fn is_function_pseudo_element(name: &str) -> bool {
-    matches!(name, "slotted" | "part" | "picker" | "highlight")
+    matches!(
+        name,
+        "slotted" | "part" | "picker" | "highlight" | "cue" | "cue-region"
+    )
 }
 
 /// Reports whether a pseudo-class parses and matches no element yet.

@@ -16,6 +16,45 @@ import { host as zipHost } from 'zip:host';
 
   var STATE = new WeakMap();
   var DURATION = new WeakMap();
+  var PLAYBACK = new WeakMap();
+
+  interface PlaybackState {
+    time: number;
+    paused: boolean;
+    ended: boolean;
+    token: number;
+  }
+
+  function playbackOf(media: object): PlaybackState {
+    var existing = PLAYBACK.get(media) as PlaybackState | undefined;
+    if (existing !== undefined) {
+      return existing;
+    }
+    var created: PlaybackState = { time: 0, paused: true, ended: false, token: 0 };
+    PLAYBACK.set(media, created);
+    return created;
+  }
+
+  function notifyTracks(media: object, time: number): void {
+    var hook = (zipHost as unknown as { __zipUpdateMediaTracks?: unknown }).__zipUpdateMediaTracks;
+    if (typeof hook === 'function') {
+      try {
+        (hook as (media: object, time: number) => void)(media, time);
+      } catch (error) {}
+    }
+  }
+
+  function firePlayback(media: object, type: string): void {
+    if (
+      media !== null &&
+      media !== undefined &&
+      typeof (media as Dispatchable).dispatchEvent === 'function'
+    ) {
+      try {
+        (media as { dispatchEvent(event: Event): boolean }).dispatchEvent(new Event(type));
+      } catch (error) {}
+    }
+  }
 
   function defineOnMedia(name: string, descriptor: PropertyDescriptor) {
     var targets = [];
@@ -76,6 +115,123 @@ import { host as zipHost } from 'zip:host';
         )(this);
       }
     },
+    configurable: true,
+    enumerable: true,
+  });
+
+  defineOnMedia('currentTime', {
+    get: function (this: MediaElementLike) {
+      var media = this as unknown as object;
+      return playbackOf(media).time;
+    },
+    set: function (this: MediaElementLike, value: unknown) {
+      if (this === null || typeof this !== 'object') {
+        return;
+      }
+      var media = this as unknown as object;
+      var state = playbackOf(media);
+      var number = Number(value);
+      if (!isFinite(number)) {
+        return;
+      }
+      state.time = Math.max(0, number);
+      state.ended = false;
+      notifyTracks(media, state.time);
+      firePlayback(media, 'timeupdate');
+      firePlayback(media, 'seeked');
+    },
+    configurable: true,
+    enumerable: true,
+  });
+  defineOnMedia('paused', {
+    get: function (this: MediaElementLike) {
+      return playbackOf(this as unknown as object).paused;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+  defineOnMedia('ended', {
+    get: function (this: MediaElementLike) {
+      return playbackOf(this as unknown as object).ended;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+  defineOnMedia('readyState', {
+    get: function (this: MediaElementLike) {
+      return typeof this._readyState === 'number' ? this._readyState : 0;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+  defineOnMedia('play', {
+    value: function (this: MediaElementLike) {
+      if (this === null || typeof this !== 'object') {
+        return Promise.resolve();
+      }
+      var media = this as unknown as object;
+      var state = playbackOf(media);
+      if (!state.paused) {
+        return Promise.resolve();
+      }
+      state.paused = false;
+      state.ended = false;
+      var token = ++state.token;
+      setTimeout(function () {
+        firePlayback(media, 'play');
+        firePlayback(media, 'playing');
+      }, 0);
+      function tick(): void {
+        if (state.token !== token || state.paused) {
+          return;
+        }
+        var duration = DURATION.get(media);
+        var next = state.time + 0.25;
+        var atEnd = false;
+        if (
+          typeof duration === 'number' &&
+          isFinite(duration) &&
+          duration > 0 &&
+          next >= duration
+        ) {
+          next = duration;
+          atEnd = true;
+        }
+        state.time = next;
+        notifyTracks(media, next);
+        firePlayback(media, 'timeupdate');
+        if (atEnd) {
+          state.paused = true;
+          state.ended = true;
+          firePlayback(media, 'ended');
+          return;
+        }
+        if (!state.paused && state.token === token) {
+          setTimeout(tick, 0);
+        }
+      }
+      setTimeout(tick, 0);
+      return Promise.resolve();
+    },
+    writable: true,
+    configurable: true,
+    enumerable: true,
+  });
+  defineOnMedia('pause', {
+    value: function (this: MediaElementLike) {
+      if (this === null || typeof this !== 'object') {
+        return;
+      }
+      var media = this as unknown as object;
+      var state = playbackOf(media);
+      if (state.paused) {
+        return;
+      }
+      state.paused = true;
+      state.token += 1;
+      firePlayback(media, 'pause');
+    },
+    writable: true,
     configurable: true,
     enumerable: true,
   });
@@ -227,6 +383,54 @@ import { host as zipHost } from 'zip:host';
         break;
       }
     }
+    // MP4: find the movie header (mvhd) box inside moov and read its
+    // timescale and duration.
+    if (
+      bytes.length >= 16 &&
+      bytes[4] === 0x66 &&
+      bytes[5] === 0x74 &&
+      bytes[6] === 0x79 &&
+      bytes[7] === 0x70
+    ) {
+      var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      function walk(start: number, end: number, depth: number): number {
+        var offset = start;
+        while (offset + 8 <= end && depth < 8) {
+          var size = view.getUint32(offset);
+          var type = view.getUint32(offset + 4);
+          var header = 8;
+          if (size === 1 && offset + 16 <= end) {
+            var big = view.getUint32(offset + 8) * 4294967296 + view.getUint32(offset + 12);
+            if (big >= 8 && big <= end - offset) size = big;
+            header = 16;
+          } else if (size === 0) {
+            size = end - offset;
+          }
+          if (size < header || offset + size > end) break;
+          if (type === 0x6d6f6f76) {
+            var found = walk(offset + header, offset + size, depth + 1);
+            if (isFinite(found)) return found;
+          } else if (type === 0x6d766864 && offset + header + 24 <= end) {
+            var version = bytes[offset + header]!;
+            if (version === 1 && offset + header + 32 <= end) {
+              var timescale64 = view.getUint32(offset + header + 20);
+              var duration64 =
+                view.getUint32(offset + header + 24) * 4294967296 +
+                view.getUint32(offset + header + 28);
+              if (timescale64 > 0 && duration64 > 0) return duration64 / timescale64;
+            } else if (version === 0) {
+              var timescale = view.getUint32(offset + header + 12);
+              var durationValue = view.getUint32(offset + header + 16);
+              if (timescale > 0 && durationValue > 0) return durationValue / timescale;
+            }
+          }
+          offset += size;
+        }
+        return NaN;
+      }
+      var mp4Duration = walk(0, bytes.length, 0);
+      if (isFinite(mp4Duration) && mp4Duration > 0) return mp4Duration;
+    }
     return NaN;
   }
 
@@ -236,6 +440,12 @@ import { host as zipHost } from 'zip:host';
   (zipHost as unknown as { __zipStartMediaLoad: unknown }).__zipStartMediaLoad = function (
     media: MediaElementLike | null | undefined,
   ) {
+    if (
+      (zipHost as unknown as { __zipMediaElementInstalled?: boolean })
+        .__zipMediaElementInstalled === true
+    ) {
+      return;
+    }
     if (
       media === null ||
       media === undefined ||
@@ -320,6 +530,7 @@ import { host as zipHost } from 'zip:host';
             fire(media, 'loadeddata');
             fire(media, 'canplay');
             fire(media, 'canplaythrough');
+            notifyTracks(media, playbackOf(media).time);
           };
           if (response && typeof response.arrayBuffer === 'function') {
             Promise.resolve()

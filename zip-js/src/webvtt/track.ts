@@ -105,6 +105,7 @@ function installMediaAccessors(): void {
         language === undefined ? '' : String(language),
         media as object,
       );
+      track.__zipMode = 'hidden';
       addTrackToList(trackListOf(media as object), track);
       return track;
     },
