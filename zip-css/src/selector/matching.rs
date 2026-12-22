@@ -292,7 +292,9 @@ fn matches_compound<F: ElementFacts>(
         if skip_pseudo
             && matches!(
                 simple,
-                SimpleSelector::Pseudo(PseudoClass::PseudoElement(_))
+                SimpleSelector::Pseudo(
+                    PseudoClass::PseudoElement(_) | PseudoClass::PseudoElementNamed { .. }
+                )
             )
         {
             return true;

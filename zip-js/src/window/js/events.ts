@@ -479,6 +479,19 @@ import { stopAllXhr } from '../../shared/xhr-stop';
     writable: true,
     configurable: true,
   });
+  Object.defineProperty(WindowProxy.prototype, 'fetch', {
+    value: function fetch(input: unknown, init?: unknown) {
+      if (typeof globalThis.fetch !== 'function') {
+        return Promise.reject(new TypeError('fetch is not supported'));
+      }
+      return (globalThis.fetch as unknown as (input: unknown, init?: unknown) => Promise<unknown>)(
+        input,
+        init,
+      );
+    },
+    writable: true,
+    configurable: true,
+  });
   Object.defineProperty(WindowProxy.prototype, 'blur', {
     value: function blur() {},
     writable: true,
@@ -804,6 +817,14 @@ import { stopAllXhr } from '../../shared/xhr-stop';
     value: function close() {
       closedHere = true;
       zipHost.__zipWindowClose(-1);
+      try {
+        if (typeof (globalThis as { dispatchEvent?: unknown }).dispatchEvent === 'function') {
+          var hideEvent = new Event('pagehide');
+          Object.defineProperty(hideEvent, 'persisted', { value: false, configurable: true });
+          globalThis.dispatchEvent(hideEvent);
+          globalThis.dispatchEvent(new Event('unload'));
+        }
+      } catch (error) {}
     },
     writable: true,
     configurable: true,

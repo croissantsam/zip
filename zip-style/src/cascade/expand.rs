@@ -20,6 +20,10 @@ pub(super) fn expand_properties<'v>(
     legacy_box: bool,
     add: &mut impl FnMut(PropertyId, &'v str, usize),
 ) -> usize {
+    let name = name
+        .strip_prefix("-webkit-")
+        .filter(|rest| rest.starts_with("mask"))
+        .unwrap_or(name);
     let wide = ["inherit", "initial", "unset", "revert"]
         .iter()
         .any(|keyword| value.trim().eq_ignore_ascii_case(keyword));
@@ -58,6 +62,7 @@ pub(super) fn expand_properties<'v>(
                     (3, PropertyId::BorderBottomColor),
                     (4, PropertyId::BorderLeftColor),
                 ],
+                PropertyId::Overflow => &[(1, PropertyId::OverflowY)],
                 _ => &[],
             };
             for &(offset, longhand) in sides {
@@ -151,6 +156,24 @@ pub(super) fn expand_properties<'v>(
                 PropertyId::OutlineStyle,
                 PropertyId::OutlineColor,
             ],
+            "flex" => &[
+                PropertyId::FlexGrow,
+                PropertyId::FlexShrink,
+                PropertyId::FlexBasis,
+            ],
+            "flex-flow" => &[PropertyId::FlexDirection, PropertyId::FlexWrap],
+            "inset" => &[
+                PropertyId::Top,
+                PropertyId::Right,
+                PropertyId::Bottom,
+                PropertyId::Left,
+            ],
+            "list-style" => &[
+                PropertyId::ListStyleType,
+                PropertyId::ListStylePosition,
+                PropertyId::ListStyleImage,
+            ],
+            "columns" => &[PropertyId::ColumnWidth, PropertyId::ColumnCount],
             _ => &[],
         };
         if !longhands.is_empty() {
@@ -260,6 +283,14 @@ pub(super) fn expand_properties<'v>(
         return 0;
     }
 
+    if name.eq_ignore_ascii_case("list-style-type") {
+        let trimmed = value.trim();
+        if trimmed.to_ascii_lowercase().starts_with("symbols(") && !symbols_function_valid(trimmed)
+        {
+            return 0;
+        }
+    }
+
     match PropertyId::from_name(name) {
         Some(property) => {
             add(property, value, 0);
@@ -267,4 +298,93 @@ pub(super) fn expand_properties<'v>(
         }
         None => 1,
     }
+}
+
+/// Reports whether a `symbols()` value has a valid type and symbol list.
+fn symbols_function_valid(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    let Some(rest) = lower.strip_prefix("symbols(") else {
+        return false;
+    };
+    let Some(body) = rest.strip_suffix(')') else {
+        return false;
+    };
+    let mut chars = body.char_indices().peekable();
+    let mut tokens: Vec<String> = Vec::new();
+    while let Some((_, character)) = chars.peek().copied() {
+        if character.is_ascii_whitespace() {
+            chars.next();
+            continue;
+        }
+        if character == '\'' || character == '"' {
+            let quote = character;
+            chars.next();
+            let mut closed = false;
+            while let Some((_, next)) = chars.next() {
+                if next == '\\' {
+                    chars.next();
+                } else if next == quote {
+                    closed = true;
+                    break;
+                }
+            }
+            if !closed {
+                return false;
+            }
+            tokens.push("\"\"".to_owned());
+            continue;
+        }
+        let start = chars.peek().map(|(index, _)| *index).unwrap_or(body.len());
+        let mut end = start;
+        let mut depth = 0usize;
+        for (index, next) in chars.by_ref() {
+            if next.is_ascii_whitespace() && depth == 0 {
+                end = index;
+                break;
+            }
+            if next == '(' {
+                depth += 1;
+            } else if next == ')' {
+                depth = depth.saturating_sub(1);
+                end = index + next.len_utf8();
+                if depth == 0 {
+                    break;
+                }
+                continue;
+            }
+            end = index + next.len_utf8();
+        }
+        let token = &body[start..end];
+        tokens.push(token.to_ascii_lowercase());
+    }
+    if tokens.is_empty() {
+        return false;
+    }
+    let mut first = 0;
+    let system = match tokens[0].as_str() {
+        "cyclic" | "symbolic" | "fixed" => {
+            first = 1;
+            Some(tokens[0].as_str())
+        }
+        "alphabetic" | "numeric" => {
+            first = 1;
+            Some(tokens[0].as_str())
+        }
+        "additive" => return false,
+        _ => None,
+    };
+    let symbols = &tokens[first..];
+    if symbols.is_empty() {
+        return false;
+    }
+    if symbols
+        .iter()
+        .any(|symbol| symbol != "\"\"" && !symbol.starts_with("url("))
+    {
+        return false;
+    }
+    if matches!(system, Some("alphabetic" | "numeric")) && symbols.len() < 2 {
+        return false;
+    }
+    true
 }

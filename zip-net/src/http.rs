@@ -38,6 +38,7 @@
 //! cases. `docs/conformance-status.md` records what runs.
 
 mod content;
+mod metadata;
 mod request;
 mod response;
 
@@ -75,6 +76,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use whatwg_url_parser::{Url, UrlError};
 
+pub use metadata::FetchMetadata;
 pub use request::{CacheMode, CredentialsRequestMode, HttpRequest, RequestMode};
 pub use response::HttpResponse;
 

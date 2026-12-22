@@ -203,8 +203,8 @@ pub enum PseudoClass {
     Root,
     /// `:host`: the element that hosts the shadow tree of the query scope.
     Host,
-    /// `:link`: an `a` or `area` with an `href` attribute.
-    Link,
+    /// `:link` or `:any-link`: an `a` or `area` with an `href` attribute.
+    Link(bool),
     /// `:visited`: no page has a browsing history, so it never matches.
     Visited,
     /// `:target`: the page has no URL fragment, so it never matches.
@@ -228,9 +228,24 @@ pub enum PseudoClass {
     HasAnchor,
     /// `:scope`: the element the selector is scoped to.
     Scope,
-    /// A state pseudo-class that never matches yet: `:hover`, `:active` and
-    /// `:focus`. There is no input or focus yet, so the honest answer is no.
-    Never,
+    /// A pseudo-class that parses and matches no element yet, such as
+    /// `:hover`, `:state()`, `:heading()` or `:host()`. The name is lowercase
+    /// and the arguments, when present, are canonical text.
+    Named {
+        /// Lowercase pseudo-class name without the colon.
+        name: String,
+        /// Canonical argument text between the parentheses.
+        arguments: Option<String>,
+    },
+    /// A pseudo-element that matches no element, such as `::part(foo)` or
+    /// `::placeholder`. The name is lowercase and the arguments, when present,
+    /// are canonical text.
+    PseudoElementNamed {
+        /// Lowercase pseudo-element name without the two colons.
+        name: String,
+        /// Canonical argument text between the parentheses.
+        arguments: Option<String>,
+    },
 }
 
 impl PseudoClass {

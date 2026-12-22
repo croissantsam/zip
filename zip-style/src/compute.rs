@@ -163,8 +163,18 @@ impl<'a> ComputedStyles<'a> {
                     PseudoElement::After,
                     PseudoElement::FirstLetter,
                 ] {
+                    // The UA stylesheet gives `q` quote marks through its
+                    // `::before` and `::after` pseudos; synthesize them so the
+                    // generated quote text reaches layout even without an
+                    // author rule.
+                    let default_quote =
+                        matches!(pseudo_kind, PseudoElement::Before | PseudoElement::After)
+                            && document
+                                .node(node)
+                                .and_then(|current| current.data().as_element())
+                                .is_some_and(|element| element.name().eq_ignore_ascii_case("q"));
                     cascade::collect_pseudo(&facts, node, sheets, pseudo_kind, &mut declarations);
-                    if declarations.is_empty() {
+                    if declarations.is_empty() && !default_quote {
                         continue;
                     }
                     let mut pseudo = style.clone();

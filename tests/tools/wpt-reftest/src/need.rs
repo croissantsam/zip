@@ -2,9 +2,9 @@
 
 use std::path::Path;
 
-use super::paths::{contains_ci, resolve};
+use super::paths::resolve;
 use super::tree::Probe;
-use crate::resources::{css_urls, supported_local};
+use crate::resources::{css_urls, has_import, supported_local};
 
 /// Why a page cannot be compared, when a resource keeps it out.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,10 +39,7 @@ pub(super) fn page_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need>
                 return Some(Need::Resource("url()".to_owned()));
             }
         }
-        if contains_ci(css, "url(") && css_urls(css).is_empty() {
-            return Some(Need::Resource("url()".to_owned()));
-        }
-        if contains_ci(css, "@import") {
+        if has_import(css) {
             return Some(Need::Resource("@import".to_owned()));
         }
     }
@@ -58,6 +55,17 @@ pub(super) fn page_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need>
 fn element_need(probe: &Probe, suite: &Path, page: &str) -> Option<Need> {
     let mut present = None;
     for (name, source) in probe.resource_sources() {
+        // An `iframe` with no `src`, or with an `about:blank` one, loads an
+        // empty document, so it paints no content of its own. The engine lays
+        // out and paints its box, so the case can reach the comparison.
+        if name.eq_ignore_ascii_case("iframe")
+            && source.as_deref().is_none_or(|source| {
+                let source = source.trim();
+                source.is_empty() || source.eq_ignore_ascii_case("about:blank")
+            })
+        {
+            continue;
+        }
         // An `img` with no source paints no image, and one with a local or
         // `data:` source the engine can decode is painted, so neither keeps the
         // page out of the comparison.

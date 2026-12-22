@@ -45,6 +45,18 @@ pub struct GradientStop {
     pub(crate) wide: Option<WideColor>,
 }
 
+impl GradientStop {
+    /// Creates a stop from a position and an 8-bit sRGB color.
+    #[must_use]
+    pub const fn new(position: f32, color: [u8; 4]) -> Self {
+        Self {
+            position,
+            color,
+            wide: None,
+        }
+    }
+}
+
 /// A color stop before it is mapped to 8-bit sRGB.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct WideColor {

@@ -27,6 +27,11 @@ pub(crate) struct ImageCache {
 }
 
 impl ImageCache {
+    /// Returns the number of decoded pixel bytes the cache holds.
+    pub(crate) fn bytes(&self) -> usize {
+        self.bytes
+    }
+
     /// Returns the cached image for `key`, or `None`.
     pub(crate) fn get(&self, key: &str) -> Option<Arc<RgbaImage>> {
         self.entries.get(key).cloned()

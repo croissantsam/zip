@@ -402,6 +402,7 @@ pub(crate) fn layout_grid(
             &mut boxes,
             &requests,
             &column_sizes,
+            &col_map,
             columns.len(),
             column_gap,
             row_gap,
@@ -494,6 +495,26 @@ pub(crate) fn layout_grid(
         total_columns = total;
         row_lane_columns = lanes_columns;
     }
+    let placement_col_map: Vec<usize> = if column_lanes || row_lanes {
+        let len = if row_lanes {
+            grid.items.len()
+        } else {
+            column_sizes.len()
+        };
+        (0..len.max(1)).collect()
+    } else {
+        col_map.clone()
+    };
+    let placement_row_map: Vec<usize> = if column_lanes || row_lanes {
+        let len = if column_lanes {
+            grid.items.len()
+        } else {
+            row_sizes.len()
+        };
+        (0..len.max(1)).collect()
+    } else {
+        row_map.clone()
+    };
     if row_lanes && track_reverse && !rows.is_empty() {
         row_sizes.reverse();
         let lane_count = rows.len();
@@ -578,8 +599,8 @@ pub(crate) fn layout_grid(
             axes: TrackAxes {
                 columns: &column_sizes,
                 rows: &row_sizes,
-                col_map: &col_map,
-                row_map: &row_map,
+                col_map: &placement_col_map,
+                row_map: &placement_row_map,
                 column_gap,
                 row_gap,
             },
@@ -601,8 +622,8 @@ pub(crate) fn layout_grid(
         &row_positions,
         &row_sizes,
         &column_sizes,
-        &col_map,
-        &row_map,
+        &placement_col_map,
+        &placement_row_map,
         column_gap,
         vertical_writing,
         align_items,
@@ -616,8 +637,8 @@ pub(crate) fn layout_grid(
         &boxes,
         &column_sizes,
         &row_sizes,
-        &col_map,
-        &row_map,
+        &placement_col_map,
+        &placement_row_map,
         column_gap,
         row_gap,
         &column_positions,

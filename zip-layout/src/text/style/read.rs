@@ -101,6 +101,9 @@ pub(crate) struct TextStyle {
     pub(crate) right_border: f32,
     /// True when the writing mode runs the inline axis down the page.
     pub(crate) vertical_mode: bool,
+    /// True when a vertical writing mode stacks its lines right to left, as
+    /// `vertical-rl` and `sideways-rl` do.
+    pub(crate) vertical_rl: bool,
     /// True when a soft hyphen may break the word, from `hyphens`.
     pub(crate) hyphenate: bool,
 }
@@ -218,6 +221,7 @@ impl TextStyle {
                 left_border: 0.0,
                 right_border: 0.0,
                 vertical_mode: false,
+                vertical_rl: false,
                 hyphenate: true,
             };
         };
@@ -274,14 +278,15 @@ impl TextStyle {
         // In a vertical writing mode the inline axis runs down the page, so
         // the left and right borders lie on the block axis and add no advance
         // to the line.
+        let writing = style
+            .get(PropertyId::WritingMode)
+            .trim()
+            .to_ascii_lowercase();
         let vertical_mode = matches!(
-            style
-                .get(PropertyId::WritingMode)
-                .trim()
-                .to_ascii_lowercase()
-                .as_str(),
+            writing.as_str(),
             "vertical-rl" | "vertical-lr" | "sideways-rl" | "sideways-lr"
         );
+        let vertical_rl = matches!(writing.as_str(), "vertical-rl" | "sideways-rl");
         let weight = weight_value(style.get(PropertyId::FontWeight));
         let italic = style_is_italic(style.get(PropertyId::FontStyle));
         Self {
@@ -355,6 +360,7 @@ impl TextStyle {
                 )
             },
             vertical_mode,
+            vertical_rl,
             hyphenate: !style
                 .get(PropertyId::Hyphens)
                 .trim()
@@ -366,14 +372,20 @@ impl TextStyle {
     ///
     /// A tab reaches the next tab stop, and the stops sit every `tab_size`
     /// character cells from the start of the line box, as CSS says. The
-    /// position includes the `text-indent` of the line.
+    /// position includes the `text-indent` of the line. When the position is
+    /// closer to the next stop than half a `ch`, the tab skips that stop and
+    /// reaches the one after it.
     pub(crate) fn tab_advance(self, position: f32, fonts: &FontSet) -> f32 {
         let stop = match self.tab_length {
             Some(pixels) => pixels,
             None => self.tab_size * self.space_width(fonts),
         }
         .max(1.0);
-        let next = ((position / stop).floor() + 1.0) * stop;
+        let mut next = ((position / stop).floor() + 1.0) * stop;
+        let half_ch = 0.5 * self.glyph_width('0', fonts);
+        if next - position < half_ch {
+            next += stop;
+        }
         (next - position).max(0.0)
     }
 

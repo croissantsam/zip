@@ -3,6 +3,7 @@
 use super::length::{Matrix, parse_length, parse_transform};
 use super::rules::style_of;
 use super::values::{clip_bounds, parse_viewbox, transform_origin, viewbox_matrix};
+use super::walker::{clip_polygon, normalize_outline};
 use super::{Rule, Walker};
 use crate::types::{SvgPattern, SvgShape};
 use std::collections::HashMap;
@@ -189,6 +190,7 @@ pub(super) fn layout_root(
         view_height,
         diagonal,
         clip,
+        clip_outline: None,
         root_scale,
         use_depth: 0,
         context_fill: None,
@@ -208,17 +210,21 @@ pub(super) fn layout_root(
         let top = origin[1];
         let right = origin[0] + width.max(0.0);
         let bottom = origin[1] + height.max(0.0);
-        ordered.push(SvgShape {
-            subpaths: vec![vec![
-                [left, top],
-                [right, top],
-                [right, bottom],
-                [left, bottom],
-            ]],
-            closed: vec![true],
-            fill: Some(color),
-            ..SvgShape::default()
-        });
+        let mut corners = vec![[left, top], [right, top], [right, bottom], [left, bottom]];
+        if let Some(outline) = walker
+            .basic_shape_outline(root_style, "svg", &root_matrix, 16.0)
+            .map(normalize_outline)
+        {
+            corners = clip_polygon(&corners, &outline);
+        }
+        if corners.len() > 2 {
+            ordered.push(SvgShape {
+                subpaths: vec![corners],
+                closed: vec![true],
+                fill: Some(color),
+                ..SvgShape::default()
+            });
+        }
     }
     let mut behind = walker.behind;
     behind.sort_by_key(|(z, _)| *z);

@@ -132,7 +132,7 @@ pub(crate) fn websocket_echo_host(
     }
 }
 
-/// Reads the ten arguments both bridges share as one [`Request`].
+/// Reads the arguments both bridges share as one [`Request`].
 ///
 /// `XMLHttpRequest` passes only the first four, so its redirect mode, referrer,
 /// cache mode, credentials mode and request mode read as their defaults.
@@ -153,6 +153,18 @@ pub(crate) fn read_request(
             .map(|character| character as u32 as u8)
             .collect()
     };
+    let destination_value = arguments.get(13);
+    let destination = if destination_value.is_string() {
+        destination_value.to_rust_string_lossy(scope)
+    } else {
+        String::new()
+    };
+    let site_value = arguments.get(14);
+    let site_hint = if site_value.is_string() {
+        site_value.to_rust_string_lossy(scope)
+    } else {
+        String::new()
+    };
     Request {
         method,
         url,
@@ -165,6 +177,8 @@ pub(crate) fn read_request(
         cache: RequestCache::parse(&arguments.get(7).to_rust_string_lossy(scope)),
         credentials: CredentialsMode::parse(&arguments.get(8).to_rust_string_lossy(scope)),
         mode: RequestMode::parse(&arguments.get(9).to_rust_string_lossy(scope)),
+        destination,
+        site_hint,
         force_preflight: arguments.get(10).is_true(),
         stream_progress: arguments.get(11).is_true(),
     }

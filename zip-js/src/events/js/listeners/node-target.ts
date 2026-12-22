@@ -1,6 +1,6 @@
 import { host as zipHost } from 'zip:host';
 import { EventTarget, dispatchEvent } from './dispatch';
-import { createEvent, laterTask, MessageEvent } from './event-classes';
+import { createEvent, laterTask, MessageEvent, transferPorts } from './event-classes';
 import { Event } from './event';
 import { addEventListener, removeEventListener } from './state';
 
@@ -65,7 +65,7 @@ Object.setPrototypeOf(globalThis, EventTarget.prototype);
 // `window.postMessage` delivers a `message` event to the window in a later
 // task, as the HTML standard has it.
 Object.defineProperty(globalThis, 'postMessage', {
-  value: function postMessage(message: unknown, targetOrigin: unknown) {
+  value: function postMessage(message: unknown, targetOrigin: unknown, transfer: unknown) {
     // The event source is the realm that called `postMessage`, not the
     // realm of the window that received it. The entered context is the
     // caller when a script of another realm calls this method.
@@ -84,10 +84,38 @@ Object.defineProperty(globalThis, 'postMessage', {
     ) {
       zipHost.__zipCSPAllowWasmEval(globalThis.document, '');
     }
+    var ports: unknown[] = [];
+    if (arguments.length > 2 && transfer !== undefined && transfer !== null) {
+      var enteredGlobal = source as unknown as { __zipMessagePortPeers?: WeakMap<object, unknown> };
+      var callerPeers =
+        enteredGlobal && typeof enteredGlobal === 'object'
+          ? enteredGlobal.__zipMessagePortPeers
+          : undefined;
+      var raw = transfer as { transfer?: unknown; length?: unknown; [index: number]: unknown };
+      var list: { length?: unknown; [index: number]: unknown } = raw;
+      if (typeof raw.length !== 'number' && raw.transfer !== undefined) {
+        list = raw.transfer as { length?: unknown; [index: number]: unknown };
+      }
+      if (list !== null && list !== undefined && typeof list === 'object') {
+        var length = typeof list.length === 'number' && isFinite(list.length) ? list.length : 0;
+        for (var index = 0; index < length; index += 1) {
+          var item = list[index];
+          if (item === null || item === undefined)
+            throw new TypeError('The transfer list has a null entry.');
+          if (typeof item === 'object' && callerPeers !== undefined && callerPeers.has(item)) {
+            ports.push(item);
+            continue;
+          }
+          if (item instanceof ArrayBuffer || ArrayBuffer.isView(item)) continue;
+          throw new DOMException('The object cannot be transferred.', 'DataCloneError');
+        }
+      }
+    }
     var init = {
       data: message,
       origin: arguments.length > 1 ? String(targetOrigin) : '',
       source: source,
+      ports: ports,
     };
     laterTask(function () {
       globalThis.dispatchEvent(

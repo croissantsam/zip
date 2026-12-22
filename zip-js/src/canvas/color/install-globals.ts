@@ -11,6 +11,7 @@ import {
 } from './canvases';
 import { CanvasRenderingContext2D } from './context';
 import { CanvasFilter, CanvasGradient, CanvasPattern } from './filter-layer';
+import { host as zipHost } from 'zip:host';
 import { ImageData } from './image-data';
 import { Path2D } from './text-path';
 
@@ -152,6 +153,7 @@ export function installGlobals(): void {
   (globalThis as unknown as Record<string, unknown>)['CanvasPattern'] = CanvasPattern;
 
   (globalThis as unknown as Record<string, unknown>)['ImageData'] = ImageData;
+  (zipHost as unknown as Record<string, unknown>)['__zipImageDataPrototype'] = ImageData.prototype;
 
   (globalThis as unknown as Record<string, unknown>)['Path2D'] = Path2D;
 

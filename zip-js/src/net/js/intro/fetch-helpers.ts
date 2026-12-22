@@ -301,3 +301,37 @@ export function blobFetch(record: RequestState, url: string): ResponseState | nu
     stream: null,
   };
 }
+
+// The `Sec-Fetch-Site` value of one hop from the page to `target`, with the
+// same scheme and host suffix rule as the engine.
+export function fetchSite(pageHref: string, target: string): string {
+  var pageOrigin = originOf(pageHref);
+  if (pageOrigin === null || pageOrigin === 'null') return 'cross-site';
+  var targetOrigin = originOf(target);
+  if (targetOrigin === null) return 'cross-site';
+  if (pageOrigin === targetOrigin) return 'same-origin';
+  try {
+    var page = new globalThis.URL(pageHref);
+    var url = new globalThis.URL(target);
+    if (page.protocol !== url.protocol) return 'cross-site';
+    var left = page.hostname.replace(/\.$/, '').toLowerCase();
+    var right = url.hostname.replace(/\.$/, '').toLowerCase();
+    var ip = function (host: string) {
+      return /^[0-9.]+$/.test(host) || host.charAt(0) === '[';
+    };
+    if (ip(left) || ip(right)) return 'cross-site';
+    if (left === right || left.endsWith('.' + right) || right.endsWith('.' + left)) {
+      return 'same-site';
+    }
+  } catch (error) {}
+  return 'cross-site';
+}
+
+// Lowers the site along a redirect chain as the Fetch Metadata standard asks.
+export function nextSite(current: string, pageHref: string, target: string): string {
+  if (current === '' || current === 'none' || current === 'cross-site') return current;
+  var hop = fetchSite(pageHref, target);
+  if (hop === 'same-origin') return current;
+  if (hop === 'same-site') return current === 'same-origin' ? 'same-site' : current;
+  return 'cross-site';
+}

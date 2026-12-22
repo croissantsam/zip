@@ -68,6 +68,13 @@ impl PropertyId {
             | Self::ObjectPosition
             | Self::BorderImageSource
             | Self::MaskImage
+            | Self::MaskRepeat
+            | Self::MaskPosition
+            | Self::MaskSize
+            | Self::MaskClip
+            | Self::MaskOrigin
+            | Self::MaskComposite
+            | Self::MaskMode
             | Self::LinkParameters
             | Self::Content
             | Self::CounterReset

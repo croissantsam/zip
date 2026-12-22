@@ -22,10 +22,10 @@ pub(crate) fn clamp_width(style: Option<&ComputedStyle<'_>>, base: f32, metrics:
         metrics.content_width
     };
     let mut width = declared;
-    if let Some(max) = length_px(style, PropertyId::MaxWidth, base) {
+    if let Some(max) = non_negative_length(style, PropertyId::MaxWidth, Some(base)) {
         width = width.min(max);
     }
-    if let Some(min) = length_px(style, PropertyId::MinWidth, base) {
+    if let Some(min) = non_negative_length(style, PropertyId::MinWidth, Some(base)) {
         width = width.max(min);
     }
     if width == declared {
@@ -71,28 +71,32 @@ pub(crate) fn clamp_height(
         0.0
     };
     let mut used = height;
-    if let Some(max) = vertical_length(style, PropertyId::MaxHeight, base) {
+    if let Some(max) = non_negative_length(style, PropertyId::MaxHeight, base) {
         used = used.min((max - edges).max(0.0));
     }
-    if let Some(min) = vertical_length(style, PropertyId::MinHeight, base) {
+    if let Some(min) = non_negative_length(style, PropertyId::MinHeight, base) {
         used = used.max((min - edges).max(0.0));
     }
     used.max(0.0)
 }
 
-/// Reads one vertical length, where a percentage against an `auto` base counts
-/// as `auto`.
-fn vertical_length(
+/// Reads one size property that rejects a negative value, as `min-width`,
+/// `max-width`, `min-height` and `max-height` do: a negative declaration is
+/// invalid and ignored, so it leaves the size uncut.
+///
+/// A percentage against an `auto` height counts as `auto`.
+fn non_negative_length(
     style: Option<&ComputedStyle<'_>>,
     property: PropertyId,
     base: Option<f32>,
 ) -> Option<f32> {
     if let Some(base) = base {
-        return length_px(style, property, base);
+        let value = length(style, property)?.resolve(base)?;
+        return (value.is_finite() && value >= 0.0).then_some(value);
     }
     match length(style, property)? {
-        Length::Px(value) => value.is_finite().then_some(value.max(0.0)),
-        Length::Calc { px, percent: 0.0 } => Some(px.max(0.0)),
+        Length::Px(value) => (value.is_finite() && value >= 0.0).then_some(value),
+        Length::Calc { px, percent: 0.0 } => (px >= 0.0).then_some(px),
         _ => None,
     }
 }

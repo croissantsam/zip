@@ -42,6 +42,10 @@ Object.defineProperty(ErrorEvent.prototype, 'constructor', {
 ['message', 'filename', 'lineno', 'colno', 'error'].forEach(function (name) {
   getter(ErrorEvent.prototype, name, field(name));
 });
+Object.defineProperty(ErrorEvent.prototype, Symbol.toStringTag, {
+  value: 'ErrorEvent',
+  configurable: true,
+});
 
 export function ClipboardEvent(this: object, type: unknown, eventInitDict: unknown) {
   if (!(this instanceof ClipboardEvent)) {
@@ -132,21 +136,187 @@ Object.defineProperty(MessagePort.prototype, 'constructor', {
   writable: true,
   configurable: true,
 });
+// The handler attribute of one port, and whether the port is closed.
+export var PORT_HANDLERS = new WeakMap<object, unknown>();
+export var PORT_CLOSED = new WeakSet<object>();
+(globalThis as unknown as { __zipMessagePortPeers?: unknown })['__zipMessagePortPeers'] =
+  PORT_PEERS;
+(zipHost as unknown as Record<string, unknown>)['__zipMessagePortPeers'] = PORT_PEERS;
+(zipHost as unknown as Record<string, unknown>)['__zipMessagePortHandlers'] = PORT_HANDLERS;
+
+function portHandler(value: unknown): unknown {
+  if (typeof value === 'function') return value;
+  if (
+    value !== null &&
+    typeof value === 'object' &&
+    typeof (value as { handleEvent?: unknown }).handleEvent === 'function'
+  ) {
+    return value;
+  }
+  return null;
+}
+
+function callPortHandler(port: object, event: unknown): void {
+  var handler = PORT_HANDLERS.get(port);
+  if (typeof handler === 'function') {
+    try {
+      (handler as (this: unknown, event: unknown) => unknown).call(port, event);
+    } catch (error) {
+      var report = windowState(globalThis)['reportException'];
+      if (typeof report === 'function')
+        (report as (e: unknown, t?: unknown) => void)(error, globalThis);
+    }
+    return;
+  }
+  if (
+    handler !== null &&
+    handler !== undefined &&
+    typeof (handler as { handleEvent?: unknown }).handleEvent === 'function'
+  ) {
+    try {
+      (handler as { handleEvent: (event: unknown) => unknown }).handleEvent.call(handler, event);
+    } catch (error) {
+      var report2 = windowState(globalThis)['reportException'];
+      if (typeof report2 === 'function')
+        (report2 as (e: unknown, t?: unknown) => void)(error, globalThis);
+    }
+  }
+}
+
+function readTransfer(transfer: unknown): unknown[] {
+  if (transfer === undefined || transfer === null) return [];
+  if (typeof transfer !== 'object') throw new TypeError('The transfer list is not a sequence.');
+  var options = transfer as { transfer?: unknown; length?: unknown; [index: number]: unknown };
+  if (typeof options.length !== 'number' && options.transfer !== undefined) {
+    transfer = options.transfer;
+    if (transfer === undefined || transfer === null) return [];
+    if (typeof transfer !== 'object') throw new TypeError('The transfer list is not a sequence.');
+  }
+  var list = transfer as { length?: unknown; [index: number]: unknown };
+  var length = typeof list.length === 'number' ? list.length : NaN;
+  if (!isFinite(length) || length < 0) throw new TypeError('The transfer list is not a sequence.');
+  var items: unknown[] = [];
+  for (var index = 0; index < length; index += 1) items.push(list[index]);
+  return items;
+}
+
+export function collectPorts(source: object | null, transfer: unknown): unknown[] {
+  var items = readTransfer(transfer);
+  var ports: unknown[] = [];
+  for (var index = 0; index < items.length; index += 1) {
+    var item = items[index];
+    if (item === null || item === undefined)
+      throw new TypeError('The transfer list has a null entry.');
+    if (item === source) {
+      throw new DOMException('The port cannot be transferred to itself.', 'DataCloneError');
+    }
+    if (typeof item === 'object' && PORT_PEERS.has(item)) {
+      if (PORT_CLOSED.has(item)) {
+        throw new DOMException('The port is detached.', 'DataCloneError');
+      }
+      ports.push(item);
+      continue;
+    }
+    if (ArrayBuffer.isView(item) || item instanceof ArrayBuffer) continue;
+    throw new DOMException('The object cannot be transferred.', 'DataCloneError');
+  }
+  return ports;
+}
+
+// Collects and detaches the ports of a window message transfer list.
+export function transferPorts(transfer: unknown): unknown[] {
+  var items = readTransfer(transfer);
+  var ports: unknown[] = [];
+  for (var index = 0; index < items.length; index += 1) {
+    var item = items[index];
+    if (item === null || item === undefined)
+      throw new TypeError('The transfer list has a null entry.');
+    if (typeof item === 'object' && PORT_PEERS.has(item)) {
+      if (PORT_CLOSED.has(item)) throw new DOMException('The port is detached.', 'DataCloneError');
+      ports.push(clonePort(item));
+      continue;
+    }
+    if (ArrayBuffer.isView(item) || item instanceof ArrayBuffer) continue;
+    throw new DOMException('The object cannot be transferred.', 'DataCloneError');
+  }
+  return ports;
+}
+
+// A transferred port is a new wrapper with the same peer, and the old wrapper
+// is detached.
+function clonePort(port: unknown): unknown {
+  var key = port as object;
+  var peer = PORT_PEERS.get(key);
+  if (peer === undefined) return port;
+  var clone = Object.create(MessagePort.prototype);
+  PORT_PEERS.set(clone, peer);
+  PORT_PEERS.set(peer as object, clone);
+  PORT_PEERS.delete(key);
+  PORT_CLOSED.add(key);
+  return clone;
+}
+
 // A message reaches the other port in a later task, as the HTML standard has
 // it, so a listener of the sending script does not see it during the call.
-MessagePort.prototype.postMessage = function (this: object, message: unknown) {
+MessagePort.prototype.postMessage = function (this: object, message: unknown, transfer?: unknown) {
   var peer = PORT_PEERS.get(this);
-  if (peer === undefined) return;
+  if (peer === undefined) {
+    if (PORT_CLOSED.has(this)) throw new DOMException('The port is detached.', 'DataCloneError');
+    return;
+  }
+  var ports: unknown[] = [];
+  var items = readTransfer(transfer);
+  for (var index = 0; index < items.length; index += 1) {
+    var item = items[index];
+    if (item === null || item === undefined)
+      throw new TypeError('The transfer list has a null entry.');
+    if (item === this)
+      throw new DOMException('The port cannot be transferred to itself.', 'DataCloneError');
+    if (typeof item === 'object' && PORT_PEERS.has(item)) {
+      if (PORT_CLOSED.has(item)) throw new DOMException('The port is detached.', 'DataCloneError');
+      ports.push(clonePort(item));
+      continue;
+    }
+    if (ArrayBuffer.isView(item) || item instanceof ArrayBuffer) continue;
+    throw new DOMException('The object cannot be transferred.', 'DataCloneError');
+  }
   var event = new (MessageEvent as unknown as new (
     type: string,
     init?: EventInitDict,
-  ) => EventLike)('message', { data: message });
+  ) => EventLike)('message', { data: message, ports: ports });
   laterTask(function () {
+    if (PORT_CLOSED.has(peer)) return;
     peer.dispatchEvent(event);
+    callPortHandler(peer, event);
   });
 };
 MessagePort.prototype.start = function () {};
-MessagePort.prototype.close = function () {};
+MessagePort.prototype.close = function (this: object) {
+  PORT_CLOSED.add(this);
+};
+Object.defineProperty(MessagePort.prototype, 'onmessage', {
+  get: function (this: object) {
+    var handler = PORT_HANDLERS.get(this);
+    return handler === undefined ? null : handler;
+  },
+  set: function (this: object, value: unknown) {
+    var handler = portHandler(value);
+    if (handler === null) PORT_HANDLERS.delete(this);
+    else PORT_HANDLERS.set(this, handler);
+  },
+  configurable: true,
+});
+Object.defineProperty(MessagePort.prototype, 'onmessageerror', {
+  get: function () {
+    return null;
+  },
+  set: function () {},
+  configurable: true,
+});
+Object.defineProperty(MessagePort.prototype, Symbol.toStringTag, {
+  value: 'MessagePort',
+  configurable: true,
+});
 
 export function MessageChannel(this: MessageChannelInstance) {
   if (!(this instanceof MessageChannel)) {
@@ -172,13 +342,18 @@ export function MessageEvent(this: object, type: unknown, eventInitDict?: EventI
   state.origin = String(member(init, 'origin', ''));
   state.lastEventId = String(member(init, 'lastEventId', ''));
   state.source = member(init, 'source', null);
-  state.ports = member(init, 'ports', []);
+  var ports = member(init, 'ports', []);
+  state.ports = Array.isArray(ports) ? Object.freeze(ports.slice()) : ports;
 }
 
 MessageEvent.prototype = Object.create(Event.prototype);
 Object.defineProperty(MessageEvent.prototype, 'constructor', {
   value: MessageEvent,
   writable: true,
+  configurable: true,
+});
+Object.defineProperty(MessageEvent.prototype, Symbol.toStringTag, {
+  value: 'MessageEvent',
   configurable: true,
 });
 ['data', 'origin', 'lastEventId', 'source', 'ports'].forEach(function (name) {

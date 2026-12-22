@@ -11,6 +11,7 @@ png = "0.17"
 zip-conformance = { path = "../zip-conformance" }
 zip-dom = { path = "../../../zip-dom" }
 zip-engine = { path = "../../../zip-engine" }
+woff2-patched = "0.4.0"
 
 [lints]
 workspace = true

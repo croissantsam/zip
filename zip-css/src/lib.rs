@@ -39,6 +39,7 @@ pub use selector::{
     AnPlusB, AttributeOperator, AttributeSelector, Combinator, CompoundSelector, ElementFacts,
     HasSelector, MAX_COMPOUNDS, Namespace, PseudoClass, PseudoElement, Selector, SelectorError,
     SelectorList, SimpleSelector, Specificity, TypeSelector, parse_selector_list,
+    parse_selector_list_strict,
 };
 pub use token::{Token, TokenKind, Tokens};
 pub use tokenizer::{decode_escapes, tokenize};

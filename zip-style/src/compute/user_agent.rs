@@ -286,7 +286,4 @@ fn set_extras<'a>(style: &mut ComputedStyle<'a>, tag: &str) {
     {
         style.set_borrowed(PropertyId::ListStyleType, "disc");
     }
-    if tag.eq_ignore_ascii_case("q") {
-        style.set_borrowed(PropertyId::Quotes, "auto");
-    }
 }

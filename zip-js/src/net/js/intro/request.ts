@@ -160,10 +160,12 @@ export function Request(this: object, input: unknown, init?: RequestInitLike | n
   }
   // A body with a string or a Blob of the standard carries its own content
   // type, unless the page set one or the method sends no body.
+  var impliedType = false;
   if (init.body !== undefined && init.body !== null && method !== 'GET' && method !== 'HEAD') {
     var implied = bodyContentType(init.body);
     if (implied !== null && combinedValue(state.list, 'content-type') === null) {
       appendHeader(state, 'content-type', implied);
+      impliedType = true;
     }
   }
   if (transferFrom !== null) {
@@ -187,7 +189,9 @@ export function Request(this: object, input: unknown, init?: RequestInitLike | n
   }
   if (init.referrer !== undefined) {
     var rawReferrer = String(init.referrer);
-    if (rawReferrer === '' || rawReferrer === 'about:client') {
+    if (rawReferrer === '') {
+      referrer = 'no-referrer';
+    } else if (rawReferrer === 'about:client') {
       referrer = '';
     } else {
       try {
@@ -195,6 +199,19 @@ export function Request(this: object, input: unknown, init?: RequestInitLike | n
       } catch (error) {
         throw new TypeError("Invalid referrer: '" + rawReferrer + "'");
       }
+    }
+  }
+  // A referrer URL with another origin than the page becomes the client
+  // itself, as the standard says.
+  if (referrer !== '' && referrer !== 'no-referrer') {
+    var referrerOrigin = null;
+    var pageOrigin = null;
+    try {
+      referrerOrigin = new globalThis.URL(referrer).origin;
+      pageOrigin = new globalThis.URL(pageUrl()).origin;
+    } catch (error) {}
+    if (referrerOrigin === null || pageOrigin === null || referrerOrigin !== pageOrigin) {
+      referrer = '';
     }
   }
   if (init.referrerPolicy !== undefined) {
@@ -257,6 +274,7 @@ export function Request(this: object, input: unknown, init?: RequestInitLike | n
     state: state,
     bodyUsed: false,
     nullBody: !hasBody,
+    impliedType: impliedType,
     buffer: body.buffer,
     stream: body.stream,
   };
@@ -297,6 +315,7 @@ Object.defineProperty(Request.prototype, 'redirect', {
 Object.defineProperty(Request.prototype, 'referrer', {
   get: function (this: object) {
     var referrer = REQUESTS.get(this)!.referrer;
+    if (referrer === 'no-referrer') return '';
     return referrer === '' ? 'about:client' : referrer;
   },
   configurable: true,

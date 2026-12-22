@@ -7,13 +7,14 @@
 mod boxes;
 mod frame;
 mod runs;
+mod vertical;
 
 use super::lines::Line;
 use super::style::Alignment;
 use crate::font::FontSet;
 use crate::{Glyph, TextRun};
 use boxes::{emit_control, emit_inline_box};
-pub(crate) use frame::{Frame, Sink};
+pub(crate) use frame::{Frame, Sink, VerticalFrame};
 use runs::{append, leading};
 use zip_dom::Document;
 use zip_style::ComputedStyles;
@@ -24,7 +25,7 @@ use zip_style::ComputedStyles;
 /// The first fragment of an inline element keeps its inline-start border and
 /// padding, the last fragment keeps its inline-end border and padding, and a
 /// middle fragment keeps neither.
-fn sliced_paint(
+pub(super) fn sliced_paint(
     style: &super::style::TextStyle,
     line_index: usize,
     owner_lines: &[(u32, usize, usize)],
@@ -61,6 +62,9 @@ pub(super) fn emit<'f>(
     fonts: &FontSet,
     sink: &mut Sink<'_, 'f>,
 ) -> f32 {
+    if let Some(vertical) = frame.vertical.as_ref() {
+        return vertical::emit(lines, frame, vertical, document, styles, fonts, sink);
+    }
     let y = frame.y;
     let (align, last_align, default_height) = (frame.align, frame.last_align, frame.line_height);
     let rtl = frame.rtl;

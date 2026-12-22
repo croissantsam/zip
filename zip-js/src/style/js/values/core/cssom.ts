@@ -3,6 +3,7 @@ import { RULE_DECL_RULES, RULE_DECLS, S, SHEETS } from './state';
 import { find, parse, put, serialize, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { parseRules } from './counter-rules';
+import { canonicalSelector } from './selector-text';
 import { CSSOM_NAMES, makeRule } from './cssom-rules';
 export { makeRule } from './cssom-rules';
 import { installAdoptedStyleSheets, installStyleDisabled } from './cssom-adopted';
@@ -459,8 +460,11 @@ export function installCssom(): void {
       return ruleState(this).selectorText || '';
     },
     function (value) {
+      var canonical = canonicalSelector(String(value));
+      // An invalid selector leaves the rule unchanged.
+      if (canonical === null) return;
       var state = ruleState(this);
-      state.selectorText = String(value);
+      state.selectorText = canonical;
       state.dirty = true;
       S.CSSOM_EPOCH += 1;
     },
@@ -605,7 +609,7 @@ export function installCssom(): void {
   Object.defineProperty(CSSKeyframesRule.prototype, 'appendRule', {
     value: function (this: object, ruleText: unknown): void {
       var rules = childRules(this);
-      var parsed = parseRules(String(ruleText));
+      var parsed = parseRules(String(ruleText), false);
       for (var index = 0; index < parsed.length; index++) {
         var item = parsed[index]!;
         if (item.selectorText === undefined) continue;

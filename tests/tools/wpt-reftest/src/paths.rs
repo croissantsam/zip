@@ -16,18 +16,6 @@ pub(super) fn local_name(name: &str) -> &str {
     name.rsplit_once(':').map_or(name, |(_, local)| local)
 }
 
-/// Reports whether a text holds a needle, ignoring ASCII case.
-pub(super) fn contains_ci(haystack: &str, needle: &str) -> bool {
-    let haystack = haystack.as_bytes();
-    let needle = needle.as_bytes();
-    if needle.is_empty() {
-        return true;
-    }
-    haystack
-        .windows(needle.len())
-        .any(|window| window.eq_ignore_ascii_case(needle))
-}
-
 /// Resolves a reference href against a case path, without touching the disk.
 pub(super) fn resolve(case_path: &str, href: &str) -> Option<String> {
     let href = href.split(['#', '?']).next()?;

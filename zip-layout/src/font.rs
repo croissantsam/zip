@@ -225,6 +225,12 @@ impl FontSet {
     /// default font. A name that is not generic returns `None` so the caller
     /// can look it up as a family.
     fn generic_face(&self, name: &str, weight: u16, italic: bool) -> Option<u16> {
+        // A host or an `@font-face` rule may register a face under the
+        // generic name itself; that face is the generic family.
+        let exact = self.family_ids(name);
+        if let Some(id) = self.best_match(&exact, weight, italic) {
+            return Some(id);
+        }
         let preferred: &[&str] = match name {
             "serif" | "ui-serif" => &[
                 "times new roman",
@@ -257,7 +263,25 @@ impl FontSet {
                 return Some(id);
             }
         }
+        // A monospace request prefers any registered face the font tables
+        // mark as fixed pitch, even when its family has another name.
+        if matches!(name, "monospace" | "ui-monospace") {
+            let fixed = self.monospaced_ids();
+            if let Some(id) = self.best_match(&fixed, weight, italic) {
+                return Some(id);
+            }
+        }
         self.best_match(&self.default_faces(), weight, italic)
+    }
+
+    /// Returns the ids of the registered faces that are fixed pitch.
+    fn monospaced_ids(&self) -> Vec<u16> {
+        self.faces
+            .iter()
+            .enumerate()
+            .filter(|(_, face)| parsed_face(face).is_some_and(|parsed| parsed.is_monospaced()))
+            .map(|(id, _)| id as u16)
+            .collect()
     }
 
     /// Returns the ids of every registered face with the given family name.

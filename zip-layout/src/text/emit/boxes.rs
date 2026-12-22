@@ -92,6 +92,7 @@ pub(super) fn emit_control<'f>(
         z_index: frame.z_index,
         clip,
         obstacles: Vec::new(),
+        vertical: None,
     };
     super::emit(&inner, &inner_frame, document, styles, fonts, sink);
 }
@@ -227,6 +228,8 @@ pub(super) fn emit_inline_box<'f>(
                 opacity: crate::style::opacity(style),
                 transform_box: crate::style::transform_box(style),
                 mask_gradient: crate::style::mask_gradient(style, outer_width, outer_height),
+                mask_layer: None,
+                mask_luminance: false,
                 clip_path: crate::clip::clip_path(style, outer_width, outer_height),
                 gradient: crate::gradient(style, outer_width, outer_height),
                 gradient2: crate::gradient2(style, outer_width, outer_height),
@@ -321,6 +324,7 @@ pub(super) fn emit_inline_box<'f>(
         z_index: frame.z_index,
         clip,
         obstacles: Vec::new(),
+        vertical: None,
     };
     super::emit(&inner, &inner_frame, document, styles, fonts, sink);
 }

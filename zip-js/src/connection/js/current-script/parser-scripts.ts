@@ -395,10 +395,19 @@ export function externalTask(node: ConnNode): () => void {
         }
         fireScriptEvent(node, 'load');
       },
-      corsRequestInit(node),
+      moduleRequestInit(node, corsRequestInit(node)),
       node,
     );
   };
+}
+
+// A module script always asks with CORS, as a cross-origin module load needs.
+function moduleRequestInit(
+  node: ConnNode,
+  init: { mode: string; credentials: string; referrerPolicy: string },
+): { mode: string; credentials: string; referrerPolicy: string } {
+  if (moduleType(node)) init.mode = 'cors';
+  return init;
 }
 
 // Runs a connected script element that has not started yet: a source from

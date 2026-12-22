@@ -121,11 +121,13 @@ pub(super) fn frame_source(
             &request.body,
         )?
     } else {
-        network.fetch_frame_required_csp(
+        network.fetch_frame_navigation(
             &target.url,
             request.referrer.as_deref(),
             &request.referrer_policy,
             request.required_csp.as_deref(),
+            &request.destination,
+            request.user_activated,
         )?
     };
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
@@ -242,10 +244,13 @@ pub(super) fn script_source(
         return None;
     }
     let target = resolve_resource(origin, base, url)?;
-    let response = network.fetch_frame_referring(
+    let response = network.fetch_script_referring(
         &target.url,
         request.referrer.as_deref(),
         &request.referrer_policy,
+        &request.credentials,
+        &request.destination,
+        &request.mode,
     )?;
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {
         eprintln!("script {}: status {}", target.url, response.status);
@@ -254,12 +259,16 @@ pub(super) fn script_source(
         return None;
     }
     let header = |name: &str| combined_header(&response.headers, name);
+    let allow_origin = header("access-control-allow-origin");
+    let csp = header("content-security-policy");
     Some(ScriptSource {
         text: String::from_utf8_lossy(&response.body).into_owned(),
         content_type: header("content-type").and_then(|value| zip_net::extract_mime_type(&value)),
         referrer_policy: header("referrer-policy"),
         nosniff: determine_nosniff(&response.headers),
         url: response.url,
-        csp: header("content-security-policy"),
+        url_list: response.url_list,
+        allow_origin,
+        csp,
     })
 }

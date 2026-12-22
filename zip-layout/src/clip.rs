@@ -18,6 +18,7 @@ use zip_style::{ComputedStyle, PropertyId};
 
 mod shape;
 
+pub(crate) use shape::outline;
 use shape::parse_shape;
 
 /// Insets of a reference box from the border box: left, top, right, bottom.

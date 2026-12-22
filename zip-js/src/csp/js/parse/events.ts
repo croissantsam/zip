@@ -476,6 +476,7 @@ export function installEvents(): void {
             false,
             false,
             childUrl || '',
+            'report',
           );
         } catch (error) {}
       }

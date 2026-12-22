@@ -38,7 +38,7 @@ use zip_css::{Declaration, PseudoElement, Specificity};
 use zip_dom::NodeId;
 
 mod attr;
-mod color;
+pub(crate) mod color;
 mod expand;
 mod logical;
 mod push;

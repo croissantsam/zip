@@ -69,6 +69,27 @@ pub(crate) struct Background<'a> {
     pub(crate) attachment: Option<&'a str>,
 }
 
+/// The longhands that a `mask` shorthand fills.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Mask<'a> {
+    /// Image part, from `url()`, a gradient or `none`.
+    pub(crate) image: Option<&'a str>,
+    /// Repeat part: one or two of its keywords, as written.
+    pub(crate) repeat: Option<&'a str>,
+    /// Position part: keywords, lengths or percentages.
+    pub(crate) position: Option<&'a str>,
+    /// Size part, after the `/`.
+    pub(crate) size: Option<&'a str>,
+    /// Clip area part.
+    pub(crate) clip: Option<&'a str>,
+    /// Origin area part.
+    pub(crate) origin: Option<&'a str>,
+    /// Compositing operator part.
+    pub(crate) composite: Option<&'a str>,
+    /// Masking mode part.
+    pub(crate) mode: Option<&'a str>,
+}
+
 /// Iterates the words of a value, ignoring the spaces inside a function.
 ///
 /// A word therefore keeps a whole `rgb(255 0 0)` or `linear-gradient(...)`

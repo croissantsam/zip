@@ -1,6 +1,7 @@
 import { S, SHEETS } from './state';
 import { parse, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
+import { canonicalSelector } from './selector-text';
 
 export interface MediaListLike {
   length: number;
@@ -325,7 +326,7 @@ export var COUNTER_DESCRIPTORS = [
   ['speakAs', 'speak-as'],
 ];
 
-export function parseRules(text: unknown): ParsedRule[] {
+export function parseRules(text: unknown, validateSelectors = true): ParsedRule[] {
   var source = String(text);
   var rules = [];
   var index = 0;
@@ -352,7 +353,11 @@ export function parseRules(text: unknown): ParsedRule[] {
           index += 2;
           continue;
         }
-        if (code === quote) quote = '';
+        if (code === '\n' || code === '\r' || code === '\f') {
+          quote = '';
+        } else if (code === quote) {
+          quote = '';
+        }
         index++;
         continue;
       }
@@ -392,7 +397,11 @@ export function parseRules(text: unknown): ParsedRule[] {
           index += 2;
           continue;
         }
-        if (bodyCode === quote) quote = '';
+        if (bodyCode === '\n' || bodyCode === '\r' || bodyCode === '\f') {
+          quote = '';
+        } else if (bodyCode === quote) {
+          quote = '';
+        }
         index++;
         continue;
       }
@@ -416,11 +425,22 @@ export function parseRules(text: unknown): ParsedRule[] {
     if (counterMatch !== null) {
       rules.push(makeCounterStyleRule(counterMatch[1], body));
     } else if (prelude !== '' && prelude.charAt(0) !== '@') {
-      rules.push({
-        selectorText: prelude,
-        cssText: prelude + ' {' + body + '}',
-        declarations: parse(body),
-      });
+      if (validateSelectors) {
+        var canonical = canonicalSelector(prelude);
+        // An invalid selector drops the whole style rule, as CSS requires.
+        if (canonical === null) continue;
+        rules.push({
+          selectorText: canonical,
+          cssText: canonical + ' {' + body + '}',
+          declarations: parse(body),
+        });
+      } else {
+        rules.push({
+          selectorText: prelude,
+          cssText: prelude + ' {' + body + '}',
+          declarations: parse(body),
+        });
+      }
     } else if (/^@[a-z-]+/i.test(prelude)) {
       rules.push({
         atPrelude: prelude,

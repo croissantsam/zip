@@ -288,6 +288,10 @@ Object.defineProperty(FileList.prototype, Symbol.iterator, {
   configurable: true,
 });
 
+zipHost.__zipFileListItems = function (value: object): unknown[] | null {
+  var items = FILE_LISTS.get(value);
+  return items === undefined ? null : items;
+} as unknown as (...args: unknown[]) => unknown;
 zipHost.__zipMakeFileList = function (
   files: { length: number; [index: number]: unknown } | null | undefined,
 ) {

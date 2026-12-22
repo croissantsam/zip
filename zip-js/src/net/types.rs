@@ -172,6 +172,11 @@ pub struct Request {
     pub credentials: CredentialsMode,
     /// What cross-origin behavior the request asks for.
     pub mode: RequestMode,
+    /// The value of `Sec-Fetch-Dest`, such as `empty` or `image`. An empty
+    /// string means `empty`.
+    pub destination: String,
+    /// The `Sec-Fetch-Site` value kept along a redirect chain followed in script.
+    pub site_hint: String,
     /// Whether an upload listener forces a CORS preflight, as an
     /// asynchronous `XMLHttpRequest` with a body does.
     pub force_preflight: bool,

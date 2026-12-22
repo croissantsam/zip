@@ -215,6 +215,16 @@ pub(super) static STYLES: &[StyleDef] = &[
         pad: (0, ""),
     },
     StyleDef {
+        name: "nko-ordinal",
+        system: System::Numeric,
+        symbols: &["߀", "߁", "߂", "߃", "߄", "߅", "߆", "߇", "߈", "߉"],
+        additive: &[],
+        range: &[],
+        negative: ("-", ""),
+        fallback: "decimal",
+        pad: (0, ""),
+    },
+    StyleDef {
         name: "octal",
         system: System::Numeric,
         symbols: &["0", "1", "2", "3", "4", "5", "6", "7"],

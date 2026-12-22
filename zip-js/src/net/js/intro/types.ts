@@ -22,6 +22,7 @@ export interface BodyRecord {
   stream: StreamLike | null;
   bodyUsed?: boolean;
   nullBody?: boolean;
+  impliedType?: boolean;
   signal?: AbortSignalLike | undefined;
   state?: HeaderState;
   headers?: HeadersLike | undefined;

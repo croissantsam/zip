@@ -40,12 +40,12 @@ pub(crate) fn paint_in_shape(
     // A repeating axis starts at the first tile at or before the clip edge, so
     // the pattern keeps the phase its origin gives it.
     let start_x = if layer.repeat_x {
-        origin_x - (origin_x - clip.x).div_euclid(width) * width
+        origin_x + (clip.x - origin_x).div_euclid(width) * width
     } else {
         origin_x
     };
     let start_y = if layer.repeat_y {
-        origin_y - (origin_y - clip.y).div_euclid(height) * height
+        origin_y + (clip.y - origin_y).div_euclid(height) * height
     } else {
         origin_y
     };

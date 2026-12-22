@@ -23,9 +23,8 @@ const CLASSES: &str = r#"
   }
   zipHost.__zipBroadcastClasses = true;
 
-  // The channels of one realm, by name, so a message reaches the others.
+  // Channels are registered in the host, so one page and its workers share them.
   var CHANNELS = new Map();
-
   function BroadcastChannel(name) {
     if (new.target === undefined) {
       throw new TypeError(
@@ -38,12 +37,11 @@ const CLASSES: &str = r#"
     Object.defineProperty(this, '__zipChannelClosed', {
       value: false, writable: true, enumerable: false, configurable: false
     });
-    var list = CHANNELS.get(key);
-    if (list === undefined) {
-      list = [];
-      CHANNELS.set(key, list);
-    }
-    list.push(this);
+    var id = Number(zipHost.__zipBroadcastOpen(key));
+    Object.defineProperty(this, '__zipChannelId', {
+      value: id, writable: false, enumerable: false, configurable: false
+    });
+    CHANNELS.set(id, this);
   }
   Object.setPrototypeOf(BroadcastChannel.prototype, EventTarget.prototype);
   Object.defineProperty(BroadcastChannel.prototype, 'constructor', {
@@ -84,45 +82,16 @@ const CLASSES: &str = r#"
     enumerable: true,
     configurable: true
   });
-
-  // A message reaches the other open channels of the same name, in a task.
-  function deliver(source, data) {
-    var list = CHANNELS.get(source.__zipChannelName);
-    if (list === undefined) {
-      return;
-    }
-    var targets = [];
-    for (var index = 0; index < list.length; index++) {
-      if (list[index] !== source && list[index].__zipChannelClosed !== true) {
-        targets.push(list[index]);
-      }
-    }
-    if (targets.length === 0) {
-      return;
-    }
-    var send = function () {
-      for (var step = 0; step < targets.length; step++) {
-        var target = targets[step];
-        if (target.__zipChannelClosed === true) {
-          continue;
-        }
-        var event = new MessageEvent('message', { data: data });
-        target.dispatchEvent(event);
-      }
-    };
-    if (typeof globalThis.setTimeout === 'function') {
-      globalThis.setTimeout(send, 0);
-    } else {
-      send();
-    }
-  }
-
   Object.defineProperty(BroadcastChannel.prototype, 'postMessage', {
     value: function postMessage(data) {
       if (this.__zipChannelClosed === true) {
         throw new DOMException('The channel is closed', 'InvalidStateError');
       }
-      deliver(this, data);
+      try {
+        zipHost.__zipBroadcastPost(this.__zipChannelId, data);
+      } catch (error) {
+        throw new DOMException('The object could not be cloned.', 'DataCloneError');
+      }
     },
     writable: true, configurable: true
   });
@@ -132,30 +101,31 @@ const CLASSES: &str = r#"
         return;
       }
       this.__zipChannelClosed = true;
-      var list = CHANNELS.get(this.__zipChannelName);
-      if (list === undefined) {
-        return;
-      }
-      var index = list.indexOf(this);
-      if (index >= 0) {
-        list.splice(index, 1);
-      }
-      if (list.length === 0) {
-        CHANNELS.delete(this.__zipChannelName);
-      }
+      CHANNELS.delete(this.__zipChannelId);
+      zipHost.__zipBroadcastClose(this.__zipChannelId);
     },
     writable: true, configurable: true
   });
+  globalThis['__zipBroadcastDeliverEvent'] = function (id, data) {
+    var channel = CHANNELS.get(Number(id));
+    if (channel === undefined || channel.__zipChannelClosed === true) {
+      return;
+    }
+    var event = new MessageEvent('message', { data: data });
+    channel.dispatchEvent(event);
+  };
   globalThis.BroadcastChannel = BroadcastChannel;
 
   // `window.status` is a string the page reads and writes; nothing paints it.
-  var statusText = '';
-  Object.defineProperty(globalThis, 'status', {
-    get: function () { return statusText; },
-    set: function (value) { statusText = String(value); },
-    enumerable: true,
-    configurable: true
-  });
+  if (typeof globalThis.window === 'object' && globalThis.window === globalThis) {
+    var statusText = '';
+    Object.defineProperty(globalThis, 'status', {
+      get: function () { return statusText; },
+      set: function (value) { statusText = String(value); },
+      enumerable: true,
+      configurable: true
+    });
+  }
 
   // A trusted click in the harness sets the activation flag for the page.
   if (globalThis.navigator !== undefined && globalThis.navigator !== null) {
@@ -175,8 +145,48 @@ const CLASSES: &str = r#"
 })
 "#;
 
+/// Runs `__zipBroadcastOpen`: registers one channel and returns its id.
+fn broadcast_open(
+    scope: &mut PinScope<'_, '_>,
+    arguments: v8::FunctionCallbackArguments<'_>,
+    mut return_value: v8::ReturnValue<'_, v8::Value>,
+) {
+    let name = arguments.get(0).to_rust_string_lossy(scope);
+    let id = crate::worker::broadcast_register(scope, &name);
+    return_value.set(v8::Number::new(scope, id as f64).into());
+}
+
+/// Runs `__zipBroadcastPost`: queues one message for the other channels.
+fn broadcast_post(
+    scope: &mut PinScope<'_, '_>,
+    arguments: v8::FunctionCallbackArguments<'_>,
+    _return_value: v8::ReturnValue<'_, v8::Value>,
+) {
+    let id = arguments.get(0).number_value(scope).unwrap_or(0.0).max(0.0) as u64;
+    if !crate::worker::broadcast_send(scope, id, arguments.get(1)) {
+        crate::bindings::throw_dom_exception(
+            scope,
+            "DataCloneError",
+            "The object could not be cloned.",
+        );
+    }
+}
+
+/// Runs `__zipBroadcastClose`: marks one channel closed.
+fn broadcast_close(
+    scope: &mut PinScope<'_, '_>,
+    arguments: v8::FunctionCallbackArguments<'_>,
+    _return_value: v8::ReturnValue<'_, v8::Value>,
+) {
+    let id = arguments.get(0).number_value(scope).unwrap_or(0.0).max(0.0) as u64;
+    crate::worker::broadcast_close(id);
+}
+
 /// Installs the broadcast channel, `window.status` and `navigator.userActivation`.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    crate::js_modules::set_function(scope, "__zipBroadcastOpen", broadcast_open);
+    crate::js_modules::set_function(scope, "__zipBroadcastPost", broadcast_post);
+    crate::js_modules::set_function(scope, "__zipBroadcastClose", broadcast_close);
     let error = || ScriptError {
         name: "Error".to_owned(),
         message: "cannot install the broadcast channel".to_owned(),

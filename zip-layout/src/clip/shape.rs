@@ -118,14 +118,49 @@ fn split_at(text: &str) -> (&str, &str) {
     split_keyword(text, "at").unwrap_or((text, ""))
 }
 
+/// Splits a value into top level words, keeping math functions whole.
+///
+/// A space inside `calc(50% - 10px)` does not start a new word, so a position
+/// with a math function still has its two coordinates.
+fn words(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut depth = 0_i32;
+    let mut start: Option<usize> = None;
+    for (index, character) in text.char_indices() {
+        match character {
+            '(' => {
+                depth += 1;
+                if start.is_none() {
+                    start = Some(index);
+                }
+            }
+            ')' => {
+                depth -= 1;
+                if start.is_none() {
+                    start = Some(index);
+                }
+            }
+            c if c.is_whitespace() && depth <= 0 => {
+                if let Some(begin) = start.take() {
+                    out.push(&text[begin..index]);
+                }
+            }
+            _ => {
+                if start.is_none() {
+                    start = Some(index);
+                }
+            }
+        }
+    }
+    if let Some(begin) = start {
+        out.push(&text[begin..]);
+    }
+    out
+}
+
 /// Reads the centre of a circle or an ellipse: `center` when empty.
 fn centre(text: &str, width: f32, height: f32, font: f32) -> Option<[f32; 2]> {
-    position(
-        &text.split_whitespace().collect::<Vec<_>>(),
-        width,
-        height,
-        font,
-    )
+    position(&words(text), width, height, font)
 }
 
 /// Returns the distances from a point to the four corners of a box.
@@ -186,10 +221,10 @@ fn ellipse_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip
     let [cx, cy] = center;
     let near = [cx.min(width - cx).max(0.0), cy.min(height - cy).max(0.0)];
     let far = [cx.max(width - cx).max(0.0), cy.max(height - cy).max(0.0)];
-    let mut words = radii.split_whitespace();
-    let across = words.next().unwrap_or("closest-side");
-    let down = words.next().unwrap_or("closest-side");
-    if words.next().is_some() {
+    let list = words(radii);
+    let across = list.first().copied().unwrap_or("closest-side");
+    let down = list.get(1).copied().unwrap_or("closest-side");
+    if list.len() > 2 {
         return None;
     }
     let corners = corner_distances(center, width, height);
@@ -359,6 +394,65 @@ fn polygon_clip(inside: &str, width: f32, height: f32, font: f32) -> Option<Clip
         return None;
     }
     Some(Clip::Polygon { points, count })
+}
+
+/// Reads a basic shape as a polygon outline in its reference box.
+///
+/// Circles and ellipses are sampled at points around their perimeter, and an
+/// inset contributes its four corners. Returns `None` when the shape names no
+/// form this reader knows or has fewer than three corners.
+pub(crate) fn outline(text: &str, width: f32, height: f32, font: f32) -> Option<Vec<[f32; 2]>> {
+    let shape = parse_shape(text, width, height, font)?;
+    let mut points = Vec::new();
+    match shape {
+        Clip::Polygon {
+            points: path,
+            count,
+        } => {
+            for point in path.iter().take(count.min(MAX_CLIP_POINTS)) {
+                points.push(*point);
+            }
+        }
+        Clip::Circle { center, radius } => {
+            sample_ellipse(center, [radius, radius], &mut points);
+        }
+        Clip::Ellipse { center, radii } => {
+            sample_ellipse(center, radii, &mut points);
+        }
+        Clip::Inset {
+            left,
+            top,
+            right,
+            bottom,
+            ..
+        } => {
+            let x1 = left;
+            let y1 = top;
+            let x2 = width - right;
+            let y2 = height - bottom;
+            points.extend([[x1, y1], [x2, y1], [x2, y2], [x1, y2]]);
+        }
+    }
+    (points.len() >= 3).then_some(points)
+}
+
+/// Samples one ellipse perimeter into a fine polygon.
+///
+/// 256 corners keep the chord within a hundredth of a pixel of the curve at
+/// the radii the suite uses, so the sampled outline agrees with a painted
+/// circle at pixel centres.
+fn sample_ellipse(center: [f32; 2], radii: [f32; 2], points: &mut Vec<[f32; 2]>) {
+    if radii[0] <= 0.0 || radii[1] <= 0.0 {
+        return;
+    }
+    let steps = 256usize;
+    for step in 0..steps {
+        let angle = std::f32::consts::TAU * step as f32 / steps as f32;
+        points.push([
+            center[0] + radii[0] * angle.cos(),
+            center[1] + radii[1] * angle.sin(),
+        ]);
+    }
 }
 
 /// Reads one coordinate of a polygon or shape: a length, a percentage, a

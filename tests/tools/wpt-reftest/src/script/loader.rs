@@ -48,6 +48,8 @@ pub(super) fn load_script(suite: &Path, request: &ScriptRequest) -> Option<Scrip
         nosniff: false,
         referrer_policy: None,
         url: url.to_owned(),
+        url_list: vec![url.to_owned()],
+        allow_origin: None,
         csp: None,
     })
 }

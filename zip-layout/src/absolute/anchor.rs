@@ -289,6 +289,33 @@ fn measure(
             .or_else(|| offsets.bottom.map(|value| -value))
             .unwrap_or(0.0);
     }
+    // A transform on the anchor moves its border box; anchor queries use the
+    // transformed box, so map the four corners and take their bounds.
+    let mut width = width;
+    let mut height = height;
+    if let Some(transform) =
+        style.and_then(|computed| crate::transform::of(Some(computed), width, height))
+    {
+        let corners = [(0.0, 0.0), (width, 0.0), (0.0, height), (width, height)];
+        let mut x0 = f32::INFINITY;
+        let mut y0 = f32::INFINITY;
+        let mut x1 = f32::NEG_INFINITY;
+        let mut y1 = f32::NEG_INFINITY;
+        for (u, v) in corners {
+            let px = transform.a * u + transform.c * v + transform.e;
+            let py = transform.b * u + transform.d * v + transform.f;
+            x0 = x0.min(px);
+            y0 = y0.min(py);
+            x1 = x1.max(px);
+            y1 = y1.max(py);
+        }
+        if x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite() {
+            x += x0;
+            y += y0;
+            width = x1 - x0;
+            height = y1 - y0;
+        }
+    }
     let rtl = style.is_some_and(|computed| {
         computed
             .get(PropertyId::Direction)
@@ -437,6 +464,14 @@ pub(super) fn inset(
                 PropertyId::Right => "left",
                 _ => word,
             }
+        } else if word.eq_ignore_ascii_case("inside") {
+            match property {
+                PropertyId::Top => "top",
+                PropertyId::Bottom => "bottom",
+                PropertyId::Left => "left",
+                PropertyId::Right => "right",
+                _ => word,
+            }
         } else {
             word
         };
@@ -519,6 +554,8 @@ pub(super) struct Area {
     rows: (usize, usize),
     cols: (usize, usize),
     rtl: bool,
+    /// Bounds of the containing block that auto safety keeps the box in.
+    clip: Option<[f32; 4]>,
 }
 
 /// Which edge or center an aligned box uses in one axis.
@@ -627,11 +664,20 @@ fn selection(text: &str, rtl: bool) -> Option<((usize, usize), (usize, usize))> 
         return None;
     }
     let (first, second) = (words[0], words[1]);
-    if vertical_tracks(first) && !vertical_tracks(second) {
+    let first_vertical = vertical_tracks(first);
+    let second_vertical = vertical_tracks(second);
+    if first_vertical && !second_vertical {
         return Some((tracks(first, true, rtl)?, tracks(second, false, rtl)?));
     }
-    if !vertical_tracks(first) && vertical_tracks(second) {
+    if !first_vertical && second_vertical {
         return Some((tracks(second, true, rtl)?, tracks(first, false, rtl)?));
+    }
+    // `center` names a track on either axis, so pair it with the other word.
+    if !first_vertical && second.eq_ignore_ascii_case("center") {
+        return Some((tracks(second, true, rtl)?, tracks(first, false, rtl)?));
+    }
+    if first.eq_ignore_ascii_case("center") && !second_vertical {
+        return Some((tracks(first, true, rtl)?, tracks(second, false, rtl)?));
     }
     None
 }
@@ -717,11 +763,18 @@ pub(super) fn area_for(
         rows,
         cols,
         rtl,
+        clip: containing
+            .height
+            .filter(|height| height.is_finite() && *height > 0.0)
+            .map(|height| [cb_x, cb_y, cb_x + cb_w, cb_y + height]),
     })
 }
 
 /// Reads an explicit self-alignment property, when it names one.
-fn self_align(style: &ComputedStyle<'_>, vertical: bool) -> Option<Align> {
+///
+/// The flag is true for a physical keyword (`left`, `right`, `top`,
+/// `bottom`), which does not flip with the direction.
+fn self_align(style: &ComputedStyle<'_>, vertical: bool) -> Option<(Align, bool)> {
     let property = if vertical {
         PropertyId::AlignSelf
     } else {
@@ -734,12 +787,14 @@ fn self_align(style: &ComputedStyle<'_>, vertical: bool) -> Option<Align> {
         .unwrap_or("")
         .to_ascii_lowercase();
     match word.as_str() {
-        "start" | "self-start" | "flex-start" | "left" if !vertical => Some(Align::Start),
-        "start" | "self-start" | "flex-start" | "top" if vertical => Some(Align::Start),
-        "end" | "self-end" | "flex-end" | "right" if !vertical => Some(Align::End),
-        "end" | "self-end" | "flex-end" | "bottom" if vertical => Some(Align::End),
-        "center" => Some(Align::Center),
-        "anchor-center" => Some(Align::AnchorCenter),
+        "start" | "self-start" | "flex-start" => Some((Align::Start, false)),
+        "end" | "self-end" | "flex-end" => Some((Align::End, false)),
+        "left" if !vertical => Some((Align::Start, true)),
+        "top" if vertical => Some((Align::Start, true)),
+        "right" if !vertical => Some((Align::End, true)),
+        "bottom" if vertical => Some((Align::End, true)),
+        "center" => Some((Align::Center, true)),
+        "anchor-center" => Some((Align::AnchorCenter, true)),
         _ => None,
     }
 }
@@ -788,8 +843,8 @@ impl Area {
     ) -> (f32, f32) {
         let explicit_h = style.and_then(|style| self_align(style, false));
         let explicit_v = style.and_then(|style| self_align(style, true));
-        let horizontal = explicit_h.unwrap_or_else(|| default_align(self.cols));
-        let vertical = explicit_v.unwrap_or_else(|| default_align(self.rows));
+        let (horizontal, _) = explicit_h.unwrap_or((default_align(self.cols), false));
+        let (vertical, _) = explicit_v.unwrap_or((default_align(self.rows), false));
         let [left, top, right, bottom] = margins;
         let size_x = width + left + right;
         let size_y = height + top + bottom;
@@ -821,17 +876,65 @@ impl Area {
                 top,
                 self.anchor_center[1],
             );
-        let safe = explicit_h.is_none() || matches!(explicit_h, Some(Align::AnchorCenter));
-        let min_x = self.x + left;
-        let max_x = self.x + self.width - right - width;
-        if safe && min_x <= max_x {
-            x = x.clamp(min_x, max_x);
-        }
-        let safe_y = explicit_v.is_none() || matches!(explicit_v, Some(Align::AnchorCenter));
-        let min_y = self.y + top;
-        let max_y = self.y + self.height - bottom - height;
-        if safe_y && min_y <= max_y {
-            y = y.clamp(min_y, max_y);
+        // Auto safety shifts an overflowing box back inside the containing
+        // block. An explicit `safe` allows it for a named alignment, and
+        // `unsafe` turns it off.
+        let safe_word = |property: PropertyId| {
+            style.is_some_and(|style| {
+                style
+                    .get(property)
+                    .split_whitespace()
+                    .any(|word| word.eq_ignore_ascii_case("safe"))
+            })
+        };
+        let unsafe_word = |property: PropertyId| {
+            style.is_some_and(|style| {
+                style
+                    .get(property)
+                    .split_whitespace()
+                    .any(|word| word.eq_ignore_ascii_case("unsafe"))
+            })
+        };
+        // `place-self: unsafe normal` expands to `align-self: unsafe` and
+        // `justify-self: normal`; treat that bare keyword as unsafe on both
+        // axes.
+        let place_self_unsafe = style.is_some_and(|style| {
+            style
+                .get(PropertyId::AlignSelf)
+                .trim()
+                .eq_ignore_ascii_case("unsafe")
+                || style
+                    .get(PropertyId::JustifySelf)
+                    .trim()
+                    .eq_ignore_ascii_case("unsafe")
+        });
+        let safe_h = !place_self_unsafe
+            && !unsafe_word(PropertyId::JustifySelf)
+            && ((explicit_h.is_none() || matches!(explicit_h, Some((Align::AnchorCenter, _))))
+                || safe_word(PropertyId::JustifySelf));
+        let safe_v = !place_self_unsafe
+            && !unsafe_word(PropertyId::AlignSelf)
+            && ((explicit_v.is_none() || matches!(explicit_v, Some((Align::AnchorCenter, _))))
+                || safe_word(PropertyId::AlignSelf));
+        if let Some(clip) = self.clip {
+            if safe_h {
+                let min_x = clip[0] + left;
+                let max_x = clip[2] - right - width;
+                x = if min_x <= max_x {
+                    x.clamp(min_x, max_x)
+                } else {
+                    min_x
+                };
+            }
+            if safe_v {
+                let min_y = clip[1] + top;
+                let max_y = clip[3] - bottom - height;
+                y = if min_y <= max_y {
+                    y.clamp(min_y, max_y)
+                } else {
+                    min_y
+                };
+            }
         }
         let _ = self.rtl;
         (x, y)

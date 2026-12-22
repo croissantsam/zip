@@ -277,10 +277,19 @@ pub(super) fn min_width(
         only_inline_blocks = false;
         let metrics = horizontal(child_style, available, 0.0);
         let edges = metrics.horizontal_edges();
-        let width = match length(child_style, PropertyId::Width) {
+        let mut width = match length(child_style, PropertyId::Width) {
             Some(Length::Px(value)) if value.is_finite() => metrics.content_width + edges,
             _ => intrinsic_width(document, styles, *child, available, fonts, false) + edges,
         };
+        // A `max-content` minimum on the block child raises its own
+        // min-content contribution to its max-content width.
+        if child_style.is_some_and(|style| {
+            let text = style.get(PropertyId::MinWidth).trim();
+            text.eq_ignore_ascii_case("max-content")
+        }) {
+            width = width
+                .max(text::max_content_width(document, styles, *child, available, fonts) + edges);
+        }
         let margins = metrics.margin_left + crate::flex_style::right_margin(child_style, available);
         block_widest = block_widest.max(width + margins);
         blocks += 1;

@@ -132,6 +132,8 @@ pub(super) fn run_scripts(
                 nosniff: false,
                 referrer_policy: None,
                 url: url.to_owned(),
+                url_list: vec![url.to_owned()],
+                allow_origin: None,
                 csp: None,
             });
         }

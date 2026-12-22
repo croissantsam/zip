@@ -132,11 +132,30 @@ export function streamUnusable(stream: StreamLike | null | undefined): boolean {
   );
 }
 
-// The bytes of one body, read once. A body that is a stream is drained.
-// A response or request with no body at all keeps `bodyUsed` false.
-export function bodyBytes(record: BodyRecord): Promise<Uint8Array> {
-  if (record.signal !== null && record.signal !== undefined && record.signal.aborted === true) {
+// The rejection of a body read whose response signal already aborted. The
+// promise is rejected at the call, so a handler attached right after it runs
+// before a microtask queued after the call, as the standard requires. A body
+// method that chains `then` on this promise would delay that first reaction.
+function abortRejection(record: BodyRecord, ignoreSignal?: boolean): Promise<never> | null {
+  if (
+    ignoreSignal !== true &&
+    record.signal !== null &&
+    record.signal !== undefined &&
+    record.signal.aborted === true
+  ) {
     return Promise.reject(abortReason(record.signal));
+  }
+  return null;
+}
+
+// The bytes of one body, read once. A body that is a stream is drained.
+// A response or request with no body at all keeps `bodyUsed` false. A
+// request body ignores the abort signal of the request: an aborted request
+// can still be read, while a response aborted mid-fetch rejects.
+export function bodyBytes(record: BodyRecord, ignoreSignal?: boolean): Promise<Uint8Array> {
+  var rejected = abortRejection(record, ignoreSignal);
+  if (rejected !== null) {
+    return rejected;
   }
   if (record.bodyUsed === true) {
     return Promise.reject(new TypeError('Body has already been used'));
@@ -362,7 +381,12 @@ export function findHeaderEnd(part: Uint8Array): { index: number; length: number
 
 export function installBody(prototype: object) {
   defineMethod(prototype, 'text', function text(this: BodyOwner) {
-    return bodyBytes(bodyRecord(this)).then(decodeUtf8 as (bytes: Uint8Array) => string);
+    var record = bodyRecord(this);
+    var rejected = abortRejection(record, this instanceof Request);
+    if (rejected !== null) return rejected;
+    return bodyBytes(record, this instanceof Request).then(
+      decodeUtf8 as (bytes: Uint8Array) => string,
+    );
   });
   defineMethod(prototype, 'textStream', function textStream(this: BodyOwner) {
     var record = bodyRecord(this);
@@ -396,32 +420,55 @@ export function installBody(prototype: object) {
     return source.pipeThrough!(new globalThis.TextDecoderStream());
   });
   defineMethod(prototype, 'bytes', function bytes(this: BodyOwner) {
-    return bodyBytes(bodyRecord(this));
+    return bodyBytes(bodyRecord(this), this instanceof Request);
   });
   defineMethod(prototype, 'json', function json(this: BodyOwner) {
+    var rejected = abortRejection(bodyRecord(this), this instanceof Request);
+    if (rejected !== null) return rejected;
     return this.text().then(function (body: string) {
       return JSON.parse(body);
     });
   });
   defineMethod(prototype, 'arrayBuffer', function arrayBuffer(this: BodyOwner) {
-    return bodyBytes(bodyRecord(this)).then(function (value: Uint8Array) {
+    var record = bodyRecord(this);
+    var rejected = abortRejection(record, this instanceof Request);
+    if (rejected !== null) return rejected;
+    return bodyBytes(record, this instanceof Request).then(function (value: Uint8Array) {
       return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
     });
   });
   defineMethod(prototype, 'blob', function blob(this: BodyOwner) {
     var record = bodyRecord(this);
+    var rejected = abortRejection(record, this instanceof Request);
+    if (rejected !== null) return rejected;
     var type = record.state === undefined ? '' : mimeTypeFromState(record.state);
-    return bodyBytes(record).then(function (value: Uint8Array) {
-      return new Blob([value as unknown as BlobPart], { type: type });
+    // A body that brought its own content type keeps the type the page sees in
+    // its lowercase form, as the Blob constructor lowercases a type.
+    if (record.impliedType === true) {
+      type = type.toLowerCase();
+    }
+    // A multipart body keeps the space after the semicolon of its header.
+    if (type.indexOf('multipart/form-data;') === 0) {
+      type = 'multipart/form-data; ' + type.slice('multipart/form-data;'.length);
+    }
+    return bodyBytes(record, this instanceof Request).then(function (value: Uint8Array) {
+      // The Blob constructor lowercases the type it is given. A body keeps the
+      // type as the MIME type serialization wrote it, so a parameter value
+      // such as `charset=GBK` keeps its case.
+      var blob = new Blob([value as unknown as BlobPart], { type: '' });
+      (blob as unknown as { __type?: string }).__type = type;
+      return blob;
     });
   });
   defineMethod(prototype, 'formData', function formData(this: BodyOwner) {
     var record = bodyRecord(this);
+    var rejected = abortRejection(record, this instanceof Request);
+    if (rejected !== null) return rejected;
     var type =
       this.headers && typeof this.headers.get === 'function'
         ? this.headers.get('content-type') || ''
         : '';
-    return bodyBytes(record).then(function (value: Uint8Array) {
+    return bodyBytes(record, this instanceof Request).then(function (value: Uint8Array) {
       if (
         value.length === 0 &&
         record.nullBody === true &&

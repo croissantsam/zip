@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use zip_js::{CredentialsMode, NetError, Request, RequestCache, RequestId, Response, ResponsePart};
 use zip_net::{
-    CacheMode, Client, CredentialsRequestMode, Fetched, HttpRequest, RedirectPolicy, RequestMode,
-    ResponseProgress, Url,
+    CacheMode, Client, CredentialsRequestMode, FetchMetadata, Fetched, HttpRequest, RedirectPolicy,
+    RequestMode, ResponseProgress, Url,
 };
 
 /// Runs the requests of one network, one at a time.
@@ -224,6 +224,29 @@ fn prepare<'a>(
         zip_js::RequestMode::NoCors => RequestMode::NoCors,
     });
     http = http.with_force_preflight(request.force_preflight);
+    // The `Sec-Fetch-*` fields name the page that made the request and what
+    // the response is for. A navigation has no client site, and a request
+    // with no known page origin sends no metadata.
+    let metadata = if request.destination == "document" {
+        Some(FetchMetadata::for_request(
+            None,
+            url.as_str(),
+            "document",
+            true,
+        ))
+    } else {
+        page_origin_of(base, request).map(|origin| {
+            let mut metadata =
+                FetchMetadata::for_request(Some(origin), url.as_str(), &request.destination, false);
+            if !request.site_hint.is_empty() {
+                metadata.site = request.site_hint.clone();
+            }
+            metadata
+        })
+    };
+    if let Some(metadata) = metadata {
+        http = http.with_fetch_metadata(metadata);
+    }
     // A page that asked for `manual` or `error` decides itself, so the client
     // stops at the first redirect and hands it over.
     let policy = if request.stops_at_redirect() {

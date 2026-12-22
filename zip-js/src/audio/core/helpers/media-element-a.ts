@@ -172,18 +172,19 @@ export function mediaElementFinishLoad(
     for (var sourceIndex = 0; sourceIndex < record.sources.length; ++sourceIndex) {
       record.sources[sourceIndex]!._outputChannels = 1;
     }
-    if (!ok) {
-      record.error = true;
-      setTimeout(function () {
-        if (token === record.loadToken) {
-          try {
-            element.dispatchEvent(new Event('error'));
-          } catch (error) {}
-        }
-      }, 0);
-    }
+    // A resource that cannot be decoded is a load failure, whether the
+    // response was empty or its bytes are not media data.
+    record.loaded = false;
+    record.error = true;
+    setTimeout(function () {
+      if (token === record.loadToken) {
+        try {
+          element.dispatchEvent(new Event('error'));
+        } catch (error) {}
+      }
+    }, 0);
   }
-  if (ok) {
+  if (ok && decoded !== null) {
     if (isFinite(duration)) {
       record.duration = duration;
     } else if (decoded !== null && decoded.sampleRate > 0 && decoded.channels.length > 0) {

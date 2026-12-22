@@ -88,6 +88,14 @@ XMLHttpRequest.prototype.open = function open(
   state.generation += 1;
   state.method = String(method).toUpperCase();
   state.url = String(url);
+  if (typeof document === 'undefined' && state.url !== '' && typeof globalThis.URL === 'function') {
+    var workerBase = pageUrl();
+    if (workerBase !== '') {
+      try {
+        state.url = new globalThis.URL(state.url, workerBase).href;
+      } catch (error) {}
+    }
+  }
   state.sync = sync;
   state.sent = false;
   state.id = -1;

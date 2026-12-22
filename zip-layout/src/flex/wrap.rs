@@ -461,6 +461,13 @@ pub(super) fn layout(
                             relayout_stretched(
                                 document, styles, flow, items, index, target, content, containing,
                             );
+                            let item = items[index];
+                            if let Some(block) = flow.boxes.get_mut(item.start) {
+                                let target = item.main + item.metrics.horizontal_edges();
+                                if (block.width - target).abs() > 0.5 {
+                                    block.width = target;
+                                }
+                            }
                             end = item_end(flow, items, index);
                         }
                     }

@@ -87,6 +87,12 @@ export function ImageData(
       height = data.length / (width * 4);
     }
   }
+  Object.defineProperty(this, '__zipImageData', {
+    value: true,
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
   defineImageDataProperty(this, 'width', width);
   defineImageDataProperty(this, 'height', height);
   defineImageDataProperty(this, 'data', data);
@@ -102,6 +108,12 @@ export function imageDataFrom(
   pixelFormat?: string,
 ) {
   var image = Object.create(ImageData.prototype);
+  Object.defineProperty(image, '__zipImageData', {
+    value: true,
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
   defineImageDataProperty(image, 'width', width);
   defineImageDataProperty(image, 'height', height);
   defineImageDataProperty(image, 'data', data);

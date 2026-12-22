@@ -1,5 +1,7 @@
 //! Decodes `data:` URLs and their base64 or percent-encoded payloads.
 
+use super::fonts::decode_font;
+
 /// Decodes the percent escapes of a byte payload.
 pub(super) fn percent_decode_bytes(text: &str) -> Vec<u8> {
     let bytes = text.as_bytes();
@@ -38,15 +40,18 @@ pub(crate) fn data_url_bytes(url: &str) -> Option<Vec<u8>> {
     let supported = matches!(
         media,
         "image/png"
+            | "image/gif"
             | "image/jpeg"
             | "image/jpg"
-            | "image/gif"
             | "image/x-icon"
             | "image/vnd.microsoft.icon"
             | "image/svg+xml"
             | "font/ttf"
             | "font/otf"
             | "font/woff"
+            | "font/woff2"
+            | "application/font-woff2"
+            | "application/x-font-woff2"
             | "application/font-woff"
             | "application/x-font-woff"
             | "application/x-font-ttf"
@@ -56,10 +61,18 @@ pub(crate) fn data_url_bytes(url: &str) -> Option<Vec<u8>> {
     if !supported {
         return None;
     }
-    if meta.ends_with(";base64") {
-        base64_decode(data.trim())
+    let bytes = if meta.ends_with(";base64") {
+        base64_decode(data.trim())?
     } else {
-        Some(percent_decode_bytes(data))
+        percent_decode_bytes(data)
+    };
+    if matches!(
+        media,
+        "font/woff2" | "application/font-woff2" | "application/x-font-woff2"
+    ) {
+        decode_font(bytes)
+    } else {
+        Some(bytes)
     }
 }
 

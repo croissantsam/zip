@@ -64,7 +64,17 @@ pub(crate) fn xhtml_self_closing<'a>(page_path: &str, html: &'a str) -> Cow<'a, 
         }
         if raw {
             let end = closing(html, at, name);
-            out.push_str(&html[at..end]);
+            let block = &html[at..end];
+            if name.eq_ignore_ascii_case("script") || name.eq_ignore_ascii_case("style") {
+                if let Some(stripped) = strip_cdata(block) {
+                    out.push_str(&stripped);
+                    changed = true;
+                } else {
+                    out.push_str(block);
+                }
+            } else {
+                out.push_str(block);
+            }
             pos = end;
             continue;
         }
@@ -197,6 +207,27 @@ fn tag_end(rest: &str, from: usize) -> Option<usize> {
         }
     }
     None
+}
+
+/// Removes a leading `<![CDATA[` and a closing `]]>` from the content of a
+/// raw-text `script` or `style` block of an XHTML document.
+///
+/// XML allows a script or style body to be wrapped in a CDATA section so that
+/// `<` and `&` need no escaping. An HTML parser keeps the markers as text, so
+/// the script fails to parse and the stylesheet fails to tokenize. The runner
+/// parses the page with the HTML parser, so the wrapper is removed here.
+fn strip_cdata(block: &str) -> Option<String> {
+    let open = block.find('>')? + 1;
+    let close = block.rfind("</")?;
+    if close < open {
+        return None;
+    }
+    let content = &block[open..close];
+    let trimmed = content.trim();
+    let body = trimmed.strip_prefix("<![CDATA[")?.strip_suffix("]]>")?;
+    let leading = &content[..content.len() - content.trim_start().len()];
+    let trailing = &content[content.trim_end().len()..];
+    Some(format!("{}{}{}{}", &block[..open], leading, body, trailing) + &block[close..])
 }
 
 /// Returns the index after the end tag of `name`, or the end of the document

@@ -8,6 +8,7 @@ members = [
     "zip-style",
     "zip-layout",
     "zip-paint",
+    "zip-gfx",
     "zip-js",
     "zip-engine",
     "zip-ffi",
@@ -18,6 +19,7 @@ members = [
     "tests/tools/wpt-url",
     "tests/tools/wpt-validator",
     "tests/tools/wpt-reftest",
+    "tests/tools/wpt-bench",
 ]
 # The HTML parser lives in its own repository, under third-party.
 exclude = ["third-party"]

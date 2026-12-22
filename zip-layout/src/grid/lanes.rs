@@ -28,6 +28,23 @@ pub(super) fn auto_repeat_sizes(
     gap: f32,
     listing: &str,
 ) -> Option<Vec<f32>> {
+    auto_repeat_entries(
+        document, styles, parent, style, fonts, available, gap, listing,
+    )
+}
+
+/// Computes the hypothetical size of each entry of a relaxed auto repeat.
+#[allow(clippy::too_many_arguments)]
+fn auto_repeat_entries(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    parent: NodeId,
+    style: Option<&ComputedStyle<'_>>,
+    fonts: &FontSet,
+    available: f32,
+    gap: f32,
+    listing: &str,
+) -> Option<Vec<f32>> {
     let inner = grid_style::parse_list(style, listing, available, gap);
     if inner.is_empty() || inner.iter().all(|track| matches!(track, Track::Px(_))) {
         return None;
@@ -70,11 +87,7 @@ pub(super) fn auto_repeat_sizes(
         1
     };
     let total = repeats * entries;
-    let mut tracks = Vec::with_capacity(total);
-    for _ in 0..repeats {
-        tracks.extend_from_slice(&inner);
-    }
-    let mut sizes: Vec<f32> = tracks
+    let mut sizes: Vec<f32> = inner
         .iter()
         .map(|track| match *track {
             Track::Px(value) => value,
@@ -88,51 +101,137 @@ pub(super) fn auto_repeat_sizes(
         Track::Flex { auto_min, .. } => auto_min,
         Track::Px(_) => false,
     };
-    for &(span, min, max) in &items {
-        let span = span.min(total);
-        for start in 0..=total - span {
-            let end = start + span;
-            let current = span_size(&sizes, start, span, gap);
-            if min > current {
-                let content: Vec<usize> = (start..end)
-                    .filter(|index| takes_min(tracks[*index]))
-                    .collect();
-                if !content.is_empty() {
-                    let share = (min - current) / content.len() as f32;
-                    for &index in &content {
-                        sizes[index] += share;
+    let grows = |track: Track| match track {
+        Track::Auto {
+            stretch,
+            max_content_max,
+            max,
+            ..
+        } => stretch || max_content_max || max.is_some(),
+        Track::Flex { fr, .. } => fr > 0.0,
+        Track::Px(_) => false,
+    };
+    // Each automatic item is assumed at every possible start position. Its
+    // contribution is divided over the intrinsic tracks of the span, with
+    // fixed tracks and gutters taken out first.
+    for _ in 0..8 {
+        let mut changed = false;
+        for &(span, min, max) in &items {
+            let span = span.min(total);
+            for start in 0..=total - span {
+                let covered: Vec<usize> = (start..start + span).map(|at| at % entries).collect();
+                let mut target = f32::NEG_INFINITY;
+                let mut fixed_sum = 0.0;
+                let mut current = 0.0;
+                let mut count = 0usize;
+                for &entry in &covered {
+                    let track = inner[entry];
+                    if takes_min(track) {
+                        let contribution = match track {
+                            Track::Auto { max_content, .. } if max_content => max,
+                            _ => min,
+                        };
+                        target = target.max(contribution);
+                        current += sizes[entry];
+                        count += 1;
+                    } else {
+                        fixed_sum += sizes[entry];
                     }
                 }
-            }
-            let autos: Vec<usize> = (start..end)
-                .filter(|index| matches!(tracks[*index], Track::Auto { .. }))
-                .collect();
-            if autos.is_empty() {
-                continue;
-            }
-            let current_limit = span_size(&limits, start, span, gap);
-            if max > current_limit {
-                let share = (max - current_limit) / autos.len() as f32;
-                for &index in &autos {
-                    limits[index] += share;
+                if count == 0 || !target.is_finite() {
+                    continue;
+                }
+                let gap_sum = gap * (span.saturating_sub(1)) as f32;
+                let current = current + fixed_sum + gap_sum;
+                if target > current + 0.001 {
+                    let share = (target - current) / count as f32;
+                    for entry in 0..entries {
+                        if covered.contains(&entry) && takes_min(inner[entry]) {
+                            sizes[entry] += share;
+                        }
+                    }
+                    changed = true;
                 }
             }
         }
-    }
-    let mut entry_sizes = vec![0.0_f32; entries];
-    for (index, entry) in entry_sizes.iter_mut().enumerate() {
-        *entry = 0.0;
-        for copy in 0..repeats {
-            let at = copy * entries + index;
-            let cap = match inner[index] {
-                Track::Auto { max: Some(cap), .. } => cap,
-                _ => f32::INFINITY,
-            };
-            let size = limits[at].max(sizes[at]).min(cap);
-            *entry = entry.max(size);
+        if !changed {
+            break;
         }
     }
-    Some(entry_sizes)
+    limits = sizes.clone();
+    for _ in 0..8 {
+        let mut changed = false;
+        for &(span, _min, max) in &items {
+            let span = span.min(total);
+            for start in 0..=total - span {
+                let covered: Vec<usize> = (start..start + span).map(|at| at % entries).collect();
+                let mut target = f32::NEG_INFINITY;
+                let mut fixed_sum = 0.0;
+                let mut current = 0.0;
+                let mut count = 0usize;
+                for &entry in &covered {
+                    let track = inner[entry];
+                    if grows(track) {
+                        target = target.max(max);
+                        current += limits[entry];
+                        count += 1;
+                    } else {
+                        fixed_sum += sizes[entry];
+                    }
+                }
+                if count == 0 || !target.is_finite() {
+                    continue;
+                }
+                let gap_sum = gap * (span.saturating_sub(1)) as f32;
+                let current = current + fixed_sum + gap_sum;
+                if target > current + 0.001 {
+                    let share = (target - current) / count as f32;
+                    for entry in 0..entries {
+                        if covered.contains(&entry) && grows(inner[entry]) {
+                            limits[entry] += share;
+                        }
+                    }
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    for (entry, track) in inner.iter().enumerate() {
+        if let Track::Auto { max: Some(cap), .. } = track {
+            limits[entry] = limits[entry].min(cap.max(sizes[entry]));
+        }
+    }
+    // Maximize the tracks: distribute the free space of the container over
+    // the expanded tracks, up to their growth limits.
+    let used = repeats as f32 * sizes.iter().sum::<f32>() + gap * (total.saturating_sub(1)) as f32;
+    let mut free = (available - used).max(0.0);
+    if free > 0.001 {
+        for _ in 0..entries + 1 {
+            let active: Vec<usize> = (0..entries)
+                .filter(|entry| limits[*entry] - sizes[*entry] > 0.001)
+                .collect();
+            if active.is_empty() || free <= 0.001 {
+                break;
+            }
+            let per_copy = free / (active.len() * repeats) as f32;
+            let mut added = 0.0;
+            for &entry in &active {
+                let capacity = limits[entry] - sizes[entry];
+                let add = per_copy.min(capacity);
+                sizes[entry] += add;
+                added += add * repeats as f32;
+            }
+            if added <= 0.0001 {
+                break;
+            }
+            free -= added;
+        }
+    }
+    let _ = free;
+    Some(sizes)
 }
 
 /// Re-sizes the columns of a vertical-writing grid from the laid-out items.
@@ -242,6 +341,7 @@ pub(super) fn stack_column_lanes(
     boxes: &mut [ItemBox],
     requests: &[Request],
     column_sizes: &[f32],
+    col_map: &[usize],
     columns_len: usize,
     column_gap: f32,
     row_gap: f32,
@@ -264,6 +364,17 @@ pub(super) fn stack_column_lanes(
     // Occupied vertical ranges of every lane, used by dense packing to find
     // the earliest hole that fits an item.
     let mut occupied: Vec<Vec<(f32, f32)>> = vec![Vec::new(); lane_count];
+    // Maps an index in the uncollapsed track list to the collapsed lane list.
+    // Indices past the list are implicit tracks after the last kept line.
+    let collapsed = |index: usize| -> usize {
+        match col_map.get(index) {
+            Some(mapped) => *mapped,
+            None => {
+                let kept = col_map.last().map_or(0, |last| last + 1);
+                kept + index.saturating_sub(col_map.len())
+            }
+        }
+    };
     for (index, item) in boxes.iter().enumerate() {
         let placed = item.placed;
         let span = placed.col_span.max(1).min(lane_count);
@@ -272,8 +383,10 @@ pub(super) fn stack_column_lanes(
             continue;
         };
         let (start, top) = match requests.get(index).map(|request| request.col) {
-            Some(placement::Axis::Definite { start, .. }) => {
-                let start = start.min(lane_count - span);
+            Some(placement::Axis::Definite {
+                start: start_old, ..
+            }) => {
+                let start = collapsed(start_old).min(lane_count - span);
                 let base = span_size(column_sizes, start, span, column_gap);
                 let outer = (block.height
                     + vertical_margin(style, PropertyId::MarginTop, base)
@@ -355,11 +468,52 @@ pub(super) fn stack_column_lanes(
             },
         ));
     }
+    // In a reversed stacking axis, the alignment cell of each item is the
+    // mirror of its forward cell: the forward cell runs from the item's
+    // stacking position down to the next item in the lane (or the container
+    // end), and the reversal flips its edges. Compute those cells before the
+    // positions are mirrored.
+    let mut reverse_cells: Option<(Vec<f32>, Vec<f32>)> = None;
     if fill_reverse {
-        // Stacking runs from the end edge: mirror every item in the definite
-        // container height, or in the used stacking range when the height is
-        // automatic. `align-content` then places that range inside the height.
-        let span_size_y = content.height.unwrap_or(total_bottom);
+        let base = content
+            .height
+            .map_or(total_bottom, |height| height.max(total_bottom));
+        let mut cell_tops = vec![0.0_f32; grid.items.len()];
+        let mut cell_heights = heights.clone();
+        for index in 0..grid.items.len() {
+            let (start, span) = lane_ranges[index];
+            let mut next_top: Option<f32> = None;
+            for later in 0..grid.items.len() {
+                if later == index {
+                    continue;
+                }
+                let (other_start, other_span) = lane_ranges[later];
+                if other_start < start + span
+                    && start < other_start + other_span
+                    && rel_tops[later] > rel_tops[index] + 0.001
+                {
+                    next_top = Some(match next_top {
+                        Some(current) => current.min(rel_tops[later]),
+                        None => rel_tops[later],
+                    });
+                }
+            }
+            let bottom = match next_top {
+                Some(top) => top - row_gap,
+                None => base,
+            };
+            cell_tops[index] = base - bottom;
+            cell_heights[index] = (bottom - rel_tops[index]).max(heights[index]);
+        }
+        reverse_cells = Some((cell_tops, cell_heights));
+    }
+    if fill_reverse {
+        // Stacking runs from the end edge: mirror every item in the used
+        // stacking range, which holds any overflow past the container height.
+        // `align-content` then places that range inside the height.
+        let span_size_y = content
+            .height
+            .map_or(total_bottom, |height| height.max(total_bottom));
         let mut min_top = f32::INFINITY;
         let mut max_bottom = 0.0_f32;
         for (index, top) in rel_tops.iter_mut().enumerate() {
@@ -380,8 +534,16 @@ pub(super) fn stack_column_lanes(
     };
     // `align-content` shifts the whole block of items along the stacking
     // axis inside a definite container height.
+    let mut align_shift = 0.0_f32;
     {
         let min_rel = rel_tops.iter().copied().fold(f32::INFINITY, f32::min);
+        // An item that overflows the mirrored stacking range sits above the
+        // top edge; content alignment keeps that overflow pinned at the top.
+        let min_rel = if fill_reverse {
+            min_rel.max(0.0)
+        } else {
+            min_rel
+        };
         let max_rel = rel_tops
             .iter()
             .zip(heights.iter())
@@ -393,6 +555,7 @@ pub(super) fn stack_column_lanes(
             .map_or(0.0, |height| (height - used).max(0.0));
         let (offset, _) = crate::grid_style::share(content_align, free, 1);
         if min_rel != 0.0 || offset != 0.0 {
+            align_shift = offset - min_rel;
             for (index, top) in rel_tops.iter_mut().enumerate() {
                 *top = *top - min_rel + offset;
                 tops[index] = content.y + *top;
@@ -407,31 +570,40 @@ pub(super) fn stack_column_lanes(
         boxes[index].placed = updated;
     }
     // Alignment in the stacking axis uses the space up to the next item
-    // in the lane, or up to the bottom of the grid for the last item.
+    // in the lane, or up to the bottom of the grid for the last item. With
+    // `fill-reverse`, the mirrored forward cells take that role instead.
     let mut aligned_heights = heights.clone();
-    for index in 0..grid.items.len() {
-        let (start, span) = lane_ranges[index];
-        let mut next_top: Option<f32> = None;
-        for later in 0..grid.items.len() {
-            if later == index {
-                continue;
-            }
-            let (other_start, other_span) = lane_ranges[later];
-            if other_start < start + span
-                && start < other_start + other_span
-                && rel_tops[later] > rel_tops[index] + 0.001
-            {
-                next_top = Some(match next_top {
-                    Some(current) => current.min(rel_tops[later]),
-                    None => rel_tops[later],
-                });
-            }
+    if let Some((cell_tops, cell_heights)) = reverse_cells {
+        aligned_heights = cell_heights;
+        for (index, top) in cell_tops.iter().enumerate() {
+            rel_tops[index] = *top + align_shift;
+            tops[index] = content.y + rel_tops[index];
         }
-        let bottom = match next_top {
-            Some(top) => top - row_gap,
-            None => content.height.unwrap_or(total_bottom),
-        };
-        aligned_heights[index] = (bottom - rel_tops[index]).max(heights[index]);
+    } else {
+        for index in 0..grid.items.len() {
+            let (start, span) = lane_ranges[index];
+            let mut next_top: Option<f32> = None;
+            for later in 0..grid.items.len() {
+                if later == index {
+                    continue;
+                }
+                let (other_start, other_span) = lane_ranges[later];
+                if other_start < start + span
+                    && start < other_start + other_span
+                    && rel_tops[later] > rel_tops[index] + 0.001
+                {
+                    next_top = Some(match next_top {
+                        Some(current) => current.min(rel_tops[later]),
+                        None => rel_tops[later],
+                    });
+                }
+            }
+            let bottom = match next_top {
+                Some(top) => top - row_gap,
+                None => content.height.unwrap_or(total_bottom),
+            };
+            aligned_heights[index] = (bottom - rel_tops[index]).max(heights[index]);
+        }
     }
     let map: Vec<usize> = (0..grid.items.len()).collect();
     *row_map = map.clone();
@@ -575,6 +747,15 @@ pub(super) fn stack_row_lanes(
     let mut lefts = vec![0.0_f32; grid.items.len()];
     let mut total_right = 0.0_f32;
     let mut updates: Vec<(usize, Placed)> = Vec::with_capacity(grid.items.len());
+    let collapsed = |index: usize| -> usize {
+        match row_map.get(index) {
+            Some(mapped) => *mapped,
+            None => {
+                let kept = row_map.last().map_or(0, |last| last + 1);
+                kept + index.saturating_sub(row_map.len())
+            }
+        }
+    };
     for (index, item) in boxes.iter().enumerate() {
         let placed = item.placed;
         let span = placed.row_span.max(1).min(lane_count);
@@ -587,8 +768,10 @@ pub(super) fn stack_row_lanes(
         let right_margin = margin_px(style, PropertyId::MarginRight, base);
         let outer = (block.width + left_margin + right_margin).max(0.0);
         let (start, offset) = match requests.get(index).map(|request| request.row) {
-            Some(placement::Axis::Definite { start, .. }) => {
-                let start = start.min(lane_count - span);
+            Some(placement::Axis::Definite {
+                start: start_old, ..
+            }) => {
+                let start = collapsed(start_old).min(lane_count - span);
                 let offset = if dense {
                     earliest_fit(&occupied, start, span, outer, column_gap)
                 } else {

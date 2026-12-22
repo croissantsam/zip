@@ -24,9 +24,13 @@ pub(crate) enum Track {
         min: f32,
         /// The maximum size, when the template names one.
         max: Option<f32>,
-        /// True when `align-content`/`justify-content` stretch may grow it.
-        /// A `min-content` or `max-content` track keeps its content size.
+        /// True when the max track sizing function is `auto`, so
+        /// `align-content`/`justify-content` stretch may grow it.
         stretch: bool,
+        /// True when the minimum sizing function is `max-content`.
+        max_content: bool,
+        /// True when the maximum sizing function is `max-content`.
+        max_content_max: bool,
     },
 }
 
@@ -178,6 +182,8 @@ pub(crate) fn auto_tracks(
             min: 0.0,
             max: None,
             stretch: true,
+            max_content: false,
+            max_content_max: false,
         }]
     } else {
         tracks

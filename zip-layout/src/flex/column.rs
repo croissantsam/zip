@@ -382,10 +382,18 @@ pub(super) fn layout(
     }
     let mut infos: Vec<LineInfo> = Vec::with_capacity(groups.len());
     for group in &groups {
-        let cross = group
-            .iter()
-            .map(|&index| cross_outer(&items[index], styles.get(items[index].node), content.width))
-            .fold(0.0f32, f32::max);
+        // A single-line container has no wrap, so its line takes the
+        // container's definite inner cross size, not the widest item.
+        let cross = if wrap.wraps() {
+            group
+                .iter()
+                .map(|&index| {
+                    cross_outer(&items[index], styles.get(items[index].node), content.width)
+                })
+                .fold(0.0f32, f32::max)
+        } else {
+            content.width
+        };
         infos.push(LineInfo { cross, left: 0.0 });
     }
 

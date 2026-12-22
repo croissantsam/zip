@@ -155,19 +155,26 @@ const CLASSES: &str = r#"
       throw new TypeError("Failed to execute 'createObjectURL': the argument is not a Blob");
     }
     var origin = '';
+    var opaque = false;
     try {
-      if (typeof location === 'object' && location !== null &&
-          typeof location.origin === 'string' && location.origin !== '' &&
-          location.origin !== 'null') {
-        origin = location.origin;
-      }
+      var state = globalThis[Symbol.for('zip.window.state')];
+      opaque = state !== null && state !== undefined && state.opaqueOrigin === true;
     } catch (error) {}
-    if (origin === '' && typeof document === 'object' && document !== null &&
-        typeof document.URL === 'string' && document.URL !== '') {
+    if (!opaque) {
       try {
-        var parsed = new URL(document.URL);
-        if (parsed.origin && parsed.origin !== 'null') origin = parsed.origin;
+        if (typeof location === 'object' && location !== null &&
+            typeof location.origin === 'string' && location.origin !== '' &&
+            location.origin !== 'null') {
+          origin = location.origin;
+        }
       } catch (error) {}
+      if (origin === '' && typeof document === 'object' && document !== null &&
+          typeof document.URL === 'string' && document.URL !== '') {
+        try {
+          var parsed = new URL(document.URL);
+          if (parsed.origin && parsed.origin !== 'null') origin = parsed.origin;
+        } catch (error) {}
+      }
     }
     if (origin === '') origin = 'null';
     var url = 'blob:' + origin + '/' + (++OBJECT_URL_ID);

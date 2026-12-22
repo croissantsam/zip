@@ -358,6 +358,20 @@ pub enum PropertyId {
     BorderImageSource,
     /// `mask-image`
     MaskImage,
+    /// `mask-repeat`
+    MaskRepeat,
+    /// `mask-position`
+    MaskPosition,
+    /// `mask-size`
+    MaskSize,
+    /// `mask-clip`
+    MaskClip,
+    /// `mask-origin`
+    MaskOrigin,
+    /// `mask-composite`
+    MaskComposite,
+    /// `mask-mode`
+    MaskMode,
     /// `link-parameters`
     LinkParameters,
     /// `content`

@@ -131,10 +131,25 @@ fn share(widths: &mut [f32], cell: &Cell, width: f32, space_h: f32) {
     }
     let col = cell.col.min(widths.len() - 1);
     let span = cell.span.min(widths.len() - col).max(1);
-    let across = (width - space_h * (span as f32 - 1.0)).max(0.0);
-    let portion = across / span as f32;
-    for column in &mut widths[col..col + span] {
-        *column = column.max(portion);
+    let target = (width - space_h * (span as f32 - 1.0)).max(0.0);
+    let columns = &mut widths[col..col + span];
+    let current: f32 = columns.iter().sum();
+    if target <= current {
+        return;
+    }
+    // A spanning cell only needs the columns it covers to add up to its
+    // width. Columns that already have width take the extra in proportion
+    // to it; empty columns share the extra equally.
+    let deficit = target - current;
+    if current > 0.0 {
+        for column in columns {
+            *column += deficit * (*column / current);
+        }
+    } else {
+        let each = deficit / span as f32;
+        for column in columns {
+            *column += each;
+        }
     }
 }
 
@@ -167,6 +182,52 @@ fn share_specified(widths: &mut [f32], cell: &Cell, width: f32, space_h: f32) {
     }
 }
 
+/// Returns the max-content width of the anonymous tables that the direct
+/// table-internal children of `node` form, in `available`.
+///
+/// A box that shrinks to fit and holds a run of table-internal children sees
+/// that run as one anonymous table box, so its intrinsic width is the width of
+/// the widest such table.
+pub(crate) fn anonymous_intrinsic_width(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    available: f32,
+    fonts: &crate::font::FontSet,
+) -> f32 {
+    let children = crate::flow::inline_blocks::children(document, styles, node);
+    let mut widest = 0.0f32;
+    let mut start = 0usize;
+    while start < children.len() {
+        let child = children[start];
+        let style = styles.get(child);
+        if is_internal(style) && float::side(style).is_none() && scheme(style) != Scheme::Absolute {
+            let mut end = start + 1;
+            while end < children.len() {
+                let next_style = styles.get(children[end]);
+                if !is_internal(next_style)
+                    || float::side(next_style).is_some()
+                    || scheme(next_style) == Scheme::Absolute
+                {
+                    break;
+                }
+                end += 1;
+            }
+            widest = widest.max(intrinsic_width_children(
+                document,
+                styles,
+                &children[start..end],
+                available,
+                fonts,
+            ));
+            start = end;
+        } else {
+            start += 1;
+        }
+    }
+    widest
+}
+
 /// Returns the max-content width of an anonymous table over `children`.
 pub(crate) fn intrinsic_width_children(
     document: &Document,
@@ -176,6 +237,12 @@ pub(crate) fn intrinsic_width_children(
     fonts: &crate::font::FontSet,
 ) -> f32 {
     let model = model::collect_children(document, styles, children, false);
+    // An anonymous table box inherits `border-collapse` and `border-spacing`
+    // from its parent, which its children carry through inheritance.
+    let inherited = children.first().and_then(|node| styles.get(*node));
+    let collapsed =
+        borders::is_collapsed(inherited).then(|| borders::resolve_borders(styles, &model, None));
+    let (space_h, _) = model::spacing(inherited, available);
     let mut widest = 0.0f32;
     for caption in &model.captions {
         let style = styles.get(caption.node);
@@ -195,15 +262,20 @@ pub(crate) fn intrinsic_width_children(
     }
     if model.cols > 0 {
         let mut widths = vec![0.0f32; model.cols];
-        for row in &model.rows {
-            for cell in &row.cells {
+        for (row_index, row) in model.rows.iter().enumerate() {
+            for (position, cell) in row.cells.iter().enumerate() {
                 if model.column_collapsed(cell.col) {
                     continue;
                 }
-                let border_extra = model::full_border_lr(styles, cell.node, available);
+                let border_extra = match &collapsed {
+                    Some(collapsed) => {
+                        borders::cell_horizontal_half(Some(collapsed), row_index, position)
+                    }
+                    None => model::full_border_lr(styles, cell.node, available),
+                };
                 let (_, maximum) =
                     model::cell_widths(document, styles, cell.node, available, fonts, border_extra);
-                share(&mut widths, cell, maximum, 0.0);
+                share(&mut widths, cell, maximum, space_h);
             }
         }
         let sum: f32 = widths
@@ -212,7 +284,13 @@ pub(crate) fn intrinsic_width_children(
             .filter(|(column, _)| !model.column_collapsed(*column))
             .map(|(_, width)| *width)
             .sum();
-        widest = widest.max(sum);
+        let grid = sum + space_h * (model.cols as f32 + 1.0);
+        widest = widest.max(match &collapsed {
+            Some(collapsed) => {
+                (grid + collapsed.outer[0] / 2.0 + collapsed.outer[1] / 2.0).max(0.0)
+            }
+            None => grid,
+        });
     }
     widest
 }

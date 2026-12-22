@@ -68,15 +68,21 @@ impl Length {
     /// arm. `rem` is the root font size, sixteen pixels. Returns `None` for a
     /// form this slice does not read, such as `calc()` or another unit.
     pub(crate) fn read(value: &str, font_size: f32) -> Option<Self> {
+        Self::read_with_ch(value, font_size, font_size)
+    }
+
+    /// Reads a declared length with the advance of `0` given separately, so
+    /// `ch` resolves against the font of the element instead of its size.
+    pub(crate) fn read_with_ch(value: &str, font_size: f32, ch: f32) -> Option<Self> {
         let value = value.trim();
         if value.eq_ignore_ascii_case("auto") {
             return Some(Self::Auto);
         }
         if let Some((kind, inside)) = function_name(value) {
-            return read_function(kind, inside, font_size);
+            return read_function(kind, inside, font_size, ch);
         }
         if let Some(inner) = calc_inside(value) {
-            let sum = expression(inner, font_size)?;
+            let sum = expression(inner, font_size, ch)?;
             let finite = sum.px.is_finite() && sum.percent.is_finite();
             return finite.then_some(Self::Calc {
                 px: sum.px,
@@ -97,7 +103,7 @@ impl Length {
             ("rem", ROOT_FONT),
             ("em", font_size),
             ("ex", font_size * 0.8),
-            ("ch", font_size),
+            ("ch", ch),
         ] {
             if let Some(number) = value.strip_suffix(suffix) {
                 let multiplier = number.trim().parse::<f32>().ok()?;
@@ -208,7 +214,29 @@ pub(crate) fn margin_px(style: Option<&ComputedStyle<'_>>, property: PropertyId,
 /// Returns the declared length of a property, when the cascade sets one.
 pub(crate) fn length(style: Option<&ComputedStyle<'_>>, property: PropertyId) -> Option<Length> {
     let style = style?;
-    Length::read(style.get(property), font_size_px(style))
+    let font_size = font_size_px(style);
+    Length::read_with_ch(style.get(property), font_size, ch_advance(style, font_size))
+}
+
+/// Returns the advance of `0` of the font a box names, in CSS pixels.
+///
+/// No resolved face travels with a computed style, so the family list names
+/// the face: `Ahem` has one em per glyph, and every other family draws with
+/// the default face of the page (Lato Medium, whose `0` is 0.58 em).
+fn ch_advance(style: &ComputedStyle<'_>, font_size: f32) -> f32 {
+    let families = style.get(PropertyId::FontFamily);
+    let first = families
+        .split(',')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .trim_matches(['"', '\''])
+        .trim();
+    if first.eq_ignore_ascii_case("ahem") {
+        font_size
+    } else {
+        font_size * 0.58
+    }
 }
 
 /// Returns the font size of one element in CSS pixels.

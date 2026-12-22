@@ -53,31 +53,50 @@ pub(crate) fn paint(
     if clip.is_empty() {
         return;
     }
-    let width = layer.width.round() as i32;
-    let height = layer.height.round() as i32;
-    if width <= 0 || height <= 0 {
+    // A zero-sized tile paints nothing; a positive tile smaller than a pixel
+    // rounds to nothing, and every device pixel then samples the image, so the
+    // visible area takes the whole scaled image, as the gradient tile path does.
+    if layer.width <= 0.0 || layer.height <= 0.0 {
         return;
     }
-    let origin_x = layer.x.round() as i32;
-    let origin_y = layer.y.round() as i32;
-    let start_x = if layer.repeat_x {
-        origin_x - (origin_x - clip.x).div_euclid(width) * width
-    } else {
-        origin_x
-    };
-    let start_y = if layer.repeat_y {
-        origin_y - (origin_y - clip.y).div_euclid(height) * height
-    } else {
-        origin_y
-    };
-    let right = clip.x + clip.width as i32;
-    let bottom = clip.y + clip.height as i32;
+    let width = layer.width.round() as i32;
+    let height = layer.height.round() as i32;
     let frame = Rect {
         x: layer.frame[0].round() as i32,
         y: layer.frame[1].round() as i32,
         width: (layer.frame[2] - layer.frame[0]).max(0.0).round() as u32,
         height: (layer.frame[3] - layer.frame[1]).max(0.0).round() as u32,
     };
+    if width <= 0 || height <= 0 {
+        // Repeating a tile of a fraction of a pixel covers every pixel of the
+        // clip; a single such tile has no coverage and paints nothing.
+        if layer.repeat_x && layer.repeat_y {
+            draw_tile(
+                image,
+                source,
+                clip,
+                clip,
+                frame,
+                layer.radius,
+                layer.corner_shape,
+            );
+        }
+        return;
+    }
+    let origin_x = layer.x.round() as i32;
+    let origin_y = layer.y.round() as i32;
+    let start_x = if layer.repeat_x {
+        origin_x + (clip.x - origin_x).div_euclid(width) * width
+    } else {
+        origin_x
+    };
+    let start_y = if layer.repeat_y {
+        origin_y + (clip.y - origin_y).div_euclid(height) * height
+    } else {
+        origin_y
+    };
+    let right = clip.x + clip.width as i32;
+    let bottom = clip.y + clip.height as i32;
     let mut x = start_x;
     while x < right {
         let mut y = start_y;

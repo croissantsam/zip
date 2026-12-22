@@ -3,11 +3,14 @@
 mod construct;
 mod image_cache;
 mod loaders;
+mod metrics;
 mod realm;
 mod render;
 
 pub(crate) use image_cache::ImageCache;
+pub(crate) use metrics::elapsed_us;
 pub use loaders::FontKind;
+pub use metrics::PageMetrics;
 
 use crate::blob::BlobStore;
 use crate::error::EngineError;
@@ -107,6 +110,8 @@ pub struct Page {
     worker_script_loader: Option<SharedScriptLoader>,
     pub(crate) network: Option<Rc<dyn Network>>,
     cookie_bridge: Option<Arc<dyn CookieBridge>>,
+    pub(crate) metrics: RefCell<PageMetrics>,
+    pub(crate) navigation_started: Option<std::time::Instant>,
 }
 
 impl fmt::Debug for Page {

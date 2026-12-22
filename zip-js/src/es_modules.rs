@@ -17,17 +17,22 @@ struct ModuleEnv {
     base: String,
     page: String,
     policy: String,
+    credentials: String,
 }
 
 static ENV: crate::realm_local::RealmLocal<RefCell<Option<ModuleEnv>>> =
     crate::realm_local::RealmLocal::new(Default::default);
 static KEEP_ALIVE: crate::realm_local::RealmLocal<RefCell<Vec<Global<Module>>>> =
     crate::realm_local::RealmLocal::new(Default::default);
+static MODULE_URLS: crate::realm_local::RealmLocal<
+    RefCell<std::collections::HashMap<i32, String>>,
+> = crate::realm_local::RealmLocal::new(Default::default);
 
 /// Drops the module state of the realm that closes.
 pub(crate) fn clear() {
     ENV.clear_active();
     KEEP_ALIVE.clear_active();
+    MODULE_URLS.clear_active();
 }
 
 fn current_env() -> ModuleEnv {
@@ -36,6 +41,7 @@ fn current_env() -> ModuleEnv {
             base: String::new(),
             page: String::new(),
             policy: "strict-origin-when-cross-origin".to_owned(),
+            credentials: "same-origin".to_owned(),
         })
     })
 }
@@ -55,15 +61,37 @@ fn resolve_specifier(base: &str, specifier: &str) -> Option<String> {
         .map(|url| url.to_string())
 }
 
-/// Loads the source text of a module URL, decoded from `data:` or from the
-/// script loader of the host.
-fn load_module_source(url: &str, page: &str, policy: &str) -> Option<(String, String)> {
+/// Loads the source text of a module URL, decoded from `data:` or `blob:`, or
+/// from the script loader of the host.
+fn load_module_source(
+    scope: &mut PinScope<'_, '_>,
+    url: &str,
+    page: &str,
+    policy: &str,
+    require_cors: bool,
+    credentials: &str,
+    destination: &str,
+) -> Option<(String, String)> {
     if let Ok(parsed) = Url::parse(url)
         && let Ok(Some(data)) = DataUrl::parse(&parsed)
     {
         return String::from_utf8(data.bytes().to_vec())
             .ok()
             .map(|text| (text, url.to_owned()));
+    }
+    if url.starts_with("blob:")
+        && let Some(host) = crate::js_modules::host(scope)
+        && let Some(key) = V8String::new(scope, "__zipModuleLoadBlob")
+        && let Some(value) = host.get(scope, key.into())
+        && let Ok(function) = Local::<v8::Function>::try_from(value)
+        && let Some(argument) = V8String::new(scope, url)
+    {
+        let global = scope.get_current_context().global(scope);
+        if let Some(result) = function.call(scope, global.into(), &[argument.into()])
+            && result.is_string()
+        {
+            return Some((result.to_rust_string_lossy(scope), url.to_owned()));
+        }
     }
     let request = crate::ScriptRequest {
         url: url.to_owned(),
@@ -73,8 +101,24 @@ fn load_module_source(url: &str, page: &str, policy: &str) -> Option<(String, St
         } else {
             policy.to_owned()
         },
+        credentials: if credentials.is_empty() {
+            "same-origin".to_owned()
+        } else {
+            credentials.to_owned()
+        },
+        destination: destination.to_owned(),
+        mode: "cors".to_owned(),
     };
     let source = crate::load_script_resource(&request)?;
+    if require_cors {
+        let allowed = source
+            .allow_origin
+            .as_deref()
+            .is_some_and(|value| value.split(',').any(|token| token.trim() == "*"));
+        if !allowed {
+            return None;
+        }
+    }
     let final_url = if source.url.is_empty() {
         url.to_owned()
     } else {
@@ -130,6 +174,16 @@ fn mixed_allowed(scope: &mut PinScope<'_, '_>, context: Local<'_, v8::Context>, 
     function
         .call(scope, global.into(), &[argument.into(), destination.into()])
         .is_none_or(|value| !value.is_null())
+}
+
+/// The fetch destination of a module with the given import type.
+fn module_destination(kind: &str) -> &'static str {
+    match kind {
+        "text" => "text",
+        "json" => "json",
+        "css" => "style",
+        _ => "script",
+    }
 }
 
 /// Reads the `type` import attribute from a V8 import attributes array.
@@ -189,6 +243,12 @@ fn compile_module<'s>(
     );
     let mut source = v8::script_compiler::Source::new(text, Some(&origin));
     let module = v8::script_compiler::compile_module(scope, &mut source)?;
+    if let Some(script_id) = module.script_id() {
+        MODULE_URLS.with(|cell| {
+            cell.borrow_mut()
+                .insert(script_id, resource_name.to_owned());
+        });
+    }
     let global = Global::new(scope, module);
     KEEP_ALIVE.with(|cell| cell.borrow_mut().push(global));
     Some(module)
@@ -200,21 +260,93 @@ fn resolve_module_callback<'s>(
     context: Local<'s, v8::Context>,
     specifier: Local<'s, V8String>,
     import_attributes: Local<'s, FixedArray>,
-    _referrer: Local<'s, Module>,
+    referrer: Local<'s, Module>,
 ) -> Option<Local<'s, Module>> {
     v8::callback_scope!(unsafe scope, context);
     let specifier = specifier.to_rust_string_lossy(scope);
     let kind = import_type(scope, import_attributes);
     let env = current_env();
-    let url = resolve_specifier(&env.base, &specifier)?;
+    let referrer_url = referrer
+        .script_id()
+        .and_then(|id| MODULE_URLS.with(|cell| cell.borrow().get(&id).cloned()));
+    let base = referrer_url.as_deref().unwrap_or(&env.base);
+    let url = resolve_specifier(base, &specifier)?;
     if !mixed_allowed(scope, context, &url) {
         return None;
     }
-    let (source, final_url) = load_module_source(&url, &env.page, &env.policy)?;
+    let destination = module_destination(&kind);
+    let (source, final_url) = load_module_source(
+        scope,
+        &url,
+        &env.page,
+        &env.policy,
+        false,
+        &env.credentials,
+        destination,
+    )?;
     if !module_allowed(scope, context, &final_url, &kind) {
         return None;
     }
     compile_module(scope, &source, &url)
+}
+
+/// Why one module graph did not finish.
+pub(crate) enum ModuleFailure {
+    /// The module source did not compile.
+    Parse,
+    /// A static import could not be resolved or linked.
+    Link,
+    /// Evaluating the module graph threw or rejected.
+    Runtime { exception: Option<Global<Value>> },
+}
+
+/// Compiles, instantiates and evaluates `source` as a module in the current
+/// realm, reporting the phase of a failure.
+pub(crate) fn evaluate_module_status(
+    scope: &mut PinScope<'_, '_>,
+    source: &str,
+    base: &str,
+    page: &str,
+    policy: &str,
+    credentials: &str,
+) -> Result<(), ModuleFailure> {
+    let previous = ENV.with(|cell| {
+        cell.borrow_mut().replace(ModuleEnv {
+            base: base.to_owned(),
+            page: page.to_owned(),
+            policy: if policy.is_empty() {
+                "strict-origin-when-cross-origin".to_owned()
+            } else {
+                policy.to_owned()
+            },
+            credentials: if credentials.is_empty() {
+                "same-origin".to_owned()
+            } else {
+                credentials.to_owned()
+            },
+        })
+    });
+    KEEP_ALIVE.with(|cell| cell.borrow_mut().clear());
+    let failure = (|| {
+        let Some(module) = compile_module(scope, source, base) else {
+            return Err(ModuleFailure::Parse);
+        };
+        if module
+            .instantiate_module(scope, resolve_module_callback)
+            .is_none_or(|ok| !ok)
+        {
+            return Err(ModuleFailure::Link);
+        }
+        if module.evaluate(scope).is_none() || module.get_status() == v8::ModuleStatus::Errored {
+            let exception = (module.get_status() == v8::ModuleStatus::Errored)
+                .then(|| Global::new(scope, module.get_exception()));
+            return Err(ModuleFailure::Runtime { exception });
+        }
+        Ok(())
+    })();
+    KEEP_ALIVE.with(|cell| cell.borrow_mut().clear());
+    ENV.with(|cell| *cell.borrow_mut() = previous);
+    failure
 }
 
 /// Compiles, instantiates and evaluates `source` as a module in the current
@@ -225,35 +357,29 @@ pub(crate) fn evaluate_module(
     base: &str,
     page: &str,
     policy: &str,
+    credentials: &str,
 ) -> Result<(), ScriptError> {
-    let previous = ENV.with(|cell| {
-        cell.borrow_mut().replace(ModuleEnv {
-            base: base.to_owned(),
-            page: page.to_owned(),
-            policy: if policy.is_empty() {
-                "strict-origin-when-cross-origin".to_owned()
-            } else {
-                policy.to_owned()
+    evaluate_module_status(scope, source, base, page, policy, credentials).map_err(|failure| {
+        match failure {
+            ModuleFailure::Parse => ScriptError {
+                name: "SyntaxError".to_owned(),
+                message: "module parse failed".to_owned(),
             },
-        })
-    });
-    KEEP_ALIVE.with(|cell| cell.borrow_mut().clear());
-    let failure = (|| {
-        let module = compile_module(scope, source, base)?;
-        if module
-            .instantiate_module(scope, resolve_module_callback)
-            .is_none_or(|ok| !ok)
-        {
-            return None;
+            ModuleFailure::Link => ScriptError {
+                name: "TypeError".to_owned(),
+                message: "module link failed".to_owned(),
+            },
+            ModuleFailure::Runtime { exception } => {
+                let (name, message) = match exception {
+                    Some(exception) => {
+                        let value = Local::new(scope, &exception);
+                        crate::eval::describe_exception(scope, value)
+                    }
+                    None => ("Error".to_owned(), "module evaluation failed".to_owned()),
+                };
+                ScriptError { name, message }
+            }
         }
-        module.evaluate(scope)?;
-        Some(())
-    })();
-    KEEP_ALIVE.with(|cell| cell.borrow_mut().clear());
-    ENV.with(|cell| *cell.borrow_mut() = previous);
-    failure.ok_or_else(|| ScriptError {
-        name: "Error".to_owned(),
-        message: "module evaluation failed".to_owned(),
     })
 }
 
@@ -261,16 +387,17 @@ pub(crate) fn evaluate_module(
 fn import_context(
     scope: &mut PinScope<'_, '_>,
     context: Local<'_, v8::Context>,
-) -> (String, String) {
+) -> (String, String, String) {
     let global = context.global(scope);
     let mut page = String::new();
     let mut policy = "strict-origin-when-cross-origin".to_owned();
+    let mut credentials = String::new();
     if let Some(value) = crate::js_modules::lookup(scope, "__zipModuleImportContext")
         && let Ok(function) = v8::Local::<v8::Function>::try_from(value)
         && let Some(value) = function.call(scope, global.into(), &[])
         && let Ok(array) = v8::Local::<v8::Array>::try_from(value)
     {
-        for (index, slot) in ["0", "1"].into_iter().enumerate() {
+        for (index, slot) in ["0", "1", "2"].into_iter().enumerate() {
             if let Some(key) = V8String::new(scope, slot)
                 && let Some(item) = array.get(scope, key.into())
                 && !item.is_undefined()
@@ -279,13 +406,17 @@ fn import_context(
                 let text = item.to_rust_string_lossy(scope);
                 if index == 0 {
                     page = text;
+                } else if index == 1 {
+                    if !text.is_empty() {
+                        policy = text;
+                    }
                 } else if !text.is_empty() {
-                    policy = text;
+                    credentials = text;
                 }
             }
         }
     }
-    (page, policy)
+    (page, policy, credentials)
 }
 
 /// Host callback for `import(specifier)`.
@@ -299,29 +430,67 @@ fn dynamic_import<'s>(
     let resolver = PromiseResolver::new(scope)?;
     let promise = resolver.get_promise(scope);
     let context = scope.get_current_context();
-    let (page, policy) = import_context(scope, context);
+    let (page, policy, credentials) = import_context(scope, context);
     let specifier = specifier.to_rust_string_lossy(scope);
     let kind = import_type(scope, import_attributes);
-    let base = if !page.is_empty() {
-        page.clone()
-    } else if resource_name.is_string() {
-        resource_name.to_rust_string_lossy(scope)
+    let base = if resource_name.is_string() {
+        let name = resource_name.to_rust_string_lossy(scope);
+        if name.is_empty() { page.clone() } else { name }
     } else {
-        String::new()
+        page.clone()
     };
+    let debug = std::env::var_os("ZIP_MODULE_DEBUG").is_some();
     let Some(url) = resolve_specifier(&base, &specifier) else {
+        if debug {
+            eprintln!("dyn resolve failed spec={specifier:?} base={base:?} page={page:?}");
+        }
         reject_type_error(scope, resolver, "cannot resolve module");
         return Some(promise);
     };
+    if debug {
+        eprintln!("dyn spec={specifier:?} base={base:?} page={page:?} url={url}");
+    }
+    let page_is_opaque = page.is_empty()
+        || page.starts_with("data:")
+        || page.starts_with("blob:null/")
+        || Url::parse(&page)
+            .ok()
+            .and_then(|parsed| parsed.origin())
+            .is_none();
+    let require_cors = page_is_opaque && !url.starts_with("data:");
     if !mixed_allowed(scope, context, &url) {
+        if debug {
+            eprintln!("dyn mixed blocked {url}");
+        }
         reject_type_error(scope, resolver, "cannot load module");
         return Some(promise);
     }
-    let Some((source, final_url)) = load_module_source(&url, &page, &policy) else {
+    let destination = module_destination(&kind);
+    let loaded = load_module_source(
+        scope,
+        &url,
+        &page,
+        &policy,
+        require_cors,
+        &credentials,
+        destination,
+    );
+    if debug {
+        eprintln!("dyn load {url} cors={require_cors} -> {}", loaded.is_some());
+    }
+    let Some((source, final_url)) = loaded else {
         reject_type_error(scope, resolver, "cannot load module");
         return Some(promise);
     };
-    if !module_allowed(scope, context, &final_url, &kind) {
+    let check_kind = if kind.is_empty() {
+        "dynamic".to_owned()
+    } else {
+        kind.clone()
+    };
+    if !module_allowed(scope, context, &final_url, &check_kind) {
+        if debug {
+            eprintln!("dyn csp blocked {final_url} kind={check_kind}");
+        }
         reject_type_error(scope, resolver, "cannot load module");
         return Some(promise);
     }
@@ -355,6 +524,7 @@ fn dynamic_import<'s>(
             base: url.clone(),
             page: page.clone(),
             policy: policy.clone(),
+            credentials: credentials.clone(),
         })
     });
     KEEP_ALIVE.with(|cell| cell.borrow_mut().clear());
@@ -382,7 +552,29 @@ fn dynamic_import<'s>(
     Some(promise)
 }
 
+/// Sets `import.meta.url` to the URL of the compiled module.
+extern "C" fn initialize_import_meta(
+    context: Local<'_, v8::Context>,
+    module: Local<'_, Module>,
+    meta: Local<'_, v8::Object>,
+) {
+    v8::callback_scope!(unsafe scope, context);
+    let Some(script_id) = module.script_id() else {
+        return;
+    };
+    let url = MODULE_URLS.with(|cell| cell.borrow().get(&script_id).cloned());
+    let Some(url) = url else {
+        return;
+    };
+    if let Some(key) = V8String::new(scope, "url")
+        && let Some(value) = V8String::new(scope, &url)
+    {
+        let _ = meta.set(scope, key.into(), value.into());
+    }
+}
+
 /// Installs the dynamic import callback on an isolate.
 pub(crate) fn install(isolate: &mut v8::OwnedIsolate) {
     isolate.set_host_import_module_dynamically_callback(dynamic_import);
+    isolate.set_host_initialize_import_meta_object_callback(initialize_import_meta);
 }

@@ -276,7 +276,29 @@ export function ensureHandlerListener(target: unknown, name: string): ListenerEn
         typeof event === 'object' &&
         event.message !== undefined
       ) {
-        fn.call(this, String(event.message), '', 0, 0, event.error);
+        var errorEvent = event as {
+          message?: unknown;
+          filename?: unknown;
+          lineno?: unknown;
+          colno?: unknown;
+          error?: unknown;
+        };
+        var handlerOutcome = fn.call(
+          this,
+          String(errorEvent.message),
+          errorEvent.filename === undefined ? '' : String(errorEvent.filename),
+          Number(errorEvent.lineno) || 0,
+          Number(errorEvent.colno) || 0,
+          errorEvent.error,
+        );
+        if (
+          handlerOutcome === true &&
+          event !== null &&
+          typeof event === 'object' &&
+          typeof (event as { preventDefault?: unknown }).preventDefault === 'function'
+        ) {
+          (event as { preventDefault: () => void }).preventDefault();
+        }
         return;
       }
       var result = fn.call(this, event);

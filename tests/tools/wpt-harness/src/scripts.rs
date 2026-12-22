@@ -101,7 +101,10 @@ pub(crate) fn wrap_script_test(path: &str, source: &str) -> ScriptTest {
     let mut long_timeout = false;
     let mut variants = false;
     for line in source.lines() {
-        let Some(meta) = line.strip_prefix("// META:") else {
+        let Some(comment) = line.strip_prefix("//") else {
+            continue;
+        };
+        let Some(meta) = comment.trim_start().strip_prefix("META:") else {
             continue;
         };
         let meta = meta.trim();

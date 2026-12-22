@@ -278,6 +278,8 @@ pub(crate) fn layout_part(
         opacity: opacity(style),
         transform_box: transform_box(style),
         mask_gradient: mask_gradient(style, width, height),
+        mask_layer: None,
+        mask_luminance: false,
         clip_path: None,
         gradient: gradient(style, width, height),
         gradient2: gradient2(style, width, height),

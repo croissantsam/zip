@@ -100,8 +100,12 @@ pub(super) fn resolve_dimensions(
                 if crate::table::is_table(style) {
                     crate::table::intrinsic_width(document, styles, node, available, flow.fonts)
                 } else {
-                    let maximum =
-                        text::max_content_width(document, styles, node, available, flow.fonts);
+                    let maximum = text::max_content_width(
+                        document, styles, node, available, flow.fonts,
+                    )
+                    .max(crate::table::anonymous_intrinsic_width(
+                        document, styles, node, available, flow.fonts,
+                    ));
                     if width_keyword && width_text.eq_ignore_ascii_case("min-content") {
                         text::min_content_width(document, styles, node, available, flow.fonts)
                     } else if width_keyword && width_text.eq_ignore_ascii_case("fit-content") {
@@ -125,7 +129,10 @@ pub(super) fn resolve_dimensions(
                     }
                     _ => {
                         let preferred =
-                            text::max_content_width(document, styles, node, available, flow.fonts);
+                            text::max_content_width(document, styles, node, available, flow.fonts)
+                                .max(crate::table::anonymous_intrinsic_width(
+                                    document, styles, node, available, flow.fonts,
+                                ));
                         let minimum =
                             text::min_content_width(document, styles, node, available, flow.fonts);
                         minimum.max(available).min(preferred)

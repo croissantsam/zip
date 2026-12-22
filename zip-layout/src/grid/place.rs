@@ -329,9 +329,10 @@ pub(super) fn place_items(
         } else {
             align_self
         };
-        // A reversed stacking axis swaps the physical start and end of the
-        // item alignment along that axis.
-        if (column_lanes && fill_reverse) ^ (row_lanes && track_reverse) {
+        // A reversed lane axis swaps the physical start and end of the item
+        // alignment along that axis. A reversed column stacking axis has
+        // mirrored alignment cells, so its start stays at the top.
+        if row_lanes && track_reverse {
             logical_height.align = match logical_height.align {
                 Align::Start => Align::End,
                 Align::End => Align::Start,
@@ -368,14 +369,24 @@ pub(super) fn place_items(
             }
         }
         let free_y = cell_height - margin_top - box_height - margin_bottom;
-        let align_y = if !matches!(logical_height.align, Align::Baseline | Align::LastBaseline)
-            && logical_height.safe
-            && free_y < -0.001
-        {
-            start_align_y
-        } else {
-            align_y
-        };
+        // In a reversed column stacking axis, `normal`/`stretch` keeps the
+        // item at the end edge of its mirrored cell when it does not stretch,
+        // and falls back to the start when the item overflows the cell.
+        let align_y =
+            if column_lanes && fill_reverse && matches!(logical_height.align, Align::Stretch) {
+                if free_y < -0.001 {
+                    Align::Start
+                } else {
+                    Align::End
+                }
+            } else if !matches!(logical_height.align, Align::Baseline | Align::LastBaseline)
+                && logical_height.safe
+                && free_y < -0.001
+            {
+                start_align_y
+            } else {
+                align_y
+            };
         let offset_y = match align_y {
             Align::Center => free_y / 2.0,
             Align::End => free_y,

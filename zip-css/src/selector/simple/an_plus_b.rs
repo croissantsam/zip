@@ -23,31 +23,70 @@ impl AnPlusB {
             "even" => return Some(Self { a: 2, b: 0 }),
             _ => {}
         }
-        let Some(at) = text.find('n') else {
-            return Some(Self {
-                a: 0,
-                b: parse_integer(&text)?,
-            });
+        if let Some(b) = parse_integer(&text) {
+            return Some(Self { a: 0, b });
+        }
+        // An+B: `[+-]? <digits>? n` with no inner whitespace, then an
+        // optional `[+-] <digits>` where whitespace fits around the sign.
+        let at = text.find('n')?;
+        let coefficient = &text[..at];
+        if coefficient.chars().any(char::is_whitespace) {
+            return None;
+        }
+        let a = match coefficient {
+            "" | "+" => 1,
+            "-" => -1,
+            _ => parse_integer(coefficient)?,
         };
-        let a = parse_coefficient(&text[..at])?;
         let rest = text[at + 1..].trim_start();
         if rest.is_empty() {
             return Some(Self { a, b: 0 });
         }
-        let sign = rest.as_bytes()[0];
-        if sign != b'+' && sign != b'-' {
+        let sign = rest.chars().next()?;
+        if sign != '+' && sign != '-' {
             return None;
         }
-        let value = parse_integer(rest[1..].trim_start())?;
+        let after = rest[1..].trim();
+        if after.is_empty()
+            || after.contains(char::is_whitespace)
+            || after.starts_with('+')
+            || after.starts_with('-')
+        {
+            return None;
+        }
+        let value = parse_integer(after)?;
         Some(Self {
             a,
-            b: if sign == b'-' { -value } else { value },
+            b: if sign == '-' { -value } else { value },
         })
     }
 
     /// Returns the step and the offset.
     pub fn coefficients(self) -> (i64, i64) {
         (self.a, self.b)
+    }
+
+    /// Serializes the value in canonical `An+B` form, such as `2n+1` or `n`.
+    pub fn to_css(self) -> String {
+        if self.a == 0 {
+            return self.b.to_string();
+        }
+        let mut text = String::new();
+        match self.a {
+            1 => text.push('n'),
+            -1 => text.push_str("-n"),
+            coefficient => {
+                text.push_str(&coefficient.to_string());
+                text.push('n');
+            }
+        }
+        if self.b > 0 {
+            text.push('+');
+            text.push_str(&self.b.to_string());
+        } else if self.b < 0 {
+            text.push_str(&self.b.to_string());
+        }
+        text
     }
 
     /// Returns true when the one-based `index` satisfies `An+B`.
@@ -74,13 +113,4 @@ fn parse_integer(text: &str) -> Option<i64> {
         return None;
     }
     text.parse().ok()
-}
-
-/// Parses the `A` of `An`, where an empty text means 1.
-fn parse_coefficient(text: &str) -> Option<i64> {
-    match text {
-        "" | "+" => Some(1),
-        "-" => Some(-1),
-        _ => parse_integer(text),
-    }
 }

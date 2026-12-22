@@ -8,7 +8,7 @@ use crate::navigation::{
     FinishedFetch, LoadedDocument, ResourceCache, fetch_document, frame_loader, script_loader,
 };
 use crate::net::{HttpNetwork, SharedNetwork};
-use crate::page::{DocumentLifecycle, ImageCache, Page};
+use crate::page::{DocumentLifecycle, ImageCache, Page, PageMetrics, elapsed_us};
 use crate::url::prepare_navigation;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -294,9 +294,13 @@ impl Engine {
             return self.start_network_navigation(page_id, navigation, requested_url);
         }
         self.begin_navigation(page_id, navigation, requested_url);
+        let parse_started = std::time::Instant::now();
+        let document = zip_dom::parse_document(target.html.as_deref().unwrap_or_default());
+        let parse_us = elapsed_us(parse_started.elapsed());
         let loaded = LoadedDocument {
             url: target.url,
-            document: zip_dom::parse_document(target.html.as_deref().unwrap_or_default()),
+            document,
+            parse_us,
         };
         self.apply_loaded(page_id, navigation, loaded);
         Ok(navigation)
@@ -340,6 +344,8 @@ impl Engine {
         if let Some(page) = self.pages.get_mut(&page_id) {
             page.lifecycle = DocumentLifecycle::Loading;
             page.navigation_error = None;
+            page.navigation_started = Some(std::time::Instant::now());
+            *page.metrics.borrow_mut() = PageMetrics::default();
         }
         self.events.push_back(EngineEvent::NavigationStarted {
             page: page_id,
@@ -363,6 +369,12 @@ impl Engine {
             page.commit_navigation(url.clone());
             page.navigation_error = None;
             page.lifecycle = DocumentLifecycle::Interactive;
+            let started = page.navigation_started.take();
+            let mut metrics = page.metrics.borrow_mut();
+            metrics.parse_us = loaded.parse_us;
+            if let Some(started) = started {
+                metrics.navigation_us = elapsed_us(started.elapsed());
+            }
         }
         self.events.push_back(EngineEvent::NavigationCommitted {
             page: page_id,
@@ -445,6 +457,7 @@ impl Engine {
                     page.url = Some(loaded.url);
                     page.navigation_error = None;
                     page.lifecycle = DocumentLifecycle::Complete;
+                    page.metrics.borrow_mut().parse_us = loaded.parse_us;
                 }
                 DocumentLifecycle::Complete
             }

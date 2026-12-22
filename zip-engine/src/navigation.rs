@@ -23,6 +23,8 @@ use zip_net::{Url, decode_html_with_charset};
 pub(crate) struct LoadedDocument {
     pub(crate) url: Arc<str>,
     pub(crate) document: Document,
+    /// Wall time of the document parse, in microseconds.
+    pub(crate) parse_us: u64,
 }
 
 /// The result of one network navigation that a worker thread finished.
@@ -194,12 +196,15 @@ pub(crate) fn fetch_document(
     } else {
         response.url
     };
+    let parse_started = std::time::Instant::now();
     let mut document = zip_dom::parse_document(&decoded.text);
+    let parse_us = crate::page::elapsed_us(parse_started.elapsed());
     resources.inline_stylesheets(&mut document, &final_url);
     resources.prefetch_images(&document, &final_url);
     Ok(LoadedDocument {
         url: Arc::from(final_url),
         document,
+        parse_us,
     })
 }
 
@@ -217,6 +222,8 @@ fn send_get(network: &SharedNetwork, url: &str) -> Result<Response, EngineError>
         cache: RequestCache::Default,
         credentials: CredentialsMode::SameOrigin,
         mode: RequestMode::NoCors,
+        destination: "document".to_owned(),
+        site_hint: String::new(),
         force_preflight: false,
         stream_progress: false,
     };
@@ -330,11 +337,13 @@ pub(crate) fn frame_loader(network: SharedNetwork) -> FrameLoader {
                 &request.body,
             )?
         } else {
-            network.fetch_frame_required_csp(
+            network.fetch_frame_navigation(
                 &request.url,
                 request.referrer.as_deref(),
                 &request.referrer_policy,
                 request.required_csp.as_deref(),
+                &request.destination,
+                request.user_activated,
             )?
         };
         let content_type = header(&response, "content-type");
@@ -364,10 +373,13 @@ pub(crate) fn frame_loader(network: SharedNetwork) -> FrameLoader {
 /// Returns the script loader of a page backed by `network`.
 pub(crate) fn script_loader(network: SharedNetwork) -> ScriptLoader {
     Box::new(move |request: &ScriptRequest| {
-        let response = network.fetch_frame_referring(
+        let response = network.fetch_script_referring(
             &request.url,
             request.referrer.as_deref(),
             &request.referrer_policy,
+            &request.credentials,
+            &request.destination,
+            &request.mode,
         )?;
         let nosniff = header(&response, "x-content-type-options").is_some_and(|value| {
             value
@@ -378,12 +390,15 @@ pub(crate) fn script_loader(network: SharedNetwork) -> ScriptLoader {
                 .eq_ignore_ascii_case("nosniff")
         });
         let csp = header(&response, "content-security-policy");
+        let allow_origin = header(&response, "access-control-allow-origin");
         Some(ScriptSource {
             text: String::from_utf8_lossy(&response.body).into_owned(),
             content_type: header(&response, "content-type"),
             nosniff,
             referrer_policy: header(&response, "referrer-policy"),
             url: response.url,
+            url_list: response.url_list,
+            allow_origin,
             csp,
         })
     })

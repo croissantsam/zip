@@ -94,9 +94,8 @@ pub(crate) fn node_replace_all(
         }
     }
     let observing = crate::mutation::observing(scope);
-    let adoption = node.and_then(|node| {
-        crate::realm::note_adoption(scope, parent, node).map(|pair| (node, pair))
-    });
+    let adoption = node
+        .and_then(|node| crate::realm::note_adoption(scope, parent, node).map(|pair| (node, pair)));
     let landed = node.map(inserted_nodes).unwrap_or_default();
     let removed = if observing {
         with_session(|session| children_of(&session.document, parent)).unwrap_or_default()

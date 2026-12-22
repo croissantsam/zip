@@ -187,7 +187,9 @@ pub(super) fn run_realm(
         }
         // A request on the wire, a timer that ran, or a change in the counts is
         // progress: the next test can start, so the stall budget resets.
-        let moved = settled > 0 || stepped.as_deref() == Some("1") || state != last;
+        let moved = (settled > 0 && delay < 0)
+            || (stepped.as_deref() == Some("1") && delay > 0)
+            || state != last;
         last = state;
         if network.pending() {
             // A delayed timer whose compressed delay has passed still runs,
@@ -212,15 +214,17 @@ pub(super) fn run_realm(
         // Nothing else can progress, so the earliest delayed timer runs. Its
         // delay is compressed, because a test file must not cost its wall-clock
         // time; the order between timers stays the order of their delays.
-        if delay > 0 && stall >= DELAYED_AFTER {
-            let _ = evaluate(
+        if stall >= DELAYED_AFTER {
+            let stepped_delayed = evaluate(
                 realm,
-                "globalThis[Symbol.for('zip.window.state')].harness.step();",
+                "globalThis[Symbol.for('zip.window.state')].harness.stepDelayed();",
             )?;
-            realm.run_microtasks();
-            drain_console(realm);
-            stall = 0;
-            continue;
+            if stepped_delayed.as_deref() == Some("1") {
+                realm.run_microtasks();
+                drain_console(realm);
+                stall = 0;
+                continue;
+            }
         }
         if stall < STALL_TURNS {
             stall += 1;

@@ -20,6 +20,8 @@ pub enum SelectorError {
     UnsupportedPseudo,
     /// A namespace prefix is used that no `@namespace` rule declares.
     UnsupportedNamespace,
+    /// A `:has()` appears inside another `:has()`.
+    NestedHas,
     /// One complex selector has more compound selectors than the limit.
     MaxCompounds {
         /// Largest number of compound selectors in one complex selector.
@@ -42,6 +44,7 @@ impl fmt::Display for SelectorError {
             Self::UnsupportedNamespace => {
                 write!(formatter, "a namespace prefix must be declared")
             }
+            Self::NestedHas => write!(formatter, "a :has() selector cannot nest inside :has()"),
             Self::MaxCompounds { limit } => {
                 write!(
                     formatter,

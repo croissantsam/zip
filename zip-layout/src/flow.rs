@@ -143,6 +143,8 @@ fn layout_block_inner(
         opacity: 1.0,
         transform_box: TransformBox::ViewBox,
         mask_gradient: None,
+        mask_layer: None,
+        mask_luminance: false,
         clip_path: None,
         gradient: None,
         gradient2: None,
@@ -216,7 +218,39 @@ fn layout_block_inner(
         width: metrics.content_width,
         height: content_height,
     };
-    let before_only = !is_svg
+    // A block whose inline content sits around lifted block children lays out
+    // each anonymous inline segment in its place: before the first block,
+    // between the blocks and after the last one.
+    let block_children = inline_blocks::children(document, styles, node);
+    let segment_count =
+        if is_svg || table::is_table(style) || multicol::handles_inline(document, node, styles) {
+            1
+        } else {
+            text::inline_segment_count(document, styles, node, flow.fonts, Some(flow.image_sizes))
+        };
+    let direct_blocks = document
+        .node(node)
+        .map(|current| {
+            current
+                .children()
+                .iter()
+                .filter(|child| {
+                    document
+                        .node(**child)
+                        .is_some_and(|inner| inner.as_element().is_some())
+                        && is_block_child(document, **child, styles)
+                })
+                .count()
+        })
+        .unwrap_or(0);
+    let general = !is_svg
+        && !table::is_table(style)
+        && !multicol::handles_inline(document, node, styles)
+        && !block_children.is_empty()
+        && direct_blocks != block_children.len()
+        && segment_count == block_children.len() + 1;
+    let before_only = !general
+        && !is_svg
         && !table::is_table(style)
         && has_leading_inline_content(document, styles, node)
         && !crate::margin::has_trailing_inline_content(document, styles, node);
@@ -237,7 +271,8 @@ fn layout_block_inner(
             text::layout_inline_in(inline, inside, &float::Floats::new(), outside, None, flow);
         child_content.y += before_height;
     }
-    let middle_split = if before_only
+    let middle_split = if general
+        || before_only
         || is_svg
         || table::is_table(style)
         || multicol::handles_inline(document, node, styles)
@@ -247,11 +282,70 @@ fn layout_block_inner(
         inline_segment_split(document, styles, node)
     };
     let mut middle_inline_height = 0.0;
-    let (children_height, floats) = if is_svg {
+    let (children_height, floats) = if general {
+        let empty_segments =
+            text::inline_segments_empty(document, styles, node, flow.fonts, Some(flow.image_sizes));
+        let mut top = content.y;
+        let mut pending_margin = 0.0f32;
+        let mut placed_floats = float::Floats::new();
+        for segment in 0..=block_children.len() {
+            let empty = empty_segments.get(segment).copied().unwrap_or(true);
+            if empty {
+                if segment == block_children.len() && pending_margin != 0.0 {
+                    top += pending_margin;
+                }
+            } else {
+                if pending_margin != 0.0 {
+                    top += pending_margin;
+                }
+                pending_margin = 0.0;
+                let inline_content = text::InlineContent {
+                    document,
+                    styles,
+                    node,
+                    x: content.x,
+                    y: top,
+                    width: content.width,
+                    fonts: flow.fonts,
+                    images: Some(flow.image_sizes),
+                };
+                let height = text::layout_inline_segment_in(
+                    inline_content,
+                    segment,
+                    inside,
+                    &placed_floats,
+                    outside,
+                    None,
+                    flow,
+                );
+                top += height;
+            }
+            if segment < block_children.len() {
+                let child_content = ContentRect { y: top, ..content };
+                let (block_height, block_pending, block_floats) = layout_children_range_floating(
+                    document,
+                    node,
+                    styles,
+                    child_content,
+                    collapse_first && top == content.y && pending_margin == 0.0,
+                    inside,
+                    flow,
+                    independent,
+                    pending_margin,
+                    Some((segment, segment + 1)),
+                    outside,
+                );
+                top += block_height;
+                pending_margin = block_pending;
+                placed_floats = placed_floats.merged(&block_floats);
+            }
+        }
+        (top - content.y, placed_floats)
+    } else if is_svg {
         (0.0, float::Floats::new())
     } else if let Some(split) = middle_split {
         let block_count = inline_blocks::children(document, styles, node).len();
-        let (before_height_blocks, before_floats) = layout_children_range_floating(
+        let (before_height_blocks, _, before_floats) = layout_children_range_floating(
             document,
             node,
             styles,
@@ -260,6 +354,7 @@ fn layout_block_inner(
             inside,
             flow,
             independent,
+            0.0,
             Some((0, split)),
             outside,
         );
@@ -279,7 +374,7 @@ fn layout_block_inner(
             y: child_content.y + before_height_blocks + middle_inline_height,
             ..child_content
         };
-        let (after_height, after_floats) = if split < block_count {
+        let (after_height, _, after_floats) = if split < block_count {
             layout_children_range_floating(
                 document,
                 node,
@@ -289,11 +384,12 @@ fn layout_block_inner(
                 inside,
                 flow,
                 independent,
+                0.0,
                 Some((split, block_count)),
                 outside,
             )
         } else {
-            (0.0, before_floats)
+            (0.0, 0.0, before_floats)
         };
         (
             before_height_blocks + middle_inline_height + after_height,
@@ -350,7 +446,10 @@ fn layout_block_inner(
             if clip_y { clip_rect[3] } else { 1.0e7 },
         ]
     });
-    let text_height = if is_svg || table::is_table(style) {
+    let text_height = if general {
+        // Every anonymous inline segment is already laid out between the blocks.
+        0.0
+    } else if is_svg || table::is_table(style) {
         // The inline content of a table is wrapped in anonymous cells, which
         // the table pass lays out.
         0.0
@@ -395,6 +494,10 @@ fn layout_block_inner(
             let bottom_margin = last_block_margin_bottom(document, styles, node, content.width);
             height.max((natural_height - bottom_margin).max(0.0))
         }
+        // A table height is a minimum for its rows; the caption adds height
+        // outside it, so the table box is at least the height the table pass
+        // returns and at least the declared height.
+        Some(height) if table::is_table(style) => height.max(natural_height),
         Some(height) => height,
         None => natural_height,
     };
@@ -452,6 +555,8 @@ fn layout_block_inner(
     let background_image = layers.background_image;
     let background_image2 = layers.background_image2;
     let content_image = layers.content_image;
+    let mask_layer = layers.mask_layer;
+    let mask_luminance = layers.mask_luminance;
     if is_svg {
         let shapes = crate::svg::layout_inline_svg(
             document,
@@ -475,6 +580,8 @@ fn layout_block_inner(
         block.background_image = background_image;
         block.background_image2 = background_image2;
         block.content_image = content_image;
+        block.mask_layer = mask_layer;
+        block.mask_luminance = mask_luminance;
         set_paint_fields(block, style, width, height);
         // A relative box moves after this pass, but its offset path is measured
         // from where the box ends up, so the shift counts here.

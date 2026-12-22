@@ -22,6 +22,10 @@ pub(super) enum System {
     Numeric,
     /// Symbols add up to the value.
     Additive,
+    /// Longhand East Asian numerals with the extended algorithm.
+    ComplexCjk,
+    /// Ethiopic numerals with the two-digit grouping algorithm.
+    Ethiopic,
 }
 
 /// One counter style definition from the W3C data.

@@ -34,6 +34,10 @@
 //!   [`Engine::open_window_requests`] and links it to the proxy. A form
 //!   submission the realm cannot perform waits for the host in
 //!   [`Page::take_form_submissions`].
+//! - [`PageMetrics`]: timing and memory counters of the last load and render
+//!   of a page, such as navigation, parse, style and layout, and paint time,
+//!   and the bytes held by the image and resource caches. The counters feed
+//!   the WPT benchmark in `tests/tools/wpt-bench`.
 //! - Page scripts through V8, in the `zip-js` crate. A host
 //!   calls [`Page::run_script`] for one script, or [`Page::open_script_realm`]
 //!   for a realm that keeps its globals and microtask queue across
@@ -73,7 +77,7 @@ pub use frame::FrameDocuments;
 pub use history::HistoryEntry;
 pub use ids::{ContextId, NavigationId, PageId};
 pub use net::{HttpNetwork, SharedNetwork};
-pub use page::{DocumentLifecycle, FontKind, Page};
+pub use page::{DocumentLifecycle, FontKind, Page, PageMetrics};
 pub use window_host::{FormSubmission, WindowRequest};
 pub use zip_base::ViewportSize;
 pub use zip_js::{

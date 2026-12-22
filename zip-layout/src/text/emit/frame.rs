@@ -4,6 +4,18 @@ use super::super::lines;
 use super::super::style::{Alignment, BidiKind};
 use crate::{Containing, Flow, TextRun};
 
+/// The vertical layout inputs of one block.
+///
+/// In a vertical writing mode the inline axis runs down the page and the
+/// lines stack across it, so the lines are built to the content height and
+/// placed in columns.
+pub(crate) struct VerticalFrame {
+    /// Size of the inline axis, in CSS pixels: the content height.
+    pub inline_size: f32,
+    /// True when the lines stack right to left (`vertical-rl`).
+    pub right_to_left: bool,
+}
+
 /// Where the lines of one block are placed.
 pub(crate) struct Frame {
     /// Left edge of the content box.
@@ -42,6 +54,8 @@ pub(crate) struct Frame {
     pub clip: Option<[f32; 4]>,
     /// Floats that line boxes of the block keep clear of.
     pub obstacles: Vec<lines::Obstacle>,
+    /// Vertical writing-mode inputs: the inline axis runs down the page.
+    pub vertical: Option<VerticalFrame>,
 }
 
 /// Where the runs of a block go, and where the block children of an inline box

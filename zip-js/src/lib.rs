@@ -57,6 +57,7 @@ mod interfaces;
 mod iterator;
 mod js_modules;
 mod live_parser;
+mod locks;
 mod media;
 mod mixed;
 mod move_before;

@@ -186,6 +186,7 @@ struct Walker<'a> {
     view_height: f32,
     diagonal: f32,
     clip: Option<[f32; 4]>,
+    clip_outline: Option<Vec<[f32; 2]>>,
     root_scale: f32,
     use_depth: usize,
     context_fill: Option<String>,

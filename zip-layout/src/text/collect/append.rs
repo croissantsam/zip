@@ -12,7 +12,13 @@ use zip_style::ComputedStyle;
 fn zero_width_format(character: char) -> bool {
     matches!(
         character as u32,
-        0x061C | 0x180E | 0x200C..=0x200F | 0x202A..=0x202E | 0x2060..=0x206F | 0xFEFF
+        0x034F
+            | 0x061C
+            | 0x180E
+            | 0x200C..=0x200F
+            | 0x202A..=0x202E
+            | 0x2060..=0x206F
+            | 0xFEFF
     )
 }
 
@@ -404,10 +410,7 @@ pub(crate) fn append(
             // A format control stays inside its word: it paints nothing and
             // takes no room, but it joins the characters around it.
             pending.emit(character, style, tokens);
-            match tokens.last_mut() {
-                Some(Token::Word(word)) => word.push((character, *style)),
-                _ => tokens.push(Token::Word(vec![(character, *style)])),
-            }
+            push_word(character, *style, tokens);
             continue;
         }
         if is_white_space(character) {
@@ -433,6 +436,11 @@ pub(crate) fn append(
                 }
                 *pending = Pending::default();
             } else {
+                // White space at the start of an anonymous block collapses
+                // away, like white space at the start of a line.
+                if pending.at_boundary() {
+                    continue;
+                }
                 pending.space = true;
                 pending.wraps |= white_space.wraps();
                 pending.set_style(style);
@@ -443,10 +451,26 @@ pub(crate) fn append(
             continue;
         }
         pending.emit(character, style, tokens);
-        match tokens.last_mut() {
-            Some(Token::Word(word)) => word.push((character, *style)),
-            _ => tokens.push(Token::Word(vec![(character, *style)])),
-        }
+        push_word(character, *style, tokens);
         pending.written(character);
+    }
+}
+
+/// Appends one glyph to the word of the line, starting a new word when the
+/// wrap ability changes.
+///
+/// The boundary between a `white-space: pre` run and a wrapping run is a soft
+/// wrap opportunity, because the nearest common ancestor of the two characters
+/// controls breaking there, not either character's own style.
+fn push_word(character: char, style: TextStyle, tokens: &mut Vec<Token>) {
+    match tokens.last_mut() {
+        Some(Token::Word(word))
+            if word
+                .last()
+                .is_none_or(|(_, last)| last.white_space.wraps() == style.white_space.wraps()) =>
+        {
+            word.push((character, style));
+        }
+        _ => tokens.push(Token::Word(vec![(character, style)])),
     }
 }

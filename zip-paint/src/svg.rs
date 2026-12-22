@@ -15,37 +15,79 @@ use stroke::{StrokeStyle, stroke_path};
 /// Paints every SVG shape onto the canvas, in the order given.
 pub(crate) fn paint(image: &mut RgbaImage, shapes: &[SvgShape]) {
     for shape in shapes {
-        if let Some(gradient) = &shape.fill_gradient
-            && gradient.stops.iter().any(|stop| stop.color[3] > 0)
-        {
-            fill_with(image, &shape.subpaths, shape.clip, |x, y| {
-                gradient_color(gradient, x, y)
-            });
-        } else if let Some(pattern) = &shape.fill_pattern {
-            fill_with(image, &shape.subpaths, shape.clip, |x, y| {
-                pattern_color(pattern, x, y)
-            });
-        } else if let Some(color) = shape.fill.filter(|color| color[3] > 0) {
-            fill_with(image, &shape.subpaths, shape.clip, |_, _| color);
+        if shape.filter_ops.is_empty() {
+            paint_shape(image, shape);
+            continue;
         }
-        if let Some(stroke) = shape.stroke.filter(|color| color[3] > 0)
-            && shape.stroke_width > 0.0
-        {
-            stroke_path(
-                image,
-                &shape.subpaths,
-                &shape.closed,
-                StrokeStyle {
-                    color: stroke,
-                    width: shape.stroke_width,
-                    clip: shape.clip,
-                    cap: shape.linecap,
-                    join: shape.linejoin,
-                    miter_limit: shape.miter_limit.max(1.0),
-                },
-                &shape.dashes,
-                shape.dash_offset,
-            );
+        let Some(mut layer) = RgbaImage::new(image.width(), image.height()) else {
+            continue;
+        };
+        paint_shape(&mut layer, shape);
+        let Some(filtered) = crate::filter::svg::apply(&layer, shape) else {
+            continue;
+        };
+        composite_layer(image, &filtered, shape);
+    }
+}
+
+/// Paints the fill and the stroke of one shape.
+fn paint_shape(image: &mut RgbaImage, shape: &SvgShape) {
+    if let Some(gradient) = &shape.fill_gradient
+        && gradient.stops.iter().any(|stop| stop.color[3] > 0)
+    {
+        fill_with(image, &shape.subpaths, shape.clip, |x, y| {
+            gradient_color(gradient, x, y)
+        });
+    } else if let Some(pattern) = &shape.fill_pattern {
+        fill_with(image, &shape.subpaths, shape.clip, |x, y| {
+            pattern_color(pattern, x, y)
+        });
+    } else if let Some(color) = shape.fill.filter(|color| color[3] > 0) {
+        fill_with(image, &shape.subpaths, shape.clip, |_, _| color);
+    }
+    if let Some(stroke) = shape.stroke.filter(|color| color[3] > 0)
+        && shape.stroke_width > 0.0
+    {
+        stroke_path(
+            image,
+            &shape.subpaths,
+            &shape.closed,
+            StrokeStyle {
+                color: stroke,
+                width: shape.stroke_width,
+                clip: shape.clip,
+                cap: shape.linecap,
+                join: shape.linejoin,
+                miter_limit: shape.miter_limit.max(1.0),
+            },
+            &shape.dashes,
+            shape.dash_offset,
+        );
+    }
+}
+
+/// Composites the filtered result of one shape over the canvas.
+fn composite_layer(image: &mut RgbaImage, filtered: &RgbaImage, shape: &SvgShape) {
+    let clip = shape.clip;
+    for y in 0..image.height().min(filtered.height()) {
+        for x in 0..image.width().min(filtered.width()) {
+            let Some(pixel) = filtered.pixel(x, y) else {
+                continue;
+            };
+            if pixel[3] == 0 {
+                continue;
+            }
+            if let Some([left, top, right, bottom]) = clip {
+                let px = x as f32 + 0.5;
+                let py = y as f32 + 0.5;
+                if px < left || px >= right || py < top || py >= bottom {
+                    continue;
+                }
+            }
+            let Some(under) = image.pixel(x, y) else {
+                continue;
+            };
+            image.set_pixel(x, y, blend(pixel, under));
         }
     }
 }

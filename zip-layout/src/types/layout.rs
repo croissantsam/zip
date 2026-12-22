@@ -149,6 +149,16 @@ pub struct SvgShape {
     /// Clip rectangle in viewport pixels: `left`, `top`, `right`, `bottom`.
     /// Absent when no viewport clips the shape.
     pub clip: Option<[f32; 4]>,
+    /// SVG filter primitives in order; empty when the shape has no filter.
+    pub filter_ops: Vec<crate::types::FilterOp>,
+    /// Filter region in viewport pixels: `left`, `top`, `right`, `bottom`.
+    pub filter_region: [f32; 4],
+    /// Subregion of each primitive, matching `filter_ops`.
+    pub filter_subregions: Vec<[f32; 4]>,
+    /// 4x5 color matrices indexed by `FilterOp::ColorMatrix`.
+    pub filter_matrices: Vec<[f32; 20]>,
+    /// True when color primitives work in linearRGB.
+    pub filter_linear: bool,
 }
 
 impl Layout {

@@ -33,6 +33,8 @@ mod gap;
 mod gradient;
 mod image;
 mod outline;
+mod playback;
+mod record;
 mod rect;
 mod shadow;
 mod svg;
@@ -42,6 +44,8 @@ mod transform;
 
 pub use decode::decode_image;
 pub use image::RgbaImage;
+pub use playback::paint_display_list;
+pub use record::record;
 
 use canvas::paint_with_assets;
 use std::collections::HashMap;
@@ -110,4 +114,19 @@ pub fn paint_with_images(
             images,
         },
     )
+}
+
+/// Paints one laid-out page through the display list and its CPU executor.
+///
+/// This path records the page into a [`zip_gfx::DisplayList`] and plays it
+/// back with the CPU routines. It is the reference path for the command list.
+#[must_use]
+pub fn paint_recorded(
+    layout: &Layout,
+    viewport: ViewportSize,
+    fonts: &FontSet,
+    images: &HashMap<String, Arc<RgbaImage>>,
+) -> Option<RgbaImage> {
+    let list = record(layout, viewport, images);
+    paint_display_list(&list, viewport, fonts, images)
 }

@@ -125,6 +125,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::worker::install(scope))
                 .and_then(|()| crate::window::install(scope))
                 .and_then(|()| crate::broadcast::install(scope))
+                .and_then(|()| crate::locks::install(scope))
                 .and_then(|()| crate::history::install(scope))
                 .and_then(|()| crate::abort::install(scope))
                 .and_then(|()| crate::observable::install_lazy(scope))

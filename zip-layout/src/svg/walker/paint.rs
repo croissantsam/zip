@@ -209,6 +209,47 @@ impl Walker<'_> {
         bounds
     }
 
+    /// Returns a `clip-path` basic shape of an element as a polygon outline in
+    /// viewport pixels, or `None` when the element has no readable basic shape.
+    ///
+    /// The default reference box of an SVG element is its fill box, the object
+    /// bounding box of the element in local user units. `view-box` uses the SVG
+    /// viewport, and the other box keywords map to the fill box. The points
+    /// pass through the element matrix into viewport pixels.
+    pub(crate) fn basic_shape_outline(
+        &self,
+        style: &HashMap<String, String>,
+        tag: &str,
+        matrix: &Matrix,
+        font: f32,
+    ) -> Option<Vec<[f32; 2]>> {
+        let value = style.get("clip-path")?.trim();
+        let lower = value.to_ascii_lowercase();
+        if value.is_empty() || lower == "none" || lower.starts_with("url(") {
+            return None;
+        }
+        let (shape_text, keyword) = split_reference_box(value);
+        let view_box = keyword
+            .as_deref()
+            .is_some_and(|keyword| keyword.eq_ignore_ascii_case("view-box"));
+        let (x, y, width, height) = if view_box {
+            (0.0, 0.0, self.view_width, self.view_height)
+        } else {
+            let box_ = self.element_box(tag, style, font);
+            (box_[0], box_[1], box_[2], box_[3])
+        };
+        if width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+        let points = crate::clip::outline(shape_text.trim(), width, height, font)?;
+        Some(
+            points
+                .into_iter()
+                .map(|point| matrix.apply([x + point[0], y + point[1]]))
+                .collect(),
+        )
+    }
+
     /// Computes the style of a node from the styles of its ancestor elements.
     pub(super) fn inherited_style(&self, node: NodeId) -> HashMap<String, String> {
         let mut ancestors = Vec::new();
@@ -237,4 +278,91 @@ impl Walker<'_> {
         }
         style_of(self.document, node, self.rules, inherited.as_ref(), None)
     }
+}
+
+/// Splits a trailing geometry-box keyword from a `clip-path` value.
+fn split_reference_box(text: &str) -> (&str, Option<String>) {
+    const BOXES: [&str; 8] = [
+        "border-box",
+        "padding-box",
+        "content-box",
+        "margin-box",
+        "half-border-box",
+        "fill-box",
+        "stroke-box",
+        "view-box",
+    ];
+    let trimmed = text.trim();
+    if let Some((head, last)) = trimmed.rsplit_once(char::is_whitespace)
+        && BOXES
+            .iter()
+            .any(|keyword| last.eq_ignore_ascii_case(keyword))
+    {
+        return (head.trim(), Some(last.to_ascii_lowercase()));
+    }
+    (trimmed, None)
+}
+
+/// Orients one convex clip polygon so its interior is on the left of every edge.
+///
+/// The clip against a polygon uses the sign of the cross product with each
+/// edge, so the corners must run one way around. The signed area decides the
+/// direction, and a reversed outline is flipped here.
+pub(crate) fn normalize_outline(mut points: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
+    let mut area = 0.0_f32;
+    for index in 0..points.len() {
+        let a = points[index];
+        let b = points[(index + 1) % points.len()];
+        area += a[0] * b[1] - b[0] * a[1];
+    }
+    if area < 0.0 {
+        points.reverse();
+    }
+    points
+}
+
+/// Clips one subject polygon to one convex clip polygon.
+///
+/// Sutherland-Hodgman walks each edge of the clip polygon and keeps the part of
+/// the subject on the inside of that edge. An empty result means the polygons
+/// do not meet.
+pub(crate) fn clip_polygon(subject: &[[f32; 2]], clip: &[[f32; 2]]) -> Vec<[f32; 2]> {
+    if subject.len() < 3 || clip.len() < 3 {
+        return Vec::new();
+    }
+    let mut output = subject.to_vec();
+    for index in 0..clip.len() {
+        let a = clip[index];
+        let b = clip[(index + 1) % clip.len()];
+        let input = std::mem::take(&mut output);
+        if input.is_empty() {
+            break;
+        }
+        let side = |point: [f32; 2]| -> f32 {
+            (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0])
+        };
+        let mut previous = input[input.len() - 1];
+        let mut previous_inside = side(previous) >= 0.0;
+        for current in input {
+            let current_inside = side(current) >= 0.0;
+            if current_inside != previous_inside {
+                let before = side(previous);
+                let after = side(current);
+                let span = before - after;
+                if span.abs() > 1.0e-9 {
+                    let mix = (before / span).clamp(0.0, 1.0);
+                    output.push([
+                        previous[0] + (current[0] - previous[0]) * mix,
+                        previous[1] + (current[1] - previous[1]) * mix,
+                    ]);
+                }
+            }
+            if current_inside {
+                output.push(current);
+            }
+            previous = current;
+            previous_inside = current_inside;
+        }
+    }
+    output
 }

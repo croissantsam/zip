@@ -1,6 +1,6 @@
 //! The wire form of one HTTP request.
 
-use super::{HttpError, is_field_value, is_token};
+use super::{FetchMetadata, HttpError, is_field_value, is_token};
 use whatwg_url_parser::Url;
 
 /// What a request asks about credentials in the HTTP cache.
@@ -66,6 +66,7 @@ pub struct HttpRequest {
     mode: RequestMode,
     cache: CacheMode,
     force_preflight: bool,
+    metadata: Option<FetchMetadata>,
 }
 
 impl HttpRequest {
@@ -89,6 +90,7 @@ impl HttpRequest {
             mode: RequestMode::default(),
             cache: CacheMode::default(),
             force_preflight: false,
+            metadata: None,
         })
     }
 
@@ -197,9 +199,28 @@ impl HttpRequest {
         self
     }
 
+    /// Returns the `Sec-Fetch-*` metadata of the request, when it carries any.
+    pub fn fetch_metadata(&self) -> Option<&FetchMetadata> {
+        self.metadata.as_ref()
+    }
+
+    /// Attaches the `Sec-Fetch-*` metadata the request sends.
+    pub fn with_fetch_metadata(mut self, metadata: FetchMetadata) -> Self {
+        self.metadata = Some(metadata);
+        self
+    }
+
     /// Replaces the URL, as a redirect does.
     pub(crate) fn set_url(&mut self, url: Url) {
         self.url = url;
+    }
+
+    /// Updates the `Sec-Fetch-Site` value after a redirect to the new URL.
+    pub(crate) fn redirect_metadata(&mut self) {
+        let Self { metadata, url, .. } = self;
+        if let Some(metadata) = metadata.as_mut() {
+            metadata.redirect_to(url);
+        }
     }
 
     /// Replaces the method.
@@ -223,7 +244,9 @@ impl HttpRequest {
     /// `Host`, `Connection: keep-alive` and `Accept-Encoding` are added when
     /// the page set no value for them, and `Content-Length` follows the body
     /// when there is no explicit length and no transfer coding. A request with
-    /// a `Range` field asks for `Accept-Encoding: identity`.
+    /// a `Range` field asks for `Accept-Encoding: identity`. A request with
+    /// `Sec-Fetch-*` metadata sends those fields instead of any pair the page
+    /// set with the same prefix.
     ///
     /// # Errors
     ///
@@ -250,6 +273,12 @@ impl HttpRequest {
         for (name, value) in &self.headers {
             if name.is_empty() || !name.bytes().all(is_token) {
                 return Err(HttpError::InvalidRequest("header name is not a token"));
+            }
+            if self.metadata.is_some()
+                && name.len() >= 10
+                && name[..10].eq_ignore_ascii_case("sec-fetch-")
+            {
+                continue;
             }
             // A value is a byte string: one code point below `0x100` is one
             // byte, so a page that set `\xe9` sends the byte `0xe9`, not its
@@ -297,6 +326,13 @@ impl HttpRequest {
                 head.extend_from_slice(b"Accept-Encoding: identity\r\n");
             } else {
                 head.extend_from_slice(b"Accept-Encoding: gzip, deflate, br, zstd\r\n");
+            }
+        }
+        if let Some(metadata) = self.metadata.as_ref() {
+            // The Fetch Metadata standard sends these fields only to a
+            // potentially trustworthy URL, such as `https:` or loopback.
+            if crate::mixed::is_potentially_trustworthy_url(self.url.as_str()) {
+                metadata.write(&mut head, self.mode, self.credentials);
             }
         }
         if !self.body.is_empty() && !has_length && !has_coding {

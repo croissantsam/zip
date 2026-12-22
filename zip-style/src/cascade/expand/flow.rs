@@ -71,11 +71,14 @@ pub(super) fn expand<'v>(
             let mut shrink = None;
             let mut basis = None;
             for word in value.split_whitespace() {
-                if let Some(found) = value::number(word) {
+                let numeric = value::number(word).is_some()
+                    || word.eq_ignore_ascii_case("calc(infinity)")
+                    || word.eq_ignore_ascii_case("calc(-infinity)");
+                if numeric {
                     if grow.is_none() {
-                        grow = Some(found);
+                        grow = Some(word);
                     } else if shrink.is_none() {
-                        shrink = Some(found);
+                        shrink = Some(word);
                     } else if basis.is_none() && word.trim().parse::<f32>() == Ok(0.0) {
                         // A unitless zero is a valid `flex-basis` length.
                         basis = Some(word);

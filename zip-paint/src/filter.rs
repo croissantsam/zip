@@ -4,6 +4,7 @@ use crate::RgbaImage;
 use crate::rect::Rect;
 
 mod spatial;
+pub(crate) mod svg;
 use zip_layout::{BlendMode, FilterOp};
 
 /// Number of pixels a filter of `sigma` spreads past its source box.
@@ -120,7 +121,8 @@ pub(crate) fn composite_layer(
     ops: &[FilterOp; 4],
     blend: BlendMode,
     opacity: f32,
-    mask: Option<(&zip_layout::Gradient, f32, zip_layout::CornerShape)>,
+    mask: Option<(&zip_layout::Gradient, f32, zip_layout::CornerShape, bool)>,
+    mask_image: Option<(&RgbaImage, bool)>,
     over_backdrop: bool,
 ) {
     let left = i64::from(region.x).max(0);
@@ -129,7 +131,7 @@ pub(crate) fn composite_layer(
     let bottom = (i64::from(region.y) + i64::from(region.height)).min(i64::from(image.height()));
     let prepared = spatial::prepare(layer, region, ops);
     let painted = prepared.as_ref().unwrap_or(layer);
-    let mask_layer = mask.map(|(gradient, radius, shape)| {
+    let mask_layer = mask.map(|(gradient, radius, shape, _)| {
         let bounds = Rect {
             x: frame.x,
             y: frame.y,
@@ -160,9 +162,39 @@ pub(crate) fn composite_layer(
                 under
             };
             let mut source = pixel;
-            if let Some(Some(canvas)) = &mask_layer {
-                let alpha = canvas.pixel(x as u32, y as u32).map_or(0, |p| p[3]);
-                source[3] = ((u32::from(source[3]) * u32::from(alpha) + 127) / 255) as u8;
+            if let Some((canvas, luminance)) = mask_image {
+                let Some(pixel) = canvas.pixel(x as u32, y as u32) else {
+                    continue;
+                };
+                let alpha = if luminance {
+                    let alpha = f32::from(pixel[3]) / 255.0;
+                    let luma = (0.2126 * f32::from(pixel[0])
+                        + 0.7152 * f32::from(pixel[1])
+                        + 0.0722 * f32::from(pixel[2]))
+                        / 255.0;
+                    (luma * alpha * 255.0).round() as u32
+                } else {
+                    u32::from(pixel[3])
+                };
+                source[3] = ((u32::from(source[3]) * alpha + 127) / 255) as u8;
+                if source[3] == 0 {
+                    continue;
+                }
+            } else if let Some(Some(canvas)) = &mask_layer {
+                let luminance = mask.is_some_and(|(_, _, _, luminance)| luminance);
+                let alpha = canvas.pixel(x as u32, y as u32).map_or(0, |p| {
+                    if luminance {
+                        let luma = (0.2126 * f32::from(p[0])
+                            + 0.7152 * f32::from(p[1])
+                            + 0.0722 * f32::from(p[2]))
+                            / 255.0;
+                        let alpha = f32::from(p[3]) / 255.0;
+                        (luma * alpha * 255.0).round() as u32
+                    } else {
+                        u32::from(p[3])
+                    }
+                });
+                source[3] = ((u32::from(source[3]) * alpha + 127) / 255) as u8;
                 if source[3] == 0 {
                     continue;
                 }
@@ -221,7 +253,20 @@ fn filter_color(pixel: [u8; 4], ops: &[FilterOp; 4]) -> [u8; 4] {
     let mut alpha = f32::from(pixel[3]) / 255.0;
     for op in ops {
         match *op {
-            FilterOp::None | FilterOp::Blur(_) | FilterOp::DropShadow { .. } => {}
+            FilterOp::None
+            | FilterOp::Blur(_)
+            | FilterOp::DropShadow { .. }
+            | FilterOp::Flood { .. }
+            | FilterOp::Offset { .. }
+            | FilterOp::SvgBlur { .. }
+            | FilterOp::ColorMatrix { .. }
+            | FilterOp::Composite { .. }
+            | FilterOp::Merge { .. }
+            | FilterOp::Blend { .. }
+            | FilterOp::Morphology { .. }
+            | FilterOp::Tile { .. }
+            | FilterOp::SvgDropShadow { .. }
+            | FilterOp::DisplacementMap { .. } => {}
             FilterOp::Brightness(factor) => {
                 color = color.map(|channel| (channel * factor).clamp(0.0, 1.0));
             }

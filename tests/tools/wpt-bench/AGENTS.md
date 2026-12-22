@@ -34,14 +34,23 @@ passes at the pinned WPT revision.
 
 - The manifest stays outside `tests/wpt`, which is read-only.
 - Every browser runs the same URL of the same server, at the same viewport.
-- Only files that Zip passes at the pin enter the manifest.
+- Only files that both Zip and Chromium pass at the pin enter the manifest.
+- Every browser and file is measured `runs` times (default 3) and the record
+  keeps the median wall time, peak memory and Zip counters, plus the minimum
+  and maximum wall time.
+- The WPT verdict is recorded next to the figures: for Zip from
+  `zip-wpt-harness` over the same checkout, for Chromium from the
+  `testharness.js` result table in the dumped DOM. A page with no result rows
+  is `unknown`.
+- Chromium runs with a 3 second virtual time budget so the test scripts finish
+  before `--dump-dom`.
 - Browsers run one after another, so they never share CPU or memory.
 - Each browser measurement is a fresh child process. Peak RSS comes from
   `/usr/bin/time` (`-l` on macOS, `-v` on Linux) when the tool exists.
 - The Zip child measures the same work for every file: navigate over the
   network, wait for `complete`, render the viewport once, read `PageMetrics`.
 - Page scripts are not run by the Zip worker yet. The WPT test scripts run in
-  `zip-wpt-harness`, not here.
+  `zip-wpt-harness`, which gives the Zip WPT verdict and script-mode check.
 - A browser that is missing on the machine gives the status `unavailable`, not
   a failure.
 - Chromium gets `--host-resolver-rules` that map the WPT hosts to loopback.
@@ -62,6 +71,7 @@ passes at the pinned WPT revision.
 
 ```sh
 cargo run -p zip-wpt-bench
-cargo run -p zip-wpt-bench -- --browsers zip,chromium --out target/bench.tsv
+cargo run -p zip-wpt-bench -- --runs 1 --out target/bench.tsv
+cargo run -p zip-wpt-bench -- --browsers zip --out target/bench.zip.tsv
 cargo clippy -p zip-wpt-bench --all-targets --no-deps -- -D warnings
 ```

@@ -127,6 +127,26 @@ export function cssFetcher(): CssFetcher | null {
     : null;
 }
 
+function cssOriginOf(value: string): string {
+  try {
+    var parsed = new globalThis.URL(value);
+    return parsed.origin;
+  } catch (error) {
+    return '';
+  }
+}
+
+function cssMimeAllowed(page: unknown, url: unknown, contentType: unknown): boolean {
+  var pageOrigin = cssOriginOf(typeof page === 'string' ? page : '');
+  var sheetOrigin = cssOriginOf(typeof url === 'string' ? url : '');
+  if (pageOrigin === '' || sheetOrigin === '' || pageOrigin === sheetOrigin) return true;
+  var essence = String(contentType === null || contentType === undefined ? '' : contentType)
+    .split(';')[0]!
+    .trim()
+    .toLowerCase();
+  return essence === 'text/css';
+}
+
 export function loadCssResource(url: string, referrer: unknown, policy: unknown): Promise<unknown> {
   var fetcher = cssFetcher();
   if (fetcher === null) return Promise.resolve();
@@ -176,6 +196,17 @@ export function loadCssSheet(
   };
   if (element !== undefined && element !== null) {
     init.__zipCSPElement = element;
+    // A link with a `crossorigin` attribute asks through the CORS protocol.
+    try {
+      if (
+        typeof (element as { getAttribute?: unknown }).getAttribute === 'function' &&
+        (element as { getAttribute: (name: string) => string | null }).getAttribute(
+          'crossorigin',
+        ) !== null
+      ) {
+        init.mode = 'cors';
+      }
+    } catch (error) {}
   }
   try {
     return fetcher(url, init)
@@ -183,6 +214,10 @@ export function loadCssSheet(
         if (!response || response.ok === false) return null;
         var sheetPolicy = cssResponsePolicy(response, policy as string | null | undefined);
         var finalUrl = typeof response.url === 'string' && response.url !== '' ? response.url : url;
+        var contentType = response.headers && typeof response.headers.get === 'function'
+          ? response.headers.get('content-type')
+          : null;
+        if (!cssMimeAllowed(referrer, finalUrl, contentType)) return null;
         return response.text!().then(function (text) {
           return {
             text: text === null || text === undefined ? '' : String(text),
@@ -207,6 +242,16 @@ export function loadCssSheetSync(
 ): { text: string; url: string; policy: string } | null {
   if (typeof zipHost.__zipFetchSync !== 'function') return null;
   var current = url;
+  // A link with a `crossorigin` attribute asks through the CORS protocol.
+  var cors = false;
+  try {
+    if (element && typeof (element as { getAttribute?: unknown }).getAttribute === 'function') {
+      cors =
+        (element as { getAttribute: (name: string) => string | null }).getAttribute(
+          'crossorigin',
+        ) !== null;
+    }
+  } catch (error) {}
   for (var hops = 0; hops < 20; hops++) {
     var answer = zipHost.__zipFetchSync(
       'GET',
@@ -218,10 +263,11 @@ export function loadCssSheetSync(
       policy || '',
       '',
       'omit',
-      'no-cors',
+      cors ? 'cors' : 'no-cors',
       false,
       false,
       referrer || '',
+      'style',
     );
     if (!answer) return null;
     var answerRow = answer as unknown[];
@@ -251,6 +297,16 @@ export function loadCssSheetSync(
       continue;
     }
     if (status < 200 || status >= 300) return null;
+    var syncContentType = '';
+    var syncHeaders = String(answerRow[3] || '').split('\n');
+    for (var headerRow = 0; headerRow < syncHeaders.length; headerRow++) {
+      var syncParts = syncHeaders[headerRow]!.split('\u0000');
+      if (syncParts.length >= 2 && syncParts[0]!.toLowerCase() === 'content-type') {
+        syncContentType = syncParts.slice(1).join('\u0000');
+        break;
+      }
+    }
+    if (!cssMimeAllowed(referrer, current, syncContentType)) return null;
     return {
       text: String(answerRow[4] || ''),
       url: current,

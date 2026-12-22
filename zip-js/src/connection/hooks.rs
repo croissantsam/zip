@@ -25,7 +25,7 @@ pub(crate) fn image_attribute_changed(scope: &mut PinScope<'_, '_>, node: NodeId
             .node(node)
             .and_then(|node| node.data().as_element())
             .is_some_and(|element| {
-                matches!(element.name(), "img" | "source")
+                matches!(element.name(), "img" | "source" | "audio" | "video")
                     || (element.name() == "image" && element.namespace() == zip_dom::Namespace::Svg)
                     || (element.name() == "use" && element.namespace() == zip_dom::Namespace::Svg)
             })

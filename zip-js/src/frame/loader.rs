@@ -14,6 +14,13 @@ pub(super) fn frame_request(
     let content_type = arguments.get(4).to_rust_string_lossy(scope);
     let body = arguments.get(5).to_rust_string_lossy(scope);
     let required_csp = arguments.get(6).to_rust_string_lossy(scope);
+    let destination_value = arguments.get(7);
+    let destination = if destination_value.is_string() {
+        destination_value.to_rust_string_lossy(scope)
+    } else {
+        String::new()
+    };
+    let user_activated = arguments.get(8).is_true();
     crate::FrameRequest {
         url,
         referrer: (!page.is_empty()).then_some(page),
@@ -30,6 +37,12 @@ pub(super) fn frame_request(
         content_type: (!content_type.is_empty()).then_some(content_type),
         body: body.chars().map(|character| character as u8).collect(),
         required_csp: (!required_csp.is_empty()).then_some(required_csp),
+        destination: if destination.is_empty() {
+            "document".to_owned()
+        } else {
+            destination
+        },
+        user_activated,
     }
 }
 
@@ -186,6 +199,9 @@ pub(super) fn load_frame_script_source(
                     policy
                 }
             },
+            credentials: "same-origin".to_owned(),
+            destination: "script".to_owned(),
+            mode: "no-cors".to_owned(),
         };
         crate::load_script_resource(&request).map(|source| source.text)
     };

@@ -55,7 +55,7 @@ impl PseudoClass {
             Self::Empty => facts.is_empty(node),
             Self::Root => facts.is_document_element(node),
             Self::Host => facts.is_shadow_host(node),
-            Self::Link => {
+            Self::Link(_) => {
                 facts.local_name(node).is_some_and(|name| {
                     name.eq_ignore_ascii_case("a") || name.eq_ignore_ascii_case("area")
                 }) && facts.attribute(node, "href").is_some()
@@ -73,12 +73,12 @@ impl PseudoClass {
                     .iter()
                     .any(|language| language_matches(value, language))
             }),
-            Self::PseudoElement(_) => false,
+            Self::PseudoElement(_) | Self::PseudoElementNamed { .. } => false,
             Self::Has(has) => has
                 .selectors()
                 .iter()
                 .any(|selector| matches_in_subtree(facts, node, selector, scope, Some(node))),
-            Self::Never => false,
+            Self::Named { .. } => false,
         }
     }
 }
@@ -104,12 +104,19 @@ fn language_of<F: ElementFacts>(facts: &F, node: F::Node) -> Option<&str> {
 /// Returns true when a `lang` value fits one argument of `:lang()`.
 ///
 /// The value matches when it is the language, or when it starts with it and a
-/// dash, so `:lang(en)` matches `en-US`.
+/// dash, so `:lang(en)` matches `en-US`. Extended language range filtering
+/// rejects a next subtag longer than eight characters, so `:lang(fr)` does not
+/// match `fr-ninechars`.
 fn language_matches(value: &str, language: &str) -> bool {
     value.eq_ignore_ascii_case(language)
         || (value.len() > language.len()
             && value.as_bytes()[..language.len()].eq_ignore_ascii_case(language.as_bytes())
-            && value.as_bytes()[language.len()] == b'-')
+            && value.as_bytes()[language.len()] == b'-'
+            && {
+                let next = &value[language.len() + 1..];
+                let length = next.find('-').unwrap_or(next.len());
+                length <= 8
+            })
 }
 
 /// Returns true when an anchored selector of `:has()` matches beside `subject`.

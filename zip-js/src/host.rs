@@ -25,6 +25,12 @@ pub struct FrameRequest {
     pub body: Vec<u8>,
     /// The `Sec-Required-CSP` value the navigation carries, if any.
     pub required_csp: Option<String>,
+    /// The `Sec-Fetch-Dest` value of the request: `document`, `iframe`,
+    /// `frame`, `object` or `embed`. An empty string means `document`.
+    pub destination: String,
+    /// Whether user activation started the navigation, which adds
+    /// `Sec-Fetch-User: ?1`.
+    pub user_activated: bool,
 }
 
 /// The text and response metadata of a frame resource a host loads.
@@ -73,6 +79,10 @@ pub struct ScriptSource {
     pub referrer_policy: Option<String>,
     /// URL of the response after redirects, or empty when the host does not know it.
     pub url: String,
+    /// Every URL of the redirect chain in request order, ending with `url`.
+    pub url_list: Vec<String>,
+    /// The `Access-Control-Allow-Origin` field of the response, if it has one.
+    pub allow_origin: Option<String>,
     /// The `Content-Security-Policy` field of the response, if it has one.
     pub csp: Option<String>,
 }
@@ -86,6 +96,12 @@ pub struct ScriptRequest {
     pub referrer: Option<String>,
     /// The referrer policy to apply, such as `no-referrer`.
     pub referrer_policy: String,
+    /// The credentials mode, such as `same-origin`, `omit` or `include`.
+    pub credentials: String,
+    /// The fetch destination, such as `script`, `worker` or `audioworklet`.
+    pub destination: String,
+    /// The fetch mode, such as `no-cors`, `cors` or `same-origin`.
+    pub mode: String,
 }
 
 /// The function a host gives to load the source of an external script.

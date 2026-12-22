@@ -571,8 +571,9 @@ pub(super) fn relayout_stretched(
     let Some(root) = flow.boxes.get(item.start) else {
         return item.height;
     };
+    let margin_left = horizontal(styles.get(item.node), item.main, 0.0).margin_left;
     let parent = ContentRect {
-        x: root.x - item.metrics.margin_left,
+        x: root.x - margin_left,
         y: content.y,
         width: item.main,
         height: content.height,
@@ -708,6 +709,15 @@ fn align_items(
                             relayout_stretched(
                                 document, styles, flow, items, index, target, content, containing,
                             );
+                            // A keyword width limit wins over the block pass's
+                            // numeric clamp, so restore the flex main size.
+                            let item = items[index];
+                            if let Some(block) = flow.boxes.get_mut(item.start) {
+                                let target = item.main + item.metrics.horizontal_edges();
+                                if (block.width - target).abs() > 0.5 {
+                                    block.width = target;
+                                }
+                            }
                             end = item_end(flow, items, index);
                         }
                     }

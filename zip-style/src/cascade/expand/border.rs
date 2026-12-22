@@ -21,6 +21,13 @@ pub(super) fn expand<'v>(
         {
             return Some(1);
         }
+        if property == PropertyId::BorderColor
+            && parts
+                .iter()
+                .any(|part| !super::super::color::is_color(part))
+        {
+            return Some(1);
+        }
         let properties = match property {
             PropertyId::BorderWidth => [
                 PropertyId::BorderTopWidth,

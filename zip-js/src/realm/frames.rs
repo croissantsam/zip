@@ -60,6 +60,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::worker::install(scope)?;
             crate::window::install(scope)?;
             crate::broadcast::install(scope)?;
+            crate::locks::install(scope)?;
             crate::history::install(scope)?;
             crate::abort::install(scope)?;
             crate::observable::install_lazy(scope)?;
@@ -149,7 +150,8 @@ pub(crate) fn eval_module_in_frame_realm(
     };
     let context = FRAME_REALMS.with(|cell| Local::new(scope, &cell.borrow()[index].1));
     let scope = &mut v8::ContextScope::new(scope, context);
-    if let Err(error) = crate::es_modules::evaluate_module(scope, source, base, page, policy)
+    if let Err(error) =
+        crate::es_modules::evaluate_module(scope, source, base, page, policy, "same-origin")
         && std::env::var_os("ZIP_HARNESS_DEBUG").is_some()
     {
         eprintln!("frame module error: {error}");

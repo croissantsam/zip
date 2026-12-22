@@ -41,6 +41,25 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     }
   }
   var pageUrl = referrerPageUrl();
+  // An empty popup window inherits the origin of the page that opened it, so a
+  // navigation from the popup has that page as its client.
+  if (pageUrl === '' || pageUrl === 'about:blank' || pageUrl === 'about:srcdoc') {
+    var inheritingOpener = frame.__zipPopupOpener as
+      | { location?: { href?: unknown } }
+      | null
+      | undefined;
+    if (inheritingOpener !== null && inheritingOpener !== undefined) {
+      var openerHref = inheritingOpener.location && inheritingOpener.location.href;
+      if (
+        typeof openerHref === 'string' &&
+        openerHref !== '' &&
+        openerHref !== 'about:blank' &&
+        openerHref !== 'about:srcdoc'
+      ) {
+        pageUrl = openerHref;
+      }
+    }
+  }
   try {
     if (
       typeof frame.__zipNavigationReferrerUrl === 'string' &&
@@ -177,6 +196,13 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
       frame.__zipCspBlocked = true;
     } catch (error) {}
   }
+  // A popup window is held by a hidden `iframe`, but its request is a
+  // top-level navigation of a document.
+  var popupFrame =
+    (frame as unknown as { __zipPopup?: boolean }).__zipPopup === true ||
+    ((frame as unknown as { __zipPopupOpener?: unknown }).__zipPopupOpener !== undefined &&
+      (frame as unknown as { __zipPopupOpener?: unknown }).__zipPopupOpener !== null);
+  var frameDestination = popupFrame ? 'document' : frame.localName;
   var content =
     !frameCspBlocked &&
     typeof zipHost.__zipLoadFrameResource === 'function' &&
@@ -192,6 +218,8 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
             submission.contentType,
             submission.body,
             requiredCsp,
+            frameDestination,
+            windowState(globalThis)['userActivationActive'] === true,
           ) as FrameResource)
         : (zipHost.__zipLoadFrameResource(
             loadUrl,
@@ -201,6 +229,8 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
             undefined,
             undefined,
             requiredCsp,
+            frameDestination,
+            windowState(globalThis)['userActivationActive'] === true,
           ) as FrameResource)
       : null;
   var text;

@@ -25,9 +25,12 @@ pub(super) fn run(
     flow: &mut Flow<'_>,
 ) -> f32 {
     let table_style = table_node.and_then(|node| styles.get(node));
-    let collapsed = borders::is_collapsed(table_style)
+    // An anonymous table box has no node of its own: it takes the inherited
+    // `border-collapse` and `border-spacing` of its parent through its children.
+    let inherited = table_style.or_else(|| children.first().and_then(|node| styles.get(*node)));
+    let collapsed = borders::is_collapsed(inherited)
         .then(|| borders::resolve_borders(styles, model, table_node));
-    let (space_h, space_v) = model::spacing(table_style, content.width);
+    let (space_h, space_v) = model::spacing(inherited, content.width);
     let metrics = horizontal(table_style, content.width, 0.0);
     let grid_x0 = match &collapsed {
         Some(collapsed) => {

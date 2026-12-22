@@ -21,20 +21,33 @@ struct RuntimeStyle {
 /// Returns the marker suffix of a built-in style.
 fn builtin_suffix(name: &str) -> &'static str {
     match name {
-        "decimal"
-        | "decimal-leading-zero"
-        | "lower-alpha"
-        | "upper-alpha"
-        | "lower-latin"
-        | "upper-latin"
-        | "lower-roman"
-        | "upper-roman"
-        | "armenian"
-        | "lower-armenian"
-        | "upper-armenian"
-        | "georgian"
-        | "lower-greek" => ".",
-        _ => "",
+        "cjk-decimal"
+        | "cjk-earthly-branch"
+        | "cjk-heavenly-stem"
+        | "cjk-ideographic"
+        | "hiragana"
+        | "hiragana-iroha"
+        | "katakana"
+        | "katakana-iroha"
+        | "japanese"
+        | "japanese-formal"
+        | "japanese-informal"
+        | "simp-chinese"
+        | "simp-chinese-formal"
+        | "simp-chinese-informal"
+        | "trad-chinese"
+        | "trad-chinese-formal"
+        | "trad-chinese-informal" => "、",
+        "korean-hangul"
+        | "korean-hangul-formal"
+        | "korean-hanja"
+        | "korean-hanja-formal"
+        | "korean-hanja-informal" => ", ",
+        "disc" | "circle" | "square" | "disclosure-open" | "disclosure-closed" | "tally-mark"
+        | "cjk-tally-mark" => " ",
+        "ethiopic-numeric" => "/ ",
+        "nko-ordinal" => " - ",
+        _ => ". ",
     }
 }
 
@@ -62,9 +75,29 @@ fn from_builtin(def: &StyleDef) -> RuntimeStyle {
     }
 }
 
+/// Reports whether a custom style takes part in an `extends` cycle.
+fn extends_cycle(name: &str) -> bool {
+    let mut current = name.to_owned();
+    for _ in 0..16 {
+        let Some(custom) = registry::lookup(&current) else {
+            return false;
+        };
+        match &custom.system {
+            Some(CustomSystem::Extends(parent)) => {
+                if parent == name {
+                    return true;
+                }
+                current = parent.clone();
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
 /// Resolves one style name, custom first and built-in second.
 fn resolve_style(name: &str) -> Option<RuntimeStyle> {
-    resolve_depth(name, 0)
+    resolve_depth(name.trim(), 0)
 }
 
 /// Resolves one style name with a recursion depth limit for `extends`.
@@ -81,7 +114,13 @@ fn resolve_depth(name: &str, depth: usize) -> Option<RuntimeStyle> {
 /// Resolves one custom style, folding the `extends` base when present.
 fn resolve_custom(custom: &CustomStyle, depth: usize) -> Option<RuntimeStyle> {
     let extends = match &custom.system {
-        Some(CustomSystem::Extends(parent)) => Some(parent.clone()),
+        Some(CustomSystem::Extends(parent)) => {
+            if extends_cycle(&custom.name) {
+                Some("decimal".to_owned())
+            } else {
+                Some(parent.clone())
+            }
+        }
         _ => None,
     };
     let mut base = if let Some(parent) = &extends {
@@ -97,7 +136,7 @@ fn resolve_custom(custom: &CustomStyle, depth: usize) -> Option<RuntimeStyle> {
             fallback: "decimal".to_owned(),
             pad: (0, String::new()),
             prefix: String::new(),
-            suffix: String::new(),
+            suffix: ". ".to_owned(),
         }
     };
     base.name = custom.name.clone();
@@ -139,8 +178,6 @@ fn resolve_custom(custom: &CustomStyle, depth: usize) -> Option<RuntimeStyle> {
     }
     if let Some(suffix) = &custom.suffix {
         base.suffix = suffix.clone();
-    } else if extends.is_none() {
-        base.suffix = String::new();
     }
     Some(base)
 }
@@ -149,7 +186,12 @@ fn resolve_custom(custom: &CustomStyle, depth: usize) -> Option<RuntimeStyle> {
 fn uses_negative(style: &RuntimeStyle) -> bool {
     matches!(
         style.system,
-        System::Numeric | System::Alphabetic | System::Symbolic | System::Additive
+        System::Numeric
+            | System::Alphabetic
+            | System::Symbolic
+            | System::Additive
+            | System::ComplexCjk
+            | System::Ethiopic
     )
 }
 
@@ -163,6 +205,8 @@ fn ranges(style: &RuntimeStyle) -> Vec<(i32, i32)> {
         System::Cyclic | System::Fixed(_) | System::Numeric => vec![(-infinite, infinite)],
         System::Alphabetic | System::Symbolic => vec![(1, infinite)],
         System::Additive => vec![(0, infinite)],
+        System::ComplexCjk => vec![(i32::MIN, i32::MAX)],
+        System::Ethiopic => vec![(1, i32::MAX)],
     }
 }
 
@@ -173,24 +217,33 @@ fn in_range(style: &RuntimeStyle, value: i32) -> bool {
         .any(|(low, high)| value >= *low && value <= *high)
 }
 
+/// Parses the `symbols()` function notation into a runtime style, if present.
+fn symbols_function_style(raw: &str) -> Option<RuntimeStyle> {
+    let lower = raw.to_ascii_lowercase();
+    let rest = lower.strip_prefix("symbols(")?;
+    if !rest.ends_with(')') {
+        return None;
+    }
+    let open = raw.find('(')?;
+    let close = raw.rfind(')')?;
+    if close <= open || !raw[close + 1..].trim().is_empty() {
+        return None;
+    }
+    Some(parse_symbols_function(&raw[open + 1..close]))
+}
+
 /// Formats a counter value in one counter style, without prefix or suffix.
 pub(super) fn format_counter(value: i32, style: &str) -> String {
-    let lower = style.trim().to_ascii_lowercase();
-    if lower == "ethiopic-numeric" {
-        if value >= 1 {
-            return ethiopic(value).unwrap_or_else(|| value.to_string());
-        }
-        return value.to_string();
-    }
-    let symbols_style = lower
-        .strip_prefix("symbols(")
-        .and_then(|rest| rest.strip_suffix(')'))
-        .map(parse_symbols_function);
-    let mut current = match symbols_style {
+    let raw = style.trim();
+
+    let mut current = match symbols_function_style(raw) {
         Some(style) => style,
-        None => match resolve_style(&lower) {
+        None => match resolve_style(raw) {
             Some(style) => style,
-            None => return value.to_string(),
+            None => match resolve_style("decimal") {
+                Some(style) => style,
+                None => return value.to_string(),
+            },
         },
     };
     for _ in 0..16 {
@@ -247,14 +300,14 @@ fn parse_symbols_function(body: &str) -> RuntimeStyle {
     RuntimeStyle {
         name: "symbols()".to_owned(),
         system,
-        symbols: registry::parse_symbols(rest),
+        symbols: registry::parse_symbol_list(rest).unwrap_or_default(),
         additive: Vec::new(),
         range: Vec::new(),
         negative: ("-".to_owned(), String::new()),
         fallback: "decimal".to_owned(),
         pad: (0, String::new()),
         prefix: String::new(),
-        suffix: String::new(),
+        suffix: " ".to_owned(),
     }
 }
 
@@ -279,45 +332,23 @@ pub(super) fn format_marker(value: i32, style: &str) -> String {
         }
         return String::new();
     }
-    let lower = raw.to_ascii_lowercase();
-    let resolved = resolve_style(&lower);
+    let resolved = symbols_function_style(raw).or_else(|| resolve_style(raw));
     let (prefix, suffix) = resolved
         .as_ref()
         .map_or(("".to_owned(), ". ".to_owned()), |style| {
-            let mut suffix = style.suffix.clone();
-            if style.prefix.is_empty()
-                && matches!(
-                    lower.as_str(),
-                    "decimal"
-                        | "decimal-leading-zero"
-                        | "lower-alpha"
-                        | "upper-alpha"
-                        | "lower-latin"
-                        | "upper-latin"
-                        | "lower-roman"
-                        | "upper-roman"
-                        | "armenian"
-                        | "lower-armenian"
-                        | "upper-armenian"
-                        | "georgian"
-                        | "lower-greek"
-                )
-            {
-                suffix.push(' ');
-            }
-            (style.prefix.clone(), suffix)
+            (style.prefix.clone(), style.suffix.clone())
         });
-    let core = format_counter(value, &lower);
+    let core = format_counter(value, raw);
     format!("{prefix}{core}{suffix}")
 }
 
 /// Formats one value with the algorithm and descriptors of one style.
 fn format_style(style: &RuntimeStyle, value: i32) -> Option<String> {
     let negative = value < 0 && uses_negative(style);
-    let magnitude = if negative {
-        value.unsigned_abs().min(i32::MAX as u32) as i32
+    let magnitude: i64 = if negative {
+        i64::from(value).abs()
     } else {
-        value
+        i64::from(value)
     };
     let mut text = match style.system {
         System::Cyclic => cyclic(style, value)?,
@@ -326,12 +357,21 @@ fn format_style(style: &RuntimeStyle, value: i32) -> Option<String> {
         System::Alphabetic => alphabetic(style, magnitude)?,
         System::Numeric => numeric(style, magnitude)?,
         System::Additive => additive(style, magnitude)?,
+        System::ComplexCjk => complex_cjk(&style.name, magnitude)?,
+        System::Ethiopic => ethiopic(magnitude)?,
     };
+    if style.name == "nko-ordinal" {
+        if magnitude % 10 == 1 {
+            text.push('\u{0307}');
+        } else {
+            text.push('\u{0323}');
+        }
+    }
     let pad_length = style.pad.0 as usize;
     if pad_length > 0 && !style.pad.1.is_empty() {
-        let mut width = text.chars().count();
+        let mut width = display_length(&text);
         if negative {
-            width += style.negative.0.chars().count() + style.negative.1.chars().count();
+            width += display_length(&style.negative.0) + display_length(&style.negative.1);
         }
         if width < pad_length {
             let mut padded = style.pad.1.repeat(pad_length - width);
@@ -343,6 +383,25 @@ fn format_style(style: &RuntimeStyle, value: i32) -> Option<String> {
         text = format!("{}{}{}", style.negative.0, text, style.negative.1);
     }
     Some(text)
+}
+
+/// Counts the visible characters of a string, ignoring combining marks.
+fn display_length(text: &str) -> usize {
+    text.chars()
+        .filter(|character| !is_combining(*character))
+        .count()
+}
+
+/// Reports whether a character is a combining mark.
+fn is_combining(character: char) -> bool {
+    matches!(
+        u32::from(character),
+        0x0300..=0x036F
+            | 0x1AB0..=0x1AFF
+            | 0x1DC0..=0x1DFF
+            | 0x20D0..=0x20FF
+            | 0xFE20..=0xFE2F
+    )
 }
 
 /// Cycles through the symbols of a style.
@@ -367,15 +426,14 @@ fn fixed(style: &RuntimeStyle, value: i32, start: i32) -> Option<String> {
 }
 
 /// Repeats a symbol as the symbolic system says.
-fn symbolic(style: &RuntimeStyle, value: i32) -> Option<String> {
+fn symbolic(style: &RuntimeStyle, value: i64) -> Option<String> {
     let symbols = &style.symbols;
     if symbols.is_empty() || value <= 0 {
         return None;
     }
     let count = symbols.len() as i64;
-    let value64 = i64::from(value);
-    let index = ((value64 - 1) % count) as usize;
-    let rounds = (value64 - 1) / count + 1;
+    let index = ((value - 1) % count) as usize;
+    let rounds = (value - 1) / count + 1;
     if rounds > 1024 {
         return None;
     }
@@ -384,13 +442,13 @@ fn symbolic(style: &RuntimeStyle, value: i32) -> Option<String> {
 }
 
 /// Formats a value as bijective digits of an alphabetic style.
-fn alphabetic(style: &RuntimeStyle, value: i32) -> Option<String> {
+fn alphabetic(style: &RuntimeStyle, value: i64) -> Option<String> {
     let symbols = &style.symbols;
     if symbols.is_empty() || value <= 0 {
         return None;
     }
     let count = symbols.len() as i64;
-    let mut remaining = i64::from(value);
+    let mut remaining = value;
     let mut out = String::new();
     for _ in 0..256 {
         if remaining <= 0 {
@@ -409,7 +467,7 @@ fn alphabetic(style: &RuntimeStyle, value: i32) -> Option<String> {
 }
 
 /// Formats a value as positional digits of a numeric style.
-fn numeric(style: &RuntimeStyle, value: i32) -> Option<String> {
+fn numeric(style: &RuntimeStyle, value: i64) -> Option<String> {
     let symbols = &style.symbols;
     if symbols.is_empty() {
         return None;
@@ -417,8 +475,8 @@ fn numeric(style: &RuntimeStyle, value: i32) -> Option<String> {
     if value == 0 {
         return symbols.first().cloned();
     }
-    let count = i64::from(symbols.len() as i32);
-    let mut remaining = i64::from(value);
+    let count = symbols.len() as i64;
+    let mut remaining = value;
     let mut out = String::new();
     for _ in 0..256 {
         if remaining <= 0 {
@@ -436,12 +494,15 @@ fn numeric(style: &RuntimeStyle, value: i32) -> Option<String> {
 }
 
 /// Formats a value with the additive tuples of a style.
-fn additive(style: &RuntimeStyle, value: i32) -> Option<String> {
+fn additive(style: &RuntimeStyle, value: i64) -> Option<String> {
     let tuples = &style.additive;
-    if tuples.is_empty() && value == 0 {
-        return Some(String::new());
+    if value == 0 {
+        if let Some((_, symbol)) = tuples.iter().find(|(amount, _)| *amount == 0) {
+            return Some(symbol.clone());
+        }
+        return None;
     }
-    let mut remaining = i64::from(value);
+    let mut remaining = value;
     let mut out = String::new();
     for (amount, symbol) in tuples {
         if *amount <= 0 {
@@ -457,17 +518,7 @@ fn additive(style: &RuntimeStyle, value: i32) -> Option<String> {
         }
     }
     if remaining != 0 {
-        if value == 0 {
-            if let Some((_, symbol)) = tuples.iter().find(|(amount, _)| *amount == 0) {
-                return Some(symbol.clone());
-            }
-        }
         return None;
-    }
-    if out.is_empty() {
-        if let Some((_, symbol)) = tuples.iter().find(|(amount, _)| *amount == 0) {
-            return Some(symbol.clone());
-        }
     }
     Some(out)
 }
@@ -479,8 +530,8 @@ const ETHIOPIC_HUNDRED: char = '\u{137B}';
 const ETHIOPIC_TEN_THOUSAND: char = '\u{137C}';
 
 /// Formats a positive value in the ethiopic-numeric counter style.
-fn ethiopic(value: i32) -> Option<String> {
-    if value <= 0 {
+fn ethiopic(value: i64) -> Option<String> {
+    if value <= 0 || value > i64::from(i32::MAX) {
         return None;
     }
     if value == 1 {
@@ -521,4 +572,190 @@ fn ethiopic(value: i32) -> Option<String> {
     }
     parts.reverse();
     Some(parts.concat())
+}
+
+/// The formal or informal East Asian numbering form of one style.
+#[derive(Clone, Copy, PartialEq)]
+enum CjkForm {
+    ChineseInformal,
+    ChineseFormal,
+    JapaneseInformal,
+    JapaneseFormal,
+    KoreanHangul,
+    KoreanInformal,
+    KoreanFormal,
+}
+
+/// The characters of one East Asian style.
+struct CjkCharacters {
+    digits: [&'static str; 10],
+    markers: [&'static str; 3],
+    groups: [&'static str; 3],
+}
+
+/// Returns the character table of one East Asian style.
+fn cjk_characters(name: &str) -> Option<(CjkForm, CjkCharacters)> {
+    const SIMP_INFORMAL: [&str; 10] = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+    const SIMP_FORMAL: [&str; 10] = ["零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖"];
+    const TRAD_FORMAL: [&str; 10] = ["零", "壹", "貳", "參", "肆", "伍", "陸", "柒", "捌", "玖"];
+    const JAPANESE_INFORMAL: [&str; 10] =
+        ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+    const JAPANESE_FORMAL: [&str; 10] =
+        ["零", "壱", "弐", "参", "四", "伍", "六", "七", "八", "九"];
+    const HANGUL: [&str; 10] = ["영", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+    const INFORMAL_MARKERS: [&str; 3] = ["十", "百", "千"];
+    const FORMAL_MARKERS: [&str; 3] = ["拾", "佰", "仟"];
+    const JAPANESE_FORMAL_MARKERS: [&str; 3] = ["拾", "百", "阡"];
+    const SIMP_GROUPS: [&str; 3] = ["万", "亿", "万亿"];
+    const TRAD_GROUPS: [&str; 3] = ["萬", "億", "兆"];
+    const JAPANESE_GROUPS: [&str; 3] = ["万", "億", "兆"];
+    const HANGUL_GROUPS: [&str; 3] = ["만", "억", "조"];
+    let (form, digits, markers, groups) = match name {
+        "simp-chinese" | "simp-chinese-informal" => (
+            CjkForm::ChineseInformal,
+            SIMP_INFORMAL,
+            INFORMAL_MARKERS,
+            SIMP_GROUPS,
+        ),
+        "simp-chinese-formal" => (
+            CjkForm::ChineseFormal,
+            SIMP_FORMAL,
+            FORMAL_MARKERS,
+            SIMP_GROUPS,
+        ),
+        "trad-chinese" | "trad-chinese-informal" | "cjk-ideographic" => (
+            CjkForm::ChineseInformal,
+            SIMP_INFORMAL,
+            INFORMAL_MARKERS,
+            TRAD_GROUPS,
+        ),
+        "trad-chinese-formal" => (
+            CjkForm::ChineseFormal,
+            TRAD_FORMAL,
+            FORMAL_MARKERS,
+            TRAD_GROUPS,
+        ),
+        "japanese" | "japanese-informal" => (
+            CjkForm::JapaneseInformal,
+            JAPANESE_INFORMAL,
+            INFORMAL_MARKERS,
+            JAPANESE_GROUPS,
+        ),
+        "japanese-formal" => (
+            CjkForm::JapaneseFormal,
+            JAPANESE_FORMAL,
+            JAPANESE_FORMAL_MARKERS,
+            JAPANESE_GROUPS,
+        ),
+        "korean-hangul" | "korean-hangul-formal" => (
+            CjkForm::KoreanHangul,
+            HANGUL,
+            INFORMAL_MARKERS,
+            HANGUL_GROUPS,
+        ),
+        "korean-hanja" | "korean-hanja-informal" => (
+            CjkForm::KoreanInformal,
+            SIMP_INFORMAL,
+            INFORMAL_MARKERS,
+            TRAD_GROUPS,
+        ),
+        "korean-hanja-formal" => (
+            CjkForm::KoreanFormal,
+            TRAD_FORMAL,
+            INFORMAL_MARKERS,
+            TRAD_GROUPS,
+        ),
+        _ => return None,
+    };
+    Some((
+        form,
+        CjkCharacters {
+            digits,
+            markers,
+            groups,
+        },
+    ))
+}
+
+/// Formats a value with the extended East Asian algorithm.
+fn complex_cjk(name: &str, value: i64) -> Option<String> {
+    let (form, characters) = cjk_characters(name)?;
+    if value == 0 {
+        return Some(characters.digits[0].to_owned());
+    }
+    let mut groups = Vec::new();
+    let mut remaining = value;
+    while remaining > 0 {
+        groups.push(remaining % 10000);
+        remaining /= 10000;
+    }
+    if groups.len() > 4 {
+        return None;
+    }
+    let korean = matches!(
+        form,
+        CjkForm::KoreanHangul | CjkForm::KoreanInformal | CjkForm::KoreanFormal
+    );
+    let mut parts = Vec::new();
+    let length = groups.len();
+    for group_index in (0..length).rev() {
+        let group_value = groups[group_index];
+        let mut digits = Vec::new();
+        let mut rest = group_value;
+        while rest > 0 {
+            digits.push((rest % 10) as u8);
+            rest /= 10;
+        }
+        if group_index != length - 1 {
+            while digits.len() < 4 {
+                digits.push(0);
+            }
+        }
+        let mut part = String::new();
+        for digit_index in (0..digits.len()).rev() {
+            let digit = digits[digit_index];
+            let mut drop = false;
+            if form == CjkForm::ChineseInformal {
+                drop |= (10..20).contains(&group_value) && digit_index == 1;
+            }
+            if matches!(form, CjkForm::JapaneseInformal | CjkForm::KoreanInformal) {
+                drop |= digit == 1 && digit_index != 0;
+            }
+            if form == CjkForm::KoreanInformal {
+                drop |= group_index == 1 && group_value == 1 && digit_index == 0;
+            }
+            if matches!(
+                form,
+                CjkForm::JapaneseInformal
+                    | CjkForm::JapaneseFormal
+                    | CjkForm::KoreanHangul
+                    | CjkForm::KoreanInformal
+                    | CjkForm::KoreanFormal
+            ) {
+                drop |= digit == 0;
+            }
+            if matches!(form, CjkForm::ChineseInformal | CjkForm::ChineseFormal) {
+                let all_zero_lower = digits[..=digit_index].iter().all(|entry| *entry == 0);
+                drop |= all_zero_lower;
+                drop |= digit == 0 && digit_index != 3 && digits.get(digit_index + 1) == Some(&0);
+            }
+            if !drop {
+                part.push_str(characters.digits[usize::from(digit)]);
+            }
+            if digit != 0 && digit_index != 0 {
+                part.push_str(characters.markers[digit_index - 1]);
+            }
+        }
+        if group_value != 0 && group_index != 0 {
+            part.push_str(characters.groups[group_index - 1]);
+        }
+        if !part.is_empty() {
+            parts.push(part);
+        }
+    }
+    if korean {
+        Some(parts.join(" "))
+    } else {
+        Some(parts.concat())
+    }
 }

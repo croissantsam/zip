@@ -1,6 +1,6 @@
 //! Spaces, tabs and no-break spaces in the line builder.
 
-use super::super::style::{TextStyle, WhiteSpace};
+use super::super::style::{LineBreakMode, TextStyle, WhiteSpace};
 use super::Builder;
 use super::close::{break_before, place, preserved_space};
 use super::types::Placed;
@@ -42,12 +42,11 @@ impl Builder<'_> {
                 self.break_at = None;
                 return;
             }
-            // With no earlier opportunity, a `break-spaces` space that
-            // does not fit breaks before itself when `overflow-wrap` or
-            // `line-break` allows that, so the space starts the next line.
+            // `line-break: anywhere` allows a break before a preserved
+            // space itself, ignoring any earlier break opportunity, so the
+            // space starts the next line.
             if style.white_space == WhiteSpace::BreakSpaces
-                && style.break_space
-                && (style.break_anywhere || break_before(&self.line.placed).is_none())
+                && style.line_break == LineBreakMode::Anywhere
             {
                 self.close();
                 self.line.width = self.indent.rest;
@@ -57,11 +56,12 @@ impl Builder<'_> {
                 self.break_at = None;
                 return;
             }
-            // Otherwise the space breaks at the last break opportunity
-            // of the line: after a preserved space, or between two
-            // glyphs that `word-break` allows to break. The content
-            // after that opportunity moves to the next line with the
-            // space.
+            // A `break-spaces` space that does not fit breaks at the last
+            // break opportunity of the line: after a preserved space, or
+            // between two glyphs that `word-break` allows to break. The
+            // content after that opportunity moves to the next line with
+            // the space. A break before the space itself is never taken
+            // because a line does not break before a space.
             if style.white_space == WhiteSpace::BreakSpaces
                 && let Some(at) = break_before(&self.line.placed)
             {
@@ -75,6 +75,18 @@ impl Builder<'_> {
                     self.line.height = self.line.height.max(placed.style.line_height);
                     self.line.placed.push(placed);
                 }
+                place(&mut self.line, style, advance, true, keep, false);
+                self.line.width += advance;
+                self.break_at = None;
+                return;
+            }
+            // With no earlier opportunity, a `break-spaces` space that
+            // does not fit breaks before itself when `overflow-wrap` or
+            // `line-break` allows that, so the space starts the next line.
+            if style.white_space == WhiteSpace::BreakSpaces && style.break_space {
+                self.close();
+                self.line.width = self.indent.rest;
+                self.hung = false;
                 place(&mut self.line, style, advance, true, keep, false);
                 self.line.width += advance;
                 self.break_at = None;
@@ -109,14 +121,24 @@ impl Builder<'_> {
     /// Places a no-break space, which advances but paints nothing.
     pub(super) fn no_break_space(&mut self, style: TextStyle) {
         let advance = style.space_width(self.fonts);
-        if style.break_anywhere
-            && !self.line.placed.is_empty()
+        // Between an atomic inline and a following no-break space there is a
+        // soft wrap opportunity, unlike ordinary no-break spaces. The space
+        // starts the next line when it does not fit after the box.
+        let after_inline = self
+            .line
+            .placed
+            .last()
+            .is_some_and(|placed| placed.inline.is_some());
+        if !self.line.placed.is_empty()
             && self.line.width + advance > self.width
+            && ((style.break_anywhere && !after_inline)
+                || (after_inline && style.white_space.wraps()))
         {
             self.close();
             self.line.width = self.indent.rest;
             self.break_at = None;
         }
+        self.glue_inline = false;
         self.hung = false;
         let x = self.line.width;
         self.line.placed.push(Placed {
@@ -141,6 +163,7 @@ impl Builder<'_> {
 
     /// Places a glue space, which forbids a break on both sides.
     pub(super) fn glue_space(&mut self, style: TextStyle) {
+        self.glue_inline = false;
         let advance = style.space_width(self.fonts);
         if style.break_anywhere
             && !self.line.placed.is_empty()
@@ -169,6 +192,7 @@ impl Builder<'_> {
         self.line.width += advance;
         self.line.height = self.line.height.max(style.line_height);
         self.glue = true;
+        self.glue_inline = true;
     }
 
     /// Places one tab, which advances to the next tab stop of its line.

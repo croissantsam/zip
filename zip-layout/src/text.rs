@@ -42,7 +42,7 @@ pub(crate) use content_size::{
 use crate::font::FontSet;
 use crate::{Containing, ContainingBlock, ContentRect, Flow, TextRun};
 use collect::{Pending, Token};
-use emit::{Frame, Sink, emit};
+use emit::{Frame, Sink, VerticalFrame, emit};
 use inline_box::InlineBox;
 use style::{
     Alignment, BidiKind, alignment, block_style, is_rtl, justifies_all, last_alignment,
@@ -83,7 +83,7 @@ pub(crate) struct InlineContent<'a, 'b, 'c> {
 /// calls [`layout_inline_in`] instead.
 pub(crate) fn layout_inline(content: InlineContent<'_, '_, '_>, runs: &mut Vec<TextRun>) -> f32 {
     let mut sink = Sink::Runs(runs);
-    layout(content, None, None, None, None, &mut sink)
+    layout(content, None, None, None, None, &mut sink, None)
 }
 
 /// Lays out the inline content of one block into the layout flow.
@@ -108,103 +108,130 @@ pub(crate) fn layout_inline_in<'f>(
         Some(outside),
         clip,
         &mut sink,
+        None,
     )
 }
 
-/// Reports whether the element is a block container with block children, whose
-/// lines are laid out by the block pass rather than here.
-fn has_block_children(document: &Document, styles: &ComputedStyles<'_>, node: NodeId) -> bool {
-    document.node(node).is_some_and(|current| {
-        current.children().iter().any(|child| {
-            document
-                .node(*child)
-                .and_then(|node| node.as_element())
-                .is_some_and(|element| {
-                    let name = element.qualified_name();
-                    if name.eq_ignore_ascii_case("br") {
-                        return false;
-                    }
-                    styles.get(*child).is_some_and(|computed| {
-                        let display = computed.get(PropertyId::Display).trim();
-                        matches!(
-                            display.to_ascii_lowercase().as_str(),
-                            "block"
-                                | "flex"
-                                | "grid"
-                                | "table"
-                                | "list-item"
-                                | "flow-root"
-                                | "grid-lanes"
-                        )
-                    })
-                })
-        })
-    })
+/// Lays out one anonymous inline segment of a block that holds block children.
+///
+/// The inline content of the block is split at its block children; `segment`
+/// names the run between two blocks (`0` before the first block, the block
+/// count after the last one). Returns the height the segment adds.
+pub(crate) fn layout_inline_segment_in<'f>(
+    content: InlineContent<'_, '_, '_>,
+    segment: usize,
+    containing: Containing,
+    own: &crate::float::Floats,
+    outside: &crate::float::Floats,
+    clip: Option<[f32; 4]>,
+    flow: &mut Flow<'f>,
+) -> f32 {
+    let mut sink = Sink::Flow(flow);
+    layout(
+        content,
+        Some(containing),
+        Some(own),
+        Some(outside),
+        clip,
+        &mut sink,
+        Some(segment),
+    )
 }
 
-/// Finds an ancestor whose `line-clamp` applies across the single in-flow
-/// block child that holds the inline content of `node`.
-fn clamp_ancestor(
+/// Returns the number of anonymous inline segments of a block: one more than
+/// the number of block children that split its inline content.
+pub(crate) fn inline_segment_count(
     document: &Document,
     styles: &ComputedStyles<'_>,
     node: NodeId,
-) -> Option<NodeId> {
-    if has_block_children(document, styles, node) {
-        return None;
-    }
-    let mut child = node;
-    let mut current = document.node(node).and_then(|node| node.parent());
-    while let Some(parent) = current {
-        if let Some(computed) = styles.get(parent)
-            && !clamp::is_none(computed)
-        {
-            return Some(parent);
-        }
-        // Only a block whose sole in-flow content is this chain of single
-        // children passes its clamp down.
-        let elements: Vec<NodeId> = document
-            .node(parent)
-            .map(|node| {
-                node.children()
-                    .iter()
-                    .copied()
-                    .filter(|node| {
-                        document
-                            .node(*node)
-                            .is_some_and(|child| child.as_element().is_some())
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        if elements.len() != 1 || elements[0] != child {
-            return None;
-        }
-        child = parent;
-        current = document.node(parent).and_then(|node| node.parent());
-    }
-    None
+    fonts: &FontSet,
+    images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
+) -> usize {
+    let content = InlineContent {
+        document,
+        styles,
+        node,
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        fonts,
+        images,
+    };
+    collect_tokens(&content)
+        .iter()
+        .filter(|token| matches!(token, Token::BlockBoundary))
+        .count()
+        + 1
 }
 
-/// The body of both entry points: collects the tokens, measures the inline
-/// boxes, builds the lines and emits them into the sink.
-fn layout<'f>(
-    content: InlineContent<'_, '_, '_>,
-    containing: Option<Containing>,
-    own: Option<&crate::float::Floats>,
-    outside: Option<&crate::float::Floats>,
-    clip: Option<[f32; 4]>,
-    sink: &mut Sink<'_, 'f>,
-) -> f32 {
+/// Reports which anonymous inline segments of a block hold any content.
+pub(crate) fn inline_segments_empty(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    fonts: &FontSet,
+    images: Option<&std::collections::HashMap<String, crate::ImageSize>>,
+) -> Vec<bool> {
+    let content = InlineContent {
+        document,
+        styles,
+        node,
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        fonts,
+        images,
+    };
+    split_segments(collect_tokens(&content))
+        .into_iter()
+        .map(|segment| segment.is_empty())
+        .collect()
+}
+
+/// Splits a token list at its block boundaries into the anonymous segments.
+fn split_segments(tokens: Vec<Token>) -> Vec<Vec<Token>> {
+    let mut segments = vec![Vec::new()];
+    for token in tokens {
+        if matches!(token, Token::BlockBoundary) {
+            segments.push(Vec::new());
+        } else if let Some(current) = segments.last_mut() {
+            current.push(token);
+        }
+    }
+    segments
+}
+
+/// Joins a token list at its block boundaries, for an inline box.
+pub(super) fn join_tokens(tokens: Vec<Token>) -> Vec<Token> {
+    join_segments(split_segments(tokens))
+}
+
+/// Joins the segments into the single token list of the usual text pass.
+fn join_segments(segments: Vec<Vec<Token>>) -> Vec<Token> {
+    let mut joined = Vec::new();
+    for segment in segments {
+        if segment.is_empty() {
+            continue;
+        }
+        if !joined.is_empty() {
+            joined.push(Token::Break);
+        }
+        joined.extend(segment);
+    }
+    joined
+}
+
+/// Collects the inline content of one block, with its block boundary markers.
+fn collect_tokens(content: &InlineContent<'_, '_, '_>) -> Vec<Token> {
     let InlineContent {
         document,
         styles,
         node,
-        x,
-        y,
         width,
         fonts,
         images,
-    } = content;
+        ..
+    } = *content;
     let (style, text) = block_style(document, styles, node, fonts);
     let mut tokens = Vec::new();
     let mut pending = Pending::default();
@@ -259,6 +286,125 @@ fn layout<'f>(
         &mut tokens,
         &mut pending,
     );
+    tokens
+}
+
+/// Reports whether the element is a block container with block children, whose
+/// lines are laid out by the block pass rather than here.
+fn has_block_children(document: &Document, styles: &ComputedStyles<'_>, node: NodeId) -> bool {
+    document.node(node).is_some_and(|current| {
+        current.children().iter().any(|child| {
+            document
+                .node(*child)
+                .and_then(|node| node.as_element())
+                .is_some_and(|element| {
+                    let name = element.qualified_name();
+                    if name.eq_ignore_ascii_case("br") {
+                        return false;
+                    }
+                    styles.get(*child).is_some_and(|computed| {
+                        let display = computed.get(PropertyId::Display).trim();
+                        matches!(
+                            display.to_ascii_lowercase().as_str(),
+                            "block"
+                                | "flex"
+                                | "grid"
+                                | "table"
+                                | "list-item"
+                                | "flow-root"
+                                | "grid-lanes"
+                        )
+                    })
+                })
+        })
+    })
+}
+
+/// Finds an ancestor whose `line-clamp` applies across the single in-flow
+/// block child that holds the inline content of `node`.
+fn clamp_ancestor(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> Option<NodeId> {
+    if has_block_children(document, styles, node) {
+        return None;
+    }
+    let mut child = node;
+    let mut current = document.node(node).and_then(|node| node.parent());
+    while let Some(parent) = current {
+        if let Some(computed) = styles.get(parent)
+            && !clamp::is_none(computed)
+        {
+            return Some(parent);
+        }
+        let elements: Vec<NodeId> = document
+            .node(parent)
+            .map(|node| {
+                node.children()
+                    .iter()
+                    .copied()
+                    .filter(|node| {
+                        document
+                            .node(*node)
+                            .is_some_and(|child| child.as_element().is_some())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if elements.len() != 1 || elements[0] != child {
+            return None;
+        }
+        child = parent;
+        current = document.node(parent).and_then(|node| node.parent());
+    }
+    None
+}
+
+/// The body of both entry points: collects the tokens, measures the inline
+/// boxes, builds the lines and emits them into the sink.
+fn layout<'f>(
+    content: InlineContent<'_, '_, '_>,
+    containing: Option<Containing>,
+    own: Option<&crate::float::Floats>,
+    outside: Option<&crate::float::Floats>,
+    clip: Option<[f32; 4]>,
+    sink: &mut Sink<'_, 'f>,
+    segment: Option<usize>,
+) -> f32 {
+    let InlineContent {
+        document,
+        styles,
+        node,
+        x,
+        y,
+        width,
+        fonts,
+        images: _images,
+    } = content;
+    let (style, _text) = block_style(document, styles, node, fonts);
+    let vertical_mode = style.vertical_mode;
+    let viewport = match sink {
+        Sink::Flow(flow) => Some(flow.viewport),
+        Sink::Runs(_) => None,
+    };
+    let declared_height = if vertical_mode {
+        crate::used_height_in(styles.get(node), None, viewport)
+    } else {
+        None
+    };
+    let wrap_width = if vertical_mode {
+        declared_height.unwrap_or(1.0e7)
+    } else {
+        width.max(0.0)
+    };
+    let mut tokens = match segment {
+        Some(index) => split_segments(collect_tokens(&content))
+            .into_iter()
+            .nth(index)
+            .unwrap_or_default(),
+        None => join_segments(split_segments(collect_tokens(&content))),
+    };
     if tokens.is_empty() {
         return 0.0;
     }
@@ -270,7 +416,13 @@ fn layout<'f>(
         measure(document, styles, &mut tokens, viewport, fonts);
     }
     let content_width = width.max(0.0);
-    let indent = text_indent(styles.get(node), content_width, style.font_size);
+    let indent = if segment.is_some_and(|index| index > 0) {
+        // A continuation anonymous block after a block child is not the first
+        // formatted line of the block, so `text-indent` does not apply.
+        style::Indent::none()
+    } else {
+        text_indent(styles.get(node), wrap_width, style.font_size)
+    };
     let clamp_style = if styles
         .get(node)
         .is_some_and(|computed| !clamp::is_none(computed))
@@ -290,13 +442,18 @@ fn layout<'f>(
                 .eq_ignore_ascii_case("balance")
         });
     let mut lines = if balance {
-        lines::build_balanced(&tokens, content_width, indent, style.line_height, fonts)
+        lines::build_balanced(&tokens, wrap_width, indent, style.line_height, fonts)
     } else {
-        lines::build(&tokens, content_width, indent, style.line_height, fonts)
+        lines::build(&tokens, wrap_width, indent, style.line_height, fonts)
     };
-    if let Some(clamp) = clamp::read(clamp_style, content_width, style.line_height) {
-        lines = clamp::apply(lines, &clamp, style, fonts, content_width);
+    if let Some(clamp) = clamp::read(clamp_style, wrap_width, style.line_height) {
+        lines = clamp::apply(lines, &clamp, style, fonts, wrap_width);
     }
+    let inline_size = if vertical_mode {
+        declared_height.unwrap_or_else(|| lines.iter().map(|line| line.width).fold(0.0, f32::max))
+    } else {
+        0.0
+    };
     // A right to left block mirrors its lines, so the alignment keeps naming
     // the start and the end, never the left and the right. `unicode-bidi:
     // plaintext` takes the direction from the first strong character instead.
@@ -398,6 +555,10 @@ fn layout<'f>(
         z_index: crate::flow::stacking_info(document, styles, node).0,
         clip,
         obstacles,
+        vertical: vertical_mode.then_some(VerticalFrame {
+            inline_size,
+            right_to_left: style.vertical_rl,
+        }),
     };
     emit(&lines, &frame, document, styles, fonts, sink)
 }

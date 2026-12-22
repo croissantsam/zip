@@ -26,7 +26,7 @@ pub(super) fn layout_children_floating(
     independent: bool,
     outside: &float::Floats,
 ) -> (f32, float::Floats) {
-    layout_children_range_floating(
+    let (height, _, floats) = layout_children_range_floating(
         document,
         parent,
         styles,
@@ -35,9 +35,11 @@ pub(super) fn layout_children_floating(
         containing,
         flow,
         independent,
+        0.0,
         None,
         outside,
-    )
+    );
+    (height, floats)
 }
 
 /// Lays out a contiguous range of the block children of one node.
@@ -54,26 +56,27 @@ pub(super) fn layout_children_range_floating(
     containing: Containing,
     flow: &mut Flow<'_>,
     independent: bool,
+    pending_in: f32,
     range: Option<(usize, usize)>,
     outside: &float::Floats,
-) -> (f32, float::Floats) {
+) -> (f32, f32, float::Floats) {
     // A grid container places its children in tracks, a flex container on one
     // line, and a block stacks them; every other box keeps the block path.
     if multicol::is_multicol(styles.get(parent)) {
         let height = multicol::layout_multicol(document, parent, styles, content, containing, flow);
-        return (height, float::Floats::new());
+        return (height, 0.0, float::Floats::new());
     }
     if grid::is_grid(styles.get(parent)) {
         let height = grid::layout_grid(document, parent, styles, content, containing, flow);
-        return (height, float::Floats::new());
+        return (height, 0.0, float::Floats::new());
     }
     if flex::is_flex(styles.get(parent)) {
         let height = flex::layout_flex(document, parent, styles, content, containing, flow);
-        return (height, float::Floats::new());
+        return (height, 0.0, float::Floats::new());
     }
     if table::is_table(styles.get(parent)) {
         let height = table::layout_table(document, parent, styles, content, containing, flow);
-        return (height, float::Floats::new());
+        return (height, 0.0, float::Floats::new());
     }
     let container_writing = styles.get(parent).map_or(String::new(), |style| {
         style
@@ -103,14 +106,14 @@ pub(super) fn layout_children_range_floating(
         Some(value) if !matches!(value, Length::Auto)
     );
     let mut top = content.y;
-    let mut pending_bottom: f32 = 0.0;
-    let mut first = true;
+    let mut pending_bottom: f32 = pending_in;
+    let mut first = pending_in == 0.0;
     let mut cleared = false;
     let mut last_clearance = false;
     let mut floats = float::Floats::new();
     let mut deferred: Vec<(NodeId, f32)> = Vec::new();
     if document.node(parent).is_none() {
-        return (0.0, floats);
+        return (0.0, pending_in, floats);
     }
     // A block held by an inline wrapper takes the wrapper's place when the
     // wrapper carries no content before it; `inline_blocks` explains when.
@@ -355,8 +358,10 @@ pub(super) fn layout_children_range_floating(
         );
     }
     let height = top - content.y;
-    let height = if range.is_none()
-        && !independent
+    if range.is_some() {
+        return (height, pending_bottom, floats);
+    }
+    let height = if !independent
         && crate::margin::collapses_bottom_with(styles.get(parent), content.width, height)
         && !has_trailing_inline_content(document, styles, parent)
         && !(cleared && !last_clearance)
@@ -365,7 +370,7 @@ pub(super) fn layout_children_range_floating(
     } else {
         height + pending_bottom
     };
-    (height, floats)
+    (height, 0.0, floats)
 }
 
 /// Lays out the block children of one node, one below the other.

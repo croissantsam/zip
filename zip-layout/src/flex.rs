@@ -36,8 +36,8 @@ pub(crate) fn intrinsic_width(
     intrinsic::intrinsic_width(document, styles, node, available, fonts, maximum)
 }
 use crate::flex_style::{
-    Align, Axis, Justify, Lines, Wrap, align, gap, justify, lines, logical_row, safe,
-    writing_vertical,
+    Align, Axis, Justify, Lines, Wrap, align, align_self, block_start_right, gap, justify, lines,
+    logical_row, resolve, rtl, safe, share, writing_vertical,
 };
 use crate::*;
 use zip_dom::{Document, NodeId};
@@ -87,14 +87,181 @@ pub(crate) fn layout_flex(
     let Some(node) = document.node(parent) else {
         return height;
     };
+    let style = styles.get(parent);
+    let axis = Axis::read(style);
+    let justify = justify(style);
+    let align = align(style);
     for child in node.children() {
         if scheme(styles.get(*child)) == Scheme::Absolute {
-            layout_absolute(
-                document, *child, parent, styles, content.y, content, containing, flow,
+            layout_absolute_child(
+                document, *child, parent, styles, content, containing, axis, justify, align, flow,
             );
         }
     }
     height
+}
+
+/// Lays out one absolutely positioned child at its static position.
+///
+/// The static position of such a child is where it would sit as the sole
+/// flex item of the container: its margin box follows `justify-content` on
+/// the main axis and `align-self` on the cross axis. A definite inset on an
+/// axis replaces the static position there, so only the auto axes move.
+#[allow(clippy::too_many_arguments)]
+fn layout_absolute_child(
+    document: &Document,
+    child: NodeId,
+    parent: NodeId,
+    styles: &ComputedStyles<'_>,
+    content: ContentRect,
+    containing: Containing,
+    axis: Axis,
+    justify: Justify,
+    align: Align,
+    flow: &mut Flow<'_>,
+) {
+    let start = flow.boxes.len();
+    let run_start = flow.runs.len();
+    layout_absolute(
+        document, child, parent, styles, content.y, content, containing, flow,
+    );
+    let Some(block) = flow.boxes.get(start).copied() else {
+        return;
+    };
+    let style = styles.get(child);
+    let box_style = styles.get(parent);
+    let anchored = style.is_some_and(|computed| {
+        let area = computed.get(PropertyId::PositionArea).trim();
+        if !area.is_empty() && !area.eq_ignore_ascii_case("none") {
+            return true;
+        }
+        [
+            PropertyId::Left,
+            PropertyId::Right,
+            PropertyId::Top,
+            PropertyId::Bottom,
+        ]
+        .iter()
+        .any(|property| computed.get(*property).contains("anchor("))
+    });
+    if anchored {
+        return;
+    }
+    let fixed =
+        |property: PropertyId| !matches!(length(style, property), Some(Length::Auto) | None);
+    let auto_h = !fixed(PropertyId::Left) && !fixed(PropertyId::Right);
+    let auto_v = !fixed(PropertyId::Top) && !fixed(PropertyId::Bottom);
+    if !auto_h && !auto_v {
+        return;
+    }
+    let margin_left = margin_px(style, PropertyId::MarginLeft, content.width);
+    let margin_right = margin_px(style, PropertyId::MarginRight, content.width);
+    let margin_top = margin_px(style, PropertyId::MarginTop, content.width);
+    let margin_bottom = margin_px(style, PropertyId::MarginBottom, content.width);
+    let child_align = align_self(style, align);
+    let explicit = style.is_some_and(|computed| {
+        let text = computed.get(PropertyId::AlignSelf).trim();
+        !text.is_empty() && !text.eq_ignore_ascii_case("auto")
+    });
+    let align_safe = if explicit {
+        safe(style, PropertyId::AlignSelf)
+    } else {
+        safe(box_style, PropertyId::AlignItems)
+    };
+    let rtl_dir = rtl(box_style);
+    let vertical = writing_vertical(box_style);
+    let mut desired_x = block.x;
+    let mut desired_y = block.y;
+    if axis.is_row() {
+        let outer_main = block.width + margin_left + margin_right;
+        let free_main = content.width - outer_main;
+        let packing = resolve(justify, true, rtl_dir, axis.reversed());
+        let (start_offset, _) = share(packing, free_main, 1);
+        let outer_cross = block.height + margin_top + margin_bottom;
+        let cross = content.height.unwrap_or(0.0);
+        // When the containing block has no definite height, its height follows
+        // this flex container, so the safe check uses the container height.
+        let safe_size = containing.height.unwrap_or(cross);
+        let offset = cross_offset(
+            child_align,
+            cross,
+            outer_cross,
+            align_safe,
+            false,
+            safe_size,
+        );
+        if auto_h {
+            desired_x = content.x + start_offset + margin_left;
+        }
+        if auto_v {
+            desired_y = content.y + offset + margin_top;
+        }
+    } else {
+        let outer_main = block.height + margin_top + margin_bottom;
+        let free_main = content.height.unwrap_or(0.0) - outer_main;
+        let packing = resolve(justify, false, rtl_dir, axis.reversed());
+        let (start_offset, _) = share(packing, free_main, 1);
+        let outer_cross = block.width + margin_left + margin_right;
+        let reverse_cross = if vertical {
+            block_start_right(box_style)
+        } else {
+            rtl_dir
+        };
+        let offset = cross_offset(
+            child_align,
+            content.width,
+            outer_cross,
+            align_safe,
+            reverse_cross,
+            containing.width,
+        );
+        if auto_v {
+            desired_y = content.y + start_offset + margin_top;
+        }
+        if auto_h {
+            desired_x = content.x + offset + margin_left;
+        }
+    }
+    let dx = if auto_h { desired_x - block.x } else { 0.0 };
+    let dy = if auto_v { desired_y - block.y } else { 0.0 };
+    if dx != 0.0 || dy != 0.0 {
+        shift(&mut flow.boxes[start..], dx, dy);
+        shift_runs(&mut flow.runs[run_start..], dx, dy);
+    }
+}
+
+/// Returns the cross-axis offset of one margin box in its flex line.
+///
+/// `safe_size` is the extent of the containing block that a `safe`
+/// alignment checks for overflow, which is not the flex container when the
+/// containing block is another box.
+fn cross_offset(
+    align: Align,
+    size: f32,
+    outer: f32,
+    safe: bool,
+    reverse: bool,
+    safe_size: f32,
+) -> f32 {
+    let start = if reverse { size - outer } else { 0.0 };
+    let end = if reverse { 0.0 } else { size - outer };
+    match align {
+        Align::Start | Align::Stretch | Align::Baseline => start,
+        Align::End => {
+            if safe && outer > safe_size {
+                start
+            } else {
+                end
+            }
+        }
+        Align::Center => {
+            if safe && outer > safe_size {
+                start
+            } else {
+                (size - outer) / 2.0
+            }
+        }
+    }
 }
 
 /// Lays out the flex items of one node and returns the used content height.

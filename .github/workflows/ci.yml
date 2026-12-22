@@ -273,3 +273,25 @@ jobs:
           -lpthread -ldl -lm -o "$RUNNER_TEMP/zip_ffi_smoke"
       - name: Run C smoke test
         run: '"$RUNNER_TEMP/zip_ffi_smoke"'
+
+  benchmark:
+    name: WPT benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Build the benchmark
+        run: cargo build --release -p zip-wpt-bench
+      - name: Run the WPT benchmark
+        run: ./target/release/zip-wpt-bench --runs 1 --out target/wpt-bench.results
+      - name: Upload the results
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-benchmark
+          path: target/wpt-bench.results

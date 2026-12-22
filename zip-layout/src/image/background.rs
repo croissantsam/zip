@@ -28,8 +28,8 @@ pub(crate) struct BackgroundLayer {
     pub(crate) clip: PropertyId,
     /// Property that names the positioning area.
     pub(crate) origin: PropertyId,
-    /// Property that names the attachment mode.
-    pub(crate) attachment: PropertyId,
+    /// Property that names the attachment mode; `None` for a mask layer.
+    pub(crate) attachment: Option<PropertyId>,
     /// Left edge of the box.
     pub(crate) x: f32,
     /// Top edge of the box.
@@ -87,7 +87,7 @@ pub(crate) fn background_layer(
     let position = style.get(position).trim();
     let size = style.get(size).trim();
     let clip = style.get(clip).trim();
-    let attachment = style.get(attachment).trim();
+    let attachment = attachment.map_or("", |property| style.get(property).trim());
     let origin = if attachment.eq_ignore_ascii_case("fixed") {
         "border-box"
     } else {

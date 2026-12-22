@@ -13,7 +13,7 @@ import type {
   ResponseState,
 } from './types';
 import { cspDocument, fetchInternal } from './fetch-core';
-import { absoluteUrl } from './fetch-helpers';
+import { absoluteUrl, fetchSite, nextSite, pageOriginString } from './fetch-helpers';
 import { installGuardGlobals, pageUrl } from './guards';
 import { installFetchBridges } from './fetch-head';
 import { FORM_BOUNDARY, fromByteStringBody, serializeFormData, toByteStringBody } from './bytes';
@@ -76,46 +76,64 @@ import { fetch } from './fetch-core';
           ? document
           : null;
     var started = Date.now();
+    var pageHref = pageOriginString();
+    var siteHint = '';
     function step(current: string, hops: number): Promise<ResponseLike> {
-      return fetchInternal(current, options, true, false, 'none', undefined, true, 'image').then(
-        function (response: ResponseLike) {
-          if (response.status >= 300 && response.status <= 399) {
-            if (hops >= 20) throw new TypeError('Failed to fetch');
-            var location = response.headers.get('location');
-            if (!location) throw new TypeError('Failed to fetch');
-            var next = new URL(location, response.url || current).href;
-            if (doc && typeof zipHost.__zipCSPAllowFetch === 'function') {
-              var extra = {
-                element: node,
-                stack: stack,
-                blockedURI: initial,
-                effective: 'img-src',
-              };
-              if (zipHost.__zipCSPAllowFetch(doc, 'img-src', next, extra) === false) {
-                throw new TypeError('Failed to fetch');
-              }
+      return fetchInternal(
+        current,
+        options,
+        true,
+        false,
+        'none',
+        undefined,
+        true,
+        'image',
+        siteHint,
+      ).then(function (response: ResponseLike) {
+        if (response.status >= 300 && response.status <= 399) {
+          if (hops >= 20) throw new TypeError('Failed to fetch');
+          var location = response.headers.get('location');
+          if (!location) throw new TypeError('Failed to fetch');
+          var next = new URL(location, response.url || current).href;
+          if (next.indexOf('http:') !== 0 && next.indexOf('https:') !== 0) {
+            throw new TypeError('Failed to fetch');
+          }
+          if (doc && typeof zipHost.__zipCSPAllowFetch === 'function') {
+            var extra = {
+              element: node,
+              stack: stack,
+              blockedURI: initial,
+              effective: 'img-src',
+            };
+            if (zipHost.__zipCSPAllowFetch(doc, 'img-src', next, extra) === false) {
+              throw new TypeError('Failed to fetch');
             }
-            return step(next, hops + 1);
           }
-          var reportTiming = windowState(globalThis)['reportResourceTiming'] as
-            | ((name: string, initiatorType: string, duration: number) => void)
-            | undefined;
-          if (
-            typeof reportTiming === 'function' &&
-            response &&
-            (response.ok || response.type === 'opaque')
-          ) {
-            try {
-              var entryName = current;
-              if (typeof response.url === 'string' && response.url !== '') {
-                entryName = response.url;
-              }
-              reportTiming(entryName, 'img', Date.now() - started);
-            } catch (error) {}
-          }
-          return response;
-        },
-      );
+          siteHint = nextSite(
+            siteHint === '' ? fetchSite(pageHref, initial) : siteHint,
+            pageHref,
+            next,
+          );
+          return step(next, hops + 1);
+        }
+        var reportTiming = windowState(globalThis)['reportResourceTiming'] as
+          | ((name: string, initiatorType: string, duration: number) => void)
+          | undefined;
+        if (
+          typeof reportTiming === 'function' &&
+          response &&
+          (response.ok || response.type === 'opaque')
+        ) {
+          try {
+            var entryName = current;
+            if (typeof response.url === 'string' && response.url !== '') {
+              entryName = response.url;
+            }
+            reportTiming(entryName, 'img', Date.now() - started);
+          } catch (error) {}
+        }
+        return response;
+      });
     }
     return step(initial, 0);
   } as unknown as (...args: unknown[]) => unknown;
@@ -123,7 +141,9 @@ import { fetch } from './fetch-core';
     input: string | FetchInputLike | null | undefined,
     init: FetchInitBag | null | undefined,
     check: ((url: string) => unknown) | null | undefined,
+    destination?: string,
   ) {
+    var dest = typeof destination === 'string' && destination !== '' ? destination : 'script';
     var base =
       typeof input === 'string'
         ? input
@@ -135,22 +155,40 @@ import { fetch } from './fetch-core';
       for (var key in init) options[key] = init[key];
     }
     options.redirect = 'manual';
+    var pageHref = pageOriginString();
+    var siteHint = '';
     function step(url: string, hops: number): Promise<ResponseLike> {
-      return fetchInternal(url, options, true, false, 'none', undefined, true, 'script').then(
-        function (response: ResponseLike) {
-          if (response.status >= 300 && response.status <= 399) {
-            if (hops >= 20) throw new TypeError('Failed to fetch');
-            var location = response.headers.get('location');
-            if (!location) throw new TypeError('Failed to fetch');
-            var next = new URL(location, url).href;
-            if (typeof check === 'function' && check(next) === false) {
-              throw new TypeError('Failed to fetch');
-            }
-            return step(next, hops + 1);
+      return fetchInternal(
+        url,
+        options,
+        true,
+        false,
+        'none',
+        undefined,
+        true,
+        dest,
+        siteHint,
+      ).then(function (response: ResponseLike) {
+        if (response.status >= 300 && response.status <= 399) {
+          if (hops >= 20) throw new TypeError('Failed to fetch');
+          var location = response.headers.get('location');
+          if (!location) throw new TypeError('Failed to fetch');
+          var next = new URL(location, url).href;
+          if (next.indexOf('http:') !== 0 && next.indexOf('https:') !== 0) {
+            throw new TypeError('Failed to fetch');
           }
-          return response;
-        },
-      );
+          if (typeof check === 'function' && check(next) === false) {
+            throw new TypeError('Failed to fetch');
+          }
+          siteHint = nextSite(
+            siteHint === '' ? fetchSite(pageHref, base) : siteHint,
+            pageHref,
+            next,
+          );
+          return step(next, hops + 1);
+        }
+        return response;
+      });
     }
     return step(base, 0);
   } as unknown as (...args: unknown[]) => unknown;
@@ -240,7 +278,7 @@ import { fetch } from './fetch-core';
         mode: record.mode,
         keepalive: record.keepalive === true,
         redirect: record.redirect,
-        referrer: record.referrer,
+        referrer: record.referrer === 'no-referrer' ? '' : record.referrer,
         referrerPolicy: record.referrerPolicy,
         cache: record.cache,
         credentials: record.credentials,
@@ -318,7 +356,9 @@ import { fetch } from './fetch-core';
         destination: info.destination || '',
         isReloadNavigation: info.isReloadNavigation === true,
         isHistoryNavigation: info.isHistoryNavigation === true,
-        signal: undefined,
+        // A request from the cache is a new request: its signal never aborts
+        // with the controller of the request that was stored.
+        signal: new globalThis.AbortController().signal as unknown as AbortSignalLike,
         state: { list: list, guard: 'immutable' },
         bodyUsed: false,
         nullBody: info.nullBody !== false,

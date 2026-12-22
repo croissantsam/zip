@@ -171,10 +171,14 @@ fn worklet_load(
     else {
         return;
     };
+    let page = arguments.get(1).to_rust_string_lossy(scope);
     let request = crate::ScriptRequest {
         url,
-        referrer: None,
+        referrer: (!page.is_empty()).then_some(page),
         referrer_policy: "strict-origin-when-cross-origin".to_owned(),
+        credentials: "same-origin".to_owned(),
+        destination: "audioworklet".to_owned(),
+        mode: "cors".to_owned(),
     };
     if let Some(source) = crate::load_worker_script_resource(&request) {
         if let Some(text) = string(scope, &source.text) {

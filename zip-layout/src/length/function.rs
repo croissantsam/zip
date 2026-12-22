@@ -28,10 +28,10 @@ pub(crate) enum Function {
 /// `min()` and `max()` take one argument or more and `clamp()` takes three, as
 /// CSS says. A list that compares without a base becomes one sum; a list that
 /// mixes pixels and percentages keeps its arguments, up to four of them.
-pub(super) fn read(kind: &str, inside: &str, font_size: f32) -> Option<Length> {
+pub(super) fn read(kind: &str, inside: &str, font_size: f32, ch: f32) -> Option<Length> {
     let (kind, count) = parse(kind, inside)?;
     let mut args = [Sum::default(); MAX];
-    evaluate(inside, font_size, &mut args)?;
+    evaluate(inside, font_size, ch, &mut args)?;
     if let Some(sum) = fold(kind, &args[..count]) {
         return Some(Length::Calc {
             px: sum.px,
@@ -56,10 +56,10 @@ pub(super) fn read(kind: &str, inside: &str, font_size: f32) -> Option<Length> {
 
 /// Reads a nested length function into one sum, when its list compares without
 /// a base.
-pub(super) fn sum(kind: &str, inside: &str, font_size: f32) -> Option<Sum> {
+pub(super) fn sum(kind: &str, inside: &str, font_size: f32, ch: f32) -> Option<Sum> {
     let (kind, count) = parse(kind, inside)?;
     let mut args = [Sum::default(); MAX];
-    evaluate(inside, font_size, &mut args)?;
+    evaluate(inside, font_size, ch, &mut args)?;
     fold(kind, &args[..count])
 }
 
@@ -80,11 +80,11 @@ fn parse(kind: &str, inside: &str) -> Option<(Function, usize)> {
 }
 
 /// Reads every argument of the list into `out`.
-fn evaluate(inside: &str, font_size: f32, out: &mut [Sum; MAX]) -> Option<usize> {
+fn evaluate(inside: &str, font_size: f32, ch: f32, out: &mut [Sum; MAX]) -> Option<usize> {
     let mut text = [""; MAX];
     let count = arguments(inside, &mut text)?;
     for (slot, argument) in out.iter_mut().take(count).zip(text) {
-        *slot = expression(argument, font_size)?;
+        *slot = expression(argument, font_size, ch)?;
     }
     Some(count)
 }

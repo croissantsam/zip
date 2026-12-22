@@ -27,6 +27,8 @@ pub(super) struct Layers {
     pub(super) background_image: Option<ImageLayer>,
     pub(super) background_image2: Option<ImageLayer>,
     pub(super) content_image: Option<ImageLayer>,
+    pub(super) mask_layer: Option<ImageLayer>,
+    pub(super) mask_luminance: bool,
 }
 
 /// Builds the background layers, corner radius, corner shape and content image
@@ -61,7 +63,7 @@ pub(super) fn block_layers(
             size: PropertyId::BackgroundSize,
             clip: PropertyId::BackgroundClip,
             origin: PropertyId::BackgroundOrigin,
-            attachment: PropertyId::BackgroundAttachment,
+            attachment: Some(PropertyId::BackgroundAttachment),
             x,
             y: border_top,
             width,
@@ -82,7 +84,7 @@ pub(super) fn block_layers(
             size: PropertyId::BackgroundSize2,
             clip: PropertyId::BackgroundClip2,
             origin: PropertyId::BackgroundOrigin2,
-            attachment: PropertyId::BackgroundAttachment2,
+            attachment: Some(PropertyId::BackgroundAttachment2),
             x,
             y: border_top,
             width,
@@ -94,6 +96,28 @@ pub(super) fn block_layers(
         image_sizes,
         image_urls,
     );
+    let mask_layer = background_layer(
+        style,
+        crate::image::BackgroundLayer {
+            image: PropertyId::MaskImage,
+            repeat: PropertyId::MaskRepeat,
+            position: PropertyId::MaskPosition,
+            size: PropertyId::MaskSize,
+            clip: PropertyId::MaskClip,
+            origin: PropertyId::MaskOrigin,
+            attachment: None,
+            x,
+            y: border_top,
+            width,
+            height,
+            frame,
+            radius: block_radius,
+            corner_shape: block_shape,
+        },
+        image_sizes,
+        image_urls,
+    );
+    let mask_luminance = crate::style::mask_luminance(style);
     let content_image = if is_image {
         image_source(document, node).and_then(|url| {
             let intrinsic = image_sizes.get(&url)?;
@@ -119,5 +143,7 @@ pub(super) fn block_layers(
         background_image,
         background_image2,
         content_image,
+        mask_layer,
+        mask_luminance,
     }
 }

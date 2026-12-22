@@ -18,6 +18,7 @@ pub(super) fn redirect(
     let origin_changed = request.url().origin() != target.origin();
     let mut next = request.clone();
     next.set_url(target);
+    next.redirect_metadata();
     if drops_body(response.status, request.method()) {
         next.set_method("GET");
         next.set_body(Vec::new());

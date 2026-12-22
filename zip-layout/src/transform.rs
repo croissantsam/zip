@@ -59,7 +59,22 @@ pub(crate) fn of(style: Option<&ComputedStyle<'_>>, width: f32, height: f32) -> 
     if !found {
         return None;
     }
-    let origin = origin(style.get(PropertyId::TransformOrigin), basis);
+    // `transform-box` moves the reference box that `transform-origin`
+    // resolves against. On a CSS box, `content-box` and `fill-box` use the
+    // content box, `stroke-box` and `view-box` act as the border box.
+    let insets = match crate::transform_box(Some(style)) {
+        crate::TransformBox::ContentBox | crate::TransformBox::FillBox => {
+            let metrics = crate::horizontal_in(Some(style), basis.width, 0.0, None);
+            [
+                metrics.border_left + metrics.padding_left,
+                metrics.border_top + metrics.padding_top,
+            ]
+        }
+        _ => [0.0, 0.0],
+    };
+    let mut origin = origin(style.get(PropertyId::TransformOrigin), basis);
+    origin[0] += insets[0];
+    origin[1] += insets[1];
     Some(matrix.pivot(origin))
 }
 

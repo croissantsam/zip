@@ -21,6 +21,8 @@ pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), S
     crate::js_modules::set_function(scope, "__zipReplaceAll", node_replace_all);
     crate::js_modules::set_function(scope, "__zipWholeText", node_whole_text);
     crate::js_modules::set_function(scope, "__zipQuerySelector", node_query_selector);
+    crate::js_modules::set_function(scope, "__zipSupportsSelector", supports_selector);
+    crate::js_modules::set_function(scope, "__zipParseSelector", parse_selector);
     crate::js_modules::set_function(scope, "__zipQueryAll", node_query_all);
     crate::js_modules::set_function(scope, "__zipMatches", node_matches);
     crate::js_modules::set_function(scope, "__zipClosest", node_closest);

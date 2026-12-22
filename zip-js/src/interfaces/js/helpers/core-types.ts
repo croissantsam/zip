@@ -346,32 +346,98 @@ export var DIR_TOKEN = /:dir\(([^)]*)\)/i;
 
 export var HEADING_TOKEN = /:heading(?:\(([^)]*)\))?(?![\w-])/i;
 
+/** Marks each character index that sits outside parentheses, brackets and strings. */
+function topLevelMask(text: string): boolean[] {
+  var mask: boolean[] = [];
+  var depth = 0;
+  var quote = '';
+  for (var index = 0; index < text.length; index++) {
+    var code = text.charAt(index);
+    if (quote !== '') {
+      mask.push(false);
+      if (code === '\\') {
+        index += 1;
+        mask.push(false);
+      } else if (code === quote) {
+        quote = '';
+      }
+      continue;
+    }
+    if (code === '"' || code === "'") {
+      quote = code;
+      mask.push(false);
+      continue;
+    }
+    if (code === '(' || code === '[') {
+      mask.push(depth === 0);
+      depth += 1;
+      continue;
+    }
+    if (code === ')' || code === ']') {
+      depth = Math.max(0, depth - 1);
+      mask.push(depth === 0);
+      continue;
+    }
+    mask.push(depth === 0);
+  }
+  return mask;
+}
+
+/** Finds the first match of `pattern` that starts outside any nested block. */
+function topLevelMatch(text: string, pattern: RegExp) {
+  var mask = topLevelMask(text);
+  var flags = pattern.flags.indexOf('g') < 0 ? pattern.flags + 'g' : pattern.flags;
+  var scanner = new RegExp(pattern.source, flags);
+  var found = scanner.exec(text);
+  while (found !== null) {
+    if (mask[found.index] === true) return found;
+    if (found[0].length === 0) scanner.lastIndex += 1;
+    found = scanner.exec(text);
+  }
+  return null;
+}
+
+/** Splits a selector list at the commas that sit outside any nested block. */
+export function splitSelectorList(text: string): string[] {
+  var mask = topLevelMask(text);
+  var parts: string[] = [];
+  var start = 0;
+  for (var index = 0; index < text.length; index++) {
+    if (mask[index] === true && text.charAt(index) === ',') {
+      parts.push(text.slice(start, index));
+      start = index + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
 export function parsePseudoSelector(selector: string) {
   var text = String(selector).trim();
-  var match = PSEUDO_TOKEN.exec(text);
+  var match = topLevelMatch(text, PSEUDO_TOKEN);
   if (match !== null) {
     var base = (text.slice(0, match.index) + text.slice(match.index + match[0].length)).trim();
-    if (PSEUDO_TOKEN.test(base)) return null;
+    if (topLevelMatch(base, PSEUDO_TOKEN) !== null) return null;
     return { base: base === '' ? '*' : base, pseudo: match[1], argument: '' };
   }
-  match = LANG_TOKEN.exec(text);
+  match = topLevelMatch(text, LANG_TOKEN);
   if (match !== null) {
     var langBase = (text.slice(0, match.index) + text.slice(match.index + match[0].length)).trim();
-    if (LANG_TOKEN.test(langBase)) return null;
+    if (topLevelMatch(langBase, LANG_TOKEN) !== null) return null;
     return { base: langBase === '' ? '*' : langBase, pseudo: 'lang', argument: match[1] };
   }
-  match = DIR_TOKEN.exec(text);
+  match = topLevelMatch(text, DIR_TOKEN);
   if (match !== null) {
     var dirBase = (text.slice(0, match.index) + text.slice(match.index + match[0].length)).trim();
-    if (DIR_TOKEN.test(dirBase)) return null;
+    if (topLevelMatch(dirBase, DIR_TOKEN) !== null) return null;
     return { base: dirBase === '' ? '*' : dirBase, pseudo: 'dir', argument: match[1] };
   }
-  match = HEADING_TOKEN.exec(text);
+  match = topLevelMatch(text, HEADING_TOKEN);
   if (match !== null) {
     var headingBase = (
       text.slice(0, match.index) + text.slice(match.index + match[0].length)
     ).trim();
-    if (HEADING_TOKEN.test(headingBase)) return null;
+    if (topLevelMatch(headingBase, HEADING_TOKEN) !== null) return null;
     return {
       base: headingBase === '' ? '*' : headingBase,
       pseudo: 'heading',

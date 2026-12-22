@@ -342,6 +342,9 @@ impl Client {
         if let Some(language) = request.header("accept-language") {
             probe = probe.with_header("Accept-Language", language);
         }
+        if let Some(metadata) = request.fetch_metadata() {
+            probe = probe.with_fetch_metadata(metadata.clone());
+        }
         if !headers.is_empty() {
             probe = probe.with_header("Access-Control-Request-Headers", &headers.join(","));
         }

@@ -419,6 +419,16 @@ pub(super) static STYLES: &[StyleDef] = &[
         pad: (0, ""),
     },
     StyleDef {
+        name: "cjk-ideographic",
+        system: System::ComplexCjk,
+        symbols: &[],
+        additive: &[],
+        range: &[],
+        negative: ("負", ""),
+        fallback: "cjk-decimal",
+        pad: (0, ""),
+    },
+    StyleDef {
         name: "cjk-stem-branch",
         system: System::Cyclic,
         symbols: &[

@@ -83,7 +83,7 @@ function parseKeyframesBody(
   parentRule: object,
   parentSheet: object | null,
 ): object[] {
-  var raw = parseRules(body);
+  var raw = parseRules(body, false);
   var result: object[] = [];
   for (var index = 0; index < raw.length; index++) {
     var entry = raw[index]!;

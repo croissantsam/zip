@@ -114,6 +114,7 @@ impl InlineBox {
                 );
             }
         }
+        let tokens = super::join_tokens(tokens);
         let rtl = super::style::is_rtl(document, styles, node);
         let vertical = Vertical::read(
             computed,

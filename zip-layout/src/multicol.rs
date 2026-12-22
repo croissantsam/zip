@@ -442,9 +442,17 @@ pub(crate) fn layout_multicol(
             "flex" | "inline-flex" | "grid" | "inline-grid" | "table" | "inline-table"
         )
     });
+    // An unconstrained-height container with `column-fill: auto` still
+    // balances the columns before a column-spanning child, so the content
+    // before the spanner does not stretch into columns past the container.
+    let has_spanner = children
+        .iter()
+        .any(|child| spanner::is_spanner(styles.get(*child)));
+    let balance_before_spanner = has_spanner && content.height.is_none();
+    let auto_fill = fill_auto(style) && !balance_before_spanner;
     let base_height = declared_height.unwrap_or(column_height);
     let fragment_height =
-        if declared_height.is_some() || fill_auto(style) || (content.height.is_some() && rigid) {
+        if declared_height.is_some() || auto_fill || (content.height.is_some() && rigid) {
             base_height.max(1.0)
         } else {
             balanced.max(1.0)
@@ -466,7 +474,7 @@ pub(crate) fn layout_multicol(
         extent = extent.max(run.y + run.height - content.y);
     }
     let needed = ((extent / fragment_height).ceil() as usize).max(1);
-    let fragments = if fill_auto(style) || wraps {
+    let mut fragments = if auto_fill || wraps {
         needed.max(in_flow_fragments)
     } else {
         in_flow_fragments.max(needed.min(count))
@@ -628,18 +636,76 @@ pub(crate) fn layout_multicol(
             }
         }
     } else {
-        used_height = if extent > total_height + 0.5 {
-            total_height
+        // A leaf box with only a background or a border has no break point
+        // inside it. When it does not fit in the space left in a column, it
+        // moves whole to the start of the next column, and the content after
+        // it follows there. The whole stream after it shifts by the same
+        // amount.
+        let mut shift = 0.0f32;
+        let mut span_shift = vec![0.0f32; spans.len()];
+        for (index, span) in spans.iter().enumerate() {
+            let leaf = span.box_end == span.box_start + 1
+                && !runs[span.run_start..span.run_end]
+                    .iter()
+                    .any(|run| run.glyph.is_some() || run.color[3] > 0);
+            let height = span.height.max(0.0);
+            let top = span.top + shift;
+            // Only a box with a border must keep its block-start edge whole:
+            // a break that leaves just a strip of border is not allowed, so
+            // the box moves to the next column instead.
+            let bordered = boxes.get(span.box_start).is_some_and(|block| {
+                block.border_width > 0.0 || block.border_top.is_some_and(|(width, _)| width > 0.0)
+            });
+            if leaf
+                && bordered
+                && !span.monolithic
+                && height > 0.0
+                && height <= fragment_height + 0.01
+                && fragment_height > 0.01
+            {
+                let offset = (top - content.y).rem_euclid(fragment_height);
+                if offset > 0.01 && offset + height > fragment_height + 0.01 {
+                    shift += fragment_height - offset;
+                }
+            }
+            span_shift[index] = shift;
+        }
+        if shift > 0.0 {
+            let needed = (((extent + shift) / fragment_height).ceil() as usize).max(1);
+            fragments = if auto_fill || wraps {
+                fragments.max(needed)
+            } else {
+                fragments.max(needed.min(count))
+            };
+        }
+        let mut box_shift = vec![0.0f32; boxes.len()];
+        let mut run_shift = vec![0.0f32; runs.len()];
+        let mut rule_shift = vec![0.0f32; rules.len()];
+        for (span, value) in spans.iter().zip(span_shift.iter()) {
+            for slot in &mut box_shift[span.box_start..span.box_end] {
+                *slot = *value;
+            }
+            for slot in &mut run_shift[span.run_start..span.run_end] {
+                *slot = *value;
+            }
+            for slot in &mut rule_shift[span.rule_start..span.rule_end] {
+                *slot = *value;
+            }
+        }
+        let stream_height = total_height + shift;
+        used_height = if extent + shift > stream_height + 0.5 {
+            stream_height
         } else {
-            fragment_height.min(total_height)
+            fragment_height.min(stream_height)
         };
         for index in 0..fragments {
             let top = content.y + index as f32 * fragment_height;
             let bottom = top + fragment_height;
             let (dx, dy) = fragment_origin(index);
-            for block in &boxes {
-                let box_top = block.y.max(top);
-                let box_bottom = (block.y + block.height).min(bottom);
+            for (position, block) in boxes.iter().enumerate() {
+                let block_y = block.y + box_shift[position];
+                let box_top = block_y.max(top);
+                let box_bottom = (block_y + block.height).min(bottom);
                 let mut copy = *block;
                 if block.height > 0.0 && box_bottom - box_top <= 0.0 {
                     continue;
@@ -649,9 +715,10 @@ pub(crate) fn layout_multicol(
                 copy.height = (box_bottom - box_top).max(0.0);
                 flow.boxes.push(copy);
             }
-            for run in &runs {
-                let run_top = run.y.max(top);
-                let run_bottom = (run.y + run.height).min(bottom);
+            for (position, run) in runs.iter().enumerate() {
+                let run_y = run.y + run_shift[position];
+                let run_top = run_y.max(top);
+                let run_bottom = (run_y + run.height).min(bottom);
                 if run_bottom - run_top <= 0.0 {
                     continue;
                 }
@@ -661,13 +728,14 @@ pub(crate) fn layout_multicol(
                 copy.height = run_bottom - run_top;
                 flow.runs.push(copy);
             }
-            for rule in &rules {
+            for (position, rule) in rules.iter().enumerate() {
+                let rule_y_shifted = rule.y + rule_shift[position];
                 let range = if !rule.horizontal
                     && let Some(items) = row_flex_items.as_deref()
                 {
                     flex_frag::clip_rule(rule, items, top, bottom)
                 } else {
-                    Some((rule.y, rule.y + rule.height))
+                    Some((rule_y_shifted, rule_y_shifted + rule.height))
                 };
                 let Some((rule_y, rule_end)) = range else {
                     continue;

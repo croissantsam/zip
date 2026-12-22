@@ -139,6 +139,16 @@ pub(super) fn replacement(
             let name = &key[4..key.len() - 1];
             query_value(request.query(), name).unwrap_or_default()
         }
+        key if key.starts_with("headers[") && key.ends_with(']') => {
+            let name = &key["headers[".len()..key.len() - 1];
+            request
+                .headers
+                .iter()
+                .rev()
+                .find(|(field, _)| field.eq_ignore_ascii_case(name))
+                .map(|(_, value)| value.clone())
+                .unwrap_or_default()
+        }
         key if key.starts_with("header_or_default(") && key.ends_with(')') => {
             let arguments = &key["header_or_default(".len()..key.len() - 1];
             let (name, fallback) = arguments.split_once(',').unwrap_or((arguments, ""));

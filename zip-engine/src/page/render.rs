@@ -1,8 +1,9 @@
 //! Page rendering and the resources that rendering reads.
 
-use super::Page;
+use super::{Page, elapsed_us};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Instant;
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
 use zip_layout::{FontSet, Layout};
@@ -43,7 +44,10 @@ impl Page {
             scaled_dim(self.viewport.width(), scale),
             scaled_dim(self.viewport.height(), scale),
         );
-        zip_paint::paint_with_images(&layout, size, &fonts, &images)
+        let started = Instant::now();
+        let painted = zip_paint::paint_with_images(&layout, size, &fonts, &images);
+        self.metrics.borrow_mut().paint_us = elapsed_us(started.elapsed());
+        painted
     }
 
     /// Renders the whole page, not only the viewport.
@@ -60,7 +64,10 @@ impl Page {
             scaled_dim(layout.content_height(self.viewport.height()), scale).min(MAX_FULL_HEIGHT);
         layout.scale(scale);
         let size = ViewportSize::new(scaled_dim(self.viewport.width(), scale), height);
-        zip_paint::paint_with_images(&layout, size, &fonts, &images)
+        let started = Instant::now();
+        let painted = zip_paint::paint_with_images(&layout, size, &fonts, &images);
+        self.metrics.borrow_mut().paint_us = elapsed_us(started.elapsed());
+        painted
     }
 
     /// Returns the layout, fonts and images of the page, from the render cache
@@ -83,7 +90,9 @@ impl Page {
                 cached.images.clone(),
             );
         }
+        let started = Instant::now();
         let (layout, fonts, images) = self.layout_and_images();
+        self.metrics.borrow_mut().style_layout_us = elapsed_us(started.elapsed());
         *self.render_cache.borrow_mut() = Some(RenderCache {
             fingerprint,
             viewport: self.viewport,

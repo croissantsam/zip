@@ -129,6 +129,107 @@ pub enum FilterOp {
         /// Shadow color as 8-bit sRGB with straight alpha.
         color: [u8; 4],
     },
+    /// SVG `feFlood`: fills the primitive subregion with one color.
+    Flood {
+        /// Flood color as 8-bit sRGB with straight alpha.
+        color: [u8; 4],
+    },
+    /// SVG `feOffset`: moves its input by an offset in CSS pixels.
+    Offset {
+        /// Input buffer index.
+        input: u8,
+        /// Horizontal offset in CSS pixels.
+        dx: f32,
+        /// Vertical offset in CSS pixels.
+        dy: f32,
+    },
+    /// SVG `feGaussianBlur`: blurs its input on both axes.
+    SvgBlur {
+        /// Input buffer index.
+        input: u8,
+        /// Horizontal standard deviation in CSS pixels.
+        sx: f32,
+        /// Vertical standard deviation in CSS pixels.
+        sy: f32,
+    },
+    /// SVG `feColorMatrix`: applies a 4x5 matrix from the filter table.
+    ColorMatrix {
+        /// Input buffer index.
+        input: u8,
+        /// Index of the 20-value matrix in the filter matrix table.
+        index: u16,
+    },
+    /// SVG `feComposite`: combines two inputs with one operator.
+    Composite {
+        /// First input buffer index.
+        in1: u8,
+        /// Second input buffer index.
+        in2: u8,
+        /// Operator code: over, in, out, atop, xor or arithmetic.
+        operator: u8,
+        /// Coefficients of the arithmetic operator.
+        k: [f32; 4],
+    },
+    /// SVG `feMerge`: stacks up to eight inputs in order.
+    Merge {
+        /// Input buffer indices in paint order.
+        inputs: [u8; 8],
+        /// Number of used entries of `inputs`.
+        count: u8,
+    },
+    /// SVG `feBlend`: blends two inputs with one mode.
+    Blend {
+        /// First input buffer index.
+        in1: u8,
+        /// Second input buffer index.
+        in2: u8,
+        /// Blend mode code.
+        mode: u8,
+    },
+    /// SVG `feMorphology`: dilates or erodes its input by a rectangle.
+    Morphology {
+        /// Input buffer index.
+        input: u8,
+        /// True for dilate, false for erode.
+        dilate: bool,
+        /// Horizontal radius in CSS pixels.
+        rx: f32,
+        /// Vertical radius in CSS pixels.
+        ry: f32,
+    },
+    /// SVG `feTile`: tiles the input region across the subregion.
+    Tile {
+        /// Input buffer index.
+        input: u8,
+    },
+    /// SVG `feDropShadow`: draws a shadow behind its input.
+    SvgDropShadow {
+        /// Input buffer index.
+        input: u8,
+        /// Horizontal offset in CSS pixels.
+        dx: f32,
+        /// Vertical offset in CSS pixels.
+        dy: f32,
+        /// Horizontal blur deviation in CSS pixels.
+        sx: f32,
+        /// Vertical blur deviation in CSS pixels.
+        sy: f32,
+        /// Shadow color as 8-bit sRGB with straight alpha.
+        color: [u8; 4],
+    },
+    /// SVG `feDisplacementMap`: displaces pixels by a map image.
+    DisplacementMap {
+        /// Source pixels buffer index.
+        in1: u8,
+        /// Displacement map buffer index.
+        in2: u8,
+        /// Channel selector of the horizontal displacement, 0 to 3 for RGBA.
+        x_channel: u8,
+        /// Channel selector of the vertical displacement, 0 to 3 for RGBA.
+        y_channel: u8,
+        /// Scale factor in CSS pixels.
+        scale: f32,
+    },
 }
 
 /// A block box in viewport coordinates, in CSS pixels.
@@ -177,6 +278,10 @@ pub struct BlockBox {
     pub transform_box: TransformBox,
     /// `mask-image` gradient, when the mask names a gradient the reader reads.
     pub mask_gradient: Option<Gradient>,
+    /// `mask-image` image layer, when the mask names an image the reader reads.
+    pub mask_layer: Option<ImageLayer>,
+    /// True when the image mask uses luminance instead of alpha.
+    pub mask_luminance: bool,
     /// Area that clips the box, when `clip-path` names a polygon the reader
     /// understands. Points are in CSS pixels from the top left of the border
     /// box, in path order.

@@ -39,6 +39,9 @@ pub(crate) fn load_script_source(
             } else {
                 policy
             },
+            credentials: "same-origin".to_owned(),
+            destination: "script".to_owned(),
+            mode: "no-cors".to_owned(),
         };
         match crate::load_script_resource(&request) {
             Some(source) => (
@@ -131,7 +134,8 @@ pub(crate) fn eval_module_script(
         )
     };
 
-    let result = crate::es_modules::evaluate_module(scope, &source, &base, &page, &policy);
+    let result =
+        crate::es_modules::evaluate_module(scope, &source, &base, &page, &policy, "same-origin");
     if let Err(error) = result {
         if let Some(msg) = string(scope, &error.message) {
             return_value.set(msg.into());

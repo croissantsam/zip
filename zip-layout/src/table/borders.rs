@@ -126,14 +126,27 @@ fn candidate(style: Option<&ComputedStyle<'_>>, side: usize, origin: u8) -> Cand
         .eq_ignore_ascii_case("hidden");
     let rank = style_rank(style.get(styles[side]));
     let border = border_sides(Some(style))[side];
-    let kind = border_kind(Some(style));
     Candidate {
         width: border.width,
         hidden,
         rank,
         origin,
         color: border.color,
-        kind: (border.width > 0.0 && !hidden).then_some(kind),
+        kind: (border.width > 0.0 && !hidden).then(|| kind_of_rank(rank)),
+    }
+}
+
+/// Returns the border style that matches a conflict priority.
+fn kind_of_rank(rank: u8) -> BorderStyle {
+    match rank {
+        8 => BorderStyle::Double,
+        6 => BorderStyle::Dashed,
+        5 => BorderStyle::Dotted,
+        4 => BorderStyle::Ridge,
+        3 => BorderStyle::Outset,
+        2 => BorderStyle::Groove,
+        1 => BorderStyle::Inset,
+        _ => BorderStyle::Solid,
     }
 }
 

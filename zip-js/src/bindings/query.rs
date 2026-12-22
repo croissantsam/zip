@@ -114,6 +114,36 @@ pub(crate) fn node_closest(
     }
 }
 
+/// Parses one selector list and returns its canonical CSSOM text, or null
+/// when the selector is invalid.
+pub(crate) fn parse_selector(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let selector = arguments.get(0).to_rust_string_lossy(scope);
+    match zip_css::parse_selector_list(&selector) {
+        Ok(list) => {
+            let text = list.to_css();
+            if let Some(value) = v8::String::new(scope, &text) {
+                return_value.set(value.into());
+            }
+        }
+        Err(_) => return_value.set(v8::null(scope).into()),
+    }
+}
+
+/// Reports whether a selector parses as one selector list.
+pub(crate) fn supports_selector(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let selector = arguments.get(0).to_rust_string_lossy(scope);
+    let valid = zip_css::parse_selector_list_strict(&selector).is_ok_and(|list| list.len() == 1);
+    return_value.set(v8::Boolean::new(scope, valid).into());
+}
+
 /// Returns the host element when `node` is a shadow root.
 fn shadow_host(scope: &mut PinScope<'_, '_>, node: NodeId) -> Option<NodeId> {
     let global = scope.get_current_context().global(scope);

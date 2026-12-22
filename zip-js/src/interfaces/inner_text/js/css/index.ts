@@ -1,6 +1,7 @@
 import { host as zipHost } from 'zip:host';
 import type { InnerNode } from './helpers';
 import { cssSupports } from '../../../../shared/css-supports';
+import { supportsCondition } from '../../../../shared/supports-condition';
 import {
   HTML,
   isHtml,
@@ -56,13 +57,19 @@ import {
       'flow-root': true,
       'list-item': true,
     };
+    function declarationSupported(name: string, value: unknown): boolean {
+      var lower = name.toLowerCase();
+      if (lower === 'display') {
+        return DISPLAY_VALUES[String(value).trim().toLowerCase()] === true;
+      }
+      return cssSupports(lower, value);
+    }
     globalThis.CSS = {
-      supports: function (property: unknown, value: unknown) {
-        var name = String(property).toLowerCase();
-        if (name === 'display') {
-          return DISPLAY_VALUES[String(value).trim().toLowerCase()] === true;
+      supports: function (property: unknown, value?: unknown) {
+        if (arguments.length < 2) {
+          return supportsCondition(String(property), declarationSupported);
         }
-        return cssSupports(name, value);
+        return declarationSupported(String(property), value);
       },
     } as unknown as typeof CSS;
   }

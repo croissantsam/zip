@@ -297,6 +297,7 @@ const CLASSES: &str = r#"
   };
 
   globalThis.Blob = Blob;
+  zipHost.__zipBlobPrototype = Blob.prototype;
 
   // A File is a Blob with a name and a modification time.
   function File(parts, name, options) {
@@ -324,6 +325,7 @@ const CLASSES: &str = r#"
     value: 'File', configurable: true
   });
   globalThis.File = File;
+  zipHost.__zipFilePrototype = File.prototype;
 
   globalThis.TextDecoder = TextDecoder;
   globalThis.TextEncoder = TextEncoder;

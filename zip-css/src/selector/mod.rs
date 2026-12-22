@@ -7,11 +7,12 @@
 mod error;
 mod matching;
 mod parse;
+mod serialize;
 mod simple;
 
 pub use error::SelectorError;
 pub use matching::ElementFacts;
-pub use parse::parse_selector_list;
+pub use parse::{parse_selector_list, parse_selector_list_strict};
 pub use simple::{
     AnPlusB, AttributeOperator, AttributeSelector, CompoundSelector, HasSelector, Namespace,
     PseudoClass, PseudoElement, SimpleSelector, Specificity, TypeSelector,
@@ -116,11 +117,33 @@ impl Selector {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SelectorList {
     selectors: Vec<Selector>,
+    /// Canonical text of a forgiving list whose source must be kept, such as
+    /// the argument of `:is()` or `:where()`.
+    serialized: Option<String>,
 }
 
 impl SelectorList {
     pub(crate) fn new(selectors: Vec<Selector>) -> Self {
-        Self { selectors }
+        Self {
+            selectors,
+            serialized: None,
+        }
+    }
+
+    /// Returns the canonical text kept from a forgiving parse, if any.
+    pub(crate) fn serialized(&self) -> Option<&str> {
+        self.serialized.as_deref()
+    }
+
+    /// Keeps canonical source text for a forgiving list.
+    pub(crate) fn with_serialized(mut self, text: String) -> Self {
+        self.serialized = Some(text);
+        self
+    }
+
+    /// Serializes the list in canonical CSSOM form.
+    pub fn to_css(&self) -> String {
+        serialize::selector_list(self)
     }
 
     /// Returns the selectors in source order.

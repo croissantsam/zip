@@ -91,9 +91,14 @@ pub(super) fn collect(
     let name = element.qualified_name();
     if name.eq_ignore_ascii_case("br") {
         // A `<br>` is a forced line break, and it carries no text itself.
-        flush(tokens);
+        // It already starts the new line at a block boundary.
+        if !pending.at_boundary() {
+            flush(tokens);
+            if !matches!(tokens.last(), Some(Token::Break)) {
+                tokens.push(Token::Break);
+            }
+        }
         *pending = Pending::default();
-        tokens.push(Token::Break);
         *first = None;
         return;
     }
@@ -154,6 +159,7 @@ pub(super) fn collect(
         }
         *first = None;
         let control = Control::read(walk, node, child_style, computed, cols, rows, text);
+        pending.flush_boundary(tokens);
         if child_style.left_margin != 0.0 {
             tokens.push(Token::Edge {
                 style: child_style,
@@ -176,6 +182,7 @@ pub(super) fn collect(
             .is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("block"))
     {
         let inline_image = InlineBox::read(walk, node, style, size_text);
+        pending.flush_boundary(tokens);
         tokens.push(Token::Inline(Box::new(inline_image)));
         *pending = Pending::default();
         *first = None;
@@ -190,16 +197,26 @@ pub(super) fn collect(
         // An inline-block is a box in the line, not text: its content sits in
         // that box, so it never joins the line of the block.
         let inline_block = InlineBox::read(walk, node, style, size_text);
+        pending.flush_boundary(tokens);
         tokens.push(Token::Inline(Box::new(inline_block)));
         *pending = Pending::default();
+        return;
+    }
+    if crate::float::side(computed).is_some() {
+        // A float does not split the inline box around it.
         return;
     }
     if is_block_child(document, node, styles)
         || crate::flex::is_flex(computed)
         || crate::grid::is_grid(computed)
         || crate::float::block_level(computed)
-        || crate::float::side(computed).is_some()
     {
+        // An in-flow block-level child splits the inline content into two
+        // anonymous blocks, one on each side of the block. The marker records
+        // the split so the block pass can lay out each run in its place.
+        *pending = Pending::default();
+        tokens.push(Token::BlockBoundary);
+        *first = None;
         return;
     }
     let (mut child_style, child_text) = resolve(computed, style, size_text, fonts);

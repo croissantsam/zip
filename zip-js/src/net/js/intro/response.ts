@@ -62,10 +62,12 @@ export function Response(this: object, body?: unknown, init?: ResponseInitLike |
   }
   // A body with a content type of its own gives the response that type,
   // unless the caller set one.
+  var impliedType = false;
   if (body !== undefined && body !== null) {
     var implied = bodyContentType(body);
     if (implied !== null && combinedValue(state.list, 'content-type') === null) {
       appendHeader(state, 'content-type', implied);
+      impliedType = true;
     }
   }
   var noBody = nullBody || body === undefined || body === null;
@@ -82,6 +84,7 @@ export function Response(this: object, body?: unknown, init?: ResponseInitLike |
     nullBody: noBody,
     state: state,
     bodyUsed: false,
+    impliedType: impliedType,
     buffer: source.buffer,
     stream: source.stream,
   });

@@ -5,8 +5,10 @@ use v8::{
 };
 use zip_net::{DataUrl, Url};
 
+use super::errors::{StartOutcome, start_module, start_script};
 use super::messaging::{
-    worker_clear_timer, worker_close, worker_load_script, worker_post_message, worker_set_timer,
+    worker_clear_timer, worker_close, worker_error_to_page, worker_load_script,
+    worker_post_message, worker_set_timer,
 };
 use super::state::{PageEvent, STATE, Worker};
 
@@ -30,16 +32,32 @@ pub(crate) fn worker_create(
     } else {
         secure_arg.boolean_value(scope)
     };
+    let name = arguments.get(8).to_rust_string_lossy(scope);
+    let perf_base = arguments.get(9).number_value(scope).unwrap_or(0.0);
+    let date_base = arguments.get(10).number_value(scope).unwrap_or(0.0);
+    let force_failure = arguments.get(11).boolean_value(scope);
+    let credentials_text = arguments.get(12).to_rust_string_lossy(scope);
+    let credentials = if credentials_text.is_empty() {
+        "same-origin".to_owned()
+    } else {
+        credentials_text
+    };
     let policy = if policy.is_empty() {
         "strict-origin-when-cross-origin".to_owned()
     } else {
         policy
     };
-    let loaded = if given.is_null_or_undefined() {
+    let requested_for_failure = requested.clone();
+    let loaded = if force_failure {
+        None
+    } else if given.is_null_or_undefined() {
         load_worker_script(
             &requested,
             (!page.is_empty()).then_some(page.as_str()),
             &policy,
+            &credentials,
+            "worker",
+            "same-origin",
         )
     } else {
         Some((
@@ -49,21 +67,35 @@ pub(crate) fn worker_create(
             None,
         ))
     };
-    let Some((source, url, referrer_policy, csp)) = loaded else {
-        return_value.set(Integer::new(scope, 0).into());
-        return;
+    let (url, source, referrer_policy, csp) = match loaded {
+        Some((source, url, referrer_policy, csp)) => (url, Some(source), referrer_policy, csp),
+        None => (
+            if requested_for_failure.is_empty() {
+                page.clone()
+            } else {
+                requested_for_failure
+            },
+            None,
+            Some(policy.clone()),
+            None,
+        ),
     };
     match spawn(
         scope,
         WorkerInstall {
             url: &url,
-            source: &source,
+            source: source.as_deref(),
             shared,
             is_module,
             referrer_policy: referrer_policy.as_deref(),
             owner: owner.as_ref(),
             csp: csp.as_deref(),
             secure,
+            name: &name,
+            perf_base,
+            date_base,
+            credentials: &credentials,
+            outside: &page,
         },
     ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
@@ -76,6 +108,9 @@ pub(super) fn load_worker_script(
     url: &str,
     referrer: Option<&str>,
     referrer_policy: &str,
+    credentials: &str,
+    destination: &str,
+    mode: &str,
 ) -> Option<(String, String, Option<String>, Option<String>)> {
     if let Some(text) = data_script_source(url) {
         return Some((text, url.to_owned(), Some(referrer_policy.to_owned()), None));
@@ -84,10 +119,36 @@ pub(super) fn load_worker_script(
         url: url.to_owned(),
         referrer: referrer.map(str::to_owned),
         referrer_policy: referrer_policy.to_owned(),
+        credentials: credentials.to_owned(),
+        destination: destination.to_owned(),
+        mode: mode.to_owned(),
     };
     let loaded = crate::load_worker_script_resource(&request)?;
     if !is_javascript_mime(loaded.content_type.as_deref()) {
         return None;
+    }
+    let initial_origin = Url::parse(url).ok().and_then(|parsed| parsed.origin());
+    if destination != "script"
+        && let Some(initial_origin) = initial_origin.as_deref()
+    {
+        let hops = if loaded.url_list.is_empty() {
+            vec![loaded.url.as_str()]
+        } else {
+            loaded.url_list.iter().map(String::as_str).collect()
+        };
+        for hop in hops {
+            if hop.is_empty() {
+                continue;
+            }
+            if Url::parse(hop)
+                .ok()
+                .and_then(|parsed| parsed.origin())
+                .as_deref()
+                != Some(initial_origin)
+            {
+                return None;
+            }
+        }
     }
     let mut final_url = if loaded.url.is_empty() {
         url.to_owned()
@@ -101,7 +162,7 @@ pub(super) fn load_worker_script(
     }
     let policy = loaded
         .referrer_policy
-        .or_else(|| Some("strict-origin-when-cross-origin".to_owned()));
+        .or_else(|| Some(referrer_policy.to_owned()));
     Some((loaded.text, final_url, policy, loaded.csp))
 }
 
@@ -157,8 +218,8 @@ fn data_script_source(url: &str) -> Option<String> {
 struct WorkerInstall<'a> {
     /// The URL of the worker script, as the worker sees it.
     url: &'a str,
-    /// The source text of the worker script.
-    source: &'a str,
+    /// The source text of the worker script, when the load succeeded.
+    source: Option<&'a str>,
     /// True for a shared worker.
     shared: bool,
     /// True for a module worker.
@@ -171,6 +232,18 @@ struct WorkerInstall<'a> {
     csp: Option<&'a str>,
     /// True when the worker runs on a secure origin.
     secure: bool,
+    /// The name option of the worker.
+    name: &'a str,
+    /// The page performance time when the worker was created.
+    perf_base: f64,
+    /// The page wall clock when the worker was created.
+    date_base: f64,
+    /// The credentials mode for module script requests.
+    credentials: &'a str,
+    /// The URL of the settings that created the worker. Static module imports
+    /// use its origin and referrer; the worker's own URL is the inside setting
+    /// for dynamic imports.
+    outside: &'a str,
 }
 
 /// Creates the realm of one worker and starts its script.
@@ -184,6 +257,11 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         owner,
         csp,
         secure,
+        name,
+        perf_base,
+        date_base,
+        credentials,
+        outside,
     } = install;
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
@@ -202,7 +280,18 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         if let Some(token) = crate::realm::origin_token(scope) {
             context.set_security_token(token);
         }
-        install_worker(scope, url, shared, referrer_policy, secure)?;
+        install_worker(
+            scope,
+            url,
+            shared,
+            is_module,
+            referrer_policy,
+            secure,
+            name,
+            perf_base,
+            date_base,
+            credentials,
+        )?;
         if let Some(host) = crate::js_modules::host(scope) {
             if let Some(owner) = owner
                 && let Some(key) = string(scope, "__zipCSPOwnerDocument")
@@ -235,40 +324,40 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
     });
     let failure = {
         let scope = &mut v8::ContextScope::new(scope, context);
-        if is_module {
-            let policy = referrer_policy.unwrap_or("strict-origin-when-cross-origin");
-            crate::es_modules::evaluate_module(scope, source, url, url, policy)
-                .err()
-                .map(|error| error.to_string())
-        } else {
-            crate::eval_in_scope(scope, source)
-                .err()
-                .map(|error| error.to_string())
+        match source {
+            None => true,
+            Some(source) if is_module => {
+                let policy = referrer_policy.unwrap_or("strict-origin-when-cross-origin");
+                matches!(
+                    start_module(scope, source, url, outside, policy, credentials),
+                    StartOutcome::ParseFailed
+                )
+            }
+            Some(source) => matches!(start_script(scope, source, url), StartOutcome::ParseFailed),
         }
     };
-    if let Some(message) = failure {
+    if failure {
         STATE.with(|cell| {
-            cell.borrow_mut().to_page.push_back(PageEvent::Error {
-                worker: id,
-                message,
-            });
+            cell.borrow_mut()
+                .to_page
+                .push_back(PageEvent::PlainError { worker: id });
         });
-    } else if shared {
-        let scope = &mut v8::ContextScope::new(scope, context);
-        let _ = crate::js_modules::run_with_host(
-            scope,
-            "(function (zipHost) { if (typeof zipHost.__zipSharedWorkerConnect === 'function') zipHost.__zipSharedWorkerConnect(); })",
-        );
     }
     Ok(id)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn install_worker(
     scope: &mut PinScope<'_, '_>,
     url: &str,
     shared: bool,
+    is_module: bool,
     referrer_policy: Option<&str>,
     secure: bool,
+    name: &str,
+    perf_base: f64,
+    date_base: f64,
+    credentials: &str,
 ) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/worker/js/preamble.js")?;
     crate::crypto::install_lazy(scope)?;
@@ -289,6 +378,8 @@ fn install_worker(
     crate::xhr::install(scope)?;
     crate::csp::install(scope)?;
     crate::events::install(scope)?;
+    crate::broadcast::install(scope)?;
+    crate::locks::install(scope)?;
     crate::abort::install(scope)?;
     // A worker can create nested workers, so it has the page-side Worker
     // class and its delivery hooks too.
@@ -299,10 +390,35 @@ fn install_worker(
     {
         host.set(scope, key.into(), value.into());
     }
+    if let Some(host) = crate::js_modules::host(scope) {
+        if let Some(key) = string(scope, "__zipWorkerPerfBase") {
+            host.set(scope, key.into(), v8::Number::new(scope, perf_base).into());
+        }
+        if let Some(key) = string(scope, "__zipWorkerDateBase") {
+            host.set(scope, key.into(), v8::Number::new(scope, date_base).into());
+        }
+    }
     if shared && let Some(key) = string(scope, "__zipWorkerShared") {
         if let Some(host) = crate::js_modules::host(scope) {
             host.set(scope, key.into(), v8::Boolean::new(scope, true).into());
         }
+    }
+    if is_module && let Some(key) = string(scope, "__zipWorkerModule") {
+        if let Some(host) = crate::js_modules::host(scope) {
+            host.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+        }
+    }
+    if let Some(value) = string(scope, credentials)
+        && let Some(key) = string(scope, "__zipWorkerCredentials")
+        && let Some(host) = crate::js_modules::host(scope)
+    {
+        host.set(scope, key.into(), value.into());
+    }
+    if let Some(value) = string(scope, name)
+        && let Some(key) = string(scope, "__zipWorkerName")
+        && let Some(host) = crate::js_modules::host(scope)
+    {
+        host.set(scope, key.into(), value.into());
     }
     if let Some(policy) = referrer_policy
         && let Some(value) = string(scope, policy)
@@ -316,6 +432,7 @@ fn install_worker(
         );
     }
     crate::js_modules::set_function(scope, "__zipWorkerPostMessage", worker_post_message);
+    crate::js_modules::set_function(scope, "__zipWorkerErrorToPage", worker_error_to_page);
     crate::js_modules::set_function(scope, "__zipWorkerClose", worker_close);
     crate::js_modules::set_function(scope, "__zipWorkerSetTimer", worker_set_timer);
     crate::js_modules::set_function(scope, "__zipWorkerClearTimer", worker_clear_timer);

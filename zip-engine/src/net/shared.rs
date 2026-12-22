@@ -33,6 +33,49 @@ impl SharedNetwork {
         self.0.fetch_frame_referring(url, referrer, referrer_policy)
     }
 
+    /// Fetches one script with a referrer, its policy and a credentials mode.
+    #[must_use]
+    pub fn fetch_script_referring(
+        &self,
+        url: &str,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        credentials: &str,
+        destination: &str,
+        mode: &str,
+    ) -> Option<Response> {
+        self.0.fetch_script_referring(
+            url,
+            referrer,
+            referrer_policy,
+            credentials,
+            destination,
+            mode,
+        )
+    }
+
+    /// Fetches one navigable frame resource for an element named by
+    /// `destination`, such as `iframe`, `frame`, `object` or `embed`.
+    #[must_use]
+    pub fn fetch_frame_navigation(
+        &self,
+        url: &str,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        required_csp: Option<&str>,
+        destination: &str,
+        user_activated: bool,
+    ) -> Option<Response> {
+        self.0.fetch_frame_navigation(
+            url,
+            referrer,
+            referrer_policy,
+            required_csp,
+            destination,
+            user_activated,
+        )
+    }
+
     /// Fetches one frame document with an optional `Sec-Required-CSP` field.
     #[must_use]
     pub fn fetch_frame_required_csp(

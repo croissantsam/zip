@@ -1,6 +1,6 @@
 //! Constructors of a page from markup or a document.
 
-use super::{DocumentLifecycle, Page};
+use super::{DocumentLifecycle, Page, PageMetrics};
 use crate::blob::BlobStore;
 use crate::error::EngineError;
 use crate::history::SessionHistory;
@@ -50,6 +50,8 @@ impl Page {
             worker_script_loader: None,
             network: None,
             cookie_bridge: None,
+            metrics: RefCell::new(PageMetrics::default()),
+            navigation_started: None,
         }
     }
 
@@ -97,6 +99,8 @@ impl Page {
             worker_script_loader: None,
             network: None,
             cookie_bridge: None,
+            metrics: RefCell::new(PageMetrics::default()),
+            navigation_started: None,
         }
     }
 
@@ -174,6 +178,8 @@ impl Page {
             worker_script_loader: None,
             network: None,
             cookie_bridge: None,
+            metrics: RefCell::new(PageMetrics::default()),
+            navigation_started: None,
         }
     }
 }

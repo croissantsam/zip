@@ -163,10 +163,11 @@ export function workletFetch(href: string, doc: Document | null): PromiseLike<un
         href,
         {
           method: 'GET',
-          mode: 'no-cors',
+          mode: 'cors',
           credentials: 'same-origin',
         },
         check,
+        'paintworklet',
       ) as Promise<WorkletFetchResponse>
     ).then(
       function (response) {

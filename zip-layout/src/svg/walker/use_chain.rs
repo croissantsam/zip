@@ -146,7 +146,13 @@ impl Walker<'_> {
         } else {
             intersect_clip(self.clip, clip_bounds(&viewport_world, width, height))
         };
-        let saved = (self.view_width, self.view_height, self.diagonal, self.clip);
+        let saved = (
+            self.view_width,
+            self.view_height,
+            self.diagonal,
+            self.clip,
+            self.clip_outline.clone(),
+        );
         self.view_width = view_width;
         self.view_height = view_height;
         self.diagonal = diagonal;
@@ -163,6 +169,7 @@ impl Walker<'_> {
         self.view_height = saved.1;
         self.diagonal = saved.2;
         self.clip = saved.3;
+        self.clip_outline = saved.4;
     }
 
     /// Lays out a nested `<svg>` element as a new viewport.
@@ -219,7 +226,13 @@ impl Walker<'_> {
         } else {
             intersect_clip(self.clip, clip_bounds(&viewport_world, width, height))
         };
-        let saved = (self.view_width, self.view_height, self.diagonal, self.clip);
+        let saved = (
+            self.view_width,
+            self.view_height,
+            self.diagonal,
+            self.clip,
+            self.clip_outline.clone(),
+        );
         self.view_width = view_width;
         self.view_height = view_height;
         self.diagonal = diagonal;
@@ -236,5 +249,6 @@ impl Walker<'_> {
         self.view_height = saved.1;
         self.diagonal = saved.2;
         self.clip = saved.3;
+        self.clip_outline = saved.4;
     }
 }

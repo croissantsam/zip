@@ -23,6 +23,7 @@
 //! `state.rs` (workers, timers and queues), `install.rs` (worker creation and
 //! script loading) and `messaging.rs` (messages, termination and timers).
 
+mod errors;
 mod install;
 mod messaging;
 mod state;
@@ -33,13 +34,23 @@ use v8::PinScope;
 pub(crate) use state::{clear, current_worker_id, pump, with_worker_context};
 
 use install::worker_create;
-use messaging::{worker_post_to_worker, worker_terminate, worker_timer_fire};
+pub(crate) use messaging::{
+    broadcast_close, broadcast_register, broadcast_send, lock_owner as locks_owner, locks_bus,
+    locks_release_owner, locks_set_release,
+};
+use messaging::{
+    shared_worker_lookup, shared_worker_register, worker_add_client, worker_post_to_worker,
+    worker_terminate, worker_timer_fire,
+};
 
 /// Installs the page-side `Worker` class and its host bridge in one realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::set_function(scope, "__zipWorkerCreate", worker_create);
     crate::js_modules::set_function(scope, "__zipWorkerPostToWorker", worker_post_to_worker);
     crate::js_modules::set_function(scope, "__zipWorkerTerminate", worker_terminate);
+    crate::js_modules::set_function(scope, "__zipWorkerAddClient", worker_add_client);
+    crate::js_modules::set_function(scope, "__zipSharedWorkerLookup", shared_worker_lookup);
+    crate::js_modules::set_function(scope, "__zipSharedWorkerRegister", shared_worker_register);
     crate::js_modules::set_function(scope, "__zipWorkerTimerFire", worker_timer_fire);
     crate::js_modules::run(scope, "src/worker/js/page.js")
 }

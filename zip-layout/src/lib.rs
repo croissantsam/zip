@@ -85,7 +85,7 @@ mod transform;
 mod types;
 mod woff;
 
-pub use color::Gradient;
+pub use color::{Gradient, GradientStop, Radial};
 pub use font::FontSet;
 pub use page::{ImageSize, layout_page, layout_page_with_images};
 pub use types::{

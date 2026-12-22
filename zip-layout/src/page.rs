@@ -227,7 +227,7 @@ pub fn layout_page_with_images(
                 size: PropertyId::BackgroundSize,
                 clip: PropertyId::BackgroundClip,
                 origin: PropertyId::BackgroundOrigin,
-                attachment: PropertyId::BackgroundAttachment,
+                attachment: Some(PropertyId::BackgroundAttachment),
                 x: metrics.margin_left,
                 y: margin_top,
                 width: box_width,
@@ -252,7 +252,7 @@ pub fn layout_page_with_images(
                 size: PropertyId::BackgroundSize2,
                 clip: PropertyId::BackgroundClip2,
                 origin: PropertyId::BackgroundOrigin2,
-                attachment: PropertyId::BackgroundAttachment2,
+                attachment: Some(PropertyId::BackgroundAttachment2),
                 x: metrics.margin_left,
                 y: margin_top,
                 width: box_width,
@@ -306,6 +306,8 @@ pub fn layout_page_with_images(
         opacity: opacity(body_style),
         transform_box: transform_box(body_style),
         mask_gradient: mask_gradient(body_style, box_width, box_height),
+        mask_layer: None,
+        mask_luminance: false,
         clip_path: clip_path(body_style, box_width, box_height),
         gradient: if body_contents {
             None

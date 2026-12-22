@@ -6,6 +6,7 @@ import {
   plainGet,
   previousMatches,
   rawProperty,
+  splitSelectorList,
 } from './core-types';
 import { CUSTOM_ERRORS, LISTED_FORM, SUBMITTING, asciiLower } from './tables-data';
 import { STEP_TYPES, isValidFloat, trustedEvent } from './form-state';
@@ -83,8 +84,13 @@ export function selectWithPseudo(
   selector: string,
   queryAll: (this: El, selector: string) => NodeListOf<Element>,
 ) {
+  // An invalid selector falls through to the engine query, which throws.
+  var parse = (
+    zipHost as unknown as { __zipParseSelector?: (value: string) => unknown }
+  ).__zipParseSelector;
+  if (typeof parse === 'function' && typeof parse(String(selector)) !== 'string') return null;
   var text = String(selector);
-  var parts = text.split(',');
+  var parts = splitSelectorList(text);
   var parsedParts = [];
   var hasPseudo = false;
   var sanitized = [];

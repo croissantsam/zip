@@ -91,6 +91,25 @@ pub(super) fn expand<'v>(
         return Some(0);
     }
 
+    if name.eq_ignore_ascii_case("mask") {
+        let layers = value::mask_layers(value);
+        let parts = layers.first().copied().unwrap_or_default();
+        let longhands = [
+            (PropertyId::MaskImage, parts.image),
+            (PropertyId::MaskRepeat, parts.repeat),
+            (PropertyId::MaskPosition, parts.position),
+            (PropertyId::MaskSize, parts.size),
+            (PropertyId::MaskClip, parts.clip),
+            (PropertyId::MaskOrigin, parts.origin),
+            (PropertyId::MaskComposite, parts.composite),
+            (PropertyId::MaskMode, parts.mode),
+        ];
+        for (offset, (property, part)) in longhands.into_iter().enumerate() {
+            add(property, part.unwrap_or(property.initial()), offset);
+        }
+        return Some(0);
+    }
+
     if name.eq_ignore_ascii_case("font") {
         // The simple form `[style] [weight] size[/line-height] family` fills
         // the font longhands the crate keeps.

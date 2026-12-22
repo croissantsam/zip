@@ -673,6 +673,23 @@ pub(crate) fn mask_gradient(
     )
 }
 
+/// Returns true when `mask-image` uses luminance rather than alpha.
+///
+/// `luminance` is always luminance, `alpha` is always alpha, and the default
+/// `match-source` is luminance for an SVG image and alpha for any other image.
+pub(crate) fn mask_luminance(style: Option<&ComputedStyle<'_>>) -> bool {
+    let Some(style) = style else {
+        return false;
+    };
+    let mode = style.get(PropertyId::MaskMode).trim();
+    if mode.eq_ignore_ascii_case("luminance") {
+        return true;
+    }
+    // `match-source` uses alpha for every image reference; only an SVG
+    // `<mask>` element reference would choose luminance.
+    false
+}
+
 /// Fills the paint style fields of one box whose border box is `width` by
 /// `height` CSS pixels.
 pub(crate) fn set_paint_fields(

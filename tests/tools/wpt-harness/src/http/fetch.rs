@@ -12,6 +12,10 @@ use std::time::Duration;
 /// A response body and its headers, as returned by a loopback fetch.
 pub(super) type BodyWithHeaders = (Vec<u8>, Vec<(String, String)>);
 
+/// The `Sec-Fetch-*` fields of a top-level navigation, as a browser sends
+/// them for the test document.
+const NAVIGATION_HEADERS: &str = "Sec-Fetch-Mode: navigate\r\nSec-Fetch-Site: none\r\nSec-Fetch-Dest: document\r\nSec-Fetch-User: ?1\r\n";
+
 /// Fetches one HTTPS URL from the loopback server and returns its body and
 /// response headers, trusting the CA certificate of the harness.
 #[allow(deprecated)]
@@ -45,7 +49,9 @@ pub(super) fn fetch_https_with_headers(
     let connection = ClientConnection::new(Arc::new(config), name)
         .map_err(|error| format!("cannot start TLS: {error}"))?;
     let mut stream = StreamOwned::new(connection, tcp);
-    let request = format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n{NAVIGATION_HEADERS}\r\n"
+    );
     stream
         .write_all(request.as_bytes())
         .map_err(|error| format!("cannot send the request: {error}"))?;
@@ -95,6 +101,8 @@ pub(super) fn fetch_with_headers(url: &str) -> Result<BodyWithHeaders, String> {
     stream
         .set_read_timeout(Some(Duration::from_secs(30)))
         .map_err(|error| format!("cannot configure the client: {error}"))?;
+    // The Fetch Metadata standard sends these fields only over a potentially
+    // trustworthy scheme, so the plain `http:` load carries none.
     let request = format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n\r\n");
     stream
         .write_all(request.as_bytes())

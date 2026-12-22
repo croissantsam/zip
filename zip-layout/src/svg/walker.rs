@@ -1,5 +1,6 @@
 //! The SVG element walker and shape emission.
 
+mod filter;
 mod markers;
 mod paint;
 mod shapes;
@@ -13,6 +14,7 @@ use super::values::{
     apply_alpha, intersect_clip, origin_in_box, parse_dashes, parse_opacity, property,
 };
 use crate::types::{LineCap, LineJoin, SvgShape};
+pub(super) use paint::{clip_polygon, normalize_outline};
 use std::collections::HashMap;
 use zip_dom::{Namespace, NodeId};
 
@@ -106,6 +108,14 @@ impl Walker<'_> {
         if let Some(bounds) = self.clip_path_bounds(&style, &matrix, font) {
             self.clip = intersect_clip(self.clip, bounds);
         }
+        let saved_outline = self.clip_outline.clone();
+        if let Some(outline) = self.basic_shape_outline(&style, &tag, &matrix, font) {
+            let inner = normalize_outline(outline);
+            self.clip_outline = Some(match &saved_outline {
+                Some(outer) => clip_polygon(outer, &inner),
+                None => inner,
+            });
+        }
         let shape_start = self.shapes.len();
         match tag.as_str() {
             "svg" | "g" | "a" => {
@@ -148,6 +158,7 @@ impl Walker<'_> {
             }
         }
         self.clip = saved_clip;
+        self.clip_outline = saved_outline;
     }
 
     /// Picks the first rendered child of a `<switch>` element.
@@ -231,6 +242,31 @@ impl Walker<'_> {
                 transformed.push(points);
                 closed.push(is_closed);
             }
+        }
+        if let Some(outline) = &self.clip_outline {
+            let mut clipped = Vec::with_capacity(transformed.len());
+            let mut clipped_closed = Vec::with_capacity(closed.len());
+            for (points, is_closed) in transformed.into_iter().zip(closed) {
+                let mut ring = points;
+                if ring.len() > 1 {
+                    let first = ring[0];
+                    let last = ring[ring.len() - 1];
+                    if (last[0] - first[0]).hypot(last[1] - first[1]) <= 1.0e-3 {
+                        ring.pop();
+                    }
+                }
+                let mut result = clip_polygon(&ring, outline);
+                if result.len() > 2 {
+                    if is_closed {
+                        let first = result[0];
+                        result.push(first);
+                    }
+                    clipped.push(result);
+                    clipped_closed.push(is_closed);
+                }
+            }
+            transformed = clipped;
+            closed = clipped_closed;
         }
         if transformed.is_empty() {
             return;
@@ -385,6 +421,7 @@ impl Walker<'_> {
             .filter(|value| value.is_finite())
             .unwrap_or(0.0)
             * dash_scale.unwrap_or(0.0);
+        let filter = self.parse_svg_filter(style, font, &matrix, local_bounds);
         self.shapes.push(SvgShape {
             subpaths: transformed,
             closed,
@@ -399,6 +436,20 @@ impl Walker<'_> {
             dashes,
             dash_offset,
             clip: self.clip,
+            filter_ops: filter
+                .as_ref()
+                .map(|data| data.ops.clone())
+                .unwrap_or_default(),
+            filter_region: filter.as_ref().map_or([0.0; 4], |data| data.region),
+            filter_subregions: filter
+                .as_ref()
+                .map(|data| data.subregions.clone())
+                .unwrap_or_default(),
+            filter_matrices: filter
+                .as_ref()
+                .map(|data| data.matrices.clone())
+                .unwrap_or_default(),
+            filter_linear: filter.as_ref().is_some_and(|data| data.linear),
         });
     }
 }

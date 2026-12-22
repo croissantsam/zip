@@ -509,23 +509,69 @@ export function realmError(error: unknown, realm: unknown) {
 // the window as an `error` event, as the DOM standard says. A listener of that
 // error event that throws ends the report, so it cannot recurse without bound.
 export var reporting = false;
-export function reportException(error: unknown, target: unknown) {
-  if (reporting) return;
-  var global = target === undefined || target === null ? globalThis : target;
+function errorDetails(error: unknown): {
+  message: string;
+  filename: string;
+  lineno: number;
+  colno: number;
+} {
   var message = '';
+  var filename = '';
+  var lineno = 0;
+  var colno = 0;
   try {
-    message =
+    if (
       error !== null &&
       error !== undefined &&
       (error as { message?: unknown }).message !== undefined
-        ? String((error as { message?: unknown }).message)
-        : String(error);
+    ) {
+      var name = (error as { name?: unknown }).name;
+      var text = String((error as { message?: unknown }).message);
+      message = name ? String(name) + ': ' + text : text;
+      var stack = (error as { stack?: unknown }).stack;
+      if (typeof stack === 'string') {
+        var match = /(?:\(|\bat\s+)([^()\s]+):(\d+):(\d+)\)?/.exec(stack);
+        if (match) {
+          filename = match[1]!;
+          lineno = Number(match[2]) || 0;
+          colno = Number(match[3]) || 0;
+        }
+      }
+    } else {
+      message = String(error);
+    }
   } catch (ignored) {
     message = '';
   }
+  return { message: message, filename: filename, lineno: lineno, colno: colno };
+}
+export function reportException(error: unknown, target: unknown) {
+  if (reporting) return;
+  var global = target === undefined || target === null ? globalThis : target;
+  var details = errorDetails(error);
+  var workerReport = windowState(global)['workerReportError'];
+  if (typeof workerReport === 'function') {
+    (
+      workerReport as (
+        message: string,
+        filename: string,
+        lineno: number,
+        colno: number,
+        thrown: unknown,
+      ) => void
+    )(details.message, details.filename, details.lineno, details.colno, error);
+    return;
+  }
   var event = new (ErrorEvent as unknown as new (type: string, init?: EventInitDict) => EventLike)(
     'error',
-    { cancelable: true, message: message, error: error },
+    {
+      cancelable: true,
+      message: details.message,
+      filename: details.filename,
+      lineno: details.lineno,
+      colno: details.colno,
+      error: error,
+    },
   );
   reporting = true;
   try {

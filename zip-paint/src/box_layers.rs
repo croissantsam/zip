@@ -95,7 +95,7 @@ fn paint_layers(
     }
     let filters = filter::has_ops(&block.filter);
     let backdrop = filter::has_ops(&block.backdrop_filter);
-    let masked = block.mask_gradient.is_some();
+    let masked = block.mask_gradient.is_some() || block.mask_layer.is_some();
     let blended = block.blend_mode != BlendMode::Normal;
     let translucent = block.opacity < 1.0;
     let layered = filters || masked || blended || translucent;
@@ -117,6 +117,15 @@ fn paint_layers(
         );
     }
 
+    // An image mask is painted into its own buffer once, then sampled as an
+    // alpha value while the box layer is composited onto the backdrop.
+    let mask_canvas = block.mask_layer.as_ref().map(|layer| {
+        let mut canvas = RgbaImage::new(image.width(), image.height());
+        if let Some(canvas) = canvas.as_mut() {
+            asset::paint(canvas, layer, assets, None);
+        }
+        canvas
+    });
     if let Some(shadow) = block.shadow {
         shadow::paint(image, frame, radius, &shadow, block.corner_shape);
     }
@@ -151,7 +160,11 @@ fn paint_layers(
         let mask = block
             .mask_gradient
             .as_ref()
-            .map(|gradient| (gradient, radius, block.corner_shape));
+            .map(|gradient| (gradient, radius, block.corner_shape, block.mask_luminance));
+        let mask_image = mask_canvas
+            .as_ref()
+            .and_then(Option::as_ref)
+            .map(|canvas| (canvas, block.mask_luminance));
         filter::composite_layer(
             image,
             frame,
@@ -162,6 +175,7 @@ fn paint_layers(
             block.blend_mode,
             block.opacity,
             mask,
+            mask_image,
             backdrop,
         );
     }

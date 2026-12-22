@@ -57,18 +57,15 @@ fn creates_fixed_containing_block(computed: &zip_style::ComputedStyle<'_>) -> bo
         })
 }
 
-/// the box. The box takes no place in the flow: the caller does not advance.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn layout_absolute(
+/// The containing block a positioned box uses, with the viewport for a fixed
+/// box unless an ancestor creates a fixed-position containing block.
+fn used_containing(
     document: &Document,
     node: NodeId,
-    parent_node: NodeId,
     styles: &ComputedStyles<'_>,
-    static_top: f32,
-    parent: ContentRect,
     containing: Containing,
-    flow: &mut Flow<'_>,
-) {
+    flow: &Flow<'_>,
+) -> Containing {
     let style = styles.get(node);
     // A fixed box takes the viewport as its containing block, unless an
     // ancestor creates a fixed-position containing block: a transform, a
@@ -84,7 +81,7 @@ pub(crate) fn layout_absolute(
         }
         Some(false)
     });
-    let containing = if style.is_some_and(|computed| {
+    if style.is_some_and(|computed| {
         computed
             .get(PropertyId::Position)
             .trim()
@@ -100,7 +97,113 @@ pub(crate) fn layout_absolute(
         }
     } else {
         containing
+    }
+}
+
+/// the box. The box takes no place in the flow: the caller does not advance.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn layout_absolute(
+    document: &Document,
+    node: NodeId,
+    parent_node: NodeId,
+    styles: &ComputedStyles<'_>,
+    static_top: f32,
+    parent: ContentRect,
+    containing: Containing,
+    flow: &mut Flow<'_>,
+) {
+    let saved = (
+        flow.boxes.len(),
+        flow.runs.len(),
+        flow.rules.len(),
+        flow.image_urls.len(),
+        flow.svg.len(),
+    );
+    layout_absolute_styled(
+        document,
+        node,
+        parent_node,
+        styles,
+        static_top,
+        parent,
+        containing,
+        None,
+        flow,
+    );
+    let Some(base_style) = styles.get(node) else {
+        return;
     };
+    let fallbacks = base_style.get(PropertyId::PositionTryFallbacks).to_owned();
+    if fallbacks.trim().is_empty() || fallbacks.trim().eq_ignore_ascii_case("none") {
+        return;
+    }
+    let used = used_containing(document, node, styles, containing, flow);
+    let fits = |flow: &Flow<'_>| -> bool {
+        let Some(block) = flow.boxes.get(saved.0) else {
+            return true;
+        };
+        let Some(height) = used.height else {
+            return true;
+        };
+        let epsilon = 0.5;
+        block.x >= used.x - epsilon
+            && block.y >= used.y - epsilon
+            && block.x + block.width <= used.x + used.width + epsilon
+            && block.y + block.height <= used.y + height + epsilon
+    };
+    if fits(flow) {
+        return;
+    }
+    // Try each named `@position-try` option in order and keep the first that
+    // does not overflow the containing block; keep the last trial otherwise.
+    for option in fallbacks.split(',') {
+        let Some(name) = option
+            .split_whitespace()
+            .find(|word| word.starts_with("--"))
+        else {
+            continue;
+        };
+        let Some(trial) = styles.position_try_style(node, name) else {
+            continue;
+        };
+        flow.boxes.truncate(saved.0);
+        flow.runs.truncate(saved.1);
+        flow.rules.truncate(saved.2);
+        flow.image_urls.truncate(saved.3);
+        flow.svg.truncate(saved.4);
+        layout_absolute_styled(
+            document,
+            node,
+            parent_node,
+            styles,
+            static_top,
+            parent,
+            containing,
+            Some(&trial),
+            flow,
+        );
+        if fits(flow) {
+            return;
+        }
+    }
+}
+
+/// Lays out one absolutely positioned box, with an optional `@position-try`
+/// style that overrides the cascaded one.
+#[allow(clippy::too_many_arguments)]
+fn layout_absolute_styled(
+    document: &Document,
+    node: NodeId,
+    parent_node: NodeId,
+    styles: &ComputedStyles<'_>,
+    static_top: f32,
+    parent: ContentRect,
+    containing: Containing,
+    forced_style: Option<&zip_style::ComputedStyle<'_>>,
+    flow: &mut Flow<'_>,
+) {
+    let style = forced_style.or_else(|| styles.get(node));
+    let containing = used_containing(document, node, styles, containing, flow);
     let is_image = is_image_element(document, node);
     let is_svg = is_svg_element(document, node);
     let aspect = crate::aspect::read(style);
@@ -246,6 +349,8 @@ pub(crate) fn layout_absolute(
         opacity: 1.0,
         transform_box: TransformBox::ViewBox,
         mask_gradient: None,
+        mask_layer: None,
+        mask_luminance: false,
         clip_path: None,
         gradient: None,
         gradient2: None,
@@ -561,6 +666,20 @@ pub(crate) fn layout_absolute(
         }
     }
 
+    // `position-visibility: no-overflow` hides the box when it overflows its
+    // containing block. The opacity group hides its descendants as well.
+    let hidden = style.is_some_and(|computed| {
+        computed
+            .get(PropertyId::PositionVisibility)
+            .split_whitespace()
+            .any(|word| word.eq_ignore_ascii_case("no-overflow"))
+    }) && raw_containing.height.is_some_and(|extent| {
+        let epsilon = 0.5;
+        x < raw_containing.x - epsilon
+            || y < raw_containing.y - epsilon
+            || x + box_width > raw_containing.x + raw_containing.width + epsilon
+            || y + height > raw_containing.y + extent + epsilon
+    });
     let provisional = flow
         .boxes
         .get(index)
@@ -577,7 +696,7 @@ pub(crate) fn layout_absolute(
             size: PropertyId::BackgroundSize,
             clip: PropertyId::BackgroundClip,
             origin: PropertyId::BackgroundOrigin,
-            attachment: PropertyId::BackgroundAttachment,
+            attachment: Some(PropertyId::BackgroundAttachment),
             x,
             y,
             width: box_width,
@@ -598,7 +717,7 @@ pub(crate) fn layout_absolute(
             size: PropertyId::BackgroundSize2,
             clip: PropertyId::BackgroundClip2,
             origin: PropertyId::BackgroundOrigin2,
-            attachment: PropertyId::BackgroundAttachment2,
+            attachment: Some(PropertyId::BackgroundAttachment2),
             x,
             y,
             width: box_width,
@@ -610,6 +729,28 @@ pub(crate) fn layout_absolute(
         flow.image_sizes,
         flow.image_urls,
     );
+    let mask_layer = background_layer(
+        style,
+        crate::image::BackgroundLayer {
+            image: PropertyId::MaskImage,
+            repeat: PropertyId::MaskRepeat,
+            position: PropertyId::MaskPosition,
+            size: PropertyId::MaskSize,
+            clip: PropertyId::MaskClip,
+            origin: PropertyId::MaskOrigin,
+            attachment: None,
+            x,
+            y,
+            width: box_width,
+            height,
+            frame,
+            radius: block_radius,
+            corner_shape: block_shape,
+        },
+        flow.image_sizes,
+        flow.image_urls,
+    );
+    let mask_luminance = crate::style::mask_luminance(style);
     let content_height = (height - edges_y).max(0.0);
     if is_svg {
         let shapes = crate::svg::layout_inline_svg(
@@ -666,7 +807,12 @@ pub(crate) fn layout_absolute(
         block.background_image = background_image;
         block.background_image2 = background_image2;
         block.content_image = content_image;
+        block.mask_layer = mask_layer;
+        block.mask_luminance = mask_luminance;
         set_paint_fields(block, style, box_width, height);
+        if hidden {
+            block.opacity = 0.0;
+        }
         block.transform = transform(
             style,
             Place {

@@ -211,16 +211,13 @@ impl Client {
         let mut tainted = false;
         let response = loop {
             urls.push(request.url().as_str().to_owned());
-            if cors_mode {
-                check_url_credentials(&request)?;
-                if hops > 0 {
-                    if let Some(page) = page_origin.as_deref() {
-                        if cors_applies(&request, page) {
-                            let origin = request_origin(&request, page);
-                            if let Err(error) = self.preflight(&request, &origin) {
-                                self.clear_preflight(&request, &origin);
-                                return Err(error);
-                            }
+            if cors_mode && hops > 0 {
+                if let Some(page) = page_origin.as_deref() {
+                    if cors_applies(&request, page) {
+                        let origin = request_origin(&request, page);
+                        if let Err(error) = self.preflight(&request, &origin) {
+                            self.clear_preflight(&request, &origin);
+                            return Err(error);
                         }
                     }
                 }
@@ -271,6 +268,18 @@ impl Client {
             let Some(next) = redirect(&request, &response)? else {
                 break response;
             };
+            // A CORS redirect may only name a URL with user information when
+            // the hop before and the page share its origin; any other hop to
+            // such a URL is a network error.
+            if cors_mode && (next.url().username().is_some() || next.url().password().is_some()) {
+                let target = next.url().origin();
+                let same_with_current = target.as_deref() == request.url().origin().as_deref();
+                let same_with_page =
+                    page_origin.is_some() && target.as_deref() == page_origin.as_deref();
+                if !(same_with_current && same_with_page) {
+                    return Err(HttpError::Cors);
+                }
+            }
             hops += 1;
             redirected = true;
             if hops > self.max_redirects {

@@ -12,12 +12,29 @@ use crate::token::{Token, TokenKind};
 use crate::tokenize;
 
 use arguments::{
-    decode_ident, parse_an_plus_b, parse_arguments, parse_dir, parse_has, parse_language, parse_nth,
+    decode_ident, parse_an_plus_b, parse_arguments, parse_dir, parse_has, parse_has_slotted,
+    parse_heading, parse_language, parse_nth, parse_part, parse_slotted, parse_state,
+    validate_host,
 };
 
 /// A namespace prefix that nobody declares, a pseudo-element the matcher does
 /// not know and a malformed term make the list invalid.
 pub fn parse_selector_list(input: &str) -> Result<SelectorList, SelectorError> {
+    parse_with(input, false)
+}
+
+/// Parses a selector list for a strict context such as `CSS.supports()`
+/// and `@supports selector()`.
+///
+/// Forgiving lists (`:is()`, `:where()`) and forgiving relative selectors
+/// do not drop invalid arguments here: one invalid argument invalidates the
+/// whole input. A `:has()` nested in another `:has()` is always invalid.
+pub fn parse_selector_list_strict(input: &str) -> Result<SelectorList, SelectorError> {
+    parse_with(input, true)
+}
+
+/// Runs one selector-list parse in normal or strict mode.
+fn parse_with(input: &str, strict: bool) -> Result<SelectorList, SelectorError> {
     // CSS preprocessing turns a NUL into U+FFFD before tokenizing.
     let cleaned;
     let source = if input.contains('\0') {
@@ -29,6 +46,9 @@ pub fn parse_selector_list(input: &str) -> Result<SelectorList, SelectorError> {
     let tokens = tokenize(source);
     Parser {
         items: tokens.as_slice(),
+        in_has: false,
+        strict,
+        in_arguments: false,
     }
     .parse_list()
 }
@@ -36,6 +56,14 @@ pub fn parse_selector_list(input: &str) -> Result<SelectorList, SelectorError> {
 /// Token cursor for one selector list.
 struct Parser<'t, 'a> {
     items: &'t [Token<'a>],
+    /// True inside the arguments of a `:has()`, where another `:has()` is
+    /// invalid.
+    in_has: bool,
+    /// True for a context that refuses to drop invalid forgiving arguments.
+    strict: bool,
+    /// True inside the argument of a functional pseudo-class, where a
+    /// pseudo-element is invalid.
+    in_arguments: bool,
 }
 
 impl<'t, 'a> Parser<'t, 'a> {
@@ -98,6 +126,11 @@ impl<'t, 'a> Parser<'t, 'a> {
                     limit: MAX_COMPOUNDS,
                 });
             }
+            if let Some(previous) = compounds.last()
+                && ends_with_pseudo_element(previous)
+            {
+                return Err(SelectorError::UnexpectedToken);
+            }
             let (compound, after_compound) = self.parse_compound(next)?;
             combinators.push(combinator);
             compounds.push(compound);
@@ -110,13 +143,22 @@ impl<'t, 'a> Parser<'t, 'a> {
     fn parse_compound(&self, start: usize) -> Result<(CompoundSelector, usize), SelectorError> {
         let mut simples = Vec::new();
         let mut first = true;
+        // True once the compound holds a pseudo-element. Only `::part(...)`
+        // lets pseudo-classes and one more pseudo-element follow.
         let mut pseudo_element = false;
+        let mut after_part = false;
         let (mut index, _) = self.skip_trivia(start);
         loop {
             index = self.skip_comments(index);
             let Some(token) = self.items.get(index) else {
                 break;
             };
+            if pseudo_element && token.kind != TokenKind::Colon {
+                return Err(SelectorError::UnexpectedToken);
+            }
+            if pseudo_element && !after_part {
+                return Err(SelectorError::UnexpectedToken);
+            }
             match token.kind {
                 TokenKind::Ident | TokenKind::Delim('*') | TokenKind::Delim('|') if first => {
                     let (selector, next) = self.parse_type(index)?;
@@ -137,8 +179,21 @@ impl<'t, 'a> Parser<'t, 'a> {
                     if name.kind != TokenKind::Ident {
                         return Err(SelectorError::UnexpectedToken);
                     }
-                    simples.push(SimpleSelector::Class(decode_ident(name.text)));
-                    index = name_index + 1;
+                    let mut class = decode_ident(name.text);
+                    let mut next = name_index + 1;
+                    // A class prefix selector ends a dash-terminated name
+                    // with `*`, as in `.foo-*`.
+                    if class.ends_with('-')
+                        && self
+                            .items
+                            .get(next)
+                            .is_some_and(|token| token.kind == TokenKind::Delim('*'))
+                    {
+                        class.push('*');
+                        next += 1;
+                    }
+                    simples.push(SimpleSelector::Class(class));
+                    index = next;
                 }
                 TokenKind::LeftBracket => {
                     let (attribute, next) = self.parse_attribute(index + 1)?;
@@ -147,11 +202,29 @@ impl<'t, 'a> Parser<'t, 'a> {
                 }
                 TokenKind::Colon => {
                     let (pseudo, next) = self.parse_pseudo(index)?;
-                    if pseudo_element {
+                    let is_pseudo_element = matches!(
+                        pseudo,
+                        PseudoClass::PseudoElement(_) | PseudoClass::PseudoElementNamed { .. }
+                    );
+                    if is_pseudo_element && self.in_arguments {
                         return Err(SelectorError::UnexpectedToken);
                     }
-                    if matches!(pseudo, PseudoClass::PseudoElement(_)) {
+                    if pseudo_element {
+                        // Only `::part(...)` admits what follows. A second
+                        // pseudo-element ends the compound, and `:has()` may
+                        // never follow.
+                        if matches!(pseudo, PseudoClass::Has(_)) {
+                            return Err(SelectorError::UnexpectedToken);
+                        }
+                        if self.strict && !is_pseudo_element && is_logical_pseudo(&pseudo) {
+                            require_pseudo_only_arguments(&pseudo)?;
+                        }
+                        if is_pseudo_element {
+                            after_part = false;
+                        }
+                    } else if is_pseudo_element {
                         pseudo_element = true;
+                        after_part = is_part_pseudo(&pseudo);
                     }
                     simples.push(SimpleSelector::Pseudo(pseudo));
                     index = next;
@@ -215,27 +288,21 @@ impl<'t, 'a> Parser<'t, 'a> {
         }
     }
 
-    /// Parses a pseudo-class after its `:`.
-    ///
-    /// The bare forms are `:first-child`, `:last-child`, `:empty` and the three
-    /// state classes that never match yet. The functional forms are `:is()`,
-    /// `:not()`, `:where()`, `:nth-child()` and `:nth-of-type()`. Anything else
-    /// stays an error.
+    /// Parses a pseudo-class or pseudo-element after its `:`.
     fn parse_pseudo(&self, colon: usize) -> Result<(PseudoClass, usize), SelectorError> {
         let Some(token) = self.items.get(colon + 1) else {
             return Err(SelectorError::UnexpectedEnd);
         };
-        // `::before` and its companions select no element, so they parse and
-        // never match. A functional pseudo-element such as `::slotted(foo)`
-        // selects no element of the light tree either, and an unclosed one ends
-        // at end of input, as a CSS block does. Any other two-colon name stays
-        // an error.
+        // A two-colon form names a pseudo-element. Known pseudo-elements keep
+        // their kind; the others hold their lowercase name and canonical
+        // arguments, so a serialization can return them.
         if token.kind == TokenKind::Colon {
             let Some(name) = self.items.get(colon + 2) else {
                 return Err(SelectorError::UnexpectedEnd);
             };
             if name.kind == TokenKind::Ident {
-                let kind = match decode_ident(name.text).to_ascii_lowercase().as_str() {
+                let decoded = decode_ident(name.text).to_ascii_lowercase();
+                let known = match decoded.as_str() {
                     "before" => Some(PseudoElement::Before),
                     "after" => Some(PseudoElement::After),
                     "first-line" => Some(PseudoElement::FirstLine),
@@ -243,24 +310,44 @@ impl<'t, 'a> Parser<'t, 'a> {
                     "selection" => Some(PseudoElement::Selection),
                     _ => None,
                 };
-                if let Some(kind) = kind {
+                if let Some(kind) = known {
                     return Ok((PseudoClass::PseudoElement(kind), colon + 3));
                 }
+                if is_named_pseudo_element(&decoded) {
+                    return Ok((
+                        PseudoClass::PseudoElementNamed {
+                            name: decoded,
+                            arguments: None,
+                        },
+                        colon + 3,
+                    ));
+                }
             }
-            if name.kind == TokenKind::Function
-                && matches!(
-                    name.function_name()
-                        .unwrap_or_default()
-                        .to_ascii_lowercase()
-                        .as_str(),
-                    "slotted" | "part" | "cue" | "highlight" | "picker"
-                )
-            {
-                let next = match self.function_body(colon + 2) {
-                    Ok((_, closing)) => closing + 1,
-                    Err(_) => self.items.len(),
-                };
-                return Ok((PseudoClass::PseudoElement(PseudoElement::Other), next));
+            if name.kind == TokenKind::Function {
+                let function = name
+                    .function_name()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                if is_function_pseudo_element(&function) {
+                    let body = self.function_body(colon + 2);
+                    let (start, closing) = match body {
+                        Ok((start, closing)) => (start, closing),
+                        Err(_) => return Err(SelectorError::UnexpectedEnd),
+                    };
+                    let arguments = &self.items[start..closing];
+                    let canonical = match function.as_str() {
+                        "part" => parse_part(arguments)?,
+                        "slotted" => parse_slotted(arguments, self.in_has, self.strict)?,
+                        _ => raw_text(arguments),
+                    };
+                    return Ok((
+                        PseudoClass::PseudoElementNamed {
+                            name: function,
+                            arguments: Some(canonical),
+                        },
+                        closing + 1,
+                    ));
+                }
             }
             return Err(SelectorError::UnsupportedPseudo);
         }
@@ -278,18 +365,25 @@ impl<'t, 'a> Parser<'t, 'a> {
                 "scope" => PseudoClass::Scope,
                 "root" => PseudoClass::Root,
                 "host" => PseudoClass::Host,
-                "link" | "any-link" => PseudoClass::Link,
+                "link" => PseudoClass::Link(false),
+                "any-link" => PseudoClass::Link(true),
                 "visited" => PseudoClass::Visited,
                 "target" => PseudoClass::Target,
                 "enabled" => PseudoClass::Enabled,
                 "disabled" => PseudoClass::Disabled,
                 "checked" => PseudoClass::Checked,
-                "hover" | "active" | "focus" => PseudoClass::Never,
-                // The one-colon spelling of a pseudo-element.
                 "before" => PseudoClass::PseudoElement(PseudoElement::Before),
                 "after" => PseudoClass::PseudoElement(PseudoElement::After),
                 "first-line" => PseudoClass::PseudoElement(PseudoElement::FirstLine),
                 "first-letter" => PseudoClass::PseudoElement(PseudoElement::FirstLetter),
+                // User-action, input-state and media state pseudo-classes.
+                // They are valid selectors, but Zip tracks no interaction or
+                // media state for them, so they match no element yet. Keep
+                // the name so the selector serializes back unchanged.
+                _ if is_inert_pseudo_class(&name) => PseudoClass::Named {
+                    name,
+                    arguments: None,
+                },
                 _ => return Err(SelectorError::UnsupportedPseudo),
             };
             return Ok((pseudo, colon + 2));
@@ -297,25 +391,62 @@ impl<'t, 'a> Parser<'t, 'a> {
         let Some(name) = token.function_name() else {
             return Err(SelectorError::UnsupportedPseudo);
         };
+        let lower = name.to_ascii_lowercase();
         let (start, closing) = self.function_body(colon + 1)?;
         let arguments = &self.items[start..closing];
-        let pseudo = match name.to_ascii_lowercase().as_str() {
-            "is" => PseudoClass::Is(parse_arguments(arguments, true)?),
-            "where" => PseudoClass::Where(parse_arguments(arguments, true)?),
-            "not" => PseudoClass::Not(parse_arguments(arguments, false)?),
+        let pseudo = match lower.as_str() {
+            "is" => PseudoClass::Is(parse_arguments(arguments, true, self.in_has, self.strict)?),
+            "where" => {
+                PseudoClass::Where(parse_arguments(arguments, true, self.in_has, self.strict)?)
+            }
+            "not" => PseudoClass::Not(parse_arguments(arguments, false, self.in_has, self.strict)?),
             "lang" => PseudoClass::Lang(parse_language(arguments)?),
             "dir" => PseudoClass::Dir(parse_dir(arguments)?),
-            "has" => PseudoClass::Has(parse_has(arguments)?),
+            "has" => {
+                if self.in_has {
+                    return Err(SelectorError::NestedHas);
+                }
+                PseudoClass::Has(parse_has(arguments, self.strict)?)
+            }
             "nth-child" => {
-                let (an_plus_b, of) = parse_nth(arguments)?;
+                let (an_plus_b, of) = parse_nth(arguments, self.in_has, self.strict)?;
                 PseudoClass::NthChild(an_plus_b, of)
             }
             "nth-of-type" => PseudoClass::NthOfType(parse_an_plus_b(arguments)?),
             "nth-last-child" => {
-                let (an_plus_b, of) = parse_nth(arguments)?;
+                let (an_plus_b, of) = parse_nth(arguments, self.in_has, self.strict)?;
                 PseudoClass::NthLastChild(an_plus_b, of)
             }
             "nth-last-of-type" => PseudoClass::NthLastOfType(parse_an_plus_b(arguments)?),
+            "host" | "host-context" => {
+                let list = parse_arguments(arguments, false, self.in_has, self.strict)?;
+                validate_host(&list, self.strict)?;
+                PseudoClass::Named {
+                    name: lower,
+                    arguments: Some(list.to_css()),
+                }
+            }
+            "state" => {
+                let state = parse_state(arguments)?;
+                PseudoClass::Named {
+                    name: lower,
+                    arguments: Some(state),
+                }
+            }
+            "heading" => {
+                let heading = parse_heading(arguments)?;
+                PseudoClass::Named {
+                    name: lower,
+                    arguments: Some(heading),
+                }
+            }
+            "has-slotted" => {
+                let slotted = parse_has_slotted(arguments, self.in_has, self.strict)?;
+                PseudoClass::Named {
+                    name: lower,
+                    arguments: Some(slotted),
+                }
+            }
             _ => return Err(SelectorError::UnsupportedPseudo),
         };
         Ok((pseudo, closing + 1))
@@ -327,11 +458,14 @@ impl<'t, 'a> Parser<'t, 'a> {
     /// parenthesis, so nesting is counted on `Function` and `(` alike.
     fn function_body(&self, open: usize) -> Result<(usize, usize), SelectorError> {
         let mut depth = 1_usize;
+        let mut brackets = 0_usize;
         let mut index = open + 1;
         while let Some(token) = self.items.get(index) {
             match token.kind {
-                TokenKind::Function | TokenKind::LeftParen => depth += 1,
-                TokenKind::RightParen => {
+                TokenKind::LeftBracket => brackets += 1,
+                TokenKind::RightBracket => brackets = brackets.saturating_sub(1),
+                TokenKind::Function | TokenKind::LeftParen if brackets == 0 => depth += 1,
+                TokenKind::RightParen if brackets == 0 => {
                     depth -= 1;
                     if depth == 0 {
                         return Ok((open + 1, index));
@@ -387,4 +521,142 @@ impl<'t, 'a> Parser<'t, 'a> {
         }
         (index, saw_space)
     }
+}
+
+/// Reports whether a compound selector ends with a pseudo-element.
+///
+/// A pseudo-element at the end of a compound cannot be followed by a
+/// combinator: `::part(a) + ::part(b)` is invalid.
+fn ends_with_pseudo_element(compound: &CompoundSelector) -> bool {
+    matches!(
+        compound.simples().last(),
+        Some(SimpleSelector::Pseudo(
+            PseudoClass::PseudoElement(_) | PseudoClass::PseudoElementNamed { .. }
+        ))
+    )
+}
+
+/// Reports whether a pseudo-class or pseudo-element is a known named
+/// pseudo-element that selects no element of the light tree.
+fn is_named_pseudo_element(name: &str) -> bool {
+    matches!(
+        name,
+        "backdrop"
+            | "placeholder"
+            | "marker"
+            | "file-selector-button"
+            | "cue"
+            | "cue-region"
+            | "target-text"
+            | "spelling-error"
+            | "grammar-error"
+            | "view-transition"
+            | "view-transition-group"
+            | "view-transition-image-pair"
+            | "view-transition-old"
+            | "view-transition-new"
+            | "details-content"
+            | "picker-icon"
+            | "checkmark"
+            | "column"
+            | "scroll-marker"
+            | "scroll-marker-group"
+            | "scroll-button"
+    )
+}
+
+/// Reports whether a function-form name is a pseudo-element.
+fn is_function_pseudo_element(name: &str) -> bool {
+    matches!(name, "slotted" | "part" | "picker" | "highlight")
+}
+
+/// Reports whether a pseudo-class parses and matches no element yet.
+fn is_inert_pseudo_class(name: &str) -> bool {
+    matches!(
+        name,
+        "hover"
+            | "active"
+            | "focus"
+            | "focus-visible"
+            | "focus-within"
+            | "valid"
+            | "user-valid"
+            | "user-invalid"
+            | "in-range"
+            | "out-of-range"
+            | "required"
+            | "optional"
+            | "read-only"
+            | "read-write"
+            | "placeholder-shown"
+            | "indeterminate"
+            | "default"
+            | "autofill"
+            | "blank"
+            | "user-error"
+            | "defined"
+            | "fullscreen"
+            | "modal"
+            | "popover-open"
+            | "open"
+            | "closed"
+            | "playing"
+            | "paused"
+            | "seeking"
+            | "buffering"
+            | "stalled"
+            | "muted"
+            | "volume-locked"
+            | "picture-in-picture"
+            | "active-view-transition"
+            | "target-within"
+            | "heading"
+            | "has-slotted"
+    )
+}
+
+/// Joins the raw tokens of a function body, trimmed.
+fn raw_text(items: &[Token<'_>]) -> String {
+    let mut text = String::new();
+    for token in items {
+        if token.kind != TokenKind::Comment {
+            text.push_str(token.text);
+        }
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Reports whether a pseudo-class holds a selector list argument.
+fn is_logical_pseudo(pseudo: &PseudoClass) -> bool {
+    matches!(
+        pseudo,
+        PseudoClass::Is(_) | PseudoClass::Where(_) | PseudoClass::Not(_)
+    )
+}
+
+/// Requires the selectors of a logical pseudo-class after `::part(...)` to
+/// hold only pseudo-classes, as CSSOM serialization expects.
+fn require_pseudo_only_arguments(pseudo: &PseudoClass) -> Result<(), SelectorError> {
+    let list = match pseudo {
+        PseudoClass::Is(list) | PseudoClass::Where(list) | PseudoClass::Not(list) => list,
+        _ => return Ok(()),
+    };
+    for selector in list.selectors() {
+        for compound in selector.compounds() {
+            for simple in compound.simples() {
+                if !matches!(simple, SimpleSelector::Pseudo(_)) {
+                    return Err(SelectorError::UnexpectedToken);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Reports whether a pseudo-class is `::part(...)`.
+fn is_part_pseudo(pseudo: &PseudoClass) -> bool {
+    matches!(
+        pseudo,
+        PseudoClass::PseudoElementNamed { name, .. } if name == "part"
+    )
 }

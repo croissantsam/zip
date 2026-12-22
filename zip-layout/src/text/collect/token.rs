@@ -39,6 +39,8 @@ pub(crate) enum Token {
     },
     /// A line feed that starts a new line.
     Break,
+    /// A block child splits the inline content here into anonymous blocks.
+    BlockBoundary,
     /// Horizontal padding of an inline element edge, which takes room.
     Edge {
         /// Style of the inline element.
@@ -109,12 +111,17 @@ pub(crate) struct Pending {
     /// True when the last character written was part of a word, so
     /// `text-transform: capitalize` does not uppercase the next letter.
     in_word: bool,
+    /// True when a block child splits the inline content here. The next
+    /// content starts a new line, and white space around the block collapses
+    /// away.
+    boundary: bool,
 }
 
 impl Pending {
     /// Writes the waiting white space before the glyph `next`, unless the
     /// segment break transformation removes it.
     pub(crate) fn emit(&mut self, next: char, style: &TextStyle, tokens: &mut Vec<Token>) {
+        self.flush_boundary(tokens);
         if !self.space && !self.segment {
             return;
         }
@@ -138,6 +145,7 @@ impl Pending {
     /// Writes a waiting collapsible space before a grouped inline box, so the
     /// space stays outside the group and a break may occur before it.
     pub(crate) fn flush_space(&mut self, style: &TextStyle, tokens: &mut Vec<Token>) {
+        self.flush_boundary(tokens);
         if self.space || self.segment {
             let removable = false;
             self.space = false;
@@ -153,6 +161,23 @@ impl Pending {
                     wraps,
                 });
             }
+        }
+    }
+
+    /// True when a block boundary waits for the next content.
+    pub(crate) fn at_boundary(&self) -> bool {
+        self.boundary
+    }
+
+    /// Starts a new line at a waiting block boundary.
+    pub(crate) fn flush_boundary(&mut self, tokens: &mut Vec<Token>) {
+        if !self.boundary {
+            return;
+        }
+        self.boundary = false;
+        flush(tokens);
+        if !matches!(tokens.last(), Some(Token::Break)) {
+            tokens.push(Token::Break);
         }
     }
 
@@ -196,7 +221,37 @@ fn removable(before: Option<char>, after: char) -> bool {
     let Some(before) = before else {
         return false;
     };
-    before == '\u{200B}' || after == '\u{200B}' || (wide(before) && wide(after))
+    before == '\u{200B}'
+        || after == '\u{200B}'
+        || (wide(before) && wide(after))
+        || (wide(before) && punct_or_space(before))
+        || (wide(after) && punct_or_space(after))
+}
+
+/// Reports whether a character is punctuation, a symbol or a space separator:
+/// Unicode categories P*, S* or Zs.
+///
+/// The segment break rules name these classes next to a space-discarding
+/// character so CJK punctuation glues to the text around it without a space.
+fn punct_or_space(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x2010..=0x2027
+            | 0x2030..=0x205E
+            | 0x20A0..=0x20CF
+            | 0x2100..=0x2BFF
+            | 0x3000..=0x303F
+            | 0x3099..=0x309F
+            | 0x30A0
+            | 0x30FB..=0x30FF
+            | 0xFE10..=0xFE19
+            | 0xFE30..=0xFE6F
+            | 0xFF01..=0xFF0F
+            | 0xFF1A..=0xFF20
+            | 0xFF3B..=0xFF40
+            | 0xFF5B..=0xFF65
+            | 0xFFE0..=0xFFEE
+    )
 }
 
 /// Reports whether a character is East Asian wide or fullwidth, never Hangul.

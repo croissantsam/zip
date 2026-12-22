@@ -113,7 +113,7 @@ export function workletRegisterProcessor(
     filename: state.moduleUrl,
   };
 }
-export function workletReadModuleSource(url: string): unknown {
+export function workletReadModuleSource(url: string, base?: string): unknown {
   if (url.indexOf('blob:') === 0) {
     if (
       typeof zipHost.__zipObjectUrl !== 'function' ||
@@ -138,7 +138,7 @@ export function workletReadModuleSource(url: string): unknown {
   if (typeof zipHost.__zipAudioWorkletLoad !== 'function') {
     return undefined;
   }
-  return zipHost.__zipAudioWorkletLoad(url);
+  return zipHost.__zipAudioWorkletLoad(url, base === undefined ? '' : base);
 }
 
 export function Worklet(this: unknown): never {
@@ -392,10 +392,11 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
           target,
           {
             method: 'GET',
-            mode: 'no-cors',
+            mode: 'cors',
             credentials: 'same-origin',
           },
           dataCheck,
+          'audioworklet',
         ) as unknown as WorkletFetchPromise<WorkletFetchResponse>
       ).then(
         function (response) {
@@ -414,7 +415,7 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
   if (href.indexOf('blob:') === 0 || typeof fetchScript !== 'function') {
     var source;
     try {
-      source = workletReadModuleSource(href);
+      source = workletReadModuleSource(href, base);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -440,10 +441,11 @@ Worklet.prototype.addModule = function (this: AudioWorkletInstance, url: unknown
       href,
       {
         method: 'GET',
-        mode: 'no-cors',
+        mode: 'cors',
         credentials: 'same-origin',
       },
       check,
+      'audioworklet',
     ) as unknown as WorkletFetchPromise<WorkletFetchResponse>
   )
     .then(

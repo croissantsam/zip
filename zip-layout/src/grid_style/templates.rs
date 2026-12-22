@@ -155,19 +155,29 @@ pub(super) fn parse_template_sized(
     // because their sizes and the gutters leave room for fewer repetitions.
     let mut fixed_total = 0.0;
     let mut fixed_count = 0usize;
+    let mut has_auto_repeat = false;
+    let mut has_intrinsic = false;
     for part in &parts {
         let Part::Token(token) = part else {
             continue;
         };
         if auto_repeat(token).is_some() {
+            has_auto_repeat = true;
             continue;
         }
         let mut fixed = Vec::new();
         push_track(token, base, font, definite, gap, &mut fixed);
         for (track, _) in fixed {
+            if !matches!(track, Track::Px(_)) {
+                has_intrinsic = true;
+            }
             fixed_total += track_min(track);
             fixed_count += 1;
         }
+    }
+    // An auto repeat is only valid when every other track is fixed-size.
+    if has_auto_repeat && has_intrinsic {
+        return Template::new();
     }
     let mut template = Template::new();
     for part in parts {
@@ -353,6 +363,8 @@ fn single_track(token: &str, base: f32, font: f32, definite: bool) -> Option<Tra
             min: 0.0,
             max: None,
             stretch: lower == "auto",
+            max_content: lower == "max-content",
+            max_content_max: lower == "max-content",
         });
     }
     if !definite && token.contains('%') {
@@ -360,6 +372,8 @@ fn single_track(token: &str, base: f32, font: f32, definite: bool) -> Option<Tra
             min: 0.0,
             max: None,
             stretch: true,
+            max_content: false,
+            max_content_max: false,
         });
     }
     if let Some(inner) = call_inside(&lower, token, "minmax") {
@@ -383,6 +397,8 @@ fn single_track(token: &str, base: f32, font: f32, definite: bool) -> Option<Tra
                 min,
                 max: None,
                 stretch: max_lower == "auto",
+                max_content: min_text.trim().eq_ignore_ascii_case("max-content"),
+                max_content_max: max_lower == "max-content",
             });
         }
         let max = length_or_zero(max_text, base, font);
@@ -394,6 +410,8 @@ fn single_track(token: &str, base: f32, font: f32, definite: bool) -> Option<Tra
             min: 0.0,
             max: Some(max),
             stretch: false,
+            max_content: false,
+            max_content_max: false,
         });
     }
     if let Some(fr) = lower.trim().strip_suffix("fr") {

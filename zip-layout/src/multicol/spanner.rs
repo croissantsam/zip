@@ -5,7 +5,7 @@ use zip_dom::{Document, NodeId};
 use zip_style::ComputedStyles;
 
 /// Reports whether the style makes a box span all columns.
-fn is_spanner(style: Option<&ComputedStyle<'_>>) -> bool {
+pub(super) fn is_spanner(style: Option<&ComputedStyle<'_>>) -> bool {
     style.is_some_and(|style| {
         style
             .get(PropertyId::ColumnSpan)

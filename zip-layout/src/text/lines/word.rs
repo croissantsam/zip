@@ -10,7 +10,37 @@ use super::types::Placed;
 pub(crate) fn zero_width(character: char) -> bool {
     matches!(
         character as u32,
-        0x061C | 0x180E | 0x200C..=0x200F | 0x202A..=0x202E | 0x2060..=0x206F | 0xFEFF
+        0x034F
+            | 0x061C
+            | 0x180E
+            | 0x200C..=0x200F
+            | 0x202A..=0x202E
+            | 0x2060..=0x206F
+            | 0xFEFF
+    )
+}
+
+/// Reports whether `character` forbids a soft wrap opportunity next to an
+/// atomic inline box.
+///
+/// The non-breaking glue classes keep the pair together: figure and narrow
+/// no-break spaces, word joiner, zero width joiner, zero width no-break space,
+/// Mongolian vowel separator, combining grapheme joiner, non-breaking hyphen
+/// and the Tibetan marks that glue to the following text.
+pub(crate) fn forbids_atomic_break(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x034F
+            | 0x0F08
+            | 0x0F0C
+            | 0x0F12
+            | 0x180E
+            | 0x2007
+            | 0x200D
+            | 0x2011
+            | 0x202F
+            | 0x2060
+            | 0xFEFF
     )
 }
 
@@ -70,9 +100,15 @@ impl Builder<'_> {
                 .rev()
                 .find(|entry| visible(entry))
                 .map_or(0.0, |(_, style)| style.spacing_after());
-        let wraps = word
-            .first()
-            .is_some_and(|(_, style)| style.white_space.wraps());
+        // The boundary between two characters takes the wrap ability of the
+        // nearest common ancestor, so a word that follows a wrapping glyph may
+        // still wrap, and a word with a wrapping glyph may wrap after one.
+        let wraps = word.iter().any(|(_, style)| style.white_space.wraps())
+            || self
+                .line
+                .placed
+                .last()
+                .is_some_and(|placed| placed.glyph && placed.style.white_space.wraps());
         // A bidi control takes no room and offers no break, so a word that
         // follows it continues the word before it.
         let after_control = self.line.placed.last().is_some_and(|placed| {
@@ -129,11 +165,16 @@ impl Builder<'_> {
         };
         // A leading format control forbids a break before the word that
         // follows it when it directly follows content, even an atomic inline
-        // box. After a space the break opportunity stays.
-        let leading_joiner = word
-            .first()
-            .is_some_and(|(character, _)| zero_width(*character))
-            && !self.line.placed.last().is_some_and(|placed| placed.space);
+        // box. After a space the break opportunity stays. A non-breaking glue
+        // character directly after an atomic inline does the same.
+        let after_inline = self
+            .line
+            .placed
+            .last()
+            .is_some_and(|placed| placed.inline.is_some());
+        let leading_joiner = word.first().is_some_and(|(character, _)| {
+            zero_width(*character) || (after_inline && super::forbids_atomic_break(*character))
+        }) && !self.line.placed.last().is_some_and(|placed| placed.space);
         // A word that may break between any two glyphs fills the rest of the
         // line instead of moving whole to the next line.
         let breaks_inside = word.iter().any(|(_, style)| style.break_anywhere);

@@ -342,6 +342,7 @@ export function sendViolationReports(
         false,
         false,
         fields.documentURI || '',
+        'report',
       );
     } catch (error) {}
   }

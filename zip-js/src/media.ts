@@ -270,9 +270,13 @@ import { host as zipHost } from 'zip:host';
     }
     STATE.set(media, url);
     var kind = media.localName === 'video' ? 'video' : 'audio';
-    var fetcher: ((url: string, kind: string) => unknown) | typeof globalThis.fetch =
+    var mediaNode = media as MediaSourceNode;
+    var crossorigin =
+      typeof mediaNode.getAttribute === 'function' ? mediaNode.getAttribute('crossorigin') : null;
+    var mode = crossorigin === null || crossorigin === undefined ? 'no-cors' : 'cors';
+    var fetcher: ((url: string, kind: string, mode: string) => unknown) | typeof globalThis.fetch =
       typeof zipHost.__zipFetchMedia === 'function'
-        ? (zipHost.__zipFetchMedia as (url: string, kind: string) => unknown)
+        ? (zipHost.__zipFetchMedia as (url: string, kind: string, mode: string) => unknown)
         : globalThis.fetch;
     if (typeof fetcher !== 'function') {
       void Promise.resolve().then(function () {
@@ -283,7 +287,11 @@ import { host as zipHost } from 'zip:host';
     }
     Promise.resolve()
       .then(function () {
-        return (fetcher as (url: string, kind: string) => unknown)(url, kind) as {
+        return (fetcher as (url: string, kind: string, mode: string) => unknown)(
+          url,
+          kind,
+          mode,
+        ) as {
           ok?: boolean;
           arrayBuffer?: () => Promise<ArrayBufferLike>;
         };
@@ -320,10 +328,20 @@ import { host as zipHost } from 'zip:host';
               })
               .then(
                 function (buffer) {
+                  if (STATE.get(media) !== url) {
+                    return;
+                  }
                   var duration = NaN;
                   try {
                     duration = parseDuration(new Uint8Array(buffer));
                   } catch (error) {}
+                  // A resource with no media data fails to load, so the media
+                  // element fires `error` instead of its load events.
+                  var head = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 1))[0];
+                  if (buffer.byteLength === 0 || head === 0x3c) {
+                    fire(selected!.node, 'error');
+                    return;
+                  }
                   finish(duration);
                 },
                 function () {

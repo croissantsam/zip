@@ -60,11 +60,45 @@ sys.modules["wptserve"] = _wptserve
 sys.modules["wptserve.utils"] = _utils
 sys.modules["wptserve.handlers"] = _handlers
 
+# A handler that wraps another handler imports `load_source` from the WPT
+# tools, which pull in the whole runner. The one helper is registered here so
+# the import finds it.
+_loaded_count = [0]
+
+def _load_source(modname, filename):
+    import importlib.machinery, importlib.util
+    _loaded_count[0] += 1
+    name = modname or "_wpt_loaded_handler_%d" % _loaded_count[0]
+    loader = importlib.machinery.SourceFileLoader(name, filename)
+    spec = importlib.util.spec_from_file_location(name, filename, loader=loader)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    loader.exec_module(module)
+    return module
+
+_tools = types.ModuleType("tools")
+_tools.__path__ = []
+_wpt = types.ModuleType("tools.wpt")
+_wpt.__path__ = []
+_wpt_utils = types.ModuleType("tools.wpt.utils")
+_wpt_utils.load_source = _load_source
+_tools.wpt = _wpt
+_wpt.utils = _wpt_utils
+sys.modules["tools"] = _tools
+sys.modules["tools.wpt"] = _wpt
+sys.modules["tools.wpt.utils"] = _wpt_utils
+
 def _fold(name):
     return name.lower() if isinstance(name, bytes) else name.lower().encode()
 
-class MultiDict:
+class MultiDict(dict):
     def __init__(self, pairs):
+        # The wptserve request headers are a dict whose values are lists, so a
+        # handler that dumps them as JSON (`record-headers.py`) gets arrays.
+        grouped = {}
+        for name, value in pairs:
+            grouped.setdefault(name, []).append(value)
+        super().__init__(grouped)
         self.pairs = pairs
     def _values(self, key):
         # The WPT server compares header names without case, and a handler
@@ -154,20 +188,26 @@ class Writer:
         sys.stdout.buffer.flush()
     def write(self, data):
         if data is None:
-            return
+            return True
         if isinstance(data, str):
             data = data.encode()
         if self.stream:
             # A handler that owns the framing writes to the socket as it goes,
-            # so the client sees each chunk when the handler sends it.
-            sys.stdout.buffer.write(data)
-            sys.stdout.buffer.flush()
-            return
+            # so the client sees each chunk when the handler sends it. The
+            # result is a boolean, as in wptserve: a handler that streams in a
+            # loop stops when the client closes the connection.
+            try:
+                sys.stdout.buffer.write(data)
+                sys.stdout.buffer.flush()
+            except (BrokenPipeError, OSError):
+                return False
+            return True
         self.chunks.append(data)
+        return True
     def write_content(self, data):
         # The WPT writer writes content bytes as they are once the handler owns
         # the status line and the headers.
-        self.write(data)
+        return self.write(data)
     def write_status(self, code, reason=None):
         if reason is None:
             reason = {200: b"OK", 201: b"Created", 204: b"No Content",
@@ -435,20 +475,21 @@ class Auth:
 
 def _basic_auth(header):
     # Parses `Authorization: Basic ...` into the username and password bytes
-    # a WPT handler reads as `request.auth`.
+    # a WPT handler reads as `request.auth`. The object exists even without a
+    # header, with both values None, as wptserve gives it.
     if not header:
-        return None
+        return Auth(None, None)
     kind, _, value = header.partition(b" ")
     if kind.lower() != b"basic":
-        return None
+        return Auth(None, None)
     try:
         import base64
         decoded = base64.b64decode(value.strip())
     except Exception:
-        return None
+        return Auth(None, None)
     username, separator, password = decoded.partition(b":")
     if not separator:
-        return None
+        return Auth(None, None)
     return Auth(username, password)
 
 class Request:

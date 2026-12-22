@@ -9,7 +9,7 @@ use std::cell::RefCell;
 /// One `@counter-style` definition as written, with descriptors parsed.
 #[derive(Clone, Debug, Default)]
 pub(super) struct CustomStyle {
-    /// The counter style name, in lower case.
+    /// The counter style name, case-sensitive.
     pub(super) name: String,
     /// The `system` keyword and its argument, when declared.
     pub(super) system: Option<CustomSystem>,
@@ -55,7 +55,7 @@ thread_local! {
     static MARKER_RULES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Reports whether the document style sheets have a `::marker` rule.
+/// Reports whether the document style sheets have a `::marker` rule with `content`.
 pub(super) fn has_marker_rules() -> bool {
     MARKER_RULES.with(|flag| flag.get())
 }
@@ -78,14 +78,14 @@ pub(super) fn define(style: CustomStyle) {
     });
 }
 
-/// Returns one custom style by name, ignoring ASCII case.
+/// Returns one custom style by name, comparing names case-sensitively.
 pub(super) fn lookup(name: &str) -> Option<CustomStyle> {
-    let lower = name.trim().to_ascii_lowercase();
+    let name = name.trim();
     STYLES.with(|styles| {
         styles
             .borrow()
             .iter()
-            .find(|style| style.name == lower)
+            .find(|style| style.name == name)
             .cloned()
     })
 }
@@ -125,7 +125,7 @@ pub(super) fn scan_document(document: &zip_dom::Document) {
             if element.qualified_name().eq_ignore_ascii_case("style") {
                 let mut text = String::new();
                 style_text(document, node, &mut text);
-                if text.to_ascii_lowercase().contains("::marker") {
+                if marker_content_rule(&text) {
                     MARKER_RULES.with(|flag| flag.set(true));
                 }
                 parse_stylesheet(&text);
@@ -136,6 +136,50 @@ pub(super) fn scan_document(document: &zip_dom::Document) {
             stack.push(*child);
         }
     }
+}
+
+/// Reports whether a style sheet has a `::marker` rule that sets `content`.
+fn marker_content_rule(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    let mut index = 0;
+    while let Some(offset) = lower[index..].find("::marker") {
+        let at = index + offset + "::marker".len();
+        if let Some(open_rel) = lower[at..].find('{') {
+            let open = at + open_rel;
+            if let Some(close_rel) = lower[open..].find('}') {
+                let block = &lower[open + 1..open + close_rel];
+                if block_has_content(block) {
+                    return true;
+                }
+                index = open + close_rel + 1;
+                continue;
+            }
+        }
+        index = at;
+    }
+    false
+}
+
+/// Reports whether a declaration block sets the `content` property.
+fn block_has_content(block: &str) -> bool {
+    let bytes = block.as_bytes();
+    let mut index = 0;
+    while let Some(offset) = block[index..].find("content") {
+        let start = index + offset;
+        let before_ok = start == 0
+            || !(bytes[start - 1].is_ascii_alphanumeric()
+                || bytes[start - 1] == b'-'
+                || bytes[start - 1] == b'_');
+        let mut after = start + "content".len();
+        while after < bytes.len() && bytes[after].is_ascii_whitespace() {
+            after += 1;
+        }
+        if before_ok && bytes.get(after) == Some(&b':') {
+            return true;
+        }
+        index = start + "content".len();
+    }
+    false
 }
 
 /// Parses every `@counter-style` rule in one style sheet text.
@@ -156,15 +200,39 @@ fn parse_stylesheet(text: &str) {
             break;
         };
         let block = &text[open + 1..close];
-        define(parse_rule(&name, block));
+        if !reserved_counter_name(&name)
+            && let Some(style) = parse_rule(&name, block)
+        {
+            define(style);
+        }
         index = close + 1;
     }
 }
 
+/// Reports whether a name cannot name an `@counter-style` rule.
+fn reserved_counter_name(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "none"
+            | "initial"
+            | "inherit"
+            | "unset"
+            | "default"
+            | "revert"
+            | "revert-layer"
+            | "decimal"
+            | "disc"
+            | "square"
+            | "circle"
+            | "disclosure-open"
+            | "disclosure-closed"
+    )
+}
+
 /// Parses the descriptor block of one `@counter-style` rule.
-fn parse_rule(name: &str, block: &str) -> CustomStyle {
+fn parse_rule(name: &str, block: &str) -> Option<CustomStyle> {
     let mut style = CustomStyle {
-        name: name.trim().to_ascii_lowercase(),
+        name: name.trim().to_owned(),
         ..CustomStyle::default()
     };
     for declaration in split_declarations(block) {
@@ -174,69 +242,116 @@ fn parse_rule(name: &str, block: &str) -> CustomStyle {
         let descriptor = declaration[..colon].trim().to_ascii_lowercase();
         let value = declaration[colon + 1..].trim();
         match descriptor.as_str() {
-            "system" => style.system = parse_system(value),
+            "system" => {
+                if let Some(system) = parse_system(value) {
+                    style.system = Some(system);
+                }
+            }
             "symbols" => {
-                let list = parse_symbols(value);
-                if !list.is_empty() {
+                if let Some(list) = parse_symbol_list(value) {
                     style.symbols = Some(list);
                 }
             }
             "additive-symbols" => {
-                let list = parse_additive(value);
-                if !list.is_empty() {
+                if let Some(list) = parse_additive(value) {
                     style.additive = Some(list);
                 }
             }
-            "range" => style.range = Some(parse_range(value)),
-            "negative" => {
-                let list = parse_symbols(value);
-                let first = list.first().cloned().unwrap_or_else(|| "-".to_owned());
-                let second = list.get(1).cloned().unwrap_or_default();
-                style.negative = Some((first, second));
-            }
-            "fallback" => {
-                if let Some((name, _)) = read_ident(value, 0) {
-                    style.fallback = Some(name.to_ascii_lowercase());
+            "range" => {
+                if let Some(range) = parse_range(value) {
+                    style.range = Some(range);
                 }
             }
-            "pad" => style.pad = parse_pad(value),
+            "negative" => {
+                if let Some(negative) = parse_negative(value) {
+                    style.negative = Some(negative);
+                }
+            }
+            "fallback" => {
+                if let Some(fallback) = parse_fallback(value) {
+                    style.fallback = Some(fallback);
+                }
+            }
+            "pad" => {
+                if let Some(pad) = parse_pad(value) {
+                    style.pad = Some(pad);
+                }
+            }
             "prefix" => {
-                let list = parse_symbols(value);
-                style.prefix = Some(list.into_iter().next().unwrap_or_default());
+                if let Some(prefix) = parse_symbol_list(value)
+                    && prefix.len() == 1
+                {
+                    style.prefix = Some(prefix[0].clone());
+                }
             }
             "suffix" => {
-                let list = parse_symbols(value);
-                style.suffix = Some(list.into_iter().next().unwrap_or_default());
+                if let Some(suffix) = parse_symbol_list(value)
+                    && suffix.len() == 1
+                {
+                    style.suffix = Some(suffix[0].clone());
+                }
             }
             _ => {}
         }
     }
-    style
+    rule_is_valid(&style).then_some(style)
+}
+
+/// Reports whether a parsed rule defines a counter style.
+fn rule_is_valid(style: &CustomStyle) -> bool {
+    match &style.system {
+        Some(CustomSystem::Extends(_)) => style.symbols.is_none() && style.additive.is_none(),
+        Some(CustomSystem::Cyclic)
+        | Some(CustomSystem::Fixed(_))
+        | Some(CustomSystem::Symbolic) => {
+            style.symbols.as_ref().is_some_and(|list| !list.is_empty())
+        }
+        Some(CustomSystem::Alphabetic) | Some(CustomSystem::Numeric) => {
+            style.symbols.as_ref().is_some_and(|list| list.len() >= 2)
+        }
+        Some(CustomSystem::Additive) => {
+            style.additive.as_ref().is_some_and(|list| !list.is_empty())
+        }
+        None => {
+            if style.additive.is_some() {
+                style.additive.as_ref().is_some_and(|list| !list.is_empty())
+            } else {
+                style.symbols.as_ref().is_some_and(|list| !list.is_empty())
+            }
+        }
+    }
 }
 
 /// Reads the `system` value.
 fn parse_system(value: &str) -> Option<CustomSystem> {
-    let mut words = value.split_ascii_whitespace();
-    let first = words.next()?.to_ascii_lowercase();
-    Some(match first.as_str() {
+    let mut tokens = Tokenizer::new(value);
+    let (first, _) = tokens.ident()?;
+    let system = match first.to_ascii_lowercase().as_str() {
         "cyclic" => CustomSystem::Cyclic,
         "symbolic" => CustomSystem::Symbolic,
         "alphabetic" => CustomSystem::Alphabetic,
         "numeric" => CustomSystem::Numeric,
         "additive" => CustomSystem::Additive,
         "fixed" => {
-            let start = words
-                .next()
-                .and_then(|word| word.parse::<i32>().ok())
-                .unwrap_or(1);
+            tokens.skip_whitespace();
+            let start = if tokens.peek_is_integer() {
+                tokens.integer().unwrap_or(1)
+            } else {
+                1
+            };
             CustomSystem::Fixed(start)
         }
         "extends" => {
-            let parent = words.next()?.trim().to_ascii_lowercase();
+            let (parent, _) = tokens.ident()?;
             CustomSystem::Extends(parent)
         }
         _ => return None,
-    })
+    };
+    tokens.skip_whitespace();
+    if !tokens.at_end() {
+        return None;
+    }
+    Some(system)
 }
 
 /// Splits a descriptor block at top-level semicolons.
@@ -304,40 +419,9 @@ fn block_end(text: &str, open: usize) -> Option<usize> {
 
 /// Reads one identifier at `start` and returns it with the next position.
 fn read_ident(text: &str, start: usize) -> Option<(String, usize)> {
-    let bytes = text.as_bytes();
-    let mut index = start;
-    while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-        index += 1;
-    }
-    let begin = index;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if byte == b'\\' {
-            index += 1;
-            let mut count = 0;
-            while index < bytes.len() && bytes[index].is_ascii_hexdigit() && count < 6 {
-                index += 1;
-                count += 1;
-            }
-            if count == 0 {
-                if index < bytes.len() {
-                    index += 1;
-                }
-            } else if index < bytes.len() && bytes[index].is_ascii_whitespace() {
-                index += 1;
-            }
-            continue;
-        }
-        if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || byte >= 0x80 {
-            index += 1;
-        } else {
-            break;
-        }
-    }
-    if index == begin {
-        return None;
-    }
-    Some((unescape_css(&text[begin..index]), index))
+    let mut tokenizer = Tokenizer::new(text);
+    tokenizer.skip_whitespace_to(start)?;
+    tokenizer.ident()
 }
 
 /// Unescapes CSS backslash escapes in one identifier or string body.
@@ -371,72 +455,282 @@ fn unescape_css(text: &str) -> String {
     out
 }
 
-/// Parses a whitespace-separated list of symbols, quoted or as identifiers.
-pub(super) fn parse_symbols(value: &str) -> Vec<String> {
+/// Parses a whitespace-separated list of symbols, or `None` when malformed.
+pub(super) fn parse_symbol_list(value: &str) -> Option<Vec<String>> {
+    let mut tokenizer = Tokenizer::new(value);
     let mut out = Vec::new();
-    let bytes = value.as_bytes();
-    let mut index = 0;
-    while index < bytes.len() {
-        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-            index += 1;
-        }
-        if index >= bytes.len() {
+    loop {
+        tokenizer.skip_whitespace();
+        if tokenizer.at_end() {
             break;
         }
-        let byte = bytes[index];
-        if byte == b'"' || byte == b'\'' {
-            let quote = byte;
-            let mut end = index + 1;
-            while end < bytes.len() {
-                if bytes[end] == b'\\' {
-                    end += 2;
-                    continue;
-                }
-                if bytes[end] == quote {
-                    break;
-                }
-                end += 1;
-            }
-            let body = value
-                .get(index + 1..end.min(bytes.len()))
-                .unwrap_or_default();
-            out.push(unescape_css(body));
-            index = (end + 1).min(bytes.len());
-        } else if let Some((word, next)) = read_ident(value, index) {
-            out.push(word);
-            index = next;
-        } else {
-            index += 1;
-        }
+        let (symbol, _) = tokenizer.symbol()?;
+        out.push(symbol);
     }
-    out
+    (!out.is_empty()).then_some(out)
 }
 
 /// Parses an `additive-symbols` value into amount and symbol pairs.
-fn parse_additive(value: &str) -> Vec<(i32, String)> {
+fn parse_additive(value: &str) -> Option<Vec<(i32, String)>> {
+    let mut tokenizer = Tokenizer::new(value);
     let mut out = Vec::new();
-    let bytes = value.as_bytes();
-    let mut index = 0;
-    while index < bytes.len() {
-        while index < bytes.len() && (bytes[index].is_ascii_whitespace() || bytes[index] == b',') {
-            index += 1;
-        }
-        if index >= bytes.len() {
+    loop {
+        tokenizer.skip_whitespace_and_commas();
+        if tokenizer.at_end() {
             break;
         }
-        let begin = index;
-        while index < bytes.len() && bytes[index].is_ascii_digit() {
-            index += 1;
-        }
-        let Ok(amount) = value[begin..index].parse::<i32>() else {
-            break;
+        let save = tokenizer.position();
+        let pair = if tokenizer.peek_is_integer() {
+            let amount = tokenizer.integer()?;
+            tokenizer.skip_whitespace();
+            let (symbol, _) = tokenizer.symbol()?;
+            Some((amount, symbol))
+        } else {
+            tokenizer.seek(save);
+            let (symbol, _) = tokenizer.symbol()?;
+            tokenizer.skip_whitespace();
+            let amount = tokenizer.integer()?;
+            Some((amount, symbol))
         };
-        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
-            index += 1;
+        let (amount, symbol) = pair?;
+        if amount < 0 {
+            return None;
         }
-        let symbol = if index < bytes.len() && (bytes[index] == b'"' || bytes[index] == b'\'') {
-            let quote = bytes[index];
-            let mut end = index + 1;
+        if let Some((previous, _)) = out.last()
+            && amount >= *previous
+        {
+            return None;
+        }
+        out.push((amount, symbol));
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Parses a `range` value into low and high pairs.
+fn parse_range(value: &str) -> Option<Vec<(i32, i32)>> {
+    let trimmed = value.trim();
+    if trimmed.eq_ignore_ascii_case("auto") {
+        return Some(Vec::new());
+    }
+    let mut out = Vec::new();
+    for part in trimmed.split(',') {
+        let mut words = part.split_whitespace();
+        let low_word = words.next()?;
+        let high_word = words.next()?;
+        if words.next().is_some() {
+            return None;
+        }
+        let low = bound(low_word, true)?;
+        let high = bound(high_word, false)?;
+        if low > high {
+            return None;
+        }
+        out.push((low, high));
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Reads one range bound, where `infinite` is the largest range bound.
+fn bound(word: &str, low: bool) -> Option<i32> {
+    if word.eq_ignore_ascii_case("infinite") {
+        let infinite = super::styles::INFINITE;
+        Some(if low { -infinite } else { infinite })
+    } else {
+        word.parse::<i32>().ok()
+    }
+}
+
+/// Parses a `negative` value: one prefix and an optional suffix.
+fn parse_negative(value: &str) -> Option<(String, String)> {
+    let list = parse_symbol_list(value)?;
+    match list.len() {
+        1 => Some((list[0].clone(), String::new())),
+        2 => Some((list[0].clone(), list[1].clone())),
+        _ => None,
+    }
+}
+
+/// Parses a `fallback` value: one counter style name.
+fn parse_fallback(value: &str) -> Option<String> {
+    let mut tokenizer = Tokenizer::new(value);
+    let (name, _) = tokenizer.ident()?;
+    tokenizer.skip_whitespace();
+    if !tokenizer.at_end() {
+        return None;
+    }
+    Some(name)
+}
+
+/// Parses a `pad` value: a width and one symbol, in either order.
+fn parse_pad(value: &str) -> Option<(u32, String)> {
+    let mut tokenizer = Tokenizer::new(value);
+    let mut width: Option<u32> = None;
+    let mut symbol: Option<String> = None;
+    loop {
+        tokenizer.skip_whitespace();
+        if tokenizer.at_end() {
+            break;
+        }
+        if tokenizer.peek_is_integer() {
+            if width.is_some() {
+                return None;
+            }
+            let amount = tokenizer.integer()?;
+            if amount < 0 {
+                return None;
+            }
+            width = Some(u32::try_from(amount).ok()?);
+        } else {
+            if symbol.is_some() {
+                return None;
+            }
+            let (parsed, _) = tokenizer.symbol()?;
+            symbol = Some(parsed);
+        }
+    }
+    Some((width?, symbol?))
+}
+
+/// A reader over one CSS descriptor value.
+struct Tokenizer<'a> {
+    text: &'a str,
+    pos: usize,
+}
+
+impl<'a> Tokenizer<'a> {
+    /// Creates a reader at the start of `text`.
+    fn new(text: &'a str) -> Self {
+        Self { text, pos: 0 }
+    }
+
+    /// Returns the current byte position.
+    fn position(&self) -> usize {
+        self.pos
+    }
+
+    /// Moves to a byte position.
+    fn seek(&mut self, pos: usize) {
+        self.pos = pos;
+    }
+
+    /// Reports whether the reader is at the end of the value.
+    fn at_end(&self) -> bool {
+        self.pos >= self.text.len()
+    }
+
+    /// Advances past ASCII whitespace.
+    fn skip_whitespace(&mut self) {
+        let bytes = self.text.as_bytes();
+        while self.pos < bytes.len() && bytes[self.pos].is_ascii_whitespace() {
+            self.pos += 1;
+        }
+    }
+
+    /// Advances past whitespace and commas.
+    fn skip_whitespace_and_commas(&mut self) {
+        let bytes = self.text.as_bytes();
+        while self.pos < bytes.len()
+            && (bytes[self.pos].is_ascii_whitespace() || bytes[self.pos] == b',')
+        {
+            self.pos += 1;
+        }
+    }
+
+    /// Skips whitespace up to at least `target`.
+    fn skip_whitespace_to(&mut self, target: usize) -> Option<()> {
+        if target > self.text.len() {
+            return None;
+        }
+        self.pos = target;
+        self.skip_whitespace();
+        Some(())
+    }
+
+    /// Reports whether an integer starts at the current position.
+    fn peek_is_integer(&self) -> bool {
+        let bytes = self.text.as_bytes();
+        let Some(byte) = bytes.get(self.pos) else {
+            return false;
+        };
+        byte.is_ascii_digit()
+            || (*byte == b'-' && bytes.get(self.pos + 1).is_some_and(u8::is_ascii_digit))
+    }
+
+    /// Reads a signed integer.
+    fn integer(&mut self) -> Option<i32> {
+        self.skip_whitespace();
+        let bytes = self.text.as_bytes();
+        let start = self.pos;
+        if bytes.get(self.pos) == Some(&b'-') {
+            self.pos += 1;
+        }
+        let digits = self.pos;
+        while self.pos < bytes.len() && bytes[self.pos].is_ascii_digit() {
+            self.pos += 1;
+        }
+        if self.pos == digits {
+            self.pos = start;
+            return None;
+        }
+        self.text[start..self.pos].parse::<i32>().ok()
+    }
+
+    /// Reads one CSS identifier, applying escapes.
+    fn ident(&mut self) -> Option<(String, usize)> {
+        self.skip_whitespace();
+        let bytes = self.text.as_bytes();
+        let start = self.pos;
+        let first = *bytes.get(self.pos)?;
+        let valid_start = first.is_ascii_alphabetic()
+            || first == b'_'
+            || first >= 0x80
+            || first == b'\\'
+            || (first == b'-'
+                && bytes.get(self.pos + 1).is_some_and(|next| {
+                    next.is_ascii_alphabetic() || *next == b'_' || *next == b'-' || *next >= 0x80
+                }));
+        if !valid_start {
+            return None;
+        }
+        while self.pos < bytes.len() {
+            let byte = bytes[self.pos];
+            if byte == b'\\' {
+                self.pos += 1;
+                let mut count = 0;
+                while self.pos < bytes.len() && bytes[self.pos].is_ascii_hexdigit() && count < 6 {
+                    self.pos += 1;
+                    count += 1;
+                }
+                if count == 0 {
+                    if self.pos < bytes.len() {
+                        self.pos += 1;
+                    }
+                } else if self.pos < bytes.len() && bytes[self.pos].is_ascii_whitespace() {
+                    self.pos += 1;
+                }
+                continue;
+            }
+            if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || byte >= 0x80 {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+        if self.pos == start {
+            return None;
+        }
+        Some((unescape_css(&self.text[start..self.pos]), self.pos))
+    }
+
+    /// Reads one quoted string or identifier symbol.
+    fn symbol(&mut self) -> Option<(String, usize)> {
+        self.skip_whitespace();
+        let bytes = self.text.as_bytes();
+        let byte = *bytes.get(self.pos)?;
+        if byte == b'"' || byte == b'\'' {
+            let quote = byte;
+            let start = self.pos + 1;
+            let mut end = start;
             while end < bytes.len() {
                 if bytes[end] == b'\\' {
                     end += 2;
@@ -447,52 +741,13 @@ fn parse_additive(value: &str) -> Vec<(i32, String)> {
                 }
                 end += 1;
             }
-            let body = value
-                .get(index + 1..end.min(bytes.len()))
-                .unwrap_or_default();
-            index = (end + 1).min(bytes.len());
-            unescape_css(body)
-        } else if let Some((word, next)) = read_ident(value, index) {
-            index = next;
-            word
-        } else {
-            break;
-        };
-        out.push((amount, symbol));
+            if end > bytes.len() {
+                return None;
+            }
+            let body = self.text.get(start..end.min(bytes.len()))?;
+            self.pos = (end + 1).min(bytes.len());
+            return Some((unescape_css(body), self.pos));
+        }
+        self.ident()
     }
-    out.sort_by_key(|pair| std::cmp::Reverse(pair.0));
-    out
-}
-
-/// Parses a `range` value into low and high pairs.
-fn parse_range(value: &str) -> Vec<(i32, i32)> {
-    let mut out = Vec::new();
-    for part in value.split(',') {
-        let mut words = part.split_ascii_whitespace();
-        let Some(low_word) = words.next() else {
-            continue;
-        };
-        let low = bound(low_word);
-        let high = words.next().map(bound).unwrap_or(low);
-        out.push((low, high));
-    }
-    out
-}
-
-/// Reads one range bound, where `infinite` is the largest range bound.
-fn bound(word: &str) -> i32 {
-    if word.eq_ignore_ascii_case("infinite") {
-        super::styles::INFINITE
-    } else {
-        word.parse::<i32>().unwrap_or(super::styles::INFINITE)
-    }
-}
-
-/// Parses a `pad` value: a width and one symbol.
-fn parse_pad(value: &str) -> Option<(u32, String)> {
-    let mut words = value.splitn(2, char::is_whitespace);
-    let width = words.next()?.trim().parse::<u32>().ok()?;
-    let rest = words.next().unwrap_or("");
-    let symbol = parse_symbols(rest).into_iter().next().unwrap_or_default();
-    Some((width, symbol))
 }

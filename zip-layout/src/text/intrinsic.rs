@@ -106,7 +106,7 @@ pub(super) fn min_content_width(tokens: &[Token], fonts: &FontSet) -> f32 {
                     current = 0.0;
                 }
             }
-            Token::Break => {
+            Token::Break | Token::BlockBoundary => {
                 widest = widest.max(current);
                 current = 0.0;
             }

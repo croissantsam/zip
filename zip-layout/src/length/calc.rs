@@ -116,7 +116,7 @@ pub(super) fn arguments<'a>(text: &'a str, out: &mut [&'a str]) -> Option<usize>
 /// a length divided by a number are read. A product of two lengths and a
 /// division by a length give nothing, as CSS says, and so does a bare number
 /// where a length is expected.
-pub(super) fn expression(text: &str, font_size: f32) -> Option<Sum> {
+pub(super) fn expression(text: &str, font_size: f32, ch: f32) -> Option<Sum> {
     // `calc()` is allowed inside an argument of `min()`, `max()` and `clamp()`,
     // so the wrapper is opened here before the sum is read.
     let text = match calc_inside(text.trim()) {
@@ -127,6 +127,7 @@ pub(super) fn expression(text: &str, font_size: f32) -> Option<Sum> {
         text: text.as_bytes(),
         at: 0,
         font_size,
+        ch,
     };
     let sum = calc.sum()?;
     calc.spaces();
@@ -139,8 +140,10 @@ struct Calc<'a> {
     text: &'a [u8],
     /// The byte being read.
     at: usize,
-    /// Font size of the element, for `em` and `ch`.
+    /// Font size of the element, for `em` and `ex`.
     font_size: f32,
+    /// Advance of `0` of the element's font, for `ch`.
+    ch: f32,
 }
 
 impl Calc<'_> {
@@ -253,7 +256,7 @@ impl Calc<'_> {
             }
         }
         let inside = rest.get(open + 1..close?)?;
-        let sum = function::sum(kind, inside, self.font_size)?;
+        let sum = function::sum(kind, inside, self.font_size, self.ch)?;
         self.at += close? + 1;
         Some(sum)
     }
@@ -291,7 +294,7 @@ impl Calc<'_> {
             ("rem", ROOT_FONT),
             ("em", self.font_size),
             ("ex", self.font_size * 0.8),
-            ("ch", self.font_size),
+            ("ch", self.ch),
         ];
         for (name, unit) in units {
             if rest.starts_with(name) {

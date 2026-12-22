@@ -233,15 +233,25 @@ pub(crate) fn clip_area(
     clip: &str,
 ) -> [f32; 4] {
     let padding = |property: PropertyId| length_px(Some(style), property, width).unwrap_or(0.0);
-    let inset = if clip.eq_ignore_ascii_case("content-box") {
+    let side = |property: PropertyId, fallback: f32| {
+        length_px(Some(style), property, width).unwrap_or(fallback)
+    };
+    let borders = [
+        side(PropertyId::BorderLeftWidth, border),
+        side(PropertyId::BorderTopWidth, border),
+        side(PropertyId::BorderRightWidth, border),
+        side(PropertyId::BorderBottomWidth, border),
+    ];
+    let inset = if clip.eq_ignore_ascii_case("content-box") || clip.eq_ignore_ascii_case("fill-box")
+    {
         [
-            border + padding(PropertyId::PaddingLeft),
-            border + padding(PropertyId::PaddingTop),
-            border + padding(PropertyId::PaddingRight),
-            border + padding(PropertyId::PaddingBottom),
+            borders[0] + padding(PropertyId::PaddingLeft),
+            borders[1] + padding(PropertyId::PaddingTop),
+            borders[2] + padding(PropertyId::PaddingRight),
+            borders[3] + padding(PropertyId::PaddingBottom),
         ]
     } else if clip.eq_ignore_ascii_case("padding-box") {
-        [border, border, border, border]
+        borders
     } else {
         [0.0, 0.0, 0.0, 0.0]
     };
@@ -284,9 +294,12 @@ fn extent(word: &str, area: f32, font: f32) -> f32 {
 /// Returns the offset of the first tile inside its area, from
 /// `background-position`, where a percentage places the free space.
 pub(crate) fn tile_offset(position: &str, free_x: f32, free_y: f32, font: f32) -> (f32, f32) {
-    let mut words = position.split_whitespace();
-    let first = words.next().unwrap_or("0%");
-    let second = words.next();
+    let words: Vec<&str> = position.split_whitespace().collect();
+    if let Some(offset) = edge_offset(&words, free_x, free_y, font) {
+        return offset;
+    }
+    let first = words.first().copied().unwrap_or("0%");
+    let second = words.get(1).copied();
     let vertical = first.eq_ignore_ascii_case("top") || first.eq_ignore_ascii_case("bottom");
     match second {
         Some(second) if vertical => (
@@ -300,6 +313,64 @@ pub(crate) fn tile_offset(position: &str, free_x: f32, free_y: f32, font: f32) -
         None if vertical => (free_x / 2.0, place(first, free_y, font).unwrap_or(0.0)),
         None => (place(first, free_x, font).unwrap_or(0.0), free_y / 2.0),
     }
+}
+
+/// Reads the three- and four-word form of a position such as
+/// `right 20% bottom 70%`, where an edge keyword carries an offset.
+fn edge_offset(words: &[&str], free_x: f32, free_y: f32, font: f32) -> Option<(f32, f32)> {
+    if words.len() < 3 || words.len() > 4 {
+        return None;
+    }
+    let edge = |word: &str| -> Option<(bool, bool)> {
+        if word.eq_ignore_ascii_case("left") {
+            Some((false, false))
+        } else if word.eq_ignore_ascii_case("right") {
+            Some((false, true))
+        } else if word.eq_ignore_ascii_case("top") {
+            Some((true, false))
+        } else if word.eq_ignore_ascii_case("bottom") {
+            Some((true, true))
+        } else {
+            None
+        }
+    };
+    let value = |word: &str, free: f32| -> Option<f32> {
+        if let Some(percent) = word.strip_suffix('%') {
+            return percent
+                .trim()
+                .parse::<f32>()
+                .ok()
+                .map(|value| free * value / 100.0);
+        }
+        Length::read(word, font).and_then(|length| length.resolve(free))
+    };
+    let mut horizontal: Option<f32> = None;
+    let mut vertical: Option<f32> = None;
+    let mut index = 0;
+    while index < words.len() {
+        let (is_vertical, from_end) = edge(words[index])?;
+        let offset = if let Some(next) = words.get(index + 1).filter(|next| edge(next).is_none()) {
+            index += 2;
+            value(next, if is_vertical { free_y } else { free_x })?
+        } else {
+            index += 1;
+            0.0
+        };
+        let placed = if from_end {
+            (if is_vertical { free_y } else { free_x }) - offset
+        } else {
+            offset
+        };
+        if is_vertical {
+            vertical = Some(placed);
+        } else {
+            horizontal = Some(placed);
+        }
+    }
+    Some((
+        horizontal.unwrap_or(free_x / 2.0),
+        vertical.unwrap_or(free_y / 2.0),
+    ))
 }
 
 /// Returns one offset of a tile from one `background-position` word.

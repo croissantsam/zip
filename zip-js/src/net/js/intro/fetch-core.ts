@@ -18,7 +18,9 @@ import {
   abortReason,
   absoluteUrl,
   blobFetch,
+  fetchSite,
   flattenRequestHeaders,
+  nextSite,
   originOf,
   pageOriginString,
 } from './fetch-helpers';
@@ -47,6 +49,7 @@ export function fetchInternal(
   extraCsp: unknown,
   exposeRedirect: boolean,
   destination: string,
+  siteHint: string = '',
 ): Promise<ResponseLike> {
   var cspDoc = cspDocument();
   var upgradeable =
@@ -74,6 +77,7 @@ export function fetchInternal(
       extraCsp,
       exposeRedirect,
       destination,
+      siteHint,
     ) as Promise<ResponseLike>;
   }
   var request: RequestSnapshot;
@@ -97,6 +101,7 @@ export function fetchInternal(
       extraCsp,
       exposeRedirect,
       destination,
+      siteHint,
     ) as Promise<ResponseLike>;
   }
   var hops = 0;
@@ -111,6 +116,7 @@ export function fetchInternal(
         extraCsp,
         true,
         destination,
+        siteHint,
       ) as Promise<ResponseLike>
     ).then(function (response: ResponseLike) {
       if (response.status >= 300 && response.status <= 399) {
@@ -118,6 +124,9 @@ export function fetchInternal(
         var location = response.headers.get('location');
         if (!location) throw new TypeError('Failed to fetch');
         var next = new URL(location, response.url || current.url).href;
+        if (next.indexOf('http:') !== 0 && next.indexOf('https:') !== 0) {
+          throw new TypeError('Failed to fetch');
+        }
         var redirectExtra: FetchInitBag = {};
         if (extraCsp && typeof extraCsp === 'object') {
           for (var extraKey in extraCsp)
@@ -128,6 +137,12 @@ export function fetchInternal(
           throw new TypeError('Failed to fetch');
         }
         hops += 1;
+        var pageHref = pageOriginString();
+        siteHint = nextSite(
+          siteHint === '' ? fetchSite(pageHref, initialUrl) : siteHint,
+          pageHref,
+          next,
+        );
         return step(
           new (Request as unknown as new (
             input: unknown,
@@ -167,6 +182,7 @@ export function fetchInternalCore(
   extraCsp: unknown,
   exposeRedirect: boolean,
   destination: string,
+  siteHint: string,
 ): Promise<object> {
   return new Promise(function (
     resolve: (value: object) => void,
@@ -272,13 +288,19 @@ export function fetchInternalCore(
         wire.push(['origin', origin]);
       }
     }
-    var wireReferrer = record.referrer === '' ? defaultReferrer() : record.referrer;
+    var wireReferrer =
+      record.referrer === ''
+        ? defaultReferrer()
+        : record.referrer === 'no-referrer'
+          ? ''
+          : record.referrer;
     // A referrer from another origin is overridden by the origin of the
     // client, as the standard says. A CSS resource request names the
     // stylesheet that declared it and keeps that referrer.
     if (
       exactReferrer !== true &&
       record.referrer !== '' &&
+      record.referrer !== 'no-referrer' &&
       originOf(record.referrer) !== originOf(pageUrl())
     ) {
       wireReferrer = defaultReferrer();
@@ -297,6 +319,12 @@ export function fetchInternalCore(
       }
     }
     var wirePolicy = record.referrerPolicy === '' ? documentPolicy : record.referrerPolicy;
+    // `Sec-Fetch-Dest` names what the response is for. A plain `fetch` and a
+    // beacon ask for nothing in particular, which the field calls `empty`.
+    var fetchDestination =
+      destination === 'fetch' || destination === 'beacon' || destination === ''
+        ? 'empty'
+        : destination;
     var id = zipHost.__zipFetchStart(
       record.method,
       record.url,
@@ -311,6 +339,8 @@ export function fetchInternalCore(
       false,
       true,
       pageOriginString(),
+      fetchDestination,
+      siteHint,
     );
     if (typeof id !== 'number' || id < 0) {
       reject(new TypeError('Failed to fetch'));

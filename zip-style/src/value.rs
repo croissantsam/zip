@@ -11,6 +11,7 @@ mod color;
 mod keyword;
 mod keywords;
 mod length;
+mod mask;
 mod text;
 
 pub(crate) use background::{
@@ -30,4 +31,5 @@ pub(crate) use length::{
     aspect_ratio, is_border_width, is_percentage, is_pixel, offset_distance, offset_path,
     offset_rotate,
 };
+pub(crate) use mask::mask_layers;
 pub(crate) use text::{border, outline, text_decoration, top_side};

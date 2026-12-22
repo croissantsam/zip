@@ -21,6 +21,8 @@ pub(super) fn extend_tracks(tracks: &mut Vec<Track>, count: usize, auto: &[Track
                 min: 0.0,
                 max: None,
                 stretch: true,
+                max_content: false,
+                max_content_max: false,
             });
         tracks.push(track);
         index += 1;

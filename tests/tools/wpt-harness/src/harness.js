@@ -1502,6 +1502,51 @@
       return '1';
     },
 
+    // Runs the next timer that has a real delay, even when a zero-delay
+    // timer keeps the queue busy, so a busy timer short enough to run each
+    // turn cannot starve a delayed timer forever.
+    stepDelayed: function () {
+      if (state.timers.length === 0) {
+        return '0';
+      }
+      var best = -1;
+      for (var index = 0; index < state.timers.length; index += 1) {
+        var candidate = state.timers[index];
+        if (candidate.delay <= 0) continue;
+        if (best === -1 ||
+            candidate.orderDue < state.timers[best].orderDue ||
+            (candidate.orderDue === state.timers[best].orderDue &&
+             candidate.seq < state.timers[best].seq)) {
+          best = index;
+        }
+      }
+      if (best === -1) return '0';
+      var timer = state.timers.splice(best, 1)[0];
+      var delta = timer.orderDue - timerClock;
+      if (delta > 0) {
+        timerClock = timer.orderDue;
+        advanceClock(delta);
+      }
+      runTimerCallback(timer);
+      if (timer.repeat && state.cancelled[timer.id] !== true) {
+        state.timers.push({
+          id: timer.id,
+          callback: timer.callback,
+          args: timer.args,
+          string: timer.string,
+          realm: timer.realm,
+          delay: timer.delay,
+          seq: state.timerSeq++,
+          repeat: true,
+          network: timer.network === true,
+          due: timerDue(timer.delay),
+          orderDue: timerOrderDue(timer.delay)
+        });
+      }
+      delete state.cancelled[timer.id];
+      return '1';
+    },
+
     // While a request is on the wire, a network timeout whose compressed
     // delay has passed runs, so it can fire before a slow response arrives.
     due: function () {

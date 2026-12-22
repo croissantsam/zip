@@ -61,7 +61,14 @@ pub(super) fn resolve_block_size(
         let intrinsic = if keyword.eq_ignore_ascii_case("min-content") {
             text::min_content_width(document, styles, node, parent.width, flow.fonts)
         } else {
-            let maximum = text::max_content_width(document, styles, node, parent.width, flow.fonts);
+            let maximum = text::max_content_width(document, styles, node, parent.width, flow.fonts)
+                .max(table::anonymous_intrinsic_width(
+                    document,
+                    styles,
+                    node,
+                    parent.width,
+                    flow.fonts,
+                ));
             if keyword.eq_ignore_ascii_case("fit-content") {
                 let minimum =
                     text::min_content_width(document, styles, node, parent.width, flow.fonts);

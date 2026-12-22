@@ -11,7 +11,7 @@ use super::chromium::Chrome;
 use super::links::Link;
 use super::need::{Need, page_need};
 use super::paths::is_svg_path;
-use super::resources::{inline_stylesheets, xhtml_self_closing};
+use super::resources::{inline_stylesheets, mono_font, xhtml_self_closing};
 use super::script;
 use super::tree::{Fonts, Probe};
 use crate::{
@@ -43,7 +43,11 @@ pub(super) fn compare_case(
     let reference_text = if is_svg_reference {
         xhtml_self_closing(reference, &reference_text).into_owned()
     } else {
-        inline_stylesheets(suite, reference, &reference_text)
+        inline_stylesheets(
+            suite,
+            reference,
+            &xhtml_self_closing(reference, &reference_text),
+        )
     };
     let reference_probe = if is_svg_reference {
         Probe::from_xml(&reference_text).unwrap_or_default()
@@ -308,6 +312,9 @@ fn render(
     let mut page = Page::from_html(html, viewport);
     if let Some(data) = font {
         page.set_default_font(data);
+    }
+    if let Some(data) = mono_font(suite) {
+        page.add_font_family("monospace", data);
     }
     let suite_path = suite.to_path_buf();
     let page_path = path.to_owned();

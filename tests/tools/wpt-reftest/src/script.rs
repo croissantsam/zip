@@ -98,6 +98,9 @@ pub(crate) fn render(
     if let Some(data) = font {
         page.set_default_font(data);
     }
+    if let Some(data) = super::resources::mono_font(suite) {
+        page.add_font_family("monospace", data);
+    }
     let resource_suite = suite.to_path_buf();
     let resource_page = page_path.to_owned();
     page.set_resource_loader(Some(Box::new(move |url| {

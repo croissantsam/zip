@@ -14,7 +14,7 @@ mod word;
 
 pub(super) use punct::{breaks_between, phrase_break, wide};
 pub(super) use types::{Line, Obstacle, Placed};
-pub(super) use word::zero_width;
+pub(super) use word::{forbids_atomic_break, zero_width};
 
 use super::collect::Token;
 use super::control::Control;
@@ -125,6 +125,8 @@ fn build_with(
         // True on the token just after a glue space, which forbids a break
         // there.
         glue: false,
+        // True when a glue space just before an atomic inline forbids a wrap.
+        glue_inline: false,
     };
     builder.run();
     builder.finish_lines(restore_last)
@@ -154,6 +156,8 @@ struct Builder<'a> {
     break_at: Option<usize>,
     /// True on the token just after a glue space.
     glue: bool,
+    /// True when a glue space just before an atomic inline forbids a wrap.
+    glue_inline: bool,
 }
 
 impl<'a> Builder<'a> {
@@ -169,8 +173,10 @@ impl<'a> Builder<'a> {
         for (index, token) in tokens.iter().enumerate() {
             let after_glue = self.glue;
             self.glue = false;
+            let after_glue_inline = self.glue_inline;
+            self.glue_inline = false;
             match token {
-                Token::Break => {
+                Token::Break | Token::BlockBoundary => {
                     self.line.forced = true;
                     self.close();
                     self.line.width = self.indent.after_break;
@@ -211,7 +217,7 @@ impl<'a> Builder<'a> {
                     self.control(control);
                 }
                 Token::Inline(inside) => {
-                    self.inline(inside);
+                    self.inline(inside, after_glue_inline);
                 }
                 Token::BidiControl { character, style } => {
                     self.line.placed.push(Placed {
@@ -380,18 +386,37 @@ impl<'a> Builder<'a> {
     }
 
     /// Places one inline-block box in its line.
-    fn inline(&mut self, inside: &InlineBox) {
+    fn inline(&mut self, inside: &InlineBox, after_glue_inline: bool) {
         // An inline-block box takes its room in the line it stands in, and
-        // it starts a new line only when it does not fit.
-        let advance = inside.outer_width(self.fonts);
-        if !self.line.placed.is_empty() && self.line.width + advance > self.width {
+        // it starts a new line only when it does not fit. In a vertical
+        // writing mode the inline axis runs down the page, so the box advances
+        // by its height and its width grows the line box across the page.
+        let vertical = inside.style.vertical_mode;
+        let advance = if vertical {
+            inside.outer_height(self.fonts)
+        } else {
+            inside.outer_width(self.fonts)
+        };
+        // A non-breaking glue character right before the box forbids a wrap
+        // there. A no-break space allows one next to an atomic inline.
+        let blocked = after_glue_inline
+            || self
+                .line
+                .placed
+                .last()
+                .is_some_and(|placed| placed.character.is_some_and(forbids_atomic_break));
+        if !blocked && !self.line.placed.is_empty() && self.line.width + advance > self.width {
             self.close();
             self.line.width = self.indent.rest;
             self.break_at = None;
         }
         self.hung = false;
         let x = self.line.width;
-        let height = inside.outer_height(self.fonts);
+        let height = if vertical {
+            inside.outer_width(self.fonts)
+        } else {
+            inside.outer_height(self.fonts)
+        };
         self.line.placed.push(Placed {
             x,
             width: advance,

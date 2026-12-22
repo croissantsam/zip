@@ -59,9 +59,11 @@ pub(crate) fn layout_float(
             let available = content.width.max(0.0);
             let (columns, gap) = multicol::intrinsic_columns(style);
             let widen = |width: f32| (width * columns + gap * (columns - 1.0)).max(0.0);
-            let preferred = widen(text::max_content_width(
-                document, styles, node, available, flow.fonts,
-            ));
+            let preferred = widen(
+                text::max_content_width(document, styles, node, available, flow.fonts).max(
+                    table::anonymous_intrinsic_width(document, styles, node, available, flow.fonts),
+                ),
+            );
             let minimum = widen(text::min_content_width(
                 document, styles, node, available, flow.fonts,
             ));
