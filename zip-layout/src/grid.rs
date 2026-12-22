@@ -59,6 +59,27 @@ pub(crate) fn is_subgrid(style: Option<&ComputedStyle<'_>>) -> bool {
     .any(|value| value.to_ascii_lowercase().contains("subgrid"))
 }
 
+/// Reports whether this node or one of its descendants is a subgrid.
+///
+/// The intrinsic width reader leaves a subgrid to the grid sizing pass, which
+/// reads the parent tracks; an inline box that holds one keeps the block
+/// width until that pass knows the size.
+pub(crate) fn contains_subgrid(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+) -> bool {
+    if is_subgrid(styles.get(node)) {
+        return true;
+    }
+    document.node(node).is_some_and(|current| {
+        current
+            .children()
+            .iter()
+            .any(|child| contains_subgrid(document, styles, *child))
+    })
+}
+
 /// Returns the intrinsic content width of a row-lanes grid container, summing
 /// the items that stack in each lane. `None` leaves the generic sizing path.
 pub(crate) fn intrinsic_width(
@@ -101,7 +122,7 @@ pub(crate) fn intrinsic_width(
         None,
     );
     if !setup.row_lanes {
-        return None;
+        return regular_intrinsic_width(document, styles, node, style, available, fonts, maximum);
     }
     let requests = items::collect_requests(
         document,
@@ -172,104 +193,73 @@ fn regular_intrinsic_width(
     if template.contains("auto-fill")
         || template.contains("auto-fit")
         || template.contains("subgrid")
-        || template.contains('%')
-        || template.contains("fr")
-        || template.contains("repeat")
-        || template.contains("minmax")
-        || template.contains("calc")
+    {
+        return None;
+    }
+    if style
+        .get(PropertyId::WritingMode)
+        .to_ascii_lowercase()
+        .contains("vertical")
     {
         return None;
     }
     let base = available.max(0.0);
-    let setup = setup::setup(
+    // A percentage track has no definite size during intrinsic sizing, so it
+    // counts as `auto`, as the track reader does for a definite false pass.
+    let gap = grid_style::gap(Some(style), true, 0.0, None);
+    let (mut columns, _column_fit, column_lines) = grid_style::named_tracks_sized(
         Some(style),
-        ContentRect {
-            x: 0.0,
-            y: 0.0,
-            width: base,
-            height: None,
-        },
+        PropertyId::GridTemplateColumns,
+        0.0,
+        false,
+        gap,
         None,
         None,
     );
-    if setup.vertical_writing || setup.column_lanes || setup.row_lanes {
-        return None;
-    }
+    let explicit_cols = columns.len();
+    let row_gap = grid_style::gap(Some(style), false, 0.0, None);
+    let (_rows, _row_fit, row_lines) = grid_style::named_tracks_sized(
+        Some(style),
+        PropertyId::GridTemplateRows,
+        0.0,
+        false,
+        row_gap,
+        None,
+        None,
+    );
+    let explicit_rows = _rows.len();
+    let auto_cols = grid_style::auto_tracks(Some(style), PropertyId::GridAutoColumns, 0.0);
+    let flow_dir = grid_style::flow(Some(style));
     let requests = items::collect_requests(
         document,
         node,
         styles,
         Some(style),
-        setup.explicit_rows,
-        setup.explicit_cols,
-        &setup.row_lines,
-        &setup.column_lines,
+        explicit_rows,
+        explicit_cols,
+        &row_lines,
+        &column_lines,
     );
-    let placed = placement::place(
-        &requests,
-        setup.explicit_cols,
-        setup.explicit_rows,
-        setup.flow_dir,
-    );
-    let mut columns = setup.columns.clone();
-    tracks::extend_tracks(&mut columns, placed.cols, &setup.auto_cols);
+    let placed = placement::place(&requests, explicit_cols, explicit_rows, flow_dir);
+    tracks::extend_tracks(&mut columns, placed.cols, &auto_cols);
     if columns.is_empty() {
         return Some(0.0);
     }
-    let mut sizes: Vec<f32> = columns
-        .iter()
-        .map(|track| match *track {
-            grid_style::Track::Px(value) => value,
-            grid_style::Track::Flex { min, .. } => min,
-            grid_style::Track::Auto { min, .. } => min,
-        })
-        .collect();
-    let intrinsics: Vec<(usize, usize, f32)> = placed
+    let intrinsics: Vec<(usize, usize, f32, f32)> = placed
         .items
         .iter()
         .map(|item| {
             let (min, max) = tracks::intrinsic_widths(document, styles, item.node, base, fonts);
-            let declared = !matches!(
-                crate::length(styles.get(item.node), PropertyId::Width),
-                Some(crate::Length::Auto) | None
-            );
-            (
-                item.col,
-                item.col_span,
-                if maximum || declared { max } else { min },
-            )
+            let span = item.col_span.max(1);
+            if maximum {
+                (item.col, span, min, max)
+            } else {
+                (item.col, span, min, min)
+            }
         })
         .collect();
-    for &(col, span, contribution) in &intrinsics {
-        if span != 1 {
-            continue;
-        }
-        if matches!(columns.get(col), Some(grid_style::Track::Auto { .. })) {
-            sizes[col] = sizes[col].max(contribution);
-        }
-    }
-    for &(col, span, contribution) in &intrinsics {
-        if span <= 1 {
-            continue;
-        }
-        let end = (col + span).min(sizes.len());
-        let autos: Vec<usize> = (col..end)
-            .filter(|index| matches!(columns.get(*index), Some(grid_style::Track::Auto { .. })))
-            .collect();
-        if autos.is_empty() {
-            continue;
-        }
-        let current: f32 = sizes[col..end].iter().sum::<f32>()
-            + setup.column_gap * (span.saturating_sub(1)) as f32;
-        if contribution > current {
-            let share = (contribution - current) / autos.len() as f32;
-            for &index in &autos {
-                sizes[index] += share;
-            }
-        }
-    }
-    let total =
-        sizes.iter().sum::<f32>() + setup.column_gap * (sizes.len().saturating_sub(1)) as f32;
+    let sizes = sizing::size_columns(&columns, 0.0, gap, &intrinsics, false, false, false);
+    let total = sizes.iter().sum::<f32>() + gap * (sizes.len().saturating_sub(1)) as f32;
     Some(total.max(0.0))
 }
 

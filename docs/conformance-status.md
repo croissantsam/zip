@@ -13,7 +13,7 @@ number, and keep the other sections free of counts.
 Counts from runs on 2026-12-14, 2026-12-15, 2026-12-16, 2026-12-17, 2026-12-18, 2026-12-19, 2026-12-20, 2026-12-21 and 2026-12-22, at pin `3d7a5a5`.
 Take new counts from a new run, never from this page.
 
-**WPT progress: 30,387 of 64,648 test files pass whole = 47.0 %.**
+**WPT progress: 30,408 of 64,648 test files pass whole = 47.0 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt`
 except `tools/`, excluding support and reference files (names with `-ref.`,
@@ -26,8 +26,8 @@ scope. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 30,387 | 47.0 % | — |
-| Fail | 28,555 | 44.2 % | 83.3 % |
+| Pass whole | 30,408 | 47.0 % | — |
+| Fail | 28,555 | 44.2 % | 83.4 % |
 | Skip | 5,555 | 8.6 % | 16.2 % |
 | Not run | 151 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |
@@ -39,7 +39,7 @@ has no runner yet.
 
 | Part | Test files | Pass | Fail | Skip | Not run | Remaining | Share of remaining |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `css/` reftests | 26,668 | 14,319 | 9,730 | 2,469 | 150 | 12,349 | 36.0 % |
+| `css/` reftests | 26,668 | 14,340 | 9,730 | 2,469 | 150 | 12,328 | 36.0 % |
 | `scroll-animations/` | 271 | 4 | 230 | 37 | 0 | 267 | 0.8 % |
 | 217 other long-tail areas | 8,038 | 740 | 6,808 | 490 | 0 | 7,298 | 21.3 % |
 | `css/` testharness | 8,174 | 1,179 | 6,995 | 0 | 0 | 6,995 | 20.4 % |

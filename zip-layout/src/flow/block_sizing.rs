@@ -89,16 +89,39 @@ pub(super) fn resolve_block_size(
         && grid::is_grid(style)
         && grid::is_inline_grid(style)
         && matches!(length(style, PropertyId::Width), Some(Length::Auto) | None)
-        && let Some(intrinsic) = grid_style::intrinsic_width(style, parent.width)
+    {
+        let available = parent.width.max(0.0);
+        let intrinsic = if let Some(intrinsic) = grid_style::intrinsic_width(style, available)
             .or_else(|| contain_intrinsic_size(style).map(|(width, _)| width))
             .or_else(|| contain_inline_width(style))
-    {
-        let edges = metrics.horizontal_edges();
-        metrics.content_width = if border_box(style) {
-            (intrinsic - edges).max(0.0)
+        {
+            Some(intrinsic)
+        } else if style.is_some_and(|style| {
+            let template = style
+                .get(PropertyId::GridTemplateColumns)
+                .to_ascii_lowercase();
+            template.contains("auto-fill") || template.contains("auto-fit")
+        }) || grid::contains_subgrid(document, styles, node)
+        {
+            // An auto repeat counts its tracks against a definite size, and a
+            // subgrid takes its tracks from its parent. Both keep the block
+            // width until the grid pass resolves them.
+            None
         } else {
-            intrinsic.max(0.0)
+            // Shrink to fit the content: the wider of the minimum width and
+            // the available width, capped by the maximum content width.
+            let maximum = text::max_content_width(document, styles, node, available, flow.fonts);
+            let minimum = text::min_content_width(document, styles, node, available, flow.fonts);
+            Some(minimum.max(maximum.min(available)))
         };
+        if let Some(intrinsic) = intrinsic {
+            let edges = metrics.horizontal_edges();
+            metrics.content_width = if border_box(style) {
+                (intrinsic - edges).max(0.0)
+            } else {
+                intrinsic.max(0.0)
+            };
+        }
     }
     // In a vertical writing mode the block axis runs across, so an automatic
     // width takes the contained intrinsic block size.

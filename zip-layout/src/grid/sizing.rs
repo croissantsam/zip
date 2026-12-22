@@ -106,7 +106,17 @@ fn resolve_flex(
         if factor <= 0.0 {
             continue;
         }
-        fraction = fraction.max(max.max(0.0) / factor.max(1.0));
+        // A fixed track of the span keeps its size; only the rest is left for
+        // the flexible tracks.
+        let outside: f32 = tracks
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(end - start)
+            .filter(|(_, track)| flex_factor(**track) <= 0.0)
+            .map(|(index, _)| sizes[index])
+            .sum();
+        fraction = fraction.max((max - outside).max(0.0) / factor.max(1.0));
     }
     for (index, track) in tracks.iter().enumerate() {
         let factor = flex_factor(*track);

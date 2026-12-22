@@ -518,3 +518,20 @@ For the current full-run numbers, see [`conformance-status.md`](conformance-stat
   passes on its original style. The record row counts 14,319 pass, 9,730
   fail, 2,469 skip and 150 not run of 26,668; the WPT total is 30,387 pass
   whole of 64,648 (47.0 %).
+
+- Grid lanes intrinsic width and inline-grid shrink-to-fit (2026-12-22):
+  `grid::intrinsic_width` now sizes regular track lists (`repeat`, `minmax`,
+  flex and percentage tracks) through the track sizing path and falls back to
+  it for grid-lanes; an `inline-grid` with auto inline size shrinks to fit its
+  min and max content widths (unless it has auto-fill/fit or a subgrid); and
+  `resolve_flex` subtracts the non-flex track sizes in a spanning item's
+  contribution. Focused grid-lanes run: 530 pass, 425 fail, 21 skip of 976
+  (from 519 pass, 436 fail, 21 skip; 11 fail to pass, no losses). A full
+  reftest run in the shared tree gave 14,413 pass, 9,804 fail and 2,383 skip
+  of 26,600 cases; the 21 css pages this change moves from fail to pass are
+  the 11 grid-lanes cases, 5 inline-grid order cases, inline-grid multicol,
+  shrink-to-fit aspect-ratio relayout, max-content child border box, percent
+  columns shrinkwrap and the positioned dynamic change. Other moves in that
+  run belong to parallel work not part of this change, so the record row adds
+  only the 21: 14,340 pass, 9,730 fail, 2,469 skip and 150 not run of 26,668;
+  the WPT total is 30,408 pass whole of 64,648 (47.0 %).

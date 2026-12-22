@@ -4614,7 +4614,6 @@ fail css/css-grid/abspos/descendant-static-position-004.html @paint first differ
 fail css/css-grid/abspos/grid-positioned-children-writing-modes-001.html @paint not triaged
 fail css/css-grid/abspos/grid-positioned-item-dynamic-change-002.html @paint 1 case not rendered: a page runs a script
 fail css/css-grid/abspos/grid-positioned-item-dynamic-change-005.html @paint first difference at (58, 77)
-fail css/css-grid/abspos/grid-positioned-item-dynamic-change-007.html @paint first difference at (108, 85)
 fail css/css-grid/abspos/grid-positioned-items-background-001.html @paint first difference at (63, 66)
 fail css/css-grid/abspos/grid-positioned-items-background-rtl-001.html @paint first difference at (398, 66)
 fail css/css-grid/abspos/orthogonal-positioned-grid-items-016.html @paint not triaged
@@ -4722,7 +4721,6 @@ fail css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-006.htm
 fail css/css-grid/alignment/self-baseline/grid-self-baseline-vertical-rl-007.html @paint first difference at (5, 43)
 fail css/css-grid/animation/grid-template-columns-001.html @paint first difference at (68, 8)
 fail css/css-grid/animation/grid-template-rows-001.html @paint first difference at (9, 67)
-fail css/css-grid/child-border-box-and-max-content-002.html @paint first difference at (144, 9)
 fail css/css-grid/dynamic-grid-within-flexbox.html @paint first difference at (8, 27)
 fail css/css-grid/grid-container-baseline-synthesized-001.html @paint first difference at (8, 8)
 fail css/css-grid/grid-container-baseline-synthesized-002.html @paint first difference at (8, 8)
@@ -4765,11 +4763,6 @@ fail css/css-grid/grid-items/grid-inline-items-001.html @paint first difference 
 fail css/css-grid/grid-items/grid-inline-items-002.html @paint first difference at (58, 46)
 fail css/css-grid/grid-items/grid-inline-items-003.html @paint first difference at (8, 96)
 fail css/css-grid/grid-items/grid-inline-items-inline-blocks-001.html @paint first difference at (8, 46)
-fail css/css-grid/grid-items/grid-inline-order-property-auto-placement-001.html @paint first difference at (58, 104)
-fail css/css-grid/grid-items/grid-inline-order-property-auto-placement-002.html @paint first difference at (58, 104)
-fail css/css-grid/grid-items/grid-inline-order-property-auto-placement-003.html @paint first difference at (58, 104)
-fail css/css-grid/grid-items/grid-inline-order-property-auto-placement-004.html @paint first difference at (58, 104)
-fail css/css-grid/grid-items/grid-inline-order-property-auto-placement-005.html @paint first difference at (58, 104)
 fail css/css-grid/grid-items/grid-inline-z-axis-ordering-004.html @paint first difference at (8, 46)
 fail css/css-grid/grid-items/grid-inline-z-axis-ordering-overlapped-items-003.html @paint first difference at (33, 91)
 fail css/css-grid/grid-items/grid-inline-z-axis-ordering-overlapped-items-005.html @paint first difference at (33, 91)
@@ -4947,7 +4940,6 @@ fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-0
 fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-004-mix2.html @paint first difference
 fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-005.html @paint first difference
 fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-006.html @paint first difference
-fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-cols-007.html @paint first difference
 fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-auto.html @paint first difference
 fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-fr.html @paint first difference
 fail css/css-grid/grid-lanes/intrinsic-sizing/grid-lanes-intrinsic-sizing-rows-001-mix1.html @paint first difference
@@ -4996,18 +4988,10 @@ fail css/css-grid/grid-lanes/item-placement/dense-packing/row-fill-reverse-dense
 fail css/css-grid/grid-lanes/item-placement/dense-packing/row-fill-reverse-dense-packing-indefinite-size-001.tentative.html @paint first difference at (110, 10)
 fail css/css-grid/grid-lanes/item-placement/dense-packing/row-track-reverse-dense-packing-fit-tolerance-001.tentative.html @paint first difference at (0, 30)
 fail css/css-grid/grid-lanes/item-placement/dense-packing/row-track-reverse-dense-packing-fit-tolerance-002.tentative.html @paint first difference at (88, 66)
-fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-column-001.html @paint first difference at (216, 0)
-fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-column-002.html @paint first difference at (326, 0)
-fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-column-003.html @paint first difference at (326, 0)
-fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-column-004.html @paint first difference at (216, 0)
 fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-dynamic-update.html @paint first difference at (220, 44)
 fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-row-001.html @paint first difference at (8, 8)
 fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-intrinsic-row-002.html @paint first difference at (8, 8)
 fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-percentage-row-002.html @paint first difference at (8, 8)
-fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-001.html @paint first difference at (96, 6)
-fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-002.html @paint first difference at (116, 6)
-fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-003.html @paint first difference at (196, 6)
-fail css/css-grid/grid-lanes/item-placement/fit-tolerance/fit-tolerance-row-004.html @paint first difference at (146, 6)
 fail css/css-grid/grid-lanes/item-placement/grid-lanes-item-placement-002.html @paint first difference at (386, 0)
 fail css/css-grid/grid-lanes/item-placement/grid-lanes-item-placement-003.html @paint first difference at (106, 6)
 fail css/css-grid/grid-lanes/item-placement/grid-lanes-item-placement-004.html @paint first difference at (3, 19)
@@ -5253,7 +5237,6 @@ fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-
 fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-002.html @paint first difference at (108, 8)
 fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-003.html @paint first difference at (98, 8)
 fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-005.tentative.html @paint first difference at (83, 8)
-fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-006.html @paint first difference at (68, 27)
 fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-008.html @paint first difference at (8, 87)
 fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-011.html @paint first difference at (73, 42)
 fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-auto-012.html @paint first difference at (108, 8)
@@ -5291,7 +5274,6 @@ fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-
 fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-minmax-005.html @paint first difference at (73, 42)
 fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-mixed-intrinsic-001.html @paint first difference at (8, 108)
 fail css/css-grid/grid-lanes/track-sizing/auto-repeat/intrinsic-auto-repeat/row-auto-repeat-mixed-intrinsic-002.html @paint first difference at (198, 8)
-fail css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-003.html @paint first difference at (68, 27)
 skip css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-025.html @paint 1 case not rendered: a page needs a resource: resources/pink-image.png
 fail css/css-grid/grid-lanes/track-sizing/column-track-sizing-002.html @paint first difference at (48, 46)
 fail css/css-grid/grid-lanes/track-sizing/column-track-sizing-005.html @paint first difference at (108, 27)
@@ -5312,7 +5294,6 @@ fail css/css-grid/grid-model/grid-floats-no-intrude-001.html @paint first differ
 fail css/css-grid/grid-model/grid-floats-no-intrude-002.html @paint first difference at (8, 104)
 fail css/css-grid/grid-model/grid-inline-first-line-003.html @paint first difference at (18, 9)
 fail css/css-grid/grid-model/grid-inline-floats-no-intrude-001.html @paint first difference at (58, 27)
-fail css/css-grid/grid-model/grid-inline-multicol-001.html @paint first difference at (8, 0)
 fail css/css-grid/grid-model/grid-item-first-line-001.html @paint first difference at (8, 46)
 fail css/css-grid/grid-model/grid-item-first-line-002.html @paint first difference at (8, 46)
 skip css/css-grid/grid-model/grid-layout-stale-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <embed>
@@ -5350,7 +5331,6 @@ fail css/css-grid/layout-algorithm/grid-item-spanning-flexible-tracks-padding-00
 fail css/css-grid/layout-algorithm/grid-layout-free-space-unit.html @paint first difference at (0, 60)
 skip css/css-grid/layout-algorithm/grid-max-content-width-percent-height-aspect-ratio-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
 skip css/css-grid/layout-algorithm/grid-min-content-width-percent-height-aspect-ratio-001.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
-fail css/css-grid/layout-algorithm/grid-percent-cols-filled-shrinkwrap-001.html @paint first difference at (94, 47)
 fail css/css-grid/layout-algorithm/grid-stretch-respects-min-size-001.html @paint first difference at (8, 27)
 fail css/css-grid/layout-algorithm/grid-stretch-respects-min-size-002.html @paint first difference at (18, 37)
 fail css/css-grid/layout-algorithm/grid-template-flexible-rerun-track-sizing.html @paint first difference at (108, 27)
@@ -8316,7 +8296,6 @@ fail css/css-sizing/aspect-ratio/block-aspect-ratio-024.html @paint first differ
 fail css/css-sizing/aspect-ratio/block-aspect-ratio-028.html @paint first difference at (8, 27)
 fail css/css-sizing/aspect-ratio/block-aspect-ratio-031.html @paint first difference at (58, 27)
 fail css/css-sizing/aspect-ratio/block-aspect-ratio-057.tentative.html @paint first difference at (108, 27)
-fail css/css-sizing/aspect-ratio/block-aspect-ratio-shrink-to-fit-ancestor-relayout.html @paint 1 case not rendered: a page runs a script
 fail css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-001.html @paint first difference at (8, 2)
 fail css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-002.html @wpt.reftest not triaged
 fail css/css-sizing/aspect-ratio/block-aspect-ratio-with-margin-collapsing-003.html @wpt.reftest not triaged
