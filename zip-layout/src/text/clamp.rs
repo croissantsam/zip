@@ -117,7 +117,10 @@ pub(super) fn read(
         lines = Some(count);
     }
     let count = lines?;
-    let ellipsis = if no_ellipsis {
+    // `block-ellipsis: ""` means no ellipsis, as `no-ellipsis` does: it must
+    // not displace content. In `line-clamp`, an empty string names the same.
+    let empty = custom.as_deref().is_some_and(str::is_empty);
+    let ellipsis = if no_ellipsis || empty {
         None
     } else {
         Some(custom.unwrap_or_else(|| "\u{2026}".to_owned()))
@@ -198,6 +201,9 @@ fn relayout(line: &mut Line, start: usize, x: f32) {
     line.width = cursor;
 }
 
+/// Tolerance, in CSS pixels, for an item that fits a line exactly.
+const FIT_TOLERANCE: f32 = 0.001;
+
 /// Applies the clamp to the lines of one block.
 pub(super) fn apply(
     mut lines: Vec<Line>,
@@ -233,7 +239,7 @@ pub(super) fn apply(
     let mut prefix = last.width;
     let mut index = last.placed.len();
     while index > 0 {
-        if prefix + advance <= width
+        if prefix + advance <= width + FIT_TOLERANCE
             && (index == last.placed.len()
                 || breakable(&last.placed[index - 1], &last.placed[index]))
         {
@@ -253,7 +259,7 @@ pub(super) fn apply(
     } else {
         // A single word that cannot fit even after cutting: remove trailing
         // glyphs until the ellipsis fits, keeping at least an empty line.
-        while last.width + advance > width && !last.placed.is_empty() {
+        while last.width + advance > width + FIT_TOLERANCE && !last.placed.is_empty() {
             if let Some(item) = last.placed.pop() {
                 last.width -= item.width;
             }

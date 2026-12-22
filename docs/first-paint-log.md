@@ -587,3 +587,11 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `block-ellipsis-bidi-002` exposes RTL ellipsis placement). The gains are 8
   line-clamp cases (including `line-clamp-balance-001`), 14 `css-text` cases
   and 3 `css-contain` cases. The smoke set still matches its expectations.
+
+- `line-clamp`: `block-ellipsis: ""` no longer displaces content. An empty
+  ellipsis now behaves like `no-ellipsis` in `line-clamp` and `block-ellipsis`.
+  The fit check in `clamp::apply` also allows a small tolerance so an item that
+  fits a line exactly is not dropped. Full reftest: 2 fail to pass, no losses
+  (`block-ellipsis-024`, `block-ellipsis-bidi-002`). The line-clamp directory
+  goes from 161 to 163 pass; totals 14584 to 14586 pass, 9920 to 9918 fail.
+  Expectations and the smoke set match.

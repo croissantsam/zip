@@ -6727,7 +6727,6 @@ fail css/css-overflow/line-clamp/block-ellipsis-016.html @paint first difference
 fail css/css-overflow/line-clamp/block-ellipsis-018.html @paint first difference at (8, 60)
 fail css/css-overflow/line-clamp/block-ellipsis-019.html @paint first difference at (8, 46)
 fail css/css-overflow/line-clamp/block-ellipsis-021.html @paint first difference at (8, 46)
-fail css/css-overflow/line-clamp/block-ellipsis-024.html @paint first difference at (281, 58)
 fail css/css-overflow/line-clamp/block-ellipsis-025.html @paint not triaged
 fail css/css-overflow/line-clamp/block-ellipsis-027.html @paint first difference at (528, 48)
 fail css/css-overflow/line-clamp/block-ellipsis-028.html @paint not triaged
@@ -6739,7 +6738,6 @@ fail css/css-overflow/line-clamp/block-ellipsis-039.html @paint first difference
 fail css/css-overflow/line-clamp/block-ellipsis-041.html @paint not triaged
 fail css/css-overflow/line-clamp/block-ellipsis-042.html @paint first difference at (28, 38)
 fail css/css-overflow/line-clamp/block-ellipsis-045.tentative.html @paint first difference at (83, 121)
-fail css/css-overflow/line-clamp/block-ellipsis-bidi-002.html @paint first difference at (37, 79)
 fail css/css-overflow/line-clamp/block-ellipsis-bidi-003.html @paint first difference at (129, 52)
 fail css/css-overflow/line-clamp/block-ellipsis-quirk-001.html @paint not triaged
 fail css/css-overflow/line-clamp/block-ellipsis-repaint-003.html @paint first difference at (13, 51)
