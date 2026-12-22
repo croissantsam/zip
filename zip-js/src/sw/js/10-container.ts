@@ -8,6 +8,7 @@
 // `waitUntil` promises through `__zipSwPending`.
 
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../shared/window-state';
 
 (function () {
   'use strict';
@@ -615,6 +616,15 @@ import { host as zipHost } from 'zip:host';
           return Promise.resolve(createRegistrationView(existing));
         }
         var workerId = host.__zipSwCreate(scriptHref, baseHref(), scopeHref);
+        if (workerId === -1) {
+          throw new TypeError(
+            'Failed to register a ServiceWorker for scope ' +
+              scopeHref +
+              ' with script ' +
+              scriptHref +
+              ': the script threw during evaluation',
+          );
+        }
         if (typeof workerId !== 'number' || workerId <= 0) {
           throw new DOMException(
             'Failed to register a ServiceWorker for scope ' +
@@ -741,6 +751,15 @@ import { host as zipHost } from 'zip:host';
 
   // ---- Navigator.serviceWorker and Window.caches ---------------------------
   var navigatorObject = (globalThis as { navigator?: object }).navigator;
+  var exposeServiceWorker = true;
+  if (hasDocument) {
+    var secureContextOf = windowState(globalThis)['secureContextOf'] as
+      | ((doc?: unknown) => unknown)
+      | undefined;
+    var doc = (globalThis as { document?: unknown }).document;
+    exposeServiceWorker =
+      typeof secureContextOf === 'function' ? secureContextOf(doc) === true : true;
+  }
   function serviceWorkerGetter(this: object): object {
     if (navigatorObject === undefined || this !== navigatorObject) {
       throw new TypeError('Illegal invocation');
@@ -752,7 +771,9 @@ import { host as zipHost } from 'zip:host';
       throw new TypeError('Illegal constructor');
     }
     installInterface('Navigator', Navigator, null);
-    defineGetter(Navigator.prototype, 'serviceWorker', serviceWorkerGetter);
+    if (exposeServiceWorker) {
+      defineGetter(Navigator.prototype, 'serviceWorker', serviceWorkerGetter);
+    }
     if (navigatorObject !== undefined && navigatorObject !== null) {
       Object.setPrototypeOf(navigatorObject, Navigator.prototype);
     }

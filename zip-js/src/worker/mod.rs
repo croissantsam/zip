@@ -34,7 +34,7 @@ use v8::PinScope;
 pub(crate) use state::{clear, current_worker_id, pump, with_worker_context};
 
 use install::worker_create;
-pub(crate) use install::spawn_service_worker;
+pub(crate) use install::{ServiceWorkerStartError, spawn_service_worker};
 pub(crate) use messaging::{
     broadcast_close, broadcast_register, broadcast_send, lock_owner as locks_owner, locks_bus,
     locks_release_owner, locks_set_release,

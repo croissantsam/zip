@@ -81,8 +81,12 @@ fn sw_create(
     let page = arguments.get(1).to_rust_string_lossy(scope);
     let scope_href = arguments.get(2).to_rust_string_lossy(scope);
     let outside = (!page.is_empty()).then_some(page.as_str());
-    let id = crate::worker::spawn_service_worker(scope, &url, outside, &scope_href).unwrap_or(0);
-    return_value.set(Integer::new(scope, id as i32).into());
+    let code = match crate::worker::spawn_service_worker(scope, &url, outside, &scope_href) {
+        Ok(id) => id as i32,
+        Err(crate::worker::ServiceWorkerStartError::Load) => 0,
+        Err(crate::worker::ServiceWorkerStartError::Script) => -1,
+    };
+    return_value.set(Integer::new(scope, code).into());
 }
 
 /// Runs `__zipSwDispatch`: dispatches one lifecycle step in a service worker realm.

@@ -121,6 +121,42 @@ pub(super) fn start_script(scope: &mut PinScope<'_, '_>, source: &str, url: &str
     StartOutcome::Ran
 }
 
+/// Compiles and runs a classic script and reports whether it succeeded.
+///
+/// Unlike [`start_script`], an exception is not turned into a worker error
+/// event: a service worker start fails its registration instead.
+pub(super) fn start_script_checked(scope: &mut PinScope<'_, '_>, source: &str, url: &str) -> bool {
+    let compiled = {
+        let try_catch = pin!(TryCatch::new(scope));
+        let tc = try_catch.init();
+        let outcome = (|| -> Option<Local<'_, v8::Script>> {
+            let text = string(&tc, source)?;
+            let name = string(&tc, url)?;
+            let origin = v8::ScriptOrigin::new(
+                &tc,
+                name.into(),
+                0,
+                0,
+                false,
+                0,
+                None,
+                false,
+                false,
+                false,
+                None,
+            );
+            v8::Script::compile(&tc, text, Some(&origin))
+        })();
+        if tc.has_caught() { None } else { outcome }
+    };
+    let Some(script) = compiled else {
+        return false;
+    };
+    let try_catch = pin!(TryCatch::new(scope));
+    let tc = try_catch.init();
+    script.run(&tc).is_some() && !tc.has_caught()
+}
+
 /// Compiles, instantiates and evaluates a module worker script.
 ///
 /// A failure is reported as a worker error event, like a runtime error of a

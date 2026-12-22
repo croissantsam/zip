@@ -5,7 +5,7 @@ use v8::{
 };
 use zip_net::{DataUrl, Url};
 
-use super::errors::{StartOutcome, start_module, start_script};
+use super::errors::{StartOutcome, start_module, start_script, start_script_checked};
 use super::messaging::{
     worker_clear_timer, worker_close, worker_error_to_page, worker_load_script,
     worker_post_message, worker_set_timer,
@@ -105,17 +105,24 @@ pub(crate) fn worker_create(
     }
 }
 
+/// Why a service worker realm did not start.
+pub(crate) enum ServiceWorkerStartError {
+    /// The script request failed or its response has no JavaScript MIME type.
+    Load,
+    /// The script threw during its initial evaluation.
+    Script,
+}
+
 /// Opens a service worker realm for a registration.
 ///
 /// Loads the worker script with the service worker destination and opens its
-/// realm in the `ServiceWorkerGlobalScope` role. Returns `None` when the load
-/// fails or the response is not a JavaScript MIME type.
+/// realm in the `ServiceWorkerGlobalScope` role.
 pub(crate) fn spawn_service_worker(
     scope: &mut PinScope<'_, '_>,
     url: &str,
     outside: Option<&str>,
     scope_href: &str,
-) -> Option<u64> {
+) -> Result<u64, ServiceWorkerStartError> {
     let loaded = load_worker_script(
         url,
         outside,
@@ -123,7 +130,8 @@ pub(crate) fn spawn_service_worker(
         "same-origin",
         "serviceworker",
         "same-origin",
-    )?;
+    )
+    .ok_or(ServiceWorkerStartError::Load)?;
     let (source, final_url, policy, csp) = loaded;
     spawn(
         scope,
@@ -145,7 +153,7 @@ pub(crate) fn spawn_service_worker(
             scope: scope_href,
         },
     )
-    .ok()
+    .map_err(|_| ServiceWorkerStartError::Script)
 }
 
 /// Loads a worker script: the decoded `data:` URL, or the host loader.
@@ -388,9 +396,19 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
                     StartOutcome::ParseFailed
                 )
             }
+            Some(source) if service_worker => !start_script_checked(scope, source, url),
             Some(source) => matches!(start_script(scope, source, url), StartOutcome::ParseFailed),
         }
     };
+    if failure && service_worker {
+        STATE.with(|cell| {
+            cell.borrow_mut().workers.remove(&id);
+        });
+        return Err(ScriptError {
+            name: "TypeError".to_owned(),
+            message: "the service worker script failed".to_owned(),
+        });
+    }
     if failure {
         STATE.with(|cell| {
             cell.borrow_mut()
@@ -505,7 +523,11 @@ fn install_worker(
             host.set(scope, key.into(), value.into());
         }
         if let Some(key) = string(scope, "__zipSwWorkerId") {
-            host.set(scope, key.into(), v8::Number::new(scope, worker_id as f64).into());
+            host.set(
+                scope,
+                key.into(),
+                v8::Number::new(scope, worker_id as f64).into(),
+            );
         }
     }
     crate::sw::install(scope)

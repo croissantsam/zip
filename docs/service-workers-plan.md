@@ -108,22 +108,30 @@ this order:
    service worker realm, and `worker/install.rs` spawns that realm from the
    worker loader. Whole-file passes from focused runs: `registration-basic`,
    `registration-scope`, `registration-mime-types` (37/39 tests),
-   `installing`, `waiting` and `active`; `registration-mime-types` stays a
-   fail line for the two import-MIME cases. Those pass lines are removed from
-   `wpt.service-workers.expectations`.
+   `installing`, `waiting` and `active`. `registration-mime-types` now passes
+   whole (39/39): a service worker whose initial evaluation throws makes
+   `register()` reject with `TypeError`, while a load or MIME failure rejects
+   with `SecurityError`. `navigator.serviceWorker` is omitted in insecure or
+   opaque-origin documents such as `data:` iframes. All those pass lines are
+   removed from `wpt.service-workers.expectations`.
    The registration record and lifecycle currently live in the page realm's
    JS (`10-container.ts`), not in an engine `ServiceWorkerHost`; move them to
    `zip-engine` in Phase 3, and share them across frames and workers (needed
    by `ready.https.window.js`, `clients.claim`, fetch interception and
    `unregister`). Module script registration (`type: 'module'`) and
    `skipWaiting` are not implemented yet.
-5. **Next gates.** Fix the two import-MIME registration cases, then
-   `activation`, `skip-waiting*`, `ready.https.window.js`,
-   `ServiceWorkerGlobalScope/unregister` and `global-serviceworker` once the
-   host state is shared. Run the full `service-workers` command, update
-   `docs/conformance-status.md` (the `service-workers/` row is now 8 pass /
-   269 fail / 1 skip in scope) from that run, then continue Phases 3 to 6 in
-   order.
+5. **Full run after the IDL and registration slice.** `service-workers` has
+   311 files: 46 pass, 250 fail and 15 skip; 2,024 tests: 717 pass, 626 fail
+   and 681 timed out. In scope (278 files): 34 pass, 243 fail and 1 skip
+   (12.3 %). `zip-conformance compare --complete` matches 265 expected
+   outcomes. The `conformance-status.md` row and the expectation file come
+   from this run.
+6. **Next gates.** `activation` needs controlled clients and controller
+   changes. `skip-waiting*` and `ready.https.window.js` need the registration
+   state shared across frames (`zip-engine` host), `postMessage` and
+   `skipWaiting`. `ServiceWorkerGlobalScope/unregister` and other worker
+   globals need worker-side messaging and lifecycle. Continue Phases 3 to 6
+   in order once the host state moves to `zip-engine`.
 
 ## Decisions, before any code
 
