@@ -49,7 +49,8 @@ fn execute(args: &[String], out: &mut impl Write, err: &mut impl Write) -> ExitC
             expectations,
             results,
             complete,
-        }) => match compare_files(&expectations, &results, complete) {
+            scope,
+        }) => match compare_files(&expectations, &results, complete, scope.as_deref()) {
             Ok((report, failed)) => {
                 if !emit(out, &report) || failed {
                     ExitCode::from(1)
@@ -168,11 +169,14 @@ fn check(directory: &Path) -> Result<String, String> {
 
 /// Compares one results file with its expectation file.
 ///
-/// Returns the report and whether the comparison failed.
+/// A `scope` restricts both sides to the test paths under one directory, so a
+/// single subfolder is compared alone and `--complete` covers that subfolder
+/// only. Returns the report and whether the comparison failed.
 fn compare_files(
     expectations: &Path,
     results: &Path,
     complete: bool,
+    scope: Option<&str>,
 ) -> Result<(String, bool), String> {
     let expectation_text = read(expectations)?;
     let expected = parse_expectations(&expectation_text)
@@ -180,13 +184,41 @@ fn compare_files(
     let result_text = read(results)?;
     let observed =
         parse_results(&result_text).map_err(|error| format!("{}: {error}", results.display()))?;
+    let (expected, observed) = match scope {
+        Some(scope) => {
+            let (directory, direct) = match scope.strip_suffix('/') {
+                Some(directory) => (directory, true),
+                None => (scope, false),
+            };
+            let prefix = format!("{directory}/");
+            let in_scope = |path: &str| {
+                path.strip_prefix(&prefix)
+                    .is_some_and(|rest| !direct || !rest.contains('/'))
+            };
+            let mut expected = expected;
+            expected.entries.retain(|entry| in_scope(&entry.path));
+            let mut observed = observed;
+            observed
+                .observations
+                .retain(|observation| in_scope(&observation.path));
+            (expected, observed)
+        }
+        None => (expected, observed),
+    };
     let comparison = compare(&expected, &observed, complete).map_err(|error| error.to_string())?;
 
     let mut report = String::new();
+    let scope_note = scope.map_or(String::new(), |scope| {
+        if let Some(directory) = scope.strip_suffix('/') {
+            format!(" directly in {directory}")
+        } else {
+            format!(" under {scope}")
+        }
+    });
     let _ = writeln!(
         report,
-        "suite {} at {}: {} expected outcomes matched",
-        expected.suite, expected.revision, comparison.matched
+        "suite {} at {}{}: {} expected outcomes matched",
+        expected.suite, expected.revision, scope_note, comparison.matched
     );
     for path in &comparison.unexpected_failures {
         let _ = writeln!(report, "unexpected failure: {path}");

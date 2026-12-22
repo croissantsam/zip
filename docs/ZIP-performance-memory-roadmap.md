@@ -430,7 +430,7 @@ Measure the rate in the area that the phase changes, not the whole suite.
 
 Do not wait for 90 %. Performance measurement is a tool to gain conformance
 faster, not a reward at the end. Take the rates from
-`docs/conformance-status.md`.
+`docs/conformance/README.md`.
 
 ### 6.3 Memory measurements
 

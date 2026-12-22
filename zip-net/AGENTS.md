@@ -298,7 +298,7 @@ cargo clippy -p zip-net --all-targets -- -D warnings
 
 This crate has no test of its own. The byte decoder and the data URLs are
 checked through the suites that use them, and a gap is recorded in
-`docs/conformance-status.md` (§16).
+`docs/conformance/README.md` (§16).
 
 The HTTP client, the jar and the cache are checked by the WPT `fetch/`,
 `cookies/` and `xhr/` cases through `zip-wpt-harness`. Those cases reach the

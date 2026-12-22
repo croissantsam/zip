@@ -1,6 +1,6 @@
 # The html5lib parser cases
 
-[Back to conformance-status.md](../conformance-status.md)
+[Back to README.md](README.md)
 
 
 `zip-wpt-html-parser` reads `html/syntax/parsing/resources/*.dat`. WPT itself

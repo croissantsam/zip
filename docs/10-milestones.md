@@ -4,7 +4,7 @@ Last updated: 2026-12-18 (based on conformance run at pin `3d7a5a5`, 37.2% WPT p
 
 Zip is in development. A missing feature, a skipped case or a failing case is
 work in progress, not technical debt. The counts below come from
-[`conformance-status.md`](conformance-status.md), which is the record.
+[`conformance/README.md`](conformance/README.md), which is the record.
 
 ---
 
@@ -147,7 +147,7 @@ work in progress, not technical debt. The counts below come from
 A feature is complete when:
 
 1. Its behavior is implemented correctly.
-2. The suite case that covers the behavior failed before the change and passes after it, or the gap is recorded in `docs/conformance-status.md`.
+2. The suite case that covers the behavior failed before the change and passes after it, or the gap is recorded in `docs/conformance/README.md`.
 3. Its module boundaries remain clear.
 4. Its public interfaces are understandable.
 5. Engine and shell responsibilities remain separate.

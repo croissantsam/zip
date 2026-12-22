@@ -2,16 +2,16 @@
 
 This plan brings the `webvtt/` area from its recorded baseline to 100 % of the
 in-scope files, one behavior at a time, driven by its WPT cases. The test rules
-stay in §16 ([`07-testing.md`](07-testing.md)): the suite is the test, no
+stay in §16 ([`07-testing.md`](../07-testing.md)): the suite is the test, no
 upstream case changes, and every count comes from a run. The engine boundary
-stays in [`03-architecture.md`](03-architecture.md): WebVTT is page API, parsing,
+stays in [`03-architecture.md`](../03-architecture.md): WebVTT is page API, parsing,
 layout and paint inside the engine; the shell and `zip-ffi` see nothing new.
 
 ## Where WebVTT stands
 
 At pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`, `webvtt/` holds 328
 in-scope test files, and the record in
-[`conformance-status.md`](conformance-status.md) shows 74 pass, 0 fail and
+[`conformance/README.md`](../conformance/README.md) shows 74 pass, 0 fail and
 254 skip. Take new counts from a new run.
 
 The 328 files split into two groups that need different runners:
@@ -97,7 +97,7 @@ the truth before any fix.
   out-of-scope lines (10 non-testharness documents, `idlharness.window.js`) only
   if the harness still emits them, each with a reason naming the gap.
 - Add the WebVTT commands to the root `AGENTS.md` and to
-  [`conformance/reproduce.md`](conformance/reproduce.md), add the merge rule to
+  [`conformance/reproduce.md`](../conformance/reproduce.md), add the merge rule to
   the record, and update `webvtt/` counts from the two runs.
 - Record the first failure cause per file (`--details`): today all 43 file
   parsing files time out, and the API files fail with 0 tests because `VTTCue`
@@ -282,7 +282,7 @@ beside a CSS-only reference page, so this phase is the prerequisite for phase
 - Run both suites whole, take the counts from the runs, remove every passing
   line from both expectation files, and keep only lines whose reason names a
   concrete missing behavior.
-- Update the `webvtt/` row in [`conformance-status.md`](conformance-status.md)
+- Update the `webvtt/` row in [`conformance/README.md`](../conformance/README.md)
   to 328 pass, 0 fail, 0 skip with counts from the final runs; update the
   totals, the merge rule and the expectation-file list in the same change.
 - Update the root `AGENTS.md` commands and the `zip-js`, `zip-css`,
@@ -345,7 +345,7 @@ commit.
   expectation files carrying no `fail` or `skip` line for the area.
 - `zip-conformance compare --complete` is green for both files, and the record's
   `webvtt/` row reads 328 pass, 0 fail, 0 skip with counts from the final runs.
-- The root `AGENTS.md` and `docs/conformance-status.md` carry the webvtt
+- The root `AGENTS.md` and `docs/conformance/README.md` carry the webvtt
   commands and merge rule; the touched `AGENTS.md` files state the WebVTT
   invariants.
 - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D

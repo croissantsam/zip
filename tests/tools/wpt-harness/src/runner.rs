@@ -98,6 +98,15 @@ pub fn run_suite_with(
                 .any(|filter| candidate.path.contains(filter))
         });
     }
+    if options.direct {
+        let directory = directory.trim_end_matches('/');
+        candidates.retain(|candidate| {
+            candidate
+                .path
+                .rsplit_once('/')
+                .is_some_and(|(parent, _)| parent == directory)
+        });
+    }
     if candidates.is_empty() {
         return Err(RunError::NoTests {
             directory: suite.join(directory),
@@ -164,6 +173,44 @@ pub fn run_suite_with(
         revision: revision.to_owned(),
         outcomes,
     })
+}
+
+/// Lists the scopes of one WPT directory for `--list`.
+///
+/// A scope is a direct subfolder, such as `html/canvas`, or the directory
+/// itself with a trailing slash when it holds test files directly. Subfolders
+/// are in path order, so the list is stable for a CI matrix.
+pub fn list_scopes(suite: &Path, directory: &str) -> Result<Vec<String>, RunError> {
+    let directory = directory.trim_end_matches('/');
+    let candidates = discover(suite, directory).map_err(|message| RunError::Io {
+        path: suite.join(directory),
+        message,
+    })?;
+    if candidates.is_empty() {
+        return Err(RunError::NoTests {
+            directory: suite.join(directory),
+        });
+    }
+    let mut scopes = Vec::new();
+    let mut has_root = false;
+    for candidate in &candidates {
+        let Some(rest) = candidate.path.strip_prefix(directory) else {
+            continue;
+        };
+        let Some(rest) = rest.strip_prefix('/') else {
+            continue;
+        };
+        match rest.split_once('/') {
+            Some((subfolder, _)) => scopes.push(format!("{directory}/{subfolder}")),
+            None => has_root = true,
+        }
+    }
+    scopes.sort();
+    scopes.dedup();
+    if has_root {
+        scopes.insert(0, format!("{directory}/"));
+    }
+    Ok(scopes)
 }
 
 /// Keeps the candidates of one shard of a directory-balanced split.

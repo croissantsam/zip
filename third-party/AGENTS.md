@@ -26,7 +26,7 @@ the rules that every brick shares.
   A part that needs a page, a layout or a window stays in the engine.
 - A brick states its suite in its own `AGENTS.md` and `README.md`: the cases
   that run, the cases that do not, and the reason. Its numbers live there and in
-  its own test output, never in `docs/conformance-status.md`.
+  its own test output, never in `docs/conformance/README.md`.
 - A brick runs its own checks in its own directory. The root workspace excludes
   `third-party/`, so `cargo fmt`, `clippy` and `test` with `--workspace` do not
   cover it.

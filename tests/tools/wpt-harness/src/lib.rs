@@ -16,6 +16,6 @@ mod scripts;
 
 pub use http::HarnessServer;
 pub use runner::{
-    FileOutcome, RunError, RunOptions, RunSummary, Shard, run_suite, run_suite_matching,
-    run_suite_with,
+    FileOutcome, RunError, RunOptions, RunSummary, Shard, list_scopes, run_suite,
+    run_suite_matching, run_suite_with,
 };

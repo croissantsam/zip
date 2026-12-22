@@ -10,7 +10,7 @@ test and level 2 is an integration test; Zip has neither.
 - When a suite case covers the behavior, that case is the test to pass. Run it
   before the change and again after it.
 - Do not write a test of your own. A behavior with no case is a gap, and
-  `docs/conformance-status.md` records it.
+  `docs/conformance/README.md` records it.
 - Never edit an upstream case. Record a known failure in
   `tests/zip-expectations/` instead.
 
@@ -43,22 +43,40 @@ policy above.
 
 The format is documented in `tests/zip-expectations/README.md`.
 
+### Test by subfolder
+
+Zip tests one WPT subfolder at a time. A scope is a subfolder such as
+`html/canvas`, or `ZONE/` with a trailing slash for the files directly in one
+WPT directory.
+
+- `tests/tools/run-subdir.sh --list ZONE` lists the scopes of one zone.
+- `tests/tools/run-subdir.sh SCOPE` runs the scope with every runner that owns
+  it and compares it alone with `zip-conformance compare --scope SCOPE
+  --complete`.
+- `zip-wpt-harness --list ZONE` prints the same scopes and `--direct` runs the
+  files directly in a directory.
+- CI shards every WPT harness job by subfolder scope: a plan job lists the
+  scopes with `tests/tools/wpt-scopes.py`, each shard runs `run-subdir.sh
+  SCOPE`, and a compare job runs `tests/tools/merge-scoped.sh AREA PARTS_DIR`
+  to merge the shard results and compare the whole area.
+
 ### Conformance status
 
-`docs/conformance-status.md` reports how many WPT test files pass whole, the
-completion percentage, and what does not run yet. It is the only
-record of those numbers; `README.md` keeps none.
+`docs/conformance/` is the record: `README.md` holds the global whole-suite
+score and the index, and one page per root WPT directory,
+`docs/conformance/<area>.md`, holds that area's totals, its per-subfolder table
+and its notes. `README.md` at the repository root keeps none.
 
 - Report the scope of the whole suite at the pin. WPT completion is the number
   of WPT test files that pass whole divided by all WPT test files. A test file
   carries a `testharness` script or a reftest link; support and reference files
   do not count. A file passes only when every test it declares passes.
 - Take the counts from a real suite run, never from memory.
-- Keep the two count tables in `docs/conformance-status.md`, at the top of the
-  page: one for the state of all test files and one for the remaining parts.
-  Do not repeat a count in another section of it.
-- Update `docs/conformance-status.md` in the same change that moves the
-  numbers. An advance is not done until the table matches a real run.
+- Keep the global state table in "The record" at the top of
+  `docs/conformance/README.md`. Every area count lives on its own area page.
+- Update the area page in the same change that moves its numbers. An advance
+  is not done until the page matches a real run. `tests/tools/conformance-pages.py`
+  writes every page from the record and the results files in `target/`.
 - Completion is the passing test files divided by all test files, rounded to
   one decimal place. The test-file counts stay next to the percentage.
 - A suite with no harness, or with no passing check yet, reports 0% and says

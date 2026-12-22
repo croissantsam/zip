@@ -205,7 +205,7 @@ cargo clippy -p zip-engine --all-targets -- -D warnings
 
 `cargo test` runs no Rust test: this crate has no unit or integration test
 file. Its conformance comes from the WPT `dom/` cases through
-`zip-wpt-harness`, and `docs/conformance-status.md` records what runs.
+`zip-wpt-harness`, and `docs/conformance/README.md` records what runs.
 
 Track passed, failed, skipped and timed-out tests separately; never count a
 skipped or unexecuted test as passed. Run the smallest affected harness case

@@ -178,7 +178,7 @@ cargo clippy -p zip-js --all-targets -- -D warnings
 
 A host runs the behavior through `zip-wpt-harness`, which drives
 `Page::open_script_realm` on the WPT `dom/` cases. This crate holds no test of
-its own; `docs/conformance-status.md` records what runs.
+its own; `docs/conformance/README.md` records what runs.
 
 Track passed, failed, skipped and timed-out tests separately; never consider a
 skipped or unexecuted test as passed. Run the smallest affected WPT case first,

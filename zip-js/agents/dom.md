@@ -86,7 +86,11 @@
   those writes goes through `mutation::announce_attribute`, so an observer
   still sees it.
 - `Element.classList` is a live `DOMTokenList` that rewrites the `class`
-  attribute through `className`. `DOMImplementation` exists, and `hasFeature`
+  attribute through `className`. `relList` reflects `rel` on HTML `a`, `area`,
+  `link`, `form` and SVG/MathML `a`; `supports()` lowercases its argument, and
+  `link` alone accepts `monetization` (the Web Monetization link type), while
+  `a`, `area` and `form` reject it. `form` also has `rel` reflection.
+  `DOMImplementation` exists, and `hasFeature`
   returns true for every argument, as the DOM standard now says.
 - `Element.dataset` is a live `DOMStringMap` over the `data-*` attributes.
 - A processing instruction keeps no attribute table: its attributes are a view

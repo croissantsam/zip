@@ -196,7 +196,7 @@ cargo clippy -p zip-style --all-targets -- -D warnings
 ```
 
 This crate has no test of its own. A gap is recorded in
-`docs/conformance-status.md` (§16).
+`docs/conformance/README.md` (§16).
 
 Track passed, failed, skipped and timed-out cases separately; never count a
 skipped case as passed. Run the smallest affected reftest case first, then the

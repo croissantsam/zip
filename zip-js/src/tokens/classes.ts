@@ -250,6 +250,11 @@ interface TokenState {
     'stylesheet',
   ];
 
+  // The Web Monetization specification adds `monetization` to the link types
+  // of `<link>`. `<a>`, `<area>` and `<form>` keep their own sets.
+  var LINK_REL_TYPES = HTML_LINK_TYPES.concat(['monetization']);
+  var FORM_LINK_TYPES = ['noreferrer', 'noopener', 'opener'];
+
   var FOCUSGROUP_TOKENS = [
     'toolbar',
     'tablist',
@@ -283,10 +288,16 @@ interface TokenState {
       state.attribute === 'rel' &&
       element &&
       element.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
-      (element.localName === 'link' || element.localName === 'a' || element.localName === 'area')
+      (element.localName === 'link' ||
+        element.localName === 'a' ||
+        element.localName === 'area' ||
+        element.localName === 'form')
     ) {
       if (element.localName === 'link') {
-        return HTML_LINK_TYPES.indexOf(value) !== -1;
+        return LINK_REL_TYPES.indexOf(value) !== -1;
+      }
+      if (element.localName === 'form') {
+        return FORM_LINK_TYPES.indexOf(value) !== -1;
       }
       return (
         value === 'noreferrer' ||
@@ -486,8 +497,9 @@ interface TokenState {
   defineTokenList('classList', 'class', function () {
     return true;
   });
-  // `relList` follows the link elements of HTML, and `a` in SVG and MathML,
-  // as the HTML and SVG standards split it.
+  // `relList` follows the link elements of HTML, `form` (HTML defines `rel`
+  // and `relList` on HTMLFormElement), and `a` in SVG and MathML, as the HTML
+  // and SVG standards split it.
   defineTokenList('relList', 'rel', function (element: TokenElement) {
     if (
       isOneOf(element, ['a']) &&
@@ -495,7 +507,7 @@ interface TokenState {
     ) {
       return true;
     }
-    return element.namespaceURI === HTML && isOneOf(element, ['a', 'area', 'link']);
+    return element.namespaceURI === HTML && isOneOf(element, ['a', 'area', 'link', 'form']);
   });
   defineTokenList(
     'htmlFor',

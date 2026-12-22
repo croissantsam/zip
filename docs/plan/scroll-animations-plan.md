@@ -2,9 +2,9 @@
 
 This plan brings the `scroll-animations/` area into the record, one behavior
 at a time, driven by its WPT cases. The test rules stay in §16
-([`07-testing.md`](07-testing.md)): the suite is the test, no upstream case
+([`07-testing.md`](../07-testing.md)): the suite is the test, no upstream case
 changes, and every count comes from a run. The engine boundary stays in
-[`03-architecture.md`](03-architecture.md): scroll position, layout boxes and
+[`03-architecture.md`](../03-architecture.md): scroll position, layout boxes and
 animation progress are engine state; the shell sees pixels only through
 `zip-ffi`, and nothing here adds a shell or FFI surface.
 
@@ -16,7 +16,7 @@ on 2026-12-22 (phase 0 is done; no phase 1 code has landed yet):
 - **Phase 0 is complete.** `tests/zip-expectations/wpt.scroll-animations.expectations`
   exists (293 lines, owner `@wpt.scroll-animations`), `scroll-animations` is
   the first line of `tests/tools/longtail-areas.txt`, and the record in
-  [`conformance-status.md`](conformance-status.md) carries the row in both
+  [`conformance/README.md`](../conformance/README.md) carries the row in both
   tables: 271 files, 4 pass, 230 fail, 37 skip, 267 remaining.
 - The 4 passes are the four invalid-value parsing cases of
   `animation-trigger/parsing/` (`timeline-trigger-*-range-*-invalid.tentative.html`);
@@ -36,7 +36,7 @@ on 2026-12-22 (phase 0 is done; no phase 1 code has landed yet):
   `css/animation-timeline-parsing.html`,
   `css/scroll-timeline-name-computed.html` and
   `animation-trigger/timeline-trigger-toggle.tentative.html`.
-- `docs/conformance-status.md` has an uncommitted edit from another task
+- `docs/conformance/README.md` has an uncommitted edit from another task
   (shadow-dom count); do not fold it into a scroll-animations commit.
 
 The files by directory, in scope (harness and reftest together):
@@ -172,7 +172,7 @@ No engine code. The probes above show the mechanics work.
   report.
 - Add the commands beside the other areas: the loop in the root
   `AGENTS.md`, the reproduce block and the suite table in
-  [`conformance-status.md`](conformance-status.md), and the
+  [`conformance/README.md`](../conformance/README.md), and the
   `scroll-animations` row moves out of "Areas with no runner" into the
   main table with counts from this run. The 37 reftest files are
   `zip-wpt-reftest` cases, not harness cases: they stay `Not run` until
@@ -493,7 +493,7 @@ Every step keeps the same ritual as the other areas: the filtered run
 before the change is the failing test (§16), then `cargo fmt --check`
 and `cargo clippy -p zip-js --all-targets -- -D warnings` (plus the
 touched crate), a full `scroll-animations` compare, and the expectation
-file, the record in [`conformance-status.md`](conformance-status.md)
+file, the record in [`conformance/README.md`](../conformance/README.md)
 and the invariants in `zip-js/AGENTS.md` updated in the same change.
 The two fast suites (`url/`, html5lib) stay green before every commit.
 
@@ -530,7 +530,7 @@ The two fast suites (`url/`, html5lib) stay green before every commit.
   of `scroll-animations/`, and every one of the 234 either passes or
   carries a fail or skip line whose reason names the missing behavior
   or owning area; the 37 reftests have their own green comparison.
-- `docs/conformance-status.md` carries the `scroll-animations/` row
+- `docs/conformance/README.md` carries the `scroll-animations/` row
   with counts from the last run, moved out of "Areas with no runner".
 - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets
   -- -D warnings` and the two fast suites pass.

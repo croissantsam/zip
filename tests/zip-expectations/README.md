@@ -31,7 +31,7 @@ browser harness subset. A suite runner writes one results file per run.
 | `wpt.reftest.expectations` | WPT `3d7a5a5` | Known failures and skips of the `css/` reftests, each with a reason |
 
 The counts of the last run are in
-[`../docs/conformance-status.md`](../docs/conformance-status.md).
+[`../docs/conformance/README.md`](../docs/conformance/README.md).
 
 The `wpt.expectations` entries cover `html/syntax/parsing/resources/*.dat`, run
 by `zip-wpt-html-parser`. The `wpt.dom.expectations` entries cover `dom/`, run by
@@ -111,6 +111,14 @@ Rules:
 
 A path appears once per file. Add an entry only with the suite revision that
 reproduces it.
+
+One WPT subfolder is checked alone with `compare --scope DIR`: both the
+expectations and the results are restricted to paths under `DIR`, and
+`--complete` then requires a result for every expectation of that subfolder
+only. `--scope DIR/` keeps only the files directly in `DIR`. The harness
+writes a scope run with `zip-wpt-harness -- DIRECTORY/SUB`, and
+`tests/tools/run-subdir.sh SCOPE` runs every runner that owns the scope and
+compares it that way.
 
 ## Results file format
 

@@ -126,7 +126,7 @@ cargo clippy -p zip-paint --all-targets -- -D warnings
 
 `zip-wpt-reftest` compares the pixels of a reference page with the paint of the
 same page, so it is the suite of a paint change. This crate holds no test of its
-own; `docs/conformance-status.md` records what runs.
+own; `docs/conformance/README.md` records what runs.
 
 Track pass, fail and skip counts separately; never treat a skip as a pass. Run
 the smallest affected reftest first, then its directory filter, and the full

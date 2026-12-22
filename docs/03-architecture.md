@@ -73,7 +73,7 @@ tree the parser builds, and the same html5lib cases test it over the tree.
 
 The next candidate, once a suite can test it whole: the selector matcher
 against WPT `css/selectors/`. The chain of bricks is planned in
-[`brick-chain-plan.md`](brick-chain-plan.md).
+[`brick-chain-plan.md`](plan/brick-chain-plan.md).
 
 # 5. Strict Dependency Boundaries
 

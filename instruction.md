@@ -47,7 +47,7 @@ each brick carries its own `AGENTS.md`.
 
 ## Conformance status
 
-[`docs/conformance-status.md`](docs/conformance-status.md) shows the scope of
+[`docs/conformance/README.md`](docs/conformance/README.md) shows the scope of
 the whole WPT suite, the checks that pass, a completion percentage,
 and the gaps that remain. The completion number uses the whole suite as the
 scope and the passing checks as the progress, so it moves with each advance. It

@@ -128,26 +128,35 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run url cases
-        run: cargo run -p zip-wpt-url -- --out target/wpt.url.results
-      - name: Compare with expectations
-        run: >
-          cargo run -p zip-conformance -- compare
-          --expectations tests/zip-expectations/wpt.url.expectations
-          --results target/wpt.url.results --complete
-      - name: Run the url/ documents
-        run: cargo run -p zip-wpt-harness -- url --out target/wpt.url-harness.results
-      - name: Compare the url/ documents with expectations
-        run: >
-          cargo run -p zip-conformance -- compare
-          --expectations tests/zip-expectations/wpt.url-harness.expectations
-          --results target/wpt.url-harness.results --complete
+      - name: Run the url scope
+        run: tests/tools/run-subdir.sh url/
+
+  # The dom suite runs one shard per subfolder scope, from `wpt-scopes.py dom`.
+  # Each shard runs `run-subdir.sh` on its scope, which compares that scope
+  # alone with `--scope --complete`. The compare job merges the shard results
+  # and checks the whole area with `--complete`.
+  conformance-wpt-dom-plan:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-dom' || inputs.job == 'conformance-wpt-dom-compare' }}
+    name: WPT dom scopes
+    runs-on: ubuntu-latest
+    outputs:
+      scopes: ${{ steps.scopes.outputs.scopes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List the dom scopes
+        id: scopes
+        run: echo "scopes=$(python3 tests/tools/wpt-scopes.py dom --json)" >> "$GITHUB_OUTPUT"
 
   conformance-wpt-dom:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-dom' }}
-    name: WPT dom harness
+    needs: conformance-wpt-dom-plan
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-dom' || inputs.job == 'conformance-wpt-dom-compare' }}
+    name: WPT dom harness (${{ matrix.scope }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.conformance-wpt-dom-plan.outputs.scopes) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -156,18 +165,35 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the dom test subset
-        run: cargo run -p zip-wpt-harness -- dom/collections --out target/wpt.dom.subset.results
-      - name: Compare the subset with expectations
-        run: >
-          cargo run -p zip-conformance -- compare
-          --expectations tests/zip-expectations/wpt.dom.expectations
-          --results target/wpt.dom.subset.results
-      - name: Run the full dom suite
-        if: github.event_name == 'schedule'
-        run: cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
-      - name: Compare the full suite with expectations
-        if: github.event_name == 'schedule'
+      - name: Run the dom scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+      - name: Upload the dom scope results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-dom-results-${{ strategy.job-index }}
+          path: target/wpt.dom*.results
+
+  conformance-wpt-dom-compare:
+    if: ${{ always() && needs.conformance-wpt-dom.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-dom' || inputs.job == 'conformance-wpt-dom-compare') }}
+    name: WPT dom results
+    needs: conformance-wpt-dom
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Download the dom scope results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wpt-dom-results-*
+          path: target/dom-parts
+          merge-multiple: true
+      - name: Merge the dom scope results
+        run: cargo run -p zip-conformance -- merge --out target/wpt.dom.results target/dom-parts/*.results
+      - name: Compare with expectations
         run: >
           cargo run -p zip-conformance -- compare
           --expectations tests/zip-expectations/wpt.dom.expectations
@@ -186,28 +212,37 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the domparsing cases
-        run: cargo run -p zip-wpt-harness -- domparsing --out target/wpt.domparsing.results
-      - name: Compare with expectations
-        run: >
-          cargo run -p zip-conformance -- compare
-          --expectations tests/zip-expectations/wpt.domparsing.expectations
-          --results target/wpt.domparsing.results --complete
+      - name: Run the domparsing scope
+        run: tests/tools/run-subdir.sh domparsing/
 
-  # The html suite runs in shards that keep every directory whole, so one
-  # folder and its subfolders go to one runner and the shards hold about the
-  # same number of files. The compare job merges the shard results into one
-  # file. Select `conformance-wpt-html` (or `conformance-wpt-html-compare`) to
-  # run every shard and the compare.
-  conformance-wpt-html:
+  # The html suite runs one shard per subfolder scope, from
+  # `wpt-scopes.py html`. Each shard runs `run-subdir.sh` on its scope, which
+  # compares that scope alone with `--scope --complete`. The compare job merges
+  # the shard results and checks the whole area with `--complete`. Select
+  # `conformance-wpt-html` (or `conformance-wpt-html-compare`) to run every
+  # shard and the compare.
+  conformance-wpt-html-plan:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' || inputs.job == 'conformance-wpt-html-compare' }}
-    name: WPT html harness (${{ matrix.shard }}/12)
+    name: WPT html scopes
+    runs-on: ubuntu-latest
+    outputs:
+      scopes: ${{ steps.scopes.outputs.scopes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List the html scopes
+        id: scopes
+        run: echo "scopes=$(python3 tests/tools/wpt-scopes.py html --json)" >> "$GITHUB_OUTPUT"
+
+  conformance-wpt-html:
+    needs: conformance-wpt-html-plan
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' || inputs.job == 'conformance-wpt-html-compare' }}
+    name: WPT html harness (${{ matrix.scope }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        scope: ${{ fromJSON(needs.conformance-wpt-html-plan.outputs.scopes) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -216,14 +251,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the html cases
-        run: cargo run -p zip-wpt-harness -- html --shards 12 --shard ${{ matrix.shard }} --out target/wpt.html.${{ matrix.shard }}.results
-      - name: Upload the html shard results
+      - name: Run the html scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+      - name: Upload the html scope results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: wpt-html-results-${{ matrix.shard }}
-          path: target/wpt.html.${{ matrix.shard }}.results
+          name: wpt-html-results-${{ strategy.job-index }}
+          path: target/wpt.html*.results
 
   conformance-wpt-html-compare:
     if: ${{ always() && needs.conformance-wpt-html.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-html' || inputs.job == 'conformance-wpt-html-compare') }}
@@ -238,13 +273,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Download the html shard results
+      - name: Download the html scope results
         uses: actions/download-artifact@v4
         with:
           pattern: wpt-html-results-*
           path: target/html-parts
           merge-multiple: true
-      - name: Merge the html shard results
+      - name: Merge the html scope results
         run: cargo run -p zip-conformance -- merge --out target/wpt.html.results target/html-parts/*.results
       - name: Upload the html results
         uses: actions/upload-artifact@v4
@@ -257,56 +292,161 @@ jobs:
           --expectations tests/zip-expectations/wpt.html.expectations
           --results target/wpt.html.results --complete
 
+  conformance-wpt-mathml-plan:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-mathml' || inputs.job == 'conformance-wpt-mathml-compare' || inputs.job == 'conformance-wpt-mathml-plan' }}
+    name: WPT mathml scopes
+    runs-on: ubuntu-latest
+    outputs:
+      scopes: ${{ steps.scopes.outputs.scopes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List the mathml scopes
+        id: scopes
+        run: |
+          echo "scopes=$(python3 tests/tools/wpt-scopes.py mathml --json)" >> "$GITHUB_OUTPUT"
   conformance-wpt-mathml:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-mathml' }}
-    name: WPT mathml harness
+    needs: conformance-wpt-mathml-plan
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-mathml' || inputs.job == 'conformance-wpt-mathml-compare' || inputs.job == 'conformance-wpt-mathml-plan' }}
+    name: WPT mathml (${{ matrix.scope }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.conformance-wpt-mathml-plan.outputs.scopes) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the mathml scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+      - name: Upload the mathml scope results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-mathml-results-${{ strategy.job-index }}
+          path: target/wpt*.results
+  conformance-wpt-mathml-compare:
+    if: ${{ always() && needs.conformance-wpt-mathml.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-mathml' || inputs.job == 'conformance-wpt-mathml-compare') }}
+    name: WPT mathml results
+    needs: conformance-wpt-mathml
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Download the mathml scope results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wpt-mathml-results-*
+          path: target/mathml-parts
+          merge-multiple: true
+      - name: Merge and compare the mathml scopes
+        run: tests/tools/merge-scoped.sh mathml target/mathml-parts target
+
+  conformance-wpt-areas-plan:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-areas' || inputs.job == 'conformance-wpt-areas-compare' || inputs.job == 'conformance-wpt-areas-plan' }}
+    name: WPT area scopes
+    runs-on: ubuntu-latest
+    outputs:
+      scopes: ${{ steps.scopes.outputs.scopes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List the area scopes
+        id: scopes
+        run: |
+          echo "scopes=$(python3 tests/tools/wpt-scopes.py svg referrer-policy content-security-policy mixed-content service-workers shadow-dom navigation-api webvtt --json)" >> "$GITHUB_OUTPUT"
+  conformance-wpt-areas:
+    needs: conformance-wpt-areas-plan
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-areas' || inputs.job == 'conformance-wpt-areas-compare' || inputs.job == 'conformance-wpt-areas-plan' }}
+    name: WPT area (${{ matrix.scope }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.conformance-wpt-areas-plan.outputs.scopes) }}
+    steps:
+      - uses: actions/checkout@v4
         with:
           submodules: recursive
       - uses: ./.github/actions/setup-node
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the mathml cases
-        run: cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results
-      - name: Compare with expectations
-        run: >
-          cargo run -p zip-conformance -- compare
-          --expectations tests/zip-expectations/wpt.mathml.expectations
-          --results target/wpt.mathml.results --complete
-
-  conformance-wpt-areas:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-areas' }}
-    name: WPT area harnesses
+      - name: Run the area scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+      - name: Upload the area scope results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-area-results-${{ strategy.job-index }}
+          path: target/wpt*.results
+  conformance-wpt-areas-compare:
+    if: ${{ always() && needs.conformance-wpt-areas.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-areas' || inputs.job == 'conformance-wpt-areas-compare') }}
+    name: WPT area results
+    needs: conformance-wpt-areas
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/setup-node
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the area harnesses
+      - name: Download the area scope results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wpt-area-results-*
+          path: target/area-parts
+          merge-multiple: true
+      - name: Merge and compare the area scopes
         run: |
           set -e
           for area in svg referrer-policy content-security-policy mixed-content \
             service-workers shadow-dom navigation-api webvtt; do
-            cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
-            cargo run -p zip-conformance -- compare \
-              --expectations "tests/zip-expectations/wpt.$area.expectations" \
-              --results "target/wpt.$area.results" --complete
+            tests/tools/merge-scoped.sh "$area" target/area-parts target
           done
 
-  conformance-wpt-longtail:
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail')) }}
-    name: WPT long-tail areas
+  # The long-tail areas have more scopes than one matrix can hold, so the plan
+  # job splits the scopes of tests/tools/longtail-areas.txt into four chunks
+  # and each chunk is one matrix of one shard per subfolder scope.
+  conformance-wpt-longtail-plan:
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-compare' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3')) }}
+    name: WPT long-tail scopes
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    outputs:
+      c0: ${{ steps.scopes.outputs.c0 }}
+      c1: ${{ steps.scopes.outputs.c1 }}
+      c2: ${{ steps.scopes.outputs.c2 }}
+      c3: ${{ steps.scopes.outputs.c3 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: List and split the long-tail scopes
+        id: scopes
+        run: |
+          python3 tests/tools/wpt-scopes.py $(cat tests/tools/longtail-areas.txt) --json > part-scopes.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          scopes = json.load(open("part-scopes.json"))
+          for index in range(4):
+              print(f"c{index}=" + json.dumps(scopes[index::4]))
+          PY
+  conformance-wpt-longtail-0:
+    needs: conformance-wpt-longtail-plan
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-compare' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3')) }}
+    name: WPT long-tail (${{ matrix.scope }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.conformance-wpt-longtail-plan.outputs.c0) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -315,8 +455,120 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
-      - name: Run the long-tail area harnesses
-        run: tests/tools/run-longtail.sh
+      - name: Run the long-tail scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+      - name: Upload the long-tail scope results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-longtail-results-${{ strategy.job-index }}
+          path: target/wpt*.results
+
+  conformance-wpt-longtail-1:
+    needs: conformance-wpt-longtail-plan
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-compare' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3')) }}
+    name: WPT long-tail (${{ matrix.scope }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.conformance-wpt-longtail-plan.outputs.c1) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the long-tail scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+      - name: Upload the long-tail scope results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-longtail-results-${{ strategy.job-index }}
+          path: target/wpt*.results
+
+  conformance-wpt-longtail-2:
+    needs: conformance-wpt-longtail-plan
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-compare' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3')) }}
+    name: WPT long-tail (${{ matrix.scope }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.conformance-wpt-longtail-plan.outputs.c2) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the long-tail scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+      - name: Upload the long-tail scope results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-longtail-results-${{ strategy.job-index }}
+          path: target/wpt*.results
+
+  conformance-wpt-longtail-3:
+    needs: conformance-wpt-longtail-plan
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-compare' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3')) }}
+    name: WPT long-tail (${{ matrix.scope }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: ${{ fromJSON(needs.conformance-wpt-longtail-plan.outputs.c3) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/setup-node
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Run the long-tail scope
+        run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
+      - name: Upload the long-tail scope results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpt-longtail-results-${{ strategy.job-index }}
+          path: target/wpt*.results
+
+  conformance-wpt-longtail-compare:
+    needs: [conformance-wpt-longtail-0, conformance-wpt-longtail-1, conformance-wpt-longtail-2, conformance-wpt-longtail-3]
+    if: ${{ always() && needs.conformance-wpt-longtail-0.result == 'success' && needs.conformance-wpt-longtail-1.result == 'success' && needs.conformance-wpt-longtail-2.result == 'success' && needs.conformance-wpt-longtail-3.result == 'success' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.job == '' || inputs.job == 'conformance-wpt-longtail' || inputs.job == 'conformance-wpt-longtail-plan' || inputs.job == 'conformance-wpt-longtail-compare' || inputs.job == 'conformance-wpt-longtail-0' || inputs.job == 'conformance-wpt-longtail-1' || inputs.job == 'conformance-wpt-longtail-2' || inputs.job == 'conformance-wpt-longtail-3'))) }}
+    name: WPT long-tail results
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Download the long-tail scope results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wpt-longtail-results-*
+          path: target/longtail-parts
+          merge-multiple: true
+      - name: Merge and compare the long-tail scopes
+        run: |
+          set -e
+          while read -r area; do
+            [ -z "$area" ] && continue
+            tests/tools/merge-scoped.sh "$area" target/longtail-parts target
+          done < tests/tools/longtail-areas.txt
 
   c-abi:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'c-abi' }}

@@ -81,6 +81,11 @@ pub struct RunOptions {
     /// `None` runs every file. An empty shard runs no file and writes a
     /// results file with no outcome.
     pub shard: Option<Shard>,
+    /// Run only the files directly in `directory`, not in its subfolders.
+    ///
+    /// This gives the root files of an area their own scope, beside the
+    /// subfolder scopes of `--list`.
+    pub direct: bool,
 }
 
 impl Default for RunOptions {
@@ -90,6 +95,7 @@ impl Default for RunOptions {
             jobs: 1,
             file_time_limit: DEFAULT_FILE_TIME_LIMIT,
             shard: None,
+            direct: false,
         }
     }
 }

@@ -21,7 +21,7 @@ Do not explore the entire repository unless the task requires it.
 - Do not create unnecessary crates or abstractions.
 - Keep interfaces explicit.
 - Make the covering WPT case pass. When no suite covers the
-  behavior, record the gap in `docs/conformance-status.md`.
+  behavior, record the gap in `docs/conformance/README.md`.
 - Avoid unnecessary dependencies.
 - Consider CPU, RAM, allocations and copying.
 - Never introduce shell dependencies into the engine.
@@ -31,7 +31,7 @@ Do not explore the entire repository unless the task requires it.
 ### Testing strategy
 
 Run the suite case that covers the change before the code, then after it. When
-no case covers the behavior, the change is a gap and `docs/conformance-status.md`
+no case covers the behavior, the change is a gap and `docs/conformance/README.md`
 records it.
 
 Do not run the entire workspace test suite after every change.

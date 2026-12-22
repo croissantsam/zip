@@ -35,7 +35,7 @@ see [`SECURITY.md`](../SECURITY.md).
 
 1. Say hello in `#introductions` (chat) or the welcome discussion, and tell
    us what part of the web platform interests you.
-2. Skim [`docs/conformance-status.md`](conformance-status.md) — it is the
+2. Skim [`docs/conformance/README.md`](conformance/README.md) — it is the
    honest map of what works, what doesn’t, and what’s next.
 3. Pick a mission: issues labeled `good first issue`, or a known-failure
    family in `tests/zip-expectations/`. The bricks under `third-party/`
@@ -70,7 +70,7 @@ For the maintainer setting the community up (delete this section once done):
 - [x] Enable Discussions: repo Settings → General → Features → Discussions;
       create categories Announcements, General, Q&A, Ideas, Show and tell.
       Post a pinned welcome + roadmap thread linking
-      `docs/conformance-status.md`.
+      `docs/conformance/README.md`.
       (Done: categories exist, welcome discussion #7 posted — pin it from
       the UI, the API cannot.)
 - [ ] Create the **Zip engine** Discord server with the channels above;

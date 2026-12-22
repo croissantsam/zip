@@ -30,6 +30,9 @@ Suite runners live in `tests/tools`.
 - Test paths are suite-relative: no leading `/`, no `\`, no empty or dot
   segment, no whitespace. A path appears once per file.
 - `compare` rejects a suite or revision mismatch before it looks at outcomes.
+  `compare --scope DIR` restricts both the expectations and the results to the
+  test paths under one subfolder, so one subfolder is checked alone and
+  `--complete` covers that subfolder only. With no scope it compares every path.
 - `merge` keeps the outcome of every path once: the files must name one
   suite and pin one revision, and a path in two files is an error. The merged
   outcomes are in path order.
@@ -48,7 +51,7 @@ Suite runners live in `tests/tools`.
 
 - Never treat a skipped, stale or unexecuted test as passed. Compare counts
   for pass, fail, skip and time-out separately.
-- Update `docs/conformance-status.md` and `tests/zip-expectations/` from the
+- Update `docs/conformance/README.md` and `tests/zip-expectations/` from the
   same real run. Take numbers from the run, never from memory.
 - Preserve reproducible results: the results file, expectation file and suite
   revision must match.

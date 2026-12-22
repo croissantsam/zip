@@ -53,7 +53,7 @@ cp ~/.fbcontinue-state.json tools/fbcontinue/fbcontinue-state.json
 - Optionnel : `OPENROUTER_API_KEY` (+ `FBCONTINUE_MODEL`) pour composer les
   messages via un agent ; sans clé, repli sur les brouillons fixes.
   `FBCONTINUE_STATUS_DOC` peut surcharger le chemin par défaut de
-  `docs/conformance-status.md` (défaut : `~/Dev/zip-brooo/...`)
+  `docs/conformance/README.md` (défaut : `~/Dev/zip-brooo/...`)
 
 ## Relancer depuis ce repo
 

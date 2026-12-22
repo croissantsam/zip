@@ -36,7 +36,7 @@ test to pass.
   tree construction cases.
 - If your change moves the numbers, update **both** records in the same
   change: the expectations in `tests/zip-expectations/` and the counts in
-  [`docs/conformance-status.md`](docs/conformance-status.md), which is the
+  [`docs/conformance/README.md`](docs/conformance/README.md), which is the
   only place those numbers live. Take the numbers from a real run, never
   from memory.
 
@@ -46,7 +46,7 @@ and [`tests/README.md`](tests/README.md).
 ## Pick something to work on
 
 - Issues labeled `good first issue` are sized for a first contribution.
-- The known gaps in `docs/conformance-status.md` and the entries in
+- The known gaps in `docs/conformance/README.md` and the entries in
   `tests/zip-expectations/` double as a mission board: each one is a
   concrete suite area waiting for an owner.
 - The bricks under `third-party/` (`html5lib-parser`, `whatwg-url-parser`,
@@ -103,7 +103,7 @@ Plus the suite runner(s) for the area you touched, before and after — see
 - One coherent change per pull request; link the issue or discussion it
   addresses.
 - In the description: which suite cases failed before and pass after (or the
-  expectation entry you added), and whether `docs/conformance-status.md`
+  expectation entry you added), and whether `docs/conformance/README.md`
   moved.
 - Expect review on correctness against the suite first, then on the
   boundaries above. Small, well-evidenced PRs get merged fastest.

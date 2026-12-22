@@ -1,7 +1,31 @@
 # Reproduce every number
 
-[Back to conformance-status.md](../conformance-status.md)
+[Back to README.md](README.md)
 
+
+## One subfolder first
+
+```sh
+# List the scopes of a zone, then run one scope with every runner that owns
+# it and compare that scope alone with --scope --complete.
+tests/tools/run-subdir.sh --list html
+tests/tools/run-subdir.sh html/canvas
+
+# A scope gives one harness result file, and a scoped comparison.
+cargo run -p zip-wpt-harness -- html/canvas --out target/wpt.html.canvas.harness.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.html.expectations \
+  --results target/wpt.html.canvas.harness.results \
+  --scope html/canvas --complete
+```
+
+CI runs every WPT harness job as one shard per subfolder scope: a plan job
+lists the scopes with `tests/tools/wpt-scopes.py ZONE... --json`, each shard
+runs `tests/tools/run-subdir.sh SCOPE`, and the compare job merges the shard
+results per runner with `tests/tools/merge-scoped.sh AREA PARTS_DIR` and
+compares the whole area with `--complete`.
+
+## Whole area and whole suite
 
 ```sh
 # Validate the expectation files. Needs no suite checkout.

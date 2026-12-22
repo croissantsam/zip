@@ -8,7 +8,8 @@ Zip conformance expectations (milestone M1)
 
 Usage:
   zip-conformance check [--expectations DIR]
-  zip-conformance compare --expectations FILE --results FILE [--complete]
+  zip-conformance compare --expectations FILE --results FILE [--scope DIR]
+      [--complete]
   zip-conformance merge [--out FILE] RESULTS...
   zip-conformance baseline --expectations FILE --results FILE --owner HANDLE
       [--log FILE] [--reason TEXT] [--force]
@@ -27,6 +28,9 @@ Options:
                            expectation file for compare and baseline
   --results FILE           Results file written by a suite runner
   --out FILE               Output file for merge (default: stdout)
+  --scope DIR              Compare only the test paths under DIR, such as
+                           html/canvas, so one subfolder is checked alone;
+                           DIR/ keeps only the files directly in DIR
   --complete               Fail when an expectation has no result; use this for
                            the full nightly run
   --owner HANDLE           Owner for every baseline entry, such as @wpt.domparsing
@@ -51,6 +55,7 @@ pub(crate) enum Command {
         expectations: PathBuf,
         results: PathBuf,
         complete: bool,
+        scope: Option<String>,
     },
     Merge {
         out: Option<PathBuf>,
@@ -96,6 +101,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
     let mut reason: Option<String> = None;
     let mut log: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
+    let mut scope_value: Option<String> = None;
     let mut complete = false;
     let mut force = false;
     let mut positionals: Vec<String> = Vec::new();
@@ -133,6 +139,24 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
             "--out" => {
                 let value = take_value(args, index, "--out")?;
                 out = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--scope" => {
+                let value = take_value(args, index, "--scope")?;
+                let trimmed = value.trim_end_matches('/');
+                if trimmed.is_empty()
+                    || trimmed.starts_with('/')
+                    || trimmed.contains('\\')
+                    || trimmed
+                        .split('/')
+                        .any(|part| part.is_empty() || part == "." || part == "..")
+                {
+                    return Err(error(format!(
+                        "invalid scope {value}: expected a relative directory such as html/canvas"
+                    )));
+                }
+                let direct = if value.ends_with('/') { "/" } else { "" };
+                scope_value = Some(format!("{trimmed}{direct}"));
                 index += 2;
             }
             "--complete" => {
@@ -174,6 +198,9 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
             if owner.is_some() || reason.is_some() || log.is_some() || force {
                 return Err(error("baseline options require the baseline command"));
             }
+            if scope_value.is_some() {
+                return Err(error("--scope requires the compare command"));
+            }
             Ok(Command::Check {
                 directory: expectations.unwrap_or_else(|| PathBuf::from("tests/zip-expectations")),
             })
@@ -195,6 +222,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
                 expectations,
                 results,
                 complete,
+                scope: scope_value,
             })
         }
         Some("merge") => {
@@ -206,6 +234,9 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
             }
             if positionals.is_empty() {
                 return Err(error("merge requires at least one RESULTS file"));
+            }
+            if scope_value.is_some() {
+                return Err(error("--scope requires the compare command"));
             }
             Ok(Command::Merge {
                 out,
@@ -230,6 +261,9 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
                 return Err(error(format!(
                     "invalid owner {owner}: expected a handle such as @wpt.domparsing"
                 )));
+            }
+            if scope_value.is_some() {
+                return Err(error("--scope requires the compare command"));
             }
             Ok(Command::Baseline {
                 expectations,
@@ -259,6 +293,9 @@ pub(crate) fn parse(args: &[String]) -> Result<Command, ParseError> {
                 return Err(error(format!(
                     "invalid owner {owner}: expected a handle such as @wpt.domparsing"
                 )));
+            }
+            if scope_value.is_some() {
+                return Err(error("--scope requires the compare command"));
             }
             Ok(Command::Update {
                 expectations,

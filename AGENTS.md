@@ -71,7 +71,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `tests/tools/wpt-validator/` | Native runner for the WPT `conformance-checkers/` documents |
 | `tests/wpt/` | Pinned upstream suite (read-only) |
 | `tests/zip-expectations/` | Versioned known failures |
-| `docs/conformance-status.md` | Test status: suites, runners, counts and gaps |
+| `docs/conformance/` | Test status: `README.md` is the global record, one `<area>.md` page per root WPT directory adds its subfolder stats and notes, plus `parser.md`, `gaps.md`, `reproduce.md` |
 | `docs/` | Parts of the project charter, cited as `§N` |
 
 ## Commands
@@ -197,9 +197,15 @@ test and level 2 is an integration test; Zip has neither.
 - When a suite case covers the behavior, that case is the test to pass. Run it
   before the change and again after it.
 - Do not write a test of your own. When no case covers a behavior, it is a gap,
-  and `docs/conformance-status.md` records it.
+  and `docs/conformance/README.md` records it.
 - Keep the two fast suites green before a commit: `url/`, and the html5lib tree
   construction cases.
+- Work and test by WPT subfolder. One scope is a subfolder such as
+  `html/canvas`, or `DOMAIN/` with a trailing slash for the files directly in
+  one WPT directory. `tests/tools/run-subdir.sh --list html` lists the scopes
+  of a zone, and `tests/tools/run-subdir.sh html/canvas` runs the scope with
+  every runner that owns it and compares it alone with `--scope --complete`.
+  Run a whole root area only for a regression pass or in CI.
 - Never edit an upstream test. Record a known failure in
   `tests/zip-expectations/` with a reason and an owner.
 - `cargo test` in a brick runs its suite, and it is the brick's only test.
@@ -215,7 +221,7 @@ test and level 2 is an integration test; Zip has neither.
 
 Zip still has only level 3 conformance tests. Do not add a level 1 or level 2
 test here. When no suite case covers a behavior, record the gap in
-`docs/conformance-status.md`.
+`docs/conformance/README.md`.
 
 ### Reporting and measurement
 
@@ -248,10 +254,25 @@ gh run download <run-id> -n wpt-html-results
 
 The `job` input takes a job id from `.github/workflows/ci.yml`: `rust`,
 `typescript`, `conformance`, `conformance-wpt`, `conformance-wpt-url`,
-`conformance-wpt-dom`, `conformance-wpt-domparsing`, `conformance-wpt-html`, `conformance-wpt-html-compare`, `conformance-wpt-mathml`, `conformance-wpt-areas`,
-`conformance-wpt-longtail`, `c-abi` or `benchmark`. An empty `job` runs all
-jobs. The branch must contain the current workflow file; rebase on `main`
-first when it does not.
+`conformance-wpt-dom-plan`, `conformance-wpt-dom`, `conformance-wpt-dom-compare`,
+`conformance-wpt-domparsing`, `conformance-wpt-html-plan`,
+`conformance-wpt-html`, `conformance-wpt-html-compare`,
+`conformance-wpt-mathml-plan`, `conformance-wpt-mathml`,
+`conformance-wpt-mathml-compare`, `conformance-wpt-areas-plan`,
+`conformance-wpt-areas`, `conformance-wpt-areas-compare`,
+`conformance-wpt-longtail-plan`, `conformance-wpt-longtail-0`,
+`conformance-wpt-longtail-1`, `conformance-wpt-longtail-2`,
+`conformance-wpt-longtail-3`, `conformance-wpt-longtail-compare`,
+`c-abi` or `benchmark`. An empty `job` runs all jobs. The branch must contain
+the current workflow file; rebase on `main` first when it does not.
+
+Every WPT harness area runs one shard per subfolder scope: a plan job lists the
+scopes with `tests/tools/wpt-scopes.py ZONE... --json`, the matrix runs
+`tests/tools/run-subdir.sh SCOPE` on each scope, and the compare job merges the
+shard results with `tests/tools/merge-scoped.sh AREA PARTS_DIR` and compares
+the whole area with `--complete`. A scope shard compares only its own subfolder
+with `--scope --complete`. The long-tail plan splits its scopes into four
+chunks because one matrix holds at most 256 jobs.
 
 Every job in `.github/workflows/ci.yml` must stay selectable. A new job
 needs the condition below and its id added to this list, so future work keeps
@@ -272,32 +293,41 @@ use this loop:
 - Test one case first with `cargo run -q -p zip-wpt-reftest --example dump --
   css/...`, where the path is relative to `tests/wpt`. It writes
   `/tmp/dump-test.ppm` and `/tmp/dump-ref.ppm` and prints the pixel difference.
-- Use focused filters to check for regressions, such as `--filter css/css-grid`
-  and `--filter css/css-align` (about one minute each). Do not run the full
-  reftest until the end.
+- Test one subfolder scope with `tests/tools/run-subdir.sh css/css-grid`, which
+  runs the harness and the reftest on that scope and compares both. Use focused
+  filters such as `--filter css/css-grid` and `--filter css/css-align` (about
+  one minute each) to check for regressions. Do not run the full reftest until
+  the end.
 - Parallelize independent research and test analysis with subagents. Keep
   their edits in separate files.
 - Never edit `tests/wpt`; record expectation changes and update
-  `docs/conformance-status.md` and `docs/first-paint-plan.md` from the final
+  `docs/conformance/README.md` and `docs/plan/first-paint-plan.md` from the final
   full run.
 
 ## Conformance status
 
-`docs/conformance-status.md` holds every part of the WPT suite that
-runs, with the counts and completion percentage of the last
-run, and what does not run yet. It is the only place those numbers live:
-`README.md` carries none. Keep it true and keep it simple.
+`docs/conformance/` holds the record. `README.md` is the index: the global
+whole-suite score and the list of area pages. Each root WPT directory has its
+own page, `docs/conformance/<area>.md`, with its totals, its per-subfolder
+table and its prose notes. `parser.md`, `gaps.md` and `reproduce.md` hold the
+suite details. These are the only places those numbers live: `README.md` at
+the repository root carries none.
 
 - Show the whole suite as the scope. WPT completion is the test files that pass
   whole divided by all WPT test files. Support and reference files do not
   count. A file passes only when every test in it passes.
-- Keep the two count tables in "The record" at the top of the page: one for
-  the state of all test files and one for the remaining parts. Do not repeat a
-  count in another section of the page.
-- Update it in the same change that moves the numbers. A parser or JavaScript
-  advance is not done until the page matches a real run.
+- Keep the global state table in "The record" at the top of
+  `docs/conformance/README.md`. Do not repeat an area count in another page:
+  the area's own page owns it.
+- A page per root WPT directory is required, including a directory with no
+  test-file record. `tests/tools/conformance-pages.py` regenerates the pages
+  from the record and the results files in `target/`; do not edit a number by
+  hand.
+- Update the pages in the same change that moves the numbers. A parser or
+  JavaScript advance is not done until the page matches a real run.
 - Update every record together, or the change is not done:
-  - the count tables in `docs/conformance-status.md`,
+  - the area page `docs/conformance/<area>.md`,
+  - the global table in `docs/conformance/README.md` when the whole score moves,
   - the `tests/zip-expectations/` entries.
 - Never put a result table back in `README.md`.
 - Take the numbers from the run, never from memory (§16).
@@ -315,7 +345,7 @@ Zip is developed by AI agents. Follow these rules in every task:
 - Do not add unnecessary dependencies or complexity.
 - Never introduce speculative implementations for a later milestone.
 - Do not silently leave an incomplete implementation or a `TODO`. Report the
-  missing work or record the gap in `docs/conformance-status.md`.
+  missing work or record the gap in `docs/conformance/README.md`.
 - Document important architectural decisions where the code they affect lives.
 - Start every behavior change with the failing suite case that covers it
   (§16). Keep tests close to the code.
@@ -330,7 +360,7 @@ Zip is developed by AI agents. Follow these rules in every task:
 - Update the local `AGENTS.md` when an interface, invariant or test command
   changes. When a local `AGENTS.md` is an index over `agents/*.md` topic
   files, update only the topic file that owns the invariant.
-- Keep the conformance record in `docs/conformance-status.md` as the index:
+- Keep the conformance record in `docs/conformance/README.md` as the index:
   suite details live under `docs/conformance/`, and the plan log lives in
   `docs/first-paint-log.md`. Update the one file that owns the fact.
 - When the engine needs a change in a brick, make it in the brick, suite first,
@@ -400,7 +430,7 @@ suite runs there. The URL parser is the second brick: it lives in
 `third-party/whatwg-url-parser`, and `zip-wpt-url` runs the WPT `url/` cases
 against it. The DOM tree is the third brick: it lives in `third-party/dom-tree`
 and the same html5lib cases test it over the tree. The chain of bricks is
-planned in `docs/brick-chain-plan.md`.
+planned in `docs/plan/brick-chain-plan.md`.
 
 The next brick candidate, once a suite can test it whole: the selector matcher
 against WPT `css/selectors/`.
@@ -440,7 +470,7 @@ top-level WPT area runs through `zip-wpt-harness` with its own expectation
 file; `tests/tools/run-longtail.sh` runs the areas in
 `tests/tools/longtail-areas.txt` with a 20 second per-file limit and records
 hardware, worker and WebDriver cases as failures or skips with their reason.
-The counts live in `docs/conformance-status.md`.
+The counts live in `docs/conformance/README.md`.
 
 Engine navigation is synchronous and accepts `about:blank` and non-base64
 `data:text/html` URLs. Network navigation arrives with M4. The first paint

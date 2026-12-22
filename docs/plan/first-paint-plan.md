@@ -10,7 +10,7 @@ page needs a resource beyond a local stylesheet, holds an element the engine
 cannot paint, or holds text in another font; a page with a script runs it in
 the engine realm, waits for `load` and `reftest-wait`, and paints the final
 state. The rest skip with a reason. A pass is still a candidate: the count in
-`conformance-status.md` includes passes that Chromium has not confirmed.
+`conformance/README.md` includes passes that Chromium has not confirmed.
 
 A comparison of two uniform images is a skip with reason `blank`, never a pass.
 Two blank images are equal whatever the engine paints, so a pass there would
@@ -146,8 +146,8 @@ cargo run -p zip-conformance -- compare \
 ## State of the comparator
 
 The chronological record of runs and lots is in
-[`first-paint-log.md`](first-paint-log.md). The current numbers are in
-[`conformance-status.md`](conformance-status.md).
+[`first-paint-log.md`](../first-paint-log.md). The current numbers are in
+[`conformance/README.md`](../conformance/README.md).
 
 ## Next steps
 
@@ -226,7 +226,7 @@ The chronological record of runs and lots is in
   the pin.
 - Completion: passing reftest files divided by all reftest files. Do not use
   the 78,097 WPT test file number: that number pairs with the parser cases.
-  The row in `docs/conformance-status.md` says which scope it uses.
+  The row in `docs/conformance/README.md` says which scope it uses.
 - The full run of the pin gives 13,309 pass, 10,414 fail and 2,877 skip.
   13,309 of 26,600 files is 50.0%, and every other file carries a stated reason
   in the expectation file, as §16 requires.
@@ -250,7 +250,7 @@ The chronological record of runs and lots is in
 - One reftest passes, and the compare run with `--complete` is green.
 - `cargo fmt --check`, `cargo clippy --workspace --all-targets` and
   `cargo test --workspace` pass, and the two fast suites stay green.
-- `docs/conformance-status.md` carries the new row with numbers from a real
+- `docs/conformance/README.md` carries the new row with numbers from a real
   run, and this plan says it is done.
 - No upstream case is edited and no expectation line lacks a reason.
 

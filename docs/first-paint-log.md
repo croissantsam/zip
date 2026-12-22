@@ -1,6 +1,6 @@
 # First Paint Comparator Log
 
-[Back to first-paint-plan.md](first-paint-plan.md)
+[Back to first-paint-plan.md](plan/first-paint-plan.md)
 
 
 Measured on 2026-12-17 at the pin `3d7a5a5`. Numbers are from the runs below,
@@ -472,7 +472,7 @@ never from reading the code.
   unstyled pages become recorded failures. The full run gains 439 pages net:
   5,045 pass, 8,873 fail and 5,072 skip.
 
-For the current full-run numbers, see [`conformance-status.md`](conformance-status.md):
+For the current full-run numbers, see [`conformance/README.md`](conformance/README.md):
 10,084 pass, 13,597 fail and 2,919 skip of 26,600 `css/` reftest files.
 
 - Baseline of 2026-12-22 (uncommitted tree) and resync: the full reftest run
@@ -484,7 +484,7 @@ For the current full-run numbers, see [`conformance-status.md`](conformance-stat
   failures now pass, and 142 reftest skips and 95 harness skips became fails.
   The expectation files were reconciled with the run and both comparisons pass
   with `--complete`. The new failures are untriaged; the 49 and 446 passes are
-  removed from the expectation files. The CSS rows of `conformance-status.md`
+  removed from the expectation files. The CSS rows of `conformance/README.md`
   were updated from these runs: 14,182 + 1,171 pass, 9,882 + 7,003 fail,
   2,450 skip and 154 not run.
 

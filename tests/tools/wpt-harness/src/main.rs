@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use zip_wpt_harness::{RunOptions, Shard, run_suite_with};
+use zip_wpt_harness::{RunOptions, Shard, list_scopes, run_suite_with};
 
 const HELP: &str = "\
 Zip WPT browser harness (testharness.js cases)
@@ -16,6 +16,10 @@ Arguments:
 
 Options:
   --suite DIR        WPT checkout (default: tests/wpt)
+  --list             List the scopes of DIRECTORY: its direct subfolders, and
+                     DIRECTORY/ when it holds test files directly
+  --json             With --list, print the scopes as a JSON array
+  --direct           Run only the test files directly in DIRECTORY
   --out FILE         Write the results file to FILE (default: stdout)
   --revision PIN     Suite pin for the results file (default: git HEAD)
   --filter PART      Run only files whose path contains PART (repeatable)
@@ -52,6 +56,9 @@ struct Options {
     details: bool,
     failures: bool,
     serve: bool,
+    list: bool,
+    json: bool,
+    direct: bool,
 }
 
 enum Invocation {
@@ -98,6 +105,9 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
     let mut details = false;
     let mut failures = false;
     let mut serve = false;
+    let mut list = false;
+    let mut json = false;
+    let mut direct = false;
     let mut index = 0;
 
     while index < args.len() {
@@ -167,6 +177,18 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
                 serve = true;
                 index += 1;
             }
+            "--list" => {
+                list = true;
+                index += 1;
+            }
+            "--json" => {
+                json = true;
+                index += 1;
+            }
+            "--direct" => {
+                direct = true;
+                index += 1;
+            }
             argument if argument.starts_with('-') => {
                 return Err(format!("unexpected argument: {argument}"));
             }
@@ -208,6 +230,9 @@ fn parse(args: &[String]) -> Result<Invocation, String> {
         details,
         failures,
         serve,
+        list,
+        json,
+        direct,
     }))
 }
 
@@ -221,6 +246,18 @@ fn run(options: &Options) -> Result<(), String> {
     if options.serve {
         return serve(&options.suite);
     }
+    if options.list {
+        let scopes =
+            list_scopes(&options.suite, &options.directory).map_err(|error| error.to_string())?;
+        if options.json {
+            print!("{}", json_array(&scopes));
+        } else {
+            for scope in scopes {
+                println!("{scope}");
+            }
+        }
+        return Ok(());
+    }
     let revision = match &options.revision {
         Some(revision) => revision.clone(),
         None => read_revision(&options.suite)?,
@@ -228,6 +265,7 @@ fn run(options: &Options) -> Result<(), String> {
     let mut run_options = RunOptions {
         filters: options.filters.clone(),
         jobs: options.jobs,
+        direct: options.direct,
         ..RunOptions::default()
     };
     if let Some(timeout) = options.timeout {
@@ -267,6 +305,13 @@ fn run(options: &Options) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+/// Formats scope paths as a JSON array, with no escaping needed for these
+/// names, which hold only path characters.
+fn json_array(scopes: &[String]) -> String {
+    let items: Vec<String> = scopes.iter().map(|scope| format!("\"{scope}\"")).collect();
+    format!("[{}]\n", items.join(","))
 }
 
 /// Serves the checkout until the process is stopped.

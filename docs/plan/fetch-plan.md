@@ -2,9 +2,9 @@
 
 This plan brings the `fetch/` area from its recorded baseline to 100 % of its
 in-scope test files. The test rules stay in §16
-([`07-testing.md`](07-testing.md)): the suite is the test, no upstream case
+([`07-testing.md`](../07-testing.md)): the suite is the test, no upstream case
 changes, and every count comes from a run. The engine boundary stays in
-[`03-architecture.md`](03-architecture.md): fetch is engine and realm state,
+[`03-architecture.md`](../03-architecture.md): fetch is engine and realm state,
 the shell sees nothing new, and no `zip-ffi` surface is needed.
 
 ## Where fetch stands
@@ -202,7 +202,7 @@ The largest group. Work by element family, not by file:
 
 - Run the full area, compare with `--complete`, and update the `fetch/` row,
   the totals and the `fetch/` text in
-  [`conformance-status.md`](conformance-status.md) from that run.
+  [`conformance/README.md`](../conformance/README.md) from that run.
 - Update `zip-net/AGENTS.md`, `zip-js/AGENTS.md` and
   `tests/tools/wpt-harness/AGENTS.md` for any new invariant.
 - Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets
@@ -242,6 +242,6 @@ change. The two fast suites stay green before every commit.
 
 - `zip-conformance compare --complete` is green for `fetch/`, and every
   in-scope file either passes or carries a fail or skip line with a reason.
-- `docs/conformance-status.md` carries counts from the last run.
+- `docs/conformance/README.md` carries counts from the last run.
 - Workspace checks and the two fast suites pass, and no upstream case was
   edited.

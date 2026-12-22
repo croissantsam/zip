@@ -22,7 +22,7 @@ pub(super) enum Need {
 /// The page is the rewritten one, so a local sheet is already inlined and its
 /// `link` is gone. An element comes first: a page that holds an `<img>` whose
 /// file is on disk is a paint gap, not a missing file, and the two reasons must
-/// stay apart in `docs/conformance-status.md`. A leftover `@import` or `url()`
+/// stay apart in `docs/conformance/README.md`. A leftover `@import` or `url()`
 /// names an image, a font or a sheet the runner could not read, so it stays a
 /// resource. Only the CSS text is read, so the words `url()` or `<script` in a
 /// comment or in visible prose do not turn a case into a skip.

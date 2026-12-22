@@ -14,11 +14,41 @@ tests/
   tools/wpt-validator/          Native runner for the conformance-checkers documents
   tools/wpt-harness/            Browser harness for the dom, html and fetch testharness.js cases
   tools/wpt-reftest/            Native runner for the css reftests
+  tools/run-subdir.sh           Runs one WPT subfolder scope and compares it alone
+  tools/wpt-scopes.py           Lists the scopes of one zone as JSON for CI
+  tools/conformance-pages.py    Writes one stats page per root WPT directory
 ```
 
-[`../docs/conformance-status.md`](../docs/conformance-status.md) reports every
-test part that runs, the counts of the last run, every known gap and how to reproduce the
-numbers.
+[`../docs/conformance/README.md`](../docs/conformance/README.md) is the
+conformance index, and each root WPT directory has its own stats page
+`../docs/conformance/<area>.md`, with its totals, subfolder table, gaps and
+reproduce commands.
+
+## One subfolder at a time
+
+Run and test one WPT subfolder scope. A scope is a subfolder such as
+`html/canvas`, or `ZONE/` with a trailing slash for the files directly in one
+WPT directory.
+
+```sh
+# List the scopes of a zone, then run one scope and compare it alone.
+tests/tools/run-subdir.sh --list html
+tests/tools/run-subdir.sh html/canvas
+
+# A scope gives one harness result file, and the comparison covers the scope.
+cargo run -p zip-wpt-harness -- html/canvas --out target/wpt.html.canvas.harness.results
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.html.expectations \
+  --results target/wpt.html.canvas.harness.results \
+  --scope html/canvas --complete
+```
+
+`run-subdir.sh` also runs the reftest, the validator and the url cases when
+they own cases in the scope. Merge the scopes of one area and compare it whole
+with `tests/tools/merge-scoped.sh AREA PARTS_DIR`. In CI, every WPT harness job
+shards by subfolder scope: a plan job lists the scopes, each shard runs
+`run-subdir.sh SCOPE`, and a compare job runs `merge-scoped.sh` to compare the
+whole area.
 
 The WPT suite is a shallow submodule pinned to one commit. There is no WebDriver
 harness yet. `zip-wpt-harness` runs the `testharness.js` document cases of
@@ -69,7 +99,8 @@ cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.expectations \
   --results target/wpt.results --complete
 
-# Run the dom testharness.js cases and compare them with their expectations.
+# Run one dom subfolder scope, then the whole area.
+tests/tools/run-subdir.sh dom/nodes
 cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.dom.expectations \
@@ -142,7 +173,7 @@ The browser harness serves `tests/wpt` over loopback HTTP and runs
 `testharness.js` through `zip-engine`. Every failure and skip of `dom/` is
 recorded in `wpt.dom.expectations`, the `html/` run has
 `wpt.html.expectations`, and the `fetch/` run has its own file. The counts of the last run are in
-[`../docs/conformance-status.md`](../docs/conformance-status.md).
+[`../docs/conformance/README.md`](../docs/conformance/README.md).
 
 The runner reads `html/syntax/parsing/resources/*.dat`, which is the html5lib
 tree construction corpus that WPT itself drives through a browser and a
@@ -166,7 +197,7 @@ Current state at the pinned WPT revision: every case file passes, with every
 case in them. No case is skipped: fragment parsing, the scripting flag and
 parse-time scripts exist. The expectation list is empty, so a failure in any
 case is reported. The counts are in
-[`../docs/conformance-status.md`](../docs/conformance-status.md).
+[`../docs/conformance/README.md`](../docs/conformance/README.md).
 
 The first run writes the results file; the expectation list starts from that
 output and is then edited by hand. Remove an entry when Zip starts to pass it:

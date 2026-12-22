@@ -137,7 +137,7 @@ cargo clippy -p zip-css --all-targets -- -D warnings
 ```
 
 This crate has no test of its own. Its checks are the suites that use it, and
-a gap is recorded in `docs/conformance-status.md` (§16).
+a gap is recorded in `docs/conformance/README.md` (§16).
 
 Track passed, failed, skipped and timed-out cases separately; never count a
 skipped case as passed. Run the smallest selector case first, then the related

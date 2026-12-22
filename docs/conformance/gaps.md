@@ -1,8 +1,14 @@
 # What does not run yet
 
-[Back to conformance-status.md](../conformance-status.md)
+[Back to README.md](README.md)
 
 Zip is in development. These gaps are work in progress, not technical debt.
+
+- Web Monetization has no WPT case beyond the `monetization` link type on
+  `<link>` (`web-monetization/rellist-supports.tentative.html`). The runtime
+  (`document.monetization`, `MonetizationEvent`, the `monetization` event,
+  Payment Pointer parsing and the payment request flow) is not implemented and
+  has no suite to test it.
 
 
 - `css/` testharness files that need ES modules or workers. The `css/` reftests
@@ -11,11 +17,11 @@ Zip is in development. These gaps are work in progress, not technical debt.
   `tests/zip-expectations/wpt.<area>.expectations` and listed in
   `tests/tools/longtail-areas.txt`. The largest of them,
   `scroll-animations/`, is planned in
-  [`scroll-animations-plan.md`](../scroll-animations-plan.md); its harness
+  [`scroll-animations-plan.md`](../plan/scroll-animations-plan.md); its harness
   baseline exists but the scroll geometry and timeline model do not.
   `webaudio/` has its own row in "The record" and its plan is
-  [`webaudio-plan.md`](../webaudio-plan.md); `webvtt/` has its own row too and
-  its plan is [`webvtt-plan.md`](../webvtt-plan.md), with its 254 rendering
+  [`webaudio-plan.md`](../plan/webaudio-plan.md); `webvtt/` has its own row too and
+  its plan is [`webvtt-plan.md`](../plan/webvtt-plan.md), with its 254 rendering
   reftests still needing a `webvtt` reftest scope.
 - Tests that need a real browser through WebDriver, a worker runtime, a
   device or an external service (`webrtc/`, `webxr/`, `webauthn/`,
@@ -57,5 +63,5 @@ Zip is in development. These gaps are work in progress, not technical debt.
   so a page that waits for `animationend` or `transitionend` keeps the `script`
   skip. The passing files are in the record above and every other file
   carries a reason. The slice is planned in
-  [`first-paint-plan.md`](../first-paint-plan.md).
+  [`first-paint-plan.md`](../plan/first-paint-plan.md).
 

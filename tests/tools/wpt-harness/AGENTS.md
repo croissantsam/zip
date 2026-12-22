@@ -23,8 +23,12 @@ runs promise jobs between steps and page network work advances.
 - `run_suite_matching(..., filter)`: run the files whose path contains one part.
 - `run_suite_with(suite, directory, revision, options)`: run with `RunOptions`:
   one or more path filters, the number of files to run at the same time
-  (`jobs`), the wall-clock limit of one file (`file_time_limit`), and one
-  shard of a directory-balanced split (`shard: Some(Shard { index, count })`).
+  (`jobs`), the wall-clock limit of one file (`file_time_limit`), one
+  shard of a directory-balanced split (`shard: Some(Shard { index, count })`),
+  and `direct` for the files directly in `directory` only.
+- `list_scopes(suite, directory)`: the scopes of one WPT directory, for `--list`
+  and the CI matrix. A scope is a direct subfolder, or `DIRECTORY/` when the
+  directory holds test files directly.
 - `RunSummary`, `FileOutcome`: per-file counts, the first failure and the
   results file.
 - `HarnessServer`: the server alone, with `origin` and `second_origin`, so a
@@ -215,6 +219,12 @@ runs promise jobs between steps and page network work advances.
   loopback server. Results stay in path order, because the main thread puts
   every outcome back in the slot of its candidate. The file limit is held per
   worker thread, so each file can carry its own limit.
+- `--list DIRECTORY` prints the scopes of one WPT directory: its direct
+  subfolders that hold a test file, such as `html/canvas`, and `DIRECTORY/`
+  when the directory holds test files directly. `--list --json` prints the
+  same list as a JSON array for a CI matrix, and `--direct` runs only the
+  files directly in the directory. Each scope runs alone with its own command:
+  `cargo run -p zip-wpt-harness -- html/canvas --out target/x.results`.
 - `--shards N --shard K` splits a run into shards that keep every directory
   whole: a directory and its subdirectories go to one shard, the largest
   directory first to the lightest shard, so the shards hold about the same
@@ -339,7 +349,9 @@ cargo clippy -p zip-wpt-harness --all-targets -- -D warnings
 cargo run -p zip-wpt-harness -- dom --out target/wpt.dom.results --details
 cargo run -p zip-wpt-harness -- dom --failures
 
-# One group, several filters, and a short limit per file while iterating.
+# One scope, the list of scopes, and one group with filters.
+cargo run -p zip-wpt-harness -- html/canvas --out target/wpt.html-canvas.results
+cargo run -p zip-wpt-harness -- --list html
 cargo run -p zip-wpt-harness -- html --filter html/semantics/forms \
   --filter html/semantics/document-metadata --timeout 20
 

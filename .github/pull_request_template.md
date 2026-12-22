@@ -14,7 +14,7 @@ Thanks for contributing to Zip. One coherent change per PR, please.
 - Cases that failed before and pass now:
 - Cases still failing, recorded in `tests/zip-expectations/` with reason + owner:
 - [ ] No upstream test under `tests/wpt/` was edited
-- [ ] `docs/conformance-status.md` updated in this change (only if the numbers moved, from a real run)
+- [ ] `docs/conformance/README.md` updated in this change (only if the numbers moved, from a real run)
 
 ## Checks
 

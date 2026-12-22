@@ -127,7 +127,7 @@ without Zip:
 
 A fourth brick, `markup-validator`, checks markup over `dom-tree` under
 `third-party/markup-validator`. The chain of bricks is planned in
-[`docs/brick-chain-plan.md`](docs/brick-chain-plan.md); the next candidate,
+[`docs/plan/brick-chain-plan.md`](docs/plan/brick-chain-plan.md); the next candidate,
 once a suite can test it whole, is the selector matcher against
 WPT `css/selectors/`.
 
@@ -142,7 +142,7 @@ failure is recorded there with a reason and an owner; an upstream test is
 never edited to make it pass.
 
 The live numbers — suites, runners, counts, completion and gaps — have a
-single home: [`docs/conformance-status.md`](docs/conformance-status.md).
+single home: [`docs/conformance/README.md`](docs/conformance/README.md).
 This README deliberately carries none of them, so it never goes stale.
 
 ## Building and testing
@@ -211,7 +211,7 @@ are in [`docs/community.md`](docs/community.md).
   parts under [`docs/`](docs/) (`§1`–`§24`).
 - [`AGENTS.md`](AGENTS.md) — short operating rules, layout, and every
   command worth running.
-- [`docs/conformance-status.md`](docs/conformance-status.md) — the single
+- [`docs/conformance/README.md`](docs/conformance/README.md) — the single
   record of test suites, counts and known gaps.
 - [`tests/README.md`](tests/README.md) — conformance test policy;
   [`tests/zip-expectations/README.md`](tests/zip-expectations/README.md) —

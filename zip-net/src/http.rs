@@ -35,7 +35,7 @@
 //!   when the page asks for `manual` or `error` and decides itself.
 //!
 //! The parser follows the WPT `fetch/h1-parsing/` and `fetch/content-length/`
-//! cases. `docs/conformance-status.md` records what runs.
+//! cases. `docs/conformance/README.md` records what runs.
 
 mod content;
 mod metadata;
