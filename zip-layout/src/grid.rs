@@ -456,7 +456,14 @@ pub(crate) fn layout_grid(
             }
         }
     }
+    let percent_height = requests.iter().any(|request| {
+        styles.get(request.node).is_some_and(|style| {
+            let height = style.get(PropertyId::Height).trim();
+            height.ends_with('%') && height != "0%"
+        })
+    });
     let all_positions = row_lanes
+        && !percent_height
         && requests
             .iter()
             .all(|request| matches!(request.row, placement::Axis::Auto { .. }));
@@ -484,7 +491,8 @@ pub(crate) fn layout_grid(
             row_gap,
             &row_intrinsics,
             track_block,
-            align_content == ContentAlign::Stretch,
+            align_content == ContentAlign::Stretch
+                && !(row_lanes && percent_height && row_repeat_sizes.is_some()),
             all_positions,
         )
     };
