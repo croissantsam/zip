@@ -13,8 +13,8 @@ record (`conformance-status.md`, `svg/` row). The 844 non-reftest files take
 their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectations`:
 810 pass, 32 fail, 2 skip. The 743 reftests take their state from
 `zip-wpt-reftest --filter svg` and
-`tests/zip-expectations/wpt.svg-reftest.expectations`: 461 pass, 104 fail,
-178 skip.
+`tests/zip-expectations/wpt.svg-reftest.expectations`: 478 pass, 111 fail,
+154 skip.
 
 - The reftests now run in their own runner and own expectation file. The
   harness still writes a `skip` line for each reftest because it does not
@@ -22,7 +22,7 @@ their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectati
 - `wpt.svg.expectations` also lists out-of-scope skipped support and reference
   files (`-ref.svg`, `resources/`, manual `.svg` files under `svg/import`).
   They need no work.
-- The 178 reftest skips: 89 both pages paint the same color, 56 a page runs
+- The 154 reftest skips: 95 both pages paint the same color, 26 a page runs
   a script, 11 `<iframe>`, 8 `url()`, 4 `<object>`, 5 templated HTTPS
   resources, 2 `<embed>`, 2 `<canvas>`, 1 missing reference.
 - Phase 1, stylesheet links: done. The reftest runner now inlines local
@@ -47,7 +47,12 @@ their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectati
   element's `preserveAspectRatio`, and data URLs drop their fragment before
   decoding. Result: 9 skips and 8 failures now pass, including HTML `img` cases
   with SVG preserveAspectRatio.
-- The 89 blank/blank skips split into honest blanks by design (zero radius,
+- Phase 1, scripts in SVG: done for SVG documents. The reftest script runner
+  parses XML SVG documents with `parse_xml`, and SVG pages with scripts no
+  longer return early. Result: 17 skips now pass and 7 skips became measurable
+  failures; 26 script skips remain, mostly waiting for resource `load` events
+  or missing SVG interfaces.
+- The 95 blank/blank skips split into honest blanks by design (zero radius,
   zero width or height, zero `viewBox`, `display:none`) and pages that need a
   missing paint feature (SVG text, patterns, masks, foreignObject, `use`
   transitions). None can pass until that feature lands.

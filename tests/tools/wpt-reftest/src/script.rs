@@ -92,6 +92,7 @@ pub(crate) fn render(
     html: &str,
     viewport: ViewportSize,
     font: Option<&[u8]>,
+    xml: bool,
 ) -> Option<RgbaImage> {
     let url = format!("http://web-platform.test/{page_path}");
     let mut page = Page::from_html_at_url("", viewport, &url).ok()?;
@@ -117,9 +118,15 @@ pub(crate) fn render(
     if realm.eval(&prelude).is_err() || watchdog.expired() {
         return None;
     }
-    realm.parse_html(html);
-    if watchdog.expired() {
-        return None;
+    if xml {
+        if !realm.parse_xml(html) || watchdog.expired() {
+            return None;
+        }
+    } else {
+        realm.parse_html(html);
+        if watchdog.expired() {
+            return None;
+        }
     }
     if realm
         .eval("globalThis[Symbol.for('zip.window.state')].reftest.load();")
