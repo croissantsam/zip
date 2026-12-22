@@ -1,10 +1,12 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../../shared/window-state';
 import { DOC_RULES, LINK_SHEETS, MATHML_NS, S, SHEETS, STYLE_RULES, SVG_NS } from './state';
 import { parse, put, textOf } from './properties';
 import { parseRules } from './counter-rules';
 import {
   linkActive,
   linkCssText,
+  mediaQueryMatches,
   styleElementTypeIsCss,
   styleMediaMatches,
   styleSheetFor,
@@ -44,7 +46,7 @@ export function sheetRulesForNode(node: Element): unknown[] {
 var SHEET_NODES = new WeakMap<object, { revision: number; nodes: Element[] }>();
 var SHEET_KEY_CACHE = new WeakMap<
   object,
-  { revision: number; epoch: number; linkEpoch: number; key: string }
+  { revision: number; epoch: number; linkEpoch: number; features: string; key: string }
 >();
 
 // The style and link nodes of a document change only with the DOM. The list
@@ -73,17 +75,20 @@ export function stylesheetKey(document_: Document): string {
   var revisionHook = (zipHost as unknown as { __zipDocumentRevision?: () => number })
     .__zipDocumentRevision;
   var revision = typeof revisionHook === 'function' ? revisionHook() : -1;
+  var features = JSON.stringify(windowState(globalThis)['displayFeatures'] ?? []);
   var keyCached = revision !== -1 ? SHEET_KEY_CACHE.get(document_ as object) : undefined;
   if (
     keyCached !== undefined &&
     keyCached.revision === revision &&
     keyCached.epoch === S.CSSOM_EPOCH &&
-    keyCached.linkEpoch === S.LINK_EPOCH
+    keyCached.linkEpoch === S.LINK_EPOCH &&
+    keyCached.features === features
   ) {
     return keyCached.key;
   }
   var nodes = sheetNodes(document_);
   var parts: string[] = [
+    'f=' + features,
     't=' +
       String(
         (document_ as unknown as { __zipDefaultStyleTitle?: string }).__zipDefaultStyleTitle ===
@@ -135,6 +140,7 @@ export function stylesheetKey(document_: Document): string {
       revision: revision,
       epoch: S.CSSOM_EPOCH,
       linkEpoch: S.LINK_EPOCH,
+      features: features,
       key: key,
     });
   }
@@ -171,28 +177,43 @@ export function documentStylesheets(element: Element): DocumentRules {
   if (cached !== undefined && cached.key === key) {
     return cached.value;
   }
-  var rules = [];
-  var matchable = [];
+  var rules: unknown[] = [];
+  var matchable: unknown[] = [];
+  // Flattens style rules, and the style rules of an `@media` block whose
+  // media query matches the window.
+  function collect(list: ArrayLike<unknown>): void {
+    for (var at = 0; at < list.length; at++) {
+      var rule = list[at] as {
+        selectorText?: unknown;
+        cssText?: string;
+        conditionText?: string;
+        cssRules?: ArrayLike<unknown>;
+      };
+      if (typeof rule.selectorText === 'string') {
+        rules.push(rule);
+        matchable.push(rule);
+      } else {
+        var atName = /^@([a-z-]+)/i.exec((rule.cssText || '').trim());
+        if (
+          atName !== null &&
+          atName[1]!.toLowerCase() === 'media' &&
+          rule.cssRules !== undefined
+        ) {
+          if (mediaQueryMatches(rule.conditionText || '')) {
+            collect(rule.cssRules);
+          }
+        }
+      }
+    }
+  }
   var nodes = sheetNodes(document_);
   for (var index = 0; index < nodes.length; index++) {
     var node = nodes[index];
     if (node!.localName === 'style') {
       if (!styleElementTypeIsCss(node!) || !styleMediaMatches(node!)) continue;
-      var styleRules = sheetRulesForNode(node!);
-      for (var at = 0; at < styleRules.length; at++) {
-        rules.push(styleRules[at]);
-        if (typeof (styleRules[at] as { selectorText?: unknown }).selectorText === 'string') {
-          matchable.push(styleRules[at]);
-        }
-      }
+      collect(sheetRulesForNode(node!));
     } else if (node!.localName === 'link' && linkActive(node!) && styleMediaMatches(node!)) {
-      var linkRules = sheetRulesForNode(node!);
-      for (var pos = 0; pos < linkRules.length; pos++) {
-        rules.push(linkRules[pos]);
-        if (typeof (linkRules[pos] as { selectorText?: unknown }).selectorText === 'string') {
-          matchable.push(linkRules[pos]);
-        }
-      }
+      collect(sheetRulesForNode(node!));
     }
   }
   var value: DocumentRules = { rules: rules, matchable: matchable };

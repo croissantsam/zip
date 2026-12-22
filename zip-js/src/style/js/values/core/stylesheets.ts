@@ -1,3 +1,4 @@
+import { windowState } from '../../../../shared/window-state';
 import { SHEETS, STYLE_SHEETS } from './state';
 import { parseRules } from './counter-rules';
 import { makeRule } from './cssom';
@@ -71,16 +72,56 @@ export function styleElementTypeIsCss(element: Element): boolean {
   return String(raw).trim().toLowerCase() === 'text/css';
 }
 
-export function mediaQueryMatches(query: string): boolean {
-  var text = String(query).trim().toLowerCase();
-  if (text === '' || text === 'all' || text === 'screen' || text === 'only screen') {
-    return true;
+function segmentCounts(): { horizontal: number; vertical: number } {
+  var state = windowState(globalThis);
+  var features = Array.isArray(state['displayFeatures'])
+    ? (state['displayFeatures'] as Array<{ orientation?: unknown }>)
+    : [];
+  var horizontal = 1;
+  var vertical = 1;
+  for (var index = 0; index < features.length; index++) {
+    var feature = features[index];
+    if (feature === null || typeof feature !== 'object') continue;
+    if (feature.orientation === 'vertical') horizontal++;
+    else if (feature.orientation === 'horizontal') vertical++;
   }
-  if (text.slice(0, 4) === 'not ') return !mediaQueryMatches(text.slice(4));
+  return { horizontal: horizontal, vertical: vertical };
+}
+
+function singleMediaQueryMatches(query: string): boolean {
+  var text = query.trim().toLowerCase();
+  if (text === '' || text === 'all' || text === 'screen' || text === 'only screen') return true;
+  var negate = false;
+  if (text.slice(0, 4) === 'not ') {
+    negate = true;
+    text = text.slice(4).trim();
+  }
   if (text.slice(0, 5) === 'only ') text = text.slice(5).trim();
-  if (text === 'all' || text === 'screen') return true;
-  if (text.slice(0, 7) === 'screen ') return true;
-  if (text.slice(0, 4) === 'all ') return true;
+  if (text === '' || text === 'all' || text === 'screen') return !negate;
+  var parts = text.split(/\s+and\s+/);
+  var matches = true;
+  for (var index = 0; index < parts.length; index++) {
+    var part = parts[index]!.trim();
+    var feature = /^\(\s*(horizontal|vertical)-viewport-segments\s*:\s*(\d+)\s*\)$/.exec(part);
+    if (feature !== null) {
+      var counts = segmentCounts();
+      var actual = feature[1] === 'horizontal' ? counts.horizontal : counts.vertical;
+      if (actual !== Number(feature[2])) matches = false;
+    } else if (part === 'screen' || part === 'all') {
+      continue;
+    } else {
+      matches = false;
+    }
+  }
+  return negate ? !matches : matches;
+}
+
+export function mediaQueryMatches(query: string): boolean {
+  var text = String(query).trim();
+  var queries = text.split(',');
+  for (var index = 0; index < queries.length; index++) {
+    if (singleMediaQueryMatches(queries[index]!)) return true;
+  }
   return false;
 }
 

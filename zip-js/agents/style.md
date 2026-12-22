@@ -25,4 +25,9 @@
   (`values/core/text-lengths.ts`). CSS-wide keywords on any declared property
   resolve to the parent computed value or the property initial value; the
   `filter` property accepts CSS filter functions on SVG elements and
-  `CSS.supports` accepts CSS-wide keywords for any known property.
+  `CSS.supports` accepts CSS-wide keywords for any known property. Computed
+  style flattens an `@media` block whose query matches the window, including
+  the `horizontal-viewport-segments` / `vertical-viewport-segments` features,
+  and resolves `env(viewport-segment-*)` from the window viewport segments
+  (`values/core/env.ts`); the stylesheet cache key includes the display
+  features, so a feature change recomputes the style.

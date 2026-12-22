@@ -57,6 +57,63 @@ export function viewportOf(windowObject: unknown): ViewportRecord {
   return record;
 }
 
+export type ViewportRect = { x: number; y: number; width: number; height: number };
+
+// The viewport segments of a window, row-major, split by display features.
+// A window with no display feature has one rect of the full viewport.
+export function viewportSegmentRects(windowObject: unknown): ViewportRect[] {
+  var record = viewportOf(windowObject);
+  var state = windowState(windowObject);
+  var features = Array.isArray(state['displayFeatures'])
+    ? (state['displayFeatures'] as Array<{
+        orientation?: unknown;
+        maskLength?: unknown;
+        offset?: unknown;
+      }>)
+    : [];
+  var horizontalCuts: Array<[number, number]> = [];
+  var verticalCuts: Array<[number, number]> = [];
+  for (var index = 0; index < features.length; index += 1) {
+    var feature = features[index];
+    if (feature === null || typeof feature !== 'object') continue;
+    var offset = Number(feature.offset) || 0;
+    var maskLength = Number(feature.maskLength) || 0;
+    var cut: [number, number] = [offset, offset + maskLength];
+    if (feature.orientation === 'vertical') horizontalCuts.push(cut);
+    else if (feature.orientation === 'horizontal') verticalCuts.push(cut);
+  }
+  function spansOf(length: number, cuts: Array<[number, number]>): Array<[number, number]> {
+    var sorted = cuts.slice().sort(function (left, right) {
+      return left[0] - right[0];
+    });
+    var out: Array<[number, number]> = [];
+    var start = 0;
+    for (var cutIndex = 0; cutIndex < sorted.length; cutIndex += 1) {
+      var spanCut = sorted[cutIndex]!;
+      if (spanCut[0] > start) out.push([start, Math.min(spanCut[0], length)]);
+      if (spanCut[1] > start) start = spanCut[1];
+    }
+    if (start < length || out.length === 0) out.push([Math.min(start, length), length]);
+    return out;
+  }
+  var xs = spansOf(record.width, horizontalCuts);
+  var ys = spansOf(record.height, verticalCuts);
+  var rects: ViewportRect[] = [];
+  for (var yi = 0; yi < ys.length; yi += 1) {
+    for (var xi = 0; xi < xs.length; xi += 1) {
+      var xSpan = xs[xi]!;
+      var ySpan = ys[yi]!;
+      rects.push({
+        x: xSpan[0],
+        y: ySpan[0],
+        width: xSpan[1] - xSpan[0],
+        height: ySpan[1] - ySpan[0],
+      });
+    }
+  }
+  return rects;
+}
+
 export function setViewportSize(windowObject: unknown, width: number, height: number): void {
   var record = viewportOf(windowObject);
   if (typeof width === 'number' && isFinite(width) && width > 0) record.width = width;
