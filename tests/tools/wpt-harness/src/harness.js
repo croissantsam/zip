@@ -850,29 +850,31 @@
         }
       }
     }
-    // A drag moves the pointer while a button is down. The drag cases assert
-    // right after the command returns, so a drag sequence runs at once.
-    var dragging = false;
-    var held = 0;
-    for (var step = 0; step < ticks && !dragging; step += 1) {
-      for (var si = 0; si < sources.length; si += 1) {
+    // Most cases assert right after the command returns, so most sequences
+    // run every tick at once. Only a non-mouse pointer that presses and
+    // releases needs one task per tick: its test awaits each pointer event and
+    // must see the transient activation at that event, not the one a later
+    // tick gives.
+    var deferred = false;
+    for (var si = 0; si < sources.length && !deferred; si += 1) {
+      if (sources[si].type !== 'pointer' || sources[si].pointerType === 'mouse') continue;
+      var sawDown = false;
+      var sawUp = false;
+      for (var step = 0; step < sources[si].actions.length; step += 1) {
         var one = sources[si].actions[step];
         if (one === null || one === undefined) continue;
-        if (one.type === 'pointerDown') held |= 1 << (typeof one.button === 'number' ? one.button : 0);
-        if (one.type === 'pointerUp') held &= ~(1 << (typeof one.button === 'number' ? one.button : 0));
-        if (one.type === 'pointerMove' && held !== 0) dragging = true;
+        if (one.type === 'pointerDown') sawDown = true;
+        if (one.type === 'pointerUp') sawUp = true;
       }
+      if (sawDown && sawUp) deferred = true;
     }
-    if (dragging) {
+    if (!deferred) {
       for (var at = 0; at < ticks; at += 1) runTick(at);
       return Promise.resolve();
     }
-    // WebDriver injects the events and returns before the page has processed
-    // them; each tick is its own task. A test that awaits one pointer event
-    // sees the activation at that event, not the activation a later tick
-    // gives. Every tick goes into the timer queue before the command returns,
-    // so a page timer that the test queues after the command runs after all
-    // the ticks.
+    // Every tick goes into the timer queue before the command returns, so a
+    // page timer that the test queues after the command runs after all the
+    // ticks.
     for (var queued = 0; queued < ticks; queued += 1) {
       globalThis.setTimeout((function (at) {
         return function () { runTick(at); };

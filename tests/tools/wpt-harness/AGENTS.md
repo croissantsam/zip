@@ -97,9 +97,9 @@ runs promise jobs between steps and page network work advances.
   timer task, all ticks enter the timer queue before the command returns, and
   the command returns before the ticks run, so a test that awaits one pointer
   event sees the transient activation at that event and not the activation a
-  later tick gives. A drag, a sequence with a pointer move while a button is
-  held down, runs all its ticks before the command returns, because its cases
-  assert right after the command. Only the mouse `pointerdown` gives transient activation on
+  later tick gives. Every other sequence runs all its ticks before the command
+  returns, because its cases assert right after the command. That includes a
+  drag and a mouse click. Only the mouse `pointerdown` gives transient activation on
   a press, and a non-mouse `pointerup` on a release; `click` gives none. A
   pointer move whose origin is an
   element targets that element, because the bindings lay nothing out; a press
