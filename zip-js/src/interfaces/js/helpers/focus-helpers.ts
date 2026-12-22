@@ -61,6 +61,19 @@ export function fireFocusEvent(node: El, type: string, bubbles: boolean, related
   node.dispatchEvent(event);
 }
 
+// The focus-visible state of the focused element. A pointer press that moves
+// the focus hides the focus ring; a keyboard or script focus keeps it. The key
+// is removed when the element loses the focus.
+export var FOCUS_VISIBLE = new WeakMap();
+
+export function focusVisibleOf(element: El) {
+  var document_ = element.ownerDocument as unknown as Doc | null | undefined;
+  if (document_ === null || document_ === undefined) return false;
+  var active = activeOf(document_);
+  if (active !== element && retargetToDocument(active as unknown as El) !== element) return false;
+  return FOCUS_VISIBLE.get(element) !== false;
+}
+
 export function retargetToDocument(element: El) {
   var current: El | null = element;
   var guard = 0;

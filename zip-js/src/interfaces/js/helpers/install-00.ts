@@ -44,6 +44,7 @@ import {
   selectionPoint,
 } from './interfaces-core';
 import {
+  FOCUS_VISIBLE,
   activeOf,
   blur,
   checkedOf,
@@ -298,6 +299,10 @@ windowState(globalThis)['setFocus'] = function (
       });
     } catch (error) {}
     updateFocusGeneration(focusGeneration + 1);
+    FOCUS_VISIBLE.set(
+      element as unknown as El,
+      windowState(globalThis)['focusFromPointer'] !== true,
+    );
     fireFocusEvent(
       element as unknown as El,
       'focus',
@@ -359,6 +364,7 @@ windowState(globalThis)['setFocus'] = function (
     return;
   }
   if (previous !== element) return;
+  FOCUS_VISIBLE.delete(element as unknown as El);
   ACTIVE.delete(document! as unknown as Document);
   try {
     (document as unknown as { [key: symbol]: El | undefined })[ACTIVE_KEY] = undefined;
@@ -458,7 +464,7 @@ if (typeof previousMatches === 'function') {
       return active === this || retargetToDocument(active as unknown as El) === this;
     }
     if (text === ':active') {
-      return (this as unknown) === windowState(globalThis)['activePointerTarget'];
+      return pseudoCondition(this, 'active', '');
     }
     if (text === ':modal') {
       return (

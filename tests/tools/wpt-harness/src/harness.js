@@ -931,6 +931,7 @@
       var downTarget = pointer.target;
       if (downTarget === document && document.body) downTarget = document.body;
       windowState(globalThis).activePointerTarget = downTarget;
+      windowState(globalThis).activeKeyTarget = null;
       if (pointerType === 'touch') {
         dispatch(downTarget, touchEvent('touchstart', downTarget, pointer.x, pointer.y));
       }
@@ -951,7 +952,8 @@
           (downTarget.hasAttribute && (downTarget.hasAttribute('tabindex') ||
             downTarget.hasAttribute('contenteditable')));
         if (focusable && typeof downTarget.focus === 'function') {
-          downTarget.focus();
+          windowState(globalThis).focusFromPointer = true;
+          try { downTarget.focus(); } finally { windowState(globalThis).focusFromPointer = false; }
         } else if (document.activeElement && document.activeElement !== document.body &&
             document.activeElement !== document.documentElement &&
             typeof document.activeElement.blur === 'function') {
@@ -1037,6 +1039,26 @@
         ? document.body : document.activeElement;
       var event = new HarnessEvent(type, {bubbles: true, cancelable: true});
       try { Object.defineProperty(event, 'key', {value: action.value}); } catch (error) {}
+      var keyText = action.value === null || action.value === undefined
+        ? '' : String(action.value);
+      var keyState = windowState(globalThis);
+      if (action.type === 'keyDown') {
+        if (keyText === '\uE004') {
+          // Moving the focus with Tab clears the active state.
+          keyState.activePointerTarget = null;
+          keyState.activeKeyTarget = null;
+        } else if ((keyText === ' ' || keyText === '\uE00D') &&
+            keyTarget !== null && keyTarget !== undefined && keyTarget.nodeType === 1) {
+          var keyTag = String(keyTarget.localName || '').toLowerCase();
+          var keyActivates = keyTag === 'button' || keyTag === 'summary' ||
+            (keyTag === 'a' && keyTarget.hasAttribute && keyTarget.hasAttribute('href')) ||
+            (keyTag === 'input' &&
+              /^(?:submit|reset|button|image|checkbox|radio)$/i.test(String(keyTarget.type || '')));
+          keyState.activeKeyTarget = keyActivates ? keyTarget : null;
+        }
+      } else if (keyText === ' ' || keyText === '\uE00D') {
+        if (keyState.activeKeyTarget === keyTarget) keyState.activeKeyTarget = null;
+      }
       if (action.type === 'keyDown' && action.value !== '\uE00C') {
         activateTransiently();
       }
@@ -1308,8 +1330,12 @@
                 (element.localName === 'a' && element.hasAttribute('href')) ||
                 (element.hasAttribute && (element.hasAttribute('tabindex') ||
                   element.hasAttribute('contenteditable')));
-              if (focusable && typeof element.focus === 'function') element.focus();
+              if (focusable && typeof element.focus === 'function') {
+                windowState(globalThis).focusFromPointer = true;
+                try { element.focus(); } finally { windowState(globalThis).focusFromPointer = false; }
+              }
             }
+            windowState(globalThis).activePointerTarget = element;
             dispatch(element, mouseEvent('pointerdown', center[0], center[1], 0, 1));
             dispatch(element, mouseEvent('mousedown', center[0], center[1], 0, 1));
             dispatch(element, mouseEvent('pointerup', center[0], center[1], 0, 0));
@@ -1319,6 +1345,7 @@
               dispatch(element, mouseEvent('click', center[0], center[1], 0, 0));
             } finally {
               windowState(globalThis).userInitiatedClick = false;
+              windowState(globalThis).activePointerTarget = null;
             }
           }
         });
@@ -1606,13 +1633,16 @@
       return '1';
     },
 
-    // While a request is on the wire, a network timeout whose compressed
-    // delay has passed runs, so it can fire before a slow response arrives.
+    // While a request is on the wire, a timer whose compressed delay has
+    // passed runs, so it can fire before a slow response arrives. A network
+    // timer (an `XMLHttpRequest` timeout) and a short page timer such as a
+    // `wait(1)` yield both keep their place beside the request.
     due: function () {
       var now = realNow.call(Date);
       for (var index = 0; index < state.timers.length; index += 1) {
         var timer = state.timers[index];
-        if (timer.network === true && timer.due <= now) return '1';
+        if ((timer.network === true || (timer.delay > 0 && timer.delay <= 10)) &&
+            timer.due <= now) return '1';
       }
       return '0';
     },
@@ -1622,7 +1652,8 @@
       var best = -1;
       for (var index = 0; index < state.timers.length; index += 1) {
         var candidate = state.timers[index];
-        if (candidate.network !== true || candidate.due > now) continue;
+        if (candidate.network !== true && !(candidate.delay > 0 && candidate.delay <= 10)) continue;
+        if (candidate.due > now) continue;
         if (best === -1 || candidate.due < state.timers[best].due ||
             (candidate.due === state.timers[best].due &&
              candidate.seq < state.timers[best].seq)) {

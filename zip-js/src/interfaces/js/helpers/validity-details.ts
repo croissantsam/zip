@@ -12,11 +12,21 @@ import { CUSTOM_ERRORS, LISTED_FORM, SUBMITTING, asciiLower } from './tables-dat
 import { STEP_TYPES, isValidFloat, trustedEvent } from './form-state';
 import { defaultStep, stepBase, stepScale, unitsOf } from './validation-patterns';
 import { VALIDITY_OWNERS, VALIDITY_STATES, ValidityState, stepAligned } from './validity-state';
+import type { Doc } from './core-types';
+import { windowState } from '../../../shared/window-state';
 import type { El } from './focus-inert';
 import { inputType } from './focus-inert';
 import { BAD_INPUT, USER_MODIFIED } from './interfaces-core';
-import { formOwner, headingLevelOf, languageCondition, selectorReadOnly } from './focus-helpers';
-import { submitButton } from './links-activation';
+import {
+  activeOf,
+  focusVisibleOf,
+  formOwner,
+  headingLevelOf,
+  languageCondition,
+  retargetToDocument,
+  selectorReadOnly,
+} from './focus-helpers';
+import { labeledControl, submitButton } from './links-activation';
 import { formValidates } from './forms-submit';
 import { controlValue, isInput, isTextControl } from './form-controls';
 import { directionalityOf } from './select-tables';
@@ -67,6 +77,14 @@ export function pseudoCondition(element: El, pseudo: unknown, argument: unknown)
     if (wantedHeading === '') return true;
     return Number(wantedHeading) === noHeading;
   }
+  if (pseudo === 'active') return elementIsActive(element);
+  if (pseudo === 'focus') {
+    var document_ = element.ownerDocument;
+    if (document_ === null || document_ === undefined) return false;
+    var active = activeOf(document_ as unknown as Doc);
+    return active === element || retargetToDocument(active as unknown as El) === element;
+  }
+  if (pseudo === 'focus-visible') return focusVisibleOf(element);
   if (pseudo === 'valid') return valueMatchesValid(element);
   if (pseudo === 'invalid') return valueMatchesInvalid(element);
   if (pseudo === 'read-only') return selectorReadOnly(element);
@@ -79,15 +97,35 @@ export function pseudoCondition(element: El, pseudo: unknown, argument: unknown)
   return false;
 }
 
+// An element matches :active while a pointer presses it or its label, or
+// while the spacebar holds down the focused element.
+function elementIsActive(element: El) {
+  var state = windowState(globalThis);
+  var pointer = state['activePointerTarget'];
+  if (pointer !== null && pointer !== undefined) {
+    var current = pointer as El | null;
+    while (current !== null && current !== undefined) {
+      if (current === element) return true;
+      if (current.nodeType !== 1) break;
+      if (current.localName === 'label' && labeledControl(current) === element) return true;
+      current = current.parentNode as unknown as El | null;
+    }
+  }
+  var key = state['activeKeyTarget'];
+  if (key === null || key === undefined || key !== element) return false;
+  var document_ = element.ownerDocument;
+  if (document_ === null || document_ === undefined) return false;
+  return activeOf(document_ as unknown as Doc) === element;
+}
+
 export function selectWithPseudo(
   root: El,
   selector: string,
   queryAll: (this: El, selector: string) => NodeListOf<Element>,
 ) {
   // An invalid selector falls through to the engine query, which throws.
-  var parse = (
-    zipHost as unknown as { __zipParseSelector?: (value: string) => unknown }
-  ).__zipParseSelector;
+  var parse = (zipHost as unknown as { __zipParseSelector?: (value: string) => unknown })
+    .__zipParseSelector;
   if (typeof parse === 'function' && typeof parse(String(selector)) !== 'string') return null;
   var text = String(selector);
   var parts = splitSelectorList(text);

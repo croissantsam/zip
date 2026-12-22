@@ -79,7 +79,14 @@ runs promise jobs between steps and page network work advances.
   `click`, which focuses a focusable target and runs its activation; the
   fallbacks of `testdriver.js` wait for an event that nothing sends. A keydown
   except Escape, a mouse pointerdown and a non-mouse pointerup give the page
-  transient user activation through `userActivationActive`. Enter activates a
+  transient user activation through `userActivationActive`. The bridge also
+  keeps CSS interaction state: `activePointerTarget` holds the pressed
+  target until pointerup (Tab clears it), `activeKeyTarget` holds the
+  element while spacebar is held down on a focused control (cleared on keyup
+  or Tab), and `focusFromPointer` is true during the focus a pointer press
+  starts, so `:focus-visible` stays false there. `:active` matches the
+  pointer target, its element ancestors, its label control and the active
+  key target. Enter activates a
   button, link, summary or button-like input on keydown, and Space on keyup; a
   prevented keydown blocks both. A right click sends `auxclick` and
   `contextmenu` on release. Tab skips an element with `hidden` or `inert`

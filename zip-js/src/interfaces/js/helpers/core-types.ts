@@ -338,7 +338,8 @@ export var DIRECTIONLESS_INPUT_TYPES = {
   image: true,
 };
 
-export var PSEUDO_TOKEN = /:(invalid|valid|read-only|read-write)(?![-\w(])/;
+export var PSEUDO_TOKEN =
+  /:(invalid|valid|read-only|read-write|active|focus-visible|focus)(?![-\w(])/i;
 
 export var LANG_TOKEN = /:lang\(([^)]*)\)/i;
 
@@ -418,7 +419,11 @@ export function parsePseudoSelector(selector: string) {
   if (match !== null) {
     var base = (text.slice(0, match.index) + text.slice(match.index + match[0].length)).trim();
     if (topLevelMatch(base, PSEUDO_TOKEN) !== null) return null;
-    return { base: base === '' ? '*' : base, pseudo: match[1], argument: '' };
+    return {
+      base: base === '' ? '*' : base,
+      pseudo: String(match[1]).toLowerCase(),
+      argument: '',
+    };
   }
   match = topLevelMatch(text, LANG_TOKEN);
   if (match !== null) {
