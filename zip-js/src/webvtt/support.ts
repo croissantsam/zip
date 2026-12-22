@@ -55,13 +55,43 @@ export function defineElementAttribute(
   getter: (this: unknown) => unknown,
   setter?: (this: unknown, value: unknown) => void,
 ): void {
+  const existing = Object.getOwnPropertyDescriptor(proto, name);
+  if (existing === undefined) {
+    const track = (globalThis as unknown as { HTMLTrackElement?: { prototype?: object } }).HTMLTrackElement;
+    if (track === undefined || track.prototype !== proto) {
+      return;
+    }
+  }
+  const forTrack = function (this: unknown): boolean {
+    return (
+      this !== null &&
+      typeof this === 'object' &&
+      (this as { localName?: unknown }).localName === 'track'
+    );
+  };
   const descriptor: PropertyDescriptor = {
-    get: getter,
+    get: function (this: unknown) {
+      if (forTrack.call(this)) {
+        return getter.call(this);
+      }
+      if (existing !== undefined && typeof existing.get === 'function') {
+        return existing.get.call(this);
+      }
+      return undefined;
+    },
     enumerable: true,
     configurable: true,
   };
   if (setter !== undefined) {
-    descriptor.set = setter;
+    descriptor.set = function (this: unknown, value: unknown) {
+      if (forTrack.call(this)) {
+        setter.call(this, value);
+        return;
+      }
+      if (existing !== undefined && typeof existing.set === 'function') {
+        existing.set.call(this, value);
+      }
+    };
   }
   Object.defineProperty(proto, name, descriptor);
 }
