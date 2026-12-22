@@ -877,6 +877,5 @@ skip svg/text/reftests/textpath-side-right-subpaths-ref.svg @wpt.svg 0 tests, 0 
 skip svg/text/reftests/tspan-opacity-mixed-direction-ref.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail svg/text/scripted/range-getboundingclientrect-scaled.html @svg observed failure
 skip svg/text/scripted/reattach-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail svg/text/scripted/text-geometry-in-transformed-group.html @svg observed failure
 skip svg/types/helper-SVGElement.ownerSVGElement-02.svg @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip svg/types/scripted/svglength-value-access-when-in-detached-document-crash.html @wpt.svg 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

@@ -93,7 +93,7 @@ WebDriver fail or skip with a recorded reason:
 | `webxr/` | 174 | 2 | 172 | 0 | 0 | 172 | 0.5 % |
 | `core-aam/` | 169 | 0 | 169 | 0 | 0 | 169 | 0.5 % |
 | `intersection-observer/` | 164 | 1 | 162 | 1 | 0 | 163 | 0.5 % |
-| `web-animations/` | 162 | 25 | 119 | 18 | 0 | 137 | 0.4 % |
+| `web-animations/` | 162 | 26 | 118 | 18 | 0 | 136 | 0.4 % |
 | `selection/` | 157 | 33 | 104 | 20 | 0 | 124 | 0.4 % |
 | `infrastructure/` | 150 | 13 | 81 | 56 | 0 | 137 | 0.4 % |
 | `resource-timing/` | 142 | 12 | 130 | 0 | 0 | 130 | 0.4 % |

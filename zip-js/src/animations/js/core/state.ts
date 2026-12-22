@@ -2,6 +2,21 @@ import type { AnimationInstance, BasicElement, TransitionRecord } from './types'
 
 export var SVG_NS = 'http://www.w3.org/2000/svg';
 export var WA = new WeakMap<object, AnimationInstance[]>();
+export var EVER_ANIMATED = new WeakMap<object, Set<string>>();
+export var ANIMATION_VERSION = 0;
+export function bumpAnimationVersion() {
+  ANIMATION_VERSION++;
+}
+export function rememberAnimatedProperties(element: unknown, byProperty: unknown) {
+  if (element === null || element === undefined || typeof element !== 'object') return;
+  if (byProperty === null || byProperty === undefined || typeof byProperty !== 'object') return;
+  var set = EVER_ANIMATED.get(element as object);
+  if (set === undefined) {
+    set = new Set<string>();
+    EVER_ANIMATED.set(element as object, set);
+  }
+  for (var key in byProperty as Record<string, unknown>) set.add(key);
+}
 export var TRANSITIONS = new WeakMap<object, TransitionRecord[]>();
 export var LAST = new WeakMap<object, Record<string, string>>();
 export var CSS_START = new WeakMap<object, Record<string, number>>();

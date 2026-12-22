@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "dom-tree"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "html5lib-parser",
 ]

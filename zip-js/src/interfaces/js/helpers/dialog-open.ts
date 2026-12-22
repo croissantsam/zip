@@ -104,11 +104,13 @@ export function performCommand(button: El) {
     }
   }
   if (target.localName === 'input' && (name === 'step-up' || name === 'step-down')) {
-    var stepper = target as unknown as { stepUp?: (n: number) => void; stepDown?: (n: number) => void };
+    var stepper = target as unknown as {
+      stepUp?: (n: number) => void;
+      stepDown?: (n: number) => void;
+    };
     try {
       if (name === 'step-up' && typeof stepper.stepUp === 'function') stepper.stepUp(1);
-      else if (name === 'step-down' && typeof stepper.stepDown === 'function')
-        stepper.stepDown(1);
+      else if (name === 'step-down' && typeof stepper.stepDown === 'function') stepper.stepDown(1);
     } catch (error) {
       // An input that does not support stepping ignores the command.
     }

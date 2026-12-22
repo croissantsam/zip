@@ -6583,7 +6583,6 @@ fail css/cssom-view/Screen-pixelDepth-Screen-colorDepth001.html @wpt.css 2 tests
 fail css/cssom-view/background-change-during-smooth-scroll.html @wpt.css 1 tests, 0 passed, 0 failed, 1 timed out, 0.2s
 fail css/cssom-view/checkVisibility.html @wpt.css 21 tests, 0 passed, 21 failed, 0 timed out, 0.2s
 fail css/cssom-view/client-props-input.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail css/cssom-view/client-props-root.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/cssom-view/client-scroll-props-input.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail css/cssom-view/cssom-geometryutils-connected-callback.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail css/cssom-view/cssom-geometryutils-convertPointFromNode.html @wpt.css 20 tests, 0 passed, 20 failed, 0 timed out, 0.1s
@@ -6603,7 +6602,6 @@ fail css/cssom-view/cssom-getBoxQuads-001.html @wpt.css 6 tests, 0 passed, 6 fai
 fail css/cssom-view/cssom-getBoxQuads-002.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/cssom-view/cssom-view-img-attributes-001.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.1s
 fail css/cssom-view/cssom-view-window-screen-interface.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
-fail css/cssom-view/detached-element-geometry.window.js @wpt.css 13 tests, 1 passed, 12 failed, 0 timed out, 0.1s
 fail css/cssom-view/dom-element-scroll.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/cssom-view/element-scroll-arguments.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/cssom-view/element-scroll-promise-after-removal.html @wpt.css 5 tests, 0 passed, 0 failed, 0 timed out, 0.2s
@@ -6640,7 +6638,6 @@ fail css/cssom-view/elementsFromPoint-svg-text.html @wpt.css 4 tests, 0 passed, 
 fail css/cssom-view/elementsFromPoint-svg.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail css/cssom-view/elementsFromPoint-table.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/cssom-view/elementsFromPoint.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.3s
-fail css/cssom-view/focused-text-field-resize-does-not-scroll-viewport.html @wpt.css 2 tests, 0 passed, 1 failed, 1 timed out, 0.2s
 fail css/cssom-view/getBoundingClientRect-content-visibility-hidden.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail css/cssom-view/getBoundingClientRect-empty-inline-002.html @wpt.css 4 tests, 2 passed, 2 failed, 0 timed out, 0.2s
 fail css/cssom-view/getBoundingClientRect-newline.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
@@ -6668,12 +6665,10 @@ fail css/cssom-view/offsetParent-body-and-html.html @wpt.css 6 tests, 0 passed, 
 fail css/cssom-view/offsetParent-fixed.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail css/cssom-view/offsetParent_element_test.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail css/cssom-view/offsetTop-offsetLeft-with-zoom.html @wpt.css 2 tests, 1 passed, 1 failed, 0 timed out, 0.1s
-fail css/cssom-view/offsetTopLeft-border-box.html @wpt.css 28 tests, 0 passed, 28 failed, 0 timed out, 0.6s
 fail css/cssom-view/offsetTopLeft-leading-space-inline.html @wpt.css not triaged
 fail css/cssom-view/offsetTopLeft-table-caption.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/cssom-view/offsetTopLeft-trailing-space-inline.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail css/cssom-view/offsetTopLeftInScrollableParent.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
-fail css/cssom-view/outer-svg.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail css/cssom-view/parsing/scroll-behavior-computed.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail css/cssom-view/parsing/scroll-behavior-valid.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail css/cssom-view/position-sticky-root-scroller-with-scroll-behavior.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
@@ -6703,7 +6698,6 @@ fail css/cssom-view/scroll-no-layout-box.html @wpt.css 1 tests, 0 passed, 1 fail
 fail css/cssom-view/scroll-offsets-fractional-zoom.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail css/cssom-view/scroll-overflow-clip-quirks-001.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/cssom-view/scroll-overflow-clip-quirks-002.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail css/cssom-view/scroll-position-root-child-ib-split-insertion.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/cssom-view/scroll-width-with-over-constrained-block-in-inline.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail css/cssom-view/scroll-zoom.html @wpt.css 3 tests, 1 passed, 2 failed, 0 timed out, 0.2s
 fail css/cssom-view/scrollIntoView-align-scrollport-covering-child.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
@@ -6738,14 +6732,12 @@ fail css/cssom-view/scrollIntoView-vertical-lr-writing-mode-and-rtl-direction.ht
 fail css/cssom-view/scrollIntoView-vertical-lr-writing-mode.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
 fail css/cssom-view/scrollIntoView-vertical-rl-writing-mode.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
 fail css/cssom-view/scrollLeft-of-scroller-with-wider-scrollbar.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail css/cssom-view/scrollLeftTop.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail css/cssom-view/scrollParent-quirks-mode.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail css/cssom-view/scrollParent-shadow-tree.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/cssom-view/scrollParent.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/cssom-view/scrollTo-after-focusing-text-field.html @wpt.css 2 tests, 0 passed, 1 failed, 1 timed out, 0.2s
 fail css/cssom-view/scrollWidthHeight-child-border-within-padding.tentative.html @wpt.css 5 tests, 0 passed, 5 failed, 0 timed out, 0.1s
 fail css/cssom-view/scrollWidthHeight-flex-column-padding-001.html @wpt.css 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-fail css/cssom-view/scrollWidthHeight-negative-margin-001.html @wpt.css 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
 fail css/cssom-view/scrollWidthHeight-negative-margin-002.html @wpt.css 200 tests, 0 passed, 200 failed, 0 timed out, 0.9s
 fail css/cssom-view/scrollWidthHeight-not-scrollable-fractional-zoom.html @wpt.css not triaged
 fail css/cssom-view/scrollWidthHeight-overflow-visible-margin-collapsing.html @wpt.css not triaged

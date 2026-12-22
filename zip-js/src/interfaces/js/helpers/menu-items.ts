@@ -52,12 +52,7 @@ function radioScope(element: El): El | null {
   while (current !== null && current !== undefined) {
     if (current.nodeType === 1) {
       var name = current.localName;
-      if (
-        name === 'fieldset' ||
-        name === 'menulist' ||
-        name === 'menu' ||
-        name === 'menubar'
-      ) {
+      if (name === 'fieldset' || name === 'menulist' || name === 'menu' || name === 'menubar') {
         return current;
       }
       last = current;
@@ -129,7 +124,12 @@ export function menuItemSubmenu(element: El): El | null {
   var children = parent.childNodes;
   for (var index = 0; children !== undefined && index < children.length; index++) {
     var child = children[index] as unknown as El;
-    if (child !== null && child !== undefined && child.nodeType === 1 && child.localName === 'menulist') {
+    if (
+      child !== null &&
+      child !== undefined &&
+      child.nodeType === 1 &&
+      child.localName === 'menulist'
+    ) {
       return child;
     }
   }

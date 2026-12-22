@@ -563,6 +563,47 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       if (hlNormalized !== null) items[hlPos]!.value = hlNormalized;
     }
   }
+  if (
+    element.namespaceURI !== SVG_NS &&
+    typeof zipHost.__zipSvgAnimatedValue === 'function' &&
+    typeof (zipHost as unknown as { __zipAnimatedPropertyNames?: unknown })
+      .__zipAnimatedPropertyNames === 'function'
+  ) {
+    var animatedNames = (
+      zipHost as unknown as { __zipAnimatedPropertyNames: (target: Element) => string[] }
+    ).__zipAnimatedPropertyNames(element);
+    if (animatedNames && animatedNames.length > 0) {
+      for (var an = 0; an < animatedNames.length; an++) {
+        var animLoopName = animatedNames[an]!;
+        if (
+          SVG_DEFS[animLoopName] !== undefined ||
+          animLoopName === 'display' ||
+          animLoopName === 'position' ||
+          animLoopName === 'float'
+        ) {
+          continue;
+        }
+        var animExisting = find(items, animLoopName);
+        if (animExisting === -1) {
+          var animInitial = initialAnimatedValue(animLoopName);
+          if (animInitial !== null) put(items, animLoopName, animInitial, false);
+          animExisting = find(items, animLoopName);
+        }
+        try {
+          var animLoopRaw = zipHost.__zipSvgAnimatedValue(element, animLoopName);
+          if (
+            animLoopRaw !== null &&
+            animLoopRaw !== undefined &&
+            String(animLoopRaw).trim() !== ''
+          ) {
+            if (animExisting === -1 || !items[animExisting]!.important) {
+              put(items, animLoopName, String(animLoopRaw).trim(), false);
+            }
+          }
+        } catch (error) {}
+      }
+    }
+  }
   var svgAnimated = svgBlockState(element, inline, SVG_DEFS, elementHasAnimations);
   var needsSvgBlock = svgAnimated.needs;
   var animatedProperties = svgAnimated.properties;
@@ -635,6 +676,30 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   }
   if (S.SNAPSHOT_SHEETS !== null) S.SNAPSHOT_SHEETS.set(element, items);
   return items;
+}
+
+var INITIAL_ANIMATED_VALUES: Record<string, string> = {
+  left: 'auto',
+  right: 'auto',
+  top: 'auto',
+  bottom: 'auto',
+  margin: '0px',
+  'margin-top': '0px',
+  'margin-right': '0px',
+  'margin-bottom': '0px',
+  'margin-left': '0px',
+  'padding-top': '0px',
+  'padding-right': '0px',
+  'padding-bottom': '0px',
+  'padding-left': '0px',
+  opacity: '1',
+  transform: 'none',
+  'z-index': 'auto',
+};
+
+function initialAnimatedValue(name: string): string | null {
+  var value = INITIAL_ANIMATED_VALUES[name];
+  return value === undefined ? null : value;
 }
 
 export function nodeKey(node: Node | null | undefined): number {
@@ -712,6 +777,17 @@ export function computedCacheKey(element: Element): string {
     try {
       var smilKey = zipHost.__zipSmilCacheKey(element);
       if (smilKey !== '') parts.push(smilKey as string);
+    } catch (error) {}
+  }
+  if (
+    typeof (zipHost as unknown as { __zipAnimationCacheKey?: unknown }).__zipAnimationCacheKey ===
+    'function'
+  ) {
+    try {
+      var animationKey = (
+        zipHost as unknown as { __zipAnimationCacheKey: (target: Element) => string }
+      ).__zipAnimationCacheKey(element);
+      if (animationKey !== '') parts.push(animationKey as string);
     } catch (error) {}
   }
   var node: Node | null = element.parentNode;

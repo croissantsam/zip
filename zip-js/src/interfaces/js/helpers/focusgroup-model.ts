@@ -23,9 +23,12 @@ var BEHAVIORS: Record<string, { inline: boolean; block: boolean; wrap: boolean }
 };
 
 export function parseFocusgroup(value: string): FocusgroupTokens | null {
-  var parts = value.toLowerCase().split(/[\t\n\f\r ]+/).filter(function (part) {
-    return part !== '';
-  });
+  var parts = value
+    .toLowerCase()
+    .split(/[\t\n\f\r ]+/)
+    .filter(function (part) {
+      return part !== '';
+    });
   if (parts.length === 0) return null;
   // `none` anywhere in the token list opts the subtree out, even first.
   if (parts.indexOf('none') !== -1) {

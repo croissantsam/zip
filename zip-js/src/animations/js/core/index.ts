@@ -18,7 +18,12 @@ import {
 } from './values';
 import { cssKeyframesFor, expandAnimationShorthand, stylesheetAnimationMap } from './keyframes';
 import { installTransitionHook } from './transitions';
-import { defineAnimationAccessors, installAnimate } from './web-animations';
+import {
+  animationCacheKey,
+  animatedPropertyNames,
+  defineAnimationAccessors,
+  installAnimate,
+} from './web-animations';
 import { animatedValue } from './svg-hook';
 
 installAnimHook(
@@ -31,6 +36,10 @@ installAnimHook(
 );
 
 (zipHost as unknown as { __zipSvgAnimatedValue: unknown }).__zipSvgAnimatedValue = animatedValue;
+(zipHost as unknown as { __zipAnimationCacheKey: unknown }).__zipAnimationCacheKey =
+  animationCacheKey;
+(zipHost as unknown as { __zipAnimatedPropertyNames: unknown }).__zipAnimatedPropertyNames =
+  animatedPropertyNames;
 (zipHost as unknown as { __zipElementHasAnimations: unknown }).__zipElementHasAnimations =
   function (element: object) {
     if (WA.get(element) !== undefined) return true;

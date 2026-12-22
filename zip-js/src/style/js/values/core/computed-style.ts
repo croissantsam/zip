@@ -44,6 +44,10 @@ export interface UnitValue {
   unit: string;
 }
 
+export function CSSNumericValue() {
+  throw new TypeError('Illegal constructor');
+}
+
 export interface StyleMap {
   _element?: Element;
 }

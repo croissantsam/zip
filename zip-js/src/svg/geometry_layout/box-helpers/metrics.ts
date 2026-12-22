@@ -4,7 +4,7 @@ import type { RectList, SvgGeometryAPI, TreeNode } from './types';
 import { API, HTML_NS, MATHML_NS, SVG_NS } from './context';
 import { parseLength, styleValue } from './style';
 import { viewportRect } from './viewport';
-import { inSkippedSubtree, layoutDocumentBoxes } from './layout';
+import { SCROLL, inSkippedSubtree, layoutDocumentBoxes, scrollsOverflow } from './layout';
 import { imageNaturalSize } from '../../../shared/image-natural-size';
 export function clientRect(x: number, y: number, width: number, height: number) {
   return {
@@ -56,6 +56,36 @@ export function transformedRect(
 }
 export function boxOf(x: number, y: number, width: number, height: number) {
   return { x: x, y: y, width: width, height: height };
+}
+function scrolledRect(
+  element: TreeNode,
+  box: { x: number; y: number; width: number; height: number },
+) {
+  if (styleValue(element, 'position').toLowerCase() === 'fixed') return box;
+  var dx = 0;
+  var dy = 0;
+  var node = element.parentElement || (element.parentNode as TreeNode | null);
+  var doc = element.ownerDocument as unknown as {
+    documentElement?: TreeNode | null;
+    scrollingElement?: TreeNode | null;
+  } | null;
+  while (node !== null && node !== undefined && node.nodeType === 1) {
+    if (scrollsOverflow(node)) {
+      if (doc && (node === doc.scrollingElement || node === doc.documentElement)) {
+        dx += Number((globalThis as unknown as { scrollX?: number }).scrollX) || 0;
+        dy += Number((globalThis as unknown as { scrollY?: number }).scrollY) || 0;
+      } else {
+        var state = SCROLL.get(node);
+        if (state !== undefined) {
+          dx += state.left || 0;
+          dy += state.top || 0;
+        }
+      }
+    }
+    node = node.parentElement || (node.parentNode as TreeNode | null);
+  }
+  if (dx === 0 && dy === 0) return box;
+  return boxOf(box.x - dx, box.y - dy, box.width, box.height);
 }
 export function elementClientRect(element: TreeNode) {
   if (element.isConnected !== true) return null;
@@ -114,7 +144,7 @@ export function elementClientRect(element: TreeNode) {
         }
       }
     }
-    return resultBox;
+    return scrolledRect(element, resultBox);
   }
   if (element.namespaceURI !== SVG_NS) return null;
   if (typeof element.getBBox !== 'function') return null;
@@ -127,13 +157,16 @@ export function elementClientRect(element: TreeNode) {
       | number[]
       | null = element.getScreenCTM();
     if (matrix !== null && matrix !== undefined) {
-      return transformedRect(
-        local,
-        matrix as unknown as { a: number; b: number; c: number; d: number; e: number; f: number },
+      return scrolledRect(
+        element,
+        transformedRect(
+          local,
+          matrix as unknown as { a: number; b: number; c: number; d: number; e: number; f: number },
+        ),
       );
     }
   }
-  return local;
+  return scrolledRect(element, local);
 }
 export var previousRect = Object.getOwnPropertyDescriptor(
   Element.prototype,
@@ -203,8 +236,15 @@ export function offsetBox(element: TreeNode) {
   var top = rect.top;
   if (parent && typeof parent.getBoundingClientRect === 'function') {
     var prect = parent.getBoundingClientRect();
-    left -= prect.left + (parent.clientLeft || 0);
-    top -= prect.top + (parent.clientTop || 0);
+    // An inline offset parent measures from its border edge; a block one from
+    // its padding edge.
+    if (styleValue(parent, 'display').toLowerCase() === 'inline') {
+      left -= prect.left;
+      top -= prect.top;
+    } else {
+      left -= prect.left + (parent.clientLeft || 0);
+      top -= prect.top + (parent.clientTop || 0);
+    }
   }
   return { left: left, top: top, width: rect.width, height: rect.height };
 }
@@ -270,9 +310,18 @@ export function clientSize(element: TreeNode, axis: string) {
       }
     }
   }
-  var box = elementClientRect(element);
-  if (box === null) return 0;
-  return Math.round(box[axis as keyof typeof box]! || 0);
+  var layoutBox = layoutDocumentBoxes(element).get(element);
+  if (layoutBox === undefined) return 0;
+  // A table reports its border box here: its client size matches its offset
+  // size in the cssom-view cases.
+  if (element.localName === 'table') {
+    return Math.round(axis === 'width' ? layoutBox.width : layoutBox.height);
+  }
+  var paddingBox = layoutBox.paddingBox;
+  if (paddingBox !== undefined && paddingBox !== null) {
+    return Math.round(axis === 'width' ? paddingBox.width : paddingBox.height);
+  }
+  return Math.round(axis === 'width' ? layoutBox.width : layoutBox.height);
 }
 ['clientWidth', 'clientHeight'].forEach(function (name) {
   var axis = name === 'clientWidth' ? 'width' : 'height';
@@ -284,153 +333,199 @@ export function clientSize(element: TreeNode, axis: string) {
     },
   });
 });
+['clientLeft', 'clientTop'].forEach(function (name) {
+  var axis = name === 'clientLeft' ? 'left' : 'top';
+  Object.defineProperty(Element.prototype, name, {
+    configurable: true,
+    enumerable: true,
+    get: function () {
+      if (this === null || typeof this !== 'object' || this.nodeType !== 1) return 0;
+      var layoutBox = layoutDocumentBoxes(this).get(this);
+      if (layoutBox === undefined || !layoutBox.border) return 0;
+      return Math.round(layoutBox.border[axis as 'left' | 'top'] || 0);
+    },
+  });
+});
 
-export var SCROLL = new WeakMap();
-if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')) {
-  Object.defineProperty(Element.prototype, 'scrollTop', {
-    configurable: true,
-    enumerable: true,
-    get: function () {
-      var doc = this && this.ownerDocument;
-      if (
-        doc &&
-        (this === doc.documentElement || this === doc.scrollingElement) &&
-        typeof globalThis.scrollY === 'number'
-      ) {
-        return globalThis.scrollY;
-      }
-      var value = SCROLL.get(this);
-      return value && typeof value.top === 'number' ? value.top : 0;
-    },
-    set: function (value) {
-      var doc = this && this.ownerDocument;
-      if (
-        doc &&
-        (this === doc.documentElement || this === doc.scrollingElement) &&
-        typeof globalThis.scrollTo === 'function'
-      ) {
-        void globalThis.scrollTo(
-          typeof globalThis.scrollX === 'number' ? globalThis.scrollX : 0,
-          Number(value) || 0,
-        );
-        return;
-      }
-      var state = SCROLL.get(this) || { top: 0, left: 0 };
-      state.top = Number(value) || 0;
-      SCROLL.set(this, state);
-    },
-  });
+function scrollsReversed(element: unknown, horizontal: boolean): boolean {
+  if (element === null || typeof element !== 'object' || (element as TreeNode).nodeType !== 1) {
+    return false;
+  }
+  var node = element as TreeNode;
+  var writingMode = styleValue(node, 'writing-mode').toLowerCase();
+  var direction = styleValue(node, 'direction').toLowerCase();
+  var verticalWriting =
+    writingMode === 'vertical-rl' ||
+    writingMode === 'vertical-lr' ||
+    writingMode === 'sideways-rl' ||
+    writingMode === 'sideways-lr';
+  if (horizontal) {
+    if (verticalWriting) {
+      return writingMode === 'vertical-rl' || writingMode === 'sideways-rl';
+    }
+    return direction === 'rtl';
+  }
+  if (writingMode === 'sideways-lr') return true;
+  return verticalWriting && direction === 'rtl';
 }
-if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft')) {
-  Object.defineProperty(Element.prototype, 'scrollLeft', {
-    configurable: true,
-    enumerable: true,
-    get: function () {
-      var doc = this && this.ownerDocument;
-      if (
-        doc &&
-        (this === doc.documentElement || this === doc.scrollingElement) &&
-        typeof globalThis.scrollX === 'number'
-      ) {
-        return globalThis.scrollX;
-      }
-      var value = SCROLL.get(this);
-      return value && typeof value.left === 'number' ? value.left : 0;
-    },
-    set: function (value) {
-      var doc = this && this.ownerDocument;
-      if (
-        doc &&
-        (this === doc.documentElement || this === doc.scrollingElement) &&
-        typeof globalThis.scrollTo === 'function'
-      ) {
-        void globalThis.scrollTo(
-          Number(value) || 0,
-          typeof globalThis.scrollY === 'number' ? globalThis.scrollY : 0,
-        );
-        return;
-      }
-      var state = SCROLL.get(this) || { top: 0, left: 0 };
-      state.left = Number(value) || 0;
-      SCROLL.set(this, state);
-    },
-  });
+function clampScroll(element: unknown, horizontal: boolean, value: unknown): number {
+  var number = Number(value);
+  if (!isFinite(number)) number = 0;
+  var max = Math.max(
+    0,
+    scrollSize(element as TreeNode, horizontal) -
+      clientSize(element as TreeNode, horizontal ? 'width' : 'height'),
+  );
+  if (scrollsReversed(element, horizontal)) return Math.min(0, Math.max(-max, number));
+  return Math.min(max, Math.max(0, number));
 }
-export function scrollExtent(element: TreeNode, axis: string) {
-  var row = tableRow(element);
-  var own = row.get(element);
-  if (!own) return 0;
-  return { x: own.x, y: own.y, width: 0, height: 0 };
-}
-export function tableRow(element: TreeNode) {
-  return new Map();
-}
+Object.defineProperty(Element.prototype, 'scrollTop', {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    var doc = this && this.ownerDocument;
+    if (
+      doc &&
+      (this === doc.documentElement || this === doc.scrollingElement) &&
+      typeof globalThis.scrollY === 'number'
+    ) {
+      return globalThis.scrollY;
+    }
+    var value = SCROLL.get(this);
+    return value && typeof value.top === 'number' ? value.top : 0;
+  },
+  set: function (value) {
+    var doc = this && this.ownerDocument;
+    var clamped = clampScroll(this, false, value);
+    if (
+      doc &&
+      (this === doc.documentElement || this === doc.scrollingElement) &&
+      typeof globalThis.scrollTo === 'function'
+    ) {
+      void globalThis.scrollTo(
+        typeof globalThis.scrollX === 'number' ? globalThis.scrollX : 0,
+        clamped,
+      );
+      return;
+    }
+    var state = SCROLL.get(this) || { top: 0, left: 0 };
+    state.top = clamped;
+    SCROLL.set(this, state);
+  },
+});
+Object.defineProperty(Element.prototype, 'scrollLeft', {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    var doc = this && this.ownerDocument;
+    if (
+      doc &&
+      (this === doc.documentElement || this === doc.scrollingElement) &&
+      typeof globalThis.scrollX === 'number'
+    ) {
+      return globalThis.scrollX;
+    }
+    var value = SCROLL.get(this);
+    return value && typeof value.left === 'number' ? value.left : 0;
+  },
+  set: function (value) {
+    var doc = this && this.ownerDocument;
+    var clamped = clampScroll(this, true, value);
+    if (
+      doc &&
+      (this === doc.documentElement || this === doc.scrollingElement) &&
+      typeof globalThis.scrollTo === 'function'
+    ) {
+      void globalThis.scrollTo(
+        clamped,
+        typeof globalThis.scrollY === 'number' ? globalThis.scrollY : 0,
+      );
+      return;
+    }
+    var state = SCROLL.get(this) || { top: 0, left: 0 };
+    state.left = clamped;
+    SCROLL.set(this, state);
+  },
+});
 export function scrollSize(element: TreeNode, horizontal: boolean) {
-  var origin = layoutDocumentBoxes(element).get(element);
-  var baseWidth = origin !== undefined ? origin.width : 0;
-  var baseHeight = origin !== undefined ? origin.height : 0;
+  var boxes = layoutDocumentBoxes(element);
+  var own = boxes.get(element);
+  var paddingBox = own !== undefined && own.paddingBox !== undefined ? own.paddingBox : null;
+  var originX = paddingBox !== null ? paddingBox.x : own !== undefined ? own.x : 0;
+  var originY = paddingBox !== null ? paddingBox.y : own !== undefined ? own.y : 0;
+  var baseWidth = paddingBox !== null ? paddingBox.width : own !== undefined ? own.width : 0;
+  var baseHeight = paddingBox !== null ? paddingBox.height : own !== undefined ? own.height : 0;
   var extent = 0;
   var all: ArrayLike<TreeNode> =
     typeof element.querySelectorAll === 'function' ? element.querySelectorAll('*') : [];
   for (var index = 0; index < all.length; index++) {
-    var childBox = elementClientRect(all[index]!);
-    if (childBox === null) continue;
+    var childBox = boxes.get(all[index]!);
+    if (childBox === undefined) continue;
     if (horizontal) {
-      var right = childBox.x + childBox.width;
-      var left = origin !== undefined ? origin.x : 0;
-      if (right - left > extent) extent = right - left;
+      var right = childBox.x + childBox.width - originX;
+      if (right > extent) extent = right;
     } else {
-      var bottom = childBox.y + childBox.height;
-      var top = origin !== undefined ? origin.y : 0;
-      if (bottom - top > extent) extent = bottom - top;
+      var bottom = childBox.y + childBox.height - originY;
+      if (bottom > extent) extent = bottom;
     }
   }
+  var padRight = own !== undefined && own.padding ? own.padding.right : 0;
+  var padBottom = own !== undefined && own.padding ? own.padding.bottom : 0;
+  var doc = element.ownerDocument as unknown as {
+    documentElement?: TreeNode | null;
+    scrollingElement?: TreeNode | null;
+  } | null;
+  var root = !!(doc && (element === doc.scrollingElement || element === doc.documentElement));
+  if (root) {
+    var widthBasis = (globalThis as unknown as { innerWidth?: number }).innerWidth || 1024;
+    var heightBasis = (globalThis as unknown as { innerHeight?: number }).innerHeight || 768;
+    padRight += parseLength(styleValue(element, 'padding-right'), widthBasis) || 0;
+    padBottom += parseLength(styleValue(element, 'padding-bottom'), heightBasis) || 0;
+    var baseWidthRoot = Math.max(baseWidth, extent);
+    var baseHeightRoot = Math.max(baseHeight, extent);
+    return horizontal ? baseWidthRoot + padRight : baseHeightRoot + padBottom;
+  }
+  if (extent > 0) extent += horizontal ? padRight : padBottom;
   return Math.max(horizontal ? baseWidth : baseHeight, extent);
 }
-if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollWidth')) {
-  Object.defineProperty(Element.prototype, 'scrollWidth', {
-    configurable: true,
-    enumerable: true,
-    get: function () {
-      return scrollSize(this, true);
-    },
-  });
-}
-if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')) {
-  Object.defineProperty(Element.prototype, 'scrollHeight', {
-    configurable: true,
-    enumerable: true,
-    get: function () {
-      return scrollSize(this, false);
-    },
-  });
-}
-if (!Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')) {
-  Object.defineProperty(Element.prototype, 'scrollIntoView', {
-    configurable: true,
-    enumerable: true,
-    writable: true,
-    value: function () {
-      if (this === null || typeof this !== 'object' || this.nodeType !== 1) return;
-      var rect = elementClientRect(this);
-      if (rect === null) return;
-      var node = this.parentNode;
-      while (node !== null && node !== undefined && node.nodeType === 1) {
-        var overflow = styleValue(node, 'overflow');
-        if (overflow === '') overflow = styleValue(node, 'overflow-y');
-        if (/auto|scroll|hidden/.test(overflow)) {
-          var ancestor = elementClientRect(node);
-          if (ancestor !== null) {
-            var state = SCROLL.get(node) || { top: 0, left: 0 };
-            state.top = rect.y - ancestor.y;
-            SCROLL.set(node, state);
-          }
+Object.defineProperty(Element.prototype, 'scrollWidth', {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    return scrollSize(this, true);
+  },
+});
+Object.defineProperty(Element.prototype, 'scrollHeight', {
+  configurable: true,
+  enumerable: true,
+  get: function () {
+    return scrollSize(this, false);
+  },
+});
+Object.defineProperty(Element.prototype, 'scrollIntoView', {
+  configurable: true,
+  enumerable: true,
+  writable: true,
+  value: function () {
+    if (this === null || typeof this !== 'object' || this.nodeType !== 1) return;
+    var rect = elementClientRect(this);
+    if (rect === null) return;
+    var node = this.parentNode;
+    while (node !== null && node !== undefined && node.nodeType === 1) {
+      var overflow = styleValue(node, 'overflow');
+      if (overflow === '') overflow = styleValue(node, 'overflow-y');
+      if (/auto|scroll|hidden/.test(overflow)) {
+        var ancestor = elementClientRect(node);
+        if (ancestor !== null) {
+          var state = SCROLL.get(node) || { top: 0, left: 0 };
+          state.top = rect.y - ancestor.y;
+          SCROLL.set(node, state);
         }
-        node = node.parentNode;
       }
-    },
-  });
-}
+      node = node.parentNode;
+    }
+  },
+});
 
 API.styleValue = styleValue as unknown as SvgGeometryAPI['styleValue'];
 API.parseCssLength = parseLength;

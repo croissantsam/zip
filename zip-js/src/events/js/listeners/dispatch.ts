@@ -144,10 +144,7 @@ export function invoke(
       // click would call `click()` again on the same button and be refused.
       var clickInProgress =
         zipHost.__zipClickInProgress !== null && zipHost.__zipClickInProgress !== undefined;
-      if (
-        !clickInProgress &&
-        typeof zipHost.__zipPerformMicrotaskCheckpoint === 'function'
-      ) {
+      if (!clickInProgress && typeof zipHost.__zipPerformMicrotaskCheckpoint === 'function') {
         try {
           zipHost.__zipPerformMicrotaskCheckpoint();
         } catch (ignored) {}

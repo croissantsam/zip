@@ -68,7 +68,7 @@ const LAZY_GETTERS: &str = r#"(function (zipHost) {
   install('Element', [
     'getBoundingClientRect', 'getClientRects', 'offsetParent',
     'offsetTop', 'offsetLeft', 'offsetWidth', 'offsetHeight',
-    'clientWidth', 'clientHeight'
+    'clientWidth', 'clientHeight', 'clientLeft', 'clientTop'
   ], false);
   install('Element', [
     'scrollTop', 'scrollLeft', 'scrollWidth', 'scrollHeight', 'scrollIntoView'

@@ -7,6 +7,37 @@ import { styleValue } from './style';
 import { flatElementChildren, frameViewportRect, makeSvgBox, viewportRect } from './viewport';
 import { layoutHtmlChildren, layoutSvgChildren } from './flow';
 export var LAYOUT_CACHE = new WeakMap();
+// Scroll offsets of the scroll containers of the document. The boxes of the
+// layout stay in document coordinates; elementClientRect subtracts these
+// offsets so a scrolled descendant moves relative to the viewport.
+export var SCROLL = new WeakMap<object, { top: number; left: number }>();
+export function scrollOf(element: TreeNode): { top: number; left: number } {
+  var doc = element.ownerDocument as unknown as {
+    documentElement?: TreeNode | null;
+    scrollingElement?: TreeNode | null;
+  } | null;
+  if (doc && (element === doc.scrollingElement || element === doc.documentElement)) {
+    return {
+      left: Number((globalThis as unknown as { scrollX?: number }).scrollX) || 0,
+      top: Number((globalThis as unknown as { scrollY?: number }).scrollY) || 0,
+    };
+  }
+  var state = SCROLL.get(element);
+  return state === undefined ? { left: 0, top: 0 } : { left: state.left || 0, top: state.top || 0 };
+}
+export function scrollsOverflow(element: TreeNode): boolean {
+  var doc = element.ownerDocument as unknown as {
+    documentElement?: TreeNode | null;
+    scrollingElement?: TreeNode | null;
+  } | null;
+  if (doc && (element === doc.scrollingElement || element === doc.documentElement)) return true;
+  var names = ['overflow', 'overflow-x', 'overflow-y'];
+  for (var index = 0; index < names.length; index++) {
+    var value = styleValue(element, names[index]!);
+    if (/(?:^|\s)(?:auto|scroll|hidden)(?:\s|$)/.test(value)) return true;
+  }
+  return false;
+}
 export var LAYOUT_ATTRS = [
   'width',
   'height',

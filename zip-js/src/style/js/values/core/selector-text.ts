@@ -7,9 +7,8 @@
 import { host as zipHost } from 'zip:host';
 
 export function canonicalSelector(text: string): string | null {
-  var parse = (
-    zipHost as unknown as { __zipParseSelector?: (selector: string) => unknown }
-  ).__zipParseSelector;
+  var parse = (zipHost as unknown as { __zipParseSelector?: (selector: string) => unknown })
+    .__zipParseSelector;
   if (typeof parse !== 'function') return String(text);
   var result = parse(String(text));
   return typeof result === 'string' ? result : null;

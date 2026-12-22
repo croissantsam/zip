@@ -11,29 +11,33 @@ animation progress are engine state; the shell sees pixels only through
 ## Where scroll-animations stands
 
 Taken from the record and the tree at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`
-on 2026-12-16:
+on 2026-12-22 (phase 0 is done; no phase 1 code has landed yet):
 
-- `scroll-animations/` holds 271 in-scope test files, all of them `Not run`:
-  the second-largest area with no runner, and 0.6 % of the remaining WPT
-  files. There is no `wpt.scroll-animations.expectations` file yet.
-- 234 of the 271 files are `testharness.js` cases and 37 are reftests. No
-  file carries `.https.`, so the harness's HTTPS skip
-  (`tests/tools/wpt-harness/src/discover.rs:95`) costs nothing here. The 22
-  crashtests carry neither a harness nor a reftest link, so they are outside
-  the scope rule and stay out of the count.
-- The harness already runs the area with no scroll-specific code:
-  `zip-wpt-harness` takes any suite-relative directory. Probe runs fail
-  early and fast (0.1–0.3 s per file):
-  - `scroll-timelines/constructor.html`: 0 of 10 —
-    `ScrollTimeline is not defined`;
-  - `view-timelines/view-timeline-range.html`: 0 of 7 —
-    `ViewTimeline is not defined`;
-  - `css/animation-timeline-parsing.html`: 20 of 69 — `animation-timeline`
-    is not a known property, so `element.style` refuses every value;
-  - `css/scroll-timeline-name-computed.html`: 1 of 13 —
-    `scroll-timeline doesn't seem to be supported in the computed style`;
-  - `animation-trigger/timeline-trigger-toggle.tentative.html`:
-    `target.getAnimations is not a function`.
+- **Phase 0 is complete.** `tests/zip-expectations/wpt.scroll-animations.expectations`
+  exists (293 lines, owner `@wpt.scroll-animations`), `scroll-animations` is
+  the first line of `tests/tools/longtail-areas.txt`, and the record in
+  [`conformance-status.md`](conformance-status.md) carries the row in both
+  tables: 271 files, 4 pass, 230 fail, 37 skip, 267 remaining.
+- The 4 passes are the four invalid-value parsing cases of
+  `animation-trigger/parsing/` (`timeline-trigger-*-range-*-invalid.tentative.html`);
+  every other in-scope file fails or skips.
+- No scroll-animation code exists yet: `zip-js/src/animations/js/core/web-animations.ts`
+  is still the 144-line SVG-oriented stub (no `KeyframeEffect`, no
+  `AnimationTimeline`, no `getAnimations`), `zip-js/src/style` has no
+  `scroll-timeline-*`/`view-timeline-*`/`animation-timeline` property, and
+  `CSSUnitValue`/`CSSNumericValue` are still missing (`CSSKeywordValue` exists in
+  `zip-js/src/style/js/values/core/install-03.ts`; `CSS.percent` is still the
+  canvas stub in `zip-js/src/canvas/color/install-globals.ts`).
+- Probes to rerun before phase 1, with Node on `PATH` (this machine's Node is
+  under `~/.nvm/versions/node/v24.15.0/bin`, otherwise the `zip-js` build
+  script stops with "could not run node"):
+  `cargo run -q -p zip-wpt-harness -- scroll-animations/scroll-timelines/constructor.html --out /tmp/probe.results --details`
+  and the same for `view-timelines/view-timeline-range.html`,
+  `css/animation-timeline-parsing.html`,
+  `css/scroll-timeline-name-computed.html` and
+  `animation-trigger/timeline-trigger-toggle.tentative.html`.
+- `docs/conformance-status.md` has an uncommitted edit from another task
+  (shadow-dom count); do not fold it into a scroll-animations commit.
 
 The files by directory, in scope (harness and reftest together):
 
@@ -433,16 +437,57 @@ each run before and after with `--chromium auto` on the filtered set.
 
 ## Work order
 
-| Step | Gate (run before and after) | Expectation |
-|---|---|---|
-| 0. Baseline | yes | `wpt.scroll-animations.expectations` exists, compare green |
-| 1. Geometry + typed values | probes in `scroll-timelines/` | failures name only missing classes |
-| 2. WAAPI model | `web-animations/` baseline + its timing dirs | document-timeline cases pass |
-| 3. ScrollTimeline + CSS table | `scroll-timelines/`, `css/*-parsing|computed*` | scroll-timeline files pass whole |
-| 4. ViewTimeline | `view-timelines/` | range/inset files pass |
-| 5. CSS integration | `css/` harness files | `getAnimations`/range files pass |
-| 6. Reftests | one reftest dir at a time, `--chromium` | pixel cases pass or skip with reason |
-| 7. Triggers | `animation-trigger/` | tentative files pass or name the qualifier |
+| Step | Status | Gate (run before and after) | Expectation |
+|---|---|---|---|
+| 0. Baseline | **done** (2026-12-22) | yes | `wpt.scroll-animations.expectations` exists, compare green |
+| 1. Geometry + typed values | **done** (2026-12-22) | probes in `scroll-timelines/` | failures name only missing classes |
+| 2. WAAPI model | in progress (core landed 2026-12-22) | `web-animations/` baseline + its timing dirs | document-timeline cases pass |
+| 3. ScrollTimeline + CSS table | todo | `scroll-timelines/`, `css/*-parsing|computed*` | scroll-timeline files pass whole |
+| 4. ViewTimeline | todo | `view-timelines/` | range/inset files pass |
+| 5. CSS integration | todo | `css/` harness files | `getAnimations`/range files pass |
+| 6. Reftests | todo | one reftest dir at a time, `--chromium` | pixel cases pass or skip with reason |
+| 7. Triggers | todo | `animation-trigger/` | tentative files pass or name the qualifier |
+
+## Next task: start phase 2 (the WAAPI timeline model)
+
+Phase 1 landed on 2026-12-22: `document.scrollingElement` already existed in
+`document-basics.ts`; the geometry helpers now clamp `scrollTop`/`scrollLeft`
+(negative ranges for `rtl` and the rl writing modes), apply ancestor scroll
+offsets in `elementClientRect`, read `client*` from the padding box, add
+`clientLeft`/`clientTop`, size scroll areas from padding and the root style,
+and define the scrolling accessors unconditionally. The lazy geometry list in
+`zip-js/src/svg/geometry.rs` now also covers `clientLeft`/`clientTop`.
+`CSSUnitValue`/`CSSKeywordValue` already existed; `CSSNumericValue` with
+`parse()`, the `percent` unit name, angle/time unit factories and the removal
+of the canvas `CSS.deg`/`CSS.percent` stubs complete the typed-value half.
+Checked on `css/cssom-view/scrollLeftTop.html` (fully passing),
+`client-props-root.html` (passing) and the full `scroll-animations` run
+(compare green, counts unchanged at 4 pass).
+
+Still open in phase 1, to pick up with the cases that need them: `offsetWidth`
+and `offsetLeft` read transformed border boxes rather than offset parents, and
+the root scroll area ignores `border` and quirks-mode body sizing.
+
+Phase 2 started on 2026-12-22: the stub is split into `timeline.ts`
+(`AnimationTimeline`, `DocumentTimeline`, `document.timeline`),
+`effect.ts` (`KeyframeEffect` with keyframes, `getComputedTiming`,
+`updateTiming`) and `animation.ts` (`Animation(effect, timeline)`, playback
+state, `ready`/`finished`, `Element.animate`, `getAnimations` on Document,
+Element and ShadowRoot). A full `web-animations` run moved the area from 3
+to 26 passing files (23 newly passing, no regression, 2,086 tests pass) and the
+expectations and record are updated. Finish notifications now clamp the current
+time, resolve the finished promise, and fire `finish` as a later task; cancel
+fires `cancel` as a microtask. The animation state machine now follows
+the pending play/pause tasks, pending playback rate, hold time and cancel/ready
+and finished promises; `Animation` has a minimal event target for `cancel`. Still open in phase 2: `ShadowRoot`/`subtree`
+getAnimations edge cases, CSS animations in `getAnimations`, events, and
+feeding script animations into the computed style of HTML properties. The `web-animations/` baseline already exists
+(`tests/zip-expectations/wpt.web-animations.expectations`), so the gate is
+its timing-model directories passing whole, plus the phase ritual: filtered
+run before and after, `cargo fmt --all -- --check`,
+`cargo clippy -p zip-js --all-targets -- -D warnings`, and a full
+`scroll-animations` compare with the expectation file and the record updated
+from the real run.
 
 Every step keeps the same ritual as the other areas: the filtered run
 before the change is the failing test (§16), then `cargo fmt --check`

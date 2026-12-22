@@ -3,6 +3,11 @@ import { Document } from './document-class';
 
 export function installDocumentClasses(): void {
   (globalThis as unknown as { Document: unknown }).Document = Document;
+  // The animation module installs its Document surface here, because it runs
+  // before this class is exposed on the global.
+  if (typeof zipHost.__zipInstallAnimationDocumentSurface === 'function') {
+    zipHost.__zipInstallAnimationDocumentSurface(Document.prototype);
+  }
   // The HTML standard keeps HTMLDocument as a legacy alias of Document.
   (globalThis as unknown as { HTMLDocument: unknown }).HTMLDocument = Document;
 

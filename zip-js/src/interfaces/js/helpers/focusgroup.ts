@@ -1,7 +1,12 @@
 // Directional focus navigation for the focusgroup attribute.
 import type { Doc } from './core-types';
 import type { El } from './focus-inert';
-import { focusElementCore, inputType, isProgrammaticallyFocusable, shadowRootOf } from './focus-inert';
+import {
+  focusElementCore,
+  inputType,
+  isProgrammaticallyFocusable,
+  shadowRootOf,
+} from './focus-inert';
 import { activeOf, radioGroup } from './focus-helpers';
 import { plainGet } from './core-types';
 import { isSequentiallyFocusable } from './focus-order';

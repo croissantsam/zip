@@ -609,7 +609,12 @@ function defineMenuInterface(name: string, localName: string, checkable: boolean
   var ctor = (globalThis as unknown as Record<string, unknown>)[name] as
     | { prototype?: Record<string, unknown> }
     | undefined;
-  if (ctor === undefined || ctor === null || typeof ctor !== 'object' && typeof ctor !== 'function') return;
+  if (
+    ctor === undefined ||
+    ctor === null ||
+    (typeof ctor !== 'object' && typeof ctor !== 'function')
+  )
+    return;
   var proto = ctor.prototype;
   if (proto === undefined || proto === null) return;
   var localNames = [localName];
@@ -619,42 +624,66 @@ function defineMenuInterface(name: string, localName: string, checkable: boolean
     return fn;
   };
   Object.defineProperty(proto, 'disabled', {
-    get: named(function (this: El) {
-      menuBrand(this, localNames);
-      return plainHas(this, 'disabled');
-    }, 'get disabled', 0),
-    set: named(function (this: El, value: unknown) {
-      menuBrand(this, localNames);
-      if (value) this.setAttribute('disabled', '');
-      else this.removeAttribute('disabled');
-    }, 'set disabled', 1),
+    get: named(
+      function (this: El) {
+        menuBrand(this, localNames);
+        return plainHas(this, 'disabled');
+      },
+      'get disabled',
+      0,
+    ),
+    set: named(
+      function (this: El, value: unknown) {
+        menuBrand(this, localNames);
+        if (value) this.setAttribute('disabled', '');
+        else this.removeAttribute('disabled');
+      },
+      'set disabled',
+      1,
+    ),
     enumerable: true,
     configurable: true,
   });
   if (!checkable) return;
   Object.defineProperty(proto, 'checked', {
-    get: named(function (this: El) {
-      menuBrand(this, localNames);
-      return menuChecked(this) === true;
-    }, 'get checked', 0),
-    set: named(function (this: El, value: unknown) {
-      menuBrand(this, localNames);
-      menuSetChecked(this, value);
-    }, 'set checked', 1),
+    get: named(
+      function (this: El) {
+        menuBrand(this, localNames);
+        return menuChecked(this) === true;
+      },
+      'get checked',
+      0,
+    ),
+    set: named(
+      function (this: El, value: unknown) {
+        menuBrand(this, localNames);
+        menuSetChecked(this, value);
+      },
+      'set checked',
+      1,
+    ),
     enumerable: true,
     configurable: true,
   });
   Object.defineProperty(proto, 'defaultChecked', {
-    get: named(function (this: El) {
-      menuBrand(this, localNames);
-      return plainHas(this, 'defaultchecked');
-    }, 'get defaultChecked', 0),
-    set: named(function (this: El, value: unknown) {
-      menuBrand(this, localNames);
-      if (value) this.setAttribute('defaultchecked', '');
-      else this.removeAttribute('defaultchecked');
-      menuDefaultChanged(this);
-    }, 'set defaultChecked', 1),
+    get: named(
+      function (this: El) {
+        menuBrand(this, localNames);
+        return plainHas(this, 'defaultchecked');
+      },
+      'get defaultChecked',
+      0,
+    ),
+    set: named(
+      function (this: El, value: unknown) {
+        menuBrand(this, localNames);
+        if (value) this.setAttribute('defaultchecked', '');
+        else this.removeAttribute('defaultchecked');
+        menuDefaultChanged(this);
+      },
+      'set defaultChecked',
+      1,
+    ),
     enumerable: true,
     configurable: true,
   });

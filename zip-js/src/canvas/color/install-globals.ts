@@ -133,21 +133,6 @@ export function installGlobals(): void {
 
   (globalThis as unknown as Record<string, unknown>)['CSSHSL'] = CSSHSL;
 
-  if (typeof globalThis.CSS === 'object' && globalThis.CSS !== null) {
-    if (typeof globalThis.CSS.deg !== 'function') {
-      (globalThis.CSS as unknown as Record<string, unknown>)['deg'] = function deg(value: unknown) {
-        return { value: Number(value), unit: 'deg' };
-      };
-    }
-    if (typeof globalThis.CSS.percent !== 'function') {
-      (globalThis.CSS as unknown as Record<string, unknown>)['percent'] = function percent(
-        value: unknown,
-      ) {
-        return { value: Number(value), unit: '%' };
-      };
-    }
-  }
-
   (globalThis as unknown as Record<string, unknown>)['CanvasGradient'] = CanvasGradient;
 
   (globalThis as unknown as Record<string, unknown>)['CanvasPattern'] = CanvasPattern;

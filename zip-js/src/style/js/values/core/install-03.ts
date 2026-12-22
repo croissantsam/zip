@@ -39,6 +39,7 @@ import {
 } from './declaration';
 import {
   CSSKeywordValue,
+  CSSNumericValue,
   CSSUnitValue,
   StylePropertyMap,
   getComputedStyle,
@@ -334,13 +335,36 @@ export function installPart3(): void {
   (globalThis as unknown as { CSSKeywordValue: unknown }).CSSKeywordValue = CSSKeywordValue;
 
   CSSUnitValue.prototype.toString = function (this: UnitValue) {
-    return String(this.value) + (this.unit === 'number' ? '' : this.unit);
+    if (this.unit === 'number') return String(this.value);
+    if (this.unit === 'percent') return String(this.value) + '%';
+    return String(this.value) + this.unit;
   };
   Object.defineProperty(CSSUnitValue.prototype, Symbol.toStringTag, {
     value: 'CSSUnitValue',
     configurable: true,
   });
   (globalThis as unknown as { CSSUnitValue: unknown }).CSSUnitValue = CSSUnitValue;
+  Object.setPrototypeOf(CSSUnitValue.prototype, CSSNumericValue.prototype);
+  Object.defineProperty(CSSNumericValue.prototype, Symbol.toStringTag, {
+    value: 'CSSNumericValue',
+    configurable: true,
+  });
+  Object.defineProperty(CSSNumericValue, 'parse', {
+    configurable: true,
+    writable: true,
+    value: function (text: unknown) {
+      var source = String(text).trim();
+      var match = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|[a-zA-Z]+)?$/i.exec(source);
+      if (match === null) {
+        throw new TypeError("Failed to parse '" + source + "' as a CSSNumericValue.");
+      }
+      var unit = 'number';
+      if (match[2] === '%') unit = 'percent';
+      else if (match[2] !== undefined) unit = match[2].toLowerCase();
+      return new (CSSUnitValue as unknown as UnitCtor)(Number(match[1]), unit);
+    },
+  });
+  (globalThis as unknown as { CSSNumericValue: unknown }).CSSNumericValue = CSSNumericValue;
   if (typeof globalThis.CSS !== 'object' || globalThis.CSS === null) {
     (globalThis as unknown as { CSS: Record<string, unknown> }).CSS = {};
   }
@@ -372,6 +396,12 @@ export function installPart3(): void {
     'dvh',
     'cap',
     'ic',
+    'deg',
+    'grad',
+    'rad',
+    'turn',
+    's',
+    'ms',
   ].forEach(function (unit) {
     if (typeof (globalThis.CSS as unknown as Record<string, unknown>)[unit] !== 'function') {
       (globalThis.CSS as unknown as Record<string, unknown>)[unit] = function (value: unknown) {
@@ -386,7 +416,7 @@ export function installPart3(): void {
   }
   if (typeof (globalThis.CSS as unknown as { percent: unknown }).percent !== 'function') {
     (globalThis.CSS as unknown as { percent: unknown }).percent = function (value: unknown) {
-      return new (CSSUnitValue as unknown as UnitCtor)(value, '%');
+      return new (CSSUnitValue as unknown as UnitCtor)(value, 'percent');
     };
   }
 

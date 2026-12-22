@@ -2,8 +2,18 @@
 
 [Back to zip-js/AGENTS.md](../AGENTS.md)
 
-- `Element.getClientRects` and `getBoundingClientRect` answer a zero-size
-  rectangle, because the bindings lay nothing out; the test driver reads `[0]`.
+- `Element.getClientRects` and `getBoundingClientRect` answer boxes from the
+  JS layout in `src/svg/geometry_layout/box-helpers/`. `layoutDocumentBoxes`
+  keeps boxes in document coordinates; `elementClientRect` subtracts the
+  scroll offsets of the scrolling ancestors (`SCROLL` in `layout.ts`, and
+  `window.scrollX`/`scrollY` for the root scroller) and keeps `position: fixed`
+  boxes still. `scrollTop`/`scrollLeft` clamp into the scrollable range and
+  keep reversed ranges negative for `direction: rtl` and the rl writing
+  modes (`scrollLeftTop.html` is the check). `clientWidth`/`clientHeight` read
+  the padding box, `offset*` the border box, and `clientLeft`/`clientTop` the
+  border widths. The scrolling properties are defined unconditionally when the
+  geometry domain installs, so a lazy getter left by another property (for
+  example `clientTop` first) never shadows them.
   `Element.hidden` reflects the `hidden` attribute: `until-found` in any ASCII
   case reads and sets that string, another value reads true, and an absent
   attribute reads false. `getComputedStyle(element)` answers a read-only
