@@ -130,6 +130,7 @@ import { host as zipHost } from 'zip:host';
   }
   var lifecycleRecords = new WeakMap<object, LifecycleRecord>();
   var pendingCount = 0;
+  var waitFailed = false;
 
   function trackWaitUntil(self: object, f: unknown): void {
     var found = lifecycleRecords.get(self);
@@ -144,7 +145,11 @@ import { host as zipHost } from 'zip:host';
       if (record.pending > 0) record.pending -= 1;
       if (pendingCount > 0) pendingCount -= 1;
     };
-    Promise.resolve(f as PromiseLike<unknown>).then(settle, settle);
+    var reject = function (): void {
+      waitFailed = true;
+      settle();
+    };
+    Promise.resolve(f as PromiseLike<unknown>).then(settle, reject);
   }
   function ExtendableEvent() {
     throw new TypeError('Illegal constructor');
@@ -540,6 +545,10 @@ import { host as zipHost } from 'zip:host';
   installGlobalHandler('onmessage');
   installGlobalHandler('onmessageerror');
   Object.setPrototypeOf(globalThis, swProto);
+  try {
+    delete (globalThis as { close?: unknown }).close;
+    delete (workerScope as unknown as { close?: unknown }).close;
+  } catch (error) {}
 
   function dispatchLocal(type: string, event: Event): void {
     var target = globalThis as unknown as {
@@ -561,6 +570,7 @@ import { host as zipHost } from 'zip:host';
     }
   };
   var pendingReporter = function (): number {
+    if (waitFailed) return -1;
     return pendingCount;
   };
   Object.defineProperty(globalThis, '__zipSwDispatchLifecycle', {

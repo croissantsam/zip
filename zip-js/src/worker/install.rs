@@ -181,7 +181,12 @@ pub(super) fn load_worker_script_detailed(
     mode: &str,
 ) -> Option<Result<(String, String, Option<String>, Option<String>), ()>> {
     if let Some(text) = data_script_source(url) {
-        return Some(Ok((text, url.to_owned(), Some(referrer_policy.to_owned()), None)));
+        return Some(Ok((
+            text,
+            url.to_owned(),
+            Some(referrer_policy.to_owned()),
+            None,
+        )));
     }
     let request = crate::ScriptRequest {
         url: url.to_owned(),
@@ -245,7 +250,15 @@ pub(super) fn load_worker_script(
     destination: &str,
     mode: &str,
 ) -> Option<(String, String, Option<String>, Option<String>)> {
-    load_worker_script_detailed(url, referrer, referrer_policy, credentials, destination, mode)?.ok()
+    load_worker_script_detailed(
+        url,
+        referrer,
+        referrer_policy,
+        credentials,
+        destination,
+        mode,
+    )?
+    .ok()
 }
 
 /// Reports whether a worker script response has a JavaScript MIME type.

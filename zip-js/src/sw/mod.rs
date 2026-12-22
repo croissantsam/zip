@@ -107,12 +107,12 @@ fn sw_create(
     let outside = (!page.is_empty()).then_some(page.as_str());
     let code =
         match crate::worker::spawn_service_worker(scope, &url, outside, &scope_href, worker_key) {
-        Ok(id) => id as i32,
-        Err(crate::worker::ServiceWorkerStartError::Load) => 0,
-        Err(crate::worker::ServiceWorkerStartError::Script) => -1,
-        Err(crate::worker::ServiceWorkerStartError::Mime) => -2,
-        Err(crate::worker::ServiceWorkerStartError::Redirect) => -3,
-    };
+            Ok(id) => id as i32,
+            Err(crate::worker::ServiceWorkerStartError::Load) => 0,
+            Err(crate::worker::ServiceWorkerStartError::Script) => -1,
+            Err(crate::worker::ServiceWorkerStartError::Mime) => -2,
+            Err(crate::worker::ServiceWorkerStartError::Redirect) => -3,
+        };
     return_value.set(Integer::new(scope, code).into());
 }
 

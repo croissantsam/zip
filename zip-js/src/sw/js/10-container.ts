@@ -419,15 +419,23 @@ import {
     if (typeof host.__zipSwPending !== 'function') return 0;
     try {
       var value = Number(host.__zipSwPending(id));
-      return Number.isFinite(value) && value > 0 ? value : 0;
+      if (!Number.isFinite(value)) return 0;
+      if (value < 0) return -1;
+      return value > 0 ? value : 0;
     } catch (error) {
       return 0;
     }
   }
-  function waitPending(id: number, done: () => void): void {
+  function waitPending(id: number, done: () => void, failed?: () => void): void {
     var deadline = Date.now() + 10000;
     function step(): void {
-      if (pendingCount(id) <= 0 || Date.now() > deadline) {
+      var pending = pendingCount(id);
+      if (pending < 0) {
+        if (failed !== undefined) failed();
+        else done();
+        return;
+      }
+      if (pending <= 0 || Date.now() > deadline) {
         done();
         return;
       }
@@ -828,9 +836,17 @@ import {
         hook.updateFound(record);
       });
       dispatchLifecycle(data.realmId, 'install');
-      waitPending(data.realmId, function () {
-        finishInstall(record, data);
-      });
+      waitPending(
+        data.realmId,
+        function () {
+          finishInstall(record, data);
+        },
+        function () {
+          if (record.installing === data) record.installing = null;
+          if (record.active === null && record.waiting === null) removeRecord(record);
+          setWorkerState(data, 'redundant');
+        },
+      );
     }, 0);
   }
 
