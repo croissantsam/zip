@@ -1,7 +1,6 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail service-workers/cache-storage/cache-abort.https.any.js @wpt.service-workers 0 tests, 0 passed, 0 failed, 0 timed out, 85.2s
 fail service-workers/cache-storage/cache-keys-attributes-for-service-worker.https.html @wpt.service-workers 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail service-workers/cache-storage/cache-storage-buckets.https.any.js @wpt.service-workers 2 tests, 0 passed, 2 failed, 0 timed out, 0.3s
 skip service-workers/cache-storage/crashtests/cache-response-clone.https.html @wpt.service-workers 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

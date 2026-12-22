@@ -79,6 +79,11 @@
   // clock while a request is in flight: one step is TIME_SCALE milliseconds
   // of the page, so a timeout and a slow response keep their real order.
   var TIME_SCALE = 10;
+  // A page timer up to this delay can fire while a request is on the wire.
+  // It stays well below the ten second testharness timeout, so a slow
+  // response is not cut short, while a test can still abort a fetch after a
+  // short wait.
+  var SHORT_TIMER = 1000;
   var realNow = Date.now;
   var timerIds = 1;
   var timerClock = 0;
@@ -1641,7 +1646,7 @@
       var now = realNow.call(Date);
       for (var index = 0; index < state.timers.length; index += 1) {
         var timer = state.timers[index];
-        if ((timer.network === true || (timer.delay > 0 && timer.delay <= 10)) &&
+        if ((timer.network === true || (timer.delay > 0 && timer.delay <= SHORT_TIMER)) &&
             timer.due <= now) return '1';
       }
       return '0';
@@ -1652,7 +1657,7 @@
       var best = -1;
       for (var index = 0; index < state.timers.length; index += 1) {
         var candidate = state.timers[index];
-        if (candidate.network !== true && !(candidate.delay > 0 && candidate.delay <= 10)) continue;
+        if (candidate.network !== true && !(candidate.delay > 0 && candidate.delay <= SHORT_TIMER)) continue;
         if (candidate.due > now) continue;
         if (best === -1 || candidate.due < state.timers[best].due ||
             (candidate.due === state.timers[best].due &&

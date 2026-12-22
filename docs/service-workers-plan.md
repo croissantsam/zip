@@ -74,6 +74,40 @@ What the cases depend on in the page that exists or is missing:
   `WindowClient.navigate/focus` semantics. Each is recorded as a named
   dependency until its own step.
 
+## Continue here (as of 2026-12-22)
+
+The plan below stays the source for the phases and their gates. Work resumes in
+this order:
+
+1. **Protect the tree.** The working tree has uncommitted changes from the
+   `fetch/` and `zip-net` work. Do not reset or overwrite them; keep service
+   worker edits in `zip-js/src/sw/`, `zip-js/src/worker/`, `zip-engine/` and the
+   harness files the gate needs, and commit only those.
+2. **Close Phase 1.** `cache-abort` now passes whole (9 tests). The cause was
+   in the harness: a page timer over 10 ms did not fire while a request was on
+   the wire, so the 250 ms abort ran only after the slow response closed.
+   Timers up to one second now fire while a request streams. The
+   `cache-storage` slice has 13 files passing whole; the four left
+   (`credentials`, `cache-keys-attributes-for-service-worker`,
+   `cache-storage-buckets`, `cross-partition`) wait for registration, storage
+   buckets or partitioning and stay named fail lines until then. The in-scope
+   row stays 3 pass / 274 fail / 1 skip because the cache tests are `.any.js`
+   files outside the file score.
+3. **Finish the Phase 0 harness gaps with the worker global.** Add the
+   worker-only `.any.js` wrapper (`META: global=serviceworker` and
+   `serviceworker-module`) and `fetch_tests_from_worker` result import once
+   the Phase 2 worker global exists; until then those files stay `skip` lines
+   with the reason. Confirm `.sub.https.html` discovery and the slowest files.
+4. **Start Phase 2 with the IDL surface, then registration.** Gate first on
+   `idlharness.https.any.js` (72 of 175 checks pass today), then on
+   `registration-basic`, `registration-scope`, `registration-mime-types`,
+   `ready.https.window.js`, `installing`, `active`, `waiting`, `activation`,
+   `ServiceWorkerGlobalScope/unregister` and `global-serviceworker`.
+5. **Then Phases 3 to 6 in order.** Probe with the single failing file before
+   each change, run the phase gate after, and update
+   `wpt.service-workers.expectations` and `docs/conformance-status.md` from the
+   same run.
+
 ## Decisions, before any code
 
 1. **No brick.** Service workers need a page, a network and storage, and the
