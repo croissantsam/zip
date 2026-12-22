@@ -108,15 +108,15 @@ fn run_file(suite: &Path, file: &Path, chrome: Option<&Chrome>) -> Result<Option
     // A local stylesheet becomes a `style` element, so a page whose only
     // resource is one of those reaches the comparison. A page without one
     // keeps the probe the parser already built.
-    let rewritten = if is_svg {
-        text.as_ref().to_owned()
-    } else {
-        inline_stylesheets(suite, &path, text.as_ref())
-    };
+    let rewritten = inline_stylesheets(suite, &path, text.as_ref(), is_svg);
     let (test, test_probe) = if rewritten.as_str() == text.as_ref() {
         (text.into_owned(), probe)
     } else {
-        let probe = parse_into(Probe::new(), &rewritten, ParseOptions::default());
+        let probe = if is_svg {
+            Probe::from_xml(&rewritten).unwrap_or_default()
+        } else {
+            parse_into(Probe::new(), &rewritten, ParseOptions::default())
+        };
         (rewritten, probe)
     };
     let outcome = compare_case(suite, &path, &reference, &test, &test_probe, &link, chrome);

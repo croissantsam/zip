@@ -13,8 +13,8 @@ record (`conformance-status.md`, `svg/` row). The 844 non-reftest files take
 their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectations`:
 810 pass, 32 fail, 2 skip. The 743 reftests take their state from
 `zip-wpt-reftest --filter svg` and
-`tests/zip-expectations/wpt.svg-reftest.expectations`: 415 pass, 112 fail,
-216 skip.
+`tests/zip-expectations/wpt.svg-reftest.expectations`: 422 pass, 120 fail,
+201 skip.
 
 - The reftests now run in their own runner and own expectation file. The
   harness still writes a `skip` line for each reftest because it does not
@@ -22,10 +22,18 @@ their state from `zip-wpt-harness` and `tests/zip-expectations/wpt.svg.expectati
 - `wpt.svg.expectations` also lists out-of-scope skipped support and reference
   files (`-ref.svg`, `resources/`, manual `.svg` files under `svg/import`).
   They need no work.
-- The 216 reftest skips: 94 both pages paint the same color, 48 a page runs a
-  script, 24 a stylesheet link, 17 `<image>`, 11 `<iframe>`, 8 `url()`, 4
-  `<object>`, 5 templated HTTPS resources, 2 `<embed>`, 2 `<canvas>`, 1 missing
-  reference.
+- The 201 reftest skips: 103 both pages paint the same color, 48 a page runs
+  a script, 17 `<image>`, 11 `<iframe>`, 8 `url()`, 4 `<object>`, 5 templated
+  HTTPS resources, 2 `<embed>`, 2 `<canvas>`, 1 missing reference.
+- Phase 1, stylesheet links: done. The reftest runner now inlines local
+  stylesheets of SVG documents too, including `h:link` and `html:link` prefixed
+  elements, with the CSS wrapped in CDATA. All 24 stylesheet skips reached the
+  comparison: 7 pass, 8 fail, 9 become blank/blank skips (text pages that paint
+  nothing yet).
+- The 103 blank/blank skips split into honest blanks by design (zero radius,
+  zero width or height, zero `viewBox`, `display:none`) and pages that need a
+  missing paint feature (SVG text, patterns, masks, foreignObject, `use`
+  transitions). None can pass until that feature lands.
 - Open regression to check: the 2026-12-22 harness run also failed 15
   `svg/animations` testharness files with `1 tests never finished`
   (`accumulate-values-width-animation`, `animate-elem-02/14/18-t-drt`,

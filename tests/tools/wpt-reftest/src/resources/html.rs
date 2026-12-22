@@ -102,17 +102,20 @@ fn is_void(name: &str) -> bool {
 /// Replaces every local stylesheet link of `html` with its content.
 ///
 /// `page_path` is the case path relative to the suite root, so a relative href
-/// resolves against the directory of the page, as it does in a browser.
-pub(crate) fn inline_stylesheets(suite: &Path, page_path: &str, html: &str) -> String {
+/// resolves against the directory of the page, as it does in a browser. When
+/// `xml` is true the page is an SVG document parsed with the XML parser, so the
+/// content of an inserted `style` element is wrapped in a CDATA section and a
+/// `<` or `&` in the CSS stays text.
+pub(crate) fn inline_stylesheets(suite: &Path, page_path: &str, html: &str, xml: bool) -> String {
     let base = Path::new(page_path)
         .parent()
         .map_or_else(|| suite.to_path_buf(), |directory| suite.join(directory));
-    rewrite(suite, &base, html, &mut Vec::new())
+    rewrite(suite, &base, html, xml, &mut Vec::new())
 }
 
 /// Rewrites the stylesheet links of one document, outside comments, scripts
 /// and style blocks, and then the imports of each style block.
-fn rewrite(suite: &Path, base: &Path, html: &str, stack: &mut Vec<PathBuf>) -> String {
+fn rewrite(suite: &Path, base: &Path, html: &str, xml: bool, stack: &mut Vec<PathBuf>) -> String {
     let mut out = String::with_capacity(html.len());
     let mut pos = 0;
     while let Some(offset) = html[pos..].find('<') {
@@ -159,7 +162,13 @@ fn rewrite(suite: &Path, base: &Path, html: &str, stack: &mut Vec<PathBuf>) -> S
                 Some((href, Media::Applies)) => match read_sheet(suite, base, &href, stack, 0) {
                     Some(css) => {
                         out.push_str("<style>");
+                        if xml {
+                            out.push_str("<![CDATA[");
+                        }
                         out.push_str(&css);
+                        if xml {
+                            out.push_str("]]>");
+                        }
                         out.push_str("</style>");
                     }
                     None => out.push_str(element),
@@ -182,13 +191,21 @@ fn rewrite(suite: &Path, base: &Path, html: &str, stack: &mut Vec<PathBuf>) -> S
 fn tag(rest: &str) -> Option<(&str, usize)> {
     let after = rest.strip_prefix('<')?;
     let name_end = after
-        .find(|character: char| !(character.is_ascii_alphanumeric() || character == '-'))
+        .find(|character: char| {
+            !(character.is_ascii_alphanumeric() || character == '-' || character == ':')
+        })
         .unwrap_or(after.len());
     if name_end == 0 {
         return None;
     }
     let end = tag_end(rest, name_end + 1)?;
-    Some((&after[..name_end], end))
+    // An XML document such as SVG may write a known element with a namespace
+    // prefix (`h:link`, `html:style`), so the name the caller reads is the
+    // local part after the colon.
+    let name = after[..name_end]
+        .rsplit_once(':')
+        .map_or(&after[..name_end], |(_, local)| local);
+    Some((name, end))
 }
 
 /// Returns the index after the `>` that closes a tag, ignoring a `>` inside a
@@ -237,14 +254,14 @@ fn closing(html: &str, from: usize, name: &str) -> usize {
     while let Some(offset) = html[pos..].find("</") {
         let at = pos + offset;
         let after = &html[at + 2..];
-        let matches = after
-            .get(..name.len())
-            .is_some_and(|head| head.eq_ignore_ascii_case(name))
-            && after
-                .get(name.len()..)
-                .and_then(|rest| rest.chars().next())
-                .is_some_and(|character| character == '>' || character.is_whitespace());
-        if matches && let Some(end) = tag_end(&html[at..], 2 + name.len()) {
+        let tag_end_at = after
+            .find(|character: char| character == '>' || character.is_whitespace())
+            .unwrap_or(after.len());
+        let local = after[..tag_end_at]
+            .rsplit_once(':')
+            .map_or(&after[..tag_end_at], |(_, local)| local);
+        let matches = local.eq_ignore_ascii_case(name);
+        if matches && let Some(end) = tag_end(&html[at..], 2 + tag_end_at) {
             return at + end;
         }
         pos = at + 2;

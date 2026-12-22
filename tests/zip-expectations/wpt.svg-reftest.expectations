@@ -83,7 +83,7 @@ fail svg/extensibility/foreignObject/position-svg-root-in-foreign-object.html @w
 fail svg/extensibility/foreignObject/scroll-transform-nested-stacked-children.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/stacking-context.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/will-change-in-transformed-foreign-object.html @wpt.svg-reftest the rendered page differs from its reference
-skip svg/fonts/font-size-adjust-scale-text.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
+fail svg/fonts/font-size-adjust-scale-text.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/geometry/reftests/circle-005.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
 skip svg/geometry/reftests/circle-006.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/geometry/reftests/ellipse-007.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
@@ -108,7 +108,7 @@ fail svg/linking/reftests/media-fragment-spatial-percent-viewbox-no-size.html @w
 skip svg/linking/reftests/media-fragment-spatial-percent-zero-size.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 fail svg/linking/reftests/media-fragment-spatial-svg-image-element.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/linking/reftests/url-processing-fetch-properties-001.sub.svg @wpt.svg-reftest the rendered page differs from its reference
-skip svg/linking/reftests/url-reference-local-textpath.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
+fail svg/linking/reftests/url-reference-local-textpath.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 fail svg/linking/reftests/use-descendant-combinator-003.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/linking/reftests/use-keyframes.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/linking/reftests/use-template.html @wpt.svg-reftest the rendered page differs from its reference
@@ -169,7 +169,6 @@ skip svg/pservers/reftests/pattern-inheritance-template-pattern-removed.svg @wpt
 fail svg/pservers/reftests/pattern-nested-different-scales.svg @wpt.svg-reftest the rendered page differs from its reference
 skip svg/pservers/reftests/pattern-opacity-01.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/pservers/reftests/pattern-target-bbox-change.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
-skip svg/pservers/reftests/pattern-text-01.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/pservers/reftests/pattern-transform-01.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/pservers/reftests/pattern-transform-03.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
 skip svg/pservers/reftests/pattern-transform-template-inheritance.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
@@ -253,22 +252,20 @@ fail svg/styling/use-element-transitions-dom-mutation.tentative.html @wpt.svg-re
 skip svg/styling/use-element-transitions.tentative.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/styling/use-element-web-animations.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/dominant-baseline-central-large-font-size.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
-skip svg/text/reftests/dominant-baseline-hanging-small-font-size.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
-skip svg/text/reftests/dominant-baseline-text-after-edge.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
-skip svg/text/reftests/dominant-baseline-text-before-edge.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
+fail svg/text/reftests/dominant-baseline-hanging-small-font-size.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
+fail svg/text/reftests/dominant-baseline-text-after-edge.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
+fail svg/text/reftests/dominant-baseline-text-before-edge.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/first-letter.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/lang-attribute-dynamic.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
 skip svg/text/reftests/lang-attribute.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-skip svg/text/reftests/lengthAdjust-large-font-vertical.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
-skip svg/text/reftests/lengthAdjust-large-font.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
-skip svg/text/reftests/lengthAdjust-vertical.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
+fail svg/text/reftests/lengthAdjust-large-font-vertical.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
+fail svg/text/reftests/lengthAdjust-large-font.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/no-background.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/no-margin-border-padding.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/opacity.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/text-bidi-controls-anchors-1.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/text-bidi-controls-anchors-2.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/text-clipped-offscreen-move-onscreen.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-skip svg/text/reftests/text-context-fill.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/text-decoration-zero-width-fragment-stroke.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/text-font-face-load-image.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/text-inline-size-001.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
@@ -287,7 +284,7 @@ skip svg/text/reftests/text-positioning-list-combining-marks.html @wpt.svg-refte
 skip svg/text/reftests/text-unknown-element-not-rendered.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/text-visibility-hidden-tspan-visible.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/text-xml-space-001.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-skip svg/text/reftests/textLength-list-x-spacingAndGlyphs.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
+fail svg/text/reftests/textLength-list-x-spacingAndGlyphs.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/textLength-list-y-spacing.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/textLength-list-y-spacingAndGlyphs.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/textpath-combining-marks.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
@@ -316,13 +313,9 @@ skip svg/text/reftests/textpath-pathlength-zero-offset-percentage.svg @wpt.svg-r
 skip svg/text/reftests/textpath-pathlength-zero-offset-positive.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/textpath-pathlength-zero-offset-zero.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 fail svg/text/reftests/textpath-shape-001.svg @wpt.svg-reftest the rendered page differs from its reference
-skip svg/text/reftests/textpath-side-001.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/textpath-side-002.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/textpath-side-003.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/textpath-side-004.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
-skip svg/text/reftests/textpath-side-005.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
-skip svg/text/reftests/textpath-side-right-startoffset.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
-skip svg/text/reftests/textpath-side-right-subpaths.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: stylesheet link
 skip svg/text/reftests/tiny-text-with-scaling.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/transform-dynamic-change-root.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/text/reftests/tspan-opacity-mixed-direction.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color

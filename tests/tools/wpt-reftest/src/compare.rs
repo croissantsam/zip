@@ -42,15 +42,8 @@ pub(super) fn compare_case(
     };
     let reference_text = String::from_utf8_lossy(&reference_bytes);
     let is_svg_reference = is_svg_path(reference);
-    let reference_text = if is_svg_reference {
-        xhtml_self_closing(reference, &reference_text).into_owned()
-    } else {
-        inline_stylesheets(
-            suite,
-            reference,
-            &xhtml_self_closing(reference, &reference_text),
-        )
-    };
+    let prepared = xhtml_self_closing(reference, &reference_text);
+    let reference_text = inline_stylesheets(suite, reference, &prepared, is_svg_reference);
     let reference_probe = if is_svg_reference {
         Probe::from_xml(&reference_text).unwrap_or_default()
     } else {
