@@ -5,7 +5,7 @@
 import { host as zipHost } from 'zip:host';
 import { windowState } from '../../../shared/window-state';
 import { setViewportSize, viewportOf } from '../../../shared/viewport';
-import { VisualViewport, createVisualViewport } from './viewport';
+import { Viewport, VisualViewport, createViewport, createVisualViewport } from './viewport';
 
 function install(): void {
   if ((zipHost.__zipViewportInstalled as unknown as boolean) === true) {
@@ -23,6 +23,7 @@ function install(): void {
   );
 
   (globalThis as unknown as { VisualViewport: unknown }).VisualViewport = VisualViewport;
+  (globalThis as unknown as { Viewport: unknown }).Viewport = Viewport;
 
   function defineSize(name: string): void {
     Object.defineProperty(globalThis, name, {
@@ -60,6 +61,29 @@ function install(): void {
     },
     set: function (value: unknown): void {
       Object.defineProperty(globalThis, 'visualViewport', {
+        value: value,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    },
+    enumerable: true,
+    configurable: true,
+  });
+
+  Object.defineProperty(globalThis, 'viewport', {
+    get: function (): unknown {
+      var state = windowState(globalThis);
+      var existing = state['viewportObject'];
+      if (existing !== undefined && existing !== null && typeof existing === 'object') {
+        return existing;
+      }
+      var created = createViewport(globalThis);
+      state['viewportObject'] = created;
+      return created;
+    },
+    set: function (value: unknown): void {
+      Object.defineProperty(globalThis, 'viewport', {
         value: value,
         writable: true,
         enumerable: true,

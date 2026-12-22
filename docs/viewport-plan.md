@@ -215,11 +215,11 @@ Gate: `css/css-viewport` scope green against its expectations; no regression in
 
 | Step | Status | Gate (run before and after) | Expectation |
 |---|---|---|---|
-| 0. Baseline and branch | todo | four filtered runs | expectation files green, manual lines are skips |
-| 1. Viewport record + `VisualViewport` | todo | `viewport-type`, unscaled size/scroll/scale, iframe siblings | those files pass whole |
-| 2. Events and ordering | todo | non-manual `visual-viewport/` set | event cases pass, no timeouts |
+| 0. Baseline and branch | **done** (2026-12-22) | four filtered runs | expectation files green, manual lines are skips |
+| 1. Viewport record + `VisualViewport` | **done** (2026-12-22) | `viewport-type`, unscaled size/scroll/scale, iframe siblings | 13 files pass whole |
+| 2. Events and ordering | **done, partial** (2026-12-22) | non-manual `visual-viewport/` set | 18 pass; 3 fail (pinch zoom, popup viewport) |
 | 3. Meta viewport | todo | `css/css-device-adapt` | 7 files pass or name the missing rule |
-| 4. Segments | todo | `viewport/`, `viewport-segments/` | 4 files pass whole |
+| 4. Segments | **in progress** (2026-12-22) | `viewport/`, `viewport-segments/` | `viewport/` 1/1, segments property and change event pass; `env()` file fails |
 | 5. Units and zoom | todo | `css/css-viewport`, `cssom-view` | scope advances with no regression |
 
 Every step keeps the same ritual as the other areas: the filtered run before

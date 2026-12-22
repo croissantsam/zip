@@ -27,7 +27,12 @@
   size from the content box of its frame element, and a frame size change
   sends `resize` to the frame window before its visual viewport. A window
   scroll queues `scroll` (and `scrollend` after a smooth scroll) on the window,
-  not on the visual viewport.
+  not on the visual viewport. `window.viewport` (`src/viewport/js/`) answers
+  `innerWidth`/`innerHeight` and `segments`: `null` in an iframe, one full-size
+  segment by default, and one segment per side of each display feature in the
+  window state under `displayFeatures`; the harness
+  `test_driver.set_display_features` writes that list and refreshes the
+  viewport-segments media queries.
   `getComputedStyle(element)` answers a read-only
   declaration with `display`, `visibility`, `color` and `content-visibility`:
   `display` is `none` for a hidden element except `hidden=until-found`, which

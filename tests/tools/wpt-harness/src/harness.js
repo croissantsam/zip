@@ -39,6 +39,7 @@
 
   // The test may delete the global constructors; the harness keeps them.
   var HarnessEvent = globalThis.Event;
+  var mediaQueryLists = [];
   var state = {
     loadHandlers: [],
     timers: [],
@@ -447,13 +448,33 @@
     }
     add(globalThis, 'innerWidth', 1024);
     add(globalThis, 'innerHeight', 768);
-    add(globalThis, 'matchMedia', function (query) {
-      var text = query === null || query === undefined ? '' : String(query);
-      var width = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
-      var height = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
+    function segmentCounts() {
+      var stateRecord = windowState(globalThis);
+      var features = Array.isArray(stateRecord.displayFeatures) ? stateRecord.displayFeatures : [];
+      var horizontal = 1;
+      var vertical = 1;
+      for (var index = 0; index < features.length; index += 1) {
+        var feature = features[index];
+        if (feature === null || typeof feature !== 'object') continue;
+        if (feature.orientation === 'vertical') horizontal += 1;
+        else if (feature.orientation === 'horizontal') vertical += 1;
+      }
+      return { horizontal: horizontal, vertical: vertical };
+    }
+    function mediaMatches(text, width, height) {
       var matches = true;
-      var expression = /\(\s*(min|max)-(width|height)\s*:\s*([0-9.]+)px\s*\)/g;
       var found = false;
+      var segmentExpression = /\(\s*(horizontal|vertical)-viewport-segments\s*:\s*([0-9]+)\s*\)/g;
+      var segmentMatch = segmentExpression.exec(text);
+      while (segmentMatch !== null) {
+        found = true;
+        var counts = segmentCounts();
+        var actual = segmentMatch[1] === 'horizontal' ? counts.horizontal : counts.vertical;
+        if (actual !== Number(segmentMatch[2])) matches = false;
+        segmentMatch = segmentExpression.exec(text);
+      }
+      text = text.replace(/\(\s*(horizontal|vertical)-viewport-segments\s*:\s*[0-9]+\s*\)/g, '');
+      var expression = /\(\s*(min|max)-(width|height)\s*:\s*([0-9.]+)px\s*\)/g;
       var match = expression.exec(text);
       while (match !== null) {
         found = true;
@@ -472,16 +493,79 @@
       }
       if (!found && /\bnot\b/.test(text)) matches = false;
       if (!found && /prefers-/.test(text)) matches = false;
-      return {
-        matches: matches,
+      return matches;
+    }
+    function refreshMediaQueryLists() {
+      var width = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
+      var height = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
+      for (var index = 0; index < mediaQueryLists.length; index += 1) {
+        var list = mediaQueryLists[index];
+        var next = mediaMatches(list.media, width, height);
+        if (next === list.matches) continue;
+        list.matches = next;
+        var event = { type: 'change', matches: next, media: list.media, target: list };
+        if (typeof list.onchange === 'function') {
+          try { list.onchange(event); } catch (error) {}
+        }
+        var listeners = list.listeners.slice();
+        for (var li = 0; li < listeners.length; li += 1) {
+          var entry = listeners[li];
+          if (entry.removed === true) continue;
+          if (entry.once === true) {
+            entry.removed = true;
+            list.listeners.splice(list.listeners.indexOf(entry), 1);
+          }
+          try {
+            if (typeof entry.callback === 'function') entry.callback.call(list, event);
+            else if (entry.callback && typeof entry.callback.handleEvent === 'function') {
+              entry.callback.handleEvent(event);
+            }
+          } catch (error) {}
+        }
+      }
+    }
+    windowState(globalThis).refreshMediaQueries = refreshMediaQueryLists;
+    add(globalThis, 'matchMedia', function (query) {
+      var text = query === null || query === undefined ? '' : String(query);
+      var width = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1024;
+      var height = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 768;
+      var list = {
+        matches: mediaMatches(text, width, height),
         media: text,
         onchange: null,
-        addListener: function () {},
-        removeListener: function () {},
-        addEventListener: function () {},
-        removeEventListener: function () {},
+        listeners: [],
+        addListener: function (callback) {
+          if (typeof callback === 'function' && list.listeners.indexOf(callback) < 0) {
+            list.listeners.push({ callback: callback, once: false, removed: false });
+          }
+        },
+        removeListener: function (callback) {
+          for (var index = 0; index < list.listeners.length; index += 1) {
+            if (list.listeners[index].callback === callback) {
+              list.listeners[index].removed = true;
+              list.listeners.splice(index, 1);
+              return;
+            }
+          }
+        },
+        addEventListener: function (type, callback, options) {
+          if (type !== 'change' || callback === null || callback === undefined) return;
+          list.listeners.push({ callback: callback, once: options && options.once === true, removed: false });
+        },
+        removeEventListener: function (type, callback) {
+          if (type !== 'change') return;
+          for (var index = 0; index < list.listeners.length; index += 1) {
+            if (list.listeners[index].callback === callback) {
+              list.listeners[index].removed = true;
+              list.listeners.splice(index, 1);
+              return;
+            }
+          }
+        },
         dispatchEvent: function () { return false; }
       };
+      mediaQueryLists.push(list);
+      return list;
     });
     add(document, 'getElementsByTagName', function () { return []; });
     add(document, 'getElementsByClassName', function () { return []; });
@@ -1621,6 +1705,28 @@
       // the jar. A single realm needs no context, so the command is accepted
       // and ignored.
       driver.set_test_context = function () { return Promise.resolve(); };
+      driver.set_display_features = function (features) {
+        return Promise.resolve().then(function () {
+          var list = [];
+          if (Array.isArray(features)) {
+            for (var index = 0; index < features.length; index += 1) {
+              var feature = features[index];
+              if (feature === null || typeof feature !== 'object') continue;
+              list.push({
+                orientation: feature.orientation,
+                maskLength: Number(feature.maskLength),
+                offset: Number(feature.offset),
+              });
+            }
+          }
+          windowState(globalThis).displayFeatures = list;
+          var refresh = windowState(globalThis).refreshMediaQueries;
+          if (typeof refresh === 'function') refresh();
+        });
+      };
+      driver.clear_display_features = function () {
+        return driver.set_display_features([]);
+      };
       driver.delete_all_cookies = expireCookies;
       driver.get_all_cookies = visibleCookies;
       driver.get_named_cookie = function (name) {
