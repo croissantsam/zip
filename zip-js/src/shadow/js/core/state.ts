@@ -71,12 +71,18 @@ export var ROOT_LIST = new Set<ShadowElement>();
 export var ASSIGNED = new WeakMap<object, ShadowElement[]>();
 // The slot a slottable is assigned to, or absent.
 export var NODE_SLOT = new WeakMap<object, ShadowElement>();
+// The assigned nodes a page could observe at the last pass, so a node that
+// enters or leaves the host lights its slot too.
+export var OBSERVED = new WeakMap<object, ShadowElement[]>();
 // The slots whose assigned nodes changed since the last notification.
 export var CHANGED = new Set<ShadowElement>();
 // The fallback children of a slot, and every slot seen by a pass.
 export var FALLBACK = new WeakMap<object, ShadowElement[]>();
 // The manually assigned nodes of a slot in a manual shadow root.
 export var MANUAL = new WeakMap<object, ShadowElement[]>();
+// Every slot that holds a manual assignment, including a detached slot, so a
+// later assignment can take its node away from it.
+export var MANUAL_SLOTS = new Set<ShadowElement>();
 export var KNOWN_SLOTS = new Set<ShadowElement>();
 
 export function ShadowRoot() {
@@ -136,6 +142,10 @@ accessor(ShadowRoot.prototype, 'serializable', function () {
 });
 accessor(ShadowRoot.prototype, 'slotAssignment', function () {
   return recordOf(this).slotAssignment === 'manual' ? 'manual' : 'named';
+});
+accessor(ShadowRoot.prototype, 'styleSheets', function () {
+  recordOf(this);
+  return typeof zipHost.__zipStyleSheetsOf === 'function' ? zipHost.__zipStyleSheetsOf(this) : [];
 });
 accessor(
   ShadowRoot.prototype,

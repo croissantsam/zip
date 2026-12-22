@@ -156,6 +156,9 @@ pub(super) fn attribute_set(
                 Some(&value),
                 None,
             );
+            if local_name == "slot" || local_name == "name" {
+                crate::shadow::notify(scope, node);
+            }
             if observing {
                 mutation::announce_attribute(scope, node, &record_name, old.as_deref());
             }
@@ -230,6 +233,9 @@ pub(super) fn attribute_set_ns(
                 Some(&value),
                 (!namespace.is_empty()).then_some(namespace.as_str()),
             );
+            if namespace.is_empty() && (local == "slot" || local == "name") {
+                crate::shadow::notify(scope, node);
+            }
             if observing {
                 mutation::announce_attribute(scope, node, &local, old.as_deref());
             }
@@ -302,6 +308,9 @@ pub(super) fn attribute_set_node(
                 Some(&value),
                 (!namespace.is_empty()).then_some(namespace.as_str()),
             );
+            if namespace.is_empty() && (local == "slot" || local == "name") {
+                crate::shadow::notify(scope, node);
+            }
             if observing {
                 mutation::announce_attribute(scope, node, &local, old.as_deref());
             }
@@ -382,6 +391,9 @@ pub(super) fn attribute_remove(
                 None,
                 namespace.as_deref(),
             );
+            if plain && (local == "slot" || local == "name") {
+                crate::shadow::notify(scope, node);
+            }
             if observing {
                 mutation::announce_attribute(
                     scope,

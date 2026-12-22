@@ -127,8 +127,29 @@ export function retarget(value: unknown, against: unknown) {
     if (!isNode(current)) return current;
     var root = treeRoot(current);
     if (!isShadowRoot(root)) return current;
-    if (isNode(against) && insideTree(root, against)) return current;
+    if (isNode(against) && shadowIncludingInside(root, against)) return current;
     current = (root as unknown as NodeLike).host;
+  }
+}
+
+// True when `node` sits in the shadow-including tree of `root`, `root`
+// included: the walk passes from a shadow root to its host.
+export function shadowIncludingInside(root: unknown, node: unknown) {
+  var current = node;
+  for (;;) {
+    if (current === root) return true;
+    if (!isNode(current)) return false;
+    var parent = current.parentNode;
+    if (parent !== null && parent !== undefined) {
+      current = parent;
+      continue;
+    }
+    var host = (current as unknown as NodeLike).host;
+    if (host !== null && host !== undefined) {
+      current = host;
+      continue;
+    }
+    return false;
   }
 }
 
@@ -253,12 +274,20 @@ export function keyOf(target: unknown) {
   return 'object:' + extra;
 }
 
-// The next target up the path. A shadow root has no parent node, so a
-// composed event crosses it to its host and a plain one stops there, as the
-// event path of the DOM standard says.
+// The next target up the path. A slottable node follows its assigned slot, a
+// shadow root has no parent node, so a composed event crosses it to its host
+// and a plain one stops there, as the event path of the DOM standard says.
 export function parentOf(target: unknown, composed: unknown) {
   if (target === null || target === undefined || target === documentTarget) return null;
   var targetRecord = target as NodeLike;
+  // The event path follows the assigned slot even when that slot sits in a
+  // closed shadow tree; only the `assignedSlot` getter hides it.
+  if (typeof zipHost.__zipAssignedSlotInternal === 'function') {
+    var internal = zipHost.__zipAssignedSlotInternal(target);
+    if (internal !== null && internal !== undefined) return internal;
+  }
+  var slot = targetRecord.assignedSlot;
+  if (slot !== null && slot !== undefined) return slot;
   var parent = targetRecord.parentNode;
   if (parent !== null && parent !== undefined) return parent;
   if (!composed) return null;

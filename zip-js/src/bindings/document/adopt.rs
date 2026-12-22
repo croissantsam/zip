@@ -155,6 +155,21 @@ pub(crate) fn document_import_node(
         throw_dom_exception(scope, "NotSupportedError", "a document cannot be imported");
         return;
     }
+    let shadow_root = arguments.get(0).to_object(scope).is_some_and(|object| {
+        string(scope, "__zipShadowRoot").is_some_and(|key| {
+            object
+                .get(scope, key.into())
+                .is_some_and(|value| value.is_true())
+        })
+    });
+    if shadow_root {
+        throw_dom_exception(
+            scope,
+            "NotSupportedError",
+            "a shadow root cannot be imported",
+        );
+        return;
+    }
     let deep = arguments.get(1).is_true();
     let receiver = arguments.this();
     let copy = with_session_mut(|session| dom::clone_node(&mut session.document, node, deep));

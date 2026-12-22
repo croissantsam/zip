@@ -89,6 +89,7 @@ export var HANDLER_NAMES = [
   'onselect',
   'onstorage',
   'onrepeat',
+  'onslotchange',
   'onsubmit',
   'ontoggle',
   'ontouchend',

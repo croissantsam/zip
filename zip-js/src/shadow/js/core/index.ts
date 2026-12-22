@@ -11,9 +11,11 @@ import {
   ROOT_LIST,
   ASSIGNED,
   NODE_SLOT,
+  OBSERVED,
   CHANGED,
   FALLBACK,
   MANUAL,
+  MANUAL_SLOTS,
   KNOWN_SLOTS,
   ShadowRoot,
   recordOf,
@@ -43,6 +45,9 @@ import {
     if (!host || host.nodeType !== 1) {
       throw new TypeError('Illegal invocation');
     }
+    if (host.namespaceURI !== 'http://www.w3.org/1999/xhtml') {
+      throw new DOMException('This element does not support attachShadow', 'NotSupportedError');
+    }
     var mode = init === null || init === undefined ? undefined : init.mode;
     if (mode !== OPEN && mode !== CLOSED) {
       throw new TypeError("The mode must be 'open' or 'closed'");
@@ -69,6 +74,14 @@ import {
       section: true,
       span: true,
     };
+    // A custom element definition, autonomous or a customized built-in, can
+    // disable shadow; read it before the local name rules.
+    if (
+      typeof zipHost.__zipCustomElementShadowDisabled === 'function' &&
+      zipHost.__zipCustomElementShadowDisabled(host) === true
+    ) {
+      throw new DOMException('This element does not support attachShadow', 'NotSupportedError');
+    }
     if (!customHost && allowedHosts[hostName] !== true) {
       throw new DOMException('This element does not support attachShadow', 'NotSupportedError');
     }
@@ -90,6 +103,14 @@ import {
             );
           }
         }
+      }
+      // An element that upgrades late keeps the definition in the registry;
+      // the class getter is not on the constructor until the upgrade runs.
+      if (
+        typeof zipHost.__zipCustomElementShadowDisabled === 'function' &&
+        zipHost.__zipCustomElementShadowDisabled(host) === true
+      ) {
+        throw new DOMException('This element does not support attachShadow', 'NotSupportedError');
       }
     }
     var owner = host.ownerDocument;
@@ -113,8 +134,16 @@ import {
     var clonable = init !== null && init !== undefined && init.clonable === true;
     var delegatesFocus = init !== null && init !== undefined && init.delegatesFocus === true;
     var serializable = init !== null && init !== undefined && init.serializable === true;
-    var slotAssignment =
-      init !== null && init !== undefined && init.slotAssignment === 'manual' ? 'manual' : 'named';
+    var requestedAssignment = init !== null && init !== undefined ? init.slotAssignment : undefined;
+    if (
+      requestedAssignment !== undefined &&
+      requestedAssignment !== null &&
+      requestedAssignment !== 'manual' &&
+      requestedAssignment !== 'named'
+    ) {
+      throw new TypeError("The slotAssignment must be 'manual' or 'named'");
+    }
+    var slotAssignment = requestedAssignment === 'manual' ? 'manual' : 'named';
     var root = owner.createDocumentFragment() as unknown as ShadowElement;
     Object.setPrototypeOf(root, ShadowRoot.prototype);
     root.__zipShadowRoot = true;
@@ -396,25 +425,50 @@ import {
         if (old === undefined) {
           old = [];
         }
+        // A fallback change is not a slotchange: only the assigned nodes
+        // count. A manual slot keeps its raw list for the change check, so a
+        // node that belongs to another host still signals the change. A node
+        // that moves into or out of the host changes the observed list.
+        var visibleNext: ShadowElement[] = [];
+        for (var nextIndex = 0; nextIndex < next.length; nextIndex++) {
+          var assignedNode = next[nextIndex]!;
+          var validSlottable =
+            record.slotAssignment === 'manual' ? assignedNode.parentNode === record.host : true;
+          if (validSlottable) {
+            visibleNext.push(assignedNode);
+          }
+        }
+        var previousVisible = OBSERVED.get(current);
+        if (previousVisible === undefined) {
+          previousVisible = [];
+        }
+        // A fallback child change signals the slot when it has no assigned
+        // nodes. The first pass only records the fallback, so creating a slot
+        // with fallback markup does not fire an event.
         var fallbackNow: ShadowElement[] = [];
         var currentChildren = current.childNodes;
-        for (var c = 0; c < currentChildren.length; c++) {
-          fallbackNow.push(currentChildren[c]!);
+        for (var childIndex = 0; childIndex < currentChildren.length; childIndex++) {
+          fallbackNow.push(currentChildren[childIndex]!);
         }
-        var oldFallback = FALLBACK.get(current);
-        if (oldFallback === undefined) {
-          oldFallback = [];
-        }
-        var changed = sameList(old, next) === false || sameList(oldFallback, fallbackNow) === false;
+        var previousFallback = FALLBACK.get(current);
+        var fallbackChanged =
+          previousFallback !== undefined &&
+          sameList(previousFallback, fallbackNow) === false &&
+          visibleNext.length === 0;
         FALLBACK.set(current, fallbackNow);
+        var changed =
+          sameList(old, next) === false ||
+          sameList(previousVisible, visibleNext) === false ||
+          fallbackChanged;
+        OBSERVED.set(current, visibleNext);
         for (var oldIndex = 0; oldIndex < old.length; oldIndex++) {
           if (NODE_SLOT.get(old[oldIndex]!) === current) {
             NODE_SLOT.delete(old[oldIndex]!);
           }
         }
         ASSIGNED.set(current, next);
-        for (var nextIndex = 0; nextIndex < next.length; nextIndex++) {
-          NODE_SLOT.set(next[nextIndex]!, current);
+        for (var visibleIndex = 0; visibleIndex < visibleNext.length; visibleIndex++) {
+          NODE_SLOT.set(visibleNext[visibleIndex]!, current);
         }
         if (changed) {
           CHANGED.add(current);
@@ -442,26 +496,52 @@ import {
     });
   }
 
-  // Schedules one assignment pass and its `slotchange` events as a microtask.
+  // Takes the slots that need a `slotchange` in this microtask, in tree order.
+  // The mutation observer microtask calls this before it runs the observers,
+  // so a change made by an observer waits for the next microtask.
+  function takeSlotChanges(): SlotElement[] {
+    SCHEDULED = false;
+    recompute();
+    var changed = Array.from(CHANGED) as SlotElement[];
+    CHANGED.clear();
+    return changed;
+  }
+
+  function deliverSlotChanges(changed: ArrayLike<SlotElement> | null | undefined): void {
+    if (changed === null || changed === undefined) {
+      return;
+    }
+    for (var index = 0; index < changed.length; index++) {
+      var slot = changed[index]!;
+      slot.dispatchEvent(new Event('slotchange', { bubbles: true }));
+    }
+  }
+
+  (zipHost as unknown as { __zipTakeSlotChanges: unknown }).__zipTakeSlotChanges = takeSlotChanges;
+  (zipHost as unknown as { __zipFireSlotChanges: unknown }).__zipFireSlotChanges =
+    deliverSlotChanges;
+
+  // Schedules one assignment pass and its `slotchange` events in the shared
+  // mutation observer microtask, so the observers run before the events.
   function scheduleSlotChange(): void {
     if (SCHEDULED || ROOT_LIST.size === 0) {
       return;
     }
     SCHEDULED = true;
+    if (typeof zipHost.__zipQueueMutationMicrotask === 'function') {
+      zipHost.__zipQueueMutationMicrotask();
+      return;
+    }
     void Promise.resolve().then(function () {
-      SCHEDULED = false;
-      recompute();
-      var changed = Array.from(CHANGED) as SlotElement[];
-      CHANGED.clear();
-      for (var index = 0; index < changed.length; index++) {
-        var slot = changed[index]!;
-        slot.dispatchEvent(new Event('slotchange', { bubbles: true }));
-      }
+      deliverSlotChanges(takeSlotChanges());
     });
   }
 
-  // A tree write calls this hook: a slot assignment may change.
+  // A tree write calls this hook: a slot assignment may change. The pass runs
+  // at once so that a later write sees the assigned nodes of the earlier one,
+  // and the events themselves wait for the mutation observer microtask.
   (zipHost as unknown as { __zipSlotMutation: unknown }).__zipSlotMutation = function () {
+    recompute();
     scheduleSlotChange();
   };
 
@@ -569,24 +649,83 @@ import {
     enumerable: true,
     configurable: true,
   });
+  // The root of a node: the topmost ancestor, which is a shadow root when the
+  // node is in a shadow tree and a document otherwise.
+  function treeRootOf(node: ShadowElement): ShadowElement {
+    var current = node;
+    for (;;) {
+      if (rootRecord(current) !== undefined) {
+        return current;
+      }
+      var parent = current.parentNode;
+      if (parent === null || parent === undefined) {
+        return current;
+      }
+      current = parent;
+    }
+  }
+
+  // The slot a node is assigned to, hidden when the slot sits in a closed
+  // shadow tree that is not the node's own root.
+  function visibleAssignedSlot(node: SlotElement): SlotElement | null {
+    recompute();
+    var slot = NODE_SLOT.get(node);
+    if (slot === undefined) {
+      return null;
+    }
+    var slotRoot = treeRootOf(slot);
+    var slotRecord = rootRecord(slotRoot);
+    if (slotRecord !== undefined && slotRecord.mode === CLOSED && treeRootOf(node) !== slotRoot) {
+      return null;
+    }
+    return slot;
+  }
+
   Object.defineProperty(elementProto, 'assignedSlot', {
     get: function (this: SlotElement) {
-      recompute();
-      var slot = NODE_SLOT.get(this);
-      return slot === undefined ? null : slot;
+      return visibleAssignedSlot(this);
     },
     configurable: true,
   });
+  // The event path reads the assigned slot through this hook, which sees a
+  // slot in a closed shadow tree too.
+  (zipHost as unknown as { __zipAssignedSlotInternal: unknown }).__zipAssignedSlotInternal =
+    function (node: SlotElement) {
+      recompute();
+      var slot = NODE_SLOT.get(node);
+      return slot === undefined ? null : slot;
+    };
   var textPrototypes = zipHost.__zipPrototypes as unknown as { text?: object } | undefined;
   if (textPrototypes && textPrototypes.text) {
     Object.defineProperty(textPrototypes.text, 'assignedSlot', {
       get: function (this: SlotElement) {
-        recompute();
-        var slot = NODE_SLOT.get(this);
-        return slot === undefined ? null : slot;
+        return visibleAssignedSlot(this);
       },
       configurable: true,
     });
+  }
+
+  // The assigned nodes of a slot that a page can observe. A manual slot shows
+  // only the assigned nodes that are light children of its host; a node of
+  // another host stays in the raw list for slotchange only.
+  function observableAssignedNodes(slot: SlotElement): ShadowElement[] {
+    var root = treeRootOf(slot);
+    var record = rootRecord(root);
+    if (record === undefined) {
+      return [];
+    }
+    var list = ASSIGNED.get(slot) || [];
+    if (record.slotAssignment === 'manual') {
+      var host = record.host;
+      var visible: ShadowElement[] = [];
+      for (var index = 0; index < list.length; index++) {
+        if (list[index]!.parentNode === host) {
+          visible.push(list[index]!);
+        }
+      }
+      return visible;
+    }
+    return list.slice();
   }
 
   function slotAssignedNodes(
@@ -594,24 +733,38 @@ import {
     options: { flatten?: boolean } | null | undefined,
   ): ShadowElement[] {
     recompute();
-    var list = ASSIGNED.get(slot) || [];
-    if (list.length === 0 && options !== null && options !== undefined && options.flatten) {
-      var fallback: ShadowElement[] = [];
-      var children = slot.childNodes;
-      for (var index = 0; index < children.length; index++) {
-        var child = children[index]!;
-        if (child.nodeType === 1 && child.localName === 'slot') {
-          var nested: ShadowElement[] = slotAssignedNodes(child as SlotElement, options);
-          for (var nestedIndex = 0; nestedIndex < nested.length; nestedIndex++) {
-            fallback.push(nested[nestedIndex]!);
-          }
-        } else {
-          fallback.push(child);
-        }
-      }
-      return fallback;
+    var flatten = options !== null && options !== undefined && options.flatten === true;
+    // A slot outside every shadow tree has no slottables and no fallback: the
+    // fallback content only exists for a slot inside a shadow root.
+    if (rootRecord(treeRootOf(slot)) === undefined) {
+      return [];
     }
-    return list.slice();
+    var list = observableAssignedNodes(slot);
+    if (flatten === false) {
+      return list;
+    }
+    // Flattening follows the slottables of the slot: its assigned nodes, or
+    // its fallback children when none are assigned. A slottable that is a slot
+    // in a shadow tree is replaced by its own flattened slottables; a slot in
+    // a document tree stays as itself.
+    var source: ArrayLike<ShadowElement> = list.length > 0 ? list : slot.childNodes;
+    var result: ShadowElement[] = [];
+    for (var index = 0; index < source.length; index++) {
+      var child = source[index]!;
+      if (
+        child.nodeType === 1 &&
+        child.localName === 'slot' &&
+        rootRecord(treeRootOf(child)) !== undefined
+      ) {
+        var nested: ShadowElement[] = slotAssignedNodes(child as SlotElement, options);
+        for (var nestedIndex = 0; nestedIndex < nested.length; nestedIndex++) {
+          result.push(nested[nestedIndex]!);
+        }
+      } else {
+        result.push(child);
+      }
+    }
+    return result;
   }
 
   (Element.prototype as unknown as { assignedNodes?: unknown }).assignedNodes = function (
@@ -638,15 +791,44 @@ import {
     if (this === null || typeof this !== 'object' || this.localName !== 'slot') {
       throw new TypeError('Illegal invocation');
     }
+    var slot = this;
     var nodes: ShadowElement[] = [];
     for (var index = 0; index < arguments.length; index++) {
       var node = arguments[index] as ShadowElement | null | undefined;
-      if (node === null || node === undefined || typeof node !== 'object' || node.nodeType !== 1) {
-        throw new TypeError('The assigned node must be an Element');
+      if (
+        node === null ||
+        node === undefined ||
+        typeof node !== 'object' ||
+        (node.nodeType !== 1 && node.nodeType !== 3)
+      ) {
+        throw new TypeError('The assigned node must be an Element or a Text');
       }
-      nodes.push(node);
+      if (nodes.indexOf(node) === -1) {
+        nodes.push(node);
+      }
     }
-    MANUAL.set(this, nodes);
+    // A slottable belongs to one slot at a time: take each node away from the
+    // slot it was assigned to before, in any shadow root or detached slot.
+    MANUAL_SLOTS.forEach(function (other: SlotElement) {
+      if (other === slot) {
+        return;
+      }
+      var list = MANUAL.get(other);
+      if (list === undefined) {
+        return;
+      }
+      var kept: ShadowElement[] = [];
+      for (var item = 0; item < list.length; item++) {
+        if (nodes.indexOf(list[item]!) === -1) {
+          kept.push(list[item]!);
+        }
+      }
+      if (kept.length !== list.length) {
+        MANUAL.set(other, kept);
+      }
+    });
+    MANUAL.set(slot, nodes);
+    MANUAL_SLOTS.add(slot);
     recompute();
     scheduleSlotChange();
   };

@@ -275,17 +275,27 @@ import { windowState } from '../../shared/window-state';
     notificationQueued = true;
     void Promise.resolve().then(function () {
       notificationQueued = false;
-      var snapshot = observers.slice();
+      // Take the slot changes before the observers run: a change an observer
+      // makes belongs to the next microtask.
+      var takeSlots = zipHost.__zipTakeSlotChanges;
+      var pendingSlots = typeof takeSlots === 'function' ? takeSlots() : null;
+      // Only the observers with records at the start of this microtask run. A
+      // record queued by a callback waits for the next microtask.
+      var snapshot: Array<{ observer: MutationObserverLike; records: MutationRecordState[] }> = [];
+      for (var listed = 0; listed < observers.length; listed++) {
+        var waiting = observers[listed]!;
+        if (waiting.__records.length === 0) continue;
+        snapshot.push({ observer: waiting, records: waiting.__records });
+        waiting.__records = [];
+      }
       for (var index = 0; index < snapshot.length; index++) {
-        var observer = snapshot[index]!;
+        var observer = snapshot[index]!.observer;
         // A removed subtree stays observed only until this notification, so the
         // temporary registrations go before the callback runs.
         observer.__observations = observer.__observations.filter(function (observation) {
           return observation.transient !== true;
         });
-        var pending = observer.__records;
-        if (pending.length === 0) continue;
-        observer.__records = [];
+        var pending = snapshot[index]!.records;
         try {
           observer.__callback(pending, observer);
         } catch (error) {
@@ -308,8 +318,18 @@ import { windowState } from '../../shared/window-state';
           }
         }
       }
+      var fireSlots = zipHost.__zipFireSlotChanges;
+      if (typeof fireSlots === 'function') {
+        fireSlots(pendingSlots);
+      }
     });
   }
+
+  // A slot signal queues the same compound microtask as a mutation record.
+  (zipHost as unknown as { __zipQueueMutationMicrotask: unknown }).__zipQueueMutationMicrotask =
+    function () {
+      queueNotification();
+    };
 
   function enqueue(observer: MutationObserverLike, record: MutationRecordState) {
     observer.__records.push(record);

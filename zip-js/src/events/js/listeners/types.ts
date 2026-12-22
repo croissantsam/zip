@@ -25,6 +25,7 @@ export interface NodeLike {
   localName?: string;
   parentNode?: unknown;
   host?: unknown;
+  assignedSlot?: unknown;
   ownerDocument?: unknown;
   namespaceURI?: string;
   isConnected?: boolean;

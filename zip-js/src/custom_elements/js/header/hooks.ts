@@ -124,6 +124,32 @@ windowState(globalThis)['customElementUpgradeCandidate'] = function (element: Cu
     upgradeCandidate(element);
   };
 
+// Reports whether the definition of a custom element disables the shadow
+// feature. `attachShadow` reads it before an element has upgraded, because
+// the constructor does not carry the class until then.
+(
+  zipHost as unknown as { __zipCustomElementShadowDisabled: unknown }
+).__zipCustomElementShadowDisabled = function (element: unknown): boolean {
+  var definition = definitionFor(element as CustomNode);
+  if (definition === undefined) {
+    return false;
+  }
+  var features = (definition.ctor as unknown as { disabledFeatures?: unknown }).disabledFeatures;
+  if (features === null || features === undefined || typeof features !== 'object') {
+    return false;
+  }
+  var list = features as ArrayLike<unknown>;
+  if (typeof list.length !== 'number') {
+    return false;
+  }
+  for (var index = 0; index < list.length; index++) {
+    if (String(list[index]) === 'shadow') {
+      return true;
+    }
+  }
+  return false;
+};
+
 // The hook of `attachShadow`: a shadow root with a scoped registry.
 (zipHost as unknown as { __zipCustomElementShadowRoot: unknown }).__zipCustomElementShadowRoot =
   function (root: object | null, registry?: object): void {

@@ -360,10 +360,10 @@ export function installPart1(): void {
   (zipHost as unknown as { __zipStyleEpoch: () => number }).__zipStyleEpoch = function () {
     return S.CSSOM_EPOCH;
   };
-  zipHost.__zipDocumentStyleSheets = function (document: StyleSheetDocument) {
+  function styleSheetsOf(root: StyleSheetDocument) {
     var nodes =
-      document && typeof document.querySelectorAll === 'function'
-        ? document.querySelectorAll('style,link')
+      root && typeof root.querySelectorAll === 'function'
+        ? root.querySelectorAll('style,link')
         : [];
     var sheets: StyleSheetListLike = [];
     for (var si = 0; si < nodes.length; si++) {
@@ -382,7 +382,12 @@ export function installPart1(): void {
       return position < sheets.length ? sheets[position] : null;
     };
     return sheets;
-  } as unknown as (...args: unknown[]) => unknown;
+  }
+  zipHost.__zipDocumentStyleSheets = styleSheetsOf as unknown as (...args: unknown[]) => unknown;
+  // A shadow root lists the sheets of its own style elements, as its
+  // `styleSheets` collection.
+  (zipHost as unknown as { __zipStyleSheetsOf: unknown }).__zipStyleSheetsOf =
+    styleSheetsOf as unknown as (...args: unknown[]) => unknown;
 
   zipHost.__zipSetStylePending = function (element: StylePendingElement, pending: unknown) {
     if (element === null || typeof element !== 'object' || element.localName !== 'style') {

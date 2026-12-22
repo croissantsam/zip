@@ -14,6 +14,17 @@ pub(crate) fn node_clone(
         throw_type_error(scope, "not a DOM node");
         return;
     };
+    let shadow_root = arguments.this().to_object(scope).is_some_and(|object| {
+        string(scope, "__zipShadowRoot").is_some_and(|key| {
+            object
+                .get(scope, key.into())
+                .is_some_and(|value| value.is_true())
+        })
+    });
+    if shadow_root {
+        throw_dom_exception(scope, "NotSupportedError", "a shadow root cannot be cloned");
+        return;
+    }
     let deep = arguments.get(0).boolean_value(scope);
     match with_session_mut(|session| dom::clone_node(&mut session.document, node, deep)) {
         Some(Ok(clone)) => {
