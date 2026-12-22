@@ -6,6 +6,11 @@ on:
   # An agent can run the CI on a branch without a new commit:
   # gh workflow run ci.yml --ref <branch>
   workflow_dispatch:
+    inputs:
+      html_only:
+        description: "Run only the WPT html harness job"
+        type: boolean
+        default: false
   # The full conformance run also happens nightly.
   schedule:
     - cron: "0 4 * * *"
@@ -22,6 +27,7 @@ jobs:
   rust:
     name: Rust checks
     runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,6 +51,7 @@ jobs:
     defaults:
       run:
         working-directory: zip-js
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,6 +79,7 @@ jobs:
   conformance:
     name: Conformance expectations
     runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,6 +94,7 @@ jobs:
     name: WPT HTML parser
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -105,6 +114,7 @@ jobs:
     name: WPT url cases
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -132,6 +142,7 @@ jobs:
     name: WPT dom harness
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -161,6 +172,7 @@ jobs:
     name: WPT domparsing harness
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -207,6 +219,7 @@ jobs:
     name: WPT mathml harness
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -227,6 +240,7 @@ jobs:
     name: WPT area harnesses
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -251,6 +265,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'schedule'
     timeout-minutes: 180
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -265,6 +280,7 @@ jobs:
   c-abi:
     name: C ABI
     runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -287,6 +303,7 @@ jobs:
     name: WPT benchmark
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.html_only }}
     steps:
       - uses: actions/checkout@v4
         with:
