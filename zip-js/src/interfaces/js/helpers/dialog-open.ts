@@ -32,6 +32,8 @@ import { windowState } from '../../../shared/window-state';
 
 export function performCommand(button: El) {
   if (button.localName !== 'button') return;
+  // A button outside a document does not invoke its command (HTML standard).
+  if (button.isConnected !== true) return;
   var name = commandKeywordOf(button);
   if (name === '') return;
   var target = commandForElementOf(button) as unknown as El | null;

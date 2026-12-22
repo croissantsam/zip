@@ -7791,7 +7791,6 @@ skip html/semantics/the-button-element/command-and-commandfor/generic-eventtarge
 fail html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html @wpt.html timed out after 180s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html @wpt.html 14 tests, 6 passed, 8 failed, 0 timed out, 2.2s
 fail html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html @wpt.html 19 tests, 11 passed, 8 failed, 0 timed out, 2.0s
-fail html/semantics/the-button-element/command-and-commandfor/on-dialog-behavior.html @wpt.html 104 tests, 58 passed, 46 failed, 0 timed out, 14.0s
 fail html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html @wpt.html 6 tests, 2 passed, 4 failed, 0 timed out, 1.6s
 fail html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html @wpt.html 28 tests, 14 passed, 14 failed, 0 timed out, 2.0s
 fail html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html @wpt.html 35 tests, 19 passed, 16 failed, 0 timed out, 15.4s

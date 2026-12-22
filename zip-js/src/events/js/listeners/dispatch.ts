@@ -138,7 +138,16 @@ export function invoke(
         state.errors += 1;
         reportException(realmError(error, listener.realm), listener.realm);
       }
-      if (typeof zipHost.__zipPerformMicrotaskCheckpoint === 'function') {
+      // A script's `click()` runs its dispatch with the calling script still
+      // on the stack, so a microtask does not run yet: it waits for the outer
+      // callback to finish. Without this guard a microtask queued during the
+      // click would call `click()` again on the same button and be refused.
+      var clickInProgress =
+        zipHost.__zipClickInProgress !== null && zipHost.__zipClickInProgress !== undefined;
+      if (
+        !clickInProgress &&
+        typeof zipHost.__zipPerformMicrotaskCheckpoint === 'function'
+      ) {
         try {
           zipHost.__zipPerformMicrotaskCheckpoint();
         } catch (ignored) {}
