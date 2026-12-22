@@ -22,9 +22,10 @@ export function lengthFactor(unit: unknown, ctx: StyleCtx | null | undefined): n
   if (lower === 'ch') return font * 0.5;
   if (lower === 'cap') return font * 0.7;
   if (lower === 'ic') return font;
-  if (lower === 'lh') return font * 1.2;
+  if (lower === 'lh') return ctx && ctx.lineHeight !== undefined ? ctx.lineHeight : font * 1.2;
   if (lower === 'rem') return ctx && ctx.rootFontSize ? ctx.rootFontSize : 16;
   if (lower === 'rlh') {
+    if (ctx && ctx.rootLineHeight !== undefined) return ctx.rootLineHeight;
     var rootForLine = ctx && ctx.rootFontSize ? ctx.rootFontSize : 16;
     return rootForLine * 1.2;
   }

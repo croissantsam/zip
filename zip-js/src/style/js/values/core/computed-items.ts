@@ -47,7 +47,7 @@ import {
   computedColorOf,
   computedFontSizeFor,
   computedSvgValue,
-  computedZoomValue,
+  lineHeightPx,
   inNonRenderedSvg,
   mathRootDefaults,
   metaColorSchemeValue,
@@ -57,6 +57,7 @@ import {
 import type { StyleItem } from './computed-values';
 import { CSSStyleDeclaration } from './declaration';
 import { computedFor } from './computed-style';
+import { computedZoomValue } from './zoom-value';
 
 export function backgroundShorthandColor(raw: unknown): string | null {
   var text = String(raw).trim();
@@ -193,6 +194,30 @@ export function computedItems(element: Element, pseudo: string): StyleItem[] {
   return result;
 }
 
+function parentComputedValue(element: Element, name: string): string | null {
+  var parentNode = element.parentNode;
+  if (parentNode === null || parentNode === undefined || parentNode.nodeType !== 1) return null;
+  var parentItems = itemsOf(computedFor(parentNode as Element, ''));
+  var position = find(parentItems, name);
+  return position === -1 ? null : parentItems[position]!.value;
+}
+
+function pxValue(value: string | null): number | null {
+  if (value === null) return null;
+  var match = /^(-?\d+(?:\.\d+)?)px$/.exec(value.trim());
+  return match === null ? null : Number(match[1]);
+}
+
+function rootLineHeightOf(element: Element, rootFontSize: number): number {
+  var document_ = element.ownerDocument;
+  var root = document_ !== null && document_ !== undefined ? document_.documentElement : null;
+  if (root === null || root === undefined || root === element) return rootFontSize * 1.2;
+  var rootItems = itemsOf(computedFor(root, ''));
+  var position = find(rootItems, 'line-height');
+  var px = position === -1 ? null : pxValue(rootItems[position]!.value);
+  return px === null ? rootFontSize * 1.2 : px;
+}
+
 export function computedItemsInner(element: Element, pseudo: string): StyleItem[] {
   if (pseudo !== '') {
     if (pseudo === '::backdrop') {
@@ -217,7 +242,27 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   if (zoomPosition === -1) {
     put(items, 'zoom', '1', false);
   } else {
-    var zoomValue = computedZoomValue(items[zoomPosition]!.value);
+    var zoomFontSize = computedFontSizeFor(element);
+    var documentRoot =
+      element.ownerDocument !== null && element.ownerDocument !== undefined
+        ? element.ownerDocument.documentElement
+        : null;
+    var zoomRootFontSize =
+      documentRoot === null || documentRoot === undefined ? 16 : computedFontSizeFor(documentRoot);
+    var zoomValue = computedZoomValue(
+      items[zoomPosition]!.value,
+      {
+        fontSize: zoomFontSize,
+        rootFontSize: zoomRootFontSize,
+        lineHeight: zoomFontSize * 1.2,
+        rootLineHeight: zoomRootFontSize * 1.2,
+        viewport: {
+          width: globalThis.innerWidth || 1024,
+          height: globalThis.innerHeight || 768,
+        },
+      },
+      element,
+    );
     items[zoomPosition]!.value = zoomValue === null ? '1' : zoomValue;
   }
   if (find(items, 'direction') === -1) {
@@ -545,6 +590,101 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       }
     }
     if (mathTag === 'math') mathRootDefaults(items, preFontSize);
+  }
+  // Computed values of the text lengths, `line-height` and `tab-size` under
+  // the element's own font size and the inherited line height. `lh` and `rlh`
+  // read the inherited and root line heights.
+  if (element.namespaceURI !== SVG_NS) {
+    var textCtx = {
+      fontSize: preFontSize,
+      rootFontSize: preRootFontSize,
+      lineHeight: pxValue(parentComputedValue(element, 'line-height')) ?? preFontSize * 1.2,
+      rootLineHeight: rootLineHeightOf(element, preRootFontSize),
+      viewport: {
+        width: globalThis.innerWidth || 1024,
+        height: globalThis.innerHeight || 768,
+      },
+      resolvePercent: false,
+    };
+    function resolved(raw: string | null, name: string, initial: string): string | null {
+      if (raw === null) {
+        var inheritedValue = parentComputedValue(element, name);
+        return inheritedValue === null ? initial : inheritedValue;
+      }
+      var lower = raw.trim().toLowerCase();
+      if (lower === 'inherit' || lower === 'unset') {
+        return parentComputedValue(element, name) ?? initial;
+      }
+      if (lower === 'initial' || lower === 'revert' || lower === 'revert-layer') return initial;
+      return raw;
+    }
+    var linePosition = find(items, 'line-height');
+    var lineRaw = resolved(
+      linePosition === -1 ? null : items[linePosition]!.value,
+      'line-height',
+      'normal',
+    );
+    if (lineRaw !== null) {
+      var lowerLine = lineRaw.trim().toLowerCase();
+      if (lowerLine === 'normal') {
+        put(items, 'line-height', 'normal', false);
+      } else {
+        var linePx = lineHeightPx(lineRaw, preFontSize, textCtx.lineHeight, textCtx.rootLineHeight);
+        if (linePx !== null) put(items, 'line-height', fmtNum(linePx) + 'px', false);
+        else if (/^[+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(lowerLine)) {
+          put(items, 'line-height', fmtNum(Number(lowerLine)), false);
+        }
+      }
+    }
+    var ownLinePosition = find(items, 'line-height');
+    var ownLinePx = ownLinePosition === -1 ? null : pxValue(items[ownLinePosition]!.value);
+    if (ownLinePx !== null) textCtx.lineHeight = ownLinePx;
+    var textLengthNames: Array<{ name: string; initial: string; allowNormal: boolean }> = [
+      { name: 'text-indent', initial: '0px', allowNormal: false },
+      { name: 'word-spacing', initial: '0px', allowNormal: true },
+      { name: 'letter-spacing', initial: 'normal', allowNormal: true },
+    ];
+    for (var tl = 0; tl < textLengthNames.length; tl++) {
+      var entry = textLengthNames[tl]!;
+      var position = find(items, entry.name);
+      var rawLength = resolved(
+        position === -1 ? null : items[position]!.value,
+        entry.name,
+        entry.initial,
+      );
+      if (rawLength === null) continue;
+      var lowerLength = rawLength.trim().toLowerCase();
+      if (lowerLength === 'normal' && entry.allowNormal) {
+        put(items, entry.name, 'normal', false);
+        continue;
+      }
+      var def: SvgDef = {
+        kind: 'length',
+        initial: entry.initial,
+        allowUnitlessZero: true,
+        allowPercent: entry.name !== 'letter-spacing' && entry.name !== 'word-spacing',
+      };
+      var normalizedLength = normalizeLength(def, rawLength, 'computed', textCtx);
+      if (normalizedLength !== null) put(items, entry.name, normalizedLength, false);
+    }
+    var tabPosition = find(items, 'tab-size');
+    if (tabPosition !== -1) {
+      var tabRaw = resolved(items[tabPosition]!.value, 'tab-size', '8');
+      if (tabRaw !== null) {
+        var lowerTab = tabRaw.trim().toLowerCase();
+        if (/^[+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(lowerTab)) {
+          put(items, 'tab-size', fmtNum(Number(lowerTab)), false);
+        } else {
+          var tabLength = normalizeLength(
+            { kind: 'length', initial: '8', allowUnitlessZero: true },
+            tabRaw,
+            'computed',
+            textCtx,
+          );
+          if (tabLength !== null) put(items, 'tab-size', tabLength, false);
+        }
+      }
+    }
   }
   if (find(items, 'font-family') === -1) {
     var inheritedFamily = inheritedFontFamilyOf(element);

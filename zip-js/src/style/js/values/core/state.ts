@@ -380,6 +380,8 @@ export var CMS_KEYWORDS: Record<string, boolean> = {
 export interface StyleCtx {
   fontSize?: number;
   rootFontSize?: number;
+  lineHeight?: number;
+  rootLineHeight?: number;
   viewport?: { width: number; height: number };
   resolvePercent?: boolean;
 }

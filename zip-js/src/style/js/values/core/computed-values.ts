@@ -1,13 +1,7 @@
 import { host as zipHost } from 'zip:host';
 import { CMS_KEYWORDS, COLOR_NAMES, LENGTH_FACTORS, MATHML_NS, S, SVG_DEFS, SVG_NS } from './state';
 import type { SvgDef } from './state';
-import {
-  calcExpression,
-  fmtNum,
-  lengthFactor,
-  normalizeLength,
-  numericToken,
-} from './normalize-length';
+import { fmtNum, lengthFactor, normalizeLength, numericToken } from './normalize-length';
 import {
   namedColorToRgb,
   normalizeAlpha,
@@ -24,34 +18,6 @@ import {
   stylesheetItems,
 } from './trees';
 import { mathDepthFor, normalizeMathSize, parentElementOf, resolveAttrFunction } from './mathml';
-
-// `zoom` computes to a number: `normal` and zero compute to 1, percentages
-// divide by 100, and `calc()` mixes numbers and percentages as fractions.
-export function computedZoomValue(raw: unknown): string | null {
-  var text = String(raw).trim().toLowerCase();
-  if (text === 'normal' || text === 'inherit' || text === 'initial' || text === 'unset') {
-    return '1';
-  }
-  var value: number | null = null;
-  if (text.slice(0, 5) === 'calc(' && text.charAt(text.length - 1) === ')') {
-    var result = calcExpression(text.slice(5, -1), false, { fontSize: 16 });
-    if (result === null) return null;
-    if (result.length) {
-      if ((result.px || 0) !== 0) return null;
-      value = (result.pct || 0) / 100;
-    } else {
-      value = result.num ?? null;
-    }
-  } else {
-    var match = /^([+]?(?:\d+(?:\.\d*)?|\.\d+))(%?)$/.exec(text);
-    if (match === null) return null;
-    value = Number(match[1]);
-    if (match[2] === '%') value = value / 100;
-  }
-  if (value === null || !isFinite(value) || value < 0) return null;
-  if (value === 0) value = 1;
-  return fmtNum(value);
-}
 
 export function elementRaw(
   element: Element | null | undefined,
@@ -260,7 +226,12 @@ export function computedColorOf(element: Element | null | undefined, depth: numb
   return computedColorOf(parentColorNode as Element, depth + 1);
 }
 
-export function fontSizeValue(raw: unknown, parentSize: number): number | null {
+export function fontSizeValue(
+  raw: unknown,
+  parentSize: number,
+  lineHeight?: number,
+  rootLineHeight?: number,
+): number | null {
   var text = String(raw).trim();
   var lower = text.toLowerCase();
   if (lower === 'inherit' || lower === 'unset') return parentSize;
@@ -274,9 +245,44 @@ export function fontSizeValue(raw: unknown, parentSize: number): number | null {
   if (unit === 'em') return parentSize * number;
   if (unit === 'rem') return 16 * number;
   if (unit === 'ex' || unit === 'ch') return parentSize * number * 0.5;
+  if (unit === 'lh') return (lineHeight ?? parentSize * 1.2) * number;
+  if (unit === 'rlh') return (rootLineHeight ?? 16 * 1.2) * number;
   var factor = LENGTH_FACTORS[unit];
   if (factor !== undefined) return number * factor;
   return null;
+}
+
+// The computed line-height in CSS pixels, or `null` when the value is
+// `normal` or invalid. `lh` reads `lineHeight`, the inherited line height.
+export function lineHeightPx(
+  raw: unknown,
+  fontSize: number,
+  lineHeight: number,
+  rootLineHeight: number,
+): number | null {
+  var text = String(raw).trim();
+  var lower = text.toLowerCase();
+  if (lower === '' || lower === 'normal') return null;
+  if (/^[+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(lower)) {
+    return Number(lower) * fontSize;
+  }
+  if (lower.charAt(lower.length - 1) === '%') {
+    var percent = Number(lower.slice(0, -1));
+    return isFinite(percent) ? (percent * fontSize) / 100 : null;
+  }
+  var match = numericToken(text);
+  if (match === null) return null;
+  var number = Number(match[1]);
+  var unit = match[2]!.toLowerCase();
+  if (unit === '' || unit === 'px') return number;
+  var factor = lengthFactor(unit, {
+    fontSize: fontSize,
+    rootFontSize: 16,
+    lineHeight: lineHeight,
+    rootLineHeight: rootLineHeight,
+  });
+  if (factor === null) return null;
+  return number * factor;
 }
 
 export function computedFontSizeFor(element: Element): number {
@@ -289,8 +295,11 @@ export function computedFontSizeFor(element: Element): number {
     depth++;
   }
   var size = 16;
+  var currentLine = 16 * 1.2;
+  var rootLine = 16 * 1.2;
   for (var index = chain.length - 1; index >= 0; index--) {
     var current = chain[index];
+    var parentLine = currentLine;
     var found = elementRaw(current, 'font-size', current!.namespaceURI === SVG_NS);
     var rawSize = found === null ? null : found.raw;
     if (rawSize === null) {
@@ -310,19 +319,21 @@ export function computedFontSizeFor(element: Element): number {
         rawSize = normalizeMathSize(mathsize);
       }
     }
-    if (rawSize === null) {
-      if (mathmlNode) {
-        var nodeDepth = mathDepthFor(current!);
-        var parentDepth = isMathmlElement(current!.parentNode as Element)
-          ? mathDepthFor(current!.parentNode as Element)
-          : 0;
-        var depthDelta = nodeDepth - parentDepth;
-        if (depthDelta !== 0) size = size * Math.pow(0.71, depthDelta);
-      }
-      continue;
-    }
-    var value = fontSizeValue(rawSize, size);
+    var value = rawSize === null ? null : fontSizeValue(rawSize, size, parentLine, rootLine);
     if (value !== null && value > 0) size = value;
+    if (rawSize === null && mathmlNode) {
+      var nodeDepth = mathDepthFor(current!);
+      var parentDepth = isMathmlElement(current!.parentNode as Element)
+        ? mathDepthFor(current!.parentNode as Element)
+        : 0;
+      var depthDelta = nodeDepth - parentDepth;
+      if (depthDelta !== 0) size = size * Math.pow(0.71, depthDelta);
+    }
+    var lineFound = elementRaw(current, 'line-height', current!.namespaceURI === SVG_NS);
+    var ownLine =
+      lineFound === null ? null : lineHeightPx(lineFound.raw, size, parentLine, rootLine);
+    currentLine = ownLine === null ? size * 1.2 : ownLine;
+    if (index === chain.length - 1) rootLine = currentLine;
   }
   return size;
 }

@@ -16,5 +16,9 @@
 - `zoom` accepts `normal`, a non-negative number or a non-negative percentage,
   plus `calc()`; negative values and other keywords are invalid. The computed
   value is a number: `normal` and zero compute to `1`, percentages divide by
-  100, and `calc()` mixes numbers and percentages as fractions. The realm
-  computed style always carries `zoom`, defaulting to `1`.
+  100, and `calc()` mixes numbers, percentages and `sign()` as fractions
+  (`values/core/zoom-value.ts` resolves lengths, angles and `cqw` for the
+  sign comparison). The realm computed style always carries `zoom`, defaulting
+  to `1`. Computed `line-height`, `text-indent`, `word-spacing`,
+  `letter-spacing` and `tab-size` resolve lengths, percentages and the
+  inherited `lh`/`rlh` line heights, and resolve `inherit`/`initial`.
