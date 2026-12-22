@@ -23,6 +23,7 @@ import {
   dialogOpen,
   focus,
   isInertForFocus,
+  matchesFocus,
   updateSelectionDrag,
 } from './focus-inert';
 import {
@@ -461,7 +462,7 @@ if (typeof previousMatches === 'function') {
       var document_ = this.ownerDocument;
       if (document_ === null || document_ === undefined) return false;
       var active = activeOf(document_);
-      return active === this || retargetToDocument(active as unknown as El) === this;
+      return matchesFocus(this, active as unknown as El);
     }
     if (text === ':active') {
       return pseudoCondition(this, 'active', '');

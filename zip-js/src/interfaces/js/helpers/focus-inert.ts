@@ -1,6 +1,6 @@
 // focus-inert module of the DOM interface helpers.
 import { host as zipHost } from 'zip:host';
-import { FOCUS_SCROLL_SUPPRESS, plainGet, plainHas } from './core-types';
+import { ACTIVE_KEY, FOCUS_SCROLL_SUPPRESS, plainGet, plainHas } from './core-types';
 import { DISABLEABLE, INPUT_TYPES, asciiLower } from './tables-data';
 import { trustedEvent } from './form-state';
 import { CLICKING, DIALOG_MODAL } from './validity-state';
@@ -127,21 +127,103 @@ export function flatTreeChildren(element: El) {
   return out;
 }
 
-export function flatTreeDescendants(root: El, allowShadowHost: boolean) {
+// The elements of a shadow tree in tree order. Slots are visited, but their
+// assigned light children and the shadow trees of nested hosts are not: the
+// focus delegate of a shadow root walks only its own tree.
+export function shadowTreeDescendants(root: El) {
   var out: El[] = [];
+  var nodes = root.childNodes;
+  if (nodes === null || nodes === undefined) return out;
   var stack: El[] = [];
-  var children = flatTreeChildren(root);
-  for (var index = children.length - 1; index >= 0; index--)
-    stack.push(children[index] as unknown as El);
+  for (var index = nodes.length - 1; index >= 0; index--) {
+    var child = nodes[index];
+    if (child !== null && child !== undefined && child.nodeType === 1) {
+      stack.push(child as unknown as El);
+    }
+  }
   var guard = 0;
   while (stack.length > 0 && guard < 10000) {
     guard++;
-    var element = stack.pop();
-    out.push(element as unknown as El);
-    var next = flatTreeChildren(element as unknown as El);
-    for (var ni = next.length - 1; ni >= 0; ni--) stack.push(next[ni] as unknown as El);
+    var element = stack.pop() as El;
+    out.push(element);
+    var children = element.childNodes;
+    if (children === null || children === undefined) continue;
+    for (var ci = children.length - 1; ci >= 0; ci--) {
+      var next = children[ci];
+      if (next !== null && next !== undefined && next.nodeType === 1) {
+        stack.push(next as unknown as El);
+      }
+    }
   }
   return out;
+}
+
+// The shadow root of `host`, open or closed. The record the shadow classes
+// keep on the host has the root and the delegatesFocus flag.
+export function shadowRootOf(host: El): El | null {
+  var record = (host as unknown as { __zipHostShadowRecord?: { root?: El } }).__zipHostShadowRecord;
+  if (record === null || record === undefined) return null;
+  var root = record.root;
+  return root === null || root === undefined ? null : root;
+}
+
+export function delegatesFocusOf(host: El): boolean {
+  var record = (host as unknown as { __zipHostShadowRecord?: { delegatesFocus?: boolean } })
+    .__zipHostShadowRecord;
+  return record !== null && record !== undefined && record.delegatesFocus === true;
+}
+
+// The shadow hosts whose shadow trees contain `node`, from the nearest host
+// outward. A slotted light child of a host is not in its shadow tree, so the
+// walk does not name that host.
+export function shadowHostsOf(node: El | null | undefined) {
+  var hosts: El[] = [];
+  var current = node;
+  var guard = 0;
+  while (current !== null && current !== undefined && guard < 256) {
+    guard++;
+    var parent = current.parentNode as unknown as El | null | undefined;
+    if (parent === null || parent === undefined) break;
+    if (parent.nodeType === 11) {
+      var host = parent['host'] as unknown as El | null | undefined;
+      if (host === null || host === undefined) break;
+      hosts.push(host);
+      current = host;
+      continue;
+    }
+    current = parent;
+  }
+  return hosts;
+}
+
+// Whether `element` matches `:focus` while `active` is the focused element:
+// the active element itself, and every shadow host whose shadow tree holds it.
+export function matchesFocus(element: El, active: El | null | undefined) {
+  if (active === null || active === undefined) return false;
+  if (active === element) return true;
+  var hosts = shadowHostsOf(active);
+  for (var index = 0; index < hosts.length; index++) {
+    if (hosts[index] === element) return true;
+  }
+  return false;
+}
+
+function parseTabIndex(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null;
+  var text = String(raw).trim();
+  if (!/^[+-]?\d+$/.test(text)) return null;
+  var value = Number(text);
+  return Number.isFinite(value) ? value : null;
+}
+
+export function isContentEditable(element: El) {
+  if (typeof element.hasAttribute !== 'function' || !element.hasAttribute('contenteditable')) {
+    return false;
+  }
+  var value = String(plainGet(element, 'contenteditable') || '')
+    .trim()
+    .toLowerCase();
+  return value === '' || value === 'true' || value === 'plaintext-only';
 }
 
 export function focusableInShadow(element: El, allowNegativeTabindex: boolean) {
@@ -151,8 +233,8 @@ export function focusableInShadow(element: El, allowNegativeTabindex: boolean) {
   if (plainHas(element, 'inert')) return false;
   var name = element.localName;
   if (name === 'input' && inputType(element) === 'hidden') return false;
-  var order = plainGet(element, 'tabindex');
-  if (order !== null) return allowNegativeTabindex === true || Number(order) >= 0;
+  var order = parseTabIndex(plainGet(element, 'tabindex'));
+  if (order !== null) return allowNegativeTabindex === true || order >= 0;
   if (
     name === 'button' ||
     name === 'input' ||
@@ -162,21 +244,48 @@ export function focusableInShadow(element: El, allowNegativeTabindex: boolean) {
     name === 'summary'
   )
     return true;
-  if (name === 'a' && typeof element.hasAttribute === 'function' && element.hasAttribute('href'))
-    return true;
-  if (typeof element.hasAttribute === 'function' && element.hasAttribute('contenteditable'))
-    return true;
   if (
-    element.shadowRoot !== null &&
-    element.shadowRoot !== undefined &&
-    element.shadowRoot.delegatesFocus === true
+    (name === 'a' || name === 'area') &&
+    typeof element.hasAttribute === 'function' &&
+    element.hasAttribute('href')
   )
     return true;
+  if (isContentEditable(element)) return true;
+  if (delegatesFocusOf(element)) return true;
   return false;
 }
 
+// Whether `element.focus()` can give the element the focus at all.
+export function isProgrammaticallyFocusable(element: El) {
+  if (element === null || element === undefined || element.nodeType !== 1) return false;
+  if (element['disabled'] === true) return false;
+  if (plainHas(element, 'hidden')) return false;
+  if (isInertForFocus(element)) return false;
+  var name = element.localName;
+  if (name === 'input' && inputType(element) === 'hidden') return false;
+  var order = parseTabIndex(plainGet(element, 'tabindex'));
+  if (order !== null || plainGet(element, 'tabindex') !== null) return order !== null;
+  if (delegatesFocusOf(element)) return true;
+  if (
+    name === 'button' ||
+    name === 'input' ||
+    name === 'select' ||
+    name === 'textarea' ||
+    name === 'iframe' ||
+    name === 'summary'
+  )
+    return true;
+  if (
+    (name === 'a' || name === 'area') &&
+    typeof element.hasAttribute === 'function' &&
+    element.hasAttribute('href')
+  )
+    return true;
+  return isContentEditable(element);
+}
+
 export function shadowFocusDelegate(root: El, allowNegativeTabindex: boolean) {
-  var elements = flatTreeDescendants(root, true);
+  var elements = shadowTreeDescendants(root);
   for (var index = 0; index < elements.length; index++) {
     var element = elements[index];
     if (
@@ -228,16 +337,16 @@ export function scrollFocusedIntoView(element: El) {
 
 export function focusElementCore(element: El) {
   if (element === null || element === undefined || element.nodeType !== 1) return;
-  if (
-    element.shadowRoot !== null &&
-    element.shadowRoot !== undefined &&
-    element.shadowRoot.delegatesFocus === true
-  ) {
-    var delegate = shadowFocusDelegate(element.shadowRoot as unknown as El, true);
-    if (delegate !== null && delegate !== element) {
-      focusElementCore(delegate as unknown as El);
-      return;
-    }
+  if (delegatesFocusOf(element)) {
+    // A host with delegatesFocus never takes the focus itself: the first
+    // focusable element of its shadow tree takes it, and with none the call
+    // does nothing.
+    var root = shadowRootOf(element);
+    if (root === null) return;
+    var delegate = shadowFocusDelegate(root, true);
+    if (delegate === null || delegate === element) return;
+    focusElementCore(delegate as unknown as El);
+    return;
   }
   var setFocus = windowState(globalThis)['setFocus'];
   if (typeof setFocus === 'function') {
@@ -272,6 +381,20 @@ export function focus(this: El) {
     return;
   }
   if (isInertForFocus(this)) {
+    return;
+  }
+  if (delegatesFocusOf(this)) {
+    // A focus already inside this shadow tree stays where it is.
+    var current = (document as unknown as Record<symbol, El | undefined>)[ACTIVE_KEY];
+    if (
+      current !== undefined &&
+      current !== null &&
+      (current === this || matchesFocus(this, current))
+    ) {
+      return;
+    }
+  }
+  if (!isProgrammaticallyFocusable(this)) {
     return;
   }
   focusElementCore(this);

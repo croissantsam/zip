@@ -11,7 +11,7 @@ import {
 } from './core-types';
 import { asciiLower } from './tables-data';
 import type { El } from './focus-inert';
-import { elementById, inputType, isDisabledControl } from './focus-inert';
+import { elementById, inputType, isDisabledControl, matchesFocus } from './focus-inert';
 import { ACTIVE } from './interfaces-core';
 import { windowState } from '../../../shared/window-state';
 
@@ -70,7 +70,7 @@ export function focusVisibleOf(element: El) {
   var document_ = element.ownerDocument as unknown as Doc | null | undefined;
   if (document_ === null || document_ === undefined) return false;
   var active = activeOf(document_);
-  if (active !== element && retargetToDocument(active as unknown as El) !== element) return false;
+  if (!matchesFocus(element, active as unknown as El)) return false;
   return FOCUS_VISIBLE.get(element) !== false;
 }
 
@@ -95,6 +95,9 @@ export function retargetToDocument(element: El) {
   return current;
 }
 
+// The active element retargeted against `root`: the active element itself when
+// it is in the root's tree, or the nearest shadow host inside the root when it
+// is in a nested shadow tree.
 export function shadowRootActive(root: El) {
   if (root === null || root === undefined || root.nodeType !== 11) return null;
   var document_ = root.ownerDocument || (root['host'] && root['host'].ownerDocument);
@@ -104,28 +107,42 @@ export function shadowRootActive(root: El) {
   var current: El | null = active as El;
   var guard = 0;
   while (current !== null && current !== undefined && guard < 256) {
-    if (
-      current.nodeType === 11 &&
-      (current as El).host !== null &&
-      (current as El).host !== undefined
-    ) {
-      current = (current as El).host!;
-      guard++;
-      continue;
-    }
-    if (current.parentNode === root) return current;
-    if (current.parentNode === null || current.parentNode === undefined) break;
-    current = current.parentNode as El | null;
     guard++;
+    var treeRoot: El = current;
+    var steps = 0;
+    while (
+      treeRoot.parentNode !== null &&
+      treeRoot.parentNode !== undefined &&
+      steps < 512 &&
+      treeRoot !== root
+    ) {
+      treeRoot = treeRoot.parentNode as El;
+      steps++;
+    }
+    if (treeRoot === root) return current;
+    if (treeRoot.nodeType !== 11) return null;
+    var host = treeRoot['host'] as El | null | undefined;
+    if (host === null || host === undefined) return null;
+    current = host;
   }
   return null;
 }
 
 export function blur(this: El) {
   var setFocus = windowState(globalThis)['setFocus'];
-  if (typeof setFocus === 'function') {
-    (setFocus as (this: unknown, ...args: unknown[]) => unknown).call(this, this, false);
+  if (typeof setFocus !== 'function') return;
+  var document_ = this.ownerDocument as unknown as Doc | null | undefined;
+  if (document_ !== null && document_ !== undefined) {
+    var active = activeOf(document_) as unknown as El | null | undefined;
+    // A host with delegatesFocus holds the focus of its shadow tree: blur()
+    // removes the focus from the active element inside it. A slotted light
+    // element is not in the shadow tree, so blur() leaves it focused.
+    if (active !== null && active !== undefined && active !== this && matchesFocus(this, active)) {
+      (setFocus as (this: unknown, ...args: unknown[]) => unknown).call(this, active, false);
+      return;
+    }
   }
+  (setFocus as (this: unknown, ...args: unknown[]) => unknown).call(this, this, false);
 }
 
 export function selectorReadOnly(element: El) {

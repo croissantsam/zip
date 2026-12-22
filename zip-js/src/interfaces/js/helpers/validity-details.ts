@@ -15,7 +15,7 @@ import { VALIDITY_OWNERS, VALIDITY_STATES, ValidityState, stepAligned } from './
 import type { Doc } from './core-types';
 import { windowState } from '../../../shared/window-state';
 import type { El } from './focus-inert';
-import { inputType } from './focus-inert';
+import { inputType, matchesFocus } from './focus-inert';
 import { BAD_INPUT, USER_MODIFIED } from './interfaces-core';
 import {
   activeOf,
@@ -23,7 +23,6 @@ import {
   formOwner,
   headingLevelOf,
   languageCondition,
-  retargetToDocument,
   selectorReadOnly,
 } from './focus-helpers';
 import { labeledControl, submitButton } from './links-activation';
@@ -82,7 +81,7 @@ export function pseudoCondition(element: El, pseudo: unknown, argument: unknown)
     var document_ = element.ownerDocument;
     if (document_ === null || document_ === undefined) return false;
     var active = activeOf(document_ as unknown as Doc);
-    return active === element || retargetToDocument(active as unknown as El) === element;
+    return matchesFocus(element, active as unknown as El);
   }
   if (pseudo === 'focus-visible') return focusVisibleOf(element);
   if (pseudo === 'valid') return valueMatchesValid(element);
