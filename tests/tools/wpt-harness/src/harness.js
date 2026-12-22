@@ -839,7 +839,7 @@
     for (var s = 0; s < sources.length; s += 1) {
       if (sources[s].actions.length > ticks) ticks = sources[s].actions.length;
     }
-    for (var tick = 0; tick < ticks; tick += 1) {
+    function runTick(tick) {
       for (var i = 0; i < sources.length; i += 1) {
         var action = sources[i].actions[tick];
         if (action === null || action === undefined) continue;
@@ -849,6 +849,34 @@
           runAction(sources[i].pointer, action, sources[i].pointerType);
         }
       }
+    }
+    // A drag moves the pointer while a button is down. The drag cases assert
+    // right after the command returns, so a drag sequence runs at once.
+    var dragging = false;
+    var held = 0;
+    for (var step = 0; step < ticks && !dragging; step += 1) {
+      for (var si = 0; si < sources.length; si += 1) {
+        var one = sources[si].actions[step];
+        if (one === null || one === undefined) continue;
+        if (one.type === 'pointerDown') held |= 1 << (typeof one.button === 'number' ? one.button : 0);
+        if (one.type === 'pointerUp') held &= ~(1 << (typeof one.button === 'number' ? one.button : 0));
+        if (one.type === 'pointerMove' && held !== 0) dragging = true;
+      }
+    }
+    if (dragging) {
+      for (var at = 0; at < ticks; at += 1) runTick(at);
+      return Promise.resolve();
+    }
+    // WebDriver injects the events and returns before the page has processed
+    // them; each tick is its own task. A test that awaits one pointer event
+    // sees the activation at that event, not the activation a later tick
+    // gives. Every tick goes into the timer queue before the command returns,
+    // so a page timer that the test queues after the command runs after all
+    // the ticks.
+    for (var queued = 0; queued < ticks; queued += 1) {
+      globalThis.setTimeout((function (at) {
+        return function () { runTick(at); };
+      })(queued), 0);
     }
     return Promise.resolve();
   }
@@ -1007,7 +1035,6 @@
       }
       if (upButton === 0) {
         windowState(globalThis).userInitiatedClick = true;
-        windowState(globalThis).userActivationActive = true;
         try {
           dispatch(upTarget, mouseEvent('click', pointer.x, pointer.y, upButton, 0));
           if (pointer.clickTarget === upTarget) {
@@ -1326,6 +1353,216 @@
           fireEdit(target, 'keyup', key);
         }
         });
+      };
+      // Reads the ARIA role a browser computes for one element: the explicit
+      // role, the native role of an HTML element, the minimum role of a
+      // visible popover, and the roles the focusgroup content attribute
+      // implies for its owner and its items. A hidden element has no role.
+      function nativeRole(element) {
+        var tag = String(element.localName || '').toLowerCase();
+        var explicit = element.getAttribute && element.getAttribute('role');
+        if (explicit !== null && explicit !== undefined) {
+          var first = String(explicit).trim().toLowerCase().split(/\s+/)[0];
+          if (first) return first;
+        }
+        var ns = element.namespaceURI;
+        if (ns === 'http://www.w3.org/2000/svg' || ns === 'http://www.w3.org/1998/Math/MathML') {
+          return 'generic';
+        }
+        if (tag === 'a' || tag === 'area') {
+          return element.hasAttribute('href') ? 'link' : 'generic';
+        }
+        if (tag === 'button') return 'button';
+        if (tag === 'input') {
+          var type = String(element.type || element.getAttribute('type') || 'text').toLowerCase();
+          if (type === 'hidden') return 'none';
+          if (type === 'checkbox') return 'checkbox';
+          if (type === 'radio') return 'radio';
+          if (type === 'range') return 'slider';
+          if (type === 'number') return 'spinbutton';
+          if (type === 'search') return 'searchbox';
+          if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') {
+            return 'button';
+          }
+          return 'textbox';
+        }
+        if (tag === 'textarea') return 'textbox';
+        if (tag === 'select') {
+          var size = Number(element.getAttribute('size') || 1);
+          return element.hasAttribute('multiple') || size > 1 ? 'listbox' : 'combobox';
+        }
+        if (tag === 'option') return 'option';
+        if (tag === 'ul' || tag === 'ol') return 'list';
+        if (tag === 'li') return 'listitem';
+        if (/^h[1-6]$/.test(tag)) return 'heading';
+        if (tag === 'img') return element.getAttribute('alt') === '' ? 'presentation' : 'img';
+        if (tag === 'table') return 'table';
+        if (tag === 'tr') return 'row';
+        if (tag === 'td') return 'cell';
+        if (tag === 'th') return 'columnheader';
+        if (tag === 'summary') return 'button';
+        if (tag === 'details' || tag === 'fieldset' || tag === 'dialog') return 'group';
+        if (tag === 'article') return 'article';
+        if (tag === 'nav') return 'navigation';
+        if (tag === 'main') return 'main';
+        if (tag === 'aside') return 'complementary';
+        if (tag === 'figure') return 'figure';
+        if (tag === 'progress') return 'progressbar';
+        if (tag === 'meter') return 'meter';
+        if (tag === 'output') return 'status';
+        if (tag === 'menuitem') return 'menuitem';
+        if (tag === 'menuitemradio') return 'menuitemradio';
+        if (tag === 'menuitemcheckbox') return 'menuitemcheckbox';
+        return 'generic';
+      }
+      function roleHidden(element) {
+        if (element.hasAttribute && element.hasAttribute('hidden')) return true;
+        var style = null;
+        try {
+          style = typeof globalThis.getComputedStyle === 'function'
+            ? globalThis.getComputedStyle(element) : null;
+        } catch (error) {}
+        if (style !== null &&
+            (String(style.getPropertyValue('display')).trim() === 'none' ||
+             String(style.getPropertyValue('visibility')).trim() === 'hidden')) {
+          return true;
+        }
+        if (element.hasAttribute && element.hasAttribute('popover') &&
+            typeof element.matches === 'function') {
+          var open = false;
+          try { open = element.matches(':popover-open'); } catch (error) {}
+          if (!open) {
+            var inline = element.getAttribute('style') || '';
+            if (!/(?:^|;)\s*display\s*:\s*(?!none)/i.test(inline)) return true;
+          }
+        }
+        return false;
+      }
+      function focusgroupBehavior(element) {
+        var value = element.getAttribute && element.getAttribute('focusgroup');
+        if (value === null || value === undefined) return null;
+        var token = String(value).trim().toLowerCase().split(/\s+/)[0];
+        if (token === 'tablist' || token === 'radiogroup' || token === 'listbox' ||
+            token === 'menu' || token === 'menubar' || token === 'feed' ||
+            token === 'toolbar' || token === 'grid') {
+          return token;
+        }
+        return null;
+      }
+      function focusgroupOwnerRole(behavior) {
+        return behavior;
+      }
+      function focusgroupItemRole(behavior, isButton) {
+        if (behavior === 'tablist') return 'tab';
+        if (behavior === 'radiogroup') return 'radio';
+        if (behavior === 'listbox') return 'option';
+        if (behavior === 'menu' || behavior === 'menubar') return 'menuitem';
+        if (behavior === 'feed') return isButton ? null : 'article';
+        return null;
+      }
+      function menuTagOf(element) {
+        return String((element && element.localName) || '').toLowerCase();
+      }
+      function isMenuOwnerTag(tag) { return tag === 'menulist' || tag === 'menubar'; }
+      function isMenuItemTag(tag) {
+        return tag === 'menuitem' || tag === 'menuitemradio' || tag === 'menuitemcheckbox';
+      }
+      function isMenuElementTag(tag) {
+        return isMenuOwnerTag(tag) || tag === 'submenu' || isMenuItemTag(tag);
+      }
+      function menuRoot(element) {
+        var root = null;
+        var node = element;
+        while (node !== null && node !== undefined) {
+          if (node.nodeType === 1 && isMenuOwnerTag(menuTagOf(node))) root = node;
+          node = node.parentElement;
+        }
+        return root;
+      }
+      function menuTreeViolated(node, inItem) {
+        var children = node.childNodes || [];
+        for (var index = 0; index < children.length; index += 1) {
+          var child = children[index];
+          if (child.nodeType === 3) {
+            if (!inItem && /\S/.test(String(child.data || child.textContent || ''))) return true;
+            continue;
+          }
+          if (child.nodeType !== 1) continue;
+          var tag = menuTagOf(child);
+          if (tag === 'script' || tag === 'style' || tag === 'template') continue;
+          if (tag === 'a' || tag === 'button' || tag === 'input' || tag === 'select' ||
+              tag === 'textarea' || tag === 'option') {
+            return true;
+          }
+          if (!inItem && child.hasAttribute && child.hasAttribute('tabindex')) return true;
+          if (menuTreeViolated(child, inItem || isMenuItemTag(tag) || tag === 'legend')) {
+            return true;
+          }
+        }
+        return false;
+      }
+      function menuOwnerRole(element) {
+        var tag = menuTagOf(element);
+        var root = menuRoot(element);
+        if (root !== null && menuTreeViolated(root, false)) return 'group';
+        if (tag === 'menulist') return 'menu';
+        if (tag === 'menubar') return 'menubar';
+        return 'menuitem';
+      }
+      function menuItemRole(element) {
+        var tag = menuTagOf(element);
+        var root = menuRoot(element);
+        var violated = root !== null && menuTreeViolated(root, false);
+        if (tag === 'menuitem') return violated ? 'button' : 'menuitem';
+        if (tag === 'menuitemradio') return violated ? 'radio' : 'menuitemradio';
+        if (tag === 'menuitemcheckbox') return violated ? 'checkbox' : 'menuitemcheckbox';
+        return tag === 'submenu' ? 'menuitem' : 'generic';
+      }
+      function computedRole(element) {
+        if (element === null || element === undefined || element.nodeType !== 1) return 'none';
+        if (roleHidden(element)) return 'none';
+        var explicit = element.getAttribute('role');
+        if (explicit !== null && explicit !== undefined && String(explicit).trim() !== '') {
+          return String(explicit).trim().toLowerCase().split(/\s+/)[0];
+        }
+        var tagName = menuTagOf(element);
+        if (isMenuOwnerTag(tagName)) return menuOwnerRole(element);
+        if (isMenuItemTag(tagName) || tagName === 'submenu') return menuItemRole(element);
+        var role = nativeRole(element);
+        var behavior = focusgroupBehavior(element);
+        if (behavior !== null && role === 'generic') {
+          return focusgroupOwnerRole(behavior);
+        }
+        if ((role === 'generic' || role === 'button') &&
+            !(element.hasAttribute && element.hasAttribute('focusgroup'))) {
+          var isButton = role === 'button';
+          var parent = element.parentElement;
+          while (parent !== null && parent !== undefined) {
+            if (parent.hasAttribute && parent.hasAttribute('popover')) {
+              var shown = false;
+              try { shown = typeof parent.matches === 'function' && parent.matches(':popover-open'); } catch (error) {}
+              if (shown) { parent = null; break; }
+            }
+            var owner = focusgroupBehavior(parent);
+            if (owner !== null) {
+              var ownerRole = nativeRole(parent);
+              if (ownerRole === 'generic') ownerRole = focusgroupOwnerRole(owner);
+              if (ownerRole === owner) {
+                var inferred = focusgroupItemRole(owner, isButton);
+                if (inferred !== null) role = inferred;
+              }
+              break;
+            }
+            parent = parent.parentElement;
+          }
+        }
+        if (role === 'generic' && element.hasAttribute && element.hasAttribute('popover')) {
+          return 'group';
+        }
+        return role;
+      }
+      driver.get_computed_role = function (element) {
+        return Promise.resolve().then(function () { return computedRole(element); });
       };
       // The vendor file is empty, so the WebDriver action sequence is not
       // available: run it here, over the pointer and key events of the realm.

@@ -93,7 +93,15 @@ runs promise jobs between steps and page network work advances.
   and one inside an ancestor that has it. Every command runs on a later
   microtask, as a WebDriver round trip does, so a listener the test registers
   before it awaits the command sees the events. It also fills
-  `action_sequence`, one tick at a time: a pointer move whose origin is an
+  `action_sequence`, one tick at a time: each tick runs on its own zero-delay
+  timer task, all ticks enter the timer queue before the command returns, and
+  the command returns before the ticks run, so a test that awaits one pointer
+  event sees the transient activation at that event and not the activation a
+  later tick gives. A drag, a sequence with a pointer move while a button is
+  held down, runs all its ticks before the command returns, because its cases
+  assert right after the command. Only the mouse `pointerdown` gives transient activation on
+  a press, and a non-mouse `pointerup` on a release; `click` gives none. A
+  pointer move whose origin is an
   element targets that element, because the bindings lay nothing out; a press
   sends `pointerdown` and `mousedown`; a press on a draggable element starts a
   drag with a `DataTransfer` and sends `dragstart`; a move during a drag sends
@@ -105,6 +113,21 @@ runs promise jobs between steps and page network work advances.
   parent path. The driver is added only to a frame document that loads
   `testdriver` or the cookie helpers; adding it to every frame leaves its
   script text in the `textContent` of the frame body.
+- The `test_driver.get_computed_role` bridge answers the ARIA role a browser
+  computes: the explicit `role` attribute, the native role of an HTML element,
+  `none` for a hidden element or a closed popover, `group` for a visible
+  generic popover, and the roles the `focusgroup` attribute implies for its
+  owner (`feed`, `tablist`, `radiogroup`, `listbox`, `menu`, `menubar`,
+  `toolbar`, `grid`) and its items (`article` for a feed, `tab`, `radio`,
+  `option` or `menuitem` for the other behaviors). A native or explicit role
+  is not overridden, and an item in a shown popover does not inherit the role
+  of a focusgroup outside that top-layer subtree. A `menulist` is `menu` and
+  a `menubar` is `menubar`, unless the menu tree has a violation (an `a`,
+  `button`, `input`, `select`, `textarea`, `option`, a `tabindex` attribute, or
+  non-whitespace text outside a `menuitem` or `legend`); then every menu owner
+  in the tree is `group` and `menuitem`, `menuitemradio` and `menuitemcheckbox`
+  fall back to `button`, `radio` and `checkbox`. The permission element is not
+  mapped yet.
 - The bindings lay nothing out, so `document.elementFromPoint` and
   `document.elementsFromPoint` are harness functions: the second answers every
   element of the document, so the element the driver looks for is in the

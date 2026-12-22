@@ -4777,12 +4777,8 @@ fail html/interaction/focus/focus-management/focus-event-view.html @wpt.html 5 t
 fail html/interaction/focus/focus-management/focus-events.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 1.4s
 fail html/interaction/focus/focus-selection.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 2.7s
 skip html/interaction/focus/focused-element-move-documents-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/interaction/focus/focusgroup/tentative/ax-role-inference-children.html @wpt.html 20 tests, 0 passed, 20 failed, 0 timed out, 1.5s
-fail html/interaction/focus/focusgroup/tentative/ax-role-inference-top-layer.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.6s
 fail html/interaction/focus/focusgroup/tentative/behavior-tokens/grid.html @wpt.html 8 tests, 4 passed, 4 failed, 0 timed out, 4.5s
 fail html/interaction/focus/focusgroup/tentative/feed-navigation.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
-fail html/interaction/focus/focusgroup/tentative/feed-role-inference-item.html @wpt.html 5 tests, 0 passed, 5 failed, 0 timed out, 0.5s
-fail html/interaction/focus/focusgroup/tentative/feed-role-inference-owner.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.6s
 fail html/interaction/focus/focusgroup/tentative/forward-navigation/vertical-writing-mode.html @wpt.html 5 tests, 1 passed, 4 failed, 0 timed out, 4.6s
 fail html/interaction/focus/focusgroup/tentative/grid-navigation/col-flow-only.html @wpt.html 4 tests, 2 passed, 2 failed, 0 timed out, 10.5s
 fail html/interaction/focus/focusgroup/tentative/grid-navigation/col-wrap-and-row-flow.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 5.8s
@@ -6970,8 +6966,6 @@ skip html/semantics/menu/tentative/menuitem-anchor-positioning.html @wpt.html 0 
 fail html/semantics/menu/tentative/menuitem-implicit-interest-invoker.tentative.html @wpt.html timed out after 20s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/menu/tentative/menuitem-interest-invoker.tentative.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.9s
 fail html/semantics/menu/tentative/menuitem-no-interest-button-pseudo.html @wpt.html 2 tests, 1 passed, 1 failed, 0 timed out, 7.8s
-fail html/semantics/menu/tentative/reparent-with-pending-violation-microtask.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/semantics/menu/tentative/valid-submenu-invalid-root.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 skip html/semantics/obsolete/crashtests/marquee-inside-template-tag.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/obsolete/crashtests/marquee-zero-width.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/permission-element/border-radius-different.tentative.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -7182,7 +7176,6 @@ fail html/semantics/popovers/popover-light-dismiss-scroll-within.html @wpt.html 
 fail html/semantics/popovers/popover-light-dismiss-touch-scroll.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 1.2s
 fail html/semantics/popovers/popover-light-dismiss.html @wpt.html needs the top layer and layout; stopped at 5s limit
 skip html/semantics/popovers/popover-manual-reentrant-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/popovers/popover-minimum-role.html @wpt.html 2 tests, 0 passed, 2 failed, 0 timed out, 0.5s
 fail html/semantics/popovers/popover-move-documents-during-hide.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 0.8s
 fail html/semantics/popovers/popover-move-documents.html @wpt.html 3 tests, 1 passed, 2 failed, 0 timed out, 0.9s
 fail html/semantics/popovers/popover-nested-in-button.html @wpt.html 4 tests, 0 passed, 4 failed, 0 timed out, 0.4s
@@ -8049,7 +8042,6 @@ fail html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-7.htm
 fail html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-8.htm @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
 fail html/the-xhtml-syntax/parsing-xhtml-documents/xhtml-mathml-dtd-entity-9.htm @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.4s
 fail html/the-xhtml-syntax/parsing-xhtml-documents/xml-stylesheet-blocking.xhtml @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
-fail html/user-activation/activation-trigger-pointerevent.html @wpt.html 3 tests, 0 passed, 3 failed, 0 timed out, 6.5s
 fail html/user-activation/consumption-crossorigin.sub.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail html/user-activation/consumption-sameorigin.html @wpt.html 1 tests, 0 passed, 0 failed, 1 timed out, 1.0s
 fail html/user-activation/detached-iframe.html @wpt.html 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
