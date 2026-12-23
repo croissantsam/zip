@@ -143,6 +143,7 @@ pub(crate) fn background_layer(
         frame,
         radius,
         corner_shape,
+        image_rendering: super::content::image_rendering(Some(style)),
     })
 }
 

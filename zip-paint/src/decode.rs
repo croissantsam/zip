@@ -44,21 +44,122 @@ pub fn decode_image(data: &[u8]) -> Option<RgbaImage> {
 }
 
 /// Decodes one PNG file.
+///
+/// A complete file takes the normal path. An interlaced file whose image
+/// data stops early still yields the pixels of the passes it received, so a
+/// progressive image shows its partial content. A `cICP` chunk is applied to
+/// the pixels afterwards.
 fn decode_png(data: &[u8]) -> Option<RgbaImage> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(data));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().ok()?;
+    let cicp = reader.info().coding_independent_code_points;
+    let interlaced = reader.info().interlaced;
     let mut buffer = vec![0; reader.output_buffer_size()];
-    let info = reader.next_frame(&mut buffer).ok()?;
-    let bytes = buffer.get(..info.buffer_size())?;
-    let pixels = rgba_from_packed(
-        info.width,
-        info.height,
-        info.color_type,
-        info.line_size,
-        bytes,
-    )?;
-    RgbaImage::from_pixels(info.width, info.height, pixels)
+    let mut decoded = match reader.next_frame(&mut buffer) {
+        Ok(info) => {
+            let bytes = buffer.get(..info.buffer_size())?;
+            rgba_from_packed(
+                info.width,
+                info.height,
+                info.color_type,
+                info.line_size,
+                bytes,
+            )
+            .map(|pixels| (info.width, info.height, pixels))
+        }
+        Err(_) => None,
+    };
+    if decoded.is_none() && interlaced {
+        decoded = decode_png_partial(data);
+    }
+    let (width, height, mut pixels) = decoded?;
+    if let Some(cicp) = cicp {
+        png_animation::apply_cicp(cicp, &mut pixels);
+    }
+    RgbaImage::from_pixels(width, height, pixels)
+}
+
+/// Decodes the passes that an interlaced PNG received before its image data
+/// stops.
+///
+/// The rows the `png` reader returns before the error are the received passes
+/// in Adam7 order, already expanded and stripped to 8-bit samples. Missing
+/// pixels stay transparent black. Returns `None` when the file is not
+/// interlaced, no row is received, or the image is too large.
+fn decode_png_partial(data: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    /// Upper bound on the pixels of one partial image.
+    const MAX_PIXELS: u64 = 67_108_864;
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(data));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().ok()?;
+    let (width, height) = {
+        let info = reader.info();
+        if !info.interlaced {
+            return None;
+        }
+        (info.width, info.height)
+    };
+    if width == 0 || height == 0 || u64::from(width).saturating_mul(u64::from(height)) > MAX_PIXELS
+    {
+        return None;
+    }
+    let (color_type, _) = reader.output_color_type();
+    let mut pixels = vec![0_u8; usize::try_from(u64::from(width) * u64::from(height) * 4).ok()?];
+    let plan = adam7_rows(width, height);
+    let mut plan = plan.into_iter();
+    let mut decoded_rows = 0_usize;
+    while let Ok(Some(row)) = reader.next_interlaced_row() {
+        let Some((y, x0, step, row_width)) = plan.next() else {
+            break;
+        };
+        let Some(rgba) = rgba_from_packed(row_width, 1, color_type, row.data().len(), row.data())
+        else {
+            break;
+        };
+        for column in 0..row_width {
+            let x = x0 + column * step;
+            if x >= width || y >= height {
+                continue;
+            }
+            let source = column as usize * 4;
+            let target = (y as usize * width as usize + x as usize) * 4;
+            pixels[target..target + 4].copy_from_slice(&rgba[source..source + 4]);
+        }
+        decoded_rows += 1;
+    }
+    if decoded_rows == 0 {
+        return None;
+    }
+    Some((width, height, pixels))
+}
+
+/// Lists the pixels of each Adam7 row, in pass order: the destination row, the
+/// first column, the column step and the pixel count of the row.
+fn adam7_rows(width: u32, height: u32) -> Vec<(u32, u32, u32, u32)> {
+    let w = f64::from(width);
+    let h = f64::from(height);
+    let passes: [(f64, f64, u32, u32, u32, u32); 7] = [
+        (w / 8.0, h / 8.0, 0, 0, 8, 8),
+        ((w - 4.0) / 8.0, h / 8.0, 4, 0, 8, 8),
+        (w / 4.0, (h - 4.0) / 8.0, 0, 4, 4, 8),
+        ((w - 2.0) / 4.0, h / 4.0, 2, 0, 4, 4),
+        (w / 2.0, (h - 2.0) / 4.0, 0, 2, 2, 4),
+        ((w - 1.0) / 2.0, h / 2.0, 1, 0, 2, 2),
+        (w, (h - 1.0) / 2.0, 0, 1, 1, 2),
+    ];
+    let mut rows = Vec::new();
+    for (across, down, x0, y0, step_x, step_y) in passes {
+        let line_width = across.ceil() as u32;
+        let lines = down.ceil() as u32;
+        if line_width == 0 {
+            continue;
+        }
+        for line in 0..lines {
+            rows.push((y0 + line * step_y, x0, step_x, line_width));
+        }
+    }
+    rows
 }
 
 /// Converts packed PNG output rows to straight-alpha RGBA pixels.

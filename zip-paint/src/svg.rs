@@ -89,6 +89,7 @@ fn paint_image(
         frame: [min[0], min[1], max[0], max[1]],
         radius: 0.0,
         corner_shape: CornerShape::Round,
+        image_rendering: zip_layout::ImageRendering::Auto,
     };
     asset::paint(image, &layer, assets, None);
 }

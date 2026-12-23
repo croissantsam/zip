@@ -71,15 +71,7 @@ pub(crate) fn paint(
         // Repeating a tile of a fraction of a pixel covers every pixel of the
         // clip; a single such tile has no coverage and paints nothing.
         if layer.repeat_x && layer.repeat_y {
-            draw_tile(
-                image,
-                source,
-                clip,
-                clip,
-                frame,
-                layer.radius,
-                layer.corner_shape,
-            );
+            draw_tile(image, source, layer, clip, clip, frame);
         }
         return;
     }
@@ -109,15 +101,7 @@ pub(crate) fn paint(
             };
             let visible = intersect(tile, clip);
             if !visible.is_empty() {
-                draw_tile(
-                    image,
-                    source,
-                    tile,
-                    visible,
-                    frame,
-                    layer.radius,
-                    layer.corner_shape,
-                );
+                draw_tile(image, source, layer, tile, visible, frame);
             }
             if !layer.repeat_y {
                 break;
@@ -168,21 +152,24 @@ fn intersect(a: Rect, b: Rect) -> Rect {
 fn draw_tile(
     image: &mut RgbaImage,
     source: &RgbaImage,
+    layer: &ImageLayer,
     tile: Rect,
     visible: Rect,
     frame: Rect,
-    radius: f32,
-    shape: zip_layout::CornerShape,
 ) {
     if visible.is_empty() || tile.width == 0 || tile.height == 0 {
         return;
     }
+    let radius = layer.radius;
+    let shape = layer.corner_shape;
+    let pixelated = layer.image_rendering == zip_layout::ImageRendering::Pixelated;
     let columns = axis_weights(
         visible.x,
         visible.width,
         tile.x,
         tile.width as i32,
         source.width(),
+        pixelated,
     );
     let rows = axis_weights(
         visible.y,
@@ -190,6 +177,7 @@ fn draw_tile(
         tile.y,
         tile.height as i32,
         source.height(),
+        pixelated,
     );
     for (row_index, row_weights) in rows.iter().enumerate() {
         for (column_index, column_weights) in columns.iter().enumerate() {
@@ -221,7 +209,19 @@ fn axis_weights(
     tile_start: i32,
     tile_length: i32,
     source_length: u32,
+    nearest: bool,
 ) -> Vec<Vec<(u32, f32)>> {
+    if nearest {
+        let mut table = Vec::with_capacity(visible_length as usize);
+        for index in 0..visible_length {
+            let pixel = i64::from(visible_start) + i64::from(index);
+            let center = (pixel as f32 + 0.5 - tile_start as f32) / tile_length.max(1) as f32
+                * source_length as f32;
+            let sample = (center.floor().max(0.0) as u32).min(source_length.saturating_sub(1));
+            table.push(vec![(sample, 1.0)]);
+        }
+        return table;
+    }
     let ratio = source_length as f32 / tile_length.max(1) as f32;
     let radius = ratio.max(1.0);
     let mut table = Vec::with_capacity(visible_length as usize);

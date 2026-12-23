@@ -103,7 +103,24 @@ pub(crate) fn content_layer(
         frame,
         radius,
         corner_shape,
+        image_rendering: image_rendering(style),
     })
+}
+
+/// Reads `image-rendering`.
+///
+/// `pixelated` and `crisp-edges` ask for nearest-neighbor sampling; every
+/// other value keeps the smooth default.
+pub(crate) fn image_rendering(style: Option<&ComputedStyle<'_>>) -> ImageRendering {
+    let Some(style) = style else {
+        return ImageRendering::Auto;
+    };
+    let text = style.get(PropertyId::ImageRendering).trim();
+    if text.eq_ignore_ascii_case("pixelated") || text.eq_ignore_ascii_case("crisp-edges") {
+        ImageRendering::Pixelated
+    } else {
+        ImageRendering::Auto
+    }
 }
 
 /// Reads `object-fit`.

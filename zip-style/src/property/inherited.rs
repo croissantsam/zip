@@ -66,6 +66,7 @@ impl PropertyId {
             | Self::BackgroundAttachment2
             | Self::ObjectFit
             | Self::ObjectPosition
+            | Self::ImageRendering
             | Self::BorderImageSource
             | Self::MaskImage
             | Self::MaskRepeat

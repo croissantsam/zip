@@ -342,10 +342,18 @@ fn push_canvas_image(list: &mut DisplayList, layer: &ImageLayer, canvas: Rect) {
             clip: canvas,
             frame: canvas,
             radii: square(),
-            sampling: ImageSampling::Linear,
+            sampling: sampling(layer),
             repeat: [layer.repeat_x, layer.repeat_y],
         },
     });
+}
+
+/// Maps the image rendering of a layer to a display list sampling mode.
+fn sampling(layer: &ImageLayer) -> ImageSampling {
+    match layer.image_rendering {
+        zip_layout::ImageRendering::Auto => ImageSampling::Linear,
+        zip_layout::ImageRendering::Pixelated => ImageSampling::Nearest,
+    }
 }
 
 /// Records one image layer as an image quad.
@@ -392,7 +400,7 @@ fn push_image(list: &mut DisplayList, layer: &ImageLayer, frame: Option<Rect>) {
             clip,
             frame: box_frame,
             radii,
-            sampling: ImageSampling::Linear,
+            sampling: sampling(layer),
             repeat: [layer.repeat_x, layer.repeat_y],
         },
     });

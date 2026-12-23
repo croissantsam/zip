@@ -11,7 +11,8 @@ mod text;
 
 pub use box_model::{
     BODY_MARGIN, Background, BlendMode, BlockBox, BoxShadow, Clip, ContainingBlock, CornerShape,
-    FilterOp, ImageLayer, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, Transform, TransformBox,
+    FilterOp, ImageLayer, ImageRendering, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, Transform,
+    TransformBox,
 };
 pub use layout::{
     Layout, LineCap, LineJoin, SvgGradient, SvgImage, SvgPattern, SvgPatternRect, SvgShape, SvgStop,

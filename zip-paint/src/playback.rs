@@ -112,6 +112,10 @@ pub fn paint_display_list(
                     ],
                     radius: quad.radii[0][0],
                     corner_shape: CornerShape::Round,
+                    image_rendering: match quad.sampling {
+                        zip_gfx::ImageSampling::Nearest => zip_layout::ImageRendering::Pixelated,
+                        zip_gfx::ImageSampling::Linear => zip_layout::ImageRendering::Auto,
+                    },
                 };
                 asset::paint(&mut image, &layer, &assets, None);
             }

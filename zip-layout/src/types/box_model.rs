@@ -362,6 +362,17 @@ pub enum ObjectFit {
     ScaleDown,
 }
 
+/// How an image is sampled when it is drawn at a size different from its
+/// source pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ImageRendering {
+    /// Smooth sampling chosen by the engine.
+    #[default]
+    Auto,
+    /// Nearest-neighbor sampling, for `pixelated` and `crisp-edges`.
+    Pixelated,
+}
+
 /// One decoded image layer, in viewport pixels.
 ///
 /// A background image layer repeats inside `clip`; a content image layer
@@ -391,6 +402,8 @@ pub struct ImageLayer {
     pub radius: f32,
     /// Shape of the corners of `frame`.
     pub corner_shape: CornerShape,
+    /// How the image is sampled when scaled.
+    pub image_rendering: ImageRendering,
 }
 
 /// The most corners a `clip-path` polygon can carry here.

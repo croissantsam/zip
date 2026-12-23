@@ -43,6 +43,15 @@ Zip is in development. These gaps are work in progress, not technical debt.
   real-time animation loop; the frame comes from the page time the host passes
   to `Page::render_at`.
 
+- PNG (`png/`): still PNG files apply the same `cICP` Display P3 to sRGB
+  conversion as APNG frames, and ignore iCCP when cICP is present. Truncated
+  Adam7-interlaced files decode the passes received before the image data
+  stops, with missing pixels transparent. `image-rendering: pixelated` and
+  `crisp-edges` select nearest-neighbor sampling for content and background
+  images. Four testharness files remain: `png/cicp-chunk.html`,
+  `png/exif-chunk.html` and `png/trns-chunk.html` time out, and
+  `png/errors/idat-crc-error-recovery.html` fails.
+
 - Accessibility has no tree and no platform mapping. The engine exposes no
   computed role and no accessible object; the `test_driver.get_computed_role`
   bridge in `harness.js` computes a role string in the harness for the script
@@ -235,6 +244,18 @@ Zip is in development. These gaps are work in progress, not technical debt.
   `RTCRtpEncodingParameters.priority` (default `low`) and `networkPriority`
   follow `webrtc-priority.idl`. The rest of `webrtc/` and the other WebRTC
   extension areas keep their own expectation files and plans.
+- `webrtc-identity/` passes 3 of its 4 files (constructor 1/1,
+  `getIdentityAssertion` 12/12 and `idlharness` 49/49) and 4 of the 6 tests in
+  `RTCPeerConnection-peerIdentity.https.html`. The other 2 tests fail on pinned
+  upstream test defects: one expects the nonstandard DOMException name
+  `IdpError`, which `testharness.js` rejects as a test bug, and one loads the
+  missing fixture `idp-test.js` and compares the lowercase typo
+  `pc2.peeridentity` against the promise. The implementation is mock-level: the
+  IdP proxy runs in a scope of the page realm, not in a worker realm, the
+  `a=identity:` line always carries empty contents because the loopback SDP has
+  no fingerprints, and there is no real cryptography, HTTP IdP API or login UI.
+  `RTCError` is a `DOMException` subclass with plain writable `idpLoginUrl` and
+  `idpErrorInfo` fields, and `MediaStreamTrack.isolated` is always false.
 - Every area with a run now has its own expectation file, so no top-level
   WPT area is left `Not run`.
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`

@@ -178,6 +178,7 @@ impl PropertyId {
             Self::BackgroundAttachment2 => "-zip-background-attachment-2",
             Self::ObjectFit => "object-fit",
             Self::ObjectPosition => "object-position",
+            Self::ImageRendering => "image-rendering",
             Self::ListStyleImage => "list-style-image",
             Self::BorderImageSource => "border-image-source",
             Self::MaskImage => "mask-image",

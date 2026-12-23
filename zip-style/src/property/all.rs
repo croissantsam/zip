@@ -177,6 +177,7 @@ impl PropertyId {
         Self::BackgroundAttachment2,
         Self::ObjectFit,
         Self::ObjectPosition,
+        Self::ImageRendering,
         Self::ListStyleImage,
         Self::BorderImageSource,
         Self::MaskImage,

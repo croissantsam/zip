@@ -100,10 +100,8 @@ impl ApngAnimation {
                 output.line_size,
                 bytes,
             )?;
-            if let Some(cicp) = cicp
-                && is_display_p3(cicp)
-            {
-                p3_to_srgb(&mut frame);
+            if let Some(cicp) = cicp {
+                apply_cicp(cicp, &mut frame);
             }
             if control.dispose == 2 {
                 saved = Some(canvas.clone());
@@ -321,6 +319,15 @@ fn read_control(body: &[u8]) -> Option<FrameControl> {
 ///
 /// That is the one colour space a pinned case converts from: the frame is
 /// Display P3, the canvas is sRGB.
+/// Applies the `cICP` colour space of a PNG to decoded pixels in place.
+///
+/// Only Display P3 with the sRGB transfer function is converted, to sRGB.
+pub(super) fn apply_cicp(cicp: png::CodingIndependentCodePoints, pixels: &mut [u8]) {
+    if is_display_p3(cicp) {
+        p3_to_srgb(pixels);
+    }
+}
+
 fn is_display_p3(cicp: png::CodingIndependentCodePoints) -> bool {
     cicp.color_primaries == 12
         && cicp.transfer_function == 13

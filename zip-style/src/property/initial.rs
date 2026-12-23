@@ -157,6 +157,7 @@ impl PropertyId {
             Self::BackgroundAttachment2 => "scroll",
             Self::ObjectFit => "fill",
             Self::ObjectPosition => "50% 50%",
+            Self::ImageRendering => "auto",
             Self::ListStyleImage => "none",
             Self::BorderImageSource => "none",
             Self::MaskImage => "none",

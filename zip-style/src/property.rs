@@ -352,6 +352,8 @@ pub enum PropertyId {
     ObjectFit,
     /// `object-position`
     ObjectPosition,
+    /// `image-rendering`
+    ImageRendering,
     /// `list-style-image`
     ListStyleImage,
     /// `border-image-source`

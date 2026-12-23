@@ -91,9 +91,9 @@ pub use page::{ImageSize, layout_page, layout_page_with_animations, layout_page_
 pub use svg::SvgAnimations;
 pub use types::{
     BODY_MARGIN, Background, BlendMode, BlockBox, BorderStyle, BoxShadow, Clip, ContainingBlock,
-    CornerShape, Decoration, FilterOp, Glyph, ImageLayer, Layout, LineCap, LineJoin,
-    MAX_CLIP_POINTS, ObjectFit, Outline, Rule, SvgGradient, SvgImage, SvgPattern, SvgPatternRect,
-    SvgShape, SvgStop, TextRun, Transform, TransformBox,
+    CornerShape, Decoration, FilterOp, Glyph, ImageLayer, ImageRendering, Layout, LineCap,
+    LineJoin, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, SvgGradient, SvgImage, SvgPattern,
+    SvgPatternRect, SvgShape, SvgStop, TextRun, Transform, TransformBox,
 };
 
 pub(crate) use absolute::layout_absolute;
