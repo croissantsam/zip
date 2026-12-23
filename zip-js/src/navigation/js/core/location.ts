@@ -217,10 +217,7 @@ export function installLocation(): void {
     (globalThis as unknown as { History: unknown }).History = History;
   }
   // `window.origin` is [Replaceable]: it reads the origin of the current URL.
-  if (
-    S.locationDescriptor === undefined ||
-    S.locationDescriptor!.configurable !== false
-  ) {
+  if (S.locationDescriptor === undefined || S.locationDescriptor!.configurable !== false) {
     defineReplaceable(globalThis, 'origin', function () {
       if (windowState(globalThis)['opaqueOrigin'] === true) return 'null';
       var here = S.LOCATION;

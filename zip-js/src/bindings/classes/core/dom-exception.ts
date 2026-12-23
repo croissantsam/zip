@@ -67,15 +67,9 @@ const QUOTA = new WeakMap<object, QuotaState>();
 // The `QuotaExceededError` interface: a `DOMException` whose name is fixed and
 // whose optional `quota` and `requested` fields are non-negative finite numbers
 // or null.
-export function QuotaExceededError(
-  this: unknown,
-  message?: unknown,
-  options?: unknown,
-): Error {
+export function QuotaExceededError(this: unknown, message?: unknown, options?: unknown): Error {
   if (new.target === undefined) {
-    throw new TypeError(
-      "Class constructor QuotaExceededError cannot be invoked without 'new'",
-    );
+    throw new TypeError("Class constructor QuotaExceededError cannot be invoked without 'new'");
   }
   var text = message === undefined ? '' : String(message);
   function doubleOrNull(value: unknown): number | null {
@@ -107,11 +101,15 @@ export function QuotaExceededError(
 
 function quotaErrorOf(value: unknown, name: string): QuotaState {
   if (value === null || value === undefined || typeof value !== 'object') {
-    throw new TypeError("Failed to execute '" + name + "' on 'QuotaExceededError': Illegal invocation");
+    throw new TypeError(
+      "Failed to execute '" + name + "' on 'QuotaExceededError': Illegal invocation",
+    );
   }
   var state = QUOTA.get(value as object);
   if (state === undefined) {
-    throw new TypeError("Failed to execute '" + name + "' on 'QuotaExceededError': Illegal invocation");
+    throw new TypeError(
+      "Failed to execute '" + name + "' on 'QuotaExceededError': Illegal invocation",
+    );
   }
   return state;
 }
