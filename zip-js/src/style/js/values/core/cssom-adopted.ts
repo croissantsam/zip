@@ -17,8 +17,7 @@ function observableSheets(owner: object, list: object[]): object[] {
   // a `getPrototypeOf` property added to `Object.prototype`.
   var handler: ProxyHandler<object[]> = Object.create(null) as ProxyHandler<object[]>;
   handler.set = function (array: object[], key: string | symbol, value: unknown, receiver: object) {
-    var indexed =
-      typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key) ? Number(key) : null;
+    var indexed = typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key) ? Number(key) : null;
     if (key === 'length' || indexed !== null) {
       var ok = Reflect.set(array, key, value, array);
       if (ok) sync();
