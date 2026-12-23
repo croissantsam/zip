@@ -139,6 +139,24 @@ pub trait ElementFacts {
         self.attribute(node, "class")
             .is_some_and(|value| value.split_ascii_whitespace().any(|known| known == class))
     }
+
+    /// Returns true when the `class` attribute holds a class name that starts
+    /// with `prefix` and has a character other than `-` directly after it.
+    ///
+    /// This is the class prefix selector `.foo-*`: the prefix ends with the
+    /// dash, the name needs at least one character after it, and an extra dash
+    /// right after the prefix disqualifies that token.
+    fn has_class_prefix(&self, node: Self::Node, prefix: &str) -> bool {
+        self.attribute(node, "class").is_some_and(|value| {
+            value.split_ascii_whitespace().any(|known| {
+                known.starts_with(prefix)
+                    && known[prefix.len()..]
+                        .chars()
+                        .next()
+                        .is_some_and(|next| next != '-')
+            })
+        })
+    }
 }
 
 /// Returns true when `selector` matches `node`.
@@ -330,7 +348,10 @@ fn matches_simple<F: ElementFacts>(
                 })
         }),
         SimpleSelector::Id(id) => facts.id(node) == Some(id.as_str()),
-        SimpleSelector::Class(class) => facts.has_class(node, class),
+        SimpleSelector::Class(class) => match class.strip_suffix('*') {
+            Some(prefix) => facts.has_class_prefix(node, prefix),
+            None => facts.has_class(node, class),
+        },
         SimpleSelector::Attribute(attribute) => {
             let value = match attribute.namespace() {
                 Namespace::Any => facts.attribute_any_namespace(node, attribute.name()),

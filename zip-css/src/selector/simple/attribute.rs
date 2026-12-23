@@ -19,17 +19,31 @@ pub enum AttributeOperator {
     Substring,
 }
 
+/// The case-sensitivity flag of an attribute selector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AttributeCase {
+    /// No flag: the comparison is byte for byte, except for a legacy HTML
+    /// attribute value, as the host decides.
+    Default,
+    /// The `s` flag: the comparison is byte for byte, and the flag stays in
+    /// the CSSOM text.
+    Sensitive,
+    /// The `i` flag: the comparison ignores ASCII case.
+    Insensitive,
+}
+
 /// An attribute selector, such as `[type=text]`.
 ///
 /// Values are compared byte for byte unless the `i` flag asks for a comparison
-/// that ignores ASCII case. The `s` flag spells the default out.
+/// that ignores ASCII case. The `s` flag spells the default out and is kept so
+/// that CSSOM serialization returns it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AttributeSelector {
     namespace: Namespace,
     name: String,
     operator: AttributeOperator,
     value: String,
-    ignore_case: bool,
+    case: AttributeCase,
 }
 
 impl AttributeSelector {
@@ -38,14 +52,14 @@ impl AttributeSelector {
         name: String,
         operator: AttributeOperator,
         value: String,
-        ignore_case: bool,
+        case: AttributeCase,
     ) -> Self {
         Self {
             namespace,
             name,
             operator,
             value,
-            ignore_case,
+            case,
         }
     }
 
@@ -56,7 +70,12 @@ impl AttributeSelector {
 
     /// Returns true when the `i` flag asks for a comparison that ignores case.
     pub fn ignores_case(&self) -> bool {
-        self.ignore_case
+        self.case == AttributeCase::Insensitive
+    }
+
+    /// Returns the case-sensitivity flag as written.
+    pub fn case(&self) -> AttributeCase {
+        self.case
     }
 
     /// Returns the attribute name without brackets, as written.
@@ -80,25 +99,26 @@ impl AttributeSelector {
     /// as Selectors Level 4 requires.
     pub fn matches(&self, actual: &str) -> bool {
         let expected = self.value.as_str();
+        let ignore_case = self.ignores_case();
         match self.operator {
             AttributeOperator::Exists => true,
-            AttributeOperator::Equals => equal(actual, expected, self.ignore_case),
+            AttributeOperator::Equals => equal(actual, expected, ignore_case),
             AttributeOperator::Includes => {
                 !expected.is_empty()
                     && !expected.contains(char::is_whitespace)
                     && actual
                         .split_ascii_whitespace()
-                        .any(|word| equal(word, expected, self.ignore_case))
+                        .any(|word| equal(word, expected, ignore_case))
             }
-            AttributeOperator::DashMatch => dash_match(actual, expected, self.ignore_case),
+            AttributeOperator::DashMatch => dash_match(actual, expected, ignore_case),
             AttributeOperator::Prefix => {
-                !expected.is_empty() && prefix(actual, expected, self.ignore_case)
+                !expected.is_empty() && prefix(actual, expected, ignore_case)
             }
             AttributeOperator::Suffix => {
-                !expected.is_empty() && suffix(actual, expected, self.ignore_case)
+                !expected.is_empty() && suffix(actual, expected, ignore_case)
             }
             AttributeOperator::Substring => {
-                !expected.is_empty() && substring(actual, expected, self.ignore_case)
+                !expected.is_empty() && substring(actual, expected, ignore_case)
             }
         }
     }

@@ -147,7 +147,7 @@ pub(crate) enum FaceKind {
 
 mod read;
 
-pub(crate) use read::{LineBreakMode, TextStyle, effective_alignment};
+pub(crate) use read::{LineBreakMode, TextStyle, VerticalAlign, effective_alignment};
 
 /// Returns the text style of a block, with its font size resolved.
 ///

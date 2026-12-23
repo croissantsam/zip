@@ -25,6 +25,48 @@ pub(crate) enum LineBreakMode {
     Anywhere,
 }
 
+/// The keyword form of `vertical-align` a vertical writing mode places by.
+///
+/// A length or a percentage of `vertical-align` stays in `TextStyle::vertical`;
+/// this enum names the keyword that moves a run across the column. A keyword
+/// outside the list, such as `baseline`, keeps the baseline placement.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum VerticalAlign {
+    /// `baseline`: the run sits on the baseline of the column.
+    #[default]
+    Baseline,
+    /// `top`: the line-height box meets the right edge of the line box.
+    Top,
+    /// `bottom`: the line-height box meets the left edge of the line box.
+    Bottom,
+    /// `middle`: the run centres on the parent baseline and x-height.
+    Middle,
+    /// `text-top`: the content area meets the parent content area at the top.
+    TextTop,
+    /// `text-bottom`: the content area meets the parent content area at the bottom.
+    TextBottom,
+}
+
+impl VerticalAlign {
+    /// Reads the keyword of `vertical-align`, or `Baseline` for a length.
+    fn read(text: &str) -> Self {
+        let text = text.trim();
+        if text.eq_ignore_ascii_case("top") {
+            Self::Top
+        } else if text.eq_ignore_ascii_case("bottom") {
+            Self::Bottom
+        } else if text.eq_ignore_ascii_case("middle") {
+            Self::Middle
+        } else if text.eq_ignore_ascii_case("text-top") {
+            Self::TextTop
+        } else if text.eq_ignore_ascii_case("text-bottom") {
+            Self::TextBottom
+        } else {
+            Self::Baseline
+        }
+    }
+}
+
 /// The style of one stretch of inline text.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TextStyle {
@@ -71,6 +113,11 @@ pub(crate) struct TextStyle {
     pub(crate) bidi: BidiKind,
     /// Raise of the text from `vertical-align`, in CSS pixels, positive up.
     pub(crate) vertical: f32,
+    /// Keyword of `vertical-align` that a vertical writing mode places by.
+    pub(crate) vertical_keyword: VerticalAlign,
+    /// Font size of the parent box, in CSS pixels; `text-top` and
+    /// `text-bottom` align the content area against it.
+    pub(crate) parent_font_size: f32,
     /// Decoration lines of this text, from `text-decoration-*`.
     pub(crate) decoration: Option<Decoration>,
     /// Number of character cells between two tab stops, from `tab-size`.
@@ -205,6 +252,8 @@ impl TextStyle {
                 auto_phrase: false,
                 transform: TextTransform::None,
                 vertical: 0.0,
+                vertical_keyword: VerticalAlign::Baseline,
+                parent_font_size,
                 rtl: false,
                 bidi: BidiKind::Normal,
                 decoration: None,
@@ -317,6 +366,8 @@ impl TextStyle {
                 font_size,
                 parent_font_size,
             ),
+            vertical_keyword: VerticalAlign::read(style.get(PropertyId::VerticalAlign)),
+            parent_font_size,
             rtl: style
                 .get(PropertyId::Direction)
                 .trim()
@@ -335,30 +386,72 @@ impl TextStyle {
                 .trim()
                 .eq_ignore_ascii_case("clone"),
             paint: inline_paint(style, color, font_size),
-            left_padding: spacing(style.get(PropertyId::PaddingLeft), font_size).max(0.0),
-            right_padding: spacing(style.get(PropertyId::PaddingRight), font_size).max(0.0),
-            left_margin: spacing(style.get(PropertyId::MarginLeft), font_size),
-            right_margin: spacing(style.get(PropertyId::MarginRight), font_size),
-            left_border: if vertical_mode {
-                0.0
-            } else {
-                side_border(
-                    style,
-                    PropertyId::BorderLeftWidth,
-                    PropertyId::BorderLeftStyle,
-                    font_size,
-                )
-            },
-            right_border: if vertical_mode {
-                0.0
-            } else {
-                side_border(
-                    style,
-                    PropertyId::BorderRightWidth,
-                    PropertyId::BorderRightStyle,
-                    font_size,
-                )
-            },
+            // The inline-axis edges of an inline element take room in the
+            // line. In a vertical writing mode the inline axis runs down the
+            // page, so the top and bottom margins, padding and borders are
+            // the start and end edges of the line.
+            left_padding: spacing(
+                style.get(if vertical_mode {
+                    PropertyId::PaddingTop
+                } else {
+                    PropertyId::PaddingLeft
+                }),
+                font_size,
+            )
+            .max(0.0),
+            right_padding: spacing(
+                style.get(if vertical_mode {
+                    PropertyId::PaddingBottom
+                } else {
+                    PropertyId::PaddingRight
+                }),
+                font_size,
+            )
+            .max(0.0),
+            left_margin: spacing(
+                style.get(if vertical_mode {
+                    PropertyId::MarginTop
+                } else {
+                    PropertyId::MarginLeft
+                }),
+                font_size,
+            ),
+            right_margin: spacing(
+                style.get(if vertical_mode {
+                    PropertyId::MarginBottom
+                } else {
+                    PropertyId::MarginRight
+                }),
+                font_size,
+            ),
+            left_border: side_border(
+                style,
+                if vertical_mode {
+                    PropertyId::BorderTopWidth
+                } else {
+                    PropertyId::BorderLeftWidth
+                },
+                if vertical_mode {
+                    PropertyId::BorderTopStyle
+                } else {
+                    PropertyId::BorderLeftStyle
+                },
+                font_size,
+            ),
+            right_border: side_border(
+                style,
+                if vertical_mode {
+                    PropertyId::BorderBottomWidth
+                } else {
+                    PropertyId::BorderRightWidth
+                },
+                if vertical_mode {
+                    PropertyId::BorderBottomStyle
+                } else {
+                    PropertyId::BorderRightStyle
+                },
+                font_size,
+            ),
             vertical_mode,
             vertical_rl,
             hyphenate: !style

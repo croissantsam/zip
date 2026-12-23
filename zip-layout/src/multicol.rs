@@ -714,6 +714,7 @@ pub(crate) fn layout_multicol(
                 copy.x += dx;
                 copy.y = content.y + dy + (box_top - top);
                 copy.height = (box_bottom - box_top).max(0.0);
+                clip_fragment_borders(&mut copy, block, block_y, box_top, box_bottom);
                 flow.boxes.push(copy);
             }
             for (position, run) in runs.iter().enumerate() {
@@ -874,6 +875,52 @@ pub(crate) fn layout_multicol(
         }
     }
     used_height.min(total_height).max(0.0)
+}
+
+/// Drops the borders of a block that the fragment boundary cuts away.
+///
+/// A fragment keeps its block-start border only when it holds the original
+/// start edge, and its block-end border only when it holds the original end
+/// edge. A uniform border becomes per-side bands so each fragment paints the
+/// sides it owns. Rounded corners stay on whole boxes only.
+fn clip_fragment_borders(
+    copy: &mut BlockBox,
+    block: &BlockBox,
+    block_y: f32,
+    box_top: f32,
+    box_bottom: f32,
+) {
+    let start_cut = box_top > block_y + 0.5;
+    let end_cut = box_bottom < block_y + block.height - 0.5;
+    if !start_cut && !end_cut {
+        return;
+    }
+    let plain = copy.border_radius == 0.0
+        && copy
+            .border_radii
+            .iter()
+            .all(|radii| radii[0] == 0.0 && radii[1] == 0.0);
+    if plain
+        && copy.border_left.is_none()
+        && copy.border_right.is_none()
+        && let (Some(color), true) = (copy.border_color, copy.border_width > 0.0)
+    {
+        let width = copy.border_width;
+        copy.border_width = 0.0;
+        copy.border_color = None;
+        copy.border_style = BorderStyle::None;
+        copy.border_left = Some((width, color));
+        copy.border_right = Some((width, color));
+        copy.border_top = (!start_cut).then_some((width, color));
+        copy.border_bottom = (!end_cut).then_some((width, color));
+        return;
+    }
+    if start_cut {
+        copy.border_top = None;
+    }
+    if end_cut {
+        copy.border_bottom = None;
+    }
 }
 
 /// Lays out a multi-column container whose block content is only spanners.

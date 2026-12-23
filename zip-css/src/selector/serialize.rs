@@ -1,8 +1,8 @@
 //! Canonical serialization of selectors, as CSSOM `selectorText` reports it.
 
 use crate::selector::simple::{
-    AttributeOperator, AttributeSelector, CompoundSelector, Namespace, PseudoClass, PseudoElement,
-    SimpleSelector, TypeSelector,
+    AttributeCase, AttributeOperator, AttributeSelector, CompoundSelector, Namespace, PseudoClass,
+    PseudoElement, SimpleSelector, TypeSelector,
 };
 use crate::selector::{Combinator, Selector, SelectorList};
 
@@ -164,8 +164,10 @@ fn attribute_css(attribute: &AttributeSelector) -> String {
         text.push('"');
         text.push_str(&string_css(attribute.value()));
         text.push('"');
-        if attribute.ignores_case() {
-            text.push_str(" i");
+        match attribute.case() {
+            AttributeCase::Default => {}
+            AttributeCase::Sensitive => text.push_str(" s"),
+            AttributeCase::Insensitive => text.push_str(" i"),
         }
     }
     text.push(']');

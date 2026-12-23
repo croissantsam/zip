@@ -14,8 +14,8 @@ pub use error::SelectorError;
 pub use matching::ElementFacts;
 pub use parse::{parse_selector_list, parse_selector_list_strict};
 pub use simple::{
-    AnPlusB, AttributeOperator, AttributeSelector, CompoundSelector, HasSelector, Namespace,
-    PseudoClass, PseudoElement, SimpleSelector, Specificity, TypeSelector,
+    AnPlusB, AttributeCase, AttributeOperator, AttributeSelector, CompoundSelector, HasSelector,
+    Namespace, PseudoClass, PseudoElement, SimpleSelector, Specificity, TypeSelector,
 };
 
 use matching::matches;

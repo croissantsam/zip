@@ -471,7 +471,13 @@ impl<'t, 'a> Parser<'t, 'a> {
                 TokenKind::LeftBracket => brackets += 1,
                 TokenKind::RightBracket => brackets = brackets.saturating_sub(1),
                 TokenKind::Function | TokenKind::LeftParen if brackets == 0 => depth += 1,
-                TokenKind::RightParen if brackets == 0 => {
+                // A `)` inside an unclosed `[...]` block cannot close the
+                // function; the input is broken even when the block ends at
+                // the end of input.
+                TokenKind::RightParen if brackets > 0 => {
+                    return Err(SelectorError::UnexpectedEnd);
+                }
+                TokenKind::RightParen => {
                     depth -= 1;
                     if depth == 0 {
                         return Ok((open + 1, index));
@@ -481,7 +487,8 @@ impl<'t, 'a> Parser<'t, 'a> {
             }
             index += 1;
         }
-        Err(SelectorError::UnexpectedEnd)
+        // End of input closes an open block, so `:not([class]` is valid.
+        Ok((open + 1, self.items.len()))
     }
 
     /// Reads the combinator that opens a relative selector.

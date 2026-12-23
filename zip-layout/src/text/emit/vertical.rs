@@ -8,7 +8,7 @@
 
 use super::super::bidi;
 use super::super::lines::Line;
-use super::super::style::Alignment;
+use super::super::style::{Alignment, TextStyle, VerticalAlign};
 use super::frame::{Frame, Sink, VerticalFrame};
 use super::runs::append;
 use super::sliced_paint;
@@ -16,6 +16,39 @@ use crate::font::FontSet;
 use crate::{Glyph, TextRun};
 use zip_dom::Document;
 use zip_style::ComputedStyles;
+
+/// Left edge of the content area of one text run in its column, on the cross
+/// axis.
+///
+/// `baseline` keeps the run centred in the column box the baseline leaves.
+/// `top` aligns the line-height box of the run with the right edge of the
+/// line box, `bottom` with its left edge, and `text-top` and `text-bottom`
+/// align the content area with the content area of the parent text. The
+/// mapping follows the line-relative rules of vertical writing modes, where
+/// the over side of the line is the physical right edge.
+fn content_left(
+    style: &TextStyle,
+    column: f32,
+    thickness: f32,
+    line_up: f32,
+    line_down: f32,
+    box_height: f32,
+) -> f32 {
+    match style.vertical_keyword {
+        VerticalAlign::Top => {
+            column + thickness - style.line_height + (style.line_height - box_height) / 2.0
+        }
+        VerticalAlign::Bottom => column + (style.line_height - box_height) / 2.0,
+        VerticalAlign::TextTop => column + (thickness - style.parent_font_size) / 2.0,
+        VerticalAlign::TextBottom => {
+            column + (thickness + style.parent_font_size) / 2.0 - box_height
+        }
+        VerticalAlign::Baseline | VerticalAlign::Middle => {
+            let base_height = (thickness - line_up - line_down).max(0.0);
+            column + line_up - style.vertical + (base_height - box_height) / 2.0
+        }
+    }
+}
 
 /// Turns the lines of a vertical block into text runs and returns the height
 /// the inline content takes, which an automatic block height uses.
@@ -204,9 +237,16 @@ pub(super) fn emit<'f>(
                     && placed.width > 0.0
                     && placed.style.paint.is_some()
                 {
-                    let leading = ((base_height - placed.style.font_size) / 2.0).max(0.0);
+                    let x = content_left(
+                        &placed.style,
+                        column,
+                        thickness,
+                        line.up,
+                        line.down,
+                        placed.style.font_size,
+                    );
                     let run = TextRun {
-                        x: column + line.up - placed.style.vertical + leading,
+                        x,
                         y: along,
                         width: placed.style.font_size,
                         height: placed.width,
@@ -230,9 +270,16 @@ pub(super) fn emit<'f>(
                 Some(glyph) => fonts.line_height_ratio(glyph.font) * placed.style.font_size,
                 None => placed.style.font_size,
             };
-            let leading = (base_height - box_height) / 2.0;
+            let x = content_left(
+                &placed.style,
+                column,
+                thickness,
+                line.up,
+                line.down,
+                box_height,
+            );
             let run = TextRun {
-                x: column + line.up - placed.style.vertical + leading,
+                x,
                 y: along,
                 width: if glyph.is_some() {
                     placed.width

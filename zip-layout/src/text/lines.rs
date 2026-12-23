@@ -53,10 +53,64 @@ pub(super) fn build_hanging_last(
 
 /// Builds balanced line boxes for `text-wrap: balance`.
 ///
-/// The line count of the normal wrap is kept, and the narrowest width that
-/// still gives that many lines is used, so the lines even out. A single line
-/// has nothing to balance.
+/// A forced break ends a balanced fragment: the lines before a `<br>` or a
+/// preserved line feed balance on their own, and the lines after it balance on
+/// their own, as CSS asks. A run with no forced break is one fragment.
+///
+/// Inside a fragment the line count of the normal wrap is kept, and the
+/// narrowest width that still gives that many lines is used, so the lines
+/// even out. A single line has nothing to balance.
 pub(super) fn build_balanced(
+    tokens: &[Token],
+    width: f32,
+    indent: Indent,
+    strut: f32,
+    fonts: &FontSet,
+) -> Vec<Line> {
+    if !tokens.iter().any(is_forced_break) {
+        return balance_fragment(tokens, width, indent, strut, fonts);
+    }
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut first_fragment = true;
+    for index in 0..=tokens.len() {
+        let end = index == tokens.len();
+        if !end && !is_forced_break(&tokens[index]) {
+            continue;
+        }
+        // Only the first line of the block takes the first-line indent; a
+        // line after a forced break takes the indent of a forced break.
+        let mut fragment = indent;
+        if !first_fragment {
+            fragment.first = indent.after_break;
+        }
+        let mut piece = balance_fragment(&tokens[start..index], width, fragment, strut, fonts);
+        if piece.is_empty() && !end {
+            // The forced break still closes a line, even an empty one.
+            piece.push(Line {
+                width: fragment.first,
+                height: strut,
+                forced: true,
+                ..Line::default()
+            });
+        }
+        if !end && let Some(last) = piece.last_mut() {
+            last.forced = true;
+        }
+        lines.extend(piece);
+        start = index + 1;
+        first_fragment = false;
+    }
+    lines
+}
+
+/// Reports whether a token ends the lines before it with a forced break.
+fn is_forced_break(token: &Token) -> bool {
+    matches!(token, Token::Break | Token::BlockBoundary)
+}
+
+/// Builds balanced line boxes for one fragment that holds no forced break.
+fn balance_fragment(
     tokens: &[Token],
     width: f32,
     indent: Indent,
