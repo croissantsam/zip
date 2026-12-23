@@ -11,9 +11,8 @@ import { host as zipHost } from 'zip:host';
 
   function isNode(receiver: unknown): boolean {
     return (
-      (zipHost as unknown as { __zipIsNode: (value: unknown) => boolean }).__zipIsNode(
-        receiver,
-      ) === true
+      (zipHost as unknown as { __zipIsNode: (value: unknown) => boolean }).__zipIsNode(receiver) ===
+      true
     );
   }
 
@@ -41,7 +40,10 @@ import { host as zipHost } from 'zip:host';
           const host = zipHost as unknown as {
             __zipRealmGlobalOf?: (object: object) => { TypeError?: new (message: string) => Error };
           };
-          const realm = typeof host.__zipRealmGlobalOf === 'function' ? host.__zipRealmGlobalOf(node) : undefined;
+          const realm =
+            typeof host.__zipRealmGlobalOf === 'function'
+              ? host.__zipRealmGlobalOf(node)
+              : undefined;
           if (realm !== undefined && typeof realm.TypeError === 'function') {
             errorConstructor = realm.TypeError;
           }
@@ -88,17 +90,31 @@ import { host as zipHost } from 'zip:host';
     if (descriptor.configurable !== undefined) result.configurable = descriptor.configurable;
     if (typeof descriptor.get === 'function') {
       const original = descriptor.get;
-      result.get = function (this: unknown): unknown {
+      const get = function (this: unknown): unknown {
         check(this);
         return original.call(this);
       };
+      try {
+        Object.defineProperty(get, 'length', { value: original.length, configurable: true });
+      } catch (_error) {}
+      try {
+        Object.defineProperty(get, 'name', { value: original.name, configurable: true });
+      } catch (_error) {}
+      result.get = get;
     }
     if (typeof descriptor.set === 'function') {
       const original = descriptor.set;
-      result.set = function (this: unknown, value: unknown): void {
+      const set = function (this: unknown, value: unknown): void {
         check(this);
         original.call(this, value);
       };
+      try {
+        Object.defineProperty(set, 'length', { value: original.length, configurable: true });
+      } catch (_error) {}
+      try {
+        Object.defineProperty(set, 'name', { value: original.name, configurable: true });
+      } catch (_error) {}
+      result.set = set;
     }
     return result;
   }

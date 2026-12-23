@@ -128,12 +128,18 @@ Zip is in development. These gaps are work in progress, not technical debt.
   stay `null`, `activated` and `hasReading` stay `false`, `start()` and `stop()`
   change nothing and no event fires. The harness has no virtual sensor backend
   for `test_driver.create_virtual_sensor` and the other BiDi sensor commands,
-  and at the pinned revision `proximity/ProximitySensor.https.html` and
+  and no `test_driver.bidi.permissions` bridge or `minimize_window` driver.
+  The page side also has no `document.hidden`/`visibilityState`, no
+  permissions-policy model for iframe `allow` and no focused-frame state, so
+  the reading pipeline (frequency capping, shared platform sensor, visibility
+  stashing, focused-frame suspension) does not exist. At the pinned revision
+  `proximity/ProximitySensor.https.html` and
   `proximity/ProximitySensor-iframe-access.https.html` call the
-  `generic-sensor` helpers with the old string signature, so both crash before
-  they register a test. They stay recorded failures. `Sensor`,
-  `SensorErrorEvent` and `Accelerometer` are not exposed in worker realms yet,
-  and `LinearAccelerationSensor` and `GravitySensor` do not exist.
+  `generic-sensor` helpers with the old string signature, so both throw in
+  `validate_sensor_data` before they register a test. They stay recorded
+  failures. `Sensor`, `SensorErrorEvent` and `Accelerometer` are not exposed
+  in worker realms yet, and `LinearAccelerationSensor` and `GravitySensor` do
+  not exist.
 
 - Network Information (`navigator.connection` and `NetworkInformation`) answers
   fixed values (`type` `"unknown"`, `effectiveType` `"4g"`, `downlink` and

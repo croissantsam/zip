@@ -9,13 +9,26 @@ state in `zip-js`; the shell and `zip-ffi` see nothing new.
 
 ## Status
 
-Done on 2026-12-23 at pin `3d7a5a5`: phases 0, 1, 2 and 4. `zip-js/src/sensors.ts`
+Done on 2026-12-23 at pin `3d7a5a5`: phases 0, 1, 2, 4 and 5. `zip-js/src/sensors.ts`
 installs `Sensor`, `SensorErrorEvent` and `ProximitySensor` in secure page and
 frame realms. `proximity/idlharness.https.window.js` passes 16/16 and
-`proximity/ProximitySensor_insecure_context.html` keeps passing; the area is
+  `proximity/ProximitySensor_insecure_context.html` keeps passing; the area is
 2 pass, 1 fail, 0 skip. The two runtime sensor files stay blocked (upstream
 call-signature mismatch and no virtual sensor backend). The limit is in
 [`conformance/gaps.md`](../conformance/gaps.md).
+
+Phase 5 ran on 2026-12-23: the fresh `proximity` run found a regression in
+`zip-js/src/bindings/dom-receivers.ts` (accessor guards dropped getter and
+setter `name` and `length`). The fix restored `idlharness` to 16/16 and the
+scope compare is green. The two runtime expectation lines now name the
+upstream signature mismatch and the missing virtual sensor backend.
+
+Prerequisites found while preparing Phase 6 and Phase 7: the engine has no
+`document.hidden`/`visibilityState`, no permissions-policy model for an
+iframe `allow` attribute, and no focused-frame state in `zip-js`; the harness
+has no `test_driver.bidi` permissions bridge, no virtual sensor commands and
+no `minimize_window`/`set_window_rect` driver. Each is a small host or driver
+piece, and each needs a WPT case before it is added.
 
 ## Where proximity stands
 
@@ -300,3 +313,128 @@ stay green before every commit.
   only regression checks when shared `Sensor` code changes.
 - Any brick under `third-party/`, the engine or the shell: this needs only the
   page JavaScript surface.
+
+## Continuation plan: the sensor runtime (phases 5–8)
+
+Added on 2026-12-23, after phases 0, 1, 2 and 4 were merged. Phases 0–4 are
+closed. This continuation lists what it takes to go further.
+
+### Boundary at this pin
+
+- `proximity/` has nothing reachable left at pin `3d7a5a5`. Its two runtime
+  files call `runGenericSensorTests('ProximitySensor', ...)` and
+  `run_generic_sensor_iframe_tests('ProximitySensor')` with the old string
+  signature, while the pinned helpers take an object. They throw before they
+  register a test in every browser. Never edit `tests/wpt`.
+- No change in `zip-js` can move the `proximity/` score at this pin. A
+  proximity-only task can only confirm the baseline and keep the record
+  honest.
+- The reachable work is the Generic Sensor runtime that the blocked files
+  exercise, shared with `accelerometer/`, `ambient-light/`, `gyroscope/`,
+  `magnetometer/`, `orientation-sensor/` and `orientation-event/`. Those
+  areas call the helpers with the current object signature and have 19 to 38
+  failing tests each. When they pass on that runtime, the proximity runtime
+  files need no new engine code: they pass if and when the WPT pin updates.
+
+### Phase 5: a fresh baseline and an honest record
+
+No behavior change.
+
+- Run `tests/tools/run-subdir.sh proximity --details` (or the harness command
+  with `--timeout 20 --details`), record wall time, and compare with
+  `tests/zip-conformance compare --complete` on
+  `tests/zip-expectations/wpt.proximity.expectations`.
+- Confirm the two runtime files stay `0 tests` and record the exact exception
+  in the expectation reason: the upstream call-signature mismatch, and the
+  missing virtual sensor backend.
+- Gate: `compare --complete` is green, the two fast suites (`url/`, html5lib)
+  are green, and no number in `docs/conformance/` changes.
+
+### Phase 6: the sensor reading pipeline in `zip-js`
+
+Make `zip-js/src/sensors.ts` a real Generic Sensor implementation over a host
+sensor source, not a surface with null attributes.
+
+- Clone `Sensor`/`SensorErrorEvent`/`ProximitySensor` work the same way for
+  every sensor type in the module. Read the spec state machine before coding:
+  `start()` and `stop()`, `activated`, `hasReading`, `timestamp`, the
+  `activate`, `reading` and `error` events, the `on*` handler dispatch, and
+  the reading attributes (`distance`/`max`/`near`, accelerometer axes).
+- Permission check on `start()` through the existing `navigator.permissions`
+  store (the four sensor names are already accepted): `denied` fires `error`
+  with `NotAllowedError`, `granted` connects to the sensor.
+- Construction checks: the permissions policy (`SecurityError` when the
+  document or its frame is disallowed) and the `SensorOptions` checks already
+  present.
+- Frequency rules: default 60 Hz cap, clamp to the platform sensor's
+  `minSamplingFrequency` and `maxSamplingFrequency`, and one shared platform
+  sensor per sensor type that takes the highest requested frequency of its
+  active sensors.
+- Visibility and focus rules: stash readings while the document is hidden,
+  deliver the stashed reading after `visibilitychange`, and suspend a sensor
+  in an unfocused frame. These need `document.hidden`/`visibilityState` and
+  a focused-frame notion. Check which of them the engine and the harness have
+  before writing code; add only the host state they lack, in `zip-engine` if
+  it is page state.
+- Sensor source boundary: the page side asks a host hook on the page/window
+  host for sensor readings, as `EyeDropper` uses `WindowHost`. The headless
+  harness and CLI have no sensor, so the hook answers "no sensor" and
+  `start()` fires `NotReadableError`. The virtual sensor lives only behind
+  that hook (Phase 7). No mock behavior belongs in `zip-js`.
+- Gate: no pinned `proximity/` file covers this, so the gate is
+  `accelerometer/Accelerometer.https.html` after Phase 7, plus
+  `proximity/idlharness.https.window.js` and
+  `proximity/ProximitySensor_insecure_context.html` staying green, and
+  `generic-sensor/` staying 2 pass.
+
+### Phase 7: the virtual sensor backend in `tests/tools/wpt-harness`
+
+- Fill the driver commands the sensor helpers call: `test_driver.click`
+  (exists), `test_driver.bidi.permissions.set_permission`,
+  `create_virtual_sensor`, `update_virtual_sensor`, `remove_virtual_sensor`
+  and `get_virtual_sensor_information`, in `src/harness.js` and
+  `src/runner/frame_driver.rs`.
+- The backend is a per-file mock sensor store (sensor type, connection state,
+  min/max frequency, current reading and timestamp). It answers the driver
+  commands and feeds the Phase 6 host hook; it is test-driver state, never an
+  engine API. Add `minimize_window` and focus control only if Phase 6 needs
+  them, and document any new bridge in `tests/tools/wpt-harness/AGENTS.md`.
+- Gate: `accelerometer/Accelerometer.https.html` and its sibling runtime files
+  move from `1 passed, 19 failed` toward passing; `generic-sensor/` stays
+  2 pass; `proximity/` stays at its baseline; record every area that moves.
+
+### Phase 8: close proximity when the pin moves
+
+- When the WPT pin is updated and the two `proximity/` runtime files use the
+  object signature, rerun the `proximity` scope. If Phase 6 and Phase 7 are
+  complete, they should pass with no proximity-specific code. Update
+  `wpt.proximity.expectations`, regenerate `docs/conformance/proximity.md` and
+  the global table from that run.
+- If the pin does not move, keep both runtime files as recorded failures and
+  keep the reason in `docs/conformance/gaps.md` (upstream signature mismatch,
+  virtual sensor backend state). Do not fake a bypass.
+
+### Work order
+
+| Step | Gate (run before and after) | Expected gain |
+|---|---|---|
+| 5. Baseline and record | `proximity` scope compare `--complete`, `--details` | exact counts and exception recorded |
+| 6. Reading pipeline in `zip-js` | `proximity` IDL and insecure-context stay green; `generic-sensor` stays 2 pass | spec state machine and host sensor hook |
+| 7. Virtual sensor backend | `accelerometer/Accelerometer.https.html`, sibling runtime files | runtime sensor tests start to pass outside `proximity/` |
+| 8. Close `proximity` on a new pin | whole `proximity` scope compare `--complete` | 3 pass, 0 fail if upstream is fixed |
+
+### Risks
+
+- **Working on proximity alone.** No proximity file can pass at this pin.
+  Every phase that changes behavior must name the sibling area that proves
+  it.
+- **Adding a test-only stub in `zip-js`.** The virtual sensor belongs to the
+  harness and reaches the page through a host hook. A constant reading or a
+  fake event in `zip-js` would be speculative and would hide the missing
+  source.
+- **Broad scope creep.** The runtime is shared by several areas; keep each
+  phase scoped to the shared `Sensor` code and the harness driver, and do not
+  change an area's expectation file until its own run moves.
+- **Engine contact.** Phase 6 may need `document.hidden`, frame focus or a
+  permissions-policy check from `zip-engine`; add the smallest page-state
+  hook that proves it with a WPT case, and keep the brick boundaries.
