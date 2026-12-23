@@ -85,7 +85,7 @@ export interface WritableState {
   closeReject: ((reason?: unknown) => void) | null;
   closedResolved: boolean;
   closedRejected: boolean;
-  pendingClose?: WritableOperation;
+  pendingClose?: WritableOperation | undefined;
   readyWaiters: Array<() => void>;
 }
 export interface WritableEntry {

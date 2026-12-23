@@ -14,7 +14,11 @@ import { windowState } from './shared/window-state';
     __zipStorageAccessRequest?: (doc: object, types?: unknown, userGesture?: boolean) => string;
     __zipStorageAccessPermissionGet?: (topSite: string, site: string) => string;
     __zipStorageAccessPermissionSet?: (topSite: string, site: string, state: string) => boolean;
-    __zipStorageAccessPolicySet?: (origin: string, embeddingOrigin: string, blocked: boolean) => boolean;
+    __zipStorageAccessPolicySet?: (
+      origin: string,
+      embeddingOrigin: string,
+      blocked: boolean,
+    ) => boolean;
     __zipStorageAccessGrant?: (doc: object) => void;
   }
 
@@ -375,8 +379,7 @@ import { windowState } from './shared/window-state';
         ? String(host.__zipStorageAccessHas(doc))
         : 'false';
     return {
-      topLevelOrigin:
-        env && typeof env.topLevelOrigin === 'string' ? env.topLevelOrigin : '',
+      topLevelOrigin: env && typeof env.topLevelOrigin === 'string' ? env.topLevelOrigin : '',
       origin: env && typeof env.origin === 'string' ? env.origin : '',
       hasAccess: result === 'true',
     };

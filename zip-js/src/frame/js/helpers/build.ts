@@ -1,5 +1,7 @@
 import { windowState } from '../../../shared/window-state';
 import { installFrameViewport } from './viewport';
+import { checkFrameAncestors } from './frame-ancestors';
+import { frameStorageAccess } from './storage-access';
 import { host as zipHost } from 'zip:host';
 import { requiredCspEnforced } from './csp-directive';
 import { combineRequiredCsp, originOfUrl, validRequiredCsp } from './csp-host';
@@ -42,84 +44,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     }
   }
   var pageUrl = referrerPageUrl();
-  // The storage access context of the document that starts the navigation:
-  // its top-level origin, its own origin and whether it has access. The
-  // cookie jar uses it for the cookies the navigation sends. A navigation the
-  // frame started carries the context of the old frame document, because its
-  // loader may run in another realm.
-  var access: [string, string, boolean] = ['', '', false];
-  var navigationContext = frame.__zipStorageAccessNavigation as
-    | { topLevelOrigin?: unknown; origin?: unknown; hasAccess?: unknown }
-    | null
-    | undefined;
-  try {
-    delete frame.__zipStorageAccessNavigation;
-  } catch (error) {}
-  var previousContext = frame.__zipStorageAccessPrevious as
-    | { topLevelOrigin?: unknown; origin?: unknown; hasAccess?: unknown }
-    | null
-    | undefined;
-  try {
-    delete frame.__zipStorageAccessPrevious;
-  } catch (error) {}
-  if (navigationContext && typeof navigationContext === 'object') {
-    access = [
-      String(navigationContext.topLevelOrigin || ''),
-      String(navigationContext.origin || ''),
-      navigationContext.hasAccess === true,
-    ];
-  } else {
-    var accessState = windowState(globalThis);
-    if (typeof accessState['storageAccessContext'] === 'function') {
-      try {
-        var accessContext = (accessState['storageAccessContext'] as () => {
-          topLevelOrigin?: unknown;
-          origin?: unknown;
-          hasAccess?: unknown;
-        })();
-        if (accessContext && typeof accessContext === 'object') {
-          access = [
-            String(accessContext.topLevelOrigin || ''),
-            String(accessContext.origin || ''),
-            accessContext.hasAccess === true,
-          ];
-        }
-      } catch (error) {}
-    }
-  }
-  // A same-site-initiated navigation to the same origin as the document it
-  // replaces carries that document's storage access.
-  if (
-    previousContext &&
-    typeof previousContext === 'object' &&
-    previousContext.hasAccess === true &&
-    typeof previousContext.origin === 'string' &&
-    previousContext.origin !== ''
-  ) {
-    var targetOrigin = '';
-    try {
-      targetOrigin = new globalThis.URL(url, pageUrl || undefined).origin;
-    } catch (error) {}
-    var sameSiteInitiator = false;
-    try {
-      var initiatorUrl = new globalThis.URL(access[1]);
-      var previousUrl = new globalThis.URL(previousContext.origin);
-      if (initiatorUrl.protocol === previousUrl.protocol) {
-        var left = initiatorUrl.hostname.toLowerCase();
-        var right = previousUrl.hostname.toLowerCase();
-        sameSiteInitiator =
-          left === right || left.endsWith('.' + right) || right.endsWith('.' + left);
-      }
-    } catch (error) {}
-    var selfInitiated = navigationContext !== null && navigationContext !== undefined;
-    if (targetOrigin === previousContext.origin && (selfInitiated || sameSiteInitiator)) {
-      access = [
-        String(previousContext.topLevelOrigin || ''),
-        previousContext.origin,
-        true,
-      ];
-    }
-  }
+  var access = frameStorageAccess(frame, url, pageUrl);
   // An empty popup window inherits the origin of the page that opened it, so a
   // navigation from the popup has that page as its client.
   if (pageUrl === '' || pageUrl === 'about:blank' || pageUrl === 'about:srcdoc') {
@@ -483,84 +408,15 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     responseCspReportOnly = null;
     responseRefresh = null;
   }
-  if (
-    frame.__zipPopup !== true &&
-    (responseCsp !== null || responseCspReportOnly !== null) &&
-    typeof zipHost.__zipCSPFrameAncestorsAllowed === 'function'
-  ) {
-    var ancestors = [];
-    var ancestorWindow: unknown = globalThis;
-    var ancestorGuard = 0;
-    while (ancestorWindow && ancestorGuard < 32) {
-      ancestorGuard += 1;
-      if ((windowState(ancestorWindow)['opaqueOrigin'] as unknown) === true) {
-        ancestors.push('null');
-      } else {
-        var ancestorUrl = '';
-        try {
-          ancestorUrl =
-            ((ancestorWindow as unknown as { location?: { href?: string } }).location &&
-              (ancestorWindow as unknown as { location: { href?: string } }).location.href) ||
-            '';
-        } catch (error) {}
-        if (ancestorUrl === '') {
-          try {
-            ancestorUrl =
-              (windowState(ancestorWindow)['realmDocumentUrl'] as string | undefined) || '';
-          } catch (error) {}
-        }
-        ancestors.push(ancestorUrl || 'null');
-      }
-      var parentWindow: unknown = null;
-      try {
-        parentWindow = (ancestorWindow as unknown as { parent?: unknown }).parent;
-      } catch (error) {
-        parentWindow = null;
-      }
-      if (!parentWindow || parentWindow === ancestorWindow) break;
-      ancestorWindow = parentWindow;
-    }
-    if (ancestors.length > 0) {
-      var reportAncestor = ancestors.length > 0 ? ancestors[0] : '';
-      if (
-        responseCsp !== null &&
-        !zipHost.__zipCSPFrameAncestorsAllowed(responseCsp, ancestors, finalUrl || loadUrl)
-      ) {
-        frameAncestorsBlocked = true;
-        try {
-          frame.__zipCspBlocked = true;
-        } catch (error) {}
-        if (typeof zipHost.__zipCSPReportFrameAncestors === 'function') {
-          zipHost.__zipCSPReportFrameAncestors(
-            responseCsp,
-            'enforce',
-            finalUrl || loadUrl,
-            reportAncestor,
-            responseReportingEndpoints,
-            responseReportTo,
-          );
-        }
-      }
-      if (
-        responseCspReportOnly !== null &&
-        !zipHost.__zipCSPFrameAncestorsAllowed(
-          responseCspReportOnly,
-          ancestors,
-          finalUrl || loadUrl,
-        ) &&
-        typeof zipHost.__zipCSPReportFrameAncestors === 'function'
-      ) {
-        zipHost.__zipCSPReportFrameAncestors(
-          responseCspReportOnly,
-          'report-only',
-          finalUrl || loadUrl,
-          reportAncestor,
-          responseReportingEndpoints,
-          responseReportTo,
-        );
-      }
-    }
-  }
+  frameAncestorsBlocked = checkFrameAncestors(
+    frame,
+    responseCsp,
+    responseCspReportOnly,
+    finalUrl,
+    loadUrl,
+    responseReportingEndpoints,
+    responseReportTo,
+  );
   if (frameAncestorsBlocked) {
     return false;
   }
@@ -1001,10 +857,12 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
         typeof newState['storageAccessContext'] === 'function' &&
         typeof newState['storageAccessGrant'] === 'function'
       ) {
-        var newContext = (newState['storageAccessContext'] as () => {
-          origin?: unknown;
-          hasAccess?: unknown;
-        })();
+        var newContext = (
+          newState['storageAccessContext'] as () => {
+            origin?: unknown;
+            hasAccess?: unknown;
+          }
+        )();
         if (newContext && newContext.origin === access[1] && newContext.hasAccess !== true) {
           (newState['storageAccessGrant'] as () => void)();
         }

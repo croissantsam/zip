@@ -540,8 +540,9 @@ interface TokenState {
       }
     }
   }
-  (zipHost as unknown as { __zipDefineTokenInterfaceAccessors?: () => void }).__zipDefineTokenInterfaceAccessors =
-    defineTokenInterfaces;
+  (
+    zipHost as unknown as { __zipDefineTokenInterfaceAccessors?: () => void }
+  ).__zipDefineTokenInterfaceAccessors = defineTokenInterfaces;
 
   var HTML = 'http://www.w3.org/1999/xhtml';
   var SVG = 'http://www.w3.org/2000/svg';
@@ -557,22 +558,28 @@ interface TokenState {
   // `relList` follows the link elements of HTML, `form` (HTML defines `rel`
   // and `relList` on HTMLFormElement), and `a` in SVG and MathML, as the HTML
   // and SVG standards split it.
-  defineTokenList('relList', 'rel', function (element: TokenElement) {
-    if (
-      isOneOf(element, ['a']) &&
-      (element.namespaceURI === SVG || element.namespaceURI === MATHML)
-    ) {
-      return true;
-    }
-    return element.namespaceURI === HTML && isOneOf(element, ['a', 'area', 'link', 'form']);
-  }, true, [
-    'HTMLAnchorElement',
-    'HTMLAreaElement',
-    'HTMLLinkElement',
-    'HTMLFormElement',
-    'SVGAElement',
-    'MathMLAnchorElement',
-  ]);
+  defineTokenList(
+    'relList',
+    'rel',
+    function (element: TokenElement) {
+      if (
+        isOneOf(element, ['a']) &&
+        (element.namespaceURI === SVG || element.namespaceURI === MATHML)
+      ) {
+        return true;
+      }
+      return element.namespaceURI === HTML && isOneOf(element, ['a', 'area', 'link', 'form']);
+    },
+    true,
+    [
+      'HTMLAnchorElement',
+      'HTMLAreaElement',
+      'HTMLLinkElement',
+      'HTMLFormElement',
+      'SVGAElement',
+      'MathMLAnchorElement',
+    ],
+  );
   defineTokenList(
     'htmlFor',
     'for',
