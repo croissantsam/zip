@@ -1,4 +1,5 @@
 import {
+  BITMAP_CONTEXTS,
   BITMAP_DATA,
   CONTEXTS,
   DETACHED_OFFSCREENS,
@@ -12,6 +13,7 @@ import {
   ImageBitmap,
   ImageBitmapRenderingContext,
   OffscreenCanvas,
+  bitmapTainted,
   createImageBitmapInstance,
   enforcedUnsignedLong,
   resetOwnerContext,
@@ -32,6 +34,24 @@ export function installOffscreen(): void {
     configurable: true,
   });
 
+  Object.defineProperty(ImageBitmap.prototype, 'width', {
+    get: function () {
+      var info = IMAGEBITMAP_DATA.get(this);
+      return info === undefined ? 0 : info.width;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+
+  Object.defineProperty(ImageBitmap.prototype, 'height', {
+    get: function () {
+      var info = IMAGEBITMAP_DATA.get(this);
+      return info === undefined ? 0 : info.height;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+
   Object.defineProperty(ImageBitmapRenderingContext.prototype, 'transferFromImageBitmap', {
     value: function transferFromImageBitmap(this: object, bitmap: unknown) {
       var data = BITMAP_DATA.get(this);
@@ -42,17 +62,28 @@ export function installOffscreen(): void {
       if (bitmap !== null && !(bitmap instanceof ImageBitmap)) {
         throw new TypeError('the image bitmap is not an ImageBitmap');
       }
-      if (bitmap !== null && IMAGEBITMAP_DATA.get(bitmap) === undefined) {
+      if (bitmap === null) {
+        data.presentation = null;
+        return;
+      }
+      // The transfer moves the pixels out of the source bitmap and detaches
+      // it: its width and height read 0 and a second transfer throws.
+      var info = IMAGEBITMAP_DATA.get(bitmap);
+      if (info === undefined) {
         throw domError('InvalidStateError', 'the image bitmap is closed');
       }
-      data.bitmap = bitmap;
+      IMAGEBITMAP_DATA.delete(bitmap);
+      data.presentation = info;
+      if (info.clean === false) data.clean = false;
     },
     writable: true,
     configurable: true,
   });
 
   Object.defineProperty(ImageBitmap.prototype, 'close', {
-    value: function close() {},
+    value: function close(this: object) {
+      IMAGEBITMAP_DATA.delete(this);
+    },
     writable: true,
     configurable: true,
   });
@@ -117,6 +148,32 @@ export function installOffscreen(): void {
       if (hasOpenLayer(this)) {
         throw domError('InvalidStateError', 'a layer is open');
       }
+      var bitmapContext = BITMAP_CONTEXTS.get(this);
+      if (bitmapContext !== undefined) {
+        var bitmapData = BITMAP_DATA.get(bitmapContext);
+        var presented = bitmapData === undefined ? null : bitmapData.presentation;
+        var clean = bitmapData === undefined || bitmapData.clean !== false;
+        if (bitmapData !== undefined) bitmapData.presentation = null;
+        if (presented !== null) {
+          return createImageBitmapInstance(
+            presented.width,
+            presented.height,
+            presented.data,
+            presented.clean !== false && clean,
+          );
+        }
+        var emptyWidth = info.width,
+          emptyHeight = info.height;
+        if (emptyWidth > 32767 || emptyHeight > 32767 || emptyWidth * emptyHeight > 16777216) {
+          return createImageBitmapInstance(0, 0, new Uint8ClampedArray(0), clean);
+        }
+        return createImageBitmapInstance(
+          emptyWidth,
+          emptyHeight,
+          new Uint8ClampedArray(emptyWidth * emptyHeight * 4),
+          clean,
+        );
+      }
       var ctx = CONTEXTS.get(this);
       if (ctx === undefined) {
         throw domError('InvalidStateError', 'the canvas has no context');
@@ -148,6 +205,22 @@ export function installOffscreen(): void {
       if (info === undefined) throw new TypeError('Illegal invocation');
       if (hasOpenLayer(this)) {
         return Promise.reject(domError('InvalidStateError', 'a layer is open'));
+      }
+      if (bitmapTainted(this)) {
+        return Promise.reject(
+          domError('SecurityError', 'the canvas is tainted by a cross-origin image'),
+        );
+      }
+      var ctx2d = CONTEXTS.get(this);
+      if (
+        ctx2d !== undefined &&
+        ctx2d.__zipData !== undefined &&
+        ctx2d.__zipData.surface !== undefined &&
+        ctx2d.__zipData.surface.tainted === true
+      ) {
+        return Promise.reject(
+          domError('SecurityError', 'the canvas is tainted by a cross-origin image'),
+        );
       }
       var type =
         options !== undefined && options !== null && options.type !== undefined

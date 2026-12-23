@@ -74,6 +74,7 @@ export interface SurfaceData {
   data: Uint8ClampedArray;
   invalid?: boolean;
   tainted?: boolean;
+  clean?: boolean;
 }
 
 export interface SubPath {

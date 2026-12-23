@@ -64,6 +64,18 @@
   prototype; `width` and `height` stay on `HTMLCanvasElement.prototype`, so a
   `width` on an image input keeps its own accessor.
 
+- The canvas domain's `ImageBitmap` record holds `{width, height, data, clean}`
+  and its `width`/`height` read that record, so they answer 0 after `close()`
+  or after `transferFromImageBitmap` moved the pixels out. A transferred
+  bitmap is detached: a second transfer throws `InvalidStateError`. The
+  `ImageBitmapRenderingContext` keeps `{presentation, clean}`; a non-clean
+  source bitmap (cross-origin `img`, tainted 2D canvas) taints the renderer
+  for good and `convertToBlob`/`toBlob`/`toDataURL` reject or throw
+  `SecurityError`. `createImageBitmap` of a canvas uses the presented bitmap
+  size, not the canvas attributes. `OffscreenCanvas.transferToImageBitmap`
+  returns the held bitmap detached, or a transparent black bitmap of the
+  canvas size, and clears the renderer.
+
 - `focusgroup` directional navigation lives in `interfaces/js/helpers/focusgroup.ts`
   and its token model in `focusgroup-model.ts`. A tab stop per focusgroup
   segment is collapsed in `focus-order.ts`: the entry is the remembered item,

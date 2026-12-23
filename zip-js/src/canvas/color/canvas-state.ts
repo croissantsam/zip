@@ -262,6 +262,7 @@ export interface ImageSourceData {
   width: number;
   height: number;
   data: ArrayLike<number>;
+  clean?: boolean;
 }
 
 export type ImageSourceConstructor = new (...args: never[]) => ImageSourceData;

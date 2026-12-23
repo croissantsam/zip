@@ -120,6 +120,7 @@ export function installText(): void {
           if (sourceData && sourceData.surface && sourceData.surface.tainted) clean = false;
         }
         source = snapshotSource(image);
+        if (source !== null && source.clean === false) clean = false;
       }
       if (!clean) data.surface.tainted = true;
       var args: number[] = [];

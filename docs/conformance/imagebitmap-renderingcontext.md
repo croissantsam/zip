@@ -2,9 +2,9 @@
 
 [Back to the conformance index](README.md)
 
-14 test files: 9 pass, 5 fail, 0 skip, 0 not run. Remaining: 5 (0.0 % of all remaining).
+14 test files: 14 pass, 0 fail, 0 skip, 0 not run. Remaining: 0 (0.0 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -12,8 +12,8 @@ From `target/wpt.imagebitmap-renderingcontext.results` (the last full area run).
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `imagebitmap-renderingcontext/` | 14 | 9 | 5 | 0 |
-| **Total** | **14** | **9** | **5** | **0** |
+| `imagebitmap-renderingcontext/` | 14 | 14 | 0 | 0 |
+| **Total** | **14** | **14** | **0** | **0** |
 
 ## Commands
 

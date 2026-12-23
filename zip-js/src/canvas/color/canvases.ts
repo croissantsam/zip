@@ -30,23 +30,31 @@ export function ImageBitmapRenderingContext() {
 
 export function newBitmapRenderingContext(owner: CanvasOwner): CanvasContextLike {
   var ctx = Object.create(ImageBitmapRenderingContext.prototype);
-  var data = { owner: owner, bitmap: null };
+  var data = { owner: owner, presentation: null, clean: true };
   BITMAP_DATA.set(ctx, data);
   BITMAP_CONTEXTS.set(owner, ctx);
   return ctx;
 }
 
-export function createImageBitmapInstance(width: number, height: number, data: Uint8ClampedArray) {
+export function createImageBitmapInstance(
+  width: number,
+  height: number,
+  data: Uint8ClampedArray,
+  clean?: boolean,
+) {
   var bitmap = Object.create(ImageBitmap.prototype);
-  var info = { width: width, height: height, data: data };
+  var info = { width: width, height: height, data: data, clean: clean !== false };
   IMAGEBITMAP_DATA.set(bitmap, info);
-  Object.defineProperty(bitmap, 'width', { value: width, enumerable: true, configurable: true });
-  Object.defineProperty(bitmap, 'height', {
-    value: height,
-    enumerable: true,
-    configurable: true,
-  });
   return bitmap;
+}
+
+// The bitmaprenderer canvas is not origin-clean once it consumed a bitmap
+// that was not origin-clean. The flag never goes back to true on that canvas.
+export function bitmapTainted(owner: CanvasOwner): boolean {
+  var ctx = BITMAP_CONTEXTS.get(owner);
+  if (ctx === undefined) return false;
+  var data = BITMAP_DATA.get(ctx);
+  return data !== undefined && data.clean === false;
 }
 
 export function OffscreenCanvas(this: Record<string, unknown>, width: unknown, height: unknown) {
@@ -79,7 +87,7 @@ export function resetOwnerContext(owner: CanvasOwner) {
   var bitmap = BITMAP_CONTEXTS.get(owner);
   if (bitmap !== undefined) {
     var bitmapData = BITMAP_DATA.get(bitmap);
-    if (bitmapData !== undefined) bitmapData.bitmap = null;
+    if (bitmapData !== undefined) bitmapData.presentation = null;
     return;
   }
   var ctx = CONTEXTS.get(owner);
@@ -95,15 +103,23 @@ export function bitmapPresentation(owner: CanvasOwner): SurfaceData | null {
   if (ctx === undefined) return null;
   var data = BITMAP_DATA.get(ctx);
   var size = ownerSize(owner);
-  if (data !== undefined && data.bitmap !== null) {
-    var info = IMAGEBITMAP_DATA.get(data.bitmap);
-    if (info !== undefined) {
-      return { width: info.width, height: info.height, data: info.data };
-    }
+  if (data !== undefined && data.presentation !== null) {
+    var info = data.presentation;
+    return {
+      width: info.width,
+      height: info.height,
+      data: info.data,
+      clean: info.clean !== false && data.clean !== false,
+    };
   }
   if (size[0]! < 0 || size[1]! < 0) return null;
   var blank = new Uint8ClampedArray(size[0]! * size[1]! * 4);
-  return { width: size[0]!, height: size[1]!, data: blank };
+  return {
+    width: size[0]!,
+    height: size[1]!,
+    data: blank,
+    clean: data === undefined ? true : data.clean !== false,
+  };
 }
 
 export function CONTEXT_DATA_OF(ctx: CanvasContextLike): CanvasData {
@@ -225,10 +241,11 @@ export function installCanvasMethods(prototype: object) {
       }
       var dataUrlContext = CONTEXTS.get(this);
       if (
-        dataUrlContext &&
-        dataUrlContext.__zipData &&
-        dataUrlContext.__zipData.surface &&
-        dataUrlContext.__zipData.surface.tainted
+        bitmapTainted(this) ||
+        (dataUrlContext &&
+          dataUrlContext.__zipData &&
+          dataUrlContext.__zipData.surface &&
+          dataUrlContext.__zipData.surface.tainted)
       ) {
         throw domError('SecurityError', 'the canvas is tainted by a cross-origin image');
       }
@@ -252,10 +269,11 @@ export function installCanvasMethods(prototype: object) {
       }
       var blobContext = CONTEXTS.get(this);
       if (
-        blobContext &&
-        blobContext.__zipData &&
-        blobContext.__zipData.surface &&
-        blobContext.__zipData.surface.tainted
+        bitmapTainted(this) ||
+        (blobContext &&
+          blobContext.__zipData &&
+          blobContext.__zipData.surface &&
+          blobContext.__zipData.surface.tainted)
       ) {
         throw domError('SecurityError', 'the canvas is tainted by a cross-origin image');
       }

@@ -8,7 +8,12 @@ import {
 import type { ImageSourceConstructor, ImageSourceData } from './canvas-state';
 import { ImageBitmap, createImageBitmapInstance } from './canvases';
 import type { CanvasOwner } from './color-base';
-import { elementImageSource, isCanvasLike, snapshotSource } from './element-image';
+import {
+  elementImageEntry,
+  isCanvasLike,
+  isImageOriginClean,
+  snapshotSource,
+} from './element-image';
 import { hasOpenLayer } from './filter-layer';
 import { ImageData } from './image-data';
 import type { FontFaceState, PointCtor, PointValues } from './style-shims';
@@ -78,10 +83,19 @@ export function installPolyfillsTwo(): void {
             }
             var size = ownerSize(image as CanvasOwner);
             var source: ImageSourceData | string | null = snapshotSource(image);
-            var pixels =
-              source !== null
-                ? new Uint8ClampedArray((source as ImageSourceData).data)
-                : new Uint8ClampedArray(size[0]! * size[1]! * 4);
+            if (source !== null) {
+              var presentedSource = source as ImageSourceData;
+              resolve(
+                createImageBitmapInstance(
+                  presentedSource.width,
+                  presentedSource.height,
+                  new Uint8ClampedArray(presentedSource.data),
+                  presentedSource.clean !== false,
+                ),
+              );
+              return;
+            }
+            var pixels = new Uint8ClampedArray(size[0]! * size[1]! * 4);
             resolve(createImageBitmapInstance(size[0]!, size[1]!, pixels));
             return;
           }
@@ -96,9 +110,18 @@ export function installPolyfillsTwo(): void {
             return;
           }
           if (image instanceof (ImageBitmap as unknown as ImageSourceConstructor)) {
-            var info = IMAGEBITMAP_DATA.get(image) as ImageSourceData;
+            var info = IMAGEBITMAP_DATA.get(image) as ImageSourceData | undefined;
+            if (info === undefined) {
+              reject(domError('InvalidStateError', 'the image bitmap is closed'));
+              return;
+            }
             resolve(
-              createImageBitmapInstance(info.width, info.height, new Uint8ClampedArray(info.data)),
+              createImageBitmapInstance(
+                info.width,
+                info.height,
+                new Uint8ClampedArray(info.data),
+                info.clean !== false,
+              ),
             );
             return;
           }
@@ -131,13 +154,15 @@ export function installPolyfillsTwo(): void {
             (image as CanvasOwner).localName === 'img' ||
             (image as CanvasOwner).localName === 'image'
           ) {
-            var cached = elementImageSource(image as CanvasOwner);
-            if (cached !== null) {
+            var cachedEntry = elementImageEntry(image as CanvasOwner);
+            if (cachedEntry.status === 'ready' && cachedEntry.image !== null) {
+              var cached = cachedEntry.image;
               resolve(
                 createImageBitmapInstance(
                   cached.width,
                   cached.height,
                   new Uint8ClampedArray(cached.data),
+                  cachedEntry.clean !== false,
                 ),
               );
               return;
@@ -173,11 +198,16 @@ export function installPolyfillsTwo(): void {
                     status: 'ready',
                     image: decodedImage,
                   });
+                  var fetchedClean = isImageOriginClean(
+                    image as CanvasOwner,
+                    fetchedSource as string,
+                  );
                   resolve(
                     createImageBitmapInstance(
                       decodedImage.width,
                       decodedImage.height,
                       new Uint8ClampedArray(decodedImage.data),
+                      fetchedClean,
                     ),
                   );
                 },

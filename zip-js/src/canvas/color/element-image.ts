@@ -92,7 +92,42 @@ export interface ImageEntry {
   clean: boolean;
 }
 
+// A video element whose source is a live `MediaStream` draws the current
+// pixels of its video track source (the captured canvas of the loopback media
+// model). The frame is read live on every draw and is never cached, because
+// the source canvas keeps changing.
+function videoSrcObjectEntry(element: CanvasOwner): ImageEntry | null {
+  if (element.localName !== 'video') return null;
+  var raw: unknown = null;
+  try {
+    raw = (element as unknown as { srcObject?: unknown }).srcObject;
+  } catch (error) {
+    return null;
+  }
+  if (raw === null || raw === undefined) return null;
+  var stream = raw as { getVideoTracks?: () => unknown[] };
+  if (typeof stream.getVideoTracks !== 'function') return null;
+  var tracks = stream.getVideoTracks();
+  var track = tracks && (tracks[0] as { _source?: unknown } | undefined);
+  var source = track && track._source;
+  if (source === null || source === undefined) return null;
+  var snapshot = snapshotSource(source);
+  if (snapshot === null || snapshot.width <= 0 || snapshot.height <= 0) return null;
+  return {
+    src: '',
+    status: 'ready',
+    image: {
+      width: snapshot.width,
+      height: snapshot.height,
+      data: new Uint8ClampedArray(snapshot.data),
+    },
+    clean: true,
+  };
+}
+
 export function elementImageEntry(element: CanvasOwner): ImageEntry {
+  var liveVideo = videoSrcObjectEntry(element);
+  if (liveVideo !== null) return liveVideo;
   var src = imageSourceAttribute(element);
   if (src === '') {
     return { src: '', status: 'unavailable', image: null, clean: true };
@@ -211,18 +246,25 @@ export function snapshotSource(image: unknown): ImageSourceData | null {
       (image as CanvasOwner).localName === 'image' ||
       (image as CanvasOwner).localName === 'video')
   ) {
-    var elementImage = elementImageSource(image as CanvasOwner);
-    if (elementImage === null) return null;
+    var elementEntry = elementImageEntry(image as CanvasOwner);
+    if (elementEntry.status !== 'ready' || elementEntry.image === null) return null;
+    var elementImage = elementEntry.image;
     return {
       width: elementImage.width,
       height: elementImage.height,
       data: new Uint8ClampedArray(elementImage.data),
+      clean: elementEntry.clean !== false,
     };
   }
   if (image instanceof (ImageBitmap as unknown as ImageSourceConstructor)) {
     var bitmapInfo = IMAGEBITMAP_DATA.get(image);
     if (bitmapInfo === undefined) return null;
-    return { width: bitmapInfo.width, height: bitmapInfo.height, data: bitmapInfo.data };
+    return {
+      width: bitmapInfo.width,
+      height: bitmapInfo.height,
+      data: bitmapInfo.data,
+      clean: bitmapInfo.clean !== false,
+    };
   }
   if (isCanvasLike(image as CanvasOwner)) {
     var size = ownerSize(image as CanvasOwner);
@@ -235,12 +277,14 @@ export function snapshotSource(image: unknown): ImageSourceData | null {
           width: presented.width,
           height: presented.height,
           data: new Uint8ClampedArray(presented.data),
+          clean: presented.clean !== false,
         };
       }
       return {
         width: size[0]!,
         height: size[1]!,
         data: new Uint8ClampedArray(size[0]! * size[1]! * 4),
+        clean: true,
       };
     }
     var data = ensureSurface(ctx);
@@ -249,6 +293,7 @@ export function snapshotSource(image: unknown): ImageSourceData | null {
       width: data.surface.width,
       height: data.surface.height,
       data: data.surface.data.slice(),
+      clean: data.surface.tainted !== true,
     };
   }
   return null;
