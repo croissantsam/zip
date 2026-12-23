@@ -179,4 +179,3 @@ skip core-aam/manual/progressbar-no-min-or-max-manual.html @wpt.core-aam manual 
 skip core-aam/manual/region_without_an_accessible_name-manual.html @wpt.core-aam manual test: needs a user
 skip core-aam/manual/rowgroup-no-name-from-contents-manual.html @wpt.core-aam manual test: needs a user
 skip core-aam/manual/tablist-level-not-supported-manual.html @wpt.core-aam manual test: needs a user
-fail core-aam/role/roles-contextual.html @wpt.core-aam 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s

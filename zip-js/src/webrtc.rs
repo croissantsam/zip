@@ -6,6 +6,7 @@
 //! step so page microtasks and test cleanups run between events.
 
 mod bridge;
+mod identity;
 mod types;
 
 pub use types::{IceBridge, IceCandidate, IceEvent, IceParameters};
@@ -18,5 +19,6 @@ use v8::PinScope;
 
 /// Installs the WebRTC ICE objects into one realm.
 pub(crate) fn install_ice(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    install(scope)
+    install(scope)?;
+    identity::install(scope)
 }

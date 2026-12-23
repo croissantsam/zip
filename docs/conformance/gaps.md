@@ -159,6 +159,20 @@ Zip is in development. These gaps are work in progress, not technical debt.
   suffix match. The pinned `hsts/` case checks only the third-party exemption;
   no WPT case exercises an actual upgrade or a top-level HSTS navigation.
 
+- WebHID (`webhid/`) has the IDL surface and the `hid` permissions policy, but
+  no HID device source, no permission prompt and no `connect`, `disconnect` or
+  input-report events. `navigator.hid` is one `HID` instance per realm in
+  secure page, frame and worker realms; `requestDevice` is window-only. With
+  no device, `getDevices()` resolves with an empty array when the realm policy
+  allows `hid` and rejects with `SecurityError` when it does not, and
+  `requestDevice()` rejects at the prompt with `NotFoundError` after options
+  validation. The policy comes from the `Permissions-Policy` response header,
+  the iframe `allow` attribute and the ancestor chain; there is no
+  `document.permissionsPolicy` API. The three `.html` files pass; the `.js`
+  files (`idlharness.https.any.js` and `unload-iframe.https.window.js`) are
+  not in the test-file score. Report, feature-report and device I/O paths have
+  no test and no implementation.
+
 - Web Bluetooth (`bluetooth/`) has only the IDL surface and the opaque-origin
   check: `navigator.bluetooth`, `Bluetooth`, `BluetoothDevice`,
   `BluetoothUUID`, the GATT interfaces, `BluetoothAdvertisingEvent`,

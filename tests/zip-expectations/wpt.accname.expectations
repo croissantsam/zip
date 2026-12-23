@@ -1,8 +1,6 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail accname/aria-owns.html @wpt.accname 9 tests, 0 passed, 9 failed, 0 timed out, 0.3s
-fail accname/basic.html @wpt.accname 2 tests, 0 passed, 2 failed, 0 timed out, 0.3s
 skip accname/manual/description_1.0_combobox-focusable-manual.html @wpt.accname manual test: needs a user
 skip accname/manual/description_from_content_of_describedby_element-manual.html @wpt.accname manual test: needs a user
 skip accname/manual/description_link-with-label-manual.html @wpt.accname manual test: needs a user
@@ -163,22 +161,7 @@ skip accname/manual/name_text-label-embedded-slider-manual.html @wpt.accname man
 skip accname/manual/name_text-label-embedded-spinbutton-manual.html @wpt.accname manual test: needs a user
 skip accname/manual/name_text-title-manual.html @wpt.accname manual test: needs a user
 fail accname/name/comp_content_visibility.tentative.html @wpt.accname 6 tests, 0 passed, 6 failed, 0 timed out, 0.4s
-fail accname/name/comp_embedded_control.html @wpt.accname 29 tests, 0 passed, 29 failed, 0 timed out, 0.3s
-fail accname/name/comp_hidden_not_referenced.html @wpt.accname 8 tests, 0 passed, 8 failed, 0 timed out, 0.3s
-fail accname/name/comp_host_language_label.html @wpt.accname 88 tests, 0 passed, 88 failed, 0 timed out, 1.0s
-fail accname/name/comp_host_language_label.tentative.html @wpt.accname 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
-fail accname/name/comp_label.html @wpt.accname 131 tests, 0 passed, 131 failed, 0 timed out, 0.7s
-fail accname/name/comp_labeledby_non_standard.html @wpt.accname 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
-fail accname/name/comp_labelledby.html @wpt.accname 10 tests, 0 passed, 10 failed, 0 timed out, 0.4s
-fail accname/name/comp_labelledby_hidden_nodes.html @wpt.accname 27 tests, 0 passed, 27 failed, 0 timed out, 0.4s
 fail accname/name/comp_name_from_content.html @wpt.accname 79 tests, 0 passed, 79 failed, 0 timed out, 1.1s
 fail accname/name/comp_name_from_content_alt_counter_invalidation.html @wpt.accname 3 tests, 0 passed, 3 failed, 0 timed out, 0.8s
 fail accname/name/comp_name_from_content_alt_counter_multi_instance.html @wpt.accname 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
-fail accname/name/comp_name_from_content_display_contents.html @wpt.accname 13 tests, 0 passed, 13 failed, 0 timed out, 0.3s
-fail accname/name/comp_name_from_heading.tentative.html @wpt.accname 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail accname/name/comp_name_from_pseudo_content_marker.tentative.html @wpt.accname 10 tests, 0 passed, 10 failed, 0 timed out, 0.3s
-fail accname/name/comp_text_node.html @wpt.accname 50 tests, 0 passed, 50 failed, 0 timed out, 0.4s
-fail accname/name/comp_tooltip.html @wpt.accname 22 tests, 0 passed, 22 failed, 0 timed out, 0.4s
-fail accname/name/comp_tooltip.tentative.html @wpt.accname 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail accname/name/shadowdom/basic.html @wpt.accname 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
-fail accname/name/shadowdom/slot.html @wpt.accname 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s

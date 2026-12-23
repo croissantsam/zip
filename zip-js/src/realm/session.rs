@@ -150,6 +150,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::netinfo::install(scope))
                 .and_then(|()| crate::sensors::install(scope))
                 .and_then(|()| crate::bluetooth::install(scope))
+                .and_then(|()| crate::webhid::install(scope))
                 .and_then(|()| crate::media_capabilities::install(scope))
                 .and_then(|()| crate::badging::install(scope))
                 .and_then(|()| crate::autoplay::install(scope))

@@ -10,10 +10,18 @@ import { host as zipHost } from 'zip:host';
   'use strict';
 
   function isNode(receiver: unknown): boolean {
-    return (
+    if (
       (zipHost as unknown as { __zipIsNode: (value: unknown) => boolean }).__zipIsNode(receiver) ===
       true
-    );
+    ) {
+      return true;
+    }
+    // An attribute is a node outside the tree: its wrapper is a script object
+    // with no store identifier, and it inherits `Node.prototype`, so the
+    // members of `Attr.prototype` and of `Node.prototype` accept it too.
+    const isAttribute = (zipHost as unknown as { __zipIsAttribute?: (value: unknown) => boolean })
+      .__zipIsAttribute;
+    return typeof isAttribute === 'function' && isAttribute(receiver) === true;
   }
 
   function isProxy(value: unknown): boolean {
@@ -72,7 +80,16 @@ import { host as zipHost } from 'zip:host';
 
   function wrapFunction(original: Function, check: Check): Function {
     const guard = function (this: unknown, ...args: unknown[]): unknown {
-      check(this);
+      try {
+        check(this);
+      } catch (error) {
+        // A WebIDL operation that returns a Promise rejects instead of
+        // throwing when the receiver is invalid.
+        if (original.constructor !== undefined && original.constructor.name === 'AsyncFunction') {
+          return Promise.reject(error);
+        }
+        throw error;
+      }
       return original.apply(this, args);
     };
     try {
@@ -91,7 +108,18 @@ import { host as zipHost } from 'zip:host';
     if (typeof descriptor.get === 'function') {
       const original = descriptor.get;
       const get = function (this: unknown): unknown {
-        check(this);
+        try {
+          check(this);
+        } catch (error) {
+          // A WebIDL attribute whose type is Promise rejects on an invalid
+          // receiver instead of throwing.
+          if (
+            (original as unknown as { __zipPromiseGetter?: boolean }).__zipPromiseGetter === true
+          ) {
+            return Promise.reject(error);
+          }
+          throw error;
+        }
         return original.call(this);
       };
       try {

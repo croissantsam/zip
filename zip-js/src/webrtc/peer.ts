@@ -1,16 +1,45 @@
 // The minimal `RTCPeerConnection`: loopback offer/answer signaling between two
-// peers of the same realm, data-channel in-band negotiation and RTP sender
-// parameters for the `webrtc-priority/` cases.
+// peers of the same realm, data-channel in-band negotiation, RTP sender
+// parameters for the `webrtc-priority/` cases, and Identity for WebRTC 1.0 for
+// the `webrtc-identity/` cases.
 //
 // Limits (recorded in `docs/conformance/gaps.md` and
-// `docs/plan/webrtc-priority-plan.md`): no media transport, no DTLS/SRTP, no
+// `docs/plan/webrtc-identity-plan.md`): no media transport, no DTLS/SRTP, no
 // ICE gathering on this object, no SDP syntax beyond the private loopback lines
 // in `sdp.ts`, no pranswer, rollback or renegotiation state checks beyond what
-// the two priority cases drive.
+// the pinned cases drive. The IdP proxy runs in a function scope of the page
+// realm with its own `location`; it is not a separate worker global yet.
 
 import { createDataChannel, installDataChannel, type DataChannelConfig } from './datachannel';
+import {
+  brandPeerConnection,
+  decodeAssertionResult,
+  encodeAssertionResult,
+  failureFromThrown,
+  requirePeerConnection,
+  hostWithoutPort,
+  identityDomainOf,
+  IdentityFailure,
+  installPeerIdentitySurface,
+  loadIdentityProvider,
+  operationError,
+  pageLocation,
+  rtcerrorFor,
+  RTCIdentityAssertion,
+  type IdentityHandle,
+  type ParsedAssertionResult,
+  validateAssertionWith,
+  generateAssertionWith,
+} from './identity';
 import { convertSendEncodings, RTCRtpReceiver, RTCRtpSender, RTCRtpTransceiver } from './rtp';
-import { parseChannels, serializeAnswer, serializeOffer, type SessionDescription } from './sdp';
+import {
+  contentsOf,
+  parseChannels,
+  parseIdentity,
+  serializeAnswer,
+  serializeOffer,
+  type SessionDescription,
+} from './sdp';
 import {
   convertPriority,
   defineHandler,
@@ -21,6 +50,13 @@ import {
 } from './support';
 
 const DIRECTIONS = new Set(['sendrecv', 'sendonly', 'recvonly', 'inactive']);
+
+interface IdentityProviderConfig {
+  provider: string;
+  protocol: string;
+  usernameHint: string | null;
+  peerIdentity: string | null;
+}
 
 function readDescription(value: unknown, operation: string): SessionDescription {
   if (value === null || typeof value !== 'object') {
@@ -74,6 +110,16 @@ export class RTCPeerConnection extends EventTarget {
   __pendingRemoteChannels: DataChannelConfig[];
   __nextMid: number;
   __cname: string;
+  __peerIdentityTarget: string | null;
+  __identityProvider: IdentityProviderConfig | null;
+  __identityAssertion: string | null;
+  __identityHandle: IdentityHandle | null;
+  __identityHandleKey: string;
+  __peerIdentityPromise: Promise<RTCIdentityAssertion>;
+  __peerIdentityResolve: ((value: RTCIdentityAssertion) => void) | null;
+  __peerIdentityReject: ((reason: unknown) => void) | null;
+  __idpLoginUrl: string | null;
+  __idpErrorInfo: string | null;
 
   constructor(configuration?: unknown) {
     super();
@@ -97,6 +143,178 @@ export class RTCPeerConnection extends EventTarget {
     this.__pendingRemoteChannels = [];
     this.__nextMid = 0;
     this.__cname = randomIceString(16);
+    brandPeerConnection(this);
+    this.__peerIdentityTarget = null;
+    if (configuration !== undefined && configuration !== null) {
+      const rawPeer = (configuration as Record<string, unknown>)['peerIdentity'];
+      if (rawPeer !== undefined) {
+        // DOMString conversion: a throwing getter or toString propagates.
+        this.__peerIdentityTarget = String(rawPeer);
+      }
+    }
+    this.__identityProvider = null;
+    this.__identityAssertion = null;
+    this.__identityHandle = null;
+    this.__identityHandleKey = '';
+    this.__idpLoginUrl = null;
+    this.__idpErrorInfo = null;
+    this.__peerIdentityPromise = Promise.resolve(new RTCIdentityAssertion('', ''));
+    this.__peerIdentityResolve = null;
+    this.__peerIdentityReject = null;
+    this.__resetPeerIdentity();
+  }
+
+  // Replaces the `peerIdentity` promise with a fresh unresolved instance. The
+  // page keeps the old promise object, so its rejection stays observable.
+  __resetPeerIdentity(): void {
+    let resolve: ((value: RTCIdentityAssertion) => void) | null = null;
+    let reject: ((reason: unknown) => void) | null = null;
+    const promise = new Promise<RTCIdentityAssertion>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    void promise.catch(() => {});
+    this.__peerIdentityPromise = promise;
+    this.__peerIdentityResolve = resolve;
+    this.__peerIdentityReject = reject;
+  }
+
+  __applyFailureFields(failure: IdentityFailure): void {
+    if (failure.loginUrl !== null) this.__idpLoginUrl = failure.loginUrl;
+    if (failure.errorInfo !== null) this.__idpErrorInfo = failure.errorInfo;
+  }
+
+  __loadProviderFor(provider: string, protocol: string): IdentityHandle {
+    const key = `${provider}\u001f${protocol}`;
+    if (this.__identityHandle !== null && this.__identityHandleKey === key) {
+      return this.__identityHandle;
+    }
+    const handle = loadIdentityProvider(provider, protocol);
+    this.__identityHandle = handle;
+    this.__identityHandleKey = key;
+    return handle;
+  }
+
+  setIdentityProvider(provider: unknown, options?: unknown): void {
+    requirePeerConnection(this, 'setIdentityProvider');
+    if (arguments.length < 1) {
+      throw new TypeError(
+        "Failed to execute 'setIdentityProvider' on 'RTCPeerConnection': 1 argument required, but only 0 present.",
+      );
+    }
+    if (this.signalingState === 'closed') {
+      throw domError(
+        'InvalidStateError',
+        "Failed to execute 'setIdentityProvider' on 'RTCPeerConnection': the connection is closed.",
+      );
+    }
+    const providerText = String(provider);
+    const dict = readDictionary(options, 'RTCIdentityProviderOptions');
+    const protocol = dict['protocol'] === undefined ? 'default' : String(dict['protocol']);
+    const usernameHint =
+      dict['usernameHint'] === undefined || dict['usernameHint'] === null
+        ? null
+        : String(dict['usernameHint']);
+    const peerIdentity =
+      dict['peerIdentity'] === undefined || dict['peerIdentity'] === null
+        ? null
+        : String(dict['peerIdentity']);
+    const previous = this.__identityProvider;
+    if (
+      previous !== null &&
+      previous.provider === providerText &&
+      previous.protocol === protocol &&
+      previous.usernameHint === usernameHint &&
+      previous.peerIdentity === peerIdentity
+    ) {
+      return;
+    }
+    this.__identityProvider = {
+      provider: providerText,
+      protocol,
+      usernameHint,
+      peerIdentity,
+    };
+    // A provider change discards the stored assertion and its loaded proxy.
+    this.__identityAssertion = null;
+    this.__identityHandle = null;
+    this.__identityHandleKey = '';
+  }
+
+  getConfiguration(): Record<string, unknown> {
+    const config: Record<string, unknown> = {};
+    if (this.__peerIdentityTarget !== null) {
+      config['peerIdentity'] = this.__peerIdentityTarget;
+    }
+    return config;
+  }
+
+  async __generateIdentity(contents: string): Promise<ParsedAssertionResult> {
+    const provider = this.__identityProvider;
+    if (provider === null) {
+      throw operationError('no identity provider is set');
+    }
+    let handle: IdentityHandle;
+    try {
+      handle = this.__loadProviderFor(provider.provider, provider.protocol);
+    } catch (error) {
+      const failure = failureFromThrown(error);
+      this.__applyFailureFields(failure);
+      throw failure;
+    }
+    const options: Record<string, unknown> = { protocol: provider.protocol };
+    if (provider.usernameHint !== null) options['usernameHint'] = provider.usernameHint;
+    const peers = provider.peerIdentity ?? this.__peerIdentityTarget;
+    if (peers !== null) options['peerIdentity'] = peers;
+    const location = pageLocation();
+    try {
+      return await generateAssertionWith(handle, contents, location.origin, options);
+    } catch (error) {
+      const failure = failureFromThrown(error);
+      // The IdP builds its login URL from the origin argument of generation;
+      // the identity error carries it on the IdP origin.
+      if (
+        failure.loginUrl !== null &&
+        location.origin !== '' &&
+        handle.origin !== location.origin &&
+        failure.loginUrl.startsWith(location.origin)
+      ) {
+        failure.loginUrl = handle.origin + failure.loginUrl.slice(location.origin.length);
+      }
+      this.__applyFailureFields(failure);
+      throw failure;
+    }
+  }
+
+  async getIdentityAssertion(): Promise<string> {
+    requirePeerConnection(this, 'getIdentityAssertion');
+    if (this.signalingState === 'closed') {
+      throw domError(
+        'InvalidStateError',
+        "Failed to execute 'getIdentityAssertion' on 'RTCPeerConnection': the connection is closed.",
+      );
+    }
+    if (this.__identityProvider === null) {
+      throw domError(
+        'InvalidStateError',
+        "Failed to execute 'getIdentityAssertion' on 'RTCPeerConnection': no identity provider is set.",
+      );
+    }
+    if (this.__identityAssertion !== null) return this.__identityAssertion;
+    try {
+      const result = await this.__generateIdentity(contentsOf(''));
+      const encoded = encodeAssertionResult(result);
+      this.__identityAssertion = encoded;
+      return encoded;
+    } catch (error) {
+      if (error instanceof IdentityFailure) {
+        if (error.kind === 'invalid') {
+          throw operationError('The identity provider returned an invalid assertion result.');
+        }
+        throw rtcerrorFor(error);
+      }
+      throw error;
+    }
   }
 
   createDataChannel(label: string, init?: unknown): RTCDataChannelObject {
@@ -207,7 +425,24 @@ export class RTCPeerConnection extends EventTarget {
         "Failed to execute 'createOffer' on 'RTCPeerConnection': the connection is closed.",
       );
     }
-    return { type: 'offer', sdp: serializeOffer(this.__channels, this.__transceivers) };
+    let identity: string | null = null;
+    if (this.__identityProvider !== null) {
+      try {
+        const result = await this.__generateIdentity(contentsOf(''));
+        identity = encodeAssertionResult(result);
+        this.__identityAssertion = identity;
+      } catch (error) {
+        const failure = error instanceof IdentityFailure ? error : failureFromThrown(error);
+        this.__applyFailureFields(failure);
+        throw operationError(
+          "Failed to execute 'createOffer' on 'RTCPeerConnection': the identity assertion request failed.",
+        );
+      }
+    }
+    return {
+      type: 'offer',
+      sdp: serializeOffer(this.__channels, this.__transceivers, identity),
+    };
   }
 
   async createAnswer(options?: unknown): Promise<SessionDescription> {
@@ -218,7 +453,21 @@ export class RTCPeerConnection extends EventTarget {
         "Failed to execute 'createAnswer' on 'RTCPeerConnection': there is no remote offer.",
       );
     }
-    return { type: 'answer', sdp: serializeAnswer(this.remoteDescription.sdp) };
+    let identity: string | null = null;
+    if (this.__identityProvider !== null) {
+      try {
+        const result = await this.__generateIdentity(contentsOf(this.remoteDescription.sdp));
+        identity = encodeAssertionResult(result);
+        this.__identityAssertion = identity;
+      } catch (error) {
+        const failure = error instanceof IdentityFailure ? error : failureFromThrown(error);
+        this.__applyFailureFields(failure);
+        throw operationError(
+          "Failed to execute 'createAnswer' on 'RTCPeerConnection': the identity assertion request failed.",
+        );
+      }
+    }
+    return { type: 'answer', sdp: serializeAnswer(this.remoteDescription.sdp, identity) };
   }
 
   async setLocalDescription(description?: unknown): Promise<void> {
@@ -275,6 +524,17 @@ export class RTCPeerConnection extends EventTarget {
       this.remoteDescription = next;
       this.signalingState = 'have-remote-offer';
       this.__pendingRemoteChannels.push(...parseChannels(next.sdp));
+      const encoded = parseIdentity(next.sdp);
+      if (encoded !== null) {
+        const hasTarget = this.__peerIdentityTarget !== null;
+        const validation = this.__validateIdentity(encoded, next.sdp, hasTarget);
+        // The home promise of `peerIdentity` is always handled here; the page
+        // still reads its rejection through the promise object it kept.
+        void validation.catch(() => {});
+        if (hasTarget) {
+          await validation;
+        }
+      }
       return;
     }
     if (next.type === 'answer') {
@@ -298,6 +558,63 @@ export class RTCPeerConnection extends EventTarget {
       'NotSupportedError',
       "Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': pranswer is not implemented.",
     );
+  }
+
+  // Decodes and validates one `a=identity:` assertion of a remote offer.
+  //
+  // With a target peer identity the caller awaits this method and gets the
+  // mapped error. Without a target, `setRemoteDescription` succeeds at once:
+  // the old `peerIdentity` promise rejects and a fresh unresolved promise
+  // replaces it, so a later offer can validate.
+  async __validateIdentity(encoded: string, sdp: string, hasTarget: boolean): Promise<void> {
+    try {
+      if (this.signalingState === 'closed') return;
+      const decoded = decodeAssertionResult(encoded);
+      if (decoded === null) throw new IdentityFailure('invalid');
+      const handle = this.__loadProviderFor(decoded.idp.domain, decoded.idp.protocol);
+      const location = pageLocation();
+      const validation = await validateAssertionWith(handle, decoded.assertion, location.origin);
+      if (identityDomainOf(validation.identity) !== hostWithoutPort(decoded.idp.domain)) {
+        throw new IdentityFailure('invalid');
+      }
+      if (validation.contents !== contentsOf(sdp)) {
+        throw new IdentityFailure('contents');
+      }
+      if (
+        hasTarget &&
+        this.__peerIdentityTarget !== null &&
+        validation.identity !== this.__peerIdentityTarget
+      ) {
+        throw new IdentityFailure('invalid');
+      }
+      this.__peerIdentityTarget = validation.identity;
+      const assertion = new RTCIdentityAssertion(decoded.idp.domain, validation.identity);
+      const resolve = this.__peerIdentityResolve;
+      this.__peerIdentityResolve = null;
+      this.__peerIdentityReject = null;
+      if (resolve !== null) resolve(assertion);
+    } catch (error) {
+      const failure = error instanceof IdentityFailure ? error : failureFromThrown(error);
+      this.__applyFailureFields(failure);
+      const peerError =
+        failure.kind === 'invalid' || failure.kind === 'contents'
+          ? operationError('Failed to validate the remote identity assertion.')
+          : rtcerrorFor(failure);
+      const reject = this.__peerIdentityReject;
+      this.__peerIdentityResolve = null;
+      this.__peerIdentityReject = null;
+      if (reject !== null) reject(peerError);
+      if (!hasTarget) {
+        this.__resetPeerIdentity();
+      }
+      if (failure.kind === 'contents') {
+        throw domError(
+          'IdpError',
+          'The validated identity contents do not match the remote description.',
+        );
+      }
+      throw peerError;
+    }
   }
 
   async addIceCandidate(candidate?: unknown): Promise<void> {
@@ -359,5 +676,6 @@ defineHandler(RTCPeerConnection.prototype, 'onconnectionstatechange', 'connectio
 
 export function installPeerConnection(): void {
   installDataChannel();
+  installPeerIdentitySurface(RTCPeerConnection.prototype);
   installGlobal('RTCPeerConnection', RTCPeerConnection);
 }

@@ -92,6 +92,7 @@ export interface FrameElement extends HTMLIFrameElement {
     document: Document | null | undefined;
   };
   __zipForceReload?: boolean;
+  __zipAllowSrcOrigin?: string;
   __zipReloadKey?: unknown;
   __zipReloadId?: unknown;
   __zipStorageAccessNavigation?: {

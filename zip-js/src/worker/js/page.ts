@@ -414,6 +414,9 @@ import {
         return { id: existingId, clientId: existingClient, mismatch: false };
       }
     }
+    var allowHid = (globalThis as unknown as Record<string, unknown>)['__zipPolicyAllowsHid'];
+    var hidAllowed =
+      typeof allowHid === 'function' ? (allowHid as () => boolean)() === true : false;
     var id = zipHost.__zipWorkerCreate(
       href,
       forceFailure ? null : source,
@@ -437,6 +440,7 @@ import {
         }
         return topObject === globalThis;
       })(),
+      hidAllowed,
     ) as number;
     if (!(id > 0)) {
       throw new TypeError('Failed to load worker script');

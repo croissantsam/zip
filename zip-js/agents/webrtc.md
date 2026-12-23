@@ -16,13 +16,19 @@
   the `RTCPriorityType` conversion, unsigned-number and double conversion,
   handler attributes and `DOMException` helpers.
 - `peer.ts` — `RTCPeerConnection`: loopback offer/answer signaling, data-channel
-  in-band negotiation and the remote `datachannel` event.
+  in-band negotiation, the remote `datachannel` event and the
+  `webrtc-identity.idl` partial members (`setIdentityProvider`,
+  `getIdentityAssertion`, `peerIdentity`, `idpLoginUrl`, `idpErrorInfo`).
+- `identity.ts` — `RTCError` and `RTCIdentityAssertion`, the IdP proxy loader,
+  the `a=identity:` assertion helpers and the identity WebIDL attributes.
+- `identity.rs` — the `__zipIdentityLoad(url, pageUrl)` host bridge that loads an
+  IdP proxy script through the page resource loader.
 - `datachannel.ts` — `RTCDataChannel`, its configuration and the read-only
   `priority` getter.
 - `rtp.ts` — `RTCRtpSender`, `RTCRtpReceiver`, `RTCRtpTransceiver` and the
   `RTCRtpEncodingParameters` conversion with `priority` and `networkPriority`.
-- `sdp.ts` — the private loopback SDP lines (`a=zip-encoding:` and
-  `a=zip-datachannel:`) and their parser.
+- `sdp.ts` — the private loopback SDP lines (`a=zip-encoding:`,
+  `a=zip-datachannel:` and `a=identity:`) and their parser.
 - `bridge.rs` — the host bridge functions and the event pump.
 - `types.rs` — `IceBridge`, `IceCandidate`, `IceParameters` and `IceEvent`.
 
@@ -50,6 +56,12 @@ WebRTC codecs are supported.
   owns the state values (`new`, `gathering`, `checking`, `connected`,
   `complete`, `closed`) and the validation errors (`TypeError`,
   `InvalidStateError`, `SyntaxError`, `OperationError`).
+- The IdP proxy script is fetched by the host through `__zipIdentityLoad` and
+  runs in a function scope of the page realm with a constructed `location` and
+  the `rtcIdentityProvider` registrar. `setIdentityProvider` stores the
+  provider; `getIdentityAssertion` calls `generateAssertion`; an offer or
+  answer carries the base64 `a=identity:` line; `setRemoteDescription` calls
+  `validateAssertion` and compares the assertion target with `peerIdentity`.
 
 ## Limits
 
@@ -68,3 +80,16 @@ no `RTCRtpSender.track`. `RTCDataChannel.priority`, `RTCDataChannelInit.priority
 `webrtc-priority.idl`; an invalid enum value throws `TypeError`. The WebIDL
 metadata for the peer connection objects is not registered with the bindings
 helper yet, so `idlharness` still rejects them.
+
+The identity surface covers the `webrtc-identity/` tests, with these limits:
+- `RTCError` is a `DOMException` subclass that carries plain writable
+  `idpLoginUrl` and `idpErrorInfo` fields instead of WebIDL metadata.
+- The IdP proxy runs in the page realm, not in its own worker realm.
+- Identity lines always carry empty contents because the loopback SDP has no
+  certificate fingerprints, and the stream tracks report `isolated` as false
+  with an `isolationchange` handler.
+- Two pinned `RTCPeerConnection-peerIdentity.https.html` tests fail on upstream
+  test defects: the validation-mismatch test uses the nonstandard DOMException
+  name `IdpError` that `testharness.js` rejects as a test bug, and the success
+  test loads the missing fixture `idp-test.js` and compares the lowercase typo
+  `pc2.peeridentity` against the promise. The other four tests in the file pass.

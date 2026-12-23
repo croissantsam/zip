@@ -254,6 +254,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   var responseAllowCspFrom = null;
   var responseReportingEndpoints = null;
   var responseReportTo = null;
+  var responsePermissionsPolicy = null;
   var frameAncestorsBlocked = false;
   if (
     source.slice(0, 4) === 'src:' &&
@@ -303,6 +304,14 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     }
     if (typeof content.reportTo === 'string' && content.reportTo !== '') {
       responseReportTo = content.reportTo;
+    }
+    if (
+      typeof (content as Record<string, unknown>)['permissionsPolicy'] === 'string' &&
+      (content as Record<string, unknown>)['permissionsPolicy'] !== ''
+    ) {
+      responsePermissionsPolicy = (content as Record<string, unknown>)[
+        'permissionsPolicy'
+      ] as string;
     }
     if (typeof content.contentType === 'string') {
       responseCharset =
@@ -580,8 +589,27 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     }
   }
   var document_ = window_.document;
+  var locationWindow = window_ as unknown as FrameWindow;
+  try {
+    Object.defineProperty(document_, 'location', {
+      get: function () {
+        return locationWindow.location;
+      },
+      set: function (value: unknown) {
+        locationWindow.location = value as unknown as Location;
+      },
+      enumerable: false,
+      configurable: true,
+    });
+  } catch (error) {}
   if (typeof text === 'string') {
     document_.__zipSourceHTML = text;
+  }
+  if (responsePermissionsPolicy !== null) {
+    (document_ as unknown as Record<string, unknown>)['__zipPermissionsPolicy'] =
+      responsePermissionsPolicy;
+  } else if (frameCspBlocked) {
+    (document_ as unknown as Record<string, unknown>)['__zipPermissionsPolicy'] = '';
   }
   if (url !== '' && url !== 'about:blank' && !isJavascript && source.slice(0, 4) === 'src:') {
     document_.__zipReferrerPolicy = responsePolicy === null ? '' : responsePolicy;

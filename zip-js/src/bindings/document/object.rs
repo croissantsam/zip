@@ -53,7 +53,13 @@ pub(crate) fn document_object_for<'s>(
         document_set_title,
     );
     set_getter(scope, document, "contentType", document_get_content_type);
-    set_getter(scope, document, "location", document_get_location);
+    set_getter_setter(
+        scope,
+        document,
+        "location",
+        document_get_location,
+        document_set_location,
+    );
     set_getter(scope, document, "compatMode", document_get_compat_mode);
     set_getter(scope, document, "readyState", document_get_ready_state);
     set_getter(scope, document, "characterSet", document_get_character_set);

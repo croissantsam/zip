@@ -92,6 +92,7 @@ pub(super) fn load_frame_resource(
                     allow_csp_from: None,
                     reporting_endpoints: None,
                     report_to: None,
+                    permissions_policy: None,
                     url: url.clone(),
                     url_list: vec![url.clone()],
                 }
@@ -161,6 +162,12 @@ pub(super) fn load_frame_resource(
     }
     if let Some(report_to) = source.report_to.as_deref()
         && let (Some(key), Some(value)) = (string(scope, "reportTo"), string(scope, report_to))
+    {
+        let _ = object.set(scope, key.into(), value.into());
+    }
+    if let Some(policy) = source.permissions_policy.as_deref()
+        && let (Some(key), Some(value)) =
+            (string(scope, "permissionsPolicy"), string(scope, policy))
     {
         let _ = object.set(scope, key.into(), value.into());
     }

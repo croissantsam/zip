@@ -85,6 +85,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::netinfo::install(scope)?;
             crate::sensors::install(scope)?;
             crate::bluetooth::install(scope)?;
+            crate::webhid::install(scope)?;
             crate::media_capabilities::install(scope)?;
             crate::badging::install(scope)?;
             crate::autoplay::install(scope)?;

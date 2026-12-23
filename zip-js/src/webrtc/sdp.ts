@@ -24,12 +24,14 @@ export interface MediaLine {
 
 const ENCODING_PREFIX = 'a=zip-encoding:';
 const DATACHANNEL_PREFIX = 'a=zip-datachannel:';
+const IDENTITY_PREFIX = 'a=identity:';
 
 // Builds an offer: one media line per transceiver, then one application line
 // that lists every data channel created on the peer.
 export function serializeOffer(
   channels: DataChannelConfig[],
   transceivers: RTCRtpTransceiver[],
+  identity: string | null = null,
 ): string {
   const lines = ['v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0'];
   for (const transceiver of transceivers) {
@@ -50,11 +52,14 @@ export function serializeOffer(
       lines.push(`${DATACHANNEL_PREFIX}${encodeURIComponent(JSON.stringify(channel))}`);
     }
   }
+  if (identity !== null) {
+    lines.push(`${IDENTITY_PREFIX}${identity}`);
+  }
   return `${lines.join('\r\n')}\r\n`;
 }
 
 // Builds an answer that mirrors the media lines of the remote offer.
-export function serializeAnswer(remoteSdp: string): string {
+export function serializeAnswer(remoteSdp: string, identity: string | null = null): string {
   const lines = ['v=0', 'o=- 2 2 IN IP4 127.0.0.1', 's=-', 't=0 0'];
   for (const media of parseMediaLines(remoteSdp)) {
     if (media.kind === 'application') {
@@ -68,6 +73,9 @@ export function serializeAnswer(remoteSdp: string): string {
       lines.push(`a=mid:${media.mid}`);
       lines.push('a=inactive');
     }
+  }
+  if (identity !== null) {
+    lines.push(`${IDENTITY_PREFIX}${identity}`);
   }
   return `${lines.join('\r\n')}\r\n`;
 }
@@ -86,6 +94,24 @@ export function parseMediaLines(sdp: string): MediaLine[] {
     }
   }
   return result;
+}
+
+/// Returns the base64 identity assertion of an `a=identity:` line, if any.
+export function parseIdentity(sdp: string): string | null {
+  for (const line of sdp.split(/\r?\n/)) {
+    if (line.startsWith(IDENTITY_PREFIX)) {
+      return line.slice(IDENTITY_PREFIX.length);
+    }
+  }
+  return null;
+}
+
+/// Returns the contents an identity assertion covers. The private loopback
+/// SDP carries no `a=fingerprint` lines, so the contents are an empty string
+/// on both sides of the exchange.
+export function contentsOf(sdp: string): string {
+  void sdp;
+  return '';
 }
 
 export function parseChannels(sdp: string): DataChannelConfig[] {

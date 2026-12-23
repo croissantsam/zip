@@ -277,6 +277,22 @@ export function navigateFrame(frame: FrameElement, value: unknown, options?: Nav
     frame.removeAttribute('srcdoc');
   }
   NAVIGATING.add(frame);
+  if (typeof frame.__zipAllowSrcOrigin !== 'string') {
+    var previousSrc = plainGet(frame, 'src');
+    var previousSrcValue = previousSrc === null ? '' : String(previousSrc);
+    var previousBase = (frame.ownerDocument || globalThis.document).baseURI;
+    try {
+      frame.__zipAllowSrcOrigin =
+        previousSrcValue === ''
+          ? ''
+          : new globalThis.URL(
+              previousSrcValue,
+              typeof previousBase === 'string' && previousBase !== '' ? previousBase : undefined,
+            ).origin;
+    } catch (error) {
+      frame.__zipAllowSrcOrigin = '';
+    }
+  }
   // An `object` has no `src` attribute: its document comes from `data`, and
   // the standard keeps `data` when the browsing context navigates. The
   // address of the new document is kept apart from the attribute.

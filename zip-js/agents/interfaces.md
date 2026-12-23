@@ -34,3 +34,7 @@
   validity checks in their standard order before any write, so the parent kind,
   the inclusive-ancestor rule and the reference-child rule win in that order.
   A doctype may go before the root element, as a standard document has it.
+- `document.location` is an alias of `window.location`: the Rust accessor reads
+  and writes the realm global's `location`, and a frame document gets a direct
+  getter and setter on the frame window when it is built. `document.location =
+  url` therefore navigates the frame like `window.location = url`.

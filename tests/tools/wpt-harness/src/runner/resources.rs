@@ -157,6 +157,7 @@ pub(super) fn frame_source(
                 allow_csp_from: None,
                 reporting_endpoints: None,
                 report_to: None,
+                permissions_policy: None,
                 url: target.url.clone(),
                 url_list: vec![target.url],
             });
@@ -239,6 +240,7 @@ pub(super) fn frame_source(
         allow_csp_from: header("allow-csp-from"),
         reporting_endpoints: header("reporting-endpoints"),
         report_to: header("report-to"),
+        permissions_policy: header("permissions-policy"),
         url: response.url,
         url_list: response.url_list,
     })

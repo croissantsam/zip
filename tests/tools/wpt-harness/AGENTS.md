@@ -151,6 +151,20 @@ runs promise jobs between steps and page network work advances.
   in the tree is `group` and `menuitem`, `menuitemradio` and `menuitemcheckbox`
   fall back to `button`, `radio` and `checkbox`. The capability elements
   `install`, `usermedia` and `geolocation` map to `button`.
+- The `test_driver.get_computed_label` bridge computes the accessible name in
+  `harness.js` over the AccName rules: `aria-labelledby` (in order, with
+  visited nodes, chains and the self-reference rules, including hidden
+  referenced nodes), `aria-label`, host language labels (HTML `label`, fieldset
+  `legend`, table `caption`, `optgroup` legend, `figure`/`figcaption`, `img`
+  `alt`, SVG `title` child and `xlink:title`), name from content with CSS
+  display block/inline spacing, `text-transform`, `visibility: collapse`,
+  shadow DOM and slots, embedded controls, tooltip `title`, `placeholder`,
+  heading fallback and the `aria-owns` relocation. `aria-actions` IDREFs are
+  excluded from the owner's name from content, but not from the action's own
+  name. A disconnected element has an empty label. CSS generated content
+  (`::before`, `::after` `content` with counters and `/` alternative text,
+  `::marker`) is read from `getComputedStyle(element, pseudo).content`; the
+  style layer of `zip-js` answers no pseudo style yet, so those cases fail.
 - The bindings lay nothing out, so `document.elementFromPoint` and
   `document.elementsFromPoint` are harness functions: the second answers every
   element of the document, so the element the driver looks for is in the

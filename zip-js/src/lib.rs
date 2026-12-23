@@ -108,6 +108,7 @@ mod url_api;
 mod urlpattern;
 mod viewport;
 mod wasm;
+mod webhid;
 mod webrtc;
 mod webvtt;
 mod window;

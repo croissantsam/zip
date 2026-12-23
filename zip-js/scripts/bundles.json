@@ -288,6 +288,10 @@
     "entry": "src/bluetooth/index.ts"
   },
   {
+    "out": "src/webhid.js",
+    "entry": "src/webhid.ts"
+  },
+  {
     "out": "src/permissions.js",
     "entry": "src/permissions.ts"
   },

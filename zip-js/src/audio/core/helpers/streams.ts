@@ -155,6 +155,60 @@ MediaStreamTrack.prototype.clone = function (this: MediaStreamTrackState) {
   );
   return copy;
 };
+
+// Identity for WebRTC 1.0 adds `isolated` and `onisolationchange` to
+// `MediaStreamTrack`. Zip has no isolated tracks, so `isolated` is false.
+var ISOLATION_HANDLERS = new WeakMap<object, unknown>();
+var ISOLATION_LISTENERS = new WeakMap<object, EventListener>();
+function requireTrack(receiver: object): void {
+  if (!(receiver instanceof MediaStreamTrack)) {
+    throw new TypeError("Failed to execute 'MediaStreamTrack': Illegal invocation");
+  }
+}
+var isolatedGetter = function (this: object) {
+  requireTrack(this);
+  return false;
+};
+Object.defineProperty(isolatedGetter, 'name', { value: 'get isolated', configurable: true });
+Object.defineProperty(MediaStreamTrack.prototype, 'isolated', {
+  get: isolatedGetter,
+  enumerable: true,
+  configurable: true,
+});
+var onIsolationGetter = function (this: object) {
+  requireTrack(this);
+  return ISOLATION_HANDLERS.get(this) ?? null;
+};
+Object.defineProperty(onIsolationGetter, 'name', {
+  value: 'get onisolationchange',
+  configurable: true,
+});
+var onIsolationSetter = function (this: object, value: unknown) {
+  requireTrack(this);
+  var previous = ISOLATION_LISTENERS.get(this);
+  if (previous !== undefined) {
+    (this as unknown as EventTarget).removeEventListener('isolationchange', previous);
+  }
+  if (typeof value === 'function') {
+    var listener = value as EventListener;
+    ISOLATION_HANDLERS.set(this, value);
+    ISOLATION_LISTENERS.set(this, listener);
+    (this as unknown as EventTarget).addEventListener('isolationchange', listener);
+  } else {
+    ISOLATION_HANDLERS.delete(this);
+    ISOLATION_LISTENERS.delete(this);
+  }
+};
+Object.defineProperty(onIsolationSetter, 'name', {
+  value: 'set onisolationchange',
+  configurable: true,
+});
+Object.defineProperty(MediaStreamTrack.prototype, 'onisolationchange', {
+  get: onIsolationGetter,
+  set: onIsolationSetter,
+  enumerable: true,
+  configurable: true,
+});
 Object.defineProperty(MediaStreamTrack.prototype, Symbol.toStringTag, {
   value: 'MediaStreamTrack',
   configurable: true,

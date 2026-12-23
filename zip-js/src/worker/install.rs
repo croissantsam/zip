@@ -38,6 +38,7 @@ pub(crate) fn worker_create(
     let force_failure = arguments.get(11).boolean_value(scope);
     let credentials_text = arguments.get(12).to_rust_string_lossy(scope);
     let top_level = arguments.get(13).boolean_value(scope);
+    let hid_allowed = arguments.get(14).boolean_value(scope);
     let credentials = if credentials_text.is_empty() {
         "same-origin".to_owned()
     } else {
@@ -101,6 +102,7 @@ pub(crate) fn worker_create(
             scope: "",
             worker_key: 0,
             top_level,
+            permissions_policy_hid: hid_allowed,
         },
     ) {
         Ok(id) => return_value.set(Integer::new(scope, id as i32).into()),
@@ -170,6 +172,7 @@ pub(crate) fn spawn_service_worker(
             scope: scope_href,
             worker_key,
             top_level,
+            permissions_policy_hid: false,
         },
     )
     .map_err(|_| ServiceWorkerStartError::Script)
@@ -370,6 +373,8 @@ struct WorkerInstall<'a> {
     worker_key: u64,
     /// True when the document or worker that owns this realm is top-level.
     top_level: bool,
+    /// True when the owner's permissions policy allows the `hid` feature.
+    permissions_policy_hid: bool,
 }
 
 /// Creates the realm of one worker and starts its script.
@@ -392,6 +397,7 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         scope: worker_scope,
         worker_key,
         top_level,
+        permissions_policy_hid,
     } = install;
     let page_context = scope.get_current_context();
     let page_context_handle = Global::new(scope, page_context);
@@ -426,6 +432,7 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
             worker_key,
             id,
             top_level,
+            permissions_policy_hid,
         )?;
         if let Some(host) = crate::js_modules::host(scope) {
             if let Some(owner) = owner
@@ -508,6 +515,7 @@ fn install_worker(
     worker_key: u64,
     worker_id: u64,
     top_level: bool,
+    permissions_policy_hid: bool,
 ) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/worker/js/preamble.js")?;
     crate::crypto::install_lazy(scope)?;
@@ -618,6 +626,16 @@ fn install_worker(
     crate::permissions::install(scope)?;
     crate::sw::install(scope)?;
     crate::netinfo::install(scope)?;
+    if let Some(host) = crate::js_modules::host(scope)
+        && let Some(key) = string(scope, "__zipWorkerPermissionsPolicyHid")
+    {
+        host.set(
+            scope,
+            key.into(),
+            v8::Boolean::new(scope, permissions_policy_hid).into(),
+        );
+    }
+    crate::webhid::install(scope)?;
     crate::media_capabilities::install(scope)?;
     crate::badging::install(scope)
 }

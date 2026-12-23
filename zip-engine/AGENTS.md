@@ -61,6 +61,11 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
   with `Engine::open_window`, links the page to its proxy and returns the new
   page identifiers.
 
+A frame source carries the `Permissions-Policy` response header in
+`FrameSource.permissions_policy`, read from the frame response in
+`zip-engine/src/navigation.rs`; `zip-js` forwards it to the frame document for
+its permissions policy.
+
 The event system is part of the script surface, not of this API: page scripts
 see `Event`, `CustomEvent` and `EventTarget`.
 

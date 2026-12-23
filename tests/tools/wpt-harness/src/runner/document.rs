@@ -23,6 +23,8 @@ pub(super) struct PageFields<'a> {
     pub(super) reporting_endpoints: Option<&'a str>,
     /// The `Report-To` value of the response.
     pub(super) report_to: Option<&'a str>,
+    /// The `Permissions-Policy` value of the response.
+    pub(super) permissions_policy: Option<&'a str>,
 }
 
 /// One test file running in a script realm.
@@ -135,6 +137,7 @@ fn run_document_page(
         .filter(|value| !value.is_empty());
     let reporting_endpoints = combined_header(&headers, "reporting-endpoints");
     let report_to = combined_header(&headers, "report-to");
+    let permissions_policy = combined_header(&headers, "permissions-policy");
     let fields = PageFields {
         referrer_policy,
         upgrade_insecure,
@@ -143,6 +146,7 @@ fn run_document_page(
         content_language,
         reporting_endpoints: reporting_endpoints.as_deref(),
         report_to: report_to.as_deref(),
+        permissions_policy: permissions_policy.as_deref(),
     };
     let variants = html_variants(&html);
     if variants.is_empty() {
@@ -345,6 +349,7 @@ pub(super) fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         .filter(|value| !value.is_empty());
     let reporting_endpoints = combined_header(&headers, "reporting-endpoints");
     let report_to = combined_header(&headers, "report-to");
+    let permissions_policy = combined_header(&headers, "permissions-policy");
     let fields = PageFields {
         referrer_policy,
         upgrade_insecure,
@@ -353,6 +358,7 @@ pub(super) fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         content_language,
         reporting_endpoints: reporting_endpoints.as_deref(),
         report_to: report_to.as_deref(),
+        permissions_policy: permissions_policy.as_deref(),
     };
     if wrapper.variants.is_empty() {
         return run_html(server, path, &wrapper.html, &fields, None, None);
@@ -443,6 +449,7 @@ pub(super) fn run_xml_document(server: &Server, path: &str) -> FileOutcome {
             content_language: None,
             reporting_endpoints: None,
             report_to: None,
+            permissions_policy: None,
         },
     )
 }

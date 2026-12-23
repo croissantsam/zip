@@ -43,6 +43,7 @@ pub(super) fn run_scripts_with(
         content_language,
         reporting_endpoints,
         report_to,
+        permissions_policy,
     } = *fields;
     let mut harness = None;
     // The driver script of the suite must run before `collect()`: the harness
@@ -206,6 +207,15 @@ pub(super) fn run_scripts_with(
             return failure(
                 path,
                 format!("cannot set the document report-to header: {error}"),
+            );
+        }
+    }
+    if let Some(policy) = permissions_policy {
+        let source = format!("document.__zipPermissionsPolicy = {policy:?};");
+        if let Err(error) = realm.eval(&source) {
+            return failure(
+                path,
+                format!("cannot set the document permissions policy: {error}"),
             );
         }
     }

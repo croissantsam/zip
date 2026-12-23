@@ -48,6 +48,12 @@ per realm, a recorded `type` defaulting to `"auto"`, a fixed `state` of
 `"inactive"` and an `onstatechange` handler; no audio session host, so
 `statechange` never fires; installed after `autoplay` in page and frame realms
 only),
+`webhid` (`HID`, `HIDDevice`, `HIDConnectionEvent`, `HIDInputReportEvent` and
+`navigator.hid`/`workerNavigator.hid`; secure page, frame and worker realms,
+installed after `audio_session`; the `hid` permissions policy is computed in
+`realmAllowsHid()` in `src/webhid.ts` from the document policy, the iframe
+`allow` attribute and the parent chain; `requestDevice` is window-only and no
+device source or event exists),
 `frame` (the
 `iframe` document, its window, its
 `load` and its `pagehide`/`unload`), `window` (`window.open`, `window.name`, `window.length` and the

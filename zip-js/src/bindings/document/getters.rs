@@ -78,14 +78,40 @@ pub(crate) fn doctype_object<'s>(scope: &mut PinScope<'s, '_>, node: NodeId) -> 
     object
 }
 
-/// Reads `document.location`; the store has no `Location`, so it is null.
+/// Reads `document.location`: the `Location` object of the realm, as the
+/// window exposes it.
 pub(crate) fn document_get_location(
-    _scope: &mut PinScope<'_, '_>,
+    scope: &mut PinScope<'_, '_>,
     _name: Local<'_, Name>,
     _arguments: PropertyCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    return_value.set(v8::null(_scope).into());
+    let global = scope.get_current_context().global(scope);
+    if let Some(key) = string(scope, "location")
+        && let Some(value) = global.get(scope, key.into())
+    {
+        return_value.set(value);
+        return;
+    }
+    return_value.set(v8::null(scope).into());
+}
+
+/// Writes `document.location`: the same navigation as `window.location =`.
+pub(crate) fn document_set_location(
+    scope: &mut PinScope<'_, '_>,
+    _name: Local<'_, Name>,
+    value: Local<'_, Value>,
+    _arguments: PropertyCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, ()>,
+) {
+    let global = scope.get_current_context().global(scope);
+    if let Some(key) = string(scope, "location")
+        && let Some(location) = global.get(scope, key.into())
+        && let Some(location) = location.to_object(scope)
+        && let Some(href_key) = string(scope, "href")
+    {
+        let _ = location.set(scope, href_key.into(), value);
+    }
 }
 
 /// Reads `document.compatMode`.

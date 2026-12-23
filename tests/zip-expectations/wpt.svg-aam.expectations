@@ -1,10 +1,4 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail svg-aam/name/comp_host_language_label.html @wpt.svg-aam 18 tests, 0 passed, 18 failed, 0 timed out, 0.2s
-fail svg-aam/name/comp_label.html @wpt.svg-aam 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
-fail svg-aam/name/comp_labelledby.html @wpt.svg-aam 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
 fail svg-aam/role/role-img.tentative.html @wpt.svg-aam 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
-fail svg-aam/role/roles-generic.html @wpt.svg-aam 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
-fail svg-aam/role/roles.html @wpt.svg-aam 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
-fail svg-aam/role/roles.tentative.html @wpt.svg-aam 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s

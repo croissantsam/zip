@@ -3,14 +3,9 @@ suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
 fail wai-aria/accessibility_properties_basic.tentative.html @wpt.wai-aria 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
 fail wai-aria/aria-actions/aria-actions-host-accname-descendants.tentative.html @wpt.wai-aria 20 tests, 0 passed, 20 failed, 0 timed out, 0.4s
-fail wai-aria/aria-actions/aria-actions-host-accname-dynamic.tentative.html @wpt.wai-aria 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
-fail wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html @wpt.wai-aria 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
-fail wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html @wpt.wai-aria 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
-fail wai-aria/aria-actions/aria-actions-host-accname-rendered-children.tentative.html @wpt.wai-aria 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
 fail wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html @wpt.wai-aria 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
 fail wai-aria/aria-actions/idl-reflection.tentative.html @wpt.wai-aria 20 tests, 11 passed, 9 failed, 0 timed out, 0.2s
 fail wai-aria/checked/checked.tentative.html @wpt.wai-aria 4 tests, 0 passed, 4 failed, 0 timed out, 0.2s
-fail wai-aria/heading/invalid-nesting.html @wpt.wai-aria 14 tests, 0 passed, 14 failed, 0 timed out, 0.2s
 fail wai-aria/heading/invalid-nesting.tentative.html @wpt.wai-aria 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
 fail wai-aria/idlharness.window.js @wpt.wai-aria 121 tests, 13 passed, 108 failed, 0 timed out, 0.2s
 skip wai-aria/manual/alertdialog_modal_false-manual.html @wpt.wai-aria manual test: needs a user

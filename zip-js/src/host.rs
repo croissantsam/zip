@@ -57,6 +57,8 @@ pub struct FrameSource {
     pub reporting_endpoints: Option<String>,
     /// The `Report-To` field of the response, if it has one.
     pub report_to: Option<String>,
+    /// The `Permissions-Policy` field of the response, if it has one.
+    pub permissions_policy: Option<String>,
     /// URL of the response after redirects, or empty when the host does not know it.
     pub url: String,
     /// Every URL of the redirect chain in request order, ending with `url`.
