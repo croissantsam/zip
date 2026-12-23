@@ -176,6 +176,89 @@ fn max_content_width_impl(
     constrain_width(computed, widest, base).max(0.0)
 }
 
+/// The block-axis width of a vertical writing mode block whose inline content
+/// wraps to its declared height.
+///
+/// In a vertical writing mode a line box is a column, so the block axis is the
+/// number of columns times their thickness. The inline content is built with
+/// the same wrap as the layout pass, so the count matches the columns the
+/// layout paints.
+pub(crate) fn vertical_content_width(
+    document: &Document,
+    styles: &ComputedStyles<'_>,
+    node: NodeId,
+    available: f32,
+    fonts: &FontSet,
+) -> f32 {
+    let (style, text) = block_style(document, styles, node, fonts);
+    let mut tokens = Vec::new();
+    let mut pending = Pending::default();
+    let walk = collect::Walk {
+        document,
+        styles,
+        base: available.max(0.0),
+        fonts,
+        images: None,
+    };
+    let mut first = styles
+        .first_letter(node)
+        .map(|pseudo| resolve(Some(pseudo), &style, &text, fonts).0);
+    collect::append_pseudo(
+        &walk,
+        &style,
+        &text,
+        styles.before(node),
+        styles.before_text(node),
+        &mut first,
+        &mut tokens,
+        &mut pending,
+    );
+    if let Some(current) = document.node(node) {
+        for child in current.children() {
+            collect::collect(
+                &walk,
+                *child,
+                &style,
+                &text,
+                &mut first,
+                &mut tokens,
+                &mut pending,
+            );
+        }
+    }
+    collect::append_pseudo(
+        &walk,
+        &style,
+        &text,
+        styles.after(node),
+        styles.after_text(node),
+        &mut first,
+        &mut tokens,
+        &mut pending,
+    );
+    if tokens.is_empty() {
+        return 0.0;
+    }
+    let wrap = crate::used_height_in(styles.get(node), None, None).unwrap_or(1.0e7);
+    let lines = super::lines::build(
+        &tokens,
+        wrap,
+        super::style::Indent::none(),
+        style.line_height,
+        fonts,
+    );
+    lines
+        .iter()
+        .map(|line| {
+            if line.height > 0.0 {
+                line.height
+            } else {
+                style.line_height
+            }
+        })
+        .sum()
+}
+
 pub(crate) fn max_content_width_raw(
     document: &Document,
     styles: &ComputedStyles<'_>,

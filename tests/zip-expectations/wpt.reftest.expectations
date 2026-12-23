@@ -10320,8 +10320,6 @@ fail css/css-writing-modes/available-size-016.html @paint first difference at (1
 fail css/css-writing-modes/available-size-017.html @paint first difference at (8, 27)
 fail css/css-writing-modes/available-size-018.html @paint first difference at (8, 27)
 fail css/css-writing-modes/available-size-019.html @paint first difference at (113, 1)
-skip css/css-writing-modes/available-size-020.html @paint 1 case not rendered: a page holds visible content but paints one color
-skip css/css-writing-modes/available-size-021.html @paint 1 case not rendered: a page holds visible content but paints one color
 fail css/css-writing-modes/available-size-022.html @paint first difference at (20, 356)
 fail css/css-writing-modes/available-size-023.html @paint first difference at (20, 356)
 fail css/css-writing-modes/background-position-vrl-018.xht @paint first difference
@@ -10331,12 +10329,9 @@ skip css/css-writing-modes/background-size-document-root-vrl-002.html @paint 1 c
 skip css/css-writing-modes/background-size-document-root-vrl-004.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 skip css/css-writing-modes/background-size-document-root-vrl-006.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
 skip css/css-writing-modes/background-size-document-root-vrl-008.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <iframe>
-fail css/css-writing-modes/baseline-inline-non-replaced-002.xht @paint first difference
-fail css/css-writing-modes/baseline-inline-non-replaced-003.xht @paint first difference
 fail css/css-writing-modes/baseline-inline-non-replaced-004.xht @paint first difference
 fail css/css-writing-modes/baseline-inline-non-replaced-005.xht @paint first difference
 fail css/css-writing-modes/baseline-inline-replaced-002.xht @paint first difference
-fail css/css-writing-modes/baseline-inline-replaced-003.xht @paint first difference
 fail css/css-writing-modes/baseline-with-orthogonal-flow-001.html @paint first difference
 skip css/css-writing-modes/bidi-dynamic-iframe-001.html @paint 1 case not rendered: a page holds visible content but paints one color
 skip css/css-writing-modes/bidi-plaintext-br-001.html @paint 1 case not rendered: a page has text (font: Arial)
@@ -10417,7 +10412,6 @@ fail css/css-writing-modes/caption-side-vlr-003.xht @paint first difference
 fail css/css-writing-modes/caption-side-vlr-005.xht @paint first difference
 fail css/css-writing-modes/caption-side-vrl-002.xht @paint first difference
 fail css/css-writing-modes/caption-side-vrl-004.xht @paint first difference
-fail css/css-writing-modes/central-baseline-alignment-002.xht @paint first difference
 fail css/css-writing-modes/ch-units-vrl-001.html @paint first difference at (8, 46)
 fail css/css-writing-modes/ch-units-vrl-002.html @paint first difference at (8, 46)
 fail css/css-writing-modes/ch-units-vrl-003.html @paint first difference at (8, 46)
@@ -10580,14 +10574,12 @@ fail css/css-writing-modes/line-box-direction-slr-054.xht @paint first differenc
 fail css/css-writing-modes/line-box-direction-slr-056.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-slr-058.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-slr-060.xht @paint first difference
-fail css/css-writing-modes/line-box-direction-srl-042.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-srl-045.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-srl-046.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-srl-049.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-srl-051.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-srl-052.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-srl-055.xht @paint first difference
-fail css/css-writing-modes/line-box-direction-srl-057.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-srl-059.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vlr-003.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vlr-007.xht @paint first difference
@@ -10598,14 +10590,12 @@ fail css/css-writing-modes/line-box-direction-vlr-014.xht @paint first differenc
 fail css/css-writing-modes/line-box-direction-vlr-016.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vlr-018.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vlr-020.xht @paint first difference
-fail css/css-writing-modes/line-box-direction-vrl-002.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vrl-005.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vrl-006.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vrl-009.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vrl-011.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vrl-012.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vrl-015.xht @paint first difference
-fail css/css-writing-modes/line-box-direction-vrl-017.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vrl-019.xht @paint first difference
 fail css/css-writing-modes/line-box-height-vlr-021.xht @paint not triaged
 fail css/css-writing-modes/line-box-height-vlr-023.xht @paint not triaged
@@ -10677,7 +10667,6 @@ fail css/css-writing-modes/percent-padding-vrl-004.xht @paint first difference
 fail css/css-writing-modes/percent-padding-vrl-006.xht @paint first difference
 fail css/css-writing-modes/percentage-padding-in-shrink-to-fit.html @paint first difference at (8, 27)
 fail css/css-writing-modes/relpos-inline-overflowing-block-vrl.html @paint first difference at (100, 27)
-fail css/css-writing-modes/replaced-content-image-004.html @paint not triaged
 fail css/css-writing-modes/row-progression-slr-023.xht @paint first difference
 fail css/css-writing-modes/row-progression-slr-029.xht @paint first difference
 fail css/css-writing-modes/row-progression-srl-022.xht @paint first difference
@@ -10691,7 +10680,6 @@ fail css/css-writing-modes/row-progression-vrl-004.xht @paint first difference
 fail css/css-writing-modes/row-progression-vrl-006.xht @paint first difference
 fail css/css-writing-modes/row-progression-vrl-008.xht @paint first difference
 fail css/css-writing-modes/scrollbar-vertical-rl.html @paint first difference at (9, 9)
-fail css/css-writing-modes/sideways-inline-001.html @paint not triaged
 skip css/css-writing-modes/sideways-inline-002.html @paint 1 case not rendered: a page needs a resource: 4color.png
 fail css/css-writing-modes/sideways-inline-003.html @paint first difference at (39, 15)
 fail css/css-writing-modes/sideways-inline-004.html @paint first difference at (10, 11)
@@ -10849,8 +10837,6 @@ fail css/css-writing-modes/tcy-white-space-processing-003.html @paint first diff
 fail css/css-writing-modes/text-baseline-slr-009.xht @paint first difference
 fail css/css-writing-modes/text-baseline-srl-008.xht @paint first difference
 fail css/css-writing-modes/text-baseline-vlr-007.xht @paint first difference
-fail css/css-writing-modes/text-baseline-vrl-002.xht @paint first difference
-fail css/css-writing-modes/text-baseline-vrl-004.xht @paint first difference
 fail css/css-writing-modes/text-baseline-vrl-006.xht @paint first difference
 fail css/css-writing-modes/text-combine-upright-break-inside-001.html @paint first difference at (156, 29)
 fail css/css-writing-modes/text-combine-upright-break-inside-001a.html @paint first difference at (156, 29)
@@ -10863,6 +10849,7 @@ fail css/css-writing-modes/text-combine-upright-compression-005a.html @paint not
 fail css/css-writing-modes/text-combine-upright-compression-006.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-writing-modes/text-combine-upright-compression-006a.html @paint 1 case not rendered: a page needs a resource: url()
 fail css/css-writing-modes/text-combine-upright-compression-007.html @paint not triaged
+fail css/css-writing-modes/text-combine-upright-inherit-all-002.html @paint first difference at (20, 53)
 fail css/css-writing-modes/text-combine-upright-layout-rules-001.html @paint first difference at (118, 106)
 fail css/css-writing-modes/text-combine-upright-letter-spacing-001.html @paint first difference at (46, 9)
 fail css/css-writing-modes/text-combine-upright-line-breaking-rules-001.html @paint first difference at (266, 51)
@@ -10894,14 +10881,10 @@ fail css/css-writing-modes/text-orientation-sideways-vlr-100.html @paint first d
 fail css/css-writing-modes/text-orientation-sideways-vrl-100.html @paint first difference at (9, 9)
 fail css/css-writing-modes/text-orientation-upright-vlr-100.html @paint first difference at (9, 9)
 fail css/css-writing-modes/text-orientation-upright-vrl-100.html @paint first difference at (9, 9)
-fail css/css-writing-modes/text-shadow-orientation-upright-001.html @paint not triaged
 fail css/css-writing-modes/text-shadow-sideways-001.html @paint first difference at (52, 16)
 fail css/css-writing-modes/three-levels-of-orthogonal-flows.html @paint first difference at (8, 27)
 fail css/css-writing-modes/two-levels-of-orthogonal-flows-percentage.html @paint first difference at (408, 46)
 fail css/css-writing-modes/two-levels-of-orthogonal-flows.html @paint first difference at (106, 46)
-fail css/css-writing-modes/vertical-alignment-002.xht @paint first difference
-fail css/css-writing-modes/vertical-alignment-004.xht @paint first difference
-fail css/css-writing-modes/vertical-alignment-006.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-008.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-009.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-slr-029.xht @paint first difference
@@ -10909,9 +10892,6 @@ fail css/css-writing-modes/vertical-alignment-slr-031.xht @paint first differenc
 fail css/css-writing-modes/vertical-alignment-slr-033.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-slr-035.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-slr-041.xht @paint first difference
-fail css/css-writing-modes/vertical-alignment-srl-028.xht @paint first difference
-fail css/css-writing-modes/vertical-alignment-srl-030.xht @paint first difference
-fail css/css-writing-modes/vertical-alignment-srl-032.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-srl-034.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-srl-040.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-vlr-023.xht @paint first difference

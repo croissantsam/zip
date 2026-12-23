@@ -712,3 +712,14 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   ignored a declared `direction: ltr` inside a `dir="rtl"` parent. Three
   `css/css-writing-modes` block bidi reftests pass: `block-embed-002`,
   `block-override-002` and `block-override-isolate-002`.
+
+- Vertical auto width shrink-to-fit (2026-12-23): in a vertical writing mode
+  an automatic block-axis width now takes the thickness of the inline content
+  columns (fit-content) for block boxes and for the page body with inline
+  content only. Grid, flex and table children keep the size their parent
+  layout gives them. A `css/css-writing-modes` reftest run goes from 366 to
+  386 pass (740 fail, 47 skip; 1173 files): 21 files pass, including
+  `line-box-direction-vrl-002`, `available-size-020/021`,
+  `vertical-alignment-002/004/006`, `text-baseline-vrl-002/004` and
+  `sideways-inline-001`. One loss: `text-combine-upright-inherit-all-002`
+  (first difference at (20, 53)).

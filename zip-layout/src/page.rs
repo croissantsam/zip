@@ -109,9 +109,36 @@ fn layout_page_body(
     let body_contents = display(body_style) == "contents";
     let viewport_width = viewport.width() as f32;
     let viewport_height = viewport.height() as f32;
-    let metrics = horizontal_in(body_style, viewport_width, BODY_MARGIN, Some(viewport));
+    let mut metrics = horizontal_in(body_style, viewport_width, BODY_MARGIN, Some(viewport));
     let margin_top = body_outer_top_margin(document, body, &styles, viewport_width);
     let body_height = used_height_in(body_style, Some(viewport_height), Some(viewport));
+    // A vertical writing mode body takes the block size of its inline content
+    // as its automatic width, the same rule as any block box in a vertical
+    // writing mode.
+    let body_vertical = body_style.is_some_and(|style| {
+        let mode = style.get(PropertyId::WritingMode).trim();
+        mode.eq_ignore_ascii_case("vertical-rl")
+            || mode.eq_ignore_ascii_case("vertical-lr")
+            || mode.eq_ignore_ascii_case("sideways-rl")
+            || mode.eq_ignore_ascii_case("sideways-lr")
+    });
+    if body_vertical
+        && !body_contents
+        && matches!(
+            length(body_style, PropertyId::Width),
+            Some(Length::Auto) | None
+        )
+        && crate::flow::inline_blocks::children(document, &styles, body).is_empty()
+    {
+        metrics.content_width =
+            text::vertical_content_width(document, &styles, body, viewport_width, fonts).max(0.0);
+        metrics.margin_left = match length(body_style, PropertyId::MarginLeft) {
+            Some(Length::Auto) | None => BODY_MARGIN,
+            Some(_) => {
+                length_px(body_style, PropertyId::MarginLeft, viewport_width).unwrap_or(BODY_MARGIN)
+            }
+        };
+    }
 
     let collapse_first = metrics.border_top == 0.0 && metrics.padding_top == 0.0;
     // An absolutely positioned descendant places itself against the body

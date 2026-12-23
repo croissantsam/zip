@@ -37,6 +37,7 @@ mod style;
 
 pub(crate) use content_size::{
     max_content_width, max_content_width_contents, max_content_width_raw, min_content_width,
+    vertical_content_width,
 };
 
 use crate::font::FontSet;

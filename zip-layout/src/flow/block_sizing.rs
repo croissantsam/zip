@@ -193,6 +193,39 @@ pub(super) fn resolve_block_size(
         metrics.content_width = derived;
         horizontal_auto_margins(style, parent.width, edges_x, &mut metrics);
     }
+    // In a vertical writing mode the block axis runs across, so an automatic
+    // width takes the block size of the inline content: the thickness of its
+    // columns. An automatic block-axis margin is zero here.
+    let placed_by_parent = match document.node(node).and_then(|current| current.parent()) {
+        Some(parent) => {
+            let computed = styles.get(parent);
+            grid::is_grid(computed) || flex::is_flex(computed) || table::is_table(computed)
+        }
+        None => false,
+    };
+    if vertical
+        && width.is_none()
+        && width_auto
+        && !is_image
+        && !is_svg
+        && !placed_by_parent
+        && !grid::is_grid(style)
+        && !flex::is_flex(style)
+        && !table::is_table(style)
+        && crate::flow::inline_blocks::children(document, styles, node).is_empty()
+    {
+        let intrinsic =
+            text::vertical_content_width(document, styles, node, parent.width, flow.fonts);
+        metrics.content_width = intrinsic.max(0.0);
+        metrics.margin_left = if matches!(
+            length(style, PropertyId::MarginLeft),
+            Some(Length::Auto) | None
+        ) {
+            0.0
+        } else {
+            length_px(style, PropertyId::MarginLeft, parent.width).unwrap_or(0.0)
+        };
+    }
     clamp_width(style, parent.width, &mut metrics);
     let mut ratio_height = None;
     if let Some(aspect) = aspect
