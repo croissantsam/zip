@@ -373,6 +373,26 @@ zipHost.__zipSelectHasIndexed = function (select: El, key: string) {
   return selectHook(select, key, false, true);
 } as unknown as (...args: unknown[]) => unknown;
 
+zipHost.__zipSelectIndexedDescriptor = function (select: El, key: string) {
+  if (selectHook(select, key, false, true) !== true) return undefined;
+  return {
+    value: selectHook(select, key, false, false),
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  };
+} as unknown as (...args: unknown[]) => unknown;
+
+zipHost.__zipSelectSetIndexed = function (select: El, key: string, value: unknown) {
+  try {
+    var collection = optionsCollection(select);
+    (collection as unknown as Record<string, unknown>)[key] = value;
+    return true;
+  } catch (error) {
+    return false;
+  }
+} as unknown as (...args: unknown[]) => unknown;
+
 zipHost.__zipSelectNamedGet = function (select: El, key: string) {
   return selectHook(select, key, true, false);
 } as unknown as (...args: unknown[]) => unknown;

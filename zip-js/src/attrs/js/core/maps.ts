@@ -130,11 +130,11 @@ export function supportedKey(target: object, key: PropertyKey): boolean {
   return nameKeys(element).indexOf(key) !== -1;
 }
 
-export function supportedKeys(target: object): string[] {
-  var keys: string[] = [];
+export function supportedKeys(target: object): (string | symbol)[] {
+  var keys: (string | symbol)[] = [];
   var element = ELEMENTS.get(target);
   if (element === undefined) {
-    return Reflect.ownKeys(target) as string[];
+    return Reflect.ownKeys(target);
   }
   var rows = requireElement(element);
   for (var index = 0; index < rows.length; index++) {
@@ -152,6 +152,13 @@ export function supportedKeys(target: object): string[] {
     var extraKey = extra[index]!;
     if (typeof extraKey === 'string' && keys.indexOf(extraKey) === -1) {
       keys.push(extraKey);
+    }
+  }
+  // Symbols of the object itself come after every string key.
+  for (index = 0; index < extra.length; index++) {
+    var symbolKey: PropertyKey = extra[index]!;
+    if (typeof symbolKey === 'symbol' && keys.indexOf(symbolKey) === -1) {
+      keys.push(symbolKey);
     }
   }
   return keys;

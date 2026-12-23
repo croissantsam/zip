@@ -300,3 +300,23 @@ conformance pages at the end.
   `window-named-properties-object` (10 fails), `legacy-platform-object/*`,
   iterators, `QuotaExceededError` in `AudioWorkletGlobalScope`, and
   `idlharness` (12 fails, first is `QuotaExceededError`).
+
+## Status after the third pass (2026-12-23)
+
+- Four more in-scope `webidl/` files pass: `DOMException-audioworklet.https.html`,
+  `idlharness.any.js`, `legacy-platform-object/OwnPropertyKeys.html` and
+  `legacy-platform-object/Set.html`. The score is now 14 of 28 files; the
+  full area run is 24 of 48 files and 437 of 511 checks.
+- `QuotaExceededError` exists with its `quota` and `requested` attributes and
+  is exposed in the audio worklet scope with `DOMException`; the worklet port
+  clone keeps both error classes. `DOMException` now has `length` 0 and named
+  getters, so `idlharness.any.js` passes whole.
+- `NamedNodeMap` own keys put symbols after strings; `DOMTokenList` and
+  `NodeList` proxies refuse index writes and definitions; select elements now
+  answer indexed descriptors, definitions and writes through the Rust
+  interceptor. `legacy-platform-object/DefineOwnProperty` and
+  `GetOwnProperty` have one failing case each: `DOMStringMap` cannot refuse a
+  non-configurable data define through a Proxy, and `Object.keys(select)`
+  sees the own template accessors of the element wrapper.
+- Next: `constructors` (6 fails), `current-realm` (18), iterators,
+  `window-named-properties-object` (10), `legacy-platform-object` last cases.

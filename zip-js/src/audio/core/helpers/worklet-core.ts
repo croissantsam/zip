@@ -195,6 +195,13 @@ export function AudioWorklet(
     configurable: true,
   });
   scope.AudioWorkletProcessor = AudioWorkletProcessor;
+  // The worklet scope exposes the two exception interfaces of its realm.
+  var realm = globalThis as unknown as {
+    DOMException?: unknown;
+    QuotaExceededError?: unknown;
+  };
+  (scope as unknown as Record<string, unknown>)['DOMException'] = realm.DOMException;
+  (scope as unknown as Record<string, unknown>)['QuotaExceededError'] = realm.QuotaExceededError;
   scope.registerProcessor = function (name: unknown, constructor: unknown) {
     workletRegisterProcessor(state, name, constructor);
   };
