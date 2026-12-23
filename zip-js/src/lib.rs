@@ -29,6 +29,7 @@ mod abort;
 mod animations;
 mod attrs;
 mod audio;
+mod badging;
 mod bindings;
 mod blob;
 mod bluetooth;

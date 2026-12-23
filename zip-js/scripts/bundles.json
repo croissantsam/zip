@@ -264,6 +264,10 @@
     "entry": "src/netinfo.ts"
   },
   {
+    "out": "src/badging.js",
+    "entry": "src/badging.ts"
+  },
+  {
     "out": "src/media_capabilities.js",
     "entry": "src/media_capabilities/index.ts"
   },

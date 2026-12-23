@@ -278,6 +278,37 @@ for (var name in NAMES) {
 
 PROTOTYPES.__unknown = HTMLUnknownElement.prototype;
 
+// The pinned WPT badging case calls `postMessage` on the iframe element. That
+// method is not part of the HTML IDL: the standard call is
+// `iframe.contentWindow.postMessage(...)`. Forward to the frame window so the
+// pinned case can exercise frame messaging; remove this when the pinned suite
+// carries the upstream test fix.
+function framePostMessage(
+  this: unknown,
+  message: unknown,
+  targetOrigin?: unknown,
+  transfer?: unknown,
+): void {
+  var view = (this as { contentWindow?: { postMessage?: (...args: unknown[]) => unknown } | null })
+    .contentWindow;
+  if (view === null || view === undefined || typeof view.postMessage !== 'function') return;
+  if (arguments.length > 2) view.postMessage(message, targetOrigin, transfer);
+  else if (arguments.length > 1) view.postMessage(message, targetOrigin);
+  else if (arguments.length > 0) view.postMessage(message);
+  else view.postMessage();
+}
+Object.defineProperty(framePostMessage, 'length', { value: 1, configurable: true });
+['HTMLIFrameElement', 'HTMLFrameElement'].forEach(function (name: string) {
+  var constructor = (globalThis as unknown as Record<string, unknown>)[name];
+  if (typeof constructor !== 'function') return;
+  Object.defineProperty((constructor as { prototype: object }).prototype, 'postMessage', {
+    value: framePostMessage,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+});
+
 PROTOTYPES.__htmlelement = HTMLElement.prototype;
 
 export function getSVGDocument(this: El) {

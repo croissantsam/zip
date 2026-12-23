@@ -618,5 +618,6 @@ fn install_worker(
     crate::permissions::install(scope)?;
     crate::sw::install(scope)?;
     crate::netinfo::install(scope)?;
-    crate::media_capabilities::install(scope)
+    crate::media_capabilities::install(scope)?;
+    crate::badging::install(scope)
 }

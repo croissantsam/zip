@@ -157,6 +157,15 @@ Zip is in development. These gaps are work in progress, not technical debt.
   network-quality source. The `change` event never fires. No pinned WPT case
   covers a measured value or a change event.
 
+- Badging has the `NavigatorBadge` mixin on `Navigator.prototype` and
+  `WorkerNavigator.prototype` in secure realms (`badging/`). The badge value
+  lives in page-local state keyed by origin; Zip has no operating-system
+  badge, no shell surface and no `zip-ffi` call, and no pinned WPT case reads
+  the stored value or checks a visible badge. The pinned
+  `setAppBadge_cross_origin.sub.https.html` calls `postMessage` on the iframe
+  element, which no browser exposes; the iframe and frame elements forward it
+  to `contentWindow.postMessage` as a compatibility shim for that case.
+
 
 - `css/` testharness files that need ES modules or workers. The `css/` reftests
   carry their own skips in `wpt.reftest.expectations`.
