@@ -4,7 +4,7 @@
 
 34,842 test files: 15,529 pass, 16,725 fail, 2,469 skip, 150 not run. Remaining: 19,313 (56.4 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 The `css/` area has two runners: `zip-wpt-harness` runs the testharness files and `zip-wpt-reftest` renders the reftests.
 
@@ -16,16 +16,16 @@ From `target/wpt.reftest.results` (the last full area run). Each scope runs alon
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `css/CSS2` | 6262 | 4992 | 1230 | 40 |
+| `css/CSS2` | 6312 | 5040 | 1232 | 40 |
 | `css/WOFF2` | 298 | 279 | 19 | 0 |
 | `css/compositing` | 60 | 15 | 36 | 9 |
 | `css/css-align` | 71 | 27 | 44 | 0 |
 | `css/css-anchor-position` | 248 | 64 | 178 | 6 |
 | `css/css-animations` | 37 | 3 | 20 | 14 |
 | `css/css-backgrounds` | 585 | 378 | 147 | 60 |
-| `css/css-borders` | 273 | 84 | 181 | 8 |
+| `css/css-borders` | 273 | 84 | 182 | 7 |
 | `css/css-box` | 42 | 2 | 40 | 0 |
-| `css/css-break` | 1230 | 363 | 862 | 5 |
+| `css/css-break` | 1230 | 366 | 859 | 5 |
 | `css/css-cascade` | 52 | 16 | 33 | 3 |
 | `css/css-color` | 321 | 268 | 49 | 4 |
 | `css/css-color-adjust` | 25 | 4 | 5 | 16 |
@@ -36,12 +36,12 @@ From `target/wpt.reftest.results` (the last full area run). Each scope runs alon
 | `css/css-counter-styles` | 423 | 336 | 63 | 24 |
 | `css/css-display` | 226 | 70 | 153 | 3 |
 | `css/css-exclusions` | 4 | 0 | 4 | 0 |
-| `css/css-flexbox` | 1031 | 666 | 319 | 46 |
+| `css/css-flexbox` | 1031 | 667 | 318 | 46 |
 | `css/css-font-loading` | 7 | 2 | 2 | 3 |
-| `css/css-fonts` | 389 | 120 | 195 | 74 |
+| `css/css-fonts` | 390 | 121 | 195 | 74 |
 | `css/css-forms` | 17 | 3 | 14 | 0 |
 | `css/css-gaps` | 583 | 307 | 272 | 4 |
-| `css/css-grid` | 1834 | 1044 | 739 | 51 |
+| `css/css-grid` | 1835 | 1044 | 740 | 51 |
 | `css/css-highlight-api` | 115 | 15 | 94 | 6 |
 | `css/css-image-animation` | 22 | 1 | 15 | 6 |
 | `css/css-images` | 503 | 219 | 126 | 158 |
@@ -50,7 +50,7 @@ From `target/wpt.reftest.results` (the last full area run). Each scope runs alon
 | `css/css-lists` | 205 | 147 | 46 | 12 |
 | `css/css-logical` | 6 | 2 | 4 | 0 |
 | `css/css-masking` | 403 | 199 | 127 | 77 |
-| `css/css-multicol` | 475 | 212 | 258 | 5 |
+| `css/css-multicol` | 475 | 213 | 257 | 5 |
 | `css/css-navigation` | 3 | 0 | 3 | 0 |
 | `css/css-nesting` | 17 | 5 | 12 | 0 |
 | `css/css-overflow` | 767 | 331 | 387 | 49 |
@@ -59,7 +59,7 @@ From `target/wpt.reftest.results` (the last full area run). Each scope runs alon
 | `css/css-painting` | 1 | 1 | 0 | 0 |
 | `css/css-position` | 266 | 76 | 175 | 15 |
 | `css/css-properties-values-api` | 7 | 2 | 3 | 2 |
-| `css/css-pseudo` | 275 | 108 | 150 | 17 |
+| `css/css-pseudo` | 281 | 112 | 152 | 17 |
 | `css/css-rhythm` | 18 | 3 | 12 | 3 |
 | `css/css-ruby` | 144 | 42 | 88 | 14 |
 | `css/css-scroll-anchoring` | 4 | 0 | 0 | 4 |
@@ -71,18 +71,18 @@ From `target/wpt.reftest.results` (the last full area run). Each scope runs alon
 | `css/css-style-attr` | 16 | 13 | 1 | 2 |
 | `css/css-syntax` | 1 | 1 | 0 | 0 |
 | `css/css-tables` | 178 | 107 | 65 | 6 |
-| `css/css-text` | 1583 | 1116 | 404 | 63 |
+| `css/css-text` | 1600 | 1119 | 418 | 63 |
 | `css/css-text-decor` | 339 | 144 | 182 | 13 |
-| `css/css-transforms` | 794 | 543 | 228 | 23 |
+| `css/css-transforms` | 798 | 545 | 230 | 23 |
 | `css/css-transitions` | 6 | 3 | 0 | 3 |
 | `css/css-typed-om` | 5 | 1 | 4 | 0 |
-| `css/css-ui` | 964 | 927 | 32 | 5 |
+| `css/css-ui` | 965 | 927 | 33 | 5 |
 | `css/css-values` | 231 | 66 | 141 | 24 |
 | `css/css-variables` | 183 | 166 | 8 | 9 |
-| `css/css-view-transitions` | 336 | 4 | 271 | 61 |
+| `css/css-view-transitions` | 337 | 4 | 271 | 62 |
 | `css/css-viewport` | 113 | 12 | 90 | 11 |
 | `css/css-will-change` | 47 | 9 | 37 | 1 |
-| `css/css-writing-modes` | 1171 | 254 | 868 | 49 |
+| `css/css-writing-modes` | 1173 | 363 | 761 | 49 |
 | `css/cssom` | 12 | 2 | 7 | 3 |
 | `css/cssom-view` | 11 | 3 | 7 | 1 |
 | `css/fill-stroke` | 1 | 0 | 1 | 0 |
@@ -91,7 +91,7 @@ From `target/wpt.reftest.results` (the last full area run). Each scope runs alon
 | `css/motion` | 107 | 61 | 46 | 0 |
 | `css/printing` | 42 | 25 | 9 | 8 |
 | `css/selectors` | 229 | 153 | 59 | 17 |
-| **Total** | **26514** | **15073** | **9892** | **1549** |
+| **Total** | **26597** | **15245** | **9803** | **1549** |
 
 ### testharness
 

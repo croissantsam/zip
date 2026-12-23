@@ -112,6 +112,12 @@ pub(crate) fn layout_absolute(
     containing: Containing,
     flow: &mut Flow<'_>,
 ) {
+    let static_position = flow
+        .static_positions
+        .iter()
+        .rev()
+        .find(|entry| entry.0 == node)
+        .map(|entry| (entry.1, entry.2));
     let saved = (
         flow.boxes.len(),
         flow.runs.len(),
@@ -127,6 +133,7 @@ pub(crate) fn layout_absolute(
         static_top,
         parent,
         containing,
+        static_position,
         None,
         flow,
     );
@@ -179,6 +186,7 @@ pub(crate) fn layout_absolute(
             static_top,
             parent,
             containing,
+            static_position,
             Some(&trial),
             flow,
         );
@@ -199,9 +207,12 @@ fn layout_absolute_styled(
     static_top: f32,
     parent: ContentRect,
     containing: Containing,
+    static_position: Option<(f32, f32)>,
     forced_style: Option<&zip_style::ComputedStyle<'_>>,
     flow: &mut Flow<'_>,
 ) {
+    let static_x = static_position.map(|position| position.0);
+    let static_y = static_position.map_or(static_top, |position| position.1);
     let style = forced_style.or_else(|| styles.get(node));
     let containing = used_containing(document, node, styles, containing, flow);
     let is_image = is_image_element(document, node);
@@ -331,8 +342,8 @@ fn layout_absolute_styled(
     let run_start = flow.runs.len();
     let (paint_z, transformed_ancestor) = crate::flow::stacking_info(document, styles, node);
     flow.boxes.push(BlockBox {
-        x: parent.x + margin_left,
-        y: static_top,
+        x: static_x.unwrap_or(parent.x) + margin_left,
+        y: static_y,
         width: box_width,
         height: 0.0,
         floating: false,
@@ -377,8 +388,8 @@ fn layout_absolute_styled(
     });
 
     let inside = Containing {
-        x: parent.x + margin_left + left_width,
-        y: static_top + top_width,
+        x: static_x.unwrap_or(parent.x) + margin_left + left_width,
+        y: static_y + top_width,
         width: content_width + padding_left + padding_right,
         height: declared_height.map(|height| height + padding_top + padding_bottom),
         owner: ContainingBlock::Box(index),
@@ -500,6 +511,7 @@ fn layout_absolute_styled(
         }
         (Some(left), _) => containing.x + left + margin_left,
         (None, Some(right)) => containing.x + containing.width - right - margin_right - box_width,
+        (None, None) if static_x.is_some() => static_x.unwrap_or(parent.x) + margin_left,
         (None, None) if rtl => parent.x + parent.width - margin_right - box_width,
         (None, None) => parent.x + margin_left,
     };
@@ -507,9 +519,9 @@ fn layout_absolute_styled(
         (Some(top), _) => containing.y + top + margin_top,
         (None, Some(bottom)) => match containing.height {
             Some(base) => containing.y + base - bottom - margin_bottom - height,
-            None => static_top,
+            None => static_y,
         },
-        (None, None) => static_top,
+        (None, None) => static_y,
     };
     if let Some(area) = area
         && offsets.left.is_none()

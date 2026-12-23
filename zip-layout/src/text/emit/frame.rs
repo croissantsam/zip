@@ -75,4 +75,11 @@ impl Sink<'_, '_> {
             Self::Flow(flow) => flow.runs,
         }
     }
+
+    /// Records the static position of one inline-level absolute box.
+    pub(super) fn record_static(&mut self, node: zip_dom::NodeId, x: f32, y: f32) {
+        if let Self::Flow(flow) = self {
+            flow.static_positions.push((node, x, y));
+        }
+    }
 }

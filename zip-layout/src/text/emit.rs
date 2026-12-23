@@ -267,6 +267,9 @@ pub(super) fn emit<'f>(
             0.0
         };
         let line_left = x + offset;
+        for &(along, node) in &line.absolutes {
+            sink.record_static(node, line_left + along, top);
+        }
         // The first placed item holds the indent gap. A restored trailing
         // hanging space can count in `line.width`; it sits before the glyphs in
         // a right-to-left line and does not move them in a left-to-right line.

@@ -372,6 +372,54 @@ fn layout_block_body(
     // each anonymous inline segment in its place: before the first block,
     // between the blocks and after the last one.
     let block_children = inline_blocks::children(document, styles, node);
+    // A block whose only block children are out of flow places those boxes
+    // against the inline content it will lay out later. A scratch inline pass
+    // records where each inline-level box would stand, before the children
+    // pass places the absolute boxes in document order.
+    let only_absolute = !block_children.is_empty()
+        && block_children
+            .iter()
+            .all(|child| scheme(styles.get(*child)) == Scheme::Absolute);
+    if only_absolute {
+        let mut boxes = Vec::new();
+        let mut runs = Vec::new();
+        let mut rules = Vec::new();
+        let mut urls = Vec::new();
+        let mut svg = Vec::new();
+        let mut scratch = Flow {
+            boxes: &mut boxes,
+            runs: &mut runs,
+            rules: &mut rules,
+            side_borders: false,
+            defer_absolute: false,
+            viewport: flow.viewport,
+            fonts: flow.fonts,
+            image_sizes: flow.image_sizes,
+            image_urls: &mut urls,
+            svg: &mut svg,
+            clamp: ClampFlow::default(),
+            static_positions: Vec::new(),
+        };
+        let inline_content = text::InlineContent {
+            document,
+            styles,
+            node,
+            x: content.x,
+            y: content.y,
+            width: content.width,
+            fonts: flow.fonts,
+            images: Some(flow.image_sizes),
+        };
+        text::layout_inline_in(
+            inline_content,
+            inside,
+            &float::Floats::new(),
+            &float::Floats::new(),
+            None,
+            &mut scratch,
+        );
+        flow.static_positions = scratch.static_positions.clone();
+    }
     let segment_count =
         if is_svg || table::is_table(style) || multicol::handles_inline(document, node, styles) {
             1

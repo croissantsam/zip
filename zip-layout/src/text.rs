@@ -700,6 +700,7 @@ fn measure_blocks(
         image_urls: &mut image_urls,
         svg: &mut svg_shapes,
         clamp: ClampFlow::default(),
+        static_positions: Vec::new(),
     };
     crate::layout_children(
         document,

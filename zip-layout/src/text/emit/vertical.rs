@@ -148,6 +148,9 @@ pub(super) fn emit<'f>(
         } else {
             0.0
         };
+        for &(along, node) in &line.absolutes {
+            sink.record_static(node, column, frame.y + offset + along);
+        }
         let start_gap = line.placed.first().map_or(0.0, |placed| placed.x);
         let advance: f32 = line
             .placed

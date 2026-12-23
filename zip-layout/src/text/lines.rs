@@ -273,6 +273,9 @@ impl<'a> Builder<'a> {
                 Token::Inline(inside) => {
                     self.inline(inside, after_glue_inline);
                 }
+                Token::Absolute(node) => {
+                    self.line.absolutes.push((self.line.width, *node));
+                }
                 Token::BidiControl { character, style } => {
                     self.line.placed.push(Placed {
                         x: self.line.width,
@@ -365,7 +368,10 @@ impl<'a> Builder<'a> {
             return;
         }
         let advance = style.glyph_width('-', self.fonts);
-        let next_total = match self.tokens.get(index + 1) {
+        let next = self.tokens[index + 1..]
+            .iter()
+            .find(|token| !matches!(token, Token::Absolute(_)));
+        let next_total = match next {
             Some(Token::Word(word)) => {
                 word.iter()
                     .filter(|(character, _)| !zero_width(*character))

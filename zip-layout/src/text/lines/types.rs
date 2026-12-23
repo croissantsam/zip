@@ -73,4 +73,7 @@ pub(crate) struct Line {
     /// True when the line may wrap: a line of `white-space: pre` keeps its
     /// words together and may overflow beside a float instead of moving down.
     pub(crate) wraps: bool,
+    /// Inline-level absolutely positioned boxes of the line, with the inline
+    /// position where each stands.
+    pub(crate) absolutes: Vec<(f32, zip_dom::NodeId)>,
 }

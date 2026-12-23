@@ -285,6 +285,7 @@ pub(crate) fn layout_multicol(
             image_urls: flow.image_urls,
             svg: flow.svg,
             clamp: ClampFlow::default(),
+            static_positions: Vec::new(),
         };
         for (child_index, &child) in children.iter().enumerate() {
             let child_style = styles.get(child);
@@ -354,6 +355,8 @@ pub(crate) fn layout_multicol(
             top = border_top + height + margin_bottom;
         }
         total_height = top - content.y;
+        flow.static_positions
+            .extend(local.static_positions.iter().copied());
     }
     if total_height <= 0.0 {
         return 0.0;
@@ -954,6 +957,7 @@ fn layout_spanners(
             image_urls: flow.image_urls,
             svg: flow.svg,
             clamp: ClampFlow::default(),
+            static_positions: Vec::new(),
         };
         for &child in spanners {
             let child_style = styles.get(child);
@@ -1000,6 +1004,8 @@ fn layout_spanners(
             top = border_top + height;
             pending_bottom = Some(margin_bottom);
         }
+        flow.static_positions
+            .extend(local.static_positions.iter().copied());
         if let Some(node) = document.node(parent) {
             for child in node.children() {
                 if scheme(styles.get(*child)) == Scheme::Absolute {

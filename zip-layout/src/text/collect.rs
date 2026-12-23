@@ -112,24 +112,39 @@ pub(super) fn collect(
     if computed.is_some_and(|style| style.get(PropertyId::Display).eq_ignore_ascii_case("none")) {
         return;
     }
-    if crate::scheme(computed) == crate::Scheme::Absolute && name.eq_ignore_ascii_case("math") {
-        return;
-    }
-    if crate::scheme(computed) == crate::Scheme::Absolute
-        && current.parent().is_some_and(|parent| {
-            is_block_child(document, parent, styles)
-                || styles.get(parent).is_some_and(|parent| {
-                    crate::flex_style::is_flex(Some(parent))
-                        || crate::grid::is_grid(Some(parent))
-                        || crate::float::block_level(Some(parent))
-                        || parent
-                            .get(PropertyId::Display)
-                            .trim()
-                            .eq_ignore_ascii_case("inline-block")
-                })
-        })
-    {
-        return;
+    if crate::scheme(computed) == crate::Scheme::Absolute {
+        if name.eq_ignore_ascii_case("math") {
+            return;
+        }
+        let parent = current.parent();
+        let parent_block = parent.is_some_and(|parent| is_block_child(document, parent, styles));
+        let parent_layout = parent.is_some_and(|parent| {
+            styles.get(parent).is_some_and(|parent| {
+                crate::flex_style::is_flex(Some(parent))
+                    || crate::grid::is_grid(Some(parent))
+                    || crate::multicol::is_multicol(Some(parent))
+                    || crate::float::block_level(Some(parent))
+                    || parent
+                        .get(PropertyId::Display)
+                        .trim()
+                        .eq_ignore_ascii_case("inline-block")
+            })
+        });
+        if parent_block && !parent_layout {
+            let block_level = is_block_child(document, node, styles)
+                || crate::flex::is_flex(computed)
+                || crate::grid::is_grid(computed)
+                || crate::float::block_level(computed);
+            if !block_level {
+                // An inline-level absolute box keeps a marker in the line, so
+                // its static position is where its line placed it.
+                tokens.push(Token::Absolute(node));
+                return;
+            }
+        }
+        if parent_block || parent_layout {
+            return;
+        }
     }
     if name.eq_ignore_ascii_case("wbr") {
         // A `<wbr>` offers the same break opportunity as a zero width space,

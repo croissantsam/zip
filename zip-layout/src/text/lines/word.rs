@@ -111,6 +111,9 @@ impl Builder<'_> {
                 .is_some_and(|placed| placed.glyph && placed.style.white_space.wraps());
         // A bidi control takes no room and offers no break, so a word that
         // follows it continues the word before it.
+        // An out-of-flow box takes no room and offers no break, so a word that
+        // follows its marker continues the word before it.
+        let after_absolute = index > 0 && matches!(self.tokens[index - 1], Token::Absolute(_));
         let after_control = self.line.placed.last().is_some_and(|placed| {
             !placed.glyph && placed.width == 0.0 && placed.character.is_some_and(|character| {
                 matches!(
@@ -180,7 +183,7 @@ impl Builder<'_> {
         let breaks_inside = word.iter().any(|(_, style)| style.break_anywhere);
         if (wraps || self.opportunity)
             && !after_glue
-            && !((after_control || leading_joiner)
+            && !((after_control || after_absolute || leading_joiner)
                 && !word.first().is_some_and(|(_, style)| style.break_anywhere))
             && !breaks_inside
             && !self.line.placed.is_empty()

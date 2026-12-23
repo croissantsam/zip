@@ -73,6 +73,9 @@ pub(crate) enum Token {
     /// An element whose `display` is `inline-block`, which takes a box of its
     /// own around the inline content of the element.
     Inline(Box<InlineBox>),
+    /// An inline-level absolutely positioned box: it paints out of the flow,
+    /// and the marker records where its static position would be.
+    Absolute(zip_dom::NodeId),
 }
 
 /// The page inputs of one inline content walk.

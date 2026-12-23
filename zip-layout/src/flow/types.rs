@@ -52,6 +52,10 @@ pub(crate) struct Flow<'a> {
     pub(crate) svg: &'a mut Vec<SvgShape>,
     /// The `line-clamp` scope of the block being laid out, when one is open.
     pub(crate) clamp: ClampFlow,
+    /// Static positions of inline-level absolute boxes, by node, in viewport
+    /// pixels. The inline pass fills it before the absolute boxes place
+    /// themselves.
+    pub(crate) static_positions: Vec<(zip_dom::NodeId, f32, f32)>,
 }
 
 /// The state of one `line-clamp` scope during layout.

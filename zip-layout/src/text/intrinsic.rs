@@ -122,7 +122,7 @@ pub(super) fn min_content_width(tokens: &[Token], fonts: &FontSet) -> f32 {
                 }
                 current = 0.0;
             }
-            Token::BidiControl { .. } => {}
+            Token::BidiControl { .. } | Token::Absolute(_) => {}
             Token::Edge { width, .. } => {
                 current = (current + width).max(0.0);
             }

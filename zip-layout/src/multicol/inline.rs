@@ -61,6 +61,7 @@ pub(super) fn layout_inline_multicol(
             image_urls: flow.image_urls,
             svg: flow.svg,
             clamp: ClampFlow::default(),
+            static_positions: Vec::new(),
         };
         total_height = text::layout_inline_in(
             inline,
@@ -70,6 +71,8 @@ pub(super) fn layout_inline_multicol(
             None,
             &mut local,
         );
+        flow.static_positions
+            .extend(local.static_positions.iter().copied());
     }
     if total_height <= 0.0 {
         return 0.0;

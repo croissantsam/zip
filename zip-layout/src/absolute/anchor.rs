@@ -234,6 +234,7 @@ fn measure(
         image_urls: &mut image_urls,
         svg: &mut svg,
         clamp: ClampFlow::default(),
+        static_positions: Vec::new(),
     };
     let inner_parent = ContentRect {
         x: parent.x,
