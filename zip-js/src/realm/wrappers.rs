@@ -48,6 +48,44 @@ pub(crate) fn document_root(node: NodeId) -> Option<NodeId> {
     .flatten()
 }
 
+/// Forgets the cached wrappers of the nodes under `root`, except `root`.
+///
+/// A frame document is parsed in the page realm before its frame realm opens,
+/// and the guard of its document wrapper reads named properties there, which
+/// wraps the first text nodes in the page realm. Those wrappers would keep the
+/// prototypes and the guards of the page, so the frame drops them when its own
+/// realm is ready and builds them again in the frame realm.
+pub(crate) fn forget_subtree_wrappers(root: NodeId) {
+    let nodes = crate::with_session(|session| {
+        let document = &session.document;
+        let mut nodes = Vec::new();
+        let mut stack = vec![root];
+        while let Some(current) = stack.pop() {
+            if document.node(current).is_none() {
+                continue;
+            }
+            if current != root {
+                nodes.push(current);
+            }
+            if let Some(node) = document.node(current) {
+                for child in node.children().iter().rev() {
+                    stack.push(*child);
+                }
+            }
+        }
+        nodes
+    })
+    .unwrap_or_default();
+    NODE_WRAPPERS.with(|cell| {
+        let mut wrappers = cell.borrow_mut();
+        for node in nodes {
+            if let Some(slot) = wrappers.get_mut(node.get() as usize) {
+                *slot = None;
+            }
+        }
+    });
+}
+
 /// Returns the context of the realm that owns `node`.
 ///
 /// A node of a frame document belongs to the realm of its frame and a node of

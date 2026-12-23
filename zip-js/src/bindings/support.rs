@@ -107,6 +107,12 @@ pub(crate) fn set_function(
     };
     object.set(scope, key.into(), function.into());
 }
+/// The attributes of an internal marker property of a wrapper: hidden from
+/// enumeration, writable and configurable.
+pub(crate) fn hidden_attribute() -> PropertyAttribute {
+    PropertyAttribute::DONT_ENUM
+}
+
 /// Adds a read-only accessor to an object, and its internal hidden alias.
 ///
 /// Internal code reads node and element properties through the hidden alias so

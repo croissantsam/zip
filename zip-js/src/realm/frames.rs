@@ -33,6 +33,9 @@ pub(crate) fn open_frame_realm<'s>(
     });
     let handle = Global::new(scope, context);
     FRAME_REALMS.with(|cell| cell.borrow_mut().push((root.get(), handle)));
+    // The document was parsed in the page realm; drop the child wrappers the
+    // page named-property guard made before the frame realm existed.
+    forget_subtree_wrappers(root);
     let installed = {
         let scope = &mut v8::ContextScope::new(scope, context);
         (|| -> Result<(), ScriptError> {
@@ -56,6 +59,8 @@ pub(crate) fn open_frame_realm<'s>(
             crate::wasm::install_lazy(scope)?;
             crate::xhr::install(scope)?;
             crate::events::install(scope)?;
+            crate::midi::install(scope)?;
+            crate::webcodecs::install(scope)?;
             crate::webvtt::install(scope)?;
             crate::webrtc::install_ice(scope)?;
             crate::interfaces::document_installed(scope);

@@ -56,6 +56,19 @@
   resolve in `src/style/js/values/core/env.ts` from the host geometry, as
   insets from the viewport edges, and are `0px` when hidden; the page module
   publishes the reader in the window state.
+- `Error.prototype.stack` is the accessor of the TC39 proposal: the realm
+  installs it from the native getter of a probe Error, its setter creates an
+  own data property (writable, enumerable, configurable) on the receiver and
+  ignores `Error.prototype` itself. `DOMException` and `QuotaExceededError`
+  delete the own `stack` accessor that V8 gives each Error instance, so only
+  the prototype accessor answers.
+- `ImageDecoder` (WebCodecs) and `MIDIMessageEvent` (Web MIDI) are minimal
+  interface objects installed after `Event`: `ImageDecoderInit.data` accepts an
+  `[AllowShared]` view, while `MIDIMessageEventInit.data` is a `Uint8Array`
+  without `[AllowShared]` and throws `TypeError` for a view over a shared or
+  growable buffer. `TextEncoder.encodeInto` rejects a destination view over a
+  growable `SharedArrayBuffer`, and a `BodyInit` rejects a resizable or growable
+  buffer before the bytes are read.
 - `document.location` is an alias of `window.location`: the Rust accessor reads
   and writes the realm global's `location`, and a frame document gets a direct
   getter and setter on the frame window when it is built. `document.location =

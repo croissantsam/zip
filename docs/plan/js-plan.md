@@ -600,3 +600,99 @@ do them one after the other. The WebAssembly part of pass 9 is independent
 and can run in parallel. The `rusty_v8` check and the weakref harness bridge
 are separate changes outside `zip-js`; do them first, because their outcome
 decides which `webidl/` and `js/` files stay in `gaps.md`.
+
+## Plan to finish `webidl/` at 100% (from the seventh pass, 2026-12-23)
+
+Baseline: 24 of 28 in-scope `webidl/` test files pass. Five files still fail:
+`DefineOwnProperty`, `GetOwnProperty`, `allow-resizable`, `allow-shared` and
+`DOMException-stack-accessor`. The area page says 23 pass / 5 fail while the
+table says 24 pass / 4 fail; fix that from a fresh run first.
+
+### Pass 8 — legacy platform objects, last cases (2 files)
+
+1. `legacy-platform-object/DefineOwnProperty.html` (3 fails) and
+   `legacy-platform-object/GetOwnProperty.html` (1 fail). Same cause: a
+   `DOMStringMap` Proxy must refuse a non-configurable data define, and
+   `Object.keys(select)` / indexed descriptors must come from the element
+   template, not the own wrapper accessors. Fix both in the named-property
+   layer (one place), not per case.
+2. Gate: both files, then `OwnPropertyKeys.html`, `Set.html`, and the `dom/`
+   named-access filter for regressions.
+3. Exit: both files pass whole; expectation lines removed from the run.
+
+### Pass 9 — `[AllowShared]` / `[AllowResizable]` buffer checks (2 files)
+
+1. `allow-resizable.html` (2 fails): `new Response(new Uint8Array(rab))` must
+   throw `TypeError` for a resizable `ArrayBuffer`, and
+   `TextEncoder.encodeInto` must throw for a growable `SharedArrayBuffer` (it
+   has `[AllowShared]` but not `[AllowResizable]`). Check the buffer kind before
+   reading bytes in the `Response` constructor and `encodeInto`.
+2. `allow-shared.https.html` (1 fail): `MIDIMessageEvent`'s `data` argument
+   must refuse a view over a `SharedArrayBuffer` (no `[AllowShared]`) with
+   `TypeError` before the native call. Add the shared-buffer brand check to the
+   argument reader of `MIDIMessageEventInit`.
+3. Gate: both files, then `webidl/ecmascript-binding` to catch argument-reader
+   regressions (`setter-argument`, `sequence-conversion`).
+4. Exit: both files pass whole; expectation lines removed from the run.
+
+### Pass 10 — `DOMException` `Error.prototype.stack` accessor (1 file)
+
+1. `es-exceptions/DOMException-stack-accessor.any.js` (7 fails) needs V8 to
+   expose `stack` as an accessor on `Error.prototype` instead of an own data
+   property on `Error` instances. This is a V8 / `rusty_v8` limit, not a
+   binding bug (`gaps.md`).
+2. Check in order:
+   - a V8 flag that enables the TC39 error-stack-accessor proposal in
+     `rusty_v8` 158.1.0; if one exists, set it in the realm flags and re-run
+     the file;
+   - a newer `rusty_v8` that wraps the proposal or the needed hooks; if yes,
+     plan the upgrade as its own change with full `js/`, `webidl/` and `dom/`
+     runs;
+   - if neither is possible, delete the failing checks' expectation line only
+     after the file is recorded in `docs/conformance/gaps.md` with the exact
+     V8 limit, so the remaining failure is an explained gap and not a silent
+     miss.
+3. Exit: either the file passes, or `gaps.md` names the V8 limit and the
+   expectation line matches a fresh run.
+
+### Pass 11 — convergence and record
+
+1. Run the full areas: `tests/tools/run-subdir.sh webidl` and
+   `tests/tools/run-subdir.sh js`, then regenerate the pages with
+   `tests/tools/conformance-pages.py` and compare with `--complete` against both
+   expectation files. The score on `docs/conformance/webidl.md` must match the
+   run (and the 23/24 inconsistency must be gone).
+2. Run the `dom/` regression subset for shared bindings (events, nodes, named
+   access, cross-realm) and update only the lines the run moves.
+3. Update `zip-js/agents/interfaces.md`, `window.md` and `realm-modules.md` for
+   every changed invariant.
+4. Workspace checks: `cargo fmt --all -- --check`,
+   `cargo clippy --workspace --all-targets -- -D warnings`,
+   `cargo test --workspace`, `cd zip-js && npm run verify`, and the two fast
+   suites (`url/`, html5lib).
+5. Stage only the files of this work (the tree holds uncommitted work from
+   another agent on conformance pages), commit with Conventional Commits and
+   push the branch.
+
+Exit: `webidl/` has 28 of 28 in-scope files passing, or every remaining line
+in the expectation file is an explained V8 gap in `gaps.md`.
+
+## Status after the eighth pass (2026-12-23): `webidl/` at 100 %
+
+Passes 8 to 10 are complete; `webidl/` has no failing test file.
+
+- Pass 8: `legacy-platform-object/DefineOwnProperty.html` (4/4) and
+  `GetOwnProperty.html` (3/3) pass. `DOMStringMap` is an object template with a
+  V8 named property handler instead of a JS `Proxy` (a proxy cannot ignore
+  `configurable: false` on define). Wrapper template accessors and internal
+  markers are non-enumerable, and the select indexed handler has an enumerator.
+- Pass 9: `allow-resizable.html` (2/2) and `allow-shared.https.html` (1/1)
+  pass. `BodyInit` and `TextEncoder.encodeInto` reject resizable/growable
+  buffers; `MIDIMessageEventInit.data` rejects shared-buffer views.
+- Pass 10: `DOMException-stack-accessor.any.js` (9/9) passes. V8 158 defines
+  `stack` as an own accessor on every Error instance; the realm installs the
+  TC39 `Error.prototype.stack` accessor from the native getter, and
+  `DOMException` drops its own accessor.
+- Full run: `webidl/` 48 files, 46 pass, 0 fail, 2 skip; 511 of 511 checks
+  pass. The score is 28 of 28 test files (28 pass, 0 fail, 0 skip, 0 not run).
+  The expectation file keeps only the two support-file skips.

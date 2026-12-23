@@ -393,6 +393,15 @@ zipHost.__zipSelectSetIndexed = function (select: El, key: string, value: unknow
   }
 } as unknown as (...args: unknown[]) => unknown;
 
+zipHost.__zipSelectIndexedKeys = function (select: El) {
+  var options = optionElements(select);
+  var keys = [];
+  for (var index = 0; index < options.length; index++) {
+    keys.push(index);
+  }
+  return keys;
+} as unknown as (...args: unknown[]) => unknown;
+
 zipHost.__zipSelectNamedGet = function (select: El, key: string) {
   return selectHook(select, key, true, false);
 } as unknown as (...args: unknown[]) => unknown;

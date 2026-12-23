@@ -80,7 +80,12 @@ pub(crate) fn created(
 ) {
     if !active() && options.is_null_or_undefined() {
         if html_namespace && let Some(key) = string(scope, "__zipDefaultRegistry") {
-            let _ = element.set(scope, key.into(), owner.into());
+            let _ = element.define_own_property(
+                scope,
+                key.into(),
+                owner.into(),
+                crate::bindings::hidden_attribute(),
+            );
         }
         return;
     }
@@ -154,7 +159,12 @@ fn host_create(
     };
     let object = node_object(scope, node);
     if let Some(owner_key) = string(scope, "__zipOwner") {
-        let _ = object.set(scope, owner_key.into(), document.into());
+        let _ = object.define_own_property(
+            scope,
+            owner_key.into(),
+            document.into(),
+            crate::bindings::hidden_attribute(),
+        );
     }
     realm::remember_owner_document(node, root);
     return_value.set(object.into());

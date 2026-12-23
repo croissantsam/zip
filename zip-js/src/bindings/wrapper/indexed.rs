@@ -170,6 +170,36 @@ pub(crate) fn select_indexed_query(
     Intercepted::kYes
 }
 
+/// Lists the supported indexed properties of a select.
+pub(crate) fn select_indexed_enumerator(
+    scope: &mut PinScope<'_, '_>,
+    arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, v8::Array>,
+) {
+    let holder = arguments.holder();
+    let context = holder
+        .get_creation_context(scope)
+        .unwrap_or_else(|| scope.get_current_context());
+    let global = context.global(scope);
+    let Some(helper) = crate::js_modules::lookup(scope, "__zipSelectIndexedKeys") else {
+        return_value.set(v8::Array::new(scope, 0));
+        return;
+    };
+    if !helper.is_function() {
+        return_value.set(v8::Array::new(scope, 0));
+        return;
+    }
+    let function = helper.cast::<Function>();
+    let result = function.call(scope, global.into(), &[holder.into()]);
+    if let Some(value) = result
+        && let Some(object) = value.to_object(scope)
+    {
+        return_value.set(object.cast::<v8::Array>());
+        return;
+    }
+    return_value.set(v8::Array::new(scope, 0));
+}
+
 /// Returns the descriptor of one indexed property of a select.
 pub(crate) fn select_indexed_descriptor(
     scope: &mut PinScope<'_, '_>,

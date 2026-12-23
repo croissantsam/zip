@@ -172,7 +172,12 @@ pub(crate) fn remember_owner(
         return;
     }
     if let Some(key) = string(scope, "__zipOwner") {
-        object.set(scope, key.into(), receiver.into());
+        object.define_own_property(
+            scope,
+            key.into(),
+            receiver.into(),
+            crate::bindings::support::hidden_attribute(),
+        );
     }
     if let Some(created) = node_from_object(scope, object) {
         crate::realm::remember_owner_document(created, document);

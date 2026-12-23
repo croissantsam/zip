@@ -48,7 +48,12 @@ pub(crate) fn element_get_content(
     if let Some(fragment) = contents {
         let object = node_object(scope, fragment);
         if let Some(key) = string(scope, "__zipIsTemplateContents") {
-            object.set(scope, key.into(), v8::Boolean::new(scope, true).into());
+            object.define_own_property(
+                scope,
+                key.into(),
+                v8::Boolean::new(scope, true).into(),
+                crate::bindings::support::hidden_attribute(),
+            );
         }
         // The content fragment of a template belongs to the template-contents
         // owner document of the document that holds the template. An explicit
@@ -64,7 +69,12 @@ pub(crate) fn element_get_content(
         {
             let owner = super::super::document::document_object_for(scope, inert);
             if let Some(key) = string(scope, "__zipOwner") {
-                object.set(scope, key.into(), owner.into());
+                object.define_own_property(
+                    scope,
+                    key.into(),
+                    owner.into(),
+                    crate::bindings::support::hidden_attribute(),
+                );
             }
         }
         return_value.set(object.into());

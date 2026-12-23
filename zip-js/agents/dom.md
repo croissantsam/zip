@@ -102,7 +102,18 @@
   `a`, `area` and `form` reject it. `form` also has `rel` reflection.
   `DOMImplementation` exists, and `hasFeature`
   returns true for every argument, as the DOM standard now says.
-- `Element.dataset` is a live `DOMStringMap` over the `data-*` attributes.
+- `Element.dataset` is a live `DOMStringMap` over the `data-*` attributes. The
+  map is an object template with a V8 named property handler (`dataset.rs`), not
+  a JavaScript `Proxy`: a proxy cannot ignore `configurable: false` on a data
+  define, which WebIDL asks of a named property setter. The named helpers live
+  on the realm host (`__zipDatasetGet`, `Has`, `Keys`, `Descriptor`, `Set`,
+  `Define`, `Delete`).
+- Wrapper template accessors are non-enumerable, and the internal markers of
+  a wrapper (`__node`, `__zipOwner`, `__zipDefaultRegistry`, the hidden aliases
+  and `constructor`, `setAttribute`, `getAttribute`) are non-enumerable own
+  properties, so `Object.keys(element)` reports only indexed and named
+  properties. The select-element indexed handler has an enumerator
+  (`__zipSelectIndexedKeys` returns the indices as numbers).
 - A processing instruction keeps no attribute table: its attributes are a view
   of its `data`, parsed on each read and written back on each change. A clone
   copies the data, so it copies the attributes too.

@@ -290,6 +290,11 @@ const CLASSES: &str = r#"
     return encodeUtf8(input === undefined ? '' : String(input));
   };
   TextEncoder.prototype.encodeInto = function encodeInto(source, destination) {
+    var buffer = destination !== null && destination !== undefined ? destination.buffer : undefined;
+    if (buffer !== null && buffer !== undefined &&
+        (buffer.growable === true || buffer.resizable === true)) {
+      throw new TypeError('The destination view is backed by a growable SharedArrayBuffer');
+    }
     var bytes = encodeUtf8(source === undefined ? '' : String(source));
     var room = Math.min(destination.length, bytes.length);
     for (var index = 0; index < room; index++) {

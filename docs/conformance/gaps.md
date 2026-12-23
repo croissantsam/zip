@@ -401,10 +401,10 @@ Zip is in development. These gaps are work in progress, not technical debt.
   `FinalizationRegistry.prototype.cleanupSome`, so the optional weakref cases
   that call it stay failed; `--expose-gc` is now set for the realm, and
   `finalizationregistry-cleanupCallback-gets-a-microtask.optional.any.js` passes.
-  V8 in this build keeps `stack` as an own data property on `Error` instead of
-  the `Error.prototype.stack` accessor, so
+  The realm emulates the TC39 `Error.prototype.stack` proposal from the
+  native getter of a probe Error, so
   `webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js`
-  keeps 5 failing checks. `GetIncumbentContext` is not wrapped by `rusty_v8`,
+  passes and `webidl/` passes all 28 test files. `GetIncumbentContext` is not wrapped by `rusty_v8`,
   so the promise reaction in `js/builtins/Promise-incumbent-global.sub.html`
   still uses the realm that created the promise; the `postMessage` event
   `origin` now reports the caller realm instead of `targetOrigin`.

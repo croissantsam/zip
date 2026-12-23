@@ -52,6 +52,7 @@ pub(crate) fn clear_realm() {
     SESSION.clear_active();
     SERVICES.clear_active();
     named::clear();
+    crate::dataset::clear();
     crate::js_modules::clear();
     es_modules::clear();
     net::clear();

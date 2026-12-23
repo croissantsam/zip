@@ -126,7 +126,12 @@ pub(crate) fn document_adopt_node(
                 if let Some(key) = string(scope, "__zipOwner") {
                     for fragment in contents {
                         let wrapper = node_object(scope, fragment);
-                        wrapper.set(scope, key.into(), inert_object.into());
+                        wrapper.define_own_property(
+                            scope,
+                            key.into(),
+                            inert_object.into(),
+                            crate::bindings::support::hidden_attribute(),
+                        );
                     }
                 }
             }

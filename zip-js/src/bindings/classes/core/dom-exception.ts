@@ -12,8 +12,11 @@ export function DOMException(this: unknown, message?: unknown, name?: unknown): 
   var error = Reflect.construct(Error, [], new.target) as object;
   // `Error` writes an own `message` only when it gets one; keep the slot
   // empty so the prototype getter answers and the instance has no own key.
+  // V8 also defines an own `stack` accessor on every Error instance; the
+  // standard puts it on `Error.prototype`, so DOMException drops its own.
   try {
     delete (error as { message?: unknown }).message;
+    delete (error as { stack?: unknown }).stack;
   } catch (ignored) {}
   STATES.set(error, { message: text, name: label, code: 0 });
   var code = CODES[label];
@@ -158,7 +161,52 @@ export function installQuotaExceededError(): void {
   });
 }
 
+/// Installs the `Error.prototype.stack` accessor of the TC39 proposal.
+///
+/// V8 158 defines `stack` as an own accessor of every Error instance and puts
+/// no accessor on `Error.prototype`. The standard puts one accessor on the
+/// prototype: its getter formats the stack of an error object and its setter
+/// installs an own data property, except on `Error.prototype` itself.
+function installErrorStackAccessor(): void {
+  var probe = new Error('probe');
+  var own = Object.getOwnPropertyDescriptor(probe, 'stack');
+  var nativeGetter =
+    own !== undefined && typeof own.get === 'function'
+      ? (own.get as (this: unknown) => unknown)
+      : null;
+  function getStack(this: unknown): unknown {
+    if (this === null || (typeof this !== 'object' && typeof this !== 'function')) {
+      throw new TypeError('Illegal invocation');
+    }
+    if (nativeGetter === null) {
+      return undefined;
+    }
+    return nativeGetter.call(this);
+  }
+  function setStack(this: unknown, value: unknown): void {
+    if (this === null || (typeof this !== 'object' && typeof this !== 'function')) {
+      throw new TypeError('Illegal invocation');
+    }
+    if (this === Error.prototype) {
+      return;
+    }
+    Object.defineProperty(this, 'stack', {
+      value: value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  Object.defineProperty(Error.prototype, 'stack', {
+    get: getStack,
+    set: setStack,
+    enumerable: false,
+    configurable: true,
+  });
+}
+
 export function installDOMException(): void {
+  installErrorStackAccessor();
   var target = DOMException as unknown as {
     prototype: unknown;
   };

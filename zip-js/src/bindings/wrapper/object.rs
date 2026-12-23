@@ -37,8 +37,8 @@ fn template_getter(
     let Some(key) = string(scope, name) else {
         return;
     };
-    let configuration =
-        AccessorConfiguration::new(getter).property_attribute(PropertyAttribute::READ_ONLY);
+    let configuration = AccessorConfiguration::new(getter)
+        .property_attribute(PropertyAttribute::READ_ONLY | PropertyAttribute::DONT_ENUM);
     template.set_accessor_with_configuration(key.into(), configuration);
     let hidden = format!("__zip${name}");
     let Some(hidden_key) = string(scope, &hidden) else {
@@ -78,7 +78,10 @@ fn template_hidden_getter_setter(
     let Some(hidden_key) = string(scope, &hidden) else {
         return;
     };
-    template.set_accessor_with_setter(hidden_key.into(), getter, setter);
+    let configuration = AccessorConfiguration::new(getter)
+        .setter(setter)
+        .property_attribute(PropertyAttribute::DONT_ENUM);
+    template.set_accessor_with_configuration(hidden_key.into(), configuration);
 }
 
 /// Adds a read-write accessor to a wrapper template, and its hidden alias.
@@ -92,13 +95,40 @@ fn template_getter_setter(
     let Some(key) = string(scope, name) else {
         return;
     };
-    template.set_accessor_with_setter(key.into(), getter, setter);
+    let configuration = AccessorConfiguration::new(getter)
+        .setter(setter)
+        .property_attribute(PropertyAttribute::DONT_ENUM);
+    template.set_accessor_with_configuration(key.into(), configuration);
     let hidden = format!("__zip${name}");
     let Some(hidden_key) = string(scope, &hidden) else {
         return;
     };
-    template.set_accessor_with_setter(hidden_key.into(), getter, setter);
+    let hidden_configuration = AccessorConfiguration::new(getter)
+        .setter(setter)
+        .property_attribute(PropertyAttribute::DONT_ENUM);
+    template.set_accessor_with_configuration(hidden_key.into(), hidden_configuration);
     template_mark_builtin(scope, template, name);
+}
+
+/// Adds a method to a wrapper object without making it enumerable.
+fn set_hidden_function(
+    scope: &mut PinScope<'_, '_>,
+    object: Local<'_, Object>,
+    name: &str,
+    callback: impl MapFnTo<v8::FunctionCallback>,
+) {
+    let Some(key) = string(scope, name) else {
+        return;
+    };
+    let Some(function) = v8::Function::new(scope, callback) else {
+        return;
+    };
+    object.define_own_property(
+        scope,
+        key.into(),
+        function.into(),
+        PropertyAttribute::DONT_ENUM,
+    );
 }
 
 /// Marks an accessor of a template as a built-in property.
@@ -167,6 +197,7 @@ fn wrapper_template<'s>(
             .getter(select_indexed_getter)
             .setter(select_indexed_setter)
             .query(select_indexed_query)
+            .enumerator(select_indexed_enumerator)
             .definer(select_indexed_definer)
             .descriptor(select_indexed_descriptor);
         template.set_indexed_property_handler(indexed);
@@ -350,7 +381,10 @@ pub(crate) fn build_node_object<'s>(
         .unwrap_or_else(|| Object::new(scope));
     if let Some(key) = string(scope, "__node") {
         let id = v8::Number::new(scope, f64::from(node.get())).into();
-        object.set(scope, key.into(), id);
+        let attributes = PropertyAttribute::READ_ONLY
+            | PropertyAttribute::DONT_ENUM
+            | PropertyAttribute::DONT_DELETE;
+        object.define_own_property(scope, key.into(), id, attributes);
     }
     if let Some(kind) = kind {
         if let Some(prototype) = prototype(scope, kind) {
@@ -374,7 +408,12 @@ pub(crate) fn build_node_object<'s>(
             }
             && !interface.is_null_or_undefined()
         {
-            object.set(scope, constructor.into(), interface);
+            object.define_own_property(
+                scope,
+                constructor.into(),
+                interface,
+                PropertyAttribute::DONT_ENUM,
+            );
             let is_svg = namespace.as_deref() == Some("http://www.w3.org/2000/svg");
             let is_mathml = namespace.as_deref() == Some("http://www.w3.org/1998/Math/MathML");
             let is_html_option = namespace.as_deref() == Some("http://www.w3.org/1999/xhtml")
@@ -404,8 +443,8 @@ pub(crate) fn build_node_object<'s>(
                 object.set_prototype(scope, proto_object.into());
             }
         }
-        set_function(scope, object, "setAttribute", element_set_attribute);
-        set_function(scope, object, "getAttribute", element_get_attribute);
+        set_hidden_function(scope, object, "setAttribute", element_set_attribute);
+        set_hidden_function(scope, object, "getAttribute", element_get_attribute);
     }
     crate::bindings::guard_dom_object(scope, object);
     object

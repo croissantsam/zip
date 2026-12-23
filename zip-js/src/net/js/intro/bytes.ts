@@ -266,6 +266,17 @@ export function toBodyBytes(body: unknown): Uint8Array | null {
   if (body === null || body === undefined) {
     return null;
   }
+  // A BodyInit is a BufferSource without [AllowResizable]: a resizable
+  // ArrayBuffer or a growable SharedArrayBuffer throws TypeError.
+  if (isArrayBufferValue(body) || ArrayBuffer.isView(body)) {
+    var buffer = isArrayBufferValue(body)
+      ? (body as ArrayBuffer)
+      : (body as ArrayBufferView).buffer;
+    var sizes = buffer as unknown as { resizable?: boolean; growable?: boolean };
+    if (sizes.resizable === true || sizes.growable === true) {
+      throw new TypeError('The body source is a resizable buffer');
+    }
+  }
   if (typeof body === 'string') {
     return encodeUtf8(body);
   }
