@@ -207,8 +207,11 @@ export function Request(this: object, input: unknown, init?: RequestInitLike | n
     }
   }
   // A referrer URL with another origin than the page becomes the client
-  // itself, as the standard says.
-  if (referrer !== '' && referrer !== 'no-referrer') {
+  // itself, as the standard says. A worklet module import keeps the URL of
+  // its importer, which can be cross-origin to the page.
+  var keepWorkletReferrer =
+    (init as unknown as Record<string, unknown>)['__zipWorkletReferrer'] === true;
+  if (!keepWorkletReferrer && referrer !== '' && referrer !== 'no-referrer') {
     var referrerOrigin = null;
     var pageOrigin = null;
     try {

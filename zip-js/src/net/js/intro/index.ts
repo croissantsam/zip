@@ -176,6 +176,7 @@ import { fetch } from './fetch-core';
     init: FetchInitBag | null | undefined,
     check: ((url: string) => unknown) | null | undefined,
     destination?: string,
+    exactReferrer?: boolean,
   ) {
     var dest = typeof destination === 'string' && destination !== '' ? destination : 'script';
     var base =
@@ -192,29 +193,37 @@ import { fetch } from './fetch-core';
     var pageHref = pageOriginString();
     var siteHint = '';
     function step(url: string, hops: number): Promise<ResponseLike> {
-      return fetchInternal(url, options, true, false, 'none', undefined, true, dest, siteHint).then(
-        function (response: ResponseLike) {
-          if (response.status >= 300 && response.status <= 399) {
-            if (hops >= 20) throw new TypeError('Failed to fetch');
-            var location = response.headers.get('location');
-            if (!location) throw new TypeError('Failed to fetch');
-            var next = new URL(location, url).href;
-            if (next.indexOf('http:') !== 0 && next.indexOf('https:') !== 0) {
-              throw new TypeError('Failed to fetch');
-            }
-            if (typeof check === 'function' && check(next) === false) {
-              throw new TypeError('Failed to fetch');
-            }
-            siteHint = nextSite(
-              siteHint === '' ? fetchSite(pageHref, base) : siteHint,
-              pageHref,
-              next,
-            );
-            return step(next, hops + 1);
+      return fetchInternal(
+        url,
+        options,
+        true,
+        exactReferrer === true,
+        'none',
+        undefined,
+        true,
+        dest,
+        siteHint,
+      ).then(function (response: ResponseLike) {
+        if (response.status >= 300 && response.status <= 399) {
+          if (hops >= 20) throw new TypeError('Failed to fetch');
+          var location = response.headers.get('location');
+          if (!location) throw new TypeError('Failed to fetch');
+          var next = new URL(location, url).href;
+          if (next.indexOf('http:') !== 0 && next.indexOf('https:') !== 0) {
+            throw new TypeError('Failed to fetch');
           }
-          return response;
-        },
-      );
+          if (typeof check === 'function' && check(next) === false) {
+            throw new TypeError('Failed to fetch');
+          }
+          siteHint = nextSite(
+            siteHint === '' ? fetchSite(pageHref, base) : siteHint,
+            pageHref,
+            next,
+          );
+          return step(next, hops + 1);
+        }
+        return response;
+      });
     }
     return step(base, 0);
   } as unknown as (...args: unknown[]) => unknown;
