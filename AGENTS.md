@@ -290,25 +290,6 @@ the same branch-only CI path:
 A job that runs only on another event combines that event with the manual
 selection, as `conformance-wpt-longtail` does with `schedule`.
 
-## CSS reftest work loop
-
-For CSS work only (`zip-style`, `zip-layout`, `zip-paint` and `css/` reftests),
-use this loop:
-
-- Test one case first with `cargo run -q -p zip-wpt-reftest --example dump --
-  css/...`, where the path is relative to `tests/wpt`. It writes
-  `/tmp/dump-test.ppm` and `/tmp/dump-ref.ppm` and prints the pixel difference.
-- Test one subfolder scope with `tests/tools/run-subdir.sh css/css-grid`, which
-  runs the harness and the reftest on that scope and compares both. Use focused
-  filters such as `--filter css/css-grid` and `--filter css/css-align` (about
-  one minute each) to check for regressions. Do not run the full reftest until
-  the end.
-- Parallelize independent research and test analysis with subagents. Keep
-  their edits in separate files.
-- Never edit `tests/wpt`; record expectation changes and update
-  `docs/conformance/README.md` and `docs/plan/first-paint-plan.md` from the final
-  full run.
-
 ## Conformance status
 
 `docs/conformance/` holds the record. `README.md` is the index: the global
