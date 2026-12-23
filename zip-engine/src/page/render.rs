@@ -7,14 +7,31 @@ use std::time::Instant;
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
 use zip_layout::{FontSet, Layout};
-use zip_paint::{GifAnimation, RgbaImage};
+use zip_paint::{AvifAnimation, GifAnimation, RgbaImage};
 
-/// The layout, fonts, still images and GIF animations of one render.
+/// One animated image of a page, selected by the paint time.
+#[derive(Clone)]
+enum ImageAnimation {
+    Gif(Arc<GifAnimation>),
+    Avif(Arc<AvifAnimation>),
+}
+
+impl ImageAnimation {
+    /// Returns the frame shown at one page time.
+    fn frame_at(&self, milliseconds: u64) -> Option<RgbaImage> {
+        match self {
+            Self::Gif(animation) => animation.frame_at(milliseconds),
+            Self::Avif(animation) => animation.frame_at(milliseconds),
+        }
+    }
+}
+
+/// The layout, fonts, still images and animations of one render.
 type RenderInputs = (
     Layout,
     FontSet,
     HashMap<String, Arc<RgbaImage>>,
-    HashMap<String, Arc<GifAnimation>>,
+    HashMap<String, ImageAnimation>,
 );
 
 /// The layout and decoded resources of the last render of a page.
@@ -26,7 +43,7 @@ pub(crate) struct RenderCache {
     pub(crate) layout: Layout,
     pub(crate) fonts: FontSet,
     pub(crate) images: HashMap<String, Arc<RgbaImage>>,
-    animations: HashMap<String, Arc<GifAnimation>>,
+    animations: HashMap<String, ImageAnimation>,
 }
 
 /// The largest canvas height, in device pixels, that [`Page::render_full`]
@@ -139,7 +156,7 @@ impl Page {
     fn layout_and_images(&self) -> RenderInputs {
         let mut fonts = self.fonts.borrow().clone();
         let mut images = HashMap::new();
-        let mut animations: HashMap<String, Arc<GifAnimation>> = HashMap::new();
+        let mut animations: HashMap<String, ImageAnimation> = HashMap::new();
         let mut sizes = HashMap::new();
         let mut svg_sources: HashMap<String, Vec<u8>> = HashMap::new();
         let mut resolved = None;
@@ -202,9 +219,11 @@ impl Page {
                         let content = content_hash(&bytes);
                         let animation =
                             if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-                                zip_paint::decode_gif_animation(&bytes).map(Arc::new)
+                                zip_paint::decode_gif_animation(&bytes)
+                                    .map(|animation| ImageAnimation::Gif(Arc::new(animation)))
                             } else {
-                                None
+                                zip_paint::decode_avif_animation(&bytes)
+                                    .map(|animation| ImageAnimation::Avif(Arc::new(animation)))
                             };
                         let svg_key = format!("s:{url}#{content:016x}");
                         let bitmap_key = format!("b:{url}#{content:016x}");

@@ -17,6 +17,10 @@ one geometry produces the same pixels in any host.
   its logical screen and its frames; `GifAnimation::frame_at(milliseconds)`
   composes and returns the RGBA frame shown at that page time. `decode_image`
   returns the first frame of a GIF, as for a still image.
+- `decode_avif_animation(data) -> Option<AvifAnimation>`: reads the timed track
+  of an `avis` image sequence; `AvifAnimation::frame_at(milliseconds)` decodes
+  and returns the RGBA frame shown at that page time. `decode_image` returns
+  the first frame of a still or animated AVIF.
 
 ## Invariants
 
@@ -114,6 +118,16 @@ would paint over it, which CSS would not do.
   NETSCAPE2.0 loop count of 0 repeats forever; an absent extension plays the
   animation once and holds the last frame. The caps are 1,024 frames, a
   16,777,216 pixel logical screen and 67,108,864 decoded frame pixels.
+- AVIF: the `heifer` crate (`default-features = false`, feature `avif`, one
+  dependency for the ISOBMFF container, AV1 and 8-bit sRGB) decodes still
+  images and sequences. The file must carry an `avif` or `avis` `ftyp` brand.
+  A still uses the primary image; an `avis` file reads its main `moov` track,
+  rounds each frame duration to whole milliseconds with a 1 ms floor, wraps at
+  the total duration when the edit list repeats forever and holds the last
+  frame otherwise. The caps are 4,096 frames, a 16,777,216 pixel image and one
+  decoder thread. The `lsel` property with `layer_id = 0xffff` is accepted.
+  Malformed or unsupported files return `None`, including alpha auxiliary
+  items, grids and transforms outside what `heifer` supports.
 - Images and any font other than Ahem are not painted.
 
 ## Performance and memory
@@ -125,7 +139,8 @@ it, and report both time and memory.
 
 ## Dependencies
 
-`zip-base` for `ViewportSize` and `zip-layout` for `Layout` and `BlockBox`.
+`zip-base` for `ViewportSize`, `zip-layout` for `Layout` and `BlockBox`, and
+`heifer` (pure Rust) for AVIF/AV1 decoding.
 Never depend on `zip-dom`, `zip-engine`, `zip-ffi` or shell code: the painter
 never reaches a document.
 

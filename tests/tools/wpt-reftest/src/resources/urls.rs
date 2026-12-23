@@ -141,6 +141,7 @@ fn supported_extension(path: &Path) -> bool {
             | "jpeg"
             | "ico"
             | "gif"
+            | "avif"
             | "ttf"
             | "otf"
             | "woff"

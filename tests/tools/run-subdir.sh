@@ -88,9 +88,10 @@ run_harness() {
 }
 
 run_reftest() {
-  # gif/ holds its reftest directly in the area root, so the scope `gif/` is
-  # the whole area; other areas with reftests keep the direct guard.
-  if [ "$direct" -eq 1 ] && [ "$area" != "gif" ]; then
+  # gif/ and avif/ hold their reftests directly in the area root, so the
+  # scope `gif/` or `avif/` is the whole area; other areas with reftests keep
+  # the direct guard.
+  if [ "$direct" -eq 1 ] && [ "$area" != "gif" ] && [ "$area" != "avif" ]; then
     return 0
   fi
   local expectations="$1"
@@ -136,6 +137,7 @@ fi
 
 # Reftests share an area with the harness: css, mathml, svg and webvtt.
 case "$area" in
+  avif) run_reftest "tests/zip-expectations/wpt.avif-reftest.expectations" ;;
   css) run_reftest "tests/zip-expectations/wpt.reftest.expectations" ;;
   gif) run_reftest "tests/zip-expectations/wpt.gif-reftest.expectations" ;;
   mathml) run_reftest "tests/zip-expectations/wpt.mathml-reftest.expectations" ;;

@@ -42,7 +42,9 @@ mod text;
 mod tile;
 mod transform;
 
-pub use decode::{GifAnimation, decode_gif_animation, decode_image};
+pub use decode::{
+    AvifAnimation, GifAnimation, decode_avif_animation, decode_gif_animation, decode_image,
+};
 pub use image::RgbaImage;
 pub use playback::paint_display_list;
 pub use record::record;

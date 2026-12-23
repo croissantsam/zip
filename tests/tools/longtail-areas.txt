@@ -188,7 +188,6 @@ webrtc-identity
 apng
 audio-session
 autoplay-policy-detection
-avif
 badging
 bluetooth
 ecmascript

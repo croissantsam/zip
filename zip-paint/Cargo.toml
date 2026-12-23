@@ -11,6 +11,7 @@ zip-gfx = { path = "../zip-gfx" }
 zip-layout = { path = "../zip-layout" }
 png = "0.17"
 zune-jpeg = "0.5.15"
+heifer = { version = "1.9.0", default-features = false, features = ["avif"] }
 
 [lints]
 workspace = true

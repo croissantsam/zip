@@ -76,6 +76,7 @@ pub(super) fn content_type(file: &Path) -> &'static str {
         Some("wasm") => "application/wasm",
         Some("txt") => "text/plain",
         Some("gif") => "image/gif",
+        Some("avif") => "image/avif",
         Some("png") => "image/png",
         Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("bmp") => "image/bmp",

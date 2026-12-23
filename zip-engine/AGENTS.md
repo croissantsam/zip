@@ -183,9 +183,10 @@ part of the embedding API yet. DOM documents stay private to pages.
   Layout types stay private.
 - `Page::render` hands the layout to `zip-paint`, which owns the canvas and the
   box painter. See `zip-paint/AGENTS.md`. The render cache keeps the decoded
-  still images and the GIF animations of the document; each render composes
-  the animated frame for the requested time, so a later time never reuses an
-  earlier frame. There is no wall-clock time and no real-time animation loop.
+  still images and the GIF and AVIF animations of the document; each render
+  composes or decodes the animated frame for the requested time, so a later
+  time never reuses an earlier frame. There is no wall-clock time and no
+  real-time animation loop.
 - `EngineIce` (in `ice.rs`) implements the `IceBridge` trait over
   `zip_net::ice::IceNetwork`. One bridge belongs to one realm; the page pump
   drains its events one per step. It owns no public API and never crosses

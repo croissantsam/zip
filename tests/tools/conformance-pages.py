@@ -82,6 +82,7 @@ if GLOBAL is None:
 # Results files that hold the full area run, per area. An area may have several
 # (the harness and the reftest runner own different files).
 SOURCES = {
+    "avif": [("reftests", "wpt.avif.reftest.results")],
     "css": [("reftests", "wpt.reftest.results"), ("testharness", "wpt.css.results")],
     "gif": [("reftests", "wpt.gif.reftest.results")],
     "html": [("testharness", "wpt.html.results")],
@@ -106,6 +107,7 @@ SOURCES = {
 
 # Areas that the dedicated CI jobs own, so their pages name the job.
 DEDICATED_JOBS = {
+    "avif": "conformance-wpt-areas",
     "html": "conformance-wpt-html",
     "css": "conformance-wpt-css",
     "gif": "conformance-wpt-areas",
@@ -325,6 +327,7 @@ def expectation_files(area):
         and (
             name == f"wpt.{slug(area)}.expectations"
             or (area == "css" and name == "wpt.reftest.expectations")
+            or (area == "avif" and name == "wpt.avif-reftest.expectations")
             or (area == "gif" and name == "wpt.gif-reftest.expectations")
             or (area == "url" and name == "wpt.url-harness.expectations")
             or (area == "mathml" and name == "wpt.mathml-reftest.expectations")

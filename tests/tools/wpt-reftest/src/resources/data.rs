@@ -42,6 +42,7 @@ pub(crate) fn data_url_bytes(url: &str) -> Option<Vec<u8>> {
         media,
         "image/png"
             | "image/gif"
+            | "image/avif"
             | "image/jpeg"
             | "image/jpg"
             | "image/x-icon"

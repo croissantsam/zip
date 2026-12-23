@@ -60,6 +60,9 @@ if [ "$area" != "conformance-checkers" ]; then
 fi
 
 case "$area" in
+  avif)
+    merge_and_compare reftest "tests/zip-expectations/wpt.avif-reftest.expectations" &&
+      ran=$((ran + 1)) ;;
   css)
     merge_and_compare reftest "tests/zip-expectations/wpt.reftest.expectations" &&
       ran=$((ran + 1)) ;;
@@ -92,6 +95,7 @@ if [ "$ran" -eq 0 ]; then
   expectations=( "tests/zip-expectations/wpt.${base}.expectations" )
   case "$area" in
     url) expectations+=( "tests/zip-expectations/wpt.url.expectations" "tests/zip-expectations/wpt.url-harness.expectations" ) ;;
+    avif) expectations+=( "tests/zip-expectations/wpt.avif-reftest.expectations" ) ;;
     css) expectations+=( "tests/zip-expectations/wpt.reftest.expectations" ) ;;
     gif) expectations+=( "tests/zip-expectations/wpt.gif-reftest.expectations" ) ;;
     mathml) expectations+=( "tests/zip-expectations/wpt.mathml-reftest.expectations" ) ;;

@@ -15,6 +15,19 @@ Zip is in development. These gaps are work in progress, not technical debt.
   chosen from the page time the host passes to `Page::render_at`; the engine
   has no real-time animation loop.
 
+- AVIF (`avif/`): the pure-Rust `heifer` crate decodes still images, image
+  sequences and the `lsel` property (`layer_id = 0xffff` accepted). The
+  decoder runs with one thread, a 16,777,216 pixel image cap and a 4,096 frame
+  cap; each frame duration is rounded to whole milliseconds with a 1 ms floor.
+  The pinned `avif/` cases cover a uniform green still with `lsel` and a
+  two-color 1,801-frame sequence shown at 1,000 ms. AVIF alpha auxiliary
+  items, derived-image grids, `irot`/`imir`/`clap` transforms, gain maps,
+  10/12-bit and non-sRGB color, and malformed files have no pinned WPT case
+  in the area. `image-rendering: crisp-edges` is not implemented, which these
+  uniform-color pairs cannot observe. The engine has no real-time animation
+  loop; the frame comes from the page time the host passes to
+  `Page::render_at`.
+
 - Accessibility has no tree and no platform mapping. The engine exposes no
   computed role and no accessible object; the `test_driver.get_computed_role`
   bridge in `harness.js` computes a role string in the harness for the script
@@ -194,7 +207,7 @@ Zip is in development. These gaps are work in progress, not technical debt.
   against itself. A comparison of two uniform images is a skip, never a pass:
   it would prove nothing. The engine paints a white canvas and, for every block
   box, its background, its gradient, its border, its corner radius, its shadow
-  and its outline; it decodes PNG, JPEG, ICO and animated GIF resources and
+  and its outline; it decodes PNG, JPEG, ICO, AVIF and animated GIF resources and
   paints `img`
   content with `width`/`height`, `object-fit` and `object-position` and CSS
   `background-image` tiles with `background-size`, `background-position`,

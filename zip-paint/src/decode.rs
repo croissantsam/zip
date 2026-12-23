@@ -7,7 +7,10 @@
 
 use crate::RgbaImage;
 
+mod avif;
 mod gif;
+pub use avif::{AvifAnimation, decode_avif_animation};
+use avif::{decode_avif, is_avif};
 use gif::decode_gif;
 pub use gif::{GifAnimation, decode_gif_animation};
 
@@ -26,6 +29,8 @@ pub fn decode_image(data: &[u8]) -> Option<RgbaImage> {
         decode_ico(data)
     } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
         decode_gif(data)
+    } else if is_avif(data) {
+        decode_avif(data)
     } else {
         None
     }
