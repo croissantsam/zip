@@ -29,6 +29,7 @@ mod abort;
 mod animations;
 mod attrs;
 mod audio;
+mod audio_session;
 mod autoplay;
 mod badging;
 mod bindings;

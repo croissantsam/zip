@@ -43,6 +43,11 @@ answers in `src/media_capabilities/answer.ts`, installed after `netinfo`),
 the policy allows media elements and `AudioContext` objects because Zip has no
 autoplay restriction or user-activation gate, installed after `media_capabilities`
 in page and frame realms only),
+`audio_session` (`AudioSession` and `navigator.audioSession` with one instance
+per realm, a recorded `type` defaulting to `"auto"`, a fixed `state` of
+`"inactive"` and an `onstatechange` handler; no audio session host, so
+`statechange` never fires; installed after `autoplay` in page and frame realms
+only),
 `frame` (the
 `iframe` document, its window, its
 `load` and its `pagehide`/`unload`), `window` (`window.open`, `window.name`, `window.length` and the

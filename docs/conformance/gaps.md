@@ -160,6 +160,13 @@ Zip is in development. These gaps are work in progress, not technical debt.
   and the engine allows playback, so the answer is honest today. A future
   autoplay gate must change the policy predicate and playback together.
 
+- Audio Session has the `AudioSession` interface and `navigator.audioSession`
+  (`audio-session/`): one instance per realm, `type` records the requested
+  enum value (default `"auto"`, invalid values throw `TypeError`), `state` is
+  always `"inactive"` and `statechange` never fires. Zip has no audio session
+  host, no audio output device or category routing and no interruption
+  source, so no session can become `active` or `interrupted`.
+
 - Network Information (`navigator.connection` and `NetworkInformation`) answers
   fixed values (`type` `"unknown"`, `effectiveType` `"4g"`, `downlink` and
   `downlinkMax` `10`, `rtt` `50`, `saveData` `false`) because the engine has no

@@ -272,6 +272,10 @@
     "entry": "src/media_capabilities/index.ts"
   },
   {
+    "out": "src/audio_session.js",
+    "entry": "src/audio_session.ts"
+  },
+  {
     "out": "src/autoplay.js",
     "entry": "src/autoplay.ts"
   },
