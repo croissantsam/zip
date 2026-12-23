@@ -419,6 +419,11 @@ import { defineReplaceable } from '../../shared/replaceable';
         (target as unknown as Record<string | symbol, unknown>)[key] = value;
         return true;
       },
+      // The WindowProxy keeps its prototype: a new prototype is refused, and
+      // the same prototype is accepted.
+      setPrototypeOf: function (target: object, prototype: object | null) {
+        return Reflect.getPrototypeOf(target) === prototype;
+      },
     }) as WindowProxyState;
   }
 
@@ -936,9 +941,17 @@ import { defineReplaceable } from '../../shared/replaceable';
     });
   })();
 
-  // The window is an instance of `Window`, whose prototype inherits
-  // `EventTarget`, as the interfaces of a browser chain.
-  var WindowProto = Object.create(Object.getPrototypeOf(globalThis));
+  // The window is an instance of `Window`, whose prototype inherits the
+  // named properties object, then `EventTarget`, as the interfaces of a
+  // browser chain.
+  var namedProperties = Object.create(Object.getPrototypeOf(globalThis));
+  Object.defineProperty(namedProperties, Symbol.toStringTag, {
+    value: 'WindowProperties',
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+  var WindowProto = Object.create(namedProperties);
   var Window = function Window() {};
   Window.prototype = WindowProto;
   Object.defineProperty(WindowProto, 'constructor', {
