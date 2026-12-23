@@ -84,7 +84,9 @@
   // A page timer up to this delay can fire while a request is on the wire.
   // It stays well below the ten second testharness timeout, so a slow
   // response is not cut short, while a test can still abort a fetch after a
-  // short wait.
+  // short wait. Such a timer waits its full real delay while a request is on
+  // the wire, so a fire-and-forget request such as `sendBeacon` settles before
+  // the page continues.
   var SHORT_TIMER = 1000;
   var realNow = Date.now;
   var timerIds = 1;
@@ -170,6 +172,7 @@
         repeat: repeat,
         network: network === true,
         due: timerDue(amount),
+        realDue: amount > 0 ? realNow.call(Date) + amount : 0,
         orderDue: timerOrderDue(amount)
       });
     }
@@ -2134,6 +2137,7 @@
             repeat: true,
             network: timer.network === true,
             due: timerDue(timer.delay),
+            realDue: timer.delay > 0 ? realNow.call(Date) + timer.delay : 0,
             orderDue: timerOrderDue(timer.delay)
           });
         }
@@ -2180,6 +2184,7 @@
           repeat: true,
           network: timer.network === true,
           due: timerDue(timer.delay),
+          realDue: timer.delay > 0 ? realNow.call(Date) + timer.delay : 0,
           orderDue: timerOrderDue(timer.delay)
         });
       }
@@ -2187,16 +2192,16 @@
       return '1';
     },
 
-    // While a request is on the wire, a timer whose compressed delay has
-    // passed runs, so it can fire before a slow response arrives. A network
-    // timer (an `XMLHttpRequest` timeout) and a short page timer such as a
-    // `wait(1)` yield both keep their place beside the request.
+    // While a request is on the wire, a network timer (an `XMLHttpRequest`
+    // timeout) and a short page timer such as an abort wait may fire. A short
+    // page timer waits its full real delay, so a fire-and-forget request has
+    // time to settle, while a timeout keeps its compressed delay.
     due: function () {
       var now = realNow.call(Date);
       for (var index = 0; index < state.timers.length; index += 1) {
         var timer = state.timers[index];
-        if ((timer.network === true || (timer.delay > 0 && timer.delay <= SHORT_TIMER)) &&
-            timer.due <= now) return '1';
+        if (timer.network === true && timer.due <= now) return '1';
+        if (timer.delay > 0 && timer.delay <= SHORT_TIMER && timer.realDue <= now) return '1';
       }
       return '0';
     },
@@ -2206,8 +2211,10 @@
       var best = -1;
       for (var index = 0; index < state.timers.length; index += 1) {
         var candidate = state.timers[index];
-        if (candidate.network !== true && !(candidate.delay > 0 && candidate.delay <= SHORT_TIMER)) continue;
-        if (candidate.due > now) continue;
+        var ready = candidate.network === true
+          ? candidate.due <= now
+          : candidate.delay > 0 && candidate.delay <= SHORT_TIMER && candidate.realDue <= now;
+        if (!ready) continue;
         if (best === -1 || candidate.due < state.timers[best].due ||
             (candidate.due === state.timers[best].due &&
              candidate.seq < state.timers[best].seq)) {
@@ -2231,6 +2238,7 @@
           seq: state.timerSeq++,
           repeat: true,
           due: timerDue(timer.delay),
+          realDue: timer.delay > 0 ? realNow.call(Date) + timer.delay : 0,
           orderDue: timerOrderDue(timer.delay)
         });
       }

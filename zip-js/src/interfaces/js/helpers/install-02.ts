@@ -462,14 +462,25 @@ getter(Element.prototype, 'currentSrc', function () {
     : '';
 });
 
+// Reads the intrinsic size of an image element. The reader belongs to the lazy
+// canvas domain, so install it on the first read.
+function imageNaturalDimension(element: unknown): { width?: unknown; height?: unknown } | null {
+  var size = imageNaturalSize(element) as { width?: unknown; height?: unknown } | null;
+  if (size === null) {
+    var trigger = (zipHost as unknown as { __zipCanvasLazy?: () => void }).__zipCanvasLazy;
+    if (typeof trigger === 'function') {
+      trigger();
+      size = imageNaturalSize(element) as { width?: unknown; height?: unknown } | null;
+    }
+  }
+  return size;
+}
+
 getter(Element.prototype, 'naturalWidth', function () {
   if (this === null || typeof this !== 'object' || this.localName !== 'img') {
     return undefined;
   }
-  var size: { width?: unknown; height?: unknown } | null = imageNaturalSize(this) as {
-    width?: unknown;
-    height?: unknown;
-  } | null;
+  var size = imageNaturalDimension(this);
   return size !== null && size !== undefined && typeof size.width === 'number' ? size.width : 0;
 });
 
@@ -477,9 +488,6 @@ getter(Element.prototype, 'naturalHeight', function () {
   if (this === null || typeof this !== 'object' || this.localName !== 'img') {
     return undefined;
   }
-  var size: { width?: unknown; height?: unknown } | null = imageNaturalSize(this) as {
-    width?: unknown;
-    height?: unknown;
-  } | null;
+  var size = imageNaturalDimension(this);
   return size !== null && size !== undefined && typeof size.height === 'number' ? size.height : 0;
 });

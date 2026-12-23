@@ -210,9 +210,11 @@ runs promise jobs between steps and page network work advances.
   (`Date.now` reads the real time plus that offset), so a test that waits for
   a cache entry to age sees the time pass. A timer made with
   `__zipRequestTimer` is a network timeout: it can fire while its request is on
-  the wire, as can a page timer up to one second (compressed to 100 ms), so a
-  test can abort a streaming fetch after a short wait. Longer page timers
-  still wait for the network to settle.
+  the wire, as can a page timer up to one second, so a test can abort a
+  streaming fetch after a short wait. Such a page timer waits its full real
+  delay while a request is on the wire (not the compressed delay), so a
+  fire-and-forget request such as `sendBeacon` settles first. Longer page
+  timers still wait for the network to settle.
 - A file whose tests stop settling after 400 quiet turns ends with those tests
   counted as timeouts, and the first failure line says how many never finished.
   A quiet turn sleeps 1 ms: a turn is only a few evaluations, so without the
