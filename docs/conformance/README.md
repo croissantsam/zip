@@ -8,14 +8,14 @@ Counts live in one page per root WPT directory under this folder, and the global
 
 Counts from runs up to 2026-12-23 at pin `3d7a5a5`. Take new counts from a new run, never from this page.
 
-**WPT progress: 30,645 of 64,648 test files pass whole = 47.4 %.**
+**WPT progress: 30,648 of 64,648 test files pass whole = 47.4 %.**
 
 The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file under `tests/wpt` except `tools/`, excluding support and reference files (`-ref.`, `-notref.`, `-expected.`, paths under `resources/`, `support/` or `reference/`, `.mjs`) and files that carry neither a `testharness` script nor a `match` or `mismatch` reftest link. A file passes only when every test it declares passes.
 
 | State | Test files | Share of all | Share of remaining |
 |---|---:|---:|---:|
-| Pass whole | 30,645 | 47.4 % | — |
-| Fail | 27,813 | 43.0 % | 81.7 % |
+| Pass whole | 30,648 | 47.4 % | — |
+| Fail | 27,810 | 43.0 % | 81.7 % |
 | Skip | 6,070 | 9.4 % | 17.8 % |
 | Not run | 151 | 0.2 % | 0.4 % |
 | **Total** | **64,648** | **100 %** | **100 %** |

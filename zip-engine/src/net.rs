@@ -16,7 +16,7 @@ mod shared;
 mod transfer;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -36,6 +36,9 @@ struct Job {
     id: RequestId,
     /// The request as the page made it.
     request: Request,
+    /// Whether the page's Global Privacy Control value was on when the
+    /// request started, so the wire request carries `Sec-GPC: 1`.
+    gpc: bool,
 }
 
 /// Number of worker threads that send the requests of a network at once.
@@ -135,6 +138,9 @@ pub struct HttpNetwork {
     shared: Arc<Shared>,
     /// The last identifier given to a page.
     next: AtomicU64,
+    /// Whether the page's Global Privacy Control value is on, so each request
+    /// carries `Sec-GPC: 1`. The value is page state set by the realm.
+    gpc: AtomicBool,
     /// Number of requests that reached the finished queue and that a realm
     /// took, so a host knows what is still in flight.
     settled: AtomicU64,
@@ -195,6 +201,7 @@ impl HttpNetwork {
             shared: Arc::new(Shared::default()),
             next: AtomicU64::new(0),
             settled: AtomicU64::new(0),
+            gpc: AtomicBool::new(false),
             base,
             client: Arc::new(client),
         }
@@ -252,6 +259,21 @@ impl HttpNetwork {
     pub fn set_storage_access(&self, origin: &str, embedding_origin: &str, blocked: bool) {
         self.client
             .set_storage_access(origin, embedding_origin, blocked);
+    }
+
+    /// Turns the Global Privacy Control request signal on or off.
+    ///
+    /// The realm writes this value on its network when the page's
+    /// `navigator.globalPrivacyControl` changes. Every request built while it
+    /// is on carries `Sec-GPC: 1`; while it is off the field is absent.
+    pub fn set_global_privacy_control(&self, enabled: bool) {
+        self.gpc.store(enabled, Ordering::Relaxed);
+    }
+
+    /// Reports whether requests of this network carry `Sec-GPC: 1`.
+    #[must_use]
+    pub fn global_privacy_control(&self) -> bool {
+        self.gpc.load(Ordering::Relaxed)
     }
 
     /// Returns the channel to the worker, and starts the worker once.
@@ -322,7 +344,12 @@ impl Default for HttpNetwork {
 impl Network for HttpNetwork {
     fn start(&self, request: Request) -> RequestId {
         let id = RequestId::new(self.next.fetch_add(1, Ordering::Relaxed) + 1);
-        if self.sender().send(Job { id, request }).is_err() {
+        let job = Job {
+            id,
+            request,
+            gpc: self.global_privacy_control(),
+        };
+        if self.sender().send(job).is_err() {
             self.shared
                 .push(id, Err(NetError::Failed("the network stopped".to_owned())));
         }
@@ -351,11 +378,21 @@ impl Network for HttpNetwork {
         // A synchronous `XMLHttpRequest` blocks its page by design, so it waits
         // here instead of on the worker thread.
         let token = CancelToken::new();
-        send(&self.client, self.base.as_ref(), &request, &token)
+        send(
+            &self.client,
+            self.base.as_ref(),
+            &request,
+            &token,
+            self.global_privacy_control(),
+        )
     }
 
     fn advance_time(&self, millis: u64) {
         self.client.advance_time(millis);
+    }
+
+    fn set_global_privacy_control(&self, enabled: bool) {
+        HttpNetwork::set_global_privacy_control(self, enabled);
     }
 
     fn cancel(&self, id: RequestId) {

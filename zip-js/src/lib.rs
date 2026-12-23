@@ -56,6 +56,7 @@ mod font_math;
 mod form_data;
 mod frame;
 mod geometry;
+mod gpc;
 mod history;
 mod host;
 mod implementation;

@@ -67,6 +67,9 @@ impl HttpNetwork {
         };
         let metadata = FetchMetadata::for_request(page.clone(), url.as_str(), destination, false);
         request = request.with_fetch_metadata(metadata);
+        if self.global_privacy_control() {
+            request = request.with_header("Sec-GPC", "1");
+        }
         let fetched = self
             .client
             .send_referring_from(
@@ -189,6 +192,9 @@ impl HttpNetwork {
         if let Some(storage) = storage {
             request = request.with_storage_access(storage.clone());
         }
+        if self.global_privacy_control() {
+            request = request.with_header("Sec-GPC", "1");
+        }
         let fetched = self
             .client
             .send_referring_from(
@@ -231,6 +237,9 @@ impl HttpNetwork {
         let metadata =
             FetchMetadata::for_request(page_origin(referrer), url.as_str(), "document", true);
         request = request.with_fetch_metadata(metadata);
+        if self.global_privacy_control() {
+            request = request.with_header("Sec-GPC", "1");
+        }
         let fetched = self
             .client
             .send_referring_from(

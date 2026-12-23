@@ -637,5 +637,6 @@ fn install_worker(
     }
     crate::webhid::install(scope)?;
     crate::media_capabilities::install(scope)?;
-    crate::badging::install(scope)
+    crate::badging::install(scope)?;
+    crate::gpc::install(scope)
 }

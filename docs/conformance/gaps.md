@@ -4,6 +4,11 @@
 
 Zip is in development. These gaps are work in progress, not technical debt.
 
+- Global Privacy Control (`gpc/`): the page value starts `false` and only the
+  WPT testdriver bridge changes it today. The shell and `zip-ffi` expose no
+  user setting or control for it. The `gpc/` cases pass whole, and the value
+  makes the engine network send `Sec-GPC: 1`.
+
 - GIF animation (`gif/`): the decoder keeps at most 1,024 frames, a logical
   screen of 16,777,216 pixels and 67,108,864 decoded frame pixels per file;
   a file over a cap paints no image. The pinned `gif/` case checks only the
@@ -166,6 +171,19 @@ Zip is in development. These gaps are work in progress, not technical debt.
   yet, so the real sampler path is not reachable from a loaded page; those
   checks stay manual. A request in a suite page without the manual driver
   still stays pending until its signal aborts.
+
+- Delegated Ink (`delegated-ink/`) has the IDL surface and the validation
+  path, but no ink trail is painted and there is no compositor or OS ink
+  delegation. `navigator.ink` is one `Ink` object per window realm;
+  `requestPresenter()` rejects with `TypeError` for a non-dictionary argument,
+  rejects with `NotAllowedError` for a disconnected `presentationArea`, and
+  otherwise fulfills with a `DelegatedInkTrailPresenter`. Its
+  `updateInkTrailStartPoint()` converts the `PointerEvent` and `InkTrailStyle`
+  arguments, throws `NotAllowedError` for an untrusted event, `TypeError` for an
+  invalid CSS color and `NotSupportedError` for a diameter at or below 0, and
+  does nothing after the presentation area is removed. No trail state is
+  stored and no rendering hook exists, so the API proves only the checks the
+  five pinned files cover.
 
 - Region Capture has only `CropTarget` and its static `fromElement`
   (`mediacapture-region/`). `fromElement` accepts any `Element` of the realm

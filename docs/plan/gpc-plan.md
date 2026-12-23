@@ -10,12 +10,15 @@ changes, and every count comes from a run. The engine boundary stays in
 
 ## Status
 
-Not started. No Global Privacy Control code exists in `zip-js`, `zip-engine`
-or `zip-wpt-harness` at pin `3d7a5a5`: there is no
-`navigator.globalPrivacyControl`, no `WorkerNavigator.globalPrivacyControl`,
-no `Sec-GPC` request header, no testdriver `get_global_privacy_control` /
-`set_global_privacy_control` command and no GPC state in the realm host. The
-plan starts at Phase 0 (a fresh baseline and prerequisite check).
+Done. All three scored `gpc/` test files pass whole (5 files and 25 tests with
+support files). `navigator.globalPrivacyControl` and
+`WorkerNavigator.globalPrivacyControl` share one value per page, the engine
+network sends `Sec-GPC: 1` when the value is `true`, and the harness fills the
+testdriver `get_global_privacy_control` / `set_global_privacy_control`
+commands. The support page also needed the standard `URLSearchParams.has(name,
+value)` form in `zip-js/src/search_params.rs`, which raised the pass counts of
+some `url/urlsearchparams-*` cases without changing their overall status. The
+shell exposes no user setting.
 
 ## Where gpc stands
 

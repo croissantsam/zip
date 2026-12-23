@@ -2872,6 +2872,28 @@
       // the jar. A single realm needs no context, so the command is accepted
       // and ignored.
       driver.set_test_context = function () { return Promise.resolve(); };
+      // Global Privacy Control: one boolean of the page, shared by its frames
+      // and workers. The attribute and the request header read it through the
+      // window state functions that `zip-js/src/gpc.ts` installs.
+      driver.get_global_privacy_control = function (context) {
+        return Promise.resolve().then(function () {
+          var state = windowState(globalThis);
+          var value = typeof state.globalPrivacyControl === 'function'
+            ? state.globalPrivacyControl() === true
+            : false;
+          return { gpc: value };
+        });
+      };
+      driver.set_global_privacy_control = function (gpc, context) {
+        return Promise.resolve().then(function () {
+          var value = gpc === true;
+          var state = windowState(globalThis);
+          if (typeof state.setGlobalPrivacyControl === 'function') {
+            state.setGlobalPrivacyControl(value);
+          }
+          return { gpc: value };
+        });
+      };
       driver.set_permission = function (permission_params, context) {
         return Promise.resolve().then(function () {
           var params = permission_params || {};

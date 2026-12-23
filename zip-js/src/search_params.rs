@@ -272,7 +272,16 @@ const CLASSES: &str = r#"
     return values;
   });
   define(URLSearchParams.prototype, 'has', function has(name) {
-    return this.get(name) !== null;
+    var list = listOf(this);
+    var target = String(name);
+    var value = arguments[1];
+    var expected = value === undefined ? null : String(value);
+    for (var index = 0; index < list.length; index++) {
+      if (list[index][0] === target && (expected === null || list[index][1] === expected)) {
+        return true;
+      }
+    }
+    return false;
   });
   define(URLSearchParams.prototype, 'set', function (name, value) {
     var list = listOf(this);

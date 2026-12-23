@@ -61,6 +61,7 @@ pub(crate) fn clear_realm() {
     streaming::clear();
     sw::clear();
     crate::permissions::clear();
+    crate::gpc::clear();
     crate::storage_access::clear();
     crate::push::clear();
     url_api::clear();

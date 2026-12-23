@@ -123,6 +123,9 @@ use this pattern.
 Cross-realm window flags and hooks, including the hooks read by the WPT harness,
 live on `windowState(window)` from `src/shared/window-state.ts`, under
 `Symbol.for('zip.window.state')`. No runtime `globalThis.__zip*` bridge remains.
+`src/gpc.ts` is the exception for the read/write GPC value: the testdriver
+bridge calls `globalPrivacyControl` and `setGlobalPrivacyControl` on the window
+state, and those two functions call the `__zip*` host functions of `src/gpc.rs`.
 
 The first compile of each embedded module builds a V8 code cache. Later
 contexts in the same process reuse it, and the cache is also stored on disk in

@@ -485,6 +485,14 @@ pub trait Network {
         Err(NetError::Unavailable)
     }
 
+    /// Tells the transport that the user turned Global Privacy Control on or
+    /// off.
+    ///
+    /// A host that sends network requests adds `Sec-GPC: 1` to each request
+    /// it builds while the value is on. A host that keeps no such signal
+    /// ignores the call.
+    fn set_global_privacy_control(&self, _enabled: bool) {}
+
     /// Returns the cookie pot of this network, when it keeps one.
     ///
     /// `document.cookie` reads and writes through it. A network that keeps no
@@ -554,6 +562,10 @@ impl<T: Network + ?Sized> Network for Box<T> {
 
     fn advance_time(&self, millis: u64) {
         (**self).advance_time(millis);
+    }
+
+    fn set_global_privacy_control(&self, enabled: bool) {
+        (**self).set_global_privacy_control(enabled);
     }
 
     fn webtransport_start(&self, request: WebTransportRequest) -> Result<u64, NetError> {

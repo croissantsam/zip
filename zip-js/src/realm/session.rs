@@ -155,6 +155,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::badging::install(scope))
                 .and_then(|()| crate::autoplay::install(scope))
                 .and_then(|()| crate::audio_session::install(scope))
+                .and_then(|()| crate::gpc::install(scope))
                 .and_then(|()| crate::window::install_receivers(scope))
                 .and_then(|()| crate::bindings::install_receivers(scope))
                 .and_then(|()| crate::bindings::hide_interfaces(scope));

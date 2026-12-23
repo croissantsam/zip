@@ -90,6 +90,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::badging::install(scope)?;
             crate::autoplay::install(scope)?;
             crate::audio_session::install(scope)?;
+            crate::gpc::install(scope)?;
             crate::window::install_receivers(scope)?;
             crate::bindings::install_receivers(scope)?;
             crate::bindings::hide_interfaces(scope)?;

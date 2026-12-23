@@ -49,9 +49,10 @@ pub(super) fn worker(
                 &shared,
                 job.id,
                 &token,
+                job.gpc,
             )
         } else {
-            send(&client, base.as_ref(), &job.request, &token)
+            send(&client, base.as_ref(), &job.request, &token, job.gpc)
         };
         shared.remove_token(job.id);
         if shared.is_cancelled(job.id) {
@@ -73,8 +74,9 @@ pub(super) fn send(
     base: Option<&Url>,
     request: &Request,
     cancel: &CancelToken,
+    gpc: bool,
 ) -> Result<Response, NetError> {
-    let (http, policy, referrer) = prepare(base, request)?;
+    let (http, policy, referrer) = prepare(base, request, gpc)?;
     let page_origin = page_origin_of(base, request);
     let fetched = client
         .send_referring_from_cancellable(
@@ -103,8 +105,9 @@ fn send_progress(
     shared: &Shared,
     id: RequestId,
     cancel: &CancelToken,
+    gpc: bool,
 ) -> Result<Response, NetError> {
-    let (http, policy, referrer) = prepare(base, request)?;
+    let (http, policy, referrer) = prepare(base, request, gpc)?;
     let page_origin = page_origin_of(base, request);
     let mut sink = |progress: ResponseProgress| {
         if shared.is_cancelled(id) {
@@ -178,6 +181,7 @@ fn page_origin_of(base: Option<&Url>, request: &Request) -> Option<String> {
 fn prepare<'a>(
     base: Option<&Url>,
     request: &'a Request,
+    gpc: bool,
 ) -> Result<(HttpRequest, RedirectPolicy, Option<&'a str>), NetError> {
     let url = match base {
         Some(base) => base
@@ -200,6 +204,11 @@ fn prepare<'a>(
     // sees these, and a page cannot set them.
     if !has("user-agent") {
         http = http.with_header("User-Agent", "Zip");
+    }
+    // Global Privacy Control is a signal of the user, so the page cannot set
+    // it either: the network adds it from the page value.
+    if gpc && !has("sec-gpc") {
+        http = http.with_header("Sec-GPC", "1");
     }
     // A method with a body sends a length of zero when the page gave no body,
     // so the server reads an empty request as one with an empty body.

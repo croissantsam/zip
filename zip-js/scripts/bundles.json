@@ -264,6 +264,10 @@
     "entry": "src/netinfo.ts"
   },
   {
+    "out": "src/gpc.js",
+    "entry": "src/gpc.ts"
+  },
+  {
     "out": "src/badging.js",
     "entry": "src/badging.ts"
   },

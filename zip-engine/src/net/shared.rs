@@ -52,6 +52,17 @@ impl SharedNetwork {
         self.0.set_storage_access(origin, embedding_origin, blocked);
     }
 
+    /// Turns the Global Privacy Control request signal on or off.
+    pub fn set_global_privacy_control(&self, enabled: bool) {
+        self.0.set_global_privacy_control(enabled);
+    }
+
+    /// Reports whether requests of this network carry `Sec-GPC: 1`.
+    #[must_use]
+    pub fn global_privacy_control(&self) -> bool {
+        self.0.global_privacy_control()
+    }
+
     /// Fetches one frame document with the client of the page.
     #[must_use]
     pub fn fetch_frame(&self, url: &str) -> Option<Response> {
@@ -209,6 +220,10 @@ impl Network for SharedNetwork {
 
     fn advance_time(&self, millis: u64) {
         self.0.advance_time(millis);
+    }
+
+    fn set_global_privacy_control(&self, enabled: bool) {
+        self.0.set_global_privacy_control(enabled);
     }
 
     fn cookie_bridge(&self) -> Option<std::sync::Arc<dyn zip_js::CookieBridge>> {
