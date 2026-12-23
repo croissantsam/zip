@@ -52,41 +52,19 @@ Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
   speed rules are in [`css-speed-plan.md`](css-speed-plan.md). This plan is
   the single-person roadmap.
 
-## Step 0: baseline and queue (do this first)
+## Step 0: baseline and queue (already done)
 
-1. Settle the working tree. Do not overwrite another agent's uncommitted
-   files. Measure from a known commit.
-2. Build the release runners:
+The tree is clean and the baseline is current at pin `3d7a5a5`: the full
+reftest and testharness comparisons are green against their expectation
+files. Start directly at the first work step below. Take a fresh baseline
+only when the pin moves or a wide change makes the queue stale: rebuild the
+release runners in `target/release`, run both full scopes with `--jobs 4`,
+compare with `--complete`, and rewrite the working queue under
+`target/css-queue/` (not committed), grouping every remaining file by
+directory and naming one shared cause per group.
 
-   ```sh
-   cargo build --release -p zip-wpt-reftest -p zip-wpt-harness -p zip-conformance
-   ```
-
-3. Run both full scopes in the background and compare with `--complete`:
-
-   ```sh
-   ./target/release/zip-wpt-reftest --jobs 4 --out target/css-full/wpt.reftest.results \
-     --summary --fail-causes 2>target/css-full/reftest.log
-   ./target/release/zip-conformance compare \
-     --expectations tests/zip-expectations/wpt.reftest.expectations \
-     --results target/css-full/wpt.reftest.results --complete
-
-   ./target/release/zip-wpt-harness css --jobs 4 --out target/css-full/wpt.css.results \
-     --details --failures 2>target/css-full/css-harness.log
-   ./target/release/zip-conformance compare \
-     --expectations tests/zip-expectations/wpt.css.expectations \
-     --results target/css-full/wpt.css.results --complete
-   ```
-
-4. Write the working queue under `target/css-queue/` (not committed). Group
-   every remaining file by directory, then by first difference or first failed
-   test in the log. Name one shared cause per group. Put a file with no shared
-   cause in a research bucket.
-5. Keep `tests/tools/wpt-reftest/smoke.txt` as the fast gate for every layout
-   or paint change.
-
-Gate: both comparisons exit 0, and every remaining CSS file has one named
-cause. Put the first ten steps below in order from the queue, not from memory.
+Keep `tests/tools/wpt-reftest/smoke.txt` as the fast gate for every layout or
+paint change.
 
 ## The loop for one step
 
@@ -298,26 +276,24 @@ Order set on 2026-12-23 from the remaining lines of
 widget fallback boxes (`98c141d`) and line clamp are done; continue from the
 remaining part of each item.
 
-1. Baseline both rows from a clean commit and write `target/css-queue/` with
-   one lane and one cause per remaining directory. Settle the tree first:
-   another agent may hold uncommitted files.
-2. Writing modes and logical properties: vertical text, logical-to-physical
+1. Writing modes and logical properties: vertical text, logical-to-physical
    mapping, orthogonal flows, bidi.
-3. Grid lanes: lane placement, virtual tracks, span and track sizing.
-4. Fragmentation of flex, grid and table containers in `css/css-break`.
-5. Flexbox layout left in `css/css-flexbox`.
-6. Multicol: columns, `column-fill`, `box-decoration-break`.
-7. Unlock skips that hide measured cases, in this order: the generated-widget
+2. Grid lanes: lane placement, virtual tracks, span and track sizing.
+3. Fragmentation of flex, grid and table containers in `css/css-break`.
+4. Flexbox layout left in `css/css-flexbox`.
+5. Multicol: columns, `column-fill`, `box-decoration-break`.
+6. Unlock skips that hide measured cases, in this order: the generated-widget
    paint gap in `css/css-ui`, `<canvas>` (small software 2D canvas),
    local `url()` resources and `<img>`, classifier of `script` skips with
    timers and frames, `animationend` waits, then `<iframe>`, `<object>` and
    `<embed>` rendering.
-8. Inline text and decorations: `css/css-text/white-space`, i18n and
+7. Inline text and decorations: `css/css-text/white-space`, i18n and
    parsing, `css/css-text-decor`, `css/css-ruby`.
-9. Sizing, containment and shapes: `css/css-sizing`, `css/css-contain`,
+8. Sizing, containment and shapes: `css/css-sizing`, `css/css-contain`,
    `css-shapes/shape-outside`, the remaining `css-overflow/line-clamp`.
-10. Fonts: loading of the suite faces, WOFF2 decode and metrics; then anchor
-    positioning: references, fallbacks, `position-area`, `position-try`.
+9. Fonts: loading of the suite faces, WOFF2 decode and metrics.
+10. Anchor positioning: references, fallbacks, `position-area`,
+    `position-try`.
 
 Then the rest of the Phase 2 order, and the testharness row in its own order
 (Phase 3). Take the next steps from the queue after each full run.
