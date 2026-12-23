@@ -70,21 +70,6 @@ pub(crate) fn marked_tracks(
     template.into_tracks()
 }
 
-/// Reads one track template with its line names.
-///
-/// The result holds the tracks, the `auto-fit` marks, and one list of line
-/// names for every grid line, from the line before the first track to the line
-/// after the last one.
-pub(crate) fn named_tracks(
-    style: Option<&ComputedStyle<'_>>,
-    property: PropertyId,
-    base: f32,
-    definite: bool,
-    gap: f32,
-) -> (Vec<Track>, Vec<bool>, Vec<Vec<String>>) {
-    named_tracks_sized(style, property, base, definite, gap, None, None)
-}
-
 /// Reads one track template with line names and an optional hypothetical size
 /// for each track of a relaxed auto repeat.
 pub(crate) fn named_tracks_sized(
