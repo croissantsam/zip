@@ -122,3 +122,11 @@ a  plain `location` object. The setters go back through the brick, so a value
   a component cannot hold leaves the URL unchanged. A `searchParams` view of a
   URL rewrites its `search` on every mutation, and it re-reads that `search`
   when the URL changed under it.
+- `Request` converts `RequestInit.privateToken` with the shared `PrivateToken`
+  reader in `src/net/js/intro/private-token.ts` and stores the converted record.
+  Bad enums, a missing required member, a non-sequence `issuers` value, an
+  empty `issuers` list for `send-redemption-record`, an invalid issuer URL and a
+  non-trustworthy issuer URL all throw `TypeError`. No token header reaches
+  `zip-net` yet. `Document.hasPrivateToken` and `hasRedemptionRecord` resolve
+  `false` for an active document and reject with `InvalidStateError` from the
+  document's own realm when it has no active browsing context.

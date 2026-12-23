@@ -13,6 +13,8 @@ import {
   pageUrl,
 } from './guards';
 import type { AbortSignalLike, BodySource, HeaderState, HeadersLike, RequestState } from './types';
+import { convertPrivateToken } from './private-token';
+import type { PrivateTokenRecord } from './private-token';
 import { REQUESTS } from './state';
 import { cloneSignal } from './fetch-helpers';
 import { appendHeader, combinedValue, fillList, headersFor } from './headers';
@@ -258,6 +260,13 @@ export function Request(this: object, input: unknown, init?: RequestInitLike | n
         ? (new AbortController().signal as unknown as AbortSignalLike)
         : undefined;
   }
+  // The Private Token dictionary is validated here, where the standard
+  // converts every `RequestInit` member. The record keeps it, but the engine
+  // sends no token header yet.
+  var privateToken: PrivateTokenRecord | undefined = undefined;
+  if (init.privateToken !== undefined) {
+    privateToken = convertPrivateToken(init.privateToken);
+  }
   var record: RequestState = {
     url: url,
     method: method,
@@ -280,6 +289,7 @@ export function Request(this: object, input: unknown, init?: RequestInitLike | n
     impliedType: impliedType,
     buffer: body.buffer,
     stream: body.stream,
+    privateToken: privateToken,
   };
   REQUESTS.set(this, record);
   attachBody(this, record);

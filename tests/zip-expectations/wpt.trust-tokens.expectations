@@ -1,6 +1,3 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail trust-tokens/end-to-end/has-trust-token-with-no-top-frame.tentative.https.html @wpt.trust-tokens 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail trust-tokens/trust-token-parameter-validation-xhr.tentative.https.html @wpt.trust-tokens 8 tests, 5 passed, 3 failed, 0 timed out, 0.2s
-fail trust-tokens/trust-token-parameter-validation.tentative.https.html @wpt.trust-tokens 6 tests, 1 passed, 5 failed, 0 timed out, 0.2s

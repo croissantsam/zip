@@ -335,3 +335,12 @@ Zip is in development. These gaps are work in progress, not technical debt.
   is a `Screen` interface instance with constant 24-bit depths; it has no
   `luminance` object, and no `ScreenLuminance` interface, because the pinned
   `media-capabilities.idl` asks for no such member.
+
+- `trust-tokens/` passes its three files by client-side validation and
+  document state only. The engine has no Private State Token store, no token
+  issuance or redemption and no network header: `RequestInit.privateToken` and
+  `XMLHttpRequest.setPrivateToken` validate and keep the dictionary, then send
+  nothing. `Document.hasPrivateToken` and `hasRedemptionRecord` always resolve
+  `false` for an active document, and `HTMLIFrameElement.privateToken` reflects
+  its content attribute with no effect. The `permissions-policy/` private-state
+  token cases are in another area.

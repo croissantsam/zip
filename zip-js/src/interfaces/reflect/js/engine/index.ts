@@ -473,6 +473,27 @@ import {
       }
       Object.defineProperty(globalThis.HTMLIFrameElement.prototype, 'csp', cspDescriptor);
     }
+    // `privateToken` is a `[SecureContext]` string attribute that reflects the
+    // `privatetoken` content attribute. It keeps no state and starts nothing.
+    if ((globalThis as unknown as { isSecureContext?: unknown }).isSecureContext === true) {
+      Object.defineProperty(globalThis.HTMLIFrameElement.prototype, 'privateToken', {
+        enumerable: true,
+        configurable: true,
+        get: function (this: ReflectElement) {
+          if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+            throw new TypeError('Illegal invocation');
+          }
+          var raw = getAttr(this, 'privatetoken');
+          return raw === null ? '' : String(raw);
+        },
+        set: function (this: ReflectElement, value: unknown) {
+          if (this === null || typeof this !== 'object' || this.nodeType !== 1) {
+            throw new TypeError('Illegal invocation');
+          }
+          writeReflected(this, 'privatetoken', String(value));
+        },
+      });
+    }
   }
   if (typeof globalThis.HTMLBodyElement === 'function') {
     installAccessor(globalThis.HTMLBodyElement.prototype, 'text');

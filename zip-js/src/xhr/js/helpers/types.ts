@@ -43,6 +43,7 @@ export interface XhrState {
   upload_events: boolean;
   upload_listeners: boolean;
   listeners?: Map<string, unknown>;
+  privateToken?: unknown;
   url: string | null;
   __responseType?: string;
   __upload?: XhrUpload;

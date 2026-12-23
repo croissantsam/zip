@@ -37,6 +37,7 @@ import {
   setReadyState,
 } from './events';
 import { fireUpload, makeUpload } from './upload';
+import { convertPrivateToken } from '../../../net/js/intro/private-token';
 
 export function XMLHttpRequest(this: ZipXhrRequest) {
   if (!new.target) {
@@ -143,6 +144,20 @@ XMLHttpRequest.prototype.setRequestHeader = function setRequestHeader(
   } else {
     existing[1] = existing[1] + ', ' + text;
   }
+};
+
+// The Private Token dictionary is checked only on an opened request that has
+// not been sent, and every failure is a `TypeError`. The engine sends no token
+// header yet, so the record only keeps the converted value.
+XMLHttpRequest.prototype.setPrivateToken = function setPrivateToken(
+  this: ZipXhrRequest,
+  privateToken: unknown,
+): void {
+  var state = stateOf(this);
+  if (state.readyState !== 1 || state.sent === true) {
+    throw domException('The request is not open', 'InvalidStateError');
+  }
+  state.privateToken = convertPrivateToken(privateToken);
 };
 
 XMLHttpRequest.prototype.send = function send(this: ZipXhrRequest, body?: unknown): void {

@@ -95,6 +95,7 @@ export interface RequestState {
   buffer: Uint8Array | null;
   stream: StreamLike | null;
   headers?: HeadersLike;
+  privateToken?: unknown;
 }
 export interface ResponseState {
   [key: string]: unknown;
@@ -118,6 +119,7 @@ export interface IteratorState {
 }
 
 export interface RequestInitLike {
+  privateToken?: unknown;
   window?: unknown;
   keepalive?: unknown;
   method?: unknown;

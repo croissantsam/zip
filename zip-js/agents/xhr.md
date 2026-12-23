@@ -91,3 +91,12 @@
   `on*` handler is reported to the `error` event of `window`. `Window` is the
   interface of the global object: a realm whose page script checks
   `self instanceof Window` must build its global chain before the test runs.
+- `XMLHttpRequest.setPrivateToken` throws `InvalidStateError` unless the request
+  is `OPENED` and has not been sent, before it reads its argument. It converts
+  the `PrivateToken` dictionary with the same helper as
+  `RequestInit.privateToken`: required `version` `"1"` and `operation` enum,
+  optional `refreshPolicy` enum with default `"none"`, and an `issuers`
+  sequence. A `send-redemption-record` operation needs a non-empty `issuers`
+  list, and each issuer must be an absolute URL that is potentially trustworthy
+  (`https:` or a loopback `http:` host). The record keeps the value; no token
+  header is sent yet.

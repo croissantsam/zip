@@ -4,7 +4,7 @@
 
 3 test files: 0 pass, 3 fail, 0 skip, 0 not run. Remaining: 3 (0.0 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -12,9 +12,9 @@ From `target/wpt.trust-tokens.results` (the last full area run). Each scope runs
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `trust-tokens/` | 2 | 0 | 2 | 0 |
-| `trust-tokens/end-to-end` | 1 | 0 | 1 | 0 |
-| **Total** | **3** | **0** | **3** | **0** |
+| `trust-tokens/` | 2 | 2 | 0 | 0 |
+| `trust-tokens/end-to-end` | 1 | 1 | 0 | 0 |
+| **Total** | **3** | **3** | **0** | **0** |
 
 ## Commands
 
