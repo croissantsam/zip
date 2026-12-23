@@ -451,3 +451,221 @@ sensor source, not a surface with null attributes.
 - **Engine contact.** Phase 6 may need `document.hidden`, frame focus or a
   permissions-policy check from `zip-engine`; add the smallest page-state
   hook that proves it with a WPT case, and keep the brick boundaries.
+
+## Plan toward 100 %: phases 9–13
+
+Added on 2026-12-23, after phases 5, 6 and 7 were merged. The goal is every
+`proximity/` test file passing: the three `.html` files of the record
+(`ProximitySensor_insecure_context.html`, `ProximitySensor.https.html` and
+`ProximitySensor-iframe-access.https.html`) and the `.window.js` IDL test
+`idlharness.https.window.js`. The fresh `target/wpt.proximity.results` has
+2 pass (`ProximitySensor_insecure_context.html` and
+`idlharness.https.window.js`) and 2 fail (`ProximitySensor.https.html` and
+`ProximitySensor-iframe-access.https.html`). The two failures are the whole
+remaining gap.
+
+Read all of this section before starting. Phases 10 to 12 can run before the
+WPT fix, but the area cannot reach 100 % until phase 9 is merged upstream and
+the checkout moves to a revision that contains it.
+
+### What blocks 100 % at this pin
+
+Checked against `tests/wpt` at pin `3d7a5a5` and against WPT `master` on
+2026-12-23. Upstream `master` still has the same stale files.
+
+1. `proximity/ProximitySensor.https.html` calls
+   `runGenericSensorTests('ProximitySensor', kReadings,
+   verifyProximitySensorReading, ['proximity'])`. The pinned
+   `generic-sensor/generic-sensor-tests.js` takes `(sensorData, readingData)`
+   where `sensorData` is an object `{sensorName, permissionName,
+   testDriverName, permissionsPolicyNames}`. A string throws `TypeError` in
+   `validate_sensor_data` before any test registers. Also
+   `verifyProximitySensorReading` is not defined anywhere in the checkout, and
+   `kReadings` uses array rows and unrounded expectations.
+2. `proximity/ProximitySensor-iframe-access.https.html` calls
+   `run_generic_sensor_iframe_tests('ProximitySensor')`. The helper now takes
+   `(sensorData, readingData)`; `validate_reading_data(undefined)` throws before
+   any test registers. It also lacks the `testdriver.js?feature=bidi` and
+   `testdriver-vendor.js` scripts that the `accelerometer/` files load.
+3. `generic-sensor/generic-sensor-permissions-policy-test.sub.js` has no
+   `ProximitySensor` entry in `permissions_policies`, so
+   `get_permissions_policies_for_sensor('ProximitySensor')` returns `undefined`
+   and `.join(...)` throws. The spec feature name is `proximity-sensor`
+   (Proximity Sensor spec §4), not `proximity`.
+4. `generic-sensor/resources/generic-sensor-helpers.js` maps
+   `ProximitySensor` to `['x', 'y', 'z']` in
+   `get_sensor_reading_properties`, not to `['distance', 'max', 'near']`.
+5. The Proximity Sensor spec (`https://www.w3.org/TR/proximity/`) gives the
+   interface permission name `proximity`, virtual sensor type `proximity`,
+   feature name `proximity-sensor`, and a reading with `distance`, `max` and
+   boolean `near`. The current `zip-js/src/sensors.ts` checks
+   `policyAllows('proximity')` and transforms array rows, and its generic
+   rounding rounds every numeric reading to one decimal.
+6. The harness has no frame-side `test_driver` bridge for
+   `generic-sensor/resources/iframe_sensor_handler.html`: the child calls
+   `test_driver.set_test_context(window.parent)`,
+   `test_driver.message_test({command, result})` and
+   `test_driver.bidi.permissions.set_permission(...)`. `frame_driver.rs` fills
+   only the cookie and click commands. The iframe test also loads the handler
+   from a cross-origin `www1` origin.
+7. `zip-js/src/sensors.ts` has no focused-frame model. It stashes readings for
+   a hidden document, but it does not suspend sensors in unfocused frames.
+   The iframe test calls `window.focus()` and `iframe.contentWindow.focus()`
+   and expects only the focused frame to receive readings, with no crash after
+   the frame is removed or after `start()` in a non-fully-active document.
+8. The iframe test needs the `iframe.allow` permissions policy of the
+   embedding frame, including `proximity-sensor; focus-without-user-activation;`,
+   to reach the child realm. `policyAllows` reads `globalThis.frameElement`,
+   which is not a reliable cross-origin input; the child realm needs the
+   inherited policy from the frame load.
+
+### Phase 9 — repair the upstream proximity tests (blocking)
+
+No edit under `tests/wpt`. Work in a branch or fork of
+`web-platform-tests/wpt` and open a pull request. Do not commit the patch into
+`tests/wpt`.
+
+- Update `proximity/ProximitySensor.https.html` to the current helper:
+  define `kSensorData = {sensorName: 'ProximitySensor', permissionName:
+  'proximity', testDriverName: 'proximity', permissionsPolicyNames:
+  ['proximity-sensor']}` and a `kReadings` with object readings
+  `{distance: 1.12345, max: 2.12345, near: true}` (and the expected readings
+  the spec and WPT agree on), then call
+  `runGenericSensorTests(kSensorData, kReadings)`. Remove the undefined
+  `verifyProximitySensorReading` argument.
+- Update `proximity/ProximitySensor-iframe-access.https.html` to load
+  `testdriver.js?feature=bidi`, `testdriver-vendor.js` and a shared
+  `resources/sensor-data.js` (or inline `kSensorData` and `kReadings`), then
+  call `run_generic_sensor_iframe_tests(kSensorData, kReadings)`.
+- Add `ProximitySensor: ['proximity-sensor']` to
+  `generic-sensor/generic-sensor-permissions-policy-test.sub.js` and fix
+  `get_sensor_reading_properties` for `ProximitySensor` to return
+  `['distance', 'max', 'near']`.
+- Decide with the WPT run whether the expected readings keep the raw values
+  or the rounded values. Keep Zip aligned with the merged upstream test; do
+  not add a Zip-only tolerance.
+- Gate: the upstream pull request is merged and its CI is green; the pinned
+  checkout contains the merged revision. Until then, record the blocker in
+  `docs/conformance/gaps.md` and keep the two `fail` lines in
+  `tests/zip-expectations/wpt.proximity.expectations` with the exact missing
+  upstream fix. If upstream does not accept the patch, 100 % is unreachable
+  under §16 without editing a suite test; stop and report that limit instead
+  of adding a bypass.
+
+### Phase 10 — the frame driver and cross-origin sensor frames
+
+Make `iframe_sensor_handler.html` work in a frame realm, cross-origin
+included.
+
+- In `tests/tools/wpt-harness/src/runner/frame_driver.rs`, fill the commands
+  the handler calls from the frame realm: `set_test_context` (remember the
+  target parent window), `message_test` (post `{command, result}` or
+  `{command, error}` to that parent with `postMessage`, so the page's
+  `send_message_to_iframe` listener resolves), and
+  `driver.bidi.permissions.set_permission` (write the top window permission
+  store, as the page driver does). Make the `testdriver.js?feature=bidi`
+  object expose the same `bidi.permissions` namespace in a frame. Keep the
+  virtual sensor store in the top window state, where `zip-js/src/sensors.ts`
+  already reads it.
+- Check the cross-origin frame path: the `www1` frame needs its own origin,
+  working cross-origin `postMessage` with plain-object clone, working
+  `contentWindow.focus()` from the parent, and the `iframe.allow` attribute
+  visible to the frame-load policy decision. Do not widen same-origin access
+  just to pass the test.
+- Gate: run `accelerometer/Accelerometer-iframe-access.https.html` (its
+  sibling file already calls the new object-signature helper) with
+  `--details` and confirm its tests register and its messages reach the page;
+  this is the bridge gate before the proximity pin moves. Run the
+  `generic-sensor/` scope and confirm it stays 3 pass. Do not change the
+  accelerometer expectation or record page unless its whole area run moves.
+
+### Phase 11 — permissions policy and the focused frame area
+
+Implement the two frame rules the iframe test checks.
+
+- Rename the ProximitySensor policy feature check to `proximity-sensor` in
+  `zip-js/src/sensors.ts`, keeping the permission name `proximity`. Pass the
+  embedding frame's inherited policy to the child realm instead of reading
+  cross-origin `frameElement`: default allowlist `self`, `'none'` disallows,
+  and an explicit `allow` delegation permits the cross-origin child. Keep the
+  `srcdoc` policy cases of `generic-sensor-tests.js` passing.
+- Add focused browsing-context state for `window.focus()` and
+  `iframe.contentWindow.focus()` (parent, same-origin child and cross-origin
+  child) and make sensors suspend delivery in an unfocused frame area. Model
+  the spec Focused Area rules before coding; the pinned tests expect an
+  unfocused cross-origin iframe sensor not to update, while same-origin frames
+  both update when one is focused. On a detached frame with an active sensor,
+  clean up without a crash; `start()` in a non-fully-active document must not
+  crash.
+- Gate: `accelerometer/Accelerometer-iframe-access.https.html` (same helper,
+  same focus and policy paths) reports improving tests, and the proximity
+  iframe file after phase 9 moves from 0 registered tests to its real count.
+  Also keep `accelerometer/Accelerometer.https.html` at 20/20 and the two fast
+  suites green.
+
+### Phase 12 — ProximitySensor reading semantics
+
+- Transform proximity readings as the spec states: keys `distance`, `max` and
+  boolean `near`; accept the WebDriver object shape the updated helper sends.
+  Apply one-decimal rounding only where the sensor tests require it
+  (Accelerometer expects `1.1`); keep the precision the merged Proximity test
+  expects.
+- Keep `distance` and `near` `null` until a reading exists.
+- Gate: after phase 9's pin, `proximity/ProximitySensor.https.html` passes all
+  its subtests with `--details`; `generic-sensor/` and
+  `accelerometer/Accelerometer.https.html` stay green. If a proximity reading
+  rule has no pinned case and no sibling case, record it in
+  `docs/conformance/gaps.md` instead of inventing one.
+
+### Phase 13 — record and close proximity
+
+- Run the whole `proximity` scope with `--details` and compare with
+  `tests/zip-expectations/wpt.proximity.expectations --complete`. Remove the
+  remaining `fail` lines only when the files pass whole; keep any failure with
+  its real reason and count.
+- Regenerate `docs/conformance/proximity.md` with
+  `tests/tools/conformance-pages.py`, update the global table in
+  `docs/conformance/README.md` only if the whole-suite score moves, and record
+  the new numbers in the report. Fix the summary line of the proximity page
+  from the same run if it disagrees with the table.
+- Update `docs/conformance/gaps.md`: remove the upstream signature blocker,
+  keep the limits that remain (no hardware proximity source outside the
+  harness, no permission prompt, no worker exposure; the virtual sensor is
+  test-driver state). Update the `zip-js` topic file for the sensor runtime
+  and `tests/tools/wpt-harness/AGENTS.md` for the frame driver commands.
+- Run `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, the `zip-js`
+  `npm run verify`, the `proximity` scope compare and the two fast suites
+  (`url/` and html5lib). Commit and push only validated work.
+- Done: 3 scored `.html` files pass, `idlharness.https.window.js` passes,
+  0 fail, 0 skip in the scope compare, and the record, expectations and gap
+  notes all match the fresh run.
+
+### Work order
+
+| Step | Gate (run before and after) | Expected gain |
+|---|---|---|
+| 9. Upstream repair | upstream PR merged, new pin, `proximity` run registers tests | removes the `0 tests` crash, the true long pole |
+| 10. Frame driver and cross-origin frame | `accelerometer/Accelerometer-iframe-access.https.html`, `generic-sensor/` | iframe handler messages and permissions work |
+| 11. Policy and focused frame | `accelerometer/Accelerometer.https.html` and its iframe file, then `proximity/ProximitySensor-iframe-access.https.html` | unfocused-frame suspension and allow policy |
+| 12. Proximity reading semantics | `proximity/ProximitySensor.https.html`, `accelerometer/Accelerometer.https.html` | distance/max/near values and precision |
+| 13. Record and close | full `proximity` scope compare `--complete`, workspace checks | 3/3 scored pass, 0 fail, 0 skip |
+
+### Risks
+
+- **Upstream is the long pole.** The pinned files and current `master` still
+  fail in every browser. Track the upstream PR; if it is not merged, the first
+  line of this plan is not achievable without violating the no-test-edit rule.
+- **Faking the frame bridge.** A permissive `message_test` or permission stub
+  that resolves everything would hide missing cross-origin or focus support
+  and could break `accelerometer/` or `generic-sensor/`. Keep every command
+  tied to real frame state and gate it with the sibling area.
+- **Wrong feature name.** The spec feature is `proximity-sensor`, while the
+  permission and virtual sensor type stay `proximity`. Do not rename all
+  three together.
+- **Rounding mismatch.** Object readings and the generic rounder can conflict
+  with the proximity expectations. Resolve it with the merged WPT case, not
+  with a special tolerance in the engine.
+- **Stale record arithmetic.** The proximity summary line and table do not
+  agree today. Take the phase 13 numbers from the fresh run before changing
+  the page or the global table.
