@@ -10,6 +10,31 @@ is involved.
 
 ## Status
 
+Done on 2026-12-22 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
+`gif/reset-no-gce-1.html` passes whole (1 pass, 0 fail, 0 skip, 0 remaining).
+`zip-wpt-reftest` owns the area; `tests/tools/run-subdir.sh gif/` runs it and
+compares against `tests/zip-expectations/wpt.gif-reftest.expectations`.
+
+- The skip was the runner's idleness cutoff: a timer due 1,000 ms ahead kept
+  the prelude clock ticking, but `tick` reported no work, so the loop stopped
+  after 50 idle frames (800 ms) and kept the `script` skip. `tick` now reports
+  work while a timer is pending. With the old first-frame decoder the case then
+  failed at (8, 8) — red against the lime reference — which proved the
+  comparison is not vacuous.
+- `zip-paint` now decodes every GIF frame, with per-frame GCE scope (a frame
+  without one has no transparent index), delay, disposal and the NETSCAPE2.0
+  loop count, bounded to 1,024 frames, a 16,777,216 pixel screen and
+  67,108,864 decoded frame pixels. `decode_image` still returns frame 0.
+- `Page::render_at(milliseconds)` selects the animated frame at page time;
+  the reftest runner reads the page clock after `reftest-wait` leaves. The
+  frame at 0 ms is the red first frame and at 1,000 ms the opaque green third
+  frame, which matches the reference.
+- The limits are recorded in [`conformance/gaps.md`](../conformance/gaps.md):
+  disposal 2 and 3, looping, intermediate frames and `image-rendering` have no
+  pinned WPT case.
+
+## Baseline
+
 Baseline on 2026-12-22 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
 `gif/` holds **1 test file: 0 pass, 0 fail, 1 skip, 1 remaining** (0.0 % of all
 remaining). The skip line in `tests/zip-expectations/wpt.gif.expectations`

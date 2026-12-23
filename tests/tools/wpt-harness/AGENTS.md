@@ -165,6 +165,12 @@ runs promise jobs between steps and page network work advances.
 - A `*-manual.html` file, or a document with `<meta name=flags
   content=...interact...>`, waits for a person, so it is a skip with the reason
   `manual test: needs a user` and never a failure.
+- A document under `accessibility/crashtests/` has no testharness, so it runs
+  in crashtest mode instead of the `not a testharness test` skip. It passes
+  when its scripts ran with no reported error and the `test-wait` class left
+  the root element; `__zipHarness.scriptError` reports parser and streaming
+  script failures in that mode. A pass is crash coverage only, never evidence
+  of an accessibility tree.
 - There is one result per test file, in path order. A file passes only when it
   declared at least one test, every test passed and no script threw. `--jobs`
   defaults to one per core; the worker count never changes the results file,

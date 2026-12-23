@@ -83,6 +83,7 @@ if GLOBAL is None:
 # (the harness and the reftest runner own different files).
 SOURCES = {
     "css": [("reftests", "wpt.reftest.results"), ("testharness", "wpt.css.results")],
+    "gif": [("reftests", "wpt.gif.reftest.results")],
     "html": [("testharness", "wpt.html.results")],
     "dom": [("testharness", "wpt.dom.results")],
     "domparsing": [("testharness", "wpt.domparsing.results")],
@@ -107,6 +108,7 @@ SOURCES = {
 DEDICATED_JOBS = {
     "html": "conformance-wpt-html",
     "css": "conformance-wpt-css",
+    "gif": "conformance-wpt-areas",
     "dom": "conformance-wpt-dom",
     "domparsing": "conformance-wpt-domparsing",
     "fetch": "conformance-wpt-fetch",
@@ -323,6 +325,7 @@ def expectation_files(area):
         and (
             name == f"wpt.{slug(area)}.expectations"
             or (area == "css" and name == "wpt.reftest.expectations")
+            or (area == "gif" and name == "wpt.gif-reftest.expectations")
             or (area == "url" and name == "wpt.url-harness.expectations")
             or (area == "mathml" and name == "wpt.mathml-reftest.expectations")
             or (area == "svg" and name == "wpt.svg-reftest.expectations")

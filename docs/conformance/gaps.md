@@ -4,6 +4,17 @@
 
 Zip is in development. These gaps are work in progress, not technical debt.
 
+- GIF animation (`gif/`): the decoder keeps at most 1,024 frames, a logical
+  screen of 16,777,216 pixels and 67,108,864 decoded frame pixels per file;
+  a file over a cap paints no image. The pinned `gif/` case checks only the
+  frame shown after a non-looping animation ends and that a frame without a
+  graphic control extension has no transparent index. Disposal methods 2 and
+  3, looping, intermediate frames and malformed files have no pinned WPT case.
+  `image-rendering: pixelated` and `crisp-edges` are not implemented, which
+  this pair cannot observe because its frames are one color. The frame is
+  chosen from the page time the host passes to `Page::render_at`; the engine
+  has no real-time animation loop.
+
 - Accessibility has no tree and no platform mapping. The engine exposes no
   computed role and no accessible object; the `test_driver.get_computed_role`
   bridge in `harness.js` computes a role string in the harness for the script
@@ -22,7 +33,13 @@ Zip is in development. These gaps are work in progress, not technical debt.
   168 `core-aam/manual/`, 159 `accname/manual/` and 233 `wai-aria/manual/`
   files, which are skips with the manual reason. Keep `dpub-aria/inuse-manual.html`
   as a skip until the pinned suite has an automated case; do not automate
-  the manual page.
+  the manual page. `accessibility/crashtests/`
+  runs in a crashtest mode without a testharness: Zip loads each page, runs
+  its scripts and waits for its `test-wait` class to clear. That pass is crash
+  coverage only, not evidence of an accessibility tree or a platform mapping.
+  `activedescendant-crash.html` needs Chromium's `accessibilityController` and
+  `animated-textarea.html` waits for the Web Animations `finish` event; both
+  stay recorded failures.
 
 - `annotation-protocol/` is a manual conformance kit for Web Annotation
   servers and clients, not a browser feature. `files/index.html` is a fixture
@@ -126,7 +143,8 @@ Zip is in development. These gaps are work in progress, not technical debt.
   against itself. A comparison of two uniform images is a skip, never a pass:
   it would prove nothing. The engine paints a white canvas and, for every block
   box, its background, its gradient, its border, its corner radius, its shadow
-  and its outline; it decodes PNG, JPEG and ICO resources and paints `img`
+  and its outline; it decodes PNG, JPEG, ICO and animated GIF resources and
+  paints `img`
   content with `width`/`height`, `object-fit` and `object-position` and CSS
   `background-image` tiles with `background-size`, `background-position`,
   `background-repeat` and `background-clip`. It lays out text in the metrics of

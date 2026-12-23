@@ -42,6 +42,40 @@ pub(super) fn classify(path: &str, report: Report, first_failure: Option<String>
     }
 }
 
+/// Classifies a crashtest document, which has no testharness.
+///
+/// It passes when its scripts ran with no reported error and its `test-wait`
+/// class cleared. That proves only that the page did not crash or hang.
+pub(super) fn classify_crashtest(
+    path: &str,
+    report: Report,
+    first_failure: Option<String>,
+    wait_cleared: bool,
+) -> FileOutcome {
+    let detail = if report.script_errors > 0 {
+        Some(format!("crashtest: {} script errors", report.script_errors))
+    } else if !wait_cleared {
+        Some("crashtest: the document kept the test-wait class".to_owned())
+    } else {
+        None
+    };
+    let status = if detail.is_none() {
+        ObservedStatus::Pass
+    } else {
+        ObservedStatus::Fail
+    };
+    FileOutcome {
+        path: path.to_owned(),
+        status,
+        tests: 0,
+        passed: 0,
+        failed: 0,
+        timeouts: 0,
+        detail,
+        first_failure,
+    }
+}
+
 /// Returns `text` as one short line for a log.
 pub(super) fn one_line(text: &str) -> String {
     const LIMIT: usize = 300;

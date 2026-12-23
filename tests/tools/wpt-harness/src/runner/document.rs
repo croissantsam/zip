@@ -45,6 +45,9 @@ pub(super) struct RealmJob<'a> {
     pub(super) deadline: Instant,
     /// A script the diagnostic tool runs after the load event, if any.
     pub(super) after_load: Option<&'a str>,
+    /// True for a document under `accessibility/crashtests/`, which has no
+    /// testharness and passes when its `test-wait` class clears.
+    pub(super) crashtest: bool,
 }
 
 /// Loads one test file over the server, runs its scripts and records it.

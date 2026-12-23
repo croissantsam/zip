@@ -205,7 +205,6 @@ annotation-protocol
 dpub-aria
 eyedropper
 geolocation-sensor
-gif
 graphics-aria
 hsts
 mediacapture-region
