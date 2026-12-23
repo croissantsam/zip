@@ -3,13 +3,15 @@ import { EventTarget, dispatchEvent } from './dispatch';
 import { getter, field, dictionary, member, numberMember, notSupported } from './event-helpers';
 import { Event } from './event';
 import { states, stateOf, noType, retarget } from './state';
-import type { EventLike, EventInitDict, MessageChannelInstance } from './types';
+import { isCapabilityRecord } from './input-device-capabilities';
+import type { EventLike, EventInitDict, EventState, MessageChannelInstance } from './types';
 import { setTrustedEvent } from '../../../shared/trusted-event';
 import {
   CustomEvent,
   UIEvent,
   FocusEvent,
   MouseEvent,
+  DragEvent,
   WheelEvent,
   KeyboardEvent,
   CompositionEvent,
@@ -90,7 +92,7 @@ export var CREATE_EVENT = {
   FocusEvent: FocusEvent,
   MouseEvent: MouseEvent,
   MouseEvents: MouseEvent,
-  DragEvent: MouseEvent,
+  DragEvent: DragEvent,
   WheelEvent: WheelEvent,
   KeyboardEvent: KeyboardEvent,
   CompositionEvent: CompositionEvent,
@@ -613,12 +615,25 @@ setTrustedEvent(function (kind: unknown, type: unknown, init: unknown, target: u
 // passive-listener rule of a wheel or touch event applies. The harness sends
 // its input events through this.
 Object.defineProperty(windowState(globalThis), 'trustEvent', {
-  value: function (event: unknown) {
+  value: function (event: unknown, capabilities?: unknown) {
     if (event !== null && typeof event === 'object') {
-      var eventState = states.get(event);
+      var eventState: EventState | undefined = states.get(event);
+      if (eventState === undefined) {
+        try {
+          eventState = stateOf(event);
+        } catch (error) {}
+      }
       if (eventState !== undefined) {
         eventState.trusted = true;
         eventState.freshTrust = true;
+        // A trusted input event carries the canonical record of its input
+        // source. An explicit init object of the event keeps precedence.
+        if (
+          isCapabilityRecord(capabilities) &&
+          (eventState.sourceCapabilities === undefined || eventState.sourceCapabilities === null)
+        ) {
+          eventState.sourceCapabilitiesToken = capabilities;
+        }
       }
     }
     return event;

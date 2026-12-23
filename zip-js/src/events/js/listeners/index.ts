@@ -10,6 +10,7 @@ import { installReportHook, installWindowEventHooks } from './state';
 import './dispatch';
 import './file-reader';
 import './event';
+import './input-device-capabilities';
 import './ui-events';
 import './event-classes';
 import './node-target';

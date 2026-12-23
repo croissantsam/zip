@@ -56,7 +56,13 @@ export function fireFocusEvent(node: El, type: string, bubbles: boolean, related
   }
   var trustEvent = windowState(globalThis)['trustEvent'];
   if (typeof trustEvent === 'function') {
-    (trustEvent as (...args: unknown[]) => unknown)(event);
+    var root: object = globalThis;
+    try {
+      var top = (globalThis as unknown as { top?: unknown }).top;
+      if (top !== null && top !== undefined && typeof top === 'object') root = top as object;
+    } catch (error) {}
+    var record = windowState(root)['currentInputCapabilities'];
+    (trustEvent as (...args: unknown[]) => unknown)(event, record);
   }
   node.dispatchEvent(event);
 }

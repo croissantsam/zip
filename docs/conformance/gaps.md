@@ -99,6 +99,24 @@ Zip is in development. These gaps are work in progress, not technical debt.
   suffix match. The pinned `hsts/` case checks only the third-party exemption;
   no WPT case exercises an actual upgrade or a top-level HSTS navigation.
 
+- Web Bluetooth (`bluetooth/`) has only the IDL surface and the opaque-origin
+  check: `navigator.bluetooth`, `Bluetooth`, `BluetoothDevice`,
+  `BluetoothUUID`, the GATT interfaces, `BluetoothAdvertisingEvent`,
+  `ValueEvent`, the two data maps and `BluetoothPermissionResult` exist in a
+  secure page or frame realm (except `BluetoothUUID` and
+  `BluetoothPermissionResult`, which every realm has). A CSP `sandbox`
+  directive without `allow-same-origin` marks the document opaque, and
+  `getDevices` and `requestDevice` then reject with `SecurityError`. The engine
+  has no radio, no simulated adapter and no BiDi test driver
+  (`test_driver.bidi.bluetooth`), so `getAvailability` answers `true`,
+  `getDevices` resolves with no device, `requestDevice` rejects every other
+  option set with `NotFoundError`, `referringDevice` and `gatt` stay `null`,
+  and every GATT operation rejects with `NotFoundError`. The `bluetooth/` score
+  counts only the two opaque-origin `.html` files; the 150 `.https.window.js`
+  files stay recorded failures until the harness gains the BiDi Bluetooth
+  commands, and the plan is
+  [`bluetooth-plan.md`](../plan/bluetooth-plan.md).
+
 - Generic Sensor and Proximity Sensor have only the IDL surface: `Sensor`,
   `SensorErrorEvent`, `Accelerometer` and `ProximitySensor` exist in secure page
   and frame realms, with the prototype chain, constructor checks and attribute
@@ -214,6 +232,18 @@ Zip is in development. These gaps are work in progress, not technical debt.
   so the promise reaction in `js/builtins/Promise-incumbent-global.sub.html`
   still uses the realm that created the promise; the `postMessage` event
   `origin` now reports the caller realm instead of `targetOrigin`.
+
+- `input-device-capabilities/` passes its two document files and the IDL
+  script. The engine has no hardware input pipeline and no real device state:
+  `firesTouchEvents` and `pointerMovementScrolls` are fixed per input source by
+  the harness (keyboard and mouse `false`/`false`, touch `true`/`false`, wheel
+  `false`/`true`), and a script focus started without an input has
+  `sourceCapabilities` `null`. Each realm materializes its own
+  `InputDeviceCapabilities` wrapper from the shared canonical record of the
+  input, and an explicit `UIEventInit.sourceCapabilities` object is kept as
+  given. Frame-crossing Tab/Shift+Tab and drag and drop are simulated by the
+  WPT harness input driver, which dispatches each event in the realm of the
+  frame that owns it; the engine has no layout hit test across frames.
 
 - `media-capabilities/` passes its two document files and five script tests,
   but the answers are fixed. The engine has no media decode stack and no

@@ -22,9 +22,30 @@
   `MouseEvent`, `WheelEvent`, `KeyboardEvent` and `CompositionEvent` copy their
   members into the base event state, so every getter and the dispatch behave   the same. `document.createEvent` accepts the 19 legacy aliases and returns an
   uninitialized event. The window is an event target: it ends the path of a
-  document event, `window.event` is `[Replaceable]` and set only during a
+  document event,   `window.event` is `[Replaceable]` and set only during a
   dispatch, and touch and wheel listeners on window, document, documentElement
-  and body are passive by default. A trusted `touchstart`, `touchmove`,
+  and body are passive by default.
+- `InputDeviceCapabilities` is a `[Exposed=Window]` interface object with the
+  optional dictionary constructor, readonly `firesTouchEvents` and
+  `pointerMovementScrolls` getters and `Symbol.toStringTag`. `UIEvent` carries
+  the nullable `sourceCapabilities` getter from `UIEventInit.sourceCapabilities`
+  (null or an `InputDeviceCapabilities` of any realm, by a shared brand, not
+  `instanceof`; any other non-null value is a `TypeError`). `DragEvent` is a
+  `MouseEvent` subclass with the nullable `dataTransfer` member.
+- A canonical input-source record of `{firesTouchEvents, pointerMovementScrolls}`
+  lives in the shared state of the top window, so one input source has one
+  record across all realms of a page. Each realm keeps a `WeakMap` from record
+  to its own `InputDeviceCapabilities` wrapper; `event.sourceCapabilities`
+  materializes the wrapper of the realm that constructed the event, and an
+  explicit init object is returned unchanged. Trusted events built by the
+  harness and the focus events of `setFocus` read the scoped record of the
+  current action from the top window state (`currentInputCapabilities`). The
+  fixed answers are keyboard and mouse `{firesTouchEvents: false,
+  pointerMovementScrolls: false}`, touch `{true, false}` and wheel `{false,
+  true}`; script focus with no input has `sourceCapabilities` `null`.
+  Sequential focus navigation enters a frame's first focusable (the last in
+  backward navigation) when the frame element takes focus, and leaves through
+  the parent order when the frame order ends. A trusted `touchstart`, `touchmove`,
   `wheel` or `mousewheel` event becomes non-cancelable when a passive listener
   handles it on its path; a script-dispatched event keeps its own flag. A
   trusted event is trusted on the dispatch the host makes for it, and a script
