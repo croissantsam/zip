@@ -1,5 +1,7 @@
 use super::structure::{has_same_type_after, nth_index, nth_last_index, reverse_type_index};
-use super::validity::{is_checked, is_disabled, is_form_control, is_invalid};
+use super::validity::{
+    is_checked, is_disabled, is_form_control, is_invalid, is_optional, is_required,
+};
 use super::{ElementFacts, XML_NAMESPACE, match_from};
 use crate::selector::Selector;
 use crate::selector::simple::PseudoClass;
@@ -25,6 +27,8 @@ impl PseudoClass {
             },
             Self::HasAnchor => anchor == Some(node),
             Self::Invalid => is_invalid(facts, node),
+            Self::Required => is_required(facts, node),
+            Self::Optional => is_optional(facts, node),
             Self::FirstChild => facts.element_index(node) == Some(1),
             Self::LastChild => {
                 facts.local_name(node).is_some() && facts.next_sibling(node).is_none()

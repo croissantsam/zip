@@ -132,10 +132,10 @@ shows from the expectation files:
    URLs as a named runner limit only when no local file exists.
 4. **Nested documents.** Render `iframe`, `object` and `embed` content into
    its box; handle `video` and `audio` as a named track.
-5. **Scripts.** Find why a page keeps the `script` skip: a module script, a
-   script that never settles, or a page that waits for `animationend` or
-   `transitionend`. Fix what the engine can run (timers, frames, events) and
-   keep a named reason for what needs the animation track.
+5. **Scripts.** The `script` skip is split by cause: module script, Layout
+   API and Paint API worklets, view transitions, animation-event waits, and
+   unnamed script failures. Fix what the engine can run (timers, frames,
+   events) and keep a named reason for what needs the animation track.
 6. **Same-color pairs.** The split is done; keep the honest blanks and move
    every "painted no box" case into the layout or paint cluster that owns it.
 7. **Reference files.** The few cases with a missing reference file are a
@@ -280,20 +280,29 @@ subset.
 
 ## First ten steps (one person)
 
-1. Baseline both rows from a clean commit and write `target/css-queue/`.
-2. Fonts and WOFF2: load the suite faces and measure `css/WOFF2`.
-3. Generated widgets: `appearance` and native control sizes in `css/css-ui`.
-4. Local `url()` and `<img>` resources the runner rejects; then the small
-   software canvas.
-5. Nested documents: render `iframe`, `object` and `embed` into their boxes.
-6. Classify the `script` skips; fix timers and frames; open the animation
-   track for `animationend` waits.
-7. CSS2 tables, normal flow, positioning and floats.
-8. Fragmentation of flex, grid and table containers.
-9. Grid lanes: placement and track sizing.
-10. Writing modes and logical properties.
+Order set on 2026-12-23 from the queue of the 2026-12-22 baseline
+(`target/css-queue/queue.md`). The form widget fallback boxes (`98c141d`) and
+line clamp are done; continue from the remaining part of each item.
 
-Take the next steps from the queue after each full run.
+1. Baseline both rows from a clean commit and write `target/css-queue/`.
+   Settle the tree first: another agent may hold uncommitted files.
+2. Finish generated widgets in `css/css-ui`: text fields and range sliders
+   need `box-sizing`, percentage height, `visibility: hidden` and `:required`.
+3. Classify the `script` skips; fix timers and frames; open the animation
+   track for `animationend` waits.
+4. Local `url()` and `<img>` resources the runner rejects; keep templated
+   URLs as a named limit; then the small software canvas.
+5. Writing modes and logical properties: vertical text, logical-to-physical
+   mapping, orthogonal flows.
+6. Fragmentation of flex, grid and table containers.
+7. Flexbox layout left in `css/css-flexbox`.
+8. Multicol: columns, `column-fill`, `box-decoration-break`.
+9. Fonts: loading of the suite faces and metrics.
+10. Anchor positioning: references, fallbacks, `position-area`,
+    `position-try`.
+
+Then the rest of the Phase 2 order, and the testharness row in its own order
+(Phase 3). Take the next steps from the queue after each full run.
 
 ## Done when
 

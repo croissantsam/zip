@@ -187,23 +187,44 @@
   // A timer the page cancelled is marked, so a callback that runs in the same
   // batch does not fire; an interval that stays alive is queued again after
   // its callback.
-  globalThis.setTimeout = function (callback, delay) {
-    var realm = this && this.document ? this : globalThis;
+  // The timer members of `Window` accept a window as `this` or a nullish
+  // receiver, which names this window; any other receiver throws.
+  function timerWindow(receiver, name) {
+    var target = receiver === null || receiver === undefined ? globalThis : receiver;
+    if (
+      target === null ||
+      typeof target !== 'object' ||
+      !Object.prototype.hasOwnProperty.call(target, 'window') ||
+      target.window !== target
+    ) {
+      throw new TypeError("Failed to execute '" + name + "': Illegal invocation");
+    }
+    return target;
+  }
+  globalThis.setTimeout = function setTimeout(callback, delay) {
+    var realm = timerWindow(this, 'setTimeout');
     var args = Array.prototype.slice.call(arguments, 2);
     return addTimer(callback, delay, false, false, realm.document, realm, args);
   };
-  globalThis.setInterval = function (callback, delay) {
-    var realm = this && this.document ? this : globalThis;
+  globalThis.setInterval = function setInterval(callback, delay) {
+    var realm = timerWindow(this, 'setInterval');
     var args = Array.prototype.slice.call(arguments, 2);
     return addTimer(callback, delay, true, false, realm.document, realm, args);
   };
-  globalThis.clearTimeout = function (id) {
+  globalThis.clearTimeout = function clearTimeout(id) {
+    timerWindow(this, 'clearTimeout');
     for (var index = state.timers.length - 1; index >= 0; index -= 1) {
       if (state.timers[index].id === id) state.timers.splice(index, 1);
     }
     state.cancelled[id] = true;
   };
-  globalThis.clearInterval = globalThis.clearTimeout;
+  globalThis.clearInterval = function clearInterval(id) {
+    timerWindow(this, 'clearInterval');
+    for (var index = state.timers.length - 1; index >= 0; index -= 1) {
+      if (state.timers[index].id === id) state.timers.splice(index, 1);
+    }
+    state.cancelled[id] = true;
+  };
   globalThis.requestAnimationFrame = function (callback) {
     return globalThis.setTimeout(function () {
       advanceClock(16);

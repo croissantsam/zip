@@ -844,6 +844,29 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     enumerable: true,
     configurable: true,
   });
+  // Focus of a frame window focuses the frame element of the page that holds
+  // it, so `document.activeElement` names that element.
+  Object.defineProperty(window_, 'focus', {
+    value: function focus() {
+      var element = frame as unknown as { focus?: unknown };
+      if (typeof element.focus === 'function') {
+        (element.focus as () => void)();
+      }
+    },
+    writable: true,
+    configurable: true,
+  });
+  var guardAccessors = windowState(window_)['guardWindowAccessors'];
+  if (typeof guardAccessors === 'function') {
+    (guardAccessors as (names: string[]) => void)([
+      'name',
+      'opener',
+      'parent',
+      'top',
+      'performance',
+      'focus',
+    ]);
+  }
   windowState(window_)['frameActive'] = true;
   WINDOWS.set(frame, window_);
   DOCUMENTS.set(frame, document_);

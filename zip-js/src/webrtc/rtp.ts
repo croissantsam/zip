@@ -3,6 +3,7 @@
 // The WebRTC Priority Control API: `priority` (default `low`) and the optional
 // `networkPriority`.
 
+import { RTP_CODECS, rtpCapabilities, type RtpCodec } from '../shared/webrtc-codecs';
 import {
   convertOptionalPriority,
   convertPriority,
@@ -119,14 +120,22 @@ export function convertSendEncodings(value: unknown): EncodingParameters[] {
   return encodings;
 }
 
+// Builds the `RTCRtpCodecParameters` list of one kind from the shared WebRTC
+// codec list (`shared/webrtc-codecs.ts`), so Media Capabilities and
+// `getCapabilities` report the same codecs.
 function codecsFor(kind: string): CodecParameters[] {
-  if (kind === 'audio') {
-    return [{ payloadType: 111, mimeType: 'audio/opus', clockRate: 48000, channels: 2 }];
-  }
-  if (kind === 'video') {
-    return [{ payloadType: 96, mimeType: 'video/VP8', clockRate: 90000 }];
-  }
-  return [];
+  if (kind !== 'audio' && kind !== 'video') return [];
+  let payloadType = kind === 'audio' ? 111 : 96;
+  return RTP_CODECS[kind].map((codec) => {
+    const parameters: CodecParameters = {
+      payloadType,
+      mimeType: codec.mimeType,
+      clockRate: codec.clockRate,
+    };
+    if (codec.channels !== undefined) parameters.channels = codec.channels;
+    payloadType += 1;
+    return parameters;
+  });
 }
 
 let transactionCounter = 0;
@@ -142,6 +151,10 @@ export class RTCRtpSender {
     this.__cname = cname;
     this.__encodings = encodings;
     this.__lastTransactionId = null;
+  }
+
+  static getCapabilities(kind: unknown): { codecs: RtpCodec[] } {
+    return rtpCapabilities(kind);
   }
 
   get track(): null {
@@ -204,6 +217,10 @@ let trackCounter = 0;
 export class RTCRtpReceiver {
   readonly __kind: string;
   readonly track: { kind: string; id: string; readyState: string; stop: () => void };
+
+  static getCapabilities(kind: unknown): { codecs: RtpCodec[] } {
+    return rtpCapabilities(kind);
+  }
 
   constructor(kind: string) {
     this.__kind = kind;

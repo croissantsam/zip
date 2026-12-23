@@ -223,6 +223,8 @@ fn pseudo_css(pseudo: &PseudoClass) -> String {
         }
         PseudoClass::Empty => ":empty".to_owned(),
         PseudoClass::Invalid => ":invalid".to_owned(),
+        PseudoClass::Required => ":required".to_owned(),
+        PseudoClass::Optional => ":optional".to_owned(),
         PseudoClass::HasAnchor => ":scope".to_owned(),
         PseudoClass::Scope => ":scope".to_owned(),
         PseudoClass::Named { name, arguments } => match arguments {

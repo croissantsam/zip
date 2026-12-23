@@ -1,5 +1,9 @@
 [
   {
+    "out": "src/geometry.js",
+    "entry": "src/geometry.ts"
+  },
+  {
     "out": "src/animations/js/core.js",
     "entry": "src/animations/js/core/index.ts"
   },
@@ -260,8 +264,16 @@
     "entry": "src/netinfo.ts"
   },
   {
+    "out": "src/media_capabilities.js",
+    "entry": "src/media_capabilities/index.ts"
+  },
+  {
     "out": "src/sensors.js",
     "entry": "src/sensors.ts"
+  },
+  {
+    "out": "src/bluetooth.js",
+    "entry": "src/bluetooth/index.ts"
   },
   {
     "out": "src/permissions.js",
@@ -306,5 +318,13 @@
   {
     "out": "src/xpath/js/preamble.js",
     "entry": "src/xpath/js/preamble/index.ts"
+  },
+  {
+    "out": "src/window/js/receivers.js",
+    "entry": "src/window/js/receivers.ts"
+  },
+  {
+    "out": "src/bindings/dom-receivers.js",
+    "entry": "src/bindings/dom-receivers.ts"
   }
 ]

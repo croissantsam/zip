@@ -128,6 +128,10 @@ fn realm_global_of(
         }
         value = proxy.get_target(scope);
     }
+    if let Some(global) = crate::bindings::realm_global_of_value(scope, value) {
+        return_value.set(global);
+        return;
+    }
     let Some(context) = value
         .to_object(scope)
         .and_then(|object| object.get_creation_context(scope))

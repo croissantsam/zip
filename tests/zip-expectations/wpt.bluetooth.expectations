@@ -45,13 +45,8 @@ fail bluetooth/bidi/device/gattserverdisconnected-event/one-event-per-disconnect
 fail bluetooth/bidi/device/gattserverdisconnected-event/reconnect-during-disconnected-event.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/getDevices/granted-devices-with-services.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/getDevices/no-granted-devices.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail bluetooth/bidi/getDevices/reject_opaque_origin.https.html @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/getDevices/returns-same-bluetooth-device-object.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail bluetooth/bidi/idl/idl-Bluetooth.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/idl/idl-BluetoothDevice.https.window.js @wpt.bluetooth 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
-fail bluetooth/bidi/idl/idl-BluetoothUUID.window.js @wpt.bluetooth 14 tests, 0 passed, 14 failed, 0 timed out, 0.2s
-fail bluetooth/bidi/idl/idl-NavigatorBluetooth.https.window.js @wpt.bluetooth 2 tests, 1 passed, 1 failed, 0 timed out, 0.2s
-fail bluetooth/bidi/idl/idlharness.tentative.https.window.js @wpt.bluetooth 209 tests, 22 passed, 187 failed, 0 timed out, 0.3s
 fail bluetooth/bidi/requestDevice/acceptAllDevices/device-with-empty-name.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/requestDevice/acceptAllDevices/device-with-name.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/requestDevice/acceptAllDevices/optional-services-missing.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
@@ -94,7 +89,6 @@ fail bluetooth/bidi/requestDevice/filter-matches.https.window.js @wpt.bluetooth 
 fail bluetooth/bidi/requestDevice/name-empty-device-from-name-empty-filter.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/requestDevice/not-processing-user-gesture.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/requestDevice/radio-not-present.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail bluetooth/bidi/requestDevice/reject_opaque_origin.https.html @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/requestDevice/same-device.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/requestDevice/single-filter-single-service.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail bluetooth/bidi/server/connect/connection-succeeds.https.window.js @wpt.bluetooth 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s

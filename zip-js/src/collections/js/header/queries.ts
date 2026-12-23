@@ -23,6 +23,29 @@ interface CachedItems {
 
 var ITEM_CACHE = new WeakMap<object, Map<string, CachedItems>>();
 
+// The same root, query and arguments give the same collection object.
+var COLLECTION_CACHE = new WeakMap<object, Map<string, object>>();
+
+function cachedCollection(
+  root: CollectionNode,
+  key: string,
+  items: () => CollectionNode[],
+): unknown {
+  var map = COLLECTION_CACHE.get(root as object);
+  if (map !== undefined) {
+    var existing = map.get(key);
+    if (existing !== undefined) {
+      return existing;
+    }
+  } else {
+    map = new Map<string, object>();
+    COLLECTION_CACHE.set(root as object, map);
+  }
+  var collection = collectionFrom(items);
+  map.set(key, collection as object);
+  return collection;
+}
+
 function currentRevision(): number {
   var hook = (zipHost as unknown as { __zipDocumentRevision?: () => number }).__zipDocumentRevision;
   return typeof hook === 'function' ? hook() : -1;
@@ -169,7 +192,7 @@ export var queries = {
     var htmlness =
       document !== null && document !== undefined && document.contentType === 'text/html';
     var wantedLower = asciiLowercase(wanted);
-    return collectionFrom(function () {
+    return cachedCollection(root, 'tag:' + (htmlness ? 'html:' : 'xml:') + wanted, function () {
       return cachedDescendants(root, 'tag:' + (htmlness ? 'html:' : 'xml:') + wanted, function () {
         if (wanted === '*') {
           return descendants(root, function () {
@@ -194,7 +217,7 @@ export var queries = {
     var root = this;
     var space = namespace === undefined ? null : namespace;
     var local = String(localName);
-    return collectionFrom(function () {
+    return cachedCollection(root, 'ns:' + String(space) + ':' + local, function () {
       return cachedDescendants(root, 'ns:' + String(space) + ':' + local, function () {
         return descendants(root, function (element) {
           var named = local === '*' || intrinsic(element, 'localName') === local;
@@ -211,7 +234,7 @@ export var queries = {
       .filter(function (token: string) {
         return token !== '';
       });
-    return collectionFrom(function () {
+    return cachedCollection(root, 'class:' + tokens.join(' '), function () {
       if (tokens.length === 0) {
         return [];
       }

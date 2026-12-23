@@ -100,27 +100,78 @@ function install(): void {
     return 0;
   });
   // The screen of the window: Zip draws in a headless viewport, so the screen
-  // has the size of the viewport and a fixed color depth of 24 bits.
-  var screenObject = {
-    width: viewportOf(globalThis).width,
-    height: viewportOf(globalThis).height,
-    availWidth: viewportOf(globalThis).width,
-    availHeight: viewportOf(globalThis).height,
-    availLeft: 0,
-    availTop: 0,
-    colorDepth: 24,
-    pixelDepth: 24,
-    isExtended: false,
-    orientation: {
-      type: 'landscape-primary',
-      angle: 0,
-      addEventListener: function () {},
-      removeEventListener: function () {},
-      dispatchEvent: function () {
-        return false;
-      },
+  // has the size of the viewport and a fixed color depth of 24 bits. `screen`
+  // is an instance of the `Screen` interface object from cssom-view.idl.
+  function Screen(): never {
+    throw new TypeError('Illegal constructor');
+  }
+  Object.defineProperty(Screen.prototype, 'constructor', {
+    value: Screen,
+    writable: true,
+    configurable: true,
+  });
+  Object.defineProperty(Screen.prototype, Symbol.toStringTag, {
+    value: 'Screen',
+    configurable: true,
+  });
+  Object.defineProperty(Screen, 'prototype', {
+    value: Screen.prototype,
+    writable: false,
+    enumerable: false,
+    configurable: false,
+  });
+  var screenObject = Object.create(Screen.prototype) as Record<string, unknown>;
+  screenObject['availLeft'] = 0;
+  screenObject['availTop'] = 0;
+  screenObject['isExtended'] = false;
+  screenObject['orientation'] = {
+    type: 'landscape-primary',
+    angle: 0,
+    addEventListener: function () {},
+    removeEventListener: function () {},
+    dispatchEvent: function () {
+      return false;
     },
   };
+  function defineScreenConstant(name: string, value: () => number): void {
+    var getter = function (this: unknown): number {
+      if (this !== screenObject) {
+        throw new TypeError('Illegal invocation');
+      }
+      return value();
+    };
+    Object.defineProperty(getter, 'name', { value: 'get ' + name, configurable: true });
+    Object.defineProperty(getter, 'length', { value: 0, configurable: true });
+    Object.defineProperty(Screen.prototype, name, {
+      get: getter,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  defineScreenConstant('width', function (): number {
+    return viewportOf(globalThis).width;
+  });
+  defineScreenConstant('height', function (): number {
+    return viewportOf(globalThis).height;
+  });
+  defineScreenConstant('availWidth', function (): number {
+    return viewportOf(globalThis).width;
+  });
+  defineScreenConstant('availHeight', function (): number {
+    return viewportOf(globalThis).height;
+  });
+  defineScreenConstant('colorDepth', function (): number {
+    return 24;
+  });
+  defineScreenConstant('pixelDepth', function (): number {
+    return 24;
+  });
+  Object.defineProperty(globalThis, 'Screen', {
+    value: Screen,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
   defineWindowReplaceable('screen', function (): unknown {
     return screenObject;
   });

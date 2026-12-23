@@ -130,7 +130,10 @@ function makeRangeLike(
   start: RangeBoundaryPoint,
   end: RangeBoundaryPoint,
 ): RangeStateLike {
-  var made = new (Range as unknown as new () => RangeStateLike)();
+  var host = zipHost as unknown as { __zipRealmGlobalOf?: (object: unknown) => unknown };
+  var realm = host.__zipRealmGlobalOf !== undefined ? host.__zipRealmGlobalOf(start.node) as { Range?: new () => RangeStateLike } | null : null;
+  var Ctor = realm !== null && realm !== undefined && typeof realm.Range === 'function' ? realm.Range : Range as unknown as new () => RangeStateLike;
+  var made = new Ctor();
   at(made, 'start', start.node, start.offset);
   at(made, 'end', end.node, end.offset);
   return made;

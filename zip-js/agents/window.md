@@ -60,7 +60,12 @@
   is one `NetworkInformation` object per realm with constant values (`type`
   `"unknown"`, `effectiveType` `"4g"`, `downlink` and `downlinkMax` `10`,
   `rtt` `50`, `saveData` `false`); its `onchange` handler is stored but no
-  `change` event ever fires. `BroadcastChannel`
+  `change` event ever fires. `navigator.mediaCapabilities` is one
+  `MediaCapabilities` object per realm with `decodingInfo` and `encodingInfo`;
+  its answers are fixed (see `docs/conformance/gaps.md`) and only
+  `org.w3.clearkey` is a known key system. `window.screen` is an instance of
+  the `Screen` interface object with viewport-sized `width`/`height` and 24-bit
+  `colorDepth`/`pixelDepth`; it has no `luminance` member. `BroadcastChannel`
   keeps its channels in the realm: `postMessage` delivers a `MessageEvent` in a
   later task to the other open channels of the same name, and `close` removes
   the channel.
@@ -72,3 +77,14 @@
 
 - The global object is the window: `window` and `self` point back to it, so
   `window.document` and `window === globalThis` hold.
+- The `Window` interface members on the global carry a receiver check. The
+  pass in `src/window/js/receivers.ts` runs after every module installed its
+  globals and guards the accessors and operations it names. The window itself
+  and `null` or `undefined` are valid receivers; a proxy of the window, an
+  object that inherits from it and every other value throw the `TypeError` of
+  the realm that owns the member. A member a frame builds later (`name`,
+  `opener`, `parent`, `top`, `performance`, `focus`) calls
+  `guardWindowAccessors` on the window state of the frame realm. The timers of
+  a frame carry the same check with the `TypeError` of the frame, and the
+  harness timers use it for the page realm. `focus` of a frame window focuses
+  the frame element of its page.

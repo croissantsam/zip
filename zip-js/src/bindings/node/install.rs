@@ -1,7 +1,7 @@
 use super::*;
 use crate::ScriptError;
 use crate::bindings::{element::*, query::*, support::*, tree::*, wrapper::*};
-use v8::PinScope;
+use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 /// Adds the tree methods that every node wrapper shares to `Node.prototype`.
 pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     let node =
@@ -34,6 +34,8 @@ pub(crate) fn install_node_methods(scope: &mut PinScope<'_, '_>) -> Result<(), S
     crate::js_modules::set_function(scope, "__zipOuterHTML", outer_html);
     crate::js_modules::set_function(scope, "__zipSetOuterHTML", set_outer_html);
     crate::js_modules::set_function(scope, "__zipConstructNode", construct_node);
+    crate::js_modules::set_function(scope, "__zipIsNode", node_brand);
+    crate::js_modules::set_function(scope, "__zipIsProxy", value_is_proxy);
     install_text_surface(scope)?;
     Ok(())
 }
@@ -94,4 +96,27 @@ const TEXT_SURFACE: &str = r#"
 pub(crate) fn install_text_surface(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::run_with_host(scope, TEXT_SURFACE)
         .ok_or_else(|| error("cannot install the text surface"))
+}
+
+/// Reports whether a value is a genuine node wrapper (brand check).
+fn node_brand(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let value = arguments.get(0);
+    let is_node = value
+        .to_object(scope)
+        .and_then(|object| node_from_object(scope, object))
+        .is_some();
+    return_value.set(v8::Boolean::new(scope, is_node).into());
+}
+
+/// Reports whether a value is a JavaScript Proxy.
+fn value_is_proxy(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    return_value.set(v8::Boolean::new(scope, arguments.get(0).is_proxy()).into());
 }

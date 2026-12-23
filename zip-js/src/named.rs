@@ -228,7 +228,64 @@ pub(crate) fn clear() {
 /// Installs the JavaScript side of the lookup, after `document` exists.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::run_with_host(scope, NAMED)
-        .ok_or_else(|| error("cannot install the named access"))
+        .ok_or_else(|| error("cannot install the named access"))?;
+    crate::js_modules::set_function(scope, "__zipResolveGlobal", resolve_global_js);
+    Ok(())
+}
+
+/// Resolves a missing property of the global object, for the named properties
+/// object when a proxy on the prototype chain stops the global handler.
+fn resolve_global_js(
+    scope: &mut PinScope<'_, '_>,
+    arguments: v8::FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let argument = arguments.get(0);
+    if argument.is_undefined() {
+        return;
+    }
+    let Some(key) = argument.to_string(scope) else {
+        return;
+    };
+    let text = key.to_rust_string_lossy(scope);
+    if text.is_empty() {
+        return;
+    }
+    let target = scope.get_current_context();
+    if crate::js_modules::global_deleted_in(scope, target, &text) {
+        return;
+    }
+    if let Some(result) = crate::js_modules::run_lazy_in_context(scope, target, &text) {
+        let global = target.global(scope);
+        if result.is_ok()
+            && let Some(value) =
+                string(scope, &text).and_then(|name| global.get(scope, name.into()))
+            && !value.is_undefined()
+        {
+            return_value.set(value);
+        }
+        return;
+    }
+    let Some(helper) = crate::js_modules::host_for_context(scope, target).and_then(|host| {
+        string(scope, "__zipNamedLookup").and_then(|name| host.get(scope, name.into()))
+    }) else {
+        return;
+    };
+    if !helper.is_function() {
+        return;
+    }
+    let Some(argument) = string(scope, &text) else {
+        return;
+    };
+    let function = helper.cast::<v8::Function>();
+    let global = target.global(scope);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    if let Some(result) = function.call(&try_catch, global.into(), &[argument.into()])
+        && !result.is_undefined()
+    {
+        return_value.set(result);
+    }
 }
 
 /// Answers one unknown property of the global through the document.

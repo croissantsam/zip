@@ -199,6 +199,10 @@ pub enum PseudoClass {
     Disabled,
     /// `:checked`: a checked `input` or a selected `option`.
     Checked,
+    /// `:required`: a form control that takes `required` and carries it.
+    Required,
+    /// `:optional`: a form control that takes `required` and omits it.
+    Optional,
     /// `:root`: the document element.
     Root,
     /// `:host`: the element that hosts the shadow tree of the query scope.

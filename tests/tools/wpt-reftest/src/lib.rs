@@ -84,8 +84,26 @@ const BLANK: &str = "1 case not rendered: both pages paint the same color";
 /// painted no box, and the case is a paint gap.
 const SAME_COLOR: &str = "1 case not rendered: a page holds visible content but paints one color";
 
-/// Reason recorded when a page script cannot run or finish.
+/// Reason recorded when a page script cannot run or finish and no known
+/// missing feature explains it.
 const SCRIPT: &str = "1 case not rendered: a page runs a script";
+
+/// Reason recorded when a page carries a module script, which the runner
+/// realm does not load.
+const MODULE_SCRIPT: &str = "1 case not rendered: a page has a module script";
+
+/// Reason recorded when a scripted page registers a Layout API worklet.
+const LAYOUT_WORKLET: &str = "1 case not rendered: a page needs the Layout API worklet";
+
+/// Reason recorded when a scripted page registers a Paint API worklet.
+const PAINT_WORKLET: &str = "1 case not rendered: a page needs the Paint API worklet";
+
+/// Reason recorded when a scripted page starts a view transition.
+const VIEW_TRANSITION: &str = "1 case not rendered: a page needs view transitions";
+
+/// Reason recorded when a scripted page waits for an animation or transition
+/// event, which the engine does not fire.
+const ANIMATION_WAIT: &str = "1 case not rendered: a page waits for an animation event";
 
 /// Reason recorded when either page names a file the harness cannot read: a
 /// missing file, a remote URL, a sheet it cannot inline, or a `url()` it cannot

@@ -111,6 +111,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::named::install(scope))
                 .and_then(|()| crate::custom_elements::install(scope))
                 .and_then(|()| crate::url_api::install(scope))
+                .and_then(|()| crate::urlpattern::install(scope))
                 .and_then(|()| crate::search_params::install(scope))
                 .and_then(|()| crate::blob::install(scope))
                 .and_then(|()| crate::encode::install(scope))
@@ -134,6 +135,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::serializer::install_lazy(scope))
                 .and_then(|()| crate::storage::install_lazy(scope))
                 .and_then(|()| crate::canvas::install_lazy(scope))
+                .and_then(|()| crate::geometry::install_lazy(scope))
                 .and_then(|()| crate::audio::install_lazy(scope))
                 .and_then(|()| crate::positional::install(scope))
                 .and_then(|()| crate::navigation::install(scope))
@@ -147,6 +149,10 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::sw::install(scope))
                 .and_then(|()| crate::netinfo::install(scope))
                 .and_then(|()| crate::sensors::install(scope))
+                .and_then(|()| crate::bluetooth::install(scope))
+                .and_then(|()| crate::media_capabilities::install(scope))
+                .and_then(|()| crate::window::install_receivers(scope))
+                .and_then(|()| crate::bindings::install_receivers(scope))
                 .and_then(|()| crate::bindings::hide_interfaces(scope));
             if installed.is_ok() {
                 // A frame realm builds the wrapper of a page node in this

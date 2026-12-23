@@ -382,7 +382,12 @@ import { host as zipHost } from 'zip:host';
     whatToShow: unknown,
     filter: unknown,
   ): unknown {
-    if (!(root instanceof Node)) {
+    if (
+      root === null ||
+      root === undefined ||
+      typeof root !== 'object' ||
+      typeof (root as { nodeType?: unknown }).nodeType !== 'number'
+    ) {
       throw new TypeError(
         "Failed to execute 'createNodeIterator' on 'Document': The root must be a node.",
       );

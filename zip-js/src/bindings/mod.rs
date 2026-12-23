@@ -6,7 +6,7 @@
 //! JavaScript classes behind the wrappers. `install` is the only entry point.
 
 use crate::ScriptError;
-use v8::{Local, PinScope};
+use v8::{Local, Object, PinScope, Value};
 use zip_dom::NodeId;
 
 mod document;
@@ -26,9 +26,45 @@ thread_local! {
     static REALM_IDS: std::cell::RefCell<i32> = const { std::cell::RefCell::new(0) };
 }
 
+/// Returns the global object of the realm that owns `value`.
+///
+/// A node takes the realm of its node document, which can differ from the
+/// context in which its wrapper was first made. Other objects take the context
+/// in which they were made.
+pub(crate) fn realm_global_of_value<'s>(
+    scope: &mut PinScope<'s, '_>,
+    value: Local<'_, Value>,
+) -> Option<Local<'s, Value>> {
+    let object = Local::<Object>::try_from(value).ok()?;
+    let context = wrapper::realm_of_object(scope, object)?;
+    Some(context.global(scope).into())
+}
+
 /// Installs the JavaScript classes behind the node wrappers.
 fn install_classes(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/bindings/classes/core.js")
+}
+
+/// Installs the receiver guards of the DOM prototypes and node wrappers.
+pub(crate) fn install_receivers(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    crate::js_modules::run(scope, "src/bindings/dom-receivers.js")
+}
+
+/// Runs the receiver guard of a new node wrapper or document object, when the
+/// realm already installed its guards.
+pub(crate) fn guard_dom_object(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>) {
+    let Some(hook) = crate::js_modules::lookup(scope, "__zipGuardDomObject") else {
+        return;
+    };
+    if !hook.is_function() {
+        return;
+    }
+    let global = scope.get_current_context().global(scope);
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let try_catch = try_catch.init();
+    let _ = hook
+        .cast::<v8::Function>()
+        .call(&try_catch, global.into(), &[object.into()]);
 }
 /// Installs the realm globals: the classes, the feature modules and the `document` object.
 pub(crate) fn install(
@@ -155,6 +191,19 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
         "Sensor",
         "SensorErrorEvent",
         "ProximitySensor",
+        "Bluetooth",
+        "BluetoothAdvertisingEvent",
+        "BluetoothCharacteristicProperties",
+        "BluetoothDevice",
+        "BluetoothManufacturerDataMap",
+        "BluetoothPermissionResult",
+        "BluetoothRemoteGATTCharacteristic",
+        "BluetoothRemoteGATTDescriptor",
+        "BluetoothRemoteGATTServer",
+        "BluetoothRemoteGATTService",
+        "BluetoothServiceDataMap",
+        "BluetoothUUID",
+        "ValueEvent",
         "ServiceWorkerGlobalScope",
         "ExtendableEvent",
         "InstallEvent",
@@ -237,6 +286,7 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
         "Storage",
         "CSSStyleDeclaration",
         "URL",
+        "URLPattern",
         "URLSearchParams",
         "Blob",
         "File",

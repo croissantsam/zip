@@ -21,6 +21,11 @@ pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_,
     else {
         return;
     };
+    let prototype = document
+        .get_prototype(scope)
+        .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok());
+    let builder = crate::js_modules::lookup(scope, "__zipFactoryDispatcher")
+        .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok());
     for name in [
         "getElementsByTagName",
         "getElementsByTagNameNS",
@@ -34,5 +39,20 @@ pub(crate) fn install_document(scope: &mut PinScope<'_, '_>, document: Local<'_,
             continue;
         };
         document.set(scope, key.into(), value);
+        if let Some(prototype) = prototype
+            && prototype
+                .get(scope, key.into())
+                .is_none_or(|current| current.is_undefined())
+        {
+            let mut installed = value;
+            if let Some(builder) = builder
+                && let Some(name_value) = v8::String::new(scope, name)
+                && let Some(dispatched) =
+                    builder.call(scope, prototype.into(), &[name_value.into(), value])
+            {
+                installed = dispatched;
+            }
+            prototype.set(scope, key.into(), installed);
+        }
     }
 }

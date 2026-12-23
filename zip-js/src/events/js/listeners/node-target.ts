@@ -48,6 +48,20 @@ if (nodePrototype !== undefined && nodePrototype !== null) {
     if (this === null || this === undefined || this.nodeType !== 9) {
       throw new TypeError('Illegal invocation');
     }
+    // The event belongs to the realm of the document, also when a method of
+    // another realm made the call.
+    if (typeof zipHost.__zipRealmGlobalOf === 'function') {
+      var realm = zipHost.__zipRealmGlobalOf(this) as
+        | { Document?: { prototype?: { createEvent?: unknown } } }
+        | undefined;
+      var method =
+        realm && realm !== globalThis && realm.Document && realm.Document.prototype
+          ? realm.Document.prototype.createEvent
+          : undefined;
+      if (typeof method === 'function') {
+        return (method as (this: unknown, name: unknown) => unknown).call(this, interfaceName);
+      }
+    }
     return createEvent(interfaceName);
   }
   Object.defineProperty(nodePrototype, 'createEvent', {

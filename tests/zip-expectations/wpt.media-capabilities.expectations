@@ -1,10 +1,3 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail media-capabilities/decodingInfo-webrtc.any.js @wpt.media-capabilities 16 tests, 0 passed, 16 failed, 0 timed out, 0.2s
-fail media-capabilities/decodingInfo.any.js @wpt.media-capabilities 37 tests, 0 passed, 37 failed, 0 timed out, 0.2s
-fail media-capabilities/decodingInfoEncryptedMedia.http.html @wpt.media-capabilities 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail media-capabilities/decodingInfoEncryptedMedia.https.html @wpt.media-capabilities 21 tests, 0 passed, 21 failed, 0 timed out, 0.2s
-fail media-capabilities/encodingInfo-webrtc.any.js @wpt.media-capabilities 15 tests, 0 passed, 15 failed, 0 timed out, 0.2s
-fail media-capabilities/encodingInfo.any.js @wpt.media-capabilities 30 tests, 0 passed, 30 failed, 0 timed out, 0.2s
-fail media-capabilities/idlharness.any.js @wpt.media-capabilities 38 tests, 22 passed, 16 failed, 0 timed out, 0.2s

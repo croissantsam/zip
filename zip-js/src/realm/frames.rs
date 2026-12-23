@@ -46,6 +46,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::named::install(scope)?;
             crate::custom_elements::install(scope)?;
             crate::url_api::install(scope)?;
+            crate::urlpattern::install(scope)?;
             crate::search_params::install(scope)?;
             crate::blob::install(scope)?;
             crate::encode::install(scope)?;
@@ -69,6 +70,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::serializer::install_lazy(scope)?;
             crate::storage::install_lazy(scope)?;
             crate::canvas::install_lazy(scope)?;
+            crate::geometry::install_lazy(scope)?;
             crate::audio::install_lazy(scope)?;
             crate::positional::install(scope)?;
             crate::navigation::install(scope)?;
@@ -82,6 +84,10 @@ pub(crate) fn open_frame_realm<'s>(
             crate::sw::install(scope)?;
             crate::netinfo::install(scope)?;
             crate::sensors::install(scope)?;
+            crate::bluetooth::install(scope)?;
+            crate::media_capabilities::install(scope)?;
+            crate::window::install_receivers(scope)?;
+            crate::bindings::install_receivers(scope)?;
             crate::bindings::hide_interfaces(scope)?;
             Ok(())
         })()

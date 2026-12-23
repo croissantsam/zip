@@ -161,6 +161,19 @@ export function installPolicy(): void {
       ) {
         document_.__zipBlockAllMixedContent = true;
       }
+      // A `sandbox` directive without `allow-same-origin` gives the document
+      // an opaque origin, as a sandboxed frame has. `location.origin` and
+      // `window.origin` read `opaqueOrigin` through the location module.
+      if (
+        source === 'header' &&
+        policy.disposition !== 'report-only' &&
+        Object.prototype.hasOwnProperty.call(policy.directives, 'sandbox')
+      ) {
+        var sandboxTokens = policy.directives['sandbox'];
+        if (!Array.isArray(sandboxTokens) || sandboxTokens.indexOf('allow-same-origin') < 0) {
+          windowState(globalThis)['opaqueOrigin'] = true;
+        }
+      }
     }
   };
 }

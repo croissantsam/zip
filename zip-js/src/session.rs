@@ -4,7 +4,7 @@ use crate::realm_local::RealmLocal;
 use crate::services::SERVICES;
 use crate::{
     connection, custom_elements, es_modules, named, net, realm, shadow, streaming, sw, url_api,
-    worker,
+    urlpattern, worker,
 };
 use std::cell::RefCell;
 use zip_dom::{Document, NodeId};
@@ -64,6 +64,7 @@ pub(crate) fn clear_realm() {
     crate::storage_access::clear();
     crate::push::clear();
     url_api::clear();
+    urlpattern::clear();
     worker::clear();
     realm::clear_realm_state();
 }

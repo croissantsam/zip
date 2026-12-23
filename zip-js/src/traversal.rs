@@ -304,6 +304,20 @@ const CLASSES: &str = r#"
     return walker;
   };
 
+  // A factory installed on a prototype sends foreign-realm receivers to the
+  // own factory of their document, so the result belongs to their realm.
+  zipHost.__zipFactoryDispatcher = function (name, fallback) {
+    var dispatcher = function () {
+      var own = Object.getOwnPropertyDescriptor(this, name);
+      if (own && typeof own.value === 'function' && own.value !== dispatcher) {
+        return own.value.apply(this, arguments);
+      }
+      return fallback.apply(this, arguments);
+    };
+    try { Object.defineProperty(dispatcher, 'name', { value: name, configurable: true }); } catch (error) {}
+    return dispatcher;
+  };
+
   globalThis.NodeFilter = NodeFilter;
   globalThis.TreeWalker = TreeWalker;
 })
@@ -332,4 +346,24 @@ pub(crate) fn install_factory(
         return;
     };
     object.set(scope, key.into(), factory);
+    // The method also belongs on the interface prototype, so a method of a
+    // frame realm can be called with a document of the page as `this`.
+    if let Some(prototype) = object
+        .get_prototype(scope)
+        .and_then(|value| Local::<Object>::try_from(value).ok())
+        && prototype
+            .get(scope, key.into())
+            .is_none_or(|value| value.is_undefined())
+    {
+        let mut installed = factory;
+        if let Some(builder) = crate::js_modules::lookup(scope, "__zipFactoryDispatcher")
+            .and_then(|value| Local::<v8::Function>::try_from(value).ok())
+            && let Some(name_value) = v8::String::new(scope, name)
+            && let Some(dispatched) =
+                builder.call(scope, prototype.into(), &[name_value.into(), factory])
+        {
+            installed = dispatched;
+        }
+        prototype.set(scope, key.into(), installed);
+    }
 }

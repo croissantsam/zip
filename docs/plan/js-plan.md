@@ -360,3 +360,131 @@ conformance pages at the end.
   and cross-realm files, `DefineOwnProperty` and `GetOwnProperty`,
   `attributes-accessors-unique-function-objects`, `global-immutable-prototype`,
   `allow-shared` and `allow-resizable`.
+
+## Next passes (from the fifth pass)
+
+Baseline on the fifth-pass run: `webidl/` 18 of 28 in-scope files pass (full
+area 33 pass, 13 fail, 2 skip; 458 of 511 checks), `js/` 13 of 14 in-scope
+files pass. The tree holds uncommitted work from another agent (URLPattern,
+canvas, eyedropper, URL expectations); commit or set it aside before touching
+those paths and stage only the files of each step.
+
+### Pass 6 — receiver and cross-realm rules (4 files)
+
+One mechanism covers these: the interface prototype of a call is the realm of
+the function that runs, not the realm of the receiver or of the cached
+wrapper.
+
+1. `global-object-implicit-this-value.any.js` (7 fails) and
+   `-cross-realm.html` (5 fails): a method called as a bare function receives
+the global of the caller realm as `this`. Fix the implicit-`this` lookup in
+   the realm global, not per interface. Check frame realms too.
+2. `invalid-this-value-cross-realm.html` (3 fails): a receiver from another
+   realm must pass the brand check of the interface. Stop comparing the
+   wrapper identity with one session; compare the interface tag.
+3. `default-toJSON-cross-realm.html` (2 fails): the default `toJSON` of an
+   interface gets the prototype of the caller realm.
+
+Gate each step with `--filter` on the file, then run
+`tests/tools/run-subdir.sh webidl/ecmascript-binding` to catch receiver
+regressions. Exit: these 4 files pass whole.
+
+### Pass 7 — prototype shape and global lock (2 files)
+
+1. `attributes-accessors-unique-function-objects.html` (1 fail): one getter
+   and one setter function object per attribute, shared by every instance and
+   realm. Generate them once per interface prototype, not per object.
+2. `global-immutable-prototype.any.js` (1 fail): setting
+   `Object.setPrototypeOf(globalThis, ...)` must throw or fail as the case
+   expects; keep `WindowProperties` as the fixed prototype of
+   `Window.prototype`.
+
+Exit: both pass; `webidl/ecmascript-binding` scope stays at the same or
+higher check count.
+
+### Pass 8 — legacy platform objects (2 files, last cases)
+
+1. `legacy-platform-object/DefineOwnProperty.html` (3 fails): `DOMStringMap`
+   must refuse a non-configurable data define through the Proxy trap; return
+   `false`/throw `TypeError` as WebIDL requires. The select-element template
+   accessors must not appear in `Object.keys(select)`: answer from the element
+   template, not the own wrapper properties.
+2. `legacy-platform-object/GetOwnProperty.html` (1 fail): same select-element
+   template source for indexed descriptors.
+
+Gate: both files, then `legacy-platform-object/OwnPropertyKeys.html`,
+`Set.html` and the `dom/` named-access filter for regressions.
+
+### Pass 9 — WebAssembly buffers and the V8-limited exception (3 files)
+
+1. `allow-resizable.html` (2 fails) and `allow-shared.https.html` (1 fail):
+   check whether the failure is in the realm `WebAssembly.Memory` glue or in
+   V8 flags; if it is a V8 flag, set it in the realm and verify. If V8 cannot
+   meet the rule, record the case in `gaps.md` with the reason instead of
+   keeping a silent failure.
+2. `DOMException-stack-accessor.any.js` (7 fails) and
+   `js/behaviours/HostEnsureCanAddPrivateElement.window.js`: blocked by
+   `rusty_v8` 158.1.0 (no `Error.prototype.stack` accessor control, no
+   `HostEnsureCanAddPrivateElement` hook, no `GetIncumbentContext`). Check
+   whether a newer `rusty_v8` wraps those hooks; if yes, plan the upgrade as
+   its own change with a full `js/`, `webidl/` and `dom/` run. If no, keep
+   them in `gaps.md` and stop spending passes on them.
+3. Weakrefs: the 9 remaining `weakrefs/*.optional.*` files need
+   `TestUtils.gc` in the harness page so `/common/gc.js` triggers a real GC,
+   and V8 has no `cleanupSome`. Add the harness bridge first (it changes
+   `tests/tools/wpt-harness`, not `zip-js`), then re-run the 9 files and
+   record what stays blocked.
+
+Exit: `webidl/` has every passable file passing; each remaining failure has a
+line in `gaps.md` that names the V8 limit.
+
+### Pass 10 — convergence and the shared `dom/` effect
+
+- Full `tests/tools/run-subdir.sh webidl` and `run-subdir.sh js`, then
+  `tests/tools/conformance-pages.py`.
+- Run the `dom/` regression subset for the binding changes (events, nodes,
+  named access, cross-realm) and update only the lines the run moves.
+- Update `zip-js/agents/interfaces.md`, `window.md`, `realm-modules.md` for
+  each invariant that changed.
+- Workspace checks: `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`, `cd zip-js && npm run verify`, the two fast
+  suites (`url/`, html5lib).
+- Commit and push with a Conventional Commits message.
+
+Work order: pass 6 (4 files) and pass 7 (2 files) touch the same prototype
+machinery; do them one after the other. Pass 8 touches the named-property path
+alone and can run in parallel. Pass 9 is harness and dependency work; check the
+`rusty_v8` hooks before doing anything in `zip-js` for those files.
+
+## Status after the sixth pass (2026-12-23)
+
+Pass 6 is complete.
+
+- `global-object-implicit-this-value.any.js` (9/9) and
+  `global-object-implicit-this-value-cross-realm.html` (6/6) pass whole.
+  `src/window/js/receivers.ts` runs at the end of page and frame realm setup and
+  guards the `Window` accessors and operations with the `TypeError` of the
+  realm that owns the member; the frame builder guards the members it defines
+  later (`name`, `opener`, `parent`, `top`, `performance`, `focus`), and the
+  harness and frame timers use the same receiver rule. `focus` of a frame
+  window focuses its frame element.
+- `default-toJSON-cross-realm.html` (2/2) passes whole. `src/geometry.ts`
+  installs `DOMRectReadOnly`, `DOMRect`, `DOMPointReadOnly`, `DOMPoint` and
+  `DOMQuad` lazily in every realm (`src/geometry.rs`, called from the page and
+  frame realm setup), and each `toJSON` builds its result in the realm of the
+  function.
+- `invalid-this-value-cross-realm.html` (3/3) passes whole. The node brand
+  check is strict (`__node` must be an own property, and a `Proxy` is
+  refused), and `src/bindings/dom-receivers.ts` runs at the end of page and
+  frame realm setup to guard DOM prototype members and own wrapper members
+  with the `TypeError` of the realm that owns the receiver's node document.
+  `nodeType` and `innerHTML` live on their interfaces instead of each wrapper
+  template, and the three `[LegacyLenientThis]` handler attributes stay
+  lenient. `setter-argument.html` stays 17/17.
+- Full `webidl/` run: 48 files, 39 pass, 7 fail, 2 skip; 511 checks, 499 pass,
+  12 fail. In-scope score: 23 of 28 files pass. `webidl/` page and the global
+  record updated from the run.
+- `constructors.html` must stay at 15/15: a guarded data `top` or `parent` on a
+  frame window must keep its stored value (the page window), not return the
+  frame window.

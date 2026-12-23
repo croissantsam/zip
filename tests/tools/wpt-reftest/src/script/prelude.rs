@@ -26,8 +26,30 @@ pub(super) const PRELUDE: &str = r#"
     nextFrame: 1,
     sequence: 0,
     time: 0,
-    loadHandlers: []
+    loadHandlers: [],
+    error: ''
   };
+  function recordError(error) {
+    if (state.error) return;
+    try {
+      var text = error && error.name && error.message
+        ? String(error.name) + ': ' + String(error.message)
+        : String(error);
+      state.error = text.split('\n')[0].slice(0, 200);
+    } catch (ignored) {
+      state.error = 'script error';
+    }
+  }
+  function guardResult(result) {
+    if (result && typeof result.then === 'function') {
+      try {
+        result.then(undefined, function (error) { recordError(error); });
+      } catch (error) {
+        recordError(error);
+      }
+    }
+    return result;
+  }
   var realDateNow = Date.now;
   Date.now = function () { return 1600000000000 + state.time; };
   if (!globalThis.performance) globalThis.performance = {};
@@ -91,6 +113,9 @@ pub(super) const PRELUDE: &str = r#"
   if (!windowState(globalThis).harness) {
     windowState(globalThis).harness = { scriptError: function () {} };
   }
+  globalThis.__zipHarness = {
+    scriptError: function (message) { recordError(message); }
+  };
   var document_ = globalThis.document;
   try {
     if (document_) document_.__zipReadyState = 'loading';
@@ -131,18 +156,18 @@ pub(super) const PRELUDE: &str = r#"
         try { loadEvent = new Event('load'); } catch (error) { loadEvent = { type: 'load' }; }
         for (var index = 0; index < state.loadHandlers.length; index += 1) {
           try {
-            state.loadHandlers[index].call(globalThis, loadEvent);
-          } catch (error) {}
+            guardResult(state.loadHandlers[index].call(globalThis, loadEvent));
+          } catch (error) { recordError(error); }
         }
         var onload = globalThis.onload;
         if (typeof onload === 'function') {
           try {
             if (typeof windowState(globalThis).invokeEventHandler === 'function') {
-              windowState(globalThis).invokeEventHandler(onload, globalThis, loadEvent);
+              guardResult(windowState(globalThis).invokeEventHandler(onload, globalThis, loadEvent));
             } else {
-              onload.call(globalThis, loadEvent);
+              guardResult(onload.call(globalThis, loadEvent));
             }
-          } catch (error) {}
+          } catch (error) { recordError(error); }
         }
         dispatch(globalThis, 'pageshow', true);
         try {
@@ -191,8 +216,8 @@ pub(super) const PRELUDE: &str = r#"
         }
         ran = true;
         try {
-          timer.callback();
-        } catch (error) {}
+          guardResult(timer.callback());
+        } catch (error) { recordError(error); }
       }
       var frames = state.frames;
       state.frames = [];
@@ -200,8 +225,8 @@ pub(super) const PRELUDE: &str = r#"
         ran = true;
         for (var frame = 0; frame < frames.length; frame += 1) {
           try {
-            frames[frame].callback(state.time);
-          } catch (error) {}
+            guardResult(frames[frame].callback(state.time));
+          } catch (error) { recordError(error); }
         }
       }
       // A timer due in a later frame is work the page still waits for, so the
@@ -212,6 +237,10 @@ pub(super) const PRELUDE: &str = r#"
 
     elapsed: function () {
       return String(state.time);
+    },
+
+    error: function () {
+      return state.error;
     }
   };
 })();

@@ -193,6 +193,14 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::run(scope, "src/window/js/events.js")
 }
 
+/// Applies the `Window` receiver checks to the globals of the realm.
+///
+/// Runs after every module installed its globals, so a member a later module
+/// replaced is wrapped once. The rules are in `src/window/js/receivers.ts`.
+pub(crate) fn install_receivers(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    crate::js_modules::run(scope, "src/window/js/receivers.js")
+}
+
 /// Runs `__zipWindowName`.
 fn window_name(
     scope: &mut PinScope<'_, '_>,

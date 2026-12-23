@@ -186,6 +186,40 @@ fn inside_first_legend<F: ElementFacts>(facts: &F, node: F::Node, fieldset: F::N
     true
 }
 
+/// Returns true when the element is a form control that takes `required` and
+/// carries the attribute, for `:required`.
+pub(super) fn is_required<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
+    takes_required(facts, node) && facts.attribute(node, "required").is_some()
+}
+
+/// Returns true when the element is a form control that takes `required` and
+/// omits it, for `:optional`.
+pub(super) fn is_optional<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
+    takes_required(facts, node) && facts.attribute(node, "required").is_none()
+}
+
+/// Returns true when the element takes the `required` attribute: a `select`, a
+/// `textarea`, or an `input` whose type supports constraint validation.
+fn takes_required<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
+    let Some(name) = facts.local_name(node) else {
+        return false;
+    };
+    if name.eq_ignore_ascii_case("select") || name.eq_ignore_ascii_case("textarea") {
+        return true;
+    }
+    if !name.eq_ignore_ascii_case("input") {
+        return false;
+    }
+    let kind = facts
+        .attribute(node, "type")
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    !matches!(
+        kind.as_str(),
+        "hidden" | "range" | "color" | "submit" | "reset" | "button" | "image"
+    )
+}
+
 /// Returns true when the element is a checked `input` or a selected `option`.
 pub(super) fn is_checked<F: ElementFacts>(facts: &F, node: F::Node) -> bool {
     match facts

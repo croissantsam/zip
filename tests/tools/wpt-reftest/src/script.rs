@@ -166,8 +166,10 @@ impl SuiteNetwork {
     }
 }
 
-/// Renders a page after running its scripts, or returns `None` when a script
-/// cannot finish and the page keeps the `script` skip.
+/// Renders a page after running its scripts.
+///
+/// The error text is the first page script error the prelude recorded, or an
+/// empty string when the engine could not run the page at all.
 pub(crate) fn render(
     suite: &Path,
     page_path: &str,
@@ -175,9 +177,9 @@ pub(crate) fn render(
     viewport: ViewportSize,
     font: Option<&[u8]>,
     xml: bool,
-) -> Option<RgbaImage> {
+) -> Result<RgbaImage, String> {
     let url = format!("http://web-platform.test/{page_path}");
-    let mut page = Page::from_html_at_url("", viewport, &url).ok()?;
+    let mut page = Page::from_html_at_url("", viewport, &url).map_err(|_| String::new())?;
     if let Some(data) = font {
         page.set_default_font(data);
     }
@@ -206,20 +208,20 @@ pub(crate) fn render(
     page.set_script_loader(Some(Box::new(move |request: &ScriptRequest| {
         load_script(&script_suite, request)
     })));
-    let mut realm = page.open_script_realm().ok()?;
+    let mut realm = page.open_script_realm().map_err(|_| String::new())?;
     let watchdog = Watchdog::start(realm.abort_handle());
     let prelude = PRELUDE.replace("__FRAME_MILLIS__", &FRAME_MILLIS.to_string());
     if realm.eval(&prelude).is_err() || watchdog.expired() {
-        return None;
+        return Err(String::new());
     }
     if xml {
         if !realm.parse_xml(html) || watchdog.expired() {
-            return None;
+            return Err(String::new());
         }
     } else {
         realm.parse_html(html);
         if watchdog.expired() {
-            return None;
+            return Err(String::new());
         }
     }
     if realm
@@ -227,7 +229,7 @@ pub(crate) fn render(
         .is_err()
         || watchdog.expired()
     {
-        return None;
+        return Err(String::new());
     }
     let waiting = |realm: &mut ScriptRealm<'_>| -> Option<bool> {
         let value = realm
@@ -236,7 +238,7 @@ pub(crate) fn render(
             .completion?;
         Some(value == "1")
     };
-    let mut wait = waiting(&mut realm)?;
+    let mut wait = waiting(&mut realm).ok_or_else(String::new)?;
     if wait {
         let mut idle = 0usize;
         for _ in 0..MAX_FRAMES {
@@ -247,9 +249,9 @@ pub(crate) fn render(
                 .and_then(|evaluation| evaluation.completion)
                 .unwrap_or_else(|| "0".to_owned());
             if watchdog.expired() {
-                return None;
+                return Err(recorded_error(&mut realm));
             }
-            if !waiting(&mut realm)? {
+            if !waiting(&mut realm).ok_or_else(String::new)? {
                 wait = false;
                 break;
             }
@@ -266,7 +268,7 @@ pub(crate) fn render(
             }
         }
         if wait {
-            return None;
+            return Err(recorded_error(&mut realm));
         }
     } else {
         for _ in 0..SETTLE_FRAMES {
@@ -276,12 +278,12 @@ pub(crate) fn render(
                 .is_err()
                 || watchdog.expired()
             {
-                return None;
+                return Err(String::new());
             }
         }
     }
     if realm.eval("0;").is_err() || watchdog.expired() {
-        return None;
+        return Err(String::new());
     }
     // The page's own clock is the time WPT means by the screenshot delay, not
     // the runner's wall-clock time.
@@ -291,7 +293,18 @@ pub(crate) fn render(
         .and_then(|evaluation| evaluation.completion)
         .and_then(|value| value.trim().parse::<u64>().ok())
         .unwrap_or(0);
+    let error = recorded_error(&mut realm);
     drop(watchdog);
     drop(realm);
-    page.render_at(elapsed)
+    page.render_at(elapsed).ok_or(error)
+}
+
+/// Returns the first script error the prelude recorded, trimmed.
+fn recorded_error(realm: &mut ScriptRealm<'_>) -> String {
+    realm
+        .eval("globalThis[Symbol.for('zip.window.state')].reftest.error();")
+        .ok()
+        .and_then(|evaluation| evaluation.completion)
+        .map(|value| value.trim().to_owned())
+        .unwrap_or_default()
 }
