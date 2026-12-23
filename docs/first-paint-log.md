@@ -769,3 +769,13 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `default-alignment` files, one `gaps` file, six `self-alignment` files. No
   scope showed an unexpected failure. Remaining failures are layout files;
   `distribution-values` holds only one skipped file.
+
+- Alignment keyword grammar in computed style (2026-12-23): `align-content`,
+  `justify-content`, `align-items` and `align-self` now validate their
+  keywords, reject invalid words, serialize `first baseline` as `baseline`,
+  and convert `flex-start`/`flex-end` to `flow-start`/`flow-end` in the
+  computed value. `css/css-align/parsing` goes from 13 to 24 pass files (11
+  new): the computed, invalid and valid files of `align-content`,
+  `align-items` and `align-self`, plus the computed and invalid files of
+  `justify-content`. Remaining failures in the scope are the gap family and
+  the `place-*` shorthands.

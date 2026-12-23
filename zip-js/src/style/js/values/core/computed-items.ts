@@ -417,8 +417,16 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   }
 
   for (
-    var alignmentNames = ['justify-items', 'justify-self'], alignmentIndex = 0;
-    alignmentIndex < 2;
+    var alignmentNames = [
+        'align-content',
+        'justify-content',
+        'align-items',
+        'justify-items',
+        'align-self',
+        'justify-self',
+      ],
+      alignmentIndex = 0;
+    alignmentIndex < alignmentNames.length;
     alignmentIndex++
   ) {
     var alignmentPosition = find(items, alignmentNames[alignmentIndex]!);

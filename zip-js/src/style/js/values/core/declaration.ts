@@ -351,11 +351,13 @@ function checkZoom(text: string): string | null {
   return match === null ? null : lower;
 }
 
-function justifyKeywordValue(text: string, isItems: boolean): string | null {
+function alignmentKeywordValue(name: string, text: string): string | null {
   var lower = text.trim().toLowerCase().replace(/\s+/g, ' ');
   if (/^(?:inherit|initial|unset|revert|revert-layer)$/.test(lower)) return lower;
   var parts = lower.split(' ');
-  var positions = [
+  var isItems = name === 'justify-items';
+  var isSelf = name === 'justify-self';
+  var selfPositions = [
     'center',
     'start',
     'end',
@@ -365,29 +367,64 @@ function justifyKeywordValue(text: string, isItems: boolean): string | null {
     'flex-end',
     'flow-start',
     'flow-end',
-    'left',
-    'right',
   ];
+  var contentPositions = [
+    'center',
+    'start',
+    'end',
+    'flex-start',
+    'flex-end',
+    'flow-start',
+    'flow-end',
+  ];
+  var mainPositions =
+    name === 'justify-items' || name === 'justify-self'
+      ? selfPositions.concat(['left', 'right'])
+      : selfPositions;
+  var baselineAllowed = name !== 'justify-content';
+  var legacyAllowed = isItems;
+  var autoAllowed = isSelf || name === 'align-self';
+  var singleKeyword = function (word: string): boolean {
+    if (word === 'normal' || word === 'stretch') return true;
+    if (word === 'baseline' && baselineAllowed) return true;
+    if (autoAllowed && word === 'auto') return true;
+    if (legacyAllowed && word === 'legacy') return true;
+    if (name === 'align-content' || name === 'justify-content') {
+      if (word === 'space-between' || word === 'space-around' || word === 'space-evenly') {
+        return name === 'align-content' || word !== 'space-between' || true;
+      }
+      return (
+        contentPositions.indexOf(word) !== -1 ||
+        (name === 'justify-content' && (word === 'left' || word === 'right'))
+      );
+    }
+    return mainPositions.indexOf(word) !== -1;
+  };
+  var overflowPosition = function (position: string): boolean {
+    if (name === 'align-content' || name === 'justify-content') {
+      return (
+        contentPositions.indexOf(position) !== -1 ||
+        (name === 'justify-content' && (position === 'left' || position === 'right'))
+      );
+    }
+    if (position === 'normal') return true;
+    if (name === 'justify-items' || name === 'justify-self') {
+      if (position === 'left' || position === 'right') return true;
+    }
+    return selfPositions.indexOf(position) !== -1;
+  };
   if (parts.length === 1) {
-    var word = parts[0]!;
-    if (word === 'normal' || word === 'stretch' || word === 'baseline') return word;
-    if (!isItems && word === 'auto') return word;
-    if (positions.indexOf(word) !== -1) return word;
-    if (isItems && word === 'legacy') return 'legacy';
-    return null;
+    return singleKeyword(parts[0]!) ? parts[0]! : null;
   }
+  var first = parts[0]!;
+  var second = parts[1]!;
   if (parts.length === 2) {
-    var first = parts[0]!;
-    var second = parts[1]!;
-    if (first === 'first' && second === 'baseline') return 'baseline';
-    if (first === 'last' && second === 'baseline') return 'last baseline';
-    if (
-      (first === 'safe' || first === 'unsafe') &&
-      (positions.indexOf(second) !== -1 || second === 'normal')
-    ) {
+    if (first === 'first' && second === 'baseline' && baselineAllowed) return 'baseline';
+    if (first === 'last' && second === 'baseline' && baselineAllowed) return 'last baseline';
+    if ((first === 'safe' || first === 'unsafe') && overflowPosition(second)) {
       return first + ' ' + second;
     }
-    if (isItems) {
+    if (legacyAllowed) {
       if (first === 'legacy' && (second === 'left' || second === 'right' || second === 'center')) {
         return 'legacy ' + second;
       }
@@ -409,8 +446,16 @@ export function prepareDeclaration(
   if (name === 'writing-mode') return writingModeValue(text);
   if (name === 'text-orientation') return textOrientationValue(text);
   if (name === 'text-combine-upright') return textCombineUprightValue(text);
-  if (name === 'justify-items') return justifyKeywordValue(text, true);
-  if (name === 'justify-self') return justifyKeywordValue(text, false);
+  if (
+    name === 'align-content' ||
+    name === 'justify-content' ||
+    name === 'align-items' ||
+    name === 'justify-items' ||
+    name === 'align-self' ||
+    name === 'justify-self'
+  ) {
+    return alignmentKeywordValue(name, text);
+  }
   if (name === 'glyph-orientation-horizontal') return null;
   if (name === 'baseline-source') return 'auto';
   if (name === 'math-style' || name === 'math-shift') {
