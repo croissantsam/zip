@@ -761,3 +761,11 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   value of its parent. Focused runs: `css/css-grid/inheritance.html` 20/20,
   `css/css-align/inheritance.html` 16/16, four `css/css-align/parsing` files
   pass; `css/css-writing-modes` stays 46 pass, 43 fail.
+
+- `css/css-align` scope pass (2026-12-23): every subfolder scope of
+  `css/css-align` ran with `tests/tools/run-subdir.sh` and compared against
+  `wpt.css.expectations`. 17 files moved to pass from the initial and
+  inherited values work: two `content-distribution` files, eight
+  `default-alignment` files, one `gaps` file, six `self-alignment` files. No
+  scope showed an unexpected failure. Remaining failures are layout files;
+  `distribution-values` holds only one skipped file.
