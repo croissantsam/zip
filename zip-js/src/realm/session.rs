@@ -152,6 +152,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::bluetooth::install(scope))
                 .and_then(|()| crate::media_capabilities::install(scope))
                 .and_then(|()| crate::badging::install(scope))
+                .and_then(|()| crate::autoplay::install(scope))
                 .and_then(|()| crate::window::install_receivers(scope))
                 .and_then(|()| crate::bindings::install_receivers(scope))
                 .and_then(|()| crate::bindings::hide_interfaces(scope));

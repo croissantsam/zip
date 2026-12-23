@@ -39,6 +39,10 @@ null reading attributes, no sensor source, no permission prompt and no event),
 configuration rules in `src/media_capabilities/config.ts`, the shared MIME
 parser and codec classification in `src/shared/media-content-type.ts`, fixed
 answers in `src/media_capabilities/answer.ts`, installed after `netinfo`),
+`autoplay` (`navigator.getAutoplayPolicy` with its three `Navigator` overloads;
+the policy allows media elements and `AudioContext` objects because Zip has no
+autoplay restriction or user-activation gate, installed after `media_capabilities`
+in page and frame realms only),
 `frame` (the
 `iframe` document, its window, its
 `load` and its `pagehide`/`unload`), `window` (`window.open`, `window.name`, `window.length` and the

@@ -151,6 +151,15 @@ Zip is in development. These gaps are work in progress, not technical debt.
   `validate_sensor_data` before they register a test and stay recorded
   failures.
 
+- Autoplay Policy Detection has the `navigator.getAutoplayPolicy()` surface
+  with its three `Navigator` overloads (`autoplay-policy-detection/`). Zip has
+  no autoplay restriction and no user-activation state for playback, so the
+  answer is always `"allowed"` for a media element and for an `AudioContext`.
+  `"allowed-muted"` and `"disallowed"` are never returned. The pinned cases
+  only check the enum range and consistency with the actual `play()` result,
+  and the engine allows playback, so the answer is honest today. A future
+  autoplay gate must change the policy predicate and playback together.
+
 - Network Information (`navigator.connection` and `NetworkInformation`) answers
   fixed values (`type` `"unknown"`, `effectiveType` `"4g"`, `downlink` and
   `downlinkMax` `10`, `rtt` `50`, `saveData` `false`) because the engine has no

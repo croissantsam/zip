@@ -1,6 +1,3 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail autoplay-policy-detection/autoplaypolicy.html @wpt.autoplay-policy-detection 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
-fail autoplay-policy-detection/autoplaypolicy_media_element.html @wpt.autoplay-policy-detection 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
-fail autoplay-policy-detection/idlharness.window.js @wpt.autoplay-policy-detection 17 tests, 14 passed, 3 failed, 0 timed out, 0.1s
