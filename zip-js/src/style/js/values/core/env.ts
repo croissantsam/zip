@@ -17,6 +17,22 @@ function topLevelComma(text: string): number {
   return -1;
 }
 
+// The `keyboard-inset-*` environment values of the VirtualKeyboard API. The
+// page module writes the reader into the window state; a page without the
+// API (insecure context or worker) falls back to the css fallback.
+function keyboardInsetValue(windowObject: unknown, name: string): string | null {
+  if (name.slice(0, 15) !== 'keyboard-inset-') return null;
+  var state = windowState(windowObject);
+  var read = state['keyboardInset'] as ((name: string) => unknown) | undefined;
+  if (typeof read !== 'function') return null;
+  try {
+    var value = read(name);
+    return typeof value === 'string' ? value : null;
+  } catch (error) {
+    return null;
+  }
+}
+
 function segmentValue(windowObject: unknown, name: string, tokens: string[]): string | null {
   if (name.slice(0, 17) !== 'viewport-segment-') return null;
   var axis = name.slice(17);
@@ -85,7 +101,10 @@ export function resolveEnvFunctions(text: string, windowObject: unknown): string
     var fallback = comma < 0 ? '' : inside.slice(comma + 1).trim();
     var tokens = head.trim().split(/\s+/);
     var name = (tokens[0] || '').toLowerCase();
-    var value = name === '' ? null : segmentValue(windowObject, name, tokens);
+    var value =
+      name === ''
+        ? null
+        : (keyboardInsetValue(windowObject, name) ?? segmentValue(windowObject, name, tokens));
     var replacement = value === null ? fallback : value;
     if (replacement.indexOf('env(') >= 0) {
       replacement = resolveEnvFunctions(replacement, windowObject);

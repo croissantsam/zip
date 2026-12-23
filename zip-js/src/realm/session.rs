@@ -158,6 +158,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::beacon::install(scope))
                 .and_then(|()| crate::gpc::install(scope))
                 .and_then(|()| crate::device_posture::install(scope))
+                .and_then(|()| crate::virtual_keyboard::install(scope))
                 .and_then(|()| crate::window::install_receivers(scope))
                 .and_then(|()| crate::bindings::install_receivers(scope))
                 .and_then(|()| crate::bindings::hide_interfaces(scope));
@@ -238,7 +239,9 @@ impl<'a> ScriptRealm<'a> {
         count += crate::worker::pump(scope);
         let picked = crate::eyedropper::pump(scope);
         count += picked;
-        if ran_task || delivered > 0 || picked > 0 {
+        let keyboard = crate::virtual_keyboard::pump(scope);
+        count += keyboard;
+        if ran_task || delivered > 0 || picked > 0 || keyboard > 0 {
             count += 1;
             scope.perform_microtask_checkpoint();
         }

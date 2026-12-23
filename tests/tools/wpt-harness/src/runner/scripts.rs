@@ -4,6 +4,7 @@ use super::*;
 use crate::runner::classify::{classify, classify_crashtest};
 use crate::runner::document::LiveInput;
 use crate::runner::document::page_origin;
+use crate::runner::keyboard::keyboard_driver;
 use crate::runner::manual::{manual_driver, run_manual_page};
 use crate::runner::realm::{evaluate, run_realm};
 use crate::runner::resources::frame_source;
@@ -173,6 +174,12 @@ pub(super) fn run_scripts_with(
         script_source(&script_origin, &base, request, &script_network)
     })));
     let picker = page.color_picker_host();
+    let keyboard = page.virtual_keyboard_host();
+    let keyboard_page = keyboard_driver(path);
+    if keyboard_page.is_some() {
+        // A headless keyboard of the bottom 300 px of the harness viewport.
+        keyboard.enable(0.0, 468.0, 1024.0, 300.0);
+    }
     let mut realm = match page.open_script_realm() {
         Ok(realm) => realm,
         Err(error) => return failure(path, format!("cannot open a script realm: {error}")),
@@ -313,6 +320,7 @@ pub(super) fn run_scripts_with(
             deadline,
             after_load,
             crashtest,
+            keyboard: keyboard_page,
         },
     );
     done.store(true, std::sync::atomic::Ordering::Relaxed);

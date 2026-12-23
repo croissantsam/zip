@@ -146,6 +146,39 @@ pub trait WindowHost: Send + Sync {
     fn take_color_picker_result(&self) -> Option<(u64, Option<String>)> {
         None
     }
+
+    /// Asks the host to show its on-screen virtual keyboard.
+    fn virtual_keyboard_show(&self) {}
+
+    /// Asks the host to hide its on-screen virtual keyboard.
+    fn virtual_keyboard_hide(&self) {}
+
+    /// Reports whether the host virtual keyboard is shown.
+    fn virtual_keyboard_visible(&self) -> bool {
+        false
+    }
+
+    /// Returns the keyboard rectangle in client pixels: `(x, y, width,
+    /// height)`, all zero when hidden or when the host has no keyboard.
+    fn virtual_keyboard_rect(&self) -> (f64, f64, f64, f64) {
+        (0.0, 0.0, 0.0, 0.0)
+    }
+
+    /// Reports the page's `overlaysContent` flag.
+    fn virtual_keyboard_overlays_content(&self) -> bool {
+        false
+    }
+
+    /// Stores the page's `overlaysContent` flag.
+    fn set_virtual_keyboard_overlays_content(&self, value: bool) {
+        let _ = value;
+    }
+
+    /// Returns the generation of the keyboard geometry; it advances on every
+    /// geometry change.
+    fn virtual_keyboard_generation(&self) -> u64 {
+        0
+    }
 }
 
 thread_local! {

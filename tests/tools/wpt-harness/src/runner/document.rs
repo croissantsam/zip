@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::runner::decode::decode_document;
+use crate::runner::keyboard::keyboard_driver;
 use crate::runner::manual::manual_driver;
 use crate::runner::scripts::{run_scripts, run_scripts_with};
 use crate::runner::support::combined_header;
@@ -51,6 +52,8 @@ pub(super) struct RealmJob<'a> {
     /// True for a document under `accessibility/crashtests/`, which has no
     /// testharness and passes when its `test-wait` class clears.
     pub(super) crashtest: bool,
+    /// The driver for a `virtual-keyboard` manual page, if this is one.
+    pub(super) keyboard: Option<crate::runner::keyboard::KeyboardDriver>,
 }
 
 /// Loads one test file over the server, runs its scripts and records it.
@@ -93,7 +96,10 @@ fn run_document_page(
         }
     };
     let html = decode_document(&bytes, &headers);
-    if manual_skip && let Some(reason) = manual_reason(path, &html) {
+    if manual_skip
+        && keyboard_driver(path).is_none()
+        && let Some(reason) = manual_reason(path, &html)
+    {
         return (skipped(path, reason), failures);
     }
     // Every `Referrer-Policy` field joins the list, as the WPT server sends
@@ -495,7 +501,8 @@ pub(super) fn run_html(
 /// interface is `[SecureContext]`, so the page needs a trustworthy origin to
 /// reach it, as it does on the local HTTPS server of WPT.
 pub(super) fn page_origin(server: &Server, path: &str) -> String {
-    if path.contains(".https.") || manual_driver(path).is_some() {
+    if path.contains(".https.") || manual_driver(path).is_some() || keyboard_driver(path).is_some()
+    {
         server.https_origin()
     } else {
         server.origin()

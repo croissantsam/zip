@@ -175,4 +175,32 @@ impl WindowHost for WindowBridge {
     fn take_color_picker_result(&self) -> Option<(u64, Option<String>)> {
         self.picker.pop_completed()
     }
+
+    fn virtual_keyboard_show(&self) {
+        self.keyboard.show();
+    }
+
+    fn virtual_keyboard_hide(&self) {
+        self.keyboard.hide();
+    }
+
+    fn virtual_keyboard_visible(&self) -> bool {
+        self.keyboard.is_visible()
+    }
+
+    fn virtual_keyboard_rect(&self) -> (f64, f64, f64, f64) {
+        self.keyboard.rect()
+    }
+
+    fn virtual_keyboard_overlays_content(&self) -> bool {
+        self.keyboard.overlays_content()
+    }
+
+    fn set_virtual_keyboard_overlays_content(&self, value: bool) {
+        self.keyboard.set_overlays_content(value);
+    }
+
+    fn virtual_keyboard_generation(&self) -> u64 {
+        self.keyboard.generation()
+    }
 }

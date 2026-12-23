@@ -19,7 +19,7 @@ use crate::history::{HistoryEntry, SessionHistory};
 use crate::ids::{ContextId, PageId};
 use crate::navigation::{LoadedDocument, ResourceCache};
 use crate::window_host::{
-    ColorPickerHost, FormSubmission, WindowBridge, WindowRequest, WindowSlot,
+    ColorPickerHost, FormSubmission, VirtualKeyboardHost, WindowBridge, WindowRequest, WindowSlot,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -97,6 +97,7 @@ pub struct Page {
     pub(crate) blobs: BlobStore,
     pub(crate) window_host: Option<Arc<WindowBridge>>,
     pub(crate) color_picker: ColorPickerHost,
+    pub(crate) virtual_keyboard: VirtualKeyboardHost,
     pub(crate) window_requests: Vec<WindowRequest>,
     pub(crate) form_submissions: Vec<FormSubmission>,
     pub(crate) windows: Vec<WindowSlot>,

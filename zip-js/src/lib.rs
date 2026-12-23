@@ -110,6 +110,7 @@ mod traversal;
 mod url_api;
 mod urlpattern;
 mod viewport;
+mod virtual_keyboard;
 mod wasm;
 mod webhid;
 mod webrtc;

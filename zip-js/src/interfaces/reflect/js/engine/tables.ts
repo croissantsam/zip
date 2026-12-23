@@ -86,6 +86,7 @@ export var COMMON: Record<string, ReflectSpec | string> = {
   inert: 'b',
   accessKey: { t: 's', a: 'accesskey' },
   tabIndex: { t: 'i', d: -1 },
+  virtualKeyboardPolicy: { t: 'e', k: ['auto', 'manual'] },
 };
 // ARIA reflection: an enumerated attribute of the tentative ARIA model,
 // and the nullable strings of the rest of the ARIA state.

@@ -252,6 +252,10 @@
     "entry": "src/eyedropper.ts"
   },
   {
+    "out": "src/virtual_keyboard.js",
+    "entry": "src/virtual_keyboard.ts"
+  },
+  {
     "out": "src/payment.js",
     "entry": "src/payment.ts"
   },

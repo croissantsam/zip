@@ -9,6 +9,7 @@ mod decode;
 mod document;
 mod encodings;
 mod frame_driver;
+mod keyboard;
 mod manual;
 mod options;
 mod outcome;

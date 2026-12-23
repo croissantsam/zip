@@ -172,6 +172,27 @@ Zip is in development. These gaps are work in progress, not technical debt.
   checks stay manual. A request in a suite page without the manual driver
   still stays pending until its signal aborts.
 
+- VirtualKeyboard (`virtual-keyboard/`) has the `VirtualKeyboard` interface,
+  `navigator.virtualKeyboard`, the `virtualKeyboardPolicy` reflection and the
+  `keyboard-inset-*` environment values. The keyboard is a host capability:
+  `WindowHost` carries show, hide, visibility, rectangle, `overlaysContent`
+  and a geometry generation, and `Page::virtual_keyboard_host` returns a
+  shared `VirtualKeyboardHost` handle. The default host has no keyboard, so
+  `boundingRect` is 0x0, show and hide do nothing and no `geometrychange`
+  fires. The harness enables a headless keyboard of the bottom 300 px of its
+  1024x768 viewport only for the two `virtual-keyboard/` manual pages, and
+  `src/runner/keyboard.rs` clicks `#continue` and focuses the tapped element
+  of each step. The two manual pages stay failed on their own assertions: both
+  register `addEventListener('onfocusin', ...)` (a literal event type no
+  browser dispatches; the platform event is `focusin`), so their manual-policy
+  `show()`/`hide()` steps never run. The auto-policy show and hide steps of the
+  show-hide page pass; the css-env page also asserts a non-`0px` margin after
+  the keyboard hides, which contradicts the spec default of `0px`. The
+  `keyboard-inset-*` values follow the spec insets from the viewport edges and
+  return `0px` when hidden. No on-screen keyboard, visual viewport resize or
+  Swift shell integration exists; the headless keyboard is synthetic and does
+  not prove real device input.
+
 - Delegated Ink (`delegated-ink/`) has the IDL surface and the validation
   path, but no ink trail is painted and there is no compositor or OS ink
   delegation. `navigator.ink` is one `Ink` object per window realm;

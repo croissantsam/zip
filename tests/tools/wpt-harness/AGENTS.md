@@ -223,6 +223,21 @@ runs promise jobs between steps and page network work advances.
   page without `testharness.js` stays the `not a testharness test` skip. The
   headless picker reads computed style, not screen pixels, so it does not
   cover the real `NSColorSampler`.
+- The 2 `virtual-keyboard/*-manual.html` pages load `testharness.js` with
+  `explicit_done` and `vk_support.js`. `src/runner/keyboard.rs` names the two
+  paths explicitly and, after the load event, clicks `#continue` for each
+  step and focuses the tapped element of the step (a trusted `focus()` with
+  its real `focus`/`focusin` events; it never synthesizes the pages' typed
+  `onfocusin` listener or edits the DOM), then lets the page's own
+  testharness assertions and report decide the outcome. Before opening the
+  realm, the harness enables a headless keyboard of the bottom 300 px of its
+  1024x768 viewport (`0, 468, 1024, 300`) on `Page::virtual_keyboard_host`;
+  the keyboard is disabled for every other page. Both pages are served from
+  the HTTPS listener because `Navigator.virtualKeyboard` is `[SecureContext]`.
+  The two pages fail on their own assertions because their upstream code
+  listens for the literal event type `onfocusin`; the auto-policy steps of the
+  show-hide page pass. Every other driven manual page stays the eyedropper
+  driver, and every other `-manual.html` page stays the generic skip.
 - A document under `accessibility/crashtests/` has no testharness, so it runs
   in crashtest mode instead of the `not a testharness test` skip. It passes
   when its scripts ran with no reported error and the `test-wait` class left

@@ -21,9 +21,11 @@ use std::sync::{Arc, Mutex};
 use zip_js::WindowError;
 
 mod host;
+mod keyboard;
 mod page;
 mod picker;
 
+pub use keyboard::VirtualKeyboardHost;
 pub use picker::ColorPickerHost;
 
 /// The number of `window.open` requests one bridge keeps for its host.
@@ -206,6 +208,7 @@ pub(crate) struct Taken {
 pub(crate) struct WindowBridge {
     state: Mutex<State>,
     picker: ColorPickerHost,
+    keyboard: VirtualKeyboardHost,
 }
 
 impl WindowBridge {
@@ -246,6 +249,7 @@ impl WindowBridge {
                 windows: page.windows.clone(),
             }),
             picker: page.color_picker.clone(),
+            keyboard: page.virtual_keyboard.clone(),
         }
     }
 

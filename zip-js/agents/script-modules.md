@@ -35,7 +35,10 @@ closures keep working after the frame closes),
 `cookie` (`document.cookie`, `document.URL`, the page location),
 `encode` (`btoa`, `atob`), `crypto` (`crypto.subtle.digest`), `netinfo`
 (`navigator.connection` and `NetworkInformation`, installed after `sw` so the
-`Navigator` and `WorkerNavigator` prototypes exist), `sensors` (`Sensor`,
+`Navigator` and `WorkerNavigator` prototypes exist), `Navigator` and `WorkerNavigator` prototypes exist), `virtual_keyboard`
+(`VirtualKeyboard`, `navigator.virtualKeyboard`, the `geometrychange` pump and
+`keyboard-inset-*` environment values; secure page and frame realms only,
+installed after `gpc`), `sensors` (`Sensor`,
 `SensorErrorEvent`, `Accelerometer` and `ProximitySensor`; secure page and
 frame realms only, installed after `netinfo` and before `hide_interfaces`, with
 null reading attributes, no sensor source, no permission prompt and no event),

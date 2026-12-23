@@ -1,6 +1,9 @@
 //! The page side of the window bridge: it applies the writes of a closed realm.
 
-use super::{ColorPickerHost, FORM_LIMIT, REQUEST_LIMIT, Taken, WINDOW_LIMIT, WindowSlot, Write};
+use super::{
+    ColorPickerHost, FORM_LIMIT, REQUEST_LIMIT, Taken, VirtualKeyboardHost, WINDOW_LIMIT,
+    WindowSlot, Write,
+};
 use crate::ids::PageId;
 use crate::page::Page;
 use std::sync::Arc;
@@ -15,6 +18,17 @@ impl Page {
     #[must_use]
     pub fn color_picker_host(&self) -> ColorPickerHost {
         self.color_picker.clone()
+    }
+
+    /// Returns a handle to the virtual keyboard state of this page.
+    ///
+    /// The handle shares the state with the page and its realm bridge, so a
+    /// host that drives a realm on the same thread can enable a headless
+    /// keyboard and change its geometry while the realm holds the page. The
+    /// handle carries only plain numbers and booleans.
+    #[must_use]
+    pub fn virtual_keyboard_host(&self) -> VirtualKeyboardHost {
+        self.virtual_keyboard.clone()
     }
 
     /// Takes the `EyeDropper` color picker requests that the realm made.

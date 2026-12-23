@@ -93,6 +93,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::beacon::install(scope)?;
             crate::gpc::install(scope)?;
             crate::device_posture::install(scope)?;
+            crate::virtual_keyboard::install(scope)?;
             crate::window::install_receivers(scope)?;
             crate::bindings::install_receivers(scope)?;
             crate::bindings::hide_interfaces(scope)?;

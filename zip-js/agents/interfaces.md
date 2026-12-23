@@ -37,6 +37,25 @@
 - `navigator.globalPrivacyControl` and `WorkerNavigator.globalPrivacyControl`
   are read-only booleans shared by every realm of the page. The invariants are
   in [`gpc.md`](gpc.md).
+- `virtualKeyboardPolicy` reflects the `virtualkeyboardpolicy` content
+  attribute on every element through the common reflected-attribute table:
+  `auto` and `manual` are ASCII case-insensitive, and a missing, empty or
+  invalid value reads as the empty string. It is not gated on
+  `contentEditable`, so a non-editable element still has the property.
+- `VirtualKeyboard` and `navigator.virtualKeyboard` exist in a secure page or
+  frame realm only (`[SecureContext]`, `[Exposed=Window]`), as one
+  `EventTarget` instance per realm. `show()` and `hide()` ask the host through
+  `WindowHost`, `boundingRect` reads the host rectangle (0x0 with no
+  keyboard), `overlaysContent` reads and stores the page flag, and
+  `ongeometrychange` is an event handler of `geometrychange`. Focus on an
+  editable element with an effective `auto` policy asks the host to show the
+  keyboard and focus leaving editable content asks it to hide; manual
+  policy waits for a script. The host generation feeds the realm pump, which
+  dispatches `geometrychange` (not bubbling, not cancelable). The
+  `keyboard-inset-top|right|bottom|left|width|height` environment values
+  resolve in `src/style/js/values/core/env.ts` from the host geometry, as
+  insets from the viewport edges, and are `0px` when hidden; the page module
+  publishes the reader in the window state.
 - `document.location` is an alias of `window.location`: the Rust accessor reads
   and writes the realm global's `location`, and a frame document gets a direct
   getter and setter on the frame window when it is built. `document.location =

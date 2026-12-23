@@ -2,9 +2,9 @@
 
 [Back to the conformance index](README.md)
 
-4 test files: 0 pass, 4 fail, 0 skip, 0 not run. Remaining: 4 (0.0 % of all remaining).
+4 test files: 2 pass, 2 fail, 0 skip, 0 not run. Remaining: 2 (0.0 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -12,8 +12,8 @@ From `target/wpt.virtual-keyboard.results` (the last full area run). Each scope 
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `virtual-keyboard/` | 4 | 0 | 4 | 0 |
-| **Total** | **4** | **0** | **4** | **0** |
+| `virtual-keyboard/` | 4 | 2 | 2 | 0 |
+| **Total** | **4** | **2** | **2** | **0** |
 
 ## Commands
 

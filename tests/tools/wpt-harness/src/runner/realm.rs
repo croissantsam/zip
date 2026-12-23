@@ -4,6 +4,7 @@ use super::*;
 use crate::runner::classify::js_string;
 use crate::runner::classify::one_line;
 use crate::runner::document::LiveInput;
+use crate::runner::keyboard::drive_keyboard_page;
 use crate::runner::report::Report;
 use crate::runner::report::parse_report;
 use crate::runner::support::file_time_limit;
@@ -24,6 +25,7 @@ pub(super) fn run_realm(
         deadline,
         after_load,
         crashtest,
+        keyboard,
     } = job;
     evaluate(realm, include_str!("../harness.js"))?;
     evaluate(
@@ -107,6 +109,9 @@ pub(super) fn run_realm(
     )?;
     if let Some(script) = after_load {
         evaluate(realm, script)?;
+    }
+    if let Some(driver) = keyboard {
+        drive_keyboard_page(realm, &driver, deadline)?;
     }
 
     const MAX_STEPS: usize = 50_000;

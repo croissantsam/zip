@@ -103,7 +103,7 @@ pub use history::HistoryEntry;
 pub use ids::{ContextId, NavigationId, PageId};
 pub use net::{HttpNetwork, SharedNetwork};
 pub use page::{DocumentLifecycle, FontKind, Page, PageMetrics};
-pub use window_host::{ColorPickerHost, FormSubmission, WindowRequest};
+pub use window_host::{ColorPickerHost, FormSubmission, VirtualKeyboardHost, WindowRequest};
 pub use zip_base::ViewportSize;
 pub use zip_js::{
     FrameLoader, FrameRequest, FrameSource, ScriptAbort, ScriptEvaluation, ScriptLoader,
