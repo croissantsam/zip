@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-66 test files: 2 pass, 64 fail, 0 skip, 0 not run. Remaining: 64 (0.2 % of all remaining).
+66 test files: 22 pass, 44 fail, 0 skip, 0 not run. Remaining: 44 (0.1 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -12,13 +12,13 @@ From `target/wpt.payment-request.results` (the last full area run). Each scope r
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `payment-request/` | 38 | 1 | 36 | 1 |
-| `payment-request/PaymentAddress` | 1 | 0 | 1 | 0 |
+| `payment-request/` | 38 | 5 | 32 | 1 |
+| `payment-request/PaymentAddress` | 1 | 1 | 0 | 0 |
 | `payment-request/PaymentMethodChangeEvent` | 2 | 0 | 2 | 0 |
-| `payment-request/PaymentRequestUpdateEvent` | 8 | 1 | 7 | 0 |
-| `payment-request/PaymentValidationErrors` | 3 | 0 | 3 | 0 |
-| `payment-request/payment-response` | 15 | 0 | 15 | 0 |
-| **Total** | **67** | **2** | **64** | **1** |
+| `payment-request/PaymentRequestUpdateEvent` | 8 | 2 | 6 | 0 |
+| `payment-request/PaymentValidationErrors` | 3 | 3 | 0 | 0 |
+| `payment-request/payment-response` | 15 | 11 | 4 | 0 |
+| **Total** | **67** | **22** | **44** | **1** |
 
 ## Commands
 

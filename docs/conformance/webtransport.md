@@ -12,8 +12,8 @@ From `target/wpt.webtransport.results` (the last full area run). Each scope runs
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `webtransport/` | 47 | 37 | 9 | 1 |
-| **Total** | **47** | **37** | **9** | **1** |
+| `webtransport/` | 2 | 1 | 0 | 1 |
+| **Total** | **2** | **1** | **0** | **1** |
 
 ## Commands
 

@@ -94,6 +94,16 @@ export interface FrameElement extends HTMLIFrameElement {
   __zipForceReload?: boolean;
   __zipReloadKey?: unknown;
   __zipReloadId?: unknown;
+  __zipStorageAccessNavigation?: {
+    topLevelOrigin?: unknown;
+    origin?: unknown;
+    hasAccess?: unknown;
+  };
+  __zipStorageAccessPrevious?: {
+    topLevelOrigin?: unknown;
+    origin?: unknown;
+    hasAccess?: unknown;
+  };
 }
 
 export interface FrameWindow {

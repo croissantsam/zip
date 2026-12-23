@@ -21,6 +21,11 @@ pub(super) fn frame_request(
         String::new()
     };
     let user_activated = arguments.get(8).is_true();
+    let storage_access = crate::StorageAccess {
+        top_level_origin: arguments.get(9).to_rust_string_lossy(scope),
+        document_origin: arguments.get(10).to_rust_string_lossy(scope),
+        has_access: arguments.get(11).is_true(),
+    };
     crate::FrameRequest {
         url,
         referrer: (!page.is_empty()).then_some(page),
@@ -43,6 +48,7 @@ pub(super) fn frame_request(
             destination
         },
         user_activated,
+        storage_access,
     }
 }
 

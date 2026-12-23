@@ -16,6 +16,7 @@ import {
   Touch,
 } from './ui-events';
 import { windowState } from '../../../shared/window-state';
+import { toSequence } from '../../../shared/sequence';
 
 export function ErrorEvent(this: object, type: unknown, eventInitDict: unknown) {
   if (!(this instanceof ErrorEvent)) {
@@ -417,8 +418,10 @@ export function MessageEvent(this: object, type: unknown, eventInitDict?: EventI
   state.origin = String(member(init, 'origin', ''));
   state.lastEventId = String(member(init, 'lastEventId', ''));
   state.source = member(init, 'source', null);
-  var ports = member(init, 'ports', []);
-  state.ports = Array.isArray(ports) ? Object.freeze(ports.slice()) : ports;
+  var ports = toSequence(member(init, 'ports', []), function (item: unknown) {
+    return item;
+  });
+  state.ports = Object.freeze(ports);
 }
 
 MessageEvent.prototype = Object.create(Event.prototype);

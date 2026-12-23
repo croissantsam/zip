@@ -16,6 +16,7 @@ impl Client {
         if cancel.is_some_and(CancelToken::is_cancelled) {
             return Err(HttpError::Cancelled);
         }
+        self.upgrade_hsts(&mut request);
         let mut current = referrer.map(str::to_owned);
         let page_origin = page.map(|page| {
             Url::parse(page)
@@ -121,7 +122,7 @@ impl Client {
                     }
                 };
                 check_corp(&chain, &response, page_origin.as_deref())?;
-                let Some(next) = redirect(&chain, &response)? else {
+                let Some(mut next) = redirect(&chain, &response)? else {
                     return Ok(finish(
                         Fetched {
                             response,
@@ -133,6 +134,7 @@ impl Client {
                         page_origin.as_deref(),
                     ));
                 };
+                self.upgrade_hsts(&mut next);
                 hops += 1;
                 if hops > self.max_redirects {
                     return Err(HttpError::TooManyRedirects);
@@ -275,9 +277,10 @@ impl Client {
                     }
                 }
             }
-            let Some(next) = redirect(&request, &response)? else {
+            let Some(mut next) = redirect(&request, &response)? else {
                 break response;
             };
+            self.upgrade_hsts(&mut next);
             check_mixed_redirect(&request, &next, page_origin.as_deref())?;
             // A CORS redirect may only name a URL with user information when
             // the hop before and the page share its origin; any other hop to

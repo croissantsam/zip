@@ -75,6 +75,15 @@ pub(crate) fn document_write_text(
     }
 
     let receiver = arguments.this();
+    // A frame document runs its parser scripts after the parse, so a write of
+    // one of them goes into the body of the document instead of replacing the
+    // document: the scripts and nodes that follow stay in place.
+    let parsing_scripts = !is_page
+        && receiver
+            .to_object(scope)
+            .zip(string(scope, "__zipParsingScripts"))
+            .and_then(|(object, key)| object.get(scope, key.into()))
+            .is_some_and(|value| value.boolean_value(scope));
     let custom_changed = if is_page {
         false
     } else {
@@ -97,7 +106,7 @@ pub(crate) fn document_write_text(
     let result = with_session_mut(|session| {
         session.writes += 1;
         session.bytes += bytes;
-        if is_page {
+        if is_page || parsing_scripts {
             dom::write_html(&mut session.document, root, &text)
         } else if custom_changed {
             let input = session.write_inputs.entry(root).or_default();

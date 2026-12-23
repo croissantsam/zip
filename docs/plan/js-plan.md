@@ -1,0 +1,256 @@
+# The JavaScript work plan
+
+This plan moves the JavaScript side of Zip forward with the two WPT areas that
+test it directly, `js/` and `webidl/`, plus the binding work that they share
+with `dom/`. The test rules stay in §16
+([`07-testing.md`](../07-testing.md)): the suite is the test, no upstream case
+changes, and every count comes from a run. All work stays in `zip-js` (and in
+`tests/tools/wpt-harness` when the harness lacks a capability the suite needs).
+No engine, shell or brick change is planned.
+
+## Goal
+
+- `js/` passes 100 % of its in-scope test files.
+- `webidl/` passes 100 % of its 28 in-scope test files (today 2).
+- The binding fixes also raise the `dom/` suites that fail on the same
+  mechanism (receiver checks, DOMException, named properties, iterators).
+- `tests/zip-expectations/wpt.js.expectations` and
+  `tests/zip-expectations/wpt.webidl.expectations` keep only lines that name a
+  real missing behavior.
+
+## Where JavaScript stands
+
+From the record in [`conformance/README.md`](../conformance/README.md) at WPT
+`3d7a5a5`:
+
+| Area | Test files | Pass | Fail | Skip | Remaining |
+|---|---:|---:|---:|---:|---:|
+| `js/` | 14 | 13 | 1 | 0 | 1 |
+| `webidl/` | 28 | 2 | 26 | 0 | 26 |
+
+What exists:
+
+- `zip-js` runs page, frame and worker realms on V8 through `rusty_v8`
+  (`zip-js/src/realm/`, `worker/`, `bindings/`, TS bundles under `src/`).
+- ECMAScript itself is V8: V8 features are never reimplemented. The 13 passing
+  `js/builtins/` files confirm it.
+- The WebIDL surface is handwritten in TypeScript and Rust, with generated
+  `.d.ts` files from `tests/wpt/interfaces` for typechecking only. There is no
+  generated WebIDL binding layer, so each binding repeats the ECMAScript
+  binding rules by hand.
+
+What fails in `js/` (outside and inside the score):
+
+| Group | Files | Root cause |
+|---|---|---|
+| WeakRef / FinalizationRegistry | 9 `weakrefs/*.optional.*.js` | The suite calls `/common/gc.js`, which falls back to `self.gc`, `TestUtils.gc` or heavy allocation. The realm exposes none, so the callback never runs in the expected microtask turn. |
+| Incumbent global | `Promise-incumbent-global.sub.html` | V8 asks the embedder for the incumbent realm of a promise callback; the realm does not provide it (no `SetHostPromiseRejectCallback`-style incumbent hook / context embedder data). |
+| Host private-element hook | `HostEnsureCanAddPrivateElement.window.js` | The HTML host hook that refuses private fields on `WindowProxy` and `Location` is not installed. The cases need a frame window; the test also times out 9 of 13 tests. |
+| Out-of-score skips | `frame.html`, two `.sub.html` | Support and variant documents, not tests. |
+
+What fails in `webidl/` (26 files, grouped):
+
+| Group | Files | What the cases check |
+|---|---|---|
+| `DOMException` (7) | `es-exceptions/*`, `exceptions.html` | `DOMException` is an `Error` subclass, constructor/prototype descriptors, `stack` accessor, custom bindings, `Error` capture in a second realm |
+| Receiver and callable rules (7) | `attributes-accessors-unique-function-objects`, `constructors`, `interface-object*`, `interface-prototype*`, `global-immutable-prototype`, `invalid-this-value-cross-realm` | Unique accessor functions per prototype, `this` checks with `TypeError`, illegal constructor `new` and prototype reassignment, object set-receiver order |
+| Implicit `this` and cross-realm global (3) | `global-object-implicit-this-value*`, `default-toJSON-cross-realm` | The global's `this` for a method called as a bare function, across realms |
+| Legacy platform object (6) | `legacy-platform-object/*`, `window-named-properties-object`, `class-string-named-properties-object` | Indexed/named property get/set/define/ownKeys on `Window` and collections via the named property object |
+| Iterators (4) | `iterator-prototype-object`, `default-iterator-object`, `iterator-invalidation-foreach`, `class-string-iterator-prototype-object` | `%IteratorPrototype%` chain, default iterator object, invalidation during `forEach`, string iterator prototype |
+| Conversions and setters (4) | `sequence-conversion`, `setter-argument`, `replaceable-setter-throws-if-defineownproperty-fails`, `put-forwards` | WebIDL argument conversion order, setter `this`/value order, `PutForwards` and `[Replaceable]` on `defineProperty` failure |
+| Callback / constructor (2) | `legacy-callback-interface-object`, `legacy-factor-function-subclass` | Old-style callback interface and `[LegacyFactoryFunction]` subclassing |
+| Current realm (2) | `current-realm.html`, `idlharness.any.js` | Interface objects and prototypes belong to the realm of the call; 22 `idlharness` checks left |
+| WebAssembly (2) | `allow-resizable`, `allow-shared` | `WebAssembly.Memory` growable/shared backing buffer rules |
+| Observable array (2) | `observable-array-no-leak-of-internals`, `observable-array-ownkeys` | ObservableArray's ownKeys and hidden internals |
+| Misc (1) | `no-regexp-special-casing` | `RegExp` brand check must not special-case platform objects |
+
+## Rules, before any code
+
+1. **One behavior, one failing file.** Run the single file with
+   `tests/tools/run-subdir.sh webidl/ecmascript-binding` or
+   `cargo run -p zip-wpt-harness -- <area> --filter <file> --details` before and
+   after each change. It is the failing test of §16.
+2. **Counts come from a run.** Update the expectation file and the area page
+   (`docs/conformance/js.md`, `docs/conformance/webidl.md`) and the global
+   table in `docs/conformance/README.md` in the same change, with
+   `tests/tools/conformance-pages.py` when it regenerates the pages.
+3. **TypeScript build stays green.** After a `.ts` change run
+   `cd zip-js && npm run build && npm run verify`. No `.ts` file grows past
+   1000 lines; split into the owning folder. No `any`, no `@ts-ignore`.
+4. **Rust invariants move with the code.** Update the owning topic file under
+   `zip-js/agents/` (`realm-modules.md`, `interfaces.md`, `dom.md`, `window.md`)
+   when a binding invariant changes.
+5. **Keep the two fast suites green** before a commit: `url/` and the html5lib
+   tree construction cases.
+6. **Protect uncommitted work.** The tree currently holds work on other areas;
+   inspect `git status` and stage only the files of the current change.
+7. **No `tests/wpt` edits.** Record any case that truly cannot pass in the
+   expectation file with a reason and an owner.
+
+## Phases
+
+Each phase ends with a filtered run of its gate, the expectation file updated,
+and the new numbers in the report.
+
+### Phase 0 — Confirm the baseline
+
+- Inspect the working tree and list any uncommitted `zip-js` or harness work;
+  commit or set it aside before touching the same files.
+- Run the two areas alone:
+  `tests/tools/run-subdir.sh js` and `tests/tools/run-subdir.sh webidl`.
+- Run `--details` on one file per failure group to read the real error and
+  confirm or correct the table above.
+- **Exit:** both expectation files match a fresh run; failure groups confirmed.
+
+### Phase 1 — `js/` to 100 % (weakrefs, incumbent global, private-element hook)
+
+1. **Garbage collection.** Give the realm a way to collect on request. Prefer
+   exposing `TestUtils.gc` (or `self.gc`) through the harness page harness or
+   the realm so `/common/gc.js` triggers a real V8 GC instead of the allocation
+   fallback. The finalization callbacks must run in a microtask turn, as the
+   suite expects. Measure how long one forced GC takes and keep it bounded.
+   Gate: the 9 `js/builtins/weakrefs/*.optional.*.js` files, including
+   `holdings-multiple-values` (9 tests), `reentrancy` and the two
+   `gc-has-one-chance-*` MutationObserver files.
+2. **Incumbent global.** Provide the incumbent realm of a promise reaction to
+   V8 (context embedder data or the V8 promise hook the `rusty_v8` version
+   exposes) so `Promise` callbacks see the global of the caller, not the
+   current realm. Gate: `--filter Promise-incumbent-global` and the two
+   subframe support pages. Watch for a cross-realm regression in `dom/` and
+   `fetch/`.
+3. **Private elements on `Window`/`Location`.** Install the HTML host hook
+   `HostEnsureCanAddPrivateElement` (or the equivalent check in the class
+   returning a `Window`/`Location` object) that throws `TypeError` for those
+   two objects. The cases also need a frame window that loads `frame.html`, so
+   check that the frame realm and `frames[0].postMessage` complete; the 9
+   timeouts point at the frame path.
+   Gate: `--filter HostEnsureCanAddPrivateElement`.
+
+**Exit:** `js/` has 14 of 14 in-scope files passing; the expectation file
+lists only the support and variant skips (or none once the classifier handles
+them).
+
+### Phase 2 — `webidl/` shared binding rules (receiver, accessors, `DOMException`)
+
+These are the groups that repeat across many files, so fix the mechanism once.
+
+1. **`DOMException` as a real `Error` subclass:** prototype chain, `name`,
+   `message`, `code`, the `stack` accessor, constructor behavior, and an
+   instance in a second realm is an `Error` of that realm, not this one.
+   Gate: `webidl/ecmascript-binding/es-exceptions/*` (7 files) and
+   `DOMException-audioworklet`.
+2. **Prototype and accessor objects:** one accessor function object per
+   interface, receiver checks that throw `TypeError` without side effects,
+   illegal constructor `new`, non-writable `prototype` and `constructor`
+   ordering, and the object set-receiver behavior.
+   Gate: `constructors`, `attributes-accessors-unique-function-objects`,
+   `interface-object*`, `global-immutable-prototype`,
+   `interface-prototype-constructor-set-receiver`, `invalid-this-value*`.
+3. **Cross-realm `current` realm:** interface objects and their prototypes are
+   those of the realm that runs the code; no cached wrapper from another
+   realm leaks in. Gate: `current-realm.html`, `global-object-implicit-this-value*`,
+   `default-toJSON-cross-realm`, `idlharness.any.js` (the remaining 22 checks).
+
+**Exit:** these groups pass whole; any `dom/` file that fails on the same
+rule is re-run and either passes or gets a fresh expectation line.
+
+### Phase 3 — Legacy platform objects and named properties
+
+- Bring the named property object of `Window` and collections in line with
+  WebIDL: indexed and named get/set/define/delete, `ownKeys`, and the
+  `Window` named properties object on the prototype chain, not on the global.
+- Apply the same rules to string-keyed collections (`DOMStringMap`,
+  `NamedNodeMap`, `HTMLCollection`).
+- Gate: `legacy-platform-object/*`, `window-named-properties-object`,
+  `class-string-named-properties-object`, `observable-array-*`.
+- Re-run `--filter window-named-properties` in `dom/` and `html/` for
+  regressions, because named access is shared.
+- **Exit:** these 8 files pass whole.
+
+### Phase 4 — Iterators, conversions and setters
+
+- Build the iterator prototype chain precisely: `%IteratorPrototype%`,
+  default iterator objects, invalidation during `forEach`, and the string
+  iterator's prototype.
+- Fix sequence conversion order, setter argument order, and `PutForwards` /
+  `[Replaceable]` on a failed `defineProperty`.
+- Gate: `iterator-*`, `class-string-iterator-prototype-object`,
+  `sequence-conversion`, `setter-argument`,
+  `replaceable-setter-throws-if-defineownproperty-fails`, `put-forwards`.
+- **Exit:** these 8 files pass whole.
+
+### Phase 5 — Remaining small cases and WebAssembly buffers
+
+- `allow-resizable` and `allow-shared`: resizable/growable `ArrayBuffer`
+  backing-store rules on the page side.
+- `legacy-callback-interface-object` and `legacy-factor-function-subclass`.
+- `no-regexp-special-casing`.
+- Re-run the whole `webidl/` area and the `dom/` files with shared bindings.
+- **Exit:** `webidl/` has 28 of 28 files passing and the expectation file is
+  empty of real failures.
+
+### Phase 6 — Convergence and record
+
+- Run `tests/tools/run-subdir.sh js` and `tests/tools/run-subdir.sh webidl`
+  (full areas), then regenerate the pages with
+  `tests/tools/conformance-pages.py` and compare against the expectation
+  files with `--complete`.
+- Check the `dom/` regression subset for the binding changes (events, nodes,
+  named access) and update its expectation file only from the run.
+- Update `zip-js/AGENTS.md` and its topic files for every invariant changed.
+- Run the workspace checks: `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`, the two fast suites, and `npm run verify` in
+  `zip-js/`.
+- Commit and push with a Conventional Commits message.
+- **Exit:** 100 % of in-scope `js/` and `webidl/` files pass; the record shows
+  the real numbers; no new `dom/` failure.
+
+## Work order
+
+| Step | Gate (run before and after) | Expected result |
+|---|---|---|
+| 0. Baseline | `run-subdir.sh js`, `run-subdir.sh webidl`, details on one file per group | failures confirmed |
+| 1. Forced GC | `js/builtins/weakrefs/*` | 9 files pass |
+| 2. Incumbent global | `Promise-incumbent-global` + subframe pages | 1 file passes |
+| 3. Private-element hook | `HostEnsureCanAddPrivateElement` | 1 file passes, 9 timeouts gone |
+| 4. DOMException | `webidl/ecmascript-binding/es-exceptions/*`, `DOMException-audioworklet` | 8 files pass |
+| 5. Receiver/prototype rules | `constructors`, `interface-*`, `attributes-accessors-*`, `global-immutable-prototype`, `invalid-this-value*` | 7 files pass |
+| 6. Current realm | `current-realm.html`, `global-object-implicit-this-value*`, `default-toJSON-cross-realm`, `idlharness.any.js` | 4 files pass |
+| 7. Legacy platform objects | `legacy-platform-object/*`, `window-named-properties-object`, `class-string-named-properties-object`, `observable-array-*` | 8 files pass |
+| 8. Iterators, conversions, setters | `iterator-*`, `sequence-conversion`, `setter-argument`, `replaceable-setter-*`, `put-forwards` | 8 files pass |
+| 9. Small cases | `allow-resizable`, `allow-shared`, `legacy-callback-*`, `legacy-factor-*`, `no-regexp-special-casing` | 5 files pass |
+| 10. Convergence | full `js/` and `webidl/` runs, `dom/` regression subset, workspace checks | 100 %, record updated |
+
+Lanes: steps 1–3 (`js/` realm and harness) and steps 4–6 (WebIDL shared rules)
+are independent. Steps 7–8 both touch named properties and wrappers; run them
+one at a time. One integrator owns the two expectation files and the
+conformance pages at the end.
+
+## Risks
+
+- **Forced GC cost.** A real GC per weakref test can slow the suite or hide a
+  leak. Measure the area time before and after and keep the harness limit
+  unchanged unless the baseline run shows it is wrong.
+- **Weakref tests are timing-sensitive.** A callback that runs in the wrong
+  microtask turn makes a correct GC look broken; test with the
+  `finalizationregistry-cleanupCallback-gets-a-microtask` family.
+- **Incumbent realm changes promise timing.** It touches every `fetch` and
+  timer path. Gate with `fetch/` and `dom/events` after step 2.
+- **Receiver checks change error types.** A `TypeError` added where a file
+  previously read `undefined` can turn a pass into a fail; run the owning area
+  scope, not only the single file.
+- **No generated binding layer.** Hand-written bindings mean each fix is
+  applied in the TypeScript fragments; keep shared helpers in one place and
+  do not duplicate the check per interface.
+- **Stale baseline hides passes.** Regenerate the expectation files from a
+  fresh scoped run before comparing a slice.
+
+## Not this plan
+
+- ECMAScript language features, which V8 provides.
+- Workers, service workers, streams and Observable internals: they have their
+  own plans in [`workers-plan.md`](workers-plan.md),
+  [`service-workers-plan.md`](service-workers-plan.md).
+- CSS, layout and paint bindings.
+- Cross-origin isolation or a WebDriver bridge.

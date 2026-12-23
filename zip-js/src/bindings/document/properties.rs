@@ -133,22 +133,35 @@ pub(crate) fn document_set_body(
         Type,
         Hierarchy,
     }
-    let Some(root) = root_of_receiver(scope, arguments.holder()) else {
+    let receiver = arguments.holder();
+    let root = node_from_object(scope, receiver).filter(|node| {
+        with_session(|session| session.document.is_document_root(*node)).unwrap_or(false)
+    });
+    let Some(root) = root else {
+        throw_type_error(scope, "Illegal invocation");
         return;
     };
-    let node = value
-        .to_object(scope)
-        .and_then(|object| node_from_object(scope, object));
-    let result = with_session_mut(|session| {
-        let Some(node) = node else {
-            return Err(BodyError::Type);
+    let node = if value.is_null() || value.is_undefined() {
+        None
+    } else {
+        let Some(converted) = value
+            .to_object(scope)
+            .and_then(|object| node_from_object(scope, object))
+        else {
+            throw_type_error(scope, "document.body needs a body or frameset element");
+            return;
         };
+        Some(converted)
+    };
+    let result = with_session_mut(|session| {
         let document = &mut session.document;
-        if document.element_namespace_uri(node) != Some(Namespace::Html.uri()) {
-            return Err(BodyError::Type);
-        }
-        if !is_html_element(document, node, &["body", "frameset"]) {
-            return Err(BodyError::Hierarchy);
+        if let Some(node) = node {
+            if document.element_namespace_uri(node) != Some(Namespace::Html.uri()) {
+                return Err(BodyError::Type);
+            }
+            if !is_html_element(document, node, &["body", "frameset"]) {
+                return Err(BodyError::Hierarchy);
+            }
         }
         let Some(document_element) = document_element_for(document, Some(root)) else {
             return Err(BodyError::Hierarchy);
@@ -158,12 +171,12 @@ pub(crate) fn document_set_body(
         } else {
             None
         };
-        if old == Some(node) {
-            return Ok(());
-        }
-        match old {
-            Some(old) => dom::replace_child(document, document_element, node, old),
-            None => dom::insert_before(document, document_element, node, None),
+        match (old, node) {
+            (Some(old), Some(node)) if old == node => Ok(()),
+            (Some(old), Some(node)) => dom::replace_child(document, document_element, node, old),
+            (None, Some(node)) => dom::insert_before(document, document_element, node, None),
+            (Some(old), None) => document.remove_child(document_element, old),
+            (None, None) => Ok(()),
         }
         .map_err(|_| BodyError::Hierarchy)
     });

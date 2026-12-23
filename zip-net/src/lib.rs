@@ -27,6 +27,7 @@ mod cancel;
 mod cookie;
 mod data;
 mod encoding;
+mod hsts;
 mod http;
 pub mod ice;
 mod mime;
@@ -34,6 +35,7 @@ mod mixed;
 mod webtransport;
 
 pub use cancel::CancelToken;
+pub use cookie::StorageAccessContext;
 pub use data::{DataUrl, DataUrlError};
 pub use encoding::{DecodeError, DecodedHtml, TextEncoding, decode_html, decode_html_with_charset};
 pub use http::{

@@ -1,4 +1,3 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail hsts/third-party-subframe-hsts-upgrade.tentative.sub.html @wpt.hsts 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s

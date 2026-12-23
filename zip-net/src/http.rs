@@ -33,6 +33,10 @@
 //!   decode fails the body of the response, not its head.
 //! - Redirects: followed up to the client limit, or stopped at the first hop
 //!   when the page asks for `manual` or `error` and decides itself.
+//! - HSTS: a verified `https:` response may set a bounded in-memory host entry
+//!   with `Strict-Transport-Security`; later `http:` requests to it are
+//!   rewritten to `https:` before the cache and at every redirect hop. A
+//!   cross-site child-frame navigation is not upgraded.
 //!
 //! The parser follows the WPT `fetch/h1-parsing/` and `fetch/content-length/`
 //! cases. `docs/conformance/README.md` records what runs.
@@ -69,8 +73,9 @@ use transport::*;
 
 use crate::cache::{CacheLookup, HttpCache};
 use crate::cancel::CancelToken;
-use crate::cookie::CookieJar;
+use crate::cookie::{CookieJar, StorageAccessContext, StorageAccessPolicy};
 use crate::data::{DataUrl, DataUrlError};
+use crate::hsts::HstsStore;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use std::fmt;
@@ -262,6 +267,8 @@ pub struct Client {
     max_redirects: usize,
     max_body_bytes: usize,
     cookies: Arc<Mutex<CookieJar>>,
+    storage_access: Arc<Mutex<StorageAccessPolicy>>,
+    hsts: Arc<Mutex<HstsStore>>,
     cache: Arc<Mutex<HttpCache>>,
     preflight: Arc<Mutex<PreflightCache>>,
     tls: Option<Arc<ClientConfig>>,

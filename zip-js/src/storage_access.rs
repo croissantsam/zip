@@ -91,6 +91,8 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::set_function(scope, "__zipStorageAccessRequest", request_access);
     crate::js_modules::set_function(scope, "__zipStorageAccessPermissionGet", permission_get);
     crate::js_modules::set_function(scope, "__zipStorageAccessPermissionSet", permission_set);
+    crate::js_modules::set_function(scope, "__zipStorageAccessPolicySet", policy_set);
+    crate::js_modules::set_function(scope, "__zipStorageAccessGrant", grant_access);
     crate::js_modules::run(scope, "src/storage_access.js")
 }
 
@@ -442,6 +444,43 @@ fn request_access(
     if let Some(text) = string(scope, result) {
         return_value.set(text.into());
     }
+}
+
+/// Runs `__zipStorageAccessGrant(doc)`: marks a fresh document of the page as
+/// having storage access, when a self-initiated same-origin navigation keeps
+/// the grant of the document it replaces.
+fn grant_access(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    _return_value: ReturnValue<'_, Value>,
+) {
+    let Some(object) = arguments.get(0).to_object(scope) else {
+        return;
+    };
+    let Some(node) = node_from_object(scope, object) else {
+        return;
+    };
+    STATE.with(|cell| {
+        cell.borrow_mut().document_access.insert(node.get(), true);
+    });
+}
+
+/// Runs `__zipStorageAccessPolicySet(origin, embeddingOrigin, blocked)`: the
+/// test driver `set_storage_access` command writes the cookie policy of the
+/// page network.
+fn policy_set(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let origin = arguments.get(0).to_rust_string_lossy(scope);
+    let embedding_origin = arguments.get(1).to_rust_string_lossy(scope);
+    let blocked = arguments.get(2).is_true();
+    let ok = crate::cookie_bridge().is_some_and(|bridge| {
+        bridge.set_storage_access(&origin, &embedding_origin, blocked);
+        true
+    });
+    return_value.set(v8::Boolean::new(scope, ok).into());
 }
 
 /// Runs `__zipStorageAccessPermissionGet(topSite, embeddedSite)`.

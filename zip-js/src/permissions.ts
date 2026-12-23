@@ -41,9 +41,7 @@ import { windowState } from './shared/window-state';
       typeof windowRecord['storageAccessPermissionQuery'] === 'function'
     ) {
       try {
-        return String(
-          (windowRecord['storageAccessPermissionQuery'] as () => unknown)(),
-        );
+        return String((windowRecord['storageAccessPermissionQuery'] as () => unknown)());
       } catch (error) {}
     }
     if (typeof host.__zipPermissionGet !== 'function') return 'prompt';
@@ -179,9 +177,7 @@ import { windowState } from './shared/window-state';
         if (next === last) return;
         last = next;
         try {
-          var event = new (globalThis as { Event: new (type: string) => Event }).Event(
-            'change',
-          );
+          var event = new (globalThis as { Event: new (type: string) => Event }).Event('change');
           (status as { dispatchEvent: (event: Event) => boolean }).dispatchEvent(event);
         } catch (error) {}
       },
@@ -260,9 +256,7 @@ import { windowState } from './shared/window-state';
       permissionName === 'storage-access' &&
       typeof state['storageAccessPermissionSet'] === 'function'
     ) {
-      return (state['storageAccessPermissionSet'] as (value: string) => boolean)(
-        permissionValue,
-      );
+      return (state['storageAccessPermissionSet'] as (value: string) => boolean)(permissionValue);
     }
     var ok = setState(currentOrigin(), permissionName, permissionValue);
     notifyPermissionChanged(permissionName);

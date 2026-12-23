@@ -484,6 +484,9 @@ Object.defineProperty(Animation.prototype, 'id', {
     return this._id || '';
   },
   set: function (this: AnimationInternal & { _id?: string }, value: unknown) {
+    if (!(this instanceof Animation)) {
+      throw new TypeError('Illegal invocation');
+    }
     this._id = String(value);
   },
 });

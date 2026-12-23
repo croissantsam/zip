@@ -27,6 +27,14 @@ export function reset(frame: FrameElement, source: string): void {
   firePendingUnload(frame, true);
   var oldWindow = WINDOWS.get(frame) as FrameWindow | null | undefined;
   if (oldWindow !== null && oldWindow !== undefined) {
+    // Keep the storage access context of the document this navigation
+    // replaces: a same-site-initiated same-origin navigation keeps its grant.
+    try {
+      var oldState = windowState(oldWindow);
+      if (typeof oldState['storageAccessContext'] === 'function') {
+        frame.__zipStorageAccessPrevious = (oldState['storageAccessContext'] as () => unknown)();
+      }
+    } catch (error) {}
     if (
       typeof windowState(oldWindow)['navigationExport'] === 'function' &&
       (frame.__zipNavigationTransfer === undefined || frame.__zipNavigationTransfer === null)
@@ -113,127 +121,140 @@ export function runScripts(frame: FrameElement): void {
   if (typeof document_.querySelectorAll !== 'function') {
     return;
   }
-  var scripts = document_.querySelectorAll('script');
-  var modules: ScriptElement[] = [];
-  for (var index = 0; index < scripts.length; index++) {
-    var script = scripts[index] as ScriptElement;
-    if (script.isConnected !== true) continue;
-    if (SCRIPTED_SCRIPTS.has(script)) continue;
-    var type = plainGet(script, 'type');
-    var isModule = type !== null && String(type).trim().toLowerCase() === 'module';
-    if (type !== null && type !== '' && !isModule && !/java|ecma/i.test(type)) {
-      continue;
-    }
-    if (isModule) {
-      modules.push(script);
-      continue;
-    }
-    var source = plainGet(script, 'src');
-    var text;
-    var scriptWindow = WINDOWS.get(frame) as FrameWindow | undefined;
-    script.__zipParserInserted = true;
-    if (source === null) {
-      text = script.textContent;
-      if (
-        scriptWindow &&
-        typeof scriptWindow.__zipCSPAllowScript === 'function' &&
-        scriptWindow.__zipCSPAllowScript(script, null, text) === false
-      ) {
-        SCRIPTED_SCRIPTS.add(script);
+  // The scripts of a frame document run after the parse, so `document.write`
+  // of one of them must insert into the body, not replace the document and
+  // detach the scripts that follow. The document carries a counter because a
+  // written script can run the scripts of the document again.
+  var parsingDocument = document_ as FrameDocument & { __zipParsingScripts?: number };
+  parsingDocument.__zipParsingScripts = Number(parsingDocument.__zipParsingScripts || 0) + 1;
+  try {
+    var scripts = document_.querySelectorAll('script');
+    var modules: ScriptElement[] = [];
+    for (var index = 0; index < scripts.length; index++) {
+      var script = scripts[index] as ScriptElement;
+      if (script.isConnected !== true) continue;
+      if (SCRIPTED_SCRIPTS.has(script)) continue;
+      var type = plainGet(script, 'type');
+      var isModule = type !== null && String(type).trim().toLowerCase() === 'module';
+      if (type !== null && type !== '' && !isModule && !/java|ecma/i.test(type)) {
         continue;
       }
-    } else {
-      var resolvedSource = source;
-      try {
-        var base = document_.baseURI;
-        if (typeof base === 'string' && base !== '') {
-          resolvedSource = new globalThis.URL(source, base).href;
+      if (isModule) {
+        modules.push(script);
+        continue;
+      }
+      var source = plainGet(script, 'src');
+      var text;
+      var scriptWindow = WINDOWS.get(frame) as FrameWindow | undefined;
+      script.__zipParserInserted = true;
+      if (source === null) {
+        text = script.textContent;
+        if (
+          scriptWindow &&
+          typeof scriptWindow.__zipCSPAllowScript === 'function' &&
+          scriptWindow.__zipCSPAllowScript(script, null, text) === false
+        ) {
+          SCRIPTED_SCRIPTS.add(script);
+          continue;
         }
-      } catch (error) {}
-      if (
-        scriptWindow &&
-        typeof scriptWindow.__zipCSPAllowScript === 'function' &&
-        scriptWindow.__zipCSPAllowScript(script, resolvedSource, null) === false
-      ) {
-        SCRIPTED_SCRIPTS.add(script);
+      } else {
+        var resolvedSource = source;
+        try {
+          var base = document_.baseURI;
+          if (typeof base === 'string' && base !== '') {
+            resolvedSource = new globalThis.URL(source, base).href;
+          }
+        } catch (error) {}
+        if (
+          scriptWindow &&
+          typeof scriptWindow.__zipCSPAllowScript === 'function' &&
+          scriptWindow.__zipCSPAllowScript(script, resolvedSource, null) === false
+        ) {
+          SCRIPTED_SCRIPTS.add(script);
+          continue;
+        }
+        var framePage = referrerPageUrl();
+        var framePolicy =
+          typeof zipHost.__zipReferrerPolicyOf === 'function'
+            ? zipHost.__zipReferrerPolicyOf(document_)
+            : 'strict-origin-when-cross-origin';
+        text = zipHost.__zipLoadFrameScriptSource(resolvedSource, framePage, framePolicy);
+      }
+      if (typeof text !== 'string' || text.replace(/\s/g, '') === '') {
         continue;
       }
-      var framePage = referrerPageUrl();
-      var framePolicy =
+      if (
+        source === null &&
+        scriptWindow &&
+        typeof scriptWindow.__zipCSPInlinePosition === 'function'
+      ) {
+        var framePosition = scriptWindow.__zipCSPInlinePosition(document_, text);
+        if (framePosition && framePosition.lineNumber) {
+          document_.__zipCurrentScriptPosition = framePosition;
+        }
+      }
+      SCRIPTED_SCRIPTS.add(script);
+      zipHost.__zipEvalInFrame(root, text);
+    }
+    for (var moduleIndex = 0; moduleIndex < modules.length; moduleIndex++) {
+      var moduleScript = modules[moduleIndex]!;
+      if (moduleScript.isConnected !== true) continue;
+      if (SCRIPTED_SCRIPTS.has(moduleScript)) continue;
+      var moduleSource = plainGet(moduleScript, 'src');
+      var moduleText;
+      var moduleWindow = WINDOWS.get(frame) as FrameWindow | undefined;
+      var moduleBase = document_.baseURI;
+      if (typeof moduleBase !== 'string' || moduleBase === '') {
+        moduleBase =
+          moduleWindow && typeof windowState(moduleWindow)['realmDocumentUrl'] === 'string'
+            ? (windowState(moduleWindow)['realmDocumentUrl'] as string)
+            : '';
+      }
+      var frameUrl = (document_ as { URL?: unknown }).URL;
+      var modulePage =
+        typeof frameUrl === 'string' && frameUrl !== '' ? frameUrl : referrerPageUrl();
+      var modulePolicy =
         typeof zipHost.__zipReferrerPolicyOf === 'function'
           ? zipHost.__zipReferrerPolicyOf(document_)
           : 'strict-origin-when-cross-origin';
-      text = zipHost.__zipLoadFrameScriptSource(resolvedSource, framePage, framePolicy);
-    }
-    if (typeof text !== 'string' || text.replace(/\s/g, '') === '') {
-      continue;
-    }
-    if (
-      source === null &&
-      scriptWindow &&
-      typeof scriptWindow.__zipCSPInlinePosition === 'function'
-    ) {
-      var framePosition = scriptWindow.__zipCSPInlinePosition(document_, text);
-      if (framePosition && framePosition.lineNumber) {
-        document_.__zipCurrentScriptPosition = framePosition;
-      }
-    }
-    SCRIPTED_SCRIPTS.add(script);
-    zipHost.__zipEvalInFrame(root, text);
-  }
-  for (var moduleIndex = 0; moduleIndex < modules.length; moduleIndex++) {
-    var moduleScript = modules[moduleIndex]!;
-    if (moduleScript.isConnected !== true) continue;
-    if (SCRIPTED_SCRIPTS.has(moduleScript)) continue;
-    var moduleSource = plainGet(moduleScript, 'src');
-    var moduleText;
-    var moduleWindow = WINDOWS.get(frame) as FrameWindow | undefined;
-    var moduleBase = document_.baseURI;
-    if (typeof moduleBase !== 'string' || moduleBase === '') {
-      moduleBase =
-        moduleWindow && typeof windowState(moduleWindow)['realmDocumentUrl'] === 'string'
-          ? (windowState(moduleWindow)['realmDocumentUrl'] as string)
-          : '';
-    }
-    var frameUrl = (document_ as { URL?: unknown }).URL;
-    var modulePage = typeof frameUrl === 'string' && frameUrl !== '' ? frameUrl : referrerPageUrl();
-    var modulePolicy =
-      typeof zipHost.__zipReferrerPolicyOf === 'function'
-        ? zipHost.__zipReferrerPolicyOf(document_)
-        : 'strict-origin-when-cross-origin';
-    if (moduleSource === null) {
-      moduleText = moduleScript.textContent;
-      if (
-        moduleWindow &&
-        typeof moduleWindow.__zipCSPAllowScript === 'function' &&
-        moduleWindow.__zipCSPAllowScript(moduleScript, null, moduleText) === false
-      ) {
-        SCRIPTED_SCRIPTS.add(moduleScript);
-        continue;
-      }
-    } else {
-      var resolvedModule = moduleSource;
-      try {
-        if (typeof moduleBase === 'string' && moduleBase !== '') {
-          resolvedModule = new globalThis.URL(moduleSource, moduleBase).href;
+      if (moduleSource === null) {
+        moduleText = moduleScript.textContent;
+        if (
+          moduleWindow &&
+          typeof moduleWindow.__zipCSPAllowScript === 'function' &&
+          moduleWindow.__zipCSPAllowScript(moduleScript, null, moduleText) === false
+        ) {
+          SCRIPTED_SCRIPTS.add(moduleScript);
+          continue;
         }
-      } catch (error) {}
-      if (
-        moduleWindow &&
-        typeof moduleWindow.__zipCSPAllowScript === 'function' &&
-        moduleWindow.__zipCSPAllowScript(moduleScript, resolvedModule, null) === false
-      ) {
-        SCRIPTED_SCRIPTS.add(moduleScript);
+      } else {
+        var resolvedModule = moduleSource;
+        try {
+          if (typeof moduleBase === 'string' && moduleBase !== '') {
+            resolvedModule = new globalThis.URL(moduleSource, moduleBase).href;
+          }
+        } catch (error) {}
+        if (
+          moduleWindow &&
+          typeof moduleWindow.__zipCSPAllowScript === 'function' &&
+          moduleWindow.__zipCSPAllowScript(moduleScript, resolvedModule, null) === false
+        ) {
+          SCRIPTED_SCRIPTS.add(moduleScript);
+          continue;
+        }
+        moduleBase = resolvedModule;
+        moduleText = zipHost.__zipLoadFrameScriptSource(resolvedModule, modulePage, modulePolicy);
+      }
+      if (typeof moduleText !== 'string' || moduleText.replace(/\s/g, '') === '') {
         continue;
       }
-      moduleBase = resolvedModule;
-      moduleText = zipHost.__zipLoadFrameScriptSource(resolvedModule, modulePage, modulePolicy);
+      SCRIPTED_SCRIPTS.add(moduleScript);
+      zipHost.__zipEvalModuleInFrame(root, moduleText, moduleBase, modulePage, modulePolicy);
     }
-    if (typeof moduleText !== 'string' || moduleText.replace(/\s/g, '') === '') {
-      continue;
-    }
-    SCRIPTED_SCRIPTS.add(moduleScript);
-    zipHost.__zipEvalModuleInFrame(root, moduleText, moduleBase, modulePage, modulePolicy);
+  } finally {
+    var depth = Number(parsingDocument.__zipParsingScripts || 0) - 1;
+    if (depth > 0) parsingDocument.__zipParsingScripts = depth;
+    else delete parsingDocument.__zipParsingScripts;
   }
 }
 

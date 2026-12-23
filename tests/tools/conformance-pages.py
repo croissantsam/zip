@@ -23,45 +23,62 @@ OLD = os.path.join(ROOT, "docs/conformance-status.md")
 PIN = "3d7a5a5"
 RUN_DATE = "2026-12-22"
 
-# The record rows of the old page: area -> (files, pass, fail, skip, not run, remaining, share).
+# The record rows: area -> (files, pass, fail, skip, not run, remaining, share).
+# They are read from the summary line of each existing area page, so a run
+# keeps the recorded totals and only refreshes the per-subfolder tables.
 RECORD = {}
-old_text = ""
-if os.path.exists(OLD):
-    old_text = open(OLD, encoding="utf-8").read()
-else:
-    try:
-        old_text = subprocess.run(
-            ["git", "show", "HEAD:docs/conformance-status.md"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-    except Exception:
-        old_text = ""
-if old_text:
-    for m in re.finditer(
-        r"^\| `([^`]+)/` \| ([\d,]+) \| ([\d,]+) \| ([\d,]+) \| ([\d,]+) \| ([\d,]+) \| ([\d,]+) \| ([\d.]+ %) \|$",
-        old_text,
-        re.M,
-    ):
-        area, files, passed, failed, skipped, notrun, remaining, share = m.groups()
-        RECORD[area] = (
-            int(files.replace(",", "")),
-            int(passed.replace(",", "")),
-            int(failed.replace(",", "")),
-            int(skipped.replace(",", "")),
-            int(notrun.replace(",", "")),
-            int(remaining.replace(",", "")),
-            share,
-        )
-    # `html/` and `css/` have two rows each in the old record.
-    def row(part, files, passed, failed, skipped, notrun, remaining, share):
-        return (files, passed, failed, skipped, notrun, remaining, share)
+SUMMARY = re.compile(
+    r"^([\d,]+) test files: ([\d,]+) pass, ([\d,]+) fail, ([\d,]+) skip, "
+    r"([\d,]+) not run\. Remaining: ([\d,]+) \(([\d.]+ %) of all remaining\)\.$",
+    re.M,
+)
+for _area in sorted(os.listdir(WPT)) if os.path.isdir(WPT) else []:
+    _entry = _area.lower() + ".md"
+    _path = os.path.join(OUT, _entry)
+    if not os.path.exists(_path):
+        continue
+    _text = open(_path, encoding="utf-8").read()
+    _match = SUMMARY.search(_text)
+    if _match is None:
+        continue
+    RECORD[_area] = tuple(
+        int(value.replace(",", "")) for value in _match.groups()[:6]
+    ) + (_match.group(7),)
 
-    RECORD["html"] = row("html", 8949, 3714, 3269, 1966, 0, 5235, "15.3 %")
-    RECORD["css"] = row("css", 34842, 15529, 16725, 2469, 150, 19313, "56.4 %")
 
+def read_global():
+    """Reads the global record counts from README.md, if they are present."""
+    path = os.path.join(OUT, "README.md")
+    if not os.path.exists(path):
+        return None
+    text = open(path, encoding="utf-8").read()
+    states = {}
+    for state in ("Pass whole", "Fail", "Skip", "Not run"):
+        m = re.search(rf"^\| {state} \| ([\d,]+) \|", text, re.M)
+        if m is None:
+            return None
+        states[state] = int(m.group(1).replace(",", ""))
+    m = re.search(r"^\| \*\*Total\*\* \| \*\*([\d,]+)\*\* \|", text, re.M)
+    if m is None:
+        return None
+    states["Total"] = int(m.group(1).replace(",", ""))
+    return states
+
+
+GLOBAL = read_global()
+if GLOBAL is None:
+    files = sum(v[0] for v in RECORD.values())
+    passed = sum(v[1] for v in RECORD.values())
+    failed = sum(v[2] for v in RECORD.values())
+    skipped = sum(v[3] for v in RECORD.values())
+    notrun = sum(v[4] for v in RECORD.values())
+    GLOBAL = {
+        "Pass whole": passed,
+        "Fail": failed,
+        "Skip": skipped,
+        "Not run": notrun,
+        "Total": files,
+    }
 # Results files that hold the full area run, per area. An area may have several
 # (the harness and the reftest runner own different files).
 SOURCES = {
@@ -367,7 +384,12 @@ def write_index(areas, pages):
         "a new run, never from this page."
     )
     out.append("")
-    out.append("**WPT progress: 30,418 of 64,648 test files pass whole = 47.0 %.**")
+    total = GLOBAL["Total"]
+    remaining = GLOBAL["Fail"] + GLOBAL["Skip"] + GLOBAL["Not run"]
+    progress = 100.0 * GLOBAL["Pass whole"] / total if total else 0.0
+    out.append(
+        f"**WPT progress: {GLOBAL['Pass whole']:,} of {total:,} test files pass whole = {progress:.1f} %.**"
+    )
     out.append("")
     out.append(
         "The scope is every `.html`, `.htm`, `.xhtml`, `.xht` or `.svg` file "
@@ -380,11 +402,19 @@ def write_index(areas, pages):
     out.append("")
     out.append("| State | Test files | Share of all | Share of remaining |")
     out.append("|---|---:|---:|---:|")
-    out.append("| Pass whole | 30,418 | 47.0 % | — |")
-    out.append("| Fail | 28,555 | 44.2 % | 83.4 % |")
-    out.append("| Skip | 5,555 | 8.6 % | 16.2 % |")
-    out.append("| Not run | 151 | 0.2 % | 0.4 % |")
-    out.append("| **Total** | **64,648** | **100 %** | **100 %** |")
+
+    def share_of(value, base):
+        return f"{100.0 * value / base:.1f} %" if base else "0.0 %"
+
+    out.append(
+        f"| Pass whole | {GLOBAL['Pass whole']:,} | {share_of(GLOBAL['Pass whole'], total)} | — |"
+    )
+    for label in ("Fail", "Skip", "Not run"):
+        value = GLOBAL[label]
+        out.append(
+            f"| {label} | {value:,} | {share_of(value, total)} | {share_of(value, remaining)} |"
+        )
+    out.append(f"| **Total** | **{total:,}** | **100 %** | **100 %** |")
     out.append("")
     out.append(
         "A skipped file ran in a runner that could not test it. A file that is "

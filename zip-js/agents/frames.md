@@ -60,6 +60,10 @@
   frame target navigates that frame. `frame/` sets the document referrer
   policy before `__zipNavigationImport`, so a history entry of `about:blank`
   keeps the inherited policy across a traversal.
+- The scripts of a frame document run after the parse. While one of them runs,
+  the document carries `__zipParsingScripts` so `document.write` inserts into
+  the body instead of replacing the document and detaching the scripts that
+  follow; after loading, a write replaces the document as before.
 - A `srcdoc` or `about:blank` frame with a tuple origin uses the embedding
   page URL as the fallback referrer URL; a navigation of such a frame ignores
   an `about:` referrer URL and an opaque sandbox origin sends no referrer. A

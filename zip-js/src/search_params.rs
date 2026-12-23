@@ -176,12 +176,48 @@ const CLASSES: &str = r#"
     var method = typeof init === 'object' ? init[Symbol.iterator] : undefined;
     if (typeof method === 'function') {
       var iterator = method.call(init);
+      if (iterator === null || typeof iterator !== 'object') {
+        throw new TypeError('The init object has no iterator');
+      }
+      var next = iterator.next;
+      if (typeof next !== 'function') {
+        throw new TypeError('The iterator has no next method');
+      }
       for (;;) {
-        var step = iterator.next();
+        var step = next.call(iterator);
+        if (step === null || typeof step !== 'object') {
+          throw new TypeError('The iterator result is not an object');
+        }
         if (step.done) {
           return;
         }
-        list.push([String(step.value[0]), String(step.value[1])]);
+        var pair = step.value;
+        if (pair === null || pair === undefined || typeof pair !== 'object') {
+          throw new TypeError('Each search parameter must be a pair');
+        }
+        var pairMethod = pair[Symbol.iterator];
+        if (typeof pairMethod !== 'function') {
+          throw new TypeError('Each search parameter must be a pair');
+        }
+        var pairIterator = pairMethod.call(pair);
+        if (pairIterator === null || typeof pairIterator !== 'object') {
+          throw new TypeError('Each search parameter must be a pair');
+        }
+        var pairValues = [];
+        for (;;) {
+          var pairStep = pairIterator.next();
+          if (pairStep === null || typeof pairStep !== 'object') {
+            throw new TypeError('The iterator result is not an object');
+          }
+          if (pairStep.done) {
+            break;
+          }
+          pairValues.push(String(pairStep.value));
+        }
+        if (pairValues.length !== 2) {
+          throw new TypeError('Each search parameter must be a pair');
+        }
+        list.push([pairValues[0], pairValues[1]]);
       }
     }
     var keys = Reflect.ownKeys(init);

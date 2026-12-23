@@ -1446,11 +1446,6 @@
       // implies for its owner and its items. A hidden element has no role.
       function nativeRole(element) {
         var tag = String(element.localName || '').toLowerCase();
-        var explicit = element.getAttribute && element.getAttribute('role');
-        if (explicit !== null && explicit !== undefined) {
-          var first = String(explicit).trim().toLowerCase().split(/\s+/)[0];
-          if (first) return first;
-        }
         var ns = element.namespaceURI;
         if (ns === 'http://www.w3.org/2000/svg' || ns === 'http://www.w3.org/1998/Math/MathML') {
           return 'generic';
@@ -1490,6 +1485,23 @@
         if (tag === 'summary') return 'button';
         if (tag === 'details' || tag === 'fieldset' || tag === 'dialog') return 'group';
         if (tag === 'article') return 'article';
+        if (tag === 'p') return 'paragraph';
+        if (tag === 'header' || tag === 'footer') {
+          var scoped = false;
+          var ancestor = element.parentElement;
+          while (ancestor !== null && ancestor !== undefined) {
+            var ancestorTag = String(ancestor.localName || '').toLowerCase();
+            if (ancestorTag === 'article' || ancestorTag === 'aside' ||
+                ancestorTag === 'main' || ancestorTag === 'nav' ||
+                ancestorTag === 'section') {
+              scoped = true;
+              break;
+            }
+            ancestor = ancestor.parentElement;
+          }
+          if (scoped) return 'generic';
+          return tag === 'header' ? 'banner' : 'contentinfo';
+        }
         if (tag === 'nav') return 'navigation';
         if (tag === 'main') return 'main';
         if (tag === 'aside') return 'complementary';
@@ -1605,13 +1617,126 @@
         if (tag === 'menuitemcheckbox') return violated ? 'checkbox' : 'menuitemcheckbox';
         return tag === 'submenu' ? 'menuitem' : 'generic';
       }
+      var ARIA_CONCRETE_ROLES = {
+        alert: true, alertdialog: true, application: true, article: true,
+        associationlist: true, associationlistitemkey: true,
+        associationlistitemvalue: true, banner: true, blockquote: true,
+        button: true, caption: true, cell: true, checkbox: true, code: true,
+        columnheader: true, combobox: true, comment: true, complementary: true,
+        contentinfo: true, definition: true, deletion: true, dialog: true,
+        directory: true, document: true, emphasis: true, feed: true,
+        figure: true, form: true, generic: true, grid: true, gridcell: true,
+        group: true, heading: true, image: true, img: true, insertion: true,
+        link: true, list: true, listbox: true, listitem: true,
+        listitemkey: true, listitemvalue: true, log: true, main: true,
+        marquee: true, math: true, menu: true, menubar: true, menuitem: true,
+        menuitemcheckbox: true, menuitemradio: true, meter: true,
+        navigation: true, none: true, note: true, option: true,
+        paragraph: true, presentation: true, progressbar: true, radio: true,
+        radiogroup: true, region: true, row: true, rowgroup: true,
+        rowheader: true, scrollbar: true, search: true, searchbox: true,
+        sectionfooter: true, sectionheader: true, separator: true,
+        slider: true, spinbutton: true, status: true, strong: true,
+        subscript: true, suggestion: true, superscript: true, switch: true,
+        tab: true, table: true, tablist: true, tabpanel: true, term: true,
+        textbox: true, time: true, timer: true, toolbar: true, tooltip: true,
+        tree: true, treegrid: true, treeitem: true,
+        'graphics-document': true, 'graphics-object': true,
+        'graphics-symbol': true,
+        'doc-abstract': true, 'doc-acknowledgments': true,
+        'doc-afterword': true, 'doc-appendix': true, 'doc-backlink': true,
+        'doc-biblioentry': true, 'doc-bibliography': true,
+        'doc-biblioref': true, 'doc-chapter': true, 'doc-colophon': true,
+        'doc-conclusion': true, 'doc-cover': true, 'doc-credit': true,
+        'doc-credits': true, 'doc-dedication': true, 'doc-endnote': true,
+        'doc-endnotes': true, 'doc-epigraph': true, 'doc-epilogue': true,
+        'doc-errata': true, 'doc-example': true, 'doc-footnote': true,
+        'doc-foreword': true, 'doc-glossary': true, 'doc-glossref': true,
+        'doc-index': true, 'doc-introduction': true, 'doc-noteref': true,
+        'doc-notice': true, 'doc-pagebreak': true, 'doc-pagelist': true,
+        'doc-part': true, 'doc-preface': true, 'doc-prologue': true,
+        'doc-pullquote': true, 'doc-qna': true, 'doc-subtitle': true,
+        'doc-tip': true, 'doc-toc': true
+      };
+      var ARIA_ROLE_ALIASES = { img: 'image', presentation: 'none', directory: 'list' };
+      var ARIA_GLOBAL_ATTRIBUTES = {
+        'aria-atomic': true, 'aria-busy': true, 'aria-controls': true,
+        'aria-current': true, 'aria-describedby': true, 'aria-details': true,
+        'aria-disabled': true, 'aria-dropeffect': true, 'aria-errormessage': true,
+        'aria-flowto': true, 'aria-grabbed': true, 'aria-haspopup': true,
+        'aria-hidden': true, 'aria-invalid': true, 'aria-keyshortcuts': true,
+        'aria-label': true, 'aria-labelledby': true, 'aria-live': true,
+        'aria-owns': true, 'aria-relevant': true, 'aria-roledescription': true
+      };
+      function hasAccessibleName(element) {
+        var label = element.getAttribute && element.getAttribute('aria-label');
+        if (label !== null && label !== undefined && String(label).trim() !== '') return true;
+        var labelledby = element.getAttribute && element.getAttribute('aria-labelledby');
+        if (!labelledby) return false;
+        var doc = element.ownerDocument;
+        if (doc === null || doc === undefined) return false;
+        var ids = String(labelledby).split(/[\t\n\f\r ]+/);
+        for (var i = 0; i < ids.length; i += 1) {
+          if (!ids[i]) continue;
+          var ref = doc.getElementById ? doc.getElementById(ids[i]) : null;
+          if (ref === null || ref === undefined) continue;
+          var text = ref.textContent;
+          if (text !== null && text !== undefined && String(text).trim() !== '') return true;
+        }
+        return false;
+      }
+      function hasGlobalAria(element) {
+        if (!element.attributes) return false;
+        for (var i = 0; i < element.attributes.length; i += 1) {
+          var name = String(element.attributes[i].name || '').toLowerCase();
+          if (ARIA_GLOBAL_ATTRIBUTES[name]) return true;
+        }
+        return false;
+      }
+      function isFocusable(element) {
+        if (element.hasAttribute && element.hasAttribute('tabindex')) return true;
+        var tag = String(element.localName || '').toLowerCase();
+        var disabled = element.hasAttribute && element.hasAttribute('disabled');
+        if (disabled) return false;
+        if ((tag === 'a' || tag === 'area') && element.hasAttribute &&
+            element.hasAttribute('href')) return true;
+        if (tag === 'button' || tag === 'select' || tag === 'textarea' ||
+            tag === 'summary' || tag === 'iframe') return true;
+        if (tag === 'input') return String(element.type || '').toLowerCase() !== 'hidden';
+        return false;
+      }
+      function resolveExplicitRoleToken(token, element) {
+        var role = ARIA_ROLE_ALIASES[token] || token;
+        if (!ARIA_CONCRETE_ROLES[role]) return null;
+        if ((role === 'region' || role === 'form') && !hasAccessibleName(element)) return null;
+        if (role === 'none' && (isFocusable(element) || hasGlobalAria(element))) return null;
+        return role;
+      }
+      function explicitRole(element) {
+        var explicit = element.getAttribute && element.getAttribute('role');
+        if (explicit === null || explicit === undefined) return null;
+        var tokens = String(explicit).toLowerCase().split(/[\t\n\f\r ]+/);
+        for (var i = 0; i < tokens.length; i += 1) {
+          if (!tokens[i]) continue;
+          var role = resolveExplicitRoleToken(tokens[i], element);
+          if (role !== null) return role;
+        }
+        return null;
+      }
+      function insidePresentational(element) {
+        var ancestor = element.parentElement;
+        while (ancestor !== null && ancestor !== undefined) {
+          if (explicitRole(ancestor) === 'none') return true;
+          ancestor = ancestor.parentElement;
+        }
+        return false;
+      }
       function computedRole(element) {
         if (element === null || element === undefined || element.nodeType !== 1) return 'none';
         if (roleHidden(element)) return 'none';
-        var explicit = element.getAttribute('role');
-        if (explicit !== null && explicit !== undefined && String(explicit).trim() !== '') {
-          return String(explicit).trim().toLowerCase().split(/\s+/)[0];
-        }
+        var explicit = explicitRole(element);
+        if (explicit !== null) return explicit;
+        if (insidePresentational(element)) return 'generic';
         var tagName = menuTagOf(element);
         if (isMenuOwnerTag(tagName)) return menuOwnerRole(element);
         if (isMenuItemTag(tagName) || tagName === 'submenu') return menuItemRole(element);
@@ -1716,8 +1841,12 @@
         });
       };
       driver.set_storage_access = function (origin, embedding_origin, blocked, context) {
-        // Storage access rules belong to the cookie partition of phase 3.
-        return Promise.resolve();
+        return Promise.resolve().then(function () {
+          var state = windowState(globalThis);
+          if (typeof state.storageAccessPolicySet === 'function') {
+            state.storageAccessPolicySet(origin, embedding_origin, blocked === true);
+          }
+        });
       };
       driver.set_display_features = function (features) {
         return Promise.resolve().then(function () {

@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-6 test files: 0 pass, 6 fail, 0 skip, 0 not run. Remaining: 6 (0.0 % of all remaining).
+6 test files: 0 pass, 0 fail, 6 skip, 0 not run. Remaining: 6 (0.0 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -12,8 +12,8 @@ From `target/wpt.graphics-aam.results` (the last full area run). Each scope runs
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `graphics-aam/` | 6 | 0 | 6 | 0 |
-| **Total** | **6** | **0** | **6** | **0** |
+| `graphics-aam/` | 6 | 0 | 0 | 6 |
+| **Total** | **6** | **0** | **0** | **6** |
 
 ## Commands
 

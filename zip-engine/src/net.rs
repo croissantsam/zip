@@ -215,6 +215,45 @@ impl HttpNetwork {
         self.client.store_cookie(url, field);
     }
 
+    /// Returns the cookies a document reads through `document.cookie` for
+    /// `url`, from the jar its storage access context reaches.
+    #[must_use]
+    pub fn cookies_for_document(
+        &self,
+        url: &str,
+        top_level_origin: &str,
+        document_origin: &str,
+        has_access: bool,
+    ) -> String {
+        self.client
+            .cookies_for_document(url, top_level_origin, document_origin, has_access)
+    }
+
+    /// Stores one `Set-Cookie` field that a page script wrote, in the jar its
+    /// storage access context reaches.
+    pub fn store_cookie_document(
+        &self,
+        url: &str,
+        field: &str,
+        top_level_origin: &str,
+        document_origin: &str,
+        has_access: bool,
+    ) {
+        self.client.store_cookie_for_document(
+            url,
+            field,
+            top_level_origin,
+            document_origin,
+            has_access,
+        );
+    }
+
+    /// Records one storage access rule of the test driver.
+    pub fn set_storage_access(&self, origin: &str, embedding_origin: &str, blocked: bool) {
+        self.client
+            .set_storage_access(origin, embedding_origin, blocked);
+    }
+
     /// Returns the channel to the worker, and starts the worker once.
     fn sender(&self) -> Sender<Job> {
         if let Some(sender) = self.jobs.get() {
@@ -459,6 +498,39 @@ impl CookieBridge for HttpNetwork {
 
     fn store_cookie(&self, url: &str, field: &str) {
         self.client.store_cookie(url, field);
+    }
+
+    fn cookies_for_document(
+        &self,
+        url: &str,
+        top_level_origin: &str,
+        document_origin: &str,
+        has_access: bool,
+    ) -> String {
+        self.client
+            .cookies_for_document(url, top_level_origin, document_origin, has_access)
+    }
+
+    fn store_cookie_document(
+        &self,
+        url: &str,
+        field: &str,
+        top_level_origin: &str,
+        document_origin: &str,
+        has_access: bool,
+    ) {
+        self.client.store_cookie_for_document(
+            url,
+            field,
+            top_level_origin,
+            document_origin,
+            has_access,
+        );
+    }
+
+    fn set_storage_access(&self, origin: &str, embedding_origin: &str, blocked: bool) {
+        self.client
+            .set_storage_access(origin, embedding_origin, blocked);
     }
 }
 

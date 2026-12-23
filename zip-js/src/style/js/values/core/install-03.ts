@@ -284,18 +284,42 @@ export function installPart3(): void {
   Object.defineProperty(getComputedStyle, 'length', { value: 1, configurable: true });
   globalThis.getComputedStyle = getComputedStyle;
 
-  Object.defineProperty(Element.prototype, 'style', {
-    get: function (this: Element) {
-      return declarationFor(requireElement(this));
-    },
-    // The attribute is `[PutForwards=cssText]`, so a write replaces the text
-    // of the `style` attribute instead of the declaration object.
-    set: function (this: Element, value: unknown) {
-      commit(declarationFor(requireElement(this)), parse(String(value)));
-    },
+  var styleGetter = function (this: Element) {
+    return declarationFor(requireElement(this));
+  };
+  // The attribute is `[PutForwards=cssText]`, so a write reads the attribute
+  // through the element (an own getter wins), then assigns `cssText` on the
+  // value it gives. A failed set does not throw, as WebIDL PutForwards says.
+  var styleSetter = function (this: Element, value: unknown) {
+    var target = (this as { style?: unknown }).style;
+    if (
+      target === null ||
+      target === undefined ||
+      (typeof target !== 'object' && typeof target !== 'function')
+    ) {
+      throw new TypeError("Failed to set the 'style' property: the target is not an object");
+    }
+    Reflect.set(target as object, 'cssText', value);
+  };
+  var styleDescriptor = {
+    get: styleGetter,
+    set: styleSetter,
     enumerable: true,
     configurable: true,
-  });
+  };
+  // Parsed elements keep `Element.prototype`, while a created element has
+  // the prototype of its HTML, SVG or MathML interface. The mixin sits on all
+  // of them, so the descriptor exists where the IDL puts it.
+  var stylePrototypes: unknown[] = [Element.prototype];
+  for (var styleName of ['HTMLElement', 'SVGElement', 'MathMLElement']) {
+    var styleInterface = (globalThis as unknown as Record<string, { prototype?: unknown }>)[
+      styleName
+    ];
+    if (styleInterface && styleInterface.prototype) stylePrototypes.push(styleInterface.prototype);
+  }
+  for (var stylePrototype of stylePrototypes) {
+    Object.defineProperty(stylePrototype as object, 'style', styleDescriptor);
+  }
 
   zipHost.__zipComputedFontSize = computedFontSizeFor as unknown as (...args: unknown[]) => unknown;
   zipHost.__zipLengthFactor = function (unit: unknown, element: Element | null | undefined) {

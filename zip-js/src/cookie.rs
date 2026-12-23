@@ -32,6 +32,35 @@ pub trait CookieBridge: Send + Sync {
 
     /// Stores one `Set-Cookie` style field for the document at `url`.
     fn store_cookie(&self, url: &str, field: &str);
+
+    /// Returns the cookies to send to `url` from the document context given.
+    ///
+    /// The default keeps the unpartitioned behavior for a host with no
+    /// storage access policy.
+    fn cookies_for_document(
+        &self,
+        url: &str,
+        _top_level_origin: &str,
+        _document_origin: &str,
+        _has_access: bool,
+    ) -> String {
+        self.cookies_for(url)
+    }
+
+    /// Stores one `Set-Cookie` style field for the document context given.
+    fn store_cookie_document(
+        &self,
+        url: &str,
+        field: &str,
+        _top_level_origin: &str,
+        _document_origin: &str,
+        _has_access: bool,
+    ) {
+        self.store_cookie(url, field);
+    }
+
+    /// Records one storage access rule of the test driver.
+    fn set_storage_access(&self, _origin: &str, _embedding_origin: &str, _blocked: bool) {}
 }
 
 /// The accessor of one realm, compiled after the bindings built `document`.
@@ -64,12 +93,42 @@ const ACCESSOR: &str = r#"
     return '';
   }
 
+  // The storage access context of the document, when the module installed
+  // one: its top-level origin, its own origin and whether it has access.
+  function context() {
+    var state = globalThis[Symbol.for('zip.window.state')];
+    if (state && typeof state.storageAccessContext === 'function') {
+      try {
+        var value = state.storageAccessContext();
+        if (value && typeof value === 'object') return value;
+      } catch (error) {}
+    }
+    return null;
+  }
+
   var doc = globalThis.document;
   if (doc) {
     try {
       Object.defineProperty(doc, 'cookie', {
-        get: function () { return zipHost.__zipCookieRead(url()); },
-        set: function (value) { zipHost.__zipCookieWrite(url(), String(value)); },
+        get: function () {
+          var c = context();
+          return zipHost.__zipCookieRead(
+            url(),
+            c ? String(c.topLevelOrigin || '') : '',
+            c ? String(c.origin || '') : '',
+            c ? c.hasAccess === true : false
+          );
+        },
+        set: function (value) {
+          var c = context();
+          zipHost.__zipCookieWrite(
+            url(),
+            String(value),
+            c ? String(c.topLevelOrigin || '') : '',
+            c ? String(c.origin || '') : '',
+            c ? c.hasAccess === true : false
+          );
+        },
         configurable: true,
         enumerable: true
       });
@@ -140,8 +199,17 @@ fn cookie_read(
     mut return_value: ReturnValue<'_, Value>,
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
+    let top_level = arguments.get(1).to_rust_string_lossy(scope);
+    let document_origin = arguments.get(2).to_rust_string_lossy(scope);
+    let has_access = arguments.get(3).is_true();
     let cookies = crate::cookie_bridge()
-        .map(|bridge| bridge.cookies_for(&url))
+        .map(|bridge| {
+            if top_level.is_empty() {
+                bridge.cookies_for(&url)
+            } else {
+                bridge.cookies_for_document(&url, &top_level, &document_origin, has_access)
+            }
+        })
         .unwrap_or_default();
     if let Some(text) = string(scope, &cookies) {
         return_value.set(text.into());
@@ -156,8 +224,15 @@ fn cookie_write(
 ) {
     let url = arguments.get(0).to_rust_string_lossy(scope);
     let field = arguments.get(1).to_rust_string_lossy(scope);
+    let top_level = arguments.get(2).to_rust_string_lossy(scope);
+    let document_origin = arguments.get(3).to_rust_string_lossy(scope);
+    let has_access = arguments.get(4).is_true();
     if let Some(bridge) = crate::cookie_bridge() {
-        bridge.store_cookie(&url, &field);
+        if top_level.is_empty() {
+            bridge.store_cookie(&url, &field);
+        } else {
+            bridge.store_cookie_document(&url, &field, &top_level, &document_origin, has_access);
+        }
     }
 }
 

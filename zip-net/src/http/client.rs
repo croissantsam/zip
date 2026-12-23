@@ -9,6 +9,8 @@ impl Client {
             max_redirects: 20,
             max_body_bytes: 64 * 1024 * 1024,
             cookies: Arc::new(Mutex::new(CookieJar::new())),
+            storage_access: Arc::new(Mutex::new(StorageAccessPolicy::default())),
+            hsts: Arc::new(Mutex::new(HstsStore::new())),
             cache: Arc::new(Mutex::new(HttpCache::new())),
             preflight: Arc::new(Mutex::new(PreflightCache::new())),
             tls: tls_client_config(default_roots()).ok().map(Arc::new),
@@ -84,6 +86,9 @@ impl Client {
         if let Ok(mut preflight) = self.preflight.lock() {
             preflight.advance_time(millis);
         }
+        if let Ok(mut hsts) = self.hsts.lock() {
+            hsts.advance_time(millis);
+        }
     }
 
     /// Returns the cookies the jar sends for `url`.
@@ -111,6 +116,80 @@ impl Client {
         };
         if let Ok(mut jar) = self.cookies.lock() {
             jar.store_from_script(&url, field);
+        }
+    }
+
+    /// Records the storage access rule of one `(origin, embedding_origin)` pair.
+    ///
+    /// The test driver `set_storage_access` command writes through it. A rule
+    /// matches a serialized origin or `*`; no rule blocks third-party cookies.
+    pub fn set_storage_access(&self, origin: &str, embedding_origin: &str, blocked: bool) {
+        if let Ok(mut policy) = self.storage_access.lock() {
+            policy.set(origin, embedding_origin, blocked);
+        }
+    }
+
+    /// Returns the cookie partition of the cookies of `target_origin` for one
+    /// document context.
+    pub(super) fn partition_for(
+        &self,
+        context: &StorageAccessContext,
+        target_origin: &str,
+    ) -> String {
+        self.storage_access
+            .lock()
+            .map(|policy| policy.partition_for(context, target_origin))
+            .unwrap_or_default()
+    }
+
+    /// Returns the cookies a document reads through `document.cookie` for
+    /// `url`, from the jar its storage access context reaches.
+    #[must_use]
+    pub fn cookies_for_document(
+        &self,
+        url: &str,
+        top_level_origin: &str,
+        document_origin: &str,
+        has_access: bool,
+    ) -> String {
+        let Ok(url) = Url::parse(url) else {
+            return String::new();
+        };
+        let context = StorageAccessContext {
+            top_level_origin: top_level_origin.to_owned(),
+            document_origin: document_origin.to_owned(),
+            has_access,
+        };
+        let target = url.origin().unwrap_or_else(|| "null".to_owned());
+        let partition = self.partition_for(&context, &target);
+        self.cookies
+            .lock()
+            .map(|jar| jar.cookie_string_in(&url, &partition))
+            .unwrap_or_default()
+    }
+
+    /// Stores one `Set-Cookie` field that a page script wrote, in the jar its
+    /// storage access context reaches.
+    pub fn store_cookie_for_document(
+        &self,
+        url: &str,
+        field: &str,
+        top_level_origin: &str,
+        document_origin: &str,
+        has_access: bool,
+    ) {
+        let Ok(url) = Url::parse(url) else {
+            return;
+        };
+        let context = StorageAccessContext {
+            top_level_origin: top_level_origin.to_owned(),
+            document_origin: document_origin.to_owned(),
+            has_access,
+        };
+        let target = url.origin().unwrap_or_else(|| "null".to_owned());
+        let partition = self.partition_for(&context, &target);
+        if let Ok(mut jar) = self.cookies.lock() {
+            jar.store_from_script_in(&url, field, &partition);
         }
     }
 

@@ -7,6 +7,7 @@ import { clearSubs, fillSubs, strokeSubs } from './element-image';
 import { applyMatrix, checkLayerOptions } from './filter-layer';
 import { dashSubs, pointInStrokeSubs, pointInSubs, rasterizeInto } from './geometry';
 import { Path2D } from './text-path';
+import { toSequence } from '../../shared/sequence';
 
 export function installContextMethods(): void {
   defineMethod('beginLayer', function beginLayer(options: unknown) {
@@ -437,19 +438,16 @@ export function installContextMethods(): void {
 
   defineMethod(
     'setLineDash',
-    function setLineDash(segments: ArrayLike<unknown> | null | undefined) {
+    function setLineDash(segments: unknown) {
       var data = ensureSurface(this);
       var list: number[] = [];
       if (segments !== null && segments !== undefined) {
-        var length = Number(segments.length);
-        if (isFinite(length)) {
-          for (var i = 0; i < length; i++) {
-            var item = Number(segments[i]!);
-            if (!isFinite(item)) throw new TypeError('the line dash holds a non-finite value');
-            if (item < 0) throw domError('IndexSizeError', 'the line dash holds a negative value');
-            list.push(item);
-          }
-        }
+        list = toSequence(segments, function (item: unknown) {
+          var value = Number(item);
+          if (!isFinite(value)) throw new TypeError('the line dash holds a non-finite value');
+          if (value < 0) throw domError('IndexSizeError', 'the line dash holds a negative value');
+          return value;
+        });
       }
       if (list.length % 2 === 1) list = list.concat(list);
       data.state.lineDash = list;
@@ -460,7 +458,14 @@ export function installContextMethods(): void {
     var data = ensureSurface(this);
     var source = data.state.lineDash;
     var result: number[] = [];
-    for (var i = 0; i < source.length; i++) result.push(source[i]!);
+    for (var i = 0; i < source.length; i++) {
+      Object.defineProperty(result, i, {
+        value: source[i],
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    }
     return result;
   });
 }

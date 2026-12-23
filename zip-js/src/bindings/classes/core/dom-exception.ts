@@ -1,47 +1,109 @@
+// `DOMException` is a real `Error` with its state in internal slots: the
+// prototype carries only getters, so an instance reports `name`, `message`
+// and `code` through the prototype and `Error.isError` is true.
+type DOMExceptionState = { message: string; name: string; code: number };
+
 export function DOMException(
-  this: { message?: unknown; name?: unknown },
-  message: unknown,
-  name: unknown,
-) {
-  this.message = message === undefined ? '' : String(message);
-  this.name = name === undefined ? 'Error' : String(name);
+  this: unknown,
+  message?: unknown,
+  name?: unknown,
+): Error {
+  if (new.target === undefined) {
+    throw new TypeError("Class constructor DOMException cannot be invoked without 'new'");
+  }
+  var text = message === undefined ? '' : String(message);
+  var label = name === undefined ? 'Error' : String(name);
+  var error = Reflect.construct(Error, [], new.target) as object;
+  // `Error` writes an own `message` only when it gets one; keep the slot
+  // empty so the prototype getter answers and the instance has no own key.
+  try {
+    delete (error as { message?: unknown }).message;
+  } catch (ignored) {}
+  STATES.set(error, { message: text, name: label, code: 0 });
+  var code = CODES[label];
+  if (code !== undefined) {
+    STATES.set(error, { message: text, name: label, code: code });
+  }
+  return error as Error;
+}
+
+const CODES: Record<string, number> = {
+  IndexSizeError: 1,
+  HierarchyRequestError: 3,
+  WrongDocumentError: 4,
+  InvalidCharacterError: 5,
+  NoModificationAllowedError: 7,
+  NotFoundError: 8,
+  NotSupportedError: 9,
+  InUseAttributeError: 10,
+  InvalidStateError: 11,
+  SyntaxError: 12,
+  InvalidModificationError: 13,
+  NamespaceError: 14,
+  InvalidAccessError: 15,
+  TypeMismatchError: 17,
+  SecurityError: 18,
+  NetworkError: 19,
+  AbortError: 20,
+  URLMismatchError: 21,
+  QuotaExceededError: 22,
+  TimeoutError: 23,
+  InvalidNodeTypeError: 24,
+  DataCloneError: 25,
+};
+
+const STATES = new WeakMap<object, DOMExceptionState>();
+
+function stateOf(value: unknown, name: string): DOMExceptionState {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    throw new TypeError("Failed to execute '" + name + "' on 'DOMException': Illegal invocation");
+  }
+  var state = STATES.get(value as object);
+  if (state === undefined) {
+    throw new TypeError("Failed to execute '" + name + "' on 'DOMException': Illegal invocation");
+  }
+  return state;
 }
 
 export function installDOMException(): void {
-  DOMException.prototype = Object.create(Error.prototype);
-  Object.defineProperty(DOMException.prototype, 'constructor', {
+  var target = DOMException as unknown as {
+    prototype: unknown;
+  };
+  target.prototype = Object.create(Error.prototype);
+  Object.defineProperty(DOMException, 'prototype', {
+    writable: false,
+  });
+  Object.defineProperty(target.prototype, 'constructor', {
     value: DOMException,
     writable: true,
+    enumerable: false,
     configurable: true,
   });
-
-  var CODES = {
-    IndexSizeError: 1,
-    HierarchyRequestError: 3,
-    WrongDocumentError: 4,
-    InvalidCharacterError: 5,
-    NoModificationAllowedError: 7,
-    NotFoundError: 8,
-    NotSupportedError: 9,
-    InUseAttributeError: 10,
-    InvalidStateError: 11,
-    SyntaxError: 12,
-    InvalidModificationError: 13,
-    NamespaceError: 14,
-    InvalidAccessError: 15,
-    TypeMismatchError: 17,
-    SecurityError: 18,
-    NetworkError: 19,
-    AbortError: 20,
-    QuotaExceededError: 22,
-    TimeoutError: 23,
-    InvalidNodeTypeError: 24,
-    DataCloneError: 25,
-  };
-  Object.defineProperty(DOMException.prototype, 'code', {
-    get: function (this: { name?: unknown }) {
-      return (CODES as Record<string, number>)[this.name as string] || 0;
+  Object.defineProperty(target.prototype, Symbol.toStringTag, {
+    value: 'DOMException',
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+  Object.defineProperty(target.prototype, 'name', {
+    get: function (this: unknown) {
+      return stateOf(this, 'name').name;
     },
+    enumerable: true,
+    configurable: true,
+  });
+  Object.defineProperty(target.prototype, 'message', {
+    get: function (this: unknown) {
+      return stateOf(this, 'message').message;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+  Object.defineProperty(target.prototype, 'code', {
+    get: function (this: unknown) {
+      return stateOf(this, 'code').code;
+    },
+    enumerable: true,
     configurable: true,
   });
 
@@ -76,13 +138,17 @@ export function installDOMException(): void {
     DATA_CLONE_ERR: 25,
   };
   for (var constant in CONSTANTS) {
-    Object.defineProperty(DOMException.prototype, constant, {
+    Object.defineProperty(target.prototype, constant, {
       value: (CONSTANTS as Record<string, number>)[constant],
       enumerable: true,
+      writable: false,
+      configurable: false,
     });
     Object.defineProperty(DOMException, constant, {
       value: (CONSTANTS as Record<string, number>)[constant],
       enumerable: true,
+      writable: false,
+      configurable: false,
     });
   }
 }

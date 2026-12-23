@@ -67,28 +67,43 @@ function install(): void {
   (globalThis as unknown as { VisualViewport: unknown }).VisualViewport = VisualViewport;
   (globalThis as unknown as { Viewport: unknown }).Viewport = Viewport;
 
-  function defineSize(name: string): void {
+  // `[Replaceable]` getters: a write replaces the accessor with an own data
+  // property. A non-configurable property makes the write throw TypeError.
+  function defineReplaceable(name: string, getter: () => number): void {
     Object.defineProperty(globalThis, name, {
-      get: function (): number {
-        return viewportOf(globalThis).width;
+      get: getter,
+      set: function (value: unknown): void {
+        Object.defineProperty(globalThis, name, {
+          value: value,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
       },
       enumerable: true,
       configurable: true,
     });
   }
+  function defineSize(name: string): void {
+    defineReplaceable(name, function (): number {
+      return viewportOf(globalThis).width;
+    });
+  }
   function defineHeight(name: string): void {
-    Object.defineProperty(globalThis, name, {
-      get: function (): number {
-        return viewportOf(globalThis).height;
-      },
-      enumerable: true,
-      configurable: true,
+    defineReplaceable(name, function (): number {
+      return viewportOf(globalThis).height;
     });
   }
   defineSize('innerWidth');
   defineSize('outerWidth');
   defineHeight('innerHeight');
   defineHeight('outerHeight');
+  defineReplaceable('screenLeft', function (): number {
+    return 0;
+  });
+  defineReplaceable('screenTop', function (): number {
+    return 0;
+  });
 
   Object.defineProperty(globalThis, 'visualViewport', {
     get: function (): unknown {

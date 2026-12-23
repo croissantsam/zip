@@ -106,6 +106,25 @@ export function installDocumentBasics(): void {
     enumerable: true,
     configurable: true,
   });
+  // `document.body` sits on the prototype where WebIDL puts it. The wrapper
+  // keeps the store as an own accessor; this one gives a setter called with
+  // the receiver as `this` the same check and the same write.
+  Object.defineProperty(Document.prototype, 'body', {
+    get: function (this: Document) {
+      if (this === null || this === undefined || typeof this !== 'object' || this.nodeType !== 9) {
+        throw new TypeError("Failed to execute 'body' on 'Document': Illegal invocation");
+      }
+      return (this as unknown as Record<string, unknown>)['__zip$body'];
+    },
+    set: function (this: Document, value: unknown) {
+      if (this === null || this === undefined || typeof this !== 'object' || this.nodeType !== 9) {
+        throw new TypeError("Failed to execute 'body' on 'Document': Illegal invocation");
+      }
+      (this as unknown as Record<string, unknown>)['__zip$body'] = value;
+    },
+    enumerable: true,
+    configurable: true,
+  });
   // `document.styleSheets` lists the active style sheets of the document.
   Object.defineProperty(Document.prototype, 'styleSheets', {
     get: function (this: Document) {

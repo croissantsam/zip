@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-1 test files: 0 pass, 1 fail, 0 skip, 0 not run. Remaining: 1 (0.0 % of all remaining).
+1 test files: 1 pass, 0 fail, 0 skip, 0 not run. Remaining: 0 (0.0 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -12,8 +12,8 @@ From `target/wpt.storage-access-api.results` (the last full area run). Each scop
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `storage-access-api/` | 1 | 0 | 1 | 0 |
-| **Total** | **1** | **0** | **1** | **0** |
+| `storage-access-api/` | 1 | 1 | 0 | 0 |
+| **Total** | **1** | **1** | **0** | **0** |
 
 ## Commands
 

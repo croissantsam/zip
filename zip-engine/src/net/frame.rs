@@ -3,7 +3,8 @@
 use super::HttpNetwork;
 use zip_js::Response;
 use zip_net::{
-    CredentialsRequestMode, FetchMetadata, HttpRequest, RedirectPolicy, RequestMode, Url,
+    CredentialsRequestMode, FetchMetadata, HttpRequest, RedirectPolicy, RequestMode,
+    StorageAccessContext, Url,
 };
 
 impl HttpNetwork {
@@ -30,7 +31,7 @@ impl HttpNetwork {
         referrer: Option<&str>,
         referrer_policy: &str,
     ) -> Option<Response> {
-        self.fetch_frame_inner(url, referrer, referrer_policy, None, None)
+        self.fetch_frame_inner(url, referrer, referrer_policy, None, None, None)
     }
 
     /// Fetches one script with a referrer, its policy and a credentials mode.
@@ -128,7 +129,41 @@ impl HttpNetwork {
         let mut metadata =
             FetchMetadata::for_request(page_origin(referrer), url, destination, true);
         metadata.user = user_activated;
-        self.fetch_frame_inner(url, referrer, referrer_policy, required_csp, Some(metadata))
+        self.fetch_frame_inner(
+            url,
+            referrer,
+            referrer_policy,
+            required_csp,
+            Some(metadata),
+            None,
+        )
+    }
+
+    /// Fetches one navigable frame resource with the storage access context of
+    /// the document that started the navigation.
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn fetch_frame_navigation_with_storage(
+        &self,
+        url: &str,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        required_csp: Option<&str>,
+        destination: &str,
+        user_activated: bool,
+        storage: Option<&StorageAccessContext>,
+    ) -> Option<Response> {
+        let mut metadata =
+            FetchMetadata::for_request(page_origin(referrer), url, destination, true);
+        metadata.user = user_activated;
+        self.fetch_frame_inner(
+            url,
+            referrer,
+            referrer_policy,
+            required_csp,
+            Some(metadata),
+            storage,
+        )
     }
 
     /// Sends one frame document request with optional metadata.
@@ -139,6 +174,7 @@ impl HttpNetwork {
         referrer_policy: &str,
         required_csp: Option<&str>,
         metadata: Option<FetchMetadata>,
+        storage: Option<&StorageAccessContext>,
     ) -> Option<Response> {
         let url = Url::parse(url).ok()?;
         let mut request = HttpRequest::get(url.as_str()).ok()?;
@@ -149,6 +185,9 @@ impl HttpNetwork {
         }
         if let Some(metadata) = metadata {
             request = request.with_fetch_metadata(metadata);
+        }
+        if let Some(storage) = storage {
+            request = request.with_storage_access(storage.clone());
         }
         let fetched = self
             .client

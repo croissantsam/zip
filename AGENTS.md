@@ -322,7 +322,8 @@ the repository root carries none.
 - A page per root WPT directory is required, including a directory with no
   test-file record. `tests/tools/conformance-pages.py` regenerates the pages
   from the record and the results files in `target/`; do not edit a number by
-  hand.
+  hand. Never hesitate to run `tests/tools/conformance-pages.py` after a run
+  that moves the numbers.
 - Update the pages in the same change that moves the numbers. A parser or
   JavaScript advance is not done until the page matches a real run.
 - Update every record together, or the change is not done:

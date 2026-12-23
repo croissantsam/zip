@@ -112,6 +112,13 @@ pub(super) fn frame_source(
         return None;
     }
     let target = resolve_resource(origin, base, url)?;
+    let storage = (!request.storage_access.top_level_origin.is_empty()).then(|| {
+        zip_net::StorageAccessContext {
+            top_level_origin: request.storage_access.top_level_origin.clone(),
+            document_origin: request.storage_access.document_origin.clone(),
+            has_access: request.storage_access.has_access,
+        }
+    });
     let response = if request.method.eq_ignore_ascii_case("POST") {
         network.fetch_frame_submission(
             &target.url,
@@ -121,13 +128,14 @@ pub(super) fn frame_source(
             &request.body,
         )?
     } else {
-        network.fetch_frame_navigation(
+        network.fetch_frame_navigation_with_storage(
             &target.url,
             request.referrer.as_deref(),
             &request.referrer_policy,
             request.required_csp.as_deref(),
             &request.destination,
             request.user_activated,
+            storage.as_ref(),
         )?
     };
     if std::env::var_os("ZIP_HARNESS_DEBUG").is_some() {

@@ -308,7 +308,9 @@ function ensureClasses(): StreamClasses {
   };
   var sendProto = CLASSES.send.prototype as Record<string, unknown>;
   sendProto['getWriter'] = function (this: object) {
-    var ctor = (globalThis as unknown as { WritableStream: { prototype: { getWriter: () => unknown } } }).WritableStream;
+    var ctor = (
+      globalThis as unknown as { WritableStream: { prototype: { getWriter: () => unknown } } }
+    ).WritableStream;
     return ctor.prototype.getWriter.call(this);
   };
   var writerProto = CLASSES.writer.prototype as Record<string, unknown>;
@@ -1658,9 +1660,7 @@ Object.defineProperty(WebTransport.prototype['getStats'] as object, 'name', {
   value: 'getStats',
   configurable: true,
 });
-var transportAttr = function (
-  get: (state: TransportState) => unknown,
-): PropertyDescriptor {
+var transportAttr = function (get: (state: TransportState) => unknown): PropertyDescriptor {
   return {
     get: function (this: unknown) {
       var state = (this as { __zipWebTransport?: TransportState }).__zipWebTransport;

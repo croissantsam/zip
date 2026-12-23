@@ -37,7 +37,7 @@ pub(crate) use bridge::*;
 pub(crate) use install::*;
 pub use types::{
     CredentialsMode, NetError, Network, RedirectMode, Request, RequestCache, RequestId,
-    RequestMode, Response, ResponsePart, WebTransportCommand, WebTransportEvent,
+    RequestMode, Response, ResponsePart, StorageAccess, WebTransportCommand, WebTransportEvent,
     WebTransportRequest,
 };
 pub(crate) use webtransport::{

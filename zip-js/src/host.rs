@@ -31,6 +31,9 @@ pub struct FrameRequest {
     /// Whether user activation started the navigation, which adds
     /// `Sec-Fetch-User: ?1`.
     pub user_activated: bool,
+    /// The storage access context of the document that started the
+    /// navigation.
+    pub storage_access: crate::StorageAccess,
 }
 
 /// The text and response metadata of a frame resource a host loads.

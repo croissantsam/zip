@@ -337,10 +337,20 @@ export function canonicalHandlerTarget(value: unknown) {
 export var ATTRIBUTE_HANDLERS = new WeakSet<object>();
 export function installHandler(proto: unknown, name: string) {
   var globalWindow = proto === globalThis;
+  // The event handler attributes are `[LegacyLenientThis]`: a call on a
+  // primitive receiver reads null and ignores a write.
+  function invalidReceiver(value: unknown): boolean {
+    return (
+      value === null ||
+      value === undefined ||
+      (typeof value !== 'object' && typeof value !== 'function')
+    );
+  }
   Object.defineProperty(proto, name, {
     configurable: true,
     enumerable: true,
     get: function () {
+      if (invalidReceiver(this)) return null;
       // A null slot does not hide a content attribute: the attribute is the
       // handler until a script sets one on the window.
       var forwarding = forwards(this);
@@ -372,6 +382,7 @@ export function installHandler(proto: unknown, name: string) {
       return null;
     },
     set: function (this: unknown, value: unknown) {
+      if (invalidReceiver(this)) return;
       var target = canonicalHandlerTarget(forwards(this) ? globalThis : this);
       var fn = typeof value === 'function' ? value : null;
       (globalWindow ? WINDOW_HANDLERS : handlerMap(target)).set(name, fn);

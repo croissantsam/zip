@@ -163,16 +163,35 @@ export function installScrollSurface() {
       });
     } catch (error) {}
   }
-  defineGetter('scrollX', function () {
+  // `[Replaceable]` getters: a write replaces the accessor with an own data
+  // property. A non-configurable property makes the write throw TypeError.
+  function defineReplaceable(name: string, getter: () => unknown) {
+    try {
+      Object.defineProperty(globalThis, name, {
+        get: getter,
+        set: function (value: unknown) {
+          Object.defineProperty(globalThis, name, {
+            value: value,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        },
+        enumerable: true,
+        configurable: true,
+      });
+    } catch (error) {}
+  }
+  defineReplaceable('scrollX', function () {
     return S.scrollX;
   });
-  defineGetter('scrollY', function () {
+  defineReplaceable('scrollY', function () {
     return currentScrollY();
   });
-  defineGetter('pageXOffset', function () {
+  defineReplaceable('pageXOffset', function () {
     return S.scrollX;
   });
-  defineGetter('pageYOffset', function () {
+  defineReplaceable('pageYOffset', function () {
     return currentScrollY();
   });
   define(

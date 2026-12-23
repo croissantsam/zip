@@ -40,9 +40,16 @@ export function installFullscreen(): void {
     configurable: true,
   });
   Object.defineProperty(Document.prototype, 'fullscreenEnabled', {
-    get: function () {
-      return true;
+    get: function (this: Document) {
+      if (this === null || this === undefined || typeof this !== 'object' || this.nodeType !== 9) {
+        throw new TypeError("Failed to execute 'fullscreenEnabled' on 'Document': Illegal invocation");
+      }
+      // A document without a browsing context can never be fullscreen.
+      return this.defaultView !== null && this.defaultView !== undefined;
     },
+    // `[LegacyLenientSetter]`: a write does nothing, on any receiver.
+    set: function () {},
+    enumerable: true,
     configurable: true,
   });
   Object.defineProperty(Document.prototype, 'exitFullscreen', {

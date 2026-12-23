@@ -116,6 +116,10 @@ fn completion_of(
 /// Starts V8 once for the process.
 pub(crate) fn initialize_v8() {
     V8_INIT.call_once(|| {
+        // `gc()` lets the WPT weakref cases ask for a collection; without it
+        // `/common/gc.js` falls back to allocating garbage, which collects
+        // nothing on demand.
+        v8::V8::set_flags_from_string("--expose-gc");
         let platform = v8::new_default_platform(0, false).make_shared();
         v8::V8::initialize_platform(platform);
         v8::V8::initialize();

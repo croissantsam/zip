@@ -275,6 +275,15 @@ fn prepare<'a>(
     if let Some(metadata) = metadata {
         http = http.with_fetch_metadata(metadata);
     }
+    // The document context picks the cookie partition the request reads and
+    // writes: the unpartitioned jar or the partitioned jar of a third party.
+    if !request.storage_access.top_level_origin.is_empty() {
+        http = http.with_storage_access(zip_net::StorageAccessContext {
+            top_level_origin: request.storage_access.top_level_origin.clone(),
+            document_origin: request.storage_access.document_origin.clone(),
+            has_access: request.storage_access.has_access,
+        });
+    }
     // A page that asked for `manual` or `error` decides itself, so the client
     // stops at the first redirect and hands it over.
     let policy = if request.stops_at_redirect() {

@@ -1,9 +1,12 @@
 use super::*;
 
-/// Reports whether two cookies have the same name, domain and path, which is
-/// the key the storage model replaces on.
+/// Reports whether two cookies have the same name, domain, path and partition,
+/// which is the key the storage model replaces on.
 pub(super) fn same_key(left: &Cookie, right: &Cookie) -> bool {
-    left.name == right.name && left.domain == right.domain && left.path == right.path
+    left.name == right.name
+        && left.domain == right.domain
+        && left.path == right.path
+        && left.partition == right.partition
 }
 
 /// Reports whether a field clears the cookies that have no name.
@@ -159,6 +162,7 @@ pub(super) fn parse_set_cookie(url: &Url, field: &str, now: u64, created: u64) -
         path: path.unwrap_or_else(|| default_path(url)),
         secure,
         http_only,
+        partition: String::new(),
         created,
         expires: expiry,
     })

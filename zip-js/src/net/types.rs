@@ -146,6 +146,20 @@ impl RequestMode {
     }
 }
 
+/// The storage access context of the document that makes a request.
+///
+/// The cookie jar uses it to pick the unpartitioned jar or the partitioned jar
+/// of a third-party document.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StorageAccess {
+    /// Serialized origin of the top-level document.
+    pub top_level_origin: String,
+    /// Serialized origin of the document that makes the request.
+    pub document_origin: String,
+    /// Whether that document has storage access.
+    pub has_access: bool,
+}
+
 /// One request a page makes, already resolved against its base URL.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
@@ -183,6 +197,8 @@ pub struct Request {
     /// Whether the host should report the response head and its body pieces
     /// as they arrive, as an asynchronous `XMLHttpRequest` asks.
     pub stream_progress: bool,
+    /// The storage access context of the document that makes the request.
+    pub storage_access: StorageAccess,
 }
 
 impl Request {

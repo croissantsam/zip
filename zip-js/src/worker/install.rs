@@ -615,5 +615,6 @@ fn install_worker(
         }
     }
     crate::permissions::install(scope)?;
-    crate::sw::install(scope)
+    crate::sw::install(scope)?;
+    crate::netinfo::install(scope)
 }

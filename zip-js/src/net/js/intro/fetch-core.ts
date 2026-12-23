@@ -27,6 +27,29 @@ import {
 import { toByteStringBody } from './bytes';
 import { combinedValue } from './headers';
 import { defaultReferrer, pageUrl } from './guards';
+// The storage access context of this realm's document: its top-level
+// origin, its own origin and whether it has access. The cookie jar reads it.
+function storageAccessFields(): [string, string, boolean] {
+  var state = windowState(globalThis);
+  if (typeof state['storageAccessContext'] === 'function') {
+    try {
+      var ctx = (state['storageAccessContext'] as () => {
+        topLevelOrigin?: unknown;
+        origin?: unknown;
+        hasAccess?: unknown;
+      })();
+      if (ctx && typeof ctx === 'object') {
+        return [
+          String(ctx.topLevelOrigin || ''),
+          String(ctx.origin || ''),
+          ctx.hasAccess === true,
+        ];
+      }
+    } catch (error) {}
+  }
+  return ['', '', false];
+}
+
 export function fetch(input: unknown, init?: RequestInitLike | null): Promise<ResponseLike> {
   return fetchInternal(input, init, false, false, 'connect-src', undefined, false, 'fetch');
 }
@@ -380,6 +403,7 @@ export function fetchInternalCore(
       destination === 'fetch' || destination === 'beacon' || destination === ''
         ? 'empty'
         : destination;
+    var access = storageAccessFields();
     var id = zipHost.__zipFetchStart(
       record.method,
       record.url,
@@ -396,6 +420,9 @@ export function fetchInternalCore(
       pageOriginString(),
       fetchDestination,
       siteHint,
+      access[0],
+      access[1],
+      access[2],
     );
     if (typeof id !== 'number' || id < 0) {
       reject(new TypeError('Failed to fetch'));

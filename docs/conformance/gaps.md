@@ -4,11 +4,49 @@
 
 Zip is in development. These gaps are work in progress, not technical debt.
 
+- Accessibility has no tree and no platform mapping. The engine exposes no
+  computed role and no accessible object; the `test_driver.get_computed_role`
+  bridge in `harness.js` computes a role string in the harness for the script
+  cases that call it (for example `wai-aria/`, `graphics-aria/`, `html-aam/`
+  and some `html/` and `dom/` cases). It knows the three concrete graphics
+  roles, so `graphics-aria/graphics-roles.html` passes, but that is a harness
+  bridge result, not engine accessibility support. The 6 `graphics-aam/`
+  manual files (ATK, AXAPI, IAccessible2 and UIA roles for
+  `graphics-document`, `graphics-object` and `graphics-symbol`) are skips with
+  the manual reason, and their mappings cannot be verified by a headless run.
+
+- `PaymentRequest` exists for construction and payment method identifier
+  validation only (`payment-method-id/`). `show`, `abort`, `canMakePayment`,
+  `id`, the shipping attributes, `onpaymentmethodchange`, `PaymentResponse`,
+  `PaymentMethodChangeEvent` and `PaymentRequestUpdateEvent` are not
+  implemented, and no payment handler or payment sheet exists.
+
 - Web Monetization has no WPT case beyond the `monetization` link type on
   `<link>` (`web-monetization/rellist-supports.tentative.html`). The runtime
   (`document.monetization`, `MonetizationEvent`, the `monetization` event,
   Payment Pointer parsing and the payment request flow) is not implemented and
   has no suite to test it.
+
+- Region Capture has only `CropTarget` and its static `fromElement`
+  (`mediacapture-region/`). `fromElement` accepts any `Element` of the realm
+  and returns a new `CropTarget`, and it is exposed in a secure page realm
+  only. `BrowserCaptureMediaStreamTrack` and its `cropTo()` and `clone()` are
+  not implemented, there is no display capture, `CropTarget` is not exposed in
+  worker realms, and it has no serialization steps.
+
+- HSTS (`Strict-Transport-Security`) keeps an in-memory store of at most 1,024
+  hosts per client and clamps `max-age` to one year. The header is read only
+  over verified `https:` responses, and a cross-site child-frame navigation is
+  not upgraded. State is not persisted, hosts are ASCII without IDNA, a
+  non-default port is kept as written, and `includeSubDomains` follows a simple
+  suffix match. The pinned `hsts/` case checks only the third-party exemption;
+  no WPT case exercises an actual upgrade or a top-level HSTS navigation.
+
+- Network Information (`navigator.connection` and `NetworkInformation`) answers
+  fixed values (`type` `"unknown"`, `effectiveType` `"4g"`, `downlink` and
+  `downlinkMax` `10`, `rtt` `50`, `saveData` `false`) because the engine has no
+  network-quality source. The `change` event never fires. No pinned WPT case
+  covers a measured value or a change event.
 
 
 - `css/` testharness files that need ES modules or workers. The `css/` reftests

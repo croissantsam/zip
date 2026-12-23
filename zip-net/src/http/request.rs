@@ -1,6 +1,7 @@
 //! The wire form of one HTTP request.
 
 use super::{FetchMetadata, HttpError, is_field_value, is_token};
+use crate::cookie::StorageAccessContext;
 use whatwg_url_parser::Url;
 
 /// What a request asks about credentials in the HTTP cache.
@@ -68,6 +69,7 @@ pub struct HttpRequest {
     force_preflight: bool,
     metadata: Option<FetchMetadata>,
     destination: String,
+    storage_access: Option<StorageAccessContext>,
 }
 
 impl HttpRequest {
@@ -93,6 +95,7 @@ impl HttpRequest {
             force_preflight: false,
             metadata: None,
             destination: String::new(),
+            storage_access: None,
         })
     }
 
@@ -209,6 +212,19 @@ impl HttpRequest {
     /// Sets whether the request always needs a CORS preflight.
     pub fn with_force_preflight(mut self, force: bool) -> Self {
         self.force_preflight = force;
+        self
+    }
+
+    /// Returns the storage access context of the document that makes the
+    /// request, when the host gave one.
+    pub fn storage_access(&self) -> Option<&StorageAccessContext> {
+        self.storage_access.as_ref()
+    }
+
+    /// Attaches the storage access context of the document that makes the
+    /// request. It decides the cookie partition the request reads and writes.
+    pub fn with_storage_access(mut self, context: StorageAccessContext) -> Self {
+        self.storage_access = Some(context);
         self
     }
 

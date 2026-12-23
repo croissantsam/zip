@@ -167,6 +167,11 @@ pub(crate) fn read_request(
     } else {
         String::new()
     };
+    let storage_access = StorageAccess {
+        top_level_origin: arguments.get(15).to_rust_string_lossy(scope),
+        document_origin: arguments.get(16).to_rust_string_lossy(scope),
+        has_access: arguments.get(17).is_true(),
+    };
     Request {
         method,
         url,
@@ -183,6 +188,7 @@ pub(crate) fn read_request(
         site_hint,
         force_preflight: arguments.get(10).is_true(),
         stream_progress: arguments.get(11).is_true(),
+        storage_access,
     }
 }
 

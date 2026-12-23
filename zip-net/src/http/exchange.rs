@@ -1,6 +1,60 @@
 use super::*;
 
 impl Client {
+    /// Applies the `Strict-Transport-Security` fields of one response.
+    ///
+    /// Only a response received over verified TLS can set HSTS state. The
+    /// header of a plain `http:` response, of a cache hit or of a `data:` URL
+    /// never changes the store.
+    pub(super) fn store_hsts(&self, url: &Url, headers: &[(String, String)]) {
+        if url.scheme() != "https" {
+            return;
+        }
+        let Some(host) = url.host() else {
+            return;
+        };
+        let Ok(mut store) = self.hsts.lock() else {
+            return;
+        };
+        for (name, value) in headers {
+            if name.eq_ignore_ascii_case("strict-transport-security") {
+                store.apply(host, value);
+            }
+        }
+    }
+
+    /// Rewrites an `http:` request to its known HSTS host as `https:`.
+    ///
+    /// The upgrade keeps a non-default port as written and drops the default
+    /// HTTP port. A cross-site child-frame navigation is not upgraded, as the
+    /// tentative `hsts/` case asks; a top-level navigation and a same-site
+    /// frame still are.
+    pub(super) fn upgrade_hsts(&self, request: &mut HttpRequest) {
+        if request.url().scheme() != "http" {
+            return;
+        }
+        let Some(host) = request.url().host().map(str::to_owned) else {
+            return;
+        };
+        if third_party_frame(request, &host) {
+            return;
+        }
+        let known = self
+            .hsts
+            .lock()
+            .map(|store| store.contains(&host))
+            .unwrap_or(false);
+        if !known {
+            return;
+        }
+        let mut url = request.url().clone();
+        url.set_protocol("https");
+        if url.scheme() == "https" {
+            request.set_url(url);
+            request.redirect_metadata();
+        }
+    }
+
     /// Sends one request, without following a redirect.
     ///
     /// The request gains the `Cookie` field of its own URL, and every
@@ -50,7 +104,8 @@ impl Client {
         loop {
             let (mut reader, url) = self.exchange(request, with_cookies, cancel)?;
             let response = response::read(&mut reader, request.method(), self.max_body_bytes)?;
-            self.store_cookies(with_cookies, &url, &response.headers);
+            self.store_cookies(with_cookies, request, &url, &response.headers);
+            self.store_hsts(&url, &response.headers);
             if response.status == 421 && !retried {
                 retried = true;
                 continue;
@@ -75,7 +130,8 @@ impl Client {
             let mut head = response::read_head_response(&mut reader)?;
             // A `Set-Cookie` field never combines with another, so each one is a
             // cookie of its own, stored against the URL that answered.
-            self.store_cookies(with_cookies, &url, &head.headers);
+            self.store_cookies(with_cookies, request, &url, &head.headers);
+            self.store_hsts(&url, &head.headers);
             if head.status == 421 && !retried {
                 retried = true;
                 continue;
@@ -130,7 +186,17 @@ impl Client {
         // A page cannot set `Cookie` itself, so a value that is already there
         // came from the jar of a redirect hop: keep the one the jar sends.
         if with_cookies && request.header("cookie").is_none() {
-            let sent = self.cookies.lock().ok().and_then(|jar| jar.header_for(url));
+            let partition = match request.storage_access() {
+                Some(context) => {
+                    let target = url.origin().unwrap_or_else(|| "null".to_owned());
+                    Some(self.partition_for(context, &target))
+                }
+                None => None,
+            };
+            let sent = self.cookies.lock().ok().and_then(|jar| match partition {
+                Some(partition) => jar.header_for_in(url, &partition),
+                None => jar.header_for(url),
+            });
             if let Some(value) = sent {
                 request = request.with_header("Cookie", &value);
             }
@@ -260,16 +326,28 @@ impl Client {
     pub(super) fn store_cookies(
         &self,
         with_cookies: bool,
+        request: &HttpRequest,
         url: &Url,
         headers: &[(String, String)],
     ) {
         if !with_cookies {
             return;
         }
+        let partition = request.storage_access().map(|context| {
+            let target = url.origin().unwrap_or_else(|| "null".to_owned());
+            self.partition_for(context, &target)
+        });
         for (name, value) in headers {
             if name.eq_ignore_ascii_case("set-cookie") {
                 if let Ok(mut jar) = self.cookies.lock() {
-                    jar.store(url, &cookie_text(value));
+                    match partition.as_deref() {
+                        Some(partition) => {
+                            jar.store_in(url, &cookie_text(value), partition);
+                        }
+                        None => {
+                            jar.store(url, &cookie_text(value));
+                        }
+                    }
                 }
             }
         }
@@ -385,5 +463,44 @@ impl Client {
         if let Ok(mut cache) = self.preflight.lock() {
             cache.clear(origin, request.url().as_str());
         }
+    }
+}
+
+/// Reports whether a request is a child-frame navigation that crosses sites.
+///
+/// The scheme is ignored in the site comparison, because an HSTS upgrade
+/// changes `http:` to `https:` and must not turn a same-site frame into a
+/// third-party one. A top-level navigation has no embedding origin and is
+/// never third-party here.
+fn third_party_frame(request: &HttpRequest, host: &str) -> bool {
+    let Some(metadata) = request.fetch_metadata() else {
+        return false;
+    };
+    let destination = if request.destination().is_empty() {
+        metadata.destination.as_str()
+    } else {
+        request.destination()
+    };
+    if !matches!(
+        destination.to_ascii_lowercase().as_str(),
+        "document" | "iframe" | "frame" | "object" | "embed"
+    ) {
+        return false;
+    }
+    if metadata.site != "cross-site" {
+        return false;
+    }
+    let Some(origin) = metadata.origin.as_deref() else {
+        return false;
+    };
+    if origin == "null" {
+        return true;
+    }
+    let Ok(origin_url) = Url::parse(origin) else {
+        return true;
+    };
+    match origin_url.host() {
+        Some(embedder) => !same_site_hosts(embedder, host),
+        None => true,
     }
 }

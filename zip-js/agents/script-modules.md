@@ -13,11 +13,16 @@ whose `element.style` property takes a string as `PutForwards=cssText`),
 `move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`,
 slots, declarative shadow roots, `ElementInternals`),
 `net` (`Headers`, `Request`, `Response`, `fetch`),
+`payment` (`PaymentRequest` constructor and payment method identifier checks),
+`region_capture` (`CropTarget` and its secure-context `fromElement`; no
+`BrowserCaptureMediaStreamTrack`, no worker exposure),
 `wasm` (`WebAssembly.compileStreaming`, `WebAssembly.instantiateStreaming`), `url_api` (`URL`),
 `search_params` (`URLSearchParams`, `URL.prototype.searchParams`),
 `blob` (`Blob`, `TextDecoder`, `TextEncoder`), `xhr` (`XMLHttpRequest`),
 `cookie` (`document.cookie`, `document.URL`, the page location),
-`encode` (`btoa`, `atob`), `crypto` (`crypto.subtle.digest`), `frame` (the
+`encode` (`btoa`, `atob`), `crypto` (`crypto.subtle.digest`), `netinfo`
+(`navigator.connection` and `NetworkInformation`, installed after `sw` so the
+`Navigator` and `WorkerNavigator` prototypes exist), `frame` (the
 `iframe` document, its window, its
 `load` and its `pagehide`/`unload`), `window` (`window.open`, `window.name`, `window.length` and the
 `WindowHost` bridge), `history` (`window.history` and `popstate`), `xpath`

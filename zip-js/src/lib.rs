@@ -66,10 +66,12 @@ mod named;
 mod namespaces;
 mod navigation;
 mod net;
+mod netinfo;
 mod observable;
 mod order;
 mod origin;
 mod parser;
+mod payment;
 mod permissions;
 mod positional;
 mod processing;
@@ -77,6 +79,7 @@ mod push;
 mod range;
 mod realm;
 pub(crate) mod realm_local;
+mod region_capture;
 mod search_params;
 mod selection;
 mod serializer;
@@ -111,7 +114,7 @@ pub use host::{
 };
 pub use net::{
     CredentialsMode, NetError, Network, RedirectMode, Request, RequestCache, RequestId,
-    RequestMode, Response, ResponsePart, WebTransportCommand, WebTransportEvent,
+    RequestMode, Response, ResponsePart, StorageAccess, WebTransportCommand, WebTransportEvent,
     WebTransportRequest,
 };
 pub use realm::{ScriptAbort, ScriptEvaluation, ScriptRealm};

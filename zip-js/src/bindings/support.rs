@@ -188,7 +188,27 @@ pub(crate) fn dom_error_name(error: &DomError) -> &'static str {
     }
 }
 /// Throws a `DOMException` with `name` and `message`.
+///
+/// The exception comes from the realm's own constructor so it is a real
+/// `Error` with its state in internal slots, as a script-built one is. The
+/// constructor is read from the private prototypes table, so a page that
+/// replaces its `DOMException` global still throws the built-in exception.
 pub(crate) fn throw_dom_exception(scope: &PinScope<'_, '_>, name: &str, message: &str) {
+    if let Some(constructor) = prototype_object(scope, "domExceptionConstructor") {
+        if let Ok(function) = v8::Local::<v8::Function>::try_from(constructor) {
+            if let (Some(message_value), Some(name_value)) =
+                (string(scope, message), string(scope, name))
+            {
+                if let Some(exception) = function.new_instance(
+                    scope,
+                    &[message_value.into(), name_value.into()],
+                ) {
+                    scope.throw_exception(exception.into());
+                    return;
+                }
+            }
+        }
+    }
     let Some(prototype) = prototype_object(scope, "domException") else {
         throw_type_error(scope, message);
         return;

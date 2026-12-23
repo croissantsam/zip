@@ -146,7 +146,12 @@ pub(super) const FRAME_DRIVER: &str = r#"(function () {
     });
   };
   driver.set_storage_access = function (origin, embedding_origin, blocked, context) {
-    return Promise.resolve();
+    return Promise.resolve().then(function () {
+      var state = globalThis[Symbol.for('zip.window.state')];
+      if (state && typeof state.storageAccessPolicySet === 'function') {
+        state.storageAccessPolicySet(origin, embedding_origin, blocked === true);
+      }
+    });
   };
   driver.click = function (element) {
     return Promise.resolve().then(function () {

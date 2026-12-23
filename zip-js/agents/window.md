@@ -55,7 +55,11 @@
   `length` and named access; the engine keeps no store, so a reload starts
   empty. `window.status` is a string the page reads and writes, and nothing
   paints it. `navigator.userActivation` answers `isActive` and `hasBeenActive`
-  false, because the engine has no user activation yet. `BroadcastChannel`
+  false, because the engine has no user activation yet. `navigator.connection`
+  is one `NetworkInformation` object per realm with constant values (`type`
+  `"unknown"`, `effectiveType` `"4g"`, `downlink` and `downlinkMax` `10`,
+  `rtt` `50`, `saveData` `false`); its `onchange` handler is stored but no
+  `change` event ever fires. `BroadcastChannel`
   keeps its channels in the realm: `postMessage` delivers a `MessageEvent` in a
   later task to the other open channels of the same name, and `close` removes
   the channel.

@@ -226,6 +226,7 @@ fn send_get(network: &SharedNetwork, url: &str) -> Result<Response, EngineError>
         site_hint: String::new(),
         force_preflight: false,
         stream_progress: false,
+        storage_access: zip_js::StorageAccess::default(),
     };
     network
         .send_blocking(request)

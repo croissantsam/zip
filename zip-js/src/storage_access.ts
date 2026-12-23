@@ -14,6 +14,8 @@ import { windowState } from './shared/window-state';
     __zipStorageAccessRequest?: (doc: object, types?: unknown, userGesture?: boolean) => string;
     __zipStorageAccessPermissionGet?: (topSite: string, site: string) => string;
     __zipStorageAccessPermissionSet?: (topSite: string, site: string, state: string) => boolean;
+    __zipStorageAccessPolicySet?: (origin: string, embeddingOrigin: string, blocked: boolean) => boolean;
+    __zipStorageAccessGrant?: (doc: object) => void;
   }
 
   interface StorageAccessWindow {
@@ -125,6 +127,8 @@ import { windowState } from './shared/window-state';
     var guard = 0;
     while (currentView && guard < 64) {
       guard += 1;
+      // A popup is top-level: its ancestor chain stops at itself.
+      if (stateOf(currentView)['topLevelContext'] === true) break;
       var frame = null;
       try {
         frame = currentView.frameElement || null;
@@ -266,9 +270,7 @@ import { windowState } from './shared/window-state';
         return Promise.reject(invalidState('The document is not fully active.'));
       }
       if (result === 'not-allowed') {
-        return Promise.reject(
-          notAllowed('The document is not allowed to request storage access.'),
-        );
+        return Promise.reject(notAllowed('The document is not allowed to request storage access.'));
       }
       return Promise.resolve();
     } catch (error) {
@@ -357,6 +359,51 @@ import { windowState } from './shared/window-state';
   }
 
   var windowRecord = windowState(globalThis);
+  // The storage access context of this realm's document: the top-level
+  // origin, its own origin and whether it has access. The cookie store and the
+  // requests of the document read it.
+  windowRecord['storageAccessContext'] = function (): {
+    topLevelOrigin: string;
+    origin: string;
+    hasAccess: boolean;
+  } {
+    var doc = currentDocumentObject();
+    if (doc === null) return { topLevelOrigin: '', origin: '', hasAccess: false };
+    var env = describeDocument(doc) as { topLevelOrigin?: unknown; origin?: unknown } | null;
+    var result =
+      typeof host.__zipStorageAccessHas === 'function'
+        ? String(host.__zipStorageAccessHas(doc))
+        : 'false';
+    return {
+      topLevelOrigin:
+        env && typeof env.topLevelOrigin === 'string' ? env.topLevelOrigin : '',
+      origin: env && typeof env.origin === 'string' ? env.origin : '',
+      hasAccess: result === 'true',
+    };
+  };
+  // Writes one storage access policy rule of the test driver.
+  windowRecord['storageAccessPolicySet'] = function (
+    origin: unknown,
+    embeddingOrigin: unknown,
+    blocked: unknown,
+  ): boolean {
+    if (typeof host.__zipStorageAccessPolicySet !== 'function') return false;
+    return (
+      host.__zipStorageAccessPolicySet(
+        String(origin),
+        String(embeddingOrigin),
+        blocked === true,
+      ) === true
+    );
+  };
+  // Gives this realm's document storage access, when a self-initiated
+  // same-origin navigation carries the grant of the document it replaces.
+  windowRecord['storageAccessGrant'] = function (): void {
+    var doc = currentDocumentObject();
+    if (doc !== null && typeof host.__zipStorageAccessGrant === 'function') {
+      host.__zipStorageAccessGrant(doc);
+    }
+  };
   windowRecord['storageAccessPermissionQuery'] = function (): string {
     var doc = currentDocumentObject();
     if (doc === null || typeof host.__zipStorageAccessPermissionGet !== 'function') {
@@ -369,16 +416,12 @@ import { windowState } from './shared/window-state';
   };
   windowRecord['storageAccessPermissionSet'] = function (value: unknown): boolean {
     var doc = currentDocumentObject();
-    if (
-      doc === null ||
-      typeof host.__zipStorageAccessPermissionSet !== 'function'
-    ) {
+    if (doc === null || typeof host.__zipStorageAccessPermissionSet !== 'function') {
       return false;
     }
     var key = permissionKeyOf(doc);
     if (key === null) return false;
-    var ok =
-      host.__zipStorageAccessPermissionSet(key.topSite, key.site, String(value)) === true;
+    var ok = host.__zipStorageAccessPermissionSet(key.topSite, key.site, String(value)) === true;
     notifyPermissionChanged();
     return ok;
   };

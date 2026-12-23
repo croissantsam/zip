@@ -480,31 +480,68 @@ interface TokenState {
     attribute: string,
     supported: (element: TokenElement) => boolean,
     reflect?: boolean,
+    interfaces?: string[],
   ) {
+    var descriptor = {
+      get: function (this: TokenElement) {
+        // The getter is on `Element.prototype` and on the interface
+        // prototypes, so an element that the interface does not cover reads
+        // `undefined` and not a list.
+        if (!supported(this)) {
+          return undefined;
+        }
+        return listOf(this, attribute);
+      },
+      // An assignment is ignored, so a strict-mode write does not throw,
+      // unless the attribute forwards its value to the content attribute.
+      set: function (this: TokenElement, value: unknown) {
+        if (reflect === true && supported(this) && typeof this.setAttribute === 'function') {
+          this.setAttribute(attribute, String(value));
+        }
+      },
+      enumerable: true,
+      configurable: true,
+    };
     Object.defineProperty(
       (zipHost.__zipPrototypes as unknown as { element: object }).element,
       name,
-      {
-        get: function (this: TokenElement) {
-          // The getter is on `Element.prototype`, so an element that the
-          // interface does not cover reads `undefined` and not a list.
-          if (!supported(this)) {
-            return undefined;
-          }
-          return listOf(this, attribute);
-        },
-        // An assignment is ignored, so a strict-mode write does not throw,
-        // unless the attribute forwards its value to the content attribute.
-        set: function (this: TokenElement, value: unknown) {
-          if (reflect === true && supported(this) && typeof this.setAttribute === 'function') {
-            this.setAttribute(attribute, String(value));
-          }
-        },
-        enumerable: true,
-        configurable: true,
-      },
+      descriptor,
     );
+    var names = interfaces || [];
+    if (names.length > 0) {
+      TOKEN_INTERFACES.push({ name: name, interfaces: names, descriptor: descriptor });
+      defineTokenInterfaces();
+    }
   }
+
+  // The interface constructors are installed after this module, so the mixin
+  // accessors that WebIDL puts on an interface prototype wait for the hook
+  // that the interfaces module calls once its globals exist.
+  var TOKEN_INTERFACES: Array<{
+    name: string;
+    interfaces: string[];
+    descriptor: PropertyDescriptor;
+  }> = [];
+  function defineTokenInterfaces(): void {
+    for (var entry = 0; entry < TOKEN_INTERFACES.length; entry += 1) {
+      var record = TOKEN_INTERFACES[entry]!;
+      for (var index = 0; index < record.interfaces.length; index += 1) {
+        var interfaceName = record.interfaces[index]!;
+        var constructor = (globalThis as unknown as Record<string, { prototype?: object }>)[
+          interfaceName
+        ];
+        if (
+          constructor &&
+          constructor.prototype &&
+          !Object.prototype.hasOwnProperty.call(constructor.prototype, record.name)
+        ) {
+          Object.defineProperty(constructor.prototype, record.name, record.descriptor);
+        }
+      }
+    }
+  }
+  (zipHost as unknown as { __zipDefineTokenInterfaceAccessors?: () => void }).__zipDefineTokenInterfaceAccessors =
+    defineTokenInterfaces;
 
   var HTML = 'http://www.w3.org/1999/xhtml';
   var SVG = 'http://www.w3.org/2000/svg';
@@ -528,7 +565,14 @@ interface TokenState {
       return true;
     }
     return element.namespaceURI === HTML && isOneOf(element, ['a', 'area', 'link', 'form']);
-  });
+  }, true, [
+    'HTMLAnchorElement',
+    'HTMLAreaElement',
+    'HTMLLinkElement',
+    'HTMLFormElement',
+    'SVGAElement',
+    'MathMLAnchorElement',
+  ]);
   defineTokenList(
     'htmlFor',
     'for',

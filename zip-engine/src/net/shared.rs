@@ -19,6 +19,39 @@ impl SharedNetwork {
         self.0.store_cookie(url, field);
     }
 
+    /// Returns the cookies a document reads through `document.cookie` for
+    /// `url`, from the jar its storage access context reaches.
+    #[must_use]
+    pub fn cookies_for_document(
+        &self,
+        url: &str,
+        top_level_origin: &str,
+        document_origin: &str,
+        has_access: bool,
+    ) -> String {
+        self.0
+            .cookies_for_document(url, top_level_origin, document_origin, has_access)
+    }
+
+    /// Stores one `Set-Cookie` field that a page script wrote, in the jar its
+    /// storage access context reaches.
+    pub fn store_cookie_document(
+        &self,
+        url: &str,
+        field: &str,
+        top_level_origin: &str,
+        document_origin: &str,
+        has_access: bool,
+    ) {
+        self.0
+            .store_cookie_document(url, field, top_level_origin, document_origin, has_access);
+    }
+
+    /// Records one storage access rule of the test driver.
+    pub fn set_storage_access(&self, origin: &str, embedding_origin: &str, blocked: bool) {
+        self.0.set_storage_access(origin, embedding_origin, blocked);
+    }
+
     /// Fetches one frame document with the client of the page.
     #[must_use]
     pub fn fetch_frame(&self, url: &str) -> Option<Response> {
@@ -79,6 +112,31 @@ impl SharedNetwork {
             required_csp,
             destination,
             user_activated,
+        )
+    }
+
+    /// Fetches one navigable frame resource with the storage access context of
+    /// the document that started the navigation.
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn fetch_frame_navigation_with_storage(
+        &self,
+        url: &str,
+        referrer: Option<&str>,
+        referrer_policy: &str,
+        required_csp: Option<&str>,
+        destination: &str,
+        user_activated: bool,
+        storage: Option<&zip_net::StorageAccessContext>,
+    ) -> Option<Response> {
+        self.0.fetch_frame_navigation_with_storage(
+            url,
+            referrer,
+            referrer_policy,
+            required_csp,
+            destination,
+            user_activated,
+            storage,
         )
     }
 
@@ -178,5 +236,32 @@ impl CookieBridge for SharedNetwork {
 
     fn store_cookie(&self, url: &str, field: &str) {
         self.0.store_cookie(url, field);
+    }
+
+    fn cookies_for_document(
+        &self,
+        url: &str,
+        top_level_origin: &str,
+        document_origin: &str,
+        has_access: bool,
+    ) -> String {
+        self.0
+            .cookies_for_document(url, top_level_origin, document_origin, has_access)
+    }
+
+    fn store_cookie_document(
+        &self,
+        url: &str,
+        field: &str,
+        top_level_origin: &str,
+        document_origin: &str,
+        has_access: bool,
+    ) {
+        self.0
+            .store_cookie_document(url, field, top_level_origin, document_origin, has_access);
+    }
+
+    fn set_storage_access(&self, origin: &str, embedding_origin: &str, blocked: bool) {
+        self.0.set_storage_access(origin, embedding_origin, blocked);
     }
 }

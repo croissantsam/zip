@@ -139,6 +139,18 @@ TLS belongs here too; connection pools belong here when implemented.
   `fetch/api/redirect/redirect-origin.any.js` checks. The policy of the
   document itself, from a `<meta>` or a response field, is not read: a page
   that sets it is not supported.
+- HSTS: `Client` keeps an in-memory store of at most 1,024 hosts, aged by the
+  client clock (`advance_time`). Only a response received over verified
+  `https:` can set state, through `Strict-Transport-Security`; `max-age` is
+  required once and clamped to one year, `includeSubDomains` extends the match
+  to subdomains, and `max-age=0` removes the host. A field with no valid
+  `max-age`, or a repeated one, changes nothing. An `http:` request to a known
+  host is rewritten to `https:` before the cache lookup and on every redirect
+  hop; a default HTTP port becomes the default HTTPS port and an explicit
+  non-default port stays as written. A cross-site child-frame navigation
+  (destination `document`, `iframe`, `frame`, `object` or `embed`, and
+  `Sec-Fetch-Site: cross-site` for another site) is not upgraded; top-level and
+  same-site navigations are. State is not persisted and hosts are ASCII only.
 - Cookies: `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,
   `Secure` and `HttpOnly`; the field of a request is built with the
   RFC 6265 order and match rules. A value is every byte between the first `=`
@@ -286,6 +298,7 @@ before and after it, and delete the throw-away example after the run.
 | `src/http/request.rs` | `HttpRequest` and its wire form |
 | `src/http/response.rs` | Status line, field lines, body framing, chunked decoding |
 | `src/http/content.rs` | `Content-Encoding` parsing and gzip, deflate, brotli, zstd decoding |
+| `src/hsts.rs` | `HstsStore`: bounded per-host HSTS state and header parser |
 | `src/cookie.rs` | `CookieJar`: RFC 6265 storage, the `Cookie` field, `document.cookie` |
 | `src/cache.rs` | `HttpCache`: stored responses, freshness, `304` validation |
 | `src/ice/mod.rs` | `IceNetwork`, transports, candidate gathering, start and stop |

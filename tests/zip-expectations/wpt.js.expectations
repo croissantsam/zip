@@ -8,7 +8,6 @@ skip js/builtins/Promise-incumbent-global-subsubframe.sub.html @wpt.js 0 tests, 
 fail js/builtins/Promise-incumbent-global.sub.html @wpt.js 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail js/builtins/weakrefs/cleanup-prevented-with-reference.optional.any.js @wpt.js 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail js/builtins/weakrefs/cleanup-prevented-with-unregister.optional.any.js @wpt.js 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail js/builtins/weakrefs/finalizationregistry-cleanupCallback-gets-a-microtask.optional.any.js @wpt.js 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail js/builtins/weakrefs/gc-has-one-chance-to-call-cleanupCallback-queueMicrotask.optional.any.js @wpt.js 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail js/builtins/weakrefs/gc-has-one-chance-to-call-cleanupCallback-queueMicrotaskMutationObserver.optional.window.js @wpt.js 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail js/builtins/weakrefs/gc-has-one-chance-to-call-cleanupCallback.optional.any.js @wpt.js 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s

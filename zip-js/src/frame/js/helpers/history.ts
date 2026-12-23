@@ -202,6 +202,25 @@ export function navigateFrame(frame: FrameElement, value: unknown, options?: Nav
   } catch (error) {}
   var oldWindow = WINDOWS.get(frame) as FrameWindow | undefined;
   var oldDocument = DOCUMENTS.get(frame) as Document | undefined;
+  // A navigation started by the document itself carries its storage access
+  // context to the new document. The build reads and clears it.
+  try {
+    var oldState = oldWindow !== undefined && oldWindow !== null ? windowState(oldWindow) : null;
+    var oldContext =
+      oldState !== null && typeof oldState['storageAccessContext'] === 'function'
+        ? (oldState['storageAccessContext'] as () => {
+            topLevelOrigin?: unknown;
+            origin?: unknown;
+            hasAccess?: unknown;
+          })()
+        : null;
+    if (oldContext !== null && oldContext !== undefined && typeof oldContext === 'object') {
+      frame.__zipStorageAccessNavigation = oldContext;
+    } else {
+      delete frame.__zipStorageAccessNavigation;
+    }
+  } catch (error) {}
+
   if (
     oldWindow !== undefined &&
     oldWindow !== null &&

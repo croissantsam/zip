@@ -244,6 +244,18 @@
     "entry": "src/sw/js/30-push.ts"
   },
   {
+    "out": "src/payment.js",
+    "entry": "src/payment.ts"
+  },
+  {
+    "out": "src/region_capture.js",
+    "entry": "src/region_capture.ts"
+  },
+  {
+    "out": "src/netinfo.js",
+    "entry": "src/netinfo.ts"
+  },
+  {
     "out": "src/permissions.js",
     "entry": "src/permissions.ts"
   },

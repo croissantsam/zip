@@ -113,5 +113,6 @@ export function installGlobals(): void {
     comment: Comment.prototype,
     fragment: DocumentFragment.prototype,
     domException: DOMException.prototype,
+    domExceptionConstructor: DOMException,
   };
 }

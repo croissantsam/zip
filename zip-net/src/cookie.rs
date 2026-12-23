@@ -14,10 +14,20 @@
 //! # Supported subset
 //!
 //! `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,
-//! `Secure` and `HttpOnly`. `SameSite` is ignored, because a page in this
-//! engine has one origin. A public suffix list is not pinned, so a `Domain`
-//! that the host does not domain-match is rejected but a shared suffix such as
-//! `com` is not. An unknown attribute is ignored, as the standard says.
+//! `Secure` and `HttpOnly`. `SameSite` is ignored. A public suffix list is not
+//! pinned, so a `Domain` that the host does not domain-match is rejected but a
+//! shared suffix such as `com` is not. An unknown attribute is ignored, as the
+//! standard says.
+//!
+//! # Partitions
+//!
+//! A cookie also carries a partition key. An empty key is the unpartitioned
+//! jar of the first party; a third-party document reads and writes a
+//! partitioned jar keyed by its top-level origin and the target origin. The
+//! storage access policy decides which jar a document reaches: when the policy
+//! blocks the pair and no grant applies, the request reaches only the
+//! partitioned jar. The policy allows third-party cookies until a
+//! `set_storage_access` rule blocks them.
 
 use crate::Url;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -55,6 +65,9 @@ struct Cookie {
     secure: bool,
     /// True when a page script may not read the cookie.
     http_only: bool,
+    /// Partition key: empty for the unpartitioned jar, else the top-level
+    /// origin and the target origin separated by a unit separator.
+    partition: String,
     /// Creation time in seconds since the Unix epoch, used for ordering.
     created: u64,
     /// Expiry in seconds since the Unix epoch, or `None` for a session cookie.
@@ -83,7 +96,15 @@ impl CookieJar {
     /// host of `url` otherwise. A domain the host does not match is rejected,
     /// as is a field with no valid name or value.
     pub fn store(&mut self, url: &Url, set_cookie: &str) -> StoreOutcome {
-        self.store_with(url, set_cookie, false)
+        self.store_with(url, set_cookie, false, "")
+    }
+
+    /// Stores one `Set-Cookie` field in the jar of `partition`.
+    ///
+    /// The partition comes from the document context of the request, so a
+    /// third-party response stores only in its partitioned jar.
+    pub fn store_in(&mut self, url: &Url, set_cookie: &str, partition: &str) -> StoreOutcome {
+        self.store_with(url, set_cookie, false, partition)
     }
 
     /// Stores one `Set-Cookie` field that a page script wrote.
@@ -91,11 +112,28 @@ impl CookieJar {
     /// A script may not overwrite a cookie that the server marked `HttpOnly`,
     /// so a field that names one changes nothing, as RFC 6265bis says.
     pub fn store_from_script(&mut self, url: &Url, set_cookie: &str) -> StoreOutcome {
-        self.store_with(url, set_cookie, true)
+        self.store_with(url, set_cookie, true, "")
+    }
+
+    /// Stores one `Set-Cookie` field that a page script wrote, in the jar of
+    /// `partition`.
+    pub fn store_from_script_in(
+        &mut self,
+        url: &Url,
+        set_cookie: &str,
+        partition: &str,
+    ) -> StoreOutcome {
+        self.store_with(url, set_cookie, true, partition)
     }
 
     /// Stores one field, from a response or from a page script.
-    fn store_with(&mut self, url: &Url, set_cookie: &str, from_script: bool) -> StoreOutcome {
+    fn store_with(
+        &mut self,
+        url: &Url,
+        set_cookie: &str,
+        from_script: bool,
+        partition: &str,
+    ) -> StoreOutcome {
         let now = now_seconds();
         // A cookie with no name cannot be named a second time, so the only form
         // that deletes one is the empty pair with an expiry in the past. The
@@ -108,9 +146,10 @@ impl CookieJar {
                 StoreOutcome::Rejected
             };
         }
-        let Some(cookie) = parse_set_cookie(url, set_cookie, now, self.serial) else {
+        let Some(mut cookie) = parse_set_cookie(url, set_cookie, now, self.serial) else {
             return StoreOutcome::Rejected;
         };
+        cookie.partition = partition.to_owned();
         // A script may not read, change or delete an `HttpOnly` cookie.
         if from_script
             && self
@@ -151,7 +190,14 @@ impl CookieJar {
     /// included, because the request is not a page script.
     #[must_use]
     pub fn header_for(&self, url: &Url) -> Option<String> {
-        let values = self.values_for(url, true);
+        self.header_for_in(url, "")
+    }
+
+    /// Builds the value of the `Cookie` field for a request to `url`, from the
+    /// jar of `partition`.
+    #[must_use]
+    pub fn header_for_in(&self, url: &Url, partition: &str) -> Option<String> {
+        let values = self.values_for(url, true, partition);
         if values.is_empty() {
             None
         } else {
@@ -165,11 +211,18 @@ impl CookieJar {
     /// `HttpOnly` cookies: a page script never sees them.
     #[must_use]
     pub fn cookie_string(&self, url: &Url) -> String {
-        self.values_for(url, false).join("; ")
+        self.cookie_string_in(url, "")
     }
 
-    /// Returns the `name=value` pairs that match `url`.
-    fn values_for(&self, url: &Url, include_http_only: bool) -> Vec<String> {
+    /// Builds the string that `document.cookie` reads for `url`, from the jar
+    /// of `partition`.
+    #[must_use]
+    pub fn cookie_string_in(&self, url: &Url, partition: &str) -> String {
+        self.values_for(url, false, partition).join("; ")
+    }
+
+    /// Returns the `name=value` pairs that match `url` in `partition`.
+    fn values_for(&self, url: &Url, include_http_only: bool, partition: &str) -> Vec<String> {
         let now = now_seconds();
         let host = url.host().unwrap_or_default();
         let path = request_path(url);
@@ -177,6 +230,7 @@ impl CookieJar {
         let mut matching: Vec<&Cookie> = self
             .cookies
             .iter()
+            .filter(|cookie| cookie.partition == partition)
             .filter(|cookie| !cookie.expires.is_some_and(|expires| expires <= now))
             .filter(|cookie| include_http_only || !cookie.http_only)
             .filter(|cookie| !cookie.secure || secure_scheme)
@@ -238,6 +292,63 @@ impl CookieJar {
             .map(|(index, _)| index)
         {
             self.cookies.remove(index);
+        }
+    }
+}
+
+/// The storage access context of one document that makes a request.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StorageAccessContext {
+    /// Serialized origin of the top-level document.
+    pub top_level_origin: String,
+    /// Serialized origin of the document that makes the request.
+    pub document_origin: String,
+    /// Whether that document has storage access.
+    pub has_access: bool,
+}
+
+/// The storage access rules set through the test driver.
+///
+/// No rule allows third-party cookies, as the cookie tests expect. A rule
+/// names the embedded origin and the top-level origin as serialized origins or
+/// as `*`; the most recent matching rule decides.
+#[derive(Clone, Debug, Default)]
+pub struct StorageAccessPolicy {
+    /// Rules in the order they were set.
+    rules: Vec<(String, String, bool)>,
+}
+
+impl StorageAccessPolicy {
+    /// Records whether `origin` may use unpartitioned cookies when embedded in
+    /// `embedding_origin`. `blocked` false allows the pair.
+    pub fn set(&mut self, origin: &str, embedding_origin: &str, blocked: bool) {
+        self.rules
+            .push((origin.to_owned(), embedding_origin.to_owned(), !blocked));
+    }
+
+    /// Reports whether the pair may use unpartitioned cookies.
+    #[must_use]
+    pub fn is_allowed(&self, embedded_origin: &str, top_level_origin: &str) -> bool {
+        self.rules
+            .iter()
+            .rev()
+            .find(|(origin, embedding, _)| {
+                (origin == "*" || origin == embedded_origin)
+                    && (embedding == "*" || embedding == top_level_origin)
+            })
+            .map_or(true, |(_, _, allowed)| *allowed)
+    }
+
+    /// Returns the partition of the cookies of `target_origin` seen from
+    /// `context`. An empty key is the unpartitioned jar.
+    #[must_use]
+    pub fn partition_for(&self, context: &StorageAccessContext, target_origin: &str) -> String {
+        let first_party = target_origin == context.top_level_origin;
+        let own = context.has_access && target_origin == context.document_origin;
+        if first_party || own || self.is_allowed(target_origin, &context.top_level_origin) {
+            String::new()
+        } else {
+            format!("{}\u{1f}{}", context.top_level_origin, target_origin)
         }
     }
 }

@@ -150,6 +150,7 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
         "Notification",
         "Navigator",
         "WorkerNavigator",
+        "NetworkInformation",
         "ServiceWorkerGlobalScope",
         "ExtendableEvent",
         "InstallEvent",

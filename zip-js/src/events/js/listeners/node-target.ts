@@ -62,6 +62,31 @@ if (nodePrototype !== undefined && nodePrototype !== null) {
 // inherits the event methods from `EventTarget.prototype`, so the method
 // objects are the same ones a node uses, as a browser reports them.
 Object.setPrototypeOf(globalThis, EventTarget.prototype);
+// The origin of a window realm for a `message` event: the serialization of
+// its document's origin, or the opaque origin the sandbox gives it. The
+// target origin of `postMessage` only restricts who may receive the message;
+// it never becomes the event's origin.
+function originOfWindow(window_: unknown): string {
+  if (window_ === null || window_ === undefined || typeof window_ !== 'object') {
+    return '';
+  }
+  var value = window_ as {
+    origin?: unknown;
+    location?: { origin?: unknown; href?: unknown };
+  };
+  try {
+    if (typeof value.origin === 'string') return value.origin;
+    var location_ = value.location;
+    if (location_ !== null && location_ !== undefined) {
+      if (typeof location_.origin === 'string') return location_.origin;
+      if (typeof location_.href === 'string' && location_.href !== '') {
+        return new globalThis.URL(location_.href).origin;
+      }
+    }
+  } catch (ignored) {}
+  return '';
+}
+
 // `window.postMessage` delivers a `message` event to the window in a later
 // task, as the HTML standard has it.
 Object.defineProperty(globalThis, 'postMessage', {
@@ -113,7 +138,7 @@ Object.defineProperty(globalThis, 'postMessage', {
     }
     var init = {
       data: message,
-      origin: arguments.length > 1 ? String(targetOrigin) : '',
+      origin: originOfWindow(source),
       source: source,
       ports: ports,
     };
