@@ -50,6 +50,12 @@
   `queryCommandEnabled` answer for the known commands, and both throw
   `InvalidStateError` on a document that is not HTML.
 
+- `naturalWidth` and `naturalHeight` read the decoded image size through
+  `imageNaturalSize`. The size reader belongs to the lazy canvas domain, so
+  both getters call `zipHost.__zipCanvasLazy()` when the reader is absent,
+  like the `width` and `height` reflection does. Without it a page that never
+  touched canvas read `0` after `load`.
+
 - `HTMLCanvasElement` has `getContext('2d')`, which answers one shared
   `CanvasRenderingContext2D` per canvas, and `toDataURL()` answers one fixed
   1x1 PNG. The context records no pixel: the drawing calls do nothing and

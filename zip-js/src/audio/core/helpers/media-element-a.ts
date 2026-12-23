@@ -59,6 +59,44 @@ export function mediaElementRecord(element: MediaElementLike): MediaElementRecor
   return record;
 }
 
+type MediaSourceChild = MediaElementLike & { nodeType?: number; localName?: string };
+
+// Returns the first `<source>` child with a non-empty `src`, when the media
+// element has no `src` attribute of its own.
+function mediaElementSourceChild(element: MediaElementLike): MediaSourceChild | null {
+  try {
+    var node = element as unknown as {
+      childNodes?: ArrayLike<unknown> | null;
+      children?: ArrayLike<unknown> | null;
+    };
+    var children = node.childNodes;
+    if (children === undefined || children === null) {
+      children = node.children;
+    }
+    if (children === undefined || children === null || typeof children.length !== 'number') {
+      return null;
+    }
+    for (var index = 0; index < children.length; ++index) {
+      var list = children as unknown as { item?: (index: number) => unknown };
+      var item = typeof list.item === 'function' ? list.item(index) : children[index];
+      var child = item as MediaSourceChild | null | undefined;
+      if (
+        child === null ||
+        child === undefined ||
+        child.nodeType !== 1 ||
+        child.localName !== 'source'
+      ) {
+        continue;
+      }
+      var value = typeof child.getAttribute === 'function' ? child.getAttribute('src') : null;
+      if (value !== null && value !== undefined && String(value).trim() !== '') {
+        return child;
+      }
+    }
+  } catch (error) {}
+  return null;
+}
+
 export function mediaElementEnsure(element: MediaElementLike): MediaElementRecord {
   var record = mediaElementRecord(element);
   if (record.src === undefined) {
@@ -67,6 +105,13 @@ export function mediaElementEnsure(element: MediaElementLike): MediaElementRecor
       attribute = typeof element.getAttribute === 'function' ? element.getAttribute('src') : null;
     } catch (error) {}
     record.src = attribute === null || attribute === undefined ? '' : String(attribute);
+    if (record.src === '') {
+      var sourceChild = mediaElementSourceChild(element);
+      if (sourceChild !== null && typeof sourceChild.getAttribute === 'function') {
+        var childSrc = sourceChild.getAttribute('src');
+        record.src = childSrc === null || childSrc === undefined ? '' : String(childSrc);
+      }
+    }
     if (record.src !== '') {
       mediaElementStartLoad(element, record);
     }
@@ -260,6 +305,10 @@ export function mediaElementFinishLoad(
         if (token === record.loadToken) {
           try {
             element.dispatchEvent(new Event('error'));
+            var sourceChild = mediaElementSourceChild(element);
+            if (sourceChild !== null) {
+              sourceChild.dispatchEvent(new Event('error'));
+            }
           } catch (error) {}
         }
       }, 0);

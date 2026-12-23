@@ -21,7 +21,7 @@ OUT = os.path.join(ROOT, "docs/conformance")
 OLD = os.path.join(ROOT, "docs/conformance-status.md")
 
 PIN = "3d7a5a5"
-RUN_DATE = "2026-12-22"
+RUN_DATE = "2026-12-23"
 
 # The record rows: area -> (files, pass, fail, skip, not run, remaining, share).
 # They are read from the summary line of each existing area page, so a run

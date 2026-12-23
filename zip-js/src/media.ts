@@ -441,18 +441,26 @@ import { host as zipHost } from 'zip:host';
     media: MediaElementLike | null | undefined,
   ) {
     if (
-      (zipHost as unknown as { __zipMediaElementInstalled?: boolean })
-        .__zipMediaElementInstalled === true
-    ) {
-      return;
-    }
-    if (
       media === null ||
       media === undefined ||
       typeof media !== 'object' ||
       media.nodeType !== 1 ||
       (media.localName !== 'audio' && media.localName !== 'video')
     ) {
+      return;
+    }
+    if (
+      (zipHost as unknown as { __zipMediaElementInstalled?: boolean })
+        .__zipMediaElementInstalled === true
+    ) {
+      // The Web Audio media element owns the load. Call `load()` so a
+      // `<source>` child and a late insertion still start the request.
+      var mediaLoad = (media as MediaElementLike & { load?: () => void }).load;
+      if (typeof mediaLoad === 'function') {
+        try {
+          mediaLoad.call(media);
+        } catch (error) {}
+      }
       return;
     }
     var doc = media.ownerDocument;
