@@ -1,0 +1,245 @@
+// `RTCRtpSender`, `RTCRtpReceiver` and `RTCRtpTransceiver`, with the
+// `RTCRtpEncodingParameters` conversion that carries the two priority fields of
+// The WebRTC Priority Control API: `priority` (default `low`) and the optional
+// `networkPriority`.
+
+import {
+  convertOptionalPriority,
+  convertPriority,
+  domError,
+  toDouble,
+  toUnsigned,
+  type RTCPriorityType,
+} from './support';
+
+export interface EncodingParameters {
+  active: boolean;
+  priority: RTCPriorityType;
+  networkPriority?: RTCPriorityType;
+  maxBitrate?: number;
+  maxFramerate?: number;
+  rid?: string;
+  scaleResolutionDownBy?: number;
+}
+
+export interface CodecParameters {
+  payloadType: number;
+  mimeType: string;
+  clockRate: number;
+  channels?: number;
+}
+
+export interface HeaderExtensionParameters {
+  uri: string;
+  id: number;
+  encrypted: boolean;
+}
+
+export interface SenderParameters {
+  transactionId: string;
+  encodings: EncodingParameters[];
+  headerExtensions: HeaderExtensionParameters[];
+  rtcp: { cname: string; reducedSize: boolean };
+  codecs: CodecParameters[];
+}
+
+export function defaultEncoding(): EncodingParameters {
+  return { active: true, priority: 'low' };
+}
+
+// Converts one `RTCRtpEncodingParameters` dictionary.
+export function convertEncoding(value: unknown): EncodingParameters {
+  if (value === null || typeof value !== 'object') {
+    throw new TypeError('Failed to convert an encoding: the value is not a dictionary.');
+  }
+  const dict = value as Record<string, unknown>;
+  const encoding: EncodingParameters = { active: true, priority: 'low' };
+  const active = dict['active'];
+  if (active !== undefined) encoding.active = Boolean(active);
+  const priority = dict['priority'];
+  if (priority !== undefined) encoding.priority = convertPriority(priority, 'priority');
+  const networkPriority = convertOptionalPriority(dict['networkPriority'], 'networkPriority');
+  if (networkPriority !== undefined) encoding.networkPriority = networkPriority;
+  const maxBitrate = dict['maxBitrate'];
+  if (maxBitrate !== undefined) {
+    encoding.maxBitrate = toUnsigned(maxBitrate, 0xffffffff, 'maxBitrate');
+  }
+  const maxFramerate = dict['maxFramerate'];
+  if (maxFramerate !== undefined) {
+    encoding.maxFramerate = toDouble(maxFramerate, 'maxFramerate');
+  }
+  const rid = dict['rid'];
+  if (rid !== undefined) encoding.rid = String(rid);
+  const scale = dict['scaleResolutionDownBy'];
+  if (scale !== undefined) {
+    const number = toDouble(scale, 'scaleResolutionDownBy');
+    if (number <= 0) {
+      throw new TypeError(
+        "Failed to convert the 'scaleResolutionDownBy' member: the value must be positive.",
+      );
+    }
+    encoding.scaleResolutionDownBy = number;
+  }
+  return encoding;
+}
+
+export function copyEncoding(encoding: EncodingParameters): EncodingParameters {
+  const copy: EncodingParameters = { active: encoding.active, priority: encoding.priority };
+  if (encoding.networkPriority !== undefined) copy.networkPriority = encoding.networkPriority;
+  if (encoding.maxBitrate !== undefined) copy.maxBitrate = encoding.maxBitrate;
+  if (encoding.maxFramerate !== undefined) copy.maxFramerate = encoding.maxFramerate;
+  if (encoding.rid !== undefined) copy.rid = encoding.rid;
+  if (encoding.scaleResolutionDownBy !== undefined) {
+    copy.scaleResolutionDownBy = encoding.scaleResolutionDownBy;
+  }
+  return copy;
+}
+
+// Converts `RTCRtpTransceiverInit.sendEncodings`. An absent or empty sequence
+// becomes the single default encoding, so `getParameters().encodings[0]`
+// always exists.
+export function convertSendEncodings(value: unknown): EncodingParameters[] {
+  if (value === undefined) return [defaultEncoding()];
+  if (value === null || typeof value !== 'object') {
+    throw new TypeError(
+      "Failed to convert the 'sendEncodings' member: the value is not a sequence.",
+    );
+  }
+  const iterator = (value as { [Symbol.iterator]?: unknown })[Symbol.iterator];
+  if (typeof iterator !== 'function') {
+    throw new TypeError(
+      "Failed to convert the 'sendEncodings' member: the value is not a sequence.",
+    );
+  }
+  const encodings: EncodingParameters[] = [];
+  for (const entry of value as Iterable<unknown>) {
+    encodings.push(convertEncoding(entry));
+  }
+  if (encodings.length === 0) return [defaultEncoding()];
+  return encodings;
+}
+
+function codecsFor(kind: string): CodecParameters[] {
+  if (kind === 'audio') {
+    return [{ payloadType: 111, mimeType: 'audio/opus', clockRate: 48000, channels: 2 }];
+  }
+  if (kind === 'video') {
+    return [{ payloadType: 96, mimeType: 'video/VP8', clockRate: 90000 }];
+  }
+  return [];
+}
+
+let transactionCounter = 0;
+
+export class RTCRtpSender {
+  readonly __kind: string;
+  readonly __cname: string;
+  __encodings: EncodingParameters[];
+  __lastTransactionId: string | null;
+
+  constructor(kind: string, encodings: EncodingParameters[], cname: string) {
+    this.__kind = kind;
+    this.__cname = cname;
+    this.__encodings = encodings;
+    this.__lastTransactionId = null;
+  }
+
+  get track(): null {
+    return null;
+  }
+
+  getParameters(): SenderParameters {
+    transactionCounter += 1;
+    const transactionId = `zip-tx-${transactionCounter}`;
+    this.__lastTransactionId = transactionId;
+    return {
+      transactionId,
+      encodings: this.__encodings.map(copyEncoding),
+      headerExtensions: [{ uri: 'urn:ietf:params:rtp-hdrext:sdes:mid', id: 1, encrypted: false }],
+      rtcp: { cname: this.__cname, reducedSize: false },
+      codecs: codecsFor(this.__kind),
+    };
+  }
+
+  // Accepts a modified copy from `getParameters()` and keeps the new encoding
+  // values, including `priority` and `networkPriority`, for the next call.
+  async setParameters(parameters: unknown): Promise<void> {
+    if (parameters === null || typeof parameters !== 'object') {
+      throw new TypeError("Failed to execute 'setParameters' on 'RTCRtpSender': not a dictionary.");
+    }
+    const dict = parameters as Record<string, unknown>;
+    const rawEncodings = dict['encodings'];
+    if (!Array.isArray(rawEncodings)) {
+      throw new TypeError(
+        "Failed to execute 'setParameters' on 'RTCRtpSender': encodings is not a sequence.",
+      );
+    }
+    const transactionId = dict['transactionId'];
+    if (
+      typeof transactionId !== 'string' ||
+      this.__lastTransactionId === null ||
+      transactionId !== this.__lastTransactionId
+    ) {
+      throw domError(
+        'InvalidModificationError',
+        "Failed to execute 'setParameters' on 'RTCRtpSender': the transactionId does not match the last getParameters call.",
+      );
+    }
+    if (rawEncodings.length !== this.__encodings.length) {
+      throw domError(
+        'InvalidModificationError',
+        "Failed to execute 'setParameters' on 'RTCRtpSender': the number of encodings cannot change.",
+      );
+    }
+    const converted: EncodingParameters[] = [];
+    for (const entry of rawEncodings as unknown[]) {
+      converted.push(convertEncoding(entry));
+    }
+    this.__encodings = converted;
+  }
+}
+
+let trackCounter = 0;
+
+export class RTCRtpReceiver {
+  readonly __kind: string;
+  readonly track: { kind: string; id: string; readyState: string; stop: () => void };
+
+  constructor(kind: string) {
+    this.__kind = kind;
+    trackCounter += 1;
+    const track = {
+      kind,
+      id: `zip-track-${kind}-${trackCounter}`,
+      readyState: 'live',
+      stop: () => {
+        track.readyState = 'ended';
+      },
+    };
+    this.track = track;
+  }
+}
+
+export class RTCRtpTransceiver {
+  readonly sender: RTCRtpSender;
+  readonly receiver: RTCRtpReceiver;
+  readonly kind: string;
+  readonly mid: string;
+  direction: string;
+  currentDirection: string | null;
+
+  constructor(
+    kind: string,
+    mid: string,
+    sender: RTCRtpSender,
+    receiver: RTCRtpReceiver,
+    direction: string,
+  ) {
+    this.kind = kind;
+    this.mid = mid;
+    this.sender = sender;
+    this.receiver = receiver;
+    this.direction = direction;
+    this.currentDirection = null;
+  }
+}

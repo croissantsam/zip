@@ -131,6 +131,18 @@ Zip is in development. These gaps are work in progress, not technical debt.
   realm pump on real time. The `webrtc/` interface tests that compose this
   transport under `RTCPeerConnection` stay in `webrtc/` and its expectation
   file.
+
+- `webrtc-priority/` passes its two test files (9 tests) through the minimal
+  `RTCPeerConnection` of `zip-js/src/webrtc/`. That object is limited to
+  loopback offer/answer signaling over private SDP lines
+  (`a=zip-encoding:`, `a=zip-datachannel:`), in-band data-channel configuration
+  and RTP sender parameters. It has no media transport, DTLS, SRTP, ICE
+  gathering on the peer connection, `pranswer`, renegotiation, rollback after an
+  answer or `RTCRtpSender.track`, and it has no WebIDL metadata for
+  `idlharness`. `RTCDataChannel.priority`, `RTCDataChannelInit.priority`,
+  `RTCRtpEncodingParameters.priority` (default `low`) and `networkPriority`
+  follow `webrtc-priority.idl`. The rest of `webrtc/` and the other WebRTC
+  extension areas keep their own expectation files and plans.
 - Every area with a run now has its own expectation file, so no top-level
   WPT area is left `Not run`.
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`

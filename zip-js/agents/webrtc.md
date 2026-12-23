@@ -4,15 +4,25 @@
 
 ## Surface
 
-`src/webrtc/` holds the `RTCIceTransport` extension from `webrtc-ice.idl` and
-the `RTCIceCandidate` constructor from `webrtc.idl`:
+`src/webrtc/` holds the `RTCIceTransport` extension from `webrtc-ice.idl`, the
+`RTCIceCandidate` constructor from `webrtc.idl`, and the minimal
+`RTCPeerConnection` that the `webrtc-priority/` cases drive:
 
 - `ice.ts` — the `RTCIceTransport` class, `gather()`, `start()`,
   `addRemoteCandidate()`, `stop()`, the `EventTarget` handlers and the
   microtask event queue.
 - `candidate.ts` — `RTCIceCandidate` and its parsed attributes.
 - `support.ts` — candidate parsing and encoding, ICE-character validation,
+  the `RTCPriorityType` conversion, unsigned-number and double conversion,
   handler attributes and `DOMException` helpers.
+- `peer.ts` — `RTCPeerConnection`: loopback offer/answer signaling, data-channel
+  in-band negotiation and the remote `datachannel` event.
+- `datachannel.ts` — `RTCDataChannel`, its configuration and the read-only
+  `priority` getter.
+- `rtp.ts` — `RTCRtpSender`, `RTCRtpReceiver`, `RTCRtpTransceiver` and the
+  `RTCRtpEncodingParameters` conversion with `priority` and `networkPriority`.
+- `sdp.ts` — the private loopback SDP lines (`a=zip-encoding:` and
+  `a=zip-datachannel:`) and their parser.
 - `bridge.rs` — the host bridge functions and the event pump.
 - `types.rs` — `IceBridge`, `IceCandidate`, `IceParameters` and `IceEvent`.
 
@@ -43,3 +53,13 @@ STUN Binding checks between transports in the same process and in-band role
 conflict. It does not cover IPv6 candidates, STUN/TURN server gathering, TURN
 relay, peer-reflexive candidates, check retransmission or media. The WebIDL
 metadata for `RTCIceTransport` is not registered with the bindings helper yet.
+
+`RTCPeerConnection` covers only what the two `webrtc-priority/` files drive. It
+signals on a private loopback SDP (`a=zip-encoding:`, `a=zip-datachannel:`), not
+on JSEP SDP. It has no media transport, no DTLS or SRTP, no ICE gathering on the
+peer connection, no `pranswer`, no renegotiation, no rollback after an answer and
+no `RTCRtpSender.track`. `RTCDataChannel.priority`, `RTCDataChannelInit.priority`,
+`RTCRtpEncodingParameters.priority` (default `low`) and `networkPriority` follow
+`webrtc-priority.idl`; an invalid enum value throws `TypeError`. The WebIDL
+metadata for the peer connection objects is not registered with the bindings
+helper yet, so `idlharness` still rejects them.
