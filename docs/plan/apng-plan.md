@@ -18,6 +18,11 @@ is involved.
 
 ## Status
 
+**Closed on 2026-12-23.** Both scopes reach their target; no work remains in
+this plan. The remaining APNG-dependent work (CSS `image-animation` and the
+APNG largest-contentful-paint case) is in
+[`apng-100-plan.md`](apng-100-plan.md).
+
 Done on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
 
 - `apng/` passes whole (**2 test files: 2 pass, 0 fail, 0 skip, 0
@@ -27,9 +32,10 @@ Done on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
 - `png/apng/` passes all **29 reftests** (0 fail, 0 skip). The 8
   `png/apng/manual/` files have no reftest link or testharness script, so they
   are outside the recorded test files and stay manual skips in the harness
-  result. `png/` as a whole is **65 test files: 31 pass, 34 fail, 0 skip**
-  (the 2 `png/errors/` reftests now pass; `cICP-wins.html` and the 29
-  `png/progressive/` reftests are recorded failures of the reftest runner).
+  result. `png/` as a whole passes whole: **65 test files: 65 pass, 0 fail, 0
+  skip** in the current record (`docs/conformance/png.md`), after the
+  `png/errors/`, `png/cICP-wins.html` and `png/progressive/` reftests passed
+  in later work.
 - The APNG frame model lives in `zip-paint/src/decode/png_animation.rs` over
   the existing `png` 0.17.16 crate (chunk scan, default image rule, blend and
   dispose, delay, play count, cICP Display P3 to sRGB, the three caps) and

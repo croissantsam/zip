@@ -28,7 +28,10 @@ Zip is in development. These gaps are work in progress, not technical debt.
   loop; the frame comes from the page time the host passes to
   `Page::render_at`.
 
-- APNG (`apng/` and `png/apng/`): the `png` crate parses the `acTL`, `fcTL`
+- APNG (`apng/` and `png/apng/`): both scopes pass whole in the current
+  record (`docs/conformance/apng.md`, `docs/conformance/png.md`): `apng/` is
+  2 of 2 test files, and the 29 automated `png/apng/` reftests pass. The
+  `png` crate parses the `acTL`, `fcTL`
   and `fdAT` chunks and returns raw subframes; `zip-paint` composes them with
   the blend and dispose ops, delays, play count and a `cICP` Display P3 to sRGB
   conversion. The caps are 1,024 frames, a 16,777,216 pixel canvas and
@@ -41,7 +44,10 @@ Zip is in development. These gaps are work in progress, not technical debt.
   resting frame after a 1.3-5 s wait, not intermediate frames; malformed APNG
   files have no pinned case beyond the chunk ordering one. The engine has no
   real-time animation loop; the frame comes from the page time the host passes
-  to `Page::render_at`.
+  to `Page::render_at`. The remaining APNG-dependent work (CSS
+  `image-animation` and `:animated-image` in `css/css-image-animation`, and
+  the APNG `largest-contentful-paint` case) is planned in
+  [`../plan/apng-100-plan.md`](../plan/apng-100-plan.md).
 
 - PNG (`png/`): all 65 recorded test files pass. Still PNG files apply the
   same `cICP` Display P3 to sRGB conversion as APNG frames, and ignore iCCP
