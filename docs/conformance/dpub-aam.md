@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-40 test files: 0 pass, 40 fail, 0 skip, 0 not run. Remaining: 40 (0.1 % of all remaining).
+40 test files: 1 pass, 0 fail, 39 skip, 0 not run. Remaining: 39 (0.1 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -12,9 +12,9 @@ From `target/wpt.dpub-aam.results` (the last full area run). Each scope runs alo
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `dpub-aam/manual` | 39 | 0 | 39 | 0 |
-| `dpub-aam/role` | 1 | 0 | 1 | 0 |
-| **Total** | **40** | **0** | **40** | **0** |
+| `dpub-aam/manual` | 39 | 0 | 0 | 39 |
+| `dpub-aam/role` | 1 | 1 | 0 | 0 |
+| **Total** | **40** | **1** | **0** | **39** |
 
 ## Commands
 

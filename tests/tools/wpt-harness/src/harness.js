@@ -1653,7 +1653,8 @@
         'doc-errata': true, 'doc-example': true, 'doc-footnote': true,
         'doc-foreword': true, 'doc-glossary': true, 'doc-glossref': true,
         'doc-index': true, 'doc-introduction': true, 'doc-noteref': true,
-        'doc-notice': true, 'doc-pagebreak': true, 'doc-pagelist': true,
+        'doc-notice': true, 'doc-pagebreak': true, 'doc-pagefooter': true,
+        'doc-pageheader': true, 'doc-pagelist': true,
         'doc-part': true, 'doc-preface': true, 'doc-prologue': true,
         'doc-pullquote': true, 'doc-qna': true, 'doc-subtitle': true,
         'doc-tip': true, 'doc-toc': true

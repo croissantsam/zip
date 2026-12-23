@@ -14,6 +14,11 @@ Zip is in development. These gaps are work in progress, not technical debt.
   manual files (ATK, AXAPI, IAccessible2 and UIA roles for
   `graphics-document`, `graphics-object` and `graphics-symbol`) are skips with
   the manual reason, and their mappings cannot be verified by a headless run.
+  The same holds for the 39 `dpub-aam/manual/` files, which check the ATK,
+  AXAPI, IAccessible2 and UIA mappings of the DPUB `doc-*` roles, and for
+  `dpub-aria/inuse-manual.html`, which needs a person to paste markup and click
+  a button; the pinned suite has no automated DPUB-ARIA role-usage case
+  outside the computed-role bridge.
 
 - `PaymentRequest` exists for construction and payment method identifier
   validation only (`payment-method-id/`). `show`, `abort`, `canMakePayment`,
