@@ -619,3 +619,17 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   containers: 887 of the 958 same-color skips are paint-gap skips, and 71 are
   honest blank pairs. No pass, fail or skip count moves. The queue with the
   split is in `target/css-queue/queue.md`.
+
+- CSS testharness baseline (2026-12-22, commit `fe7a868`): a full
+  `zip-wpt-harness css` run with the release binary rebuilt at the current
+  HEAD gives 8,871 testharness files: 1,411 pass, 6,950 fail and 510 skip
+  (508 manual tests, 2 worker runtime). The earlier full run had used a binary
+  built before the `zip-style` commits of 22:19 to 22:43, which moved 19
+  files. `wpt.css.expectations` is synced from the fresh run: 85 stale pass
+  entries removed, 17 new failures and 508 skips added (7,831 entries), and
+  `zip-conformance compare --complete` and `check` pass. The 17 new failures
+  sit in parsing and computed style (`css-animations/parsing`,
+  `css-gaps/parsing`, `css-logical/parsing`, `css-scroll-snap/parsing`,
+  `css-text/parsing`, `css-cascade/revert-val-005`) and still need a cause
+  check. The 364 `skip` entries that stay in the file are files the runner
+  now calls "not a testharness test".
