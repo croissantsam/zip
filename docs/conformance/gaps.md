@@ -22,6 +22,19 @@ Zip is in development. These gaps are work in progress, not technical debt.
   168 `core-aam/manual/`, 159 `accname/manual/` and 233 `wai-aria/manual/`
   files, which are skips with the manual reason.
 
+- `annotation-protocol/` is a manual conformance kit for Web Annotation
+  servers and clients, not a browser feature. `files/index.html` is a fixture
+  page whose `Link` header advertises the annotation service for external
+  clients; `server/server-manual.html` needs a person to enter a container URL
+  and an annotation URL and click Go, then it tests that external
+  CORS-enabled server over XHR. The upstream reference server
+  (`tools/protocol-server.py`, Python 2) is not run by Zip, and there is no
+  WebDriver bridge to fill the form. Both files are manual or support skips.
+  `annotation-model/` (7 files) and `annotation-vocab/` (6 files) are the same
+  kind of manual test: each page expects a person to paste or load a Web
+  Annotation JSON-LD document in a form and judge the result, so all 13 are
+  manual skips too.
+
 - `PaymentRequest` exists for construction and payment method identifier
   validation only (`payment-method-id/`). `show`, `abort`, `canMakePayment`,
   `id`, the shipping attributes, `onpaymentmethodchange`, `PaymentResponse`,
