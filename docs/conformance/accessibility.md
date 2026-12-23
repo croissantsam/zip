@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-1 test files: 0 pass, 1 fail, 0 skip, 0 not run. Remaining: 1 (0.0 % of all remaining).
+1 test files: 1 pass, 0 fail, 0 skip, 0 not run. Remaining: 0 (0.0 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -12,9 +12,9 @@ From `target/wpt.accessibility.results` (the last full area run). Each scope run
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `accessibility/` | 1 | 0 | 1 | 0 |
-| `accessibility/crashtests` | 59 | 0 | 0 | 59 |
-| **Total** | **60** | **0** | **1** | **59** |
+| `accessibility/` | 1 | 1 | 0 | 0 |
+| `accessibility/crashtests` | 59 | 57 | 2 | 0 |
+| **Total** | **60** | **58** | **2** | **0** |
 
 ## Commands
 

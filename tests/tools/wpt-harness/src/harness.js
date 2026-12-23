@@ -56,7 +56,8 @@
     firstFailure: null,
     allFailures: [],
     harnessLoaded: false,
-    harnessStatus: -1
+    harnessStatus: -1,
+    crashTest: false
   };
 
   if (!('self' in globalThis)) globalThis.self = globalThis;
@@ -1787,30 +1788,45 @@
       // the element, as a browser does for a WebDriver click.
       driver.click = function (element) {
         return Promise.resolve().then(function () {
-          if (element !== null && element !== undefined) {
+                    if (element !== null && element !== undefined) {
             var center = centerOf(element);
-            activateTransiently();
-            if (element.nodeType === 1) {
-              var focusable = element.localName === 'input' ||
-                element.localName === 'textarea' || element.localName === 'select' ||
-                element.localName === 'button' || element.localName === 'iframe' ||
-                element.localName === 'summary' ||
-                (element.localName === 'a' && element.hasAttribute('href')) ||
-                (element.hasAttribute && (element.hasAttribute('tabindex') ||
-                  element.hasAttribute('contenteditable')));
-              if (focusable && typeof element.focus === 'function') {
-                windowState(globalThis).focusFromPointer = true;
-                try { element.focus(); } finally { windowState(globalThis).focusFromPointer = false; }
+            // The bindings lay nothing out, so the center of an HTML ancestor
+            // can land on its SVG child. Use the SVG hit under that point, as
+            // `pointerMove` does: a click on the viewport reaches the shape
+            // that covers it.
+            var target = element;
+            if (typeof document.elementFromPoint === 'function') {
+              var pointHit = document.elementFromPoint(center[0], center[1]);
+              if (pointHit !== null && pointHit !== undefined &&
+                  pointHit.namespaceURI === 'http://www.w3.org/2000/svg' &&
+                  typeof element.contains === 'function' && element.contains(pointHit)) {
+                target = pointHit;
               }
             }
-            windowState(globalThis).activePointerTarget = element;
-            dispatch(element, mouseEvent('pointerdown', center[0], center[1], 0, 1));
-            dispatch(element, mouseEvent('mousedown', center[0], center[1], 0, 1));
-            dispatch(element, mouseEvent('pointerup', center[0], center[1], 0, 0));
-            dispatch(element, mouseEvent('mouseup', center[0], center[1], 0, 0));
+            activateTransiently();
+            if (target.nodeType === 1) {
+              var focusable = target.localName === 'input' ||
+                target.localName === 'textarea' ||
+                target.localName === 'select' ||
+                target.localName === 'button' ||
+                target.localName === 'iframe' ||
+                target.localName === 'summary' ||
+                (target.localName === 'a' && target.hasAttribute('href')) ||
+                (target.hasAttribute && (target.hasAttribute('tabindex') ||
+                  target.hasAttribute('contenteditable')));
+              if (focusable && typeof target.focus === 'function') {
+                windowState(globalThis).focusFromPointer = true;
+                try { target.focus(); } finally { windowState(globalThis).focusFromPointer = false; }
+              }
+            }
+            windowState(globalThis).activePointerTarget = target;
+            dispatch(target, mouseEvent('pointerdown', center[0], center[1], 0, 1));
+            dispatch(target, mouseEvent('mousedown', center[0], center[1], 0, 1));
+            dispatch(target, mouseEvent('pointerup', center[0], center[1], 0, 0));
+            dispatch(target, mouseEvent('mouseup', center[0], center[1], 0, 0));
             windowState(globalThis).userInitiatedClick = true;
             try {
-              dispatch(element, mouseEvent('click', center[0], center[1], 0, 0));
+              dispatch(target, mouseEvent('click', center[0], center[1], 0, 0));
             } finally {
               windowState(globalThis).userInitiatedClick = false;
               windowState(globalThis).activePointerTarget = null;
@@ -1940,6 +1956,36 @@
     scriptError: function (message) {
       state.scriptErrors.push(String(message));
       recordFailure('script: ' + message);
+    },
+
+    // A crashtest document has no testharness: it passes when its scripts run
+    // and its `test-wait` class clears without a script error. The parser and
+    // the streaming scripts report their failures through `__zipHarness`.
+    crashtest: function () {
+      state.crashTest = true;
+      globalThis.__zipHarness = {
+        scriptError: function (message) {
+          state.scriptErrors.push(String(message));
+          recordFailure('script: ' + message);
+        }
+      };
+    },
+
+    // `1` once the crashtest document no longer asks the harness to wait, `0`
+    // while its `test-wait` class is still on the root element.
+    crashDone: function () {
+      if (state.crashTest !== true) return '0';
+      var document = globalThis.document;
+      if (document === null || document === undefined) return '1';
+      var root = document.documentElement;
+      if (root === null || root === undefined) return '1';
+      var className = '';
+      try { className = String(root.className || ''); } catch (error) {}
+      var tokens = className.split(/[\t\n\f\r ]+/);
+      for (var index = 0; index < tokens.length; index += 1) {
+        if (tokens[index] === 'test-wait') return '0';
+      }
+      return '1';
     },
 
     load: function () {

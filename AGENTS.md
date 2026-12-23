@@ -106,6 +106,10 @@ cargo run -p zip-wpt-reftest -- --filter mathml --out target/wpt.mathml-reftest.
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.mathml-reftest.expectations \
   --results target/wpt.mathml-reftest.results --complete
+cargo run -p zip-wpt-reftest -- --filter gif --out target/wpt.gif-reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.gif-reftest.expectations \
+  --results target/wpt.gif-reftest.results --complete
 cargo run -p zip-wpt-reftest -- --filter webvtt --out target/wpt.webvtt-reftest.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.webvtt-reftest.expectations \

@@ -68,6 +68,14 @@ cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.mathml-reftest.expectations \
   --results target/wpt.mathml-reftest.results --complete
 
+# Part 2d-bis: the gif reftest, then compare. `zip-wpt-reftest` owns the one
+# file of the area; `tests/tools/run-subdir.sh gif/` runs it the same way.
+cargo run -p zip-wpt-reftest -- --filter gif \
+  --out target/wpt.gif.reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.gif-reftest.expectations \
+  --results target/wpt.gif.reftest.results --complete
+
 # Part 2e: the eight area harnesses, then compare.
 for area in svg referrer-policy content-security-policy mixed-content \
   service-workers shadow-dom navigation-api webvtt; do

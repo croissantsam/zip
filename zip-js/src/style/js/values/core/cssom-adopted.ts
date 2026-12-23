@@ -4,13 +4,53 @@ import { CSSStyleSheet, styleSheetFor } from './stylesheets';
 
 var ADOPTED = new WeakMap<object, object[]>();
 
+// One view of the adopted styles, as an array that stays open to own
+// properties. A write of an index or of `length` changes the underlying list
+// and asks for a new style pass; other own properties stay on the array.
+function observableSheets(owner: object, list: object[]): object[] {
+  var target = list.slice();
+  function sync(): void {
+    ADOPTED.set(owner, Array.prototype.slice.call(target) as object[]);
+    S.CSSOM_EPOCH += 1;
+  }
+  // A null prototype keeps the handler from offering inherited traps, such as
+  // a `getPrototypeOf` property added to `Object.prototype`.
+  var handler: ProxyHandler<object[]> = Object.create(null) as ProxyHandler<object[]>;
+  handler.set = function (array: object[], key: string | symbol, value: unknown, receiver: object) {
+    var indexed = typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key) ? Number(key) : null;
+    if (key === 'length' || indexed !== null) {
+      var ok = Reflect.set(array, key, value, array);
+      if (ok) sync();
+      return ok;
+    }
+    return Reflect.set(array, key, value, receiver);
+  };
+  handler.defineProperty = function (
+    array: object[],
+    key: string | symbol,
+    descriptor: PropertyDescriptor,
+  ) {
+    var ok = Reflect.defineProperty(array, key, descriptor);
+    if (ok && (key === 'length' || (typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key)))) {
+      sync();
+    }
+    return ok;
+  };
+  handler.deleteProperty = function (array: object[], key: string | symbol) {
+    var ok = Reflect.deleteProperty(array, key);
+    if (ok && typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key)) sync();
+    return ok;
+  };
+  return new Proxy(target, handler) as object[];
+}
+
 export function adoptedGetter(this: object): object[] {
   var list = ADOPTED.get(this);
   if (list === undefined) {
     list = [];
     ADOPTED.set(this, list);
   }
-  return Object.freeze(list.slice()) as object[];
+  return observableSheets(this, list);
 }
 
 function adoptedSetter(this: object, value: unknown): void {

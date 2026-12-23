@@ -9,6 +9,7 @@ use crate::RgbaImage;
 
 mod gif;
 use gif::decode_gif;
+pub use gif::{GifAnimation, decode_gif_animation};
 
 /// Decodes one image file into an RGBA canvas.
 ///

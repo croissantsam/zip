@@ -17,7 +17,7 @@ use super::bindings::{error, string};
 use crate::ScriptError;
 use std::cell::{Cell, RefCell};
 use v8::{
-    Function, Global, IndexedPropertyHandlerConfiguration, Intercepted, Local, Name,
+    Boolean, Function, Global, IndexedPropertyHandlerConfiguration, Intercepted, Local, Name,
     NamedPropertyHandlerConfiguration, ObjectTemplate, PinScope, PropertyCallbackArguments,
     ReturnValue, Value,
 };
@@ -196,6 +196,7 @@ pub(crate) fn prepare<'s, 'i>(scope: &mut PinScope<'s, 'i, ()>) -> Local<'s, Obj
     // function of the test harness.
     let configuration = NamedPropertyHandlerConfiguration::new()
         .getter(named_getter)
+        .deleter(named_deleter)
         .flags(v8::PropertyHandlerFlags::NON_MASKING);
     template.set_named_property_handler(configuration);
     // `window[0]` is an index, and V8 sends an index to the indexed handler
@@ -254,6 +255,26 @@ fn named_getter(
     resolve(scope, name, context, return_value)
 }
 
+/// Records the deletion of an absent global name, so a lazy domain does not
+/// define it later. The deletion itself succeeds, as for a missing property.
+fn named_deleter(
+    scope: &mut PinScope<'_, '_>,
+    name: Local<'_, Name>,
+    _arguments: PropertyCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Boolean>,
+) -> Intercepted {
+    if !name.is_string() {
+        return Intercepted::kNo;
+    }
+    let key = name.to_rust_string_lossy(scope);
+    if key.starts_with("__zip") {
+        return Intercepted::kNo;
+    }
+    crate::js_modules::mark_global_deleted(scope, &key);
+    return_value.set_bool(true);
+    Intercepted::kYes
+}
+
 /// Answers one index of the global through the child windows.
 ///
 /// V8 asks this handler for `window[0]` because the key is an array index, and
@@ -303,6 +324,9 @@ fn resolve_text(
         return Intercepted::kNo;
     }
     let target = context.unwrap_or_else(|| scope.get_current_context());
+    if crate::js_modules::global_deleted_in(scope, target, key) {
+        return Intercepted::kNo;
+    }
     let global = target.global(scope);
     if let Some(result) = crate::js_modules::run_lazy_in_context(scope, target, key) {
         if result.is_ok()

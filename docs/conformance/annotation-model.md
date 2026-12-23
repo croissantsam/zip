@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-7 test files: 0 pass, 7 fail, 0 skip, 0 not run. Remaining: 7 (0.0 % of all remaining).
+7 test files: 0 pass, 0 fail, 7 skip, 0 not run. Remaining: 7 (0.0 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -12,9 +12,9 @@ From `target/wpt.annotation-model.results` (the last full area run). Each scope 
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `annotation-model/annotations` | 3 | 0 | 3 | 0 |
-| `annotation-model/collections` | 4 | 0 | 4 | 0 |
-| **Total** | **7** | **0** | **7** | **0** |
+| `annotation-model/annotations` | 3 | 0 | 0 | 3 |
+| `annotation-model/collections` | 4 | 0 | 0 | 4 |
+| **Total** | **7** | **0** | **0** | **7** |
 
 ## Commands
 

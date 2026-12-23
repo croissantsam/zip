@@ -334,3 +334,29 @@ conformance pages at the end.
   48 files and 445 of 511 checks.
 - Next: `constructors` (6 fails), `current-realm` (18), iterators are done,
   `window-named-properties-object` (10), `legacy-platform-object` last cases.
+
+
+## Status after the fifth pass (2026-12-23)
+
+- `constructors.html` passes 15/15: a `DOMParser` object takes the prototype
+  of `NewTarget`, and a bad prototype falls back to the interface prototype of
+  the realm of `NewTarget`; `__zipRealmGlobalOf` follows proxies to their
+  target.
+- `interface-object.html` passes 4/4: a deleted absent global name stays
+  deleted, and a lazy domain does not define it again (a deleter on the global
+  handler records the name per context).
+- The `WindowProperties` named properties object is now the prototype of
+  `Window.prototype`, with the `WindowProperties` class string. The 2 class
+  string checks pass.
+- `Image` is installed as a legacy factory even when the canvas domain installs
+  with no document, and it handles `NewTarget` for subclasses (the test passes).
+- `adoptedStyleSheets` returns an `ObservableArray` proxy with own keys and live
+  index and `length` updates; both observable array files pass. The proxy
+  handler has a null prototype so its internals do not leak.
+- Full `webidl/` run: 48 files, 33 pass, 13 fail, 2 skip; 511 checks, 458 pass,
+  53 fail. The official page score is 18 of 28 test files (18 pass, 10 fail,
+  0 skip, 0 not run).
+- Remaining: `window-named-properties-object` internal methods, `current-realm`
+  and cross-realm files, `DefineOwnProperty` and `GetOwnProperty`,
+  `attributes-accessors-unique-function-objects`, `global-immutable-prototype`,
+  `allow-shared` and `allow-resizable`.

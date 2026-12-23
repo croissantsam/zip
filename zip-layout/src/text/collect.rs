@@ -180,6 +180,28 @@ pub(super) fn collect(
         *pending = Pending::default();
         return;
     }
+    if super::control::is_widget(document, node) {
+        let (child_style, _) = resolve(computed, style, size_text, fonts);
+        *first = None;
+        if let Some(control) = Control::read_widget(walk, node, child_style, computed) {
+            pending.flush_boundary(tokens);
+            if child_style.left_margin != 0.0 {
+                tokens.push(Token::Edge {
+                    style: child_style,
+                    width: child_style.left_margin,
+                });
+            }
+            tokens.push(Token::Control(Box::new(control)));
+            if child_style.right_margin != 0.0 {
+                tokens.push(Token::Edge {
+                    style: child_style,
+                    width: child_style.right_margin,
+                });
+            }
+            *pending = Pending::default();
+        }
+        return;
+    }
     if crate::image::is_image_element(document, node)
         && crate::float::side(computed).is_none()
         && !computed

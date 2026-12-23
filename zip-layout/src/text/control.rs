@@ -1,19 +1,23 @@
-//! The box of a `textarea` control in the text pass.
+//! The box of a form control in the text pass.
 //!
-//! A `textarea` is a form control, not inline text: its content is its own
-//! text, laid out inside a box of its declared size, or of `cols` columns by
-//! `rows` rows when the page declares no size. The box is an inline-level box,
-//! so it takes its room in the line it stands in, and it carries its own
-//! border, padding and alignment.
+//! A form control is not inline text: its content is its own box, laid out in
+//! a box of its declared size, or of its intrinsic size when the page declares
+//! none. The box is an inline-level box, so it takes its room in the line it
+//! stands in, and it carries its own border, padding and alignment.
+//!
+//! `textarea` takes its text from its children and its default size from
+//! `cols` by `rows`. The fallback widgets (`checkbox` and `radio` inputs, a
+//! `color` input, `meter` and `progress`) take a fixed intrinsic size and hold
+//! no text.
 
 use super::collect::{Pending, Token, Walk, append};
 use super::style::{Alignment, TextStyle, alignment, is_rtl};
 use crate::font::FontSet;
 use crate::types::InlinePaint;
-use zip_dom::NodeId;
+use zip_dom::{Document, NodeId};
 use zip_style::{ComputedStyle, PropertyId};
 
-/// A `textarea` control placed in the inline content of a block.
+/// A form control placed in the inline content of a block.
 #[derive(Clone, Debug)]
 pub(crate) struct Control {
     /// Style of the text inside the control.
@@ -34,8 +38,60 @@ pub(crate) struct Control {
     clips: bool,
 }
 
+/// The intrinsic content box of one control the text pass paints.
+///
+/// The engine has no native widget appearance yet, so these controls fall back
+/// to a box of a fixed size: a checkbox and a radio button are a square, a
+/// colour well a small rectangle, a meter a short bar and a progress a long
+/// one. Text fields, range sliders and file inputs keep their previous
+/// rendering until their own size and text rules land.
+fn widget_intrinsic(document: &Document, node: NodeId) -> Option<(f32, f32)> {
+    let element = document.node(node)?.data().as_element()?;
+    let tag = element.qualified_name();
+    if tag.eq_ignore_ascii_case("input") {
+        let kind = element
+            .attributes()
+            .iter()
+            .find(|attribute| attribute.name().eq_ignore_ascii_case("type"))
+            .map(|attribute| attribute.value().trim().to_ascii_lowercase())
+            .unwrap_or_default();
+        return match kind.as_str() {
+            "checkbox" | "radio" => Some((13.0, 13.0)),
+            "color" => Some((44.0, 23.0)),
+            _ => None,
+        };
+    }
+    if tag.eq_ignore_ascii_case("meter") {
+        Some((80.0, 16.0))
+    } else if tag.eq_ignore_ascii_case("progress") {
+        Some((160.0, 16.0))
+    } else {
+        None
+    }
+}
+
+/// Reports whether a node is a control the text pass paints.
+pub(super) fn is_widget(document: &Document, node: NodeId) -> bool {
+    widget_intrinsic(document, node).is_some()
+}
+
+/// Reads the declared height of a control.
+///
+/// The text pass does not know the height of its containing block, so a
+/// percentage height counts as `auto`: the control then takes its intrinsic
+/// height, as CSS says for an unresolvable percentage. Only an absolute length
+/// and a viewport unit resolve here.
+fn declared_height(computed: Option<&ComputedStyle<'_>>) -> Option<f32> {
+    match crate::length(computed, PropertyId::Height)? {
+        crate::Length::Px(value) if value.is_finite() => Some(value.max(0.0)),
+        crate::Length::Calc { px, percent: 0.0 } => Some(px.max(0.0)),
+        crate::Length::Viewport { .. } => crate::length_px(computed, PropertyId::Height, 0.0),
+        _ => None,
+    }
+}
+
 impl Control {
-    /// Reads the box of one control.
+    /// Reads the box of one `textarea`.
     ///
     /// A declared `width` or `height` wins, against `base` for a percentage;
     /// without one the control is `cols` characters wide and `rows` lines tall,
@@ -50,17 +106,59 @@ impl Control {
         rows: f32,
         text: String,
     ) -> Self {
-        let document = walk.document;
-        let styles = walk.styles;
         let base = walk.base;
         let fonts = walk.fonts;
         let width = crate::length_px(computed, PropertyId::Width, base)
             .unwrap_or_else(|| cols.max(1.0) * style.glyph_width('0', fonts));
         let height = crate::length_px(computed, PropertyId::Height, base)
             .unwrap_or_else(|| rows.max(1.0) * style.line_height);
+        Self::build(walk, node, style, computed, width, height, text)
+    }
+
+    /// Reads the box of one fallback widget: a checkbox, a radio button, a
+    /// colour well, a meter or a progress bar.
+    ///
+    /// A declared width or an absolute height wins; otherwise the control
+    /// takes its intrinsic size. The box holds no text.
+    pub(super) fn read_widget(
+        walk: &Walk<'_, '_, '_>,
+        node: NodeId,
+        style: TextStyle,
+        computed: Option<&ComputedStyle<'_>>,
+    ) -> Option<Self> {
+        let (default_width, default_height) = widget_intrinsic(walk.document, node)?;
+        let width =
+            crate::length_px(computed, PropertyId::Width, walk.base).unwrap_or(default_width);
+        let height = declared_height(computed).unwrap_or(default_height);
+        Some(Self::build(
+            walk,
+            node,
+            style,
+            computed,
+            width,
+            height,
+            String::new(),
+        ))
+    }
+
+    /// Builds the control box from its content size and its inner text.
+    fn build(
+        walk: &Walk<'_, '_, '_>,
+        node: NodeId,
+        style: TextStyle,
+        computed: Option<&ComputedStyle<'_>>,
+        width: f32,
+        height: f32,
+        text: String,
+    ) -> Self {
+        let document = walk.document;
+        let styles = walk.styles;
         let rtl = is_rtl(document, styles, node);
         let clips = crate::clips(computed);
-        let paint = style.paint;
+        let paint = style.paint.map(|mut paint| {
+            paint.owner = node.get();
+            paint
+        });
         let mut inner = style;
         // The control paints its own box; its inner text must not paint a
         // second copy of the border and the background around every run.

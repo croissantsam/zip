@@ -87,8 +87,13 @@ case a reftest cannot catch on its own: two pages with the same wrong color.
 - The runner uses no network and no WebDriver. A page with a script runs it in
   the engine realm: inline and local external scripts, timers and
   `requestAnimationFrame` on a virtual clock, `load`, and a wait for the removal
-  of `reftest-wait`. A module script, a script that does not finish, or a page
-  that never releases `reftest-wait` keeps the `script` skip.
+  of `reftest-wait`. A pending timer due in a later frame keeps the clock
+  stepping until it fires, up to `MAX_FRAMES`; a page that still never
+  releases `reftest-wait` keeps the `script` skip. Once `reftest-wait` leaves,
+  the runner reads the page clock and paints at that page time through
+  `Page::render_at`, so a delayed screenshot sees an animated image at the
+  frame of the page time, not the first frame. A page with no script paints at
+  time 0.
 - The HTML parser of the `html5lib-parser` brick reads each case into a probe
   tree, so only a real `link` element counts. A link inside a comment, a style
   or a script is text, and a misspelled element such as one upstream `<line>`
