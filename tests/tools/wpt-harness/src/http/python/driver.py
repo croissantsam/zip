@@ -520,8 +520,9 @@ class Request:
         self.path = path
         self.query = query
         self.GET = MultiDict(_pairs(query.encode('latin-1')))
-        # A handler reads the URL in parts: a scheme and a host as text, a
-        # query as bytes. `content.py` answers on `request.url_parts.query`.
+        # A handler reads the URL in parts as `urlsplit` gives them: text.
+        # `parse_qs(request.url_parts.query)` and `isomorphic_encode` both
+        # take this text query.
         _head_target = target.partition('?')[0]
         if '://' in _head_target:
             _scheme, _, _rest = _head_target.partition('://')
@@ -545,7 +546,7 @@ class Request:
         self.client_address = ("127.0.0.1", client_port)
         self.url_parts = types.SimpleNamespace(
             scheme=_scheme, netloc=_netloc, path=_path,
-            query=query.encode('latin-1'), fragment='',
+            query=query, fragment='',
             hostname=_hostname, port=int(_port))
         content_type = self.headers.get(b"content-type", b"")
         self.POST = MultiDict(_post_pairs(body, content_type))

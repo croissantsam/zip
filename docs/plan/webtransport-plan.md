@@ -29,16 +29,16 @@ state, the shell and `zip-ffi` see nothing new.
 State on 2026-12-23 after the plan, from `docs/conformance/webtransport.md`
 (run of 2026-12-23 at pin `3d7a5a5`) and `wpt.webtransport.expectations`:
 
-- **47 files: 42 pass, 5 fail, 0 skip.** The whole-suite file score counts the
+- **47 files: 46 pass, 1 fail, 0 skip.** The whole-suite file score counts the
   two `.html` files: 2 pass (`in-removed-iframe`, `bidirectional-cancel-crash`).
-- 380 tests: 378 pass, 2 fail. `idlharness` and `idlharness-writer` pass
-  whole; datagrams, datagram sending, keying material, close and stream stats
-  pass or carry one concrete line.
-- Remaining 5 expectation lines:
-  1. **BFCache (4 files).** `back-forward-cache-*.window.js` time out at 20 s:
-     `RemoteContextHelper` and `assertBFCacheEligibility` need the
-     page-lifecycle page model. Owner `@page-lifecycle`.
-  2. **Stream stats (1 file).** `stream-stats.https.any.js`: 9 pass, 2 fail
+- 384 tests: 382 pass, 2 fail. `idlharness` and `idlharness-writer` pass
+  whole; datagrams, datagram sending, keying material, close, BFCache and
+  stream stats pass or carry one concrete line.
+- The 4 BFCache files pass: Python handlers now give
+  `request.url_parts.query` as text, as `urlsplit` does, so the
+  `RemoteContextHelper` executor page runs and its dispatcher messages flow.
+- Remaining expectation line:
+  1. **Stream stats (1 file).** `stream-stats.https.any.js`: 9 pass, 2 fail
      because `stats-data-transfer.py` is absent from upstream
      `webtransport/handlers` at pin `3d7a5a5` (404).
 - Server environment: `tests/tools/webtransport-python.sh` builds the pinned

@@ -314,6 +314,9 @@ runs promise jobs between steps and page network work advances.
   `lock` is a context manager that accepts `with stash.lock:` without a wait.
 - A handler can import `wptserve.handlers.json_handler`, the decorator that
   serializes its return value as JSON with `Content-Type` and `Content-Length`.
+- `request.url_parts` follows `urllib.parse.urlsplit` on the text URL, so
+  `request.url_parts.query` is text: `parse_qs(request.url_parts.query)` and
+  `isomorphic_encode(request.url_parts.query)` both work in a handler.
 - The server listens on two loopback HTTP ports and two loopback HTTPS ports.
   `{{ports[http][0]}}` and `{{ports[http][1]}}` name the HTTP ports, and
   `{{ports[https][0]}}` and `{{ports[https][1]}}` name the HTTPS ports. The
