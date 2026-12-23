@@ -12,17 +12,24 @@ engine crate, `zip-ffi` surface or shell code is involved.
 
 ## Status
 
-Done on 2026-12-23 at pin `3d7a5a5`: phases 0 to 2, and Phase 3 on the same
-day. Phase 3 committed the record sync on the working branch with a record-only
-commit (the annotation expectation, area page, plan and gaps entry). The
-global table in `docs/conformance/README.md` was left to the combined record
-sync of the other pending areas, because its diff mixes their counts with this
-one. A fresh
+Done on 2026-12-23 at pin `3d7a5a5`: phases 0 to 2, Phase 3 and Phase 5 on
+the same day. Phase 3 committed the record sync on the working branch with a
+record-only commit (the annotation expectation, area page, plan and gaps
+entry). The global table in `docs/conformance/README.md` was left to the
+combined record sync of the other pending areas, because its diff mixes their
+counts with this one. A fresh
 `annotation-protocol/` run reports `files/index.html` as `skip ... not a testharness test` and
 `server/server-manual.html` as `skip ... manual test: needs a user` (0 tests). The expectation file has no `fail` line, the area
-compare with `--complete` is green, the area page and global table show 0
-pass, 0 fail, 1 manual skip as the score, and `gaps.md` records the manual
-limit. No engine, `zip-js`, `zip-ffi`, shell or harness code changed.
+compare with `--complete` is green, the area page shows 0 pass, 0 fail, 1
+manual skip as the score, and `gaps.md` records the manual limit.
+
+Phase 5 was accepted by the user and added the opt-in diagnostic tool
+`zip-wpt-annotation` plus one public harness entry point,
+`run_diagnostic_page`. Against a local bounded annotation server the tool
+reports **45 tests, 45 passed, 0 failed, 0 timed out**; the WPT area record
+does not change (the page stays a manual skip, 0 pass, 0 fail, 1 skip). The
+suite path of the harness keeps the manual skip; the diagnostic entry is a
+separate explicit call. No engine, `zip-js`, `zip-ffi` or shell code changed.
 
 ## Where annotation-protocol stands
 
@@ -328,33 +335,36 @@ No code change unless a fresh run shows a drift.
 - Gate: area compare green, `zip-conformance check` green, area page and
   global table match the same results file.
 
-### Phase 5: a decision gate for optional automation
+### Phase 5: optional diagnostic automation (accepted and done)
 
-Open only if the project wants to exercise Zip's XHR, CORS and
-response-header path against a real Web Annotation Protocol server. This is a
-diagnostic tool, not a conformance pass: the WPT file stays a manual skip in
-the record and its outcome never enters the area score.
-
-Decision required before any code: an opt-in tool may fill the page's `#uri`
+The project accepted the decision: an opt-in tool may fill the page's `#uri`
 and `#annotation` fields and click `#endpoint-submit-button` outside the
-scored area run. If that decision is rejected, record it here and stop; do not
-add engine code.
+scored area run. This is a diagnostic, not a conformance pass: the WPT file
+stays a manual skip in the record and its outcome never enters the area score.
 
-- Local annotation server, in Rust under the test tooling (not the upstream
-  Python 2 `protocol-server.py`, which stays read-only): loopback HTTP with the
-  page's CORS headers, serving the fixtures under `files/annotations`, with
-  `GET`/`HEAD`/`OPTIONS`/`POST`/`PUT`/`DELETE` and `Prefer` minimal-container
-  handling, and a bounded in-memory annotation store. The server has a written
-  limit and answers only loopback.
-- Runner: a small tool (for example `zip-wpt-annotation`) that loads
-  `annotation-protocol/server/server-manual.html` in the harness realm, sets
-  the two inputs to the local server URLs, clicks Go, waits for the explicit
-  `done()`, and prints the 45 tests with their names and failures. Keep it
-  outside `tests/zip-expectations/` and the per-area results files.
-- Findings that show a Zip bug go through the normal rule: a generic WPT case
-  if one owns the behavior, else a gap in `docs/conformance/gaps.md` and the
-  expectation record of the owning area. Do not patch the engine to satisfy
-  the local server only.
-- Gate to stop: if the local server cannot satisfy the page, or the project
-  rejects form automation, write the decision in this plan and close the
-  phase. No change to the area score either way.
+- `tests/tools/wpt-annotation` (`zip-wpt-annotation`): starts a local server,
+  loads the page through `zip_wpt_harness::run_diagnostic_page`, fills the two
+  fields, clicks Go and prints the report. `run_diagnostic_page` is the one
+  harness entry point added for it; it runs a post-load script and skips the
+  generic manual skip only for this explicit call, never on a suite path.
+- The local annotation server runs HTTPS over loopback with the WPT test
+  certificate (`tools/certs/web-platform.test.pem`), so the page's SHOULD case
+  for HTTPS passes and the engine client trusts it through the suite CA. It
+  answers the container, the two pages and the annotation paths with the CORS
+  fields the page lists, `GET`/`HEAD`/`OPTIONS`/`POST`/`PUT`/`DELETE` and the
+  minimal-container response. It does not use or repair the upstream Python 2
+  `protocol-server.py`, which stays read-only. The store is bounded to 256
+  annotations, the request head to 64 KiB and the body to 256 KiB, and it
+  answers only on loopback.
+- Result of `cargo run -p zip-wpt-annotation`: **45 tests, 45 passed, 0
+  failed, 0 timed out**, exit 0. No engine or page-API bug showed up, so no
+  gap or expectation changed. `gaps.md` records that the tool is a diagnostic
+  only.
+- Limits: the tool is not a scored runner, writes no results file, and does
+  not change `tests/zip-expectations/wpt.annotation-protocol.expectations`.
+  The server is a fixed fixture: it does not validate annotation JSON-LD or
+  serve the `files/annotations/` fixtures, and it is not a Web Annotation
+  implementation.
+- If a later change makes a test fail, the finding follows the normal rule: a
+  generic WPT case if one owns the behavior, else a gap in
+  `docs/conformance/gaps.md` and the expectation record of the owning area.

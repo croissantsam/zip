@@ -22,6 +22,7 @@ pub(super) fn run_realm(
         network,
         images,
         deadline,
+        after_load,
     } = job;
     evaluate(realm, include_str!("../harness.js"))?;
     evaluate(
@@ -83,6 +84,9 @@ pub(super) fn run_realm(
         realm,
         "globalThis[Symbol.for('zip.window.state')].harness.load();",
     )?;
+    if let Some(script) = after_load {
+        evaluate(realm, script)?;
+    }
 
     const MAX_STEPS: usize = 50_000;
     // Turns with no timer, no response and no change in the test counts. A

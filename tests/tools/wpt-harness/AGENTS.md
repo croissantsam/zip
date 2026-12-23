@@ -33,6 +33,11 @@ runs promise jobs between steps and page network work advances.
   results file.
 - `HarnessServer`: the server alone, with `origin` and `second_origin`, so a
   client can read a handler or an `.asis` reply without a run.
+- `run_diagnostic_page(suite, path, after_load, file_time_limit)` and
+  `DiagnosticOutcome`: run one page with a script after its load event and
+  return its outcome plus the failure lines, for the opt-in
+  `zip-wpt-annotation` tool. Never called by a suite run and never written to
+  a results file.
 - `--serve`: the command line that starts `HarnessServer` and waits. It prints
   two origins and needs no directory.
 - `RunError`: typed start and read failures.

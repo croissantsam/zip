@@ -31,7 +31,11 @@ Zip is in development. These gaps are work in progress, not technical debt.
   and an annotation URL and click Go, then it tests that external
   CORS-enabled server over XHR. The upstream reference server
   (`tools/protocol-server.py`, Python 2) is not run by Zip, and there is no
-  WebDriver bridge to fill the form. Both files are manual or support skips.
+  WebDriver bridge to fill the form. `zip-wpt-annotation` is an opt-in
+  diagnostic outside the score: it starts a small local HTTPS annotation
+  server, fills the form, clicks Go and prints the page's report (45 tests).
+  It writes no expectation or results file, so both WPT files stay manual or
+  support skips in the record.
   `annotation-model/` (7 files) and `annotation-vocab/` (6 files) are the same
   kind of manual test: each page expects a person to paste or load a Web
   Annotation JSON-LD document in a form and judge the result, so all 13 are

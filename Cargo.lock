@@ -2030,6 +2030,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "zip-wpt-annotation"
+version = "0.1.0"
+dependencies = [
+ "rustls",
+ "zip-conformance",
+ "zip-wpt-harness",
+]
+
+[[package]]
 name = "zip-wpt-bench"
 version = "0.1.0"
 dependencies = [
