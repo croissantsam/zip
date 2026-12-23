@@ -1,3 +1,4 @@
+import AppKit
 import CZip
 import CoreGraphics
 import CoreText
@@ -113,6 +114,37 @@ final class ZipEngine {
         return event.kind == ZIP_EVENT_NONE ? nil : event
     }
 
+    /// Takes the next open color picker request of a page, or nil.
+    func nextColorPickerRequest(page: UInt64) -> UInt64? {
+        var request: UInt64 = 0
+        guard zip_engine_next_color_picker_request(handle, page, &request) == ZIP_STATUS_OK,
+            request != 0
+        else { return nil }
+        return request
+    }
+
+    /// Takes the next color picker dismissal of a page, or nil.
+    func nextColorPickerDismissal(page: UInt64) -> UInt64? {
+        var request: UInt64 = 0
+        guard zip_engine_next_color_picker_dismissal(handle, page, &request) == ZIP_STATUS_OK,
+            request != 0
+        else { return nil }
+        return request
+    }
+
+    /// Answers one color picker request: `hex` is `#rrggbb`, or nil on a dismissal.
+    func completeColorPicker(page: UInt64, request: UInt64, hex: String?) throws {
+        let status: ZipStatus
+        if let hex {
+            status = hex.withCString { pointer in
+                zip_engine_complete_color_picker(handle, page, request, pointer)
+            }
+        } else {
+            status = zip_engine_complete_color_picker(handle, page, request, nil)
+        }
+        guard status == ZIP_STATUS_OK else { throw failure(status) }
+    }
+
     func state(page: UInt64) -> ZipPageState? {
         var state = ZipPageState()
         guard zip_engine_page_state(handle, page, &state) == ZIP_STATUS_OK else { return nil }
@@ -217,6 +249,8 @@ final class BrowserModel: ObservableObject {
     private var familyFonts: [(family: String, data: Data)] = []
     private var context: UInt64 = 0
     private var timer: Timer?
+    /// The screen color samplers of open `EyeDropper` requests, by request key.
+    private var samplers: [String: NSColorSampler] = [:]
 
     var selectedTab: BrowserTab? {
         tabs.first { $0.id == selectedTabID }
@@ -547,9 +581,52 @@ final class BrowserModel: ObservableObject {
                 break
             }
         }
+        for tab in tabs {
+            pollColorPickers(page: tab.id)
+        }
         if let id = selectedTabID {
             refreshTab(page: id)
         }
+    }
+
+    /// Serves the `EyeDropper` requests of one tab with the system color
+    /// sampler, and answers a dismissed request.
+    private func pollColorPickers(page: UInt64) {
+        guard let engine else { return }
+        while let request = engine.nextColorPickerDismissal(page: page) {
+            samplers.removeValue(forKey: "\(page):\(request)")
+        }
+        while let request = engine.nextColorPickerRequest(page: page) {
+            let key = "\(page):\(request)"
+            let sampler = NSColorSampler()
+            samplers[key] = sampler
+            sampler.show { [weak self] color in
+                Task { @MainActor in
+                    let hex = color.flatMap { Self.sRGBHex($0) }
+                    self?.finishColorPicker(key: key, page: page, request: request, hex: hex)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func finishColorPicker(key: String, page: UInt64, request: UInt64, hex: String?) {
+        samplers.removeValue(forKey: key)
+        guard let engine else { return }
+        do {
+            try engine.completeColorPicker(page: page, request: request, hex: hex)
+        } catch {
+            // A request that the page already dismissed ignores the answer.
+        }
+    }
+
+    /// Formats a sampled color in sRGB as `#rrggbb`.
+    private static func sRGBHex(_ color: NSColor) -> String? {
+        guard let rgb = color.usingColorSpace(.sRGB) else { return nil }
+        let red = Int((rgb.redComponent * 255).rounded())
+        let green = Int((rgb.greenComponent * 255).rounded())
+        let blue = Int((rgb.blueComponent * 255).rounded())
+        return String(format: "#%02x%02x%02x", red, green, blue)
     }
 
     private func refreshTab(page: UInt64) {

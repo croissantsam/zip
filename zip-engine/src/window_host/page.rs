@@ -6,6 +6,58 @@ use crate::page::Page;
 use std::sync::Arc;
 
 impl Page {
+    /// Takes the `EyeDropper` color picker requests that the realm made.
+    ///
+    /// A realm cannot show a screen sampler, so `EyeDropper.open()` notes a
+    /// request with an identifier. A host that can sample a color reads them
+    /// here and answers through [`Page::complete_color_picker`]. A page with
+    /// no open realm has no request, and a page keeps at most 16 open
+    /// requests at once.
+    #[must_use]
+    pub fn take_color_picker_requests(&self) -> Vec<u64> {
+        self.window_host
+            .as_ref()
+            .map_or_else(Vec::new, |bridge| bridge.take_picker_requests())
+    }
+
+    /// Takes the color picker requests that `EyeDropper.open()` dismissed.
+    ///
+    /// These are the aborted requests of the realm, so the host can close a
+    /// picker it already opened. The page keeps at most 16 of them.
+    #[must_use]
+    pub fn take_color_picker_dismissals(&self) -> Vec<u64> {
+        self.window_host
+            .as_ref()
+            .map_or_else(Vec::new, |bridge| bridge.take_picker_dismissals())
+    }
+
+    /// Takes the oldest color picker request that the host has not seen yet.
+    #[must_use]
+    pub fn next_color_picker_request(&self) -> Option<u64> {
+        self.window_host
+            .as_ref()
+            .and_then(|bridge| bridge.pop_picker_request())
+    }
+
+    /// Takes the oldest color picker request that the page dismissed.
+    #[must_use]
+    pub fn next_color_picker_dismissal(&self) -> Option<u64> {
+        self.window_host
+            .as_ref()
+            .and_then(|bridge| bridge.pop_picker_dismissal())
+    }
+
+    /// Completes one open color picker request of the realm.
+    ///
+    /// `color` is the picked `#rrggbb` value, or `None` when the user
+    /// dismissed the picker. Returns `false` when the request is unknown or
+    /// was already dismissed; the realm then ignores the answer.
+    pub fn complete_color_picker(&self, request: u64, color: Option<&str>) -> bool {
+        self.window_host
+            .as_ref()
+            .is_some_and(|bridge| bridge.complete_picker(request, color.map(str::to_owned)))
+    }
+
     /// Applies the window and history writes of the realm that just closed.
     pub(crate) fn apply_window_writes(&mut self) {
         let Some(bridge) = self.window_host.take() else {

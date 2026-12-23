@@ -32,6 +32,20 @@ Zip is in development. These gaps are work in progress, not technical debt.
   Payment Pointer parsing and the payment request flow) is not implemented and
   has no suite to test it.
 
+- EyeDropper has the `EyeDropper` interface, `ColorSelectionResult` and `ColorSelectionOptions`
+  conversion and `open()` with activation checks, abort and dismissal
+  (`eyedropper/`). The screen sampler is a host capability: the page side
+  calls `WindowHost` (`open_color_picker`, `dismiss_color_picker`,
+  `take_color_picker_result`) and `Page` exposes the pending requests through
+  `take_color_picker_requests`, `take_color_picker_dismissals` and
+  `complete_color_picker`. `zip-ffi` exposes the request, dismissal and
+  completion calls, and the Swift shell serves a request with
+  `NSColorSampler` and converts the picked color to sRGB `#rrggbb`. The
+  headless harness and CLI have no picker, so a request stays pending until
+  its signal aborts. The shell does not run page scripts during navigation
+  yet, so the sampler path is not reachable from a loaded page and the 3
+  `eyedropper/manual/` cases stay manual skips.
+
 - Region Capture has only `CropTarget` and its static `fromElement`
   (`mediacapture-region/`). `fromElement` accepts any `Element` of the realm
   and returns a new `CropTarget`, and it is exposed in a secure page realm

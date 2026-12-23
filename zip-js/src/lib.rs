@@ -47,6 +47,7 @@ mod error;
 mod es_modules;
 mod eval;
 mod events;
+mod eyedropper;
 mod font_math;
 mod form_data;
 mod frame;

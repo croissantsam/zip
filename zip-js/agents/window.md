@@ -18,7 +18,8 @@
 - `navigator.cookieEnabled` answers `true`, and so does the navigator of a
   frame that a cookie policy would block: the realm has one cookie store.
 - `window.history`, `window.name`, `window.length`, `window.opener`,
-  `window.closed` and `window.open` read and write through `WindowHost`, which
+  `window.closed`, `window.open` and the `EyeDropper` color picker requests read
+  and write through `WindowHost`, which
   a host installs with `set_window_host`. Every method has a default, so a
   realm with no host has one empty history entry, no opener and a `window.open`
   that returns `null`. `history.length`, `state`, `pushState`, `replaceState`,

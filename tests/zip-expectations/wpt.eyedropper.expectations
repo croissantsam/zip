@@ -1,8 +1,6 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail eyedropper/eye-dropper-abort-signal.tentative.https.html @wpt.eyedropper 2 tests, 2 passed, 0 failed, 0 timed out, 0.2s
-fail eyedropper/idlharness.https.window.js @wpt.eyedropper 9 tests, 2 passed, 7 failed, 0 timed out, 0.2s
 skip eyedropper/manual/eye-dropper-repeated-open.tentative.html @wpt.eyedropper 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip eyedropper/manual/eye-dropper-srgb.tentative.html @wpt.eyedropper 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip eyedropper/manual/eye-dropper.tentative.html @wpt.eyedropper 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

@@ -142,6 +142,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::permissions::install(scope))
                 .and_then(|()| crate::payment::install_lazy(scope))
                 .and_then(|()| crate::region_capture::install_lazy(scope))
+                .and_then(|()| crate::eyedropper::install_lazy(scope))
                 .and_then(|()| crate::storage_access::install(scope))
                 .and_then(|()| crate::sw::install(scope))
                 .and_then(|()| crate::netinfo::install(scope))
@@ -221,7 +222,9 @@ impl<'a> ScriptRealm<'a> {
         }
         count += crate::webrtc::pump(scope);
         count += crate::worker::pump(scope);
-        if ran_task || delivered > 0 {
+        let picked = crate::eyedropper::pump(scope);
+        count += picked;
+        if ran_task || delivered > 0 || picked > 0 {
             count += 1;
             scope.perform_microtask_checkpoint();
         }

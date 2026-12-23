@@ -244,6 +244,10 @@
     "entry": "src/sw/js/30-push.ts"
   },
   {
+    "out": "src/eyedropper.js",
+    "entry": "src/eyedropper.ts"
+  },
+  {
     "out": "src/payment.js",
     "entry": "src/payment.ts"
   },

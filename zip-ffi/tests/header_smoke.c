@@ -171,6 +171,29 @@ int main(void) {
               ZIP_STATUS_INVALID_ARGUMENT,
           "zero page font status");
 
+    uint64_t picker = 1;
+    check(zip_engine_next_color_picker_request(engine, page, &picker) ==
+              ZIP_STATUS_OK &&
+              picker == 0,
+          "no pending color picker request");
+    picker = 1;
+    check(zip_engine_next_color_picker_dismissal(engine, page, &picker) ==
+              ZIP_STATUS_OK &&
+              picker == 0,
+          "no pending color picker dismissal");
+    check(zip_engine_complete_color_picker(engine, page, 0, "#ff0000") ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "zero picker request");
+    check(zip_engine_complete_color_picker(engine, page, 1, "#ff0000") ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "unknown picker request");
+    check(zip_engine_complete_color_picker(engine, page, 1, "red") ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "malformed picker color");
+    check(zip_engine_next_color_picker_request(engine, 0, &picker) ==
+              ZIP_STATUS_INVALID_ARGUMENT,
+          "zero page picker request");
+
     check(zip_engine_close_page(engine, 0) == ZIP_STATUS_INVALID_ARGUMENT,
           "zero page identifier");
     char invalid_utf8[] = {'a', 'n', (char)0x80, '\0'};

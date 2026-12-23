@@ -1,5 +1,17 @@
 # The eyedropper work plan
 
+## Status
+
+Done on 2026-12-22 at pin `3d7a5a5`: phases 0 to 2. `EyeDropper` exists in
+secure page realms with `open()`, transient user activation checks, abort
+handling and a pending host request. `idlharness.https.window.js` passes 9/9,
+`eye-dropper-abort-signal.tentative.https.html` passes 2/2 with harness status
+0, and the area page shows 1 pass, 0 fail, 3 manual skips. The engine host
+bridge (`WindowHost` picker methods and the `Page` take/complete API) is in
+place, and the `zip-ffi` ABI and shell `NSColorSampler` handler exist. The
+shell does not run page scripts yet, so the manual cases stay manual skips
+and the sampler path is not exercised by an automated run.
+
 This plan brings the `eyedropper/` area from its recorded baseline to its final
 state, driven by its WPT cases. The test rules stay in §16
 ([`07-testing.md`](../07-testing.md)): the suite is the test, no upstream case

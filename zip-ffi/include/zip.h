@@ -244,6 +244,35 @@ ZipStatus zip_engine_copy_page_full_pixels(ZipEngine *engine,
                                            size_t *out_length);
 
 /*
+ * Takes the next open EyeDropper color picker request of a page. Writes the
+ * request identifier to *out_request_id, or 0 when the page has none. The host
+ * answers it with zip_engine_complete_color_picker.
+ */
+ZipStatus zip_engine_next_color_picker_request(ZipEngine *engine,
+                                               uint64_t page_id,
+                                               uint64_t *out_request_id);
+
+/*
+ * Takes the next color picker request that the page dismissed because the
+ * open() signal aborted. Writes the request identifier to *out_dismissed_id,
+ * or 0 when the page has none.
+ */
+ZipStatus zip_engine_next_color_picker_dismissal(ZipEngine *engine,
+                                                 uint64_t page_id,
+                                                 uint64_t *out_dismissed_id);
+
+/*
+ * Completes one open color picker request. `hex` is the picked color as a
+ * NUL-terminated "#rrggbb" string, or NULL when the user dismissed the
+ * picker. Returns ZIP_STATUS_INVALID_ARGUMENT for a malformed color or a
+ * request that is not open.
+ */
+ZipStatus zip_engine_complete_color_picker(ZipEngine *engine,
+                                           uint64_t page_id,
+                                           uint64_t request_id,
+                                           const char *hex);
+
+/*
  * Returns the message for the most recent failed call, or NULL. The pointer is
  * borrowed and valid only until the next call on the engine or destruction.
  */
