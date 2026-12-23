@@ -63,6 +63,9 @@ case "$area" in
   css)
     merge_and_compare reftest "tests/zip-expectations/wpt.reftest.expectations" &&
       ran=$((ran + 1)) ;;
+  gif)
+    merge_and_compare reftest "tests/zip-expectations/wpt.gif-reftest.expectations" &&
+      ran=$((ran + 1)) ;;
   mathml)
     merge_and_compare reftest "tests/zip-expectations/wpt.mathml-reftest.expectations" &&
       ran=$((ran + 1)) ;;
@@ -90,6 +93,7 @@ if [ "$ran" -eq 0 ]; then
   case "$area" in
     url) expectations+=( "tests/zip-expectations/wpt.url.expectations" "tests/zip-expectations/wpt.url-harness.expectations" ) ;;
     css) expectations+=( "tests/zip-expectations/wpt.reftest.expectations" ) ;;
+    gif) expectations+=( "tests/zip-expectations/wpt.gif-reftest.expectations" ) ;;
     mathml) expectations+=( "tests/zip-expectations/wpt.mathml-reftest.expectations" ) ;;
     svg) expectations+=( "tests/zip-expectations/wpt.svg-reftest.expectations" ) ;;
     webvtt) expectations+=( "tests/zip-expectations/wpt.webvtt-reftest.expectations" ) ;;

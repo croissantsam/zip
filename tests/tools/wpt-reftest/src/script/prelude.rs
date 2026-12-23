@@ -204,7 +204,14 @@ pub(super) const PRELUDE: &str = r#"
           } catch (error) {}
         }
       }
-      return ran ? '1' : '0';
+      // A timer due in a later frame is work the page still waits for, so the
+      // clock must keep stepping even when this frame ran nothing.
+      if (ran || state.timers.length > 0) return '1';
+      return '0';
+    },
+
+    elapsed: function () {
+      return String(state.time);
     }
   };
 })();

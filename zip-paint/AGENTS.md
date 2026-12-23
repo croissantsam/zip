@@ -13,6 +13,10 @@ one geometry produces the same pixels in any host.
   `Arc<RgbaImage>` values, so the caller can cache them without a copy.
 - `RgbaImage`: the canvas. Four bytes per pixel, row-major, red, green, blue,
   alpha; the first row is the top of the page.
+- `decode_gif_animation(data) -> Option<GifAnimation>`: decodes a GIF file into
+  its logical screen and its frames; `GifAnimation::frame_at(milliseconds)`
+  composes and returns the RGBA frame shown at that page time. `decode_image`
+  returns the first frame of a GIF, as for a still image.
 
 ## Invariants
 
@@ -102,6 +106,14 @@ would paint over it, which CSS would not do.
   of `line_width` centred in its gap, across the gap, in its color and with its
   style (`solid`, `dashed`, `dotted`, `double`; the other styles paint solid
   and `none` paints nothing).
+- GIF: the logical screen is a transparent canvas. A graphic control
+  extension applies to the next image block only; a frame without one has no
+  transparent index and disposal 0. A delay of 0 or 1 centiseconds is 100 ms.
+  Disposal 0 and 1 keep the canvas, disposal 2 clears the frame rectangle to
+  transparent, and disposal 3 restores the canvas saved before the frame. A
+  NETSCAPE2.0 loop count of 0 repeats forever; an absent extension plays the
+  animation once and holds the last frame. The caps are 1,024 frames, a
+  16,777,216 pixel logical screen and 67,108,864 decoded frame pixels.
 - Images and any font other than Ahem are not painted.
 
 ## Performance and memory

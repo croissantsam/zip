@@ -283,7 +283,15 @@ pub(crate) fn render(
     if realm.eval("0;").is_err() || watchdog.expired() {
         return None;
     }
+    // The page's own clock is the time WPT means by the screenshot delay, not
+    // the runner's wall-clock time.
+    let elapsed = realm
+        .eval("globalThis[Symbol.for('zip.window.state')].reftest.elapsed();")
+        .ok()
+        .and_then(|evaluation| evaluation.completion)
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .unwrap_or(0);
     drop(watchdog);
     drop(realm);
-    page.render()
+    page.render_at(elapsed)
 }

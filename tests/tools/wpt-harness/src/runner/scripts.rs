@@ -1,7 +1,7 @@
 //! Runs the scripts of one document in the engine realm.
 
 use super::*;
-use crate::runner::classify::classify;
+use crate::runner::classify::{classify, classify_crashtest};
 use crate::runner::document::LiveInput;
 use crate::runner::document::page_origin;
 use crate::runner::realm::{evaluate, run_realm};
@@ -78,8 +78,13 @@ pub(super) fn run_scripts_with(
             PageScript::Unresolved(_) => {}
         }
     }
-    let Some(harness) = harness else {
-        return skipped(path, "not a testharness test");
+    // A document under `accessibility/crashtests/` has no testharness: run it
+    // in crashtest mode instead of skipping it as a support file.
+    let crashtest = harness.is_none() && path.starts_with("accessibility/crashtests/");
+    let harness = match harness {
+        Some(text) => text,
+        None if crashtest => String::new(),
+        None => return skipped(path, "not a testharness test"),
     };
 
     let base = Path::new(path)
@@ -277,6 +282,7 @@ pub(super) fn run_scripts_with(
             images: &images,
             deadline,
             after_load,
+            crashtest,
         },
     );
     done.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -288,6 +294,14 @@ pub(super) fn run_scripts_with(
             format!("the file ran longer than {} seconds", limit.as_secs()),
         );
     }
+    let wait_cleared = crashtest
+        && matches!(
+            evaluate(
+                &mut realm,
+                "globalThis[Symbol.for('zip.window.state')].harness.crashDone();",
+            ),
+            Ok(Some(ref text)) if text == "1"
+        );
     if let Some(sink) = failures
         && result.is_ok()
         && let Ok(Some(text)) = evaluate(
@@ -320,6 +334,9 @@ pub(super) fn run_scripts_with(
         }
     }
     match result {
+        Ok((report, first_failure)) if crashtest => {
+            classify_crashtest(path, report, first_failure, wait_cleared)
+        }
         Ok((report, first_failure)) => classify(path, report, first_failure),
         Err(detail) => failure(path, detail),
     }

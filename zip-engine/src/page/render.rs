@@ -7,7 +7,15 @@ use std::time::Instant;
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
 use zip_layout::{FontSet, Layout};
-use zip_paint::RgbaImage;
+use zip_paint::{GifAnimation, RgbaImage};
+
+/// The layout, fonts, still images and GIF animations of one render.
+type RenderInputs = (
+    Layout,
+    FontSet,
+    HashMap<String, Arc<RgbaImage>>,
+    HashMap<String, Arc<GifAnimation>>,
+);
 
 /// The layout and decoded resources of the last render of a page.
 pub(crate) struct RenderCache {
@@ -18,6 +26,7 @@ pub(crate) struct RenderCache {
     pub(crate) layout: Layout,
     pub(crate) fonts: FontSet,
     pub(crate) images: HashMap<String, Arc<RgbaImage>>,
+    animations: HashMap<String, Arc<GifAnimation>>,
 }
 
 /// The largest canvas height, in device pixels, that [`Page::render_full`]
@@ -37,7 +46,22 @@ impl Page {
     /// the buffer does not fit.
     #[must_use]
     pub fn render(&self) -> Option<RgbaImage> {
-        let (mut layout, fonts, images) = self.render_inputs();
+        self.render_at(0)
+    }
+
+    /// Renders the page at one page time, in milliseconds.
+    ///
+    /// The image of an animated GIF is the frame shown at that time; a still
+    /// image ignores the time. [`Page::render`] is `render_at(0)`. The time is
+    /// page time, not wall-clock time: the host chooses it.
+    #[must_use]
+    pub fn render_at(&self, milliseconds: u64) -> Option<RgbaImage> {
+        let (mut layout, fonts, mut images, animations) = self.render_inputs();
+        for (url, animation) in &animations {
+            if let Some(frame) = animation.frame_at(milliseconds) {
+                images.insert(url.clone(), Arc::new(frame));
+            }
+        }
         let scale = self.device_scale;
         layout.scale(scale);
         let size = ViewportSize::new(
@@ -58,7 +82,7 @@ impl Page {
     /// the viewport has a zero side or the buffer does not fit.
     #[must_use]
     pub fn render_full(&self) -> Option<RgbaImage> {
-        let (mut layout, fonts, images) = self.render_inputs();
+        let (mut layout, fonts, images, _animations) = self.render_inputs();
         let scale = self.device_scale;
         let height =
             scaled_dim(layout.content_height(self.viewport.height()), scale).min(MAX_FULL_HEIGHT);
@@ -72,7 +96,7 @@ impl Page {
 
     /// Returns the layout, fonts and images of the page, from the render cache
     /// when the document, viewport, device scale and fonts did not change.
-    fn render_inputs(&self) -> (Layout, FontSet, HashMap<String, Arc<RgbaImage>>) {
+    fn render_inputs(&self) -> RenderInputs {
         let fingerprint = self
             .document
             .as_ref()
@@ -92,10 +116,11 @@ impl Page {
                 cached.layout.clone(),
                 cached.fonts.clone(),
                 cached.images.clone(),
+                cached.animations.clone(),
             );
         }
         let started = Instant::now();
-        let (layout, fonts, images) = self.layout_and_images();
+        let (layout, fonts, images, animations) = self.layout_and_images();
         self.metrics.borrow_mut().style_layout_us = elapsed_us(started.elapsed());
         *self.render_cache.borrow_mut() = Some(RenderCache {
             fingerprint,
@@ -105,14 +130,16 @@ impl Page {
             layout: layout.clone(),
             fonts: fonts.clone(),
             images: images.clone(),
+            animations: animations.clone(),
         });
-        (layout, fonts, images)
+        (layout, fonts, images, animations)
     }
 
     /// Lays out the page and loads the fonts and images that painting reads.
-    fn layout_and_images(&self) -> (Layout, FontSet, HashMap<String, Arc<RgbaImage>>) {
+    fn layout_and_images(&self) -> RenderInputs {
         let mut fonts = self.fonts.borrow().clone();
         let mut images = HashMap::new();
+        let mut animations: HashMap<String, Arc<GifAnimation>> = HashMap::new();
         let mut sizes = HashMap::new();
         let mut svg_sources: HashMap<String, Vec<u8>> = HashMap::new();
         let mut resolved = None;
@@ -173,6 +200,12 @@ impl Page {
                             )
                         };
                         let content = content_hash(&bytes);
+                        let animation =
+                            if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+                                zip_paint::decode_gif_animation(&bytes).map(Arc::new)
+                            } else {
+                                None
+                            };
                         let svg_key = format!("s:{url}#{content:016x}");
                         let bitmap_key = format!("b:{url}#{content:016x}");
                         let cached_svg = self.image_cache.borrow().get(&svg_key);
@@ -208,10 +241,16 @@ impl Page {
                             if is_svg {
                                 svg_sources.insert(url.clone(), bytes);
                             }
+                            if let Some(animation) = animation {
+                                animations.insert(url.clone(), animation);
+                            }
                             images.insert(url, Arc::clone(decoded));
                             continue;
                         }
-                        let mut decoded = zip_paint::decode_image(&bytes);
+                        let mut decoded = match &animation {
+                            Some(animation) => animation.frame_at(0),
+                            None => zip_paint::decode_image(&bytes),
+                        };
                         let is_svg =
                             decoded.is_none() && crate::svg_image::looks_like_svg_bytes(&bytes);
                         if is_svg {
@@ -253,6 +292,9 @@ impl Page {
                         self.image_cache
                             .borrow_mut()
                             .insert(key, Arc::clone(&shared));
+                        if let Some(animation) = animation {
+                            animations.insert(url.clone(), animation);
+                        }
                         images.insert(url, shared);
                     }
                 }
@@ -313,7 +355,7 @@ impl Page {
                 }
             }
         }
-        (layout, fonts, images)
+        (layout, fonts, images, animations)
     }
 }
 

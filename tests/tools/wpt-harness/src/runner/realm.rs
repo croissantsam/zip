@@ -23,6 +23,7 @@ pub(super) fn run_realm(
         images,
         deadline,
         after_load,
+        crashtest,
     } = job;
     evaluate(realm, include_str!("../harness.js"))?;
     evaluate(
@@ -34,6 +35,12 @@ pub(super) fn run_realm(
         ),
     )?;
     evaluate(realm, harness)?;
+    if crashtest {
+        evaluate(
+            realm,
+            "globalThis[Symbol.for('zip.window.state')].harness.crashtest();",
+        )?;
+    }
     // The driver scripts run first, then the harness fills their commands, and
     // only then does `collect()` call `setup()`, which starts the tests.
     for script in drivers {
@@ -121,6 +128,19 @@ pub(super) fn run_realm(
                 "the file ran longer than {} seconds",
                 file_time_limit().as_secs()
             ));
+        }
+        // A crashtest is done when its `test-wait` class has cleared, which
+        // its animation-frame callbacks do after the load event.
+        if crashtest
+            && evaluate(
+                realm,
+                "globalThis[Symbol.for('zip.window.state')].harness.crashDone();",
+            )?
+            .as_deref()
+                == Some("1")
+        {
+            exhausted = false;
+            break;
         }
         // Network work of the page runs on its own thread; this step takes the
         // responses that arrived and settles their promises, so a `fetch` test
