@@ -14,8 +14,8 @@ From `target/wpt.mixed-content.results` (the last full area run). Each scope run
 |---|---:|---:|---:|---:|
 | `mixed-content/` | 3 | 3 | 0 | 0 |
 | `mixed-content/gen` | 380 | 380 | 0 | 0 |
-| `mixed-content/tentative` | 4 | 2 | 2 | 0 |
-| **Total** | **387** | **385** | **2** | **0** |
+| `mixed-content/tentative` | 4 | 4 | 0 | 0 |
+| **Total** | **387** | **387** | **0** | **0** |
 
 ## Commands
 

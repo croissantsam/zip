@@ -653,3 +653,55 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   border and stay recorded as skips until they are fixed: the two
   `accent-color-*` checkbox and radio cases and the two
   `appearance-progress-bar-002` cases.
+
+- Form widget fallback boxes for text fields, buttons and range sliders
+  (2026-12-23): a default or `type=text`, `search`, `button`, `submit`,
+  `reset` or `range` input now takes a fallback box with the same 1 px
+  `#767676` border as the earlier widgets, with intrinsic sizes 130x20 for
+  text, search and range and 50x20 for buttons. A block-level widget keeps the
+  block path, a hidden control paints no box, and `:required` and `:optional`
+  now match their form controls. Full reftest run: 26,600 case files, 15,131
+  pass, 9,919 fail, 1,550 skip (before: 14,632 pass, 9,872 fail, 2,096 skip).
+  The `css/css-ui` scope goes from 605 pass, 28 fail, 332 skip to 927 pass, 33
+  fail, 5 skip; all 308 `compute-kind-widget-generated` skips are gone. Seven
+  cases that passed before now fail because the range and text boxes are
+  measured: `flexitem-stretch-range`, `selection-input-011`,
+  `range-percent-intrinsic-size-2` and `-2a` and three
+  `css-writing-modes/forms` range cases. They stay recorded as failures in
+  `wpt.reftest.expectations`. `selector-required` and
+  `selector-required-type-change-002` pass, and `line-clamp-form-input-003`
+  passes. The `css/css-ui` reftest scope compares green. The full compare is
+  not green on this tree: 24 script-driven cases fail from another agent's
+  uncommitted zip-js edits, not from this change.
+
+- Script skip classification (2026-12-23): `zip-wpt-reftest` now names the
+  missing feature when a scripted page cannot finish, instead of one flat
+  "a page runs a script". The 389 script skips split into 130 Layout API
+  worklets, 100 unnamed script failures, 97 animation-event waits, 48 view
+  transitions, 12 module scripts and 2 Paint API worklets. The skip reasons in
+  `wpt.reftest.expectations` are synced from the run of those 389 cases; no
+  pass, fail or skip count moves.
+
+- Script error detail (2026-12-23): the reftest prelude now records the first
+  script error a page throws (caught in load, timer and frame callbacks, and
+  the harness `scriptError` hook) and the runner appends it to the `script`
+  skip reason. Of the 100 unnamed script skips, 39 now name the failure:
+  20 miss `getBoundingClientRect` or `getClientRects`, 14 miss `scrollTo` or
+  `scrollBy`, 2 miss `image.decode`, 1 misses `ResizeObserver`, 1 hits
+  `adoptedStyleSheets must be a sequence`, and 1 sets `disabled` on a null
+  element. The other 61 give no message, mostly because the rejection is
+  asynchronous. A full reftest run gives the same pass count (15,131) and no
+  pass or fail moves from this runner change.
+
+- Script skips from rejected promises (2026-12-23): the reftest prelude now
+  attaches a rejection handler to the promise a load, timer or frame callback
+  returns, so an `async` callback that throws names its error, and the
+  animation-wait token list also covers `animationstart`, `transitionstart`,
+  `animationiteration`, `waitForCompositorReady`, `waitForAllAnimations` and
+  `.animate(`. Of the 100 unnamed script skips, 19 more now say "waits for an
+  animation event" and 5 more carry an error message (two `Attr` illegal
+  invocation, two `getBoundingClientRect`, one testdriver `action_sequence`).
+  The 389 script skips now split into 130 Layout API worklets, 116
+  animation-event waits, 48 view transitions, 12 module scripts, 2 Paint API
+  worklets, 44 with an error message, and 37 still without a name. No pass,
+  fail or skip count moves; the 300-case smoke set matches its expectations.

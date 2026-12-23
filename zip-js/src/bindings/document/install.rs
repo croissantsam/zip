@@ -234,6 +234,9 @@ pub(crate) fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_
     else {
         return;
     };
+    let prototype = object
+        .get_prototype(scope)
+        .and_then(|value| value.to_object(scope));
     for name in [
         "querySelector",
         "querySelectorAll",
@@ -249,5 +252,10 @@ pub(crate) fn install_parent_node(scope: &mut PinScope<'_, '_>, object: Local<'_
             continue;
         };
         object.set(scope, name_key.into(), value);
+        // A document and fragment also carry the mixin on the prototype, so
+        // `Document.prototype.querySelectorAll` works across realms.
+        if let Some(prototype) = prototype {
+            prototype.set(scope, name_key.into(), value);
+        }
     }
 }

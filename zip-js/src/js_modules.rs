@@ -282,6 +282,55 @@ pub(crate) fn register_lazy(
             modules.lazy_names.insert((*name).to_owned(), id);
         }
     });
+    let global = scope.get_current_context().global(scope);
+    for name in names {
+        install_lazy_accessor(scope, global, name);
+    }
+}
+
+/// Gives a lazy global an own accessor, so a bare identifier still resolves
+/// when a proxy on the prototype chain stops the global named property handler.
+fn install_lazy_accessor(scope: &mut PinScope<'_, '_>, global: Local<'_, Object>, name: &str) {
+    let Some(key) = V8String::new(scope, name) else {
+        return;
+    };
+    if global.has_own_property(scope, key.into()) == Some(true) {
+        return;
+    }
+    let configuration = v8::AccessorConfiguration::new(lazy_global_getter)
+        .property_attribute(v8::PropertyAttribute::DONT_ENUM);
+    global.set_accessor_with_configuration(scope, key.into(), configuration);
+}
+
+/// Reads a lazy global: removes its accessor, runs the installer, then returns
+/// the property. A failed installer puts the accessor back.
+fn lazy_global_getter(
+    scope: &mut PinScope<'_, '_>,
+    name: Local<'_, v8::Name>,
+    _arguments: v8::PropertyCallbackArguments<'_>,
+    mut return_value: v8::ReturnValue<'_, Value>,
+) {
+    let text = name.to_rust_string_lossy(scope);
+    let Some(key) = V8String::new(scope, &text) else {
+        return;
+    };
+    let context = scope.get_current_context();
+    context.global(scope).delete(scope, key.into());
+    let install = run_lazy_in_context(scope, context, &text);
+    let context = scope.get_current_context();
+    let global = context.global(scope);
+    let Some(key) = V8String::new(scope, &text) else {
+        return;
+    };
+    if let Some(value) = global.get(scope, key.into())
+        && !value.is_undefined()
+    {
+        return_value.set(value);
+        return;
+    }
+    if !matches!(install, Some(Ok(()))) {
+        install_lazy_accessor(scope, global, &text);
+    }
 }
 
 /// Runs the lazy installer of `name` in the current context, if one exists.

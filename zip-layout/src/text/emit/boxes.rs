@@ -28,7 +28,7 @@ pub(super) fn emit_control<'f>(
     // content box, with its own width, alignment and direction.
     let outer_width = control.outer_width();
     let outer_height = control.outer_height();
-    if let Some(paint) = control.paint {
+    if let Some(paint) = control.paint.filter(|_| control.style.visible) {
         let mut paint_frame = paint;
         // The box already includes its borders. The fragment painter grows
         // the rectangle it gets by the border widths, so hand it the content

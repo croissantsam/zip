@@ -127,6 +127,7 @@ pub(crate) fn document_object_for<'s>(
         doctype_object(scope, doctype);
     }
     mark_document_object(scope, document);
+    crate::bindings::guard_dom_object(scope, document);
     document
 }
 

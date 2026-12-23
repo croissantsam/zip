@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import {
   BITMAP_CONTEXTS,
   BITMAP_DATA,
@@ -186,6 +187,17 @@ export function installCanvasMethods(prototype: object) {
   Object.defineProperty(prototype, 'getContext', {
     value: function getContext(this: CanvasOwner, type: unknown, options: unknown) {
       if (!canvasElementOf(this)) return undefined;
+      var host = zipHost as unknown as { __zipRealmGlobalOf?: (object: unknown) => unknown };
+      if (typeof host.__zipRealmGlobalOf === 'function') {
+        var realm = host.__zipRealmGlobalOf(this) as Record<string, { prototype?: Record<string, unknown> }> | null;
+        if (realm !== null && realm !== undefined && (realm as unknown) !== globalThis) {
+          var theirProto = realm['HTMLCanvasElement']?.prototype ?? realm['Element']?.prototype;
+          var theirs = theirProto !== undefined ? theirProto.getContext : undefined;
+          if (typeof theirs === 'function' && theirs !== getContext) {
+            return (theirs as (this: CanvasOwner, ...args: unknown[]) => unknown).apply(this, arguments as unknown as unknown[]);
+          }
+        }
+      }
       return requestContext(this, type, options, arguments.length);
     },
     writable: true,

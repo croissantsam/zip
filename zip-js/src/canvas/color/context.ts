@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import {
   BITMAP_CONTEXTS,
   CONTEXTS,
@@ -77,8 +78,23 @@ export function defineAccessor(
 }
 
 export function defineMethod(name: string, method: CanvasMethod) {
+  var wrapped = function (this: CanvasContextLike, ...args: unknown[]): unknown {
+    var host = zipHost as unknown as { __zipRealmGlobalOf?: (object: unknown) => unknown };
+    if (typeof host.__zipRealmGlobalOf === 'function') {
+      var realm = host.__zipRealmGlobalOf(this) as Record<string, { prototype?: Record<string, unknown> }> | null;
+      if (realm !== null && realm !== undefined && (realm as unknown) !== globalThis) {
+        var theirPrototype = realm['CanvasRenderingContext2D']?.prototype;
+        var theirs = theirPrototype !== undefined ? theirPrototype[name] : undefined;
+        if (typeof theirs === 'function' && theirs !== wrapped) {
+          return (theirs as (this: CanvasContextLike, ...args: unknown[]) => unknown).apply(this, args);
+        }
+      }
+    }
+    return method.apply(this, args);
+  };
+  try { Object.defineProperty(wrapped, 'name', { value: name, configurable: true }); } catch (error) {}
   Object.defineProperty(CanvasRenderingContext2D.prototype, name, {
-    value: method,
+    value: wrapped,
     writable: true,
     configurable: true,
   });

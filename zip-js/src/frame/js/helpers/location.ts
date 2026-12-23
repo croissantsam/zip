@@ -236,11 +236,43 @@ export function installLocation(
 // the timers of a detached frame, so a callback of its realm does nothing.
 export function timerFor(name: string, window_: FrameWindow) {
   var original = (globalThis as unknown as Record<string, unknown>)[name];
-  if (name !== 'setTimeout' && name !== 'setInterval') {
+  if (typeof original !== 'function') {
     return original;
   }
-  return function (this: FrameWindow | undefined, handler: unknown) {
-    var receiver: FrameWindow = this && this.document ? this : window_;
+  // The timer members of `Window` accept the window of this realm as `this`
+  // or a nullish receiver, and throw the `TypeError` of this realm otherwise.
+  function frameTimerTypeError(): Error {
+    var Ctor = (window_ as unknown as { TypeError?: unknown }).TypeError;
+    if (typeof Ctor === 'function') {
+      return new (Ctor as new (message: string) => Error)(
+        "Failed to execute '" + name + "': Illegal invocation",
+      );
+    }
+    return new TypeError("Failed to execute '" + name + "': Illegal invocation");
+  }
+  function receiverOf(value: unknown): FrameWindow {
+    var target = value === null || value === undefined ? window_ : value;
+    if (
+      target !== window_ &&
+      (target === null ||
+        typeof target !== 'object' ||
+        !Object.prototype.hasOwnProperty.call(target, '__zipWindowId'))
+    ) {
+      throw frameTimerTypeError();
+    }
+    return target as FrameWindow;
+  }
+  if (name !== 'setTimeout' && name !== 'setInterval') {
+    return function (this: unknown): unknown {
+      var receiver = receiverOf(this);
+      return (original as (...args: unknown[]) => unknown).apply(
+        receiver,
+        Array.prototype.slice.call(arguments) as unknown[],
+      );
+    };
+  }
+  return function (this: unknown, handler: unknown) {
+    var receiver: FrameWindow = receiverOf(this);
     var rest: unknown[] = Array.prototype.slice.call(arguments);
     var blocked = false;
     if (typeof handler !== 'function') {

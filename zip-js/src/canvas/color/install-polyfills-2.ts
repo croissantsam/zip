@@ -193,18 +193,16 @@ export function installPolyfillsTwo(): void {
   }
 
   try {
-    var ImageConstructor = function Image(
-      this: unknown,
-      width: unknown,
-      height: unknown,
-    ) {
+    var ImageConstructor = function Image(this: unknown, width: unknown, height: unknown) {
       var element = globalThis.document.createElement('img');
       if (width !== undefined) element.setAttribute('width', String(width));
       if (height !== undefined) element.setAttribute('height', String(height));
       // A subclass of the factory function keeps its own prototype.
-      var prototype = (new.target as unknown as { prototype?: unknown } | undefined)
-        ?.prototype;
-      if (prototype !== null && (typeof prototype === 'object' || typeof prototype === 'function')) {
+      var prototype = (new.target as unknown as { prototype?: unknown } | undefined)?.prototype;
+      if (
+        prototype !== null &&
+        (typeof prototype === 'object' || typeof prototype === 'function')
+      ) {
         Object.setPrototypeOf(element, prototype);
       }
       return element;

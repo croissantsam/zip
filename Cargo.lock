@@ -1975,6 +1975,7 @@ dependencies = [
  "miniz_oxide 0.8.9",
  "symphonia",
  "ttf-parser",
+ "unicode-ident",
  "v8",
  "zip-css",
  "zip-dom",

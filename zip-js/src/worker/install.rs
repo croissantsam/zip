@@ -512,6 +512,7 @@ fn install_worker(
     crate::js_modules::run(scope, "src/worker/js/preamble.js")?;
     crate::crypto::install_lazy(scope)?;
     crate::url_api::install(scope)?;
+    crate::urlpattern::install(scope)?;
     crate::search_params::install(scope)?;
     crate::blob::install(scope)?;
     crate::encode::install(scope)?;
@@ -616,5 +617,6 @@ fn install_worker(
     }
     crate::permissions::install(scope)?;
     crate::sw::install(scope)?;
-    crate::netinfo::install(scope)
+    crate::netinfo::install(scope)?;
+    crate::media_capabilities::install(scope)
 }

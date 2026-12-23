@@ -1,6 +1,6 @@
 import { host as zipHost } from 'zip:host';
 import type { NodeRecord } from './types';
-import { Element, DocumentFragment } from './constructors';
+import { Element, DocumentFragment, NodeList } from './constructors';
 import { requireArguments, staticList, convertNodes, collectNodes, insertNodes } from './helpers';
 
 export function installParentNode(): void {
@@ -12,7 +12,19 @@ export function installParentNode(): void {
     },
     querySelectorAll: function (this: NodeRecord, selector: unknown) {
       requireArguments('querySelectorAll', 1, arguments.length);
-      return staticList(zipHost.__zipQueryAll(this, String(selector)) as NodeRecord[]);
+      var nodes = zipHost.__zipQueryAll(this, String(selector)) as NodeRecord[];
+      // The list belongs to the realm of the receiver, also when a method of
+      // another realm made the call.
+      if (typeof zipHost.__zipRealmGlobalOf === 'function') {
+        var realm = zipHost.__zipRealmGlobalOf(this) as
+          | { NodeList?: { __zipStaticList?: (nodes: NodeRecord[]) => object } }
+          | undefined;
+        var build = realm && realm.NodeList && realm.NodeList.__zipStaticList;
+        if (typeof build === 'function') {
+          return build(nodes);
+        }
+      }
+      return staticList(nodes);
     },
     append: function (this: NodeRecord) {
       insertNodes(this, convertNodes(this, arguments), null);
@@ -35,6 +47,11 @@ export function installParentNode(): void {
     },
   };
   (zipHost as unknown as { __zipParentNode: unknown }).__zipParentNode = parentNodeMethods;
+  // A method of one realm can build a list for a document of another realm.
+  Object.defineProperty(NodeList, '__zipStaticList', {
+    value: staticList,
+    configurable: true,
+  });
   var PARENT_NODE_NAMES = [
     'querySelector',
     'querySelectorAll',

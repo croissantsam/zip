@@ -58,10 +58,21 @@ fn set_widget<'a>(document: &Document, node: NodeId, tag: &str, style: &mut Comp
             style.set_borrowed(PropertyId::Display, "none");
             return;
         }
-        // Only the controls the text pass gives a fallback box to. A text
-        // field or a range keeps its previous rendering until its own size and
-        // text rules land.
-        if !matches!(name.as_str(), "checkbox" | "radio" | "color") {
+        // Only the controls the text pass gives a fallback box to: the boxes
+        // of checkboxes and radios, colour wells, text and search fields,
+        // buttons and range sliders.
+        if !matches!(
+            name.as_str(),
+            "" | "checkbox"
+                | "radio"
+                | "color"
+                | "text"
+                | "search"
+                | "button"
+                | "submit"
+                | "reset"
+                | "range"
+        ) {
             return;
         }
     } else if !["meter", "progress"]

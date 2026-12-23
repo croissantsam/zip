@@ -242,14 +242,15 @@ var METHODS = {
   },
   extractContents: function (this: RangeSelf) {
     sync(this);
-    var fragment = document.createDocumentFragment();
-    if (this.collapsed) {
-      return fragment;
-    }
     var startNode = this.__start.node;
     var startOffset = this.__start.offset;
     var endNode = this.__end.node;
     var endOffset = this.__end.offset;
+    var owner = (startNode.nodeType === 9 ? startNode : startNode.ownerDocument) as unknown as Document;
+    var fragment = owner.createDocumentFragment();
+    if (this.collapsed) {
+      return fragment;
+    }
     if (startNode === endNode) {
       if (isCharacter(startNode)) {
         fragment.appendChild(
@@ -306,14 +307,15 @@ var METHODS = {
   },
   cloneContents: function (this: RangeSelf) {
     sync(this);
-    var fragment = document.createDocumentFragment();
-    if (this.collapsed) {
-      return fragment;
-    }
     var startNode = this.__start.node;
     var startOffset = this.__start.offset;
     var endNode = this.__end.node;
     var endOffset = this.__end.offset;
+    var owner = (startNode.nodeType === 9 ? startNode : startNode.ownerDocument) as unknown as Document;
+    var fragment = owner.createDocumentFragment();
+    if (this.collapsed) {
+      return fragment;
+    }
     if (startNode === endNode) {
       if (isCharacter(startNode)) {
         fragment.appendChild(

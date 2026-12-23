@@ -366,6 +366,8 @@ impl<'t, 'a> Parser<'t, 'a> {
                 "only-of-type" => PseudoClass::OnlyOfType,
                 "empty" => PseudoClass::Empty,
                 "invalid" => PseudoClass::Invalid,
+                "required" => PseudoClass::Required,
+                "optional" => PseudoClass::Optional,
                 "scope" => PseudoClass::Scope,
                 "root" => PseudoClass::Root,
                 "host" => PseudoClass::Host,
@@ -591,8 +593,6 @@ fn is_inert_pseudo_class(name: &str) -> bool {
             | "user-invalid"
             | "in-range"
             | "out-of-range"
-            | "required"
-            | "optional"
             | "read-only"
             | "read-write"
             | "placeholder-shown"

@@ -50,6 +50,37 @@ fn template_getter(
     template_mark_builtin(scope, template, name);
 }
 
+/// Adds only the hidden alias of a read-only accessor to a wrapper template.
+fn template_hidden_getter(
+    scope: &mut PinScope<'_, '_>,
+    template: Local<'_, ObjectTemplate>,
+    name: &str,
+    getter: impl MapFnTo<v8::AccessorNameGetterCallback> + Copy,
+) {
+    let hidden = format!("__zip${name}");
+    let Some(hidden_key) = string(scope, &hidden) else {
+        return;
+    };
+    let hidden_configuration = AccessorConfiguration::new(getter)
+        .property_attribute(PropertyAttribute::READ_ONLY | PropertyAttribute::DONT_ENUM);
+    template.set_accessor_with_configuration(hidden_key.into(), hidden_configuration);
+}
+
+/// Adds only the hidden alias of a read-write accessor to a wrapper template.
+fn template_hidden_getter_setter(
+    scope: &mut PinScope<'_, '_>,
+    template: Local<'_, ObjectTemplate>,
+    name: &str,
+    getter: impl MapFnTo<v8::AccessorNameGetterCallback> + Copy,
+    setter: impl MapFnTo<v8::AccessorNameSetterCallback> + Copy,
+) {
+    let hidden = format!("__zip${name}");
+    let Some(hidden_key) = string(scope, &hidden) else {
+        return;
+    };
+    template.set_accessor_with_setter(hidden_key.into(), getter, setter);
+}
+
 /// Adds a read-write accessor to a wrapper template, and its hidden alias.
 fn template_getter_setter(
     scope: &mut PinScope<'_, '_>,
@@ -140,7 +171,7 @@ fn wrapper_template<'s>(
             .descriptor(select_indexed_descriptor);
         template.set_indexed_property_handler(indexed);
     }
-    template_getter(scope, template, "nodeType", node_get_type);
+    template_hidden_getter(scope, template, "nodeType", node_get_type);
     template_getter(scope, template, "nodeName", node_get_name);
     template_getter(scope, template, "parentNode", node_get_parent);
     template_getter(scope, template, "firstChild", node_get_first_child);
@@ -172,7 +203,7 @@ fn wrapper_template<'s>(
                     element_set_class,
                 );
             }
-            template_getter_setter(
+            template_hidden_getter_setter(
                 scope,
                 template,
                 "innerHTML",
@@ -376,5 +407,6 @@ pub(crate) fn build_node_object<'s>(
         set_function(scope, object, "setAttribute", element_set_attribute);
         set_function(scope, object, "getAttribute", element_get_attribute);
     }
+    crate::bindings::guard_dom_object(scope, object);
     object
 }

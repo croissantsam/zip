@@ -38,12 +38,23 @@ pub(crate) fn node_argument(scope: &PinScope<'_, '_>, value: Local<'_, Value>) -
     node_from_object(scope, object)
 }
 /// Reads the node identifier stored on a wrapper.
+///
+/// The brand check is strict: only the wrapper itself carries `__node` as an
+/// own data property, and a Proxy around a wrapper is not a platform object.
+/// An object that inherits from a wrapper (`Object.create(node)`) and a Proxy
+/// therefore give `None`, so the member throws the `TypeError` of its realm.
 pub(crate) fn node_from_object(
     scope: &PinScope<'_, '_>,
     object: Local<'_, Object>,
 ) -> Option<NodeId> {
     let key = string(scope, "__node")?;
+    if object.is_proxy() || object.has_own_property(scope, key.into()) != Some(true) {
+        return None;
+    }
     let value = object.get(scope, key.into())?;
+    if value.is_proxy() {
+        return None;
+    }
     let number = value.number_value(scope)?;
     NodeId::from_raw(number as u32)
 }

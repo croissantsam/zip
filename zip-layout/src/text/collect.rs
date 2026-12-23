@@ -180,7 +180,15 @@ pub(super) fn collect(
         *pending = Pending::default();
         return;
     }
-    if super::control::is_widget(document, node) {
+    if super::control::is_widget(document, node)
+        && !(is_block_child(document, node, styles)
+            || crate::flex::is_flex(computed)
+            || crate::grid::is_grid(computed)
+            || crate::float::block_level(computed))
+    {
+        // A block-level widget keeps the block path, so a declared width,
+        // height, border or background lands on the block box as it did
+        // before the fallback box existed.
         let (child_style, _) = resolve(computed, style, size_text, fonts);
         *first = None;
         if let Some(control) = Control::read_widget(walk, node, child_style, computed) {

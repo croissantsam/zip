@@ -30,6 +30,11 @@
 installed lazily on first access in page and frame realms, and it runs in the
 realm that owns the object.
 
+`RTCRtpSender.getCapabilities(kind)` and `RTCRtpReceiver.getCapabilities(kind)`
+return the codec list of `shared/webrtc-codecs.ts`. The Media Capabilities
+module imports the same list for `type: 'webrtc'`, so both APIs agree on which
+WebRTC codecs are supported.
+
 ## Invariants
 
 - The realm owns no socket and no network dependency. Every gather, start,

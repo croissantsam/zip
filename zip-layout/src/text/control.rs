@@ -42,9 +42,10 @@ pub(crate) struct Control {
 ///
 /// The engine has no native widget appearance yet, so these controls fall back
 /// to a box of a fixed size: a checkbox and a radio button are a square, a
-/// colour well a small rectangle, a meter a short bar and a progress a long
-/// one. Text fields, range sliders and file inputs keep their previous
-/// rendering until their own size and text rules land.
+/// colour well a small rectangle, a text field and a range slider a long
+/// rectangle, buttons a short one, a meter a short bar and a progress a long
+/// one. Other input types keep their previous rendering until their own size
+/// and text rules land.
 fn widget_intrinsic(document: &Document, node: NodeId) -> Option<(f32, f32)> {
     let element = document.node(node)?.data().as_element()?;
     let tag = element.qualified_name();
@@ -58,6 +59,8 @@ fn widget_intrinsic(document: &Document, node: NodeId) -> Option<(f32, f32)> {
         return match kind.as_str() {
             "checkbox" | "radio" => Some((13.0, 13.0)),
             "color" => Some((44.0, 23.0)),
+            "" | "text" | "search" | "range" => Some((130.0, 20.0)),
+            "button" | "submit" | "reset" => Some((50.0, 20.0)),
             _ => None,
         };
     }
@@ -84,7 +87,7 @@ pub(super) fn is_widget(document: &Document, node: NodeId) -> bool {
 fn declared_height(computed: Option<&ComputedStyle<'_>>) -> Option<f32> {
     match crate::length(computed, PropertyId::Height)? {
         crate::Length::Px(value) if value.is_finite() => Some(value.max(0.0)),
-        crate::Length::Calc { px, percent } if percent == 0.0 => Some(px.max(0.0)),
+        crate::Length::Calc { px, percent: 0.0 } => Some(px.max(0.0)),
         crate::Length::Viewport { .. } => crate::length_px(computed, PropertyId::Height, 0.0),
         _ => None,
     }
@@ -116,7 +119,8 @@ impl Control {
     }
 
     /// Reads the box of one fallback widget: a checkbox, a radio button, a
-    /// colour well, a meter or a progress bar.
+    /// colour well, a text field, a button, a range slider, a meter or a
+    /// progress bar.
     ///
     /// A declared width or an absolute height wins; otherwise the control
     /// takes its intrinsic size. The box holds no text.

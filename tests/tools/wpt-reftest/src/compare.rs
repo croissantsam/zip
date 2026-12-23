@@ -17,9 +17,56 @@ use super::resources::{
 use super::script;
 use super::tree::{Fonts, Probe};
 use crate::{
-    BLANK, CHROMIUM, NO_REFERENCE, NO_RENDER, Outcome, RESOURCE, SAME_COLOR, SCRIPT, TEXT,
-    UNPAINTED, VIEWPORT_HEIGHT, VIEWPORT_WIDTH,
+    ANIMATION_WAIT, BLANK, CHROMIUM, LAYOUT_WORKLET, MODULE_SCRIPT, NO_REFERENCE, NO_RENDER,
+    Outcome, PAINT_WORKLET, RESOURCE, SAME_COLOR, SCRIPT, TEXT, UNPAINTED, VIEW_TRANSITION,
+    VIEWPORT_HEIGHT, VIEWPORT_WIDTH,
 };
+
+/// Names the missing feature that keeps a scripted page from settling.
+///
+/// The renderer reports only that a script did not finish. When the page text
+/// names a subsystem the engine does not have, the skip says which one, so the
+/// record counts the gap by feature instead of one flat "runs a script". A
+/// page that names none keeps the general reason.
+fn script_reason(test: &str, reference: &str, error: Option<&str>) -> String {
+    let page = format!("{test}\n{reference}").to_ascii_lowercase();
+    let named = [
+        (
+            ["registerlayout", "layoutworklet"].as_slice(),
+            LAYOUT_WORKLET,
+        ),
+        (["registerpaint", "paintworklet"].as_slice(), PAINT_WORKLET),
+        (["startviewtransition"].as_slice(), VIEW_TRANSITION),
+        (
+            [
+                "animationend",
+                "transitionend",
+                "animationcancel",
+                "transitioncancel",
+                "animationstart",
+                "transitionstart",
+                "animationiteration",
+                "getanimations",
+                "webkitanimationend",
+                "webkittransitionend",
+                "waitforcompositorready",
+                "waitforallanimations",
+                ".animate(",
+            ]
+            .as_slice(),
+            ANIMATION_WAIT,
+        ),
+    ];
+    for (tokens, reason) in named {
+        if tokens.iter().any(|token| page.contains(token)) {
+            return reason.to_owned();
+        }
+    }
+    if let Some(error) = error.filter(|error| !error.is_empty()) {
+        return format!("{SCRIPT} ({error})");
+    }
+    SCRIPT.to_owned()
+}
 
 /// Renders the case and its reference and compares their pixels.
 ///
@@ -51,7 +98,7 @@ pub(super) fn compare_case(
     };
 
     if test_probe.has_module_script() || reference_probe.has_module_script() {
-        return Outcome::Skip(SCRIPT.to_owned());
+        return Outcome::Skip(MODULE_SCRIPT.to_owned());
     }
     let needs = [
         page_need(test_probe, suite, case_path),
@@ -94,14 +141,16 @@ pub(super) fn compare_case(
     }
 
     let viewport = ViewportSize::new(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
-    let Some(test_image) = render_page(suite, case_path, test, test_probe, viewport, default_font)
-    else {
-        let reason = if test_probe.has_script() {
-            SCRIPT
-        } else {
-            NO_RENDER
-        };
-        return Outcome::Skip(reason.to_owned());
+    let test_image = match render_page(suite, case_path, test, test_probe, viewport, default_font) {
+        Ok(image) => image,
+        Err(detail) => {
+            let reason = if test_probe.has_script() {
+                script_reason(test, &reference_text, detail.as_deref())
+            } else {
+                NO_RENDER.to_owned()
+            };
+            return Outcome::Skip(reason);
+        }
     };
 
     // With Chromium as the reference, the reference page is painted by a real
@@ -112,20 +161,23 @@ pub(super) fn compare_case(
             Err(_) => return Outcome::Skip(CHROMIUM.to_owned()),
         },
         None => {
-            let Some(image) = render_page(
+            let image = match render_page(
                 suite,
                 reference,
                 &reference_text,
                 &reference_probe,
                 viewport,
                 default_font,
-            ) else {
-                let reason = if reference_probe.has_script() {
-                    SCRIPT
-                } else {
-                    NO_RENDER
-                };
-                return Outcome::Skip(reason.to_owned());
+            ) {
+                Ok(image) => image,
+                Err(detail) => {
+                    let reason = if reference_probe.has_script() {
+                        script_reason(test, &reference_text, detail.as_deref())
+                    } else {
+                        NO_RENDER.to_owned()
+                    };
+                    return Outcome::Skip(reason);
+                }
             };
             Rendered::Engine(image)
         }
@@ -283,17 +335,17 @@ fn render_page(
     probe: &Probe,
     viewport: ViewportSize,
     font: Option<&[u8]>,
-) -> Option<RgbaImage> {
+) -> Result<RgbaImage, Option<String>> {
     if is_svg_path(path) {
         if probe.has_script() || probe.has_animation() {
-            return script::render(suite, path, html, viewport, font, true);
+            return script::render(suite, path, html, viewport, font, true).map_err(Some);
         }
-        return render_svg(suite, path, html, viewport);
+        return render_svg(suite, path, html, viewport).ok_or(None);
     }
     if probe.has_script() || probe.has_animation() {
-        return script::render(suite, path, html, viewport, font, false);
+        return script::render(suite, path, html, viewport, font, false).map_err(Some);
     }
-    render(suite, path, html, viewport, font)
+    render(suite, path, html, viewport, font).ok_or(None)
 }
 
 /// Renders one root SVG document with the XML parser of the engine.

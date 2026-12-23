@@ -1,3 +1,4 @@
+import { host as zipHost } from 'zip:host';
 import type { ElementLike } from './types';
 
 export function accessor(
@@ -18,8 +19,24 @@ export function method(
   name: PropertyKey,
   value: (this: ElementLike, ...args: unknown[]) => unknown,
 ): void {
+  var wrapped = function (this: ElementLike, ...args: unknown[]): unknown {
+    var host = zipHost as unknown as { __zipRealmGlobalOf?: (object: unknown) => unknown };
+    if (typeof host.__zipRealmGlobalOf === 'function') {
+      var realm = host.__zipRealmGlobalOf(this) as Record<string, { prototype?: Record<PropertyKey, unknown> }> | null;
+      if (realm !== null && realm !== undefined && (realm as unknown) !== globalThis) {
+        var className = (target as { constructor?: { name?: string } }).constructor?.name;
+        var theirPrototype = className !== undefined ? realm[className]?.prototype : undefined;
+        var theirs = theirPrototype !== undefined ? theirPrototype[name] : undefined;
+        if (typeof theirs === 'function' && theirs !== wrapped) {
+          return (theirs as (this: ElementLike, ...args: unknown[]) => unknown).apply(this, args);
+        }
+      }
+    }
+    return value.apply(this, args);
+  };
+  try { Object.defineProperty(wrapped, 'name', { value: value.name, configurable: true }); } catch (error) {}
   Object.defineProperty(target, name, {
-    value: value,
+    value: wrapped,
     writable: true,
     enumerable: true,
     configurable: true,

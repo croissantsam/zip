@@ -19,6 +19,13 @@ slots, declarative shadow roots, `ElementInternals`),
 `region_capture` (`CropTarget` and its secure-context `fromElement`; no
 `BrowserCaptureMediaStreamTrack`, no worker exposure),
 `wasm` (`WebAssembly.compileStreaming`, `WebAssembly.instantiateStreaming`), `url_api` (`URL`),
+`urlpattern` (`URLPattern`; its compiler, matcher, generator and comparator are
+in Rust under `src/urlpattern/`, the JavaScript class only converts arguments
+and calls the host functions, the compiled patterns live in thread state keyed
+by an identifier and `clear_realm` drops the ones a closing realm made, and the
+regular expressions are created and run in the realm of the call, so a pattern
+from a detached frame still compiles its regexp in the caller and harness
+closures keep working after the frame closes),
 `search_params` (`URLSearchParams`, `URL.prototype.searchParams`),
 `blob` (`Blob`, `TextDecoder`, `TextEncoder`), `xhr` (`XMLHttpRequest`),
 `cookie` (`document.cookie`, `document.URL`, the page location),
@@ -28,10 +35,14 @@ slots, declarative shadow roots, `ElementInternals`),
 `SensorErrorEvent`, `Accelerometer` and `ProximitySensor`; secure page and
 frame realms only, installed after `netinfo` and before `hide_interfaces`, with
 null reading attributes, no sensor source, no permission prompt and no event),
-`frame` (the
+`media_capabilities` (`navigator.mediaCapabilities` and `MediaCapabilities`;
+configuration rules in `src/media_capabilities/config.ts`, fixed answers in
+`src/media_capabilities/answer.ts`, installed after `netinfo`), `frame` (the
 `iframe` document, its window, its
 `load` and its `pagehide`/`unload`), `window` (`window.open`, `window.name`, `window.length` and the
-`WindowHost` bridge), `history` (`window.history` and `popstate`), `xpath`
+`WindowHost` bridge, plus the receiver pass `src/window/js/receivers.ts` that
+runs last in the realm), `bindings` (the receiver pass
+`src/bindings/dom-receivers.ts` that runs after the window receivers), `history` (`window.history` and `popstate`), `xpath`
 (`XPathResult`, `document.evaluate`), `named` (`window.frames`,
 `window.<id>`, `window.<name>` and `window[<i>]`), `custom_elements`
 (`customElements`) and `canvas` (`HTMLCanvasElement`, the 2D context). A
@@ -86,7 +97,8 @@ Rust bindings put their functions on the same host object with
 When Rust evaluates a page script that needs host hooks, wrap the script as a
 function that takes the host object and call it with
 `crate::js_modules::run_with_host(scope, source)`. `src/url_api.rs`,
-`src/selection.rs`, `src/named.rs` and the live parser use this pattern.
+`src/urlpattern/mod.rs`, `src/selection.rs`, `src/named.rs` and the live parser
+use this pattern.
 Cross-realm window flags and hooks, including the hooks read by the WPT harness,
 live on `windowState(window)` from `src/shared/window-state.ts`, under
 `Symbol.for('zip.window.state')`. No runtime `globalThis.__zip*` bridge remains.
@@ -95,7 +107,8 @@ The first compile of each embedded module builds a V8 code cache. Later
 contexts in the same process reuse it, and the cache is also stored on disk in
 the per-user cache directory (`ZIP_JS_CODE_CACHE_DIR` overrides it). V8 rejects
 a stale cache, and Zip rebuilds it from the embedded source. Page and frame
-realms install audio, XPath, canvas, Observable, SVG geometry, SMIL,
+realms install audio, XPath, canvas, geometry (`src/geometry.ts`: `DOMRectReadOnly`,
+`DOMRect`, `DOMPointReadOnly`, `DOMPoint`, `DOMQuad`), Observable, SVG geometry, SMIL,
 WebAssembly streaming, `navigator.mediaDevices`, `XMLSerializer`, storage,
 crypto and service-worker caches lazily on first use through the named
 property handler, prototype accessors and the lazy registry in

@@ -12,8 +12,8 @@ From `target/wpt.media-capabilities.results` (the last full area run). Each scop
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `media-capabilities/` | 2 | 0 | 2 | 0 |
-| **Total** | **2** | **0** | **2** | **0** |
+| `media-capabilities/` | 2 | 2 | 0 | 0 |
+| **Total** | **2** | **2** | **0** | **0** |
 
 ## Commands
 

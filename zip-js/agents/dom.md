@@ -48,6 +48,16 @@
   `document.close` is a no-op there. Both throw `InvalidStateError` on an XML
   document, which has no input stream.
 
+- A DOM member brand-checks its receiver. `node_from_object` accepts only the
+  wrapper itself (`__node` is an own property) and refuses a `Proxy`; the pass
+  `src/bindings/dom-receivers.ts` runs at the end of page and frame realm setup
+  and wraps DOM prototype members and own wrapper members with the `TypeError`
+  of the realm that owns the receiver's node document. The three
+  `[LegacyLenientThis]` handler attributes (`onreadystatechange`,
+  `onmouseenter`, `onmouseleave`) stay lenient. `nodeType` lives on
+  `Node.prototype` and `innerHTML` on `Element.prototype`; their wrapper
+  templates keep only the hidden aliases (`__zip$nodeType`, `__zip$innerHTML`).
+
 - `tagName` reads the owner document of a detached element, so an element that
   an XHTML document created keeps its case.
 - `Element` has an `innerHTML` setter. It parses the markup with the element
