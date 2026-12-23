@@ -18,6 +18,12 @@
   resets its propagation flags when it ends. A listener added during a dispatch
   waits for the next one; a listener removed during a dispatch is skipped. A
   listener that throws has no effect on the rest of the dispatch.
+- The payment event surface is `MerchantValidationEvent : Event` in
+  `src/payment.ts`: its constructor resolves `validationURL` against
+  `document.baseURI` and checks `methodName` as a payment method identifier
+  (the empty default is valid). A script-built event reads `isTrusted` false,
+  so `complete()` throws `InvalidStateError`. `PaymentRequest.prototype`
+  carries `onmerchantvalidation`, one listener for `"merchantvalidation"`.
 - The event classes follow the UI Events surface: `UIEvent`, `FocusEvent`,
   `MouseEvent`, `WheelEvent`, `KeyboardEvent` and `CompositionEvent` copy their
   members into the base event state, so every getter and the dispatch behave   the same. `document.createEvent` accepts the 19 legacy aliases and returns an

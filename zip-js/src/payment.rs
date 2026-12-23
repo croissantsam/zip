@@ -1,7 +1,9 @@
-//! `PaymentRequest`: the page surface of the Payment Request API.
+//! `PaymentRequest` and `MerchantValidationEvent`: the page surface of the
+//! Payment Request and Merchant Validation APIs.
 //!
-//! The feature-module contract is in [`super`]. This module only validates a
-//! payment method identifier (PMI) for the constructor of `PaymentRequest`:
+//! The feature-module contract is in [`super`]. This module validates a
+//! payment method identifier (PMI) for the constructor of `PaymentRequest` and
+//! for `MerchantValidationEvent`:
 //!
 //! - a string that parses as an absolute URL is a URL-based PMI, and it is
 //!   valid when the scheme is `https` and the username and password are empty;
@@ -9,24 +11,44 @@
 //!   `^[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*$`.
 //!
 //! The URL parser belongs to the `whatwg-url-parser` brick, re-exported by
-//! `zip-net`, so no URL rule lives here. The rest of the Payment Request API
-//! (`show`, `abort`, `canMakePayment`, events and responses) is not
-//! implemented yet; see `docs/conformance/gaps.md`.
+//! `zip-net`, so no URL rule lives here. Both interfaces are
+//! `[SecureContext, Exposed=Window]`: the lazy names are registered only in a
+//! secure context, so `in` stays false in an insecure realm. The rest of the
+//! Payment Request API (`show`, `abort`, `canMakePayment`, events and
+//! responses) is not implemented yet; see `docs/conformance/gaps.md`.
 
 use crate::ScriptError;
 use v8::{FunctionCallbackArguments, PinScope, ReturnValue, Value};
 use zip_net::Url;
 
-/// Registers `PaymentRequest` for lazy loading in a page realm.
+/// Registers `PaymentRequest` and `MerchantValidationEvent` for lazy loading in
+/// a secure page realm.
 ///
-/// The worker realm never registers it, because the interface is exposed on
-/// `Window` only.
+/// The worker realm never registers them, because the interfaces are exposed on
+/// `Window` only. The secure-context check happens here because a lazy global
+/// accessor is an own property of the window, which would make `in` true even
+/// where the interface must be absent.
 pub(crate) fn install_lazy(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
-    crate::js_modules::register_lazy(scope, &["PaymentRequest"], install);
+    if !is_secure_context(scope) {
+        return Ok(());
+    }
+    crate::js_modules::register_lazy(
+        scope,
+        &["PaymentRequest", "MerchantValidationEvent"],
+        install,
+    );
     Ok(())
 }
 
-/// Installs the `PaymentRequest` class and its host function into the realm.
+/// Reports whether the current realm is a secure context, reading the
+/// `isSecureContext` getter that the mixed-content module installed.
+fn is_secure_context(scope: &mut PinScope<'_, '_>) -> bool {
+    crate::js_modules::lookup(scope, "isSecureContext")
+        .map(|value| value.boolean_value(scope))
+        .unwrap_or(false)
+}
+
+/// Installs the payment classes and their host function into the realm.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::set_function(scope, "__zipPaymentMethodValid", method_valid);
     crate::js_modules::run(scope, "src/payment.js")

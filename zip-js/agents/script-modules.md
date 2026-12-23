@@ -13,7 +13,11 @@ whose `element.style` property takes a string as `PutForwards=cssText`),
 `move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`,
 slots, declarative shadow roots, `ElementInternals`),
 `net` (`Headers`, `Request`, `Response`, `fetch`),
-`payment` (`PaymentRequest` constructor and payment method identifier checks),
+`payment` (`PaymentRequest` constructor and payment method identifier checks,
+`MerchantValidationEvent` with its constructor, `validationURL`, `methodName`
+and `complete`, and `PaymentRequest.onmerchantvalidation`; both interfaces are
+lazy page and frame globals of a secure context only, and the lazy name is not
+registered in an insecure realm so `in` reads false there),
 `eyedropper` (`EyeDropper` and `open()` with activation, abort and the host
 `WindowHost` picker bridge; no picker surface exists in the headless harness),
 `region_capture` (`CropTarget` and its secure-context `fromElement`; no

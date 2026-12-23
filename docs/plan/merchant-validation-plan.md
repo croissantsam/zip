@@ -10,14 +10,22 @@ and the `onmerchantvalidation` attribute are page APIs of the realm in `zip-js`,
 
 ## Status
 
-Not started. No `MerchantValidationEvent` interface and no
-`onmerchantvalidation` attribute exist in `zip-js` at pin `3d7a5a5`.
-`PaymentRequest` exists for construction and payment method identifier (PMI)
+Done on 2026-12-23 at pin `3d7a5a5`: all four phases. `MerchantValidationEvent`
+and `PaymentRequest.onmerchantvalidation` exist in the `payment` module, the
+area passes whole (**4 files, 17 tests**), the expectation file has no `fail`
+line, and the record pages and `docs/conformance/gaps.md` are updated. The
+secure-context check moved into `payment::install_lazy` in Rust, because a lazy
+global accessor is an own property of the window and would make
+`"MerchantValidationEvent" in Window` true in an insecure realm where the
+interface must be absent.
+
+Original baseline: no `MerchantValidationEvent` interface and no
+`onmerchantvalidation` attribute existed in `zip-js` at pin `3d7a5a5`.
+`PaymentRequest` existed for construction and payment method identifier (PMI)
 validation only (`zip-js/src/payment.ts`, `zip-js/src/payment.rs`; see
 [`payment-method-id-plan.md`](payment-method-id-plan.md)), and the six payment
 event classes (`PaymentMethodChangeEvent`, `PaymentRequestUpdateEvent`,
-`MerchantValidationEvent`, ...) are all absent. The plan starts at Phase 0
-(a fresh baseline and prerequisite check).
+`MerchantValidationEvent`, ...) were all absent.
 
 ## Where merchant-validation stands
 
