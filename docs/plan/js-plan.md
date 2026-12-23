@@ -320,3 +320,17 @@ conformance pages at the end.
   sees the own template accessors of the element wrapper.
 - Next: `constructors` (6 fails), `current-realm` (18), iterators,
   `window-named-properties-object` (10), `legacy-platform-object` last cases.
+
+## Status after the fourth pass (2026-12-23)
+
+- The four iterator files pass: `iterator-prototype-object`,
+  `iterator-invalidation-foreach`, `default-iterator-object` and
+  `class-string-iterator-prototype-object`. `URLSearchParams` now has its own
+  iterator prototype (inherits `%IteratorPrototype%`, `next` is writable,
+  enumerable and configurable, `@@toStringTag` is `URLSearchParams Iterator`)
+  over the live pair list, and `forEach` follows the live list and keeps the
+  cursor when the current pair is removed.
+- Score: 18 of 28 in-scope `webidl/` files pass; the full area run is 28 of
+  48 files and 445 of 511 checks.
+- Next: `constructors` (6 fails), `current-realm` (18), iterators are done,
+  `window-named-properties-object` (10), `legacy-platform-object` last cases.

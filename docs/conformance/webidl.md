@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-28 test files: 14 pass, 14 fail, 0 skip, 0 not run. Remaining: 14 (0.0 % of all remaining).
+28 test files: 18 pass, 10 fail, 0 skip, 0 not run. Remaining: 10 (0.0 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -13,8 +13,8 @@ From `target/wpt.webidl.results` (the last full area run). Each scope runs alone
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
 | `webidl/` | 1 | 0 | 1 | 0 |
-| `webidl/ecmascript-binding` | 27 | 14 | 13 | 0 |
-| **Total** | **28** | **14** | **14** | **0** |
+| `webidl/ecmascript-binding` | 27 | 18 | 9 | 0 |
+| **Total** | **28** | **18** | **10** | **0** |
 
 ## Commands
 

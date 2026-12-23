@@ -5,10 +5,8 @@ fail webidl/current-realm.html @wpt.webidl 33 tests, 15 passed, 18 failed, 0 tim
 fail webidl/ecmascript-binding/allow-resizable.html @wpt.webidl 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail webidl/ecmascript-binding/allow-shared.https.html @wpt.webidl 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 fail webidl/ecmascript-binding/attributes-accessors-unique-function-objects.html @wpt.webidl 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail webidl/ecmascript-binding/class-string-iterator-prototype-object.any.js @wpt.webidl 5 tests, 3 passed, 2 failed, 0 timed out, 0.2s
 fail webidl/ecmascript-binding/class-string-named-properties-object.window.js @wpt.webidl 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 fail webidl/ecmascript-binding/constructors.html @wpt.webidl 15 tests, 9 passed, 6 failed, 0 timed out, 0.3s
-fail webidl/ecmascript-binding/default-iterator-object.html @wpt.webidl 3 tests, 1 passed, 2 failed, 0 timed out, 0.2s
 fail webidl/ecmascript-binding/default-toJSON-cross-realm.html @wpt.webidl 2 tests, 0 passed, 2 failed, 0 timed out, 0.3s
 fail webidl/ecmascript-binding/es-exceptions/DOMException-stack-accessor.any.js @wpt.webidl 9 tests, 2 passed, 7 failed, 0 timed out, 0.2s
 fail webidl/ecmascript-binding/global-immutable-prototype.any.js @wpt.webidl 2 tests, 1 passed, 1 failed, 0 timed out, 0.2s
@@ -16,8 +14,6 @@ fail webidl/ecmascript-binding/global-object-implicit-this-value-cross-realm.htm
 fail webidl/ecmascript-binding/global-object-implicit-this-value.any.js @wpt.webidl 9 tests, 2 passed, 7 failed, 0 timed out, 0.2s
 fail webidl/ecmascript-binding/interface-object.html @wpt.webidl 4 tests, 3 passed, 1 failed, 0 timed out, 0.2s
 fail webidl/ecmascript-binding/invalid-this-value-cross-realm.html @wpt.webidl 3 tests, 0 passed, 3 failed, 0 timed out, 0.5s
-fail webidl/ecmascript-binding/iterator-invalidation-foreach.html @wpt.webidl 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
-fail webidl/ecmascript-binding/iterator-prototype-object.html @wpt.webidl 4 tests, 3 passed, 1 failed, 0 timed out, 0.2s
 fail webidl/ecmascript-binding/legacy-factor-function-subclass.window.js @wpt.webidl 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail webidl/ecmascript-binding/legacy-platform-object/DefineOwnProperty.html @wpt.webidl 4 tests, 1 passed, 3 failed, 0 timed out, 0.2s
 fail webidl/ecmascript-binding/legacy-platform-object/GetOwnProperty.html @wpt.webidl 3 tests, 2 passed, 1 failed, 0 timed out, 0.2s
