@@ -6,15 +6,17 @@
 
 `src/webrtc/` holds the `RTCIceTransport` extension from `webrtc-ice.idl`, the
 `RTCIceCandidate` constructor from `webrtc.idl`, and the minimal
-`RTCPeerConnection` that the `webrtc-priority/` cases drive:
+`RTCPeerConnection` that `webrtc-priority/`, `webrtc-identity/` and
+`mst-content-hint/` drive:
 
 - `ice.ts` — the `RTCIceTransport` class, `gather()`, `start()`,
   `addRemoteCandidate()`, `stop()`, the `EventTarget` handlers and the
   microtask event queue.
 - `candidate.ts` — `RTCIceCandidate` and its parsed attributes.
 - `support.ts` — candidate parsing and encoding, ICE-character validation,
-  the `RTCPriorityType` conversion, unsigned-number and double conversion,
-  handler attributes and `DOMException` helpers.
+  the `RTCPriorityType` and `RTCDegradationPreference` conversions,
+  unsigned-number and double conversion, handler attributes and
+  `DOMException` helpers.
 - `peer.ts` — `RTCPeerConnection`: loopback offer/answer signaling, data-channel
   in-band negotiation, the remote `datachannel` event and the
   `webrtc-identity.idl` partial members (`setIdentityProvider`,
@@ -26,9 +28,12 @@
 - `datachannel.ts` — `RTCDataChannel`, its configuration and the read-only
   `priority` getter.
 - `rtp.ts` — `RTCRtpSender`, `RTCRtpReceiver`, `RTCRtpTransceiver` and the
-  `RTCRtpEncodingParameters` conversion with `priority` and `networkPriority`.
+  `RTCRtpEncodingParameters` conversion with `priority` and `networkPriority`,
+  plus `RTCRtpSendParameters.degradationPreference` and the sender track.
+- `media.ts` — the loopback media model of `mst-content-hint/`: the virtual
+  video profile and `getStats()` report of a negotiated loopback sender.
 - `sdp.ts` — the private loopback SDP lines (`a=zip-encoding:`,
-  `a=zip-datachannel:` and `a=identity:`) and their parser.
+  `a=zip-datachannel:`, `a=identity:` and `a=zip-session:`) and their parser.
 - `bridge.rs` — the host bridge functions and the event pump.
 - `types.rs` — `IceBridge`, `IceCandidate`, `IceParameters` and `IceEvent`.
 
@@ -62,6 +67,13 @@ WebRTC codecs are supported.
   provider; `getIdentityAssertion` calls `generateAssertion`; an offer or
   answer carries the base64 `a=identity:` line; `setRemoteDescription` calls
   `validateAssertion` and compares the assertion target with `peerIdentity`.
+- A loopback offer carries `a=zip-session:`; the two ends are linked once the
+  second end applies the session, and both become `connectionState`
+  `connected` after the answer exchange. `getStats()` reports the virtual
+  `transport` and `inbound-rtp` entries from the linked sender's live track,
+  encodings and degradation preference. `degradationPreference` is sender
+  state: unset it is absent from `getParameters()`, set it is one of the four
+  enum strings, and an invalid value throws `TypeError` in `setParameters()`.
 
 ## Limits
 
@@ -71,15 +83,25 @@ conflict. It does not cover IPv6 candidates, STUN/TURN server gathering, TURN
 relay, peer-reflexive candidates, check retransmission or media. The WebIDL
 metadata for `RTCIceTransport` is not registered with the bindings helper yet.
 
-`RTCPeerConnection` covers only what the two `webrtc-priority/` files drive. It
-signals on a private loopback SDP (`a=zip-encoding:`, `a=zip-datachannel:`), not
-on JSEP SDP. It has no media transport, no DTLS or SRTP, no ICE gathering on the
-peer connection, no `pranswer`, no renegotiation, no rollback after an answer and
-no `RTCRtpSender.track`. `RTCDataChannel.priority`, `RTCDataChannelInit.priority`,
-`RTCRtpEncodingParameters.priority` (default `low`) and `networkPriority` follow
-`webrtc-priority.idl`; an invalid enum value throws `TypeError`. The WebIDL
+`RTCPeerConnection` covers only what the `webrtc-priority/`,
+`webrtc-identity/` and `mst-content-hint/` files drive. It signals on a private
+loopback SDP (`a=zip-encoding:`, `a=zip-datachannel:`, `a=zip-session:`), not on
+JSEP SDP. It has no media transport, no DTLS or SRTP, no ICE gathering on the
+peer connection, no `pranswer`, no renegotiation and no rollback after an answer.
+`RTCRtpSender.track` is the track passed to `addTransceiver(track)`.
+`RTCDataChannel.priority`, `RTCDataChannelInit.priority`,
+`RTCRtpEncodingParameters.priority` (default `low`), `networkPriority` and
+`RTCRtpSendParameters.degradationPreference` follow `webrtc-priority.idl` and
+`mst-content-hint.idl`; an invalid enum value throws `TypeError`. The WebIDL
 metadata for the peer connection objects is not registered with the bindings
 helper yet, so `idlharness` still rejects them.
+
+The media model of `mst-content-hint/` is a deterministic signal, not an
+encoder: it has no frames, no codec and no congestion controller. The virtual
+sender runs at 10 fps with a 1 Mbit/s ceiling from its track size, reduces the
+width under a `maxBitrate` cut for `maintain-framerate` (or the frame rate for
+`maintain-resolution`; `balanced` reduces both), and reports through
+`getStats()`; `maintain-framerate-and-resolution` keeps the size and rate.
 
 The identity surface covers the `webrtc-identity/` tests, with these limits:
 - `RTCError` is a `DOMException` subclass that carries plain writable

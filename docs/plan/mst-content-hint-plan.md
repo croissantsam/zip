@@ -1,5 +1,11 @@
 # The MediaStreamTrack Content Hints work plan
 
+Status: phases 0 to 4 are done on 2026-12-23 at pin `3d7a5a5`. The area passes
+all 4 files (23 tests, 3 in-scope test files) and the expectation file has no
+`fail` line. The virtual media model and its limits are recorded in
+[`conformance/gaps.md`](../conformance/gaps.md) and
+[`zip-js/agents/webrtc.md`](../../zip-js/agents/webrtc.md).
+
 This plan brings the `mst-content-hint/` area from its recorded baseline to
 100 % of its in-scope test files, including the `idlharness` record. The test
 rules stay in §16 ([`07-testing.md`](../07-testing.md)): the suite is the test,

@@ -129,6 +129,12 @@ Zip is in development. These gaps are work in progress, not technical debt.
   `id`, the shipping attributes, `onpaymentmethodchange`, `PaymentResponse`,
   `PaymentMethodChangeEvent` and `PaymentRequestUpdateEvent` are not
   implemented, and no payment handler or payment sheet exists.
+  `MerchantValidationEvent` exists with its constructor, `validationURL`,
+  `methodName` and `complete`, and `PaymentRequest.onmerchantvalidation`
+  exists (`merchant-validation/`). No payment sheet or merchant-validation
+  flow exists, so a trusted `MerchantValidationEvent` is never built and the
+  trusted path of `complete` is a no-op; `MerchantValidationResponse`
+  conversion is not implemented.
 
 - Web Monetization has no WPT case beyond the `monetization` link type on
   `<link>` (`web-monetization/rellist-supports.tentative.html`). The runtime

@@ -49,6 +49,35 @@ export function convertOptionalPriority(
   return convertPriority(value, member);
 }
 
+export type RTCDegradationPreference =
+  | 'maintain-framerate'
+  | 'maintain-resolution'
+  | 'balanced'
+  | 'maintain-framerate-and-resolution';
+
+const DEGRADATION_PREFERENCES = new Set([
+  'maintain-framerate',
+  'maintain-resolution',
+  'balanced',
+  'maintain-framerate-and-resolution',
+]);
+
+// Converts one value to `RTCDegradationPreference`: the WebIDL enum
+// conversion turns it into a string and rejects anything outside the four
+// enum values.
+export function convertDegradationPreference(
+  value: unknown,
+  member: string,
+): RTCDegradationPreference {
+  const text = String(value);
+  if (!DEGRADATION_PREFERENCES.has(text)) {
+    throw new TypeError(
+      `Failed to convert the '${member}' member: '${text}' is not a valid RTCDegradationPreference.`,
+    );
+  }
+  return text as RTCDegradationPreference;
+}
+
 // Converts one value to an unsigned integer with the given maximum. Throws a
 // `TypeError` for fractions, negative numbers and values over the maximum.
 export function toUnsigned(value: unknown, maximum: number, member: string): number {

@@ -129,6 +129,7 @@ export function MediaStreamTrack(this: MediaStreamTrackState, kind: string, sour
   this.id = 'zip-track-' + NEXT_TRACK_ID;
   this.kind = kind || 'audio';
   this._enabled = true;
+  this._contentHint = '';
   this.muted = false;
   this.readyState = 'live';
   this._source = source || null;
@@ -153,8 +154,42 @@ MediaStreamTrack.prototype.clone = function (this: MediaStreamTrackState) {
     this.kind,
     this._source,
   );
+  copy._contentHint = this._contentHint;
   return copy;
 };
+
+// Content Hints: each track kind has its own set of allowed hints. Setting an
+// unknown value, or a hint of the other kind, leaves the stored hint unchanged.
+var CONTENT_HINTS: Record<string, string[]> = {
+  audio: ['', 'speech', 'music'],
+  video: ['', 'motion', 'detail', 'text'],
+};
+var contentHintGetter = function (this: MediaStreamTrackState) {
+  requireTrack(this);
+  return this._contentHint;
+};
+Object.defineProperty(contentHintGetter, 'name', {
+  value: 'get contentHint',
+  configurable: true,
+});
+var contentHintSetter = function (this: MediaStreamTrackState, value: unknown) {
+  requireTrack(this);
+  var text = String(value);
+  var allowed = CONTENT_HINTS[this.kind];
+  if (allowed !== undefined && allowed.indexOf(text) !== -1) {
+    this._contentHint = text;
+  }
+};
+Object.defineProperty(contentHintSetter, 'name', {
+  value: 'set contentHint',
+  configurable: true,
+});
+Object.defineProperty(MediaStreamTrack.prototype, 'contentHint', {
+  get: contentHintGetter,
+  set: contentHintSetter,
+  enumerable: true,
+  configurable: true,
+});
 
 // Identity for WebRTC 1.0 adds `isolated` and `onisolationchange` to
 // `MediaStreamTrack`. Zip has no isolated tracks, so `isolated` is false.

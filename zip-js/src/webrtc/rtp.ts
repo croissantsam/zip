@@ -5,11 +5,13 @@
 
 import { RTP_CODECS, rtpCapabilities, type RtpCodec } from '../shared/webrtc-codecs';
 import {
+  convertDegradationPreference,
   convertOptionalPriority,
   convertPriority,
   domError,
   toDouble,
   toUnsigned,
+  type RTCDegradationPreference,
   type RTCPriorityType,
 } from './support';
 
@@ -42,6 +44,7 @@ export interface SenderParameters {
   headerExtensions: HeaderExtensionParameters[];
   rtcp: { cname: string; reducedSize: boolean };
   codecs: CodecParameters[];
+  degradationPreference?: RTCDegradationPreference;
 }
 
 export function defaultEncoding(): EncodingParameters {
@@ -63,7 +66,8 @@ export function convertEncoding(value: unknown): EncodingParameters {
   if (networkPriority !== undefined) encoding.networkPriority = networkPriority;
   const maxBitrate = dict['maxBitrate'];
   if (maxBitrate !== undefined) {
-    encoding.maxBitrate = toUnsigned(maxBitrate, 0xffffffff, 'maxBitrate');
+    // WebIDL `unsigned long` truncates a finite fraction before the range check.
+    encoding.maxBitrate = toUnsigned(Math.trunc(Number(maxBitrate)), 0xffffffff, 'maxBitrate');
   }
   const maxFramerate = dict['maxFramerate'];
   if (maxFramerate !== undefined) {
@@ -138,6 +142,13 @@ function codecsFor(kind: string): CodecParameters[] {
   });
 }
 
+export interface RTCRtpTrackLike {
+  kind?: string;
+  id?: string;
+  readyState?: string;
+  _source?: { width?: number; height?: number } | null;
+}
+
 let transactionCounter = 0;
 
 export class RTCRtpSender {
@@ -145,33 +156,46 @@ export class RTCRtpSender {
   readonly __cname: string;
   __encodings: EncodingParameters[];
   __lastTransactionId: string | null;
+  __degradationPreference: RTCDegradationPreference | undefined;
+  __track: RTCRtpTrackLike | null;
 
-  constructor(kind: string, encodings: EncodingParameters[], cname: string) {
+  constructor(
+    kind: string,
+    encodings: EncodingParameters[],
+    cname: string,
+    track: RTCRtpTrackLike | null = null,
+  ) {
     this.__kind = kind;
     this.__cname = cname;
     this.__encodings = encodings;
     this.__lastTransactionId = null;
+    this.__degradationPreference = undefined;
+    this.__track = track;
   }
 
   static getCapabilities(kind: unknown): { codecs: RtpCodec[] } {
     return rtpCapabilities(kind);
   }
 
-  get track(): null {
-    return null;
+  get track(): RTCRtpTrackLike | null {
+    return this.__track;
   }
 
   getParameters(): SenderParameters {
     transactionCounter += 1;
     const transactionId = `zip-tx-${transactionCounter}`;
     this.__lastTransactionId = transactionId;
-    return {
+    const parameters: SenderParameters = {
       transactionId,
       encodings: this.__encodings.map(copyEncoding),
       headerExtensions: [{ uri: 'urn:ietf:params:rtp-hdrext:sdes:mid', id: 1, encrypted: false }],
       rtcp: { cname: this.__cname, reducedSize: false },
       codecs: codecsFor(this.__kind),
     };
+    if (this.__degradationPreference !== undefined) {
+      parameters.degradationPreference = this.__degradationPreference;
+    }
+    return parameters;
   }
 
   // Accepts a modified copy from `getParameters()` and keeps the new encoding
@@ -208,7 +232,13 @@ export class RTCRtpSender {
     for (const entry of rawEncodings as unknown[]) {
       converted.push(convertEncoding(entry));
     }
+    const rawDegradation = dict['degradationPreference'];
+    const degradation =
+      rawDegradation === undefined
+        ? undefined
+        : convertDegradationPreference(rawDegradation, 'degradationPreference');
     this.__encodings = converted;
+    this.__degradationPreference = degradation;
   }
 }
 

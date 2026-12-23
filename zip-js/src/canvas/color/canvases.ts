@@ -179,7 +179,15 @@ export function installCanvasMethods(prototype: object) {
     value: function captureStream(this: CanvasOwner, rate: unknown) {
       void rate;
       if (!canvasElementOf(this)) return undefined;
-      return typeof globalThis.MediaStream === 'function' ? new globalThis.MediaStream() : null;
+      if (typeof globalThis.MediaStream !== 'function') return null;
+      var stream = new globalThis.MediaStream();
+      var TrackCtor = globalThis.MediaStreamTrack as unknown as
+        | { new (kind: string, source: unknown): unknown }
+        | undefined;
+      if (typeof TrackCtor === 'function') {
+        stream.addTrack(new TrackCtor('video', this) as MediaStreamTrack);
+      }
+      return stream;
     },
     writable: true,
     configurable: true,

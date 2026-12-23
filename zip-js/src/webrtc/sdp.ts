@@ -25,6 +25,7 @@ export interface MediaLine {
 const ENCODING_PREFIX = 'a=zip-encoding:';
 const DATACHANNEL_PREFIX = 'a=zip-datachannel:';
 const IDENTITY_PREFIX = 'a=identity:';
+const SESSION_PREFIX = 'a=zip-session:';
 
 // Builds an offer: one media line per transceiver, then one application line
 // that lists every data channel created on the peer.
@@ -32,6 +33,7 @@ export function serializeOffer(
   channels: DataChannelConfig[],
   transceivers: RTCRtpTransceiver[],
   identity: string | null = null,
+  session: string | null = null,
 ): string {
   const lines = ['v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0'];
   for (const transceiver of transceivers) {
@@ -55,11 +57,18 @@ export function serializeOffer(
   if (identity !== null) {
     lines.push(`${IDENTITY_PREFIX}${identity}`);
   }
+  if (session !== null) {
+    lines.push(`${SESSION_PREFIX}${session}`);
+  }
   return `${lines.join('\r\n')}\r\n`;
 }
 
 // Builds an answer that mirrors the media lines of the remote offer.
-export function serializeAnswer(remoteSdp: string, identity: string | null = null): string {
+export function serializeAnswer(
+  remoteSdp: string,
+  identity: string | null = null,
+  session: string | null = null,
+): string {
   const lines = ['v=0', 'o=- 2 2 IN IP4 127.0.0.1', 's=-', 't=0 0'];
   for (const media of parseMediaLines(remoteSdp)) {
     if (media.kind === 'application') {
@@ -77,7 +86,19 @@ export function serializeAnswer(remoteSdp: string, identity: string | null = nul
   if (identity !== null) {
     lines.push(`${IDENTITY_PREFIX}${identity}`);
   }
+  if (session !== null) {
+    lines.push(`${SESSION_PREFIX}${session}`);
+  }
   return `${lines.join('\r\n')}\r\n`;
+}
+
+export function parseSession(sdp: string): string | null {
+  for (const line of sdp.split(/\r?\n/)) {
+    if (line.startsWith(SESSION_PREFIX)) {
+      return line.slice(SESSION_PREFIX.length);
+    }
+  }
+  return null;
 }
 
 export function parseMediaLines(sdp: string): MediaLine[] {

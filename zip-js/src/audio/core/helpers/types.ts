@@ -567,6 +567,7 @@ export interface MediaStreamTrackState {
   id: string;
   kind: string;
   _enabled: boolean;
+  _contentHint: string;
   muted: boolean;
   readyState: string;
   _source: unknown;

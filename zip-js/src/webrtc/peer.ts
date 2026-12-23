@@ -31,11 +31,19 @@ import {
   validateAssertionWith,
   generateAssertionWith,
 } from './identity';
-import { convertSendEncodings, RTCRtpReceiver, RTCRtpSender, RTCRtpTransceiver } from './rtp';
+import { LoopbackMediaSession } from './media';
+import {
+  convertSendEncodings,
+  RTCRtpReceiver,
+  RTCRtpSender,
+  RTCRtpTransceiver,
+  type RTCRtpTrackLike,
+} from './rtp';
 import {
   contentsOf,
   parseChannels,
   parseIdentity,
+  parseSession,
   serializeAnswer,
   serializeOffer,
   type SessionDescription,
@@ -50,6 +58,12 @@ import {
 } from './support';
 
 const DIRECTIONS = new Set(['sendrecv', 'sendonly', 'recvonly', 'inactive']);
+
+// The loopback peer registry pairs the two ends of one private SDP session so
+// the receiving end can read the sender's live track and parameters in
+// `getStats()`. The entry is dropped as soon as both ends are linked.
+let peerCounter = 0;
+const PEERS_BY_SESSION = new Map<string, RTCPeerConnection[]>();
 
 interface IdentityProviderConfig {
   provider: string;
@@ -110,6 +124,9 @@ export class RTCPeerConnection extends EventTarget {
   __pendingRemoteChannels: DataChannelConfig[];
   __nextMid: number;
   __cname: string;
+  __sessionId: string;
+  __remotePeer: RTCPeerConnection | null;
+  __mediaSession: LoopbackMediaSession | null;
   __peerIdentityTarget: string | null;
   __identityProvider: IdentityProviderConfig | null;
   __identityAssertion: string | null;
@@ -143,6 +160,10 @@ export class RTCPeerConnection extends EventTarget {
     this.__pendingRemoteChannels = [];
     this.__nextMid = 0;
     this.__cname = randomIceString(16);
+    peerCounter += 1;
+    this.__sessionId = `zip-pc-${peerCounter}`;
+    this.__remotePeer = null;
+    this.__mediaSession = null;
     brandPeerConnection(this);
     this.__peerIdentityTarget = null;
     if (configuration !== undefined && configuration !== null) {
@@ -377,6 +398,7 @@ export class RTCPeerConnection extends EventTarget {
       );
     }
     let kind: string;
+    let track: RTCRtpTrackLike | null = null;
     if (typeof trackOrKind === 'string') {
       kind = trackOrKind;
     } else if (
@@ -385,6 +407,7 @@ export class RTCPeerConnection extends EventTarget {
       typeof (trackOrKind as Record<string, unknown>)['kind'] === 'string'
     ) {
       kind = String((trackOrKind as Record<string, unknown>)['kind']);
+      track = trackOrKind as RTCRtpTrackLike;
     } else {
       throw new TypeError(
         "Failed to execute 'addTransceiver' on 'RTCPeerConnection': parameter 1 is not a media kind or a track.",
@@ -406,7 +429,7 @@ export class RTCPeerConnection extends EventTarget {
     const encodings = convertSendEncodings(dict['sendEncodings']);
     const mid = String(this.__nextMid);
     this.__nextMid += 1;
-    const sender = new RTCRtpSender(kind, encodings, this.__cname);
+    const sender = new RTCRtpSender(kind, encodings, this.__cname, track);
     const receiver = new RTCRtpReceiver(kind);
     const transceiver = new RTCRtpTransceiver(kind, mid, sender, receiver, direction);
     this.__transceivers.push(transceiver);
@@ -439,9 +462,10 @@ export class RTCPeerConnection extends EventTarget {
         );
       }
     }
+    this.__registerSession(this.__sessionId);
     return {
       type: 'offer',
-      sdp: serializeOffer(this.__channels, this.__transceivers, identity),
+      sdp: serializeOffer(this.__channels, this.__transceivers, identity, this.__sessionId),
     };
   }
 
@@ -467,7 +491,8 @@ export class RTCPeerConnection extends EventTarget {
         );
       }
     }
-    return { type: 'answer', sdp: serializeAnswer(this.remoteDescription.sdp, identity) };
+    const session = parseSession(this.remoteDescription.sdp);
+    return { type: 'answer', sdp: serializeAnswer(this.remoteDescription.sdp, identity, session) };
   }
 
   async setLocalDescription(description?: unknown): Promise<void> {
@@ -498,6 +523,11 @@ export class RTCPeerConnection extends EventTarget {
       }
       this.localDescription = next;
       this.signalingState = 'stable';
+      if (this.remoteDescription !== null) {
+        const session = parseSession(this.remoteDescription.sdp);
+        if (session !== null) this.__registerSession(session);
+      }
+      this.__becomeConnected();
       this.__queueRemoteChannels();
       return;
     }
@@ -523,6 +553,8 @@ export class RTCPeerConnection extends EventTarget {
     if (next.type === 'offer') {
       this.remoteDescription = next;
       this.signalingState = 'have-remote-offer';
+      const session = parseSession(next.sdp);
+      if (session !== null) this.__registerSession(session);
       this.__pendingRemoteChannels.push(...parseChannels(next.sdp));
       const encoded = parseIdentity(next.sdp);
       if (encoded !== null) {
@@ -546,6 +578,9 @@ export class RTCPeerConnection extends EventTarget {
       }
       this.remoteDescription = next;
       this.signalingState = 'stable';
+      const session = parseSession(next.sdp);
+      if (session !== null) this.__registerSession(session);
+      this.__becomeConnected();
       return;
     }
     if (next.type === 'rollback') {
@@ -635,6 +670,80 @@ export class RTCPeerConnection extends EventTarget {
     this.iceGatheringState = 'complete';
     this.__channels = [];
     this.__pendingRemoteChannels = [];
+    this.__remotePeer = null;
+    this.__mediaSession = null;
+    const peers = PEERS_BY_SESSION.get(this.__sessionId);
+    if (peers !== undefined) {
+      const rest = peers.filter((peer) => peer !== this);
+      if (rest.length === 0) {
+        PEERS_BY_SESSION.delete(this.__sessionId);
+      } else {
+        PEERS_BY_SESSION.set(this.__sessionId, rest);
+      }
+    }
+  }
+
+  // Links the two ends of one loopback SDP session. The first end registers
+  // when it creates an offer, the second when it applies that offer, so the
+  // entry can be dropped at once.
+  __registerSession(session: string): void {
+    if (this.__remotePeer !== null) return;
+    const peers = PEERS_BY_SESSION.get(session);
+    if (peers === undefined) {
+      PEERS_BY_SESSION.set(session, [this]);
+      return;
+    }
+    const other = peers.find((peer) => peer !== this);
+    if (other === undefined) return;
+    this.__remotePeer = other;
+    other.__remotePeer = this;
+    PEERS_BY_SESSION.delete(session);
+  }
+
+  // A loopback peer with both descriptions applied is connected.
+  __becomeConnected(): void {
+    if (
+      this.connectionState !== 'new' ||
+      this.signalingState !== 'stable' ||
+      this.localDescription === null ||
+      this.remoteDescription === null
+    ) {
+      return;
+    }
+    this.connectionState = 'connected';
+    this.iceConnectionState = 'connected';
+    this.iceGatheringState = 'complete';
+    void Promise.resolve().then(() => {
+      if (this.signalingState === 'closed') return;
+      this.dispatchEvent(new Event('icegatheringstatechange'));
+      this.dispatchEvent(new Event('iceconnectionstatechange'));
+      this.dispatchEvent(new Event('connectionstatechange'));
+    });
+  }
+
+  __videoSender(): RTCRtpSender | null {
+    for (const transceiver of this.__transceivers) {
+      const track = transceiver.sender.__track;
+      if (track !== null && track.kind === 'video') return transceiver.sender;
+    }
+    return null;
+  }
+
+  // The virtual inbound report of the negotiated loopback video stream. The
+  // sender's live track and parameters drive the reported profile.
+  async getStats(): Promise<Map<string, Record<string, unknown>>> {
+    if (this.signalingState === 'closed') {
+      throw domError(
+        'InvalidStateError',
+        "Failed to execute 'getStats' on 'RTCPeerConnection': the connection is closed.",
+      );
+    }
+    if (this.__mediaSession === null) {
+      this.__mediaSession = new LoopbackMediaSession(
+        () => this.__remotePeer?.__videoSender() ?? null,
+      );
+    }
+    return this.__mediaSession.report();
   }
 
   // Delivers the remote channels of the offer once the answer is set, on a
