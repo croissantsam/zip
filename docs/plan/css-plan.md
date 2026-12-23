@@ -151,71 +151,82 @@ skip says only "not triaged".
 
 Work the largest shared cause first. The order below is the default; change
 it only when the queue shows a bigger cause, and record why in this plan.
-The order was set on 2026-12-22 from the directories with the most `fail`
-lines in `wpt.reftest.expectations`; counts stay in the record and the
-expectation file, not here.
+The order was set on 2026-12-23 from the remaining `fail` and `skip` lines of
+`wpt.reftest.expectations`; counts stay in the record and the expectation
+file, not here. Previous orders (2026-12-22, CSS2 first) were re-set because
+the 2026-12-23 queue puts writing modes, grid lanes and fragmentation at the
+top, and because the list skipped numbers 11 to 13.
 
-1. **CSS2 core layout.** `css/CSS2` (`tables`, `normal-flow`, `positioning`,
-   `floats-clear`, `backgrounds`, `syntax`, `floats`, `abspos`): absolute
-   positioning and containing blocks, floats and clearance, inline
-   formatting, margin collapsing, tables, replaced elements, backgrounds. It
-   is the largest fail group in the reftest row.
-2. **Flexbox and grid fragmentation.** `css/css-break/flexbox`,
-   `css/css-break/grid`, `css/css-break/table`: fragmentation of flex, grid
-   and table containers.
-3. **Grid lanes.** `css/css-grid/grid-lanes`: lane placement, virtual tracks,
-   span and track sizing. Line clamp in `css/css-overflow/line-clamp` is done.
-4. **Writing modes and logical properties.** `css/css-writing-modes`,
+1. **Writing modes and logical properties.** `css/css-writing-modes`,
    `css/css-logical`: vertical text, logical-to-physical mapping, bidi,
-   `text-orientation`, orthogonal flows, logical sizing.
-5. **Grid gaps and grid leftovers.** `css/css-gaps/grid`,
-   `css/css-gaps/grid-lanes`, `css/css-grid/subgrid`,
-   `css/css-grid/alignment`: gutters, subgrid, baseline alignment.
-6. **Float shapes.** `css/css-shapes/shape-outside`: real float shapes for
-   `shape-outside`.
+   `text-orientation`, orthogonal flows, logical sizing. Largest remaining
+   fail group in the reftest row.
+2. **Grid lanes.** `css/css-grid/grid-lanes`: lane placement, virtual tracks,
+   span and track sizing.
+3. **Flexbox and grid fragmentation.** `css/css-break/flexbox`,
+   `css/css-break/grid`, `css/css-break/table`, and the rest of
+   `css/css-break`: fragmentation of flex, grid and table containers, then
+   block and line fragmentation.
+4. **Flexbox layout.** `css/css-flexbox`: flex item sizing, alignment,
+   wrapping and gaps.
+5. **Multicol.** `css/css-multicol`: columns, `column-fill`,
+   `box-decoration-break`, column spanners.
+6. **View transitions.** `css/css-view-transitions`: view-transition
+   snapshots on the virtual clock, navigation transitions.
 7. **Inline text.** `css/css-text`, `css/css-text-decor`, `css/css-ruby`:
    `word-break`, `line-break`, wrapping, preserved space, `text-align` and
    justification, `text-wrap: balance` and `pretty`, `text-autospace`, bidi
    runs, decorations and shadows, ruby layout.
-8. **Run-in and inline boxes.** `css/css-display/run-in`,
-   `css/css-inline/initial-letter`, `css/css-inline/text-box-trim`: run-in
-   boxes, drop caps, text box trimming.
-9. **Fragmentation and columns.** `css/css-multicol`, `css/css-page`,
-   `css/css-break` outside flex, grid and table: columns, `column-fill`,
-   `box-decoration-break`, page size and margins, print pagination.
-10. **Sizing and containment.** `css/css-sizing`, `css/css-contain`,
-    `css/css-display`: intrinsic sizes, `aspect-ratio`, `min-content` and
-    `max-content`, `contain: size` and `layout`, container queries,
-    `content-visibility`.
-14. **Positioning.** `css/css-position`, `css/css-anchor-position`,
-    `css/css-sticky`: static position, `inset`, sticky offsets, anchor
-    references and fallbacks, `position-area`, `position-try`.
-15. **Transforms and motion.** `css/css-transforms`, `css/motion`: 3D
-    transforms, `preserve-3d`, `backface-visibility`, transform origin and
-    boxes, singular matrices, individual properties, path and shape offsets.
-16. **Paint and effects.** `css/css-backgrounds`, `css/css-borders`,
+8. **Float shapes and overflow left.** `css/css-shapes/shape-outside`,
+   `css/css-overflow/line-clamp` left, `css/css-overflow/scroll-markers`:
+   real float shapes, line clamp across the remaining boxes, scroll markers.
+9. **Sizing and containment.** `css/css-sizing`, `css/css-contain`,
+   `css/css-display`: intrinsic sizes, `aspect-ratio`, `min-content` and
+   `max-content`, `contain: size` and `layout`, container queries,
+   `content-visibility`, run-in boxes.
+10. **Fragmentation and pages.** `css/css-page`, `css/css-break` leftovers,
+    `css/printing`, `css/css-rhythm`: page size and margins, print pagination,
+    `box-decoration-break`.
+11. **Positioning and anchor positioning.** `css/css-position`,
+    `css/css-anchor-position`, `css/css-sticky`: static position, `inset`,
+    sticky offsets, anchor references and fallbacks, `position-area`,
+    `position-try`.
+12. **CSS2 core layout.** `css/CSS2` (`tables`, `normal-flow`, `positioning`,
+    `floats-clear`, `floats`, `backgrounds`, `syntax`, `abspos`): absolute
+    positioning and containing blocks, floats and clearance, inline
+    formatting, margin collapsing, tables, replaced elements, backgrounds.
+13. **Transforms, motion and zoom.** `css/css-transforms`, `css/motion`,
+    `css/css-viewport/zoom`: 3D transforms, `preserve-3d`,
+    `backface-visibility`, transform origin and boxes, singular matrices,
+    individual properties, path and shape offsets, zoom.
+14. **Paint and effects.** `css/css-backgrounds`, `css/css-borders`,
     `css/css-images`, `css/css-masking` outside `clip-path`,
     `css/filter-effects`, `css/compositing`, `css/css-shadow`: background
     layers and clipping, corner shapes, gradients and images, masks over
     text, filters and backdrop filters, blend modes, shadows and outlines.
-17. **Generated content, lists and counters.** `css/css-content`,
-    `css/css-counter-styles`, `css/css-lists`, `css/css-pseudo`:
+15. **Generated content, lists and counters.** `css/css-content`,
+    `css/css-counter-styles`, `css/css-lists`, `css/css-pseudo`,
     `::before`/`::after` boxes, quotes, counters and ranges, marker boxes,
     first-line and first-letter, selection and highlight pseudo-elements.
-18. **Cascade, values and selectors.** `css/selectors`, `css/css-values`,
+16. **Grid gaps and grid leftovers.** `css/css-gaps/grid`,
+    `css/css-gaps/grid-lanes`, `css/css-grid/subgrid`,
+    `css/css-grid/alignment`: gutters, subgrid, baseline alignment.
+17. **Cascade, values and selectors.** `css/selectors`, `css/css-values`,
     `css/css-conditional`, `css/css-cascade`, `css/css-variables`,
     `css/css-nesting`, `css/css-mixins`, `css/css-properties-values-api`,
     `css/css-color`: selectors and specificity, `@supports` and `@media`,
     layers and scoping, custom properties and registered properties,
     nesting, value functions, color spaces and HDR.
-19. **Animations and transitions.** `css/css-animations`,
-    `css/css-transitions`, `css/css-view-transitions`: keyframes, timing
-    functions, interpolation, events, transitions, view-transition
-    snapshots on the virtual clock.
-20. **UI and interaction.** `css/css-ui`, `css/css-highlight-api` outside
-    painting, `css/css-scroll-snap`, `css/css-scroll-anchoring`,
-    `css/css-overscroll-behavior`: box sizing, resizing, cursors, outlines,
-    highlight ranges, scroll snapping and anchoring, scrollbars.
+18. **Animations and transitions.** `css/css-animations`,
+    `css/css-transitions`, `css/css-view-transitions` harness: keyframes,
+    timing functions, interpolation, events, transitions.
+19. **UI and interaction.** `css/css-ui` outside the generated-widget skip
+    group, `css/css-highlight-api` outside painting, `css/css-scroll-snap`,
+    `css/css-scroll-anchoring`, `css/css-overscroll-behavior`: box sizing,
+    resizing, cursors, outlines, highlight ranges, scroll snapping and
+    anchoring, scrollbars.
+20. **Generated widgets.** `css/css-ui/compute-kind-widget-generated`:
+    the paint-gap group that unlocks the largest skip block in `css-ui`.
 21. **Everything left.** Remaining small directories in the queue, each with
     a named cause.
 
@@ -230,36 +241,37 @@ The order was set on 2026-12-22 from the directories with the most `fail`
 lines in `wpt.css.expectations`; counts stay in the record and the
 expectation file, not here.
 
-1. **Grid alignment.** `css/css-grid/alignment`: geometry of alignment, on
-   the same engine work as reftest cluster 6.
+1. **Grid alignment.** `css/css-grid/alignment`, then the other
+   `css/css-grid` harness directories: geometry of alignment and used grid
+   values, on the same engine work as reftest cluster 16.
 2. **Typed OM.** `css/css-typed-om/the-stylepropertymap`,
    `css/css-typed-om/stylevalue-subclasses`: value objects,
    `attributeStyleMap`, `computedStyleMap` over the existing parser and
    computed values.
 3. **Container queries.** `css/css-conditional/container-queries`: style and
-   size queries, with the containment work of Phase 2 step 13.
-4. **Text analysis and i18n.** `css/css-text/i18n`, `css/css-text/parsing`:
+   size queries, with the containment work of Phase 2 item 9.
+4. **CSSOM and values.** `cssom`, `cssom-view`, `css-parser-api`,
+   `css-values`, `css-cascade`, `css-variables`, `css-conditional` outside
+   container queries, `css-logical`, `css-nesting`, `css-color`,
+   `css-fonts/parsing`: a fix here moves both rows.
+5. **Selectors.** `css/selectors`, `css/selectors/old-tests`,
+   `css/selectors/invalidation`: matching and invalidation, on the parser
+   and style work that moves both rows. The selector matcher stays in
+   `zip-css` until the whole `css/selectors` suite can test it alone; only
+   then is it a brick candidate under `third-party/`.
+6. **Text analysis and i18n.** `css/css-text/i18n`, `css/css-text/parsing`:
    bidi, vertical text and value parsing.
-5. **Selectors.** `css/selectors/old-tests`, `css/selectors/invalidation`:
-   matching and invalidation, on the parser and style work that moves both
-   rows.
-6. **Registered properties and absolute alignment.**
+7. **Registered properties and absolute alignment.**
    `css/css-properties-values-api`, `css/css-align/abspos`.
-7. **Parser, cascade and values.** `css-values`, `css-conditional`,
-   `css-cascade`, `css-variables`, `css-logical`, `css-nesting`,
-   `css-color`, `css-fonts/parsing`: a fix here moves both rows.
-8. **CSSOM.** `cssom`, `cssom-view`, `css-parser-api`: style declarations,
-   rule objects, `getComputedStyle`, geometry queries. Layout-dependent
-   queries wait for the matching layout cluster.
-9. **Layout-dependent assertions.** `css-grid` outside alignment,
-   `css-flexbox`, `css-align`, `css-sizing`, `css-anchor-position`,
-   `css-overflow`, `css-scroll-snap`, `css-tables`, `css-shapes`,
-   `css-position`: geometry and used values follow the reftest clusters.
-10. **Animations and transitions.** `css-animations`, `css-transitions`,
-    `css-view-transitions`: animation API, events and the virtual clock.
-11. **Worklets.** `css-paint-api`, `css-layout-api`: run the worklet script
+8. **Layout-dependent assertions.** `css-flexbox`, `css-align`,
+   `css-sizing`, `css-anchor-position`, `css-overflow`, `css-scroll-snap`,
+   `css-tables`, `css-shapes`, `css-position`: geometry and used values
+   follow the reftest clusters.
+9. **Animations and transitions.** `css-animations`, `css-transitions`,
+   `css-view-transitions`: animation API, events and the virtual clock.
+10. **Worklets.** `css-paint-api`, `css-layout-api`: run the worklet script
     in the engine realm and paint or lay out its result.
-12. **The rest.** `css-mixins`, `css-shadow`, `css-ui`, `css-pseudo`,
+11. **The rest.** `css-mixins`, `css-shadow`, `css-ui`, `css-pseudo`,
     `filter-effects` and the small directories.
 
 ## Feature tracks
@@ -280,26 +292,32 @@ subset.
 
 ## First ten steps (one person)
 
-Order set on 2026-12-23 from the queue of the 2026-12-22 baseline
-(`target/css-queue/queue.md`). The form widget fallback boxes (`98c141d`) and
-line clamp are done; continue from the remaining part of each item.
+Order set on 2026-12-23 from the remaining lines of
+`tests/zip-expectations/wpt.reftest.expectations` and
+`wpt.css.expectations`, then checked against the Phase 2 order. The form
+widget fallback boxes (`98c141d`) and line clamp are done; continue from the
+remaining part of each item.
 
-1. Baseline both rows from a clean commit and write `target/css-queue/`.
-   Settle the tree first: another agent may hold uncommitted files.
-2. Finish generated widgets in `css/css-ui`: text fields and range sliders
-   need `box-sizing`, percentage height, `visibility: hidden` and `:required`.
-3. Classify the `script` skips; fix timers and frames; open the animation
-   track for `animationend` waits.
-4. Local `url()` and `<img>` resources the runner rejects; keep templated
-   URLs as a named limit; then the small software canvas.
-5. Writing modes and logical properties: vertical text, logical-to-physical
-   mapping, orthogonal flows.
-6. Fragmentation of flex, grid and table containers.
-7. Flexbox layout left in `css/css-flexbox`.
-8. Multicol: columns, `column-fill`, `box-decoration-break`.
-9. Fonts: loading of the suite faces and metrics.
-10. Anchor positioning: references, fallbacks, `position-area`,
-    `position-try`.
+1. Baseline both rows from a clean commit and write `target/css-queue/` with
+   one lane and one cause per remaining directory. Settle the tree first:
+   another agent may hold uncommitted files.
+2. Writing modes and logical properties: vertical text, logical-to-physical
+   mapping, orthogonal flows, bidi.
+3. Grid lanes: lane placement, virtual tracks, span and track sizing.
+4. Fragmentation of flex, grid and table containers in `css/css-break`.
+5. Flexbox layout left in `css/css-flexbox`.
+6. Multicol: columns, `column-fill`, `box-decoration-break`.
+7. Unlock skips that hide measured cases, in this order: the generated-widget
+   paint gap in `css/css-ui`, `<canvas>` (small software 2D canvas),
+   local `url()` resources and `<img>`, classifier of `script` skips with
+   timers and frames, `animationend` waits, then `<iframe>`, `<object>` and
+   `<embed>` rendering.
+8. Inline text and decorations: `css/css-text/white-space`, i18n and
+   parsing, `css/css-text-decor`, `css/css-ruby`.
+9. Sizing, containment and shapes: `css/css-sizing`, `css/css-contain`,
+   `css-shapes/shape-outside`, the remaining `css-overflow/line-clamp`.
+10. Fonts: loading of the suite faces, WOFF2 decode and metrics; then anchor
+    positioning: references, fallbacks, `position-area`, `position-try`.
 
 Then the rest of the Phase 2 order, and the testharness row in its own order
 (Phase 3). Take the next steps from the queue after each full run.
