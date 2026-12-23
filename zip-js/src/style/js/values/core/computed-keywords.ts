@@ -25,7 +25,7 @@ export function isInheritedProperty(name: string): boolean {
     'border-collapse border-spacing color cursor direction font font-family font-size ' +
     'font-style font-variant font-weight letter-spacing line-height list-style ' +
     'list-style-position list-style-type quotes tab-size text-align text-indent ' +
-    'text-transform visibility white-space word-spacing writing-mode'
+    'text-combine-upright text-orientation text-transform visibility white-space word-spacing writing-mode'
   ).split(' ');
   return names.indexOf(name) !== -1;
 }

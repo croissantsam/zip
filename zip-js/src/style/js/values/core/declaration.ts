@@ -5,6 +5,7 @@ import { normalizeLength } from './normalize-length';
 import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
+import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
 
 export function CSSStyleDeclaration() {
   throw new TypeError('Illegal constructor');
@@ -357,6 +358,9 @@ export function prepareDeclaration(
 ): string | null {
   var text = String(raw).trim();
   if (text === '') return text;
+  if (name === 'writing-mode') return writingModeValue(text);
+  if (name === 'text-orientation') return textOrientationValue(text);
+  if (name === 'text-combine-upright') return textCombineUprightValue(text);
   if (name === 'glyph-orientation-horizontal') return null;
   if (name === 'baseline-source') return 'auto';
   if (name === 'math-style' || name === 'math-shift') {

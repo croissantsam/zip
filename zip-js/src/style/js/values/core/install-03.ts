@@ -27,7 +27,7 @@ import {
   svgViewportSize,
 } from './computed-values';
 import type { StyleItem } from './computed-values';
-import { commit, computedItems, itemsOf } from './computed-items';
+import { commit, computedFallbackValue, computedItems, itemsOf } from './computed-items';
 import {
   CSSStyleDeclaration,
   accessor,
@@ -90,8 +90,15 @@ export function installPart3(): void {
         function () {
           var items = itemsOf(this);
           var position = find(items, name);
-          if (position === -1 && name === 'marker') return markerFromItems(items);
-          return position === -1 ? '' : items[position]!.value;
+          if (position === -1) {
+            if (COMPUTED.has(this)) {
+              var computedElement = declarationElement(this);
+              if (computedElement !== null) return computedFallbackValue(computedElement, name);
+            }
+            if (name === 'marker') return markerFromItems(items);
+            return '';
+          }
+          return items[position]!.value;
         },
         function (value) {
           if (COMPUTED.has(this)) return;

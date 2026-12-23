@@ -2,6 +2,7 @@ import { host as zipHost } from 'zip:host';
 import { LENGTH_FACTORS, SVG_DEFS } from './state';
 import type { SvgDef } from './state';
 import { fmtNum, normalizeLength } from './normalize-length';
+import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
 import {
   normalizeAlpha,
   normalizeColor,
@@ -142,6 +143,9 @@ export function parseTransformList(text: unknown, mode: string): string | null {
 export function normalizeSvgSpecified(name: string, raw: unknown, mode: string): string | null {
   var def = SVG_DEFS[name];
   if (def === undefined) return String(raw).trim();
+  if (name === 'writing-mode') return writingModeValue(raw);
+  if (name === 'text-orientation') return textOrientationValue(raw);
+  if (name === 'text-combine-upright') return textCombineUprightValue(raw);
   var ctx = { fontSize: 16 };
   if (def.kind === 'raw') return String(raw).trim();
   if (def.kind === 'length') return normalizeLength(def, raw, mode, ctx);

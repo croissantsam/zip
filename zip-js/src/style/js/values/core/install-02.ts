@@ -42,7 +42,7 @@ import {
 } from './sheet-loading';
 import type { StyleElement, StyleProcessingInstruction } from './sheet-loading';
 import { previousAttributeSet, previousAttributeSetNS } from './trees';
-import { commit, itemsOf } from './computed-items';
+import { commit, computedFallbackValue, itemsOf } from './computed-items';
 import {
   CSSStyleDeclaration,
   accessor,
@@ -514,8 +514,15 @@ export function installPart2(): void {
     if (/[A-Z]/.test(key)) key = dashedName(key);
     key = key.toLowerCase();
     var position = find(items, key);
-    if (position === -1 && key === 'marker') return markerFromItems(items);
-    return position === -1 ? '' : items[position]!.value;
+    if (position === -1) {
+      if (COMPUTED.has(this)) {
+        var computedElement = declarationElement(this);
+        if (computedElement !== null) return computedFallbackValue(computedElement, key);
+      }
+      if (key === 'marker') return markerFromItems(items);
+      return '';
+    }
+    return items[position]!.value;
   });
 
   method('getPropertyPriority', function (name) {

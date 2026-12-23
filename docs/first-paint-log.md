@@ -723,3 +723,21 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `vertical-alignment-002/004/006`, `text-baseline-vrl-002/004` and
   `sideways-inline-001`. One loss: `text-combine-upright-inherit-all-002`
   (first difference at (20, 53)).
+
+- Writing modes computed values and lazy geometry (2026-12-23): the writing
+  modes keyword properties now validate and canonicalize their values
+  (`writing-mode` legacy `lr`/`rl`/`tb` forms, `text-orientation:
+  sideways-right`, `text-combine-upright` `digits` with an integer or
+  `calc()`), and `getComputedStyle` answers their inherited or initial value
+  when a declaration is missing. `@media` and rule values are canonicalized
+  in the computed style too. `register_lazy` now installs the lazy global
+  accessor before it registers the domain name, so the named property lookup
+  on the global no longer starts the SVG geometry installer before its lazy
+  getters exist; `getBoundingClientRect` and `getClientRects` are present
+  again in page realms. Focused `css/css-writing-modes` harness run: 89 files,
+  41 pass, 48 fail (was 22 pass, 67 fail); 19 new passes and no loss. The 11
+  spec files that moved to pass leave `wpt.css.expectations`; a full row run
+  and the conformance page update stay for the next full baseline. The one
+  remaining parsing failure, `text-combine-upright-parsing-digits-002.html`,
+  is a pinned upstream duplicate id and selector that cascades to `digits 3`
+  for the case that expects `digits 2`.

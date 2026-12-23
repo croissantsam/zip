@@ -341,6 +341,11 @@ export var SVG_DEFS: Record<string, SvgDef> = {
     initial: 'mixed',
     inherited: true,
   },
+  'text-combine-upright': {
+    kind: 'raw',
+    initial: 'none',
+    inherited: true,
+  },
 };
 
 export var CSS_COLOR_KEYWORDS = (

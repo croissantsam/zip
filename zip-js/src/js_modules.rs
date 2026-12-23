@@ -267,6 +267,14 @@ pub(crate) fn register_lazy(
     names: &'static [&'static str],
     install: LazyInstall,
 ) {
+    // Install the lazy global accessors before the domain is registered. The
+    // accessor query on the global runs the named property handler, and a
+    // read of the trigger name during registration must not start the
+    // installer before the rest of the realm is installed.
+    let global = scope.get_current_context().global(scope);
+    for name in names {
+        install_lazy_accessor(scope, global, name);
+    }
     let Some(index) = context_index(scope) else {
         return;
     };
@@ -282,10 +290,6 @@ pub(crate) fn register_lazy(
             modules.lazy_names.insert((*name).to_owned(), id);
         }
     });
-    let global = scope.get_current_context().global(scope);
-    for name in names {
-        install_lazy_accessor(scope, global, name);
-    }
 }
 
 /// Gives a lazy global an own accessor, so a bare identifier still resolves

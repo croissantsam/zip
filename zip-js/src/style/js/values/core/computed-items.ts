@@ -65,6 +65,7 @@ import {
 } from './computed-keywords';
 import { computedTextLengths, pxValue } from './text-lengths';
 import { computedZoomValue } from './zoom-value';
+import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
 
 export function backgroundShorthandColor(raw: unknown): string | null {
   var text = String(raw).trim();
@@ -206,7 +207,9 @@ function parentComputedValue(element: Element, name: string): string | null {
   if (parentNode === null || parentNode === undefined || parentNode.nodeType !== 1) return null;
   var parentItems = itemsOf(computedFor(parentNode as Element, ''));
   var position = find(parentItems, name);
-  return position === -1 ? null : parentItems[position]!.value;
+  if (position !== -1) return parentItems[position]!.value;
+  var fallback = computedFallbackValue(parentNode as Element, name);
+  return fallback === '' ? null : fallback;
 }
 
 function rootLineHeightOf(element: Element, rootFontSize: number): number {
@@ -275,6 +278,31 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       }
     }
     wideItem.value = initialComputedValue(wideItem.name, wideLower);
+  }
+  // Canonicalize the writing modes keyword values that came from a stylesheet
+  // or an inline attribute, and drop an invalid one so the property inherits
+  // or falls back to its initial value.
+  for (var wmIndex = 0; wmIndex < items.length;) {
+    var wmItem = items[wmIndex]!;
+    var wmName = wmItem.name;
+    if (
+      wmName === 'writing-mode' ||
+      wmName === 'text-orientation' ||
+      wmName === 'text-combine-upright'
+    ) {
+      var wmValue =
+        wmName === 'writing-mode'
+          ? writingModeValue(wmItem.value)
+          : wmName === 'text-orientation'
+            ? textOrientationValue(wmItem.value)
+            : textCombineUprightValue(wmItem.value);
+      if (wmValue === null) {
+        items.splice(wmIndex, 1);
+        continue;
+      }
+      wmItem.value = wmValue;
+    }
+    wmIndex++;
   }
   var zoomPosition = find(items, 'zoom');
   if (zoomPosition === -1) {
@@ -906,6 +934,39 @@ export function computedCacheKey(element: Element): string {
     depth++;
   }
   return parts.join('\u0002');
+}
+
+// Initial and inherited computed values of the writing modes properties when
+// the element has no declaration for them.
+var FALLBACK_NAMES: Record<string, boolean> = {
+  'writing-mode': true,
+  'text-orientation': true,
+  'unicode-bidi': true,
+  'text-combine-upright': true,
+};
+
+export function computedFallbackValue(element: Element, name: string): string {
+  if (FALLBACK_NAMES[name] !== true) return '';
+  var def = SVG_DEFS[name];
+  if (def === undefined) return '';
+  if (def.inherited) {
+    var parent: Node | null =
+      element.assignedSlot !== null && element.assignedSlot !== undefined
+        ? element.assignedSlot
+        : element.parentNode;
+    if (parent !== null && parent !== undefined && parent.nodeType === 11) {
+      var host = (parent as ShadowRoot).host;
+      if (host !== null && host !== undefined) parent = host;
+    }
+    if (parent !== null && parent !== undefined && parent.nodeType === 1) {
+      var parentItems = computedItems(parent as Element, '');
+      var parentPosition = find(parentItems, name);
+      if (parentPosition !== -1) return parentItems[parentPosition]!.value;
+      var parentFallback = computedFallbackValue(parent as Element, name);
+      if (parentFallback !== '') return parentFallback;
+    }
+  }
+  return def.initial;
 }
 
 export function itemsOf(target: CSSStyleDeclaration): StyleItem[] {
