@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-36 test files: 0 pass, 36 fail, 0 skip, 0 not run. Remaining: 36 (0.1 % of all remaining).
+36 test files: 1 pass, 35 fail, 0 skip, 0 not run. Remaining: 35 (0.1 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -12,10 +12,10 @@ From `target/wpt.html-aam.results` (the last full area run). Each scope runs alo
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `html-aam/` | 18 | 0 | 18 | 0 |
+| `html-aam/` | 18 | 1 | 17 | 0 |
 | `html-aam/accname-computation-by-element` | 17 | 0 | 17 | 0 |
 | `html-aam/heading` | 1 | 0 | 1 | 0 |
-| **Total** | **36** | **0** | **36** | **0** |
+| **Total** | **36** | **1** | **35** | **0** |
 
 ## Commands
 

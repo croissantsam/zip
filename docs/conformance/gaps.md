@@ -18,7 +18,9 @@ Zip is in development. These gaps are work in progress, not technical debt.
   AXAPI, IAccessible2 and UIA mappings of the DPUB `doc-*` roles, and for
   `dpub-aria/inuse-manual.html`, which needs a person to paste markup and click
   a button; the pinned suite has no automated DPUB-ARIA role-usage case
-  outside the computed-role bridge.
+  outside the computed-role bridge. The same manual-only limit applies to the
+  168 `core-aam/manual/`, 159 `accname/manual/` and 233 `wai-aria/manual/`
+  files, which are skips with the manual reason.
 
 - `PaymentRequest` exists for construction and payment method identifier
   validation only (`payment-method-id/`). `show`, `abort`, `canMakePayment`,
