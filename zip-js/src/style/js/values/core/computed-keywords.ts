@@ -4,6 +4,7 @@ import { SVG_DEFS } from './state';
 import { find, put } from './properties';
 import { splitValueTokens } from './env';
 import type { StyleItem } from './computed-values';
+import { INITIAL_VALUES, INHERITED_PROPERTIES } from './css-initials';
 
 export function expandMarginShorthand(items: StyleItem[]): void {
   var position = find(items, 'margin');
@@ -27,10 +28,13 @@ export function isInheritedProperty(name: string): boolean {
     'list-style-position list-style-type quotes tab-size text-align text-indent ' +
     'text-combine-upright text-orientation text-transform visibility white-space word-spacing writing-mode'
   ).split(' ');
-  return names.indexOf(name) !== -1;
+  if (name === 'unicode-bidi') return false;
+  return INHERITED_PROPERTIES[name] === true || names.indexOf(name) !== -1;
 }
 
 export function initialComputedValue(name: string, keyword: string): string {
+  var known = INITIAL_VALUES[name];
+  if (known !== undefined) return known;
   var def = SVG_DEFS[name];
   if (def !== undefined) return def.initial;
   var initialValues: Record<string, string> = {

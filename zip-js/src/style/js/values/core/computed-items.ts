@@ -55,6 +55,7 @@ import {
   svgViewportSize,
 } from './computed-values';
 import type { StyleItem } from './computed-values';
+import { INITIAL_VALUES } from './css-initials';
 import { CSSStyleDeclaration } from './declaration';
 import { computedFor } from './computed-style';
 import { resolveEnvFunctions } from './env';
@@ -415,6 +416,45 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     if (result !== value) items[position]!.value = result + 'px';
   }
 
+  for (
+    var alignmentNames = ['justify-items', 'justify-self'], alignmentIndex = 0;
+    alignmentIndex < 2;
+    alignmentIndex++
+  ) {
+    var alignmentPosition = find(items, alignmentNames[alignmentIndex]!);
+    if (alignmentPosition === -1) continue;
+    var alignmentValue = String(items[alignmentPosition]!.value).trim().toLowerCase();
+    if (alignmentValue.indexOf('flex-start') !== -1) {
+      items[alignmentPosition]!.value = alignmentValue.replace('flex-start', 'flow-start');
+    } else if (alignmentValue.indexOf('flex-end') !== -1) {
+      items[alignmentPosition]!.value = alignmentValue.replace('flex-end', 'flow-end');
+    }
+  }
+  var justifyItemsPosition = find(items, 'justify-items');
+  if (justifyItemsPosition !== -1) {
+    var justifyItemsValue = String(items[justifyItemsPosition]!.value).trim().toLowerCase();
+    if (justifyItemsValue === 'normal' || justifyItemsValue === 'legacy') {
+      var justifyParent: Node | null =
+        element.assignedSlot !== null && element.assignedSlot !== undefined
+          ? element.assignedSlot
+          : element.parentNode;
+      if (justifyParent !== null && justifyParent !== undefined && justifyParent.nodeType === 11) {
+        justifyParent = (justifyParent as ShadowRoot).host;
+      }
+      var legacyParentValue: string | null = null;
+      if (justifyParent !== null && justifyParent !== undefined && justifyParent.nodeType === 1) {
+        var parentJustify = parentComputedValue(element, 'justify-items');
+        if (parentJustify !== null && parentJustify.toLowerCase().startsWith('legacy')) {
+          legacyParentValue = parentJustify;
+        }
+      }
+      if (legacyParentValue !== null) {
+        items[justifyItemsPosition]!.value = legacyParentValue;
+      } else if (justifyItemsValue === 'legacy') {
+        items[justifyItemsPosition]!.value = 'normal';
+      }
+    }
+  }
   if (typeof zipHost.__zipSvgAnimatedValue === 'function' && elementHasAnimations(element)) {
     var animatedNames = ['display', 'position', 'float'];
     for (var ai = 0; ai < animatedNames.length; ai++) {
@@ -1004,10 +1044,15 @@ var FALLBACK_NAMES: Record<string, boolean> = {
 };
 
 export function computedFallbackValue(element: Element, name: string): string {
-  if (FALLBACK_NAMES[name] !== true) return '';
+  var known =
+    FALLBACK_NAMES[name] === true ||
+    INITIAL_VALUES[name] !== undefined ||
+    SVG_DEFS[name] !== undefined;
+  if (!known) return '';
   var def = SVG_DEFS[name];
-  if (def === undefined) return '';
-  if (def.inherited) {
+  var exclusiveInitial = INITIAL_VALUES[name];
+  var inherited = isInheritedProperty(name);
+  if (inherited || name === 'justify-items') {
     var parent: Node | null =
       element.assignedSlot !== null && element.assignedSlot !== undefined
         ? element.assignedSlot
@@ -1019,11 +1064,17 @@ export function computedFallbackValue(element: Element, name: string): string {
     if (parent !== null && parent !== undefined && parent.nodeType === 1) {
       var parentItems = computedItems(parent as Element, '');
       var parentPosition = find(parentItems, name);
-      if (parentPosition !== -1) return parentItems[parentPosition]!.value;
-      var parentFallback = computedFallbackValue(parent as Element, name);
-      if (parentFallback !== '') return parentFallback;
+      var parentValue =
+        parentPosition !== -1
+          ? parentItems[parentPosition]!.value
+          : computedFallbackValue(parent as Element, name);
+      if (inherited || parentValue.trim().toLowerCase().startsWith('legacy')) {
+        if (parentValue !== '') return parentValue;
+      }
     }
   }
+  if (exclusiveInitial !== undefined) return exclusiveInitial;
+  if (def === undefined) return '';
   return def.initial;
 }
 

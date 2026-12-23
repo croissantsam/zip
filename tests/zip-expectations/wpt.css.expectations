@@ -235,7 +235,6 @@ fail css/css-align/gaps/row-gap-animation-001.html @wpt.css 1 tests, 0 passed, 1
 fail css/css-align/gaps/row-gap-animation-002.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-align/gaps/row-gap-animation-003.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-align/gaps/row-gap-parsing-001.html @wpt.css 18 tests, 3 passed, 15 failed, 0 timed out, 0.3s
-fail css/css-align/inheritance.html @wpt.css 16 tests, 0 passed, 16 failed, 0 timed out, 0.2s
 fail css/css-align/multicol/align-content-multicol.html @wpt.css 32 tests, 0 passed, 32 failed, 0 timed out, 0.3s
 fail css/css-align/parsing/align-content-computed.html @wpt.css 18 tests, 0 passed, 18 failed, 0 timed out, 0.2s
 fail css/css-align/parsing/align-content-invalid.html @wpt.css not triaged
@@ -262,10 +261,6 @@ fail css/css-align/parsing/grid-row-gap-computed.html @wpt.css 6 tests, 0 passed
 fail css/css-align/parsing/grid-row-gap-valid.html @wpt.css 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
 fail css/css-align/parsing/justify-content-computed.html @wpt.css 18 tests, 0 passed, 18 failed, 0 timed out, 0.2s
 fail css/css-align/parsing/justify-content-invalid.html @wpt.css not triaged
-fail css/css-align/parsing/justify-items-computed.html @wpt.css 26 tests, 0 passed, 26 failed, 0 timed out, 0.3s
-fail css/css-align/parsing/justify-items-valid.html @wpt.css 26 tests, 0 passed, 26 failed, 0 timed out, 0.3s
-fail css/css-align/parsing/justify-self-computed.html @wpt.css 22 tests, 0 passed, 22 failed, 0 timed out, 0.2s
-fail css/css-align/parsing/justify-self-valid.html @wpt.css 23 tests, 0 passed, 23 failed, 0 timed out, 0.2s
 fail css/css-align/parsing/place-content-computed.html @wpt.css 25 tests, 0 passed, 25 failed, 0 timed out, 0.2s
 fail css/css-align/parsing/place-content-shorthand.html @wpt.css 15 tests, 0 passed, 15 failed, 0 timed out, 0.1s
 fail css/css-align/parsing/place-content-valid.html @wpt.css 26 tests, 0 passed, 26 failed, 0 timed out, 0.3s
@@ -2783,7 +2778,6 @@ fail css/css-grid/implicit-grids/grid-implicit-columns-auto-resolution-001.html 
 fail css/css-grid/implicit-grids/grid-implicit-rows-auto-resolution-001.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail css/css-grid/implicit-grids/grid-implicit-tracks-before-explicit-001.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail css/css-grid/implicit-grids/grid-item-placed-in-trailing-implicit-column-001.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
-fail css/css-grid/inheritance.html @wpt.css 20 tests, 0 passed, 20 failed, 0 timed out, 0.2s
 fail css/css-grid/layout-algorithm/automatic-minimum-size-clamped-to-fixed-max-track-sizing-function.html @wpt.css 13 tests, 0 passed, 13 failed, 0 timed out, 0.3s
 fail css/css-grid/layout-algorithm/baseline-alignment-affects-intrinsic-size-001.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail css/css-grid/layout-algorithm/baseline-alignment-affects-intrinsic-size-002.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s

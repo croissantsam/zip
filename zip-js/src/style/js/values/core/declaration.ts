@@ -351,6 +351,54 @@ function checkZoom(text: string): string | null {
   return match === null ? null : lower;
 }
 
+function justifyKeywordValue(text: string, isItems: boolean): string | null {
+  var lower = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (/^(?:inherit|initial|unset|revert|revert-layer)$/.test(lower)) return lower;
+  var parts = lower.split(' ');
+  var positions = [
+    'center',
+    'start',
+    'end',
+    'self-start',
+    'self-end',
+    'flex-start',
+    'flex-end',
+    'flow-start',
+    'flow-end',
+    'left',
+    'right',
+  ];
+  if (parts.length === 1) {
+    var word = parts[0]!;
+    if (word === 'normal' || word === 'stretch' || word === 'baseline') return word;
+    if (!isItems && word === 'auto') return word;
+    if (positions.indexOf(word) !== -1) return word;
+    if (isItems && word === 'legacy') return 'legacy';
+    return null;
+  }
+  if (parts.length === 2) {
+    var first = parts[0]!;
+    var second = parts[1]!;
+    if (first === 'first' && second === 'baseline') return 'baseline';
+    if (first === 'last' && second === 'baseline') return 'last baseline';
+    if (
+      (first === 'safe' || first === 'unsafe') &&
+      (positions.indexOf(second) !== -1 || second === 'normal')
+    ) {
+      return first + ' ' + second;
+    }
+    if (isItems) {
+      if (first === 'legacy' && (second === 'left' || second === 'right' || second === 'center')) {
+        return 'legacy ' + second;
+      }
+      if (second === 'legacy' && (first === 'left' || first === 'right' || first === 'center')) {
+        return 'legacy ' + first;
+      }
+    }
+  }
+  return null;
+}
+
 export function prepareDeclaration(
   name: string,
   raw: unknown,
@@ -361,6 +409,8 @@ export function prepareDeclaration(
   if (name === 'writing-mode') return writingModeValue(text);
   if (name === 'text-orientation') return textOrientationValue(text);
   if (name === 'text-combine-upright') return textCombineUprightValue(text);
+  if (name === 'justify-items') return justifyKeywordValue(text, true);
+  if (name === 'justify-self') return justifyKeywordValue(text, false);
   if (name === 'glyph-orientation-horizontal') return null;
   if (name === 'baseline-source') return 'auto';
   if (name === 'math-style' || name === 'math-shift') {

@@ -749,3 +749,15 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   body's writing mode and direction for the viewport, so `scrollLeft` follows
   the propagated principal flow. Focused `css/css-writing-modes` harness run:
   89 files, 46 pass, 43 fail (was 41 pass, 48 fail); 5 new passes and no loss.
+
+- Initial values and inheritance for computed style (2026-12-23): the CSS
+  property table of zip-style now feeds `getComputedStyle`. Every known
+  property answers its inherited or initial value when it has no declaration,
+  and every property with an initial value has a declaration getter. The
+  logical size properties map `inline-size`/`block-size` and their min/max
+  forms to physical width and height with the writing mode. `justify-items`
+  and `justify-self` validate their grammar, canonicalize `flex-start` and
+  `flex-end` to flow-relative words, and `justify-items` follows the `legacy`
+  value of its parent. Focused runs: `css/css-grid/inheritance.html` 20/20,
+  `css/css-align/inheritance.html` 16/16, four `css/css-align/parsing` files
+  pass; `css/css-writing-modes` stays 46 pass, 43 fail.

@@ -4,6 +4,7 @@ import { isMathmlElement } from './trees';
 import { childElementIndex } from './mathml';
 import type { StyleItem } from './computed-values';
 import { CSSStyleDeclaration } from './declaration';
+import { INITIAL_VALUES } from './css-initials';
 
 export var PROPERTIES = (
   'align-content align-items align-self alignment-baseline animation animation-composition ' +
@@ -62,6 +63,11 @@ export var PROPERTIES = (
   'background-clip background-origin background-repeat background-size background-position background-attachment ' +
   'border-top-color border-right-color border-bottom-color border-left-color'
 ).split(' ');
+
+// Every property with a known initial value also has a declaration getter.
+for (var initialName in INITIAL_VALUES) {
+  if (PROPERTIES.indexOf(initialName) === -1) PROPERTIES.push(initialName);
+}
 
 export var NAME = /^(--[a-z0-9_-]+|-?-?[a-z][a-z0-9-]*)$/;
 
