@@ -5,7 +5,7 @@ import { childElementIndex } from './mathml';
 import type { StyleItem } from './computed-values';
 import { CSSStyleDeclaration } from './declaration';
 import { INITIAL_VALUES } from './css-initials';
-import { expandShorthandItems, gapShorthandValue } from './shorthands';
+import { expandShorthandItems, gapShorthandValue, shorthandFromValues } from './shorthands';
 
 export var PROPERTIES = (
   'align-content align-items align-self alignment-baseline animation animation-composition ' +
@@ -31,7 +31,7 @@ export var PROPERTIES = (
   'font-stretch font-style font-variant font-variant-caps font-variant-east-asian ' +
   'font-variant-ligatures font-variant-numeric font-variant-position font-weight ' +
   'gap grid-gap grid-row-gap grid-column-gap place-content place-items place-self ' +
-  'glyph-orientation-vertical grid grid-area grid-column grid-row ' +
+  'glyph-orientation-vertical grid grid-area grid-column grid-row grid-template ' +
   'height image-rendering inline-size isolation justify-content left letter-spacing ' +
   'lighting-color line-height link-parameters list-style ' +
   'list-style-type margin margin-bottom margin-left margin-right margin-top ' +
@@ -189,13 +189,79 @@ export function serialize(items: StyleItem[]): string {
   ) {
     gap = gapShorthandValue(items[rowPosition]!.value, items[columnPosition]!.value);
   }
+  var gridLonghands = [
+    'grid-template-rows',
+    'grid-template-columns',
+    'grid-template-areas',
+    'grid-auto-rows',
+    'grid-auto-columns',
+    'grid-auto-flow',
+  ];
+  var getGrid = function (longhand: string): string {
+    var gridPosition = find(items, longhand);
+    return gridPosition === -1 ? '' : items[gridPosition]!.value;
+  };
+  var gridPositions: number[] = [];
+  var gridSameImportance = true;
+  for (var gridIndex = 0; gridIndex < gridLonghands.length; gridIndex++) {
+    var longhandPosition = find(items, gridLonghands[gridIndex]!);
+    if (longhandPosition === -1) continue;
+    gridPositions.push(longhandPosition);
+    if (items[longhandPosition]!.important !== items[gridPositions[0]!]!.important) {
+      gridSameImportance = false;
+    }
+  }
+  var gridShorthand = '';
+  var templateShorthand = '';
+  var gridSkip: number[] = [];
+  var templateSkip: number[] = [];
+  if (gridSameImportance) {
+    if (gridPositions.length === 6) {
+      gridShorthand = shorthandFromValues('grid', getGrid);
+      if (gridShorthand !== '') {
+        gridSkip = gridPositions;
+      } else {
+        templateShorthand = shorthandFromValues('grid-template', getGrid);
+        if (templateShorthand !== '') templateSkip = gridPositions.slice(0, 3);
+      }
+    } else if (gridPositions.length === 3) {
+      templateShorthand = shorthandFromValues('grid-template', getGrid);
+      if (templateShorthand !== '') templateSkip = gridPositions;
+    }
+  }
+  var gridEmit = gridSkip.length > 0 ? Math.min(...gridSkip) : -1;
+  var templateEmit = templateSkip.length > 0 ? Math.min(...templateSkip) : -1;
   var parts: string[] = [];
   var emitted = false;
+  var emittedGrid = false;
+  var emittedTemplate = false;
   for (var index = 0; index < items.length; index++) {
     if (gap !== '' && (index === rowPosition || index === columnPosition)) {
       if (!emitted) {
         parts.push(serializeOne({ name: 'gap', value: gap, important: items[index]!.important }));
         emitted = true;
+      }
+      continue;
+    }
+    if (gridSkip.indexOf(index) !== -1) {
+      if (!emittedGrid && index === gridEmit) {
+        parts.push(
+          serializeOne({ name: 'grid', value: gridShorthand, important: items[index]!.important }),
+        );
+        emittedGrid = true;
+      }
+      continue;
+    }
+    if (templateSkip.indexOf(index) !== -1) {
+      if (!emittedTemplate && index === templateEmit) {
+        parts.push(
+          serializeOne({
+            name: 'grid-template',
+            value: templateShorthand,
+            important: items[index]!.important,
+          }),
+        );
+        emittedTemplate = true;
       }
       continue;
     }

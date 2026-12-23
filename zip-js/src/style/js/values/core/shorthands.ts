@@ -13,6 +13,13 @@ import {
 } from './normalize-length';
 import type { StyleCtx, SvgDef } from './state';
 import type { StyleItem } from './computed-values';
+import {
+  expandGridShorthand,
+  gridShorthandValue,
+  isGridLonghand,
+  isGridShorthand,
+  prepareGridValue,
+} from './grid';
 
 var WIDE = /^(?:inherit|initial|unset|revert|revert-layer)$/;
 
@@ -25,7 +32,12 @@ export function canonicalProperty(name: string): string {
 
 export function isShorthand(name: string): boolean {
   return (
-    name === 'gap' || name === 'place-content' || name === 'place-items' || name === 'place-self'
+    name === 'gap' ||
+    name === 'place-content' ||
+    name === 'place-items' ||
+    name === 'place-self' ||
+    name === 'grid-template' ||
+    isGridShorthand(name)
   );
 }
 
@@ -34,6 +46,24 @@ export function shorthandLonghands(name: string): string[] | null {
   if (name === 'place-content') return ['align-content', 'justify-content'];
   if (name === 'place-items') return ['align-items', 'justify-items'];
   if (name === 'place-self') return ['align-self', 'justify-self'];
+  if (name === 'grid-row') return ['grid-row-start', 'grid-row-end'];
+  if (name === 'grid-column') return ['grid-column-start', 'grid-column-end'];
+  if (name === 'grid-area') {
+    return ['grid-row-start', 'grid-column-start', 'grid-row-end', 'grid-column-end'];
+  }
+  if (name === 'grid-template') {
+    return ['grid-template-rows', 'grid-template-columns', 'grid-template-areas'];
+  }
+  if (name === 'grid') {
+    return [
+      'grid-template-rows',
+      'grid-template-columns',
+      'grid-template-areas',
+      'grid-auto-rows',
+      'grid-auto-columns',
+      'grid-auto-flow',
+    ];
+  }
   return null;
 }
 
@@ -45,6 +75,7 @@ export function gapShorthandValue(row: string, column: string): string {
 }
 
 export function shorthandFromValues(name: string, get: (longhand: string) => string): string {
+  if (isGridShorthand(name)) return gridShorthandValue(name, get);
   var names = shorthandLonghands(name);
   if (names === null) return '';
   var first = get(names[0]!);
@@ -208,6 +239,7 @@ export function expandShorthand(name: string, text: string): Array<[string, stri
   var trimmed = text.trim();
   var lower = trimmed.toLowerCase();
   if (lower === '') return null;
+  if (isGridShorthand(name)) return expandGridShorthand(name, trimmed);
   var names = shorthandLonghands(name);
   if (names === null) return null;
   if (WIDE.test(lower)) {
@@ -268,15 +300,15 @@ export function setShorthand(
   if (names === null) return true;
   if (text.trim() === '') {
     removeItem(items, name);
-    removeItem(items, names[0]!);
-    removeItem(items, names[1]!);
+    for (var clear = 0; clear < names.length; clear++) removeItem(items, names[clear]!);
     return true;
   }
   var expansion = expandShorthand(name, text);
   if (expansion === null) return false;
   removeItem(items, name);
-  putItem(items, expansion[0]![0], expansion[0]![1], important);
-  putItem(items, expansion[1]![0], expansion[1]![1], important);
+  for (var put = 0; put < expansion.length; put++) {
+    putItem(items, expansion[put]![0], expansion[put]![1], important);
+  }
   return true;
 }
 
@@ -317,18 +349,39 @@ export function expandShorthandItems(items: StyleItem[]): void {
       var expansion = expandShorthand(canonical, item.value);
       items.splice(index, 1);
       if (expansion === null) continue;
-      items.splice(
-        index,
-        0,
-        { name: expansion[0]![0], value: expansion[0]![1], important: item.important },
-        { name: expansion[1]![0], value: expansion[1]![1], important: item.important },
-      );
-      index += 2;
+      var inserted: StyleItem[] = [];
+      for (var expanded = 0; expanded < expansion.length; expanded++) {
+        inserted.push({
+          name: expansion[expanded]![0],
+          value: expansion[expanded]![1],
+          important: item.important,
+        });
+      }
+      items.splice(index, 0, ...inserted);
+      index += inserted.length;
       continue;
     }
     if (canonical !== item.name) {
       item.name = canonical;
     }
+    if (isGridLonghand(canonical)) {
+      var gridPrepared = prepareGridValue(canonical, item.value);
+      if (gridPrepared === null) {
+        items.splice(index, 1);
+        continue;
+      }
+      item.value = gridPrepared;
+    }
     index++;
+  }
+  var seenGrid: Record<string, boolean> = {};
+  for (var reverse = items.length - 1; reverse >= 0; reverse--) {
+    var reverseName = items[reverse]!.name;
+    if (!isGridLonghand(reverseName)) continue;
+    if (seenGrid[reverseName]) {
+      items.splice(reverse, 1);
+      continue;
+    }
+    seenGrid[reverseName] = true;
   }
 }

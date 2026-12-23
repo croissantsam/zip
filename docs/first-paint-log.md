@@ -811,3 +811,16 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   19 of 19 files, `self-alignment` 16 pass with 0 fail and 9 skips, and
   `content-distribution` 16 pass with 1 fail and 1 skip; the one failure left
   there needs scroll-container layout (`offsetLeft`).
+
+- Grid parsing and shorthands in computed style (2026-12-23): a new grid value
+  module parses, validates and canonicalizes `grid-auto-flow`, `grid-template-areas`,
+  the auto track lists and the `grid-row`, `grid-column`, `grid-area`,
+  `grid-template` and `grid` shorthands, including line names, `repeat()`,
+  `span` placement rules and scope-wide keyword mixing. Shorthand expansion now
+  inserts all longhands, deduplicates grid longhands in declaration order and
+  CSSOM `cssText` collapses grid longhands into `grid` or `grid-template` when
+  they can round-trip. Focused `css/css-grid/parsing` run: 61 files, 38 pass,
+  22 fail, 1 skip; 1600 tests, 1260 pass, 340 fail. The 31 newly passing files
+  are removed from `wpt.css.expectations`; remaining failures are the layout
+  computed track files, the two content-sized column resolution files, the
+  node-not-connected case and the computed `grid-area` math cases.

@@ -2746,30 +2746,8 @@ fail css/css-grid/layout-algorithm/grid-track-sizing-item-addition-001.html @wpt
 fail css/css-grid/layout-algorithm/grid-track-sizing-item-removal-001.html @wpt.css 66 tests, 0 passed, 66 failed, 0 timed out, 0.3s
 fail css/css-grid/layout-algorithm/minmax-tracks-with-fixed-breadths.html @wpt.css 22 tests, 0 passed, 22 failed, 0 timed out, 0.5s
 fail css/css-grid/parsing/grid-area-computed.html @wpt.css 35 tests, 0 passed, 35 failed, 0 timed out, 0.3s
-fail css/css-grid/parsing/grid-area-invalid.html @wpt.css not triaged
-fail css/css-grid/parsing/grid-area-shorthand.html @wpt.css 53 tests, 0 passed, 53 failed, 0 timed out, 0.3s
-fail css/css-grid/parsing/grid-area-valid.html @wpt.css 60 tests, 0 passed, 60 failed, 0 timed out, 0.4s
-fail css/css-grid/parsing/grid-auto-columns-computed.html @wpt.css 25 tests, 0 passed, 25 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-auto-columns-valid.html @wpt.css 30 tests, 0 passed, 30 failed, 0 timed out, 0.3s
-fail css/css-grid/parsing/grid-auto-flow-computed.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-auto-flow-valid.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-auto-rows-computed.html @wpt.css 25 tests, 0 passed, 25 failed, 0 timed out, 0.1s
-fail css/css-grid/parsing/grid-auto-rows-valid.html @wpt.css 30 tests, 0 passed, 30 failed, 0 timed out, 0.3s
-fail css/css-grid/parsing/grid-column-invalid.html @wpt.css not triaged
-fail css/css-grid/parsing/grid-column-shortest-serialization.html @wpt.css 16 tests, 0 passed, 16 failed, 0 timed out, 0.1s
-fail css/css-grid/parsing/grid-column-shorthand.html @wpt.css 48 tests, 0 passed, 48 failed, 0 timed out, 0.3s
 fail css/css-grid/parsing/grid-columns-rows-get-set-multiple.html @wpt.css 40 tests, 0 passed, 40 failed, 0 timed out, 0.5s
 fail css/css-grid/parsing/grid-content-sized-columns-resolution.html @wpt.css 42 tests, 0 passed, 42 failed, 0 timed out, 1.9s
-fail css/css-grid/parsing/grid-row-invalid.html @wpt.css not triaged
-fail css/css-grid/parsing/grid-row-shortest-serialization.html @wpt.css 15 tests, 0 passed, 15 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-row-shorthand.html @wpt.css 48 tests, 0 passed, 48 failed, 0 timed out, 0.3s
-fail css/css-grid/parsing/grid-shorthand-invalid.html @wpt.css 34 tests, 0 passed, 34 failed, 0 timed out, 0.3s
-fail css/css-grid/parsing/grid-shorthand-serialization.html @wpt.css 141 tests, 18 passed, 123 failed, 0 timed out, 0.5s
-fail css/css-grid/parsing/grid-shorthand-valid.html @wpt.css 49 tests, 32 passed, 17 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-shorthand.html @wpt.css 63 tests, 0 passed, 63 failed, 0 timed out, 0.4s
-fail css/css-grid/parsing/grid-template-areas-computed.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-template-areas-one-cell.html @wpt.css 6 tests, 2 passed, 4 failed, 0 timed out, 0.1s
-fail css/css-grid/parsing/grid-template-areas-valid.html @wpt.css 9 tests, 0 passed, 9 failed, 0 timed out, 0.1s
 fail css/css-grid/parsing/grid-template-columns-computed-implicit-track.html @wpt.css 24 tests, 0 passed, 24 failed, 0 timed out, 0.2s
 fail css/css-grid/parsing/grid-template-columns-computed-nogrid.html @wpt.css 32 tests, 0 passed, 32 failed, 0 timed out, 0.3s
 fail css/css-grid/parsing/grid-template-columns-computed-withcontent.html @wpt.css 30 tests, 0 passed, 30 failed, 0 timed out, 0.3s
@@ -2778,9 +2756,6 @@ fail css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-i
 fail css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-withcontent.tentative.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
 fail css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-template-columns-repeat-intrinsic-valid.tentative.html @wpt.css 21 tests, 0 passed, 21 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-template-columns-valid.html @wpt.css 34 tests, 0 passed, 34 failed, 0 timed out, 0.3s
-fail css/css-grid/parsing/grid-template-important.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-grid/parsing/grid-template-node-not-connected.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-grid/parsing/grid-template-repeat-auto-computed-withcontent-001.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/css-grid/parsing/grid-template-repeat-auto-computed-withcontent-002.html @wpt.css 17 tests, 0 passed, 17 failed, 0 timed out, 0.3s
@@ -2792,12 +2767,6 @@ fail css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-impl
 fail css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-withcontent.tentative.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
 fail css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-template-rows-repeat-intrinsic-valid.tentative.html @wpt.css 21 tests, 0 passed, 21 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-template-rows-valid.html @wpt.css 34 tests, 0 passed, 34 failed, 0 timed out, 0.3s
-fail css/css-grid/parsing/grid-template-shorthand-areas-valid.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.1s
-fail css/css-grid/parsing/grid-template-shorthand-composition.html @wpt.css 11 tests, 0 passed, 11 failed, 0 timed out, 0.2s
-fail css/css-grid/parsing/grid-template-shorthand-valid.html @wpt.css 42 tests, 0 passed, 42 failed, 0 timed out, 0.3s
-fail css/css-grid/parsing/grid-template-shorthand.html @wpt.css 28 tests, 0 passed, 28 failed, 0 timed out, 0.3s
 fail css/css-grid/placement/grid-auto-flow-dynamic-change-001.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail css/css-grid/placement/grid-auto-flow-resolution-001.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 fail css/css-grid/placement/grid-auto-flow-sparse-001.html @wpt.css 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s

@@ -49,8 +49,11 @@ Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
   initial and inherited values from the property table, align keyword
   validation, and the gap and `place-*` shorthands in `css/css-align/parsing`
   and `css/css-align/gaps` (both parse scopes pass; the gap failures left are
-  animation interpolation). Start the next step from the queue, not from those
-  done.
+  animation interpolation), and grid parsing plus the `grid-row`,
+  `grid-column`, `grid-area`, `grid-template` and `grid` shorthands in
+  `css/css-grid/parsing` (38 pass, 22 fail, 1 skip; the failures left need
+  layout-computed grid tracks or computed grid-line math). Start the next step
+  from the queue, not from those done.
 - The computed-style harness work (writing modes, logical sizes, initials,
   align parsing) lives in `zip-js/src/style/js/values/core/`, not in
   `zip-style`. Check `docs/first-paint-log.md` and `git log` before editing:

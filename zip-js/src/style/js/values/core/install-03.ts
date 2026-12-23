@@ -38,6 +38,7 @@ import {
   setMarkerShorthand,
 } from './declaration';
 import { canonicalProperty, isShorthand, shorthandFromValues } from './shorthands';
+import { expandGridShorthand, isGridLonghand, isGridShorthand, prepareGridValue } from './grid';
 import {
   CSSKeywordValue,
   CSSNumericValue,
@@ -345,7 +346,16 @@ export function installPart3(): void {
     if (/^(?:inherit|initial|unset|revert|revert-layer)$/i.test(text)) {
       return SVG_DEFS[name] !== undefined || PROPERTIES.indexOf(name) !== -1;
     }
+    if (isGridShorthand(name)) return expandGridShorthand(name, text) !== null;
+    if (isGridLonghand(name)) return prepareGridValue(name, text) !== null;
     if (name === 'filter' && text !== 'none') return /^[a-z-]+\(/i.test(text);
+    if (
+      name === 'clip-path' &&
+      text.toLowerCase() !== 'none' &&
+      /^(?:url|inset|circle|ellipse|polygon|path|rect|xywh)\(/i.test(text)
+    ) {
+      return true;
+    }
     if (SVG_DEFS[name] === undefined) return PROPERTIES.indexOf(name) !== -1;
     if (name === 'marker') return normalizePaint(text, { single: true } as SvgDef) !== null;
     return normalizeSvgSpecified(name, text, 'specified') !== null;

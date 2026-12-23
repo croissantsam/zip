@@ -74,6 +74,7 @@ import {
   isShorthand,
   shorthandFromValues,
 } from './shorthands';
+import { computeGridTracks } from './grid';
 
 export function backgroundShorthandColor(raw: unknown): string | null {
   var text = String(raw).trim();
@@ -320,11 +321,13 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       : null;
   var gapRootFontSize =
     gapRoot === null || gapRoot === undefined ? 16 : computedFontSizeFor(gapRoot);
-  computeGapLengths(items, {
+  var lengthCtx = {
     fontSize: gapFontSize,
     rootFontSize: gapRootFontSize,
     viewport: { width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768 },
-  });
+  };
+  computeGapLengths(items, lengthCtx);
+  computeGridTracks(items, lengthCtx);
   var zoomPosition = find(items, 'zoom');
   if (zoomPosition === -1) {
     put(items, 'zoom', '1', false);

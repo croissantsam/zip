@@ -6,6 +6,7 @@ import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
 import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
+import { isGridLonghand, prepareGridValue } from './grid';
 import {
   canonicalProperty,
   isShorthand,
@@ -367,6 +368,7 @@ export function prepareDeclaration(
   if (text === '') return text;
   name = canonicalProperty(name);
   if (name === 'row-gap' || name === 'column-gap') return prepareGapValue(text);
+  if (isGridLonghand(name)) return prepareGridValue(name, text);
   if (name === 'writing-mode') return writingModeValue(text);
   if (name === 'text-orientation') return textOrientationValue(text);
   if (name === 'text-combine-upright') return textCombineUprightValue(text);
@@ -405,6 +407,21 @@ export function prepareDeclaration(
   if (size !== undefined) return size;
   // CSS filter functions on an SVG element are not the SVG marker keywords.
   if (name === 'filter' && /^[a-z-]+\(/i.test(text) && balanced(text)) return text;
+  // On an HTML element, `clip-path` takes a URL or a basic shape; on an SVG
+  // element it is the SVG paint form.
+  if (
+    name === 'clip-path' &&
+    (element === null || element === undefined || element.namespaceURI !== SVG_NS)
+  ) {
+    var clip = text.trim();
+    if (
+      clip.toLowerCase() === 'none' ||
+      /^(?:url|inset|circle|ellipse|polygon|path|rect|xywh)\(/i.test(clip)
+    ) {
+      return clip;
+    }
+    return null;
+  }
   var def = SVG_DEFS[name];
   if (def === undefined) return text;
   var isSvg = element !== null && element !== undefined && element.namespaceURI === SVG_NS;
