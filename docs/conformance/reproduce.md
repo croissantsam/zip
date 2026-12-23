@@ -116,8 +116,10 @@ done
 
 # Part 2i: every top-level area without a dedicated runner, then compare.
 # The area list is tests/tools/longtail-areas.txt; each run uses the 20 second
-# per-file limit its baseline was recorded with.
+# per-file limit its baseline was recorded with. Give one or more areas to run
+# only those, for example annotation-protocol/:
 tests/tools/run-longtail.sh
+tests/tools/run-longtail.sh annotation-protocol
 
 # Part 2h: the wasm cases, then compare.
 cargo run -p zip-wpt-harness -- wasm --out target/wpt.wasm.results --details
