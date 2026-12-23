@@ -361,7 +361,7 @@ conformance pages at the end.
   `attributes-accessors-unique-function-objects`, `global-immutable-prototype`,
   `allow-shared` and `allow-resizable`.
 
-## Next passes (from the fifth pass)
+## Next passes (from the fifth pass; passes 6–9 below, 6 is done)
 
 Baseline on the fifth-pass run: `webidl/` 18 of 28 in-scope files pass (full
 area 33 pass, 13 fail, 2 skip; 458 of 511 checks), `js/` 13 of 14 in-scope
@@ -488,3 +488,115 @@ Pass 6 is complete.
 - `constructors.html` must stay at 15/15: a guarded data `top` or `parent` on a
   frame window must keep its stored value (the page window), not return the
   frame window.
+
+## Status after the seventh pass (2026-12-23)
+
+Pass 7 is complete.
+
+- `attributes-accessors-unique-function-objects.html` passes 1/1. Every
+  attribute getter and setter is now a distinct function object: the
+  `srcElement` alias of `Event.target`, the `source` accessor of `ToggleEvent`
+  and `CommandEvent`, and the accessors `OffscreenCanvasRenderingContext2D`
+  copies from `CanvasRenderingContext2D` each have their own function objects.
+- `global-immutable-prototype.any.js` passes 2/2. A document realm gets its
+  `Window.prototype` object from a V8 global template made from a `Window`
+  function template, and the template marks the inner global object as an
+  immutable prototype exotic object. `Window.prototype` links to the named
+  properties object and `EventTarget.prototype`, and is non-extensible;
+  `EventTarget.prototype` is an extensible object from a V8 object template with
+  an immutable prototype, so it refuses a new prototype. Worker realms keep a
+  separate mutable global template because
+  their script installs `DedicatedWorkerGlobalScope.prototype` on the global.
+  The invariants are in `zip-js/agents/window.md`.
+- Full `webidl/` run: 48 files, 41 pass, 5 fail, 2 skip; 511 checks, 501 pass,
+  10 fail. The official page score is 24 of 28 test files (one more in-scope
+  file than the sixth pass); `target/wpt.js.results` holds the same 11 recorded
+  failures as before. The record and the area page match fresh runs.
+- Regression checks: `workers/constructors/Worker/Worker-constructor.html` and
+  `terminate.html` pass; `iframe-load-event.html` keeps its recorded failure.
+  The TypeScript files of the change are clean under Oxc lint and tsrs
+  typecheck; the remaining diagnostics and the `file-size` finding on
+  `window/js/events.ts` were already present on the tree before this pass.
+- Next: pass 8 (`DefineOwnProperty`, `GetOwnProperty`).
+
+## Next passes (from the sixth pass, 2026-12-23)
+
+Baseline from `target/wpt.webidl.results` and `target/wpt.js.results`:
+
+| Area | In-scope files | Pass | Fail | Remaining failing files |
+|---|---:|---:|---:|---|
+| `js/` | 14 | 13 | 1 | `HostEnsureCanAddPrivateElement`, `Promise-incumbent-global`, 9 weakref files |
+| `webidl/` | 28 | 23 | 5 | `allow-resizable`, `allow-shared`, `attributes-accessors-unique-function-objects`, `global-immutable-prototype`, `DefineOwnProperty`, `GetOwnProperty`, `DOMException-stack-accessor` |
+
+Pass 6 is done. The work moves in four small passes; each pass runs its gate
+files before and after, then updates the expectation file and the area page
+from the run.
+
+### Pass 7 — prototype shape and global lock (2 files)
+
+1. `attributes-accessors-unique-function-objects.html`: every attribute
+getter and setter is a distinct function object. Find which interface shares
+one accessor function across prototypes or realms and generate the pair once
+per prototype. Gate: that file, then
+`builtin-function-properties.any.js` and `constructors.html` to keep the
+shape.
+2. `global-immutable-prototype.any.js`: the failing test is "Setting to a
+different prototype" on one object of the global chain (window and worker).
+Make `Object.setPrototypeOf` throw `TypeError` for every global-chain object
+while setting the same prototype still succeeds. Gate: that file and
+`window-named-properties-object.html`.
+
+### Pass 8 — legacy platform objects, last cases (2 files)
+
+1. `legacy-platform-object/DefineOwnProperty.html` (3 fails): `DOMStringMap`
+must refuse a non-configurable data define through the Proxy trap; the select
+element template accessors must not appear in `Object.keys(select)`. Source
+the keys from the element template, not the own wrapper properties.
+2. `legacy-platform-object/GetOwnProperty.html` (1 fail): same template source
+for indexed descriptors on `select`.
+
+Gate: both files, then `OwnPropertyKeys.html`, `Set.html` and the `dom/`
+named-access filter for regressions.
+
+### Pass 9 — WebAssembly buffers and the V8-limited exceptions (3 + 3 groups)
+
+1. `allow-resizable.html` (2 fails) and `allow-shared.https.html` (1 fail):
+`new Response(u8)` must throw `TypeError` for a resizable `ArrayBuffer`, and
+`TextEncoder.encodeInto` must throw for a growable `SharedArrayBuffer` (it
+has `[AllowShared]` but not `[AllowResizable]`). Check the brand and buffer
+kind in the `Response` constructor and `encodeInto` before reading bytes.
+2. Check whether a newer `rusty_v8` wraps the three hooks that block the
+rest: `Error.prototype.stack` accessor control
+(`DOMException-stack-accessor.any.js`), `HostEnsureCanAddPrivateElement`
+(`js/behaviours/`), `GetIncumbentContext`
+(`js/builtins/Promise-incumbent-global.sub.html`). If yes, plan the upgrade
+as its own change with a full `js/`, `webidl/` and `dom/` run. If no, keep
+the lines in `gaps.md` and stop spending passes on them.
+3. Weakrefs (9 files): add the `TestUtils.gc` bridge in
+`tests/tools/wpt-harness` so `/common/gc.js` triggers a real GC instead of
+the allocation fallback, then re-run the 9 files. `cleanupSome` does not
+exist in V8, so the files that call it stay in `gaps.md`. Measure the area
+time before and after the bridge.
+
+Exit: `webidl/` has every passable file passing; each remaining `js/` failure
+has a line in `gaps.md` that names the V8 limit.
+
+### Pass 10 — convergence and the shared `dom/` effect
+
+- Full `tests/tools/run-subdir.sh webidl` and `run-subdir.sh js`, then
+  `tests/tools/conformance-pages.py`.
+- Run the `dom/` regression subset for the binding changes (events, nodes,
+  named access, cross-realm) and update only the lines the run moves.
+- Update `zip-js/agents/interfaces.md`, `window.md` and `realm-modules.md`
+  for each invariant that changed.
+- Workspace checks: `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`, `cd zip-js && npm run verify`, the two fast
+  suites (`url/`, html5lib).
+- Commit and push with a Conventional Commits message.
+
+Work order: pass 7 and pass 8 both touch the prototype and wrapper machinery;
+do them one after the other. The WebAssembly part of pass 9 is independent
+and can run in parallel. The `rusty_v8` check and the weakref harness bridge
+are separate changes outside `zip-js`; do them first, because their outcome
+decides which `webidl/` and `js/` files stay in `gaps.md`.

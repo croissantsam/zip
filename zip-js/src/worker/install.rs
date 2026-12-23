@@ -401,7 +401,7 @@ fn spawn(scope: &mut PinScope<'_, '_>, install: WorkerInstall<'_>) -> Result<u64
         state.next_id
     });
     let options = v8::ContextOptions {
-        global_template: crate::named::global_template(scope),
+        global_template: crate::named::worker_template(scope),
         ..Default::default()
     };
     let context = Context::new(scope, options);

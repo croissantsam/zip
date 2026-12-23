@@ -943,8 +943,10 @@ import { defineReplaceable } from '../../shared/replaceable';
 
   // The window is an instance of `Window`, whose prototype inherits the
   // named properties object, then `EventTarget`, as the interfaces of a
-  // browser chain.
-  var namedTarget = Object.create(Object.getPrototypeOf(globalThis));
+  // browser chain. The global template gives the realm its `Window.prototype`
+  // object; this installs the named properties object under it.
+  var WindowProto = Object.getPrototypeOf(globalThis);
+  var namedTarget = Object.create(Object.getPrototypeOf(WindowProto));
   Object.defineProperty(namedTarget, Symbol.toStringTag, {
     value: 'WindowProperties',
     writable: false,
@@ -1132,15 +1134,17 @@ import { defineReplaceable } from '../../shared/replaceable';
   };
   var namedProperties = new Proxy(namedTarget, namedHandler);
   var namedProxy = namedProperties;
-  var WindowProto = Object.create(namedProperties);
   var Window = function Window() {};
   Window.prototype = WindowProto;
+  Object.setPrototypeOf(WindowProto, namedProperties);
   Object.defineProperty(WindowProto, 'constructor', {
     value: Window,
     writable: true,
     configurable: true,
   });
-  Object.setPrototypeOf(globalThis, WindowProto);
+  // WebIDL marks a global interface prototype object as an immutable
+  // prototype exotic object; a non-extensible object refuses a new prototype.
+  Object.preventExtensions(WindowProto);
   Object.defineProperty(globalThis, 'Window', {
     value: Window,
     writable: true,

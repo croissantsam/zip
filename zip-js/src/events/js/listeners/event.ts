@@ -54,7 +54,11 @@ export function targetGetter(this: object) {
   return stateOf(this).target;
 }
 getter(Event.prototype, 'target', targetGetter);
-getter(Event.prototype, 'srcElement', targetGetter);
+// `srcElement` is an alias of `target`, but WebIDL gives every attribute its
+// own getter and setter function object.
+getter(Event.prototype, 'srcElement', function (this: object) {
+  return stateOf(this).target;
+});
 getter(Event.prototype, 'currentTarget', field('currentTarget'));
 getter(Event.prototype, 'eventPhase', field('phase'));
 getter(Event.prototype, 'bubbles', field('bubbles'));

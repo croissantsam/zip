@@ -75,7 +75,15 @@ if (nodePrototype !== undefined && nodePrototype !== null) {
 // event, and a test may add a listener to it or dispatch at it. The window
 // inherits the event methods from `EventTarget.prototype`, so the method
 // objects are the same ones a node uses, as a browser reports them.
-Object.setPrototypeOf(globalThis, EventTarget.prototype);
+// A document realm gets its `Window.prototype` object from the global template
+// and that prototype keeps its own prototype, so the chain below the window
+// links `Window.prototype` to `EventTarget.prototype`. A worker realm builds
+// its global object in script and can change its prototype directly.
+try {
+  Object.setPrototypeOf(globalThis, EventTarget.prototype);
+} catch (error) {
+  Object.setPrototypeOf(Object.getPrototypeOf(globalThis), EventTarget.prototype);
+}
 // The origin of a window realm for a `message` event: the serialization of
 // its document's origin, or the opaque origin the sandbox gives it. The
 // target origin of `postMessage` only restricts who may receive the message;

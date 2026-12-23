@@ -76,7 +76,18 @@
   itself for any other element.
 
 - The global object is the window: `window` and `self` point back to it, so
-  `window.document` and `window === globalThis` hold.
+  `window.document` and `window === globalThis` hold. A document realm takes its
+  global template from `named::prepare`: V8 creates the inner global object as
+  a `Window` instance whose prototype is the `Window.prototype` object made
+  from the template, and the template marks that global object with an
+  immutable prototype, so `Object.setPrototypeOf(window, ...)` refuses a new
+  prototype. `Window.prototype` inherits the `WindowProperties` named
+  properties object and `EventTarget.prototype`; `EventTarget.prototype` is an
+  extensible object made from a V8 object template with an immutable prototype,
+  so it refuses a new prototype, and `Window.prototype` is non-extensible for
+  the same reason. A worker realm uses
+  the separate mutable `named::worker_template`, because its script installs
+  `DedicatedWorkerGlobalScope.prototype` on the global after the realm opens.
 - The `Window` interface members on the global carry a receiver check. The
   pass in `src/window/js/receivers.ts` runs after every module installed its
   globals and guards the accessors and operations it names. The window itself

@@ -17,9 +17,9 @@ use super::bindings::{error, string};
 use crate::ScriptError;
 use std::cell::{Cell, RefCell};
 use v8::{
-    Boolean, Function, Global, IndexedPropertyHandlerConfiguration, Intercepted, Local, Name,
-    NamedPropertyHandlerConfiguration, ObjectTemplate, PinScope, PropertyCallbackArguments,
-    ReturnValue, Value,
+    Boolean, Function, FunctionTemplate, Global, IndexedPropertyHandlerConfiguration, Intercepted,
+    Local, Name, NamedPropertyHandlerConfiguration, ObjectTemplate, PinScope,
+    PropertyCallbackArguments, ReturnValue, Value,
 };
 
 /// The global template of the open isolate.
@@ -29,6 +29,14 @@ use v8::{
 /// The template is built before the first context, while no context is
 /// entered, and freed with the realms of the page.
 static GLOBAL_TEMPLATE: crate::realm_local::RealmLocal<RefCell<Option<Global<ObjectTemplate>>>> =
+    crate::realm_local::RealmLocal::new(Default::default);
+
+/// The global template of a worker or service worker realm.
+///
+/// A worker global object is a `WorkerGlobalScope`, whose prototype the worker
+/// script installs after the realm opens, so this template keeps a mutable
+/// prototype and no window prototype object is made from it.
+static WORKER_TEMPLATE: crate::realm_local::RealmLocal<RefCell<Option<Global<ObjectTemplate>>>> =
     crate::realm_local::RealmLocal::new(Default::default);
 
 thread_local! {
@@ -189,7 +197,29 @@ const NAMED: &str = r#"
 /// handler of a window when it makes the context: a handler set on the global
 /// object later does not see a variable of the global scope.
 pub(crate) fn prepare<'s, 'i>(scope: &mut PinScope<'s, 'i, ()>) -> Local<'s, ObjectTemplate> {
-    let template = ObjectTemplate::new(scope);
+    // A window realm's global object is a `Window` instance whose prototype is
+    // the `Window.prototype` object that V8 makes from the prototype template.
+    // WebIDL makes the interface prototype object of a global interface an
+    // immutable prototype exotic object, and the window chain never changes
+    // its prototype. V8 installs that invariant when it creates the global
+    // object, so it comes from the template and not from script.
+    let window = FunctionTemplate::new_without_callback(scope);
+    let _window_prototype = window.prototype_template(scope);
+    // The flag lives on the instance template of the `Window` function, which
+    // is the constructor of the global object template that V8 uses to make
+    // the inner global object.
+    window.instance_template(scope).set_immutable_proto();
+    let template = ObjectTemplate::new_from_template(scope, window);
+    configure_handlers(template);
+    GLOBAL_TEMPLATE.with(|cell| *cell.borrow_mut() = Some(Global::new(scope, template)));
+    let worker = ObjectTemplate::new(scope);
+    configure_handlers(worker);
+    WORKER_TEMPLATE.with(|cell| *cell.borrow_mut() = Some(Global::new(scope, worker)));
+    template
+}
+
+/// Installs the named and indexed handlers that resolve a missing window name.
+fn configure_handlers(template: Local<'_, ObjectTemplate>) {
     // NON_MASKING keeps every real global in front of the handler. Without it V8
     // asks the handler for `Array`, `test` and the other globals before their own
     // property, and an element whose id is `test` would then hide the `test()`
@@ -205,8 +235,6 @@ pub(crate) fn prepare<'s, 'i>(scope: &mut PinScope<'s, 'i, ()>) -> Local<'s, Obj
         .getter(indexed_getter)
         .flags(v8::PropertyHandlerFlags::NON_MASKING);
     template.set_indexed_property_handler(indexed);
-    GLOBAL_TEMPLATE.with(|cell| *cell.borrow_mut() = Some(Global::new(scope, template)));
-    template
 }
 
 /// Returns the global template of the isolate, for a context made after it.
@@ -220,9 +248,21 @@ pub(crate) fn global_template<'s>(
     })
 }
 
-/// Drops the template with the realms of the page that used it.
+/// Returns the worker global template of the isolate, for a worker context.
+pub(crate) fn worker_template<'s>(
+    scope: &mut PinScope<'s, '_>,
+) -> Option<Local<'s, ObjectTemplate>> {
+    WORKER_TEMPLATE.with(|cell| {
+        cell.borrow()
+            .as_ref()
+            .map(|template| Local::new(scope, template))
+    })
+}
+
+/// Drops the templates with the realms of the page that used them.
 pub(crate) fn clear() {
     GLOBAL_TEMPLATE.clear_active();
+    WORKER_TEMPLATE.clear_active();
 }
 
 /// Installs the JavaScript side of the lookup, after `document` exists.

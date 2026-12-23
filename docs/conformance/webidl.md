@@ -13,8 +13,8 @@ From `target/wpt.webidl.results` (the last full area run). Each scope runs alone
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
 | `webidl/` | 1 | 1 | 0 | 0 |
-| `webidl/ecmascript-binding` | 27 | 22 | 5 | 0 |
-| **Total** | **28** | **23** | **5** | **0** |
+| `webidl/ecmascript-binding` | 27 | 23 | 4 | 0 |
+| **Total** | **28** | **24** | **4** | **0** |
 
 ## Commands
 

@@ -101,7 +101,31 @@ export function installGlobals(): void {
     function copy(name: PropertyKey) {
       if (name === 'constructor') return;
       var descriptor = Object.getOwnPropertyDescriptor(source, name);
-      if (descriptor !== undefined) Object.defineProperty(target, name, descriptor);
+      if (descriptor === undefined) return;
+      var copied: PropertyDescriptor = descriptor;
+      // WebIDL gives every interface its own accessor function objects, so
+      // the offscreen interface wraps the getter and setter of the element
+      // context instead of sharing the same functions.
+      if (descriptor.get !== undefined || descriptor.set !== undefined) {
+        var wrapper: PropertyDescriptor = {
+          enumerable: descriptor.enumerable === true,
+          configurable: descriptor.configurable === true,
+        };
+        if (descriptor.get !== undefined) {
+          const getter = descriptor.get;
+          wrapper.get = function (this: unknown) {
+            return getter.call(this);
+          };
+        }
+        if (descriptor.set !== undefined) {
+          const setter = descriptor.set;
+          wrapper.set = function (this: unknown, value: unknown) {
+            setter.call(this, value);
+          };
+        }
+        copied = wrapper;
+      }
+      Object.defineProperty(target, name, copied);
     }
     Object.getOwnPropertyNames(source).forEach(copy);
     Object.getOwnPropertySymbols(source).forEach(copy);

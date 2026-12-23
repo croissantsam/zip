@@ -19,6 +19,11 @@ use v8::{FunctionCallbackArguments, Global, Local, Object, PinScope, ReturnValue
 /// throws is reported as zero effect: the dispatch continues with the next
 /// listener.
 pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
+    crate::js_modules::set_function(
+        scope,
+        "__zipImmutablePrototypeObject",
+        immutable_prototype_object,
+    );
     crate::js_modules::run(scope, "src/events/js/listeners.js")?;
     crate::js_modules::run_with_host(
         scope,
@@ -35,6 +40,23 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
         perform_microtask_checkpoint,
     );
     Ok(())
+}
+
+/// Makes an extensible object whose prototype cannot change.
+///
+/// `Window` inherits `EventTarget`, so WebIDL makes `EventTarget.prototype` an
+/// immutable prototype exotic object that stays extensible: a V8 template gives
+/// that invariant without a proxy on the prototype chain of every node.
+fn immutable_prototype_object(
+    scope: &mut PinScope<'_, '_>,
+    _arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let template = v8::ObjectTemplate::new(scope);
+    template.set_immutable_proto();
+    if let Some(object) = template.new_instance(scope) {
+        return_value.set(object.into());
+    }
 }
 
 /// Runs the microtask checkpoint of the isolate.

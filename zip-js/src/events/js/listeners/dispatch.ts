@@ -41,6 +41,14 @@ import type {
 
 export function EventTarget() {}
 
+// `Window` inherits `EventTarget`, so WebIDL makes `EventTarget.prototype` an
+// immutable prototype exotic object that stays extensible.
+var immutableProtoObject = (zipHost as unknown as { __zipImmutablePrototypeObject?: () => object })
+  .__zipImmutablePrototypeObject;
+if (typeof immutableProtoObject === 'function') {
+  (EventTarget as unknown as { prototype: object }).prototype = immutableProtoObject();
+}
+
 EventTarget.prototype.addEventListener = addEventListener;
 EventTarget.prototype.removeEventListener = removeEventListener;
 EventTarget.prototype.dispatchEvent = dispatchEvent;

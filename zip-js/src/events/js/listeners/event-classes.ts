@@ -468,7 +468,11 @@ Object.defineProperty(ToggleEvent.prototype, Symbol.toStringTag, {
 ['oldState', 'newState'].forEach(function (name) {
   getter(ToggleEvent.prototype, name, field(name));
 });
-getter(ToggleEvent.prototype, 'source', sourceField);
+// Each attribute has its own getter function object, so each interface gets
+// its own wrapper around the shared source reader.
+getter(ToggleEvent.prototype, 'source', function (this: object) {
+  return sourceField.call(this);
+});
 
 // A command event names the command and its invoker. During dispatch its
 // source retargets against the current target, as ToggleEvent.source does.
@@ -517,7 +521,9 @@ Object.defineProperty(CommandEvent.prototype, Symbol.toStringTag, {
   configurable: true,
 });
 getter(CommandEvent.prototype, 'command', field('command'));
-getter(CommandEvent.prototype, 'source', sourceField);
+getter(CommandEvent.prototype, 'source', function (this: object) {
+  return sourceField.call(this);
+});
 (globalThis as unknown as { CommandEvent: unknown }).CommandEvent = CommandEvent;
 
 (globalThis as unknown as { Event: unknown }).Event = Event;
