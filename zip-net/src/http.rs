@@ -37,6 +37,10 @@
 //!   with `Strict-Transport-Security`; later `http:` requests to it are
 //!   rewritten to `https:` before the cache and at every redirect hop. A
 //!   cross-site child-frame navigation is not upgraded.
+//! - HTTPS upgrades: a main-frame `GET` or `HEAD` `http:` navigation is
+//!   rewritten to `https:` on the same port before the cache and at every
+//!   redirect hop; a transport failure of the secure request retries the
+//!   original `http:` URL once for that hop.
 //!
 //! The parser follows the WPT `fetch/h1-parsing/` and `fetch/content-length/`
 //! cases. `docs/conformance/README.md` records what runs.
@@ -50,6 +54,7 @@ mod client;
 mod cors;
 mod cors_check;
 mod exchange;
+mod https_upgrade;
 mod mixed_redirect;
 mod orb;
 mod preflight;
@@ -64,6 +69,7 @@ pub(crate) use transport::{io_error, is_field_value, is_token, trim_ows};
 
 use cors::*;
 use cors_check::*;
+use https_upgrade::*;
 use mixed_redirect::*;
 use preflight::*;
 use redirect::*;

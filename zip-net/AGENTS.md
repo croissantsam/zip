@@ -152,6 +152,17 @@ TLS belongs here too; connection pools belong here when implemented.
   (destination `document`, `iframe`, `frame`, `object` or `embed`, and
   `Sec-Fetch-Site: cross-site` for another site) is not upgraded; top-level and
   same-site navigations are. State is not persisted and hosts are ASCII only.
+- HTTPS upgrades: a main-frame `http:` navigation (`destination` `document`,
+  `navigate` set or no client origin, method `GET` or `HEAD`) is rewritten to
+  `https:` on the same port before the cache lookup and on every redirect hop,
+  after the HSTS rewrite. A non-default port stays as written and a default
+  HTTP port becomes the default HTTPS port. When the secure request fails
+  before a response arrives (`HttpError::Tls` or `HttpError::Io`), the hop
+  retries its original `http:` URL once with its referrer and origin
+  recomputed; an HTTP error response never falls back. A failed HTTPS attempt
+  writes no cache entry, and the HTTP fallback is stored under the `http:`
+  URL only. Subresource requests, `fetch()`, XHR, workers and child-frame
+  navigations are not upgraded by this rule.
 - Cookies: `Set-Cookie` parsing covers `Domain`, `Path`, `Expires`, `Max-Age`,
   `Secure` and `HttpOnly`; the field of a request is built with the
   RFC 6265 order and match rules. A value is every byte between the first `=`
@@ -300,6 +311,7 @@ before and after it, and delete the throw-away example after the run.
 | `src/http/response.rs` | Status line, field lines, body framing, chunked decoding |
 | `src/http/content.rs` | `Content-Encoding` parsing and gzip, deflate, brotli, zstd decoding |
 | `src/hsts.rs` | `HstsStore`: bounded per-host HSTS state and header parser |
+| `src/http/https_upgrade.rs` | `http:` to `https:` rewrite of a main-frame navigation and its transport-failure check |
 | `src/cookie.rs` | `CookieJar`: RFC 6265 storage, the `Cookie` field, `document.cookie` |
 | `src/cache.rs` | `HttpCache`: stored responses, freshness, `304` validation |
 | `src/ice/mod.rs` | `IceNetwork`, transports, candidate gathering, start and stop |
