@@ -416,10 +416,17 @@ interface TokenState {
         return Reflect.has(self, key);
       },
       set: function (self: object, key: PropertyKey, value: unknown, receiver: unknown) {
-        if (isIndex(key) && Number(key) < live().length) {
+        // No indexed setter: an index write fails, which throws in strict mode.
+        if (isIndex(key)) {
           return false;
         }
         return Reflect.set(self, key, value, receiver);
+      },
+      defineProperty: function (self: object, key: PropertyKey, descriptor: PropertyDescriptor) {
+        if (isIndex(key)) {
+          return false;
+        }
+        return Reflect.defineProperty(self, key, descriptor);
       },
       deleteProperty: function (self: object, key: PropertyKey) {
         if (isIndex(key) && Number(key) < live().length) {

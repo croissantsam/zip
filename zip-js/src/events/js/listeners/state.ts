@@ -64,6 +64,7 @@ export var windowEvent: unknown = undefined;
 export var eventAccessor: {
   get?: () => unknown;
   set?: (value: unknown) => void;
+  enumerable?: boolean;
   configurable?: boolean;
 } | null = null;
 
@@ -686,6 +687,7 @@ export function installWindowEventHooks(): void {
         configurable: true,
       });
     },
+    enumerable: true,
     configurable: true,
   };
   Object.defineProperty(globalThis, 'event', eventAccessor!);

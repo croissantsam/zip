@@ -145,6 +145,26 @@ export function workletCloneValue(value: unknown, state: WorkletCloneState): unk
     }
     return list;
   }
+  var quotaClass = globalThis.QuotaExceededError;
+  if (typeof quotaClass === 'function' && value instanceof quotaClass) {
+    var quotaValue = value as {
+      message?: string;
+      quota?: number | null;
+      requested?: number | null;
+    };
+    var quotaOptions: { quota?: number; requested?: number } = {};
+    if (quotaValue.quota !== null && quotaValue.quota !== undefined) {
+      quotaOptions.quota = quotaValue.quota;
+    }
+    if (quotaValue.requested !== null && quotaValue.requested !== undefined) {
+      quotaOptions.requested = quotaValue.requested;
+    }
+    return new quotaClass(quotaValue.message, quotaOptions);
+  }
+  if (typeof DOMException === 'function' && value instanceof DOMException) {
+    var errorValue = value as { message?: string; name?: string };
+    return new DOMException(errorValue.message, errorValue.name);
+  }
   if (typeof Blob === 'function' && value instanceof Blob) {
     return value;
   }

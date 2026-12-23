@@ -14,6 +14,8 @@ whose `element.style` property takes a string as `PutForwards=cssText`),
 slots, declarative shadow roots, `ElementInternals`),
 `net` (`Headers`, `Request`, `Response`, `fetch`),
 `payment` (`PaymentRequest` constructor and payment method identifier checks),
+`eyedropper` (`EyeDropper` and `open()` with activation, abort and the host
+`WindowHost` picker bridge; no picker surface exists in the headless harness),
 `region_capture` (`CropTarget` and its secure-context `fromElement`; no
 `BrowserCaptureMediaStreamTrack`, no worker exposure),
 `wasm` (`WebAssembly.compileStreaming`, `WebAssembly.instantiateStreaming`), `url_api` (`URL`),

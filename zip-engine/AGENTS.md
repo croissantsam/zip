@@ -24,9 +24,11 @@ AppKit, the C ABI, browser chrome, CSS, layout or rendering internals.
 - `Engine::go_history`, `Engine::go_back`, `Engine::go_forward`,
   `Engine::take_popstate`, `Engine::is_page_closed`: the same history and
   window operations by page identifier.
-- `Page::render`, `RgbaImage` (re-exported from `zip-paint`): the canvas of the
-  viewport, four bytes per pixel in row-major sRGB. Layout boxes and display
-  lists stay private.
+- `Page::render`, `Page::render_at`, `RgbaImage` (re-exported from
+  `zip-paint`): the canvas of the viewport, four bytes per pixel in row-major
+  sRGB. `render_at(milliseconds)` chooses the frame of an animated image at
+  that page time; `render` is `render_at(0)`. Layout boxes and display lists
+  stay private.
 - `Engine::open_window`: another page in the same context for `about:blank`,
   `data:text/html`, registered `blob:` and `http:` or `https:` URLs, with an
   opener and an optional target name. `Engine::open_frame`: a child browsing context under a page.
@@ -117,6 +119,14 @@ part of the embedding API yet. DOM documents stay private to pages.
   `form.requestSubmit()` that the realm cannot perform alone calls
   `WindowHost::submit_form`, and the bridge keeps the request for
   `Page::take_form_submissions`. A page keeps at most 16 of them.
+- `EyeDropper.open()` reaches the host through `WindowHost::open_color_picker`,
+  which returns a request identifier, and `WindowHost::dismiss_color_picker`,
+  which notes an abort. `Page::take_color_picker_requests` gives at most 16
+  open requests to the host; `Page::complete_color_picker` answers one with a
+  `#rrggbb` value or `None` for a dismissal, and the realm pump delivers it to
+  the page promise. `Page::take_color_picker_dismissals` gives the aborted
+  requests to the host. A host with no picker leaves the request pending until
+  the signal aborts. The engine shares no screen-sampling code.
 - `Page::reload` prepares the entry URL again through `prepare_navigation`, so
   it reloads `about:blank`, a `data:text/html` address and a `blob:` address the
   page still holds at once. An `http:` or `https:` reload starts one worker
@@ -172,7 +182,10 @@ part of the embedding API yet. DOM documents stay private to pages.
   `zip-style` has no user agent origin, so a zero margin counts as undeclared.
   Layout types stay private.
 - `Page::render` hands the layout to `zip-paint`, which owns the canvas and the
-  box painter. See `zip-paint/AGENTS.md`.
+  box painter. See `zip-paint/AGENTS.md`. The render cache keeps the decoded
+  still images and the GIF animations of the document; each render composes
+  the animated frame for the requested time, so a later time never reuses an
+  earlier frame. There is no wall-clock time and no real-time animation loop.
 - `EngineIce` (in `ice.rs`) implements the `IceBridge` trait over
   `zip_net::ice::IceNetwork`. One bridge belongs to one realm; the page pump
   drains its events one per step. It owns no public API and never crosses

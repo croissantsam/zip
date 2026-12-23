@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::runner::decode::decode_document;
-use crate::runner::scripts::run_scripts;
+use crate::runner::scripts::{run_scripts, run_scripts_with};
 use crate::runner::support::combined_header;
 use crate::runner::variants::html_variants;
 
@@ -43,6 +43,8 @@ pub(super) struct RealmJob<'a> {
     pub(super) images: &'a [(String, Option<Vec<u8>>)],
     /// The time after which the watchdog stops the file.
     pub(super) deadline: Instant,
+    /// A script the diagnostic tool runs after the load event, if any.
+    pub(super) after_load: Option<&'a str>,
 }
 
 /// Loads one test file over the server, runs its scripts and records it.
@@ -50,13 +52,43 @@ pub(super) struct RealmJob<'a> {
 /// A frame inside the file asks for its `src` through the host loader, which
 /// requests it from the server, as a browser does.
 pub(super) fn run_document(server: &Server, path: &str) -> FileOutcome {
+    run_document_page(server, path, None, true).0
+}
+
+/// Runs one page for the opt-in diagnostic tool, without the manual skip.
+///
+/// The diagnostic tool fills a manual page's form and clicks its button on
+/// request of a person, never as part of a suite run. The failure lines of
+/// the report are returned beside the outcome. The suite path above keeps the
+/// manual skip.
+pub(super) fn run_diagnostic_document(
+    server: &Server,
+    path: &str,
+    after_load: &str,
+) -> (FileOutcome, Vec<String>) {
+    run_document_page(server, path, Some(after_load), false)
+}
+
+/// Loads one page, runs its scripts and records it.
+fn run_document_page(
+    server: &Server,
+    path: &str,
+    after_load: Option<&str>,
+    manual_skip: bool,
+) -> (FileOutcome, Vec<String>) {
+    let mut failures = Vec::new();
     let (bytes, headers) = match server.get_with_headers(path) {
         Ok(response) => response,
-        Err(error) => return failure(path, format!("cannot load the test file: {error}")),
+        Err(error) => {
+            return (
+                failure(path, format!("cannot load the test file: {error}")),
+                failures,
+            );
+        }
     };
     let html = decode_document(&bytes, &headers);
-    if let Some(reason) = manual_reason(path, &html) {
-        return skipped(path, reason);
+    if manual_skip && let Some(reason) = manual_reason(path, &html) {
+        return (skipped(path, reason), failures);
     }
     // Every `Referrer-Policy` field joins the list, as the WPT server sends
     // each duplicate field line and the standard reads the combined value.
@@ -111,7 +143,15 @@ pub(super) fn run_document(server: &Server, path: &str) -> FileOutcome {
     };
     let variants = html_variants(&html);
     if variants.is_empty() {
-        return run_html(server, path, &html, &fields);
+        let outcome = run_html(
+            server,
+            path,
+            &html,
+            &fields,
+            after_load,
+            Some(&mut failures),
+        );
+        return (outcome, failures);
     }
     let mut combined = FileOutcome {
         path: path.to_owned(),
@@ -127,7 +167,7 @@ pub(super) fn run_document(server: &Server, path: &str) -> FileOutcome {
     let mut skip_detail = None;
     for variant in variants {
         let variant_path = format!("{path}{variant}");
-        let outcome = run_html(server, &variant_path, &html, &fields);
+        let outcome = run_html(server, &variant_path, &html, &fields, None, None);
         combined.tests += outcome.tests;
         combined.passed += outcome.passed;
         combined.failed += outcome.failed;
@@ -154,7 +194,7 @@ pub(super) fn run_document(server: &Server, path: &str) -> FileOutcome {
         combined.status = ObservedStatus::Skip;
         combined.detail = skip_detail;
     }
-    combined
+    (combined, failures)
 }
 
 /// Returns the reason when a document is a manual test that waits for a person.
@@ -312,7 +352,7 @@ pub(super) fn run_script_test(server: &Server, path: &str) -> FileOutcome {
         report_to: report_to.as_deref(),
     };
     if wrapper.variants.is_empty() {
-        return run_html(server, path, &wrapper.html, &fields);
+        return run_html(server, path, &wrapper.html, &fields, None, None);
     }
     let mut combined = FileOutcome {
         path: path.to_owned(),
@@ -328,7 +368,7 @@ pub(super) fn run_script_test(server: &Server, path: &str) -> FileOutcome {
     let mut skip_detail = None;
     for variant in &wrapper.variants {
         let variant_path = format!("{path}{variant}");
-        let outcome = run_html(server, &variant_path, &wrapper.html, &fields);
+        let outcome = run_html(server, &variant_path, &wrapper.html, &fields, None, None);
         combined.tests += outcome.tests;
         combined.passed += outcome.passed;
         combined.failed += outcome.failed;
@@ -415,18 +455,22 @@ pub(super) fn run_html(
     path: &str,
     html: &str,
     fields: &PageFields<'_>,
+    after_load: Option<&str>,
+    failures: Option<&mut Vec<String>>,
 ) -> FileOutcome {
     let url = format!("{}/{path}", page_origin(server, path));
     let viewport = ViewportSize::new(1024, 768);
     let page = Page::from_html_at_url("", viewport, &url)
         .unwrap_or_else(|_| Page::from_html("", viewport));
-    run_scripts(
+    run_scripts_with(
         server,
         path,
         page,
         extract(html, path),
         LiveInput::Html(html.to_owned()),
         fields,
+        after_load,
+        failures,
     )
 }
 

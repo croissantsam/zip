@@ -280,3 +280,57 @@ conformance pages at the end.
   (12 failing checks, first is `QuotaExceededError`).
 - The `webidl` and `js` expectation files match fresh scoped runs; the area page
   is regenerated from `target/wpt.webidl.results`.
+
+## Status after the second pass (2026-12-23)
+
+- `webidl/` moves from 6 to 10 passing in-scope files: the four new passes
+  are `replaceable-setter-throws-if-defineownproperty-fails`,
+  `interface-object-set-receiver`, `interface-prototype-constructor-set-receiver`
+  and `legacy-callback-interface-object`. The full area run is 20 pass of 48
+  files counted by the runner (28 in the score) and 416 of 511 checks pass.
+- `[Replaceable]` window attributes share `zip-js/src/shared/replaceable.ts`.
+  `self`, `top`, `parent`, `length`, `origin`, `screen`, `screenX`, `screenY`,
+  `screenLeft`, `screenTop`, `event` and the viewport sizes use it. The
+  harness no longer overwrites `self` or `origin` when the realm has them.
+- `NodeFilter` is an arrow function (a callback interface object has no
+  `prototype` and is not constructible), `Location` and `History` interface
+  objects exist, and the interface hiding pass hides every interface object
+  installed by assignment, not only its fixed list.
+- Next groups: `constructors` (6 fails), `current-realm` (18 fails),
+  `window-named-properties-object` (10 fails), `legacy-platform-object/*`,
+  iterators, `QuotaExceededError` in `AudioWorkletGlobalScope`, and
+  `idlharness` (12 fails, first is `QuotaExceededError`).
+
+## Status after the third pass (2026-12-23)
+
+- Four more in-scope `webidl/` files pass: `DOMException-audioworklet.https.html`,
+  `idlharness.any.js`, `legacy-platform-object/OwnPropertyKeys.html` and
+  `legacy-platform-object/Set.html`. The score is now 14 of 28 files; the
+  full area run is 24 of 48 files and 437 of 511 checks.
+- `QuotaExceededError` exists with its `quota` and `requested` attributes and
+  is exposed in the audio worklet scope with `DOMException`; the worklet port
+  clone keeps both error classes. `DOMException` now has `length` 0 and named
+  getters, so `idlharness.any.js` passes whole.
+- `NamedNodeMap` own keys put symbols after strings; `DOMTokenList` and
+  `NodeList` proxies refuse index writes and definitions; select elements now
+  answer indexed descriptors, definitions and writes through the Rust
+  interceptor. `legacy-platform-object/DefineOwnProperty` and
+  `GetOwnProperty` have one failing case each: `DOMStringMap` cannot refuse a
+  non-configurable data define through a Proxy, and `Object.keys(select)`
+  sees the own template accessors of the element wrapper.
+- Next: `constructors` (6 fails), `current-realm` (18), iterators,
+  `window-named-properties-object` (10), `legacy-platform-object` last cases.
+
+## Status after the fourth pass (2026-12-23)
+
+- The four iterator files pass: `iterator-prototype-object`,
+  `iterator-invalidation-foreach`, `default-iterator-object` and
+  `class-string-iterator-prototype-object`. `URLSearchParams` now has its own
+  iterator prototype (inherits `%IteratorPrototype%`, `next` is writable,
+  enumerable and configurable, `@@toStringTag` is `URLSearchParams Iterator`)
+  over the live pair list, and `forEach` follows the live list and keeps the
+  cursor when the current pair is removed.
+- Score: 18 of 28 in-scope `webidl/` files pass; the full area run is 28 of
+  48 files and 445 of 511 checks.
+- Next: `constructors` (6 fails), `current-realm` (18), iterators are done,
+  `window-named-properties-object` (10), `legacy-platform-object` last cases.

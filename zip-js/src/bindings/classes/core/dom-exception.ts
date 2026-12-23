@@ -61,6 +61,103 @@ function stateOf(value: unknown, name: string): DOMExceptionState {
   return state;
 }
 
+type QuotaState = { quota: number | null; requested: number | null };
+const QUOTA = new WeakMap<object, QuotaState>();
+
+// The `QuotaExceededError` interface: a `DOMException` whose name is fixed and
+// whose optional `quota` and `requested` fields are non-negative finite numbers
+// or null.
+export function QuotaExceededError(this: unknown, message?: unknown, options?: unknown): Error {
+  if (new.target === undefined) {
+    throw new TypeError("Class constructor QuotaExceededError cannot be invoked without 'new'");
+  }
+  var text = message === undefined ? '' : String(message);
+  function doubleOrNull(value: unknown): number | null {
+    if (value === undefined) return null;
+    var number = Number(value);
+    if (!isFinite(number)) {
+      throw new TypeError('The quota value must be a finite number');
+    }
+    return number;
+  }
+  var quota: number | null = null;
+  var requested: number | null = null;
+  if (options !== undefined && options !== null) {
+    if (typeof options !== 'object' && typeof options !== 'function') {
+      throw new TypeError('The options must be an object');
+    }
+    var record = options as { quota?: unknown; requested?: unknown };
+    quota = doubleOrNull(record.quota);
+    requested = doubleOrNull(record.requested);
+  }
+  var error = Reflect.construct(
+    DOMException as unknown as new (message?: unknown, name?: unknown) => Error,
+    [text, 'QuotaExceededError'],
+    new.target,
+  );
+  QUOTA.set(error, { quota: quota, requested: requested });
+  return error;
+}
+
+function quotaErrorOf(value: unknown, name: string): QuotaState {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    throw new TypeError(
+      "Failed to execute '" + name + "' on 'QuotaExceededError': Illegal invocation",
+    );
+  }
+  var state = QUOTA.get(value as object);
+  if (state === undefined) {
+    throw new TypeError(
+      "Failed to execute '" + name + "' on 'QuotaExceededError': Illegal invocation",
+    );
+  }
+  return state;
+}
+
+export function installQuotaExceededError(): void {
+  Object.setPrototypeOf(QuotaExceededError, DOMException);
+  var target = QuotaExceededError as unknown as { prototype: unknown };
+  target.prototype = Object.create((DOMException as unknown as { prototype: object }).prototype);
+  Object.defineProperty(QuotaExceededError, 'prototype', { writable: false });
+  Object.defineProperty(target.prototype, 'constructor', {
+    value: QuotaExceededError,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
+  Object.defineProperty(target.prototype, Symbol.toStringTag, {
+    value: 'QuotaExceededError',
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+  function getQuota(this: unknown): number | null {
+    return quotaErrorOf(this, 'quota').quota;
+  }
+  function getRequested(this: unknown): number | null {
+    return quotaErrorOf(this, 'requested').requested;
+  }
+  Object.defineProperty(getQuota, 'name', { value: 'get quota', configurable: true });
+  Object.defineProperty(getRequested, 'name', { value: 'get requested', configurable: true });
+  Object.defineProperty(target.prototype, 'quota', {
+    get: getQuota,
+    enumerable: true,
+    configurable: true,
+  });
+  Object.defineProperty(target.prototype, 'requested', {
+    get: getRequested,
+    enumerable: true,
+    configurable: true,
+  });
+  Object.defineProperty(QuotaExceededError, 'length', { value: 0, configurable: true });
+  Object.defineProperty(QuotaExceededError, 'name', {
+    value: 'QuotaExceededError',
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+}
+
 export function installDOMException(): void {
   var target = DOMException as unknown as {
     prototype: unknown;
@@ -69,6 +166,7 @@ export function installDOMException(): void {
   Object.defineProperty(DOMException, 'prototype', {
     writable: false,
   });
+  Object.defineProperty(DOMException, 'length', { value: 0, configurable: true });
   Object.defineProperty(target.prototype, 'constructor', {
     value: DOMException,
     writable: true,
@@ -81,24 +179,30 @@ export function installDOMException(): void {
     enumerable: false,
     configurable: true,
   });
+  function getName(this: unknown): string {
+    return stateOf(this, 'name').name;
+  }
+  function getMessage(this: unknown): string {
+    return stateOf(this, 'message').message;
+  }
+  function getCode(this: unknown): number {
+    return stateOf(this, 'code').code;
+  }
+  Object.defineProperty(getName, 'name', { value: 'get name', configurable: true });
+  Object.defineProperty(getMessage, 'name', { value: 'get message', configurable: true });
+  Object.defineProperty(getCode, 'name', { value: 'get code', configurable: true });
   Object.defineProperty(target.prototype, 'name', {
-    get: function (this: unknown) {
-      return stateOf(this, 'name').name;
-    },
+    get: getName,
     enumerable: true,
     configurable: true,
   });
   Object.defineProperty(target.prototype, 'message', {
-    get: function (this: unknown) {
-      return stateOf(this, 'message').message;
-    },
+    get: getMessage,
     enumerable: true,
     configurable: true,
   });
   Object.defineProperty(target.prototype, 'code', {
-    get: function (this: unknown) {
-      return stateOf(this, 'code').code;
-    },
+    get: getCode,
     enumerable: true,
     configurable: true,
   });

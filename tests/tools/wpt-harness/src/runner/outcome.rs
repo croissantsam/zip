@@ -23,6 +23,19 @@ pub struct FileOutcome {
     pub first_failure: Option<String>,
 }
 
+/// The outcome of one diagnostic page run.
+///
+/// This is the result of [`super::run_diagnostic_page`], which runs a manual
+/// page on request of a person outside a suite run. It is never written to a
+/// results file or an expectation file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiagnosticOutcome {
+    /// Counts and status of the page.
+    pub outcome: FileOutcome,
+    /// One line per failed test, script or harness error.
+    pub failures: Vec<String>,
+}
+
 /// The outcome of one full run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunSummary {

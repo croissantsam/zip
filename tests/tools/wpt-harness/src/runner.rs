@@ -40,9 +40,11 @@ use zip_engine::{
 };
 use zip_net::Client;
 
-use document::{PageFields, RealmJob, run_document, run_script_test, run_xml_document};
+use document::{
+    PageFields, RealmJob, run_diagnostic_document, run_document, run_script_test, run_xml_document,
+};
 pub use options::{RunError, RunOptions, Shard};
-pub use outcome::{FileOutcome, RunSummary};
+pub use outcome::{DiagnosticOutcome, FileOutcome, RunSummary};
 
 /// Runs every document test of one WPT directory.
 ///
@@ -72,6 +74,43 @@ pub fn run_suite_matching(
         ..RunOptions::default()
     };
     run_suite_with(suite, directory, revision, &options)
+}
+
+/// Runs one page for the opt-in diagnostic tool with a post-load script.
+///
+/// The tool uses this to fill a manual page's form and click its button on
+/// request of a person, never as part of a suite run: the run does not write
+/// a results or expectation file and never changes the score of an area. The
+/// generic manual skip does not apply to this call; every other rule of a
+/// document run does. `file_time_limit` is the wall-clock limit of the page
+/// in seconds and at least one. `after_load` runs once, after the page load
+/// event and before the event loop starts.
+///
+/// # Errors
+///
+/// Returns [`RunError::Io`] when `path` is not a plain suite-relative path,
+/// and [`RunError::Server`] when the loopback server cannot start.
+pub fn run_diagnostic_page(
+    suite: &Path,
+    path: &str,
+    after_load: &str,
+    file_time_limit: u64,
+) -> Result<DiagnosticOutcome, RunError> {
+    if path.is_empty()
+        || path.starts_with('/')
+        || path
+            .split('/')
+            .any(|segment| segment.is_empty() || segment == "." || segment == "..")
+    {
+        return Err(RunError::Io {
+            path: suite.join(path),
+            message: "the page path must be a plain suite-relative path".to_owned(),
+        });
+    }
+    support::set_file_time_limit(file_time_limit.max(1));
+    let server = Server::start(suite.to_path_buf()).map_err(RunError::Server)?;
+    let (outcome, failures) = run_diagnostic_document(&server, path, after_load);
+    Ok(DiagnosticOutcome { outcome, failures })
 }
 
 /// Runs the document tests of one WPT directory with the given options.

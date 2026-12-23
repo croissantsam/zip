@@ -4,7 +4,7 @@ use super::*;
 use crate::runner::classify::classify;
 use crate::runner::document::LiveInput;
 use crate::runner::document::page_origin;
-use crate::runner::realm::run_realm;
+use crate::runner::realm::{evaluate, run_realm};
 use crate::runner::resources::frame_source;
 use crate::runner::resources::script_source;
 use crate::runner::support::file_time_limit;
@@ -14,10 +14,26 @@ use crate::runner::support::preload_images;
 pub(super) fn run_scripts(
     server: &Server,
     path: &str,
+    page: Page,
+    extraction: Extraction,
+    input: LiveInput,
+    fields: &PageFields<'_>,
+) -> FileOutcome {
+    run_scripts_with(server, path, page, extraction, input, fields, None, None)
+}
+
+/// Runs one document with an optional post-load script for the diagnostic tool
+/// and an optional sink for the failure lines of the report.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn run_scripts_with(
+    server: &Server,
+    path: &str,
     mut page: Page,
     extraction: Extraction,
     input: LiveInput,
     fields: &PageFields<'_>,
+    after_load: Option<&str>,
+    failures: Option<&mut Vec<String>>,
 ) -> FileOutcome {
     let PageFields {
         referrer_policy,
@@ -260,6 +276,7 @@ pub(super) fn run_scripts(
             network: &network,
             images: &images,
             deadline,
+            after_load,
         },
     );
     done.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -269,6 +286,19 @@ pub(super) fn run_scripts(
         return failure(
             path,
             format!("the file ran longer than {} seconds", limit.as_secs()),
+        );
+    }
+    if let Some(sink) = failures
+        && result.is_ok()
+        && let Ok(Some(text)) = evaluate(
+            &mut realm,
+            "globalThis[Symbol.for('zip.window.state')].harness.failures();",
+        )
+    {
+        sink.extend(
+            text.lines()
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned),
         );
     }
     drop(realm);

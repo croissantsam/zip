@@ -10,7 +10,7 @@ import {
   DocumentFragment,
   NodeList,
 } from './constructors';
-import { DOMException } from './dom-exception';
+import { DOMException, QuotaExceededError, installQuotaExceededError } from './dom-exception';
 import { genericLiveNodes, listMethods } from './state';
 
 export function installGlobals(): void {
@@ -105,6 +105,9 @@ export function installGlobals(): void {
   };
   (globalThis as unknown as { NodeList: unknown }).NodeList = NodeList;
   (globalThis as unknown as { DOMException: unknown }).DOMException = DOMException;
+  installQuotaExceededError();
+  (globalThis as unknown as { QuotaExceededError: unknown }).QuotaExceededError =
+    QuotaExceededError;
   (zipHost as unknown as { __zipPrototypes: unknown }).__zipPrototypes = {
     node: Node.prototype,
     element: Element.prototype,
@@ -114,5 +117,7 @@ export function installGlobals(): void {
     fragment: DocumentFragment.prototype,
     domException: DOMException.prototype,
     domExceptionConstructor: DOMException,
+    quotaExceededError: QuotaExceededError.prototype,
+    quotaExceededErrorConstructor: QuotaExceededError,
   };
 }

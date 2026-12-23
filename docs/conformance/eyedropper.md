@@ -12,9 +12,9 @@ From `target/wpt.eyedropper.results` (the last full area run). Each scope runs a
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `eyedropper/` | 1 | 0 | 1 | 0 |
+| `eyedropper/` | 1 | 1 | 0 | 0 |
 | `eyedropper/manual` | 3 | 0 | 0 | 3 |
-| **Total** | **4** | **0** | **1** | **3** |
+| **Total** | **4** | **1** | **0** | **3** |
 
 ## Commands
 

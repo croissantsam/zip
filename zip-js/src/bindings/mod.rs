@@ -166,6 +166,7 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
         "EventTarget",
         "AbortController",
         "AbortSignal",
+        "EyeDropper",
         "Node",
         "Document",
         "HTMLDocument",
@@ -283,7 +284,7 @@ pub(crate) fn hide_interfaces(scope: &mut PinScope<'_, '_>) -> Result<(), Script
         source.push('\'');
     }
     source.push_str(
-            "];\n  for (var i = 0; i < names.length; i++) {\n    var d = Object.getOwnPropertyDescriptor(globalThis, names[i]);\n    if (d !== undefined && d.enumerable === true && d.configurable === true) {\n      var value = globalThis[names[i]];\n      Object.defineProperty(globalThis, names[i], {\n        value: value, writable: true, enumerable: false, configurable: true\n      });\n    }\n  }\n})();\n",
+            "];\n  function hide(name) {\n    var d = Object.getOwnPropertyDescriptor(globalThis, name);\n    if (d !== undefined && d.enumerable === true && d.configurable === true && 'value' in d) {\n      var value = d.value;\n      Object.defineProperty(globalThis, name, {\n        value: value, writable: true, enumerable: false, configurable: true\n      });\n    }\n  }\n  for (var i = 0; i < names.length; i++) hide(names[i]);\n  // Every other interface object installed by assignment has the same\n  // non-enumerable global property; its prototype names the constructor.\n  var all = Object.getOwnPropertyNames(globalThis);\n  for (i = 0; i < all.length; i++) {\n    var key = all[i];\n    var d = Object.getOwnPropertyDescriptor(globalThis, key);\n    if (d === undefined || d.enumerable !== true || d.configurable !== true || !('value' in d)) continue;\n    var value = d.value;\n    if (typeof value !== 'function' || value.name !== key) continue;\n    var proto = Object.getOwnPropertyDescriptor(value, 'prototype');\n    if (proto === undefined || proto.value === null || typeof proto.value !== 'object') continue;\n    if (proto.value.constructor === value) hide(key);\n  }\n})();\n",
     );
     let text =
         v8::String::new(scope, &source).ok_or_else(|| error("cannot allocate interfaces"))?;

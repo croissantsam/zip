@@ -163,4 +163,39 @@ impl WindowHost for WindowBridge {
         ));
         true
     }
+
+    fn open_color_picker(&self) -> Option<u64> {
+        let mut state = self.lock();
+        if state.picker_open.len() >= super::PICKER_LIMIT {
+            return None;
+        }
+        let id = state.picker_next;
+        state.picker_next = id.saturating_add(1);
+        state.picker_open.push(id);
+        state.picker_pending.push(id);
+        Some(id)
+    }
+
+    fn dismiss_color_picker(&self, id: u64) {
+        let mut state = self.lock();
+        let Some(index) = state.picker_open.iter().position(|open| *open == id) else {
+            return;
+        };
+        state.picker_open.remove(index);
+        state.picker_pending.retain(|pending| *pending != id);
+        state.picker_completed.retain(|(done, _)| *done != id);
+        if state.picker_dismissed.len() >= super::PICKER_LIMIT {
+            state.picker_dismissed.remove(0);
+        }
+        state.picker_dismissed.push(id);
+    }
+
+    fn take_color_picker_result(&self) -> Option<(u64, Option<String>)> {
+        let mut state = self.lock();
+        if state.picker_completed.is_empty() {
+            None
+        } else {
+            Some(state.picker_completed.remove(0))
+        }
+    }
 }

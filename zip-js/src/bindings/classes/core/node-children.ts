@@ -62,11 +62,30 @@ export function installNodeChildren(): void {
         }
         return Object.getOwnPropertyDescriptor(object, key);
       },
+      set: function (object, key, value, receiver) {
+        // No indexed setter: an index write fails, which throws in strict mode.
+        if (key === 'length' || key === 'item' || (typeof key === 'string' && /^\d+$/.test(key))) {
+          return false;
+        }
+        return Reflect.set(object, key, value, receiver);
+      },
+      defineProperty: function (object, key, descriptor) {
+        if (key === 'length' || key === 'item' || (typeof key === 'string' && /^\d+$/.test(key))) {
+          return false;
+        }
+        return Reflect.defineProperty(object, key, descriptor);
+      },
       ownKeys: function (object) {
         var count = zipHost.__zipChildCount(node) as number;
-        var keys = [];
+        var keys: (string | symbol)[] = [];
         for (var index = 0; index < count; index++) {
           keys.push(String(index));
+        }
+        var extra = Reflect.ownKeys(object);
+        for (index = 0; index < extra.length; index++) {
+          if (keys.indexOf(extra[index]!) === -1) {
+            keys.push(extra[index]!);
+          }
         }
         return keys;
       },

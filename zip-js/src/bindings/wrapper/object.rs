@@ -134,7 +134,10 @@ fn wrapper_template<'s>(
     } else if is_select {
         let indexed = IndexedPropertyHandlerConfiguration::new()
             .getter(select_indexed_getter)
-            .query(select_indexed_query);
+            .setter(select_indexed_setter)
+            .query(select_indexed_query)
+            .definer(select_indexed_definer)
+            .descriptor(select_indexed_descriptor);
         template.set_indexed_property_handler(indexed);
     }
     template_getter(scope, template, "nodeType", node_get_type);

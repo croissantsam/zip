@@ -2,6 +2,7 @@ import { windowState } from '../../shared/window-state';
 import { setupPopupViewport } from './popup-viewport';
 import { host as zipHost } from 'zip:host';
 import { stopAllXhr } from '../../shared/xhr-stop';
+import { defineReplaceable } from '../../shared/replaceable';
 
 (function () {
   'use strict';
@@ -604,21 +605,18 @@ import { stopAllXhr } from '../../shared/xhr-stop';
     configurable: true,
   });
 
-  // `window.length` is [Replaceable]: a page may assign to it and read the
-  // value back, as the SVGLength cases do to keep a length in a short name.
-  var lengthOverride: unknown;
-  Object.defineProperty(view, 'length', {
-    get: function () {
-      if (lengthOverride !== undefined) return lengthOverride;
-      if (typeof zipHost.__zipDocumentFrameCount === 'function') {
-        return count(zipHost.__zipDocumentFrameCount());
-      }
-      return count(zipHost.__zipFrameCount());
-    },
-    set: function (value: unknown) {
-      lengthOverride = value;
-    },
-    configurable: true,
+  // The window globals that are [Replaceable]: a write replaces the accessor
+  // with an own data property, and a non-configurable property makes it throw.
+  ['self', 'top', 'parent'].forEach(function (name: string) {
+    defineReplaceable(view, name, function () {
+      return view;
+    });
+  });
+  defineReplaceable(view, 'length', function () {
+    if (typeof zipHost.__zipDocumentFrameCount === 'function') {
+      return count(zipHost.__zipDocumentFrameCount());
+    }
+    return count(zipHost.__zipFrameCount());
   });
 
   // The four target keywords, and only them: any other name that starts with

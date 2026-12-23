@@ -308,38 +308,65 @@ const CLASSES: &str = r#"
     }
     commit(this);
   });
-  define(URLSearchParams.prototype, 'keys', function keys() {
-    var names = [];
-    var list = listOf(this);
-    for (var index = 0; index < list.length; index++) {
-      names.push(list[index][0]);
+  // Every interface has its own iterator: its prototype inherits the ES
+  // %IteratorPrototype% and carries the class string of the interface.
+  var ITERATOR_STATES = new WeakMap();
+  var iteratorPrototype = Object.create(
+    Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()))
+  );
+  define(iteratorPrototype, 'next', function next() {
+    var state = ITERATOR_STATES.get(this);
+    if (state === undefined) {
+      throw new TypeError('Illegal invocation');
     }
-    return names[Symbol.iterator]();
+    var list = listOf(state.params);
+    if (state.index >= list.length) {
+      return { value: undefined, done: true };
+    }
+    var pair = list[state.index];
+    state.index += 1;
+    var value = state.kind === 'key' ? pair[0] :
+      state.kind === 'value' ? pair[1] : [pair[0], pair[1]];
+    return { value: value, done: false };
+  });
+  Object.defineProperty(iteratorPrototype, Symbol.toStringTag, {
+    value: 'URLSearchParams Iterator',
+    writable: false,
+    enumerable: false,
+    configurable: true
+  });
+  function makeIterator(params, kind) {
+    var iterator = Object.create(iteratorPrototype);
+    ITERATOR_STATES.set(iterator, { params: params, index: 0, kind: kind });
+    return iterator;
+  }
+  define(URLSearchParams.prototype, 'keys', function keys() {
+    listOf(this);
+    return makeIterator(this, 'key');
   });
   define(URLSearchParams.prototype, 'values', function values() {
-    var values = [];
-    var list = listOf(this);
-    for (var index = 0; index < list.length; index++) {
-      values.push(list[index][1]);
-    }
-    return values[Symbol.iterator]();
+    listOf(this);
+    return makeIterator(this, 'value');
   });
   define(URLSearchParams.prototype, 'entries', function entries() {
-    var entries = [];
-    var list = listOf(this);
-    for (var index = 0; index < list.length; index++) {
-      entries.push([list[index][0], list[index][1]]);
-    }
-    return entries[Symbol.iterator]();
+    listOf(this);
+    return makeIterator(this, 'entry');
   });
   define(URLSearchParams.prototype, Symbol.iterator, URLSearchParams.prototype.entries);
   define(URLSearchParams.prototype, 'forEach', function forEach(callback, thisArg) {
     if (typeof callback !== 'function') {
       throw new TypeError('The callback of forEach is not a function');
     }
-    var list = listOf(this).slice();
-    for (var index = 0; index < list.length; index++) {
-      callback.call(thisArg, list[index][1], list[index][0], this);
+    var list = listOf(this);
+    var index = 0;
+    while (index < list.length) {
+      var pair = list[index];
+      callback.call(thisArg, pair[1], pair[0], this);
+      // A pair still in the list advances the cursor; a removed pair lets
+      // the next pair take its place and the cursor stays.
+      if (list.indexOf(pair) !== -1) {
+        index += 1;
+      }
     }
   });
   define(URLSearchParams.prototype, 'toString', function toString() {

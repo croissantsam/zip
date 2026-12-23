@@ -196,6 +196,10 @@ const CLASSES: &str = r#"
       if (typeof key === 'symbol') {
         return Object.defineProperty(target, key, descriptor);
       }
+      // The named setter takes a data value; an accessor is refused.
+      if ('get' in descriptor || 'set' in descriptor) {
+        return false;
+      }
       write(elementOf(target), key, 'value' in descriptor ? descriptor.value : '');
       return true;
     }

@@ -77,6 +77,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::permissions::install(scope)?;
             crate::payment::install_lazy(scope)?;
             crate::region_capture::install_lazy(scope)?;
+            crate::eyedropper::install_lazy(scope)?;
             crate::storage_access::install(scope)?;
             crate::sw::install(scope)?;
             crate::netinfo::install(scope)?;

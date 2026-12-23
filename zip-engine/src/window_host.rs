@@ -32,6 +32,9 @@ const WINDOW_LIMIT: usize = 32;
 /// The number of form submissions a page keeps for its host.
 const FORM_LIMIT: usize = 16;
 
+/// The number of open color picker requests one bridge keeps at once.
+const PICKER_LIMIT: usize = 16;
+
 /// A form submission that a page script asked for.
 ///
 /// A realm builds the entry list but cannot navigate the page, so
@@ -183,6 +186,11 @@ struct State {
     closed: bool,
     next_proxy: u64,
     windows: Vec<WindowSlot>,
+    picker_next: u64,
+    picker_open: Vec<u64>,
+    picker_pending: Vec<u64>,
+    picker_dismissed: Vec<u64>,
+    picker_completed: Vec<(u64, Option<String>)>,
 }
 
 /// The writes, requests and windows that the bridge collected.
@@ -237,8 +245,59 @@ impl WindowBridge {
                 closed: false,
                 next_proxy: page.next_window_id.max(1),
                 windows: page.windows.clone(),
+                picker_next: 1,
+                picker_open: Vec::new(),
+                picker_pending: Vec::new(),
+                picker_dismissed: Vec::new(),
+                picker_completed: Vec::new(),
             }),
         }
+    }
+
+    /// Takes the color picker requests that the host has not seen yet.
+    pub(crate) fn take_picker_requests(&self) -> Vec<u64> {
+        std::mem::take(&mut self.lock().picker_pending)
+    }
+
+    /// Takes the color picker requests that the page dismissed.
+    pub(crate) fn take_picker_dismissals(&self) -> Vec<u64> {
+        std::mem::take(&mut self.lock().picker_dismissed)
+    }
+
+    /// Takes the oldest color picker request that the host has not seen yet.
+    pub(crate) fn pop_picker_request(&self) -> Option<u64> {
+        let mut state = self.lock();
+        if state.picker_pending.is_empty() {
+            None
+        } else {
+            Some(state.picker_pending.remove(0))
+        }
+    }
+
+    /// Takes the oldest color picker request that the page dismissed.
+    pub(crate) fn pop_picker_dismissal(&self) -> Option<u64> {
+        let mut state = self.lock();
+        if state.picker_dismissed.is_empty() {
+            None
+        } else {
+            Some(state.picker_dismissed.remove(0))
+        }
+    }
+
+    /// Completes one open color picker request with a color or a dismissal.
+    ///
+    /// Returns `false` when the request is unknown or was already dismissed.
+    pub(crate) fn complete_picker(&self, id: u64, color: Option<String>) -> bool {
+        let mut state = self.lock();
+        let Some(index) = state.picker_open.iter().position(|open| *open == id) else {
+            return false;
+        };
+        state.picker_open.remove(index);
+        if state.picker_completed.len() >= PICKER_LIMIT {
+            state.picker_completed.remove(0);
+        }
+        state.picker_completed.push((id, color));
+        true
     }
 
     /// Takes the writes, the window requests and the name of the realm.

@@ -67,6 +67,7 @@ is the HTML parser, and the WPT html5lib tree construction cases test it alone.
 | `tests/tools/wpt-html-parser/` | Native runner for the WPT html5lib parser cases |
 | `tests/tools/wpt-harness/` | Browser harness for the WPT `testharness.js` cases |
 | `tests/tools/wpt-bench/` | WPT-based time and memory benchmark for Zip and Chromium |
+| `tests/tools/wpt-annotation/` | Opt-in diagnostic for the annotation-protocol manual server page against a local server |
 | `tests/tools/wpt-url/` | Native runner for the WPT `url/` cases |
 | `tests/tools/wpt-validator/` | Native runner for the WPT `conformance-checkers/` documents |
 | `tests/wpt/` | Pinned upstream suite (read-only) |

@@ -124,6 +124,28 @@ pub trait WindowHost: Send + Sync {
         let _ = (url, method, target, enctype, body);
         false
     }
+
+    /// Asks the host to open its screen color picker.
+    ///
+    /// Returns a request identifier, or `None` when the host has no picker.
+    /// The page promise of `EyeDropper.open()` stays pending until the host
+    /// reports a color or a dismissal, or the signal aborts.
+    fn open_color_picker(&self) -> Option<u64> {
+        None
+    }
+
+    /// Asks the host to dismiss one pending color picker.
+    fn dismiss_color_picker(&self, id: u64) {
+        let _ = id;
+    }
+
+    /// Takes one completed color picker request of the host.
+    ///
+    /// `Some(hex)` is the `#rrggbb` value the user picked; `None` is a
+    /// dismissal. A host with no picker returns `None`.
+    fn take_color_picker_result(&self) -> Option<(u64, Option<String>)> {
+        None
+    }
 }
 
 thread_local! {
