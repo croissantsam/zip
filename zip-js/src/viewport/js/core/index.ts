@@ -7,6 +7,7 @@ import { windowState } from '../../../shared/window-state';
 import { initialScaleOf, parseMetaViewport } from '../../../shared/meta-viewport';
 import { setViewportSize, viewportOf } from '../../../shared/viewport';
 import { Viewport, VisualViewport, createViewport, createVisualViewport } from './viewport';
+import { defineReplaceable } from '../../../shared/replaceable';
 
 // Reads the `content` of the first `<meta name="viewport">` in the document.
 function metaViewportContent(): string | null {
@@ -69,28 +70,16 @@ function install(): void {
 
   // `[Replaceable]` getters: a write replaces the accessor with an own data
   // property. A non-configurable property makes the write throw TypeError.
-  function defineReplaceable(name: string, getter: () => number): void {
-    Object.defineProperty(globalThis, name, {
-      get: getter,
-      set: function (value: unknown): void {
-        Object.defineProperty(globalThis, name, {
-          value: value,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        });
-      },
-      enumerable: true,
-      configurable: true,
-    });
+  function defineWindowReplaceable(name: string, getter: () => unknown): void {
+    defineReplaceable(globalThis, name, getter);
   }
   function defineSize(name: string): void {
-    defineReplaceable(name, function (): number {
+    defineWindowReplaceable(name, function (): number {
       return viewportOf(globalThis).width;
     });
   }
   function defineHeight(name: string): void {
-    defineReplaceable(name, function (): number {
+    defineWindowReplaceable(name, function (): number {
       return viewportOf(globalThis).height;
     });
   }
@@ -98,11 +87,42 @@ function install(): void {
   defineSize('outerWidth');
   defineHeight('innerHeight');
   defineHeight('outerHeight');
-  defineReplaceable('screenLeft', function (): number {
+  defineWindowReplaceable('screenLeft', function (): number {
     return 0;
   });
-  defineReplaceable('screenTop', function (): number {
+  defineWindowReplaceable('screenTop', function (): number {
     return 0;
+  });
+  defineWindowReplaceable('screenX', function (): number {
+    return 0;
+  });
+  defineWindowReplaceable('screenY', function (): number {
+    return 0;
+  });
+  // The screen of the window: Zip draws in a headless viewport, so the screen
+  // has the size of the viewport and a fixed color depth of 24 bits.
+  var screenObject = {
+    width: viewportOf(globalThis).width,
+    height: viewportOf(globalThis).height,
+    availWidth: viewportOf(globalThis).width,
+    availHeight: viewportOf(globalThis).height,
+    availLeft: 0,
+    availTop: 0,
+    colorDepth: 24,
+    pixelDepth: 24,
+    isExtended: false,
+    orientation: {
+      type: 'landscape-primary',
+      angle: 0,
+      addEventListener: function () {},
+      removeEventListener: function () {},
+      dispatchEvent: function () {
+        return false;
+      },
+    },
+  };
+  defineWindowReplaceable('screen', function (): unknown {
+    return screenObject;
   });
 
   Object.defineProperty(globalThis, 'visualViewport', {

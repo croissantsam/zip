@@ -59,8 +59,8 @@
     harnessStatus: -1
   };
 
-  globalThis.self = globalThis;
-  globalThis.window = globalThis;
+  if (!('self' in globalThis)) globalThis.self = globalThis;
+  if (!('window' in globalThis)) globalThis.window = globalThis;
   // The event module of the engine calls this for every listener the test adds
   // to the window; the harness keeps `load` handlers in its own list.
   windowState(globalThis).harnessLoad = function (type, callback) {
@@ -1272,7 +1272,7 @@
       };
       // `Window.origin` is the serialized origin of the document. The cookie
       // helpers read it as `self.origin` to build the URL of a handler.
-      globalThis.origin = base;
+      if (!('origin' in globalThis)) globalThis.origin = base;
       // A top-level page is its own top window. `cookie-test.js` walks
       // `window.top` to find the root window.
       if (globalThis.top === undefined) globalThis.top = globalThis;

@@ -280,3 +280,23 @@ conformance pages at the end.
   (12 failing checks, first is `QuotaExceededError`).
 - The `webidl` and `js` expectation files match fresh scoped runs; the area page
   is regenerated from `target/wpt.webidl.results`.
+
+## Status after the second pass (2026-12-23)
+
+- `webidl/` moves from 6 to 10 passing in-scope files: the four new passes
+  are `replaceable-setter-throws-if-defineownproperty-fails`,
+  `interface-object-set-receiver`, `interface-prototype-constructor-set-receiver`
+  and `legacy-callback-interface-object`. The full area run is 20 pass of 48
+  files counted by the runner (28 in the score) and 416 of 511 checks pass.
+- `[Replaceable]` window attributes share `zip-js/src/shared/replaceable.ts`.
+  `self`, `top`, `parent`, `length`, `origin`, `screen`, `screenX`, `screenY`,
+  `screenLeft`, `screenTop`, `event` and the viewport sizes use it. The
+  harness no longer overwrites `self` or `origin` when the realm has them.
+- `NodeFilter` is an arrow function (a callback interface object has no
+  `prototype` and is not constructible), `Location` and `History` interface
+  objects exist, and the interface hiding pass hides every interface object
+  installed by assignment, not only its fixed list.
+- Next groups: `constructors` (6 fails), `current-realm` (18 fails),
+  `window-named-properties-object` (10 fails), `legacy-platform-object/*`,
+  iterators, `QuotaExceededError` in `AudioWorkletGlobalScope`, and
+  `idlharness` (12 fails, first is `QuotaExceededError`).

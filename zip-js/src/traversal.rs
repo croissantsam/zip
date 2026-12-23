@@ -13,7 +13,9 @@ const CLASSES: &str = r#"
 (function (zipHost) {
   'use strict';
 
-  function NodeFilter() { throw new TypeError('Illegal constructor'); }
+  // A callback interface object has no `prototype` own property, and `new`
+  // throws: an arrow function has no `prototype` and is not a constructor.
+  var NodeFilter = () => { throw new TypeError('Illegal constructor'); };
   var FILTER = {
     FILTER_ACCEPT: 1, FILTER_REJECT: 2, FILTER_SKIP: 3,
     SHOW_ALL: 0xFFFFFFFF, SHOW_ELEMENT: 0x1, SHOW_ATTRIBUTE: 0x2,
@@ -24,9 +26,6 @@ const CLASSES: &str = r#"
   };
   Object.keys(FILTER).forEach(function (name) {
     Object.defineProperty(NodeFilter, name, {
-      value: FILTER[name], writable: false, enumerable: true, configurable: false
-    });
-    Object.defineProperty(NodeFilter.prototype, name, {
       value: FILTER[name], writable: false, enumerable: true, configurable: false
     });
   });

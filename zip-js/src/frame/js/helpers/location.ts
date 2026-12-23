@@ -25,6 +25,15 @@ export function installLocation(
       get: function () {
         return windowState(window_)['opaqueOrigin'] === true ? 'null' : object.origin;
       },
+      set: function (value: unknown) {
+        Object.defineProperty(window_, 'origin', {
+          value: value,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      },
+      enumerable: true,
       configurable: true,
     });
   } catch (error) {}

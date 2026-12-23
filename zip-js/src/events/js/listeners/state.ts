@@ -686,6 +686,7 @@ export function installWindowEventHooks(): void {
         configurable: true,
       });
     },
+    enumerable: true,
     configurable: true,
   };
   Object.defineProperty(globalThis, 'event', eventAccessor!);

@@ -3,6 +3,7 @@ import { host as zipHost } from 'zip:host';
 import { address, hashTextOf, resolveTarget, sameDocumentURL, stripHash } from './url';
 import { navigateFromEnvironment } from './environment';
 import { S } from './state';
+import { defineReplaceable } from '../../../shared/replaceable';
 import type { NavLocationObject } from './types';
 
 export function wrapLocation(object: NavLocationObject | null | undefined) {
@@ -175,6 +176,55 @@ export function installLocation(): void {
       set: adoptLocation,
       enumerable: true,
       configurable: true,
+    });
+  }
+  // The `Location` interface object: its instances are the location object,
+  // and the interface itself is not constructible.
+  var existingLocation = (globalThis as unknown as { Location?: unknown }).Location;
+  if (typeof existingLocation !== 'function') {
+    var Location = function Location() {
+      throw new TypeError('Illegal constructor');
+    };
+    Object.defineProperty(Location.prototype, 'constructor', {
+      value: Location,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+    Object.defineProperty(Location.prototype, Symbol.toStringTag, {
+      value: 'Location',
+      configurable: true,
+    });
+    Object.defineProperty(Location, 'length', { value: 0, configurable: true });
+    (globalThis as unknown as { Location: unknown }).Location = Location;
+  }
+  var existingHistory = (globalThis as unknown as { History?: unknown }).History;
+  if (typeof existingHistory !== 'function') {
+    var History = function History() {
+      throw new TypeError('Illegal constructor');
+    };
+    Object.defineProperty(History.prototype, 'constructor', {
+      value: History,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
+    Object.defineProperty(History.prototype, Symbol.toStringTag, {
+      value: 'History',
+      configurable: true,
+    });
+    Object.defineProperty(History, 'length', { value: 0, configurable: true });
+    (globalThis as unknown as { History: unknown }).History = History;
+  }
+  // `window.origin` is [Replaceable]: it reads the origin of the current URL.
+  if (
+    S.locationDescriptor === undefined ||
+    S.locationDescriptor!.configurable !== false
+  ) {
+    defineReplaceable(globalThis, 'origin', function () {
+      if (windowState(globalThis)['opaqueOrigin'] === true) return 'null';
+      var here = S.LOCATION;
+      return here && typeof here.origin === 'string' ? here.origin : 'null';
     });
   }
 }
