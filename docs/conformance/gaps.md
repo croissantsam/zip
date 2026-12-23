@@ -43,22 +43,45 @@ Zip is in development. These gaps are work in progress, not technical debt.
   real-time animation loop; the frame comes from the page time the host passes
   to `Page::render_at`.
 
-- PNG (`png/`): still PNG files apply the same `cICP` Display P3 to sRGB
-  conversion as APNG frames, and ignore iCCP when cICP is present. Truncated
-  Adam7-interlaced files decode the passes received before the image data
-  stops, with missing pixels transparent. `image-rendering: pixelated` and
-  `crisp-edges` select nearest-neighbor sampling for content and background
-  images. Four testharness files remain: `png/cicp-chunk.html`,
-  `png/exif-chunk.html` and `png/trns-chunk.html` time out, and
-  `png/errors/idat-crc-error-recovery.html` fails.
+- PNG (`png/`): all 65 recorded test files pass. Still PNG files apply the
+  same `cICP` Display P3 to sRGB conversion as APNG frames, and ignore iCCP
+  when cICP is present. Truncated Adam7-interlaced files decode the passes
+  received before the image data stops, with missing pixels transparent.
+  `image-rendering: pixelated` and `crisp-edges` select nearest-neighbor
+  sampling for content and background images. The canvas decoder reads the
+  `cICP` colour space (Display P3 with sRGB transfer and full-range RGB) and
+  the `eXIf` orientation tag, and reads image bytes without checking their
+  CRC, so a PNG with a bad `IDAT` CRC still decodes. Other `cICP` code points
+  and iCCP profiles are not converted in the canvas decoder. The 8
+  `png/apng/manual/` files stay manual skips.
 
 - Accessibility has no tree and no platform mapping. The engine exposes no
   computed role and no accessible object; the `test_driver.get_computed_role`
-  bridge in `harness.js` computes a role string in the harness for the script
-  cases that call it (for example `wai-aria/`, `graphics-aria/`, `html-aam/`
-  and some `html/` and `dom/` cases). It knows the three concrete graphics
-  roles, so `graphics-aria/graphics-roles.html` passes, but that is a harness
-  bridge result, not engine accessibility support. The 6 `graphics-aam/`
+  and `test_driver.get_computed_label` bridges in `harness.js` compute the role
+  string and the AccName label in the harness for the script cases that call
+  them (for example `wai-aria/`, `graphics-aria/`, `html-aam/`, `svg-aam/`,
+  `accname/`, `core-aam/`, and some `html/` and `dom/` cases). The bridges
+  follow HTML-AAM, SVG-AAM and AccName 2.1 over the DOM, the CSS values that
+  `getComputedStyle` answers and shadow DOM, so `html-aam/`, `core-aam/` and
+  `graphics-aria/graphics-roles.html` pass; that is a harness bridge result,
+  not engine accessibility support. The bridges miss these parts:
+  CSS generated content in names (`::before`/`::after` `content` with
+  counters and `/` alternative text, `::marker` with its default bullet or
+  number): `zip-js` answers no pseudo-element style, so
+  `accname/name/comp_name_from_content*`, the two `alt_counter` files and
+  `comp_name_from_pseudo_content_marker.tentative.html` stay failed;
+  `comp_content_visibility.tentative.html`,
+  `wai-aria/heading/invalid-nesting*` and
+  `wai-aria/role/role_none_conflict_resolution.tentative.html` expect the
+  literal `SPEC_AMBIGUOUS_LOG_VALUE` in three to five tests each, which no
+  implementation can return, so they stay failed; `svg-aam/role/role-img.tentative.html`
+  expects an `image` title child that the HTML parser turns into an `img` with
+  a `title` sibling, and `interestfor` hint naming is not computed. The ARIA
+  IDL reflection (`ariaActionsElements`, `ariaNotify` and the rest of
+  `wai-aria/idlharness.window.js`) and the testdriver accessibility property,
+  checked/pressed and subtree APIs (`get_accessibility_properties_for_element`,
+  `get_accessibility_properties_for_accessibility_node`,
+  `get_accessibility_subtree`) are not implemented: those files stay failed. The 6 `graphics-aam/`
   manual files (ATK, AXAPI, IAccessible2 and UIA roles for
   `graphics-document`, `graphics-object` and `graphics-symbol`) are skips with
   the manual reason, and their mappings cannot be verified by a headless run.

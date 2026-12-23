@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-65 test files: 61 pass, 4 fail, 0 skip, 0 not run. Remaining: 4 (0.0 % of all remaining).
+65 test files: 65 pass, 0 fail, 0 skip, 0 not run. Remaining: 0 (0.0 % of all remaining).
 
 Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -14,11 +14,11 @@ From `target/wpt.png.harness.results` (the last full area run). Each scope runs 
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `png/` | 4 | 0 | 3 | 1 |
+| `png/` | 4 | 3 | 0 | 1 |
 | `png/apng` | 37 | 0 | 0 | 37 |
-| `png/errors` | 3 | 0 | 1 | 2 |
+| `png/errors` | 3 | 1 | 0 | 2 |
 | `png/progressive` | 29 | 0 | 0 | 29 |
-| **Total** | **73** | **0** | **4** | **69** |
+| **Total** | **73** | **4** | **0** | **69** |
 
 ### reftests
 

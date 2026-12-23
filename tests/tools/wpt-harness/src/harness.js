@@ -1726,21 +1726,175 @@
       // role, the native role of an HTML element, the minimum role of a
       // visible popover, and the roles the focusgroup content attribute
       // implies for its owner and its items. A hidden element has no role.
-      function nativeRole(element) {
-        var tag = String(element.localName || '').toLowerCase();
-        var ns = element.namespaceURI;
-        if (ns === 'http://www.w3.org/2000/svg' || ns === 'http://www.w3.org/1998/Math/MathML') {
+      function htmlTagOf(element) {
+        return String((element && element.localName) || '').toLowerCase();
+      }
+      function inHtmlNamespace(element) {
+        return element.namespaceURI === undefined ||
+          element.namespaceURI === 'http://www.w3.org/1999/xhtml';
+      }
+      // True when an ancestor is sectioning content: article, aside, nav or
+      // section, plus main when the caller names it (header and footer).
+      function hasSectioningAncestor(element, includeMain) {
+        var ancestor = element.parentElement;
+        while (ancestor !== null && ancestor !== undefined) {
+          if (inHtmlNamespace(ancestor)) {
+            var tag = htmlTagOf(ancestor);
+            if (tag === 'article' || tag === 'aside' || tag === 'nav' || tag === 'section' ||
+                (includeMain && tag === 'main')) {
+              return true;
+            }
+          }
+          ancestor = ancestor.parentElement;
+        }
+        return false;
+      }
+      function isListOwnerElement(element) {
+        var explicit = element.getAttribute && element.getAttribute('role');
+        if (explicit !== null && explicit !== undefined && String(explicit).trim() !== '') {
+          var tokens = String(explicit).toLowerCase().split(/[\t\n\f\r ]+/);
+          for (var i = 0; i < tokens.length; i += 1) {
+            if (!tokens[i]) continue;
+            var resolved = resolveExplicitRoleToken(tokens[i], element);
+            if (resolved !== null) return resolved === 'list';
+          }
+        }
+        var tag = htmlTagOf(element);
+        return tag === 'ul' || tag === 'ol' || tag === 'menu' || tag === 'dir';
+      }
+      // An `li` is a listitem only when a list owns it: an ancestor list, or a
+      // list element whose `aria-owns` names it.
+      function listItemRole(element) {
+        var ancestor = element.parentElement;
+        while (ancestor !== null && ancestor !== undefined) {
+          if (ancestor.nodeType === 1 && isListOwnerElement(ancestor)) return 'listitem';
+          ancestor = ancestor.parentElement;
+        }
+        var id = element.getAttribute && element.getAttribute('id');
+        if (id !== null && id !== undefined && id !== '') {
+          var doc = element.ownerDocument;
+          var nodes = doc && typeof doc.querySelectorAll === 'function'
+            ? doc.querySelectorAll('[aria-owns]') : null;
+          if (nodes !== null && nodes !== undefined) {
+            for (var index = 0; index < nodes.length; index += 1) {
+              var owner = nodes[index];
+              if (!isListOwnerElement(owner)) continue;
+              var owns = String(owner.getAttribute('aria-owns') || '').split(/[\t\n\f\r ]+/);
+              for (var j = 0; j < owns.length; j += 1) {
+                if (owns[j] === id) return 'listitem';
+              }
+            }
+          }
+        }
+        return 'generic';
+      }
+      // HTML-AAM image mapping: an empty or whitespace `alt` hides the image
+      // unless an ARIA name gives it one; without `alt`, a name or a non-empty
+      // `src`/`srcset` keeps the image role.
+      function imageRole(element) {
+        var alt = element.getAttribute('alt');
+        var ariaNamed = ariaNameOf(element);
+        if (alt !== null) {
+          if (String(alt).trim() === '') return ariaNamed ? 'image' : 'generic';
+          return 'image';
+        }
+        if (ariaNamed) return 'image';
+        var title = element.getAttribute('title');
+        if (title !== null && String(title).trim() !== '') return 'image';
+        var src = element.getAttribute('src');
+        if (src !== null && String(src).trim() !== '') return 'image';
+        var srcset = element.getAttribute('srcset');
+        if (srcset !== null && String(srcset).trim() !== '') return 'image';
+        return 'generic';
+      }
+      function tableHeaderRole(element) {
+        var row = element.parentElement;
+        while (row !== null && row !== undefined && htmlTagOf(row) !== 'tr') {
+          row = row.parentElement;
+        }
+        if (row !== null && row !== undefined) {
+          var cells = typeof row.querySelectorAll === 'function'
+            ? row.querySelectorAll('td') : null;
+          if (cells !== null && cells !== undefined && cells.length > 0) return 'rowheader';
+        }
+        return 'columnheader';
+      }
+      function summaryRole(element) {
+        var parent = element.parentElement;
+        if (parent === null || parent === undefined || htmlTagOf(parent) !== 'details') {
           return 'generic';
         }
+        var children = parent.children || [];
+        for (var i = 0; i < children.length; i += 1) {
+          if (htmlTagOf(children[i]) === 'summary') {
+            return children[i] === element ? 'button' : 'generic';
+          }
+        }
+        return 'generic';
+      }
+      function svgRole(element) {
+        var tag = htmlTagOf(element);
+        if (tag === 'a') {
+          if (element.hasAttribute('href') || element.hasAttribute('xlink:href')) return 'link';
+          return 'generic';
+        }
+        if (tag === 'image') {
+          var children = element.children || [];
+          for (var i = 0; i < children.length; i += 1) {
+            if (htmlTagOf(children[i]) !== 'title') continue;
+            var text = children[i].textContent;
+            if (text === null || text === undefined || String(text).trim() === '') return 'generic';
+            return 'image';
+          }
+          return 'image';
+        }
+        if (tag === 'g') return hasAccessibleName(element) ? 'group' : 'generic';
+        if (tag === 'svg') return 'UNDEFINED in SVG-AAM, but possibly graphics-document';
+        return 'generic';
+      }
+      function nativeRole(element) {
+        var tag = htmlTagOf(element);
+        if (element.namespaceURI === 'http://www.w3.org/2000/svg') return svgRole(element);
+        if (!inHtmlNamespace(element)) return 'generic';
         if (tag === 'a' || tag === 'area') {
           return element.hasAttribute('href') ? 'link' : 'generic';
         }
+        if (tag === 'address') return 'group';
+        if (tag === 'article') return 'article';
+        if (tag === 'aside') {
+          if (hasSectioningAncestor(element, false) && !hasAccessibleName(element)) {
+            return 'generic';
+          }
+          return 'complementary';
+        }
+        if (tag === 'blockquote') return 'blockquote';
         if (tag === 'button' || tag === 'install' || tag === 'usermedia' ||
             tag === 'geolocation') return 'button';
+        if (tag === 'caption') return 'caption';
+        if (tag === 'cite') return 'html-cite';
+        if (tag === 'code') return 'code';
+        if (tag === 'dd') return 'definition';
+        if (tag === 'del' || tag === 's') return 'deletion';
+        if (tag === 'details' || tag === 'fieldset' || tag === 'hgroup') return 'group';
+        if (tag === 'dfn' || tag === 'dt') return 'term';
+        if (tag === 'dialog') return 'dialog';
+        if (tag === 'dir' || tag === 'menu' || tag === 'ol' || tag === 'ul') return 'list';
+        if (tag === 'em') return 'emphasis';
+        if (tag === 'figure') return 'figure';
+        if (tag === 'footer' || tag === 'header') {
+          if (hasSectioningAncestor(element, true)) {
+            return tag === 'footer' ? 'sectionfooter' : 'sectionheader';
+          }
+          return tag === 'footer' ? 'contentinfo' : 'banner';
+        }
+        if (tag === 'form') return hasAccessibleName(element) ? 'form' : 'generic';
+        if (/^h[1-6]$/.test(tag)) return 'heading';
+        if (tag === 'hr') return 'separator';
+        if (tag === 'img') return imageRole(element);
         if (tag === 'input') {
           var type = String(element.type || element.getAttribute('type') || 'text').toLowerCase();
           if (type === 'hidden') return 'none';
-          if (type === 'checkbox') return 'checkbox';
+          if (type === 'checkbox') return element.hasAttribute('switch') ? 'switch' : 'checkbox';
           if (type === 'radio') return 'radio';
           if (type === 'range') return 'slider';
           if (type === 'number') return 'spinbutton';
@@ -1750,54 +1904,44 @@
           }
           return 'textbox';
         }
-        if (tag === 'textarea') return 'textbox';
+        if (tag === 'ins') return 'insertion';
+        if (tag === 'li') return listItemRole(element);
+        if (tag === 'main') return 'main';
+        if (tag === 'mark') return 'mark';
+        if (tag === 'menuitem') return 'menuitem';
+        if (tag === 'menuitemradio') return 'menuitemradio';
+        if (tag === 'menuitemcheckbox') return 'menuitemcheckbox';
+        if (tag === 'meter') return 'meter';
+        if (tag === 'nav') return 'navigation';
+        if (tag === 'optgroup') return 'group';
+        if (tag === 'option') return 'option';
+        if (tag === 'output') return 'status';
+        if (tag === 'p') return 'paragraph';
+        if (tag === 'progress') return 'progressbar';
+        if (tag === 'search') return 'search';
+        if (tag === 'section') return hasAccessibleName(element) ? 'region' : 'generic';
         if (tag === 'select') {
           var size = Number(element.getAttribute('size') || 1);
           return element.hasAttribute('multiple') || size > 1 ? 'listbox' : 'combobox';
         }
-        if (tag === 'option') return 'option';
-        if (tag === 'ul' || tag === 'ol') return 'list';
-        if (tag === 'li') return 'listitem';
-        if (/^h[1-6]$/.test(tag)) return 'heading';
-        if (tag === 'img') return element.getAttribute('alt') === '' ? 'presentation' : 'img';
+        if (tag === 'strong') return 'strong';
+        if (tag === 'sub') return 'subscript';
+        if (tag === 'summary') return summaryRole(element);
+        if (tag === 'sup') return 'superscript';
         if (tag === 'table') return 'table';
-        if (tag === 'tr') return 'row';
+        if (tag === 'tbody' || tag === 'thead' || tag === 'tfoot') return 'rowgroup';
         if (tag === 'td') return 'cell';
-        if (tag === 'th') return 'columnheader';
-        if (tag === 'summary') return 'button';
-        if (tag === 'details' || tag === 'fieldset' || tag === 'dialog') return 'group';
-        if (tag === 'article') return 'article';
-        if (tag === 'p') return 'paragraph';
-        if (tag === 'header' || tag === 'footer') {
-          var scoped = false;
-          var ancestor = element.parentElement;
-          while (ancestor !== null && ancestor !== undefined) {
-            var ancestorTag = String(ancestor.localName || '').toLowerCase();
-            if (ancestorTag === 'article' || ancestorTag === 'aside' ||
-                ancestorTag === 'main' || ancestorTag === 'nav' ||
-                ancestorTag === 'section') {
-              scoped = true;
-              break;
-            }
-            ancestor = ancestor.parentElement;
-          }
-          if (scoped) return 'generic';
-          return tag === 'header' ? 'banner' : 'contentinfo';
-        }
-        if (tag === 'nav') return 'navigation';
-        if (tag === 'main') return 'main';
-        if (tag === 'aside') return 'complementary';
-        if (tag === 'figure') return 'figure';
-        if (tag === 'progress') return 'progressbar';
-        if (tag === 'meter') return 'meter';
-        if (tag === 'output') return 'status';
-        if (tag === 'menuitem') return 'menuitem';
-        if (tag === 'menuitemradio') return 'menuitemradio';
-        if (tag === 'menuitemcheckbox') return 'menuitemcheckbox';
+        if (tag === 'textarea') return 'textbox';
+        if (tag === 'th') return tableHeaderRole(element);
+        if (tag === 'time') return 'time';
+        if (tag === 'tr') return 'row';
         return 'generic';
       }
       function roleHidden(element) {
         if (element.hasAttribute && element.hasAttribute('hidden')) return true;
+        // An area has the default display of none but its link role is still
+        // exposed to assistive technology.
+        if (String(element.localName || '').toLowerCase() === 'area') return false;
         var style = null;
         try {
           style = typeof globalThis.getComputedStyle === 'function'
@@ -1951,7 +2095,7 @@
         'aria-label': true, 'aria-labelledby': true, 'aria-live': true,
         'aria-owns': true, 'aria-relevant': true, 'aria-roledescription': true
       };
-      function hasAccessibleName(element) {
+      function ariaNameOf(element) {
         var label = element.getAttribute && element.getAttribute('aria-label');
         if (label !== null && label !== undefined && String(label).trim() !== '') return true;
         var labelledby = element.getAttribute && element.getAttribute('aria-labelledby');
@@ -1967,6 +2111,11 @@
           if (text !== null && text !== undefined && String(text).trim() !== '') return true;
         }
         return false;
+      }
+      function hasAccessibleName(element) {
+        if (ariaNameOf(element)) return true;
+        var title = element.getAttribute && element.getAttribute('title');
+        return title !== null && title !== undefined && String(title).trim() !== '';
       }
       function hasGlobalAria(element) {
         if (!element.attributes) return false;
@@ -2014,11 +2163,42 @@
         }
         return false;
       }
+      // HTML-AAM minimum role: an element that would be generic or none but
+      // carries `autofocus`, `draggable` or `popover` is a group instead.
+      function minimumRoleApplies(element) {
+        if (!element.hasAttribute) return false;
+        return element.hasAttribute('autofocus') || element.hasAttribute('draggable') ||
+          element.hasAttribute('popover');
+      }
+      function connectedToDocument(element) {
+        var node = element;
+        while (node !== null && node !== undefined) {
+          if (node.nodeType === 9) return true;
+          if (node.nodeType === 11 && node.host !== null && node.host !== undefined) {
+            node = node.host;
+            continue;
+          }
+          node = node.parentNode;
+        }
+        return false;
+      }
       function computedRole(element) {
         if (element === null || element === undefined || element.nodeType !== 1) return 'none';
+        // A disconnected element has no accessible object.
+        if (!connectedToDocument(element)) return '';
+        // A popover with a minimum role is a group even while it is closed.
+        if (explicitRole(element) === null && element.hasAttribute &&
+            element.hasAttribute('popover')) {
+          return 'group';
+        }
         if (roleHidden(element)) return 'none';
         var explicit = explicitRole(element);
-        if (explicit !== null) return explicit;
+        if (explicit !== null) {
+          if ((explicit === 'generic' || explicit === 'none') && minimumRoleApplies(element)) {
+            return 'group';
+          }
+          return explicit;
+        }
         if (insidePresentational(element)) return 'generic';
         var tagName = menuTagOf(element);
         if (isMenuOwnerTag(tagName)) return menuOwnerRole(element);
@@ -2051,6 +2231,9 @@
             parent = parent.parentElement;
           }
         }
+        if ((role === 'generic' || role === 'none') && minimumRoleApplies(element)) {
+          return 'group';
+        }
         if (role === 'generic' && element.hasAttribute && element.hasAttribute('popover')) {
           return 'group';
         }
@@ -2058,6 +2241,558 @@
       }
       driver.get_computed_role = function (element) {
         return Promise.resolve().then(function () { return computedRole(element); });
+      };
+
+      // ----- Accessible name (AccName 2.1), computed in page script -----
+      var NAME_FROM_CONTENT_ROLES = {
+        button: true, cell: true, checkbox: true, columnheader: true,
+        gridcell: true, heading: true, link: true, listitem: true,
+        menuitem: true, menuitemcheckbox: true, menuitemradio: true,
+        option: true, radio: true, row: true, rowheader: true, switch: true,
+        tab: true, term: true, tooltip: true, treeitem: true,
+        comment: true, suggestion: true
+      };
+      function asciiTrimText(value) {
+        return String(value).replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '');
+      }
+      function normalizeLabel(value) {
+        return String(value).replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
+      }
+      function computedStyleValue(element, name, pseudo) {
+        try {
+          if (typeof globalThis.getComputedStyle !== 'function') return '';
+          var style = pseudo === undefined
+            ? globalThis.getComputedStyle(element)
+            : globalThis.getComputedStyle(element, pseudo);
+          if (style === null || style === undefined) return '';
+          var value = typeof style.getPropertyValue === 'function'
+            ? style.getPropertyValue(name) : '';
+          if (!value && style[name] !== undefined) value = style[name];
+          return String(value === null || value === undefined ? '' : value).trim();
+        } catch (error) { return ''; }
+      }
+      function hiddenElementForName(element) {
+        if (element.hasAttribute && element.hasAttribute('hidden')) return true;
+        if (element.getAttribute && element.getAttribute('aria-hidden') === 'true') return true;
+        if (computedStyleValue(element, 'display') === 'none') return true;
+        return false;
+      }
+      function visibilityHidden(element) {
+        var value = computedStyleValue(element, 'visibility');
+        return value === 'hidden' || value === 'collapse';
+      }
+      function isControlForName(element) {
+        var tag = htmlTagOf(element);
+        if (tag === 'input') return String(element.type || '').toLowerCase() !== 'hidden';
+        if (tag === 'select' || tag === 'textarea') return true;
+        var role = computedRole(element);
+        return role === 'textbox' || role === 'searchbox' || role === 'combobox' ||
+          role === 'listbox' || role === 'slider' || role === 'spinbutton';
+      }
+      function embeddedControlText(element) {
+        var role = computedRole(element);
+        if (role === 'slider' || role === 'spinbutton' || role === 'progressbar' ||
+            role === 'meter') {
+          var text = element.getAttribute && element.getAttribute('aria-valuetext');
+          if (text !== null && text !== undefined && asciiTrimText(text) !== '') return text;
+          var now = element.getAttribute && element.getAttribute('aria-valuenow');
+          if (now !== null && now !== undefined && asciiTrimText(now) !== '') return now;
+        }
+        var tag = htmlTagOf(element);
+        if (role === 'listbox' && tag !== 'select') {
+          var selected = element.querySelector
+            ? element.querySelector('[aria-selected="true"]') : null;
+          if (selected !== null && selected !== undefined) return selected.textContent || '';
+        }
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+          if (tag === 'select') {
+            var option = null;
+            var options = element.options || (element.querySelectorAll
+              ? element.querySelectorAll('option') : []);
+            for (var i = 0; i < options.length; i += 1) {
+              if (options[i].selected ||
+                  (options[i].hasAttribute && options[i].hasAttribute('selected'))) {
+                option = options[i];
+                break;
+              }
+            }
+            if (option !== null && option !== undefined) {
+              var label = option.getAttribute && option.getAttribute('label');
+              if (label !== null && label !== undefined && asciiTrimText(label) !== '') {
+                return label;
+              }
+              return option.textContent || '';
+            }
+            var value = element.value;
+            return typeof value === 'string' ? value : '';
+          }
+          var controlValue = element.value;
+          if (typeof controlValue === 'string') return controlValue;
+          var attr = element.getAttribute && element.getAttribute('value');
+          if (attr !== null && attr !== undefined) return attr;
+          return element.textContent || '';
+        }
+        if (role === 'combobox' || role === 'textbox' || role === 'searchbox') {
+          var fieldValue = element.value;
+          if (typeof fieldValue === 'string') return fieldValue;
+          return element.textContent || '';
+        }
+        return element.textContent || '';
+      }
+      function composedChildren(element) {
+        if (element.shadowRoot !== null && element.shadowRoot !== undefined) {
+          var shadow = element.shadowRoot.childNodes || [];
+          var list = [];
+          for (var i = 0; i < shadow.length; i += 1) list.push(shadow[i]);
+          return list;
+        }
+        return element.childNodes || [];
+      }
+      function findById(element, id) {
+        var root = element.getRootNode ? element.getRootNode() : element.ownerDocument;
+        if (root !== null && root !== undefined && typeof root.getElementById === 'function') {
+          var found = root.getElementById(id);
+          if (found !== null && found !== undefined) return found;
+        }
+        var doc = element.ownerDocument;
+        if (doc !== null && doc !== undefined && typeof doc.getElementById === 'function') {
+          return doc.getElementById(id);
+        }
+        return null;
+      }
+      function referencedTargetsFor(element, attrName) {
+        if (!element || !element.getAttribute) return [];
+        var raw = element.getAttribute(attrName);
+        if (raw === null || raw === undefined || asciiTrimText(raw) === '') return [];
+        var ids = String(raw).split(/[\t\n\f\r ]+/);
+        var found = [];
+        for (var i = 0; i < ids.length; i += 1) {
+          if (!ids[i]) continue;
+          var target = findById(element, ids[i]);
+          if (target !== null && target !== undefined && found.indexOf(target) === -1) {
+            found.push(target);
+          }
+        }
+        return found;
+      }
+      function renderHiddenSelf(element) {
+        if (element.hasAttribute && element.hasAttribute('hidden')) return true;
+        if (computedStyleValue(element, 'display') === 'none') return true;
+        return false;
+      }
+      function renderHiddenWithAncestors(element) {
+        var node = element;
+        var steps = 0;
+        while (node && node.nodeType === 1 && steps < 128) {
+          if (renderHiddenSelf(node)) return true;
+          node = node.parentElement;
+          steps += 1;
+        }
+        return false;
+      }
+      function ariaRelocationsFor(element) {
+        var doc = element.ownerDocument || globalThis.document;
+        var map = new Map();
+        var relocated = [];
+        if (!doc || typeof doc.querySelectorAll !== 'function') {
+          return { map: map, relocated: relocated };
+        }
+        var owners;
+        try { owners = doc.querySelectorAll('[aria-owns]'); } catch (error) { owners = []; }
+        for (var i = 0; i < owners.length; i += 1) {
+          var owner = owners[i];
+          if (hiddenElementForName(owner) || visibilityHidden(owner)) continue;
+          var targets = referencedTargetsFor(owner, 'aria-owns');
+          var valid = [];
+          for (var t = 0; t < targets.length; t += 1) {
+            var target = targets[t];
+            if (target === owner || target === element) continue;
+            if (target.getAttribute && target.getAttribute('aria-hidden') === 'true') continue;
+            if (renderHiddenWithAncestors(target)) continue;
+            if (valid.indexOf(target) === -1) valid.push(target);
+          }
+          if (valid.length === 0) continue;
+          map.set(owner, valid);
+          for (var v = 0; v < valid.length; v += 1) {
+            if (relocated.indexOf(valid[v]) === -1) relocated.push(valid[v]);
+          }
+        }
+        return { map: map, relocated: relocated };
+      }
+      function transformText(text, element) {
+        var transform = computedStyleValue(element, 'text-transform');
+        if (transform === 'uppercase') return String(text).toUpperCase();
+        if (transform === 'lowercase') return String(text).toLowerCase();
+        if (transform === 'capitalize') {
+          return String(text).replace(/(^|[\t\n\f\r ])([^\t\n\f\r ])/g, function (m, a, b) {
+            return a + b.toUpperCase();
+          });
+        }
+        return text;
+      }
+      function pseudoContentText(element, pseudo) {
+        var content = computedStyleValue(element, 'content', pseudo);
+        if (!content || content === 'none' || content === 'normal') return '';
+        var match = /^(["'])([\s\S]*)\1$/.exec(content);
+        if (match !== null) return match[2].replace(/\\(["'\\])/g, '$1');
+        return '';
+      }
+      function childContentPart(child, ctx, hiddenVisibility, parent) {
+        if (child === ctx.skip) return '';
+        if (child.nodeType === 3) {
+          if (hiddenVisibility && !ctx.referenced && !ctx.includeHidden) return '';
+          return transformText(String(child.data || child.textContent || ''), parent);
+        }
+        if (child.nodeType !== 1) return '';
+        if (ctx.excludeActions && ctx.excludeActions.indexOf(child) !== -1) return '';
+        if (ctx.relocated && ctx.relocated.indexOf(child) !== -1) return '';
+        if (hiddenElementForName(child) && !ctx.includeHidden) return '';
+        var display = computedStyleValue(child, 'display');
+        if (display === 'none' && !ctx.includeHidden) return '';
+        var part = textAlt(child, {
+          referenced: false,
+          visited: ctx.visited,
+          chain: ctx.chain,
+          content: true,
+          skip: ctx.skip,
+          includeHidden: ctx.includeHidden === true,
+          excludeActions: ctx.excludeActions,
+          relocations: ctx.relocations,
+          relocated: ctx.relocated
+        });
+        if (part === '') return '';
+        if (display === 'inline' || display === '') return part;
+        return ' ' + part + ' ';
+      }
+      function contentParts(element, ctx) {
+        var out = '';
+        var before = pseudoContentText(element, '::before');
+        if (before !== '') out += before;
+        var children = composedChildren(element);
+        var hiddenVisibility = visibilityHidden(element);
+        for (var i = 0; i < children.length; i += 1) {
+          var child = children[i];
+          if (child.nodeType === 1 && htmlTagOf(child) === 'slot') {
+            var assigned = typeof child.assignedNodes === 'function'
+              ? child.assignedNodes({ flatten: true }) : [];
+            var slotted = assigned && assigned.length > 0 ? assigned : (child.childNodes || []);
+            var slotHidden = visibilityHidden(child);
+            for (var s = 0; s < slotted.length; s += 1) {
+              out += childContentPart(slotted[s], ctx, slotHidden, element);
+            }
+            continue;
+          }
+          out += childContentPart(child, ctx, hiddenVisibility, element);
+        }
+        if (ctx.relocations && ctx.relocations.map.has(element)) {
+          var ownedTargets = ctx.relocations.map.get(element);
+          for (var o = 0; o < ownedTargets.length; o += 1) {
+            var owned = ownedTargets[o];
+            if (ctx.excludeActions && ctx.excludeActions.indexOf(owned) !== -1) continue;
+            var ownedText = textAlt(owned, {
+              referenced: true,
+              visited: ctx.visited,
+              chain: ctx.chain,
+              content: false,
+              skip: ctx.skip,
+              includeHidden: false,
+              excludeActions: ctx.excludeActions,
+              relocated: ctx.relocated
+            });
+            if (ownedText !== '') {
+              var ownedDisplay = computedStyleValue(owned, 'display');
+              if (ownedDisplay === 'inline' || ownedDisplay === '') out += ownedText;
+              else out += ' ' + ownedText + ' ';
+            }
+          }
+        }
+        var after = pseudoContentText(element, '::after');
+        if (after !== '') out += after;
+        return out;
+      }
+      function labelContentText(label, ctx, skip) {
+        return contentParts(label, {
+          referenced: true,
+          visited: ctx.visited,
+          chain: ctx.chain,
+          content: false,
+          skip: skip,
+          excludeActions: ctx.excludeActions,
+          relocations: ctx.relocations,
+          relocated: ctx.relocated
+        });
+      }
+      function labelableElement(tag, element) {
+        if (tag === 'input') {
+          return String(element.type || '').toLowerCase() !== 'hidden';
+        }
+        return tag === 'select' || tag === 'textarea' || tag === 'button' ||
+          tag === 'output' || tag === 'meter' || tag === 'progress';
+      }
+      function figureCaptionText(element, ctx) {
+        var figure = element.parentElement;
+        if (figure === null || figure === undefined || htmlTagOf(figure) !== 'figure') {
+          return '';
+        }
+        var caption = null;
+        var children = figure.children || [];
+        for (var i = 0; i < children.length; i += 1) {
+          var tag = htmlTagOf(children[i]);
+          if (tag === 'figcaption') {
+            caption = children[i];
+            continue;
+          }
+          if (children[i] !== element) return '';
+        }
+        var nodes = figure.childNodes || [];
+        for (var j = 0; j < nodes.length; j += 1) {
+          if (nodes[j].nodeType === 3 && String(nodes[j].data || '').trim() !== '') return '';
+        }
+        if (caption === null) return '';
+        return labelContentText(caption, ctx, element);
+      }
+      function hostLanguageLabel(element, ctx) {
+        var tag = htmlTagOf(element);
+        var ns = element.namespaceURI;
+        if (ns === 'http://www.w3.org/2000/svg') {
+          var svgChildren = element.children || [];
+          for (var t = 0; t < svgChildren.length; t += 1) {
+            if (htmlTagOf(svgChildren[t]) !== 'title') continue;
+            var titleText = svgChildren[t].textContent;
+            if (titleText !== null && titleText !== undefined &&
+                asciiTrimText(titleText) !== '') {
+              return titleText;
+            }
+          }
+          var xlinkTitle = element.getAttribute && element.getAttribute('xlink:title');
+          if (xlinkTitle !== null && xlinkTitle !== undefined &&
+              asciiTrimText(xlinkTitle) !== '') {
+            return xlinkTitle;
+          }
+          return null;
+        }
+        if (tag === 'img' || tag === 'area') {
+          if (element.hasAttribute && element.hasAttribute('alt')) {
+            var alt = element.getAttribute('alt');
+            return alt === null || alt === undefined ? '' : alt;
+          }
+          return null;
+        }
+        if (tag === 'input') {
+          var type = String(element.type || element.getAttribute('type') || 'text').toLowerCase();
+          if (type === 'image' && element.hasAttribute && element.hasAttribute('alt')) {
+            return element.getAttribute('alt') || '';
+          }
+          if (type === 'button' || type === 'submit' || type === 'reset') {
+            var value = element.getAttribute && element.getAttribute('value');
+            if (value !== null && value !== undefined) return value;
+          }
+        }
+        if (tag === 'optgroup') {
+          var legends = element.children || [];
+          if (legends.length > 0 && htmlTagOf(legends[0]) === 'legend' &&
+              !hiddenElementForName(legends[0])) {
+            return labelContentText(legends[0], ctx, element);
+          }
+          var groupLabel = element.getAttribute && element.getAttribute('label');
+          if (groupLabel !== null && groupLabel !== undefined &&
+              asciiTrimText(groupLabel) !== '') return groupLabel;
+          return null;
+        }
+        if (tag === 'option') {
+          var optionLabel = element.getAttribute && element.getAttribute('label');
+          if (optionLabel !== null && optionLabel !== undefined &&
+              asciiTrimText(optionLabel) !== '') return optionLabel;
+          return element.textContent || '';
+        }
+        if (tag === 'fieldset') {
+          var legendsFound = element.querySelectorAll
+            ? element.querySelectorAll('legend') : [];
+          for (var lg = 0; lg < legendsFound.length; lg += 1) {
+            if (hiddenElementForName(legendsFound[lg])) continue;
+            return labelContentText(legendsFound[lg], ctx, element);
+          }
+          return null;
+        }
+        if (tag === 'table') {
+          var captions = element.querySelectorAll
+            ? element.querySelectorAll('caption') : [];
+          for (var c = 0; c < captions.length; c += 1) {
+            if (hiddenElementForName(captions[c])) continue;
+            return labelContentText(captions[c], ctx, element);
+          }
+          return null;
+        }
+        if (!labelableElement(tag, element)) return null;
+        var doc = element.ownerDocument;
+        if (doc === null || doc === undefined) return null;
+        var labels = [];
+        var ancestor = element.parentElement;
+        while (ancestor !== null && ancestor !== undefined) {
+          if (ancestor.nodeType === 1 && htmlTagOf(ancestor) === 'label') {
+            labels.push(ancestor);
+          }
+          ancestor = ancestor.parentElement;
+        }
+        var id = element.getAttribute && element.getAttribute('id');
+        if (id !== null && id !== undefined && id !== '') {
+          var all = doc.querySelectorAll ? doc.querySelectorAll('label[for]') : [];
+          for (var i = 0; i < all.length; i += 1) {
+            if (all[i].getAttribute('for') === id && labels.indexOf(all[i]) === -1) {
+              labels.push(all[i]);
+            }
+          }
+        }
+        var parts = [];
+        for (var k = 0; k < labels.length; k += 1) {
+          if (hiddenElementForName(labels[k])) continue;
+          var text = labelContentText(labels[k], ctx, element);
+          if (asciiTrimText(text) !== '') parts.push(text);
+        }
+        if (parts.length > 0) return parts.join(' ');
+        return null;
+      }
+      var NAME_FROM_HEADING_ROLES = { alertdialog: true, article: true, dialog: true };
+      function headingTextOf(element, ctx) {
+        var children = element.children || [];
+        for (var i = 0; i < children.length; i += 1) {
+          var node = children[i];
+          if (hiddenElementForName(node)) continue;
+          if (computedRole(node) === 'heading') {
+            return textAlt(node, {
+              referenced: true,
+              visited: ctx.visited,
+              chain: ctx.chain,
+              content: false,
+              skip: ctx.skip,
+              includeHidden: false,
+              excludeActions: ctx.excludeActions,
+              relocations: ctx.relocations,
+              relocated: ctx.relocated
+            });
+          }
+          var nested = headingTextOf(node, ctx);
+          if (asciiTrimText(nested) !== '') return nested;
+        }
+        return '';
+      }
+      function textAlt(element, ctx) {
+        if (element === null || element === undefined || element.nodeType !== 1) return '';
+        if (ctx.content && ctx.visited.indexOf(element) !== -1) return '';
+        if (!ctx.referenced && !ctx.includeHidden && hiddenElementForName(element)) return '';
+        var skipText = visibilityHidden(element) && !ctx.referenced &&
+          ctx.includeHidden !== true;
+        var includeHidden = ctx.includeHidden === true ||
+          (ctx.referenced && (hiddenElementForName(element) || visibilityHidden(element)));
+        if (ctx.content && isControlForName(element)) return embeddedControlText(element);
+        var chain = ctx.chain;
+        if (chain.indexOf(element) === -1 && !skipText) {
+          var labelledby = element.getAttribute && element.getAttribute('aria-labelledby');
+          if (labelledby !== null && labelledby !== undefined &&
+              asciiTrimText(labelledby) !== '') {
+            chain.push(element);
+            var ids = String(labelledby).split(/[\t\n\f\r ]+/);
+            var parts = [];
+            for (var i = 0; i < ids.length; i += 1) {
+              if (!ids[i]) continue;
+              var ref = findById(element, ids[i]);
+              if (ref === null || ref === undefined) continue;
+              if (ctx.visited.indexOf(ref) !== -1) continue;
+              ctx.visited.push(ref);
+              var part = textAlt(ref, {
+                referenced: true,
+                visited: ctx.visited,
+                chain: chain,
+                content: false,
+                skip: ctx.skip,
+                includeHidden: false,
+                excludeActions: ctx.excludeActions,
+                relocations: ctx.relocations,
+                relocated: ctx.relocated
+              });
+              if (asciiTrimText(part) !== '') parts.push(part);
+            }
+            chain.pop();
+            var joined = parts.join(' ');
+            if (asciiTrimText(joined) !== '') return joined;
+          }
+        }
+        if (!skipText) {
+          var label = element.getAttribute && element.getAttribute('aria-label');
+          if (label !== null && label !== undefined && asciiTrimText(label) !== '') {
+            return label;
+          }
+        }
+        if (!skipText) {
+          var host = hostLanguageLabel(element, ctx);
+          if (host !== null) return host;
+        }
+        var role = computedRole(element);
+        var tag = htmlTagOf(element);
+        var allows = NAME_FROM_CONTENT_ROLES[role] === true || ctx.referenced ||
+          ctx.content === true || tag === 'label' || tag === 'legend' ||
+          tag === 'figcaption';
+        if (allows) {
+          var content = contentParts(element, {
+            referenced: ctx.referenced,
+            visited: ctx.visited,
+            chain: ctx.chain,
+            content: ctx.content,
+            skip: ctx.skip,
+            includeHidden: includeHidden,
+            excludeActions: ctx.excludeActions,
+            relocations: ctx.relocations,
+            relocated: ctx.relocated
+          });
+          if (content !== '') return content;
+        }
+        if (!skipText && NAME_FROM_HEADING_ROLES[role] === true) {
+          var headingText = headingTextOf(element, ctx);
+          if (asciiTrimText(headingText) !== '') return headingText;
+        }
+        if (!skipText) {
+          var title = element.getAttribute && element.getAttribute('title');
+          if (title !== null && title !== undefined && asciiTrimText(title) !== '') {
+            return title;
+          }
+        }
+        if (!skipText && tag === 'img') {
+          var captionText = figureCaptionText(element, ctx);
+          if (asciiTrimText(captionText) !== '') return captionText;
+        }
+        if (!skipText && (tag === 'input' || tag === 'textarea')) {
+          var typeName = String(element.type || '').toLowerCase();
+          var placeholder = element.getAttribute && element.getAttribute('placeholder');
+          if (typeName !== 'button' && typeName !== 'submit' && typeName !== 'reset' &&
+              typeName !== 'checkbox' && typeName !== 'radio' && typeName !== 'range' &&
+              typeName !== 'number' && typeName !== 'image' && typeName !== 'color' &&
+              typeName !== 'date' && typeName !== 'time' && typeName !== 'month' &&
+              typeName !== 'week' && typeName !== 'datetime-local' && typeName !== 'file' &&
+              placeholder !== null && placeholder !== undefined &&
+              asciiTrimText(placeholder) !== '') {
+            return placeholder;
+          }
+        }
+        return '';
+      }
+      function computedLabel(element) {
+        if (element === null || element === undefined || element.nodeType !== 1) return '';
+        var relocations = ariaRelocationsFor(element);
+        var excludeActions = referencedTargetsFor(element, 'aria-actions');
+        var result = textAlt(element, {
+          referenced: false,
+          visited: [],
+          chain: [],
+          content: false,
+          skip: element,
+          excludeActions: excludeActions,
+          relocations: relocations,
+          relocated: relocations.relocated
+        });
+        return normalizeLabel(result);
+      }
+      driver.get_computed_label = function (element) {
+        return Promise.resolve().then(function () { return computedLabel(element); });
       };
       // The vendor file is empty, so the WebDriver action sequence is not
       // available: run it here, over the pointer and key events of the realm.
@@ -2477,6 +3212,7 @@
         dispatchLifecycle(globalThis, 'pageshow');
       };
       var pendingImages = function () {
+        if ((windowState(globalThis).pendingImageLoads || 0) > 0) return true;
         if (typeof document.querySelectorAll !== 'function' ||
             typeof windowState(globalThis).imageComplete !== 'function') return false;
         var images = document.querySelectorAll('img');

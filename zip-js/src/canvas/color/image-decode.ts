@@ -24,6 +24,8 @@ export function decodePng(bytes: Uint8Array) {
     interlace = 0;
   var palette = null,
     trns = null;
+  var cicp = null,
+    exif = null;
   var idat = [];
   var idatLength = 0;
   while (pos + 8 <= bytes.length) {
@@ -48,6 +50,10 @@ export function decodePng(bytes: Uint8Array) {
       palette = bytes.slice(start, start + length);
     } else if (type === 'tRNS') {
       trns = bytes.slice(start, start + length);
+    } else if (type === 'cICP') {
+      if (length >= 4) cicp = bytes.slice(start, start + 4);
+    } else if (type === 'eXIf') {
+      exif = bytes.slice(start, start + length);
     } else if (type === 'IDAT') {
       idat.push(bytes.subarray(start, start + length));
       idatLength += length;
@@ -138,7 +144,127 @@ export function decodePng(bytes: Uint8Array) {
   } else {
     throw new Error('bad PNG interlace');
   }
-  return { width: width, height: height, data: rgba };
+  if (cicp !== null) applyCicpToSrgb(rgba, cicp);
+  var orientation = exifOrientation(exif);
+  var result = { width: width, height: height, data: rgba };
+  return orientation > 1 ? orientPng(result, orientation) : result;
+}
+
+// Converts Display P3 pixels with the sRGB transfer and full-range RGB to
+// sRGB, as the cICP chunk of a PNG asks.
+function applyCicpToSrgb(rgba: Uint8ClampedArray, cicp: Uint8Array) {
+  if (cicp[0] !== 12 || cicp[1] !== 13 || cicp[2] !== 0 || cicp[3] !== 1) return;
+  var matrix = [
+    [1.22494, -0.22494, 0],
+    [-0.042057, 1.042057, 0],
+    [-0.019638, -0.078636, 1.098274],
+  ];
+  function linear(value: number): number {
+    var scaled = value / 255;
+    return scaled <= 0.04045 ? scaled / 12.92 : Math.pow((scaled + 0.055) / 1.055, 2.4);
+  }
+  function encode(value: number): number {
+    var clamped = Math.min(1, Math.max(0, value));
+    var encoded =
+      clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+    return Math.round(encoded * 255);
+  }
+  for (var i = 0; i + 3 < rgba.length; i += 4) {
+    var r = linear(rgba[i]!),
+      g = linear(rgba[i + 1]!),
+      b = linear(rgba[i + 2]!);
+    rgba[i] = encode(matrix[0]![0]! * r + matrix[0]![1]! * g + matrix[0]![2]! * b);
+    rgba[i + 1] = encode(matrix[1]![0]! * r + matrix[1]![1]! * g + matrix[1]![2]! * b);
+    rgba[i + 2] = encode(matrix[2]![0]! * r + matrix[2]![1]! * g + matrix[2]![2]! * b);
+  }
+}
+
+// Reads the orientation tag (0x0112) of an eXIf chunk. Returns 1 when the
+// chunk is absent or has no usable orientation.
+function exifOrientation(exif: Uint8Array | null): number {
+  if (exif === null || exif.length < 8) return 1;
+  var little = exif[0] === 0x49 && exif[1] === 0x49;
+  var big = exif[0] === 0x4d && exif[1] === 0x4d;
+  if (!little && !big) return 1;
+  function u16(at: number): number {
+    return little ? exif![at]! | (exif![at + 1]! << 8) : (exif![at]! << 8) | exif![at + 1]!;
+  }
+  function u32(at: number): number {
+    return little
+      ? (exif![at]! | (exif![at + 1]! << 8) | (exif![at + 2]! << 16) | (exif![at + 3]! << 24)) >>> 0
+      : ((exif![at]! << 24) | (exif![at + 1]! << 16) | (exif![at + 2]! << 8) | exif![at + 3]!) >>>
+          0;
+  }
+  var ifd = u32(4);
+  if (ifd + 2 > exif.length) return 1;
+  var count = u16(ifd);
+  for (var i = 0; i < count; i++) {
+    var at = ifd + 2 + i * 12;
+    if (at + 12 > exif.length) break;
+    if (u16(at) !== 0x0112) continue;
+    if (u16(at + 2) !== 3) return 1;
+    var value = u16(at + 8);
+    return value >= 1 && value <= 8 ? value : 1;
+  }
+  return 1;
+}
+
+// Applies an EXIF orientation to decoded pixels. Orientations 5 to 8 swap the
+// sides of the image.
+function orientPng(
+  image: { width: number; height: number; data: Uint8ClampedArray },
+  orientation: number,
+): { width: number; height: number; data: Uint8ClampedArray } {
+  var width = image.width,
+    height = image.height,
+    source = image.data;
+  var swap = orientation >= 5;
+  var outWidth = swap ? height : width;
+  var outHeight = swap ? width : height;
+  var out = new Uint8ClampedArray(outWidth * outHeight * 4);
+  for (var y = 0; y < outHeight; y++) {
+    for (var x = 0; x < outWidth; x++) {
+      var sx = x,
+        sy = y;
+      switch (orientation) {
+        case 2:
+          sx = width - 1 - x;
+          sy = y;
+          break;
+        case 3:
+          sx = width - 1 - x;
+          sy = height - 1 - y;
+          break;
+        case 4:
+          sx = x;
+          sy = height - 1 - y;
+          break;
+        case 5:
+          sx = y;
+          sy = x;
+          break;
+        case 6:
+          sx = y;
+          sy = height - 1 - x;
+          break;
+        case 7:
+          sx = width - 1 - y;
+          sy = height - 1 - x;
+          break;
+        case 8:
+          sx = width - 1 - y;
+          sy = x;
+          break;
+      }
+      var from = (sy * width + sx) * 4;
+      var to = (y * outWidth + x) * 4;
+      out[to] = source[from]!;
+      out[to + 1] = source[from + 1]!;
+      out[to + 2] = source[from + 2]!;
+      out[to + 3] = source[from + 3]!;
+    }
+  }
+  return { width: outWidth, height: outHeight, data: out };
 }
 
 // Decodes the first frame of a GIF image.

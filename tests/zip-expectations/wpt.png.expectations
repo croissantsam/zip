@@ -39,11 +39,8 @@ skip png/apng/manual/fcTL-delay-rounding-manual.html @wpt.png 0 tests, 0 passed,
 skip png/apng/manual/fcTL-delay-zero-denom-manual.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip png/apng/manual/fcTL-delay-zero-num-manual.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip png/cICP-wins.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail png/cicp-chunk.html @wpt.png 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail png/errors/idat-crc-error-recovery.html @wpt.png 1 tests, 0 passed, 1 failed, 0 timed out, 0.4s
 skip png/errors/unknown-ancillary-error-recovery-2.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip png/errors/unknown-ancillary-error-recovery.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail png/exif-chunk.html @wpt.png 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
 skip png/progressive/1bit_19x13-progressive.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip png/progressive/I16_37x23-progressive.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip png/progressive/I16_3x5-hdr-progressive.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -73,4 +70,3 @@ skip png/progressive/RGB_5x3-progressive.html @wpt.png 0 tests, 0 passed, 0 fail
 skip png/progressive/RGB_64x64-progressive.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip png/progressive/RGBflat_40x40-progressive.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip png/progressive/RGBgradient_64x64-progressive.html @wpt.png 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail png/trns-chunk.html @wpt.png 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s

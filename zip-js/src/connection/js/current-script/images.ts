@@ -498,6 +498,22 @@ export function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolea
     if (current()) fireImageEvent(node, 'error');
     return;
   }
+  // A detached image also delays the window load event, like one in the
+  // document. The harness reads `pendingImageLoads` while it waits.
+  var detachedPending = node.isConnected !== true;
+  function adjustPendingImageLoads(delta: number): void {
+    var root = windowState(globalThis);
+    var count = root['pendingImageLoads'];
+    var current = typeof count === 'number' ? count : 0;
+    root['pendingImageLoads'] = Math.max(0, current + delta);
+  }
+  if (detachedPending) adjustPendingImageLoads(1);
+  var released = false;
+  function releasePending(): void {
+    if (released) return;
+    released = true;
+    if (detachedPending) adjustPendingImageLoads(-1);
+  }
   try {
     var fetcher: (target: string, init: unknown) => Promise<Response> =
       typeof zipHost.__zipFetchImage === 'function'
@@ -510,7 +526,7 @@ export function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolea
               init: unknown,
             ) => Promise<Response>)
           : (globalThis.fetch as unknown as (target: string, init: unknown) => Promise<Response>);
-    fetcher(fetchUrl, corsRequestInit(node)).then(
+    var finished = fetcher(fetchUrl, corsRequestInit(node)).then(
       function (response: Response): void | Promise<void> {
         if (!current()) return;
         var loaded = response && (response.ok || response.type === 'opaque');
@@ -549,7 +565,9 @@ export function startImageLoad(node: ConnNode, retried?: boolean, reuse?: boolea
         fireImageEvent(node, 'error');
       },
     );
+    finished.then(releasePending, releasePending);
   } catch (error) {
+    releasePending();
     state.complete = true;
     if (current()) fireImageEvent(node, 'error');
   }

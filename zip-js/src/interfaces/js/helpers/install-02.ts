@@ -491,3 +491,50 @@ getter(Element.prototype, 'naturalHeight', function () {
   var size = imageNaturalDimension(this);
   return size !== null && size !== undefined && typeof size.height === 'number' ? size.height : 0;
 });
+
+// Waits for an `img` element to finish loading and decoding. A loaded image
+// resolves at once; a broken one rejects.
+define(Element.prototype, 'decode', function decode(this: unknown) {
+  var element = this as {
+    localName?: string;
+    addEventListener?: unknown;
+    removeEventListener?: unknown;
+  } | null;
+  if (element === null || typeof element !== 'object' || element.localName !== 'img') {
+    return Promise.reject(
+      new TypeError("Failed to execute 'decode' on 'HTMLImageElement': Illegal invocation"),
+    );
+  }
+  var imageComplete = windowState(globalThis)['imageComplete'];
+  var complete =
+    typeof imageComplete === 'function'
+      ? (imageComplete as (image: unknown) => unknown)(element)
+      : true;
+  if (complete === true) {
+    var size = imageNaturalDimension(element);
+    if (size !== null && size !== undefined && typeof size.width === 'number' && size.width > 0) {
+      return Promise.resolve(undefined);
+    }
+    return Promise.reject(new Error('The source image could not be decoded.'));
+  }
+  return new Promise(function (resolve, reject) {
+    var target = element as {
+      addEventListener: (type: string, handler: () => void) => void;
+      removeEventListener: (type: string, handler: () => void) => void;
+    };
+    function cleanup(): void {
+      target.removeEventListener('load', onLoad);
+      target.removeEventListener('error', onError);
+    }
+    function onLoad(): void {
+      cleanup();
+      resolve(undefined);
+    }
+    function onError(): void {
+      cleanup();
+      reject(new Error('The source image could not be decoded.'));
+    }
+    target.addEventListener('load', onLoad);
+    target.addEventListener('error', onError);
+  });
+});
