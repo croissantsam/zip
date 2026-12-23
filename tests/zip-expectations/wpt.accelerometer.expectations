@@ -8,7 +8,6 @@ fail accelerometer/Accelerometer-enabled-by-permissions-policy.https.html @wpt.a
 fail accelerometer/Accelerometer-enabled-on-self-origin-by-permissions-policy.https.html @wpt.accelerometer 9 tests, 0 passed, 9 failed, 0 timed out, 0.2s
 fail accelerometer/Accelerometer-iframe-access.https.html @wpt.accelerometer 12 tests, 0 passed, 12 failed, 0 timed out, 0.3s
 fail accelerometer/Accelerometer-supported-by-permissions-policy.html @wpt.accelerometer 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail accelerometer/Accelerometer.https.html @wpt.accelerometer 20 tests, 1 passed, 19 failed, 0 timed out, 0.3s
 fail accelerometer/GravitySensor.https.html @wpt.accelerometer 20 tests, 1 passed, 19 failed, 0 timed out, 0.3s
 fail accelerometer/LinearAccelerationSensor-shake-threshold-manual.https.html @wpt.accelerometer 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
 fail accelerometer/LinearAccelerationSensor.https.html @wpt.accelerometer 20 tests, 1 passed, 19 failed, 0 timed out, 0.2s

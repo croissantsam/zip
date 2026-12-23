@@ -42,9 +42,23 @@ pub(super) fn run_realm(
         )?;
     }
     // The driver scripts run first, then the harness fills their commands, and
-    // only then does `collect()` call `setup()`, which starts the tests.
-    for script in drivers {
+    // only then does `collect()` call `setup()`, which starts the tests. A
+    // driver that asks for a query feature (`testdriver.js?feature=bidi`) reads
+    // it from `document.currentScript.src`, so the harness gives it a script
+    // URL during its evaluation, as the parser does for a page script.
+    for (script, url) in drivers {
+        evaluate(
+            realm,
+            &format!(
+                "globalThis[Symbol.for('zip.window.state')].harness.beginDriver({});",
+                js_string(url)
+            ),
+        )?;
         realm.eval(script).map_err(|error| error.to_string())?;
+        evaluate(
+            realm,
+            "globalThis[Symbol.for('zip.window.state')].harness.endDriver();",
+        )?;
     }
     evaluate(
         realm,

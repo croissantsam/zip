@@ -9,7 +9,7 @@ state in `zip-js`; the shell and `zip-ffi` see nothing new.
 
 ## Status
 
-Done on 2026-12-23 at pin `3d7a5a5`: phases 0, 1, 2, 4 and 5. `zip-js/src/sensors.ts`
+Done on 2026-12-23 at pin `3d7a5a5`: phases 0, 1, 2, 4, 5, 6 and 7. `zip-js/src/sensors.ts`
 installs `Sensor`, `SensorErrorEvent` and `ProximitySensor` in secure page and
 frame realms. `proximity/idlharness.https.window.js` passes 16/16 and
   `proximity/ProximitySensor_insecure_context.html` keeps passing; the area is
@@ -29,6 +29,19 @@ iframe `allow` attribute, and no focused-frame state in `zip-js`; the harness
 has no `test_driver.bidi` permissions bridge, no virtual sensor commands and
 no `minimize_window`/`set_window_rect` driver. Each is a small host or driver
 piece, and each needs a WPT case before it is added.
+
+Phase 6 and Phase 7 ran on 2026-12-23: `zip-js/src/sensors.ts` now implements
+the Generic Sensor reading pipeline over a host sensor hook (permission check,
+events, frequency capping, shared platform sensor, rounding, screen
+reference-frame remapping, visibility stashing and iframe `allow` policy), with
+`document.hidden`/`visibilityState` and `screen.orientation` records. The
+harness gained the virtual sensor store and the BiDi permission, screen
+orientation and window visibility driver commands. Gate:
+`accelerometer/Accelerometer.https.html` passes 20/20 (was 1 passed, 19
+failed), the `accelerometer/` area moves to 2 pass, 10 fail, and
+`generic-sensor/` stays 3 pass (46 tests). `proximity/` is unchanged: its two
+runtime files still fail before registering tests on the pinned upstream
+signature, so phase 8 waits for a pin update.
 
 ## Where proximity stands
 

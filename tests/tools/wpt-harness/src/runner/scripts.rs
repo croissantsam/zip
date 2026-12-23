@@ -68,7 +68,7 @@ pub(super) fn run_scripts_with(
                     if source.ends_with("resources/testharness.js") {
                         harness = Some(text);
                     } else {
-                        drivers.push(text);
+                        drivers.push((text, source));
                     }
                 }
             }

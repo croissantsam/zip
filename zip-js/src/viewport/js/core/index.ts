@@ -124,15 +124,43 @@ function install(): void {
   screenObject['availLeft'] = 0;
   screenObject['availTop'] = 0;
   screenObject['isExtended'] = false;
-  screenObject['orientation'] = {
-    type: 'landscape-primary',
-    angle: 0,
+  var orientationObject: Record<string, unknown> = {
     addEventListener: function () {},
     removeEventListener: function () {},
     dispatchEvent: function () {
       return false;
     },
   };
+  // The test driver may override the orientation through the harness
+  // (`screenOrientation` in the window state); the default is the headless
+  // landscape viewport.
+  function orientationOverride(): { type?: unknown; angle?: unknown } | null {
+    var state = windowState(globalThis);
+    var value = state['screenOrientation'];
+    if (value !== null && value !== undefined && typeof value === 'object') {
+      return value as { type?: unknown; angle?: unknown };
+    }
+    return null;
+  }
+  Object.defineProperty(orientationObject, 'type', {
+    enumerable: true,
+    configurable: true,
+    get: function () {
+      var override = orientationOverride();
+      return override !== null && typeof override.type === 'string'
+        ? override.type
+        : 'landscape-primary';
+    },
+  });
+  Object.defineProperty(orientationObject, 'angle', {
+    enumerable: true,
+    configurable: true,
+    get: function () {
+      var override = orientationOverride();
+      return override !== null && typeof override.angle === 'number' ? override.angle : 0;
+    },
+  });
+  screenObject['orientation'] = orientationObject;
   function defineScreenConstant(name: string, value: () => number): void {
     var getter = function (this: unknown): number {
       if (this !== screenObject) {

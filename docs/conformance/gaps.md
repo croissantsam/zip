@@ -117,29 +117,26 @@ Zip is in development. These gaps are work in progress, not technical debt.
   commands, and the plan is
   [`bluetooth-plan.md`](../plan/bluetooth-plan.md).
 
-- Generic Sensor and Proximity Sensor have only the IDL surface: `Sensor`,
-  `SensorErrorEvent`, `Accelerometer` and `ProximitySensor` exist in secure page
-  and frame realms, with the prototype chain, constructor checks and attribute
-  descriptors the `proximity/` and `generic-sensor/` IDL cases check, and
-  `navigator.permissions.query` accepts the four sensor permission names
-  (`accelerometer`, `gyroscope`, `magnetometer`, `ambient-light-sensor`). The
-  engine has no sensor source, no permission prompt and no permissions-policy
-  check, so `distance`, `max`, `near` and the accelerometer axes `x`, `y`, `z`
-  stay `null`, `activated` and `hasReading` stay `false`, `start()` and `stop()`
-  change nothing and no event fires. The harness has no virtual sensor backend
-  for `test_driver.create_virtual_sensor` and the other BiDi sensor commands,
-  and no `test_driver.bidi.permissions` bridge or `minimize_window` driver.
-  The page side also has no `document.hidden`/`visibilityState`, no
-  permissions-policy model for iframe `allow` and no focused-frame state, so
-  the reading pipeline (frequency capping, shared platform sensor, visibility
-  stashing, focused-frame suspension) does not exist. At the pinned revision
+- Generic Sensor and Proximity Sensor have the IDL surface and a runtime in
+  `zip-js/src/sensors.ts` over a host sensor hook: `Sensor`, `SensorErrorEvent`,
+  `Accelerometer` and `ProximitySensor` in secure page and frame realms,
+  permission checks on `start()`, frequency capping with one shared platform
+  sensor per type, readings rounded to one decimal, screen `referenceFrame`
+  remapping, reading stashing while the document is hidden, and iframe `allow`
+  permissions policy. The harness has the virtual sensor store and the BiDi
+  permission, screen orientation and visibility driver commands;
+  `accelerometer/Accelerometer.https.html` passes 20/20 (was 1/19). The engine
+  has no real sensor source and no permission prompt, so outside the harness
+  `start()` fires `NotReadableError`; the harness driver has no cross-frame
+  BiDi commands (`accelerometer/Accelerometer-iframe-access.https.html` still
+  fails), frame focus suspension is not modelled, worker exposure for the
+  sensor interfaces is missing, and `LinearAccelerationSensor` and
+  `GravitySensor` do not exist. At the pinned revision
   `proximity/ProximitySensor.https.html` and
-  `proximity/ProximitySensor-iframe-access.https.html` call the
+  `proximity/ProximitySensor-iframe-access.https.html` still call the
   `generic-sensor` helpers with the old string signature, so both throw in
-  `validate_sensor_data` before they register a test. They stay recorded
-  failures. `Sensor`, `SensorErrorEvent` and `Accelerometer` are not exposed
-  in worker realms yet, and `LinearAccelerationSensor` and `GravitySensor` do
-  not exist.
+  `validate_sensor_data` before they register a test and stay recorded
+  failures.
 
 - Network Information (`navigator.connection` and `NetworkInformation`) answers
   fixed values (`type` `"unknown"`, `effectiveType` `"4g"`, `downlink` and

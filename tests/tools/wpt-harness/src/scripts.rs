@@ -52,7 +52,15 @@ fn scripts_of(document: &zip_dom::Document, test_path: &str) -> Extraction {
             }
             match document.attribute(current, "src") {
                 Some(source) => match resolve(test_path, source) {
-                    Some(path) => extraction.scripts.push(PageScript::External(path)),
+                    Some(path) => {
+                        // Keep the query of a script URL: `testdriver.js` reads
+                        // its `?feature=` list from `document.currentScript.src`.
+                        let path = match source.split_once('?') {
+                            Some((_, query)) => format!("{path}?{query}"),
+                            None => path,
+                        };
+                        extraction.scripts.push(PageScript::External(path));
+                    }
                     None => extraction
                         .scripts
                         .push(PageScript::Unresolved(source.to_owned())),

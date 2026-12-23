@@ -1454,11 +1454,16 @@
     return Promise.resolve(cookies);
   }
 
+  var driverScriptSaved = false;
+  var driverScriptTarget = null;
+  var driverScriptDescriptor = null;
+
   windowState(globalThis).harness = {
     start: function (testPath, origin) {
       // `location` carries the real origin of the server, port included, so a
       // relative URL resolves against the document a browser would see.
       var base = origin || 'http://127.0.0.1';
+      state.origin = base;
       var scheme = base.split('//')[0];
       var host = base.split('//')[1];
       var colon = host.indexOf(':');
@@ -1488,6 +1493,71 @@
       // A top-level page is its own top window. `cookie-test.js` walks
       // `window.top` to find the root window.
       if (globalThis.top === undefined) globalThis.top = globalThis;
+    },
+
+    // A preloaded driver script runs outside the parser, so
+    // `document.currentScript` is null. The driver reads its query features
+    // (`testdriver.js?feature=bidi`) from `currentScript.src`; give it a script
+    // URL for the length of its evaluation, then restore the original getter.
+    beginDriver: function (source) {
+      var doc = globalThis.document;
+      if (doc === null || typeof doc !== 'object') return;
+      var url = String(source || '');
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+        var base = state.origin || 'http://127.0.0.1';
+        url = base + (url.charAt(0) === '/' ? '' : '/') + url;
+      }
+      var holder = function () {
+        return { nodeType: 1, src: url };
+      };
+      driverScriptSaved = false;
+      driverScriptTarget = null;
+      driverScriptDescriptor = null;
+      var own = null;
+      try { own = Object.getOwnPropertyDescriptor(doc, 'currentScript'); } catch (error) {}
+      if (own === null || own === undefined || own.configurable !== false) {
+        try {
+          Object.defineProperty(doc, 'currentScript', {
+            configurable: true,
+            get: holder
+          });
+          driverScriptSaved = true;
+          driverScriptTarget = doc;
+          return;
+        } catch (error) {}
+      }
+      var proto = Object.getPrototypeOf(doc);
+      while (proto !== null && proto !== undefined) {
+        var found = null;
+        try { found = Object.getOwnPropertyDescriptor(proto, 'currentScript'); } catch (error) {}
+        if (found !== null && found !== undefined) {
+          try {
+            Object.defineProperty(proto, 'currentScript', {
+              configurable: true,
+              get: holder
+            });
+            driverScriptSaved = true;
+            driverScriptTarget = proto;
+            driverScriptDescriptor = found;
+          } catch (error) {}
+          return;
+        }
+        proto = Object.getPrototypeOf(proto);
+      }
+    },
+
+    endDriver: function () {
+      if (!driverScriptSaved) return;
+      driverScriptSaved = false;
+      try {
+        if (driverScriptDescriptor !== null) {
+          Object.defineProperty(driverScriptTarget, 'currentScript', driverScriptDescriptor);
+        } else {
+          delete globalThis.document.currentScript;
+        }
+      } catch (error) {}
+      driverScriptTarget = null;
+      driverScriptDescriptor = null;
     },
 
     // Fills the cookie commands of `test_driver` after `testdriver.js` has set
@@ -1998,7 +2068,9 @@
       // press and release of a pointer, then run the activation behavior of
       // the element, as a browser does for a WebDriver click.
       driver.click = function (element) {
-        return Promise.resolve().then(function () {
+        var deferUntilParsed =
+          typeof document !== 'undefined' && document.readyState === 'loading';
+        var result = Promise.resolve().then(function () {
                     if (element !== null && element !== undefined) {
             var center = centerOf(element);
             // The bindings lay nothing out, so the center of an HTML ancestor
@@ -2043,6 +2115,13 @@
               windowState(globalThis).activePointerTarget = null;
             }
           }
+        });
+        if (!deferUntilParsed) return result;
+        // A WebDriver click is a round trip: resolving its promise while the
+        // parser still loads the page would let a `promise_setup` that clicks
+        // the root element start the tests before the body exists.
+        return result.then(function () {
+          return new Promise(function (resolve) { setTimeout(resolve, 0); });
         });
       };
       // `test_driver.click` rejects when the element is not under the point,
@@ -2097,6 +2176,132 @@
       };
       driver.clear_display_features = function () {
         return driver.set_display_features([]);
+      };
+      // WebDriver BiDi commands of the Generic Sensor and page visibility
+      // cases. The virtual sensor store lives in the top window state and is
+      // read by `zip-js/src/sensors.ts`; a virtual sensor is test-driver state,
+      // never an engine API.
+      function virtualSensors() {
+        var state = windowState(globalThis);
+        var existing = state.virtualSensors;
+        if (existing !== null && existing !== undefined && typeof existing === 'object') {
+          return existing;
+        }
+        var created = Object.create(null);
+        state.virtualSensors = created;
+        return created;
+      }
+      driver.bidi = driver.bidi || {};
+      driver.bidi.permissions = driver.bidi.permissions || {};
+      driver.bidi.permissions.set_permission = function (params) {
+        return Promise.resolve().then(function () {
+          var p = params || {};
+          var descriptor = p.descriptor || {};
+          var state = windowState(globalThis);
+          if (typeof state.permissionSet === 'function') {
+            state.permissionSet(descriptor.name, p.state);
+          }
+        });
+      };
+      driver.bidi.emulation = driver.bidi.emulation || {};
+      driver.bidi.emulation.set_screen_orientation_override = function (params) {
+        return Promise.resolve().then(function () {
+          var state = windowState(globalThis);
+          var requested = params && params.screenOrientation;
+          if (!requested || (!requested.type && !requested.natural)) {
+            state.screenOrientation = null;
+            return;
+          }
+          var type = String(requested.type || (requested.natural === 'portrait'
+            ? 'portrait-primary'
+            : 'landscape-primary'));
+          var angles = {
+            'portrait-primary': 0,
+            'landscape-primary': 90,
+            'portrait-secondary': 180,
+            'landscape-secondary': 270
+          };
+          state.screenOrientation = {
+            type: type,
+            angle: angles[type] !== undefined ? angles[type] : 0
+          };
+        });
+      };
+      driver.create_virtual_sensor = function (sensor_type, sensor_params) {
+        return Promise.resolve().then(function () {
+          var type = String(sensor_type);
+          var store = virtualSensors();
+          if (store[type] !== undefined) {
+            return Promise.reject(new Error('virtual sensor already exists: ' + type));
+          }
+          var params = sensor_params || {};
+          store[type] = {
+            connected: params.connected !== false,
+            minSamplingFrequency:
+              typeof params.minSamplingFrequency === 'number' ? params.minSamplingFrequency : 1,
+            maxSamplingFrequency:
+              typeof params.maxSamplingFrequency === 'number' ? params.maxSamplingFrequency : 60,
+            reading: null,
+            timestamp: null,
+            requestedSamplingFrequency: 0
+          };
+        });
+      };
+      driver.update_virtual_sensor = function (sensor_type, reading) {
+        return Promise.resolve().then(function () {
+          var type = String(sensor_type);
+          var store = virtualSensors();
+          var record = store[type];
+          if (record === undefined || record === null) return;
+          record.reading = reading;
+          var clock = typeof performance !== 'undefined' && performance.now
+            ? performance.now()
+            : Date.now();
+          var last = typeof record.timestamp === 'number' ? record.timestamp : -1;
+          // `performance.now()` has a 1 ms resolution in the engine. Keep the
+          // reading just before the clock so a timestamp taken after the
+          // update is strictly greater, as a high resolution clock gives.
+          var stamp = clock - 0.001;
+          if (stamp <= last) stamp = last + 0.001;
+          record.timestamp = stamp;
+          var notify = windowState(globalThis).sensorReadingUpdated;
+          if (typeof notify === 'function') notify(type);
+        });
+      };
+      driver.remove_virtual_sensor = function (sensor_type) {
+        return Promise.resolve().then(function () {
+          var type = String(sensor_type);
+          var store = virtualSensors();
+          delete store[type];
+        });
+      };
+      driver.get_virtual_sensor_information = function (sensor_type) {
+        return Promise.resolve().then(function () {
+          var type = String(sensor_type);
+          var store = virtualSensors();
+          var record = store[type];
+          if (record === undefined || record === null) {
+            return Promise.reject(new Error('no virtual sensor: ' + type));
+          }
+          return { requestedSamplingFrequency: record.requestedSamplingFrequency };
+        });
+      };
+      driver.minimize_window = function () {
+        return Promise.resolve().then(function () {
+          var state = windowState(globalThis);
+          if (typeof state.documentVisibilitySet === 'function') {
+            state.documentVisibilitySet(true);
+          }
+          return { x: 0, y: 0, width: 1024, height: 768 };
+        });
+      };
+      driver.set_window_rect = function () {
+        return Promise.resolve().then(function () {
+          var state = windowState(globalThis);
+          if (typeof state.documentVisibilitySet === 'function') {
+            state.documentVisibilitySet(false);
+          }
+        });
       };
       driver.delete_all_cookies = expireCookies;
       driver.get_all_cookies = visibleCookies;

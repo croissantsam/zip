@@ -33,8 +33,8 @@ pub(super) struct RealmJob<'a> {
     pub(super) origin: &'a str,
     /// The source text of `testharness.js`.
     pub(super) harness: &'a str,
-    /// The source text of the driver scripts.
-    pub(super) drivers: &'a [String],
+    /// The source text and URL of the driver scripts.
+    pub(super) drivers: &'a [(String, String)],
     /// The parsed markup of the test document.
     pub(super) input: &'a LiveInput,
     /// The network that serves the requests of the page.

@@ -1,8 +1,46 @@
 import { host as zipHost } from 'zip:host';
 import { Document } from './document-class';
 import { svgElementFromPoint, svgElementsFromPoint } from '../../../../shared/svg-hit';
+import { windowState } from '../../../../shared/window-state';
 
 export function installDocumentBasics(): void {
+  // Page visibility state: the engine has no host window, so the default is a
+  // visible page. The WPT harness driver minimizes and restores the page
+  // through `documentVisibilitySet` on the window state.
+  Object.defineProperty(Document.prototype, 'hidden', {
+    get: function (): boolean {
+      return windowState(globalThis)['documentHidden'] === true;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+  Object.defineProperty(Document.prototype, 'visibilityState', {
+    get: function (): string {
+      return windowState(globalThis)['documentHidden'] === true ? 'hidden' : 'visible';
+    },
+    enumerable: true,
+    configurable: true,
+  });
+  var visibilityState = windowState(globalThis);
+  visibilityState['documentVisibilitySet'] = function (hidden: unknown): void {
+    var next = hidden === true;
+    if ((visibilityState['documentHidden'] === true) === next) return;
+    visibilityState['documentHidden'] = next;
+    var document_ = (globalThis as unknown as { document?: unknown }).document as
+      | { dispatchEvent?: (event: unknown) => boolean }
+      | undefined;
+    if (document_ !== undefined && typeof document_.dispatchEvent === 'function') {
+      try {
+        var EventCtor = (globalThis as unknown as { Event: new (type: string) => unknown }).Event;
+        document_.dispatchEvent(new EventCtor('visibilitychange'));
+      } catch (error) {}
+    }
+    if (!next && typeof visibilityState['sensorsVisibilityRestored'] === 'function') {
+      try {
+        (visibilityState['sensorsVisibilityRestored'] as () => void)();
+      } catch (error) {}
+    }
+  };
   Object.setPrototypeOf(Document.prototype, Node.prototype);
   Object.defineProperty(Document.prototype, Symbol.toStringTag, {
     value: 'Document',
