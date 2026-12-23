@@ -154,6 +154,7 @@ pub(super) fn frame_source(
                 refresh: None,
                 content_security_policy: Vec::new(),
                 content_security_policy_report_only: Vec::new(),
+                x_frame_options: Vec::new(),
                 allow_csp_from: None,
                 reporting_endpoints: None,
                 report_to: None,
@@ -162,19 +163,6 @@ pub(super) fn frame_source(
                 url_list: vec![target.url],
             });
         }
-        return None;
-    }
-    let has_frame_ancestors_csp = response.headers.iter().any(|(name, value)| {
-        (name.eq_ignore_ascii_case("content-security-policy")
-            || name.eq_ignore_ascii_case("content-security-policy-report-only"))
-            && value.to_ascii_lowercase().contains("frame-ancestors")
-    });
-    if !has_frame_ancestors_csp
-        && let Some(field) = header("x-frame-options")
-        && field
-            .split(',')
-            .any(|part| part.trim().eq_ignore_ascii_case("deny"))
-    {
         return None;
     }
     // The driver is a script in the document of a frame. A script, a style
@@ -230,6 +218,12 @@ pub(super) fn frame_source(
         .filter(|(name, _)| name.eq_ignore_ascii_case("content-security-policy-report-only"))
         .map(|(_, value)| value.clone())
         .collect();
+    let x_frame_options = response
+        .headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("x-frame-options"))
+        .map(|(_, value)| value.clone())
+        .collect();
     Some(FrameSource {
         text,
         content_type,
@@ -237,6 +231,7 @@ pub(super) fn frame_source(
         refresh: header("refresh"),
         content_security_policy,
         content_security_policy_report_only,
+        x_frame_options,
         allow_csp_from: header("allow-csp-from"),
         reporting_endpoints: header("reporting-endpoints"),
         report_to: header("report-to"),

@@ -6,6 +6,43 @@ import { host as zipHost } from 'zip:host';
 import { windowState } from '../../../shared/window-state';
 import type { FrameElement } from './types';
 
+// Returns the URLs of the embedding documents, nearest ancestor first.
+export function frameAncestorUrls(): string[] {
+  var ancestors: string[] = [];
+  var ancestorWindow: unknown = globalThis;
+  var ancestorGuard = 0;
+  while (ancestorWindow && ancestorGuard < 32) {
+    ancestorGuard += 1;
+    if ((windowState(ancestorWindow)['opaqueOrigin'] as unknown) === true) {
+      ancestors.push('null');
+    } else {
+      var ancestorUrl = '';
+      try {
+        ancestorUrl =
+          ((ancestorWindow as unknown as { location?: { href?: string } }).location &&
+            (ancestorWindow as unknown as { location: { href?: string } }).location.href) ||
+          '';
+      } catch (error) {}
+      if (ancestorUrl === '') {
+        try {
+          ancestorUrl =
+            (windowState(ancestorWindow)['realmDocumentUrl'] as string | undefined) || '';
+        } catch (error) {}
+      }
+      ancestors.push(ancestorUrl || 'null');
+    }
+    var parentWindow: unknown = null;
+    try {
+      parentWindow = (ancestorWindow as unknown as { parent?: unknown }).parent;
+    } catch (error) {
+      parentWindow = null;
+    }
+    if (!parentWindow || parentWindow === ancestorWindow) break;
+    ancestorWindow = parentWindow;
+  }
+  return ancestors;
+}
+
 export function checkFrameAncestors(
   frame: FrameElement,
   responseCsp: string | null,
@@ -21,38 +58,7 @@ export function checkFrameAncestors(
     (responseCsp !== null || responseCspReportOnly !== null) &&
     typeof zipHost.__zipCSPFrameAncestorsAllowed === 'function'
   ) {
-    var ancestors = [];
-    var ancestorWindow: unknown = globalThis;
-    var ancestorGuard = 0;
-    while (ancestorWindow && ancestorGuard < 32) {
-      ancestorGuard += 1;
-      if ((windowState(ancestorWindow)['opaqueOrigin'] as unknown) === true) {
-        ancestors.push('null');
-      } else {
-        var ancestorUrl = '';
-        try {
-          ancestorUrl =
-            ((ancestorWindow as unknown as { location?: { href?: string } }).location &&
-              (ancestorWindow as unknown as { location: { href?: string } }).location.href) ||
-            '';
-        } catch (error) {}
-        if (ancestorUrl === '') {
-          try {
-            ancestorUrl =
-              (windowState(ancestorWindow)['realmDocumentUrl'] as string | undefined) || '';
-          } catch (error) {}
-        }
-        ancestors.push(ancestorUrl || 'null');
-      }
-      var parentWindow: unknown = null;
-      try {
-        parentWindow = (ancestorWindow as unknown as { parent?: unknown }).parent;
-      } catch (error) {
-        parentWindow = null;
-      }
-      if (!parentWindow || parentWindow === ancestorWindow) break;
-      ancestorWindow = parentWindow;
-    }
+    var ancestors = frameAncestorUrls();
     if (ancestors.length > 0) {
       var reportAncestor = ancestors.length > 0 ? ancestors[0] : '';
       if (

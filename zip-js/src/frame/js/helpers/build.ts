@@ -1,6 +1,7 @@
 import { windowState } from '../../../shared/window-state';
 import { installFrameViewport } from './viewport';
-import { checkFrameAncestors } from './frame-ancestors';
+import { checkFrameAncestors, frameAncestorUrls } from './frame-ancestors';
+import { enforcedCspHasFrameAncestors, xFrameOptionsBlocked } from './x-frame-options';
 import { frameStorageAccess } from './storage-access';
 import { host as zipHost } from 'zip:host';
 import { requiredCspEnforced } from './csp-directive';
@@ -251,6 +252,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   var responseRefresh = null;
   var responseCsp = null;
   var responseCspReportOnly = null;
+  var responseXfo: string[] = [];
   var responseAllowCspFrom = null;
   var responseReportingEndpoints = null;
   var responseReportTo = null;
@@ -290,11 +292,13 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     if (typeof content.contentSecurityPolicy === 'string' && content.contentSecurityPolicy !== '') {
       responseCsp = content.contentSecurityPolicy;
     }
-    if (
-      typeof content.contentSecurityPolicyReportOnly === 'string' &&
+        if (typeof content.contentSecurityPolicyReportOnly === 'string' &&
       content.contentSecurityPolicyReportOnly !== ''
     ) {
       responseCspReportOnly = content.contentSecurityPolicyReportOnly;
+    }
+    if (typeof content.xFrameOptions === 'string' && content.xFrameOptions !== '') {
+      responseXfo = content.xFrameOptions.split('\n');
     }
     if (typeof content.allowCspFrom === 'string' && content.allowCspFrom !== '') {
       responseAllowCspFrom = content.allowCspFrom;
@@ -415,6 +419,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     finalUrl = url;
     responseCsp = null;
     responseCspReportOnly = null;
+    responseXfo = [];
     responseRefresh = null;
   }
   frameAncestorsBlocked = checkFrameAncestors(
@@ -427,6 +432,17 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     responseReportTo,
   );
   if (frameAncestorsBlocked) {
+    return false;
+  }
+  // X-Frame-Options applies to a document in a frame, and an enforced CSP
+  // `frame-ancestors` directive overrides it.
+  if (
+    !popupFrame &&
+    !frameCspBlocked &&
+    responseXfo.length > 0 &&
+    !enforcedCspHasFrameAncestors(responseCsp) &&
+    xFrameOptionsBlocked(responseXfo, finalUrl || loadUrl, frameAncestorUrls())
+  ) {
     return false;
   }
   var parsed: ParsedDocument | null = null;

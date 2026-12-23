@@ -51,6 +51,8 @@ pub struct FrameSource {
     pub content_security_policy: Vec<String>,
     /// Every `Content-Security-Policy-Report-Only` field of the response.
     pub content_security_policy_report_only: Vec<String>,
+    /// Every `X-Frame-Options` field of the response.
+    pub x_frame_options: Vec<String>,
     /// The `Allow-CSP-From` field of the response, if it has one.
     pub allow_csp_from: Option<String>,
     /// The `Reporting-Endpoints` field of the response, if it has one.

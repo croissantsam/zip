@@ -225,6 +225,7 @@ export interface FrameResource {
   refresh?: unknown;
   contentSecurityPolicy?: unknown;
   contentSecurityPolicyReportOnly?: unknown;
+  xFrameOptions?: unknown;
   allowCspFrom?: unknown;
   reportingEndpoints?: unknown;
   reportTo?: unknown;

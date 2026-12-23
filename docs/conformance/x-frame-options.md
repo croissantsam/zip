@@ -2,9 +2,9 @@
 
 [Back to the conformance index](README.md)
 
-7 test files: 3 pass, 4 fail, 0 skip, 0 not run. Remaining: 4 (0.0 % of all remaining).
+7 test files: 6 pass, 1 fail, 0 skip, 0 not run. Remaining: 1 (0.0 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -12,8 +12,8 @@ From `target/wpt.x-frame-options.results` (the last full area run). Each scope r
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `x-frame-options/` | 7 | 3 | 4 | 0 |
-| **Total** | **7** | **3** | **4** | **0** |
+| `x-frame-options/` | 7 | 6 | 1 | 0 |
+| **Total** | **7** | **6** | **1** | **0** |
 
 ## Commands
 

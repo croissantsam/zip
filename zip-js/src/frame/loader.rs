@@ -89,6 +89,7 @@ pub(super) fn load_frame_resource(
                     refresh: None,
                     content_security_policy: Vec::new(),
                     content_security_policy_report_only: Vec::new(),
+                    x_frame_options: Vec::new(),
                     allow_csp_from: None,
                     reporting_endpoints: None,
                     report_to: None,
@@ -143,6 +144,14 @@ pub(super) fn load_frame_resource(
                 scope,
                 &source.content_security_policy_report_only.join("\n"),
             ),
+        )
+    {
+        let _ = object.set(scope, key.into(), value.into());
+    }
+    if !source.x_frame_options.is_empty()
+        && let (Some(key), Some(value)) = (
+            string(scope, "xFrameOptions"),
+            string(scope, &source.x_frame_options.join("\n")),
         )
     {
         let _ = object.set(scope, key.into(), value.into());

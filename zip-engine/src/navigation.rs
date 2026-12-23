@@ -361,6 +361,7 @@ pub(crate) fn frame_loader(network: SharedNetwork) -> FrameLoader {
                 &response,
                 "content-security-policy-report-only",
             ),
+            x_frame_options: headers(&response, "x-frame-options"),
             allow_csp_from: header(&response, "allow-csp-from"),
             reporting_endpoints: header(&response, "reporting-endpoints"),
             report_to: header(&response, "report-to"),

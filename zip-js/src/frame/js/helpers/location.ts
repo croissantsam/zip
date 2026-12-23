@@ -1,4 +1,5 @@
 import { windowState } from '../../../shared/window-state';
+import { host as zipHost } from 'zip:host';
 import { navigateFrame, parseLocation } from './history';
 import type { FrameElement, FrameWindow, LocationObject, UrlLike } from './types';
 import { javascriptUrlAllowed } from './url-policy';
@@ -299,10 +300,25 @@ export function timerFor(name: string, window_: FrameWindow) {
       if (frame !== null && frame !== undefined && frame.isConnected === false) {
         return;
       }
-      if (typeof handler === 'function') {
-        handler.apply(receiver, Array.prototype.slice.call(arguments));
-      } else {
-        (0, receiver.eval)(String(handler));
+      // The callback belongs to the realm of the frame, so a `postMessage`
+      // made from it reports that window as the event source.
+      var host = zipHost as unknown as {
+        __zipPushRealmGlobal?: (realm: unknown) => void;
+        __zipPopRealmGlobal?: () => void;
+      };
+      if (typeof host.__zipPushRealmGlobal === 'function') {
+        host.__zipPushRealmGlobal(window_);
+      }
+      try {
+        if (typeof handler === 'function') {
+          handler.apply(receiver, Array.prototype.slice.call(arguments));
+        } else {
+          (0, receiver.eval)(String(handler));
+        }
+      } finally {
+        if (typeof host.__zipPopRealmGlobal === 'function') {
+          host.__zipPopRealmGlobal();
+        }
       }
     };
     return (original as (...args: unknown[]) => unknown).apply(receiver, rest);
