@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-169 test files: 0 pass, 169 fail, 0 skip, 0 not run. Remaining: 169 (0.5 % of all remaining).
+179 test files: 0 pass, 1 fail, 178 skip, 0 not run. Remaining: 179 (0.5 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -13,9 +13,9 @@ From `target/wpt.core-aam.results` (the last full area run). Each scope runs alo
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
 | `core-aam/arianotify` | 10 | 0 | 0 | 10 |
-| `core-aam/manual` | 168 | 0 | 168 | 0 |
+| `core-aam/manual` | 168 | 0 | 0 | 168 |
 | `core-aam/role` | 1 | 0 | 1 | 0 |
-| **Total** | **179** | **0** | **169** | **10** |
+| **Total** | **179** | **0** | **1** | **178** |
 
 ## Commands
 

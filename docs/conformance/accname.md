@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-181 test files: 0 pass, 181 fail, 0 skip, 0 not run. Remaining: 181 (0.5 % of all remaining).
+181 test files: 0 pass, 22 fail, 159 skip, 0 not run. Remaining: 181 (0.5 % of all remaining).
 
 Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -13,9 +13,9 @@ From `target/wpt.accname.results` (the last full area run). Each scope runs alon
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
 | `accname/` | 2 | 0 | 2 | 0 |
-| `accname/manual` | 159 | 0 | 159 | 0 |
+| `accname/manual` | 159 | 0 | 0 | 159 |
 | `accname/name` | 20 | 0 | 20 | 0 |
-| **Total** | **181** | **0** | **181** | **0** |
+| **Total** | **181** | **0** | **22** | **159** |
 
 ## Commands
 
