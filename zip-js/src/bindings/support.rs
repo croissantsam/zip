@@ -199,10 +199,9 @@ pub(crate) fn throw_dom_exception(scope: &PinScope<'_, '_>, name: &str, message:
             if let (Some(message_value), Some(name_value)) =
                 (string(scope, message), string(scope, name))
             {
-                if let Some(exception) = function.new_instance(
-                    scope,
-                    &[message_value.into(), name_value.into()],
-                ) {
+                if let Some(exception) =
+                    function.new_instance(scope, &[message_value.into(), name_value.into()])
+                {
                     scope.throw_exception(exception.into());
                     return;
                 }

@@ -254,3 +254,29 @@ conformance pages at the end.
   [`service-workers-plan.md`](service-workers-plan.md).
 - CSS, layout and paint bindings.
 - Cross-origin isolation or a WebDriver bridge.
+
+## Status after the first pass (2026-12-22)
+
+- Phase 1: `--expose-gc` is set in `zip-js/src/eval.rs`; one weakref file now
+  passes. The other weakref failures need `TestUtils.gc` through the harness
+  page and `FinalizationRegistry.prototype.cleanupSome`, which V8 does not
+  provide. The private-element hook is not exposed by `rusty_v8`, so the one
+  in-scope `js/` failure stays (recorded in
+  [`gaps.md`](../conformance/gaps.md)). The promise incumbent realm needs
+  `Isolate::GetIncumbentContext`, which `rusty_v8` does not wrap; the caller
+  origin of `postMessage` is fixed.
+- Phase 2: `DOMException` is a real `Error` in a hidden constructor;
+  `sequence` conversion, PutForwards `style` and `relList`, setter receiver
+  checks, `Document.prototype.body`, `fullscreenEnabled` without a browsing
+  context, legacy lenient event handlers and replaceable scroll/viewport
+  accessors are in place. `webidl/` moves from 2 to 6 passing in-scope files
+  (`DOMException-constructor-and-prototype`, `-constructor-behavior`,
+  `-custom-bindings`, `-is-error`, `exceptions.html`,
+  `no-regexp-special-casing`, `observable-array-no-leak-of-internals`,
+  `put-forwards`, `sequence-conversion`, `setter-argument` pass whole).
+  Remaining groups: accessor uniqueness and descriptor ownership across
+  interface prototypes, named-property objects, `current-realm`, iterators,
+  `QuotaExceededError` in `AudioWorkletGlobalScope`, and `idlharness`
+  (12 failing checks, first is `QuotaExceededError`).
+- The `webidl` and `js` expectation files match fresh scoped runs; the area page
+  is regenerated from `target/wpt.webidl.results`.
