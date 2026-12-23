@@ -67,6 +67,13 @@ import {
 import { computedTextLengths, pxValue } from './text-lengths';
 import { computedZoomValue } from './zoom-value';
 import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
+import {
+  canonicalProperty,
+  computeGapLengths,
+  expandShorthandItems,
+  isShorthand,
+  shorthandFromValues,
+} from './shorthands';
 
 export function backgroundShorthandColor(raw: unknown): string | null {
   var text = String(raw).trim();
@@ -251,6 +258,7 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     }
   }
   expandMarginShorthand(items);
+  expandShorthandItems(items);
   // Resolve the CSS-wide keywords on every declared property. `inherit` and
   // `unset` on an inherited property take the parent's computed value;
   // `initial`, `revert` and the other keywords take the initial value.
@@ -305,6 +313,18 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     }
     wmIndex++;
   }
+  var gapFontSize = computedFontSizeFor(element);
+  var gapRoot =
+    element.ownerDocument !== null && element.ownerDocument !== undefined
+      ? element.ownerDocument.documentElement
+      : null;
+  var gapRootFontSize =
+    gapRoot === null || gapRoot === undefined ? 16 : computedFontSizeFor(gapRoot);
+  computeGapLengths(items, {
+    fontSize: gapFontSize,
+    rootFontSize: gapRootFontSize,
+    viewport: { width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768 },
+  });
   var zoomPosition = find(items, 'zoom');
   if (zoomPosition === -1) {
     put(items, 'zoom', '1', false);
@@ -441,7 +461,7 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   var justifyItemsPosition = find(items, 'justify-items');
   if (justifyItemsPosition !== -1) {
     var justifyItemsValue = String(items[justifyItemsPosition]!.value).trim().toLowerCase();
-    if (justifyItemsValue === 'normal' || justifyItemsValue === 'legacy') {
+    if (justifyItemsValue === 'legacy') {
       var justifyParent: Node | null =
         element.assignedSlot !== null && element.assignedSlot !== undefined
           ? element.assignedSlot
@@ -1052,6 +1072,18 @@ var FALLBACK_NAMES: Record<string, boolean> = {
 };
 
 export function computedFallbackValue(element: Element, name: string): string {
+  var canonical = canonicalProperty(name);
+  if (canonical !== name && !isShorthand(canonical)) {
+    return computedFallbackValue(element, canonical);
+  }
+  if (isShorthand(canonical)) {
+    return shorthandFromValues(canonical, function (longhand: string): string {
+      var elementItems = computedItems(element, '');
+      var longhandPosition = find(elementItems, longhand);
+      if (longhandPosition !== -1) return String(elementItems[longhandPosition]!.value);
+      return computedFallbackValue(element, longhand);
+    });
+  }
   var known =
     FALLBACK_NAMES[name] === true ||
     INITIAL_VALUES[name] !== undefined ||

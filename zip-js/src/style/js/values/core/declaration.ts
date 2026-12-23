@@ -6,6 +6,13 @@ import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
 import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
+import {
+  canonicalProperty,
+  isShorthand,
+  prepareAlignmentValue,
+  prepareGapValue,
+  setShorthand,
+} from './shorthands';
 
 export function CSSStyleDeclaration() {
   throw new TypeError('Illegal constructor');
@@ -351,91 +358,6 @@ function checkZoom(text: string): string | null {
   return match === null ? null : lower;
 }
 
-function alignmentKeywordValue(name: string, text: string): string | null {
-  var lower = text.trim().toLowerCase().replace(/\s+/g, ' ');
-  if (/^(?:inherit|initial|unset|revert|revert-layer)$/.test(lower)) return lower;
-  var parts = lower.split(' ');
-  var isItems = name === 'justify-items';
-  var isSelf = name === 'justify-self';
-  var selfPositions = [
-    'center',
-    'start',
-    'end',
-    'self-start',
-    'self-end',
-    'flex-start',
-    'flex-end',
-    'flow-start',
-    'flow-end',
-  ];
-  var contentPositions = [
-    'center',
-    'start',
-    'end',
-    'flex-start',
-    'flex-end',
-    'flow-start',
-    'flow-end',
-  ];
-  var mainPositions =
-    name === 'justify-items' || name === 'justify-self'
-      ? selfPositions.concat(['left', 'right'])
-      : selfPositions;
-  var baselineAllowed = name !== 'justify-content';
-  var legacyAllowed = isItems;
-  var autoAllowed = isSelf || name === 'align-self';
-  var singleKeyword = function (word: string): boolean {
-    if (word === 'normal' || word === 'stretch') return true;
-    if (word === 'baseline' && baselineAllowed) return true;
-    if (autoAllowed && word === 'auto') return true;
-    if (legacyAllowed && word === 'legacy') return true;
-    if (name === 'align-content' || name === 'justify-content') {
-      if (word === 'space-between' || word === 'space-around' || word === 'space-evenly') {
-        return name === 'align-content' || word !== 'space-between' || true;
-      }
-      return (
-        contentPositions.indexOf(word) !== -1 ||
-        (name === 'justify-content' && (word === 'left' || word === 'right'))
-      );
-    }
-    return mainPositions.indexOf(word) !== -1;
-  };
-  var overflowPosition = function (position: string): boolean {
-    if (name === 'align-content' || name === 'justify-content') {
-      return (
-        contentPositions.indexOf(position) !== -1 ||
-        (name === 'justify-content' && (position === 'left' || position === 'right'))
-      );
-    }
-    if (position === 'normal') return true;
-    if (name === 'justify-items' || name === 'justify-self') {
-      if (position === 'left' || position === 'right') return true;
-    }
-    return selfPositions.indexOf(position) !== -1;
-  };
-  if (parts.length === 1) {
-    return singleKeyword(parts[0]!) ? parts[0]! : null;
-  }
-  var first = parts[0]!;
-  var second = parts[1]!;
-  if (parts.length === 2) {
-    if (first === 'first' && second === 'baseline' && baselineAllowed) return 'baseline';
-    if (first === 'last' && second === 'baseline' && baselineAllowed) return 'last baseline';
-    if ((first === 'safe' || first === 'unsafe') && overflowPosition(second)) {
-      return first + ' ' + second;
-    }
-    if (legacyAllowed) {
-      if (first === 'legacy' && (second === 'left' || second === 'right' || second === 'center')) {
-        return 'legacy ' + second;
-      }
-      if (second === 'legacy' && (first === 'left' || first === 'right' || first === 'center')) {
-        return 'legacy ' + first;
-      }
-    }
-  }
-  return null;
-}
-
 export function prepareDeclaration(
   name: string,
   raw: unknown,
@@ -443,6 +365,8 @@ export function prepareDeclaration(
 ): string | null {
   var text = String(raw).trim();
   if (text === '') return text;
+  name = canonicalProperty(name);
+  if (name === 'row-gap' || name === 'column-gap') return prepareGapValue(text);
   if (name === 'writing-mode') return writingModeValue(text);
   if (name === 'text-orientation') return textOrientationValue(text);
   if (name === 'text-combine-upright') return textCombineUprightValue(text);
@@ -454,7 +378,7 @@ export function prepareDeclaration(
     name === 'align-self' ||
     name === 'justify-self'
   ) {
-    return alignmentKeywordValue(name, text);
+    return prepareAlignmentValue(name, text);
   }
   if (name === 'glyph-orientation-horizontal') return null;
   if (name === 'baseline-source') return 'auto';
@@ -489,6 +413,34 @@ export function prepareDeclaration(
   }
   var normalized = normalizeSvgSpecified(name, text, 'specified');
   return normalized === null ? null : normalized;
+}
+
+// Validates and stores one written value. A shorthand is expanded into its
+// longhands and an empty value clears them. Returns false when the value is
+// invalid and leaves the list unchanged.
+export function assignDeclaration(
+  items: StyleItem[],
+  rawName: string,
+  rawText: string,
+  important: boolean,
+  element: Element | null,
+): boolean {
+  var property = canonicalProperty(String(rawName).toLowerCase());
+  var text = String(rawText).trim();
+  if (isShorthand(property)) {
+    return setShorthand(items, property, text, important);
+  }
+  var prepared = prepareDeclaration(property, text, element);
+  if (prepared === null) return false;
+  var position = find(items, property);
+  if (prepared === '') {
+    if (property === 'marker') setMarkerShorthand(items, '');
+    else if (position !== -1) items.splice(position, 1);
+    return true;
+  }
+  if (property === 'marker') setMarkerShorthand(items, prepared);
+  else put(items, property, prepared, important);
+  return true;
 }
 
 export function markerFromItems(items: StyleItem[]): string {

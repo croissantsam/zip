@@ -779,3 +779,17 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `align-items` and `align-self`, plus the computed and invalid files of
   `justify-content`. Remaining failures in the scope are the gap family and
   the `place-*` shorthands.
+
+- Gap and `place-*` shorthands in computed style (2026-12-23): `gap`,
+  `place-content`, `place-items` and `place-self` now expand into their
+  longhands in the declaration and computed-item paths, and the legacy
+  `grid-gap`, `grid-row-gap` and `grid-column-gap` names resolve to the modern
+  properties. The gap longhands validate `normal` or a non-negative
+  length-percentage, compute `calc()` against the element font size and clamp
+  a negative result to `0px`, and the computed shorthands serialize from the
+  computed longhands. `justify-items: normal` no longer inherits a parent
+  `legacy` value; only `legacy` alone inherits it. `css/css-align/parsing` goes
+  from 24 to 50 pass files (797 tests, 0 fail, 0 skip). Focused
+  `content-distribution` and `default-alignment` harness runs move 7 and 5
+  files from fail to pass with no unexpected failure. A full row run and the
+  conformance page update stay for the next full baseline.

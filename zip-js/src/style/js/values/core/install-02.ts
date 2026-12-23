@@ -46,11 +46,11 @@ import { commit, computedFallbackValue, itemsOf } from './computed-items';
 import {
   CSSStyleDeclaration,
   accessor,
+  assignDeclaration,
   markerFromItems,
   method,
-  prepareDeclaration,
-  setMarkerShorthand,
 } from './declaration';
+import { canonicalProperty, isShorthand, shorthandFromValues } from './shorthands';
 
 export function installPart2(): void {
   zipHost.__zipProcessLink = function (link: StyleElement) {
@@ -512,7 +512,17 @@ export function installPart2(): void {
     var items = itemsOf(this);
     var key = String(name);
     if (/[A-Z]/.test(key)) key = dashedName(key);
-    key = key.toLowerCase();
+    key = canonicalProperty(key.toLowerCase());
+    if (isShorthand(key)) {
+      if (COMPUTED.has(this)) {
+        var shorthandElement = declarationElement(this);
+        if (shorthandElement !== null) return computedFallbackValue(shorthandElement, key);
+      }
+      return shorthandFromValues(key, function (longhand) {
+        var position = find(items, longhand);
+        return position === -1 ? '' : items[position]!.value;
+      });
+    }
     var position = find(items, key);
     if (position === -1) {
       if (COMPUTED.has(this)) {
@@ -527,7 +537,7 @@ export function installPart2(): void {
 
   method('getPropertyPriority', function (name) {
     var items = itemsOf(this);
-    var position = find(items, String(name).toLowerCase());
+    var position = find(items, canonicalProperty(String(name).toLowerCase()));
     return position !== -1 && items[position]!.important ? 'important' : '';
   });
 
@@ -541,32 +551,18 @@ export function installPart2(): void {
     }
     var element = declarationElement(this);
     var rawText = value === null || value === undefined ? '' : String(value).trim();
-    var text = prepareDeclaration(property, rawText, element);
-    if (text === null) {
-      return;
-    }
     var items = itemsOf(this);
-    var position = find(items, property);
     var wanted = priority === undefined || priority === null ? '' : String(priority);
-    if (text === '') {
-      if (property === 'marker') {
-        setMarkerShorthand(items, '');
-        commit(this, items);
-        return;
-      }
-      if (position !== -1) {
-        items.splice(position, 1);
-        commit(this, items);
-      }
+    if (rawText === '') {
+      assignDeclaration(items, property, '', false, element);
+      commit(this, items);
       return;
     }
     if (wanted !== '' && wanted !== 'important') {
       return;
     }
-    if (property === 'marker') {
-      setMarkerShorthand(items, text);
-    } else {
-      put(items, property, text, wanted === 'important');
+    if (!assignDeclaration(items, property, rawText, wanted === 'important', element)) {
+      return;
     }
     commit(this, items);
   });

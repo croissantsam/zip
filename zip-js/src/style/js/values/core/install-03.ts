@@ -31,12 +31,13 @@ import { commit, computedFallbackValue, computedItems, itemsOf } from './compute
 import {
   CSSStyleDeclaration,
   accessor,
+  assignDeclaration,
   declarationFor,
   markerFromItems,
   method,
-  prepareDeclaration,
   setMarkerShorthand,
 } from './declaration';
+import { canonicalProperty, isShorthand, shorthandFromValues } from './shorthands';
 import {
   CSSKeywordValue,
   CSSNumericValue,
@@ -85,17 +86,28 @@ export function installPart3(): void {
       if (names.indexOf(lowerCamel) === -1) names.push(lowerCamel);
     }
     names.forEach(function (accessorName) {
+      var key = canonicalProperty(name);
       accessor(
         accessorName,
         function () {
           var items = itemsOf(this);
-          var position = find(items, name);
+          if (isShorthand(key)) {
+            if (COMPUTED.has(this)) {
+              var shorthandElement = declarationElement(this);
+              if (shorthandElement !== null) return computedFallbackValue(shorthandElement, key);
+            }
+            return shorthandFromValues(key, function (longhand) {
+              var longhandPosition = find(items, longhand);
+              return longhandPosition === -1 ? '' : items[longhandPosition]!.value;
+            });
+          }
+          var position = find(items, key);
           if (position === -1) {
             if (COMPUTED.has(this)) {
               var computedElement = declarationElement(this);
-              if (computedElement !== null) return computedFallbackValue(computedElement, name);
+              if (computedElement !== null) return computedFallbackValue(computedElement, key);
             }
-            if (name === 'marker') return markerFromItems(items);
+            if (key === 'marker') return markerFromItems(items);
             return '';
           }
           return items[position]!.value;
@@ -104,27 +116,8 @@ export function installPart3(): void {
           if (COMPUTED.has(this)) return;
           var element = declarationElement(this);
           var rawText = value === null || value === undefined ? '' : String(value).trim();
-          var text = prepareDeclaration(name, rawText, element);
-          if (text === null) return;
           var items = itemsOf(this);
-          var position = find(items, name);
-          if (text === '') {
-            if (name === 'marker') {
-              setMarkerShorthand(items, '');
-              commit(this, items);
-              return;
-            }
-            if (position !== -1) {
-              items.splice(position, 1);
-              commit(this, items);
-            }
-            return;
-          }
-          if (name === 'marker') {
-            setMarkerShorthand(items, text);
-          } else {
-            put(items, name, text, false);
-          }
+          if (!assignDeclaration(items, key, rawText, false, element)) return;
           commit(this, items);
         },
       );
