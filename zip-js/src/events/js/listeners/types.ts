@@ -70,6 +70,9 @@ export interface EventState {
   errors: number;
   detail: unknown;
   timeStamp: number;
+  sourceCapabilities?: unknown;
+  sourceCapabilitiesToken?: unknown;
+  dataTransfer?: unknown;
   trusted?: boolean | undefined;
   freshTrust?: boolean | undefined;
   shadowHidden?: WeakSet<object> | undefined;

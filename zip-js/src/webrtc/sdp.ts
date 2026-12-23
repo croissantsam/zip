@@ -1,0 +1,105 @@
+// The small loopback SDP used by `RTCPeerConnection` between two peers of the
+// same realm. It carries only what the minimal peer connection needs: the media
+// kinds and mids of the transceivers, the encoding parameters of each sender
+// and the data-channel configuration of each channel.
+//
+// The `a=zip-encoding:` and `a=zip-datachannel:` lines are a private interchange
+// format, not the WebRTC SDP attribute syntax. They are deliberately limited to
+// this loopback signaling; see `docs/conformance/gaps.md`.
+
+import { channelFromJson, type DataChannelConfig } from './datachannel';
+import type { RTCRtpTransceiver } from './rtp';
+
+export type DescriptionType = 'offer' | 'answer' | 'pranswer' | 'rollback';
+
+export interface SessionDescription {
+  type: DescriptionType;
+  sdp: string;
+}
+
+export interface MediaLine {
+  kind: string;
+  mid: string;
+}
+
+const ENCODING_PREFIX = 'a=zip-encoding:';
+const DATACHANNEL_PREFIX = 'a=zip-datachannel:';
+
+// Builds an offer: one media line per transceiver, then one application line
+// that lists every data channel created on the peer.
+export function serializeOffer(
+  channels: DataChannelConfig[],
+  transceivers: RTCRtpTransceiver[],
+): string {
+  const lines = ['v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0'];
+  for (const transceiver of transceivers) {
+    lines.push(`m=${transceiver.kind} 9 RTP/AVP 0`);
+    lines.push('c=IN IP4 0.0.0.0');
+    lines.push(`a=mid:${transceiver.mid}`);
+    lines.push(`a=${transceiver.direction}`);
+    lines.push(
+      `${ENCODING_PREFIX}${encodeURIComponent(JSON.stringify(transceiver.sender.__encodings))}`,
+    );
+  }
+  if (channels.length > 0) {
+    lines.push('m=application 9 UDP/DTLS/SCTP webrtc-datachannel');
+    lines.push('c=IN IP4 0.0.0.0');
+    lines.push('a=mid:data');
+    lines.push('a=sctp-port:5000');
+    for (const channel of channels) {
+      lines.push(`${DATACHANNEL_PREFIX}${encodeURIComponent(JSON.stringify(channel))}`);
+    }
+  }
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+// Builds an answer that mirrors the media lines of the remote offer.
+export function serializeAnswer(remoteSdp: string): string {
+  const lines = ['v=0', 'o=- 2 2 IN IP4 127.0.0.1', 's=-', 't=0 0'];
+  for (const media of parseMediaLines(remoteSdp)) {
+    if (media.kind === 'application') {
+      lines.push('m=application 9 UDP/DTLS/SCTP webrtc-datachannel');
+      lines.push('c=IN IP4 0.0.0.0');
+      lines.push(`a=mid:${media.mid}`);
+      lines.push('a=sctp-port:5000');
+    } else {
+      lines.push(`m=${media.kind} 9 RTP/AVP 0`);
+      lines.push('c=IN IP4 0.0.0.0');
+      lines.push(`a=mid:${media.mid}`);
+      lines.push('a=inactive');
+    }
+  }
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+export function parseMediaLines(sdp: string): MediaLine[] {
+  const result: MediaLine[] = [];
+  for (const line of sdp.split(/\r?\n/)) {
+    if (line.startsWith('m=')) {
+      const kind = line.slice(2).split(' ')[0] ?? '';
+      result.push({ kind, mid: '' });
+    } else if (line.startsWith('a=mid:')) {
+      const last = result[result.length - 1];
+      if (last !== undefined && last.mid === '') {
+        last.mid = line.slice('a=mid:'.length);
+      }
+    }
+  }
+  return result;
+}
+
+export function parseChannels(sdp: string): DataChannelConfig[] {
+  const channels: DataChannelConfig[] = [];
+  for (const line of sdp.split(/\r?\n/)) {
+    if (!line.startsWith(DATACHANNEL_PREFIX)) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(decodeURIComponent(line.slice(DATACHANNEL_PREFIX.length)));
+    } catch {
+      continue;
+    }
+    const channel = channelFromJson(parsed);
+    if (channel !== null) channels.push(channel);
+  }
+  return channels;
+}

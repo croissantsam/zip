@@ -260,6 +260,10 @@
     "entry": "src/netinfo.ts"
   },
   {
+    "out": "src/sensors.js",
+    "entry": "src/sensors.ts"
+  },
+  {
     "out": "src/permissions.js",
     "entry": "src/permissions.ts"
   },

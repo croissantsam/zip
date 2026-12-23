@@ -116,8 +116,21 @@ runs promise jobs between steps and page network work advances.
   sends `pointerdown` and `mousedown`; a press on a draggable element starts a
   drag with a `DataTransfer` and sends `dragstart`; a move during a drag sends
   `dragenter` and `dragover`; and a release sends `pointerup`, `mouseup`, then
-  `drop` and `dragend` for a drag, or `click` for a plain press. A key action
-  sends `keydown` or `keyup`, and a pause does nothing. A frame document gets
+  `drop` and `dragend` for a drag, or `click` for a plain press.   A key action
+  sends `keydown` or `keyup` to the deep active element of the focused frame
+  chain (the iframe's child `document.activeElement`, not the iframe element),
+  and Tab/Shift+Tab run the sequential navigation of the realm that owns that
+  document. A pointer origin that is an iframe enters the frame document and
+  targets the deepest painted element there; every mouse, touch, key and drag
+  event is built with the constructor and `view` of the realm that dispatches
+  it. A drag keeps its source realm separate from the realm under the pointer:
+  `dragstart`, `drag`, `dragend` and the source side of `dragleave` go to the
+  source realm, and `dragenter`, `dragover` and `drop` go to the target realm.
+  Each action sets the canonical input capability record of its source (key
+  and mouse false/false, touch true/false, wheel false/true) on the top window
+  state under `currentInputCapabilities` for the duration of the action, so
+  trusted events and focus changes get `sourceCapabilities` in their realm.
+  A pause does nothing. A frame document gets
   a small driver from `src/runner.rs` with the same cookie commands, and its
   `delete_all_cookies` clears the cookies of the document path and of each
   parent path. The driver is added only to a frame document that loads

@@ -99,6 +99,42 @@ Zip is in development. These gaps are work in progress, not technical debt.
   suffix match. The pinned `hsts/` case checks only the third-party exemption;
   no WPT case exercises an actual upgrade or a top-level HSTS navigation.
 
+- Web Bluetooth (`bluetooth/`) has only the IDL surface and the opaque-origin
+  check: `navigator.bluetooth`, `Bluetooth`, `BluetoothDevice`,
+  `BluetoothUUID`, the GATT interfaces, `BluetoothAdvertisingEvent`,
+  `ValueEvent`, the two data maps and `BluetoothPermissionResult` exist in a
+  secure page or frame realm (except `BluetoothUUID` and
+  `BluetoothPermissionResult`, which every realm has). A CSP `sandbox`
+  directive without `allow-same-origin` marks the document opaque, and
+  `getDevices` and `requestDevice` then reject with `SecurityError`. The engine
+  has no radio, no simulated adapter and no BiDi test driver
+  (`test_driver.bidi.bluetooth`), so `getAvailability` answers `true`,
+  `getDevices` resolves with no device, `requestDevice` rejects every other
+  option set with `NotFoundError`, `referringDevice` and `gatt` stay `null`,
+  and every GATT operation rejects with `NotFoundError`. The `bluetooth/` score
+  counts only the two opaque-origin `.html` files; the 150 `.https.window.js`
+  files stay recorded failures until the harness gains the BiDi Bluetooth
+  commands, and the plan is
+  [`bluetooth-plan.md`](../plan/bluetooth-plan.md).
+
+- Generic Sensor and Proximity Sensor have only the IDL surface: `Sensor`,
+  `SensorErrorEvent`, `Accelerometer` and `ProximitySensor` exist in secure page
+  and frame realms, with the prototype chain, constructor checks and attribute
+  descriptors the `proximity/` and `generic-sensor/` IDL cases check, and
+  `navigator.permissions.query` accepts the four sensor permission names
+  (`accelerometer`, `gyroscope`, `magnetometer`, `ambient-light-sensor`). The
+  engine has no sensor source, no permission prompt and no permissions-policy
+  check, so `distance`, `max`, `near` and the accelerometer axes `x`, `y`, `z`
+  stay `null`, `activated` and `hasReading` stay `false`, `start()` and `stop()`
+  change nothing and no event fires. The harness has no virtual sensor backend
+  for `test_driver.create_virtual_sensor` and the other BiDi sensor commands,
+  and at the pinned revision `proximity/ProximitySensor.https.html` and
+  `proximity/ProximitySensor-iframe-access.https.html` call the
+  `generic-sensor` helpers with the old string signature, so both crash before
+  they register a test. They stay recorded failures. `Sensor`,
+  `SensorErrorEvent` and `Accelerometer` are not exposed in worker realms yet,
+  and `LinearAccelerationSensor` and `GravitySensor` do not exist.
+
 - Network Information (`navigator.connection` and `NetworkInformation`) answers
   fixed values (`type` `"unknown"`, `effectiveType` `"4g"`, `downlink` and
   `downlinkMax` `10`, `rtt` `50`, `saveData` `false`) because the engine has no
@@ -131,6 +167,18 @@ Zip is in development. These gaps are work in progress, not technical debt.
   realm pump on real time. The `webrtc/` interface tests that compose this
   transport under `RTCPeerConnection` stay in `webrtc/` and its expectation
   file.
+
+- `webrtc-priority/` passes its two test files (9 tests) through the minimal
+  `RTCPeerConnection` of `zip-js/src/webrtc/`. That object is limited to
+  loopback offer/answer signaling over private SDP lines
+  (`a=zip-encoding:`, `a=zip-datachannel:`), in-band data-channel configuration
+  and RTP sender parameters. It has no media transport, DTLS, SRTP, ICE
+  gathering on the peer connection, `pranswer`, renegotiation, rollback after an
+  answer or `RTCRtpSender.track`, and it has no WebIDL metadata for
+  `idlharness`. `RTCDataChannel.priority`, `RTCDataChannelInit.priority`,
+  `RTCRtpEncodingParameters.priority` (default `low`) and `networkPriority`
+  follow `webrtc-priority.idl`. The rest of `webrtc/` and the other WebRTC
+  extension areas keep their own expectation files and plans.
 - Every area with a run now has its own expectation file, so no top-level
   WPT area is left `Not run`.
 - `.worker.js` files, which need a worker runtime, and the variant `.sub.*`
@@ -184,3 +232,29 @@ Zip is in development. These gaps are work in progress, not technical debt.
   so the promise reaction in `js/builtins/Promise-incumbent-global.sub.html`
   still uses the realm that created the promise; the `postMessage` event
   `origin` now reports the caller realm instead of `targetOrigin`.
+
+- `input-device-capabilities/` passes its two document files and the IDL
+  script. The engine has no hardware input pipeline and no real device state:
+  `firesTouchEvents` and `pointerMovementScrolls` are fixed per input source by
+  the harness (keyboard and mouse `false`/`false`, touch `true`/`false`, wheel
+  `false`/`true`), and a script focus started without an input has
+  `sourceCapabilities` `null`. Each realm materializes its own
+  `InputDeviceCapabilities` wrapper from the shared canonical record of the
+  input, and an explicit `UIEventInit.sourceCapabilities` object is kept as
+  given. Frame-crossing Tab/Shift+Tab and drag and drop are simulated by the
+  WPT harness input driver, which dispatches each event in the realm of the
+  frame that owns it; the engine has no layout hit test across frames.
+
+- `media-capabilities/` passes its two document files and five script tests,
+  but the answers are fixed. The engine has no media decode stack and no
+  hardware query: `file` and `media-source` configurations report supported,
+  smooth and not power efficient, except for an HDR or color setting that the
+  VP9 codec string does not imply. `type: 'webrtc'` is answered from the shared
+  WebRTC codec list (`audio/opus`, `video/VP8`, `video/VP9`). Only
+  `org.w3.clearkey` is a known key system, and its `MediaKeySystemAccess` echoes
+  the requested `robustness` and `encryptionScheme` (`cenc`, `cbcs`,
+  `cbcs-1-9`) without any decryption. `requestMediaKeySystemAccess`, sessions
+  and real encrypted media stay in the `encrypted-media/` area. `window.screen`
+  is a `Screen` interface instance with constant 24-bit depths; it has no
+  `luminance` object, and no `ScreenLuminance` interface, because the pinned
+  `media-capabilities.idl` asks for no such member.

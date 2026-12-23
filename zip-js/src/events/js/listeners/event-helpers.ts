@@ -2,9 +2,19 @@ import { stateOf, noType } from './state';
 import type { EventState, EventInitDict } from './types';
 
 export function getter(object: object, name: PropertyKey, read: unknown) {
-  // A WebIDL attribute is enumerable on its prototype.
+  // A WebIDL attribute is enumerable on its prototype, and its getter has the
+  // name `get <attribute>`.
+  var getterFunction = read as () => unknown;
+  if (typeof name === 'string' && typeof getterFunction === 'function') {
+    try {
+      Object.defineProperty(getterFunction, 'name', {
+        value: 'get ' + name,
+        configurable: true,
+      });
+    } catch (error) {}
+  }
   Object.defineProperty(object, name, {
-    get: read as () => unknown,
+    get: getterFunction,
     configurable: true,
     enumerable: true,
   });

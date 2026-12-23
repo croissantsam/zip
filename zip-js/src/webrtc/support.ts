@@ -25,6 +25,53 @@ export function domError(name: string, message: string): DOMException {
   return new DOMException(message, name);
 }
 
+export type RTCPriorityType = 'very-low' | 'low' | 'medium' | 'high';
+
+const PRIORITY_TYPES = new Set(['very-low', 'low', 'medium', 'high']);
+
+// Converts one value to `RTCPriorityType`: the WebIDL enum conversion turns the
+// value into a string and rejects anything outside the four enum values.
+export function convertPriority(value: unknown, member: string): RTCPriorityType {
+  const text = String(value);
+  if (!PRIORITY_TYPES.has(text)) {
+    throw new TypeError(
+      `Failed to convert the '${member}' member: '${text}' is not a valid RTCPriorityType.`,
+    );
+  }
+  return text as RTCPriorityType;
+}
+
+export function convertOptionalPriority(
+  value: unknown,
+  member: string,
+): RTCPriorityType | undefined {
+  if (value === undefined) return undefined;
+  return convertPriority(value, member);
+}
+
+// Converts one value to an unsigned integer with the given maximum. Throws a
+// `TypeError` for fractions, negative numbers and values over the maximum.
+export function toUnsigned(value: unknown, maximum: number, member: string): number {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0 || Math.floor(number) !== number || number > maximum) {
+    throw new TypeError(
+      `Failed to convert the '${member}' member: the value is not an unsigned integer in range.`,
+    );
+  }
+  return number;
+}
+
+// Converts one value to a finite double.
+export function toDouble(value: unknown, member: string): number {
+  const number = Number(value);
+  if (!Number.isFinite(number)) {
+    throw new TypeError(
+      `Failed to convert the '${member}' member: the value is not a finite number.`,
+    );
+  }
+  return number;
+}
+
 export function installGlobal(name: string, value: unknown): void {
   Object.defineProperty(globalThis, name, {
     value: value,

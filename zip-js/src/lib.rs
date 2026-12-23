@@ -83,6 +83,7 @@ pub(crate) mod realm_local;
 mod region_capture;
 mod search_params;
 mod selection;
+mod sensors;
 mod serializer;
 mod services;
 mod session;

@@ -1,0 +1,302 @@
+# The proximity work plan
+
+This plan brings the `proximity/` area from its recorded baseline to its
+reachable 100 % of in-scope test files. The test rules stay in §16
+([`07-testing.md`](../07-testing.md)): the suite is the test, no upstream case
+changes, and every count comes from a run. The engine boundary stays in
+[`03-architecture.md`](../03-architecture.md): the sensor interfaces are realm
+state in `zip-js`; the shell and `zip-ffi` see nothing new.
+
+## Status
+
+Done on 2026-12-23 at pin `3d7a5a5`: phases 0, 1, 2 and 4. `zip-js/src/sensors.ts`
+installs `Sensor`, `SensorErrorEvent` and `ProximitySensor` in secure page and
+frame realms. `proximity/idlharness.https.window.js` passes 16/16 and
+`proximity/ProximitySensor_insecure_context.html` keeps passing; the area is
+2 pass, 1 fail, 0 skip. The two runtime sensor files stay blocked (upstream
+call-signature mismatch and no virtual sensor backend). The limit is in
+[`conformance/gaps.md`](../conformance/gaps.md).
+
+## Where proximity stands
+
+Taken from `target/wpt.proximity.results` and
+`tests/zip-expectations/wpt.proximity.expectations` at pin
+`3d7a5a5ccb0373abe7072dab20be08072ac99753` on 2026-12-22:
+
+- `proximity/` holds **3 in-scope test files**: **1 pass, 2 fail, 0 skip,
+  2 remaining** (0.0 % of all remaining).
+- `proximity/ProximitySensor_insecure_context.html` passes. It checks that
+  `ProximitySensor` is not in `window` outside a secure context; it passes
+  today because the interface does not exist at all.
+- `proximity/idlharness.https.window.js` fails: `16 tests, 2 passed,
+  14 failed`. It checks `proximity.idl` over `['generic-sensor', 'dom']`:
+  - `ProximitySensor : Sensor`, `[SecureContext, Exposed=Window]`;
+  - `constructor(optional SensorOptions sensorOptions = {})`;
+  - `readonly attribute double? distance`, `double? max`, `boolean? near`;
+  - `idl_array.add_objects({ ProximitySensor: ['new ProximitySensor();'] })`,
+    so the constructor must build a real object;
+  - the base interfaces `Sensor` and `SensorErrorEvent` from
+    `generic-sensor.idl`, because the harness also checks the included IDL.
+- `proximity/ProximitySensor.https.html` fails: `0 tests, 0 passed, 0 failed`.
+  The file crashes before it registers a test. It calls
+  `runGenericSensorTests('ProximitySensor', kReadings,
+  verifyProximitySensorReading, ['proximity'])`, but the current
+  `generic-sensor/generic-sensor-tests.js` takes a `sensorData` object, and
+  `validate_sensor_data` on a string throws `TypeError` ("Cannot use 'in'
+  operator"). The test also depends on
+  `test_driver.bidi.permissions.set_permission(...)`,
+  `test_driver.create_virtual_sensor(...)`,
+  `test_driver.update_virtual_sensor(...)` and
+  `test_driver.get_virtual_sensor_information(...)`.
+- `proximity/ProximitySensor-iframe-access.https.html` fails: `0 tests, 0
+  passed, 0 failed`. It calls
+  `run_generic_sensor_iframe_tests('ProximitySensor')`, and
+  `validate_reading_data(undefined)` reads `readingData.readings` and throws.
+  It also depends on the same virtual-sensor driver and on a cross-origin
+  HTTPS iframe.
+- The spec is `https://w3c.github.io/proximity/` (`META.yml`).
+- `proximity` runs through `tests/tools/run-longtail.sh` and
+  `tests/tools/run-subdir.sh` (`tests/tools/longtail-areas.txt`, 20 second
+  per-file limit).
+- Related: `generic-sensor/` has 2 failing files
+  (`SensorErrorEvent-constructor.https.html` and
+  `generic-sensor-permission.https.html`) and its `idlharness` fails 34 of 36.
+  The `Sensor` and `SensorErrorEvent` interfaces this plan adds are shared
+  with that area. Do not change the `generic-sensor` expectation file or
+  record page unless its own run moves; it is an extra gate, not part of this
+  area's score.
+
+What the engine already has:
+
+- Every page and frame realm has an `EventTarget` with `addEventListener`,
+  `removeEventListener` and `dispatchEvent`.
+- The harness serves `.https.` files over its HTTPS listener, so
+  `isSecureContext` is true for the `.https.` cases and false for the
+  insecure-context case.
+- A secure-context gate exists in `zip-js` (`isSecureContext` from
+  `mixed.ts`), used by other `[SecureContext]` interfaces such as
+  `EyeDropper` and `PaymentRequest`.
+- `zip-js/src/netinfo.ts` is the current template for a small interface module
+  with an illegal constructor, an event-handler accessor, prototype getters
+  and a `hide_interfaces` entry.
+- The harness has a `test_driver` shim, but no virtual sensor backend: there
+  is no `create_virtual_sensor`, `update_virtual_sensor` or BiDi permission
+  command.
+
+What the engine is missing:
+
+- **No Generic Sensor base interfaces.** `globalThis.Sensor`,
+  `globalThis.SensorErrorEvent` and their prototypes do not exist, and no
+  realm installs them.
+- **No `ProximitySensor` interface** and no `distance`, `max` or `near`
+  attributes.
+- **No virtual sensor backend in the harness**, so the two runtime sensor
+  files cannot pass even with the interface in place.
+
+## Decisions, before any code
+
+1. **Model the IDL surface, not test stubs.** Add the `Sensor` base interface
+   and `SensorErrorEvent`, then `ProximitySensor : Sensor`, each with the
+   prototype chain, `Symbol.toStringTag`, illegal-constructor rules where the
+   IDL has no constructor, constructor `name`/`length`, and attribute
+   descriptors that the IDL harness expects.
+2. **Gate on the secure context.** `ProximitySensor`, `Sensor` and
+   `SensorErrorEvent` are `[SecureContext]`. Install them only when
+   `isSecureContext === true`, so `ProximitySensor_insecure_context.html` keeps
+   passing for the right reason.
+3. **No hardware, no permissions store, no reading source.** The engine has
+   no proximity sensor and no permission prompt. `new ProximitySensor()` builds
+   a valid object; `distance`, `max` and `near` are `null` until a reading
+   exists. `start()` and `stop()` change `activated` only as far as the spec
+   requires for an object with no platform sensor. Do not invent readings,
+   error events or a permission prompt. Document the limit in
+   `docs/conformance/gaps.md`.
+4. **Do not fake the virtual-sensor driver.** `test_driver.create_virtual_sensor`
+   and `test_driver.update_virtual_sensor` exist to drive a real sensor
+   abstraction. A test-only stub in the harness would hide the missing
+   platform sensor and would not cover the spec behavior (frequency capping,
+   shared platform sensor, visibility stashing, iframe permissions policy). The
+   two runtime files stay recorded failures until a virtual sensor backend is
+   built with its own plan. The IDL surface is still the right first step,
+   because it is spec-correct and it is what `idlharness` checks.
+5. **The two runtime files are broken upstream at this pin, independently of
+   the engine.** Their call signatures do not match the current
+   `generic-sensor-tests.js` and `generic-sensor-iframe-tests.sub.js`. Never
+   edit `tests/wpt`; record the reason in the expectation file and in
+   `docs/conformance/gaps.md`. Check the failure detail in Phase 0 to confirm
+   the exact exception before writing the reason.
+6. **Keep the runtime change in `zip-js` only.** No `zip-net`, `zip-engine`,
+   `zip-ffi` or `zip-shell` change is needed. No brick under `third-party/`
+   is involved.
+7. **Respect module install order.** Follow the feature-module contract in
+   `zip-js/src/lib.rs` and `zip-js/agents/script-modules.md`: one small
+   fragment module installed in page and frame realms after the event and
+   secure-context setup, its bundle added to `scripts/bundles.json`, then
+   `npm run build` and `npm run verify`. Add each new interface name to the
+   `hide_interfaces` list.
+
+## Phase 0: a fresh baseline
+
+No behavior change. Only honest numbers and the first failure messages.
+
+- Run `tests/tools/run-subdir.sh proximity` (or
+  `cargo run -p zip-wpt-harness -- proximity --out
+  target/wpt.proximity.results --timeout 20 --details`), record wall time, and
+  compare with `tests/zip-expectations/wpt.proximity.expectations` using
+  `--complete`.
+- Capture the first exception of each failing file with `--details`:
+  `idlharness.https.window.js` failures by missing interface, and the exact
+  `TypeError` thrown in each of the two runtime files.
+- Gate: `zip-conformance compare --complete` is green on the baseline and the
+  two fast suites (`url/`, html5lib) stay green.
+
+## Phase 1: the Generic Sensor base interfaces
+
+- Add a `zip-js` feature module that installs, only in secure contexts:
+  - `Sensor`, an `EventTarget` subclass with an illegal constructor,
+    `activated`, `hasReading`, `timestamp` read-only accessors,
+    `start()` and `stop()` methods, and the `onreading`, `onactivate`,
+    `onerror` event-handler accessors;
+  - `SensorErrorEvent`, a `constructor(type, init)` event class with
+    `readonly attribute DOMException error`, validated against
+    `SensorErrorEventInit`.
+  - the `SensorOptions` dictionary is IDL only and adds no global.
+- In an insecure context, neither `Sensor` nor `SensorErrorEvent` is a global.
+- Gate: the `generic-sensor/idlharness.https.window.js` failure count drops
+  for the Generic Sensor part, and `generic-sensor/SensorErrorEvent-constructor.https.html`
+  is re-checked as an extra gate (it should pass 2/2; do not update its
+  expectation file in this plan unless the whole area is re-run and recorded).
+- Gate: `proximity/ProximitySensor_insecure_context.html` still passes.
+
+## Phase 2: `ProximitySensor`
+
+- Add `ProximitySensor : Sensor` in a `zip-js` module, secure-context only:
+  - constructor `(optional SensorOptions sensorOptions = {})`, with
+    `name = "ProximitySensor"` and `length = 0`, that builds a real object
+    with the `ProximitySensor.prototype` and `Sensor.prototype` chain;
+  - invalid `frequency` values (`'invalid'`, `NaN`, `Infinity`, `-Infinity`,
+    `{}`) throw `TypeError`, matching `SensorOptions` conversion and the
+    `generic-sensor-tests.js` case;
+  - `distance`, `max`, `near` as read-only prototype getters returning `null`
+    until a reading exists;
+  - `Symbol.toStringTag` `"ProximitySensor"`.
+- Add `"Sensor"`, `"SensorErrorEvent"` and `"ProximitySensor"` to
+  `hide_interfaces`.
+- Gate: `proximity/idlharness.https.window.js` passes whole (16/16). Fix every
+  remaining assertion against the IDL, not by test-specific stubs. Expect the
+  work to be in the prototype chain, the constructor shape, the nullable
+  attribute types and the `[SecureContext, Exposed=Window]` exposure.
+- Gate: run `generic-sensor/idlharness.https.window.js` once as an extra
+  check and report its count; do not claim a worker test.
+- Gate: the whole `proximity` scope, compared with `--complete`.
+
+## Phase 3: the runtime sensor files (blocked)
+
+This phase is not started by this plan. It is listed so the next agent knows
+the boundary.
+
+- `ProximitySensor.https.html` and `ProximitySensor-iframe-access.https.html`
+  need a virtual sensor backend in `tests/tools/wpt-harness` (permission state
+  and virtual sensor commands backed by a mock sensor that feeds the realm)
+  and a fix upstream for the call-signature mismatch. Editing `tests/wpt` is
+  forbidden, so the second part cannot be done here.
+- Write a separate plan for the virtual sensor backend if the harness is to
+  gain it. Until then both files keep a `fail` line whose reason states:
+  - the upstream test calls the generic-sensor helpers with the old string
+    signature;
+  - the harness has no virtual sensor backend.
+- Do not add a test-only `test_driver` stub to make the file exit early with
+  a passing state.
+
+## Phase 4: record and completion
+
+- After the full `proximity` run, the area has **2 pass, 1 fail, 0 skip, 1
+  remaining**. Remove the `idlharness` `fail` line from
+  `tests/zip-expectations/wpt.proximity.expectations` and keep the two
+  runtime lines with an updated reason (tests and counts from the fresh run).
+- Regenerate `docs/conformance/proximity.md` from the fresh run with
+  `tests/tools/conformance-pages.py`, and update the global table in
+  `docs/conformance/README.md` only if the whole-suite score moves (one
+  document file moves it; take the numbers from the run).
+- Update the `zip-js` topic file that owns interfaces and secure-context
+  exposure, plus `agents/script-modules.md` for the new module and its install
+  order.
+- Record the real limitations in `docs/conformance/gaps.md`: no proximity
+  sensor source, no reading, no permission prompt, and no virtual sensor
+  backend in the harness; the two runtime files stay blocked with the
+  upstream call-signature mismatch.
+- Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets
+  -- -D warnings`, `npm run verify` in `zip-js/`, the two fast suites and the
+  `proximity` scope compare.
+- Gate: workspace checks green, fast suites green, and no upstream case
+  edited.
+
+## Work order
+
+| Step | Gate (run before and after) | Expected gain |
+|---|---|---|
+| 0. Fresh baseline | `proximity` scope run and compare with `--details` | exact counts and first failure messages recorded |
+| 1. `Sensor` and `SensorErrorEvent` | `generic-sensor` IDL checks, `SensorErrorEvent` constructor, insecure context | base IDL surface present |
+| 2. `ProximitySensor` | `proximity/idlharness.https.window.js` | 16/16 tests pass |
+| 3. Runtime files | blocked: upstream call-signature mismatch, no virtual sensor backend | reason recorded, no gain yet |
+| 4. Record sync | whole `proximity` run and compare | 2 pass, 1 fail; gaps recorded |
+
+Every step follows the same ritual as the other areas: the filtered run before
+the change is the failing test (§16), then the touched crate's checks
+(`cargo fmt --check`, `cargo clippy -p zip-js --all-targets -- -D warnings`,
+the `zip-js` TypeScript build and verify), the area compare, and the
+expectation file and record updated in the same change. The two fast suites
+stay green before every commit.
+
+## Risks
+
+- **Imitating a sensor with constants.** The IDL harness only checks the
+  surface, and the runtime files cannot run. Returning made-up readings or
+  firing `activate`/`reading` events would be speculative and untested. Keep
+  the attributes `null` and `activated` false and record the gap.
+- **Installing in insecure contexts.** The insecure-context file passes today
+  because the interface is absent. Adding `ProximitySensor` unconditionally
+  would break that file. Gate on `isSecureContext`.
+- **Using `Sensor` in a worker.** The IDL is `Exposed=(DedicatedWorker,
+  Window)`, but the harness does not run a worker case for this area. Decide
+  by reading the worker install code whether worker exposure is cheap and
+  correct; do not claim a worker test passed.
+- **Touching the `generic-sensor` area.** Its `idlharness` also includes
+  `Accelerometer`, which this plan does not add. Its expectation file and
+  record page must not move unless its full area run moves. Use it only as a
+  check.
+- **Faking the virtual sensor driver.** A permissive `test_driver` stub that
+  resolves sensor commands would turn real failures into hidden passes and
+  could affect `generic-sensor` and other sensor areas. Keep the backend out
+  of this plan.
+- **Upstream test mismatch.** The two runtime files do not match the helper
+  signatures at this pin. Confirm the exact exception in Phase 0 and state it
+  in the expectation reason; never patch the test.
+
+## Done when
+
+- `zip-conformance compare --complete` is green for `proximity/` with
+  `idlharness.https.window.js` and `ProximitySensor_insecure_context.html`
+  passing whole, and the two runtime files staying as recorded failures with
+  the updated reason (2 pass, 1 fail, 0 skip).
+- `docs/conformance/proximity.md` and the global table carry counts from the
+  fresh run, and `tests/zip-expectations/wpt.proximity.expectations` matches.
+- `zip-js` invariants and `docs/conformance/gaps.md` state the missing sensor
+  source, the missing permissions prompt and the missing virtual sensor
+  backend.
+- Workspace checks, the `zip-js` build and verify, and the two fast suites
+  pass, and no upstream case was edited.
+
+## Not this plan
+
+- A virtual sensor backend in `tests/tools/wpt-harness`, the WebDriver BiDi
+  permission and virtual sensor commands, and the reading pipeline (frequency
+  capping, shared platform sensor, visibility stashing, iframe permissions
+  policy): needs its own plan and a real mock sensor source.
+- Real hardware proximity data, a permission prompt or a permissions store
+  change: no pinned WPT case can run here and the engine has no host sensor.
+- The other generic sensor interfaces (`Accelerometer`, `Gyroscope`,
+  `AmbientLightSensor`, orientation sensors) and the `generic-sensor/` record:
+  only regression checks when shared `Sensor` code changes.
+- Any brick under `third-party/`, the engine or the shell: this needs only the
+  page JavaScript surface.

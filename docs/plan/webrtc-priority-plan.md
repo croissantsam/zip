@@ -1,5 +1,11 @@
 # The WebRTC Priority Control work plan
 
+Status: phases 0 to 5 are done on 2026-12-23 at pin `3d7a5a5`. The area passes
+both test files (9 tests), the expectation file has no `fail` line, and the
+record pages come from the run. The deliberate limits of the minimal
+`RTCPeerConnection` are recorded in [`conformance/gaps.md`](../conformance/gaps.md)
+and [`zip-js/agents/webrtc.md`](../../zip-js/agents/webrtc.md).
+
 This plan brings the `webrtc-priority/` area from its recorded baseline to 100 %
 of its in-scope test files. The test rules stay in §16
 ([`07-testing.md`](../07-testing.md)): the suite is the test, no upstream case

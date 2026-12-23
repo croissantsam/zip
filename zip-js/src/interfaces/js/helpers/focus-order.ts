@@ -12,6 +12,7 @@ import type { Doc } from './core-types';
 import { plainGet, plainHas } from './core-types';
 import { inputType } from './focus-inert';
 import { focusgroupTokens, hasNativeDirectionalInput } from './focusgroup-model';
+import { windowState } from '../../../shared/window-state';
 
 interface Entry {
   node: El;
@@ -644,6 +645,37 @@ function adjacentFocusable(
   return null;
 }
 
+// Leaves a frame document for its parent when the sequential order of the
+// frame runs out in that direction. The parent's active element is the frame
+// element, so the parent's own order continues from the frame's position.
+function leaveFrame(document_: El, active: El | null, backward: boolean): boolean {
+  var view = (
+    document_ as unknown as {
+      defaultView?: {
+        frameElement?: El | null;
+        parent?: unknown;
+      } | null;
+    }
+  ).defaultView;
+  if (view === null || view === undefined) return false;
+  var frame = view.frameElement;
+  if (frame === null || frame === undefined) return false;
+  var parentView = view.parent;
+  if (parentView === null || parentView === undefined || parentView === view) return false;
+  var parentDocument = frame.ownerDocument;
+  if (parentDocument === null || parentDocument === undefined) return false;
+  var navigate = windowState(parentView)['sequentialFocusNavigation'];
+  if (typeof navigate !== 'function') return false;
+  if (active !== null && active !== undefined) {
+    var setFocus = windowState(globalThis)['setFocus'];
+    if (typeof setFocus === 'function') {
+      (setFocus as (...args: unknown[]) => unknown)(active, false);
+    }
+  }
+  (navigate as (...args: unknown[]) => unknown)(parentDocument, backward);
+  return true;
+}
+
 export function moveSequentialFocus(document_: El, backward: boolean): void {
   var active = activeOf(document_ as unknown as Doc) as unknown as El | null | undefined;
   var activeOwner: GroupEntry | null = null;
@@ -707,6 +739,15 @@ export function moveSequentialFocus(document_: El, backward: boolean): void {
       break;
     }
   }
+  if (
+    active !== null &&
+    active !== undefined &&
+    active.nodeType === 1 &&
+    ((backward && index === 0) || (!backward && index === list.length - 1)) &&
+    leaveFrame(document_, active, backward)
+  ) {
+    return;
+  }
   if (index < 0 && active !== null && active !== undefined && active.nodeType === 1) {
     var scopes = excludedScopeOrders(active);
     for (var sc = 0; sc < scopes.length; sc++) {
@@ -765,5 +806,5 @@ export function moveSequentialFocus(document_: El, backward: boolean): void {
       if (next === null) next = list[0]!.node;
     }
   }
-  if (next !== null && next !== active) focusElementCore(next);
+  if (next !== null && next !== active) focusElementCore(next, backward);
 }

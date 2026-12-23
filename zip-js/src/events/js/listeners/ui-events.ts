@@ -11,7 +11,21 @@ import {
 } from './event-helpers';
 import { Event } from './event';
 import { states, stateOf, noType } from './state';
+import { capabilitiesWrapper, isInputDeviceCapabilities } from './input-device-capabilities';
 import type { EventState, EventInitDict, EventMethodHost, TouchListLike } from './types';
+
+// Converts `UIEventInit.sourceCapabilities`: a nullable interface value that
+// accepts an InputDeviceCapabilities of any realm.
+function sourceCapabilitiesMember(init: EventInitDict): unknown {
+  var value = init['sourceCapabilities'];
+  if (value === undefined || value === null) return null;
+  if (!isInputDeviceCapabilities(value)) {
+    throw new TypeError(
+      "Failed to construct: member sourceCapabilities is not of type 'InputDeviceCapabilities'.",
+    );
+  }
+  return value;
+}
 
 export function CustomEvent(this: object, type: unknown, eventInitDict?: EventInitDict | null) {
   if (arguments.length < 1) throw noType('CustomEvent');
@@ -35,11 +49,19 @@ export function UIEvent(this: object, type: unknown, eventInitDict: unknown) {
   var state = states.get(this)!;
   state.view = windowMember(init);
   state.detail = numberMember(init, 'detail');
+  state.sourceCapabilities = sourceCapabilitiesMember(init);
 }
 
 UIEvent.prototype = Object.create(Event.prototype);
 getter(UIEvent.prototype, 'view', field('view'));
 getter(UIEvent.prototype, 'detail', field('detail'));
+getter(UIEvent.prototype, 'sourceCapabilities', function (this: object) {
+  var state = stateOf(this);
+  if (state.sourceCapabilitiesToken !== undefined) {
+    return capabilitiesWrapper(state.sourceCapabilitiesToken);
+  }
+  return state.sourceCapabilities === undefined ? null : state.sourceCapabilities;
+});
 UIEvent.prototype.getModifierState = function (key: unknown) {
   var state = stateOf(this);
   var name = String(key) + 'Key';
@@ -97,6 +119,52 @@ MouseEvent.prototype = Object.create(UIEvent.prototype);
 ].forEach(function (name) {
   getter(MouseEvent.prototype, name, field(name));
 });
+MouseEvent.prototype.getModifierState = UIEvent.prototype.getModifierState;
+
+export function DragEvent(this: object, type: unknown, eventInitDict: unknown) {
+  if (!(this instanceof DragEvent)) {
+    throw new TypeError("Failed to construct 'DragEvent': constructor requires 'new'.");
+  }
+  if (arguments.length < 1) throw noType('DragEvent');
+  var init = dictionary(eventInitDict);
+  MouseEvent.call(this, type, init);
+  var dataTransfer = init['dataTransfer'];
+  if (dataTransfer === undefined || dataTransfer === null) {
+    states.get(this)!.dataTransfer = null;
+    return;
+  }
+  var isTransfer =
+    typeof dataTransfer === 'object' &&
+    (Object.prototype.toString.call(dataTransfer) === '[object DataTransfer]' ||
+      (typeof globalThis.DataTransfer === 'function' &&
+        dataTransfer instanceof globalThis.DataTransfer));
+  if (!isTransfer) {
+    throw new TypeError(
+      "Failed to construct 'DragEvent': member dataTransfer is not of type 'DataTransfer'.",
+    );
+  }
+  states.get(this)!.dataTransfer = dataTransfer;
+}
+
+DragEvent.prototype = Object.create(MouseEvent.prototype);
+getter(DragEvent.prototype, 'dataTransfer', field('dataTransfer'));
+Object.defineProperty(DragEvent.prototype, 'constructor', {
+  value: DragEvent,
+  writable: true,
+  configurable: true,
+});
+Object.defineProperty(DragEvent.prototype, Symbol.toStringTag, {
+  value: 'DragEvent',
+  configurable: true,
+});
+Object.defineProperty(DragEvent, 'length', { value: 1, configurable: true });
+Object.defineProperty(DragEvent, 'prototype', {
+  value: DragEvent.prototype,
+  writable: false,
+  enumerable: false,
+  configurable: false,
+});
+
 MouseEvent.prototype.getModifierState = UIEvent.prototype.getModifierState;
 
 export function WheelEvent(this: object, type: unknown, eventInitDict: unknown) {
@@ -273,6 +341,7 @@ TouchEvent.prototype = Object.create(UIEvent.prototype);
   ['UIEvent', UIEvent],
   ['FocusEvent', FocusEvent],
   ['MouseEvent', MouseEvent],
+  ['DragEvent', DragEvent],
   ['WheelEvent', WheelEvent],
   ['KeyboardEvent', KeyboardEvent],
   ['CompositionEvent', CompositionEvent],

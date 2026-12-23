@@ -769,7 +769,10 @@
   // The pointer state of one action source: where it is, what it holds and the
   // drag it started.
   function pointerState() {
-    return { x: 0, y: 0, target: null, buttons: 0, drag: null };
+    return {
+      x: 0, y: 0, target: null, targetRealm: globalThis,
+      targetDocument: globalThis.document, buttons: 0, drag: null
+    };
   }
 
   // The center of an element. The bindings lay nothing out, so every rectangle
@@ -784,20 +787,94 @@
   // Marks an event the harness sends as trusted: the input pipeline of a
   // browser makes the events it dispatches trusted, and a trusted wheel or
   // touch event is not cancelable when a passive listener sits on its path.
-  function trusted(event) {
+  function trusted(event, capabilities) {
     if (typeof windowState(globalThis).trustEvent === 'function') {
-      try { windowState(globalThis).trustEvent(event); } catch (error) {}
+      var record = capabilities === undefined
+        ? windowState(globalThis).currentInputCapabilities : capabilities;
+      try { windowState(globalThis).trustEvent(event, record); } catch (error) {}
     }
     return event;
   }
 
-  function mouseEvent(type, x, y, button, buttons) {
+  // The canonical record of one input source, created in the page realm and
+  // shared by every event the source produces in any frame.
+  function inputCapabilitiesRecord(firesTouchEvents, pointerMovementScrolls) {
+    var make = windowState(globalThis).inputCapabilitiesRecord;
+    if (typeof make !== 'function') return null;
+    try {
+      return make(firesTouchEvents === true, pointerMovementScrolls === true);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // The input source of the action that runs now. A focus change started by
+  // the action reads the same record in whichever realm it runs.
+  function withInputCapabilities(record, run) {
+    var state = windowState(globalThis);
+    var previous = state.currentInputCapabilities;
+    if (record !== null && record !== undefined) state.currentInputCapabilities = record;
+    try {
+      return run();
+    } finally {
+      state.currentInputCapabilities = previous;
+    }
+  }
+
+  // The active element of the deepest focused frame, with the realm and
+  // document that own it. A focused iframe holds its child document's active
+  // element, so a key event goes there, as a browser sends it.
+  function deepActiveTarget() {
+    var realm = globalThis;
+    var doc = globalThis.document;
+    var active = doc === null || doc === undefined ? null : doc.activeElement;
+    var guard = 0;
+    while (active !== null && active !== undefined && active.localName === 'iframe' &&
+        guard < 16) {
+      guard += 1;
+      var view = null;
+      try { view = active.contentWindow; } catch (error) {}
+      if (view === null || view === undefined || typeof view !== 'object') break;
+      var childDocument = null;
+      try { childDocument = view.document; } catch (error) {}
+      if (childDocument === null || childDocument === undefined) break;
+      var childActive = childDocument.activeElement;
+      if (childActive === null || childActive === undefined ||
+          childActive === childDocument.body ||
+          childActive === childDocument.documentElement) break;
+      realm = view;
+      doc = childDocument;
+      active = childActive;
+    }
+    return {realm: realm, document: doc, target: active};
+  }
+
+  // A keyboard event of the realm that owns the focused document. It carries
+  // `view` of that realm and the keyboard input source.
+  function keyboardEventFor(realm, type, key, capabilities) {
+    var init = {bubbles: true, cancelable: true, composed: true, key: key};
+    if (realm !== null && realm !== undefined && realm.window === realm) {
+      init.view = realm;
+    }
+    if (realm !== null && realm !== undefined && typeof realm.KeyboardEvent === 'function') {
+      try {
+        return trusted(new realm.KeyboardEvent(type, init), capabilities);
+      } catch (error) {}
+    }
+    var event = trusted(new HarnessEvent(type, {bubbles: true, cancelable: true, composed: true}), capabilities);
+    try { Object.defineProperty(event, 'key', {value: key}); } catch (error) {}
+    return event;
+  }
+
+  function mouseEvent(type, x, y, button, buttons, realm) {
+    var viewRealm = realm === null || realm === undefined ? globalThis : realm;
     var init = {
       bubbles: true, cancelable: true, composed: true,
       clientX: x, clientY: y, button: button, buttons: buttons
     };
-    if (typeof globalThis.MouseEvent === 'function') {
-      try { return trusted(new globalThis.MouseEvent(type, init)); } catch (error) {}
+    if (viewRealm.window === viewRealm) init.view = viewRealm;
+    if (typeof viewRealm.MouseEvent === 'function') {
+      try { return trusted(new viewRealm.MouseEvent(type, init)); } catch (error) {}
     }
     return trusted(new HarnessEvent(type, {bubbles: true, cancelable: true}));
   }
@@ -810,8 +887,7 @@
     script: true, style: true, link: true, meta: true, title: true,
     head: true, template: true, noscript: true, base: true
   };
-  function elementUnderPoint(x, y) {
-    var doc = globalThis.document;
+  function elementUnderPointIn(doc, x, y) {
     if (doc !== null && doc !== undefined && typeof doc.querySelectorAll === 'function') {
       var all = doc.querySelectorAll('*');
       if (all !== null && all !== undefined) {
@@ -830,6 +906,78 @@
       return doc.elementFromPoint(x, y);
     }
     return doc === null || doc === undefined ? null : doc.body;
+  }
+
+  function elementUnderPoint(x, y) {
+    return elementUnderPointIn(globalThis.document, x, y);
+  }
+
+  // The realm (window) of a document and of an element.
+  function realmOfDocument(doc) {
+    if (doc === null || doc === undefined) return globalThis;
+    try {
+      var view = doc.defaultView;
+      if (view !== null && view !== undefined && typeof view === 'object') {
+        return view;
+      }
+    } catch (error) {}
+    return globalThis;
+  }
+
+  function realmOfElement(element) {
+    if (element === null || element === undefined) return globalThis;
+    var doc = null;
+    try { doc = element.ownerDocument; } catch (error) {}
+    return realmOfDocument(doc);
+  }
+
+  // Resolves a pointer origin to the realm, document and element under the
+  // point. An origin that is an iframe enters the document of that frame, as
+  // a browser hit-tests the point in the child document.
+  function resolvePointerTarget(origin, x, y) {
+    if (origin !== null && origin !== undefined && typeof origin === 'object' &&
+        origin.nodeType === 1) {
+      var center = centerOf(origin);
+      var px = center[0] + (typeof x === 'number' && isFinite(x) ? x : 0);
+      var py = center[1] + (typeof y === 'number' && isFinite(y) ? y : 0);
+      if (origin.localName === 'iframe' || origin.localName === 'frame' ||
+          origin.localName === 'object' || origin.localName === 'embed') {
+        var view = null;
+        try { view = origin.contentWindow; } catch (error) {}
+        var childDocument = null;
+        try { childDocument = view === null || view === undefined ? null : view.document; } catch (error) {}
+        if (view !== null && view !== undefined && childDocument !== null &&
+            childDocument !== undefined) {
+          return {
+            realm: view, document: childDocument,
+            target: elementUnderPointIn(childDocument, px, py) || childDocument.body,
+            x: px, y: py
+          };
+        }
+      }
+      var originDoc = null;
+      try { originDoc = origin.ownerDocument; } catch (error) {}
+      var realm = realmOfDocument(originDoc);
+      var target = origin;
+      if (originDoc !== null && originDoc !== undefined &&
+          typeof originDoc.elementFromPoint === 'function') {
+        var hit = originDoc.elementFromPoint(px, py);
+        if (hit !== null && hit !== undefined &&
+            hit.namespaceURI === 'http://www.w3.org/2000/svg' &&
+            typeof target.contains === 'function' && target.contains(hit)) {
+          target = hit;
+        }
+      }
+      return {realm: realm, document: originDoc, target: target, x: px, y: py};
+    }
+    if (typeof x === 'number' && typeof y === 'number') {
+      var doc = globalThis.document;
+      var found = doc !== null && doc !== undefined &&
+        typeof doc.elementFromPoint === 'function'
+        ? doc.elementFromPoint(x, y) : elementUnderPointIn(doc, x, y);
+      return {realm: globalThis, document: doc, target: found, x: x, y: y};
+    }
+    return null;
   }
 
   function wheelEvent(type, x, y, deltaX, deltaY) {
@@ -863,17 +1011,30 @@
     return trusted(event);
   }
 
-  function dragEvent(type, dataTransfer) {
+  function dragEvent(type, dataTransfer, realm) {
+    var viewRealm = realm === null || realm === undefined ? globalThis : realm;
+    var init = {
+      bubbles: true, cancelable: true, composed: true,
+      dataTransfer: dataTransfer
+    };
+    if (viewRealm.window === viewRealm) init.view = viewRealm;
+    if (typeof viewRealm.DragEvent === 'function') {
+      try { return trusted(new viewRealm.DragEvent(type, init)); } catch (error) {}
+    }
+    if (typeof viewRealm.MouseEvent === 'function') {
+      try { return trusted(new viewRealm.MouseEvent(type, init)); } catch (error) {}
+    }
     var event = new HarnessEvent(type, {bubbles: true, cancelable: true});
     try {
       Object.defineProperty(event, 'dataTransfer', {value: dataTransfer});
     } catch (error) {}
-    return event;
+    return trusted(event);
   }
 
-  function newDataTransfer() {
-    if (typeof globalThis.DataTransfer === 'function') {
-      try { return new globalThis.DataTransfer(); } catch (error) {}
+  function newDataTransfer(realm) {
+    var viewRealm = realm === null || realm === undefined ? globalThis : realm;
+    if (typeof viewRealm.DataTransfer === 'function') {
+      try { return new viewRealm.DataTransfer(); } catch (error) {}
     }
     return {
       dropEffect: 'none', effectAllowed: 'uninitialized', types: [], files: [],
@@ -931,11 +1092,18 @@
       for (var i = 0; i < sources.length; i += 1) {
         var action = sources[i].actions[tick];
         if (action === null || action === undefined) continue;
-        if (sources[i].type === 'wheel') {
-          runWheelAction(sources[i].pointer, action);
-        } else {
-          runAction(sources[i].pointer, action, sources[i].pointerType);
-        }
+        var actionRecord = sources[i].type === 'wheel'
+          ? inputCapabilitiesRecord(false, true)
+          : (sources[i].type === 'pointer' && sources[i].pointerType === 'touch'
+            ? inputCapabilitiesRecord(true, false)
+            : inputCapabilitiesRecord(false, false));
+        withInputCapabilities(actionRecord, function () {
+          if (sources[i].type === 'wheel') {
+            runWheelAction(sources[i].pointer, action);
+          } else {
+            runAction(sources[i].pointer, action, sources[i].pointerType);
+          }
+        });
       }
     }
     // Most cases assert right after the command returns, so most sequences
@@ -998,47 +1166,40 @@
 
   function runAction(pointer, action, pointerType) {
     if (action.type === 'pointerMove') {
+      var resolved = resolvePointerTarget(action.origin, action.x, action.y);
       var target = pointer.target;
-      if (action.origin !== null && typeof action.origin === 'object' &&
-          action.origin.nodeType === 1) {
-        target = action.origin;
-        var center = centerOf(target);
-        pointer.x = center[0] + (typeof action.x === 'number' && isFinite(action.x) ? action.x : 0);
-        pointer.y = center[1] + (typeof action.y === 'number' && isFinite(action.y) ? action.y : 0);
-        if (typeof document.elementFromPoint === 'function') {
-          var originHit = document.elementFromPoint(pointer.x, pointer.y);
-          if (originHit !== null && originHit !== undefined &&
-              originHit.namespaceURI === 'http://www.w3.org/2000/svg' &&
-              typeof target.contains === 'function' && target.contains(originHit)) {
-            target = originHit;
-          }
-        }
-      } else if (typeof action.x === 'number' && typeof action.y === 'number') {
-        pointer.x = action.x;
-        pointer.y = action.y;
-        if (typeof document.elementFromPoint === 'function') {
-          target = document.elementFromPoint(pointer.x, pointer.y);
-        }
+      var targetRealm = pointer.targetRealm || globalThis;
+      var targetDocument = pointer.targetDocument || globalThis.document;
+      if (resolved !== null) {
+        target = resolved.target;
+        targetRealm = resolved.realm;
+        targetDocument = resolved.document;
+        pointer.x = resolved.x;
+        pointer.y = resolved.y;
       }
       if (target !== null && target !== undefined) {
         if (pointer.target !== target) {
           if (pointer.target !== null && pointer.target !== undefined) {
-            dispatch(pointer.target, mouseEvent('mouseout', pointer.x, pointer.y, -1, pointer.buttons));
+            dispatch(pointer.target, mouseEvent('mouseout', pointer.x, pointer.y, -1, pointer.buttons, pointer.targetRealm || globalThis));
           }
-          dispatch(target, mouseEvent('mouseover', pointer.x, pointer.y, -1, pointer.buttons));
+          dispatch(target, mouseEvent('mouseover', pointer.x, pointer.y, -1, pointer.buttons, targetRealm));
         }
         if (pointer.drag !== null && pointer.drag.target !== target) {
-          dispatch(pointer.drag.target, dragEvent('dragleave', pointer.drag.data));
-          dispatch(target, dragEvent('dragenter', pointer.drag.data));
+          dispatch(pointer.drag.target, dragEvent('dragleave', pointer.drag.data, pointer.drag.targetRealm || globalThis));
+          dispatch(target, dragEvent('dragenter', pointer.drag.data, targetRealm));
           pointer.drag.target = target;
+          pointer.drag.targetRealm = targetRealm;
+          pointer.drag.targetDocument = targetDocument;
         }
-        dispatch(target, mouseEvent('pointermove', pointer.x, pointer.y, -1, pointer.buttons));
-        dispatch(target, mouseEvent('mousemove', pointer.x, pointer.y, -1, pointer.buttons));
+        dispatch(target, mouseEvent('pointermove', pointer.x, pointer.y, -1, pointer.buttons, targetRealm));
+        dispatch(target, mouseEvent('mousemove', pointer.x, pointer.y, -1, pointer.buttons, targetRealm));
         if ((pointer.buttons & 1) !== 0 && typeof windowState(globalThis).selectionPointerMove === 'function') {
           windowState(globalThis).selectionPointerMove(pointer.x, pointer.y, target);
         }
         if (pointer.drag !== null) {
-          dispatch(target, dragEvent('dragover', pointer.drag.data));
+          dispatch(target, dragEvent('dragover', pointer.drag.data, targetRealm));
+          // The drag source receives a `drag` event while the pointer moves.
+          dispatch(pointer.drag.source, dragEvent('drag', pointer.drag.data, pointer.drag.sourceRealm || globalThis));
         }
       }
       if (pointerType === 'touch' && pointer.buttons !== 0 &&
@@ -1046,14 +1207,19 @@
         dispatch(target, touchEvent('touchmove', target, pointer.x, pointer.y));
       }
       pointer.target = target;
+      pointer.targetRealm = targetRealm;
+      pointer.targetDocument = targetDocument;
       return;
     }
     if (action.type === 'pointerDown') {
       var button = typeof action.button === 'number' ? action.button : 0;
       pointer.buttons = pointer.buttons | (1 << button);
       var downTarget = pointer.target;
-      if (downTarget === document && document.body) downTarget = document.body;
-      windowState(globalThis).activePointerTarget = downTarget;
+      var downRealm = pointer.targetRealm || globalThis;
+      var downDocument = pointer.targetDocument || globalThis.document;
+      if (downTarget === downDocument && downDocument.body) downTarget = downDocument.body;
+      var downState = windowState(downRealm);
+      downState.activePointerTarget = downTarget;
       windowState(globalThis).activeKeyTarget = null;
       if (pointerType === 'touch') {
         dispatch(downTarget, touchEvent('touchstart', downTarget, pointer.x, pointer.y));
@@ -1061,8 +1227,8 @@
       if (pointerType === 'mouse') {
         activateTransiently();
       }
-      dispatch(downTarget, mouseEvent('pointerdown', pointer.x, pointer.y, button, pointer.buttons));
-      dispatch(downTarget, mouseEvent('mousedown', pointer.x, pointer.y, button, pointer.buttons));
+      dispatch(downTarget, mouseEvent('pointerdown', pointer.x, pointer.y, button, pointer.buttons, downRealm));
+      dispatch(downTarget, mouseEvent('mousedown', pointer.x, pointer.y, button, pointer.buttons, downRealm));
       if (button === 0 && typeof windowState(globalThis).selectionPointerDown === 'function') {
         windowState(globalThis).selectionPointerDown(pointer.x, pointer.y, downTarget);
       }
@@ -1075,31 +1241,43 @@
           (downTarget.hasAttribute && (downTarget.hasAttribute('tabindex') ||
             downTarget.hasAttribute('contenteditable')));
         if (focusable && typeof downTarget.focus === 'function') {
-          windowState(globalThis).focusFromPointer = true;
-          try { downTarget.focus(); } finally { windowState(globalThis).focusFromPointer = false; }
-        } else if (document.activeElement && document.activeElement !== document.body &&
-            document.activeElement !== document.documentElement &&
-            typeof document.activeElement.blur === 'function') {
-          document.activeElement.blur();
+          downState.focusFromPointer = true;
+          try { downTarget.focus(); } finally { downState.focusFromPointer = false; }
+        } else if (downDocument && downDocument.activeElement &&
+            downDocument.activeElement !== downDocument.body &&
+            downDocument.activeElement !== downDocument.documentElement &&
+            typeof downDocument.activeElement.blur === 'function') {
+          downDocument.activeElement.blur();
         }
-      } else if (document.activeElement && document.activeElement !== document.body &&
-          document.activeElement !== document.documentElement &&
-          typeof document.activeElement.blur === 'function') {
-        document.activeElement.blur();
+      } else if (downDocument && downDocument.activeElement &&
+          downDocument.activeElement !== downDocument.body &&
+          downDocument.activeElement !== downDocument.documentElement &&
+          typeof downDocument.activeElement.blur === 'function') {
+        downDocument.activeElement.blur();
       }
       if (button === 0 && draggableElement(downTarget)) {
-        var data = newDataTransfer();
-        pointer.drag = { source: downTarget, target: downTarget, data: data };
-        dispatch(downTarget, dragEvent('dragstart', data));
+        var data = newDataTransfer(downRealm);
+        pointer.drag = {
+          source: downTarget, sourceRealm: downRealm, sourceDocument: downDocument,
+          target: downTarget, targetRealm: downRealm, targetDocument: downDocument,
+          data: data
+        };
+        dispatch(downTarget, dragEvent('dragstart', data, downRealm));
       }
       return;
     }
     if (action.type === 'pointerUp') {
       var upButton = typeof action.button === 'number' ? action.button : 0;
       var upTarget = pointer.target;
+      var upRealm = pointer.targetRealm || globalThis;
+      var upDocument = pointer.targetDocument || globalThis.document;
       if (typeof windowState(globalThis).pointerCaptureTarget === 'function') {
         var captured = windowState(globalThis).pointerCaptureTarget(0);
-        if (captured !== null && captured !== undefined) upTarget = captured;
+        if (captured !== null && captured !== undefined) {
+          upTarget = captured;
+          upRealm = realmOfElement(captured);
+          try { upDocument = captured.ownerDocument || upDocument; } catch (error) {}
+        }
       }
       if (pointerType === 'touch') {
         dispatch(upTarget, touchEvent('touchend', upTarget, pointer.x, pointer.y));
@@ -1107,8 +1285,8 @@
       if (pointerType !== 'mouse') {
         activateTransiently();
       }
-      dispatch(upTarget, mouseEvent('pointerup', pointer.x, pointer.y, upButton, pointer.buttons));
-      dispatch(upTarget, mouseEvent('mouseup', pointer.x, pointer.y, upButton, pointer.buttons));
+      dispatch(upTarget, mouseEvent('pointerup', pointer.x, pointer.y, upButton, pointer.buttons, upRealm));
+      dispatch(upTarget, mouseEvent('mouseup', pointer.x, pointer.y, upButton, pointer.buttons, upRealm));
       pointer.buttons = pointer.buttons & ~(1 << upButton);
       if (button === 0 && pointer.buttons !== 0 &&
           typeof windowState(globalThis).selectionPointerUp === 'function') {
@@ -1118,15 +1296,15 @@
         var drag = pointer.drag;
         pointer.drag = null;
         if (drag.target !== null && drag.target !== drag.source) {
-          dispatch(drag.target, dragEvent('drop', drag.data));
+          dispatch(drag.target, dragEvent('drop', drag.data, drag.targetRealm || globalThis));
         }
-        dispatch(drag.source, dragEvent('dragend', drag.data));
+        dispatch(drag.source, dragEvent('dragend', drag.data, drag.sourceRealm || globalThis));
         return;
       }
       if (upButton === 0) {
         windowState(globalThis).userInitiatedClick = true;
         try {
-          dispatch(upTarget, mouseEvent('click', pointer.x, pointer.y, upButton, 0));
+          dispatch(upTarget, mouseEvent('click', pointer.x, pointer.y, upButton, 0, upRealm));
           if (pointer.clickTarget === upTarget) {
             pointer.clickCount = (pointer.clickCount || 1) + 1;
           } else {
@@ -1136,7 +1314,7 @@
           if (pointer.clickCount >= 2) {
             pointer.clickTarget = null;
             pointer.clickCount = 0;
-            dispatch(upTarget, mouseEvent('dblclick', pointer.x, pointer.y, upButton, 0));
+            dispatch(upTarget, mouseEvent('dblclick', pointer.x, pointer.y, upButton, 0, upRealm));
           }
         } finally {
           windowState(globalThis).userInitiatedClick = false;
@@ -1148,19 +1326,26 @@
       } else if (upButton !== 0) {
         // `auxclick` fires for every non-primary button; a right click also
         // sends `contextmenu`.
-        dispatch(upTarget, mouseEvent('auxclick', pointer.x, pointer.y, upButton, 0));
+        dispatch(upTarget, mouseEvent('auxclick', pointer.x, pointer.y, upButton, 0, upRealm));
         if (upButton === 2) {
-          dispatch(upTarget, mouseEvent('contextmenu', pointer.x, pointer.y, upButton, 0));
+          dispatch(upTarget, mouseEvent('contextmenu', pointer.x, pointer.y, upButton, 0, upRealm));
         }
       }
       return;
     }
     if (action.type === 'keyDown' || action.type === 'keyUp') {
       var type = action.type === 'keyDown' ? 'keydown' : 'keyup';
-      var keyTarget = document.activeElement === null || document.activeElement === undefined
-        ? document.body : document.activeElement;
-      var event = new HarnessEvent(type, {bubbles: true, cancelable: true});
-      try { Object.defineProperty(event, 'key', {value: action.value}); } catch (error) {}
+      var activeInfo = deepActiveTarget();
+      var keyRealm = activeInfo.realm;
+      var keyDocument = activeInfo.document;
+      var keyTarget = activeInfo.target;
+      if (keyTarget === null || keyTarget === undefined) {
+        keyTarget = keyDocument === null || keyDocument === undefined
+          ? (document !== null && document !== undefined ? document.body : null)
+          : keyDocument.body;
+      }
+      var keyCapabilities = inputCapabilitiesRecord(false, false);
+      var event = keyboardEventFor(keyRealm, type, action.value, keyCapabilities);
       var keyText = action.value === null || action.value === undefined
         ? '' : String(action.value);
       var keyState = windowState(globalThis);
@@ -1190,8 +1375,10 @@
       }
       dispatch(keyTarget, event);
       if (action.type === 'keyDown' && keyText === '\uE004' && event.defaultPrevented !== true) {
-        var tabNavigate = windowState(globalThis).sequentialFocusNavigation;
-        if (typeof tabNavigate === 'function') tabNavigate(document, keyState.shiftPressed === true);
+        var tabNavigate = windowState(keyRealm).sequentialFocusNavigation;
+        if (typeof tabNavigate === 'function' && keyDocument !== null && keyDocument !== undefined) {
+          tabNavigate(keyDocument, keyState.shiftPressed === true);
+        }
       }
       if (action.type === 'keyDown' && event.defaultPrevented !== true &&
           keyTarget !== null && keyTarget !== undefined && keyTarget.nodeType === 1) {
