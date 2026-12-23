@@ -705,3 +705,10 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   animation-event waits, 48 view transitions, 12 module scripts, 2 Paint API
   worklets, 44 with an error message, and 37 still without a name. No pass,
   fail or skip count moves; the 300-case smoke set matches its expectations.
+
+- Block direction from computed style (2026-12-23): `direction` now comes only
+  from the computed style, which already carries the cascade, inheritance and
+  the HTML `dir` presentational hint. The old ancestor `dir` attribute walk
+  ignored a declared `direction: ltr` inside a `dir="rtl"` parent. Three
+  `css/css-writing-modes` block bidi reftests pass: `block-embed-002`,
+  `block-override-002` and `block-override-isolate-002`.

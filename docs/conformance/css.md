@@ -44,7 +44,7 @@ From `target/wpt.reftest.results` (the last full area run). Each scope runs alon
 | `css/css-grid` | 1835 | 1044 | 740 | 51 |
 | `css/css-highlight-api` | 115 | 15 | 94 | 6 |
 | `css/css-image-animation` | 22 | 1 | 15 | 6 |
-| `css/css-images` | 503 | 219 | 126 | 158 |
+| `css/css-images` | 503 | 220 | 125 | 158 |
 | `css/css-inline` | 216 | 63 | 150 | 3 |
 | `css/css-layout-api` | 135 | 0 | 4 | 131 |
 | `css/css-lists` | 205 | 147 | 46 | 12 |
@@ -77,12 +77,12 @@ From `target/wpt.reftest.results` (the last full area run). Each scope runs alon
 | `css/css-transitions` | 6 | 3 | 0 | 3 |
 | `css/css-typed-om` | 5 | 1 | 4 | 0 |
 | `css/css-ui` | 965 | 927 | 33 | 5 |
-| `css/css-values` | 231 | 66 | 141 | 24 |
+| `css/css-values` | 231 | 66 | 143 | 22 |
 | `css/css-variables` | 183 | 166 | 8 | 9 |
 | `css/css-view-transitions` | 337 | 4 | 271 | 62 |
 | `css/css-viewport` | 113 | 12 | 90 | 11 |
 | `css/css-will-change` | 47 | 9 | 37 | 1 |
-| `css/css-writing-modes` | 1173 | 363 | 761 | 49 |
+| `css/css-writing-modes` | 1173 | 366 | 758 | 49 |
 | `css/cssom` | 12 | 2 | 7 | 3 |
 | `css/cssom-view` | 11 | 3 | 7 | 1 |
 | `css/fill-stroke` | 1 | 0 | 1 | 0 |
@@ -90,8 +90,8 @@ From `target/wpt.reftest.results` (the last full area run). Each scope runs alon
 | `css/mediaqueries` | 58 | 25 | 32 | 1 |
 | `css/motion` | 107 | 61 | 46 | 0 |
 | `css/printing` | 42 | 25 | 9 | 8 |
-| `css/selectors` | 229 | 153 | 59 | 17 |
-| **Total** | **26597** | **15245** | **9803** | **1549** |
+| `css/selectors` | 229 | 154 | 58 | 17 |
+| **Total** | **26597** | **15250** | **9800** | **1547** |
 
 ### testharness
 

@@ -10340,7 +10340,6 @@ fail css/css-writing-modes/baseline-inline-replaced-003.xht @paint first differe
 fail css/css-writing-modes/baseline-with-orthogonal-flow-001.html @paint first difference
 skip css/css-writing-modes/bidi-dynamic-iframe-001.html @paint 1 case not rendered: a page holds visible content but paints one color
 skip css/css-writing-modes/bidi-plaintext-br-001.html @paint 1 case not rendered: a page has text (font: Arial)
-fail css/css-writing-modes/block-embed-002.html @paint first difference at (103, 43)
 fail css/css-writing-modes/block-flow-direction-slr-043.xht @paint first difference
 fail css/css-writing-modes/block-flow-direction-slr-047.xht @paint first difference
 fail css/css-writing-modes/block-flow-direction-slr-048.xht @paint first difference
@@ -10389,9 +10388,7 @@ fail css/css-writing-modes/block-flow-direction-vrl-021.xht @paint first differe
 fail css/css-writing-modes/block-flow-direction-vrl-024.xht @paint first difference
 fail css/css-writing-modes/block-flow-direction-vrl-025.xht @paint first difference
 fail css/css-writing-modes/block-flow-direction-vrl-026.xht @paint first difference
-fail css/css-writing-modes/block-override-002.html @paint first difference at (68, 42)
 fail css/css-writing-modes/block-override-004.html @paint first difference at (97, 42)
-fail css/css-writing-modes/block-override-isolate-002.html @paint first difference at (68, 42)
 fail css/css-writing-modes/block-override-isolate-004.html @paint first difference at (97, 42)
 fail css/css-writing-modes/block-plaintext-003.html @paint first difference at (107, 42)
 fail css/css-writing-modes/block-plaintext-006.html @paint first difference at (103, 43)
