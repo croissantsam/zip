@@ -256,6 +256,10 @@
     "entry": "src/virtual_keyboard.ts"
   },
   {
+    "out": "src/web_install.js",
+    "entry": "src/web_install.ts"
+  },
+  {
     "out": "src/delegated_ink.js",
     "entry": "src/delegated_ink.ts"
   },

@@ -43,6 +43,9 @@
   Ink API (`Ink`, `DelegatedInkTrailPresenter`) are in
   [`script-modules.md`](script-modules.md) and `docs/conformance/gaps.md`
   records that no ink trail is painted.
+- `navigator.install` exists in a secure page or frame realm only
+  (`[SecureContext]`). The argument conversion, the precondition order and the
+  `NotSupportedError` limit are in [`web-install.md`](web-install.md).
 - `navigator.globalPrivacyControl` and `WorkerNavigator.globalPrivacyControl`
   are read-only booleans shared by every realm of the page. The invariants are
   in [`gpc.md`](gpc.md).

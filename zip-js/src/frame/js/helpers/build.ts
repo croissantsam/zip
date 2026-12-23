@@ -824,10 +824,20 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
             ) === true
           : true;
     } else {
-      document_.__zipSecureContext =
+      // A secure URL is not enough: every ancestor must be a secure context
+      // too (an HTTPS iframe in an HTTP page is not a secure context).
+      var ownSecure =
         (windowState(window_)['secureContextFromUrl'] as (...args: unknown[]) => unknown)(
           finalUrl !== '' ? finalUrl : url,
         ) === true;
+      var ancestorsSecure = true;
+      if (ownSecure && typeof windowState(window_)['secureContextOf'] === 'function') {
+        ancestorsSecure =
+          (windowState(window_)['secureContextOf'] as (...args: unknown[]) => unknown)(
+            secureParentDoc,
+          ) === true;
+      }
+      document_.__zipSecureContext = ownSecure && ancestorsSecure;
     }
   }
   if (typeof windowState(window_)['cspAddPolicy'] === 'function') {

@@ -100,6 +100,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::gpc::install(scope)?;
             crate::device_posture::install(scope)?;
             crate::virtual_keyboard::install(scope)?;
+            crate::web_install::install(scope)?;
             crate::captured_mouse::install(scope)?;
             crate::delegated_ink::install(scope)?;
             crate::window::install_receivers(scope)?;

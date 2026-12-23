@@ -4,6 +4,13 @@
 
 Zip is in development. These gaps are work in progress, not technical debt.
 
+- Web Install (`web-install/`): the five pinned files pass whole and test only
+  `navigator.install()` exposure and rejection paths. There is no install UI,
+  no manifest fetch, no install prompt and no `WebInstallResult` data; a call
+  that passes every precondition rejects with `NotSupportedError`.
+  `HTMLInstallElement`, `InstallResultEvent`, `InstallResult` and
+  `oninstallresult` are not implemented, and no test in this area covers them.
+
 - Global Privacy Control (`gpc/`): the page value starts `false` and only the
   WPT testdriver bridge changes it today. The shell and `zip-ffi` expose no
   user setting or control for it. The `gpc/` cases pass whole, and the value

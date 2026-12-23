@@ -162,6 +162,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::gpc::install(scope))
                 .and_then(|()| crate::device_posture::install(scope))
                 .and_then(|()| crate::virtual_keyboard::install(scope))
+                .and_then(|()| crate::web_install::install(scope))
                 .and_then(|()| crate::captured_mouse::install(scope))
                 .and_then(|()| crate::delegated_ink::install(scope))
                 .and_then(|()| crate::window::install_receivers(scope))

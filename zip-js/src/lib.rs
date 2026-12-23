@@ -115,6 +115,7 @@ mod urlpattern;
 mod viewport;
 mod virtual_keyboard;
 mod wasm;
+mod web_install;
 mod webcodecs;
 mod webhid;
 mod webrtc;

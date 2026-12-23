@@ -13,7 +13,11 @@ whose `element.style` property takes a string as `PutForwards=cssText`),
 `move_before` (`Node.moveBefore`), `shadow` (`attachShadow`, `ShadowRoot`,
 slots, declarative shadow roots, `ElementInternals`),
 `net` (`Headers`, `Request`, `Response`, `fetch`),
-`payment` (`PaymentRequest` constructor and payment method identifier checks,
+`web_install` (`navigator.install()` with its two overloads, dictionary
+conversion and precondition checks; secure page and frame realms only,
+installed after `virtual_keyboard`; no install flow exists, so a call that
+passes the preconditions rejects with `NotSupportedError`; invariants in
+`web-install.md`), `payment` (`PaymentRequest` constructor and payment method identifier checks,
 `MerchantValidationEvent` with its constructor, `validationURL`, `methodName`
 and `complete`, and `PaymentRequest.onmerchantvalidation`; both interfaces are
 lazy page and frame globals of a secure context only, and the lazy name is not

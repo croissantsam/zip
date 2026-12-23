@@ -1,8 +1,3 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail web-install/navigator-install-bad-inputs.tentative.https.html @wpt.web-install 10 tests, 0 passed, 10 failed, 0 timed out, 0.4s
-fail web-install/navigator-install-defined.tentative.https.html @wpt.web-install 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail web-install/navigator-install-not-defined.tentative.http.html @wpt.web-install 2 tests, 1 passed, 1 failed, 0 timed out, 0.3s
-fail web-install/navigator-install-sandboxed-iframe.tentative.https.html @wpt.web-install 3 tests, 0 passed, 3 failed, 0 timed out, 0.3s
-fail web-install/navigator-install-user-activation.tentative.https.html @wpt.web-install 3 tests, 0 passed, 3 failed, 0 timed out, 0.2s
