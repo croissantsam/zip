@@ -441,6 +441,17 @@ fn net_command(command: WebTransportCommand) -> zip_net::WebTransportCommand {
         WebTransportCommand::Reset { id, code } => zip_net::WebTransportCommand::Reset { id, code },
         WebTransportCommand::Stop { id, code } => zip_net::WebTransportCommand::Stop { id, code },
         WebTransportCommand::Datagram(data) => zip_net::WebTransportCommand::Datagram(data),
+        WebTransportCommand::ExportKeyingMaterial {
+            request,
+            label,
+            context,
+            length,
+        } => zip_net::WebTransportCommand::ExportKeyingMaterial {
+            request,
+            label,
+            context,
+            length,
+        },
         WebTransportCommand::Close { code, reason } => {
             zip_net::WebTransportCommand::Close { code, reason }
         }
@@ -454,10 +465,21 @@ fn net_event(event: zip_net::WebTransportEvent) -> WebTransportEvent {
             status,
             protocol,
             headers,
+            max_datagram_size,
         } => WebTransportEvent::Ready {
             status,
             protocol,
             headers,
+            max_datagram_size,
+        },
+        zip_net::WebTransportEvent::KeyingMaterial {
+            request,
+            data,
+            error,
+        } => WebTransportEvent::KeyingMaterial {
+            request,
+            data,
+            error,
         },
         zip_net::WebTransportEvent::ConnectFailed { status, headers } => {
             WebTransportEvent::ConnectFailed { status, headers }
@@ -474,6 +496,9 @@ fn net_event(event: zip_net::WebTransportEvent) -> WebTransportEvent {
             readable,
             writable,
         },
+        zip_net::WebTransportEvent::StreamOpened { id, error } => {
+            WebTransportEvent::StreamOpened { id, error }
+        }
         zip_net::WebTransportEvent::Data { id, data } => WebTransportEvent::Data { id, data },
         zip_net::WebTransportEvent::Finish { id } => WebTransportEvent::Finish { id },
         zip_net::WebTransportEvent::Reset { id, error_code } => {

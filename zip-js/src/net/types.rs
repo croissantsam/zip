@@ -336,6 +336,17 @@ pub enum WebTransportCommand {
     },
     /// Sends one datagram.
     Datagram(Vec<u8>),
+    /// Exports keying material from the TLS session.
+    ExportKeyingMaterial {
+        /// The page identifier of the request.
+        request: u32,
+        /// The exporter label.
+        label: Vec<u8>,
+        /// The exporter context.
+        context: Vec<u8>,
+        /// The number of bytes to export.
+        length: u32,
+    },
     /// Closes the session with a code and a reason.
     Close {
         /// The close code.
@@ -356,6 +367,17 @@ pub enum WebTransportEvent {
         protocol: String,
         /// The response headers.
         headers: Vec<(String, String)>,
+        /// The largest datagram payload the page may send.
+        max_datagram_size: u32,
+    },
+    /// Answers one `exportKeyingMaterial` request.
+    KeyingMaterial {
+        /// The page identifier of the request.
+        request: u32,
+        /// The exported bytes, empty when `error` is set.
+        data: Vec<u8>,
+        /// Why the TLS exporter failed, when it did.
+        error: Option<String>,
     },
     /// The server refused the handshake with a non-2xx status.
     ConnectFailed {
@@ -374,6 +396,13 @@ pub enum WebTransportEvent {
         readable: bool,
         /// Whether the page can write it.
         writable: bool,
+    },
+    /// Answers one request to open a local stream.
+    StreamOpened {
+        /// The page identifier of the stream.
+        id: u32,
+        /// Why the stream could not be opened, when it failed.
+        error: Option<String>,
     },
     /// Data arrived on a stream.
     Data {

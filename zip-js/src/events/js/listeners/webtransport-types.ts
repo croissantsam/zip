@@ -24,6 +24,17 @@ export interface CloseInfo {
   reason: string;
 }
 
+export interface KeyingRequest {
+  resolve: (data: Uint8Array) => void;
+  reject: (error: unknown) => void;
+}
+
+export interface OpenedStream {
+  stream: unknown;
+  resolve: (stream: unknown) => void;
+  reject: (error: unknown) => void;
+}
+
 export interface TransportState {
   hostId: number;
   state: string;
@@ -38,7 +49,10 @@ export interface TransportState {
   closedSettled: boolean;
   sessionError: unknown;
   streams: Record<number, StreamEntry>;
+  pendingOpens: Record<number, OpenedStream>;
   nextStreamId: number;
+  nextRequestId: number;
+  keying: Record<number, KeyingRequest>;
   incomingBi: ListenerController<unknown> | null;
   incomingUni: ListenerController<unknown> | null;
   incomingBiQueue: unknown[];
@@ -63,6 +77,7 @@ export interface TransportState {
   datagramInFlight: number;
   datagramDropped: number;
   everReady: boolean;
+  maxDatagramSize: number;
   self: object;
 }
 

@@ -115,6 +115,17 @@ pub enum WebTransportEvent {
         protocol: String,
         /// The response headers, including pseudo-headers.
         headers: Vec<(String, String)>,
+        /// The largest datagram payload the page may send on this session.
+        max_datagram_size: u32,
+    },
+    /// Answers one `exportKeyingMaterial` request.
+    KeyingMaterial {
+        /// The page identifier of the request.
+        request: u32,
+        /// The exported bytes, empty when `error` is set.
+        data: Vec<u8>,
+        /// Why the TLS exporter failed, when it did.
+        error: Option<String>,
     },
     /// The server answered the handshake with a non-2xx status.
     ConnectFailed {
@@ -133,6 +144,13 @@ pub enum WebTransportEvent {
         readable: bool,
         /// Whether the page can write it.
         writable: bool,
+    },
+    /// Answers one request to open a local stream.
+    StreamOpened {
+        /// Local identifier of the stream.
+        id: u32,
+        /// Why the stream could not be opened, when it failed.
+        error: Option<String>,
     },
     /// Data arrived on a WebTransport stream.
     Data {
@@ -207,6 +225,17 @@ pub enum WebTransportCommand {
     },
     /// Sends one datagram.
     Datagram(Vec<u8>),
+    /// Exports keying material from the TLS session.
+    ExportKeyingMaterial {
+        /// The page identifier of the request.
+        request: u32,
+        /// The exporter label.
+        label: Vec<u8>,
+        /// The exporter context.
+        context: Vec<u8>,
+        /// The number of bytes to export.
+        length: u32,
+    },
     /// Closes the session with a code and a reason.
     Close {
         /// The close code.
@@ -362,6 +391,19 @@ fn put_varint(out: &mut Vec<u8>, value: u64) {
         out.push((value >> 16) as u8);
         out.push((value >> 8) as u8);
         out.push(value as u8);
+    }
+}
+
+/// Returns the number of bytes a QUIC variable-length integer takes.
+fn varint_len(value: u64) -> usize {
+    if value < (1 << 6) {
+        1
+    } else if value < (1 << 14) {
+        2
+    } else if value < (1 << 30) {
+        4
+    } else {
+        8
     }
 }
 
@@ -752,12 +794,20 @@ async fn serve(
         return;
     }
     let protocol = negotiate_protocol(&options.protocols, header_value(&response, "wt-protocol"));
+    // The datagram on the wire carries the quarter stream identifier before
+    // the page payload, so the page limit is the transport limit minus that
+    // prefix.
+    let prefix = varint_len(session_stream / 4);
+    let max_datagram_size = connection.max_datagram_size().map_or(0, |size| {
+        size.saturating_sub(prefix).min(usize::from(u16::MAX)) as u32
+    });
     emit(
         &events,
         WebTransportEvent::Ready {
             status,
             protocol,
             headers: response,
+            max_datagram_size,
         },
     );
 
@@ -857,43 +907,39 @@ async fn serve(
                         emit(&events, WebTransportEvent::StopSending { id, error_code })
                     }
                     WorkerMsg::CapsuleClose { code, reason } => {
-                        emit(
-                            &events,
-                            WebTransportEvent::Closed {
-                                code: Some(code),
-                                reason,
-                            },
-                        );
+                        if !closed {
+                            emit(
+                                &events,
+                                WebTransportEvent::Closed {
+                                    code: Some(code),
+                                    reason,
+                                },
+                            );
+                            closed = true;
+                        }
                     }
                     WorkerMsg::CapsuleDrain => emit(&events, WebTransportEvent::Draining),
                     WorkerMsg::Datagram(data) => emit(&events, WebTransportEvent::Datagram(data)),
                     WorkerMsg::SessionEnd => {
+                        // The session stream ends on a clean close, either
+                        // after a close capsule of the peer or with a bare FIN
+                        // while the connection stays open. When the connection
+                        // itself is already closing, the end is abrupt.
                         if !closed {
-                            let (code, reason) = close_sent
-                                .clone()
-                                .map_or((None, String::new()), |(code, reason)| {
-                                    (Some(code), reason)
-                                });
-                            emit(&events, WebTransportEvent::Closed { code, reason });
-                            closed = true;
-                        }
-                    }
-                    WorkerMsg::ConnectionClosed(reason) => {
-                        if !closed {
-                            let (code, close_reason) = close_sent
-                                .clone()
-                                .map_or((None, String::new()), |(code, reason)| {
-                                    (Some(code), reason)
-                                });
-                            if close_reason.is_empty() {
-                                emit(
-                                    &events,
-                                    WebTransportEvent::Error(reason.unwrap_or_default()),
-                                );
+                            if let Some((code, reason)) = close_sent.clone() {
                                 emit(
                                     &events,
                                     WebTransportEvent::Closed {
-                                        code,
+                                        code: Some(code),
+                                        reason,
+                                    },
+                                );
+                            } else if let Some(error) = connection.close_reason() {
+                                emit(&events, WebTransportEvent::Error(error.to_string()));
+                                emit(
+                                    &events,
+                                    WebTransportEvent::Closed {
+                                        code: None,
                                         reason: String::new(),
                                     },
                                 );
@@ -901,8 +947,34 @@ async fn serve(
                                 emit(
                                     &events,
                                     WebTransportEvent::Closed {
-                                        code,
+                                        code: None,
+                                        reason: String::new(),
+                                    },
+                                );
+                            }
+                            closed = true;
+                        }
+                    }
+                    WorkerMsg::ConnectionClosed(reason) => {
+                        if !closed {
+                            if let Some((code, close_reason)) = close_sent.clone() {
+                                emit(
+                                    &events,
+                                    WebTransportEvent::Closed {
+                                        code: Some(code),
                                         reason: close_reason,
+                                    },
+                                );
+                            } else {
+                                emit(
+                                    &events,
+                                    WebTransportEvent::Error(reason.unwrap_or_default()),
+                                );
+                                emit(
+                                    &events,
+                                    WebTransportEvent::Closed {
+                                        code: None,
+                                        reason: String::new(),
                                     },
                                 );
                             }
@@ -914,43 +986,97 @@ async fn serve(
             }
         };
         match command {
-            WebTransportCommand::OpenBidi(id) => match connection.open_bi().await {
-                Ok((mut send, recv)) => {
-                    let mut prefix = Vec::new();
-                    put_varint(&mut prefix, FRAME_WEBTRANSPORT_STREAM);
-                    put_varint(&mut prefix, session_stream);
-                    if send.write_all(&prefix).await.is_ok() {
-                        let writer = spawn_writer(send, id, worker_tx.clone());
-                        let reader = spawn_reader(recv, id, worker_tx.clone());
-                        streams.insert(
+            WebTransportCommand::OpenBidi(id) => {
+                if closed {
+                    emit(
+                        &events,
+                        WebTransportEvent::StreamOpened {
                             id,
-                            StreamHandles {
-                                writer: Some(writer),
-                                reader: Some(reader),
-                            },
-                        );
-                    }
+                            error: Some(String::from("the session is closed")),
+                        },
+                    );
+                    continue;
                 }
-                Err(error) => emit(&events, WebTransportEvent::Error(error.to_string())),
-            },
-            WebTransportCommand::OpenUni(id) => match connection.open_uni().await {
-                Ok(mut send) => {
-                    let mut prefix = Vec::new();
-                    put_varint(&mut prefix, STREAM_WEBTRANSPORT);
-                    put_varint(&mut prefix, session_stream);
-                    if send.write_all(&prefix).await.is_ok() {
-                        let writer = spawn_writer(send, id, worker_tx.clone());
-                        streams.insert(
+                match connection.open_bi().await {
+                    Ok((mut send, recv)) => {
+                        let mut prefix = Vec::new();
+                        put_varint(&mut prefix, FRAME_WEBTRANSPORT_STREAM);
+                        put_varint(&mut prefix, session_stream);
+                        if send.write_all(&prefix).await.is_ok() {
+                            let writer = spawn_writer(send, id, worker_tx.clone());
+                            let reader = spawn_reader(recv, id, worker_tx.clone());
+                            streams.insert(
+                                id,
+                                StreamHandles {
+                                    writer: Some(writer),
+                                    reader: Some(reader),
+                                },
+                            );
+                            emit(&events, WebTransportEvent::StreamOpened { id, error: None });
+                        } else {
+                            emit(
+                                &events,
+                                WebTransportEvent::StreamOpened {
+                                    id,
+                                    error: Some(String::from("the stream could not be opened")),
+                                },
+                            );
+                        }
+                    }
+                    Err(error) => emit(
+                        &events,
+                        WebTransportEvent::StreamOpened {
                             id,
-                            StreamHandles {
-                                writer: Some(writer),
-                                reader: None,
-                            },
-                        );
-                    }
+                            error: Some(error.to_string()),
+                        },
+                    ),
                 }
-                Err(error) => emit(&events, WebTransportEvent::Error(error.to_string())),
-            },
+            }
+            WebTransportCommand::OpenUni(id) => {
+                if closed {
+                    emit(
+                        &events,
+                        WebTransportEvent::StreamOpened {
+                            id,
+                            error: Some(String::from("the session is closed")),
+                        },
+                    );
+                    continue;
+                }
+                match connection.open_uni().await {
+                    Ok(mut send) => {
+                        let mut prefix = Vec::new();
+                        put_varint(&mut prefix, STREAM_WEBTRANSPORT);
+                        put_varint(&mut prefix, session_stream);
+                        if send.write_all(&prefix).await.is_ok() {
+                            let writer = spawn_writer(send, id, worker_tx.clone());
+                            streams.insert(
+                                id,
+                                StreamHandles {
+                                    writer: Some(writer),
+                                    reader: None,
+                                },
+                            );
+                            emit(&events, WebTransportEvent::StreamOpened { id, error: None });
+                        } else {
+                            emit(
+                                &events,
+                                WebTransportEvent::StreamOpened {
+                                    id,
+                                    error: Some(String::from("the stream could not be opened")),
+                                },
+                            );
+                        }
+                    }
+                    Err(error) => emit(
+                        &events,
+                        WebTransportEvent::StreamOpened {
+                            id,
+                            error: Some(error.to_string()),
+                        },
+                    ),
+                }
+            }
             WebTransportCommand::Write { id, data } => {
                 if let Some(writer) = streams.get(&id).and_then(|handles| handles.writer.as_ref()) {
                     let _ = writer.send(SendOp::Write(data));
@@ -988,6 +1114,32 @@ async fn serve(
                 payload.extend_from_slice(&data);
                 let _ = connection.send_datagram(payload.into());
             }
+            WebTransportCommand::ExportKeyingMaterial {
+                request,
+                label,
+                context,
+                length,
+            } => {
+                let mut output = vec![0u8; length as usize];
+                match connection.export_keying_material(&mut output, &label, &context) {
+                    Ok(()) => emit(
+                        &events,
+                        WebTransportEvent::KeyingMaterial {
+                            request,
+                            data: output,
+                            error: None,
+                        },
+                    ),
+                    Err(_) => emit(
+                        &events,
+                        WebTransportEvent::KeyingMaterial {
+                            request,
+                            data: Vec::new(),
+                            error: Some(String::from("TLS exporter failed")),
+                        },
+                    ),
+                }
+            }
             WebTransportCommand::Close { code, reason } => {
                 if close_sent.is_none() {
                     let mut capsule = Vec::new();
@@ -1007,6 +1159,7 @@ async fn serve(
                             reason: String::new(),
                         },
                     );
+                    closed = true;
                     // Keep the session open briefly so the peer can answer the
                     // close capsule before the connection ends.
                     let connection = connection.clone();

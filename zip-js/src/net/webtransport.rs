@@ -74,7 +74,25 @@ pub(crate) fn deliver_in_realm(scope: &mut PinScope<'_, '_>, id: u64, event: Web
             status,
             protocol,
             headers,
-        } => (1, i32::from(status), 0, protocol, flatten_headers(&headers)),
+            max_datagram_size,
+        } => (
+            1,
+            i32::from(status),
+            max_datagram_size as i32,
+            protocol,
+            flatten_headers(&headers),
+        ),
+        WebTransportEvent::KeyingMaterial {
+            request,
+            data,
+            error,
+        } => (
+            13,
+            request as i32,
+            i32::from(error.is_some()),
+            latin1(&data),
+            error.unwrap_or_default(),
+        ),
         WebTransportEvent::ConnectFailed { status, headers } => (
             2,
             i32::from(status),
@@ -92,6 +110,13 @@ pub(crate) fn deliver_in_realm(scope: &mut PinScope<'_, '_>, id: u64, event: Web
             id as i32,
             i32::from(readable) | (i32::from(writable) << 1),
             String::new(),
+            String::new(),
+        ),
+        WebTransportEvent::StreamOpened { id, error } => (
+            14,
+            id as i32,
+            i32::from(error.is_some()),
+            error.unwrap_or_default(),
             String::new(),
         ),
         WebTransportEvent::Data { id, data } => (5, id as i32, 0, latin1(&data), String::new()),
@@ -276,6 +301,26 @@ pub(crate) fn command_host(
             WebTransportCommand::Close {
                 code: first as u32,
                 reason,
+            }
+        }
+        8 => {
+            let label = arguments
+                .get(4)
+                .to_rust_string_lossy(scope)
+                .chars()
+                .map(|character| character as u32 as u8)
+                .collect();
+            let context = arguments
+                .get(5)
+                .to_rust_string_lossy(scope)
+                .chars()
+                .map(|character| character as u32 as u8)
+                .collect();
+            WebTransportCommand::ExportKeyingMaterial {
+                request: first as u32,
+                label,
+                context,
+                length: second as u32,
             }
         }
         _ => return,

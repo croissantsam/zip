@@ -20,6 +20,10 @@ run_area() {
   slug=$(printf '%s' "$area" | tr 'A-Z' 'a-z' | tr '/' '-')
   results="target/wpt.${slug}.results"
   echo "== ${area}"
+  if [ "$area" = "webtransport" ] && [ -z "${ZIP_WEBTRANSPORT_PYTHON:-}" ]; then
+    ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)
+    export ZIP_WEBTRANSPORT_PYTHON
+  fi
   cargo run -q -p zip-wpt-harness -- "$area" --out "$results" --timeout 20
   cargo run -q -p zip-conformance -- compare \
     --expectations "tests/zip-expectations/wpt.${slug}.expectations" \

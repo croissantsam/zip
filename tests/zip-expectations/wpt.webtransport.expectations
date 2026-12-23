@@ -1,13 +1,8 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail webtransport/back-forward-cache-with-closed-webtransport-connection-ccns.https.tentative.window.js @wpt.webtransport 0 tests, 0 passed, 0 failed, 0 timed out, 20.1s
-fail webtransport/back-forward-cache-with-closed-webtransport-connection.https.window.js @wpt.webtransport 0 tests, 0 passed, 0 failed, 0 timed out, 20.2s
-fail webtransport/back-forward-cache-with-open-webtransport-connection-ccns.https.tentative.window.js @wpt.webtransport 0 tests, 0 passed, 0 failed, 0 timed out, 20.2s
-fail webtransport/back-forward-cache-with-open-webtransport-connection.https.window.js @wpt.webtransport 0 tests, 0 passed, 0 failed, 0 timed out, 20.2s
-skip webtransport/bidirectional-cancel-crash.https.html @wpt.webtransport 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail webtransport/datagrams-writable.https.any.js @wpt.webtransport 0 tests, 0 passed, 0 failed, 0 timed out, 20.1s
-fail webtransport/export-keying-material.https.any.js @wpt.webtransport 15 tests, 0 passed, 15 failed, 0 timed out, 2.8s
-fail webtransport/idlharness-writer.https.sub.any.js @wpt.webtransport 11 tests, 2 passed, 9 failed, 0 timed out, 0.2s
-fail webtransport/idlharness.https.sub.any.js @wpt.webtransport 112 tests, 29 passed, 83 failed, 0 timed out, 0.3s
-fail webtransport/stream-stats.https.any.js @wpt.webtransport 11 tests, 0 passed, 11 failed, 0 timed out, 1.5s
+fail webtransport/back-forward-cache-with-closed-webtransport-connection-ccns.https.tentative.window.js @page-lifecycle times out after 20 s with 0 tests: RemoteContextHelper and BFCache eligibility need the page-lifecycle page model
+fail webtransport/back-forward-cache-with-closed-webtransport-connection.https.window.js @page-lifecycle times out after 20 s with 0 tests: RemoteContextHelper and BFCache eligibility need the page-lifecycle page model
+fail webtransport/back-forward-cache-with-open-webtransport-connection-ccns.https.tentative.window.js @page-lifecycle times out after 20 s with 0 tests: RemoteContextHelper and BFCache eligibility need the page-lifecycle page model
+fail webtransport/back-forward-cache-with-open-webtransport-connection.https.window.js @page-lifecycle times out after 20 s with 0 tests: RemoteContextHelper and BFCache eligibility need the page-lifecycle page model
+fail webtransport/stream-stats.https.any.js @webtransport 2 of 11 tests fail: stats-data-transfer.py handler is absent from upstream webtransport/handlers at pin 3d7a5a5 (404); 9 pass

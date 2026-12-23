@@ -6,7 +6,9 @@ import { Event } from './event';
 import type { EventLike } from './types';
 import type {
   CloseInfo,
+  KeyingRequest,
   ListenerController,
+  OpenedStream,
   StreamClasses,
   StreamEntry,
   TransportState,
@@ -186,7 +188,74 @@ export function parseStreamCount(value: unknown, label: string): number | null {
   return number;
 }
 
-var CLASSES: StreamClasses | null = null;
+/// Data hidden on an object, read through a WebIDL member of its prototype.
+export function requireRecord<T>(target: unknown, key: string): T {
+  if (target === null || target === undefined) {
+    throw new TypeError('Illegal invocation');
+  }
+  var record = (target as Record<string, unknown>)[key];
+  if (record === undefined || record === null) {
+    throw new TypeError('Illegal invocation');
+  }
+  return record as T;
+}
+
+/// Returns the state of a `WebTransport`, or `undefined` for another receiver.
+export function maybeState(target: unknown): TransportState | undefined {
+  if (target === null || target === undefined) return undefined;
+  return (target as { __zipWebTransport?: TransportState }).__zipWebTransport;
+}
+
+export function stateOf(target: unknown): TransportState {
+  var state = maybeState(target);
+  if (state === undefined) {
+    throw new TypeError('Illegal invocation');
+  }
+  return state;
+}
+
+/// Defines one WebIDL operation on an interface prototype.
+export function defineOperation(
+  target: object,
+  name: string,
+  fn: (...args: never[]) => unknown,
+  length: number,
+): void {
+  Object.defineProperty(fn, 'name', { value: name, configurable: true });
+  Object.defineProperty(fn, 'length', { value: length, configurable: true });
+  Object.defineProperty(target, name, {
+    value: fn,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/// Defines one WebIDL attribute on an interface prototype.
+export function defineAccessor(
+  target: object,
+  name: string,
+  getter: (this: unknown) => unknown,
+  setter?: (this: unknown, value: unknown) => void,
+): void {
+  Object.defineProperty(getter, 'name', { value: 'get ' + name, configurable: true });
+  Object.defineProperty(getter, 'length', { value: 0, configurable: true });
+  var descriptor: PropertyDescriptor = {
+    get: getter,
+    enumerable: true,
+    configurable: true,
+  };
+  if (setter !== undefined) {
+    Object.defineProperty(setter, 'name', { value: 'set ' + name, configurable: true });
+    Object.defineProperty(setter, 'length', { value: 1, configurable: true });
+    descriptor.set = setter;
+  }
+  Object.defineProperty(target, name, descriptor);
+}
+
+function rejectedInvocation(): Promise<never> {
+  return Promise.reject(new TypeError('Illegal invocation'));
+}
 
 export function defineClass(
   name: string,
@@ -206,10 +275,13 @@ export function defineClass(
   Object.defineProperty(Ctor.prototype, 'constructor', {
     value: Ctor,
     writable: true,
+    enumerable: false,
     configurable: true,
   });
   Object.defineProperty(Ctor.prototype, Symbol.toStringTag, {
     value: name,
+    writable: false,
+    enumerable: false,
     configurable: true,
   });
   Object.defineProperty(globalThis, name, {
@@ -220,119 +292,310 @@ export function defineClass(
   return Ctor as unknown as { prototype: object };
 }
 
+interface StreamRecord {
+  entry: StreamEntry;
+  state: TransportState;
+}
+
+interface DatagramWriterRecord {
+  state: TransportState;
+  sendOrder: number;
+  sendGroup: unknown;
+}
+
+interface DatagramsRecord {
+  state: TransportState;
+  readable: unknown;
+}
+
+interface WriterRecord {
+  state: TransportState;
+  entry: StreamEntry;
+}
+
+function defineSendStreamPrototype(classes: StreamClasses): void {
+  var proto = classes.send.prototype;
+  defineAccessor(
+    proto,
+    'sendOrder',
+    function (this: unknown) {
+      return requireRecord<StreamRecord>(this, '__zipStream').entry.sendOrder;
+    },
+    function (this: unknown, value: unknown) {
+      requireRecord<StreamRecord>(this, '__zipStream').entry.sendOrder = sendOrderValue(value);
+    },
+  );
+  defineAccessor(
+    proto,
+    'sendGroup',
+    function (this: unknown) {
+      return requireRecord<StreamRecord>(this, '__zipStream').entry.sendGroup;
+    },
+    function (this: unknown, value: unknown) {
+      var record = requireRecord<StreamRecord>(this, '__zipStream');
+      assignSendGroup(
+        record.entry,
+        validateSendGroup(record.state, value, 'InvalidStateError'),
+      );
+    },
+  );
+  defineOperation(
+    proto,
+    'getStats',
+    function (this: unknown) {
+      var record: StreamRecord;
+      try {
+        record = requireRecord<StreamRecord>(this, '__zipStream');
+      } catch (_) {
+        return rejectedInvocation();
+      }
+      var written = record.entry.bytesWritten;
+      return Promise.resolve({
+        bytesWritten: written,
+        bytesSent: written,
+        bytesAcknowledged: written,
+      });
+    },
+    0,
+  );
+  defineOperation(
+    proto,
+    'getWriter',
+    function (this: unknown) {
+      var record = requireRecord<StreamRecord>(this, '__zipStream');
+      var ctor = (
+        globalThis as unknown as {
+          WritableStream: { prototype: { getWriter: (this: unknown) => unknown } };
+        }
+      ).WritableStream;
+      var writer = ctor.prototype.getWriter.call(this) as object;
+      Object.setPrototypeOf(writer, classes.writer.prototype);
+      Object.defineProperty(writer, '__zipWriter', {
+        value: { state: record.state, entry: record.entry, stream: this },
+        configurable: true,
+      });
+      return writer;
+    },
+    0,
+  );
+}
+
+function defineWriterPrototype(classes: StreamClasses): void {
+  var proto = classes.writer.prototype;
+  defineOperation(
+    proto,
+    'atomicWrite',
+    function (this: unknown, chunk?: unknown) {
+      var record: WriterRecord;
+      try {
+        record = requireRecord<WriterRecord>(this, '__zipWriter');
+      } catch (_) {
+        return rejectedInvocation();
+      }
+      void record;
+      var write = (this as { write?: (value: unknown) => unknown }).write;
+      if (typeof write !== 'function') return Promise.resolve(undefined);
+      if (arguments.length === 0) return Promise.resolve(undefined);
+      return Promise.resolve(write.call(this, chunk)).then(function () {
+        return undefined;
+      });
+    },
+    0,
+  );
+  defineOperation(
+    proto,
+    'commit',
+    function (this: unknown) {
+      requireRecord<WriterRecord>(this, '__zipWriter');
+      return undefined;
+    },
+    0,
+  );
+}
+
+function defineReceiveStreamPrototype(classes: StreamClasses): void {
+  defineOperation(
+    classes.receive.prototype,
+    'getStats',
+    function (this: unknown) {
+      var record: StreamRecord;
+      try {
+        record = requireRecord<StreamRecord>(this, '__zipStream');
+      } catch (_) {
+        return rejectedInvocation();
+      }
+      return Promise.resolve({
+        bytesReceived: record.entry.bytesReceived,
+        bytesRead: record.entry.bytesRead,
+      });
+    },
+    0,
+  );
+}
+
+function defineGroupPrototype(classes: StreamClasses): void {
+  defineOperation(
+    classes.group.prototype,
+    'getStats',
+    function (this: unknown) {
+      var group = this as { __zipStreams?: StreamEntry[] };
+      if (group === null || group === undefined || !Array.isArray(group.__zipStreams)) {
+        return rejectedInvocation();
+      }
+      var written = 0;
+      for (var index = 0; index < group.__zipStreams.length; index += 1) {
+        written += group.__zipStreams[index]!.bytesWritten;
+      }
+      return Promise.resolve({
+        bytesWritten: written,
+        bytesSent: written,
+        bytesAcknowledged: written,
+      });
+    },
+    0,
+  );
+}
+
+function defineDatagramWriterPrototype(classes: StreamClasses): void {
+  var proto = classes.datagramWriter.prototype;
+  defineAccessor(
+    proto,
+    'sendOrder',
+    function (this: unknown) {
+      return requireRecord<DatagramWriterRecord>(this, '__zipDatagramWriter').sendOrder;
+    },
+    function (this: unknown, value: unknown) {
+      requireRecord<DatagramWriterRecord>(this, '__zipDatagramWriter').sendOrder =
+        sendOrderValue(value);
+    },
+  );
+  defineAccessor(
+    proto,
+    'sendGroup',
+    function (this: unknown) {
+      return requireRecord<DatagramWriterRecord>(this, '__zipDatagramWriter').sendGroup;
+    },
+    function (this: unknown, value: unknown) {
+      var record = requireRecord<DatagramWriterRecord>(this, '__zipDatagramWriter');
+      record.sendGroup = validateSendGroup(record.state, value, 'InvalidStateError');
+    },
+  );
+}
+
+function defineDatagramDuplexPrototype(classes: StreamClasses): void {
+  var proto = classes.datagrams.prototype;
+  defineAccessor(proto, 'readable', function (this: unknown) {
+    return requireRecord<DatagramsRecord>(this, '__zipDatagrams').readable;
+  });
+  defineAccessor(proto, 'maxDatagramSize', function (this: unknown) {
+    return requireRecord<DatagramsRecord>(this, '__zipDatagrams').state.maxDatagramSize >>> 0;
+  });
+  defineAccessor(
+    proto,
+    'incomingMaxAge',
+    function (this: unknown) {
+      return requireRecord<DatagramsRecord>(this, '__zipDatagrams').state.incomingMaxAge;
+    },
+    function (this: unknown, value: unknown) {
+      requireRecord<DatagramsRecord>(this, '__zipDatagrams').state.incomingMaxAge = datagramMaxAge(
+        value as number,
+      );
+    },
+  );
+  defineAccessor(
+    proto,
+    'outgoingMaxAge',
+    function (this: unknown) {
+      return requireRecord<DatagramsRecord>(this, '__zipDatagrams').state.outgoingMaxAge;
+    },
+    function (this: unknown, value: unknown) {
+      requireRecord<DatagramsRecord>(this, '__zipDatagrams').state.outgoingMaxAge = datagramMaxAge(
+        value as number,
+      );
+    },
+  );
+  defineAccessor(
+    proto,
+    'incomingMaxBufferedDatagrams',
+    function (this: unknown) {
+      return requireRecord<DatagramsRecord>(this, '__zipDatagrams').state
+        .incomingMaxBufferedDatagrams;
+    },
+    function (this: unknown, value: unknown) {
+      requireRecord<DatagramsRecord>(this, '__zipDatagrams').state.incomingMaxBufferedDatagrams =
+        bufferedDatagrams(value as number);
+    },
+  );
+  defineAccessor(
+    proto,
+    'outgoingMaxBufferedDatagrams',
+    function (this: unknown) {
+      return requireRecord<DatagramsRecord>(this, '__zipDatagrams').state
+        .outgoingMaxBufferedDatagrams;
+    },
+    function (this: unknown, value: unknown) {
+      requireRecord<DatagramsRecord>(this, '__zipDatagrams').state.outgoingMaxBufferedDatagrams =
+        bufferedDatagrams(value as number);
+    },
+  );
+  defineOperation(
+    proto,
+    'createWritable',
+    function (this: unknown, options?: unknown) {
+      var record = requireRecord<DatagramsRecord>(this, '__zipDatagrams');
+      return makeDatagramWriter(record.state, options);
+    },
+    0,
+  );
+}
+
+function defineBidiPrototype(classes: StreamClasses): void {
+  var proto = classes.bidi.prototype;
+  defineAccessor(proto, 'readable', function (this: unknown) {
+    return requireRecord<{ readable: unknown }>(this, '__zipBidi').readable;
+  });
+  defineAccessor(proto, 'writable', function (this: unknown) {
+    return requireRecord<{ writable: unknown }>(this, '__zipBidi').writable;
+  });
+}
+
+var CLASSES: StreamClasses | null = null;
+
 export function ensureClasses(): StreamClasses {
   if (CLASSES !== null) return CLASSES;
   var g = globalThis as unknown as Record<string, { prototype?: object } | undefined>;
   var writable = g['WritableStream'];
   var readable = g['ReadableStream'];
-  CLASSES = {
+  var defaultWriter = g['WritableStreamDefaultWriter'];
+  var classes: StreamClasses = {
     bidi: defineClass('WebTransportBidirectionalStream', undefined),
     send: defineClass('WebTransportSendStream', writable),
     receive: defineClass('WebTransportReceiveStream', readable),
     datagramWriter: defineClass('WebTransportDatagramsWritable', writable),
     group: defineClass('WebTransportSendGroup', undefined),
-    writer: defineClass('WebTransportWriter', undefined),
+    writer: defineClass('WebTransportWriter', defaultWriter),
     datagrams: defineClass('WebTransportDatagramDuplexStream', undefined),
   };
-  var sendProto = CLASSES.send.prototype as Record<string, unknown>;
-  sendProto['getWriter'] = function (this: object) {
-    var ctor = (
-      globalThis as unknown as { WritableStream: { prototype: { getWriter: () => unknown } } }
-    ).WritableStream;
-    return ctor.prototype.getWriter.call(this);
-  };
-  var writerProto = CLASSES.writer.prototype as Record<string, unknown>;
-  writerProto['atomicWrite'] = function () {
-    return Promise.resolve(undefined);
-  };
-  writerProto['commit'] = function () {
-    return Promise.resolve(undefined);
-  };
-  var datagramProto = CLASSES.datagramWriter.prototype as Record<string, unknown>;
-  datagramProto['sendOrder'] = {
-    get: function () {
-      throw new TypeError('Illegal invocation');
-    },
-    set: function () {
-      throw new TypeError('Illegal invocation');
-    },
-    enumerable: true,
-    configurable: true,
-  };
-  datagramProto['sendGroup'] = {
-    get: function () {
-      throw new TypeError('Illegal invocation');
-    },
-    set: function () {
-      throw new TypeError('Illegal invocation');
-    },
-    enumerable: true,
-    configurable: true,
-  };
-  var duplexProto = CLASSES.datagrams.prototype as Record<string, unknown>;
-  duplexProto['createWritable'] = function createWritable() {
-    return undefined;
-  };
-  Object.defineProperty(duplexProto['createWritable'] as object, 'length', {
-    value: 0,
-    configurable: true,
-  });
-  var datagramAttr = function (_name: string) {
-    return {
-      get: function () {
-        throw new TypeError('Illegal invocation');
-      },
-      set: function () {
-        throw new TypeError('Illegal invocation');
-      },
-      enumerable: true,
-      configurable: true,
-    };
-  };
-  duplexProto['readable'] = datagramAttr('Readable');
-  duplexProto['maxDatagramSize'] = datagramAttr('MaxDatagramSize');
-  duplexProto['incomingMaxAge'] = datagramAttr('IncomingMaxAge');
-  duplexProto['outgoingMaxAge'] = datagramAttr('OutgoingMaxAge');
-  duplexProto['incomingMaxBufferedDatagrams'] = datagramAttr('IncomingMaxBufferedDatagrams');
-  duplexProto['outgoingMaxBufferedDatagrams'] = datagramAttr('OutgoingMaxBufferedDatagrams');
-  sendProto['getStats'] = function (this: unknown) {
-    var entry = (this as { __zipEntry?: StreamEntry }).__zipEntry;
-    var written = entry === undefined ? 0 : entry.bytesWritten;
-    return Promise.resolve({
-      bytesWritten: written,
-      bytesSent: written,
-      bytesAcknowledged: written,
-    });
-  };
-  var receiveProto = CLASSES.receive.prototype as Record<string, unknown>;
-  receiveProto['getStats'] = function (this: unknown) {
-    var entry = (this as { __zipEntry?: StreamEntry }).__zipEntry;
-    return Promise.resolve({
-      bytesReceived: entry === undefined ? 0 : entry.bytesReceived,
-      bytesRead: entry === undefined ? 0 : entry.bytesRead,
-    });
-  };
-  var groupProto = CLASSES.group.prototype as Record<string, unknown>;
-  groupProto['getStats'] = function (this: unknown) {
-    var streams = (this as { __zipStreams?: StreamEntry[] }).__zipStreams || [];
-    var written = 0;
-    for (var index = 0; index < streams.length; index += 1) {
-      written += streams[index]!.bytesWritten;
-    }
-    return Promise.resolve({
-      bytesWritten: written,
-      bytesSent: written,
-      bytesAcknowledged: written,
-    });
-  };
+  CLASSES = classes;
+  defineBidiPrototype(classes);
+  defineSendStreamPrototype(classes);
+  defineWriterPrototype(classes);
+  defineReceiveStreamPrototype(classes);
+  defineGroupPrototype(classes);
+  defineDatagramWriterPrototype(classes);
+  defineDatagramDuplexPrototype(classes);
   return CLASSES;
 }
 
+// `WebTransportError` is a `DOMException` whose `source` and `streamErrorCode`
+// live in a WeakMap, so the prototype carries only getters as WebIDL requires.
+const ERROR_STATE = new WeakMap<object, { source: string; streamErrorCode: number | null }>();
+
 export function WebTransportError(
-  this: Record<string, unknown>,
+  this: unknown,
   message?: unknown,
   options?: unknown,
-) {
+): Error {
   if (!new.target) {
     throw new TypeError("Failed to construct 'WebTransportError': Please use the 'new' operator.");
   }
@@ -353,41 +616,64 @@ export function WebTransportError(
   if (init['streamErrorCode'] !== undefined && init['streamErrorCode'] !== null) {
     code = Number(init['streamErrorCode']) >>> 0;
   }
-  Object.defineProperty(this, 'message', {
-    value: text,
+  var domException = (globalThis as unknown as { DOMException: new (message?: unknown, name?: unknown) => Error })
+    .DOMException;
+  var error = Reflect.construct(domException, [text, 'WebTransportError'], new.target) as object;
+  ERROR_STATE.set(error, { source: source, streamErrorCode: code });
+  return error as Error;
+}
+
+function errorStateOf(value: unknown): { source: string; streamErrorCode: number | null } {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    throw new TypeError('Illegal invocation');
+  }
+  var state = ERROR_STATE.get(value as object);
+  if (state === undefined) {
+    throw new TypeError('Illegal invocation');
+  }
+  return state;
+}
+
+function installWebTransportError(): void {
+  var domException = (globalThis as unknown as { DOMException: { prototype: object } }).DOMException;
+  Object.setPrototypeOf(WebTransportError, domException);
+  var target = WebTransportError as unknown as { prototype: unknown };
+  target.prototype = Object.create(domException.prototype);
+  Object.defineProperty(WebTransportError, 'prototype', { writable: false, configurable: false });
+  Object.defineProperty(WebTransportError, 'length', { value: 0, configurable: true });
+  Object.defineProperty(WebTransportError, 'name', {
+    value: 'WebTransportError',
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+  Object.defineProperty(target.prototype, 'constructor', {
+    value: WebTransportError,
     writable: true,
     enumerable: false,
     configurable: true,
   });
-  Object.defineProperty(this, 'streamErrorCode', {
-    value: code,
-    writable: true,
-    enumerable: true,
+  Object.defineProperty(target.prototype, Symbol.toStringTag, {
+    value: 'WebTransportError',
+    writable: false,
+    enumerable: false,
     configurable: true,
   });
-  Object.defineProperty(this, 'source', {
-    value: source,
+  var errorProto = target.prototype as object;
+  defineAccessor(errorProto, 'source', function (this: unknown) {
+    return errorStateOf(this).source;
+  });
+  defineAccessor(errorProto, 'streamErrorCode', function (this: unknown) {
+    return errorStateOf(this).streamErrorCode;
+  });
+  Object.defineProperty(globalThis, 'WebTransportError', {
+    value: WebTransportError,
     writable: true,
-    enumerable: true,
     configurable: true,
   });
 }
-WebTransportError.prototype = Object.create(Error.prototype);
-Object.defineProperty(WebTransportError.prototype, 'constructor', {
-  value: WebTransportError,
-  writable: true,
-  configurable: true,
-});
-Object.defineProperty(WebTransportError.prototype, 'name', {
-  value: 'WebTransportError',
-  writable: true,
-  configurable: true,
-});
-Object.defineProperty(globalThis, 'WebTransportError', {
-  value: WebTransportError,
-  writable: true,
-  configurable: true,
-});
+
+installWebTransportError();
 
 export function sessionError(message: string): unknown {
   return new (WebTransportError as unknown as new (
@@ -403,16 +689,13 @@ export function streamError(message: string, code: number | null): unknown {
   ) => object)(message, { source: 'stream', streamErrorCode: code });
 }
 
-export function stateOf(target: unknown): TransportState {
-  return (target as { __zipWebTransport?: TransportState }).__zipWebTransport!;
-}
-
 export function sendCommand(
   state: TransportState,
   operation: number,
   first: number,
   second: number,
   text: string,
+  textTwo?: string,
 ): void {
   var command = hostFunction('__zipWebTransportCommand');
   if (typeof command !== 'function') return;
@@ -423,6 +706,7 @@ export function sendCommand(
     first,
     second,
     text,
+    textTwo === undefined ? '' : textTwo,
   );
 }
 
@@ -465,33 +749,6 @@ export function assignSendGroup(entry: StreamEntry, group: unknown): void {
     var list = (group as Record<string, unknown>)['__zipStreams'];
     if (Array.isArray(list)) list.push(entry);
   }
-}
-
-export function defineSendProperties(
-  target: object,
-  entry: StreamEntry,
-  state: TransportState,
-): void {
-  Object.defineProperty(target, 'sendOrder', {
-    get: function () {
-      return entry.sendOrder;
-    },
-    set: function (value: unknown) {
-      entry.sendOrder = sendOrderValue(value);
-    },
-    enumerable: true,
-    configurable: true,
-  });
-  Object.defineProperty(target, 'sendGroup', {
-    get: function () {
-      return entry.sendGroup;
-    },
-    set: function (value: unknown) {
-      assignSendGroup(entry, validateSendGroup(state, value, 'InvalidStateError'));
-    },
-    enumerable: true,
-    configurable: true,
-  });
 }
 
 export function parseStreamOptions(
@@ -560,6 +817,10 @@ export function makeReader(state: TransportState, id: number): unknown {
     },
   });
   Object.defineProperty(stream, '__zipEntry', { value: entry, configurable: true });
+  Object.defineProperty(stream, '__zipStream', {
+    value: { entry: entry, state: state },
+    configurable: true,
+  });
   Object.setPrototypeOf(stream, ensureClasses().receive.prototype);
   return stream;
 }
@@ -599,23 +860,119 @@ export function makeWriter(state: TransportState, id: number): unknown {
     },
   });
   Object.defineProperty(stream, '__zipEntry', { value: entry, configurable: true });
-  defineSendProperties(stream as object, entry, state);
+  Object.defineProperty(stream, '__zipStream', {
+    value: { entry: entry, state: state },
+    configurable: true,
+  });
   Object.setPrototypeOf(stream, ensureClasses().send.prototype);
   return stream;
 }
 
 export function makeBidi(state: TransportState, id: number): unknown {
   var classes = ensureClasses();
-  var stream = Object.create(classes.bidi.prototype) as Record<string, unknown>;
-  Object.defineProperty(stream, 'readable', {
-    value: makeReader(state, id),
-    enumerable: true,
-  });
-  Object.defineProperty(stream, 'writable', {
-    value: makeWriter(state, id),
-    enumerable: true,
+  var stream = Object.create(classes.bidi.prototype) as object;
+  Object.defineProperty(stream, '__zipBidi', {
+    value: { readable: makeReader(state, id), writable: makeWriter(state, id) },
+    configurable: true,
   });
   return stream;
+}
+
+export function makeSendGroup(state: TransportState): unknown {
+  var group = Object.create(ensureClasses().group.prototype) as Record<string, unknown>;
+  Object.defineProperty(group, '__zipTransport', { value: state, configurable: true });
+  Object.defineProperty(group, '__zipStreams', {
+    value: [] as StreamEntry[],
+    configurable: true,
+  });
+  return group;
+}
+
+function makeDatagramReadable(state: TransportState): unknown {
+  var ReadableStreamCtor = (
+    globalThis as unknown as {
+      ReadableStream: new (source: unknown) => unknown;
+    }
+  ).ReadableStream;
+  return new ReadableStreamCtor({
+    start: function (controller: ListenerController<Uint8Array>) {
+      state.datagramReader = controller;
+      var queued = state.datagramQueue;
+      state.datagramQueue = [];
+      for (var index = 0; index < queued.length; index += 1) {
+        controller.enqueue(queued[index]!);
+      }
+    },
+    byob: state.datagramsReadableType === 'bytes',
+    byobErrorOnOverflow: state.datagramsReadableType === 'bytes',
+  });
+}
+
+function makeDatagramWriter(state: TransportState, options: unknown): unknown {
+  var init: Record<string, unknown> = {};
+  if (options !== undefined && options !== null) {
+    if (typeof options !== 'object') throw new TypeError('The options must be a dictionary');
+    init = options as Record<string, unknown>;
+  }
+  var sendGroup: unknown = null;
+  if (init['sendGroup'] !== undefined && init['sendGroup'] !== null) {
+    sendGroup = validateSendGroup(state, init['sendGroup'], 'TypeError');
+  }
+  if (state.state === 'closed' || state.state === 'closing') {
+    throw new DOMException('The transport is closed', 'InvalidStateError');
+  }
+  var sendOrder = 0;
+  if (init['sendOrder'] !== undefined && init['sendOrder'] !== null) {
+    sendOrder = sendOrderValue(init['sendOrder']);
+  }
+  var WritableStreamCtor = (
+    globalThis as unknown as {
+      WritableStream: new (sink: unknown) => unknown;
+    }
+  ).WritableStream;
+  var sink = {
+    write: function (chunk: unknown) {
+      var bytes = toBytes(chunk);
+      if (state.maxDatagramSize > 0 && bytes.length > state.maxDatagramSize) {
+        // A datagram larger than the reported maximum is dropped, as the
+        // network would drop it; the write itself still settles.
+        return Promise.resolve(undefined);
+      }
+      sendCommand(state, 6, 0, 0, bytesToLatin1(bytes));
+      state.datagramInFlight += 1;
+      var pending = state.datagramInFlight >= state.outgoingMaxBufferedDatagrams;
+      return new Promise(function (resolve) {
+        if (pending) {
+          setTimeout(function () {
+            state.datagramInFlight -= 1;
+            resolve(undefined);
+          }, 0);
+        } else {
+          resolve(undefined);
+          setTimeout(function () {
+            state.datagramInFlight -= 1;
+          }, 0);
+        }
+      });
+    },
+  };
+  var writer = new WritableStreamCtor(sink) as object;
+  Object.setPrototypeOf(writer, ensureClasses().datagramWriter.prototype);
+  Object.defineProperty(writer, '__zipDatagramWriter', {
+    value: { state: state, sendOrder: sendOrder, sendGroup: sendGroup },
+    configurable: true,
+  });
+  return writer;
+}
+
+export function makeDatagramDuplex(state: TransportState): unknown {
+  var duplex = Object.create(ensureClasses().datagrams.prototype) as object;
+  Object.defineProperty(duplex, '__zipDatagrams', {
+    value: { state: state, readable: makeDatagramReadable(state) },
+    configurable: true,
+  });
+  state.datagrams = duplex;
+  return duplex;
 }
 
 export function deliverIncomingBi(state: TransportState, stream: unknown): void {
@@ -671,6 +1028,8 @@ export function failSession(state: TransportState, error: unknown): void {
   }
   state.state = 'closed';
   errorDatagrams(state, error);
+  rejectKeying(state, error);
+  rejectPendingOpens(state, error);
   if (!state.readySettled) {
     state.readySettled = true;
     state.readyReject(error);
@@ -678,6 +1037,24 @@ export function failSession(state: TransportState, error: unknown): void {
   if (!state.closedSettled) {
     state.closedSettled = true;
     state.closedReject(error);
+  }
+}
+
+function rejectKeying(state: TransportState, error: unknown): void {
+  for (var key in state.keying) {
+    if (!Object.prototype.hasOwnProperty.call(state.keying, key)) continue;
+    var request: KeyingRequest = state.keying[key]!;
+    delete state.keying[key];
+    request.reject(error);
+  }
+}
+
+export function rejectPendingOpens(state: TransportState, error: unknown): void {
+  for (var key in state.pendingOpens) {
+    if (!Object.prototype.hasOwnProperty.call(state.pendingOpens, key)) continue;
+    var pending: OpenedStream = state.pendingOpens[key]!;
+    delete state.pendingOpens[key];
+    pending.reject(error);
   }
 }
 
@@ -727,6 +1104,11 @@ export function finishSession(state: TransportState, info: CloseInfo): void {
     state.closedSettled = true;
     state.closedResolve(info);
   }
+  rejectKeying(state, new DOMException('The transport is closed', 'InvalidStateError'));
+  rejectPendingOpens(
+    state,
+    new DOMException('The session is closed', 'InvalidStateError'),
+  );
   closeIncoming(state);
   closeDatagrams(state);
   dispatchEvent.call(

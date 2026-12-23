@@ -455,6 +455,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Set up the WebTransport server
+        if: matrix.scope == 'webtransport/'
+        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
       - name: Run the long-tail scope
         run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
       - name: Upload the long-tail scope results
@@ -482,6 +485,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Set up the WebTransport server
+        if: matrix.scope == 'webtransport/'
+        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
       - name: Run the long-tail scope
         run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
       - name: Upload the long-tail scope results
@@ -509,6 +515,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Set up the WebTransport server
+        if: matrix.scope == 'webtransport/'
+        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
       - name: Run the long-tail scope
         run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
       - name: Upload the long-tail scope results
@@ -536,6 +545,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.11
+      - name: Set up the WebTransport server
+        if: matrix.scope == 'webtransport/'
+        run: echo "ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)" >> "$GITHUB_ENV"
       - name: Run the long-tail scope
         run: tests/tools/run-subdir.sh "${{ matrix.scope }}"
       - name: Upload the long-tail scope results

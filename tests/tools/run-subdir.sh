@@ -52,6 +52,10 @@ fi
 
 area="${dir%%/*}"
 area_slug=$(printf '%s' "$area" | tr 'A-Z' '-a-z')
+if [ "$area" = "webtransport" ] && [ -z "${ZIP_WEBTRANSPORT_PYTHON:-}" ]; then
+  ZIP_WEBTRANSPORT_PYTHON=$(tests/tools/webtransport-python.sh)
+  export ZIP_WEBTRANSPORT_PYTHON
+fi
 scope_slug=$(printf '%s' "$dir" | tr 'A-Z' 'a-z' | sed 's|/|.|g')
 results_dir="target"
 ran=0

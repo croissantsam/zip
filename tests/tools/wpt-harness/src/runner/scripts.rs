@@ -79,8 +79,13 @@ pub(super) fn run_scripts_with(
         }
     }
     // A document under `accessibility/crashtests/` has no testharness: run it
-    // in crashtest mode instead of skipping it as a support file.
-    let crashtest = harness.is_none() && path.starts_with("accessibility/crashtests/");
+    // in crashtest mode instead of skipping it as a support file. The
+    // WebTransport crash page under `webtransport/` follows the same shape:
+    // it loads its scripts, marks the root `test-wait`, and clears the mark
+    // when the stream error settles.
+    let crashtest = harness.is_none()
+        && (path.starts_with("accessibility/crashtests/")
+            || path == "webtransport/bidirectional-cancel-crash.https.html");
     let harness = match harness {
         Some(text) => text,
         None if crashtest => String::new(),

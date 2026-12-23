@@ -336,6 +336,17 @@ runs promise jobs between steps and page network work advances.
 - The runner calls `ScriptRealm::pump` before each timer step, so page network
   work advances between steps. The realm starts a request through the
   `zip_js::Network` the host gave it, and `pump` settles its promise.
+- A document without `testharness` runs as a crash page when it is under
+  `accessibility/crashtests/` or is the WebTransport
+  `bidirectional-cancel-crash.https.html`. Its scripts run; it passes when no
+  script error is reported and its root `test-wait` class clears.
+- The WebTransport over HTTP/3 server needs `aioquic` from
+  `tests/wpt/tools/webtransport/requirements.txt`. `ZIP_WEBTRANSPORT_PYTHON`
+  names the interpreter with that package. `tests/tools/webtransport-python.sh`
+  builds the pinned environment under `target/webtransport-venv` and prints its
+  interpreter path; `run-longtail.sh`, `run-subdir.sh` and the CI long-tail job
+  use it for the `webtransport` area. Without the variable the harness tries
+  `python3`, and a missing server leaves the network cases waiting.
 
 ## Reporting discipline
 

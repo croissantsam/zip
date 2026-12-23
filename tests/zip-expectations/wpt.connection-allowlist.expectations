@@ -88,7 +88,7 @@ skip connection-allowlist/tentative/websocket-dedicated-worker.sub.window.js @wp
 fail connection-allowlist/tentative/websocket-service-worker.sub.https.window.js @wpt.connection-allowlist 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
 skip connection-allowlist/tentative/websocket-shared-worker.https.sub.window.js @wpt.connection-allowlist 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip connection-allowlist/tentative/websocket.sub.window.js @wpt.connection-allowlist 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip connection-allowlist/tentative/webtransport-dedicated-worker.https.sub.window.js @wpt.connection-allowlist 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-skip connection-allowlist/tentative/webtransport-document.https.sub.window.js @wpt.connection-allowlist 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail connection-allowlist/tentative/webtransport-service-worker.sub.https.window.js @wpt.connection-allowlist 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
-skip connection-allowlist/tentative/webtransport-shared-worker.https.sub.window.js @wpt.connection-allowlist 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
+fail connection-allowlist/tentative/webtransport-dedicated-worker.https.sub.window.js @wpt.connection-allowlist times out after 20 s with 0 tests: the harness has no worker runtime for the dedicated worker remote context
+fail connection-allowlist/tentative/webtransport-document.https.sub.window.js @wpt.connection-allowlist 4 of 5 tests fail: Connection Allowlist is not enforced on WebTransport connections; 1 passes
+fail connection-allowlist/tentative/webtransport-service-worker.sub.https.window.js @wpt.connection-allowlist times out after 20 s with 0 tests: the harness has no service-worker runtime
+fail connection-allowlist/tentative/webtransport-shared-worker.https.sub.window.js @wpt.connection-allowlist times out after 20 s with 0 tests: the harness has no worker runtime for the shared worker remote context

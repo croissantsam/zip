@@ -1,233 +1,241 @@
 # The WebTransport work plan
 
-This plan brings the `webtransport/` area from its stub to real behavior, one
-group of WPT cases at a time. The test rules stay in §16
-([`07-testing.md`](../07-testing.md)): the suite is the test, no upstream case
-changes, and every count comes from a run. The engine boundary stays in
+This plan finishes the `webtransport/` area: the area passes whole, the
+dependent cases pass, and the run is reproducible in CI. The test rules stay in
+§16 ([`07-testing.md`](../07-testing.md)): the suite is the test, no upstream
+case changes, and every count comes from a run. The engine boundary stays in
 [`03-architecture.md`](../03-architecture.md): WebTransport is network and realm
 state, the shell and `zip-ffi` see nothing new.
 
 ## Goal
 
-The in-scope files of `webtransport/` pass whole, and every remaining line of
-`tests/zip-expectations/wpt.webtransport.expectations` names a concrete
-missing behavior. The area also covers the dependent cases:
+100 % of the area:
 
-- `content-security-policy/connect-src/connect-src-webtransport-*`
-- `connection-allowlist/tentative/webtransport-*`
-- `fetch/local-network-access/webtransport.tentative.https.html`
-- `infrastructure/server/webtransport-h3.https.sub.any.js`
+- All 47 test files of `webtransport/` pass whole, or carry an expectation
+  line that names a concrete missing behavior owned by another plan (the
+  BFCache page model is the only expected case).
+- `tests/zip-expectations/wpt.webtransport.expectations` holds only such
+  lines, each with a reason.
+- The dependent cases pass:
+  - `content-security-policy/connect-src/connect-src-webtransport-*`
+  - `connection-allowlist/tentative/webtransport-*`
+  - `fetch/local-network-access/webtransport.tentative.https.html`
+  - `infrastructure/server/webtransport-h3.https.sub.any.js`
+- A fresh area run and compare is green in CI, with the WebTransport server
+  provisioned by the workflow, not by a local cache.
 
 ## Where WebTransport stands
 
-Taken from the record at pin
-`3d7a5a5ccb0373abe7072dab20be08072ac99753` on 2026-12-22:
+State on 2026-12-23 after the plan, from `docs/conformance/webtransport.md`
+(run of 2026-12-23 at pin `3d7a5a5`) and `wpt.webtransport.expectations`:
 
-- The whole-suite score counts **2 in-scope `.html` files**: 0 pass, 1 fail
-  (`in-removed-iframe.https.html`), 1 skip (`.sub.` variant).
-  `wpt.webtransport.expectations` holds 48 `fail` or `skip` lines, including
-  the `.any.js`, `.window.js` and `.https.sub.any.js` files outside the file
-  score.
-- What exists is a stub in `zip-js/src/events/js/listeners/sources.ts`:
-  the constructor, `url`, an always-resolved `ready`, a `closed` promise
-  resolved by `close()`, and the `connect-src` CSP check with
-  `'unsafe-webtransport-hashes'`. It opens no socket, has no stream, datagram,
-  error, stats or event surface.
-- `zip-net` has an HTTP/1.1 client over TCP and `rustls`, and no QUIC or
-  HTTP/3 code. No QUIC crate is in the workspace.
-- The harness serves HTTP and HTTPS only. The WPT helper builds
-  `https://{{host}}:{{ports[webtransport-h3][0]}}/webtransport/handlers/...`,
-  and the harness does not substitute that port. `tests/wpt/tools/webtransport`
-  holds the Python HTTP/3 WebTransport server and handler API, which needs
-  `aioquic` (not installed in the local `python3`).
-- The harness skips every `.sub.` variant file, so the certificate-hashes,
-  constructor, idlharness and historical files never run.
+- **47 files: 42 pass, 5 fail, 0 skip.** The whole-suite file score counts the
+  two `.html` files: 2 pass (`in-removed-iframe`, `bidirectional-cancel-crash`).
+- 380 tests: 378 pass, 2 fail. `idlharness` and `idlharness-writer` pass
+  whole; datagrams, datagram sending, keying material, close and stream stats
+  pass or carry one concrete line.
+- Remaining 5 expectation lines:
+  1. **BFCache (4 files).** `back-forward-cache-*.window.js` time out at 20 s:
+     `RemoteContextHelper` and `assertBFCacheEligibility` need the
+     page-lifecycle page model. Owner `@page-lifecycle`.
+  2. **Stream stats (1 file).** `stream-stats.https.any.js`: 9 pass, 2 fail
+     because `stats-data-transfer.py` is absent from upstream
+     `webtransport/handlers` at pin `3d7a5a5` (404).
+- Server environment: `tests/tools/webtransport-python.sh` builds the pinned
+  `aioquic==1.2.0` environment under `target/webtransport-venv` and prints the
+  interpreter; `run-longtail.sh`, `run-subdir.sh` and CI set
+  `ZIP_WEBTRANSPORT_PYTHON` for the `webtransport` area.
+- Dependent cases: CSP `connect-src` WebTransport files pass (3 files,
+  8 tests). `infrastructure/server/webtransport-h3.https.sub.any.js` passes
+  and its skip line is removed. `connection-allowlist/tentative/webtransport-*`
+  has one line per file: the document file fails 4 of 5 tests (Connection
+  Allowlist is not enforced on WebTransport), and the worker/service-worker
+  files time out for the missing worker runtimes.
+  `fetch/local-network-access/webtransport.tentative.https.html` fails 1 of 4
+  tests (Local Network Access permission is not enforced on WebTransport).
 
-## Decisions, before any code
+## Decisions
 
-1. **Transport lives in `zip-net`.** Add one module with a QUIC and HTTP/3
-   client and the WebTransport-over-HTTP/3 session: extended `CONNECT` with
-   `:protocol: webtransport`, bidirectional and unidirectional streams,
-   datagrams, reset and stop codes. Use `quinn` (QUIC) and `h3`/`h3-quinn`
-   (HTTP/3) with the `rustls` provider the crate already uses. The dependency
-   is justified by the suite and stays inside `zip-net`.
-2. **The JS surface stays in `zip-js`.** A new `zip-js/src/webtransport/`
-   area defines `WebTransport`, `WebTransportError`, `WebTransportSendGroup`,
-   `WebTransportSendStream` and `WebTransportReceiveStream`, backed by host
-   bridge calls. Streams reuse the existing `ReadableStream` and
-   `WritableStream` classes in `zip-js/src/streaming/`.
-3. **V8 never blocks on QUIC.** `zip-engine/src/net.rs` runs WebTransport
-   sessions on the existing network worker pool, as it does for `fetch`, and
-   the realm reads results by pumping. Do not call into `zip-net` from the
-   script thread.
-4. **No DOM, layout or transport type crosses the embedding API.** The page
-   owns the session; `zip-engine` keeps only its current network seam.
-5. **The test server is a harness concern.** Give the harness a loopback
-   WebTransport over HTTP/3 listener on the `webtransport-h3` port and teach
-   the `{{ports[...]}}` substitution that name. First choice: start the WPT
-   Python server of `tests/wpt/tools/webtransport` from a pinned virtual
-   environment with `aioquic`, so the handlers in `webtransport/handlers/` run
-   as the suite intends. Fallback if CI cannot carry that dependency: a small
-   Rust listener in the harness that calls the same Python handler callbacks.
-   Decide after a real handler run in Phase 1; do not implement both.
-6. **Classify by the spec, not by test name.** Fix the rule in the shared
-   session, stream and datagram paths; no per-test branches.
+1. **Transport stays in `zip-net`.** Add a host command for the TLS exporter
+   and real stream/session byte counters there. Do not expose transport types
+   outside `zip-net`.
+2. **The JS surface stays in `zip-js`.** Fix IDL shape in
+   `webtransport*.ts`; keep the host bridge in `zip-js/src/net/webtransport.rs`.
+3. **V8 never blocks on QUIC.** New commands (`exportKeyingMaterial`, stats
+   queries) go through the existing command channel and event pump.
+4. **The server is pinned by the harness.** Add one script that builds a
+   virtual environment from `requirements.txt` (for example with `uv`) and
+   prints the interpreter path; the harness and CI use it. Do not depend on a
+   developer cache.
+5. **Classify by the spec, not by test name.** Fix shared validation and
+   conversion paths; no per-test branches.
+6. **No dependency is added without a measured need.** `quinn` and `qpack`
+   are already in `zip-net`; use their existing exporter and stats APIs.
 
-## Phase 0 — Fresh baseline
+## Phase 0 — Reproducible baseline
 
-- Read `git status` and `git diff` for the WebTransport, harness and
-  expectation files; do not discard another agent's uncommitted work.
-- Run `tests/tools/run-longtail.sh webtransport` and compare it with the
-  expectation file.
-- Run a few files with `--details` (`connect.https.any.js`,
-  `streams-echo.https.any.js`, `datagrams.https.any.js`,
-  `webtransport-error.https.any.js`, `in-removed-iframe.https.html`) to read
-  the real first failure.
-- **Exit:** the expectation file matches the run; the failure groups below are
-  confirmed or corrected.
+- Provision the server environment with a pinned script; run the area with
+  `ZIP_WEBTRANSPORT_PYTHON` pointing at it, and add the same step to the CI
+  job that runs `tests/tools/run-longtail.sh`.
+- Run `tests/tools/run-longtail.sh webtransport` and compare `--complete`.
+- Run the 10 failing lines with `--details` to read the first real failure of
+  each group; correct the grouping above if needed.
+- **Exit:** the expectation file matches the run; CI without a local cache
+  gets the same result; every group has its first confirmed failure.
 
-## Phase 1 — QUIC, HTTP/3 and one working session
+## Phase 1 — IDL and API shape
 
-- Add the QUIC and HTTP/3 client in `zip-net`, a WebTransport session that
-  opens the extended `CONNECT` and exchanges one bidirectional stream with an
-  `echo.py` handler.
-- Add the harness WebTransport server and the `webtransport-h3` port
-  substitution, with the `tools/certs` certificate.
-- Add the `Network`-side session seam in `zip-js` and its worker bridge in
-  `zip-engine/src/net.rs`.
-- Gate: a manual run of `connect.https.any.js` and `streams-echo.https.any.js`
-  through the harness, then the touched files. Do not raise the file limit to
-  hide a hang.
-- **Exit:** `new WebTransport(url).ready` resolves and one echo stream returns
-  its bytes.
+- Run `idlharness.https.sub.any.js` and `idlharness-writer.https.sub.any.js`
+  with `--details`; list each failing assertion.
+- Fix constructors (`WebTransport`, `WebTransportError`), prototypes and
+  prototype chains, `Symbol.toStringTag`, member names and lengths, attribute
+  enumerability, exposure (`Window`, worker), and the partial interfaces
+  (`WebTransportSendStream`, `WebTransportReceiveStream`,
+  `WebTransportDatagramsWritable`, `WebTransportWriter`,
+  `WebTransportDatagramDuplexStream`).
+- `WebTransportWriter`: inherit from `WritableStreamDefaultWriter`; implement
+  `atomicWrite()` and `commit()`; `getWriter()` on send streams returns it.
+- Keep the class names and types installed in `webtransport-state.ts`.
+- Gate: both idlharness files.
+- **Exit:** both idlharness files pass whole; any remaining IDL line names one
+  concrete missing member with its spec reference.
 
-## Phase 2 — The API shape and validation
+## Phase 2 — Datagrams writable
 
-- Constructor validation: URL scheme and host, `serverCertificateHashes`
-  (`WebTransportHash` value type, `ArrayBuffer` only, no shared buffer, hash
-  length), duplicate `WebTransport` use, options dictionary.
-- `WebTransportError` with `streamErrorCode`, `source` (`stream`/`session`),
-  `name`, `message`; `error` and `close` events; the `ready` and `closed`
-  promises with their rejections and order.
-- `close()` with code and reason, repeated close, close before ready.
-- CSP: complete `connect-src` for WebTransport and the
-  `'unsafe-webtransport-hashes'` rule.
-- Gate: `constructor*.https*`, `webtransport-error.https.any.js`,
-  `close.https.any.js`, `close2.https.any.js`, `csp-fail`, `csp-pass`, and
-  `content-security-policy/connect-src/connect-src-webtransport-*`.
-- **Exit:** the stub lines are gone and the validation cases pass.
-
-## Phase 3 — Harness `.sub.` variants
-
-- Run `.https.sub.any.js` and `.https.sub.window.js` files, substituting
-  their `{{...}}` placeholders from the test URL as the WPT server does.
-- Gate: `constructor.https.sub.any.js`,
-  `constructor-certificate-hashes.https.sub.any.js`,
-  `idlharness.https.sub.any.js`, `idlharness-writer.https.sub.any.js`,
-  `historical.https.sub.any.js`.
-- **Exit:** the `skip` lines for `.sub.` files are removed or name a concrete
-  missing behavior (for example an IDL check that needs a missing attribute).
-
-## Phase 4 — Streams
-
-- `createBidirectionalStream`, `createUnidirectionalStream`,
-  `incomingBidirectionalStreams`, `incomingUnidirectionalStreams`, the
-  `WebTransportSendStream`/`WebTransportReceiveStream` types, `sendOrder`,
-  `WebTransportSendGroup`, `createSendGroup`.
-- Error codes mapped through `webtransport_code_to_http_code`; reset, stop
-  sending, stop receiving, cancel, pull/backpressure, large streams and
-  multiple incoming streams.
-- Gate by group: `streams-echo`, `streams-close`, `anticipated-streams`,
-  `anticipated-concurrent-incoming-streams`, `incoming-multiple-streams`,
-  `echo-large-bidirectional-streams`, `sendorder`, `sendgroup`,
-  `receive-stream-pull`, `streams-reset-bidi-keeps-writing`,
-  `streams-stop-sending-bidi-keeps-reading`, `sendstream-bad-chunk`,
-  `bidirectional-cancel-crash`, `receive-stream-stats`,
-  `send-stream-stats`, `stream-stats`.
-- **Exit:** the stream group passes; check memory and stream cleanup after a
-  large echo.
-
-## Phase 5 — Datagrams
-
-- Datagram reader and writer, `maxDatagramSize`, `datagramsReadableType`,
-  writable `bytes`/chunk rules, bad chunks, cleanup and cancel crash.
-- Gate: `datagrams.https.any.js`, `datagrams-writable`,
-  `datagrams-cleanup`, `datagram-bad-chunk`, `datagram-cancel-crash`.
+- Run `datagrams-writable.https.any.js` with `--details`; the current failure
+  is a timeout with 0 tests, so find the first assertion or hang.
+- Implement `WebTransportDatagramsWritable` correctly: constructor throws
+  `Illegal constructor`; extends `WritableStream`; `createWritable(options)`
+  checks `sendGroup` before transport state; distinct writables; defaults
+  `sendOrder = 0`, `sendGroup = null`; get/set rules; writer `ready`.
+- Fix `maxDatagramSize`: report the size the session can send (QUIC max
+  datagram payload, bounded by the negotiated value), and make the
+  `echo_datagram_length.py` round trip return the same size.
+- Gate: `datagrams-writable.https.any.js`, plus `datagrams`,
+  `datagrams-cleanup`, `datagram-bad-chunk` for regression.
 - **Exit:** the datagram group passes with bounded buffers.
 
-## Phase 6 — Session lifecycle and remaining surface
+## Phase 3 — `exportKeyingMaterial`
 
-- Request and response headers (`headers`, `response-headers`), the
-  `connect` file's negotiated settings (`congestion-control`, `reliability`,
-  `draining`), `export-keying-material`, `server-certificate-hashes`,
-  `stats.https.any.js`, `in-removed-iframe`, the four
-  `back-forward-cache-*` files and `connection-allowlist`, plus
-  `fetch/local-network-access/webtransport.tentative.https.html` and
-  `infrastructure/server/webtransport-h3.https.sub.any.js`.
-- BFCache and removed-iframe behavior depend on the page lifecycle; make only
-  the WebTransport part of the close, and record a line with a reason for the
-  part that belongs to the page model.
-- Gate: one file per step with `--details`, then the whole area.
-- **Exit:** every file either passes or carries a line that names the missing
-  page behavior.
+- Add a host command and reply in `zip-net`: perform the TLS exporter with
+  the label and context (RFC 8446 exporter, from the `quinn`/`rustls`
+  connection), return the bytes to the realm.
+- JS: `exportKeyingMaterial(label, context, length)` validates argument count
+  (`TypeError`), label/context length over 255 bytes (`RangeError`), length 0
+  or over 4096 (`RangeError`), accepts `ArrayBuffer` and views with offsets,
+  works before `ready`, rejects after close with `InvalidStateError`, and
+  returns identical bytes for the same inputs and different bytes for a
+  different label, context or session.
+- Keep the response queue bounded.
+- Gate: `export-keying-material.https.any.js`.
+- **Exit:** all 15 tests pass.
+
+## Phase 4 — Stream and group stats
+
+- Report real counters from `zip-net`:
+  - send stream: `bytesWritten` (application writes), `bytesSent` (handed to
+    QUIC), `bytesAcknowledged` (acknowledged by the peer);
+  - receive stream: `bytesReceived` (arrived from QUIC), `bytesRead`
+    (consumed by the application);
+  - `WebTransportSendGroup`: sum of its member streams at the last snapshot.
+- Keep stats monotonic, zero before traffic, bounded per session (drop a
+  closed stream's entry only after its final snapshot is no longer needed).
+- Gate: `stream-stats.https.any.js`, `send-stream-stats`,
+  `receive-stream-stats` for regression.
+- **Exit:** all 11 tests pass; no unbounded map of closed stream stats.
+
+## Phase 5 — Crash file and BFCache
+
+- `bidirectional-cancel-crash.https.html`: run it as a crash page (load the
+  page, run its module script, wait for `test-wait` to clear, catch page
+  errors). Check that the reader's `closed` promise rejects when the server
+  aborts the stream with the mapped error code.
+- BFCache files: first check whether the harness supports the remote-context
+  and BFCache eligibility helpers (`RemoteContextHelper`,
+  `assertBFCacheEligibility`). If it does, close open WebTransport sessions
+  on freeze, reject `closed` with a session `WebTransportError`, and keep the
+  object accessible after restore. If it does not, record one expectation
+  line per file with the missing page-lifecycle capability and owner.
+- Gate: the crash file alone, then the four BFCache files with `--details`.
+- **Exit:** `bidirectional-cancel-crash.https.html` passes; each BFCache file
+  passes or has a reason line owned by the page-lifecycle plan.
+
+## Phase 6 — Dependent areas
+
+- CSP: run `content-security-policy/connect-src/connect-src-webtransport-*`
+  and confirm they pass; fix the `'unsafe-webtransport-hashes'` path if not.
+- `infrastructure/server/webtransport-h3.https.sub.any.js`: run with
+  `--details`; teach the harness the server test it needs (or record the
+  missing harness capability).
+- `connection-allowlist/tentative/webtransport-*`: the three skips need the
+  worker variants; the service-worker file needs service workers. Pass what
+  the harness can run; record the rest with a reason.
+- `fetch/local-network-access/webtransport.tentative.https.html`: run with
+  `--details`; implement the local-network-access checks on WebTransport
+  connections, or record the missing permission prompt.
+- Gate: one scope at a time with `run-subdir.sh`.
+- **Exit:** each dependent file passes or has a line naming the missing
+  behavior.
 
 ## Phase 7 — Convergence
 
-- Run `tests/tools/run-longtail.sh webtransport` and compare with
-  `--complete`; remove every passing line from
-  `wpt.webtransport.expectations`.
-- Remove the entries from `tests/tools/wpt-harness/src/short-limits.txt` for
-  files that no longer wait on a missing capability.
+- Run the whole area with compare `--complete`; remove every passing line
+  from `wpt.webtransport.expectations`.
 - Regenerate `docs/conformance/webtransport.md` with
-  `tests/tools/conformance-pages.py` from the run; update the
-  `webtransport/` numbers and the `webtransport-plan.md` note in
-  `docs/conformance/gaps.md`. Update `zip-net/AGENTS.md`,
-  `zip-js/AGENTS.md`, `zip-engine/AGENTS.md` and
-  `tests/tools/wpt-harness/AGENTS.md` for new invariants.
+  `tests/tools/conformance-pages.py` from the run; update the global table in
+  `docs/conformance/README.md` if it moves; remove any stale plan note in
+  `docs/conformance/gaps.md`.
+- Update `tests/tools/wpt-harness/AGENTS.md` (server environment and port
+  substitution), `zip-net/AGENTS.md`, `zip-js/AGENTS.md` and
+  `zip-engine/AGENTS.md` for new invariants.
 - Run `cargo fmt --all -- --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`, the two fast suites (`url/` and html5lib), and
   confirm `tests/wpt` is unchanged.
 - Commit and push with a Conventional Commits message.
-- **Exit:** the area run is green against the expectation file and the
-  conformance page matches the run.
+- **Exit:** the area run is green against the expectation file, CI reproduces
+  it with the pinned server environment, and the conformance page matches
+  the run.
 
 ## Work order
 
 | Step | Gate (run before and after) | Expected gain |
 |---|---|---|
-| 0. Baseline | full `webtransport` run and compare | exact counts and first failures |
-| 1. QUIC/HTTP/3 and server | `connect`, `streams-echo` | first working session |
-| 2. API shape and CSP | constructor, error, close, CSP files | validation group |
-| 3. `.sub.` variants | five `.https.sub.any.js` files | skip lines drop |
-| 4. Streams | stream group by file | largest group |
-| 5. Datagrams | five datagram files | datagram group |
-| 6. Lifecycle and rest | one file per step, then full area | remaining lines explained |
+| 0. Reproducible baseline | full `webtransport` run, CI job | exact counts, server in CI |
+| 1. IDL and API shape | 2 idlharness files | 92 failing tests |
+| 2. Datagrams writable | `datagrams-writable` | 1 file, datagram regression |
+| 3. Keying material | `export-keying-material` | 15 tests |
+| 4. Stats | `stream-stats` | 11 tests |
+| 5. Crash and BFCache | crash file, 4 BFCache files | 1 skip + 4 timeouts |
+| 6. Dependent areas | each scope alone | CSP, allowlist, LNA, infra |
 | 7. Convergence | full run, checks, page regen | area done |
 
-Lanes: the `zip-net` transport (phases 1 and 4-6 transport parts), the harness
-server and substitution (phases 1 and 3), and the `zip-js` surface (phase 2)
-touch separate files and can proceed in parallel. One integrator owns
-`wpt.webtransport.expectations` and the conformance page and runs the full
-area at the end.
+Lanes: the `zip-net` transport parts (phases 2-4 host side, phase 6),
+the `zip-js` surface (phases 1-4), and the harness environment and crash
+runner (phases 0 and 5) touch separate files and can proceed in parallel.
+One integrator owns `wpt.webtransport.expectations` and the conformance page
+and runs the full area at the end.
 
 ## Risks
 
-- **New dependency cost.** QUIC and HTTP/3 add build size and runtime memory.
-  Keep them in `zip-net`, measure the harness build time and the area run
-  memory before and after, and keep buffers bounded.
-- **Blocking the realm.** A blocking QUIC call in V8 stalls every timer and
-  promise; the worker pool seam is required from Phase 1.
-- **Server dependency.** `aioquic` is not installed locally and may be absent
-  in CI. Pin it in a script or use the Rust fallback listener; decide once in
-  Phase 1.
-- **Timeouts hide behavior.** The 20 s limit and compressed timers can turn an
-  unfinished promise into a timeout. Fix the behavior; do not raise the limit.
-- **BFCache and iframe lifecycle cross areas.** They touch the page model;
-  keep the WebTransport close correct and record a line with a reason for the
-  part that belongs to another plan.
-- **Stale baseline.** Several expectation lines carry 0 tests and 0.0 s; they
-  say nothing about current behavior. Regenerate before comparing a slice.
+- **Server dependency.** `aioquic` is not installed in the local `python3` and
+  CI does not provision it. A missing server turns every connection test into
+  a timeout. Pin it in one script and set `ZIP_WEBTRANSPORT_PYTHON` in CI.
+- **Timeouts hide behavior.** The 20 s limit turns an unfinished promise into
+  a failure with 0 tests (`datagrams-writable`, BFCache). Fix the behavior;
+  do not raise the limit.
+- **Exporter and stats APIs.** Check `quinn` and `rustls` for the TLS
+  exporter and acknowledged-byte counters before designing the host
+  commands; if acknowledged bytes are not exposed, derive them from QUIC
+  stream events, not from local writes.
+- **Memory.** Stats per stream and event queues must stay bounded; remove
+  closed stream entries after their final report.
+- **BFCache crosses plans.** It touches the page model; keep the WebTransport
+  close correct and record a reason line for the part that belongs to the
+  page-lifecycle plan.
+- **Stale baseline.** Readings with 0 tests and 0.0 s say nothing about
+  current behavior. Regenerate with the server provisioned before comparing a
+  slice.
 
 ## Not this plan
 

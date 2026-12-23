@@ -20,6 +20,7 @@ import {
   latin1ToBytes,
   makeBidi,
   makeReader,
+  rejectPendingOpens,
   responseHeadersFromText,
   sessionError,
   streamError,
@@ -37,14 +38,45 @@ function handleEvent(
   if (state === undefined) return;
   switch (kind) {
     case 1: {
+      if (state.closedSettled) break;
       state.state = 'connected';
       state.everReady = true;
       state.protocol = textOne || '';
       state.reliability = 'supports-unreliable';
       state.responseHeaders = responseHeadersFromText(textTwo || '');
+      state.maxDatagramSize = second > 0 ? second : 0;
       if (!state.readySettled) {
         state.readySettled = true;
         state.readyResolve(undefined);
+      }
+      break;
+    }
+    case 14: {
+      var opened = state.pendingOpens[first];
+      if (opened !== undefined) {
+        delete state.pendingOpens[first];
+        if (second !== 0) {
+          opened.reject(
+            new DOMException(
+              textOne || 'The session is closed',
+              'InvalidStateError',
+            ),
+          );
+        } else {
+          opened.resolve(opened.stream);
+        }
+      }
+      break;
+    }
+    case 13: {
+      var request = state.keying[first];
+      if (request !== undefined) {
+        delete state.keying[first];
+        if (second !== 0) {
+          request.reject(sessionError(textTwo || 'The TLS exporter failed'));
+        } else {
+          request.resolve(latin1ToBytes(textOne));
+        }
       }
       break;
     }
@@ -161,6 +193,7 @@ function handleEvent(
       closeDatagrams(state);
       closeStreams(state, error);
       errorDatagrams(state, error);
+      rejectPendingOpens(state, error);
       dispatchEvent.call(
         state.self,
         new (Event as unknown as new (type: string) => EventLike)('error'),

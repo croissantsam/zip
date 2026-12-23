@@ -13,17 +13,16 @@ import type { EventLike } from './types';
 import type {
   CloseInfo,
   ListenerController,
-  StreamEntry,
   TransportState,
 } from './webtransport-types';
 import {
   STATES,
   assignSendGroup,
-  bufferedDatagrams,
   bytesToLatin1,
   closeDatagrams,
   closeIncoming,
-  datagramMaxAge,
+  defineAccessor,
+  defineOperation,
   domSyntaxError,
   ensureClasses,
   ensureEntry,
@@ -31,20 +30,29 @@ import {
   headersToText,
   hostFunction,
   makeBidi,
+  makeDatagramDuplex,
+  makeSendGroup,
   makeWriter,
+  maybeState,
   parseHeaderList,
   parseStreamCount,
   parseStreamOptions,
   sendCommand,
-  sendOrderValue,
   sessionError,
   stateOf,
   toBytes,
-  validateSendGroup,
 } from './webtransport-state';
 import { installEventHook } from './webtransport-events';
 
 export { WebTransportError } from './webtransport-state';
+
+function rejectedTypeError(): Promise<never> {
+  return Promise.reject(new TypeError('Illegal invocation'));
+}
+
+function rejectedInvalidState(): Promise<never> {
+  return Promise.reject(new DOMException('The transport is closed', 'InvalidStateError'));
+}
 
 function parseProtocols(options: Record<string, unknown>): string[] {
   var protocols: string[] = [];
@@ -184,6 +192,7 @@ export function WebTransport(this: Record<string, unknown>, url: unknown, option
     if (requested !== 'default' && requested !== 'throughput' && requested !== 'low-latency') {
       throw new TypeError("Failed to construct 'WebTransport': unknown congestionControl");
     }
+    congestion = requested;
   }
   var blockedByCsp = false;
   var doc =
@@ -224,7 +233,10 @@ export function WebTransport(this: Record<string, unknown>, url: unknown, option
     closedSettled: false,
     sessionError: null,
     streams: {},
+    pendingOpens: {},
     nextStreamId: 1,
+    nextRequestId: 1,
+    keying: {},
     incomingBi: null,
     incomingUni: null,
     incomingBiQueue: [],
@@ -249,6 +261,7 @@ export function WebTransport(this: Record<string, unknown>, url: unknown, option
     datagramInFlight: 0,
     datagramDropped: 0,
     everReady: false,
+    maxDatagramSize: 0,
     self: this,
   };
   state.drainingPromise = new Promise(function (resolve) {
@@ -264,20 +277,7 @@ export function WebTransport(this: Record<string, unknown>, url: unknown, option
   });
   Object.defineProperty(this, '__zipWebTransport', {
     value: state,
-    writable: true,
     configurable: true,
-  });
-  Object.defineProperty(this, 'ready', {
-    value: state.readyPromise,
-    enumerable: true,
-  });
-  Object.defineProperty(this, 'closed', {
-    value: state.closedPromise,
-    enumerable: true,
-  });
-  Object.defineProperty(this, 'url', {
-    value: href,
-    enumerable: true,
   });
   if (blockedByCsp) {
     void Promise.resolve().then(function () {
@@ -314,80 +314,120 @@ export function WebTransport(this: Record<string, unknown>, url: unknown, option
   }
   STATES.set(hostId, state);
 }
-WebTransport.prototype = Object.create(EventTarget.prototype);
-Object.defineProperty(WebTransport.prototype, 'constructor', {
-  value: WebTransport,
-  writable: true,
-  configurable: true,
+
+// `WebTransport` extends `EventTarget` in the API the page uses, but the
+// pinned WebIDL declares no inheritance, so the prototype chain is plain and
+// the event methods are copied onto it.
+Object.defineProperty(WebTransport, 'prototype', {
+  value: Object.create(Object.prototype),
+  writable: false,
+  configurable: false,
 });
-Object.defineProperty(WebTransport.prototype, 'protocol', {
-  get: function (this: unknown) {
-    return stateOf(this).protocol;
-  },
-  configurable: true,
-});
-Object.defineProperty(WebTransport.prototype, 'reliability', {
-  get: function (this: unknown) {
+Object.defineProperty(WebTransport, 'length', { value: 1, configurable: true });
+
+(function installWebTransportPrototype() {
+  var proto = WebTransport.prototype as Record<string, unknown>;
+  var eventProto = EventTarget.prototype as unknown as Record<string, unknown>;
+  Object.defineProperty(proto, 'constructor', {
+    value: WebTransport,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
+  Object.defineProperty(proto, Symbol.toStringTag, {
+    value: 'WebTransport',
+    writable: false,
+    enumerable: false,
+    configurable: true,
+  });
+  defineOperation(
+    proto as object,
+    'addEventListener',
+    eventProto['addEventListener'] as (...args: never[]) => unknown,
+    2,
+  );
+  defineOperation(
+    proto as object,
+    'removeEventListener',
+    eventProto['removeEventListener'] as (...args: never[]) => unknown,
+    2,
+  );
+  defineOperation(
+    proto as object,
+    'dispatchEvent',
+    eventProto['dispatchEvent'] as (...args: never[]) => unknown,
+    1,
+  );
+
+  defineAccessor(proto as object, 'ready', function (this: unknown) {
+    var state = maybeState(this);
+    if (state === undefined) return rejectedTypeError();
+    return state.readyPromise;
+  });
+  defineAccessor(proto as object, 'closed', function (this: unknown) {
+    var state = maybeState(this);
+    if (state === undefined) return rejectedTypeError();
+    return state.closedPromise;
+  });
+  defineAccessor(proto as object, 'draining', function (this: unknown) {
+    var state = maybeState(this);
+    if (state === undefined) return rejectedTypeError();
+    return state.drainingPromise;
+  });
+  defineAccessor(proto as object, 'reliability', function (this: unknown) {
     return stateOf(this).reliability;
-  },
-  configurable: true,
-});
-Object.defineProperty(WebTransport.prototype, 'draining', {
-  get: function (this: unknown) {
-    return stateOf(this).drainingPromise;
-  },
-  configurable: true,
-});
-Object.defineProperty(WebTransport.prototype, 'congestionControl', {
-  get: function (this: unknown) {
+  });
+  defineAccessor(proto as object, 'congestionControl', function (this: unknown) {
     return stateOf(this).congestionControl;
-  },
-  configurable: true,
-});
-Object.defineProperty(WebTransport.prototype, 'responseHeaders', {
-  get: function (this: unknown) {
-    return stateOf(this).responseHeaders;
-  },
-  configurable: true,
-});
-Object.defineProperty(
-  WebTransport.prototype,
-  'anticipatedConcurrentIncomingUnidirectionalStreams',
-  {
-    get: function (this: unknown) {
+  });
+  defineAccessor(
+    proto as object,
+    'anticipatedConcurrentIncomingUnidirectionalStreams',
+    function (this: unknown) {
       return stateOf(this).anticipatedUni;
     },
-    set: function (this: unknown, value: unknown) {
+    function (this: unknown, value: unknown) {
       stateOf(this).anticipatedUni = parseStreamCount(
         value,
         'anticipatedConcurrentIncomingUnidirectionalStreams',
       );
     },
-    configurable: true,
-  },
-);
-Object.defineProperty(WebTransport.prototype, 'anticipatedConcurrentIncomingBidirectionalStreams', {
-  get: function (this: unknown) {
-    return stateOf(this).anticipatedBidi;
-  },
-  set: function (this: unknown, value: unknown) {
-    stateOf(this).anticipatedBidi = parseStreamCount(
-      value,
-      'anticipatedConcurrentIncomingBidirectionalStreams',
-    );
-  },
-  configurable: true,
-});
-Object.defineProperty(WebTransport.prototype, 'incomingBidirectionalStreams', {
-  get: function (this: unknown) {
+  );
+  defineAccessor(
+    proto as object,
+    'anticipatedConcurrentIncomingBidirectionalStreams',
+    function (this: unknown) {
+      return stateOf(this).anticipatedBidi;
+    },
+    function (this: unknown, value: unknown) {
+      stateOf(this).anticipatedBidi = parseStreamCount(
+        value,
+        'anticipatedConcurrentIncomingBidirectionalStreams',
+      );
+    },
+  );
+  defineAccessor(proto as object, 'responseHeaders', function (this: unknown) {
+    return stateOf(this).responseHeaders;
+  });
+  defineAccessor(proto as object, 'protocol', function (this: unknown) {
+    return stateOf(this).protocol;
+  });
+  defineAccessor(proto as object, 'datagrams', function (this: unknown) {
     var state = stateOf(this);
-    if (state.incomingBi === null) {
+    if (state.datagrams === null) {
+      return makeDatagramDuplex(state);
+    }
+    return state.datagrams;
+  });
+  defineAccessor(proto as object, 'incomingBidirectionalStreams', function (this: unknown) {
+    var state = stateOf(this);
+    var holder = state as unknown as { incomingBiStream?: unknown };
+    if (holder.incomingBiStream === undefined) {
       var ReadableStreamCtor = (
         globalThis as unknown as {
           ReadableStream: new (source: unknown) => unknown;
         }
       ).ReadableStream;
-      var self = this;
       var stream = new ReadableStreamCtor({
         start: function (controller: ListenerController<unknown>) {
           state.incomingBi = controller;
@@ -402,17 +442,14 @@ Object.defineProperty(WebTransport.prototype, 'incomingBidirectionalStreams', {
           }
         },
       });
-      (state as unknown as { incomingBiStream: unknown }).incomingBiStream = stream;
-      void self;
+      holder.incomingBiStream = stream;
     }
-    return (state as unknown as { incomingBiStream: unknown }).incomingBiStream;
-  },
-  configurable: true,
-});
-Object.defineProperty(WebTransport.prototype, 'incomingUnidirectionalStreams', {
-  get: function (this: unknown) {
+    return holder.incomingBiStream;
+  });
+  defineAccessor(proto as object, 'incomingUnidirectionalStreams', function (this: unknown) {
     var state = stateOf(this);
-    if (state.incomingUni === null) {
+    var holder = state as unknown as { incomingUniStream?: unknown };
+    if (holder.incomingUniStream === undefined) {
       var ReadableStreamCtor = (
         globalThis as unknown as {
           ReadableStream: new (source: unknown) => unknown;
@@ -432,394 +469,261 @@ Object.defineProperty(WebTransport.prototype, 'incomingUnidirectionalStreams', {
           }
         },
       });
-      (state as unknown as { incomingUniStream: unknown }).incomingUniStream = stream;
+      holder.incomingUniStream = stream;
     }
-    return (state as unknown as { incomingUniStream: unknown }).incomingUniStream;
-  },
-  configurable: true,
-});
-Object.defineProperty(WebTransport.prototype, 'datagrams', {
-  get: function (this: unknown) {
-    var state = stateOf(this);
-    if (state.datagrams !== null) return state.datagrams;
-    var ReadableStreamCtor = (
-      globalThis as unknown as {
-        ReadableStream: new (source: unknown) => unknown;
-      }
-    ).ReadableStream;
-    var WritableStreamCtor = (
-      globalThis as unknown as {
-        WritableStream: new (sink: unknown) => unknown;
-      }
-    ).WritableStream;
-    var readable = new ReadableStreamCtor({
-      start: function (controller: ListenerController<Uint8Array>) {
-        state.datagramReader = controller;
-        var queued = state.datagramQueue;
-        state.datagramQueue = [];
-        for (var index = 0; index < queued.length; index += 1) {
-          controller.enqueue(queued[index]!);
+    return holder.incomingUniStream;
+  });
+
+  defineOperation(
+    proto as object,
+    'close',
+    function (this: unknown, closeInfo?: unknown) {
+      var state = stateOf(this);
+      if (state.state === 'closed' || state.state === 'closing') return undefined;
+      var info: Record<string, unknown> = {};
+      if (closeInfo !== undefined && closeInfo !== null) {
+        if (typeof closeInfo !== 'object') {
+          throw new TypeError('The close options must be a dictionary');
         }
-      },
-      byob: state.datagramsReadableType === 'bytes',
-      byobErrorOnOverflow: state.datagramsReadableType === 'bytes',
-    });
-    var sink = {
-      write: function (chunk: unknown) {
-        var bytes = toBytes(chunk);
-        sendCommand(state, 6, 0, 0, bytesToLatin1(bytes));
-        state.datagramInFlight += 1;
-        var pending = state.datagramInFlight >= state.outgoingMaxBufferedDatagrams;
-        return new Promise(function (resolve) {
-          if (pending) {
-            setTimeout(function () {
-              state.datagramInFlight -= 1;
-              resolve(undefined);
-            }, 0);
-          } else {
-            resolve(undefined);
-            setTimeout(function () {
-              state.datagramInFlight -= 1;
-            }, 0);
+        info = closeInfo as Record<string, unknown>;
+      }
+      var closeCode = 0;
+      if (info['closeCode'] !== undefined && info['closeCode'] !== null) {
+        closeCode = Number(info['closeCode']) >>> 0;
+      }
+      var reason = info['reason'] === undefined ? '' : String(info['reason']);
+      if (state.state !== 'connected') {
+        var error = sessionError('The session was closed before it was ready');
+        failSession(state, error);
+        sendCommand(state, 7, closeCode, 0, truncateReason(reason));
+        state.state = 'closed';
+        dispatchEvent.call(
+          state.self,
+          new (Event as unknown as new (type: string) => EventLike)('close'),
+        );
+        return undefined;
+      }
+      state.state = 'closing';
+      closeIncoming(state);
+      closeDatagrams(state);
+      sendCommand(state, 7, closeCode, 0, truncateReason(reason));
+      state.state = 'closed';
+      if (!state.closedSettled) {
+        state.closedSettled = true;
+        state.closedResolve({ closeCode: closeCode, reason: reason });
+      }
+      if (!state.readySettled) {
+        state.readySettled = true;
+        state.readyResolve(undefined);
+      }
+      dispatchEvent.call(
+        state.self,
+        new (Event as unknown as new (type: string) => EventLike)('close'),
+      );
+      return undefined;
+    },
+    0,
+  );
+
+  defineOperation(
+    proto as object,
+    'getStats',
+    function (this: unknown) {
+      var maybe = maybeState(this);
+      if (maybe === undefined) return rejectedTypeError();
+      const state = maybe;
+      var snapshot = function () {
+        return {
+          datagrams: {
+            expiredOutgoing: 0,
+            droppedIncoming: state.datagramDropped,
+            expiredIncoming: 0,
+            lostOutgoing: 0,
+          },
+          estimatedSendRate: null,
+          minRtt: 1,
+          smoothedRtt: 1,
+          rttVariation: 0,
+        };
+      };
+      if (state.everReady) return Promise.resolve(snapshot());
+      if (state.state === 'closed') return rejectedInvalidState();
+      return state.readyPromise.then(
+        function () {
+          return snapshot();
+        },
+        function () {
+          throw new DOMException('The transport is closed', 'InvalidStateError');
+        },
+      );
+    },
+    0,
+  );
+
+  defineOperation(
+    proto as object,
+    'exportKeyingMaterial',
+    function (this: unknown, label: unknown, context: unknown, outputLength: unknown) {
+      var maybe = maybeState(this);
+      if (maybe === undefined) return rejectedTypeError();
+      const state = maybe;
+      if (arguments.length < 3) {
+        return Promise.reject(new TypeError('exportKeyingMaterial requires 3 arguments'));
+      }
+      var labelBytes: Uint8Array;
+      var contextBytes: Uint8Array;
+      try {
+        labelBytes = toBytes(label);
+        contextBytes = toBytes(context);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      if (labelBytes.length > 255 || contextBytes.length > 255) {
+        return Promise.reject(
+          new RangeError('The label and context must not be longer than 255 bytes'),
+        );
+      }
+      var length = Number(outputLength) >>> 0;
+      if (length === 0 || length > 4096) {
+        return Promise.reject(new RangeError('The output length must be between 1 and 4096'));
+      }
+      if (state.state === 'closed' || state.state === 'closing') return rejectedInvalidState();
+      var request = state.nextRequestId;
+      state.nextRequestId += 1;
+      return new Promise(function (resolve, reject) {
+        state.keying[request] = {
+          resolve: resolve as (data: Uint8Array) => void,
+          reject: reject,
+        };
+        sendCommand(
+          state,
+          8,
+          request,
+          length,
+          bytesToLatin1(labelBytes),
+          bytesToLatin1(contextBytes),
+        );
+      });
+    },
+    3,
+  );
+
+  defineOperation(
+    proto as object,
+    'createBidirectionalStream',
+    function (this: unknown, options?: unknown) {
+      var maybe = maybeState(this);
+      if (maybe === undefined) return rejectedTypeError();
+      const state = maybe;
+      var parsed: { sendOrder: number; sendGroup: unknown };
+      try {
+        parsed = parseStreamOptions(state, options);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      return state.readyPromise.then(
+        function () {
+          return new Promise(function (resolve, reject) {
+            try {
+              if (state.state !== 'connected') {
+                throw new DOMException('The session is closed', 'InvalidStateError');
+              }
+              var id = state.nextStreamId;
+              state.nextStreamId += 1;
+              var stream = makeBidi(state, id);
+              var entry = ensureEntry(state, id);
+              entry.sendOrder = parsed.sendOrder;
+              assignSendGroup(entry, parsed.sendGroup);
+              state.pendingOpens[id] = {
+                stream: stream,
+                resolve: resolve as (stream: unknown) => void,
+                reject: reject,
+              };
+              sendCommand(state, 0, id, 0, '');
+            } catch (error) {
+              reject(error);
+            }
+          });
+        },
+        function (error) {
+          if (state.state === 'closed') {
+            throw new DOMException('The session is closed', 'InvalidStateError');
           }
-        });
-      },
-    };
-    function makeDatagramWriter(options: unknown): unknown {
-      var init: Record<string, unknown> = {};
-      if (options !== undefined && options !== null) {
-        if (typeof options !== 'object') throw new TypeError('The options must be a dictionary');
-        init = options as Record<string, unknown>;
+          throw error;
+        },
+      );
+    },
+    0,
+  );
+
+  defineOperation(
+    proto as object,
+    'createUnidirectionalStream',
+    function (this: unknown, options?: unknown) {
+      var maybe = maybeState(this);
+      if (maybe === undefined) return rejectedTypeError();
+      const state = maybe;
+      var parsed: { sendOrder: number; sendGroup: unknown };
+      try {
+        parsed = parseStreamOptions(state, options);
+      } catch (error) {
+        return Promise.reject(error);
       }
-      var sendGroup: unknown = null;
-      if (init['sendGroup'] !== undefined && init['sendGroup'] !== null) {
-        sendGroup = validateSendGroup(state, init['sendGroup'], 'TypeError');
-      }
-      if (state.state === 'closed') {
+      return state.readyPromise.then(
+        function () {
+          return new Promise(function (resolve, reject) {
+            try {
+              if (state.state !== 'connected') {
+                throw new DOMException('The session is closed', 'InvalidStateError');
+              }
+              var id = state.nextStreamId;
+              state.nextStreamId += 1;
+              var writable = makeWriter(state, id);
+              var entry = ensureEntry(state, id);
+              entry.sendOrder = parsed.sendOrder;
+              assignSendGroup(entry, parsed.sendGroup);
+              state.pendingOpens[id] = {
+                stream: writable,
+                resolve: resolve as (stream: unknown) => void,
+                reject: reject,
+              };
+              sendCommand(state, 1, id, 0, '');
+            } catch (error) {
+              reject(error);
+            }
+          });
+        },
+        function (error) {
+          if (state.state === 'closed') {
+            throw new DOMException('The session is closed', 'InvalidStateError');
+          }
+          throw error;
+        },
+      );
+    },
+    0,
+  );
+
+  defineOperation(
+    proto as object,
+    'createSendGroup',
+    function (this: unknown) {
+      var state = stateOf(this);
+      if (state.state === 'closed' || state.state === 'closing') {
         throw new DOMException('The transport is closed', 'InvalidStateError');
       }
-      var sendOrder = 0;
-      if (init['sendOrder'] !== undefined && init['sendOrder'] !== null) {
-        sendOrder = sendOrderValue(init['sendOrder']);
-      }
-      var writer = new WritableStreamCtor(sink) as Record<string, unknown>;
-      Object.setPrototypeOf(writer, ensureClasses().datagramWriter.prototype);
-      Object.defineProperty(writer, 'sendOrder', {
-        get: function () {
-          return sendOrder;
-        },
-        set: function (value: unknown) {
-          sendOrder = sendOrderValue(value);
-        },
-        enumerable: true,
-        configurable: true,
-      });
-      Object.defineProperty(writer, 'sendGroup', {
-        get: function () {
-          return sendGroup;
-        },
-        set: function (value: unknown) {
-          sendGroup = validateSendGroup(state, value, 'InvalidStateError');
-        },
-        enumerable: true,
-        configurable: true,
-      });
-      return writer;
-    }
-    var duplex = {
-      readable: readable,
-      createWritable: makeDatagramWriter,
-      maxDatagramSize: 1200,
-    };
-    Object.defineProperties(duplex, {
-      incomingMaxAge: {
-        get: function () {
-          return state.incomingMaxAge;
-        },
-        set: function (value: number) {
-          state.incomingMaxAge = datagramMaxAge(value);
-        },
-        enumerable: true,
-      },
-      outgoingMaxAge: {
-        get: function () {
-          return state.outgoingMaxAge;
-        },
-        set: function (value: number) {
-          state.outgoingMaxAge = datagramMaxAge(value);
-        },
-        enumerable: true,
-      },
-      incomingMaxBufferedDatagrams: {
-        get: function () {
-          return state.incomingMaxBufferedDatagrams;
-        },
-        set: function (value: number) {
-          state.incomingMaxBufferedDatagrams = bufferedDatagrams(value);
-        },
-        enumerable: true,
-      },
-      outgoingMaxBufferedDatagrams: {
-        get: function () {
-          return state.outgoingMaxBufferedDatagrams;
-        },
-        set: function (value: number) {
-          state.outgoingMaxBufferedDatagrams = bufferedDatagrams(value);
-        },
-        enumerable: true,
-      },
-    });
-    Object.setPrototypeOf(duplex, ensureClasses().datagrams.prototype);
-    state.datagrams = duplex;
-    return duplex;
-  },
-  configurable: true,
-});
-WebTransport.prototype.createBidirectionalStream = function (this: unknown, options?: unknown) {
-  var state = stateOf(this);
-  var parsed = parseStreamOptions(state, options);
-  return state.readyPromise.then(
-    function () {
-      return new Promise(function (resolve, reject) {
-        setTimeout(function () {
-          try {
-            if (state.state !== 'connected') {
-              throw new DOMException('The session is closed', 'InvalidStateError');
-            }
-            var id = state.nextStreamId;
-            state.nextStreamId += 1;
-            var stream = makeBidi(state, id);
-            var entry = ensureEntry(state, id);
-            entry.sendOrder = parsed.sendOrder;
-            assignSendGroup(entry, parsed.sendGroup);
-            sendCommand(state, 0, id, 0, '');
-            resolve(stream);
-          } catch (error) {
-            reject(error);
-          }
-        }, 0);
-      });
+      return makeSendGroup(state);
     },
-    function (error) {
-      if (state.state === 'closed') {
-        throw new DOMException('The session is closed', 'InvalidStateError');
-      }
-      throw error;
-    },
+    0,
   );
-};
-WebTransport.prototype.createUnidirectionalStream = function (this: unknown, options?: unknown) {
-  var state = stateOf(this);
-  var parsed = parseStreamOptions(state, options);
-  return state.readyPromise.then(
-    function () {
-      return new Promise(function (resolve, reject) {
-        setTimeout(function () {
-          try {
-            if (state.state !== 'connected') {
-              throw new DOMException('The session is closed', 'InvalidStateError');
-            }
-            var id = state.nextStreamId;
-            state.nextStreamId += 1;
-            var writable = makeWriter(state, id);
-            var entry = ensureEntry(state, id);
-            entry.sendOrder = parsed.sendOrder;
-            assignSendGroup(entry, parsed.sendGroup);
-            sendCommand(state, 1, id, 0, '');
-            resolve(writable);
-          } catch (error) {
-            reject(error);
-          }
-        }, 0);
-      });
-    },
-    function (error) {
-      if (state.state === 'closed') {
-        throw new DOMException('The session is closed', 'InvalidStateError');
-      }
-      throw error;
-    },
-  );
-};
-WebTransport.prototype.createSendGroup = function (this: unknown) {
-  var state = stateOf(this);
-  if (state.state === 'closed' || state.state === 'closing') {
-    throw new DOMException('The transport is closed', 'InvalidStateError');
-  }
-  var group = Object.create(ensureClasses().group.prototype) as Record<string, unknown>;
-  Object.defineProperty(group, '__zipTransport', { value: state, configurable: true });
-  Object.defineProperty(group, '__zipStreams', { value: [], configurable: true });
-  return group;
-};
-WebTransport.prototype.close = function (this: unknown, closeInfo?: unknown) {
-  var state = stateOf(this);
-  if (state.state === 'closed' || state.state === 'closing') return;
-  var info: Record<string, unknown> = {};
-  if (closeInfo !== undefined && closeInfo !== null) {
-    if (typeof closeInfo !== 'object') {
-      throw new TypeError('The close options must be a dictionary');
-    }
-    info = closeInfo as Record<string, unknown>;
-  }
-  var closeCode = 0;
-  if (info['closeCode'] !== undefined && info['closeCode'] !== null) {
-    closeCode = Number(info['closeCode']) >>> 0;
-  }
-  var reason = info['reason'] === undefined ? '' : String(info['reason']);
-  if (state.state !== 'connected') {
-    var error = sessionError('The session was closed before it was ready');
-    failSession(state, error);
-    sendCommand(state, 7, closeCode, 0, truncateReason(reason));
-    state.state = 'closed';
-    dispatchEvent.call(
-      state.self,
-      new (Event as unknown as new (type: string) => EventLike)('close'),
-    );
-    return;
-  }
-  state.state = 'closing';
-  closeIncoming(state);
-  closeDatagrams(state);
-  sendCommand(state, 7, closeCode, 0, truncateReason(reason));
-  state.state = 'closed';
-  if (!state.closedSettled) {
-    state.closedSettled = true;
-    state.closedResolve({ closeCode: closeCode, reason: reason });
-  }
-  if (!state.readySettled) {
-    state.readySettled = true;
-    state.readyResolve(undefined);
-  }
-  dispatchEvent.call(
-    state.self,
-    new (Event as unknown as new (type: string) => EventLike)('close'),
-  );
-};
-WebTransport.prototype.getStats = function (this: unknown) {
-  var state = stateOf(this);
-  var snapshot = function () {
-    return {
-      datagrams: {
-        expiredOutgoing: 0,
-        droppedIncoming: state.datagramDropped,
-        expiredIncoming: 0,
-        lostOutgoing: 0,
-      },
-      estimatedSendRate: null,
-      minRtt: 1,
-      smoothedRtt: 1,
-      rttVariation: 0,
-    };
-  };
-  if (state.everReady) return Promise.resolve(snapshot());
-  if (state.state === 'closed') {
-    return Promise.reject(new DOMException('The transport is closed', 'InvalidStateError'));
-  }
-  return state.readyPromise.then(
-    function () {
-      return snapshot();
-    },
-    function () {
-      throw new DOMException('The transport is closed', 'InvalidStateError');
-    },
-  );
-};
-function setLength(target: object, key: string, length: number): void {
-  var fn = (target as Record<string, unknown>)[key] as { length?: number } | undefined;
-  if (fn !== undefined) {
-    Object.defineProperty(fn, 'length', { value: length, configurable: true });
-  }
-}
-setLength(WebTransport.prototype, 'close', 0);
-setLength(WebTransport.prototype, 'createBidirectionalStream', 0);
-setLength(WebTransport.prototype, 'createUnidirectionalStream', 0);
-setLength(WebTransport.prototype, 'getStats', 0);
-setLength(WebTransport.prototype, 'createSendGroup', 0);
-setLength(WebTransport.prototype, 'exportKeyingMaterial', 3);
-Object.defineProperty(WebTransport, 'length', { value: 1, configurable: true });
-Object.defineProperty(WebTransport, 'prototype', { writable: false, configurable: false });
-Object.defineProperty(WebTransport.prototype['getStats'] as object, 'name', {
-  value: 'getStats',
-  configurable: true,
-});
-var transportAttr = function (get: (state: TransportState) => unknown): PropertyDescriptor {
-  return {
-    get: function (this: unknown) {
-      var state = (this as { __zipWebTransport?: TransportState }).__zipWebTransport;
-      if (state === undefined) {
-        throw new TypeError('Illegal invocation');
-      }
-      return get(state);
-    },
-    enumerable: true,
-    configurable: true,
-  };
-};
-if (typeof WebTransport.prototype['exportKeyingMaterial'] !== 'function') {
-  WebTransport.prototype['exportKeyingMaterial'] = function () {
-    return Promise.reject(new DOMException('Not supported', 'NotSupportedError'));
-  };
-}
-var protoAttributes: Record<string, (state: TransportState) => unknown> = {
-  ready: function (state) {
-    return state.readyPromise;
-  },
-  closed: function (state) {
-    return state.closedPromise;
-  },
-  draining: function (state) {
-    return state.drainingPromise;
-  },
-  protocol: function (state) {
-    return state.protocol;
-  },
-  reliability: function (state) {
-    return state.reliability;
-  },
-  congestionControl: function (state) {
-    return state.congestionControl;
-  },
-  responseHeaders: function (state) {
-    return state.responseHeaders;
-  },
-  datagrams: function (state) {
-    return state.datagrams;
-  },
-  incomingBidirectionalStreams: function (state) {
-    return (state as unknown as { incomingBiStream?: unknown }).incomingBiStream;
-  },
-  incomingUnidirectionalStreams: function (state) {
-    return (state as unknown as { incomingUniStream?: unknown }).incomingUniStream;
-  },
-  anticipatedConcurrentIncomingUnidirectionalStreams: function (state) {
-    return state.anticipatedUni;
-  },
-  anticipatedConcurrentIncomingBidirectionalStreams: function (state) {
-    return state.anticipatedBidi;
-  },
-};
-var attributeNames = Object.keys(protoAttributes);
-for (var attributeIndex = 0; attributeIndex < attributeNames.length; attributeIndex += 1) {
-  var attributeName = attributeNames[attributeIndex]!;
-  var existingDescriptor = Object.getOwnPropertyDescriptor(WebTransport.prototype, attributeName);
-  if (existingDescriptor === undefined) {
-    Object.defineProperty(
-      WebTransport.prototype,
-      attributeName,
-      transportAttr(protoAttributes[attributeName]!),
-    );
-  } else if (existingDescriptor.get !== undefined) {
-    var attributeDescriptor: PropertyDescriptor = {
-      get: existingDescriptor.get,
-      enumerable: true,
-      configurable: true,
-    };
-    if (existingDescriptor.set !== undefined) attributeDescriptor.set = existingDescriptor.set;
-    Object.defineProperty(WebTransport.prototype, attributeName, attributeDescriptor);
-  }
-}
-installHandler(WebTransport.prototype, 'onerror');
-installHandler(WebTransport.prototype, 'onclose');
+
+  defineAccessor(WebTransport as unknown as object, 'supportsReliableOnly', function () {
+    return false;
+  });
+  installHandler(WebTransport.prototype, 'onerror');
+  installHandler(WebTransport.prototype, 'onclose');
+})();
+
 Object.defineProperty(globalThis, 'WebTransport', {
   value: WebTransport,
   writable: true,

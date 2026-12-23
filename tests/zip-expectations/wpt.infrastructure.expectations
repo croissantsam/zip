@@ -83,7 +83,6 @@ fail infrastructure/server/http2-context.sub.h2.any.js @wpt.infrastructure 3 tes
 fail infrastructure/server/http2-websocket.sub.h2.any.js @wpt.infrastructure 0 tests, 0 passed, 0 failed, 0 timed out, 0.2s
 skip infrastructure/server/subdomain-flag.www.sub.window.js @wpt.infrastructure 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail infrastructure/server/test-pac.sub.html @wpt.infrastructure 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
-skip infrastructure/server/webtransport-h3.https.sub.any.js @wpt.infrastructure 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail infrastructure/server/wpt-server-http.sub.html @wpt.infrastructure 0 tests, 0 passed, 0 failed, 0 timed out, 0.3s
 fail infrastructure/server/wpt-server-websocket.sub.html @wpt.infrastructure 12 tests, 0 passed, 12 failed, 0 timed out, 0.4s
 fail infrastructure/server/wpt-server-wpt-flags.sub.html @wpt.infrastructure 3 tests, 1 passed, 2 failed, 0 timed out, 0.6s
