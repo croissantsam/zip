@@ -42,7 +42,9 @@ export function installFullscreen(): void {
   Object.defineProperty(Document.prototype, 'fullscreenEnabled', {
     get: function (this: Document) {
       if (this === null || this === undefined || typeof this !== 'object' || this.nodeType !== 9) {
-        throw new TypeError("Failed to execute 'fullscreenEnabled' on 'Document': Illegal invocation");
+        throw new TypeError(
+          "Failed to execute 'fullscreenEnabled' on 'Document': Illegal invocation",
+        );
       }
       // A document without a browsing context can never be fullscreen.
       return this.defaultView !== null && this.defaultView !== undefined;

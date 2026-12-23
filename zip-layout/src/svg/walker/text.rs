@@ -193,7 +193,7 @@ impl Walker<'_> {
             xs.first().copied().unwrap_or(0.0)
         } - offset;
         let mut cur_y = ys.first().copied().unwrap_or(0.0);
-        let mut cur_x = xs.first().copied().unwrap_or(0.0);
+        let cur_x = xs.first().copied().unwrap_or(0.0);
         let mut path_dist = 0.0_f32;
         let mut path_key: Option<([f32; 2], usize, f32)> = None;
         for (index, item) in glyphs.iter().enumerate() {

@@ -3,11 +3,7 @@
 // and `code` through the prototype and `Error.isError` is true.
 type DOMExceptionState = { message: string; name: string; code: number };
 
-export function DOMException(
-  this: unknown,
-  message?: unknown,
-  name?: unknown,
-): Error {
+export function DOMException(this: unknown, message?: unknown, name?: unknown): Error {
   if (new.target === undefined) {
     throw new TypeError("Class constructor DOMException cannot be invoked without 'new'");
   }

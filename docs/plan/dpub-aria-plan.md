@@ -194,7 +194,9 @@ green before every commit.
 
 - An accessibility tree, platform AT mappings (ATK, AXAPI, IAccessible2, UIA)
   and running the manual test cases or `inuse-manual.html` automation; they
-  need a platform accessibility layer and a test adapter.
+  need a platform accessibility layer and a test adapter. `dpub-aria/inuse-manual.html`
+  stays a skip until the pinned suite has an automated case: do not automate
+  the manual page and do not reopen this area for it.
 - The rest of `wai-aria/`, `core-aam/`, `accname/` and `graphics-aam/`; they
   share the computed-role bridge and own their own plans.
 - Any engine crate, `zip-ffi`, the shell or a brick under `third-party/`.

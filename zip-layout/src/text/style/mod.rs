@@ -22,7 +22,7 @@ use zip_style::{ComputedStyle, ComputedStyles, PropertyId};
 
 /// How `white-space` treats spaces, line feeds and wrapping.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum WhiteSpace {
+pub(crate) enum WhiteSpace {
     /// Collapse white space, wrap at a space.
     Normal,
     /// Collapse white space, never wrap.
@@ -74,7 +74,7 @@ impl WhiteSpace {
 
 /// One `text-decoration-inset` value: a pixel length or a share of the line.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Inset {
+pub(crate) enum Inset {
     /// A length in CSS pixels.
     Px(f32),
     /// A fraction of the line width.
@@ -83,7 +83,7 @@ pub(super) enum Inset {
 
 /// How `text-transform` changes the characters of a text run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum TextTransform {
+pub(crate) enum TextTransform {
     /// No change.
     None,
     /// Uppercase every letter.
@@ -100,7 +100,7 @@ pub(super) enum TextTransform {
 
 /// How `unicode-bidi` opens an explicit bidi scope around an inline box.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum BidiKind {
+pub(crate) enum BidiKind {
     /// `normal`: no explicit scope of its own.
     #[default]
     Normal,
@@ -138,7 +138,7 @@ impl BidiKind {
 
 /// Which font a stretch of text draws with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum FaceKind {
+pub(crate) enum FaceKind {
     /// Ahem, the test font of WPT: a square of the font size per glyph.
     Ahem,
     /// A real face registered on the page, by its index.

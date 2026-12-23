@@ -67,9 +67,10 @@ fn media_blocks_for_the_screen_are_flattened() {
         .iter()
         .map(|rule| rule.declarations()[0].value())
         .collect();
-    assert_eq!(widths, ["1px", "2px", "4px"]);
-    // The print block and the conditional query are not applied.
-    assert_eq!(sheet.at_rules(), 2);
+    // The default viewport is 800 by 600, so the min-width query applies.
+    assert_eq!(widths, ["1px", "2px", "4px", "5px"]);
+    // The print block is kept but not applied.
+    assert_eq!(sheet.at_rules(), 1);
 }
 
 #[test]

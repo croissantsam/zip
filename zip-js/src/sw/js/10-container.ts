@@ -18,97 +18,40 @@ import {
   prepareCloneMessage,
   restoreFileLists,
 } from '../../worker/js/transfer';
+import type {
+  RealmHook,
+  RegistryData,
+  RegistrationData,
+  SwHost,
+  WorkerData,
+} from './container-types';
+import {
+  transferArrayBuffers,
+  cloneClientValue,
+  newEvent,
+  fire,
+  installInterface,
+  defineGetter,
+  defineMethod,
+  defineHandler,
+  baseHref,
+  withoutFragment,
+  originOf,
+  inScope,
+  collectPorts,
+  installServiceWorkerNavigator,
+} from './container-helpers';
+import { createRegistrationClasses } from './container-registration';
+import { createLifecycle } from './container-lifecycle';
+import { installWorkerBridge } from './container-clients';
 
 (function () {
   'use strict';
-
-  interface PreloadState {
-    enabled: boolean;
-    headerValue: string;
-  }
-  interface WorkerData {
-    key: number;
-    realmId: number;
-    scriptURL: string;
-    state: string;
-    scope: string;
-    skipWaiting: boolean;
-    record: RegistrationData;
-    skipWaiters: Array<() => void>;
-    pendingSend?: number;
-  }
-  interface RegistrationData {
-    scope: string;
-    scriptURL: string;
-    updateViaCache: string;
-    installing: WorkerData | null;
-    waiting: WorkerData | null;
-    active: WorkerData | null;
-    preloadState: PreloadState;
-    unregistered: boolean;
-    hadActive: boolean;
-  }
-  interface RealmHook {
-    isDocument: boolean;
-    documentUrl: string;
-    clientMessage: (message: unknown, ports: unknown[], senderKey?: number) => void;
-    workerState: (data: WorkerData, oldState: string) => void;
-    updateFound: (record: RegistrationData) => void;
-    registrationActivated: (record: RegistrationData, data: WorkerData) => void;
-    readyActive: (record: RegistrationData, data: WorkerData) => void;
-    claim: (data: WorkerData, record: RegistrationData) => void;
-    controllerSwap: (record: RegistrationData, previous: WorkerData, next: WorkerData) => void;
-  }
-  interface RegistryData {
-    records: Record<string, RegistrationData>;
-    scopes: string[];
-    workers: Record<string, WorkerData>;
-    realmKeys: Record<string, number>;
-    nextKey: number;
-    nextClient: number;
-    realms: RealmHook[];
-    clientHooks: Record<string, RealmHook>;
-    postToWorker?: (
-      id: number,
-      data: unknown,
-      transfer: unknown,
-      ports: unknown[],
-      client: number,
-    ) => void;
-    scheduleTask?: (callback: () => void, delay: number) => unknown;
-  }
-  interface SwHost {
-    __zipSwRegistry?: RegistryData;
-    __zipSwCreate?: (
-      url: string,
-      pageHref: string,
-      scopeHref: string,
-      key: number,
-      topLevel: boolean,
-    ) => number;
-    __zipWorkerTopLevel?: boolean;
-    __zipSwDispatch?: (id: number, kind: string) => boolean;
-    __zipSwPending?: (id: number) => number;
-    __zipSwAllowedScope?: (url: string, referrer: string) => string | null;
-    __zipWorkerPostToWorker?: (
-      id: number,
-      data: unknown,
-      transfer: unknown,
-      ports: unknown[],
-      client: number,
-    ) => void;
-    __zipWorkerService?: boolean;
-    __zipWorkerUrl?: string;
-    __zipSwScope?: string;
-    __zipSwWorkerId?: number;
-    __zipSwWorkerKey?: number;
-  }
 
   var host = zipHost as unknown as SwHost;
   var hasDocument = typeof (globalThis as { document?: unknown }).document !== 'undefined';
   var isServiceWorker = host.__zipWorkerService === true;
   var eventTargetCtor = globalThis.EventTarget as unknown as { prototype: object };
-  var eventCtor = globalThis.Event as unknown as new (type: string) => Event;
 
   var hostPostToWorker =
     typeof host.__zipWorkerPostToWorker === 'function' ? host.__zipWorkerPostToWorker : undefined;
@@ -150,80 +93,6 @@ import {
   }
 
   var myClientId = registry.nextClient++;
-  function transferArrayBuffers(transfer: unknown): unknown[] {
-    var result: unknown[] = [];
-    if (transfer === undefined || transfer === null || typeof transfer !== 'object') return result;
-    var options = transfer as { transfer?: unknown; length?: unknown };
-    if (typeof options.length !== 'number' && options.transfer !== undefined) {
-      transfer = options.transfer;
-      if (transfer === undefined || transfer === null || typeof transfer !== 'object') {
-        return result;
-      }
-    }
-    var list = transfer as { length?: number; [index: number]: unknown };
-    var length = typeof list.length === 'number' ? list.length : 0;
-    for (var index = 0; index < length; index += 1) {
-      var item = list[index];
-      if (item instanceof ArrayBuffer) result.push(item);
-    }
-    return result;
-  }
-  function cloneClientValue(
-    value: unknown,
-    seen: Map<object, unknown>,
-    transfers: unknown[],
-    detach: unknown[],
-  ): unknown {
-    if (value === null || typeof value !== 'object') return value;
-    var key = value as object;
-    var existing = seen.get(key);
-    if (existing !== undefined) return existing;
-    if (value instanceof ArrayBuffer) {
-      if (transfers.indexOf(value) >= 0) detach.push(value);
-      var bufferCopy = value.slice(0);
-      seen.set(key, bufferCopy);
-      return bufferCopy;
-    }
-    if (ArrayBuffer.isView(value)) {
-      var view = value as { buffer: ArrayBuffer; byteOffset: number; byteLength: number };
-      var copiedBuffer = cloneClientValue(view.buffer, seen, transfers, detach) as ArrayBuffer;
-      var clonedView: unknown;
-      if (Object.prototype.toString.call(value) === '[object DataView]') {
-        clonedView = new DataView(copiedBuffer, view.byteOffset, view.byteLength);
-      } else {
-        var viewCtor = (
-          value as { constructor: new (b: ArrayBuffer, o: number, l: number) => unknown }
-        ).constructor;
-        var viewLength = (value as { length?: number }).length;
-        clonedView = new viewCtor(copiedBuffer, view.byteOffset, viewLength as number);
-      }
-      seen.set(key, clonedView);
-      return clonedView;
-    }
-    if (Array.isArray(value)) {
-      var copy: unknown[] = [];
-      seen.set(key, copy);
-      for (var index = 0; index < value.length; index += 1) {
-        if (index in value) copy[index] = cloneClientValue(value[index], seen, transfers, detach);
-      }
-      return copy;
-    }
-    var proto = Object.getPrototypeOf(value);
-    if (proto !== Object.prototype && proto !== null) return value;
-    var plain: Record<string, unknown> = {};
-    seen.set(key, plain);
-    var keys = Object.keys(value as Record<string, unknown>);
-    for (var keyIndex = 0; keyIndex < keys.length; keyIndex += 1) {
-      var name = keys[keyIndex]!;
-      plain[name] = cloneClientValue(
-        (value as Record<string, unknown>)[name],
-        seen,
-        transfers,
-        detach,
-      );
-    }
-    return plain;
-  }
   function deliverToClient(
     hook: RealmHook,
     message: unknown,
@@ -271,148 +140,7 @@ import {
     };
   }
   (globalThis as unknown as Record<string, unknown>)['__zipSwClientSource'] = clientSourceFor;
-  function newEvent(type: string): Event {
-    return new eventCtor(type);
-  }
-  function fire(target: object, type: string): void {
-    var targetRecord = target as unknown as {
-      dispatchEvent?: (event: Event) => boolean;
-      [key: string]: unknown;
-    };
-    var event = newEvent(type);
-    if (typeof targetRecord.dispatchEvent === 'function') {
-      try {
-        targetRecord.dispatchEvent(event);
-      } catch (error) {}
-    }
-    var handler = targetRecord['on' + type];
-    if (typeof handler === 'function') {
-      try {
-        (handler as (this: object, event: Event) => unknown).call(target, event);
-      } catch (error) {}
-    }
-  }
-  function installInterface(name: string, ctor: unknown, parentCtor: unknown): object {
-    var parent = parentCtor as { prototype: object } | null;
-    var proto = Object.create(parent === null ? Object.prototype : parent.prototype);
-    (ctor as { prototype: object }).prototype = proto;
-    Object.defineProperty(ctor, 'prototype', { writable: false });
-    if (parent !== null) {
-      Object.setPrototypeOf(ctor, parent);
-    }
-    Object.defineProperty(proto, 'constructor', {
-      value: ctor,
-      writable: true,
-      configurable: true,
-    });
-    Object.defineProperty(proto, Symbol.toStringTag, {
-      value: name,
-      configurable: true,
-    });
-    Object.defineProperty(globalThis, name, {
-      value: ctor,
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
-    return proto;
-  }
-  function defineGetter(proto: object, name: string, get: () => unknown): void {
-    if (get.name !== 'get ' + name) {
-      Object.defineProperty(get, 'name', { value: 'get ' + name, configurable: true });
-    }
-    Object.defineProperty(proto, name, {
-      get: get,
-      enumerable: true,
-      configurable: true,
-    });
-  }
-  function defineMethod(
-    proto: object,
-    name: string,
-    method: (...args: unknown[]) => unknown,
-    length?: number,
-  ): void {
-    if (method.name !== name) {
-      Object.defineProperty(method, 'name', { value: name, configurable: true });
-    }
-    if (length !== undefined && method.length !== length) {
-      Object.defineProperty(method, 'length', { value: length, configurable: true });
-    }
-    Object.defineProperty(proto, name, {
-      value: method,
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
-  }
-  function defineHandler(
-    proto: object,
-    handlers: WeakMap<object, unknown>,
-    name: string,
-    valid: (target: object) => boolean,
-  ): void {
-    Object.defineProperty(proto, name, {
-      get: Object.defineProperty(
-        function (this: object) {
-          if (!valid(this)) throw new TypeError('Illegal invocation');
-          var handler = handlers.get(this);
-          return handler === undefined ? null : handler;
-        },
-        'name',
-        { value: 'get ' + name, configurable: true },
-      ),
-      set: Object.defineProperty(
-        function (this: object, value: unknown) {
-          if (!valid(this)) throw new TypeError('Illegal invocation');
-          handlers.set(this, typeof value === 'function' ? value : null);
-        },
-        'name',
-        { value: 'set ' + name, configurable: true },
-      ),
-      enumerable: true,
-      configurable: true,
-    });
-  }
-  function requireArgument(value: unknown, count: number, name: string): void {
-    if (count < 1 || value === undefined) {
-      throw new TypeError(
-        "Failed to execute '" + name + "': 1 argument required, but only " + count + ' present.',
-      );
-    }
-  }
 
-  // ---- shared registry helpers --------------------------------------------
-  function baseHref(): string {
-    var doc = (globalThis as { document?: { baseURI?: string } }).document;
-    if (
-      doc !== undefined &&
-      doc !== null &&
-      typeof doc.baseURI === 'string' &&
-      doc.baseURI !== ''
-    ) {
-      return doc.baseURI;
-    }
-    var locationObject = (globalThis as { location?: { href?: string } }).location;
-    if (locationObject !== undefined && typeof locationObject.href === 'string') {
-      return locationObject.href;
-    }
-    return '';
-  }
-  function withoutFragment(href: string): string {
-    var hash = href.indexOf('#');
-    return hash === -1 ? href : href.slice(0, hash);
-  }
-  function originOf(href: string): string {
-    try {
-      return new URL(href).origin;
-    } catch (error) {
-      return '';
-    }
-  }
-  function inScope(url: string, scope: string): boolean {
-    return url === scope || url.indexOf(scope) === 0;
-  }
   function realmTopLevel(): boolean {
     var topObject = (globalThis as { top?: unknown }).top;
     if (topObject === undefined) return host.__zipWorkerTopLevel === true;
@@ -480,7 +208,7 @@ import {
   }
   function removeRecord(record: RegistrationData): void {
     if (registry!.records[record.scope] === record) {
-      delete registry!.records[record.scope];
+      Reflect.deleteProperty(registry!.records, record.scope);
     }
     var at = registry!.scopes.indexOf(record.scope);
     if (at >= 0) registry!.scopes.splice(at, 1);
@@ -518,45 +246,6 @@ import {
   defineGetter(ServiceWorker.prototype, 'state', function (this: object) {
     return dataOfWorker(this).state;
   });
-  function collectPorts(transfer: unknown): unknown[] {
-    if (transfer === undefined || transfer === null) return [];
-    if (typeof transfer !== 'object') {
-      throw new TypeError('The transfer list is not a sequence.');
-    }
-    var options = transfer as { transfer?: unknown; length?: unknown };
-    if (typeof options.length !== 'number' && options.transfer !== undefined) {
-      transfer = options.transfer;
-      if (transfer === undefined || transfer === null) return [];
-      if (typeof transfer !== 'object') {
-        throw new TypeError('The transfer list is not a sequence.');
-      }
-    }
-    var list = transfer as { length?: unknown; [index: number]: unknown };
-    var length = typeof list.length === 'number' ? list.length : NaN;
-    if (!Number.isFinite(length) || length < 0) {
-      throw new TypeError('The transfer list is not a sequence.');
-    }
-    var ports: unknown[] = [];
-    for (var index = 0; index < length; index += 1) {
-      var item = list[index];
-      if (item === null || item === undefined) {
-        throw new TypeError('The transfer list has a null entry.');
-      }
-      if (isTransferablePlatformObject(item)) {
-        checkTransferPort(item);
-        ports.push(item);
-        continue;
-      }
-      if (
-        typeof globalThis.ArrayBuffer === 'function' &&
-        (item instanceof globalThis.ArrayBuffer || globalThis.ArrayBuffer.isView(item))
-      ) {
-        continue;
-      }
-      throw new globalThis.DOMException('The object cannot be transferred.', 'DataCloneError');
-    }
-    return ports;
-  }
   defineMethod(
     ServiceWorker.prototype,
     'postMessage',
@@ -602,416 +291,44 @@ import {
     },
   );
 
-  // ---- NavigationPreloadManager -------------------------------------------
-  var preloadRecords = new WeakMap<object, PreloadState>();
-
-  function createPreload(state: PreloadState): object {
-    var manager = Object.create(NavigationPreloadManager.prototype) as object;
-    preloadRecords.set(manager, state);
-    return manager;
-  }
-  function NavigationPreloadManager() {
-    throw new TypeError('Illegal constructor');
-  }
-  installInterface('NavigationPreloadManager', NavigationPreloadManager, null);
-  function preloadStateOf(manager: object): PreloadState | null {
-    return preloadRecords.get(manager) ?? null;
-  }
-  defineMethod(NavigationPreloadManager.prototype, 'enable', function enable(this: object) {
-    var state = preloadStateOf(this);
-    if (state === null) return Promise.reject(new TypeError('Illegal invocation'));
-    state.enabled = true;
-    return Promise.resolve(undefined);
-  });
-  defineMethod(NavigationPreloadManager.prototype, 'disable', function disable(this: object) {
-    var state = preloadStateOf(this);
-    if (state === null) return Promise.reject(new TypeError('Illegal invocation'));
-    state.enabled = false;
-    state.headerValue = '';
-    return Promise.resolve(undefined);
-  });
-  defineMethod(
-    NavigationPreloadManager.prototype,
-    'setHeaderValue',
-    function setHeaderValue(this: object, value: unknown) {
-      var state = preloadStateOf(this);
-      if (state === null) return Promise.reject(new TypeError('Illegal invocation'));
-      if (arguments.length < 1) {
-        return Promise.reject(
-          new TypeError("Failed to execute 'setHeaderValue': 1 argument required."),
-        );
-      }
-      state.headerValue = String(value);
-      return Promise.resolve(undefined);
+  // ---- NavigationPreloadManager and ServiceWorkerRegistration ------------
+  var registrationClasses = createRegistrationClasses({
+    host: host,
+    eventTargetCtor: eventTargetCtor,
+    workerWrapperOf: workerWrapperOf,
+    beginUpdate: function (registration, record, resolve, reject) {
+      lifecycle.beginUpdate(registration, record, resolve, reject);
     },
-  );
-  defineMethod(NavigationPreloadManager.prototype, 'getState', function getState(this: object) {
-    var state = preloadStateOf(this);
-    if (state === null) return Promise.reject(new TypeError('Illegal invocation'));
-    return Promise.resolve({ enabled: state.enabled, headerValue: state.headerValue });
-  });
-
-  // ---- ServiceWorkerRegistration ------------------------------------------
-  var registrationWrappers = new WeakMap<RegistrationData, object>();
-  var registrationByWrapper = new WeakMap<object, RegistrationData>();
-  var registrationHandlers = new WeakMap<object, unknown>();
-
-  var preloadByRegistration = new WeakMap<object, object>();
-
-  function createRegistration(record: RegistrationData): object {
-    var cached = registrationWrappers.get(record);
-    if (cached !== undefined) return cached;
-    var registration = Object.create(ServiceWorkerRegistration.prototype) as object;
-    registrationWrappers.set(record, registration);
-    registrationByWrapper.set(registration, record);
-    Object.defineProperty(registration, '__zipRegistrationRecord', {
-      value: record,
-      writable: false,
-      enumerable: false,
-      configurable: true,
-    });
-    return registration;
-  }
-  function registrationWrapperOf(record: RegistrationData | null): object | null {
-    if (record === null || record === undefined) return null;
-    return createRegistration(record);
-  }
-  function recordOfRegistration(registration: object): RegistrationData {
-    var record = registrationByWrapper.get(registration);
-    if (record === undefined) throw new TypeError('Illegal invocation');
-    return record;
-  }
-  function ServiceWorkerRegistration() {
-    throw new TypeError('Illegal constructor');
-  }
-  installInterface('ServiceWorkerRegistration', ServiceWorkerRegistration, eventTargetCtor);
-  defineGetter(ServiceWorkerRegistration.prototype, 'installing', function (this: object) {
-    return workerWrapperOf(recordOfRegistration(this).installing);
-  });
-  defineGetter(ServiceWorkerRegistration.prototype, 'waiting', function (this: object) {
-    return workerWrapperOf(recordOfRegistration(this).waiting);
-  });
-  defineGetter(ServiceWorkerRegistration.prototype, 'active', function (this: object) {
-    return workerWrapperOf(recordOfRegistration(this).active);
-  });
-  defineGetter(ServiceWorkerRegistration.prototype, 'navigationPreload', function (this: object) {
-    var record = recordOfRegistration(this);
-    var existing = preloadByRegistration.get(this);
-    if (existing !== undefined) return existing;
-    var manager = createPreload(record.preloadState);
-    preloadByRegistration.set(this, manager);
-    return manager;
-  });
-  defineGetter(ServiceWorkerRegistration.prototype, 'scope', function (this: object) {
-    return recordOfRegistration(this).scope;
-  });
-  defineGetter(ServiceWorkerRegistration.prototype, 'updateViaCache', function (this: object) {
-    return recordOfRegistration(this).updateViaCache;
-  });
-  defineMethod(ServiceWorkerRegistration.prototype, 'update', function update(this: object) {
-    var found = registrationByWrapper.get(this);
-    if (found === undefined) return Promise.reject(new TypeError('Illegal invocation'));
-    if (found.unregistered) {
-      return Promise.reject(
-        new TypeError('Failed to update a ServiceWorker: the registration is unregistered'),
-      );
-    }
-    if (typeof host.__zipSwCreate !== 'function' || found.scriptURL === '') {
-      return Promise.resolve(this);
-    }
-    var self = this;
-    return new Promise(function (resolve, reject) {
-      try {
-        beginUpdate(self, found, resolve, reject);
-      } catch (error) {
-        reject(error);
-      }
-    });
-  });
-  defineMethod(
-    ServiceWorkerRegistration.prototype,
-    'unregister',
-    function unregister(this: object) {
-      var record = registrationByWrapper.get(this);
-      if (record === undefined) return Promise.reject(new TypeError('Illegal invocation'));
-      return Promise.resolve(unregisterRecord(record));
+    unregisterRecord: function (record) {
+      return lifecycle.unregisterRecord(record);
     },
-  );
-  defineHandler(
-    ServiceWorkerRegistration.prototype,
-    registrationHandlers,
-    'onupdatefound',
-    function (target: object) {
-      return registrationByWrapper.has(target);
-    },
-  );
+  });
+  var createRegistration = registrationClasses.createRegistration;
+  var registrationWrapperOf = registrationClasses.registrationWrapperOf;
+  var registrationWrappers = registrationClasses.registrationWrappers;
+  var registrationByWrapper = registrationClasses.registrationByWrapper;
 
-  // ---- lifecycle -----------------------------------------------------------
-  var activationPolls = new WeakMap<RegistrationData, number>();
-
-  function resolveSkipWaiters(data: WorkerData): void {
-    var waiters = data.skipWaiters || [];
-    data.skipWaiters = [];
-    for (var index = 0; index < waiters.length; index++) {
-      try {
-        waiters[index]!();
-      } catch (error) {}
-    }
-  }
-
-  function activateWorker(record: RegistrationData, data: WorkerData): void {
-    if (record.active === data) return;
-    var previous = record.active;
-    record.installing = null;
-    if (record.waiting === data) record.waiting = null;
-    record.active = data;
-    record.hadActive = true;
-    setWorkerState(data, 'activating');
-    dispatchLifecycle(data.realmId, 'activate');
-    resolveSkipWaiters(data);
-    if (previous !== null && previous !== data) {
-      forEachRealm(function (hook) {
-        hook.controllerSwap(record, previous, data);
-      });
-    }
-    waitPending(data.realmId, function () {
-      if (record.active !== data) return;
-      if (previous !== null && previous !== data) {
-        setWorkerState(previous, 'redundant');
-      }
-      setWorkerState(data, 'activated');
-      forEachRealm(function (hook) {
-        hook.registrationActivated(record, data);
-        hook.readyActive(record, data);
-      });
-    });
-  }
-
-  function activeHasPending(record: RegistrationData): boolean {
-    var active = record.active;
-    if (active === null) return false;
-    if (active.realmId <= 0) return false;
-    return pendingCount(active.realmId) > 0;
-  }
-
-  function scheduleActivationPoll(record: RegistrationData): void {
-    if (activationPolls.has(record)) return;
-    var deadline = Date.now() + 15000;
-    function step(): void {
-      activationPolls.delete(record);
-      if (record.unregistered) return;
-      var waiting = record.waiting;
-      if (waiting === null || record.active === waiting) return;
-      if (waiting.state !== 'installed') return;
-      if (record.active === null) {
-        activateWorker(record, waiting);
-        return;
-      }
-      var blocked = false;
-      forEachRealm(function (hook) {
-        if (hook.isDocument && hook.hasControllee !== undefined) {
-          if (
-            (hook as unknown as { hasControllee: (s: string) => boolean }).hasControllee(
-              record.scope,
-            )
-          ) {
-            blocked = true;
-          }
-        }
-      });
-      if (!activeHasPending(record) && (waiting.skipWaiting || !blocked)) {
-        activateWorker(record, waiting);
-        return;
-      }
-      if (Date.now() > deadline) return;
-      activationPolls.set(record, setTimeout(step, 10) as unknown as number);
-    }
-    activationPolls.set(record, setTimeout(step, 10) as unknown as number);
-  }
-
-  function finishInstall(record: RegistrationData, data: WorkerData): void {
-    if (record.installing !== data || record.unregistered) {
-      setWorkerState(data, 'redundant');
-      return;
-    }
-    record.installing = null;
-    if (record.active === null) {
-      setWorkerState(data, 'installed');
-      activateWorker(record, data);
-      return;
-    }
-    if (record.waiting !== null && record.waiting !== data) {
-      setWorkerState(record.waiting, 'redundant');
-    }
-    record.waiting = data;
-    setWorkerState(data, 'installed');
-    scheduleActivationPoll(record);
-  }
-
-  function startInstall(record: RegistrationData, data: WorkerData): void {
-    setTimeout(function () {
-      if (record.unregistered || record.installing !== data) {
-        if (data.state !== 'redundant') setWorkerState(data, 'redundant');
-        return;
-      }
-      forEachRealm(function (hook) {
-        hook.updateFound(record);
-      });
-      dispatchLifecycle(data.realmId, 'install');
-      waitPending(
-        data.realmId,
-        function () {
-          finishInstall(record, data);
-        },
-        function () {
-          if (record.installing === data) record.installing = null;
-          if (record.active === null && record.waiting === null) removeRecord(record);
-          setWorkerState(data, 'redundant');
-        },
-      );
-    }, 0);
-  }
-
-  function createWorkerData(
-    record: RegistrationData,
-    scriptHref: string,
-    scopeHref: string,
-  ): WorkerData {
-    var key = registry!.nextKey++;
-    var data: WorkerData = {
-      key: key,
-      realmId: 0,
-      scriptURL: scriptHref,
-      state: 'installing',
-      scope: scopeHref,
-      skipWaiting: false,
-      record: record,
-      skipWaiters: [],
-    };
-    registry!.workers[String(key)] = data;
-    return data;
-  }
-
-  function beginUpdate(
-    registration: object,
-    record: RegistrationData,
-    resolve: (value: object) => void,
-    reject: (reason: unknown) => void,
-  ): void {
-    if (typeof host.__zipSwCreate !== 'function') {
-      reject(new TypeError('Failed to update a ServiceWorker: service workers unavailable'));
-      return;
-    }
-    var data = createWorkerData(record, record.scriptURL, record.scope);
-    if (record.installing !== null && record.installing !== data) {
-      setWorkerState(record.installing, 'redundant');
-    }
-    record.installing = data;
-    var pageHref = baseHref();
-    var workerId = host.__zipSwCreate(
-      record.scriptURL,
-      pageHref,
-      record.scope,
-      data.key,
-      realmTopLevel(),
-    );
-    if (typeof workerId !== 'number' || workerId <= 0) {
-      if (record.installing === data) record.installing = null;
-      delete registry!.workers[String(data.key)];
-      if (workerId === -2) {
-        reject(
-          new DOMException(
-            'Failed to update a ServiceWorker for scope ' + record.scope + ': bad MIME type',
-            'SecurityError',
-          ),
-        );
-      } else {
-        reject(new TypeError('Failed to update a ServiceWorker for scope ' + record.scope));
-      }
-      return;
-    }
-    data.realmId = workerId;
-    registry!.realmKeys[String(workerId)] = data.key;
-    startInstall(record, data);
-    resolve(registration);
-  }
-
-  function unregisterRecord(record: RegistrationData): boolean {
-    if (record.unregistered) return false;
-    if (registry!.records[record.scope] !== record) return false;
-    record.unregistered = true;
-    removeRecord(record);
-    var installing = record.installing;
-    var waiting = record.waiting;
-    var active = record.active;
-    var finish = function (): void {
-      record.installing = null;
-      record.waiting = null;
-      record.active = null;
-      if (waiting !== null && waiting !== active) {
-        setWorkerState(waiting, 'redundant');
-      }
-      if (installing !== null && installing !== active) {
-        setWorkerState(installing, 'redundant');
-      }
-      if (active !== null) setWorkerState(active, 'redundant');
-    };
-    if (active !== null && active.realmId > 0 && pendingCount(active.realmId) > 0) {
-      waitPending(active.realmId, finish);
-    } else {
-      setTimeout(finish, 0);
-    }
-    return true;
-  }
-
-  function skipWaitingFor(data: WorkerData): Promise<undefined> {
-    data.skipWaiting = true;
-    var record = data.record;
-    if (
-      record !== undefined &&
-      record !== null &&
-      !record.unregistered &&
-      record.waiting === data &&
-      record.active !== null &&
-      record.active !== data &&
-      data.state === 'installed'
-    ) {
-      return new Promise(function (resolve) {
-        if (data.skipWaiters === undefined) data.skipWaiters = [];
-        data.skipWaiters.push(function () {
-          resolve(undefined);
-        });
-        scheduleActivationPoll(record);
-      });
-    }
-    return Promise.resolve(undefined);
-  }
-
-  function clientsClaim(): Promise<undefined> {
-    var data = currentWorkerData();
-    if (data === null) return Promise.resolve(undefined);
-    var record = data.record;
-    if (record === undefined || record === null)
-      return Promise.reject(new DOMException('The worker is not active', 'InvalidStateError'));
-    if (record.active !== data) {
-      return Promise.reject(new DOMException('The worker is not active', 'InvalidStateError'));
-    }
-    forEachRealm(function (hook) {
-      hook.claim(data, record);
-    });
-    return Promise.resolve(undefined);
-  }
-
-  function currentWorkerData(): WorkerData | null {
-    if (!isServiceWorker) return null;
-    var key = Number(host.__zipSwWorkerKey) || 0;
-    if (key > 0) {
-      var found = registry!.workers[String(key)];
-      if (found !== undefined) return found;
-    }
-    return workerByRealm(currentRealmId());
-  }
-
+  // ---- lifecycle ----------------------------------------------------------
+  var lifecycle = createLifecycle({
+    host: host,
+    registry: registry,
+    isServiceWorker: isServiceWorker,
+    baseHref: baseHref,
+    realmTopLevel: realmTopLevel,
+    currentRealmId: currentRealmId,
+    workerByRealm: workerByRealm,
+    setWorkerState: setWorkerState,
+    dispatchLifecycle: dispatchLifecycle,
+    pendingCount: pendingCount,
+    waitPending: waitPending,
+    forEachRealm: forEachRealm,
+    removeRecord: removeRecord,
+  });
+  var createWorkerData = lifecycle.createWorkerData;
+  var startInstall = lifecycle.startInstall;
+  var skipWaitingFor = lifecycle.skipWaitingFor;
+  var clientsClaim = lifecycle.clientsClaim;
+  var currentWorkerData = lifecycle.currentWorkerData;
   // ---- ServiceWorkerContainer ---------------------------------------------
   var containerHandlers = new WeakMap<object, unknown>();
   var controllerData: WorkerData | null = null;
@@ -1231,7 +548,7 @@ import {
         );
         if (workerId === -1 || workerId === -3) {
           record.installing = null;
-          delete registry!.workers[String(data.key)];
+          Reflect.deleteProperty(registry!.workers, String(data.key));
           if (record.active === null && record.waiting === null) removeRecord(record);
           throw new TypeError(
             'Failed to register a ServiceWorker for scope ' +
@@ -1243,7 +560,7 @@ import {
         }
         if (workerId === -2) {
           record.installing = null;
-          delete registry!.workers[String(data.key)];
+          Reflect.deleteProperty(registry!.workers, String(data.key));
           if (record.active === null && record.waiting === null) removeRecord(record);
           throw new DOMException(
             'Failed to register a ServiceWorker for scope ' +
@@ -1256,7 +573,7 @@ import {
         }
         if (typeof workerId !== 'number' || workerId <= 0) {
           record.installing = null;
-          delete registry!.workers[String(data.key)];
+          Reflect.deleteProperty(registry!.workers, String(data.key));
           if (record.active === null && record.waiting === null) removeRecord(record);
           throw new TypeError(
             'Failed to register a ServiceWorker for scope ' +
@@ -1373,43 +690,7 @@ import {
   );
 
   // ---- Navigator.serviceWorker --------------------------------------------
-  var navigatorObject = (globalThis as { navigator?: object }).navigator;
-  var exposeServiceWorker = true;
-  if (hasDocument) {
-    var secureContextOf = windowState(globalThis)['secureContextOf'] as
-      | ((doc?: unknown) => unknown)
-      | undefined;
-    var doc = (globalThis as { document?: unknown }).document;
-    exposeServiceWorker =
-      typeof secureContextOf === 'function' ? secureContextOf(doc) === true : true;
-  }
-  function serviceWorkerGetter(this: object): object {
-    if (navigatorObject === undefined || this !== navigatorObject) {
-      throw new TypeError('Illegal invocation');
-    }
-    return container;
-  }
-  if (hasDocument) {
-    function Navigator() {
-      throw new TypeError('Illegal constructor');
-    }
-    installInterface('Navigator', Navigator, null);
-    if (exposeServiceWorker) {
-      defineGetter(Navigator.prototype, 'serviceWorker', serviceWorkerGetter);
-    }
-    if (navigatorObject !== undefined && navigatorObject !== null) {
-      Object.setPrototypeOf(navigatorObject, Navigator.prototype);
-    }
-  } else {
-    function WorkerNavigator() {
-      throw new TypeError('Illegal constructor');
-    }
-    installInterface('WorkerNavigator', WorkerNavigator, null);
-    defineGetter(WorkerNavigator.prototype, 'serviceWorker', serviceWorkerGetter);
-    if (navigatorObject !== undefined && navigatorObject !== null) {
-      Object.setPrototypeOf(navigatorObject, WorkerNavigator.prototype);
-    }
-  }
+  installServiceWorkerNavigator(container, hasDocument);
 
   // ---- realm hook ----------------------------------------------------------
   function realmHref(): string {
@@ -1610,149 +891,22 @@ import {
     }
   }
 
-  // ---- worker-to-page message delivery ------------------------------------
-  (globalThis as unknown as Record<string, unknown>)['__zipSwDeliver'] = function (
-    realmId: unknown,
-    data: unknown,
-    ports: unknown,
-  ) {
-    var id = Number(realmId) || 0;
-    var target = workerByRealm(id);
-    if (target === null) return;
-    var wrapper = workerWrappers.get(target);
-    if (wrapper === undefined) return;
-    var list = Array.isArray(ports) ? ports : [];
-    var payload = restoreFileLists(data, list);
-    var messageEventCtor = globalThis.MessageEvent as unknown as new (
-      type: string,
-      init: { data: unknown; ports: unknown[]; source?: unknown; origin?: string },
-    ) => Event;
-    var event = new messageEventCtor('message', {
-      data: payload,
-      ports: list,
-      source: wrapper,
-      origin: originOf(target.scope),
-    });
-    var targetRecord = wrapper as unknown as {
-      dispatchEvent?: (event: Event) => boolean;
-      onmessage?: unknown;
-    };
-    if (typeof targetRecord.dispatchEvent === 'function') {
-      try {
-        targetRecord.dispatchEvent(event);
-      } catch (error) {}
-    }
-    var handler = targetRecord.onmessage;
-    if (typeof handler === 'function') {
-      try {
-        (handler as (this: object, event: Event) => unknown).call(wrapper, event);
-      } catch (error) {}
-    }
-  };
-
-  // ---- worker realm bridge -------------------------------------------------
-  function makeClientObject(hook: RealmHook): object {
-    var cast = hook as unknown as {
-      clientId: number;
-      clientUrl: () => string;
-      clientFrameType: () => string;
-      clientControllerKey: () => number;
-    };
-    var client = Object.create(
-      (globalThis as unknown as { Client?: { prototype?: object } }).Client?.prototype ??
-        Object.prototype,
-    ) as Record<string, unknown>;
-    var sender = currentWorkerData();
-    Object.defineProperty(client, 'id', {
-      value: String(cast.clientId),
-      configurable: true,
-      enumerable: true,
-    });
-    Object.defineProperty(client, 'url', {
-      value: cast.clientUrl(),
-      configurable: true,
-      enumerable: true,
-    });
-    Object.defineProperty(client, 'frameType', {
-      value: cast.clientFrameType(),
-      configurable: true,
-      enumerable: true,
-    });
-    Object.defineProperty(client, 'type', {
-      value: 'window',
-      configurable: true,
-      enumerable: true,
-    });
-    Object.defineProperty(client, 'postMessage', {
-      value: function (message: unknown, transferOptions?: unknown) {
-        deliverToClient(hook, message, transferOptions, sender === null ? undefined : sender.key);
-      },
-      writable: true,
-      configurable: true,
-    });
-    return client;
-  }
-  function matchAllClients(includeUncontrolled: boolean): object[] {
-    var data = currentWorkerData();
-    var result: object[] = [];
-    if (data === null) return result;
-    var record = data.record;
-    forEachRealm(function (hook) {
-      if (!hook.isDocument) return;
-      var cast = hook as unknown as {
-        clientUrl: () => string;
-        clientControllerKey: () => number;
-        clientConnected: () => boolean;
-      };
-      if (typeof cast.clientUrl !== 'function' || !cast.clientConnected()) return;
-      var url = cast.clientUrl();
-      if (url === '' || originOf(url) !== originOf(record.scope)) return;
-      if (!inScope(url, record.scope)) return;
-      if (!includeUncontrolled) {
-        var controllerKey = cast.clientControllerKey();
-        var controller = controllerKey > 0 ? registry!.workers[String(controllerKey)] : undefined;
-        if (controller === undefined || controller === null || controller.record !== record) return;
-      }
-      result.push(makeClientObject(hook));
-    });
-    return result;
-  }
-  function getClient(clientId: unknown): object | undefined {
-    var id = String(clientId);
-    for (var index = 0; index < registry!.realms.length; index++) {
-      var hook = registry!.realms[index]!;
-      if (!hook.isDocument) continue;
-      var cast = hook as unknown as {
-        clientId: number;
-        clientConnected: () => boolean;
-        clientUrl: () => string;
-      };
-      if (typeof cast.clientId !== 'number' || String(cast.clientId) !== id) continue;
-      if (!cast.clientConnected()) return undefined;
-      var data = currentWorkerData();
-      if (data === null) return undefined;
-      var url = cast.clientUrl();
-      if (url === '' || originOf(url) !== originOf(data.record.scope)) return undefined;
-      if (!inScope(url, data.record.scope)) return undefined;
-      return makeClientObject(hook);
-    }
-    return undefined;
-  }
-  host.__zipSwInternal = {
-    workerData: currentWorkerData,
-    workerWrapper: function (data: WorkerData): object {
-      return createServiceWorker(data);
-    },
-    registrationWrapper: function (record: RegistrationData): object {
-      return createRegistration(record);
-    },
-    skipWaiting: skipWaitingFor,
+  // ---- worker message delivery and client bridge -------------------------
+  installWorkerBridge({
+    host: host,
+    registry: registry,
+    workerWrappers: workerWrappers,
+    workerByRealm: workerByRealm,
+    currentWorkerData: currentWorkerData,
+    forEachRealm: forEachRealm,
+    deliverToClient: deliverToClient,
+    originOf: originOf,
+    inScope: inScope,
+    createServiceWorker: createServiceWorker,
+    createRegistration: createRegistration,
+    skipWaitingFor: skipWaitingFor,
     clientsClaim: clientsClaim,
-    matchAllClients: matchAllClients,
-    getClient: getClient,
+    registrationByWrapper: registrationByWrapper,
     newEvent: newEvent,
-    registrationRecord: function (wrapper: object): RegistrationData | null {
-      return registrationByWrapper.get(wrapper) ?? null;
-    },
-  };
+  });
 })();

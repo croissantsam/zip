@@ -22,6 +22,8 @@ type ZipWorkerScopeGlobals = {
   __zipModuleLoadBlob?: (url: string) => string | null;
 };
 interface ZipWorkerPort {
+  addEventListener?: (type: string, listener: unknown) => void;
+  removeEventListener?: (type: string, listener: unknown) => void;
   dispatchEvent?: (event: Event) => boolean;
   onmessage?: ((event: Event) => unknown) | null;
   postMessage?: (message: unknown, transfer: unknown) => void;
@@ -497,10 +499,13 @@ interface ZipWorkerPort {
   }
   zipHost.__zipWorkerOnMessage = function (data, ports, clientId) {
     var list = Array.isArray(ports) ? ports : [];
-    var source = undefined;
+    var source: MessageEventSource | null = null;
     var sourceLookup = (globalThis as unknown as Record<string, unknown>)['__zipSwClientSource'];
     if (typeof sourceLookup === 'function') {
-      source = (sourceLookup as (id: unknown) => unknown)(Number(clientId) || 0);
+      var lookedUp = (sourceLookup as (id: unknown) => unknown)(Number(clientId) || 0);
+      if (lookedUp !== undefined && lookedUp !== null) {
+        source = lookedUp as MessageEventSource;
+      }
     }
     var event = new globalThis.MessageEvent('message', {
       data: restoreFileLists(data, list),
@@ -515,19 +520,22 @@ interface ZipWorkerPort {
       var port = sharedPorts.get(Number(clientId) || 0);
       if (port === undefined) return;
       var listener = port.onmessage;
-      if (typeof listener === 'function' && typeof port.addEventListener === 'function') {
-        port.addEventListener('message', listener);
+      var addListener = port.addEventListener;
+      var removeListener = port.removeEventListener;
+      var dispatch = port.dispatchEvent;
+      if (typeof listener === 'function' && typeof addListener === 'function') {
+        addListener.call(port, 'message', listener);
         try {
-          port.dispatchEvent(event);
+          if (typeof dispatch === 'function') dispatch.call(port, event);
         } catch (error) {
           reportCallbackError(error);
         }
-        port.removeEventListener('message', listener);
+        if (typeof removeListener === 'function') removeListener.call(port, 'message', listener);
         return;
       }
-      if (typeof port.dispatchEvent === 'function') {
+      if (typeof dispatch === 'function') {
         try {
-          port.dispatchEvent(event);
+          dispatch.call(port, event);
         } catch (error) {
           reportCallbackError(error);
         }

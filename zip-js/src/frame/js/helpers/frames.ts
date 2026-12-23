@@ -32,7 +32,13 @@ export function reset(frame: FrameElement, source: string): void {
     try {
       var oldState = windowState(oldWindow);
       if (typeof oldState['storageAccessContext'] === 'function') {
-        frame.__zipStorageAccessPrevious = (oldState['storageAccessContext'] as () => unknown)();
+        frame.__zipStorageAccessPrevious = (
+          oldState['storageAccessContext'] as () => {
+            topLevelOrigin?: unknown;
+            origin?: unknown;
+            hasAccess?: unknown;
+          }
+        )();
       }
     } catch (error) {}
     if (

@@ -20,7 +20,9 @@ Zip is in development. These gaps are work in progress, not technical debt.
   a button; the pinned suite has no automated DPUB-ARIA role-usage case
   outside the computed-role bridge. The same manual-only limit applies to the
   168 `core-aam/manual/`, 159 `accname/manual/` and 233 `wai-aria/manual/`
-  files, which are skips with the manual reason.
+  files, which are skips with the manual reason. Keep `dpub-aria/inuse-manual.html`
+  as a skip until the pinned suite has an automated case; do not automate
+  the manual page.
 
 - `annotation-protocol/` is a manual conformance kit for Web Annotation
   servers and clients, not a browser feature. `files/index.html` is a fixture

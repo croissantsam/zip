@@ -78,7 +78,7 @@ pub(super) fn layout_inline_multicol(
         let font = font_size_px(s);
         let declared = s.get(zip_style::PropertyId::LineHeight).trim();
         if let Some(px) = declared.strip_suffix("px") {
-            px.trim().parse::<f32>().map_or(font * 1.2, |v| v)
+            px.trim().parse::<f32>().unwrap_or(font * 1.2)
         } else if let Ok(factor) = declared.parse::<f32>() {
             factor * font
         } else {

@@ -208,11 +208,13 @@ export function navigateFrame(frame: FrameElement, value: unknown, options?: Nav
     var oldState = oldWindow !== undefined && oldWindow !== null ? windowState(oldWindow) : null;
     var oldContext =
       oldState !== null && typeof oldState['storageAccessContext'] === 'function'
-        ? (oldState['storageAccessContext'] as () => {
-            topLevelOrigin?: unknown;
-            origin?: unknown;
-            hasAccess?: unknown;
-          })()
+        ? (
+            oldState['storageAccessContext'] as () => {
+              topLevelOrigin?: unknown;
+              origin?: unknown;
+              hasAccess?: unknown;
+            }
+          )()
         : null;
     if (oldContext !== null && oldContext !== undefined && typeof oldContext === 'object') {
       frame.__zipStorageAccessNavigation = oldContext;

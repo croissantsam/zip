@@ -23,11 +23,11 @@ function positiveNumber(text: string): number | null {
   return value > 0 && isFinite(value) ? value : null;
 }
 
-function dimension(
+function dimension<K extends 'device-width' | 'device-height'>(
   text: string,
-  deviceKeyword: string,
-): number | 'device-width' | 'device-height' | null {
-  if (text === deviceKeyword) return deviceKeyword as 'device-width' | 'device-height';
+  deviceKeyword: K,
+): number | K | null {
+  if (text === deviceKeyword) return deviceKeyword;
   return positiveNumber(text);
 }
 
