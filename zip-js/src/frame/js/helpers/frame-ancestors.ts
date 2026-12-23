@@ -7,9 +7,20 @@ import { windowState } from '../../../shared/window-state';
 import type { FrameElement } from './types';
 
 // Returns the URLs of the embedding documents, nearest ancestor first.
-export function frameAncestorUrls(): string[] {
+// The walk starts at the document that owns the frame element, so a frame
+// built for a nested document sees its own embedder and not the top page.
+export function frameAncestorUrls(frame?: FrameElement): string[] {
   var ancestors: string[] = [];
   var ancestorWindow: unknown = globalThis;
+  if (frame !== undefined) {
+    try {
+      var ownerDocument = (frame as unknown as { ownerDocument?: { defaultView?: unknown } })
+        .ownerDocument;
+      if (ownerDocument && ownerDocument.defaultView) {
+        ancestorWindow = ownerDocument.defaultView;
+      }
+    } catch (error) {}
+  }
   var ancestorGuard = 0;
   while (ancestorWindow && ancestorGuard < 32) {
     ancestorGuard += 1;
@@ -58,7 +69,7 @@ export function checkFrameAncestors(
     (responseCsp !== null || responseCspReportOnly !== null) &&
     typeof zipHost.__zipCSPFrameAncestorsAllowed === 'function'
   ) {
-    var ancestors = frameAncestorUrls();
+    var ancestors = frameAncestorUrls(frame);
     if (ancestors.length > 0) {
       var reportAncestor = ancestors.length > 0 ? ancestors[0] : '';
       if (

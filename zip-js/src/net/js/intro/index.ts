@@ -372,6 +372,13 @@ import { fetch } from './fetch-core';
     responseBody: function (response: object) {
       return bodyBytes(bodyRecord(response as BodyOwner));
     },
+    responseBodySync: function (response: object) {
+      var record = bodyRecord(response as BodyOwner);
+      if (record.nullBody === true || record.buffer === null || record.buffer === undefined) {
+        return null;
+      }
+      return toByteStringBody(record.buffer);
+    },
     responseFrom: function (info: NetResponseInfo) {
       var list: [string, string][] = [];
       for (var index = 0; index < info.headers.length; index++) {

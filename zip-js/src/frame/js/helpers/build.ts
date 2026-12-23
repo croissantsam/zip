@@ -2,6 +2,7 @@ import { windowState } from '../../../shared/window-state';
 import { installFrameViewport } from './viewport';
 import { checkFrameAncestors, frameAncestorUrls } from './frame-ancestors';
 import { enforcedCspHasFrameAncestors, xFrameOptionsBlocked } from './x-frame-options';
+import { serviceWorkerFrameResource } from './service-worker';
 import { frameStorageAccess } from './storage-access';
 import { host as zipHost } from 'zip:host';
 import { requiredCspEnforced } from './csp-directive';
@@ -208,13 +209,25 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     ((frame as unknown as { __zipPopupOpener?: unknown }).__zipPopupOpener !== undefined &&
       (frame as unknown as { __zipPopupOpener?: unknown }).__zipPopupOpener !== null);
   var frameDestination = popupFrame ? 'document' : frame.localName;
-  var content =
+  var swIntercepted: FrameResource | null = null;
+  if (
     !frameCspBlocked &&
-    typeof zipHost.__zipLoadFrameResource === 'function' &&
     source.slice(0, 4) === 'src:' &&
     url !== '' &&
-    url !== 'about:blank'
-      ? submission !== undefined && submission !== null
+    url !== 'about:blank' &&
+    (submission === undefined || submission === null)
+  ) {
+    swIntercepted = serviceWorkerFrameResource(loadUrl);
+  }
+  var content =
+    swIntercepted !== null
+      ? swIntercepted
+      : !frameCspBlocked &&
+          typeof zipHost.__zipLoadFrameResource === 'function' &&
+          source.slice(0, 4) === 'src:' &&
+          url !== '' &&
+          url !== 'about:blank'
+        ? submission !== undefined && submission !== null
         ? (zipHost.__zipLoadFrameResource(
             loadUrl,
             pageUrl,
@@ -243,7 +256,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
             access[1],
             access[2],
           ) as FrameResource)
-      : null;
+        : null;
   var text;
   var finalUrl = '';
   var responseType = null;
@@ -441,7 +454,7 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     !frameCspBlocked &&
     responseXfo.length > 0 &&
     !enforcedCspHasFrameAncestors(responseCsp) &&
-    xFrameOptionsBlocked(responseXfo, finalUrl || loadUrl, frameAncestorUrls())
+    xFrameOptionsBlocked(responseXfo, finalUrl || loadUrl, frameAncestorUrls(frame))
   ) {
     return false;
   }

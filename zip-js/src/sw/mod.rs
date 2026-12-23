@@ -70,6 +70,7 @@ pub(crate) fn install(scope: &mut PinScope<'_, '_>) -> Result<(), ScriptError> {
     crate::js_modules::set_function(scope, "__zipSwDispatch", sw_dispatch);
     crate::js_modules::set_function(scope, "__zipSwPending", sw_pending);
     crate::js_modules::set_function(scope, "__zipSwAllowedScope", sw_allowed_scope);
+    crate::js_modules::set_function(scope, "__zipSwFetch", sw_fetch);
     let scope = &mut ContextScope::new(scope, scope.get_current_context());
     crate::js_modules::run(scope, "src/sw/js/00-intro.js")?;
     crate::js_modules::run(scope, "src/sw/js/10-container.js")?;
@@ -183,6 +184,62 @@ fn sw_dispatch(
         });
     }
     return_value.set(v8::Boolean::new(scope, ok).into());
+}
+
+/// Runs `__zipSwFetch(id, url, method, headers, referrer)`: dispatches a `fetch`
+/// event in a service worker realm and returns its synchronous response, or
+/// undefined when the event has no response.
+fn sw_fetch(
+    scope: &mut PinScope<'_, '_>,
+    arguments: FunctionCallbackArguments<'_>,
+    mut return_value: ReturnValue<'_, Value>,
+) {
+    let raw = arguments.get(0).number_value(scope).unwrap_or(0.0);
+    if !(raw.is_finite() && raw > 0.0) {
+        return;
+    }
+    let id = raw as u64;
+    let url = arguments.get(1).to_rust_string_lossy(scope);
+    let method = arguments.get(2).to_rust_string_lossy(scope);
+    let headers = arguments.get(3).to_rust_string_lossy(scope);
+    let referrer = arguments.get(4).to_rust_string_lossy(scope);
+    let mut output: Option<String> = None;
+    crate::worker::with_worker_context(scope, id, |scope| {
+        let context = scope.get_current_context();
+        let global = context.global(scope);
+        let Some(key) = crate::bindings::string(scope, "__zipSwDispatchFetch") else {
+            return;
+        };
+        let Some(value) = global.get(scope, key.into()) else {
+            return;
+        };
+        let Ok(function) = Local::<Function>::try_from(value) else {
+            return;
+        };
+        let (Some(url), Some(method), Some(headers), Some(referrer)) = (
+            v8::String::new(scope, &url),
+            v8::String::new(scope, &method),
+            v8::String::new(scope, &headers),
+            v8::String::new(scope, &referrer),
+        ) else {
+            return;
+        };
+        if let Some(result) = function.call(
+            scope,
+            global.into(),
+            &[url.into(), method.into(), headers.into(), referrer.into()],
+        ) {
+            let text = result.to_rust_string_lossy(scope);
+            if !text.is_empty() {
+                output = Some(text);
+            }
+        }
+    });
+    if let Some(text) = output
+        && let Some(value) = v8::String::new(scope, &text)
+    {
+        return_value.set(value.into());
+    }
 }
 
 /// Runs `__zipSwPending`: reads the pending `waitUntil` count of a service worker.

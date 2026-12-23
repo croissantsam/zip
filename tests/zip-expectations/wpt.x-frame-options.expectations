@@ -1,4 +1,3 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail x-frame-options/sameorigin-from-serviceworker.https.sub.html @wpt.x-frame-options 7 tests, 3 passed, 0 failed, 4 timed out, 1.4s; service worker fetch interception is not implemented, so frame navigation does not reach the worker respondWith

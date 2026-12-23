@@ -404,6 +404,58 @@ import { host as zipHost } from 'zip:host';
     },
   );
 
+  // ---- FetchEvent -----------------------------------------------------------
+  var fetchRequests = new WeakMap<object, object>();
+  var fetchResponses = new WeakMap<object, { responded: boolean; value: unknown }>();
+  function FetchEvent() {
+    throw new TypeError('Illegal constructor');
+  }
+  installInterface('FetchEvent', FetchEvent, ExtendableEvent);
+  defineGetter(FetchEvent.prototype, 'request', function (this: object) {
+    var request = fetchRequests.get(this);
+    return request === undefined ? null : request;
+  });
+  defineGetter(FetchEvent.prototype, 'preloadResponse', function () {
+    return Promise.resolve(undefined);
+  });
+  defineGetter(FetchEvent.prototype, 'clientId', function () {
+    return '';
+  });
+  defineGetter(FetchEvent.prototype, 'resultingClientId', function () {
+    return '';
+  });
+  defineGetter(FetchEvent.prototype, 'replacesClientId', function () {
+    return '';
+  });
+  defineGetter(FetchEvent.prototype, 'handled', function (this: object) {
+    var record = fetchResponses.get(this);
+    return record !== undefined && record.responded;
+  });
+  defineMethod(
+    FetchEvent.prototype,
+    'respondWith',
+    function respondWith(this: object, response: unknown) {
+      if (arguments.length < 1) {
+        throw new TypeError(
+          "Failed to execute 'respondWith' on 'FetchEvent': 1 argument required, but only 0 present.",
+        );
+      }
+      var record = fetchResponses.get(this);
+      if (record === undefined) {
+        throw new TypeError(
+          "Failed to execute 'respondWith' on 'FetchEvent': Illegal invocation.",
+        );
+      }
+      if (record.responded) {
+        throw new TypeError(
+          "Failed to execute 'respondWith' on 'FetchEvent': The event has already been responded to.",
+        );
+      }
+      record.responded = true;
+      record.value = response;
+    },
+  );
+
   function makeLifecycleEvent(kind: string): object {
     var event = internal!.newEvent(kind) as object;
     var proto = kind === 'install' ? InstallEvent.prototype : ExtendableEvent.prototype;
@@ -583,6 +635,86 @@ import { host as zipHost } from 'zip:host';
     if (waitFailed) return -1;
     return pendingCount;
   };
+  function parseFetchHeaders(text: string): [string, string][] {
+    var list: [string, string][] = [];
+    if (text === '') return list;
+    var lines = text.split('\n');
+    for (var index = 0; index < lines.length; index += 1) {
+      var line = lines[index]!;
+      if (line === '') continue;
+      var at = line.indexOf('\u001f');
+      if (at < 0) continue;
+      list.push([line.slice(0, at), line.slice(at + 1)]);
+    }
+    return list;
+  }
+  var dispatchFetch = function (
+    url: string,
+    method: string,
+    headersText: string,
+    referrer: string,
+  ): string {
+    var requestCtor = (globalThis as { Request?: new (input: unknown, init?: unknown) => object })
+      .Request;
+    if (typeof requestCtor !== 'function' || url === '') return '';
+    var request: object;
+    try {
+      request = new requestCtor(url, {
+        method: method === '' ? 'GET' : method,
+        headers: parseFetchHeaders(headersText),
+        referrer: referrer === '' ? undefined : referrer,
+      });
+    } catch (error) {
+      return '';
+    }
+    var event = internal!.newEvent('fetch') as unknown as object;
+    Object.setPrototypeOf(event, FetchEvent.prototype);
+    var record = { responded: false, value: undefined as unknown };
+    fetchResponses.set(event, record);
+    fetchRequests.set(event, request);
+    lifecycleRecords.set(event, { pending: 0 });
+    dispatchLocal('fetch', event as unknown as Event);
+    if (!record.responded) return '';
+    var response = record.value;
+    if (response === null || (typeof response !== 'object' && typeof response !== 'function')) {
+      return '';
+    }
+    var bridge = (
+      zipHost as unknown as {
+        __zipNetBridge?: {
+          responseInfo?: (value: object) => { status: number; headers: unknown[][] };
+          responseBodySync?: (value: object) => string | null;
+        };
+      }
+    ).__zipNetBridge;
+    if (
+      bridge === undefined ||
+      typeof bridge.responseInfo !== 'function' ||
+      typeof bridge.responseBodySync !== 'function'
+    ) {
+      return '';
+    }
+    var info: { status: number; headers: unknown[][] };
+    var body: string | null;
+    try {
+      info = bridge.responseInfo(response as object);
+      body = bridge.responseBodySync(response as object);
+    } catch (error) {
+      return '';
+    }
+    if (body === null || body === undefined) return '';
+    var headers: [string, string][] = [];
+    for (var index = 0; index < info.headers.length; index += 1) {
+      headers.push([String(info.headers[index]![0]), String(info.headers[index]![1])]);
+    }
+    return JSON.stringify({ status: info.status, headers: headers, body: body, url: url });
+  };
+  Object.defineProperty(globalThis, '__zipSwDispatchFetch', {
+    value: dispatchFetch,
+    writable: false,
+    enumerable: false,
+    configurable: false,
+  });
   Object.defineProperty(globalThis, '__zipSwDispatchLifecycle', {
     value: dispatchLifecycle,
     writable: false,
