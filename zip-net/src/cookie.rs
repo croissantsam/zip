@@ -336,7 +336,7 @@ impl StorageAccessPolicy {
                 (origin == "*" || origin == embedded_origin)
                     && (embedding == "*" || embedding == top_level_origin)
             })
-            .map_or(true, |(_, _, allowed)| *allowed)
+            .is_none_or(|(_, _, allowed)| *allowed)
     }
 
     /// Returns the partition of the cookies of `target_origin` seen from

@@ -25,7 +25,7 @@ use zip_style::PropertyId;
 
 /// An inline-level box placed in the line of its block.
 #[derive(Clone, Debug)]
-pub(super) struct InlineBox {
+pub(crate) struct InlineBox {
     /// Style of the text inside the box.
     pub(super) style: TextStyle,
     /// The inline content of the box.

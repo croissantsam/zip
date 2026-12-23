@@ -121,6 +121,7 @@ pub(super) fn transform_shapes(shapes: &mut [SvgShape], matrix: &Matrix) {
 }
 
 /// Walks one root or inline `<svg>` element from a viewport size.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn layout_root(
     document: &Document,
     rules: &[Rule],

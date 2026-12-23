@@ -15,7 +15,7 @@ use zip_style::{ComputedStyle, PropertyId};
 
 /// A `textarea` control placed in the inline content of a block.
 #[derive(Clone, Debug)]
-pub(super) struct Control {
+pub(crate) struct Control {
     /// Style of the text inside the control.
     pub(super) style: TextStyle,
     /// The content of the control, as the page wrote it.

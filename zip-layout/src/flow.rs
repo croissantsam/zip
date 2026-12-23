@@ -420,7 +420,7 @@ fn layout_block_body(
         let before_start = flow.runs.len();
         before_height =
             text::layout_inline_in(inline, inside, &float::Floats::new(), outside, None, flow);
-        mark_runs(&mut flow.runs, before_start, index);
+        mark_runs(flow.runs, before_start, index);
         child_content.y += before_height;
     }
     let middle_split = if general
@@ -471,7 +471,7 @@ fn layout_block_body(
                     None,
                     flow,
                 );
-                mark_runs(&mut flow.runs, segment_start, index);
+                mark_runs(flow.runs, segment_start, index);
                 top += height;
             }
             if segment < block_children.len() {
@@ -525,7 +525,7 @@ fn layout_block_body(
         let middle_start = flow.runs.len();
         middle_inline_height =
             text::layout_inline_in(inline_content, inside, &before_floats, outside, None, flow);
-        mark_runs(&mut flow.runs, middle_start, index);
+        mark_runs(flow.runs, middle_start, index);
         let after_content = ContentRect {
             y: child_content.y + before_height_blocks + middle_inline_height,
             ..child_content
@@ -630,7 +630,7 @@ fn layout_block_body(
         };
         let text_start = flow.runs.len();
         let height = text::layout_inline_in(content, inside, &floats, outside, clip, flow);
-        mark_runs(&mut flow.runs, text_start, index);
+        mark_runs(flow.runs, text_start, index);
         height
     };
     let self_collapsing = content.height.is_none()

@@ -9,18 +9,13 @@
 use v8::PinScope;
 
 /// One numeric cue setting: `auto`, or a number that counts lines or percent.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum WebVttNumber {
     /// The `auto` value.
+    #[default]
     Auto,
     /// A finite number.
     Number(f64),
-}
-
-impl Default for WebVttNumber {
-    fn default() -> Self {
-        Self::Auto
-    }
 }
 
 /// The rendering settings of one WebVTT region.
