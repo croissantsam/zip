@@ -20,7 +20,7 @@
 use crate::ScriptError;
 use crate::realm_local::RealmLocal;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::pin::pin;
@@ -59,6 +59,7 @@ struct EngineModules {
     entries: HashMap<String, Global<Module>>,
     lazy: Vec<LazyDomain>,
     lazy_names: HashMap<String, usize>,
+    deleted_globals: HashSet<String>,
 }
 
 /// Per-page-realm table of the context states of its page and frame realms.
@@ -206,10 +207,57 @@ fn context_index(scope: &mut PinScope<'_, '_>) -> Option<usize> {
             entries: HashMap::new(),
             lazy: Vec::new(),
             lazy_names: HashMap::new(),
+            deleted_globals: HashSet::new(),
         });
         list.len() - 1
     });
     Some(index)
+}
+
+/// Returns the state index of one V8 context, without making it.
+fn context_index_of(scope: &mut PinScope<'_, '_>, context: Local<'_, Context>) -> Option<usize> {
+    let global = context.global(scope);
+    let key_name = V8String::new(scope, CONTEXT_KEY)?;
+    let key = Private::for_api(scope, Some(key_name));
+    let token = global
+        .get_private(scope, key)
+        .and_then(|value| Local::<Object>::try_from(value).ok())?;
+    CONTEXTS.with(|list| {
+        list.borrow()
+            .iter()
+            .position(|entry| Local::new(scope, &entry.token).strict_equals(token.into()))
+    })
+}
+
+/// Records that a script deleted a global name of the current context.
+///
+/// A name deleted before its lazy domain installed stays absent: the named
+/// resolver does not install the domain again for it.
+pub(crate) fn mark_global_deleted(scope: &mut PinScope<'_, '_>, name: &str) {
+    let Some(index) = context_index(scope) else {
+        return;
+    };
+    CONTEXTS.with(|list| {
+        if let Some(modules) = list.borrow_mut().get_mut(index) {
+            modules.deleted_globals.insert(name.to_owned());
+        }
+    });
+}
+
+/// Tells whether a script deleted `name` in the context of `context`.
+pub(crate) fn global_deleted_in(
+    scope: &mut PinScope<'_, '_>,
+    context: Local<'_, Context>,
+    name: &str,
+) -> bool {
+    let Some(index) = context_index_of(scope, context) else {
+        return false;
+    };
+    CONTEXTS.with(|list| {
+        list.borrow()
+            .get(index)
+            .is_some_and(|modules| modules.deleted_globals.contains(name))
+    })
 }
 
 /// Registers a domain whose installer runs when one of `names` is read from

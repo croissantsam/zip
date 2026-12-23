@@ -120,8 +120,15 @@ fn realm_global_of(
     arguments: FunctionCallbackArguments<'_>,
     mut return_value: ReturnValue<'_, Value>,
 ) {
-    let Some(context) = arguments
-        .get(0)
+    // GetFunctionRealm follows bound functions and proxies to their target.
+    let mut value = arguments.get(0);
+    while let Ok(proxy) = Local::<v8::Proxy>::try_from(value) {
+        if proxy.is_revoked() {
+            return;
+        }
+        value = proxy.get_target(scope);
+    }
+    let Some(context) = value
         .to_object(scope)
         .and_then(|object| object.get_creation_context(scope))
     else {

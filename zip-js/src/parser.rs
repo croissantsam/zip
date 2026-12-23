@@ -24,14 +24,26 @@ const CLASSES: &str = r#"
     if (new.target === undefined) {
       throw new TypeError("DOMParser is not a function without 'new'");
     }
+    // The object takes the prototype of NewTarget. A bad prototype falls back
+    // to the interface prototype object of the realm of NewTarget, following
+    // bound functions and proxies to their target realm.
+    var prototype = new.target.prototype;
+    if (prototype === null || (typeof prototype !== 'object' && typeof prototype !== 'function')) {
+      var realm = typeof zipHost.__zipRealmGlobalOf === 'function'
+        ? zipHost.__zipRealmGlobalOf(new.target) : globalThis;
+      var ctor = realm && realm.DOMParser ? realm.DOMParser : DOMParser;
+      prototype = ctor.prototype;
+    }
+    var self = Object.create(prototype);
     // The URL of the result is the one of the realm that made the parser, not
     // the one of the realm that calls the method: a parser of a frame gives the
     // URL of that frame, also when the page calls the method of the frame.
     var page = globalThis.document;
-    Object.defineProperty(this, '__zipParserURL', {
+    Object.defineProperty(self, '__zipParserURL', {
       value: page && typeof page.URL === 'string' ? page.URL : '',
       configurable: true
     });
+    return self;
   }
   Object.defineProperty(DOMParser.prototype, Symbol.toStringTag, {
     value: 'DOMParser', configurable: true

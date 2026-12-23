@@ -193,23 +193,30 @@ export function installPolyfillsTwo(): void {
   }
 
   try {
-    if (
-      typeof globalThis.Image !== 'function' &&
-      typeof globalThis.document === 'object' &&
-      globalThis.document !== null &&
-      typeof globalThis.document.createElement === 'function'
+    var ImageConstructor = function Image(
+      this: unknown,
+      width: unknown,
+      height: unknown,
     ) {
-      (globalThis as unknown as Record<string, unknown>)['Image'] = function Image(
-        this: unknown,
-        width: unknown,
-        height: unknown,
-      ) {
-        var element = globalThis.document.createElement('img');
-        if (width !== undefined) element.setAttribute('width', String(width));
-        if (height !== undefined) element.setAttribute('height', String(height));
-        return element;
-      };
+      var element = globalThis.document.createElement('img');
+      if (width !== undefined) element.setAttribute('width', String(width));
+      if (height !== undefined) element.setAttribute('height', String(height));
+      // A subclass of the factory function keeps its own prototype.
+      var prototype = (new.target as unknown as { prototype?: unknown } | undefined)
+        ?.prototype;
+      if (prototype !== null && (typeof prototype === 'object' || typeof prototype === 'function')) {
+        Object.setPrototypeOf(element, prototype);
+      }
+      return element;
+    };
+    var htmlImage = (globalThis as unknown as { HTMLImageElement?: { prototype?: object } })
+      .HTMLImageElement;
+    // `instanceof HTMLImageElement` stays true for a subclass of `Image`:
+    // the prototype of the factory is the interface prototype object.
+    if (htmlImage !== undefined && htmlImage.prototype !== undefined) {
+      ImageConstructor.prototype = htmlImage.prototype;
     }
+    (globalThis as unknown as Record<string, unknown>)['Image'] = ImageConstructor;
   } catch (error) {
     // A document that refuses the constructor keeps its own.
   }
