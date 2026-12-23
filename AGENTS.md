@@ -107,30 +107,6 @@ cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.mathml.expectations \
   --results target/wpt.mathml.results --complete
-cargo run -p zip-wpt-reftest -- --filter mathml --out target/wpt.mathml-reftest.results --details
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.mathml-reftest.expectations \
-  --results target/wpt.mathml-reftest.results --complete
-cargo run -p zip-wpt-reftest -- --filter gif --out target/wpt.gif-reftest.results --details
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.gif-reftest.expectations \
-  --results target/wpt.gif-reftest.results --complete
-cargo run -p zip-wpt-reftest -- --filter avif --out target/wpt.avif-reftest.results --details
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.avif-reftest.expectations \
-  --results target/wpt.avif-reftest.results --complete
-cargo run -p zip-wpt-reftest -- --filter apng --out target/wpt.apng.reftest.results --details
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.apng-reftest.expectations \
-  --results target/wpt.apng.reftest.results --complete
-cargo run -p zip-wpt-reftest -- --filter png --out target/wpt.png.reftest.results --details
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.png-reftest.expectations \
-  --results target/wpt.png.reftest.results --complete
-cargo run -p zip-wpt-reftest -- --filter webvtt --out target/wpt.webvtt-reftest.results --details
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.webvtt-reftest.expectations \
-  --results target/wpt.webvtt-reftest.results --complete
 for area in svg referrer-policy content-security-policy mixed-content \
   service-workers shadow-dom navigation-api webvtt; do
   cargo run -p zip-wpt-harness -- "$area" --out "target/wpt.$area.results"
@@ -170,10 +146,8 @@ cargo run -p zip-conformance -- compare \
   --results target/wpt.webaudio.results --complete
 # Every top-level area without a dedicated runner (tests/tools/longtail-areas.txt).
 tests/tools/run-longtail.sh
-cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.reftest.expectations \
-  --results target/wpt.reftest.results --complete
+# Reftests (mathml, gif, avif, apng, png, webvtt, svg, css) run only in CI;
+# never run zip-wpt-reftest or a reftest scope locally.
 clang -fsyntax-only -I zip-ffi/include zip-ffi/tests/header_smoke.c
 cargo build -p zip-ffi
 cc -std=c11 -Wall -Wextra -Werror -I zip-ffi/include \

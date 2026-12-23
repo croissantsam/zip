@@ -77,6 +77,8 @@ layout, and the parser edge cases recorded in the remaining expectation lines.
    and never drop the missing-video or missing-paint skip to make a line go
    away.
 
+Reftests run only in CI, never locally.
+
 ## Phase 0: runner scope and record bookkeeping
 
 **State:** done. `zip-wpt-reftest --filter webvtt` already discovers the 254
@@ -96,8 +98,8 @@ the truth before any fix.
 - Remove the 254 reftest `skip` lines from `wpt.webvtt.expectations`; keep the
   out-of-scope lines (10 non-testharness documents, `idlharness.window.js`) only
   if the harness still emits them, each with a reason naming the gap.
-- Add the WebVTT commands to the root `AGENTS.md` and to
-  [`conformance/reproduce.md`](../conformance/reproduce.md), add the merge rule to
+- Add the WebVTT reftest CI job and note in the root `AGENTS.md` and in
+  [`conformance/reproduce.md`](../conformance/reproduce.md) that it runs only in CI, add the merge rule to
   the record, and update `webvtt/` counts from the two runs.
 - Record the first failure cause per file (`--details`): today all 43 file
   parsing files time out, and the API files fail with 0 tests because `VTTCue`

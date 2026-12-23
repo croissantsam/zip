@@ -36,8 +36,9 @@ control so the user can switch it, as other browsers do.
   image, shadow, text run, clip, transform and SVG shape.
 - Make `zip-paint` record these commands instead of writing pixels directly.
 - Move the current pixel routines into a CPU executor in `zip-gfx`.
-- Validation: CPU output is pixel-identical to today. Run focused reftests, then
-  the full reftest suite. The application does not change.
+- Validation: CPU output is pixel-identical to today. Reftests run only in CI,
+  never locally: run focused reftests and then the full reftest suite in CI.
+  The application does not change.
 
 This is the largest phase because `zip-paint` writes into `&mut RgbaImage`
 throughout its modules; every module must go through the command list.
@@ -80,8 +81,8 @@ throughout its modules; every module must go through the command list.
 
 - `cargo fmt -p zip-gfx -p zip-paint -p zip-engine -- --check`
 - `cargo clippy -p zip-gfx -p zip-paint -p zip-engine --all-targets -- -D warnings`
-- Focused reftests while iterating, full reftests at the end of a phase, on the
-  CPU executor.
+- Reftests only in CI, never locally: focused reftests while iterating and
+  full reftests at the end of a phase, on the CPU executor.
 - `sh zip-shell/build.sh` for the shell, and a real window capture for Phase 4.
 - Measured frame time and GPU memory from Phase 2, never estimated.
 

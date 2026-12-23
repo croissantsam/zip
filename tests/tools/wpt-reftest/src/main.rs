@@ -44,18 +44,32 @@ fn main() -> ExitCode {
             println!("zip-wpt-reftest {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        Ok(Invocation::Run(options)) => match run(&options) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(message) => {
-                eprintln!("zip-wpt-reftest: {message}");
-                ExitCode::from(1)
+        Ok(Invocation::Run(options)) => {
+            if !in_ci() {
+                eprintln!(
+                    "zip-wpt-reftest: reftests run only in CI (set CI or GITHUB_ACTIONS). \
+                     Push a branch and run a CI job instead."
+                );
+                return ExitCode::from(2);
             }
-        },
+            match run(&options) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(message) => {
+                    eprintln!("zip-wpt-reftest: {message}");
+                    ExitCode::from(1)
+                }
+            }
+        }
         Err(message) => {
             eprintln!("zip-wpt-reftest: {message}\nTry 'zip-wpt-reftest --help'.");
             ExitCode::from(2)
         }
     }
+}
+
+/// Reftests run only in CI. GitHub Actions sets `CI` and `GITHUB_ACTIONS`.
+fn in_ci() -> bool {
+    std::env::var_os("CI").is_some() || std::env::var_os("GITHUB_ACTIONS").is_some()
 }
 
 fn run(options: &Options) -> Result<(), String> {

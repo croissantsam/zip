@@ -247,6 +247,9 @@ Recorded on 2026-12-23 at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`:
    runner passes to `Page::render_at`. A same-color uniform pair is a skip,
    never a pass; check that no APNG case turns into one.
 
+Reftests run only in CI, never locally. Every `zip-wpt-reftest` run below
+happens in a CI job.
+
 ## Phase 0: a fresh baseline
 
 No behaviour change. Only honest numbers and verified facts.
@@ -258,7 +261,7 @@ No behaviour change. Only honest numbers and verified facts.
   - `tests/tools/run-subdir.sh apng` (expect the harness fail and skip as in
     the baseline),
   - `tests/tools/run-subdir.sh png/apng` (expect harness skips),
-  - `cargo run -p zip-wpt-reftest -- --filter apng --out
+  - in CI, `cargo run -p zip-wpt-reftest -- --filter apng --out
     /tmp/apng-reftest.results --details` and `--filter png/apng` to see what
     the reftest runner reports today (it should discover the reftests and
     report a real `paint` failure or a `resource`/`script` skip, not a harness
@@ -294,8 +297,7 @@ No behaviour change. Only honest numbers and verified facts.
 - Add `apng` and `png` to the `wpt-scopes.py` area list in
   `.github/workflows/ci.yml` (`conformance-wpt-areas-plan` and the compare
   loop), and remove both from `tests/tools/longtail-areas.txt`.
-- Update the `AGENTS.md` command list with the new reftest commands if it
-  names the reftest runs.
+- Add the new reftest jobs to CI; do not add local reftest commands.
 - Gate: `run-subdir.sh apng` and `run-subdir.sh png/apng` report every file
   through the right runner, the compares are green against the new
   expectations, the harness results for the non-reftest files do not move,

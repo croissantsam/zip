@@ -1,5 +1,7 @@
 # The SVG work plan
 
+Reftests run only in CI, never locally.
+
 This plan continues the SVG work with one person, one step at a time, without
 agents. Each step changes one behavior, runs the cases that cover it, and
 updates the record. The rules of [`07-testing.md`](../07-testing.md) (§16) apply:

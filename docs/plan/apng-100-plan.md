@@ -265,7 +265,7 @@ No behaviour change. Only honest numbers and verified facts.
 
 | Step | Gate (run before and after) | Expected result |
 |---|---|---|
-| 0. Baseline | `run-subdir.sh css/css-image-animation`, filtered reftest `--details 9` | every failure and skip classified; fast suites green |
+| 0. Baseline | `run-subdir.sh css/css-image-animation`, filtered reftest `--details 9` in CI | every failure and skip classified; fast suites green |
 | 1. Property and pseudo-class | scope harness file, selector and CSSOM subset | `image-animation` parsed and computed; `:animated-image` matches and updates |
 | 2. Per-element timeline | `img-*`, `paused-exact-frame`, `stopped-reset-frame` reftests | frames selected from page time; no other area moves |
 | 3. Backgrounds and lifecycle | background, root/body, repeat, display-none, pseudo reftests | 0 skip in the scope |

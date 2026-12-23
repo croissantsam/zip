@@ -43,8 +43,9 @@ cargo run -p zip-conformance -- compare \
   --scope html/canvas --complete
 ```
 
-`run-subdir.sh` also runs the reftest, the validator and the url cases when
-they own cases in the scope. Merge the scopes of one area and compare it whole
+`run-subdir.sh` runs the validator and the url cases when they own cases in
+the scope, and it skips the reftest locally: reftests run only in CI. Merge the
+scopes of one area and compare it whole
 with `tests/tools/merge-scoped.sh AREA PARTS_DIR`. In CI, every WPT harness job
 shards by subfolder scope: a plan job lists the scopes, each shard runs
 `run-subdir.sh SCOPE`, and a compare job runs `merge-scoped.sh` to compare the
@@ -161,13 +162,11 @@ cargo run -p zip-conformance -- compare \
 
 # Run every remaining top-level area and compare it with its expectations.
 tests/tools/run-longtail.sh
-
-# Render the css reftests and compare them with their expectations.
-cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results
-cargo run -p zip-conformance -- compare \
-  --expectations tests/zip-expectations/wpt.reftest.expectations \
-  --results target/wpt.reftest.results --complete
 ```
+
+Reftests run only in CI (`zip-wpt-reftest` refuses to run outside CI, and
+`run-subdir.sh` skips reftest branches locally). Push a branch and run a CI
+job to render the css, mathml, svg, gif, avif, apng, png and webvtt reftests.
 
 The browser harness serves `tests/wpt` over loopback HTTP and runs
 `testharness.js` through `zip-engine`. Every failure and skip of `dom/` is

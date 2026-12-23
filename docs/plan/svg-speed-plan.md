@@ -93,8 +93,9 @@ Baseline commit: `1b4622f`, which records the 2026-12-18 work as one state.
    jobs took 1.3 s, with identical results files.
 3. **Gate each change with two runs.** The directory that holds the fix, and
    a fixed SVG smoke set of about 100 cases from the large directories, to
-   catch a loss outside the directory. Run the full `svg/` harness and the
-   full `svg/` reftest only at the end of a phase.
+   catch a loss outside the directory. Reftests run only in CI, never locally:
+   run the full `svg/` harness in CI and the full `svg/` reftest only in CI at
+   the end of a phase.
 4. **Gate the harness with a filter, not a short time limit.** A full harness
    run with `--timeout 30` took 4 m 33 s and 15 m 19 s of CPU at 10 jobs, and
    14 files hit the 30 s limit, including files that pass alone. Run the

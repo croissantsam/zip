@@ -51,6 +51,8 @@ From the runs of 2026-12-17 at pin `3d7a5a5`, the last full `css/` reftest run:
 
 ## The plan
 
+Reftests run only in CI, never locally.
+
 ### Phase 1: cut the cost of one iteration
 
 1. **Parallel reftest runs. Done.** `zip-wpt-reftest --jobs N` (default one
@@ -72,7 +74,7 @@ From the runs of 2026-12-17 at pin `3d7a5a5`, the last full `css/` reftest run:
    173 fail, 23 skip at the pin). `zip-wpt-reftest --cases FILE` runs an
    explicit case list. The 300-case smoke gate takes 8.1 s with 10 workers and
    matched the full run on every case. Run the full `css/` only at the end of
-   a phase.
+   a phase, in CI.
 4. **Parallel agents on separate files.** Split independent causes across
    subagents (the rules in `AGENTS.md` already allow this), one crate and one
    file area each. Merge only after the directory runs of each agent.

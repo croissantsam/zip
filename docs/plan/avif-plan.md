@@ -196,11 +196,14 @@ What is missing:
    the same still decoder). Do not edit upstream `reftest-wait.js`, the
    references or the fuzzy meta.
 
+Reftests run only in CI, never locally. Every `zip-wpt-reftest` run below
+happens in a CI job.
+
 ## Phase 0: a fresh baseline and a decoder choice
 
 No behaviour change. Only honest numbers and a build decision.
 
-- Run `cargo run -p zip-wpt-reftest -- --filter avif --out
+- In CI, run `cargo run -p zip-wpt-reftest -- --filter avif --out
   target/wpt.avif-reftest.results --details` with no parallel edits. Today the
   runner discovers both reftests but the page-need check reports a `resource`
   skip because `.avif` is not a supported extension (the reference of the lsel
@@ -228,7 +231,7 @@ No behaviour change. Only honest numbers and a build decision.
   revision header and one skip line per case from the Phase 0 run. Remove
   `avif` from `tests/tools/longtail-areas.txt` and retire
   `tests/zip-expectations/wpt.avif.expectations` once CI uses the new one.
-- Add the `avif` reftest command to `AGENTS.md` next to the `gif` command.
+- Add the `avif` reftest CI job; do not add a local reftest command.
 - Gate: the `avif` scope run reports both files through `zip-wpt-reftest`, the
   compare is green against the new expectations, and no other area's reftest
   results change.
@@ -256,7 +259,7 @@ No behaviour change. Only honest numbers and a build decision.
   the first frame.
 - Add `avif` to the reftest runner's supported extensions. No other runner
   change yet.
-- Gate: `cargo run -p zip-wpt-reftest -- --filter avif` makes
+- Gate (in CI): `cargo run -p zip-wpt-reftest -- --filter avif` makes
   `lsel-layer-id-ffff.html` pass (green image against green PNG) or shows a
   measured pixel difference; it is no longer a `resource` skip. The animated
   case still fails (red first frame vs green reference) or is still a skip on

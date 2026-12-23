@@ -22,8 +22,9 @@ The record is [`conformance/README.md`](../conformance/README.md). Read the curr
   lane at a time.
 - Start each behavior change from a failing WPT case. The suite is the test; do
   not add unit tests.
-- A worker runs a focused directory, the reftest smoke set when layout or paint
-  changes, and the checks for its crates. It reports every pass that becomes a
+- Reftests run only in CI, never locally. A worker runs a focused harness
+  directory locally; CI runs the reftest smoke set when layout or paint
+  changes. It reports every pass that becomes a
   failure.
 - A worker that needs a change in another lane's file sends a request to the
   integration agent. The owner makes the change; the worker does not cross the
@@ -210,16 +211,9 @@ instead of minutes:
 cargo build --release -p zip-wpt-reftest -p zip-wpt-harness -p zip-conformance
 ```
 
-Baseline and final gates:
+Baseline and final gates (the reftest part is CI only, never local):
 
 ```sh
-./target/release/zip-wpt-reftest --jobs 4 \
-  --out target/css-full/wpt.reftest.results --summary --fail-causes \
-  2>target/css-full/reftest.log
-./target/release/zip-conformance compare \
-  --expectations tests/zip-expectations/wpt.reftest.expectations \
-  --results target/css-full/wpt.reftest.results --complete
-
 ./target/release/zip-wpt-harness css --jobs 4 \
   --out target/css-full/wpt.css.results --details \
   2>target/css-full/css-harness.log
@@ -228,22 +222,9 @@ Baseline and final gates:
   --results target/css-full/wpt.css.results --complete
 ```
 
-Worker gate for one reftest directory:
-
-```sh
-./target/release/zip-wpt-reftest --filter css/css-grid \
-  --jobs 2 --out target/agents/grid-flex/grid.results
-./target/release/zip-conformance compare \
-  --expectations tests/zip-expectations/wpt.reftest.expectations \
-  --results target/agents/grid-flex/grid.results
-
-./target/release/zip-wpt-reftest \
-  --cases tests/tools/wpt-reftest/smoke.txt --jobs 2 \
-  --out target/agents/grid-flex/smoke.results
-./target/release/zip-conformance compare \
-  --expectations tests/zip-expectations/wpt.reftest.expectations \
-  --results target/agents/grid-flex/smoke.results
-```
+Reftest gate (CI only, never local): CI runs the focused reftest directory
+and `tests/tools/wpt-reftest/smoke.txt`, then compares against
+`wpt.reftest.expectations`.
 
 Worker gate for one harness directory:
 

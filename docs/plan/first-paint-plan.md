@@ -117,6 +117,8 @@ Rules that hold:
 
 ## The runner
 
+Reftests run only in CI, never locally. The commands below are CI-only:
+
 ```sh
 cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds \
   --out target/wpt.reftest.results

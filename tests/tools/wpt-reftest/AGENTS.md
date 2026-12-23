@@ -133,7 +133,8 @@ uses it; a parsing fix goes into the brick, never into this crate.
 ## Build and run
 
 Reftests run only in CI. Never run `zip-wpt-reftest` locally, not even a
-filtered subset or `smoke.txt`. Push a branch and run the reftest job there
+filtered subset or `smoke.txt`. The binary refuses to run unless `CI` or
+`GITHUB_ACTIONS` is set. Push a branch and run the reftest job there
 (`gh workflow run ci.yml --ref <branch> -f job=...`). Locally, run only the
 format and clippy checks:
 

@@ -163,7 +163,9 @@ What is missing:
 
 No behavior change. Only honest numbers and the first real result.
 
-- Run `cargo run -p zip-wpt-reftest -- --filter gif --out
+Reftests run only in CI, never locally. Run the reftest steps below in CI.
+
+- In CI, run `cargo run -p zip-wpt-reftest -- --filter gif --out
   target/wpt.gif-reftest.results --details` with no parallel edits and record
   wall time and the result per case. The runner discovers reftests by their
   `<link rel="match">`, so the file should be found even now. Record whether
@@ -185,9 +187,9 @@ No behavior change. Only honest numbers and the first real result.
   revision header and one line for the case from the Phase 0 run. Remove `gif`
   from `tests/tools/longtail-areas.txt` and delete the harness expectation
   file only after CI uses the new one.
-- Add the `gif` reftest command to the CI workflow next to the `mathml` and
-  `svg` reftests, and to the command list in `AGENTS.md` if it names reftest
-  runs. Update `docs/conformance/gif.md` through
+- Add the `gif` reftest job to the CI workflow next to the `mathml` and
+  `svg` reftests. Do not add a local reftest command. Update
+  `docs/conformance/gif.md` through
   `tests/tools/conformance-pages.py` after a real run.
 - Gate: the `gif` scope run reports the file through `zip-wpt-reftest`, the
   compare is green against the new expectation, and no other area's reftest

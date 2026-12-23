@@ -63,17 +63,17 @@ compare with `--complete`, and rewrite the working queue under
 `target/css-queue/` (not committed), grouping every remaining file by
 directory and naming one shared cause per group.
 
-Keep `tests/tools/wpt-reftest/smoke.txt` as the fast gate for every layout or
-paint change.
+Reftests run only in CI, never locally. CI uses
+`tests/tools/wpt-reftest/smoke.txt` as the fast gate for every layout or print
+change; do not run it locally.
 
 ## The loop for one step
 
 1. Pick one cause from the queue and the directory that holds it.
-2. Run that directory before the change:
+2. Run that directory before the change (the reftest part runs only in CI,
+   never locally):
 
    ```sh
-   ./target/release/zip-wpt-reftest --filter css/<dir> --jobs 2 \
-     --out target/one.results --fail-causes
    ./target/release/zip-wpt-harness css --filter css/<dir> --jobs 2 \
      --out target/one.results --details --failures
    ```
@@ -81,8 +81,8 @@ paint change.
 3. Fix one behavior in the crate that owns it (`zip-css`, `zip-style`,
    `zip-layout`, `zip-paint`, `zip-js`, `zip-engine`, or a runner in
    `tests/tools`).
-4. Rebuild release, run the directory, run the smoke set if layout or paint
-   changed, and run the full affected row when the change is wide.
+4. Rebuild release, run the harness directory, and check the reftests and the
+   smoke set in CI. Run the full affected row when the change is wide.
 5. Run the checks: `cargo fmt --all -- --check`,
    `cargo clippy --workspace --all-targets -- -D warnings`,
    `cargo test --workspace`, `cargo run -p zip-conformance -- check`, the

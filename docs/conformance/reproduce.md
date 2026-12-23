@@ -2,6 +2,10 @@
 
 [Back to README.md](README.md)
 
+Reftests run only in CI. The `zip-wpt-reftest` commands below run only in CI
+jobs; the binary refuses to run outside CI, and `run-subdir.sh` skips reftest
+branches locally. Never run them on a local machine.
+
 
 ## One subfolder first
 
@@ -62,6 +66,7 @@ cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.mathml.expectations \
   --results target/wpt.mathml.results --complete
+# CI only (never locally):
 cargo run -p zip-wpt-reftest -- --filter mathml \
   --out target/wpt.mathml-reftest.results --details
 cargo run -p zip-conformance -- compare \
@@ -70,6 +75,7 @@ cargo run -p zip-conformance -- compare \
 
 # Part 2d-bis: the gif reftest, then compare. `zip-wpt-reftest` owns the one
 # file of the area; `tests/tools/run-subdir.sh gif/` runs it the same way.
+# CI only (never locally):
 cargo run -p zip-wpt-reftest -- --filter gif \
   --out target/wpt.gif.reftest.results --details
 cargo run -p zip-conformance -- compare \
@@ -88,6 +94,7 @@ done
 # Part 2e-ter: the webvtt reftests, then compare. `zip-wpt-harness` owns the
 # 74 non-reftest testharness files; its skip lines for the 254 rendering
 # reftests are not their final state. `zip-wpt-reftest` owns those 254 files.
+# CI only (never locally):
 cargo run -p zip-wpt-reftest -- --filter webvtt \
   --out target/wpt.webvtt-reftest.results --details
 cargo run -p zip-conformance -- compare \
@@ -97,6 +104,7 @@ cargo run -p zip-conformance -- compare \
 # Part 2e-bis: the svg reftests, then compare. `zip-wpt-harness` owns the 844
 # non-reftest files; its skip lines for the 743 reftests are not their final
 # state. `zip-wpt-reftest` owns those 743 files.
+# CI only (never locally):
 cargo run -p zip-wpt-reftest -- --filter svg \
   --out target/wpt.svg-reftest.results --details
 cargo run -p zip-conformance -- compare \
@@ -148,13 +156,14 @@ cargo run -p zip-conformance -- compare \
   --results target/wpt.url-harness.results --complete
 
 # Part 4: the reftests, then compare. A skip names what paint lacks.
+# CI only (never locally):
 cargo run -p zip-wpt-reftest -- --out target/wpt.reftest.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.reftest.expectations \
   --results target/wpt.reftest.results --complete
 
 # The same cases against a real browser, on a filtered subset: it names the
-# color and the geometry that Zip paints differently.
+# color and the geometry that Zip paints differently. CI only (never locally):
 cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds --chromium auto \
   --references target/reftest-references \
   --out target/wpt.reftest.chromium.results --details

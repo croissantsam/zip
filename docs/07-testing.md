@@ -13,6 +13,10 @@ test and level 2 is an integration test; Zip has neither.
   `docs/conformance/README.md` records it.
 - Never edit an upstream case. Record a known failure in
   `tests/zip-expectations/` instead.
+- Reftests run only in CI. Never run `zip-wpt-reftest` locally, not even a
+  filtered subset or `smoke.txt`, and never run a reftest scope of
+  `tests/tools/run-subdir.sh` locally. The binary refuses to run outside CI,
+  and the script skips reftest branches locally.
 
 ### WPT
 

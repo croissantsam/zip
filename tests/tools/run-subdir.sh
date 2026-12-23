@@ -59,6 +59,7 @@ fi
 scope_slug=$(printf '%s' "$dir" | tr 'A-Z' 'a-z' | sed 's|/|.|g')
 results_dir="target"
 ran=0
+reftest_skipped=0
 
 is_longtail=0
 if grep -qxF "$area" tests/tools/longtail-areas.txt; then
@@ -92,6 +93,12 @@ run_harness() {
 }
 
 run_reftest() {
+  # Reftests run only in CI. GitHub Actions sets CI and GITHUB_ACTIONS.
+  if [ -z "${CI:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
+    echo "== reftest ${scope}: skipped (reftests run only in CI)"
+    reftest_skipped=1
+    return 0
+  fi
   # gif/, avif/ and apng/ hold their reftests directly in the area root, so
   # the scope `gif/`, `avif/` or `apng/` is the whole area; other areas with
   # reftests keep the direct guard.
@@ -159,6 +166,10 @@ if [ "$area" = "url" ]; then
 fi
 
 if [ "$ran" -eq 0 ]; then
+  if [ "$reftest_skipped" -eq 1 ]; then
+    echo "run-subdir: reftests for ${scope} run only in CI" >&2
+    exit 1
+  fi
   echo "run-subdir: no runner owns ${scope}; see tests/tools/run-subdir.sh" >&2
   exit 1
 fi

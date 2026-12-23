@@ -98,9 +98,11 @@ merges them by path, and the commands and merge rule are documented.
 No math behavior. Make the two runners see every in-scope file and record the
 truth before any fix.
 
-- Run the 217 testharness files and the 283 reftests:
+Reftests run only in CI, never locally.
+
+- Run the 217 testharness files locally and the 283 reftests in CI:
   `cargo run -p zip-wpt-harness -- mathml --out target/wpt.mathml.results --details`
-  and `cargo run -p zip-wpt-reftest -- --filter mathml --out
+  and, in CI, `cargo run -p zip-wpt-reftest -- --filter mathml --out
   target/wpt.mathml-reftest.results --details`, and write the missing
   `tests/zip-expectations/wpt.mathml-reftest.expectations` (extend
   `tests/tools/baseline-areas.sh` or add the same pattern for a reftest scope).
@@ -108,7 +110,7 @@ truth before any fix.
   `wpt.mathml.expectations`, or move them to the reftest baseline, so each file
   has exactly one owning runner and one expectation line.
 - Update the record's `mathml/` row from the two runs, add the mathml reftest
-  command to the root `AGENTS.md` and to "Reproduce every number" in
+  CI job and note it runs only in CI in "Reproduce every number" in
   [`conformance/reproduce.md`](../conformance/reproduce.md), and state the merge rule.
 - Fix the reftest resource resolver so a local `@font-face src: url("/fonts/...")`
   resolves against the suite root, and check `url("/mathml/...")` in styles.
