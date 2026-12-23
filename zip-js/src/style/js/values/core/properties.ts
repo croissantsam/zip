@@ -5,6 +5,7 @@ import { childElementIndex } from './mathml';
 import type { StyleItem } from './computed-values';
 import { CSSStyleDeclaration } from './declaration';
 import { INITIAL_VALUES } from './css-initials';
+import { expandShorthandItems, gapShorthandValue } from './shorthands';
 
 export var PROPERTIES = (
   'align-content align-items align-self alignment-baseline animation animation-composition ' +
@@ -147,6 +148,7 @@ export function parse(text: unknown): StyleItem[] {
     }
     put(items, name, value, important);
   }
+  expandShorthandItems(items);
   return items;
 }
 
@@ -177,9 +179,26 @@ export function serializeOne(item: StyleItem): string {
 }
 
 export function serialize(items: StyleItem[]): string {
+  var rowPosition = find(items, 'row-gap');
+  var columnPosition = find(items, 'column-gap');
+  var gap = '';
+  if (
+    rowPosition !== -1 &&
+    columnPosition !== -1 &&
+    items[rowPosition]!.important === items[columnPosition]!.important
+  ) {
+    gap = gapShorthandValue(items[rowPosition]!.value, items[columnPosition]!.value);
+  }
   var parts: string[] = [];
-  var index;
-  for (index = 0; index < items.length; index++) {
+  var emitted = false;
+  for (var index = 0; index < items.length; index++) {
+    if (gap !== '' && (index === rowPosition || index === columnPosition)) {
+      if (!emitted) {
+        parts.push(serializeOne({ name: 'gap', value: gap, important: items[index]!.important }));
+        emitted = true;
+      }
+      continue;
+    }
     parts.push(serializeOne(items[index]!));
   }
   return parts.join(' ');

@@ -37,13 +37,23 @@ export function shorthandLonghands(name: string): string[] | null {
   return null;
 }
 
+export function gapShorthandValue(row: string, column: string): string {
+  if (row === '' || column === '') return '';
+  if (row === column) return row;
+  if (WIDE.test(row.toLowerCase()) || WIDE.test(column.toLowerCase())) return '';
+  return row + ' ' + column;
+}
+
 export function shorthandFromValues(name: string, get: (longhand: string) => string): string {
   var names = shorthandLonghands(name);
   if (names === null) return '';
   var first = get(names[0]!);
   var second = get(names[1]!);
   if (first === '' || second === '') return '';
-  return first === second ? first : first + ' ' + second;
+  if (name === 'gap') return gapShorthandValue(first, second);
+  if (first === second) return first;
+  if (WIDE.test(first.toLowerCase()) || WIDE.test(second.toLowerCase())) return '';
+  return first + ' ' + second;
 }
 
 function findItem(items: StyleItem[], name: string): number {
@@ -289,7 +299,11 @@ export function computeGapLengths(items: StyleItem[], ctx: StyleCtx): void {
     var lower = raw.toLowerCase();
     if (lower === 'normal' || /var\(|env\(|attr\(/.test(lower)) continue;
     var computed = normalizeLength(GAP_DEF, raw, 'computed', ctx);
-    if (computed !== null) items[position]!.value = computed;
+    if (computed === null) {
+      items.splice(position, 1);
+      continue;
+    }
+    items[position]!.value = computed;
   }
 }
 

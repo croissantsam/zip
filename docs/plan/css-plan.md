@@ -48,7 +48,8 @@ Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
   writing modes computed values and logical size mapping in the harness row,
   initial and inherited values from the property table, align keyword
   validation, and the gap and `place-*` shorthands in `css/css-align/parsing`
-  (the scope passes now). Start the next step from the queue, not from those
+  and `css/css-align/gaps` (both parse scopes pass; the gap failures left are
+  animation interpolation). Start the next step from the queue, not from those
   done.
 - The computed-style harness work (writing modes, logical sizes, initials,
   align parsing) lives in `zip-js/src/style/js/values/core/`, not in
@@ -256,8 +257,9 @@ expectation file, not here.
    `zip-css` until the whole `css/selectors` suite can test it alone; only
    then is it a brick candidate under `third-party/`.
 6. **Align geometry.** `css/css-align/abspos` and the align geometry files:
-   parsed alignment values now compute, so the used values follow the reftest
-   clusters. `css/css-align/parsing` passes whole.
+   parsed alignment and gap values now compute, so the used values follow the
+   reftest clusters. `css/css-align/parsing` passes whole, and the gap files
+   left in `css/css-align/gaps` are animation interpolation (track 4).
 7. **Text analysis and i18n.** `css/css-text/i18n`, `css/css-text/parsing`:
    bidi, vertical text and value parsing.
 8. **Registered properties and layout-dependent assertions.**

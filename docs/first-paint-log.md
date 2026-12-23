@@ -793,3 +793,13 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `content-distribution` and `default-alignment` harness runs move 7 and 5
   files from fail to pass with no unexpected failure. A full row run and the
   conformance page update stay for the next full baseline.
+
+- Gap CSSOM serialization and align parsing scopes (2026-12-23): `parse()`
+  now expands the gap and `place-*` shorthands, and declaration serialization
+  collapses `row-gap` and `column-gap` into `gap` when both can form one
+  value (a CSS-wide keyword mixed with another value serializes as empty).
+  The computed style drops an invalid gap value that came from a stylesheet
+  instead of keeping it. `css/css-align/gaps` moves 9 files from fail to pass
+  (10 remain, all animation interpolation); the focused
+  `content-distribution`, `default-alignment` and `self-alignment` scopes gain
+  3, 3 and 7 more pass files. `css/css-align/parsing` stays 50 of 50 pass.
