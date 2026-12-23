@@ -181,7 +181,7 @@ where CSS would use three pixels.
 per walk; do not change that without a measurement. Avoid cloning styles or
 strings outside the single tree walk. Keep value readers streaming over the
 declared text and keep every lookup O(1). Measure a cascade change with the CSS
-reftest subset before and after it.
+reftest subset in CI before and after it; never run reftests locally.
 
 ## Dependencies
 
@@ -199,5 +199,5 @@ This crate has no test of its own. A gap is recorded in
 `docs/conformance/README.md` (§16).
 
 Track passed, failed, skipped and timed-out cases separately; never count a
-skipped case as passed. Run the smallest affected reftest case first, then the
-related regression subset. Full WPT runs stay in CI or nightly.
+skipped case as passed. Reftests run only in CI; never run them locally. Full
+WPT runs stay in CI or nightly.

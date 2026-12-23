@@ -154,8 +154,8 @@ would paint over it, which CSS would not do.
 
 The painter works over whole images, so avoid per-pixel allocations and extra
 canvas copies. Keep clip, layer and playback buffers bounded. Measure a change
-to the painter with a filtered reftest run or the benchmark before and after
-it, and report both time and memory.
+to the painter with the benchmark locally, or with a filtered reftest run in CI
+(never locally), and report both time and memory.
 
 ## Dependencies
 
@@ -176,7 +176,7 @@ cargo clippy -p zip-paint --all-targets -- -D warnings
 same page, so it is the suite of a paint change. This crate holds no test of its
 own; `docs/conformance/README.md` records what runs.
 
-Track pass, fail and skip counts separately; never treat a skip as a pass. Run
-the smallest affected reftest first, then its directory filter, and the full
-reftest at the end or in CI/nightly. Measure a timing limit against the current
-baseline before changing it.
+Never run a reftest locally, including a filtered subset. Reftests run only in
+CI; push a branch and run the reftest job there. Track pass, fail and skip
+counts separately; never treat a skip as a pass. Measure a timing limit against
+the current baseline before changing it.

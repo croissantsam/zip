@@ -81,6 +81,11 @@ The workspace is edition 2024, so every command below needs Rust 1.85 or newer.
 An older compiler stops with `error: edition 2024 requires rustc 1.85 or newer`.
 `rust-version = "1.85"` in the root manifest states the same minimum.
 
+Reftests run only in CI. Never run `zip-wpt-reftest` locally, not even a
+filtered subset or `smoke.txt`, and never run `tests/tools/run-subdir.sh` on a
+scope that includes reftests. Push a branch and run the reftest job there; see
+"CI on a branch".
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
@@ -225,6 +230,8 @@ test and level 2 is an integration test; Zip has neither.
   Run a whole root area only for a regression pass or in CI.
 - Never edit an upstream test. Record a known failure in
   `tests/zip-expectations/` with a reason and an owner.
+- Reftests run only in CI. Do not run them locally; push a branch and select a
+  CI job.
 - `cargo test` in a brick runs its suite, and it is the brick's only test.
 
 ### Testing levels
@@ -353,6 +360,8 @@ Zip is developed by AI agents. Follow these rules in every task:
 - Every `unsafe` block needs a `// SAFETY:` comment. Every public unsafe
   function needs a `# Safety` section.
 - Keep files near 200–400 lines. Split by responsibility, not mechanically.
+- Never run a reftest locally, including a filtered subset. Reftests run only
+  in CI.
 - If the CPU is fully in use, do not start more heavy local runs. Use the
   GitHub Actions CI workflow (`.github/workflows/ci.yml`) for checks and test
   runs instead. Push a branch and select one job; see "CI on a branch" below.

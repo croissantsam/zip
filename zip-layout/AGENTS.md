@@ -232,8 +232,8 @@ never touches a script.
 Layout runs once per viewport and is a hot path for every reftest. Avoid
 cloning subtrees, style values or text runs; reuse buffers inside the pass.
 Keep recursion depths and temporary collections bounded. Measure a layout
-change with a filtered reftest run and `--chromium` before and after it, and
-watch render time and memory as well as pixel counts.
+change with a filtered reftest run and `--chromium` in CI (never locally)
+before and after it, and watch render time and memory as well as pixel counts.
 
 ## Dependencies
 
@@ -294,16 +294,13 @@ computed styles. Never add `zip-engine`: the dependency goes the other way.
 ```sh
 cargo fmt -p zip-layout -- --check
 cargo clippy -p zip-layout --all-targets -- -D warnings
-cargo run -p zip-wpt-reftest -- --filter css/css-backgrounds \
-  --out target/wpt.reftest.results
 ```
 
 There is no unit test. The reftests are the test: a layout change shows in the
 pass and fail counts of a filtered run, and `--chromium` checks the geometry
-against a real browser. The pixel comparator also runs in CI through
-`zip-wpt-reftest`.
+against a real browser. These runs happen only in CI through `zip-wpt-reftest`.
+Never run a reftest locally, including a filtered subset; push a branch and run
+the reftest job there.
 
-Track pass, fail and skip counts separately; never treat a skip as a pass. Run
-a single dump case first, then the focused `--filter` subset, and the full
-reftest only at the end or in CI/nightly. Do not change a time limit without
-first measuring the existing baseline.
+Track pass, fail and skip counts separately; never treat a skip as a pass. Do
+not change a time limit without first measuring the existing baseline.

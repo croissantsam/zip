@@ -132,9 +132,19 @@ uses it; a parsing fix goes into the brick, never into this crate.
 
 ## Build and run
 
+Reftests run only in CI. Never run `zip-wpt-reftest` locally, not even a
+filtered subset or `smoke.txt`. Push a branch and run the reftest job there
+(`gh workflow run ci.yml --ref <branch> -f job=...`). Locally, run only the
+format and clippy checks:
+
 ```sh
 cargo fmt -p zip-wpt-reftest -- --check
 cargo clippy -p zip-wpt-reftest --all-targets -- -- -D warnings
+```
+
+The commands below document what CI runs; do not run them on a local machine:
+
+```sh
 cargo run -p zip-wpt-reftest -- --filter css/css-color --jobs 4 \
   --out target/wpt.reftest.results --details
 cargo run -p zip-wpt-reftest -- --filter css/css-color --chromium auto \
@@ -165,14 +175,13 @@ A Chromium screenshot costs about a second, so a run with `--chromium` needs a
 filter. The cache makes the second run free: only a page without a screenshot
 starts the browser.
 
-There is no test of this tool. The suite is its check. Use `--filter` for a
-pull request subset and no filter for the full `css` scope at night.
+There is no test of this tool. The suite is its check, and it runs only in CI.
 
 ## Testing discipline
 
 - Track pass, fail and skip counts separately; never count a skip as a pass.
-- Run one dump case first, then a focused `--filter` subset, then the full
-  scope at the end or in CI/nightly.
+- Never run a reftest locally. CI runs one dump case, a focused `--filter`
+  subset, and the full scope.
 - Investigate every new failure, skip and time-out; never change a test or a
   reference to hide a bug.
 - Preserve reproducible results by recording the filter, revision, jobs,
