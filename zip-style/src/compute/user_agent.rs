@@ -38,7 +38,64 @@ pub(super) fn apply<'a>(document: &Document, node: NodeId, style: &mut ComputedS
     set_margins(style, &tag);
     set_fonts(style, &tag);
     set_extras(style, &tag);
+    set_widget(document, node, &tag, style);
     set_presentational_hints(document, node, &tag, style);
+}
+
+/// Gives a form control its fallback border.
+///
+/// Only `input`, `meter` and `progress` take this path: the layout gives them
+/// a fallback box of their intrinsic size in the text pass. The border makes
+/// that box visible, so a reftest compares a real box instead of two blank
+/// pages. The size stays out of the user agent style, because an `auto` width
+/// or height from a page must still reach the intrinsic size.
+fn set_widget<'a>(document: &Document, node: NodeId, tag: &str, style: &mut ComputedStyle<'a>) {
+    if tag.eq_ignore_ascii_case("input") {
+        let name = attribute(document, node, "type")
+            .map(|value| value.trim().to_ascii_lowercase())
+            .unwrap_or_default();
+        if name == "hidden" {
+            style.set_borrowed(PropertyId::Display, "none");
+            return;
+        }
+        // Only the controls the text pass gives a fallback box to. A text
+        // field or a range keeps its previous rendering until its own size and
+        // text rules land.
+        if !matches!(name.as_str(), "checkbox" | "radio" | "color") {
+            return;
+        }
+    } else if !["meter", "progress"]
+        .iter()
+        .any(|name| tag.eq_ignore_ascii_case(name))
+    {
+        return;
+    }
+    for (width, kind, color) in [
+        (
+            PropertyId::BorderTopWidth,
+            PropertyId::BorderTopStyle,
+            PropertyId::BorderTopColor,
+        ),
+        (
+            PropertyId::BorderRightWidth,
+            PropertyId::BorderRightStyle,
+            PropertyId::BorderRightColor,
+        ),
+        (
+            PropertyId::BorderBottomWidth,
+            PropertyId::BorderBottomStyle,
+            PropertyId::BorderBottomColor,
+        ),
+        (
+            PropertyId::BorderLeftWidth,
+            PropertyId::BorderLeftStyle,
+            PropertyId::BorderLeftColor,
+        ),
+    ] {
+        style.set_borrowed(width, "1px");
+        style.set_borrowed(kind, "solid");
+        style.set_borrowed(color, "#767676");
+    }
 }
 
 /// Reads one attribute of an element in ASCII lower case name comparison.

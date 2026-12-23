@@ -633,3 +633,23 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `css-text/parsing`, `css-cascade/revert-val-005`) and still need a cause
   check. The 364 `skip` entries that stay in the file are files the runner
   now calls "not a testharness test".
+
+- Form widget fallback boxes (2026-12-22): the text pass now gives a
+  checkbox, a radio button, a color well, a meter and a progress bar a
+  fallback box with a 1 px solid `#767676` user agent border and a fixed
+  intrinsic size (13x13, 13x13, 44x23, 80x16 and 160x16). The layout places
+  them through `Control` in `zip-layout/src/text/control.rs`; `width` and
+  `height` stay out of the user agent style so `auto` still reaches the
+  intrinsic size. `compute-kind-widget-generated` goes from 274 pass and 528
+  skip to 494 pass and 308 skip; the 220 removed skips leave
+  `wpt.reftest.expectations`. The `css/css-ui` reftest scope compares green
+  and the 12 cases that the earlier, wider version broke (a border on every
+  input, including text fields and range sliders) stay pass. Text fields and
+  range sliders keep their previous rendering for now: they need `box-sizing`,
+  percentage height, `visibility: hidden` and `:required` first. The full
+  reftest run could not be used to gate this change: concurrent edits of the
+  runner script (`script.rs`, `prelude.rs`) left 109 dynamic and invalidation
+  cases failing. Four `css/css-ui` cases move from skip to fail with the new
+  border and stay recorded as skips until they are fixed: the two
+  `accent-color-*` checkbox and radio cases and the two
+  `appearance-progress-bar-002` cases.
