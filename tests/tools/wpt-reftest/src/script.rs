@@ -34,7 +34,7 @@ use prelude::PRELUDE;
 const SCRIPT_TIME_LIMIT: Duration = Duration::from_secs(60);
 
 /// Frames the runner gives a page to release `reftest-wait`.
-const MAX_FRAMES: usize = 240;
+const MAX_FRAMES: usize = 320;
 
 /// Frames a page without `reftest-wait` gets after load, so a frame callback
 /// that runs right after load still reaches the image.

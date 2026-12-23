@@ -361,7 +361,7 @@ jobs:
       - name: List the area scopes
         id: scopes
         run: |
-          echo "scopes=$(python3 tests/tools/wpt-scopes.py svg referrer-policy content-security-policy mixed-content service-workers shadow-dom navigation-api webvtt gif avif --json)" >> "$GITHUB_OUTPUT"
+          echo "scopes=$(python3 tests/tools/wpt-scopes.py svg referrer-policy content-security-policy mixed-content service-workers shadow-dom navigation-api webvtt gif avif apng png --json)" >> "$GITHUB_OUTPUT"
   conformance-wpt-areas:
     needs: conformance-wpt-areas-plan
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.job == '' || inputs.job == 'conformance-wpt-areas' || inputs.job == 'conformance-wpt-areas-compare' || inputs.job == 'conformance-wpt-areas-plan' }}
@@ -409,7 +409,7 @@ jobs:
         run: |
           set -e
           for area in svg referrer-policy content-security-policy mixed-content \
-            service-workers shadow-dom navigation-api webvtt gif avif; do
+            service-workers shadow-dom navigation-api webvtt gif avif apng png; do
             tests/tools/merge-scoped.sh "$area" target/area-parts target
           done
 

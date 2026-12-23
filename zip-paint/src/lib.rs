@@ -43,7 +43,8 @@ mod tile;
 mod transform;
 
 pub use decode::{
-    AvifAnimation, GifAnimation, decode_avif_animation, decode_gif_animation, decode_image,
+    ApngAnimation, AvifAnimation, GifAnimation, decode_apng_animation, decode_avif_animation,
+    decode_gif_animation, decode_image,
 };
 pub use image::RgbaImage;
 pub use playback::paint_display_list;

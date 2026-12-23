@@ -21,6 +21,10 @@ one geometry produces the same pixels in any host.
   of an `avis` image sequence; `AvifAnimation::frame_at(milliseconds)` decodes
   and returns the RGBA frame shown at that page time. `decode_image` returns
   the first frame of a still or animated AVIF.
+- `decode_apng_animation(data) -> Option<ApngAnimation>`: reads an APNG file
+  into its canvas size and frame controls; `ApngAnimation::frame_at(milliseconds)`
+  composes and returns the RGBA frame shown at that page time. `decode_image`
+  returns the first displayed frame of an APNG.
 
 ## Invariants
 
@@ -128,6 +132,22 @@ would paint over it, which CSS would not do.
   decoder thread. The `lsel` property with `layer_id = 0xffff` is accepted.
   Malformed or unsupported files return `None`, including alpha auxiliary
   items, grids and transforms outside what `heifer` supports.
+- APNG: the chunk stream needs an `acTL` before `IDAT`; a `fcTL` before
+  `acTL` is accepted. A `fcTL` before `IDAT` makes the default image the first
+  frame; otherwise the default image is outside the animation. The canvas
+  starts transparent black. `blend_op = SOURCE` replaces the frame rectangle
+  and `blend_op = OVER` composites straight-alpha pixels over the canvas with
+  the PNG rounding rule. `dispose_op = NONE` keeps the canvas, `BACKGROUND`
+  clears the frame rectangle to transparent black and `PREVIOUS` restores the
+  canvas saved before the frame; the final frame is shown before its dispose
+  runs. Delay is `delay_num / delay_den` seconds (`delay_den = 0` means 100),
+  floored to whole milliseconds. `num_plays = 0` loops forever modulo the
+  total time; a non-zero count holds the last frame after the last play. A
+  `cICP` record of Display P3 primaries (12), sRGB transfer (13), matrix 0 and
+  full range converts the frame pixels to sRGB before composing. The caps are
+  1,024 frames, a 16,777,216 pixel canvas and 67,108,864 decoded frame pixels.
+  A malformed or over-cap APNG returns `None`, and `decode_image` falls back
+  to the default PNG image.
 - Images and any font other than Ahem are not painted.
 
 ## Performance and memory
@@ -140,7 +160,8 @@ it, and report both time and memory.
 ## Dependencies
 
 `zip-base` for `ViewportSize`, `zip-layout` for `Layout` and `BlockBox`, and
-`heifer` (pure Rust) for AVIF/AV1 decoding.
+`heifer` (pure Rust) for AVIF/AV1 decoding, and `png` for PNG and APNG
+chunk parsing and subframe decoding.
 Never depend on `zip-dom`, `zip-engine`, `zip-ffi` or shell code: the painter
 never reaches a document.
 

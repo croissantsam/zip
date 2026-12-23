@@ -9,10 +9,13 @@ use crate::RgbaImage;
 
 mod avif;
 mod gif;
+mod png_animation;
 pub use avif::{AvifAnimation, decode_avif_animation};
 use avif::{decode_avif, is_avif};
 use gif::decode_gif;
 pub use gif::{GifAnimation, decode_gif_animation};
+pub use png_animation::{ApngAnimation, decode_apng_animation};
+use png_animation::{decode_apng, is_apng};
 
 /// Decodes one image file into an RGBA canvas.
 ///
@@ -22,7 +25,11 @@ pub use gif::{GifAnimation, decode_gif_animation};
 #[must_use]
 pub fn decode_image(data: &[u8]) -> Option<RgbaImage> {
     if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-        decode_png(data)
+        if is_apng(data) {
+            decode_apng(data).or_else(|| decode_png(data))
+        } else {
+            decode_png(data)
+        }
     } else if data.starts_with(&[0xff, 0xd8]) {
         decode_jpeg(data)
     } else if data.len() >= 6 && data[0] == 0 && data[1] == 0 && data[2] == 1 && data[3] == 0 {
@@ -44,32 +51,67 @@ fn decode_png(data: &[u8]) -> Option<RgbaImage> {
     let mut buffer = vec![0; reader.output_buffer_size()];
     let info = reader.next_frame(&mut buffer).ok()?;
     let bytes = buffer.get(..info.buffer_size())?;
-    let mut pixels = Vec::with_capacity(
-        (info.width as usize)
-            .checked_mul(info.height as usize)?
-            .checked_mul(4)?,
-    );
-    match info.color_type {
-        png::ColorType::Rgba => pixels.extend_from_slice(bytes),
-        png::ColorType::Rgb => {
-            for pixel in bytes.chunks_exact(3) {
-                pixels.extend_from_slice(pixel);
-                pixels.push(255);
-            }
-        }
-        png::ColorType::Grayscale => {
-            for value in bytes {
-                pixels.extend_from_slice(&[*value, *value, *value, 255]);
-            }
-        }
-        png::ColorType::GrayscaleAlpha => {
-            for pixel in bytes.chunks_exact(2) {
-                pixels.extend_from_slice(&[pixel[0], pixel[0], pixel[0], pixel[1]]);
-            }
-        }
-        png::ColorType::Indexed => return None,
-    }
+    let pixels = rgba_from_packed(
+        info.width,
+        info.height,
+        info.color_type,
+        info.line_size,
+        bytes,
+    )?;
     RgbaImage::from_pixels(info.width, info.height, pixels)
+}
+
+/// Converts packed PNG output rows to straight-alpha RGBA pixels.
+///
+/// `line_size` is the byte length of one output row. The color type is the
+/// one of the transformed output: after `EXPAND` and `STRIP_16` it is RGB,
+/// RGBA, grayscale or grayscale with alpha, with 8-bit samples.
+fn rgba_from_packed(
+    width: u32,
+    height: u32,
+    color_type: png::ColorType,
+    line_size: usize,
+    bytes: &[u8],
+) -> Option<Vec<u8>> {
+    let width = width as usize;
+    let height = height as usize;
+    let channels = match color_type {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        png::ColorType::Grayscale => 1,
+        png::ColorType::GrayscaleAlpha => 2,
+        png::ColorType::Indexed => return None,
+    };
+    let row_bytes = width.checked_mul(channels)?;
+    if line_size < row_bytes {
+        return None;
+    }
+    let mut pixels = Vec::with_capacity(width.checked_mul(height)?.checked_mul(4)?);
+    for row in 0..height {
+        let start = row.checked_mul(line_size)?;
+        let line = bytes.get(start..start.checked_add(row_bytes)?)?;
+        match color_type {
+            png::ColorType::Rgba => pixels.extend_from_slice(line),
+            png::ColorType::Rgb => {
+                for pixel in line.chunks_exact(3) {
+                    pixels.extend_from_slice(pixel);
+                    pixels.push(255);
+                }
+            }
+            png::ColorType::Grayscale => {
+                for value in line {
+                    pixels.extend_from_slice(&[*value, *value, *value, 255]);
+                }
+            }
+            png::ColorType::GrayscaleAlpha => {
+                for pixel in line.chunks_exact(2) {
+                    pixels.extend_from_slice(&[pixel[0], pixel[0], pixel[0], pixel[1]]);
+                }
+            }
+            png::ColorType::Indexed => return None,
+        }
+    }
+    Some(pixels)
 }
 
 /// Decodes one JPEG file into RGBA pixels.

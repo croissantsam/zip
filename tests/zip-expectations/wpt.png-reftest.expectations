@@ -1,0 +1,33 @@
+# zip-conformance expectations v1
+suite wpt
+revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
+fail png/cICP-wins.html @paint the rendered page differs from its reference
+fail png/progressive/1bit_19x13-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/I16_37x23-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/I16_3x5-hdr-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/I16_3x5-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/I16_5x3-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/I16_64x64-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/L_37x23-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/L_3x5-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/L_5x3-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/L_64x64-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/P_37x23-hdr-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/P_37x23-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/P_3x5-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/P_5x3-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/P_64x64-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/Ptrns_21x17-hdr-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/Ptrns_21x17-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGBA_37x23-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGBA_3x5-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGBA_5x3-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGBA_64x64-hdr-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGBA_64x64-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGB_37x23-hdr-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGB_37x23-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGB_3x5-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGB_5x3-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGB_64x64-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGBflat_40x40-progressive.html @paint the rendered page differs from its reference
+fail png/progressive/RGBgradient_64x64-progressive.html @paint the rendered page differs from its reference

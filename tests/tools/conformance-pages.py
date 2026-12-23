@@ -82,6 +82,10 @@ if GLOBAL is None:
 # Results files that hold the full area run, per area. An area may have several
 # (the harness and the reftest runner own different files).
 SOURCES = {
+    "apng": [
+        ("testharness", "wpt.apng.harness.results"),
+        ("reftests", "wpt.apng.reftest.results"),
+    ],
     "avif": [("reftests", "wpt.avif.reftest.results")],
     "css": [("reftests", "wpt.reftest.results"), ("testharness", "wpt.css.results")],
     "gif": [("reftests", "wpt.gif.reftest.results")],
@@ -89,6 +93,10 @@ SOURCES = {
     "dom": [("testharness", "wpt.dom.results")],
     "domparsing": [("testharness", "wpt.domparsing.results")],
     "fetch": [("testharness", "wpt.fetch.results")],
+    "png": [
+        ("testharness", "wpt.png.harness.results"),
+        ("reftests", "wpt.png.reftest.results"),
+    ],
     "mathml": [
         ("testharness", "wpt.mathml.results"),
         ("reftests", "wpt.mathml-reftest.results"),
@@ -107,6 +115,7 @@ SOURCES = {
 
 # Areas that the dedicated CI jobs own, so their pages name the job.
 DEDICATED_JOBS = {
+    "apng": "conformance-wpt-areas",
     "avif": "conformance-wpt-areas",
     "html": "conformance-wpt-html",
     "css": "conformance-wpt-css",
@@ -115,6 +124,7 @@ DEDICATED_JOBS = {
     "domparsing": "conformance-wpt-domparsing",
     "fetch": "conformance-wpt-fetch",
     "mathml": "conformance-wpt-mathml",
+    "png": "conformance-wpt-areas",
     "svg": "conformance-wpt-areas",
     "webvtt": "conformance-wpt-areas",
     "url": "conformance-wpt-url",
@@ -135,6 +145,24 @@ if os.path.exists(longtail_path):
 
 def slug(area):
     return area.lower()
+
+
+def write_if_changed(path, text):
+    """Write `text` to `path` only when it differs, atomically (temp file in
+    the same directory + os.replace). Unchanged pages keep their mtime, so
+    watchers (the observatory) see no spurious update, and no reader ever
+    sees a half-truncated file while a regeneration is running."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
+    tmp = f"{path}.tmp{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    return True
 
 
 def result_files(area):
@@ -315,7 +343,7 @@ def write_area(area, pages):
     ) + ".")
     out.append("")
     path = os.path.join(OUT, f"{slug(area)}.md")
-    open(path, "w", encoding="utf-8").write("\n".join(out))
+    write_if_changed(path, "\n".join(out))
     pages[area] = f"{slug(area)}.md"
 
 
@@ -326,11 +354,13 @@ def expectation_files(area):
         if name.endswith(".expectations")
         and (
             name == f"wpt.{slug(area)}.expectations"
+            or (area == "apng" and name == "wpt.apng-reftest.expectations")
             or (area == "css" and name == "wpt.reftest.expectations")
             or (area == "avif" and name == "wpt.avif-reftest.expectations")
             or (area == "gif" and name == "wpt.gif-reftest.expectations")
             or (area == "url" and name == "wpt.url-harness.expectations")
             or (area == "mathml" and name == "wpt.mathml-reftest.expectations")
+            or (area == "png" and name == "wpt.png-reftest.expectations")
             or (area == "svg" and name == "wpt.svg-reftest.expectations")
             or (area == "webvtt" and name == "wpt.webvtt-reftest.expectations")
         )
@@ -355,7 +385,7 @@ def main():
         text = open(path, encoding="utf-8").read()
         text = text.replace("../conformance-status.md", "README.md")
         text = text.replace("conformance-status.md", "README.md")
-        open(path, "w", encoding="utf-8").write(text)
+        write_if_changed(path, text)
 
     write_index(areas, pages)
     if os.path.exists(OLD):
@@ -491,7 +521,7 @@ def write_index(areas, pages):
     )
     out.append("")
     path = os.path.join(OUT, "README.md")
-    open(path, "w", encoding="utf-8").write("\n".join(out))
+    write_if_changed(path, "\n".join(out))
 
 
 if __name__ == "__main__":

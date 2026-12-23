@@ -37,7 +37,6 @@ uievents
 event-timing
 forced-colors-mode
 payment-request
-png
 jpegxl
 clipboard-apis
 mediacapture-streams
@@ -185,7 +184,6 @@ vibration
 viewport-segments
 webhid
 webrtc-identity
-apng
 audio-session
 autoplay-policy-detection
 badging

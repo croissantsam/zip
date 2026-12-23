@@ -7,13 +7,14 @@ use std::time::Instant;
 use zip_base::ViewportSize;
 use zip_dom::{Document, NodeId};
 use zip_layout::{FontSet, Layout};
-use zip_paint::{AvifAnimation, GifAnimation, RgbaImage};
+use zip_paint::{ApngAnimation, AvifAnimation, GifAnimation, RgbaImage};
 
 /// One animated image of a page, selected by the paint time.
 #[derive(Clone)]
 enum ImageAnimation {
     Gif(Arc<GifAnimation>),
     Avif(Arc<AvifAnimation>),
+    Png(Arc<ApngAnimation>),
 }
 
 impl ImageAnimation {
@@ -22,6 +23,7 @@ impl ImageAnimation {
         match self {
             Self::Gif(animation) => animation.frame_at(milliseconds),
             Self::Avif(animation) => animation.frame_at(milliseconds),
+            Self::Png(animation) => animation.frame_at(milliseconds),
         }
     }
 }
@@ -221,6 +223,9 @@ impl Page {
                             if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
                                 zip_paint::decode_gif_animation(&bytes)
                                     .map(|animation| ImageAnimation::Gif(Arc::new(animation)))
+                            } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+                                zip_paint::decode_apng_animation(&bytes)
+                                    .map(|animation| ImageAnimation::Png(Arc::new(animation)))
                             } else {
                                 zip_paint::decode_avif_animation(&bytes)
                                     .map(|animation| ImageAnimation::Avif(Arc::new(animation)))

@@ -60,6 +60,9 @@ if [ "$area" != "conformance-checkers" ]; then
 fi
 
 case "$area" in
+  apng)
+    merge_and_compare reftest "tests/zip-expectations/wpt.apng-reftest.expectations" &&
+      ran=$((ran + 1)) ;;
   avif)
     merge_and_compare reftest "tests/zip-expectations/wpt.avif-reftest.expectations" &&
       ran=$((ran + 1)) ;;
@@ -71,6 +74,9 @@ case "$area" in
       ran=$((ran + 1)) ;;
   mathml)
     merge_and_compare reftest "tests/zip-expectations/wpt.mathml-reftest.expectations" &&
+      ran=$((ran + 1)) ;;
+  png)
+    merge_and_compare reftest "tests/zip-expectations/wpt.png-reftest.expectations" &&
       ran=$((ran + 1)) ;;
   svg)
     merge_and_compare reftest "tests/zip-expectations/wpt.svg-reftest.expectations" &&
@@ -95,10 +101,12 @@ if [ "$ran" -eq 0 ]; then
   expectations=( "tests/zip-expectations/wpt.${base}.expectations" )
   case "$area" in
     url) expectations+=( "tests/zip-expectations/wpt.url.expectations" "tests/zip-expectations/wpt.url-harness.expectations" ) ;;
+    apng) expectations+=( "tests/zip-expectations/wpt.apng-reftest.expectations" ) ;;
     avif) expectations+=( "tests/zip-expectations/wpt.avif-reftest.expectations" ) ;;
     css) expectations+=( "tests/zip-expectations/wpt.reftest.expectations" ) ;;
     gif) expectations+=( "tests/zip-expectations/wpt.gif-reftest.expectations" ) ;;
     mathml) expectations+=( "tests/zip-expectations/wpt.mathml-reftest.expectations" ) ;;
+    png) expectations+=( "tests/zip-expectations/wpt.png-reftest.expectations" ) ;;
     svg) expectations+=( "tests/zip-expectations/wpt.svg-reftest.expectations" ) ;;
     webvtt) expectations+=( "tests/zip-expectations/wpt.webvtt-reftest.expectations" ) ;;
   esac

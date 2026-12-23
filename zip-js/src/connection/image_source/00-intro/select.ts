@@ -87,6 +87,7 @@ export function imageSourcesSupportedType(value: unknown): boolean {
   return (
     lower === 'image/gif' ||
     lower === 'image/png' ||
+    lower === 'image/apng' ||
     lower === 'image/jpeg' ||
     lower === 'image/svg+xml' ||
     lower === 'image/x-icon'

@@ -114,6 +114,14 @@ cargo run -p zip-wpt-reftest -- --filter avif --out target/wpt.avif-reftest.resu
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.avif-reftest.expectations \
   --results target/wpt.avif-reftest.results --complete
+cargo run -p zip-wpt-reftest -- --filter apng --out target/wpt.apng.reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.apng-reftest.expectations \
+  --results target/wpt.apng.reftest.results --complete
+cargo run -p zip-wpt-reftest -- --filter png --out target/wpt.png.reftest.results --details
+cargo run -p zip-conformance -- compare \
+  --expectations tests/zip-expectations/wpt.png-reftest.expectations \
+  --results target/wpt.png.reftest.results --complete
 cargo run -p zip-wpt-reftest -- --filter webvtt --out target/wpt.webvtt-reftest.results --details
 cargo run -p zip-conformance -- compare \
   --expectations tests/zip-expectations/wpt.webvtt-reftest.expectations \

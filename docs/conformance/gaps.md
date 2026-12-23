@@ -28,6 +28,21 @@ Zip is in development. These gaps are work in progress, not technical debt.
   loop; the frame comes from the page time the host passes to
   `Page::render_at`.
 
+- APNG (`apng/` and `png/apng/`): the `png` crate parses the `acTL`, `fcTL`
+  and `fdAT` chunks and returns raw subframes; `zip-paint` composes them with
+  the blend and dispose ops, delays, play count and a `cICP` Display P3 to sRGB
+  conversion. The caps are 1,024 frames, a 16,777,216 pixel canvas and
+  67,108,864 decoded frame pixels. The 8 `png/apng/manual/` files (looping play
+  counts and delays) have no reftest link and no testharness script, so they
+  stay manual skips and outside the recorded test files. Colour management
+  covers only Display P3 primaries with the sRGB transfer and full-range RGB;
+  other `cICP` code points, iCCP profiles, HDR, gamma and 16-bit colour
+  conversion are not applied to pixels. The automated cases observe the final
+  resting frame after a 1.3-5 s wait, not intermediate frames; malformed APNG
+  files have no pinned case beyond the chunk ordering one. The engine has no
+  real-time animation loop; the frame comes from the page time the host passes
+  to `Page::render_at`.
+
 - Accessibility has no tree and no platform mapping. The engine exposes no
   computed role and no accessible object; the `test_driver.get_computed_role`
   bridge in `harness.js` computes a role string in the harness for the script
