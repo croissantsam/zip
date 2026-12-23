@@ -84,7 +84,7 @@ pub(super) fn is_widget(document: &Document, node: NodeId) -> bool {
 fn declared_height(computed: Option<&ComputedStyle<'_>>) -> Option<f32> {
     match crate::length(computed, PropertyId::Height)? {
         crate::Length::Px(value) if value.is_finite() => Some(value.max(0.0)),
-        crate::Length::Calc { px, percent } if percent == 0.0 => Some(px.max(0.0)),
+        crate::Length::Calc { px, percent: 0.0 } => Some(px.max(0.0)),
         crate::Length::Viewport { .. } => crate::length_px(computed, PropertyId::Height, 0.0),
         _ => None,
     }
