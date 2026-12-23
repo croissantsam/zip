@@ -67,13 +67,14 @@ pub(crate) fn open_frame_realm<'s>(
             crate::worker::install(scope)?;
             crate::window::install(scope)?;
             crate::broadcast::install(scope)?;
+            crate::fenced_frame::install(scope)?;
+            crate::intersection_observer::install(scope)?;
             crate::locks::install(scope)?;
             crate::history::install(scope)?;
             crate::abort::install(scope)?;
             crate::observable::install_lazy(scope)?;
             crate::xpath::install_lazy(scope)?;
             crate::serializer::install_lazy(scope)?;
-            crate::storage::install_lazy(scope)?;
             crate::canvas::install_lazy(scope)?;
             crate::geometry::install_lazy(scope)?;
             crate::audio::install_lazy(scope)?;
@@ -87,7 +88,9 @@ pub(crate) fn open_frame_realm<'s>(
             crate::region_capture::install_lazy(scope)?;
             crate::eyedropper::install_lazy(scope)?;
             crate::storage_access::install(scope)?;
+            crate::storage::install(scope)?;
             crate::sw::install(scope)?;
+            crate::storage_manager::install(scope)?;
             crate::netinfo::install(scope)?;
             crate::sensors::install(scope)?;
             crate::bluetooth::install(scope)?;

@@ -625,6 +625,7 @@ fn install_worker(
     }
     crate::permissions::install(scope)?;
     crate::sw::install(scope)?;
+    crate::storage_manager::install(scope)?;
     crate::netinfo::install(scope)?;
     if let Some(host) = crate::js_modules::host(scope)
         && let Some(key) = string(scope, "__zipWorkerPermissionsPolicyHid")

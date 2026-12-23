@@ -26,15 +26,27 @@ export function installDocumentView(): void {
   // `document.domain` starts as the host of the URL of the document. A write
   // accepts the host or a suffix of it, as the origin relaxation does, and
   // refuses anything else with `SecurityError`.
-  function documentHost(document: DocumentHostLike): string {
-    if (typeof URL !== 'function') {
+  function documentHost(document: DocumentHostLike, depth?: number): string {
+    if (typeof URL !== 'function' || (depth ?? 0) > 16) {
       return '';
     }
+    var host = '';
     try {
-      return new URL(document.URL).hostname;
+      host = new URL(document.URL).hostname;
     } catch (error) {
-      return '';
+      host = '';
     }
+    if (host !== '') return host;
+    // An about:blank or about:srcdoc document inherits the domain of its
+    // parent document.
+    try {
+      var view = document.defaultView as {
+        frameElement?: { ownerDocument?: DocumentHostLike | null } | null;
+      } | null;
+      var parentDoc = view && view.frameElement && view.frameElement.ownerDocument;
+      if (parentDoc) return documentHost(parentDoc, (depth ?? 0) + 1);
+    } catch (error) {}
+    return '';
   }
 
   Object.defineProperty(Document.prototype, 'domain', {

@@ -8,6 +8,10 @@ export function sourceOf(frame: Element): string {
   if (typeof navigated === 'string') {
     return navigated;
   }
+  if (frame.localName === 'fencedframe') {
+    var fenced = (frame as unknown as { __zipFencedSource?: unknown }).__zipFencedSource;
+    return typeof fenced === 'string' ? 'src:' + fenced : 'src:';
+  }
   if (frame.localName === 'object') {
     var data = plainGet(frame, 'data');
     return data === null || data === '' ? '' : 'src:' + data;
@@ -103,6 +107,7 @@ export function lazyDeferred(frame: Element): boolean {
 
 // Reports whether the source of a frame has another origin than the page.
 export function frameIsCrossOrigin(frame: Element): boolean {
+  if (frame.localName === 'fencedframe') return true;
   try {
     var sandbox = plainGet(frame, 'sandbox');
     if (sandbox !== null) {

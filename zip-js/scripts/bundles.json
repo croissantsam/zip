@@ -300,6 +300,14 @@
     "entry": "src/device_posture.ts"
   },
   {
+    "out": "src/fenced_frame.js",
+    "entry": "src/fenced_frame.ts"
+  },
+  {
+    "out": "src/intersection_observer.js",
+    "entry": "src/intersection_observer.ts"
+  },
+  {
     "out": "src/captured_mouse.js",
     "entry": "src/captured_mouse.ts"
   },
@@ -324,8 +332,16 @@
     "entry": "src/permissions.ts"
   },
   {
+    "out": "src/storage.js",
+    "entry": "src/storage.ts"
+  },
+  {
     "out": "src/storage_access.js",
     "entry": "src/storage_access.ts"
+  },
+  {
+    "out": "src/storage_manager.js",
+    "entry": "src/storage_manager.ts"
   },
   {
     "out": "src/tokens/classes.js",

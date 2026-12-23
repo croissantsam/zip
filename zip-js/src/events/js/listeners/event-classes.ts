@@ -100,7 +100,7 @@ export var CREATE_EVENT = {
   // Touch events are not exposed: the document has no `ontouchstart`, so a
   // legacy constructor for one is not supported.
   MessageEvent: Event,
-  StorageEvent: Event,
+  StorageEvent: StorageEvent,
   HashChangeEvent: Event,
   BeforeUnloadEvent: Event,
   DeviceMotionEvent: Event,
@@ -569,6 +569,87 @@ getter(ProgressEvent.prototype, 'lengthComputable', field('computable'));
 getter(ProgressEvent.prototype, 'loaded', field('loaded'));
 getter(ProgressEvent.prototype, 'total', field('total'));
 (globalThis as unknown as { ProgressEvent: unknown }).ProgressEvent = ProgressEvent;
+
+// `PopStateEvent` is the event of a history traversal. Its state is already a
+// JavaScript value: the realm parses the serialized state of the entry before
+// it builds the event.
+// `StorageEvent` is the event of a storage area change. Its constructor and
+// its legacy `initStorageEvent` carry the key, the old and new values, the
+// source URL and the storage area; the defaults are those of the HTML
+// standard.
+export function StorageEvent(this: object, type: unknown, eventInitDict?: EventInitDict | null) {
+  if (!(this instanceof StorageEvent)) {
+    throw new TypeError(
+      "Failed to construct 'StorageEvent': constructor requires 'new'.",
+    );
+  }
+  if (arguments.length < 1) throw noType('StorageEvent');
+  var init = dictionary(eventInitDict);
+  Event.call(this, type, init);
+  var state = states.get(this)! as unknown as Record<string, unknown>;
+  var key = member(init, 'key', null);
+  state['key'] = key === null ? null : String(key);
+  var oldValue = member(init, 'oldValue', null);
+  state['oldValue'] = oldValue === null ? null : String(oldValue);
+  var newValue = member(init, 'newValue', null);
+  state['newValue'] = newValue === null ? null : String(newValue);
+  var url = init['url'];
+  state['url'] = url === undefined ? '' : String(url);
+  var area = member(init, 'storageArea', null);
+  state['storageArea'] = area === null ? null : area;
+}
+
+StorageEvent.prototype = Object.create(Event.prototype);
+Object.defineProperty(StorageEvent.prototype, 'constructor', {
+  value: StorageEvent,
+  writable: true,
+  configurable: true,
+});
+Object.defineProperty(StorageEvent.prototype, Symbol.toStringTag, {
+  value: 'StorageEvent',
+  configurable: true,
+});
+Object.defineProperty(StorageEvent, 'length', { value: 1, configurable: true });
+['key', 'oldValue', 'newValue', 'url', 'storageArea'].forEach(function (name) {
+  getter(StorageEvent.prototype, name, field(name));
+});
+StorageEvent.prototype.initStorageEvent = function (
+  this: object,
+  type: unknown,
+  bubbles: unknown,
+  cancelable: unknown,
+  key: unknown,
+  oldValue: unknown,
+  newValue: unknown,
+  url: unknown,
+  storageArea: unknown,
+) {
+  if (arguments.length < 1) throw noType('initStorageEvent');
+  var state = stateOf(this) as unknown as Record<string, unknown>;
+  if (state['dispatching']) return;
+  var initEvent = (
+    Event.prototype as unknown as {
+      initEvent: (this: object, type: unknown, bubbles: unknown, cancelable: unknown) => void;
+    }
+  ).initEvent;
+  initEvent.call(this, type, bubbles, cancelable);
+  state['key'] = key === undefined || key === null ? null : String(key);
+  state['oldValue'] = oldValue === undefined || oldValue === null ? null : String(oldValue);
+  state['newValue'] = newValue === undefined || newValue === null ? null : String(newValue);
+  state['url'] = url === undefined ? '' : String(url);
+  state['storageArea'] =
+    storageArea === undefined || storageArea === null ? null : storageArea;
+};
+Object.defineProperty(StorageEvent.prototype, 'initStorageEvent', {
+  value: StorageEvent.prototype.initStorageEvent,
+  writable: true,
+  configurable: true,
+});
+Object.defineProperty(StorageEvent.prototype.initStorageEvent, 'length', {
+  value: 1,
+  configurable: true,
+});
+(globalThis as unknown as { StorageEvent: unknown }).StorageEvent = StorageEvent;
 
 // `PopStateEvent` is the event of a history traversal. Its state is already a
 // JavaScript value: the realm parses the serialized state of the entry before

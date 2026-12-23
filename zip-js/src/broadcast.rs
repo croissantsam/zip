@@ -127,16 +127,43 @@ const CLASSES: &str = r#"
     });
   }
 
-  // A trusted click in the harness sets the activation flag for the page.
+  // User activation belongs to one fenced tree: the page and its ordinary
+  // frames share one tree, and each fenced frame starts a new one.
+  function zipWindowState() {
+    var key = Symbol.for('zip.window.state');
+    var state = globalThis[key];
+    if (state === undefined || state === null || typeof state !== 'object') {
+      state = {};
+      try {
+        Object.defineProperty(globalThis, key, {
+          value: state, writable: true, configurable: true
+        });
+      } catch (error) {}
+    }
+    return state;
+  }
+  function activationTree() {
+    var state = zipWindowState();
+    var tree = state.activationTree;
+    if (tree === undefined || tree === null || typeof tree !== 'object') {
+      tree = { isActive: false, hasBeenActive: false };
+      state.activationTree = tree;
+    }
+    return tree;
+  }
+  activationTree();
   if (globalThis.navigator !== undefined && globalThis.navigator !== null) {
+    var activationObject = {
+      get isActive() {
+        return activationTree().isActive === true;
+      },
+      get hasBeenActive() {
+        return activationTree().hasBeenActive === true;
+      }
+    };
     Object.defineProperty(globalThis.navigator, 'userActivation', {
       get: function () {
-        var window_state = globalThis[Symbol.for('zip.window.state')];
-        var active = window_state !== undefined && window_state !== null && window_state.userActivationActive === true;
-        return {
-          isActive: active,
-          hasBeenActive: active
-        };
+        return activationObject;
       },
       enumerable: true,
       configurable: true

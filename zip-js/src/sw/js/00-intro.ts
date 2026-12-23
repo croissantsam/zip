@@ -347,6 +347,31 @@ import { windowState } from '../../shared/window-state';
     return null;
   }
 
+  function entryBytes(entry: { request: SwRequestInfo; response: SwResponseInfo }): number {
+    var size = String(entry.request.url).length + 128;
+    var body = entry.response.body;
+    if (typeof body === 'string') {
+      size += body.length;
+    } else if (body !== null && body !== undefined && typeof (body as { length?: unknown }).length === 'number') {
+      size += (body as { length: number }).length;
+    }
+    for (var index = 0; index < entry.response.headers.length; index++) {
+      size += String(entry.response.headers[index]![0]).length + String(entry.response.headers[index]![1]).length;
+    }
+    return size;
+  }
+
+  function usageAdd(delta: number): void {
+    if (delta === 0) return;
+    try {
+      var state = windowState(globalThis) as Record<string, unknown>;
+      var add = state['storageUsageAdd'];
+      if (typeof add === 'function') {
+        (add as (kind: string, delta: number) => void)('caches', delta);
+      }
+    } catch (error) {}
+  }
+
   function addEntry(
     record: SwCacheRecord,
     requestInfo: SwRequestInfo,
@@ -354,13 +379,17 @@ import { windowState } from '../../shared/window-state';
   ): void {
     var entry = { request: requestInfo, response: responseInfo };
     var kept: Array<{ request: SwRequestInfo; response: SwResponseInfo }> = [];
+    var removedBytes = 0;
     for (var index = 0; index < record.entries.length; index++) {
       if (!entryMatches(record.entries[index]!, requestInfo, {})) {
         kept.push(record.entries[index]!);
+      } else {
+        removedBytes += entryBytes(record.entries[index]!);
       }
     }
     kept.push(entry);
     record.entries = kept;
+    usageAdd(entryBytes(entry) - removedBytes);
   }
 
   function putInto(
@@ -745,15 +774,18 @@ import { windowState } from '../../shared/window-state';
       }
       var kept: Array<{ request: SwRequestInfo; response: SwResponseInfo }> = [];
       var removed = false;
+      var removedBytes = 0;
       for (var index = 0; index < record.entries.length; index++) {
         if (entryMatches(record.entries[index]!, query, settings)) {
           removed = true;
+          removedBytes += entryBytes(record.entries[index]!);
         } else {
           kept.push(record.entries[index]!);
         }
       }
       if (removed) {
         record.entries = kept;
+        usageAdd(-removedBytes);
       }
       return Promise.resolve(removed);
     },
@@ -865,7 +897,13 @@ import { windowState } from '../../shared/window-state';
     var key = String(name);
     for (var index = 0; index < store.records.length; index++) {
       if (store.records[index]!.name === key) {
+        var removedBytes = 0;
+        var removedEntries = store.records[index]!.entries;
+        for (var entryIndex = 0; entryIndex < removedEntries.length; entryIndex++) {
+          removedBytes += entryBytes(removedEntries[entryIndex]!);
+        }
         store.records.splice(index, 1);
+        usageAdd(-removedBytes);
         return Promise.resolve(true);
       }
     }

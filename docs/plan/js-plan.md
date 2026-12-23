@@ -696,3 +696,128 @@ Passes 8 to 10 are complete; `webidl/` has no failing test file.
 - Full run: `webidl/` 48 files, 46 pass, 0 fail, 2 skip; 511 of 511 checks
   pass. The score is 28 of 28 test files (28 pass, 0 fail, 0 skip, 0 not run).
   The expectation file keeps only the two support-file skips.
+
+## Plan to finish `js/` at 100 % (from the eighth pass, 2026-12-23)
+
+`webidl/` is at 100 % (28 of 28 in-scope files). `js/` has 14 in-scope files:
+13 pass and 1 fails (`Promise-incumbent-global.sub.html`). The runner records
+17 files: 13 pass, 1 scored failure, and 10 more `.js` failures (9 weakref files
+and `HostEnsureCanAddPrivateElement.window.js`) that the whole-suite scope does
+not count because it counts `.html`/`.svg` files only.
+
+Fresh probes from the built harness on 2026-12-23:
+
+| File(s) | Real failure now | Where it lives |
+|---|---|---|
+| `Promise-incumbent-global.sub.html` | 1 test timed out; the subframe chain never reports back | frame messaging + incumbent realm |
+| 9 `js/builtins/weakrefs/*.js` | every one fails on `assert_implements: FinalizationRegistry.prototype.cleanupSome is not implemented` | `zip-js` realm shim (V8 158 has no `cleanupSome`) |
+| `HostEnsureCanAddPrivateElement.window.js` | 4 failed ("same origin WindowProxy did not throw"), 9 timed out | V8 host hook, absent from the V8 158 headers |
+
+The V8 crate `v8` 158.1.0 is the latest on crates.io. Its C++ headers in
+`v8/include/v8-isolate.h` declare `Isolate::GetIncumbentContext()`, but the
+Rust source under `src/` does not wrap it. The private-element hook is absent
+from the V8 headers as well. So the incumbent failure is a missing binding, not
+a V8 limit; the private-element failure is a V8 limit.
+
+### Pass 11 — `js/` scored 100 % (the incumbent file)
+
+1. **Make the subframe case report instead of timing out.** Run
+   `target/debug/zip-wpt-harness js/builtins/Promise-incumbent-global --details`.
+   The two `.sub.html` iframes cross origins (`www1`, `www2`) and set
+   `document.domain`; check that the frame loads, the `onmessage` chain fires
+   and the parent receives the message. A timeout hides the assertion value;
+   fix the frame message or `document.domain` path first so the failure names
+   the wrong `e.origin`. Gate: the test fails with an assertion, not a timeout.
+2. **Expose `GetIncumbentContext` to the realm.** Copy the `v8` crate source
+   into a local patch crate (`[patch.crates-io]`), add the one binding
+   (`v8__Isolate__GetIncumbentContext` in `binding.cc`, `binding.rs`,
+   `isolate.rs`), and rebuild. Keep the patch limited to that function; note it
+   in the root manifest or the `zip-js` topic file that owns the realm.
+3. **Use the incumbent realm for `postMessage` origin.** When a promise
+   reaction calls `postMessage`, the event `origin` uses the incumbent realm
+   (the realm that called `then`), not the realm that created the promise.
+   Read the incumbent context from V8 in the same place the realm resolves the
+   caller, with the existing realm fallback when V8 returns empty. Gate: the
+   file passes; re-run `js/builtins/Promise-subclassing.html`, `dom/events`,
+   `dom/window-postmessage` and `fetch/` filters for regressions, because the
+   incumbent realm touches every async callback.
+4. **Exit:** `js/` area page shows 14 of 14 in-scope test files pass; the
+   expectation file keeps only the support/variant skips.
+
+### Pass 12 — the `.js` runner files (not in the whole-suite score)
+
+1. **`FinalizationRegistry.prototype.cleanupSome` (9 weakref files).** V8 158
+   removed it and exposes no native cleanup call. Add a compatibility wrapper
+   in the realm (`zip-js/src/...` owning weak refs): keep one cell list per
+   registry with a `WeakRef` target, holdings and unregister token; `register`,
+   `unregister` and `cleanupSome(callback)` follow the old spec and delegate to
+   the native registry for the automatic microtask cleanup. Drain cells whose
+   `deref()` is `undefined` and call the callback (or the registry's own
+   callback) with holdings; drop every cell after a cleanup pass so the list
+   stays bounded. Document the approximation (a JS cell list adds one `WeakRef`
+   per registration and never sees cells V8 already cleaned) in
+   `docs/conformance/gaps.md`. Gate: the 9 files plus
+   `finalizationregistry-cleanupCallback-gets-a-microtask` and
+   `-throws-onerror-interaction` (the two that pass today).
+2. **`HostEnsureCanAddPrivateElement`.** V8 158 has no host hook for private
+   fields and the latest crate does not wrap one. Do not write a JS workaround:
+   a private field is added by the V8 engine, and no binding can intercept it.
+   Check one newer V8 release for the hook; if it is still absent, keep the
+   expectation line and state the V8 limit in `gaps.md` (already recorded),
+   then stop spending passes on it. Exit: the line is either removed by a real
+   pass or cites the exact V8 version limit.
+
+### Pass 13 — convergence and record
+
+1. Full runs: `tests/tools/run-subdir.sh js` and
+   `tests/tools/run-subdir.sh webidl`, then `tests/tools/conformance-pages.py`;
+   compare both expectation files with `--complete`.
+2. Regression subset: the `dom/` filters touched by the incumbent and
+   promise changes (events, postMessage, timers), plus `fetch/` (promise
+   reactions), then the two fast suites (`url/`, html5lib). Update only lines
+   the run moves.
+3. Update `zip-js/agents/realm-modules.md` and `window.md` for the incumbent
+   hook and the `cleanupSome` shim; note the V8 patch in the build rules.
+4. Workspace checks: `cargo fmt --all -- --check`,
+   `cargo clippy --workspace --all-targets -- -D warnings`,
+   `cargo test --workspace`, `cd zip-js && npm run verify`.
+5. Stage only this work, commit with Conventional Commits and push the branch.
+
+Exit: `docs/conformance/js.md` shows 100 % of in-scope files, the runner
+record has every remaining failure explained in `gaps.md`, and the record pages
+match fresh runs.
+
+### After `js/` (next JS work, not part of this plan)
+
+When `js/` and `webidl/` are at 100 %, the shared bindings decide the next
+score. Pick the next area from a fresh `--failures` run by failure count, not
+by assumption: `dom/` (events, nodes, collections, cross-realm), `html/`
+(named access, form controls) and `fetch/` (promise reactions) are the
+candidates that reuse the same realm, wrapper and receiver code. Write a new
+plan section from that run before editing.
+
+## Status after the ninth pass (2026-12-23): `js/` at 100 %
+
+- `Promise-incumbent-global.sub.html` passes 1/1. The timeout was not the V8
+  incumbent hook: the timer wrapper of a parent frame refused the window of a
+  nested frame as receiver, so `postMessage` in a promise reaction of that
+  frame threw `Illegal invocation` on `setTimeout`. `timerFor` now accepts
+  any window receiver (`window` own property naming itself), and the emitted
+  `message` origin already reports the caller realm. No V8 patch is needed,
+  so `GetIncumbentContext` stays unexposed.
+- 8 of the 9 weakref files pass: the harness defers `gc()` to a timer task so
+  the kept objects of the previous job clear before the native collection, and
+  `zip-js/src/bindings/classes/core/finalization.ts` adds
+  `FinalizationRegistry.prototype.cleanupSome` over the native registry with a
+  `WeakRef`, its holdings and token per cell, a deferred native cleanup
+  callback that is suppressed for a cell `cleanupSome` drained, and the
+  unregister token held until then.
+- `holdings-multiple-values.optional.any.js` stays failed: V8 158 keeps the
+  target alive in the suspended async frame of the `for...of` loop of
+  `maybeGarbageCollectAndCleanupAsync`, so the target is never collected.
+  This is a V8 limit, recorded in `gaps.md`.
+- `HostEnsureCanAddPrivateElement.window.js` stays failed: V8 158 has no host
+  hook for private fields, recorded in `gaps.md`.
+- Full `js/` run: 29 files, 24 pass, 2 fail, 3 skip; 143 tests, 122 pass, 12
+  fail, 9 timed out. The in-scope score is 14 of 14 test files, and the area
+  page and global record moved with the run.

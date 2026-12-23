@@ -82,6 +82,20 @@ import { windowState } from './shared/window-state';
     if (!isInheritedHref(href)) return href;
     var raw = doc && typeof doc.URL === 'string' ? doc.URL : '';
     if (raw !== '' && raw !== 'about:blank' && raw !== 'about:srcdoc') return raw;
+    // A document that inherits its origin (about:blank, about:srcdoc, a
+    // javascript: URL) takes the origin of its parent document.
+    if (view) {
+      try {
+        var frame = view.frameElement;
+        var parentDoc = (frame && (frame.ownerDocument as StorageAccessDocument | null)) || null;
+        var parentView =
+          parentDoc && ((parentDoc.defaultView as StorageAccessWindow | null) || null);
+        if (parentDoc) {
+          var parentHref = documentHref(parentDoc, parentView);
+          if (parentHref !== '') return parentHref;
+        }
+      } catch (error) {}
+    }
     return href;
   }
 

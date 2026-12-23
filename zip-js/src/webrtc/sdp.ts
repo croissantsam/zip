@@ -135,6 +135,44 @@ export function contentsOf(sdp: string): string {
   return '';
 }
 
+export interface MediaEntry {
+  kind: string;
+  mid: string;
+  direction: string;
+  encodings: unknown;
+}
+
+// Parses one media description of an offer, including its `a=zip-encoding:`
+// line. Data-channel lines are skipped: the channel parser owns those.
+export function parseOfferMedia(sdp: string): MediaEntry[] {
+  const result: MediaEntry[] = [];
+  let current: MediaEntry | null = null;
+  for (const line of sdp.split(/\r?\n/)) {
+    if (line.startsWith('m=')) {
+      const kind = line.slice(2).split(' ')[0] ?? '';
+      current = { kind, mid: '', direction: '', encodings: null };
+      result.push(current);
+    } else if (current !== null && line.startsWith('a=mid:')) {
+      current.mid = line.slice('a=mid:'.length);
+    } else if (current !== null && line.startsWith(ENCODING_PREFIX)) {
+      try {
+        current.encodings = JSON.parse(decodeURIComponent(line.slice(ENCODING_PREFIX.length)));
+      } catch {
+        current.encodings = null;
+      }
+    } else if (
+      current !== null &&
+      (line === 'a=sendrecv' ||
+        line === 'a=sendonly' ||
+        line === 'a=recvonly' ||
+        line === 'a=inactive')
+    ) {
+      current.direction = line.slice(2);
+    }
+  }
+  return result.filter((entry) => entry.kind === 'audio' || entry.kind === 'video');
+}
+
 export function parseChannels(sdp: string): DataChannelConfig[] {
   const channels: DataChannelConfig[] = [];
   for (const line of sdp.split(/\r?\n/)) {

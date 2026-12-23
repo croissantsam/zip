@@ -232,6 +232,26 @@
     }, 0);
   };
   globalThis.cancelAnimationFrame = function () {};
+  // A `WeakRef` keeps its target alive until the current job ends, so a `gc()`
+  // called in the same microtask chain collects nothing. The weakref cases
+  // expect `await garbageCollect()` to collect the target: run the native
+  // collection in a timer task, after the kept objects of the previous job are
+  // cleared, and resolve when it is done.
+  var nativeGc = globalThis.gc;
+  if (typeof nativeGc === 'function') {
+    globalThis.gc = function gc() {
+      var args = Array.prototype.slice.call(arguments);
+      return new Promise(function (resolve) {
+        globalThis.setTimeout(function () {
+          try {
+            nativeGc.apply(undefined, args);
+          } finally {
+            resolve();
+          }
+        }, 0);
+      });
+    };
+  }
   // A link with target=_blank opens a popup window. The harness has one page,
   // so a popup target that a link asks for runs its scripts in this realm with
   // its own `window` and `opener`; BroadcastChannel then reaches the opener, as
@@ -341,6 +361,13 @@
       var frame = ownerDocument.createElement('iframe');
       frame.__zipPopupOpener = openerWindow;
       frame.__zipPopupFeatures = features === undefined || features === null ? '' : String(features);
+      try {
+        var featureTokens = frame.__zipPopupFeatures.toLowerCase().split(/\s+/);
+        if (featureTokens.indexOf('noopener') < 0 && featureTokens.indexOf('noreferrer') < 0) {
+          var snapshot = windowState(openerWindow).storageSessionSnapshot;
+          if (typeof snapshot === 'function') frame.__zipPopupStorageSnapshot = snapshot();
+        }
+      } catch (error) {}
       frame.style.display = 'none';
       frame.src = absolute;
       var host = ownerDocument.body || ownerDocument.documentElement;
@@ -760,11 +787,29 @@
     return Promise.resolve();
   }
 
-  // Gives the page transient user activation, as an activation-triggering
-  // input event does in a browser. The engine reads this flag in
-  // `requestFullscreen()` and in a frame load.
+  // The activation tree of a window: the page and its ordinary frames share
+  // one tree, and each fenced frame has its own.
+  function activationTreeOf(window_) {
+    var state = windowState(window_);
+    var tree = state.activationTree;
+    if (tree && typeof tree === 'object') return tree;
+    var top = globalThis;
+    try { if (window_.top && typeof window_.top === 'object') top = window_.top; } catch (error) {}
+    var topState = windowState(top);
+    if (!topState.activationTree || typeof topState.activationTree !== 'object') {
+      topState.activationTree = { isActive: false, hasBeenActive: false };
+    }
+    return topState.activationTree;
+  }
+  // Gives a window's fenced tree transient user activation, as an
+  // activation-triggering input event does in a browser. The engine reads
+  // this flag in `requestFullscreen()`, in a frame load and in the focus
+  // rules of a fenced frame.
   function activateTransientlyIn(target) {
     var window_ = target === null || target === undefined ? globalThis : target;
+    var tree = activationTreeOf(window_);
+    tree.isActive = true;
+    tree.hasBeenActive = true;
     windowState(window_).userActivationActive = true;
   }
   function activateTransiently() {
@@ -1018,9 +1063,14 @@
       var px = center[0] + (typeof x === 'number' && isFinite(x) ? x : 0);
       var py = center[1] + (typeof y === 'number' && isFinite(y) ? y : 0);
       if (origin.localName === 'iframe' || origin.localName === 'frame' ||
-          origin.localName === 'object' || origin.localName === 'embed') {
+          origin.localName === 'object' || origin.localName === 'embed' ||
+          origin.localName === 'fencedframe') {
         var view = null;
         try { view = origin.contentWindow; } catch (error) {}
+        if ((view === null || view === undefined) &&
+            typeof windowState(globalThis).frameWindowFor === 'function') {
+          try { view = windowState(globalThis).frameWindowFor(origin); } catch (error) {}
+        }
         var childDocument = null;
         try { childDocument = view === null || view === undefined ? null : view.document; } catch (error) {}
         if (view !== null && view !== undefined && childDocument !== null &&
@@ -1302,7 +1352,7 @@
         dispatch(downTarget, touchEvent('touchstart', downTarget, pointer.x, pointer.y));
       }
       if (pointerType === 'mouse') {
-        activateTransiently();
+        activateTransientlyIn(downRealm);
       }
       dispatch(downTarget, mouseEvent('pointerdown', pointer.x, pointer.y, button, pointer.buttons, downRealm));
       dispatch(downTarget, mouseEvent('mousedown', pointer.x, pointer.y, button, pointer.buttons, downRealm));
@@ -1360,7 +1410,7 @@
         dispatch(upTarget, touchEvent('touchend', upTarget, pointer.x, pointer.y));
       }
       if (pointerType !== 'mouse') {
-        activateTransiently();
+        activateTransientlyIn(upRealm);
       }
       dispatch(upTarget, mouseEvent('pointerup', pointer.x, pointer.y, upButton, pointer.buttons, upRealm));
       dispatch(upTarget, mouseEvent('mouseup', pointer.x, pointer.y, upButton, pointer.buttons, upRealm));
@@ -1448,7 +1498,7 @@
         }
       }
       if (action.type === 'keyDown' && action.value !== '\uE00C') {
-        activateTransiently();
+        activateTransientlyIn(keyRealm);
       }
       dispatch(keyTarget, event);
       if (action.type === 'keyDown' && keyText === '\uE004' && event.defaultPrevented !== true) {

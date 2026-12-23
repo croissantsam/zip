@@ -534,6 +534,14 @@ import { installWorkerBridge } from './container-clients';
         record.scriptURL = scriptHref;
         record.updateViaCache = cacheMode;
         record.unregistered = false;
+        try {
+          var usageState = windowState(globalThis) as Record<string, unknown>;
+          var keyOf = usageState['storageKey'];
+          (record as unknown as Record<string, unknown>)['storageKey'] =
+            typeof keyOf === 'function' ? String((keyOf as () => unknown)() || '') : '';
+          (record as unknown as Record<string, unknown>)['size'] =
+            (scriptHref.length + scopeHref.length) * 2 + 1024;
+        } catch (error) {}
         var data = createWorkerData(record, scriptHref, scopeHref);
         if (record.installing !== null && record.installing !== data) {
           setWorkerState(record.installing, 'redundant');

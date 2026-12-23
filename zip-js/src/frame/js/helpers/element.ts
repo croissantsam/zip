@@ -156,6 +156,10 @@ export function installElement(): void {
       if (!isFrame(this)) {
         return null;
       }
+      // A fenced frame is not reachable from its embedder.
+      if (this.localName === 'fencedframe') {
+        return null;
+      }
       // A frame outside a document has no browsing context.
       if (!frameHasContext(this)) {
         return null;
@@ -176,6 +180,10 @@ export function installElement(): void {
   Object.defineProperty(ELEMENT, 'contentWindow', {
     get: function (this: Element) {
       if (!isFrame(this)) {
+        return null;
+      }
+      // A fenced frame is not reachable from its embedder.
+      if (this.localName === 'fencedframe') {
         return null;
       }
       // A frame outside a document has no browsing context. A frame that is
@@ -241,6 +249,28 @@ export function installElement(): void {
       if (view !== null && view !== undefined) return view;
     }
     return null;
+  };
+
+  // The harness reaches the window of any frame, including a fenced frame,
+  // through this hook: an embedder script gets null from the element.
+  windowState(globalThis)['frameWindowFor'] = function (element: unknown): FrameWindow | null {
+    if (element === null || element === undefined || typeof element !== 'object') {
+      return null;
+    }
+    if (!isFrame(element)) {
+      return null;
+    }
+    return windowOf(element as FrameElement);
+  };
+  windowState(globalThis)['scheduleFrame'] = function (element: unknown): void {
+    if (
+      element !== null &&
+      element !== undefined &&
+      typeof element === 'object' &&
+      isFrame(element)
+    ) {
+      schedule(element as FrameElement);
+    }
   };
 
   // Navigates the frame whose `name` is `name` to `url`, as a form submission

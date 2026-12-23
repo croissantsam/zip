@@ -4,6 +4,22 @@
 
 Zip is in development. These gaps are work in progress, not technical debt.
 
+- Fenced frames (`fenced-frame/`): a fenced frame is a frame realm of the
+  same process, not a process isolation boundary. The 9 pinned files pass
+  with `HTMLFencedFrameElement.config` (a `FencedFrameConfig` built from a
+  same-origin `http(s)` URL or `null` for `about:blank`), `contentWindow` and
+  `contentDocument` returning `null` to the embedder, a per-fenced-tree user
+  activation record (`isActive`, `hasBeenActive`) and fenced script and
+  `window.focus()` rules. Cross-origin `FencedFrameConfig` construction,
+  Protected Audience, Shared Storage, URNs, reporting beacons,
+  `onfencedtreeclick` and the `Supports-Loading-Mode: fenced-frame` response
+  check are not implemented. `IntersectionObserver` exists with the geometry
+  the pinned case needs: a positioned target box clipped by the frame
+  viewport, the frame's CSS `transform` and `clip-path: inset()`, and the
+  page viewport; it polls the style, has no painting or opacity model, and
+  `isVisible` under `trackVisibility` is the intersection ratio against the
+  first threshold.
+
 - Web Install (`web-install/`): the five pinned files pass whole and test only
   `navigator.install()` exposure and rejection paths. There is no install UI,
   no manifest fetch, no install prompt and no `WebInstallResult` data; a call

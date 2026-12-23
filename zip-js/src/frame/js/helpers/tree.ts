@@ -9,7 +9,13 @@ import type { FrameElement, FrameWindow, LifecycleTarget } from './types';
 // embedded browsing contexts of `object` and `embed`.
 export function isFrame(frame: unknown): frame is FrameElement {
   var tag = (frame as Element).localName;
-  return tag === 'iframe' || tag === 'frame' || tag === 'object' || tag === 'embed';
+  return (
+    tag === 'iframe' ||
+    tag === 'frame' ||
+    tag === 'object' ||
+    tag === 'embed' ||
+    tag === 'fencedframe'
+  );
 }
 
 export var PENDING_UNLOAD: FrameWindow[] = [];

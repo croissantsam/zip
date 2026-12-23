@@ -33,7 +33,10 @@ import {
 } from './identity';
 import { LoopbackMediaSession } from './media';
 import {
+  adaptEncodingToCodec,
   convertSendEncodings,
+  defaultEncoding,
+  isSupportedScalabilityMode,
   RTCRtpReceiver,
   RTCRtpSender,
   RTCRtpTransceiver,
@@ -43,6 +46,7 @@ import {
   contentsOf,
   parseChannels,
   parseIdentity,
+  parseOfferMedia,
   parseSession,
   serializeAnswer,
   serializeOffer,
@@ -427,6 +431,16 @@ export class RTCPeerConnection extends EventTarget {
       );
     }
     const encodings = convertSendEncodings(dict['sendEncodings']);
+    for (const encoding of encodings) {
+      if (
+        encoding.scalabilityMode !== undefined &&
+        !isSupportedScalabilityMode(encoding.scalabilityMode)
+      ) {
+        throw operationError(
+          "Failed to execute 'addTransceiver' on 'RTCPeerConnection': the scalabilityMode is not supported.",
+        );
+      }
+    }
     const mid = String(this.__nextMid);
     this.__nextMid += 1;
     const sender = new RTCRtpSender(kind, encodings, this.__cname, track);
@@ -438,6 +452,10 @@ export class RTCPeerConnection extends EventTarget {
 
   getTransceivers(): RTCRtpTransceiver[] {
     return this.__transceivers.slice();
+  }
+
+  getSenders(): RTCRtpSender[] {
+    return this.__transceivers.map((transceiver) => transceiver.sender);
   }
 
   async createOffer(options?: unknown): Promise<SessionDescription> {
@@ -527,6 +545,7 @@ export class RTCPeerConnection extends EventTarget {
         const session = parseSession(this.remoteDescription.sdp);
         if (session !== null) this.__registerSession(session);
       }
+      this.__applyCodecPreferences();
       this.__becomeConnected();
       this.__queueRemoteChannels();
       return;
@@ -555,6 +574,7 @@ export class RTCPeerConnection extends EventTarget {
       this.signalingState = 'have-remote-offer';
       const session = parseSession(next.sdp);
       if (session !== null) this.__registerSession(session);
+      this.__acceptRemoteOfferMedia(next.sdp);
       this.__pendingRemoteChannels.push(...parseChannels(next.sdp));
       const encoded = parseIdentity(next.sdp);
       if (encoded !== null) {
@@ -746,6 +766,68 @@ export class RTCPeerConnection extends EventTarget {
     return this.__mediaSession.report();
   }
 
+  // Creates the remote transceivers of an offer and queues one `track` event
+  // per media line. The receiver track borrows the sender track's live source
+  // so the loopback video element draws the sender's frames.
+  __acceptRemoteOfferMedia(sdp: string): void {
+    for (const entry of parseOfferMedia(sdp)) {
+      const mid = entry.mid;
+      let source: { width?: number; height?: number } | null = null;
+      if (this.__remotePeer !== null) {
+        const remote = this.__remotePeer.__transceivers.find((t) => t.mid === mid);
+        source = remote?.sender.__track?._source ?? null;
+      }
+      const sender = new RTCRtpSender(entry.kind, [defaultEncoding()], this.__cname, null);
+      const receiver = new RTCRtpReceiver(entry.kind, source);
+      const direction = entry.direction === '' ? 'sendrecv' : entry.direction;
+      const transceiver = new RTCRtpTransceiver(entry.kind, mid, sender, receiver, direction);
+      this.__transceivers.push(transceiver);
+      const track = receiver.track;
+      void Promise.resolve().then(() => {
+        if (this.signalingState === 'closed') return;
+        const event = new Event('track');
+        Object.defineProperty(event, 'track', {
+          value: track,
+          enumerable: true,
+          configurable: true,
+        });
+        Object.defineProperty(event, 'receiver', {
+          value: receiver,
+          enumerable: true,
+          configurable: true,
+        });
+        Object.defineProperty(event, 'transceiver', {
+          value: transceiver,
+          enumerable: true,
+          configurable: true,
+        });
+        Object.defineProperty(event, 'streams', {
+          value: [],
+          enumerable: true,
+          configurable: true,
+        });
+        this.dispatchEvent(event);
+      });
+    }
+  }
+
+  // Applies the receiver codec preference to the matching remote sender when
+  // the answer is set. A sender scalability mode the chosen codec cannot do is
+  // replaced by a mode of that codec.
+  __applyCodecPreferences(): void {
+    if (this.__remotePeer === null) return;
+    for (const transceiver of this.__transceivers) {
+      if (transceiver.__codecPreferences.length === 0) continue;
+      const preferred = transceiver.__codecPreferences[0];
+      if (preferred === undefined) continue;
+      const remote = this.__remotePeer.__transceivers.find((t) => t.mid === transceiver.mid);
+      if (remote === undefined) continue;
+      for (const encoding of remote.sender.__encodings) {
+        adaptEncodingToCodec(encoding, preferred);
+      }
+    }
+  }
+
   // Delivers the remote channels of the offer once the answer is set, on a
   // microtask so the negotiation promise settles first.
   __queueRemoteChannels(): void {
@@ -772,6 +854,7 @@ export class RTCPeerConnection extends EventTarget {
 type RTCDataChannelObject = ReturnType<typeof createDataChannel>;
 
 defineHandler(RTCPeerConnection.prototype, 'ondatachannel', 'datachannel');
+defineHandler(RTCPeerConnection.prototype, 'ontrack', 'track');
 defineHandler(RTCPeerConnection.prototype, 'onicecandidate', 'icecandidate');
 defineHandler(RTCPeerConnection.prototype, 'onnegotiationneeded', 'negotiationneeded');
 defineHandler(RTCPeerConnection.prototype, 'onsignalingstatechange', 'signalingstatechange');
@@ -787,4 +870,7 @@ export function installPeerConnection(): void {
   installDataChannel();
   installPeerIdentitySurface(RTCPeerConnection.prototype);
   installGlobal('RTCPeerConnection', RTCPeerConnection);
+  installGlobal('RTCRtpSender', RTCRtpSender);
+  installGlobal('RTCRtpReceiver', RTCRtpReceiver);
+  installGlobal('RTCRtpTransceiver', RTCRtpTransceiver);
 }

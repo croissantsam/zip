@@ -219,7 +219,7 @@ export function primeFrames(root: unknown): void {
   }
   var frames = (
     root as { querySelectorAll: (selector: string) => NodeListOf<Element> }
-  ).querySelectorAll('iframe,frame,object,embed');
+  ).querySelectorAll('iframe,frame,object,embed,fencedframe');
   for (var index = 0; index < frames.length; index++) {
     var frame = frames[index]!;
     if (

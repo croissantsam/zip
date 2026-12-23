@@ -3,7 +3,14 @@
 // The WebRTC Priority Control API: `priority` (default `low`) and the optional
 // `networkPriority`.
 
-import { RTP_CODECS, rtpCapabilities, type RtpCodec } from '../shared/webrtc-codecs';
+import {
+  RTP_CODECS,
+  fallbackScalabilityMode,
+  isKnownScalabilityMode,
+  isScalabilityModeSupported,
+  rtpCapabilities,
+  type RtpCodec,
+} from '../shared/webrtc-codecs';
 import {
   convertDegradationPreference,
   convertOptionalPriority,
@@ -23,6 +30,7 @@ export interface EncodingParameters {
   maxFramerate?: number;
   rid?: string;
   scaleResolutionDownBy?: number;
+  scalabilityMode?: string;
 }
 
 export interface CodecParameters {
@@ -75,6 +83,8 @@ export function convertEncoding(value: unknown): EncodingParameters {
   }
   const rid = dict['rid'];
   if (rid !== undefined) encoding.rid = String(rid);
+  const scalabilityMode = dict['scalabilityMode'];
+  if (scalabilityMode !== undefined) encoding.scalabilityMode = String(scalabilityMode);
   const scale = dict['scaleResolutionDownBy'];
   if (scale !== undefined) {
     const number = toDouble(scale, 'scaleResolutionDownBy');
@@ -96,6 +106,9 @@ export function copyEncoding(encoding: EncodingParameters): EncodingParameters {
   if (encoding.rid !== undefined) copy.rid = encoding.rid;
   if (encoding.scaleResolutionDownBy !== undefined) {
     copy.scaleResolutionDownBy = encoding.scaleResolutionDownBy;
+  }
+  if (encoding.scalabilityMode !== undefined) {
+    copy.scalabilityMode = encoding.scalabilityMode;
   }
   return copy;
 }
@@ -147,6 +160,23 @@ export interface RTCRtpTrackLike {
   id?: string;
   readyState?: string;
   _source?: { width?: number; height?: number } | null;
+}
+
+// Validates a requested scalability mode against the modes the SVC extension
+// knows. `addTransceiver` throws `OperationError` for anything else.
+export function isSupportedScalabilityMode(mode: string): boolean {
+  return isKnownScalabilityMode(mode);
+}
+
+// Replaces an encoding mode that the selected codec cannot do with a mode of
+// that codec. Returns true when the encoding changed.
+export function adaptEncodingToCodec(encoding: EncodingParameters, mimeType: string): boolean {
+  if (encoding.scalabilityMode === undefined) return false;
+  if (isScalabilityModeSupported(mimeType, encoding.scalabilityMode)) return false;
+  const fallback = fallbackScalabilityMode(mimeType);
+  if (fallback === null) return false;
+  encoding.scalabilityMode = fallback;
+  return true;
 }
 
 let transactionCounter = 0;
@@ -246,19 +276,26 @@ let trackCounter = 0;
 
 export class RTCRtpReceiver {
   readonly __kind: string;
-  readonly track: { kind: string; id: string; readyState: string; stop: () => void };
+  readonly track: {
+    kind: string;
+    id: string;
+    readyState: string;
+    stop: () => void;
+    _source: { width?: number; height?: number } | null;
+  };
 
   static getCapabilities(kind: unknown): { codecs: RtpCodec[] } {
     return rtpCapabilities(kind);
   }
 
-  constructor(kind: string) {
+  constructor(kind: string, source: { width?: number; height?: number } | null = null) {
     this.__kind = kind;
     trackCounter += 1;
     const track = {
       kind,
       id: `zip-track-${kind}-${trackCounter}`,
       readyState: 'live',
+      _source: source,
       stop: () => {
         track.readyState = 'ended';
       },
@@ -274,6 +311,7 @@ export class RTCRtpTransceiver {
   readonly mid: string;
   direction: string;
   currentDirection: string | null;
+  __codecPreferences: string[];
 
   constructor(
     kind: string,
@@ -288,5 +326,25 @@ export class RTCRtpTransceiver {
     this.receiver = receiver;
     this.direction = direction;
     this.currentDirection = null;
+    this.__codecPreferences = [];
+  }
+
+  // Keeps the codec preference order of the receiver: the first entry is the
+  // codec the sender must negotiate with. Each entry is an
+  // `RTCRtpCodecCapability` dictionary with a `mimeType`.
+  setCodecPreferences(codecs: unknown): void {
+    if (codecs === null || typeof codecs !== 'object') {
+      throw new TypeError(
+        "Failed to execute 'setCodecPreferences' on 'RTCRtpTransceiver': the value is not a sequence.",
+      );
+    }
+    const list = codecs as unknown[];
+    const preferences: string[] = [];
+    for (const entry of list) {
+      if (entry === null || typeof entry !== 'object') continue;
+      const mimeType = (entry as Record<string, unknown>)['mimeType'];
+      if (typeof mimeType === 'string' && mimeType !== '') preferences.push(mimeType);
+    }
+    this.__codecPreferences = preferences;
   }
 }

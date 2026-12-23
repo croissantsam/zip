@@ -251,13 +251,23 @@ export function timerFor(name: string, window_: FrameWindow) {
     }
     return new TypeError("Failed to execute '" + name + "': Illegal invocation");
   }
+  // Any window is a valid receiver of a timer member, including the window of
+  // another frame: a nested frame forwards its call through the wrapper of its
+  // parent, and a `postMessage` of a grandchild frame reaches the timers of the
+  // page through that chain. A window carries its own `window` property that
+  // names itself, as the harness timer check requires.
+  function isWindowLike(value: object): boolean {
+    if (Object.prototype.hasOwnProperty.call(value, '__zipWindowId')) return true;
+    var candidate = value as { window?: unknown };
+    return (
+      Object.prototype.hasOwnProperty.call(candidate, 'window') && candidate.window === candidate
+    );
+  }
   function receiverOf(value: unknown): FrameWindow {
     var target = value === null || value === undefined ? window_ : value;
     if (
       target !== window_ &&
-      (target === null ||
-        typeof target !== 'object' ||
-        !Object.prototype.hasOwnProperty.call(target, '__zipWindowId'))
+      (target === null || typeof target !== 'object' || !isWindowLike(target))
     ) {
       throw frameTimerTypeError();
     }

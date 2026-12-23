@@ -101,8 +101,10 @@ runs promise jobs between steps and page network work advances.
   `input` and `keyup` (Escape, modifier keys and Tab send no `keypress`), and
   `click`, which focuses a focusable target and runs its activation; the
   fallbacks of `testdriver.js` wait for an event that nothing sends. A keydown
-  except Escape, a mouse pointerdown and a non-mouse pointerup give the page
-  transient user activation through `userActivationActive`. The bridge also
+  except Escape, a mouse pointerdown and a non-mouse pointerup give the
+  target's activation tree transient user activation (`activationTree` in the
+  window state: the page and its ordinary frames share one tree, each
+  `<fencedframe>` has its own; `userActivationActive` stays set too). The bridge also
   keeps CSS interaction state: `activePointerTarget` holds the pressed
   target until pointerup (Tab clears it), `activeKeyTarget` holds the
   element while spacebar is held down on a focused control (cleared on keyup
@@ -133,7 +135,9 @@ runs promise jobs between steps and page network work advances.
   sends `keydown` or `keyup` to the deep active element of the focused frame
   chain (the iframe's child `document.activeElement`, not the iframe element),
   and Tab/Shift+Tab run the sequential navigation of the realm that owns that
-  document. A pointer origin that is an iframe enters the frame document and
+  document. A pointer origin that is a frame element, including a `<fencedframe>` whose
+  `contentWindow` is `null` to the page (the harness reaches its window
+  through the engine's `frameWindowFor` hook), enters the frame document and
   targets the deepest painted element there; every mouse, touch, key and drag
   event is built with the constructor and `view` of the realm that dispatches
   it. A drag keeps its source realm separate from the realm under the pointer:
@@ -513,3 +517,10 @@ curl -i 'http://127.0.0.1:PORT/fetch/content-length/resources/content-length.py?
 
 There is no test of this tool. The suite is its check: run `zip-wpt-harness`
 and `zip-conformance compare` as above.
+
+- `harness.js` wraps the V8 `--expose-gc` `gc()` function so a call runs the
+  native collection in a timer task and resolves when it is done. A `WeakRef`
+  keeps its target alive until the current job ends, so a synchronous `gc()`
+  in the same microtask chain collects nothing for the weakref cases. A test
+  that awaits `garbageCollect()` or `gc()` gets the collection after the kept
+  objects of the previous job are cleared.

@@ -1,42 +1,6 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail webstorage/defineProperty.window.js @wpt.webstorage 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
-fail webstorage/document-domain.html @wpt.webstorage 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail webstorage/event_basic.html @wpt.webstorage 2 tests, 0 passed, 2 failed, 0 timed out, 0.6s
-fail webstorage/event_body_attribute.html @wpt.webstorage 2 tests, 0 passed, 2 failed, 0 timed out, 0.6s
-fail webstorage/event_case_sensitive.html @wpt.webstorage 2 tests, 0 passed, 2 failed, 0 timed out, 0.8s
-fail webstorage/event_constructor.window.js @wpt.webstorage 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
-fail webstorage/event_initstorageevent.window.js @wpt.webstorage 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
-fail webstorage/event_local_key.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_local_newvalue.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_local_oldvalue.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_local_removeitem.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_local_storagearea.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.4s
-fail webstorage/event_local_url.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_local_window_open_oldvalue.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_no_duplicates.html @wpt.webstorage 8 tests, 2 passed, 0 failed, 6 timed out, 0.5s
-fail webstorage/event_session_key.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_session_newvalue.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_session_oldvalue.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_session_removeitem.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_session_storagearea.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_session_url.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/event_setattribute.html @wpt.webstorage 2 tests, 0 passed, 2 failed, 0 timed out, 0.5s
 skip webstorage/inherited-origin.window.js @wpt.webstorage 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail webstorage/localstorage-about-blank-3P-iframe-opens-3P-window.partitioned.html @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.5s
-fail webstorage/missing_arguments.window.js @wpt.webstorage 10 tests, 0 passed, 10 failed, 0 timed out, 0.2s
-fail webstorage/set.window.js @wpt.webstorage 20 tests, 2 passed, 3 failed, 15 timed out, 0.3s
-fail webstorage/storage_builtins.window.js @wpt.webstorage 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
-fail webstorage/storage_key.window.js @wpt.webstorage 22 tests, 14 passed, 8 failed, 0 timed out, 0.2s
 skip webstorage/storage_local-manual.html @wpt.webstorage 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail webstorage/storage_local_quota_independent_from_session.window.js @wpt.webstorage 0 tests, 0 passed, 0 failed, 0 timed out, 22.6s
-fail webstorage/storage_local_setitem_quotaexceedederr.window.js @wpt.webstorage 0 tests, 0 passed, 0 failed, 0 timed out, 22.4s
-fail webstorage/storage_local_window_open.window.js @wpt.webstorage 1 tests, 0 passed, 1 failed, 0 timed out, 0.3s
 skip webstorage/storage_session-manual.html @wpt.webstorage 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail webstorage/storage_session_quota_independent_from_local.window.js @wpt.webstorage 0 tests, 0 passed, 0 failed, 0 timed out, 22.2s
-fail webstorage/storage_session_setitem_quotaexceedederr.window.js @wpt.webstorage 0 tests, 0 passed, 0 failed, 0 timed out, 22.4s
-fail webstorage/storage_session_window_noopener.window.js @wpt.webstorage 1 tests, 0 passed, 0 failed, 1 timed out, 0.8s
-fail webstorage/storage_session_window_open.window.js @wpt.webstorage 1 tests, 0 passed, 1 failed, 0 timed out, 0.5s
-fail webstorage/storage_session_window_reopen.window.js @wpt.webstorage 1 tests, 0 passed, 1 failed, 0 timed out, 0.7s
-fail webstorage/symbol-props.window.js @wpt.webstorage 14 tests, 10 passed, 4 failed, 0 timed out, 0.2s

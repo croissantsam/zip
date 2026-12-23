@@ -18,9 +18,11 @@
   unsigned-number and double conversion, handler attributes and
   `DOMException` helpers.
 - `peer.ts` — `RTCPeerConnection`: loopback offer/answer signaling, data-channel
-  in-band negotiation, the remote `datachannel` event and the
-  `webrtc-identity.idl` partial members (`setIdentityProvider`,
-  `getIdentityAssertion`, `peerIdentity`, `idpLoginUrl`, `idpErrorInfo`).
+  in-band negotiation, the remote `datachannel` and `track` events, remote
+  transceivers built from the offer media lines, `getSenders()`, codec
+  preference propagation on the answer, and the `webrtc-identity.idl` partial
+  members (`setIdentityProvider`, `getIdentityAssertion`, `peerIdentity`,
+  `idpLoginUrl`, `idpErrorInfo`).
 - `identity.ts` — `RTCError` and `RTCIdentityAssertion`, the IdP proxy loader,
   the `a=identity:` assertion helpers and the identity WebIDL attributes.
 - `identity.rs` — the `__zipIdentityLoad(url, pageUrl)` host bridge that loads an
@@ -28,10 +30,15 @@
 - `datachannel.ts` — `RTCDataChannel`, its configuration and the read-only
   `priority` getter.
 - `rtp.ts` — `RTCRtpSender`, `RTCRtpReceiver`, `RTCRtpTransceiver` and the
-  `RTCRtpEncodingParameters` conversion with `priority` and `networkPriority`,
-  plus `RTCRtpSendParameters.degradationPreference` and the sender track.
-- `media.ts` — the loopback media model of `mst-content-hint/`: the virtual
-  video profile and `getStats()` report of a negotiated loopback sender.
+  `RTCRtpEncodingParameters` conversion with `priority`, `networkPriority` and
+  `scalabilityMode`, plus `RTCRtpSendParameters.degradationPreference`, the
+  sender track, `setCodecPreferences()` and the encoding-to-codec mode
+  fallback. The three RTP classes are installed as page globals.
+- `media.ts` — the loopback media model of `mst-content-hint/` (the virtual
+  video profile and `getStats()` report of a negotiated loopback sender) and
+  the `webrtc-svc/` frame source: the receiver track borrows the sender
+  track's live canvas source, the video element reads its size and pixels, and
+  `drawImage(video)` snapshots the current canvas frame.
 - `sdp.ts` — the private loopback SDP lines (`a=zip-encoding:`,
   `a=zip-datachannel:`, `a=identity:` and `a=zip-session:`) and their parser.
 - `bridge.rs` — the host bridge functions and the event pump.
@@ -42,9 +49,11 @@ installed lazily on first access in page and frame realms, and it runs in the
 realm that owns the object.
 
 `RTCRtpSender.getCapabilities(kind)` and `RTCRtpReceiver.getCapabilities(kind)`
-return the codec list of `shared/webrtc-codecs.ts`. The Media Capabilities
+return the codec list of `shared/webrtc-codecs.ts`: `audio/opus` and
+`video/VP8`, `video/VP9`, `video/H264`, `video/AV1`. The file also holds the
+per-codec scalability mode table of the SVC extension. The Media Capabilities
 module imports the same list for `type: 'webrtc'`, so both APIs agree on which
-WebRTC codecs are supported.
+WebRTC codecs and modes are supported.
 
 ## Invariants
 
@@ -74,6 +83,13 @@ WebRTC codecs are supported.
   encodings and degradation preference. `degradationPreference` is sender
   state: unset it is absent from `getParameters()`, set it is one of the four
   enum strings, and an invalid value throws `TypeError` in `setParameters()`.
+- `scalabilityMode` follows `webrtc-svc.idl`: an absent mode stays absent in
+  `getParameters()`, a known mode round-trips through `setParameters()`, and
+  an unknown mode throws `OperationError` from `addTransceiver()`. When the
+  receiver sets a codec preference, the answer replaces a sender mode that
+  the codec cannot do with a mode of that codec; a codec that supports the
+  mode keeps it. Media Capabilities reports a `type: 'webrtc'` video
+  configuration with an unsupported mode as unsupported.
 
 ## Limits
 
@@ -102,6 +118,13 @@ sender runs at 10 fps with a 1 Mbit/s ceiling from its track size, reduces the
 width under a `maxBitrate` cut for `maintain-framerate` (or the frame rate for
 `maintain-resolution`; `balanced` reduces both), and reports through
 `getStats()`; `maintain-framerate-and-resolution` keeps the size and rate.
+
+The `webrtc-svc/` media path is a loopback frame model, not a real codec: the
+canvas capture track samples the source canvas, the receiver track borrows
+that source, `HTMLVideoElement.srcObject` exposes `videoWidth`/`videoHeight`
+and fires `loadedmetadata`, and canvas `drawImage(video)` reads the current
+pixels. No VP8, VP9, AV1 or H264 encoding or decoding happens; the tests check
+the scalability mode and the frame pixels, not encoded bytes.
 
 The identity surface covers the `webrtc-identity/` tests, with these limits:
 - `RTCError` is a `DOMException` subclass that carries plain writable

@@ -444,6 +444,19 @@ import { defineReplaceable } from '../../shared/replaceable';
     configurable: true,
   });
 
+  ['localStorage', 'sessionStorage'].forEach(function (name: string) {
+    Object.defineProperty(WindowProxy.prototype, name, {
+      get: function (this: WindowProxyState) {
+        var documentObject = this.document;
+        var defaultValue = documentObject && (documentObject as { defaultView?: unknown }).defaultView;
+        if (defaultValue === null || defaultValue === undefined) return undefined;
+        return (defaultValue as Record<string, unknown>)[name];
+      },
+      enumerable: true,
+      configurable: true,
+    });
+  });
+
   Object.defineProperty(WindowProxy.prototype, 'onresize', {
     get: function (this: WindowProxyState) {
       return this['__zipOnresize'];

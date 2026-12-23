@@ -55,8 +55,10 @@
   of the realm, with `getItem`, `setItem`, `removeItem`, `clear`, `key`,
   `length` and named access; the engine keeps no store, so a reload starts
   empty. `window.status` is a string the page reads and writes, and nothing
-  paints it. `navigator.userActivation` answers `isActive` and `hasBeenActive`
-  false, because the engine has no user activation yet. `navigator.connection`
+  paints it. `navigator.userActivation` reads the activation tree of the realm: the page
+  and its ordinary frames share one tree (`isActive`, `hasBeenActive`), and
+  each `<fencedframe>` starts its own; the harness sets the tree flags for a
+  trusted input, and a fenced focus crossing consumes `isActive`. `navigator.connection`
   is one `NetworkInformation` object per realm with constant values (`type`
   `"unknown"`, `effectiveType` `"4g"`, `downlink` and `downlinkMax` `10`,
   `rtt` `50`, `saveData` `false`); its `onchange` handler is stored but no
@@ -123,3 +125,16 @@
   a frame carry the same check with the `TypeError` of the frame, and the
   harness timers use it for the page realm. `focus` of a frame window focuses
   the frame element of its page.
+
+- The timer wrapper of a frame (`src/frame/js/helpers/location.ts`, `timerFor`)
+  accepts any window receiver, not only its own window: a nested frame forwards
+  its timer through the wrapper of its parent, and a grandchild `postMessage`
+  reaches the page timer queue through that chain. A window carries its own
+  `window` property that names itself, as the harness timer check requires.
+- `FinalizationRegistry.prototype.cleanupSome` is added over the native
+  registry in `src/bindings/classes/core/finalization.ts` when V8 lacks it.
+  Each cell keeps a `WeakRef` to the target, its holdings and its unregister
+  token; the native cleanup callback is deferred to a later task, and is not
+  called for a cell that `cleanupSome` or `unregister` already drained. The
+  shim does not remove the V8 limit that a suspended async frame keeps its
+  loop target alive (see `docs/conformance/gaps.md`).

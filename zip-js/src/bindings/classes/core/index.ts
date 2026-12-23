@@ -3,6 +3,7 @@
 import { installStringGlobal } from './string-global';
 import { installNodeList } from './node-list';
 import { installDOMException } from './dom-exception';
+import { installFinalizationRegistryCleanupSome } from './finalization';
 import { installPrototypes } from './prototypes';
 import { installParentNode } from './parent-node';
 import { installElement } from './element';
@@ -16,6 +17,7 @@ import { installGlobals } from './globals';
 installStringGlobal();
 installNodeList();
 installDOMException();
+installFinalizationRegistryCleanupSome();
 installPrototypes();
 installParentNode();
 installElement();

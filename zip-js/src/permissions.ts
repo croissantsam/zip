@@ -202,6 +202,7 @@ import { windowState } from './shared/window-state';
     'push',
     'notifications',
     'storage-access',
+    'persistent-storage',
     'accelerometer',
     'gyroscope',
     'magnetometer',

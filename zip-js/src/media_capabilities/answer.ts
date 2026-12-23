@@ -14,7 +14,7 @@
 // A key system configuration needs a secure context and rejects with a
 // `SecurityError` elsewhere.
 
-import { isWebrtcCodec } from '../shared/webrtc-codecs';
+import { isScalabilityModeSupported, isWebrtcCodec } from '../shared/webrtc-codecs';
 import type {
   AudioConfiguration,
   DecodingConfiguration,
@@ -104,6 +104,13 @@ function webrtcCapabilities(
   config: DecodingConfiguration | EncodingConfiguration,
 ): CapabilitiesInfo {
   if (config.video !== null && !isWebrtcCodec('video', essenceOf(config.video.contentType))) {
+    return unsupported();
+  }
+  if (
+    config.video !== null &&
+    config.video.scalabilityMode !== null &&
+    !isScalabilityModeSupported(config.video.contentType, config.video.scalabilityMode)
+  ) {
     return unsupported();
   }
   if (config.audio !== null && !isWebrtcCodec('audio', essenceOf(config.audio.contentType))) {

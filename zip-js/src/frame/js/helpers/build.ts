@@ -494,6 +494,26 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   // and it carries the prototypes of the frame, as a browser gives one
   // wrapper per node whichever window reads it.
   var window_ = zipHost.__zipOpenFrameRealm(parsed.__node) as FrameWindow | null | undefined;
+  if (window_ !== undefined && window_ !== null) {
+    // The storage event broadcast walks the child windows of a document
+    // without a DOM scan on every mutation.
+    try {
+      var parentState = windowState(globalThis);
+      var childWindows = parentState['storageChildWindows'];
+      if (!Array.isArray(childWindows)) {
+        childWindows = [];
+        parentState['storageChildWindows'] = childWindows;
+      }
+      var previousWindow = (frame as unknown as { __zipStorageWindow?: unknown })
+        .__zipStorageWindow;
+      if (previousWindow !== undefined && previousWindow !== null) {
+        var previousIndex = (childWindows as unknown[]).indexOf(previousWindow);
+        if (previousIndex >= 0) (childWindows as unknown[]).splice(previousIndex, 1);
+      }
+      (frame as unknown as { __zipStorageWindow?: unknown }).__zipStorageWindow = window_;
+      (childWindows as unknown[]).push(window_);
+    } catch (error) {}
+  }
   if (window_ === undefined || window_ === null) {
     return false;
   }
@@ -556,6 +576,23 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     configurable: true,
   });
   window_.frameElement = frame;
+  // A fenced frame starts its own activation tree; an ordinary frame shares
+  // the tree of the document that embeds it.
+  if (frame.localName === 'fencedframe') {
+    windowState(window_)['activationTree'] = {
+      isActive: false,
+      hasBeenActive: false,
+    };
+  } else {
+    var parentActivation = windowState(globalThis)['activationTree'] as
+      | { isActive?: boolean; hasBeenActive?: boolean }
+      | undefined;
+    if (parentActivation === undefined || parentActivation === null) {
+      parentActivation = { isActive: false, hasBeenActive: false };
+      windowState(globalThis)['activationTree'] = parentActivation;
+    }
+    windowState(window_)['activationTree'] = parentActivation;
+  }
   installFrameViewport(frame, window_);
   for (var index = 0; index < TIMERS.length; index++) {
     var name = TIMERS[index]!;
@@ -618,6 +655,14 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   } else if (isSrcdoc) {
     windowState(window_)['realmDocumentUrl'] = 'about:srcdoc';
     installLocation(window_, frame, parseLocation('about:srcdoc', 'about:srcdoc'), 'about:srcdoc');
+    // A srcdoc document inherits the origin of the page that holds it.
+    if (windowState(window_)['opaqueOrigin'] !== true) {
+      try {
+        var srcdocBase = pageUrl !== '' ? pageUrl : String(globalThis.location.href);
+        var srcdocOrigin = new globalThis.URL(srcdocBase).origin;
+        if (srcdocOrigin !== 'null') window_.origin = srcdocOrigin;
+      } catch (error) {}
+    }
   } else {
     if (isJavascript) windowState(window_)['initialJavascriptUrl'] = true;
     // A frame with no source has the initial empty document, whose address
@@ -933,6 +978,12 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   // it, so `document.activeElement` names that element.
   Object.defineProperty(window_, 'focus', {
     value: function focus() {
+      // A fenced frame follows the fenced focus rule; this hook answers true
+      // when it took the call.
+      var fencedFocus = windowState(window_)['fencedWindowFocus'] as (() => unknown) | undefined;
+      if (typeof fencedFocus === 'function' && fencedFocus() === true) {
+        return;
+      }
       var element = frame as unknown as { focus?: unknown };
       if (typeof element.focus === 'function') {
         (element.focus as () => void)();

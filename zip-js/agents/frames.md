@@ -48,6 +48,21 @@
   `srcdoc` source, and entries of `about:blank` or `about:srcdoc` survive the
   origin filter of an imported history.
 
+- A `<fencedframe>` is a frame element that loads the URL held by its
+  `config` (`zip-js/src/fenced_frame.ts`, `zip-js/src/fenced_frame.rs`):
+  `FencedFrameConfig(url)`
+  accepts a same-origin `http(s)` URL and the element keeps it, `config =
+  null` navigates to `about:blank`, and `contentWindow`/`contentDocument`
+  return `null` to the embedder. Its document runs in its own realm through
+  the normal frame loader (the remote dispatcher works there) and only the
+  harness `frameWindowFor` hook reaches its window for trusted actions. Each
+  fenced frame starts its own activation tree (`activationTree` in the window
+  state: `isActive`, `hasBeenActive`); an ordinary frame shares its parent's
+  tree. `navigator.userActivation` reads the tree, and script focus or
+  `window.focus()` crosses the fenced boundary only when the tree has
+  transient activation and the fenced frame element already has the focus;
+  crossing consumes the activation.
+
 - `load` is never fired from inside another `load`: `frame` counts the handlers
   that are running (`FIRING`) and sends the next one to a microtask, so a test
   that sets the source of a second frame inside its handler sees the outer one

@@ -478,6 +478,35 @@ if (typeof globalThis.HTMLMediaElement === 'function' && globalThis.HTMLMediaEle
       mediaElementSetSrcObject(this, value);
     },
   );
+  // A video element whose source is a live `MediaStream` reports the size of
+  // the first video track's source (the captured canvas of the loopback media
+  // model). Without a source the size is 0, as for an element with no metadata.
+  function mediaVideoTrackSource(element: MediaElementLike): unknown {
+    var record = mediaElementEnsure(element);
+    var stream = record.srcObject as { getVideoTracks?: () => unknown[] } | null;
+    if (!stream || typeof stream.getVideoTracks !== 'function') return null;
+    var tracks = stream.getVideoTracks();
+    var track = tracks && (tracks[0] as { _source?: unknown } | undefined);
+    return track && track._source !== undefined ? track._source : null;
+  }
+  mediaDefineAccessor(
+    'videoWidth',
+    function () {
+      var source = mediaVideoTrackSource(this) as { width?: unknown } | null;
+      var width = source === null ? 0 : Number(source.width);
+      return isFinite(width) && width > 0 ? width : 0;
+    },
+    function () {},
+  );
+  mediaDefineAccessor(
+    'videoHeight',
+    function () {
+      var source = mediaVideoTrackSource(this) as { height?: unknown } | null;
+      var height = source === null ? 0 : Number(source.height);
+      return isFinite(height) && height > 0 ? height : 0;
+    },
+    function () {},
+  );
   mediaDefineMethod('play', mediaElementPlay);
   mediaDefineMethod('pause', mediaElementPause);
   mediaDefineMethod('load', function (this: MediaElementLike) {

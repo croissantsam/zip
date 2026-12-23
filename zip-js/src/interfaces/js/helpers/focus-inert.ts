@@ -437,6 +437,15 @@ export function focus(this: El) {
   if (!isProgrammaticallyFocusable(this)) {
     return;
   }
+  // A script in a fenced frame cannot pull the focus across the fenced
+  // boundary without user activation.
+  var view_ = document.defaultView as Record<string, unknown> | null | undefined;
+  if (view_ !== null && view_ !== undefined) {
+    var fencedCheck = windowState(view_)['fencedFocusCheck'];
+    if (typeof fencedCheck === 'function' && (fencedCheck as () => unknown)() === false) {
+      return;
+    }
+  }
   focusElementCore(this);
 }
 

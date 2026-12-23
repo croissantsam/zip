@@ -121,6 +121,7 @@ export var NAMES = {
   dt: 'HTMLElement',
   em: 'HTMLElement',
   embed: 'HTMLEmbedElement',
+  fencedframe: 'HTMLFencedFrameElement',
   fieldset: 'HTMLFieldSetElement',
   figcaption: 'HTMLElement',
   figure: 'HTMLElement',

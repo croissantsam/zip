@@ -442,9 +442,7 @@ import { host as zipHost } from 'zip:host';
       }
       var record = fetchResponses.get(this);
       if (record === undefined) {
-        throw new TypeError(
-          "Failed to execute 'respondWith' on 'FetchEvent': Illegal invocation.",
-        );
+        throw new TypeError("Failed to execute 'respondWith' on 'FetchEvent': Illegal invocation.");
       }
       if (record.responded) {
         throw new TypeError(

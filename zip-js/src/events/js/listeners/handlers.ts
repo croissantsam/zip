@@ -16,10 +16,19 @@ export function contentHandler(target: unknown, type: string): HandlerFn | null 
   else name = 'on' + type;
   if (HANDLER_NAMES.indexOf(name) === -1) return null;
   if ((NO_HANDLER_LISTENER as Record<string, boolean>)[name] === true) return null;
-  // Only an element carries a content attribute; the document of the path
-  // has a `getAttribute` that refuses a document as its receiver.
+  // A window forwards the handler attributes of its body and frameset, as
+  // the HTML standard says; a script-set window handler is a listener.
   var targetRecord = target as NodeLike;
-  if (targetRecord.nodeType !== 1) return null;
+  if (targetRecord.nodeType !== 1) {
+    var view = target as { window?: unknown; document?: { body?: NodeLike | null } };
+    var body = view.document?.body;
+    if (view.window !== target) return null;
+    if (body && (body.localName === 'body' || body.localName === 'frameset')) {
+      var bodyHandler = attributeHandler(body, name);
+      if (bodyHandler !== null) return bodyHandler;
+    }
+    return recentAttributeHandler(name);
+  }
   var map = HANDLERS.get(target as object);
   if (map !== undefined && map.get(name) !== undefined) return null;
   if (typeof targetRecord.getAttribute !== 'function') return null;

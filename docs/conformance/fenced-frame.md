@@ -2,9 +2,9 @@
 
 [Back to the conformance index](README.md)
 
-9 test files: 4 pass, 5 fail, 0 skip, 0 not run. Remaining: 5 (0.0 % of all remaining).
+9 test files: 9 pass, 0 fail, 0 skip, 0 not run. Remaining: 0 (0.0 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -12,8 +12,8 @@ From `target/wpt.fenced-frame.results` (the last full area run). Each scope runs
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `fenced-frame/` | 9 | 4 | 5 | 0 |
-| **Total** | **9** | **4** | **5** | **0** |
+| `fenced-frame/` | 9 | 9 | 0 | 0 |
+| **Total** | **9** | **9** | **0** | **0** |
 
 ## Commands
 
