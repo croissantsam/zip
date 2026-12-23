@@ -452,21 +452,24 @@ sensor source, not a surface with null attributes.
   permissions-policy check from `zip-engine`; add the smallest page-state
   hook that proves it with a WPT case, and keep the brick boundaries.
 
-## Plan toward 100 %: phases 9–13
+## Continuation plan: proximity stays a recorded failure
 
-Added on 2026-12-23, after phases 5, 6 and 7 were merged. The goal is every
-`proximity/` test file passing: the three `.html` files of the record
+Added on 2026-12-23, after phases 5, 6 and 7 were merged, and revised after
+the decision to accept the two recorded failures. `proximity/` will not reach
+100 % at this pin. Do not edit `tests/wpt` and do not open an upstream WPT
+change for this area. The three `.html` files of the record
 (`ProximitySensor_insecure_context.html`, `ProximitySensor.https.html` and
-`ProximitySensor-iframe-access.https.html`) and the `.window.js` IDL test
-`idlharness.https.window.js`. The fresh `target/wpt.proximity.results` has
-2 pass (`ProximitySensor_insecure_context.html` and
-`idlharness.https.window.js`) and 2 fail (`ProximitySensor.https.html` and
-`ProximitySensor-iframe-access.https.html`). The two failures are the whole
-remaining gap.
+`ProximitySensor-iframe-access.https.html`) plus the `.window.js` IDL test
+`idlharness.https.window.js` stay as they are: 2 pass
+(`ProximitySensor_insecure_context.html`, `idlharness.https.window.js`) and
+2 fail (`ProximitySensor.https.html`,
+`ProximitySensor-iframe-access.https.html`).
 
-Read all of this section before starting. Phases 10 to 12 can run before the
-WPT fix, but the area cannot reach 100 % until phase 9 is merged upstream and
-the checkout moves to a revision that contains it.
+Keep both `fail` lines in `tests/zip-expectations/wpt.proximity.expectations`
+with their reason. The remaining phases are optional shared work on the
+Generic Sensor runtime in `zip-js` and the harness, gated by the sibling
+sensor areas. They must not change the proximity expectation file unless a
+future pin already fixes the tests.
 
 ### What blocks 100 % at this pin
 
@@ -519,38 +522,14 @@ Checked against `tests/wpt` at pin `3d7a5a5` and against WPT `master` on
    which is not a reliable cross-origin input; the child realm needs the
    inherited policy from the frame load.
 
-### Phase 9 — repair the upstream proximity tests (blocking)
+### Phase 9 — closed: no upstream test repair
 
-No edit under `tests/wpt`. Work in a branch or fork of
-`web-platform-tests/wpt` and open a pull request. Do not commit the patch into
-`tests/wpt`.
-
-- Update `proximity/ProximitySensor.https.html` to the current helper:
-  define `kSensorData = {sensorName: 'ProximitySensor', permissionName:
-  'proximity', testDriverName: 'proximity', permissionsPolicyNames:
-  ['proximity-sensor']}` and a `kReadings` with object readings
-  `{distance: 1.12345, max: 2.12345, near: true}` (and the expected readings
-  the spec and WPT agree on), then call
-  `runGenericSensorTests(kSensorData, kReadings)`. Remove the undefined
-  `verifyProximitySensorReading` argument.
-- Update `proximity/ProximitySensor-iframe-access.https.html` to load
-  `testdriver.js?feature=bidi`, `testdriver-vendor.js` and a shared
-  `resources/sensor-data.js` (or inline `kSensorData` and `kReadings`), then
-  call `run_generic_sensor_iframe_tests(kSensorData, kReadings)`.
-- Add `ProximitySensor: ['proximity-sensor']` to
-  `generic-sensor/generic-sensor-permissions-policy-test.sub.js` and fix
-  `get_sensor_reading_properties` for `ProximitySensor` to return
-  `['distance', 'max', 'near']`.
-- Decide with the WPT run whether the expected readings keep the raw values
-  or the rounded values. Keep Zip aligned with the merged upstream test; do
-  not add a Zip-only tolerance.
-- Gate: the upstream pull request is merged and its CI is green; the pinned
-  checkout contains the merged revision. Until then, record the blocker in
-  `docs/conformance/gaps.md` and keep the two `fail` lines in
-  `tests/zip-expectations/wpt.proximity.expectations` with the exact missing
-  upstream fix. If upstream does not accept the patch, 100 % is unreachable
-  under §16 without editing a suite test; stop and report that limit instead
-  of adding a bypass.
+Decision: proximity stays a recorded failure at pin `3d7a5a5`. Do not patch
+`tests/wpt`, do not open a WPT pull request for these two files, and do not
+fake a passing state in `test_driver` or `zip-js`. The blocker is recorded in
+`tests/zip-expectations/wpt.proximity.expectations` and
+`docs/conformance/gaps.md`. Revisit only if a later pin already carries the
+upstream fix.
 
 ### Phase 10 — the frame driver and cross-origin sensor frames
 
@@ -575,7 +554,7 @@ included.
 - Gate: run `accelerometer/Accelerometer-iframe-access.https.html` (its
   sibling file already calls the new object-signature helper) with
   `--details` and confirm its tests register and its messages reach the page;
-  this is the bridge gate before the proximity pin moves. Run the
+  this is the bridge gate for the shared sensor runtime. Run the
   `generic-sensor/` scope and confirm it stays 3 pass. Do not change the
   accelerometer expectation or record page unless its whole area run moves.
 
@@ -599,63 +578,64 @@ Implement the two frame rules the iframe test checks.
   crash.
 - Gate: `accelerometer/Accelerometer-iframe-access.https.html` (same helper,
   same focus and policy paths) reports improving tests, and the proximity
-  iframe file after phase 9 moves from 0 registered tests to its real count.
-  Also keep `accelerometer/Accelerometer.https.html` at 20/20 and the two fast
-  suites green.
+  iframe file unchanged. Also keep `accelerometer/Accelerometer.https.html` at
+  20/20, the proximity baseline at 2 pass / 2 fail and the two fast suites
+  green.
 
 ### Phase 12 — ProximitySensor reading semantics
 
 - Transform proximity readings as the spec states: keys `distance`, `max` and
   boolean `near`; accept the WebDriver object shape the updated helper sends.
   Apply one-decimal rounding only where the sensor tests require it
-  (Accelerometer expects `1.1`); keep the precision the merged Proximity test
-  expects.
+  (Accelerometer expects `1.1`); the pinned proximity file cannot run, so follow
+  the spec and record any precision ambiguity in `docs/conformance/gaps.md`.
 - Keep `distance` and `near` `null` until a reading exists.
-- Gate: after phase 9's pin, `proximity/ProximitySensor.https.html` passes all
-  its subtests with `--details`; `generic-sensor/` and
-  `accelerometer/Accelerometer.https.html` stay green. If a proximity reading
-  rule has no pinned case and no sibling case, record it in
-  `docs/conformance/gaps.md` instead of inventing one.
+- Gate: `accelerometer/Accelerometer.https.html`, `generic-sensor/` and
+  `accelerometer/Accelerometer-iframe-access.https.html` stay green. Proximity
+  reading semantics have no runnable pinned case at this pin, so keep the code
+  spec-aligned and record untested proximity details in
+  `docs/conformance/gaps.md` instead of inventing a case.
 
-### Phase 13 — record and close proximity
+### Phase 13 — keep the record honest
 
 - Run the whole `proximity` scope with `--details` and compare with
-  `tests/zip-expectations/wpt.proximity.expectations --complete`. Remove the
-  remaining `fail` lines only when the files pass whole; keep any failure with
-  its real reason and count.
+  `tests/zip-expectations/wpt.proximity.expectations --complete`. Keep both
+  `fail` lines with their reason; remove them only if a later pin makes the
+  files pass whole.
 - Regenerate `docs/conformance/proximity.md` with
-  `tests/tools/conformance-pages.py`, update the global table in
-  `docs/conformance/README.md` only if the whole-suite score moves, and record
-  the new numbers in the report. Fix the summary line of the proximity page
-  from the same run if it disagrees with the table.
-- Update `docs/conformance/gaps.md`: remove the upstream signature blocker,
-  keep the limits that remain (no hardware proximity source outside the
-  harness, no permission prompt, no worker exposure; the virtual sensor is
-  test-driver state). Update the `zip-js` topic file for the sensor runtime
-  and `tests/tools/wpt-harness/AGENTS.md` for the frame driver commands.
+  `tests/tools/conformance-pages.py` after any run that moves numbers, update
+  the global table in `docs/conformance/README.md` only if the whole-suite
+  score moves, and record the numbers in the report. Fix the summary line of
+  the proximity page from the same run if it disagrees with the table.
+- Keep `docs/conformance/gaps.md` stating that the pinned upstream files call
+  the old string signature, that the harness and engine work is shared with
+  the sibling sensor areas, and that proximity stays a recorded failure at
+  this pin. Update the `zip-js` topic file for any sensor runtime change and
+  `tests/tools/wpt-harness/AGENTS.md` for new frame driver commands.
 - Run `cargo fmt --all -- --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, the `zip-js`
-  `npm run verify`, the `proximity` scope compare and the two fast suites
+  `npm run verify`, the touched sibling scope compares and the two fast suites
   (`url/` and html5lib). Commit and push only validated work.
-- Done: 3 scored `.html` files pass, `idlharness.https.window.js` passes,
-  0 fail, 0 skip in the scope compare, and the record, expectations and gap
-  notes all match the fresh run.
+- Done: the proximity scope still reports 2 pass / 2 fail at this pin with the
+  same two accepted `fail` lines, and every number and gap note matches a
+  fresh run. 100 % remains out of reach unless a future WPT pin fixes the
+  tests.
 
 ### Work order
 
 | Step | Gate (run before and after) | Expected gain |
 |---|---|---|
-| 9. Upstream repair | upstream PR merged, new pin, `proximity` run registers tests | removes the `0 tests` crash, the true long pole |
+| 9. Upstream repair | closed: accepted recorded failure at this pin | none for proximity |
 | 10. Frame driver and cross-origin frame | `accelerometer/Accelerometer-iframe-access.https.html`, `generic-sensor/` | iframe handler messages and permissions work |
-| 11. Policy and focused frame | `accelerometer/Accelerometer.https.html` and its iframe file, then `proximity/ProximitySensor-iframe-access.https.html` | unfocused-frame suspension and allow policy |
-| 12. Proximity reading semantics | `proximity/ProximitySensor.https.html`, `accelerometer/Accelerometer.https.html` | distance/max/near values and precision |
-| 13. Record and close | full `proximity` scope compare `--complete`, workspace checks | 3/3 scored pass, 0 fail, 0 skip |
+| 11. Policy and focused frame | `accelerometer/Accelerometer.https.html` and its iframe file | unfocused-frame suspension and allow policy |
+| 12. Sensor reading semantics | `accelerometer/Accelerometer.https.html`, `generic-sensor/` | shared reading pipeline; proximity-specific rules stay untested |
+| 13. Keep the record | `proximity` scope compare `--complete`, workspace checks | proximity stays 2 pass / 2 fail, record honest |
 
 ### Risks
 
-- **Upstream is the long pole.** The pinned files and current `master` still
-  fail in every browser. Track the upstream PR; if it is not merged, the first
-  line of this plan is not achievable without violating the no-test-edit rule.
+- **Accepted failure.** `proximity/` stays at 2 pass / 2 fail at this pin.
+  Do not try to pass it by editing `tests/wpt`, upstream pull requests or a
+  test-only stub in the engine.
 - **Faking the frame bridge.** A permissive `message_test` or permission stub
   that resolves everything would hide missing cross-origin or focus support
   and could break `accelerometer/` or `generic-sensor/`. Keep every command
@@ -664,8 +644,8 @@ Implement the two frame rules the iframe test checks.
   permission and virtual sensor type stay `proximity`. Do not rename all
   three together.
 - **Rounding mismatch.** Object readings and the generic rounder can conflict
-  with the proximity expectations. Resolve it with the merged WPT case, not
-  with a special tolerance in the engine.
+  with the proximity expectations. Keep the spec rule and record the gap; do
+  not add a special tolerance in the engine.
 - **Stale record arithmetic.** The proximity summary line and table do not
   agree today. Take the phase 13 numbers from the fresh run before changing
   the page or the global table.
