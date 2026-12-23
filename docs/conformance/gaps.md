@@ -150,11 +150,22 @@ Zip is in development. These gaps are work in progress, not technical debt.
   `take_color_picker_requests`, `take_color_picker_dismissals` and
   `complete_color_picker`. `zip-ffi` exposes the request, dismissal and
   completion calls, and the Swift shell serves a request with
-  `NSColorSampler` and converts the picked color to sRGB `#rrggbb`. The
-  headless harness and CLI have no picker, so a request stays pending until
-  its signal aborts. The shell does not run page scripts during navigation
-  yet, so the sampler path is not reachable from a loaded page and the 3
-  `eyedropper/manual/` cases stay manual skips.
+  `NSColorSampler` and converts the picked color to sRGB `#rrggbb`.
+  `Page::color_picker_host` returns a shared `ColorPickerHost` handle for the
+  same bounded queue, so the harness can answer a request while a realm is
+  open. The harness drives the 3 `eyedropper/manual/` pages with trusted
+  clicks and a headless picker that reads the page background color at the
+  target box; the page's own PASS/FAIL marker decides the result, and all 3
+  pass in the suite run (they carry no testharness script, so the recorded
+  test-file score still counts only the abort-signal page). The headless
+  sampler reads layout and computed style, not screen pixels: it proves the
+  page API, activation, request, completion and `#rrggbb` formatting path,
+  but not the macOS `NSColorSampler`, the P3-to-sRGB conversion on a
+  wide-gamut display (`eye-dropper-srgb.tentative.html`), or the repeated-open
+  freeze regression. The shell does not run page scripts during navigation
+  yet, so the real sampler path is not reachable from a loaded page; those
+  checks stay manual. A request in a suite page without the manual driver
+  still stays pending until its signal aborts.
 
 - Region Capture has only `CropTarget` and its static `fromElement`
   (`mediacapture-region/`). `fromElement` accepts any `Element` of the realm

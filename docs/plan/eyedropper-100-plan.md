@@ -22,7 +22,17 @@ expected.
 
 ## Status
 
-Not started. Recorded on 2026-12-23 at pin
+**Done on 2026-12-23** at pin `3d7a5a5ccb0373abe7072dab20be08072ac99753`.
+The fresh `tests/tools/run-subdir.sh eyedropper` run reports **5 files, 5
+pass, 0 fail, 0 skip; 14 tests, 14 passed**: the two automated files stay
+green and the three manual pages pass through the driver. The expectation
+file holds only its header, the area page table shows `eyedropper/manual` 3
+pass and total 4 pass, 0 fail, 0 skip, and the recorded in-scope summary stays
+`1 test files: 1 pass` because the three manual pages carry no testharness
+script (the scope rule in `docs/conformance/README.md` excludes them). The
+real `NSColorSampler` and P3 checks stay manual in `gaps.md`.
+
+Baseline recorded on 2026-12-23 at pin
 `3d7a5a5ccb0373abe7072dab20be08072ac99753` from a fresh
 `tests/tools/run-subdir.sh eyedropper` run:
 
@@ -47,10 +57,12 @@ are skips. The remaining gap is those three files.
 
 ## What 100 % means
 
-- The four scored `.html` test files of the area pass whole: the existing
-  abort-signal file and the three `eyedropper/manual/` pages. The area page
-  then reads `4 test files: 4 pass, 0 fail, 0 skip, 0 not run`, and the
-  expectation file holds no line for them.
+- The four `.html` test files of the area pass whole in the results: the
+  existing abort-signal file and the three `eyedropper/manual/` pages. The
+  area subfolder table then reads 4 pass, 0 fail, 0 skip, and the expectation
+  file holds no line for them. The recorded in-scope summary still reads
+  `1 test files: 1 pass` because the scope rule excludes files with no
+  `testharness` script and no reftest link.
   - `eye-dropper.tentative.html`: the page reports PASS when the picked
     `sRGBHex` is near `#ff0000` (`red >= 0xC0`, `green <= 0x3F`,
     `blue <= 0x3F`).
@@ -212,9 +224,10 @@ Missing:
 7. **The record changes only after the real run.** The three skip lines go
    from `tests/zip-expectations/wpt.eyedropper.expectations` only when the
    fresh run reports `pass` for each file. `docs/conformance/eyedropper.md`
-   and the global table in `docs/conformance/README.md` are regenerated from
-   the run with `tests/tools/conformance-pages.py`; no number is written by
-   hand.
+   is regenerated from the run with `tests/tools/conformance-pages.py`; the
+   recorded in-scope summary and the global table do not move, because the
+   scope rule excludes files with no testharness script and no reftest link.
+   No number is written by hand.
 8. **Honest limits stay written down.**
    - `docs/conformance/gaps.md`: the headless harness sampler reads layout
      and computed style, not screen pixels; the real `NSColorSampler`, the
@@ -320,9 +333,9 @@ No behaviour change. Only honest numbers and the facts the phases depend on.
   `docs/conformance/eyedropper.md` (and any other page that moves) with
   `tests/tools/conformance-pages.py`, and update the global table in
   `docs/conformance/README.md` with the numbers from that run. Expect the
-  area summary to read `4 test files: 4 pass, 0 fail, 0 skip, 0 not run`
-  and the subfolder table to show `eyedropper/` 1 pass and
-  `eyedropper/manual` 3 pass.
+  subfolder table to show `eyedropper/` 1 pass and `eyedropper/manual` 3
+  pass with total 4 pass, 0 fail, 0 skip; the in-scope summary stays
+  `1 test files: 1 pass`.
 - Update the docs that own the invariants:
   - `docs/conformance/gaps.md`: replace the current "the 3
     `eyedropper/manual/` cases stay manual skips" sentence with the real
@@ -409,10 +422,12 @@ fast suites stay green before every commit.
   Do not describe the area as covering `NSColorSampler`, wide-gamut
   conversion or the macOS freeze. Keep those in `gaps.md` and verify them by
   hand when the shell runs page scripts.
-- **Scoring change.** Turning three skips into passes moves the area and
-  global tables. Regenerate the pages with `conformance-pages.py` from the
-  fresh run, update the expectation file in the same change, and never edit
-  a number by hand.
+- **Scoring change.** Turning three skips into passes moves the area
+  subfolder table and removes the expectation lines; the in-scope summary and
+  the global table stay unchanged because those pages carry no testharness
+  script. Regenerate the area page with `conformance-pages.py` from the fresh
+  run, update the expectation file in the same change, and never edit a
+  number by hand.
 - **Unrelated uncommitted work.** The workspace holds an unrelated
   `docs/plan/webrtc-identity-plan.md` change. Stage only the files of this
   plan's work.
@@ -425,9 +440,9 @@ fast suites stay green before every commit.
   `eye-dropper-abort-signal.tentative.https.html` stays 2/2 with harness
   status 0.
 - `tests/zip-expectations/wpt.eyedropper.expectations` has no line for the
-  manual files; `docs/conformance/eyedropper.md` and the global table in
-  `docs/conformance/README.md` carry the numbers from the fresh run
-  (`4 test files: 4 pass, 0 fail, 0 skip, 0 not run`).
+  manual files; `docs/conformance/eyedropper.md` carries the numbers from the
+  fresh run (subfolder table 4 pass, 0 fail, 0 skip; the recorded in-scope
+  summary stays `1 test files: 1 pass`).
 - The `ColorPickerHost` handle and the shared queue invariant are documented
   in the owning `zip-engine` topic doc; the manual-page driver contract,
   its bounds and its scope are in `tests/tools/wpt-harness/AGENTS.md`;

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::runner::decode::decode_document;
+use crate::runner::manual::manual_driver;
 use crate::runner::scripts::{run_scripts, run_scripts_with};
 use crate::runner::support::combined_header;
 use crate::runner::variants::html_variants;
@@ -489,8 +490,12 @@ pub(super) fn run_html(
 /// A file whose name carries `.https.` runs from the HTTPS listener, with the
 /// secure scheme that its tests read from `self.location.protocol` and from
 /// `get_host_info()`.
+///
+/// A driven `EyeDropper` manual page also runs from the HTTPS listener: the
+/// interface is `[SecureContext]`, so the page needs a trustworthy origin to
+/// reach it, as it does on the local HTTPS server of WPT.
 pub(super) fn page_origin(server: &Server, path: &str) -> String {
-    if path.contains(".https.") {
+    if path.contains(".https.") || manual_driver(path).is_some() {
         server.https_origin()
     } else {
         server.origin()

@@ -83,7 +83,10 @@ runs promise jobs between steps and page network work advances.
   checkout ships an empty `testdriver-vendor.js`, so every command throws. After
   the scripts and before any test body runs, the harness fills the cookie
   commands: `delete_all_cookies`, `get_all_cookies` and `get_named_cookie`, over
-  `document.cookie`. It also fills `send_keys`, which inserts each character at
+  `document.cookie`. It also fills `get_global_privacy_control` and
+  `set_global_privacy_control`, which read and write the GPC value through the
+  `globalPrivacyControl` and `setGlobalPrivacyControl` functions of the window
+  state, and resolves with `{gpc: <boolean>}`. It also fills `send_keys`, which inserts each character at
   the caret of the control and fires `keydown`, `keypress`, `beforeinput`,
   `input` and `keyup` (Escape, modifier keys and Tab send no `keypress`), and
   `click`, which focuses a focusable target and runs its activation; the
@@ -178,9 +181,12 @@ runs promise jobs between steps and page network work advances.
   `__zipTrustEvent`, because the input pipeline of a browser makes them trusted
   and a trusted wheel or touch event becomes non-cancelable when a passive
   listener sits on its event path. A wheel source sends `mousewheel` and then
-  `wheel` at the element under the point, and a pointer source whose
+  `wheel` at the element under the point, and a pointer   source whose
   `pointerType` is `touch` sends `touchstart`, `touchmove` and `touchend`
-  beside the pointer and mouse events. `test_driver.click` sends a trusted
+  beside the pointer and mouse events. A pointer event (`pointermove`,
+  `pointerdown`, `pointerup`) is built with the realm's `PointerEvent` class
+  when it has one, so the page sees a pointer event and not only a `MouseEvent`
+  with a pointer type name. `test_driver.click` sends a trusted
   press and release (`pointerdown`, `mousedown`, `pointerup`, `mouseup`) before
   the activation behavior of the element.
 - A page that declared no test yet is not finished while a callback is queued
@@ -192,6 +198,21 @@ runs promise jobs between steps and page network work advances.
 - A `*-manual.html` file, or a document with `<meta name=flags
   content=...interact...>`, waits for a person, so it is a skip with the reason
   `manual test: needs a user` and never a failure.
+- The 3 pages under `eyedropper/manual/` are driven even though they load no
+  `testharness.js`. `src/runner/manual.rs` names those 3 paths explicitly and
+  supplies the user's two actions: a trusted click on `#color` that sets and
+  consumes transient activation the way the click bridge does, and a headless
+  host picker from `Page::color_picker_host` that answers the request with the
+  page background color at the target box (`#canvas` or the next `.swatch`) as
+  `#rrggbb`. The page's own `span.passed` / `span.failed` marker decides the
+  result, one test per page: PASS records a pass, FAIL records a failure with
+  the page text, and no marker within 32 picks is a failure. The pages run
+  from the HTTPS listener because `EyeDropper` is `[SecureContext]`. The
+  driver is off for every other page, so a testharness page that opens a
+  picker still sees a request pending until its signal aborts; every other
+  page without `testharness.js` stays the `not a testharness test` skip. The
+  headless picker reads computed style, not screen pixels, so it does not
+  cover the real `NSColorSampler`.
 - A document under `accessibility/crashtests/` has no testharness, so it runs
   in crashtest mode instead of the `not a testharness test` skip. It passes
   when its scripts ran with no reported error and the `test-wait` class left

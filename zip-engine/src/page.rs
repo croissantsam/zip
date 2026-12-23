@@ -18,7 +18,9 @@ use crate::frame::FrameDocuments;
 use crate::history::{HistoryEntry, SessionHistory};
 use crate::ids::{ContextId, PageId};
 use crate::navigation::{LoadedDocument, ResourceCache};
-use crate::window_host::{FormSubmission, WindowBridge, WindowRequest, WindowSlot};
+use crate::window_host::{
+    ColorPickerHost, FormSubmission, WindowBridge, WindowRequest, WindowSlot,
+};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
@@ -94,6 +96,7 @@ pub struct Page {
     pub(crate) reload_receiver: Option<PendingReload>,
     pub(crate) blobs: BlobStore,
     pub(crate) window_host: Option<Arc<WindowBridge>>,
+    pub(crate) color_picker: ColorPickerHost,
     pub(crate) window_requests: Vec<WindowRequest>,
     pub(crate) form_submissions: Vec<FormSubmission>,
     pub(crate) windows: Vec<WindowSlot>,

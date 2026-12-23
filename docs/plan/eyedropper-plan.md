@@ -2,6 +2,11 @@
 
 ## Status
 
+**Closed on 2026-12-23.** The continuation
+[`eyedropper-100-plan.md`](eyedropper-100-plan.md) drives the three
+`eyedropper/manual/` pages to pass in the harness; no work remains in this
+plan.
+
 Done on 2026-12-22 at pin `3d7a5a5`: phases 0 to 2. `EyeDropper` exists in
 secure page realms with `open()`, transient user activation checks, abort
 handling and a pending host request. `idlharness.https.window.js` passes 9/9,

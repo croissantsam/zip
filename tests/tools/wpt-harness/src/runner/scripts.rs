@@ -4,6 +4,7 @@ use super::*;
 use crate::runner::classify::{classify, classify_crashtest};
 use crate::runner::document::LiveInput;
 use crate::runner::document::page_origin;
+use crate::runner::manual::{manual_driver, run_manual_page};
 use crate::runner::realm::{evaluate, run_realm};
 use crate::runner::resources::frame_source;
 use crate::runner::resources::script_source;
@@ -87,9 +88,13 @@ pub(super) fn run_scripts_with(
     let crashtest = harness.is_none()
         && (path.starts_with("accessibility/crashtests/")
             || path == "webtransport/bidirectional-cancel-crash.https.html");
+    // A driven manual page has no testharness: it reports PASS or FAIL in its
+    // own DOM and the driver supplies the clicks and the host color picker.
+    let manual = harness.is_none().then(|| manual_driver(path)).flatten();
     let harness = match harness {
         Some(text) => text,
         None if crashtest => String::new(),
+        None if manual.is_some() => String::new(),
         None => return skipped(path, "not a testharness test"),
     };
 
@@ -167,6 +172,7 @@ pub(super) fn run_scripts_with(
         }
         script_source(&script_origin, &base, request, &script_network)
     })));
+    let picker = page.color_picker_host();
     let mut realm = match page.open_script_realm() {
         Ok(realm) => realm,
         Err(error) => return failure(path, format!("cannot open a script realm: {error}")),
@@ -252,6 +258,15 @@ pub(super) fn run_scripts_with(
         if let Err(error) = realm.eval(&source) {
             return failure(path, format!("cannot note the document source: {error}"));
         }
+    }
+    if let Some(driver) = manual {
+        let LiveInput::Html(html) = &input else {
+            return failure(path, "the manual page is not an HTML document".to_owned());
+        };
+        let deadline = Instant::now() + file_time_limit();
+        let outcome = run_manual_page(&mut realm, path, driver, &picker, html, deadline);
+        drop(realm);
+        return outcome;
     }
     // A script can loop forever, such as a custom element constructor that
     // rebuilds the tree it walks. A watchdog thread stops the script when the

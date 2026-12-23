@@ -130,8 +130,13 @@ part of the embedding API yet. DOM documents stay private to pages.
   open requests to the host; `Page::complete_color_picker` answers one with a
   `#rrggbb` value or `None` for a dismissal, and the realm pump delivers it to
   the page promise. `Page::take_color_picker_dismissals` gives the aborted
-  requests to the host. A host with no picker leaves the request pending until
-  the signal aborts. The engine shares no screen-sampling code.
+  requests to the host. The queue belongs to the `Page` and is shared with the
+  realm bridge and the cloneable `ColorPickerHost` handle from
+  `Page::color_picker_host`, so a host that drives a realm on the same thread
+  can take a request and complete it while the realm holds the page; the
+  handle carries only identifiers and `#rrggbb` strings. A host with no picker
+  leaves the request pending until the signal aborts. The engine shares no
+  screen-sampling code.
 - `Page::reload` prepares the entry URL again through `prepare_navigation`, so
   it reloads `about:blank`, a `data:text/html` address and a `blob:` address the
   page still holds at once. An `http:` or `https:` reload starts one worker
@@ -179,6 +184,9 @@ part of the embedding API yet. DOM documents stay private to pages.
   network rejects every request. `HttpNetwork::fetch_frame` and its
   `SharedNetwork` twin send one request with the client of the page and return
   the raw response, so a frame navigation shares the cookie jar of the page.
+  `HttpNetwork::set_global_privacy_control(true)` (the `Network` trait method)
+  makes every request it starts send `Sec-GPC: 1`, unless the page already set
+  that header; script, frame and frame-submission requests add it too.
 - The `zip-layout` crate keeps the `body` box and its block children. Width, height,
   `margin-*` and `padding-*` come from the cascade when they are pixel lengths;
   otherwise the body is inset by 8px and as wide as the viewport leaves, and a
