@@ -306,27 +306,61 @@
     }
     return popup;
   }
+  // Opens a normal URL as a popup frame document: the window has its own
+  // realm, bounds and screen state, as a popup window has in a browser.
+  function openPopupFrame(url, features, opener) {
+    var text = url === undefined || url === null ? '' : String(url).trim();
+    if (text === '' || /^(javascript:|about:|data:|blob:)/i.test(text)) return null;
+    var openerWindow = opener === null || opener === undefined ? globalThis : opener;
+    var ownerDocument = null;
+    try { ownerDocument = openerWindow.document; } catch (error) {}
+    if (ownerDocument === null || ownerDocument === undefined) {
+      try { ownerDocument = globalThis.document; } catch (error) {}
+    }
+    if (ownerDocument === null || ownerDocument === undefined) return null;
+    var openerBase = '';
+    try {
+      openerBase = openerWindow.location && openerWindow.location.href
+        ? String(openerWindow.location.href) : '';
+    } catch (error) {}
+    var pageBase = '';
+    try {
+      pageBase = globalThis.location && globalThis.location.href
+        ? String(globalThis.location.href) : '';
+    } catch (error) {}
+    var absolute = text;
+    var bases = [openerBase, pageBase];
+    for (var index = 0; index < bases.length; index += 1) {
+      if (!bases[index]) continue;
+      try {
+        absolute = new URL(text, bases[index]).href;
+        break;
+      } catch (error) {}
+    }
+    try {
+      var frame = ownerDocument.createElement('iframe');
+      frame.__zipPopupOpener = openerWindow;
+      frame.__zipPopupFeatures = features === undefined || features === null ? '' : String(features);
+      frame.style.display = 'none';
+      frame.src = absolute;
+      var host = ownerDocument.body || ownerDocument.documentElement;
+      host.appendChild(frame);
+      return frame.contentWindow || frame;
+    } catch (error) {
+      return null;
+    }
+  }
+  // A frame realm opens its popups through the same hook.
+  windowState(globalThis).openPopupWindow = function (url, features, opener) {
+    return openPopupFrame(url, features, opener);
+  };
   globalThis.open = function open(url, target, features, rel) {
     if (rel !== undefined && rel !== null && nativeWindowOpen !== null) {
       return openLinkPopup(url, rel);
     }
     if (url !== undefined && url !== null) {
-      var text = String(url).trim();
-      if (!/^javascript:/i.test(text) && !/^about:/i.test(text) &&
-          !/^data:/i.test(text) && !/^blob:/i.test(text)) {
-        try {
-          var base = globalThis.document &&
-            (globalThis.document.URL || globalThis.document.baseURI);
-          var absolute = new URL(text, base || 'http://localhost/').href;
-          var frame = globalThis.document.createElement('iframe');
-          frame.__zipPopupOpener = globalThis;
-          frame.style.display = 'none';
-          frame.src = absolute;
-          var host = globalThis.document.body || globalThis.document.documentElement;
-          host.appendChild(frame);
-          return frame.contentWindow || frame;
-        } catch (error) {}
-      }
+      var popup = openPopupFrame(url, features, globalThis);
+      if (popup !== null) return popup;
     }
     if (nativeWindowOpen !== null) {
       return nativeWindowOpen.apply(globalThis, arguments);
@@ -729,8 +763,12 @@
   // Gives the page transient user activation, as an activation-triggering
   // input event does in a browser. The engine reads this flag in
   // `requestFullscreen()` and in a frame load.
+  function activateTransientlyIn(target) {
+    var window_ = target === null || target === undefined ? globalThis : target;
+    windowState(window_).userActivationActive = true;
+  }
   function activateTransiently() {
-    windowState(globalThis).userActivationActive = true;
+    activateTransientlyIn(globalThis);
   }
 
   // Fires one synthetic event that carries the key or the inserted text.
@@ -903,9 +941,17 @@
       bubbles: true, cancelable: true, composed: true,
       clientX: x, clientY: y, button: button, buttons: buttons
     };
-    if (viewRealm.window === viewRealm) init.view = viewRealm;
-    if (typeof viewRealm.MouseEvent === 'function') {
-      try { return trusted(new viewRealm.MouseEvent(type, init)); } catch (error) {}
+    if (realm !== null && realm !== undefined && realm.window === realm) init.view = realm;
+    // A pointer event of the agent is a PointerEvent, so the page can read
+    // its pointer fields and check it with `instanceof PointerEvent`.
+    var constructor = null;
+    if (type.indexOf('pointer') === 0 && typeof viewRealm.PointerEvent === 'function') {
+      constructor = viewRealm.PointerEvent;
+    } else if (typeof viewRealm.MouseEvent === 'function') {
+      constructor = viewRealm.MouseEvent;
+    }
+    if (constructor !== null) {
+      try { return trusted(new constructor(type, init)); } catch (error) {}
     }
     return trusted(new HarnessEvent(type, {bubbles: true, cancelable: true}));
   }
@@ -1474,6 +1520,19 @@
       // relative URL resolves against the document a browser would see.
       var base = origin || 'http://127.0.0.1';
       state.origin = base;
+      // The headless host has two 1024x768 screens side by side; the window
+      // management surface reads this list to answer screen queries.
+      var screenState = windowState(globalThis);
+      if (!Array.isArray(screenState.windowScreens) || screenState.windowScreens.length === 0) {
+        screenState.windowScreens = [
+          { id: 1, label: 'Screen 1', left: 0, top: 0, width: 1024, height: 768,
+            availLeft: 0, availTop: 0, availWidth: 1024, availHeight: 768,
+            isPrimary: true, isInternal: false, devicePixelRatio: 1 },
+          { id: 2, label: 'Screen 2', left: 1024, top: 0, width: 1024, height: 768,
+            availLeft: 1024, availTop: 0, availWidth: 1024, availHeight: 768,
+            isPrimary: false, isInternal: false, devicePixelRatio: 1 }
+        ];
+      }
       var scheme = base.split('//')[0];
       var host = base.split('//')[1];
       var colon = host.indexOf(':');
@@ -2831,7 +2890,16 @@
                 target = pointHit;
               }
             }
-            activateTransiently();
+            var elementWindow = globalThis;
+            try {
+              var ownerDoc = target.ownerDocument;
+              var targetView = ownerDoc && ownerDoc.defaultView;
+              if (targetView !== null && targetView !== undefined &&
+                  typeof targetView === 'object') {
+                elementWindow = targetView;
+              }
+            } catch (error) {}
+            activateTransientlyIn(elementWindow);
             if (target.nodeType === 1) {
               var focusable = target.localName === 'input' ||
                 target.localName === 'textarea' ||

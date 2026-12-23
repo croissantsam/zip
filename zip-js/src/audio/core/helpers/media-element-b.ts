@@ -51,6 +51,26 @@ export function mediaElementSetSrcObject(element: MediaElementLike, value: unkno
       mediaElementSchedulePlay(element, record);
     }
     mediaElementResolvePlay(record, true);
+    // A stream with a live track loads its metadata on a task, after the
+    // page has had a chance to set its event handler.
+    var token = record.loadToken;
+    setTimeout(function () {
+      if (token !== record.loadToken || record.srcObject === null) {
+        return;
+      }
+      var timeline = [
+        'loadedmetadata',
+        'durationchange',
+        'loadeddata',
+        'canplay',
+        'canplaythrough',
+      ];
+      for (var index = 0; index < timeline.length; ++index) {
+        try {
+          element.dispatchEvent(new Event(timeline[index]!));
+        } catch (error) {}
+      }
+    }, 0);
   } else {
     record.loaded = false;
     record.channels = 0;

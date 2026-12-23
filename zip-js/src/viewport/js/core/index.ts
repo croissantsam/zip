@@ -8,6 +8,7 @@ import { initialScaleOf, parseMetaViewport } from '../../../shared/meta-viewport
 import { setViewportSize, viewportOf } from '../../../shared/viewport';
 import { Viewport, VisualViewport, createViewport, createVisualViewport } from './viewport';
 import { defineReplaceable } from '../../../shared/replaceable';
+import { screensFor } from '../../../shared/window-management';
 
 // Reads the `content` of the first `<meta name="viewport">` in the document.
 function metaViewportContent(): string | null {
@@ -123,7 +124,25 @@ function install(): void {
   var screenObject = Object.create(Screen.prototype) as Record<string, unknown>;
   screenObject['availLeft'] = 0;
   screenObject['availTop'] = 0;
-  screenObject['isExtended'] = false;
+  // A host with two or more screens is an extended desktop.
+  Object.defineProperty(screenObject, 'isExtended', {
+    get: function (): boolean {
+      return screensFor(globalThis).length > 1;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+  var screenHandlers: Record<string, unknown> = {};
+  Object.defineProperty(screenObject, 'onchange', {
+    get: function (): unknown {
+      return typeof screenHandlers['change'] === 'function' ? screenHandlers['change'] : null;
+    },
+    set: function (value: unknown): void {
+      screenHandlers['change'] = typeof value === 'function' ? value : null;
+    },
+    enumerable: true,
+    configurable: true,
+  });
   var orientationObject: Record<string, unknown> = {
     addEventListener: function () {},
     removeEventListener: function () {},

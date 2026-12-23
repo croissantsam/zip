@@ -1,5 +1,11 @@
 import { Document } from './document-class';
 import { windowState } from '../../../../shared/window-state';
+import {
+  enterFullscreen,
+  exitFullscreen,
+  screenIdOf,
+  screensFor,
+} from '../../../../shared/window-management';
 
 // The fullscreen element of each document object; an absent key is `null`.
 var FULLSCREEN = new WeakMap<object, Element>();
@@ -74,6 +80,7 @@ export function installFullscreen(): void {
         void Promise.resolve().then(function () {
           PENDING.set(key, false);
           FULLSCREEN.delete(key);
+          exitFullscreen(globalThis);
           notify(target);
           resolve(undefined);
         });
@@ -83,7 +90,7 @@ export function installFullscreen(): void {
     configurable: true,
   });
   Object.defineProperty(Element.prototype, 'requestFullscreen', {
-    value: function (this: Element) {
+    value: function (this: Element, options?: unknown) {
       var element = this;
       if (element === null || typeof element !== 'object' || element.nodeType !== 1) {
         return Promise.reject(new TypeError('Illegal invocation'));
@@ -105,12 +112,33 @@ export function installFullscreen(): void {
           new DOMException('The request needs a user gesture', 'NotAllowedError'),
         );
       }
+      // `FullscreenOptions.screen` moves the window to that screen for the
+      // fullscreen lifetime. A screen outside the host list is a TypeError.
+      var targetScreenId: number | null = null;
+      if (options !== null && options !== undefined && typeof options === 'object') {
+        var requested = (options as { screen?: unknown }).screen;
+        if (requested !== undefined && requested !== null) {
+          var requestedId = screenIdOf(requested);
+          var screens = screensFor(globalThis);
+          var known = false;
+          for (var screenIndex = 0; screenIndex < screens.length; screenIndex += 1) {
+            if (screens[screenIndex]!.id === requestedId) known = true;
+          }
+          if (requestedId === null || !known) {
+            return Promise.reject(new TypeError('The screen is not a screen of this device'));
+          }
+          targetScreenId = requestedId;
+        }
+      }
       windowState(globalThis)['userActivationActive'] = false;
       PENDING.set(key, true);
       return new Promise(function (resolve) {
         void Promise.resolve().then(function () {
           PENDING.set(key, false);
           FULLSCREEN.set(key, element);
+          if (targetScreenId !== null) {
+            enterFullscreen(globalThis, targetScreenId);
+          }
           notify(element);
           resolve(undefined);
         });

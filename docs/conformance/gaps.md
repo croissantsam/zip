@@ -435,6 +435,19 @@ Zip is in development. These gaps are work in progress, not technical debt.
   `luminance` object, and no `ScreenLuminance` interface, because the pinned
   `media-capabilities.idl` asks for no such member.
 
+- `window-management/` passes its five document files and its script test
+  against a virtual headless desktop, not real monitors. The harness reports
+  two fixed 1024×768 screens side by side (`(0,0)` and `(1024,0)`), places
+  popups in hidden frame documents from the `window.open` feature string, and
+  answers the `window-management` permission and the permissions policy. The
+  window records (bounds, current screen, fullscreen restore point,
+  always-on-top flag, per-window activation) live in the realm window state,
+  not in a host window manager: there is no real OS window, compositor, DPI
+  scaling, monitor hotplug, app install scope or fullscreen surface. The
+  four window control methods reject `InvalidStateError` because no page in
+  the harness is in an installed web-app scope. The `screen-details/` probes
+  are not scored yet.
+
 - `trust-tokens/` passes its three files by client-side validation and
   document state only. The engine has no Private State Token store, no token
   issuance or redemption and no network header: `RequestInit.privateToken` and
@@ -443,3 +456,15 @@ Zip is in development. These gaps are work in progress, not technical debt.
   `false` for an active document, and `HTMLIFrameElement.privateToken` reflects
   its content attribute with no effect. The `permissions-policy/` private-state
   token cases are in another area.
+
+- `captured-mouse-events/` passes its four document files and its IDL script
+  through a synthetic headless capture host in the harness. The host supplies
+  a click on `#start_capture`, a `getDisplayMedia({controller})` stream with a
+  live video track, and a repeating bounded sequence of `capturedmousechange`
+  events. The pass proves the page API (`CaptureController`,
+  `CapturedMouseEvent`, `setFocusBehavior`, `oncapturedmousechange`,
+  `getDisplayMedia` with a controller, `video.srcObject` and `loadedmetadata`)
+  and coordinate delivery, not a real screen capture, an OS share prompt, a
+  real mouse position on a monitor or the Swift shell path. `zip-js` rejects
+  `getDisplayMedia` with `NotSupportedError` when no host capture hook is
+  present.

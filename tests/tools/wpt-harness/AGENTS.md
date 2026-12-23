@@ -236,8 +236,25 @@ runs promise jobs between steps and page network work advances.
   the HTTPS listener because `Navigator.virtualKeyboard` is `[SecureContext]`.
   The two pages fail on their own assertions because their upstream code
   listens for the literal event type `onfocusin`; the auto-policy steps of the
-  show-hide page pass. Every other driven manual page stays the eyedropper
-  driver, and every other `-manual.html` page stays the generic skip.
+  show-hide page pass.
+- The `captured-mouse-events/capturing-mouse-coordinates-manual.tentative.https.html`
+  page loads `testharness.js` with `explicit_timeout` and waits for a click,
+  a screen share and mouse coordinates. `src/runner/captured_mouse.rs` names
+  that one path explicitly: before the page parses it installs a headless
+  capture hook on the window state (a `MediaStream` with a live video track,
+  and the `CaptureController` passed to `getDisplayMedia({controller})`), and
+  in each runner turn after the page declares its capture it clicks
+  `#start_capture` with the trusted activation path, then dispatches a
+  repeating sequence of `CapturedMouseEvent('capturedmousechange', ...)` at
+  the four window corners, the centre, `(-1, -1)` and an inside point using
+  `window.outerWidth`/`outerHeight`. The page's own 8 testharness assertions
+  decide the result; the driver stops after 2,000 steps and never edits the
+  page DOM. Without the headless hook `getDisplayMedia` rejects with
+  `NotSupportedError`, so every other page keeps the old behaviour. The pass
+  proves the page API, the stream metadata path and coordinate delivery, not
+  a real screen capture.
+  Every other driven manual page stays the eyedropper driver, and every other
+  `-manual.html` page stays the generic skip.
 - A document under `accessibility/crashtests/` has no testharness, so it runs
   in crashtest mode instead of the `not a testharness test` skip. It passes
   when its scripts ran with no reported error and the `test-wait` class left
@@ -440,6 +457,33 @@ runs promise jobs between steps and page network work advances.
 | `src/harness.js` | Window globals, timer queue, result collector, first failure |
 | `src/runner.rs` | Suite run, frame source loader (`FrameSource.refresh` carries the `Refresh` header), report parsing and results file |
 | `src/main.rs` | Command line |
+
+## Window management
+
+- `harness.start` seeds `windowState(globalThis).windowScreens` with two
+  fixed 1024×768 screens at `(0,0)` and `(1024,0)` (ids 1 and 2, primary and
+  secondary, `devicePixelRatio` 1), so `screen.isExtended` and
+  `getScreenDetails()` read a real two-screen host list.
+- `harness.js` overrides `globalThis.open` for normal URLs through
+  `openPopupFrame(url, features, opener)`: it creates the hidden popup
+  `iframe` in the opener document, sets `frame.__zipPopupOpener` and
+  `frame.__zipPopupFeatures`, resolves the address against the opener or page
+  base, and returns `frame.contentWindow`. It also installs the hook as
+  `windowState(globalThis).openPopupWindow`, which `build.ts` copies into
+  frame realms and `window/js/events.ts` calls before the engine host path,
+  so a frame realm opens its popups the same way; `frame_driver.rs` passes the
+  features to its own `openPopup`. `build.ts` turns the features string,
+  the opener's permission and its permissions policy into the popup's
+  `windowRecord` (`alwaysOnTop`, `popup`, bounds, screen).
+- `driver.click` activates transient user activation on the realm of the
+  clicked element's document (`ownerDocument.defaultView`), because a
+  `test_driver.bless(..., popup)` click targets a button in the popup
+  document; the page realm stays the target for an ordinary click.
+- The permission is the existing per-realm store, written by
+  `driver.set_permission` through `windowState.permissionSet` and read by
+  `zip-js` from the top-level/opener window. The popup placement, always-on-top
+  flag, fullscreen move and restore live in the window state record; see the
+  `window-management/` note in `docs/conformance/gaps.md` for the limits.
 
 ## Commands
 

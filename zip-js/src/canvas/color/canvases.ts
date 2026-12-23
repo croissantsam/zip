@@ -197,12 +197,18 @@ export function installCanvasMethods(prototype: object) {
       if (!canvasElementOf(this)) return undefined;
       var host = zipHost as unknown as { __zipRealmGlobalOf?: (object: unknown) => unknown };
       if (typeof host.__zipRealmGlobalOf === 'function') {
-        var realm = host.__zipRealmGlobalOf(this) as Record<string, { prototype?: Record<string, unknown> }> | null;
+        var realm = host.__zipRealmGlobalOf(this) as Record<
+          string,
+          { prototype?: Record<string, unknown> }
+        > | null;
         if (realm !== null && realm !== undefined && (realm as unknown) !== globalThis) {
           var theirProto = realm['HTMLCanvasElement']?.prototype ?? realm['Element']?.prototype;
           var theirs = theirProto !== undefined ? theirProto.getContext : undefined;
           if (typeof theirs === 'function' && theirs !== getContext) {
-            return (theirs as (this: CanvasOwner, ...args: unknown[]) => unknown).apply(this, arguments as unknown as unknown[]);
+            return (theirs as (this: CanvasOwner, ...args: unknown[]) => unknown).apply(
+              this,
+              arguments as unknown as unknown[],
+            );
           }
         }
       }

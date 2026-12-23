@@ -56,12 +56,7 @@ function handleEvent(
       if (opened !== undefined) {
         delete state.pendingOpens[first];
         if (second !== 0) {
-          opened.reject(
-            new DOMException(
-              textOne || 'The session is closed',
-              'InvalidStateError',
-            ),
-          );
+          opened.reject(new DOMException(textOne || 'The session is closed', 'InvalidStateError'));
         } else {
           opened.resolve(opened.stream);
         }

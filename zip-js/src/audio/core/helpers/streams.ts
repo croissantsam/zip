@@ -1,5 +1,6 @@
-import { __audioInternal, audioTypeError } from './base';
+import { __audioInternal, audioDomError, audioTypeError } from './base';
 import { wakeAllAudioContexts } from './render';
+import { windowState } from '../../../shared/window-state';
 import type {
   AudioCtor,
   AudioPlaybackStatsState,
@@ -333,6 +334,46 @@ export function installMediaDevices() {
         label: 'Speaker 1',
         groupId: 'group-1',
       });
+    },
+    // The host owns the captured surface and its mouse coordinates. Without a
+    // host capture the promise rejects with NotSupportedError; the WPT
+    // harness supplies a headless capture only for its driven manual page.
+    getDisplayMedia: function (options?: unknown) {
+      try {
+        var init =
+          options === undefined || options === null ? {} : (options as Record<string, unknown>);
+        if (typeof init !== 'object') {
+          throw audioTypeError(
+            "Failed to execute 'getDisplayMedia' on 'MediaDevices': The provided value is not of type 'DisplayMediaStreamOptions'.",
+          );
+        }
+        var controller = init['controller'];
+        if (controller !== undefined) {
+          var Controller = (globalThis as unknown as { CaptureController?: new () => object })
+            .CaptureController;
+          if (typeof Controller !== 'function' || !(controller instanceof Controller)) {
+            throw audioTypeError(
+              "Failed to execute 'getDisplayMedia' on 'MediaDevices': The provided value is not of type 'CaptureController'.",
+            );
+          }
+        }
+        var state = windowState(globalThis);
+        if (state['frameActive'] === false || state['userActivationActive'] !== true) {
+          return Promise.reject(
+            audioDomError('NotAllowedError', 'The display capture needs a user gesture'),
+          );
+        }
+        state['userActivationActive'] = false;
+        var start = state['displayCaptureStart'];
+        if (typeof start !== 'function') {
+          return Promise.reject(
+            audioDomError('NotSupportedError', 'The display capture is not supported'),
+          );
+        }
+        return Promise.resolve((start as (controller: unknown) => unknown)(controller));
+      } catch (error) {
+        return Promise.reject(error);
+      }
     },
   };
   Object.defineProperty(globalThis.navigator, 'mediaDevices', {

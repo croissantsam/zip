@@ -246,7 +246,9 @@ var METHODS = {
     var startOffset = this.__start.offset;
     var endNode = this.__end.node;
     var endOffset = this.__end.offset;
-    var owner = (startNode.nodeType === 9 ? startNode : startNode.ownerDocument) as unknown as Document;
+    var owner = (startNode.nodeType === 9
+      ? startNode
+      : startNode.ownerDocument) as unknown as Document;
     var fragment = owner.createDocumentFragment();
     if (this.collapsed) {
       return fragment;
@@ -311,7 +313,9 @@ var METHODS = {
     var startOffset = this.__start.offset;
     var endNode = this.__end.node;
     var endOffset = this.__end.offset;
-    var owner = (startNode.nodeType === 9 ? startNode : startNode.ownerDocument) as unknown as Document;
+    var owner = (startNode.nodeType === 9
+      ? startNode
+      : startNode.ownerDocument) as unknown as Document;
     var fragment = owner.createDocumentFragment();
     if (this.collapsed) {
       return fragment;

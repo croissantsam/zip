@@ -22,7 +22,10 @@ export function method(
   var wrapped = function (this: ElementLike, ...args: unknown[]): unknown {
     var host = zipHost as unknown as { __zipRealmGlobalOf?: (object: unknown) => unknown };
     if (typeof host.__zipRealmGlobalOf === 'function') {
-      var realm = host.__zipRealmGlobalOf(this) as Record<string, { prototype?: Record<PropertyKey, unknown> }> | null;
+      var realm = host.__zipRealmGlobalOf(this) as Record<
+        string,
+        { prototype?: Record<PropertyKey, unknown> }
+      > | null;
       if (realm !== null && realm !== undefined && (realm as unknown) !== globalThis) {
         var className = (target as { constructor?: { name?: string } }).constructor?.name;
         var theirPrototype = className !== undefined ? realm[className]?.prototype : undefined;
@@ -34,7 +37,9 @@ export function method(
     }
     return value.apply(this, args);
   };
-  try { Object.defineProperty(wrapped, 'name', { value: value.name, configurable: true }); } catch (error) {}
+  try {
+    Object.defineProperty(wrapped, 'name', { value: value.name, configurable: true });
+  } catch (error) {}
   Object.defineProperty(target, name, {
     value: wrapped,
     writable: true,

@@ -153,7 +153,9 @@ class DOMPointReadOnly {
       this._z,
       this._w,
     );
-    return this instanceof DOMPoint ? result : new DOMPointReadOnly(result.x, result.y, result.z, result.w);
+    return this instanceof DOMPoint
+      ? result
+      : new DOMPointReadOnly(result.x, result.y, result.z, result.w);
   }
   static fromPoint(other?: unknown): DOMPointReadOnly {
     const p = pointInit(other);

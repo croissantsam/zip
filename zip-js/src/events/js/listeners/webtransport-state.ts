@@ -333,10 +333,7 @@ function defineSendStreamPrototype(classes: StreamClasses): void {
     },
     function (this: unknown, value: unknown) {
       var record = requireRecord<StreamRecord>(this, '__zipStream');
-      assignSendGroup(
-        record.entry,
-        validateSendGroup(record.state, value, 'InvalidStateError'),
-      );
+      assignSendGroup(record.entry, validateSendGroup(record.state, value, 'InvalidStateError'));
     },
   );
   defineOperation(
@@ -591,11 +588,7 @@ export function ensureClasses(): StreamClasses {
 // live in a WeakMap, so the prototype carries only getters as WebIDL requires.
 const ERROR_STATE = new WeakMap<object, { source: string; streamErrorCode: number | null }>();
 
-export function WebTransportError(
-  this: unknown,
-  message?: unknown,
-  options?: unknown,
-): Error {
+export function WebTransportError(this: unknown, message?: unknown, options?: unknown): Error {
   if (!new.target) {
     throw new TypeError("Failed to construct 'WebTransportError': Please use the 'new' operator.");
   }
@@ -616,8 +609,9 @@ export function WebTransportError(
   if (init['streamErrorCode'] !== undefined && init['streamErrorCode'] !== null) {
     code = Number(init['streamErrorCode']) >>> 0;
   }
-  var domException = (globalThis as unknown as { DOMException: new (message?: unknown, name?: unknown) => Error })
-    .DOMException;
+  var domException = (
+    globalThis as unknown as { DOMException: new (message?: unknown, name?: unknown) => Error }
+  ).DOMException;
   var error = Reflect.construct(domException, [text, 'WebTransportError'], new.target) as object;
   ERROR_STATE.set(error, { source: source, streamErrorCode: code });
   return error as Error;
@@ -635,7 +629,8 @@ function errorStateOf(value: unknown): { source: string; streamErrorCode: number
 }
 
 function installWebTransportError(): void {
-  var domException = (globalThis as unknown as { DOMException: { prototype: object } }).DOMException;
+  var domException = (globalThis as unknown as { DOMException: { prototype: object } })
+    .DOMException;
   Object.setPrototypeOf(WebTransportError, domException);
   var target = WebTransportError as unknown as { prototype: unknown };
   target.prototype = Object.create(domException.prototype);
@@ -1105,10 +1100,7 @@ export function finishSession(state: TransportState, info: CloseInfo): void {
     state.closedResolve(info);
   }
   rejectKeying(state, new DOMException('The transport is closed', 'InvalidStateError'));
-  rejectPendingOpens(
-    state,
-    new DOMException('The session is closed', 'InvalidStateError'),
-  );
+  rejectPendingOpens(state, new DOMException('The session is closed', 'InvalidStateError'));
   closeIncoming(state);
   closeDatagrams(state);
   dispatchEvent.call(

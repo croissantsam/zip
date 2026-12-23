@@ -373,3 +373,74 @@ green before every commit.
 - `docs/conformance/webrtc-identity.md`, the global table in
   `docs/conformance/README.md`, `docs/conformance/gaps.md` and
   `zip-js/agents/webrtc.md` record the new counts and the mock-level limits.
+
+## Continuation toward 100 %
+
+Status on 2026-12-23 after `3706d7c`: 3 of 4 test files pass; 66 of 68 tests
+pass. The one remaining file, `RTCPeerConnection-peerIdentity.https.html`,
+passes 4 of 6 tests. The implementation work of phases 1 to 5 is done.
+
+### What blocks the last two tests
+
+Both failures are defects of the pinned upstream test, not of Zip. The checks
+below were read from the pinned checkout and from upstream `master` on
+2026-12-23; upstream has the same code.
+
+1. **`IdpError` is not a DOMException name.** The mismatch-contents test calls
+   `promise_rejects_dom(t, 'IdpError', pc2.setRemoteDescription(offer))`.
+   `tests/wpt/resources/testharness.js` has a closed `name_code_map` without
+   `IdpError` and throws `AssertionError: Test bug: unrecognized DOMException
+   code name or name "IdpError"` (lines 2414-2419). No rejection value from the
+   engine can pass this test. The spec step 9.4 and the test title both say
+   `OperationError`.
+2. **The success test needs a missing fixture and has a typo.** It sets the IdP
+   protocol to `idp-test.js`, a file that does not exist in
+   `tests/wpt/webrtc-identity/` nor in the well-known IdP proxy tree. It then
+   asserts `pc2.peeridentity` (lowercase) equals `peerIdentityPromise2`; the
+   interface has `peerIdentity` only, so the left side is `undefined`.
+
+A 100 % file score under the current pin would require a workaround in Zip:
+accepting the nonstandard name (still rejected by `testharness.js`), inventing
+an IdP for an absent file, or adding a lowercase `peeridentity` property. All
+three break the spec or hide a test defect, so they are excluded.
+
+### Work order
+
+| Step | Action | Gate |
+|---|---|---|
+| 0. Record repair | Run `tests/tools/run-subdir.sh webrtc-identity/` fresh; compare with `--complete`; run `tests/tools/conformance-pages.py` so `docs/conformance/webrtc-identity.md` matches the result. The page still says 0 pass, 3 fail while the results file and the expectation file say 3 pass, 1 fail. Check the same in `docs/conformance/README.md` and `gaps.md`. | Page, global table, results file and expectation file agree on 3 pass, 1 fail, 66/68 tests. |
+| 1. Upstream fix request | Propose the three test edits upstream (one PR): `IdpError` to `OperationError`; add `idp-test.js` or use `mock-idp.js`; `pc2.peeridentity` to `pc2.peerIdentity`. This edits a repository outside the project and needs the owner's approval. | User chooses to open or not to open the upstream PR. |
+| 2. Pin bump when merged | Update the pinned WPT checkout to a revision that holds the fix, rerun the area, remove the `fail` line, regenerate the page and global table. | `RTCPeerConnection-peerIdentity.https.html` passes 6/6; 4/4 files pass. |
+| 3. If no upstream merge | Keep the single expectation line, tighten its reason with the line references above, and state in `gaps.md` that 100 % of the passable tests is reached. | Expectation file matches the run; no stale number in any conformance page. |
+
+### 100 % of the suite means 4/4 files
+
+The suite score cannot reach 4/4 while the pin carries these two defects.
+Without an upstream merge the honest target is: 4/4 files once the two test
+defects are accepted as blocked, 66/68 tests, and no failing test that an
+implementation can fix. Do not report 100 % files while the file expectation
+line is present.
+
+### Full-spec work that the suite does not score
+
+These gaps stay recorded in `docs/conformance/gaps.md`. They are not needed
+for 100 % of `webrtc-identity/` and there is no suite case for them, so they do
+not enter this plan without one:
+
+- the IdP proxy runs in a function scope of the page realm, not in a worker
+  global with `RTCIdentityProviderGlobalScope` and its own `location` object
+  built from the `URL` parser;
+- `RTCError` carries plain writable fields instead of full WebIDL metadata;
+- `a=identity:` always carries empty contents because the loopback SDP has no
+  certificate fingerprints; `MediaStreamTrack.isolated` is always false;
+- no real cryptography, no IdP HTTP API, no login UI, no `idp-timeout` or
+  `idp-tls-failure` clock.
+
+### Risks
+
+- **Stale record.** The area page currently shows the pre-change counts. Take
+  new counts from a run and regenerate, never edit a number by hand.
+- **Upstream latency.** A WPT fix can take months or never merge. Keep the
+  expectation line current until a real merge happens.
+- **Temptation to work around.** A lowercase alias or a built-in `idp-test.js`
+  would turn the score green and violate the spec. Reject such changes.

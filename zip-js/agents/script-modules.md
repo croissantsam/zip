@@ -35,10 +35,15 @@ closures keep working after the frame closes),
 `cookie` (`document.cookie`, `document.URL`, the page location),
 `encode` (`btoa`, `atob`), `crypto` (`crypto.subtle.digest`), `netinfo`
 (`navigator.connection` and `NetworkInformation`, installed after `sw` so the
-`Navigator` and `WorkerNavigator` prototypes exist), `Navigator` and `WorkerNavigator` prototypes exist), `virtual_keyboard`
+`Navigator` and `WorkerNavigator` prototypes exist), `virtual_keyboard`
 (`VirtualKeyboard`, `navigator.virtualKeyboard`, the `geometrychange` pump and
 `keyboard-inset-*` environment values; secure page and frame realms only,
-installed after `gpc`), `sensors` (`Sensor`,
+installed after `gpc`), `delegated_ink` (`Ink`,
+`DelegatedInkTrailPresenter` and `navigator.ink` with one `Ink` object per
+window realm; `requestPresenter()` validates `InkPresenterParam` and the
+connected `presentationArea`, and `updateInkTrailStartPoint()` checks the
+trusted `PointerEvent`, the CSS color and the positive diameter; no ink trail
+is painted, installed after `gpc` in window and frame realms only), `sensors` (`Sensor`,
 `SensorErrorEvent`, `Accelerometer` and `ProximitySensor`; secure page and
 frame realms only, installed after `netinfo` and before `hide_interfaces`, with
 null reading attributes, no sensor source, no permission prompt and no event),

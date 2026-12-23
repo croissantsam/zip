@@ -215,10 +215,7 @@ function installOperations(): void {
     if (desc !== undefined) {
       if (desc.configurable === false || typeof desc.value !== 'function') continue;
       Object.defineProperty(view, name, {
-        value: guardOperation(
-          name,
-          desc.value as (this: unknown, ...args: unknown[]) => unknown,
-        ),
+        value: guardOperation(name, desc.value as (this: unknown, ...args: unknown[]) => unknown),
         writable: desc.writable === true,
         enumerable: desc.enumerable === true,
         configurable: true,

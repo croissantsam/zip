@@ -65,7 +65,31 @@
   its answers are fixed (see `docs/conformance/gaps.md`) and only
   `org.w3.clearkey` is a known key system. `window.screen` is an instance of
   the `Screen` interface object with viewport-sized `width`/`height` and 24-bit
-  `colorDepth`/`pixelDepth`; it has no `luminance` member. `BroadcastChannel`
+  `colorDepth`/`pixelDepth`; it has no `luminance` member. `screen.isExtended`
+  is true when the host reports more than one screen, and `screen.onchange`
+  stores a handler without firing events. `window.getScreenDetails()` reads
+  the `window-management` permission of the top-level or opener window: it
+  resolves a `ScreenDetails` whose frozen `screens` list holds `ScreenDetailed`
+  objects (prototype chain `ScreenDetailed -> Screen`) and whose
+  `currentScreen` is the same object as the entry of the window's record
+  screen, and it rejects `NotAllowedError` when denied or `InvalidStateError`
+  in a detached frame. `alwaysOnTopPopup` is a read-only boolean of the window
+  record, true only when the popup features ask for it and the opener's
+  permission and permissions policy allow it. `screenX`/`screenY` (and their
+  `screenLeft`/`screenTop` aliases) and `outerWidth`/`outerHeight` read the
+  window record; `innerWidth`/`innerHeight` read the record of a popup frame
+  and the layout viewport otherwise. `moveTo`/`moveBy` do nothing on an
+  always-on-top popup; `resizeTo`/`resizeBy` there require and consume the
+  window's transient activation and throw `NotAllowedError` without it.
+  `maximize`, `minimize`, `restore` and `setResizable` reject
+  `InvalidStateError` outside an installed web-app scope.
+  `requestFullscreen({screen})` moves the window record to that screen for the
+  fullscreen lifetime (an unknown screen rejects `TypeError`) and
+  `exitFullscreen` restores the saved screen and bounds; without a `screen`
+  option the document-only behaviour stays. The state and helpers are in
+  `src/shared/window-management.ts`, the surface in `src/window_management.ts`,
+  and the record is created by the frame builder for a popup.
+  `BroadcastChannel`
   keeps its channels in the realm: `postMessage` delivers a `MessageEvent` in a
   later task to the other open channels of the same name, and `close` removes
   the channel.

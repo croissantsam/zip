@@ -26,6 +26,7 @@ pub(super) fn run_realm(
         after_load,
         crashtest,
         keyboard,
+        mut capture,
     } = job;
     evaluate(realm, include_str!("../harness.js"))?;
     evaluate(
@@ -70,6 +71,9 @@ pub(super) fn run_realm(
         realm,
         "globalThis[Symbol.for('zip.window.state')].harness.collect();",
     )?;
+    if let Some(driver) = capture.as_ref() {
+        driver.install(realm)?;
+    }
     match input {
         LiveInput::Html(html) => realm.parse_html(html),
         LiveInput::Xml(xml) => {
@@ -168,6 +172,9 @@ pub(super) fn run_realm(
         // Ensure microtasks run so promise state changes (e.g., AudioContext
         // statechange events) are processed even without a platform task.
         realm.run_microtasks();
+        if let Some(driver) = capture.as_mut() {
+            driver.step(realm)?;
+        }
         // Only a timer with no delay runs now; a delayed one waits, because a
         // browser would wait too. Every turn still evaluates, so V8 runs the
         // microtask queue of a promise chain that can finish the test. One

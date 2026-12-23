@@ -121,6 +121,49 @@ MouseEvent.prototype = Object.create(UIEvent.prototype);
 });
 MouseEvent.prototype.getModifierState = UIEvent.prototype.getModifierState;
 
+export function PointerEvent(this: object, type: unknown, eventInitDict: unknown) {
+  if (!(this instanceof PointerEvent)) {
+    throw new TypeError("Failed to construct 'PointerEvent': constructor requires 'new'.");
+  }
+  if (arguments.length < 1) throw noType('PointerEvent');
+  var init = dictionary(eventInitDict);
+  MouseEvent.call(this, type, init);
+  var state = states.get(this)!;
+  var width = init['width'];
+  var height = init['height'];
+  state['pointerId'] = numberMember(init, 'pointerId');
+  state['width'] = width === undefined ? 1 : Number(width);
+  state['height'] = height === undefined ? 1 : Number(height);
+  state['pressure'] = numberMember(init, 'pressure');
+  state['tangentialPressure'] = numberMember(init, 'tangentialPressure');
+  state['tiltX'] = numberMember(init, 'tiltX');
+  state['tiltY'] = numberMember(init, 'tiltY');
+  state['twist'] = numberMember(init, 'twist');
+  state['pointerType'] = String(member(init, 'pointerType', ''));
+  state['isPrimary'] = booleanMember(init, 'isPrimary');
+}
+
+PointerEvent.prototype = Object.create(MouseEvent.prototype);
+[
+  'pointerId',
+  'width',
+  'height',
+  'pressure',
+  'tangentialPressure',
+  'tiltX',
+  'tiltY',
+  'twist',
+  'pointerType',
+  'isPrimary',
+].forEach(function (name) {
+  getter(PointerEvent.prototype, name, field(name));
+});
+PointerEvent.prototype.getModifierState = UIEvent.prototype.getModifierState;
+Object.defineProperty(PointerEvent.prototype, Symbol.toStringTag, {
+  value: 'PointerEvent',
+  configurable: true,
+});
+
 export function DragEvent(this: object, type: unknown, eventInitDict: unknown) {
   if (!(this instanceof DragEvent)) {
     throw new TypeError("Failed to construct 'DragEvent': constructor requires 'new'.");
@@ -341,6 +384,7 @@ TouchEvent.prototype = Object.create(UIEvent.prototype);
   ['UIEvent', UIEvent],
   ['FocusEvent', FocusEvent],
   ['MouseEvent', MouseEvent],
+  ['PointerEvent', PointerEvent],
   ['DragEvent', DragEvent],
   ['WheelEvent', WheelEvent],
   ['KeyboardEvent', KeyboardEvent],

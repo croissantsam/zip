@@ -2,9 +2,9 @@
 
 [Back to the conformance index](README.md)
 
-5 test files: 0 pass, 5 fail, 0 skip, 0 not run. Remaining: 5 (0.0 % of all remaining).
+5 test files: 5 pass, 0 fail, 0 skip, 0 not run. Remaining: 0 (0.0 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -12,8 +12,8 @@ From `target/wpt.window-management.results` (the last full area run). Each scope
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `window-management/` | 5 | 0 | 5 | 0 |
-| **Total** | **5** | **0** | **5** | **0** |
+| `window-management/` | 5 | 5 | 0 | 0 |
+| **Total** | **5** | **5** | **0** | **0** |
 
 ## Commands
 

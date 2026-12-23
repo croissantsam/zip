@@ -1,6 +1,7 @@
 //! Runs the scripts of one document in the engine realm.
 
 use super::*;
+use crate::runner::captured_mouse::{CaptureDriver, captured_mouse_driver};
 use crate::runner::classify::{classify, classify_crashtest};
 use crate::runner::document::LiveInput;
 use crate::runner::document::page_origin;
@@ -321,6 +322,7 @@ pub(super) fn run_scripts_with(
             after_load,
             crashtest,
             keyboard: keyboard_page,
+            capture: captured_mouse_driver(path).then(CaptureDriver::new),
         },
     );
     done.store(true, std::sync::atomic::Ordering::Relaxed);

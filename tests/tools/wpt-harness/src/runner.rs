@@ -4,6 +4,7 @@
 //! passes when every test it declares passes and no script threw. A file that
 //! the harness cannot run yet is recorded as a skip with a reason.
 
+mod captured_mouse;
 mod classify;
 mod decode;
 mod document;

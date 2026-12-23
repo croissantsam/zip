@@ -34,6 +34,15 @@
   validity checks in their standard order before any write, so the parent kind,
   the inclusive-ancestor rule and the reference-child rule win in that order.
   A doctype may go before the root element, as a standard document has it.
+- `PointerEvent` constructs a `MouseEvent` subclass with `pointerId`, `width`,
+  `height`, `pressure`, `tangentialPressure`, `tiltX`, `tiltY`, `twist`,
+  `pointerType` and `isPrimary`; a script-built one is untrusted, and the
+  harness pointer actions send a trusted `PointerEvent` when the realm has
+  the interface.
+- `navigator.ink` is one `Ink` object per window realm; the invariants of the
+  Ink API (`Ink`, `DelegatedInkTrailPresenter`) are in
+  [`script-modules.md`](script-modules.md) and `docs/conformance/gaps.md`
+  records that no ink trail is painted.
 - `navigator.globalPrivacyControl` and `WorkerNavigator.globalPrivacyControl`
   are read-only booleans shared by every realm of the page. The invariants are
   in [`gpc.md`](gpc.md).

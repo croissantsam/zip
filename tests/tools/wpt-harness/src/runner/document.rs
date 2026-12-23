@@ -54,6 +54,8 @@ pub(super) struct RealmJob<'a> {
     pub(super) crashtest: bool,
     /// The driver for a `virtual-keyboard` manual page, if this is one.
     pub(super) keyboard: Option<crate::runner::keyboard::KeyboardDriver>,
+    /// The driver for the `captured-mouse-events/` manual page, if this is one.
+    pub(super) capture: Option<crate::runner::captured_mouse::CaptureDriver>,
 }
 
 /// Loads one test file over the server, runs its scripts and records it.

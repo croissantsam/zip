@@ -88,6 +88,7 @@ install order are in [`agents/script-modules.md`](agents/script-modules.md).
 | WebHID | [`agents/webhid.md`](agents/webhid.md) |
 | Global Privacy Control | [`agents/gpc.md`](agents/gpc.md) |
 | Device Posture | [`agents/device-posture.md`](agents/device-posture.md) |
+| Captured Mouse Events | [`agents/captured-mouse.md`](agents/captured-mouse.md) |
 | CSS integration | [`agents/style.md`](agents/style.md) |
 | Script modules and install order | [`agents/script-modules.md`](agents/script-modules.md) |
 | TypeScript fragments, build and typecheck | [`agents/typescript.md`](agents/typescript.md) |

@@ -137,6 +137,14 @@ part of the embedding API yet. DOM documents stay private to pages.
   handle carries only identifiers and `#rrggbb` strings. A host with no picker
   leaves the request pending until the signal aborts. The engine shares no
   screen-sampling code.
+- The virtual keyboard state belongs to the `Page` and is shared with the
+  realm bridge and the cloneable `VirtualKeyboardHost` handle from
+  `Page::virtual_keyboard_host`. `WindowHost::virtual_keyboard_show` and
+  `virtual_keyboard_hide` change a hidden/shown state that only a host-enabled
+  keyboard answers, and every geometry change advances the generation that
+  the realm pump turns into a `geometrychange` event. The handle carries only
+  plain numbers and booleans, never a DOM type; a host with no keyboard leaves
+  the handle disabled so show and hide do nothing.
 - `Page::reload` prepares the entry URL again through `prepare_navigation`, so
   it reloads `about:blank`, a `data:text/html` address and a `blob:` address the
   page still holds at once. An `http:` or `https:` reload starts one worker

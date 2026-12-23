@@ -256,6 +256,10 @@
     "entry": "src/virtual_keyboard.ts"
   },
   {
+    "out": "src/delegated_ink.js",
+    "entry": "src/delegated_ink.ts"
+  },
+  {
     "out": "src/payment.js",
     "entry": "src/payment.ts"
   },
@@ -290,6 +294,10 @@
   {
     "out": "src/device_posture.js",
     "entry": "src/device_posture.ts"
+  },
+  {
+    "out": "src/captured_mouse.js",
+    "entry": "src/captured_mouse.ts"
   },
   {
     "out": "src/autoplay.js",
@@ -358,5 +366,9 @@
   {
     "out": "src/bindings/dom-receivers.js",
     "entry": "src/bindings/dom-receivers.ts"
+  },
+  {
+    "out": "src/window_management.js",
+    "entry": "src/window_management.ts"
   }
 ]

@@ -99,7 +99,7 @@ pub(super) const FRAME_DRIVER: &str = r#"(function () {
   // `SetFirstPartyCookie` opens a popup page that writes a cookie and posts a
   // message to its opener. The page realm gets this helper from harness.js; a
   // frame realm needs the same one, with the popup as a hidden child frame.
-  function openPopup(url) {
+  function openPopup(url, features) {
     if (url === undefined || url === null) return null;
     var text = String(url).trim();
     if (/^(javascript:|about:|data:|blob:)/i.test(text)) return null;
@@ -120,6 +120,7 @@ pub(super) const FRAME_DRIVER: &str = r#"(function () {
     }
     var frame = globalThis.document.createElement('iframe');
     frame.__zipPopupOpener = globalThis;
+    frame.__zipPopupFeatures = features === undefined || features === null ? '' : String(features);
     frame.style.display = 'none';
     frame.src = absolute;
     var host = globalThis.document.body || globalThis.document.documentElement;
@@ -128,7 +129,7 @@ pub(super) const FRAME_DRIVER: &str = r#"(function () {
   }
   try {
     Object.defineProperty(globalThis, 'open', {
-      value: function (url, target, features, rel) { return openPopup(url); },
+      value: function (url, target, features, rel) { return openPopup(url, features); },
       writable: true,
       configurable: true
     });

@@ -486,12 +486,16 @@ export function installBody(prototype: object) {
       if (realm !== null && realm !== undefined && (realm as unknown) !== globalThis) {
         var RequestCtor = realm['Request'];
         var ResponseCtor = realm['Response'];
-        var Type = typeof RequestCtor === 'function' && this instanceof (RequestCtor as new () => object)
-          ? RequestCtor as { prototype?: { clone?: unknown } }
-          : ResponseCtor as { prototype?: { clone?: unknown } } | undefined;
+        var Type =
+          typeof RequestCtor === 'function' && this instanceof (RequestCtor as new () => object)
+            ? (RequestCtor as { prototype?: { clone?: unknown } })
+            : (ResponseCtor as { prototype?: { clone?: unknown } } | undefined);
         var theirs = Type?.prototype?.clone;
         if (typeof theirs === 'function' && theirs !== clone) {
-          return (theirs as (this: BodyOwner, ...args: unknown[]) => unknown).apply(this, arguments as unknown as unknown[]);
+          return (theirs as (this: BodyOwner, ...args: unknown[]) => unknown).apply(
+            this,
+            arguments as unknown as unknown[],
+          );
         }
       }
     }

@@ -142,6 +142,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::positional::install(scope))
                 .and_then(|()| crate::navigation::install(scope))
                 .and_then(|()| crate::viewport::install(scope))
+                .and_then(|()| crate::window_management::install(scope))
                 .and_then(|()| crate::streaming::install(scope))
                 .and_then(|()| crate::permissions::install(scope))
                 .and_then(|()| crate::payment::install_lazy(scope))
@@ -161,6 +162,8 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::gpc::install(scope))
                 .and_then(|()| crate::device_posture::install(scope))
                 .and_then(|()| crate::virtual_keyboard::install(scope))
+                .and_then(|()| crate::captured_mouse::install(scope))
+                .and_then(|()| crate::delegated_ink::install(scope))
                 .and_then(|()| crate::window::install_receivers(scope))
                 .and_then(|()| crate::bindings::install_receivers(scope))
                 .and_then(|()| crate::bindings::hide_interfaces(scope));

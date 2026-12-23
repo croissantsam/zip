@@ -1,4 +1,5 @@
 import { windowState } from '../../../shared/window-state';
+import { popupWindowRecord } from '../../../shared/window-management';
 import { installFrameViewport } from './viewport';
 import { checkFrameAncestors, frameAncestorUrls } from './frame-ancestors';
 import { enforcedCspHasFrameAncestors, xFrameOptionsBlocked } from './x-frame-options';
@@ -228,34 +229,34 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
           url !== '' &&
           url !== 'about:blank'
         ? submission !== undefined && submission !== null
-        ? (zipHost.__zipLoadFrameResource(
-            loadUrl,
-            pageUrl,
-            requestPolicy,
-            'POST',
-            submission.contentType,
-            submission.body,
-            requiredCsp,
-            frameDestination,
-            windowState(globalThis)['userActivationActive'] === true,
-            access[0],
-            access[1],
-            access[2],
-          ) as FrameResource)
-        : (zipHost.__zipLoadFrameResource(
-            loadUrl,
-            pageUrl,
-            requestPolicy,
-            undefined,
-            undefined,
-            undefined,
-            requiredCsp,
-            frameDestination,
-            windowState(globalThis)['userActivationActive'] === true,
-            access[0],
-            access[1],
-            access[2],
-          ) as FrameResource)
+          ? (zipHost.__zipLoadFrameResource(
+              loadUrl,
+              pageUrl,
+              requestPolicy,
+              'POST',
+              submission.contentType,
+              submission.body,
+              requiredCsp,
+              frameDestination,
+              windowState(globalThis)['userActivationActive'] === true,
+              access[0],
+              access[1],
+              access[2],
+            ) as FrameResource)
+          : (zipHost.__zipLoadFrameResource(
+              loadUrl,
+              pageUrl,
+              requestPolicy,
+              undefined,
+              undefined,
+              undefined,
+              requiredCsp,
+              frameDestination,
+              windowState(globalThis)['userActivationActive'] === true,
+              access[0],
+              access[1],
+              access[2],
+            ) as FrameResource)
         : null;
   var text;
   var finalUrl = '';
@@ -305,7 +306,8 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
     if (typeof content.contentSecurityPolicy === 'string' && content.contentSecurityPolicy !== '') {
       responseCsp = content.contentSecurityPolicy;
     }
-        if (typeof content.contentSecurityPolicyReportOnly === 'string' &&
+    if (
+      typeof content.contentSecurityPolicyReportOnly === 'string' &&
       content.contentSecurityPolicyReportOnly !== ''
     ) {
       responseCspReportOnly = content.contentSecurityPolicyReportOnly;
@@ -527,6 +529,22 @@ export function buildFrame(frame: FrameElement, source: string): FrameDocument |
   // A popup is a top-level browsing context, so its top-level site is its own
   // and not the site of the page that opened it.
   if (popupFrame) windowState(window_)['topLevelContext'] = true;
+  if (popupFrame) {
+    // The window record of a popup comes from its features, the opener's
+    // window-management permission and the opener's permissions policy.
+    var popupFeatureText = (frame as unknown as { __zipPopupFeatures?: unknown })
+      .__zipPopupFeatures;
+    windowState(window_)['windowRecord'] = popupWindowRecord(
+      frame.__zipPopupOpener,
+      typeof popupFeatureText === 'string' ? popupFeatureText : '',
+    );
+  }
+  // A frame realm that the harness drives opens its popups as child frames;
+  // the page realm provides the hook and a real host leaves it absent.
+  var pageOpenPopup = windowState(globalThis)['openPopupWindow'];
+  if (typeof pageOpenPopup === 'function') {
+    windowState(window_)['openPopupWindow'] = pageOpenPopup;
+  }
   Object.defineProperty(window_, 'parent', {
     value: popupFrame ? window_ : globalThis,
     writable: true,

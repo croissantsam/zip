@@ -10,11 +10,7 @@ import { EventTarget, dispatchEvent } from './dispatch';
 import { Event } from './event';
 import { installHandler } from './handlers';
 import type { EventLike } from './types';
-import type {
-  CloseInfo,
-  ListenerController,
-  TransportState,
-} from './webtransport-types';
+import type { CloseInfo, ListenerController, TransportState } from './webtransport-types';
 import {
   STATES,
   assignSendGroup,

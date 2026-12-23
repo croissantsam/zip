@@ -740,7 +740,7 @@ import { defineReplaceable } from '../../shared/replaceable';
       } else {
         var opened = OPENED[name];
         if (opened !== undefined && opened.closed !== true) return opened;
-        if (typeof zipHost.__zipFrameWindowByName === 'function') {
+        if (name !== '' && typeof zipHost.__zipFrameWindowByName === 'function') {
           var frameWindow = zipHost.__zipFrameWindowByName(name) as unknown as
             | {
                 __zipNavigationNavigate?: (href: string, options: Record<string, unknown>) => void;
@@ -777,6 +777,22 @@ import { defineReplaceable } from '../../shared/replaceable';
             return frameWindow;
           }
         }
+      }
+      // A host can open a normal popup as its own frame document. The hook is
+      // absent in a page realm that a host drives, and in the suite it gives
+      // the popup a real document, bounds and screen state.
+      var popupHook = windowState(globalThis)['openPopupWindow'];
+      if (
+        typeof popupHook === 'function' &&
+        href !== '' &&
+        !/^(javascript:|about:|data:|blob:)/i.test(href)
+      ) {
+        var hooked = (popupHook as (url: unknown, features: unknown, opener: unknown) => unknown)(
+          href,
+          windowFeatures,
+          view,
+        );
+        if (hooked !== null && hooked !== undefined) return hooked;
       }
       var id = Number(zipHost.__zipWindowOpen(href, name, windowFeatures));
       if (!(id >= 0)) {
@@ -953,7 +969,8 @@ import { defineReplaceable } from '../../shared/replaceable';
     getAttribute?: (name: string) => string | null;
     contentWindow?: unknown;
   }
-  var namedDocument = (globalThis as unknown as { document?: NamedNodeLike | null }).document ?? null;
+  var namedDocument =
+    (globalThis as unknown as { document?: NamedNodeLike | null }).document ?? null;
   function namedValue(key: string): { found: boolean; value?: unknown } {
     var doc = namedDocument;
     if (doc === null || doc === undefined) {
@@ -1001,7 +1018,11 @@ import { defineReplaceable } from '../../shared/replaceable';
       if (attr !== key) {
         continue;
       }
-      if ((local === 'iframe' || local === 'frame') && named.contentWindow !== null && named.contentWindow !== undefined) {
+      if (
+        (local === 'iframe' || local === 'frame') &&
+        named.contentWindow !== null &&
+        named.contentWindow !== undefined
+      ) {
         return { found: true, value: named.contentWindow };
       }
       if (local === 'embed' || local === 'form' || local === 'img' || local === 'object') {
