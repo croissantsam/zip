@@ -359,8 +359,21 @@ function scrollsReversed(element: unknown, horizontal: boolean): boolean {
     return false;
   }
   var node = element as TreeNode;
-  var writingMode = styleValue(node, 'writing-mode').toLowerCase();
-  var direction = styleValue(node, 'direction').toLowerCase();
+  var doc = node.ownerDocument as unknown as {
+    documentElement?: TreeNode | null;
+    body?: TreeNode | null;
+    scrollingElement?: TreeNode | null;
+  } | null;
+  var isRoot = !!(doc && (node === doc.scrollingElement || node === doc.documentElement));
+  // The viewport takes its principal writing mode from the body when the
+  // page has one, so scroll direction follows the body's values on the root.
+  var styleNode = isRoot && doc && doc.body ? doc.body : node;
+  var writingMode = (
+    styleValue(styleNode, 'writing-mode') || styleValue(node, 'writing-mode')
+  ).toLowerCase();
+  var direction = (
+    styleValue(styleNode, 'direction') || styleValue(node, 'direction')
+  ).toLowerCase();
   var verticalWriting =
     writingMode === 'vertical-rl' ||
     writingMode === 'vertical-lr' ||

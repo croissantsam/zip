@@ -741,3 +741,11 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   remaining parsing failure, `text-combine-upright-parsing-digits-002.html`,
   is a pinned upstream duplicate id and selector that cascades to `digits 3`
   for the case that expects `digits 2`.
+
+- Logical sizes and viewport scroll direction (2026-12-23): `getComputedStyle`
+  maps `inline-size`, `block-size`, `min-*` and `max-*` to the physical
+  width or height for the element's writing mode, and clamps an explicit
+  pixel size by its physical min and max. The root scroll clamp reads the
+  body's writing mode and direction for the viewport, so `scrollLeft` follows
+  the propagated principal flow. Focused `css/css-writing-modes` harness run:
+  89 files, 46 pass, 43 fail (was 41 pass, 48 fail); 5 new passes and no loss.
