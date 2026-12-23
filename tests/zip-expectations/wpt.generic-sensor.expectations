@@ -1,6 +1,3 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail generic-sensor/SensorErrorEvent-constructor.https.html @wpt.generic-sensor 2 tests, 0 passed, 2 failed, 0 timed out, 0.2s
-fail generic-sensor/generic-sensor-permission.https.html @wpt.generic-sensor 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
-fail generic-sensor/idlharness.https.window.js @wpt.generic-sensor 36 tests, 2 passed, 34 failed, 0 timed out, 0.3s

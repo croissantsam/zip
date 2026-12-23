@@ -239,18 +239,18 @@
 
   // ---- ProximitySensor --------------------------------------------------
 
-  function optionsFrequency(options: unknown): void {
+  function optionsFrequency(options: unknown, name: string): void {
     if (options === undefined || options === null) return;
     if (typeof options !== 'object' && typeof options !== 'function') {
       throw new TypeError(
-        "Failed to construct 'ProximitySensor': The provided value is not of type 'SensorOptions'.",
+        "Failed to construct '" + name + "': The provided value is not of type 'SensorOptions'.",
       );
     }
     var frequency = (options as Record<string, unknown>)['frequency'];
     if (frequency === undefined) return;
     if (!isFinite(Number(frequency))) {
       throw new TypeError(
-        "Failed to construct 'ProximitySensor': The provided frequency is not a finite number.",
+        "Failed to construct '" + name + "': The provided frequency is not a finite number.",
       );
     }
   }
@@ -259,7 +259,7 @@
     if (!(this instanceof ProximitySensor)) {
       throw new TypeError("Failed to construct 'ProximitySensor': Please use the 'new' operator.");
     }
-    optionsFrequency(sensorOptions);
+    optionsFrequency(sensorOptions, 'ProximitySensor');
     if (!readings.has(this)) {
       readings.set(this, { activated: false, hasReading: false });
     }
@@ -290,8 +290,64 @@
     });
   });
 
+  // ---- Accelerometer ----------------------------------------------------
+
+  // The `generic-sensor/idlharness.https.window.js` case builds an
+  // `Accelerometer` to check the `Sensor` base interface. Only the interface
+  // and its options are modelled: the axes stay null and no reading exists.
+  function Accelerometer(this: object, options?: unknown) {
+    if (!(this instanceof Accelerometer)) {
+      throw new TypeError("Failed to construct 'Accelerometer': Please use the 'new' operator.");
+    }
+    optionsFrequency(options, 'Accelerometer');
+    if (options !== undefined && options !== null && typeof options === 'object') {
+      var referenceFrame = (options as Record<string, unknown>)['referenceFrame'];
+      if (referenceFrame !== undefined) {
+        var frame = String(referenceFrame);
+        if (frame !== 'device' && frame !== 'screen') {
+          throw new TypeError(
+            "Failed to construct 'Accelerometer': The provided referenceFrame is not a valid enum value.",
+          );
+        }
+      }
+    }
+    if (!readings.has(this)) {
+      readings.set(this, { activated: false, hasReading: false });
+    }
+  }
+  label(Accelerometer, 'Accelerometer', 0);
+  var accelerometerProto = Object.create(sensorProto) as object;
+  lockInterface(Accelerometer, accelerometerProto, 'Accelerometer', Sensor);
+
+  function requireAccelerometer(self: unknown): void {
+    if (!(self instanceof Accelerometer)) {
+      throw new TypeError('Illegal invocation');
+    }
+  }
+  function axis(attribute: string): (this: unknown) => null {
+    var getter = function (this: unknown): null {
+      requireAccelerometer(this);
+      return null;
+    };
+    label(getter, 'get ' + attribute, 0);
+    return getter;
+  }
+  ['x', 'y', 'z'].forEach(function (attribute) {
+    Object.defineProperty(accelerometerProto, attribute, {
+      get: axis(attribute),
+      enumerable: true,
+      configurable: true,
+    });
+  });
+
   // ---- globals ----------------------------------------------------------
 
+  Object.defineProperty(globalThis, 'Accelerometer', {
+    value: Accelerometer,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
   Object.defineProperty(globalThis, 'Sensor', {
     value: Sensor,
     writable: true,

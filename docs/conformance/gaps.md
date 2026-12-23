@@ -99,20 +99,23 @@ Zip is in development. These gaps are work in progress, not technical debt.
   suffix match. The pinned `hsts/` case checks only the third-party exemption;
   no WPT case exercises an actual upgrade or a top-level HSTS navigation.
 
-- Proximity Sensor has only the IDL surface: `Sensor`, `SensorErrorEvent` and
-  `ProximitySensor` exist in secure page and frame realms, with the prototype
-  chain, constructor checks and attribute descriptors the `proximity/` and
-  `generic-sensor/` IDL cases check. The engine has no proximity sensor
-  source, no permission prompt and no permissions-policy check, so
-  `distance`, `max` and `near` stay `null`, `activated` and `hasReading` stay
-  `false`, `start()` and `stop()` change nothing and no event fires. The
-  harness has no virtual sensor backend for `test_driver.create_virtual_sensor`
-  and the other BiDi sensor commands, and at the pinned revision
-  `proximity/ProximitySensor.https.html` and
+- Generic Sensor and Proximity Sensor have only the IDL surface: `Sensor`,
+  `SensorErrorEvent`, `Accelerometer` and `ProximitySensor` exist in secure page
+  and frame realms, with the prototype chain, constructor checks and attribute
+  descriptors the `proximity/` and `generic-sensor/` IDL cases check, and
+  `navigator.permissions.query` accepts the four sensor permission names
+  (`accelerometer`, `gyroscope`, `magnetometer`, `ambient-light-sensor`). The
+  engine has no sensor source, no permission prompt and no permissions-policy
+  check, so `distance`, `max`, `near` and the accelerometer axes `x`, `y`, `z`
+  stay `null`, `activated` and `hasReading` stay `false`, `start()` and `stop()`
+  change nothing and no event fires. The harness has no virtual sensor backend
+  for `test_driver.create_virtual_sensor` and the other BiDi sensor commands,
+  and at the pinned revision `proximity/ProximitySensor.https.html` and
   `proximity/ProximitySensor-iframe-access.https.html` call the
   `generic-sensor` helpers with the old string signature, so both crash before
-  they register a test. They stay recorded failures. `Sensor` and
-  `SensorErrorEvent` are not exposed in worker realms yet.
+  they register a test. They stay recorded failures. `Sensor`,
+  `SensorErrorEvent` and `Accelerometer` are not exposed in worker realms yet,
+  and `LinearAccelerationSensor` and `GravitySensor` do not exist.
 
 - Network Information (`navigator.connection` and `NetworkInformation`) answers
   fixed values (`type` `"unknown"`, `effectiveType` `"4g"`, `downlink` and
@@ -211,3 +214,17 @@ Zip is in development. These gaps are work in progress, not technical debt.
   so the promise reaction in `js/builtins/Promise-incumbent-global.sub.html`
   still uses the realm that created the promise; the `postMessage` event
   `origin` now reports the caller realm instead of `targetOrigin`.
+
+- `media-capabilities/` passes its two document files and five script tests,
+  but the answers are fixed. The engine has no media decode stack and no
+  hardware query: `file` and `media-source` configurations report supported,
+  smooth and not power efficient, except for an HDR or color setting that the
+  VP9 codec string does not imply. `type: 'webrtc'` is answered from the shared
+  WebRTC codec list (`audio/opus`, `video/VP8`, `video/VP9`). Only
+  `org.w3.clearkey` is a known key system, and its `MediaKeySystemAccess` echoes
+  the requested `robustness` and `encryptionScheme` (`cenc`, `cbcs`,
+  `cbcs-1-9`) without any decryption. `requestMediaKeySystemAccess`, sessions
+  and real encrypted media stay in the `encrypted-media/` area. `window.screen`
+  is a `Screen` interface instance with constant 24-bit depths; it has no
+  `luminance` object, and no `ScreenLuminance` interface, because the pinned
+  `media-capabilities.idl` asks for no such member.

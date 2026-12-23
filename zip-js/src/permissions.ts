@@ -2,7 +2,9 @@
 // minimal `Notification` surface `Notification.permission`. The store lives in
 // Rust (`zip-js/src/permissions.rs`); this module reads and writes it for the
 // current realm's origin. The WPT harness driver reaches `permissionSet`
-// through the window state symbol.
+// through the window state symbol. Accepted query names are `push`,
+// `notifications`, `storage-access` and the four sensor names the harness
+// `generic-sensor/` cases set.
 import { host as zipHost } from 'zip:host';
 import { windowState } from './shared/window-state';
 
@@ -196,7 +198,15 @@ import { windowState } from './shared/window-state';
     return raw;
   }
 
-  var supported = ['push', 'notifications', 'storage-access'];
+  var supported = [
+    'push',
+    'notifications',
+    'storage-access',
+    'accelerometer',
+    'gyroscope',
+    'magnetometer',
+    'ambient-light-sensor',
+  ];
 
   var permissionsObject = {
     query: function query(descriptor: unknown): Promise<object> {
