@@ -146,6 +146,7 @@ impl<'a> ScriptRealm<'a> {
                 .and_then(|()| crate::storage_access::install(scope))
                 .and_then(|()| crate::sw::install(scope))
                 .and_then(|()| crate::netinfo::install(scope))
+                .and_then(|()| crate::sensors::install(scope))
                 .and_then(|()| crate::bindings::hide_interfaces(scope));
             if installed.is_ok() {
                 // A frame realm builds the wrapper of a page node in this

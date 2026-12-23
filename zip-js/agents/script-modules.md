@@ -24,7 +24,11 @@ slots, declarative shadow roots, `ElementInternals`),
 `cookie` (`document.cookie`, `document.URL`, the page location),
 `encode` (`btoa`, `atob`), `crypto` (`crypto.subtle.digest`), `netinfo`
 (`navigator.connection` and `NetworkInformation`, installed after `sw` so the
-`Navigator` and `WorkerNavigator` prototypes exist), `frame` (the
+`Navigator` and `WorkerNavigator` prototypes exist), `sensors` (`Sensor`,
+`SensorErrorEvent` and `ProximitySensor`; secure page and frame realms only,
+installed after `netinfo` and before `hide_interfaces`, with null reading
+attributes, no sensor source, no permission prompt and no event),
+`frame` (the
 `iframe` document, its window, its
 `load` and its `pagehide`/`unload`), `window` (`window.open`, `window.name`, `window.length` and the
 `WindowHost` bridge), `history` (`window.history` and `popstate`), `xpath`

@@ -81,6 +81,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::storage_access::install(scope)?;
             crate::sw::install(scope)?;
             crate::netinfo::install(scope)?;
+            crate::sensors::install(scope)?;
             crate::bindings::hide_interfaces(scope)?;
             Ok(())
         })()

@@ -99,6 +99,21 @@ Zip is in development. These gaps are work in progress, not technical debt.
   suffix match. The pinned `hsts/` case checks only the third-party exemption;
   no WPT case exercises an actual upgrade or a top-level HSTS navigation.
 
+- Proximity Sensor has only the IDL surface: `Sensor`, `SensorErrorEvent` and
+  `ProximitySensor` exist in secure page and frame realms, with the prototype
+  chain, constructor checks and attribute descriptors the `proximity/` and
+  `generic-sensor/` IDL cases check. The engine has no proximity sensor
+  source, no permission prompt and no permissions-policy check, so
+  `distance`, `max` and `near` stay `null`, `activated` and `hasReading` stay
+  `false`, `start()` and `stop()` change nothing and no event fires. The
+  harness has no virtual sensor backend for `test_driver.create_virtual_sensor`
+  and the other BiDi sensor commands, and at the pinned revision
+  `proximity/ProximitySensor.https.html` and
+  `proximity/ProximitySensor-iframe-access.https.html` call the
+  `generic-sensor` helpers with the old string signature, so both crash before
+  they register a test. They stay recorded failures. `Sensor` and
+  `SensorErrorEvent` are not exposed in worker realms yet.
+
 - Network Information (`navigator.connection` and `NetworkInformation`) answers
   fixed values (`type` `"unknown"`, `effectiveType` `"4g"`, `downlink` and
   `downlinkMax` `10`, `rtt` `50`, `saveData` `false`) because the engine has no
