@@ -101,11 +101,29 @@ named cause, and no worker has started.
 Start with these waves:
 
 - Wave 0: the integration agent takes the baseline and writes the queue.
-- Wave 1: `runtime-harness`, `grid-flex`, `text-writing`, `parse-style` and
-  `layout-core` work while the integration agent handles merges.
-- Wave 2: `paint-media` and `js-dom` start as soon as a wave 1 lane frees a
-  slot. Never run more than five workers and one integrator at once; a lane
-  keeps its path ownership when its agent is replaced.
+  Done for the 2026-12-22 baseline: `target/css-queue/queue.md` holds the
+  grouped queue from commit `9efda51`. Start Wave 1 against it while a fresh
+  baseline runs.
+- Wave 1: `layout-core`, `grid-flex`, `text-writing` and `parse-style` work
+  while the integration agent handles merges.
+- Wave 2: `runtime-harness`, `paint-media` and `js-dom` start as soon as a
+  wave 1 lane frees a slot. Never run more than five workers and one
+  integrator at once; a lane keeps its path ownership when its agent is
+  replaced.
+
+The machine has 10 cores. Keep at most four workers at once and two heavy
+suite runs at once so it stays usable.
+
+### Wave 1 directory ownership (2026-12-23)
+
+Workers in the same wave take disjoint WPT directories as their first target:
+
+| Lane | First target directories |
+|---|---|
+| `layout-core` | `css/css-break` outside `flexbox` and `grid`, `css/css-multicol`, `css/CSS2/tables`, `css/CSS2/positioning`, `css/CSS2/floats-clear` |
+| `grid-flex` | `css/css-flexbox`, `css/css-grid/subgrid`, `css/css-grid/alignment`, `css/css-gaps`, `css/css-break/flexbox` |
+| `text-writing` | `css/css-writing-modes`, `css/css-text`, `css/css-inline`, `css/css-text-decor` |
+| `parse-style` | `css/selectors`, `css/css-values`, `css/css-conditional`, `css/css-cascade` (harness row), `css/css-counter-styles` (reftest row) |
 
 ### Phase 1: unlock hidden cases
 

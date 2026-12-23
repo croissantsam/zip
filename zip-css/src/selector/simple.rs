@@ -4,7 +4,7 @@ mod an_plus_b;
 mod attribute;
 
 pub use an_plus_b::AnPlusB;
-pub use attribute::{AttributeOperator, AttributeSelector};
+pub use attribute::{AttributeCase, AttributeOperator, AttributeSelector};
 
 use crate::selector::{Selector, SelectorList};
 

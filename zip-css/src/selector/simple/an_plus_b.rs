@@ -54,11 +54,15 @@ impl AnPlusB {
         {
             return None;
         }
-        let value = parse_integer(after)?;
-        Some(Self {
-            a,
-            b: if sign == '-' { -value } else { value },
-        })
+        // Keep the sign with the digits, so a negative offset that fits the
+        // int range — `-2147483648` — is not clamped to `INT_MAX` first.
+        let signed = if sign == '-' {
+            format!("-{after}")
+        } else {
+            after.to_owned()
+        };
+        let b = parse_integer(&signed)?;
+        Some(Self { a, b })
     }
 
     /// Returns the step and the offset.
@@ -103,14 +107,30 @@ impl AnPlusB {
     }
 }
 
-/// Parses an optionally signed run of ASCII digits.
+/// Parses an optionally signed run of ASCII digits, clamped to the range of
+/// a 32-bit signed integer.
+///
+/// Selectors Level 4 clamps an `An+B` coefficient that overflows the int range
+/// to `INT_MIN` or `INT_MAX` instead of rejecting the selector.
 fn parse_integer(text: &str) -> Option<i64> {
-    let digits = text
-        .strip_prefix('+')
-        .or_else(|| text.strip_prefix('-'))
-        .unwrap_or(text);
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text.strip_prefix('+').unwrap_or(text)),
+    };
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    text.parse().ok()
+    let mut value: i64 = 0;
+    for byte in digits.bytes() {
+        value = value
+            .saturating_mul(10)
+            .saturating_add(i64::from(byte - b'0'));
+    }
+    let max = if negative {
+        i64::from(i32::MAX) + 1
+    } else {
+        i64::from(i32::MAX)
+    };
+    let clamped = value.min(max);
+    Some(if negative { -clamped } else { clamped })
 }

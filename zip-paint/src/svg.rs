@@ -244,10 +244,48 @@ fn fill_with(
     let top = (min_y.floor() as i64).clamp(0, i64::from(image.height()) - 1) as u32;
     let right = (max_x.ceil() as i64).clamp(0, i64::from(image.width())) as u32;
     let bottom = (max_y.ceil() as i64).clamp(0, i64::from(image.height())) as u32;
+    // Crossings of the current scanline: (x, winding change as x grows past
+    // the crossing). Sorting them once per row turns the per-pixel edge test
+    // into a linear walk over the row.
+    let mut crossings: Vec<(f32, i32)> = Vec::new();
     for y in top..bottom {
         let sample_y = y as f32 + 0.5;
+        crossings.clear();
+        let mut total = 0i32;
+        for subpath in subpaths {
+            if subpath.len() < 2 {
+                continue;
+            }
+            for index in 0..subpath.len() {
+                let from = subpath[index];
+                let to = subpath[(index + 1) % subpath.len()];
+                let crossing = if from[1] <= sample_y && to[1] > sample_y {
+                    1i32
+                } else if from[1] > sample_y && to[1] <= sample_y {
+                    -1i32
+                } else {
+                    continue;
+                };
+                let x = from[0] + (to[0] - from[0]) * (sample_y - from[1]) / (to[1] - from[1]);
+                crossings.push((x, crossing));
+                total += crossing;
+            }
+        }
+        if crossings.is_empty() {
+            continue;
+        }
+        crossings.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        let mut winding = total;
+        let mut next = 0;
         for x in left..right {
             let sample_x = x as f32 + 0.5;
+            while next < crossings.len() && sample_x >= crossings[next].0 {
+                winding -= crossings[next].1;
+                next += 1;
+            }
+            if winding == 0 {
+                continue;
+            }
             if let Some([clip_left, clip_top, clip_right, clip_bottom]) = clip
                 && (sample_x < clip_left
                     || sample_x >= clip_right
@@ -256,35 +294,10 @@ fn fill_with(
             {
                 continue;
             }
-            if inside(subpaths, sample_x, sample_y)
-                && let Some(under) = image.pixel(x, y)
-            {
+            if let Some(under) = image.pixel(x, y) {
                 let result = blend(color(sample_x, sample_y), under);
                 image.set_pixel(x, y, result);
             }
         }
     }
-}
-
-/// Reports whether a point lies inside the subpaths with the nonzero rule.
-fn inside(subpaths: &[Vec<[f32; 2]>], x: f32, y: f32) -> bool {
-    let mut winding = 0i32;
-    for subpath in subpaths {
-        if subpath.len() < 2 {
-            continue;
-        }
-        for index in 0..subpath.len() {
-            let from = subpath[index];
-            let to = subpath[(index + 1) % subpath.len()];
-            let cross = (to[0] - from[0]) * (y - from[1]) - (x - from[0]) * (to[1] - from[1]);
-            if from[1] <= y {
-                if to[1] > y && cross > 0.0 {
-                    winding += 1;
-                }
-            } else if to[1] <= y && cross < 0.0 {
-                winding -= 1;
-            }
-        }
-    }
-    winding != 0
 }

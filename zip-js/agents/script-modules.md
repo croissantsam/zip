@@ -36,8 +36,10 @@ closures keep working after the frame closes),
 frame realms only, installed after `netinfo` and before `hide_interfaces`, with
 null reading attributes, no sensor source, no permission prompt and no event),
 `media_capabilities` (`navigator.mediaCapabilities` and `MediaCapabilities`;
-configuration rules in `src/media_capabilities/config.ts`, fixed answers in
-`src/media_capabilities/answer.ts`, installed after `netinfo`), `frame` (the
+configuration rules in `src/media_capabilities/config.ts`, the shared MIME
+parser and codec classification in `src/shared/media-content-type.ts`, fixed
+answers in `src/media_capabilities/answer.ts`, installed after `netinfo`),
+`frame` (the
 `iframe` document, its window, its
 `load` and its `pagehide`/`unload`), `window` (`window.open`, `window.name`, `window.length` and the
 `WindowHost` bridge, plus the receiver pass `src/window/js/receivers.ts` that

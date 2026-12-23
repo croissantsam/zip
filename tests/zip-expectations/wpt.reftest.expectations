@@ -2142,7 +2142,6 @@ fail css/css-break/clearance-parallel-flow-002.html @paint first difference at (
 fail css/css-break/clipping-001.html @paint first difference at (8, 0)
 fail css/css-break/clipping-002.html @paint first difference at (8, 0)
 fail css/css-break/fieldset-001.html @paint first difference at (0, 3)
-fail css/css-break/fieldset-002.html @paint first difference at (8, 0)
 fail css/css-break/fieldset-003.html @paint first difference at (8, 0)
 fail css/css-break/fieldset-004.html @paint first difference at (8, 0)
 fail css/css-break/fieldset-005.html @paint first difference at (8, 0)
@@ -2806,7 +2805,6 @@ fail css/css-break/table/specified-block-size-008.html @paint first difference a
 fail css/css-break/table/table-border-001.html @paint first difference at (8, 27)
 fail css/css-break/table/table-border-005.html @paint first difference at (8, 27)
 fail css/css-break/table/table-border-006.html @paint first difference at (8, 27)
-fail css/css-break/table/table-border-007.html @paint first difference at (8, 27)
 fail css/css-break/table/table-border-008.html @paint first difference at (208, 27)
 fail css/css-break/table/table-caption-and-cells-fixed-width.html @paint first difference at (248, 46)
 fail css/css-break/table/table-caption-and-cells.html @paint first difference at (400, 46)
@@ -2824,7 +2822,6 @@ fail css/css-break/table/table-col-paint-htb-ltr.html @paint first difference at
 fail css/css-break/table/table-col-paint-vlr-rtl.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-break/table/table-col-paint-vrl-rtl.html @paint 1 case not rendered: both pages paint the same color
 fail css/css-break/table/table-collapsed-borders-paint-at-boundary.tentative.html @paint first difference at (21, 0)
-fail css/css-break/table/table-collapsed-borders-paint-htb-ltr.html @paint first difference at (21, 0)
 fail css/css-break/table/table-collapsed-borders-paint-vlr-rtl.html @paint not triaged
 fail css/css-break/table/table-collapsed-borders-paint-vrl-ltr.html @paint not triaged
 fail css/css-break/table/table-fragmentation-001a-print.html @paint first difference at (48, 48)
@@ -3995,7 +3992,6 @@ fail css/css-flexbox/percentage-padding-003.html @paint 1 case not rendered: a p
 fail css/css-flexbox/percentage-padding-004.html @paint 1 case not rendered: a page runs a script
 fail css/css-flexbox/percentage-size-subitems-001.html @paint first difference at (8, 46)
 fail css/css-flexbox/position-absolute-scrollbar-freeze.html @paint first difference at (8, 108)
-fail css/css-flexbox/position-fixed-001.html @paint first difference at (458, 27)
 fail css/css-flexbox/position-relative-percentage-top-002.html @paint first difference at (8, 27)
 fail css/css-flexbox/position-relative-percentage-top-003.html @paint first difference at (8, 27)
 skip css/css-flexbox/relayout-intrinsic-block-size.html @paint 1 case not rendered: a page holds an element the engine cannot paint: <canvas>
@@ -6387,7 +6383,6 @@ fail css/css-multicol/column-height-030.html @paint first difference at (8, 0)
 fail css/css-multicol/column-rule-001.html @paint first difference at (150, 19)
 fail css/css-multicol/column-rule-002.html @paint first difference at (48, 27)
 fail css/css-multicol/column-wrap-no-constraints-002.html @paint first difference at (8, 0)
-fail css/css-multicol/composited-under-clip-under-multicol.html @paint first difference at (8, 0)
 fail css/css-multicol/equal-gap-and-rule.html @paint first difference at (8, 0)
 fail css/css-multicol/fixed-in-multicol-with-transform-container.html @paint first difference at (8, 27)
 fail css/css-multicol/fixed-in-nested-multicol-with-transform-container.html @paint first difference at (8, 27)
@@ -9057,7 +9052,6 @@ fail css/css-text/white-space/remove-slotted-with-whitespace-sibling.html @paint
 fail css/css-text/white-space/seg-break-transformation-018.tentative.html @paint first difference at (88, 86)
 fail css/css-text/white-space/tab-bidi-001.html @paint first difference at (174, 212)
 fail css/css-text/white-space/tab-stop-with-float-001.html @paint first difference at (0, 19)
-fail css/css-text/white-space/text-wrap-balance-004.html @paint first difference at (600, 47)
 fail css/css-text/white-space/text-wrap-balance-005.html @paint not triaged
 fail css/css-text/white-space/text-wrap-balance-before-after-002.html @paint first difference at (97, 44)
 fail css/css-text/white-space/text-wrap-balance-float-001.html @paint first difference at (198, 14)
@@ -10716,14 +10710,8 @@ fail css/css-writing-modes/line-box-direction-vrl-012.xht @paint first differenc
 fail css/css-writing-modes/line-box-direction-vrl-015.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vrl-017.xht @paint first difference
 fail css/css-writing-modes/line-box-direction-vrl-019.xht @paint first difference
-fail css/css-writing-modes/line-box-height-vlr-005.xht @paint first difference
-fail css/css-writing-modes/line-box-height-vlr-009.xht @paint first difference
-fail css/css-writing-modes/line-box-height-vlr-013.xht @paint first difference
 fail css/css-writing-modes/line-box-height-vlr-021.xht @paint not triaged
 fail css/css-writing-modes/line-box-height-vlr-023.xht @paint not triaged
-fail css/css-writing-modes/line-box-height-vrl-004.xht @paint first difference
-fail css/css-writing-modes/line-box-height-vrl-008.xht @paint first difference
-fail css/css-writing-modes/line-box-height-vrl-012.xht @paint first difference
 fail css/css-writing-modes/logical-physical-mapping-001.html @paint first difference
 fail css/css-writing-modes/logical-props-001.html @paint first difference at (8, 27)
 fail css/css-writing-modes/logical-props-002.html @paint first difference at (8, 27)
@@ -11015,11 +11003,8 @@ fail css/css-writing-modes/three-levels-of-orthogonal-flows.html @paint first di
 fail css/css-writing-modes/two-levels-of-orthogonal-flows-percentage.html @paint first difference at (408, 46)
 fail css/css-writing-modes/two-levels-of-orthogonal-flows.html @paint first difference at (106, 46)
 fail css/css-writing-modes/vertical-alignment-002.xht @paint first difference
-fail css/css-writing-modes/vertical-alignment-003.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-004.xht @paint first difference
-fail css/css-writing-modes/vertical-alignment-005.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-006.xht @paint first difference
-fail css/css-writing-modes/vertical-alignment-007.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-008.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-009.xht @paint first difference
 fail css/css-writing-modes/vertical-alignment-slr-029.xht @paint first difference

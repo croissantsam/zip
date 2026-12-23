@@ -18,9 +18,15 @@ fn silent(name: &str) -> bool {
     SILENT.iter().any(|tag| tag.eq_ignore_ascii_case(name))
 }
 
-/// Reports whether a style leaves the width automatic.
+/// Reports whether a style leaves the width automatic for intrinsic sizing.
+///
+/// A percentage width resolves against the container's own width, which is
+/// indefinite while its intrinsic width is measured, so it behaves as `auto`.
 fn auto_width(style: Option<&ComputedStyle<'_>>) -> bool {
-    matches!(length(style, PropertyId::Width), Some(Length::Auto) | None)
+    matches!(
+        length(style, PropertyId::Width),
+        Some(Length::Auto) | None | Some(Length::Percent(_))
+    )
 }
 
 /// Reports whether a style makes a plain inline box.
