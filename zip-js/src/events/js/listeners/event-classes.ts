@@ -286,8 +286,9 @@ function clonePortMessage(
     if (Object.prototype.toString.call(value) === '[object DataView]') {
       cloned = new DataView(copied, view.byteOffset, view.byteLength);
     } else {
-      var Ctor = (value as { constructor: new (b: ArrayBuffer, o: number, l: number) => unknown })
-        .constructor;
+      var Ctor = (
+        value as unknown as { constructor: new (b: ArrayBuffer, o: number, l: number) => unknown }
+      ).constructor;
       cloned = new Ctor(copied, view.byteOffset, (value as { length?: number }).length as number);
     }
     seen.set(key, cloned);

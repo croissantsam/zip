@@ -169,7 +169,11 @@ import {
 
   function partitionSite(): string {
     try {
-      if (typeof globalThis.top !== 'undefined' && globalThis.top !== globalThis) {
+      if (
+        typeof globalThis.top !== 'undefined' &&
+        globalThis.top !== null &&
+        globalThis.top !== globalThis
+      ) {
         var topUrl = String(globalThis.top.location.href);
         if (topUrl !== '') return new globalThis.URL(topUrl).origin || 'null';
       }
@@ -426,7 +430,11 @@ import {
       credentials,
       (function () {
         var topObject = (globalThis as { top?: unknown }).top;
-        if (topObject === undefined) return zipHost.__zipWorkerTopLevel === true;
+        if (topObject === undefined) {
+          return (
+            (zipHost as unknown as { __zipWorkerTopLevel?: boolean }).__zipWorkerTopLevel === true
+          );
+        }
         return topObject === globalThis;
       })(),
     ) as number;

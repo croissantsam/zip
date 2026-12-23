@@ -111,7 +111,7 @@ export function queueCheckedEvent(element: El): void {
       element.dispatchEvent(new Event('checked', { bubbles: false, cancelable: false }));
     } catch (error) {}
   };
-  if (typeof Promise === 'function') Promise.resolve().then(fire);
+  if (typeof Promise === 'function') void Promise.resolve().then(fire);
   else setTimeout(fire, 0);
 }
 

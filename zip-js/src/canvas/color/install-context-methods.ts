@@ -436,23 +436,20 @@ export function installContextMethods(): void {
     },
   );
 
-  defineMethod(
-    'setLineDash',
-    function setLineDash(segments: unknown) {
-      var data = ensureSurface(this);
-      var list: number[] = [];
-      if (segments !== null && segments !== undefined) {
-        list = toSequence(segments, function (item: unknown) {
-          var value = Number(item);
-          if (!isFinite(value)) throw new TypeError('the line dash holds a non-finite value');
-          if (value < 0) throw domError('IndexSizeError', 'the line dash holds a negative value');
-          return value;
-        });
-      }
-      if (list.length % 2 === 1) list = list.concat(list);
-      data.state.lineDash = list;
-    },
-  );
+  defineMethod('setLineDash', function setLineDash(segments: unknown) {
+    var data = ensureSurface(this);
+    var list: number[] = [];
+    if (segments !== null && segments !== undefined) {
+      list = toSequence(segments, function (item: unknown) {
+        var value = Number(item);
+        if (!isFinite(value)) throw new TypeError('the line dash holds a non-finite value');
+        if (value < 0) throw domError('IndexSizeError', 'the line dash holds a negative value');
+        return value;
+      });
+    }
+    if (list.length % 2 === 1) list = list.concat(list);
+    data.state.lineDash = list;
+  });
 
   defineMethod('getLineDash', function getLineDash() {
     var data = ensureSurface(this);

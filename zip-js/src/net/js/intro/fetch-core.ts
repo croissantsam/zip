@@ -33,17 +33,15 @@ function storageAccessFields(): [string, string, boolean] {
   var state = windowState(globalThis);
   if (typeof state['storageAccessContext'] === 'function') {
     try {
-      var ctx = (state['storageAccessContext'] as () => {
-        topLevelOrigin?: unknown;
-        origin?: unknown;
-        hasAccess?: unknown;
-      })();
+      var ctx = (
+        state['storageAccessContext'] as () => {
+          topLevelOrigin?: unknown;
+          origin?: unknown;
+          hasAccess?: unknown;
+        }
+      )();
       if (ctx && typeof ctx === 'object') {
-        return [
-          String(ctx.topLevelOrigin || ''),
-          String(ctx.origin || ''),
-          ctx.hasAccess === true,
-        ];
+        return [String(ctx.topLevelOrigin || ''), String(ctx.origin || ''), ctx.hasAccess === true];
       }
     } catch (error) {}
   }

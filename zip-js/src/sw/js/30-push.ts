@@ -9,10 +9,10 @@ import { host as zipHost } from 'zip:host';
 (function () {
   'use strict';
 
-  interface PushMessageDataLike {
-    bytes: () => Uint8Array;
-    blob?: () => Blob;
+  interface NodeBufferLike {
+    from(text: string, encoding: string): { toString(encoding: string): string };
   }
+  var nodeBuffer = (globalThis as unknown as { Buffer?: NodeBufferLike }).Buffer;
 
   interface SubscriptionJson {
     endpoint: string;
@@ -170,7 +170,9 @@ import { host as zipHost } from 'zip:host';
   function toBase64Url(bytes: Uint8Array): string {
     var binary = bytesToBinary(bytes);
     var base64 =
-      typeof btoa === 'function' ? btoa(binary) : Buffer.from(binary, 'binary').toString('base64');
+      typeof btoa === 'function'
+        ? btoa(binary)
+        : nodeBuffer!.from(binary, 'binary').toString('base64');
     return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
@@ -185,7 +187,9 @@ import { host as zipHost } from 'zip:host';
     var base64 = body.replace(/-/g, '+').replace(/_/g, '/');
     while (base64.length % 4 !== 0) base64 += '=';
     var binary =
-      typeof atob === 'function' ? atob(base64) : Buffer.from(base64, 'base64').toString('binary');
+      typeof atob === 'function'
+        ? atob(base64)
+        : nodeBuffer!.from(base64, 'base64').toString('binary');
     return binaryToBytes(binary);
   }
 
@@ -417,11 +421,11 @@ import { host as zipHost } from 'zip:host';
       applicationServerKey: fields.applicationServerKey,
     };
   }
-  defineGetter(optionsProto, 'userVisibleOnly', function () {
-    return optionFields(this).userVisibleOnly;
+  defineGetter(optionsProto, 'userVisibleOnly', function (this: unknown) {
+    return optionFields(this as object).userVisibleOnly;
   });
-  defineGetter(optionsProto, 'applicationServerKey', function () {
-    return optionFields(this).applicationServerKey;
+  defineGetter(optionsProto, 'applicationServerKey', function (this: unknown) {
+    return optionFields(this as object).applicationServerKey;
   });
 
   // ---- PushSubscription ---------------------------------------------------
@@ -726,7 +730,7 @@ import { host as zipHost } from 'zip:host';
       origin: ownerOrigin(owner, record.scope),
       scope: record.scope,
       workerRealm: function () {
-        var active = record.active;
+        var active = record!.active;
         return active !== null && active !== undefined && typeof active.realmId === 'number'
           ? active.realmId
           : 0;
@@ -846,6 +850,4 @@ import { host as zipHost } from 'zip:host';
       configurable: false,
     });
   }
-
-  void PushMessageDataLike;
 })();
