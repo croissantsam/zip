@@ -92,6 +92,7 @@ pub(crate) fn open_frame_realm<'s>(
             crate::audio_session::install(scope)?;
             crate::beacon::install(scope)?;
             crate::gpc::install(scope)?;
+            crate::device_posture::install(scope)?;
             crate::window::install_receivers(scope)?;
             crate::bindings::install_receivers(scope)?;
             crate::bindings::hide_interfaces(scope)?;

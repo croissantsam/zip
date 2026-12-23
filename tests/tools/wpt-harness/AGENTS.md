@@ -51,8 +51,10 @@ runs promise jobs between steps and page network work advances.
   document, so the runner gives the page a frame loader that requests the `src`
   from the server with the `zip-net` client, as a browser does. A frame URL is
   either absolute on the server or relative to the test file; a path that walks
-  out of the suite, a `5xx` reply, a malformed reply and `X-Frame-Options:
-  DENY` all give no document, and `contentDocument` is `null`. A `4xx` reply
+  out of the suite, a `5xx` reply and a malformed reply all give no document, and
+  `contentDocument` is `null`. `X-Frame-Options` is enforced in the engine from
+  the response headers the loader returns, so a blocked frame gives no
+  document. A `4xx` reply
   gives the small error document a browser shows, so the frame still navigates,
   fires `load` and keeps the address it asked for. A frame URL that names a
   directory keeps its trailing slash, so the document of `/path/` keeps the
@@ -83,10 +85,18 @@ runs promise jobs between steps and page network work advances.
   checkout ships an empty `testdriver-vendor.js`, so every command throws. After
   the scripts and before any test body runs, the harness fills the cookie
   commands: `delete_all_cookies`, `get_all_cookies` and `get_named_cookie`, over
-  `document.cookie`. It also fills `get_global_privacy_control` and
+  `document.cookie`. It also fills   `get_global_privacy_control` and
   `set_global_privacy_control`, which read and write the GPC value through the
   `globalPrivacyControl` and `setGlobalPrivacyControl` functions of the window
-  state, and resolves with `{gpc: <boolean>}`. It also fills `send_keys`, which inserts each character at
+  state, and resolves with `{gpc: <boolean>}`. It also fills the Device Posture
+  commands `set_device_posture(posture)` and `clear_device_posture()`:
+  they validate the posture (`"continuous"` or `"folded"`), and on a later
+  microtask write the page posture through the `setDevicePosture` /
+  `clearDevicePosture` hooks of `zip-js/src/device_posture.ts` and refresh the
+  `matchMedia` lists, so a `DevicePosture` or `MediaQueryList` listener that
+  the test registered before the await sees one `change` event. The host
+  posture is `"continuous"`; a clear restores it. `matchMedia` evaluates
+  `(device-posture: continuous|folded)` from the same window state. It also fills `send_keys`, which inserts each character at
   the caret of the control and fires `keydown`, `keypress`, `beforeinput`,
   `input` and `keyup` (Escape, modifier keys and Tab send no `keypress`), and
   `click`, which focuses a focusable target and runs its activation; the

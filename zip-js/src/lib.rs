@@ -46,6 +46,7 @@ mod csp;
 mod custom_elements;
 mod data_transfer;
 mod dataset;
+mod device_posture;
 mod dom;
 mod encode;
 mod error;

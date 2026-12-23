@@ -489,6 +489,16 @@
     function mediaMatches(text, width, height) {
       var matches = true;
       var found = false;
+      var postureExpression = /\(\s*device-posture\s*:\s*(continuous|folded)\s*\)/g;
+      var postureMatch = postureExpression.exec(text);
+      while (postureMatch !== null) {
+        found = true;
+        var postureState = windowState(globalThis);
+        var posture = postureState.devicePostureType === 'folded' ? 'folded' : 'continuous';
+        if (posture !== postureMatch[1]) matches = false;
+        postureMatch = postureExpression.exec(text);
+      }
+      text = text.replace(/\(\s*device-posture\s*:\s*(continuous|folded)\s*\)/g, '');
       var segmentExpression = /\(\s*(horizontal|vertical)-viewport-segments\s*:\s*([0-9]+)\s*\)/g;
       var segmentMatch = segmentExpression.exec(text);
       while (segmentMatch !== null) {
@@ -2910,6 +2920,34 @@
           if (typeof state.storageAccessPolicySet === 'function') {
             state.storageAccessPolicySet(origin, embedding_origin, blocked === true);
           }
+        });
+      };
+      driver.set_device_posture = function (posture, _context) {
+        return Promise.resolve().then(function () {
+          var value = String(posture);
+          if (value !== 'continuous' && value !== 'folded') {
+            throw new TypeError('device posture must be "continuous" or "folded"');
+          }
+          var state = windowState(globalThis);
+          if (typeof state.setDevicePosture === 'function') {
+            state.setDevicePosture(value);
+          } else {
+            state.devicePostureType = value;
+          }
+          var refresh = state.refreshMediaQueries;
+          if (typeof refresh === 'function') refresh();
+        });
+      };
+      driver.clear_device_posture = function (_context) {
+        return Promise.resolve().then(function () {
+          var state = windowState(globalThis);
+          if (typeof state.clearDevicePosture === 'function') {
+            state.clearDevicePosture();
+          } else {
+            state.devicePostureType = 'continuous';
+          }
+          var refresh = state.refreshMediaQueries;
+          if (typeof refresh === 'function') refresh();
         });
       };
       driver.set_display_features = function (features) {

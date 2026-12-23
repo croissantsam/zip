@@ -284,6 +284,10 @@
     "entry": "src/audio_session.ts"
   },
   {
+    "out": "src/device_posture.js",
+    "entry": "src/device_posture.ts"
+  },
+  {
     "out": "src/autoplay.js",
     "entry": "src/autoplay.ts"
   },

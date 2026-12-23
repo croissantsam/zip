@@ -264,6 +264,7 @@ whole score moves) and the invariants in `zip-js/agents/window.md` and
   or the input model (`viewport-*manual.html`, `viewport-url-bar-changes-height-manual.html`).
 - A full `env()` / `viewport-segments` implementation for foldable devices
   beyond what the three `viewport-segments/` files read.
-- `window-management/`, `screen-details/`, `content-dpr/`, `device-posture/`
-  and other mobile-device areas: each has its own runner result.
+- `window-management/`, `screen-details/`, `content-dpr/` and other
+  mobile-device areas: each has its own runner result. `device-posture/` is
+  covered by [`device-posture-plan.md`](device-posture-plan.md).
 - CSS zoom beyond `css/css-viewport`: that is the CSS layout plan's work.

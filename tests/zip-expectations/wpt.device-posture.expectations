@@ -1,8 +1,3 @@
 # zip-conformance expectations v1
 suite wpt
 revision 3d7a5a5ccb0373abe7072dab20be08072ac99753
-fail device-posture/device-posture-change-event.https.html @wpt.device-posture 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail device-posture/device-posture-clear.https.html @wpt.device-posture 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail device-posture/device-posture-event-listener.https.html @wpt.device-posture 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail device-posture/device-posture-media-queries.https.html @wpt.device-posture 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail device-posture/idlharness.https.window.js @wpt.device-posture 27 tests, 14 passed, 13 failed, 0 timed out, 0.3s

@@ -88,6 +88,17 @@ function segmentCounts(): { horizontal: number; vertical: number } {
   return { horizontal: horizontal, vertical: vertical };
 }
 
+function devicePosture(): string {
+  var state = windowState(globalThis);
+  try {
+    var top = (globalThis as unknown as { top?: unknown }).top;
+    if (top !== null && top !== undefined && top !== globalThis) {
+      state = windowState(top);
+    }
+  } catch (error) {}
+  return state['devicePostureType'] === 'folded' ? 'folded' : 'continuous';
+}
+
 function singleMediaQueryMatches(query: string): boolean {
   var text = query.trim().toLowerCase();
   if (text === '' || text === 'all' || text === 'screen' || text === 'only screen') return true;
@@ -107,10 +118,15 @@ function singleMediaQueryMatches(query: string): boolean {
       var counts = segmentCounts();
       var actual = feature[1] === 'horizontal' ? counts.horizontal : counts.vertical;
       if (actual !== Number(feature[2])) matches = false;
-    } else if (part === 'screen' || part === 'all') {
-      continue;
     } else {
-      matches = false;
+      var posture = /^\(\s*device-posture\s*:\s*(continuous|folded)\s*\)$/.exec(part);
+      if (posture !== null) {
+        if (devicePosture() !== posture[1]) matches = false;
+      } else if (part === 'screen' || part === 'all') {
+        continue;
+      } else {
+        matches = false;
+      }
     }
   }
   return negate ? !matches : matches;
