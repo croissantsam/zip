@@ -258,8 +258,10 @@ expectation file, not here.
    then is it a brick candidate under `third-party/`.
 6. **Align geometry.** `css/css-align/abspos` and the align geometry files:
    parsed alignment and gap values now compute, so the used values follow the
-   reftest clusters. `css/css-align/parsing` passes whole, and the gap files
-   left in `css/css-align/gaps` are animation interpolation (track 4).
+   reftest clusters. `css/css-align/parsing` and `default-alignment` pass
+   whole; the gap files left in `css/css-align/gaps` are animation
+   interpolation (track 4), and `content-distribution` keeps one
+   scroll-container layout failure.
 7. **Text analysis and i18n.** `css/css-text/i18n`, `css/css-text/parsing`:
    bidi, vertical text and value parsing.
 8. **Registered properties and layout-dependent assertions.**

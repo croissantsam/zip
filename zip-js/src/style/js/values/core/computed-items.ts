@@ -452,7 +452,9 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     var alignmentPosition = find(items, alignmentNames[alignmentIndex]!);
     if (alignmentPosition === -1) continue;
     var alignmentValue = String(items[alignmentPosition]!.value).trim().toLowerCase();
-    if (alignmentValue.indexOf('flex-start') !== -1) {
+    if (alignmentValue === 'first baseline') {
+      items[alignmentPosition]!.value = 'baseline';
+    } else if (alignmentValue.indexOf('flex-start') !== -1) {
       items[alignmentPosition]!.value = alignmentValue.replace('flex-start', 'flow-start');
     } else if (alignmentValue.indexOf('flex-end') !== -1) {
       items[alignmentPosition]!.value = alignmentValue.replace('flex-end', 'flow-end');

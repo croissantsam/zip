@@ -803,3 +803,11 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   (10 remain, all animation interpolation); the focused
   `content-distribution`, `default-alignment` and `self-alignment` scopes gain
   3, 3 and 7 more pass files. `css/css-align/parsing` stays 50 of 50 pass.
+
+- First baseline from a stylesheet in computed style (2026-12-23): the
+  computed style now canonicalizes `first baseline` to `baseline` for the six
+  alignment longhands when the value comes from a stylesheet, as the
+  declaration path already did. `css/css-align/default-alignment` now passes
+  19 of 19 files, `self-alignment` 16 pass with 0 fail and 9 skips, and
+  `content-distribution` 16 pass with 1 fail and 1 skip; the one failure left
+  there needs scroll-container layout (`offsetLeft`).
