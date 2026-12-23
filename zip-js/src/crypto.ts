@@ -581,6 +581,22 @@ import { host as zipHost } from 'zip:host';
     return array;
   }
 
+  // A version 4 RFC 4122 UUID from the host random source.
+  function randomUUID(): string {
+    var raw = new Uint8Array(16);
+    getRandomValues(raw);
+    raw[6] = (raw[6]! & 0x0f) | 0x40;
+    raw[8] = (raw[8]! & 0x3f) | 0x80;
+    var hex = '';
+    for (var index = 0; index < 16; index++) {
+      var part = raw[index]!.toString(16);
+      if (part.length < 2) part = '0' + part;
+      hex += part;
+      if (index === 3 || index === 5 || index === 7 || index === 9) hex += '-';
+    }
+    return hex;
+  }
+
   function wrapSync(work: () => unknown): Promise<unknown> {
     return new Promise(function (resolve, reject) {
       try {
@@ -656,7 +672,7 @@ import { host as zipHost } from 'zip:host';
     },
   };
 
-  var cryptoObject = { subtle: subtle, getRandomValues: getRandomValues };
+  var cryptoObject = { subtle: subtle, getRandomValues: getRandomValues, randomUUID: randomUUID };
   Object.defineProperty(globalThis, 'crypto', {
     value: cryptoObject,
     configurable: true,

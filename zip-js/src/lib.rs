@@ -32,6 +32,7 @@ mod audio;
 mod audio_session;
 mod autoplay;
 mod badging;
+mod beacon;
 mod bindings;
 mod blob;
 mod bluetooth;

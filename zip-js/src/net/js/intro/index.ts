@@ -14,10 +14,25 @@ import type {
   ResponseState,
 } from './types';
 import { cspDocument, fetchInternal } from './fetch-core';
-import { absoluteUrl, fetchSite, nextSite, originOf, pageOriginString } from './fetch-helpers';
-import { installGuardGlobals, pageUrl } from './guards';
+import {
+  KEEPALIVE_QUOTA,
+  PENDING,
+  absoluteUrl,
+  fetchSite,
+  nextSite,
+  originOf,
+  pageOriginString,
+} from './fetch-helpers';
+import { corsSafelisted, installGuardGlobals, pageUrl } from './guards';
 import { installFetchBridges } from './fetch-head';
-import { FORM_BOUNDARY, fromByteStringBody, serializeFormData, toByteStringBody } from './bytes';
+import {
+  FORM_BOUNDARY,
+  bodyContentType,
+  bodySource,
+  fromByteStringBody,
+  serializeFormData,
+  toByteStringBody,
+} from './bytes';
 import { REQUESTS, RESPONSES } from './state';
 import { bodyBytes, bodyRecord } from './body';
 import { responseFor } from './response';
@@ -227,18 +242,43 @@ import { fetch } from './fetch-core';
       destination,
     );
   };
-  zipHost.__zipSendBeacon = function (input: unknown) {
+  // Sends one beacon: a keepalive POST with an optional body. The body gives
+  // its content type, the request mode follows whether the request is
+  // CORS-safelisted, and the keepalive quota counts the bodies in flight. A
+  // stream body throws because a keepalive request cannot carry one. A
+  // finished beacon records one resource timing entry.
+  zipHost.__zipSendBeacon = function (input: unknown, data: unknown) {
     if (input === undefined || input === null) return false;
-    var target;
+    var target: string;
     try {
       target = new URL(String(input), pageUrl()).href;
     } catch (error) {
       return false;
     }
+    var hasData = data !== undefined && data !== null;
+    var body: Uint8Array | null = null;
+    var contentType: string | null = null;
+    if (hasData) {
+      var source = bodySource(data);
+      if (source.stream !== null && source.stream !== undefined) {
+        throw new TypeError('A keepalive request cannot have a stream body');
+      }
+      body = source.buffer;
+      contentType = bodyContentType(data);
+    }
+    var bodyLength = body === null ? 0 : body.length;
+    if (bodyLength > KEEPALIVE_QUOTA) return false;
+    var usedQuota = 0;
+    PENDING.forEach(function (entry) {
+      if (entry.keepaliveBytes > 0) {
+        usedQuota += entry.keepaliveBytes;
+      }
+    });
+    if (usedQuota + bodyLength > KEEPALIVE_QUOTA) return false;
     var doc = cspDocument();
     if (typeof zipHost.__zipMixedContentURL === 'function') {
-      var mixed = zipHost.__zipMixedContentURL(target, 'beacon', doc);
-      if (mixed === null) return false;
+      var mixed = zipHost.__zipMixedContentURL(target, 'beacon', doc) as string | null | undefined;
+      if (mixed === null || mixed === undefined) return false;
       target = mixed;
     }
     if (
@@ -248,22 +288,31 @@ import { fetch } from './fetch-core';
     ) {
       return false;
     }
+    var safelisted = contentType === null || corsSafelisted('content-type', contentType);
+    var init: RequestInitLike = {
+      method: 'POST',
+      mode: safelisted ? 'no-cors' : 'cors',
+      credentials: 'include',
+      keepalive: true,
+    };
+    if (hasData) init.body = data;
+    var started = Date.now();
+    function record() {
+      var reportTiming = windowState(globalThis)['reportResourceTiming'] as
+        | ((name: string, initiatorType: string, duration: number) => void)
+        | undefined;
+      if (typeof reportTiming !== 'function') return;
+      var duration = Date.now() - started;
+      if (!(duration >= 0)) duration = 0;
+      try {
+        reportTiming(target, 'beacon', duration);
+      } catch (error) {}
+    }
     try {
-      fetchInternal(
-        target,
-        {
-          method: 'POST',
-          mode: 'no-cors',
-          credentials: 'omit',
-          keepalive: true,
-        },
-        true,
-        false,
-        'none',
-        undefined,
-        false,
-        'beacon',
-      ).catch(function () {});
+      fetchInternal(target, init, true, false, 'none', undefined, false, 'beacon').then(
+        record,
+        record,
+      );
     } catch (error) {
       return false;
     }

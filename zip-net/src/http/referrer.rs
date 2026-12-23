@@ -180,7 +180,15 @@ pub(super) fn apply_origin(
     next.remove_header("origin");
     if tainted {
         next = next.with_header("origin", "null");
-    } else if cross || first_same_origin {
+    } else if cross {
+        // A CORS request sends the origin of the page; a no-CORS request that
+        // crosses an origin sends the opaque origin `null`.
+        if request.mode() == RequestMode::NoCors && method != "GET" && method != "HEAD" {
+            next = next.with_header("origin", "null");
+        } else {
+            next = next.with_header("origin", page_origin);
+        }
+    } else if first_same_origin {
         next = next.with_header("origin", page_origin);
     }
     *request = next;

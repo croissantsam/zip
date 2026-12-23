@@ -866,16 +866,6 @@ import { defineReplaceable } from '../../shared/replaceable';
     enumerable: true,
     configurable: true,
   });
-  Object.defineProperty(globalThis.navigator, 'sendBeacon', {
-    value: function sendBeacon(url: string) {
-      if (typeof zipHost.__zipSendBeacon === 'function') {
-        return zipHost.__zipSendBeacon(url);
-      }
-      return false;
-    },
-    writable: true,
-    configurable: true,
-  });
   // Navigator user agent metadata, secure contexts only.
   (function () {
     var navigatorObject = globalThis.navigator as unknown as Record<string, unknown>;

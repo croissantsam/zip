@@ -13,6 +13,34 @@ export function toByteString(value: unknown): string {
   return text;
 }
 
+// A body can come from another realm, as an iframe passes it to the page
+// that calls `sendBeacon`. Brand checks that use `instanceof` fail across
+// realms, so the helpers below accept the shared internal slot by its tag.
+function isArrayBufferValue(value: unknown): boolean {
+  return (
+    value instanceof ArrayBuffer || Object.prototype.toString.call(value) === '[object ArrayBuffer]'
+  );
+}
+
+function isBlobValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof Blob === 'function' && value instanceof Blob) return true;
+  var tag = Object.prototype.toString.call(value);
+  return tag === '[object Blob]' || tag === '[object File]';
+}
+
+function isFormDataValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof FormData === 'function' && value instanceof FormData) return true;
+  return Object.prototype.toString.call(value) === '[object FormData]';
+}
+
+function isSearchParamsValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof URLSearchParams === 'function' && value instanceof URLSearchParams) return true;
+  return Object.prototype.toString.call(value) === '[object URLSearchParams]';
+}
+
 // The content type a body implies, or null when it implies none. A Blob
 // with no type and a buffer impose none.
 export function bodyContentType(body: unknown): string | null {
@@ -22,16 +50,17 @@ export function bodyContentType(body: unknown): string | null {
   if (typeof body === 'string') {
     return 'text/plain;charset=UTF-8';
   }
-  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+  if (isArrayBufferValue(body) || ArrayBuffer.isView(body)) {
     return null;
   }
-  if (body instanceof URLSearchParams) {
+  if (isSearchParamsValue(body)) {
     return 'application/x-www-form-urlencoded;charset=UTF-8';
   }
-  if (typeof Blob === 'function' && body instanceof Blob) {
-    return body.type === '' ? null : body.type;
+  if (isBlobValue(body)) {
+    var blobType = (body as { type?: unknown }).type;
+    return typeof blobType === 'string' && blobType !== '' ? blobType : null;
   }
-  if (typeof FormData === 'function' && body instanceof FormData) {
+  if (isFormDataValue(body)) {
     return 'multipart/form-data; boundary=' + FORM_BOUNDARY;
   }
   if (
@@ -67,15 +96,13 @@ export function serializeFormData(form: FormData): Uint8Array {
     var name = step.value[0];
     var value = step.value[1];
     parts.push(encodeUtf8('--' + FORM_BOUNDARY + '\r\n'));
-    if (typeof Blob === 'function' && value instanceof Blob) {
+    if (isBlobValue(value)) {
+      var blobValue = value as unknown as { name?: unknown; type?: unknown };
       var filename =
-        typeof (value as unknown as { name?: unknown }).name === 'string' &&
-        (value as unknown as { name: string }).name !== ''
-          ? (value as unknown as { name: string }).name
-          : 'blob';
+        typeof blobValue.name === 'string' && blobValue.name !== '' ? blobValue.name : 'blob';
       var type =
-        typeof value.type === 'string' && value.type !== ''
-          ? value.type
+        typeof blobValue.type === 'string' && blobValue.type !== ''
+          ? blobValue.type
           : 'application/octet-stream';
       parts.push(
         encodeUtf8(
@@ -130,8 +157,8 @@ export function bodySource(body: unknown): BodySource {
   ) {
     return { buffer: null, stream: body as unknown as StreamLike };
   }
-  if (typeof FormData === 'function' && body instanceof FormData) {
-    return { buffer: serializeFormData(body), stream: null };
+  if (isFormDataValue(body)) {
+    return { buffer: serializeFormData(body as FormData), stream: null };
   }
   return { buffer: toBodyBytes(body), stream: null };
 }
@@ -242,21 +269,22 @@ export function toBodyBytes(body: unknown): Uint8Array | null {
   if (typeof body === 'string') {
     return encodeUtf8(body);
   }
-  if (body instanceof ArrayBuffer) {
-    return new Uint8Array(body.slice(0));
+  if (isArrayBufferValue(body)) {
+    return new Uint8Array((body as ArrayBuffer).slice(0));
   }
   if (ArrayBuffer.isView(body)) {
     return new Uint8Array(body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength));
   }
-  if (body instanceof URLSearchParams) {
+  if (isSearchParamsValue(body)) {
     return encodeUtf8(String(body));
   }
   // A Blob keeps its bytes in the realm, so they are read here without a
-  // promise. Another body with `arrayBuffer` is a stream of the page, which
-  // the host cannot read: it stays empty.
+  // promise. A Blob of another realm shares its bytes through
+  // `__zipSharedBytes`, so this realm's `Blob.__bytes` reads it too. Another
+  // body with `arrayBuffer` is a stream of the page, which the host cannot
+  // read: it stays empty.
   if (
-    typeof Blob === 'function' &&
-    body instanceof Blob &&
+    isBlobValue(body) &&
     typeof (Blob as unknown as { __bytes?: unknown }).__bytes === 'function'
   ) {
     return new Uint8Array(

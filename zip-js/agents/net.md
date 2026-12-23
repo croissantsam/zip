@@ -46,8 +46,10 @@
   without a promise.
 - The browser adds two headers that the page never sees in `request.headers`:
   `accept: */*` when the page set none, and `origin` for a method other than
-  `GET` or `HEAD`. The host adds `User-Agent`, `Accept-Language` and a
-  `Content-Length: 0` for a body-less `POST`, `PUT` or `PATCH`. The HTTP client
+  `GET` or `HEAD`. A `cors` request and a same-origin request carry the page
+  origin; a `no-cors` request to another origin carries `null`. The host adds
+  `User-Agent`, `Accept-Language` and a `Content-Length: 0` for a body-less
+  `POST`, `PUT` or `PATCH`. The HTTP client
   of `zip-net` adds `Accept-Encoding: gzip, deflate, br, zstd` when the page
   set none (`identity` when the request carries `Range`) and decodes the body
   before the page sees it; a body that does not decode fails the body stream,
@@ -77,6 +79,17 @@
 - Keepalive requests share a quota of 65,536 bytes across the live entries of
   `PENDING`: a new `keepalive` request whose body would pass the quota rejects
   with `TypeError` before it starts.
+- `navigator.sendBeacon` is the `NavigatorBeacon` mixin, installed on
+  `Navigator.prototype` by `src/beacon.js` (`src/beacon.rs`) after `sw`, in page
+  and frame realms only. It sends a keepalive `POST` with credentials mode
+  `include`, and the body gives its content type. A CORS-safelisted body uses
+  mode `no-cors`, another body uses `cors` and its preflight, and a stream body
+  throws `TypeError`. A body over 65,536 bytes, or one that would pass the
+  keepalive quota in flight, returns `false` before any request starts. A
+  finished beacon records one resource timing entry with initiator type
+  `beacon`. A body of another realm (a parent `Blob`, `FormData`,
+  `ArrayBuffer` or `URLSearchParams` passed to a frame) is read through its
+  shared slot or tag, not through `instanceof`.
 - A `same-origin` request that lands on another origin is a network error.
   A response keeps the `basic` type only when the page origin matches every
   hop of its chain; a chain that leaves the page origin gives `cors` for a
@@ -93,7 +106,8 @@
   UTF-8 encoder and decoder.
 - `crypto.subtle.digest` comes from `src/crypto.js`, installed in the page,
   frame and worker realms. It covers SHA-256 and resolves to an `ArrayBuffer`;
-  another algorithm rejects with a `NotSupportedError`.
+  another algorithm rejects with a `NotSupportedError`. `crypto.randomUUID`
+  returns a version 4 RFC 4122 UUID from the host random source.
 - `WebAssembly.compileStreaming` and `WebAssembly.instantiateStreaming` come
   from `src/wasm.js`, installed after `net` in the page, frame and worker
   realms, because V8 leaves the streaming functions to the host. They await

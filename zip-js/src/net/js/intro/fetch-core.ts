@@ -359,9 +359,18 @@ export function fetchInternalCore(
       record.method !== 'HEAD' &&
       combinedValue(wire, 'origin') === null
     ) {
-      var origin = originOf(pageUrl());
-      if (origin !== null && origin !== 'null') {
-        wire.push(['origin', origin]);
+      // A CORS request sends the serialized origin of the page. A no-CORS
+      // request sends it only when the target is same-origin; another origin
+      // gets the opaque origin `null`.
+      var pageOrigin = originOf(pageUrl());
+      var serializedOrigin = pageOrigin === null ? 'null' : pageOrigin;
+      if (
+        record.mode === 'cors' ||
+        (pageOrigin !== null && pageOrigin !== 'null' && originOf(target) === pageOrigin)
+      ) {
+        wire.push(['origin', serializedOrigin]);
+      } else {
+        wire.push(['origin', 'null']);
       }
     }
     var wireReferrer =

@@ -4,7 +4,7 @@
 
 11 test files: 8 pass, 3 fail, 0 skip, 0 not run. Remaining: 3 (0.0 % of all remaining).
 
-Run of 2026-12-22 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
+Run of 2026-12-23 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
 ## By subfolder
 
@@ -12,9 +12,9 @@ From `target/wpt.beacon.results` (the last full area run). Each scope runs alone
 
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
-| `beacon/` | 1 | 0 | 1 | 0 |
-| `beacon/headers` | 10 | 8 | 2 | 0 |
-| **Total** | **11** | **8** | **3** | **0** |
+| `beacon/` | 1 | 1 | 0 | 0 |
+| `beacon/headers` | 10 | 10 | 0 | 0 |
+| **Total** | **11** | **11** | **0** | **0** |
 
 ## Commands
 

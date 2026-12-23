@@ -131,9 +131,10 @@ TLS belongs here too; connection pools belong here when implemented.
   `strict-origin-when-cross-origin`, and a redirect response that carries
   `Referrer-Policy` sets the policy of the hops after it. Once a policy emptied
   the referrer it stays empty, so a later policy cannot bring it back. `Origin`
-  is the page origin: a hop that crosses an origin carries it, whatever the
-  method, and the first hop of a same-origin request carries it when the
-  method is not `GET` or `HEAD`. A redirected same-origin hop carries none. A
+  is the page origin for a `cors` request and for the first hop of a
+  same-origin request when the method is not `GET` or `HEAD`; a `no-cors`
+  request that crosses an origin sends `Origin: null` with a method other than
+  `GET` or `HEAD`. A redirected same-origin hop carries none. A
   chain that leaves the page origin and then crosses again taints the request,
   so the hops after it carry `Origin: null`, as
   `fetch/api/redirect/redirect-origin.any.js` checks. The policy of the

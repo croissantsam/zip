@@ -16,13 +16,13 @@ pub(super) fn listen() -> Result<(TcpListener, SocketAddr), String> {
     // string, so use a four-digit port when one is free. Fall back to a
     // system-chosen port when none is.
     static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
-    let start = 1000
-        + ((std::process::id() as u16).wrapping_mul(37)
-            + NEXT.fetch_add(1, Ordering::Relaxed).wrapping_mul(131))
-            % 8000;
+    let start = 1000u32
+        + ((u32::from(std::process::id() as u16).wrapping_mul(37)
+            + u32::from(NEXT.fetch_add(1, Ordering::Relaxed)).wrapping_mul(131))
+            % 8000);
     let mut listener = None;
-    for offset in 0..600u16 {
-        let port = 1000 + (start + offset) % 8000;
+    for offset in 0..600u32 {
+        let port = (1000 + (start + offset) % 8000) as u16;
         if let Ok(bound) = TcpListener::bind(("127.0.0.1", port)) {
             listener = Some(bound);
             break;
