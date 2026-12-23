@@ -39,6 +39,11 @@ Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
   `url()` resources, scripts, `canvas`, nested documents, fonts). Engine gaps
   make measured cases differ (layout, text, fragmentation, grid, flex,
   transforms, paint, CSSOM).
+- Recent steps that are done: line clamp across block children, zoom and
+  `sign()` lengths, viewport-segment media queries and `env()`, fallback boxes
+  for form widgets, the split of paint-gap skips from blank pairs, and
+  `ch` against the monospaced advance. Start the next step from the queue, not
+  from those done.
 - The oracle is engine against engine. A pass can be two equal mistakes.
   `--verify-passes --chromium` checks a sample; judge its confirmed list, not
   the disproved total, because Chromium draws page text with a real font where
@@ -114,23 +119,25 @@ cause. Put the first ten steps below in order from the queue, not from memory.
 Each item turns skips into measured cases. Take them in the order the queue
 shows from the expectation files:
 
-1. **Same-color pairs.** Split "both pages paint the same color" into honest
-   blank pairs and pages where layout painted no box. The second group is a
-   layout or paint failure that now becomes visible.
-2. **Local `url()` resources.** Serve local files and stylesheets that the
-   runner rejects. Keep templated `{{hosts}}`/`{{ports}}` URLs as a named
-   runner limit only when no local file exists.
-3. **Scripts.** Find why a page keeps the `script` skip: a module script, a
+1. **Fonts and WOFF2.** `WOFF2` is all skip today, and `css-fonts` holds the
+   next large skip group. Register the suite fonts, decode WOFF2, keep
+   `@font-face` loading local, and resolve the font-family fallback so a page
+   keeps the `text` skip only when the engine cannot draw its face.
+2. **Generated widgets.** `css-ui` is the largest skip group. Continue from
+   the fallback widget boxes: `appearance`, native control sizes and painted
+   parts make those reftests measurable.
+3. **`<img>`, `<canvas>` and local `url()` resources.** Serve local files and
+   stylesheets that the runner rejects; add a small software 2D canvas with
+   fills, gradients, paths and Ahem text. Keep templated `{{hosts}}`/`{{ports}}`
+   URLs as a named runner limit only when no local file exists.
+4. **Nested documents.** Render `iframe`, `object` and `embed` content into
+   its box; handle `video` and `audio` as a named track.
+5. **Scripts.** Find why a page keeps the `script` skip: a module script, a
    script that never settles, or a page that waits for `animationend` or
    `transitionend`. Fix what the engine can run (timers, frames, events) and
    keep a named reason for what needs the animation track.
-4. **`<canvas>`.** A small software 2D canvas with fills, gradients, paths
-   and Ahem text makes the canvas reftests measurable.
-5. **Fonts and text.** Register more suite fonts, keep `@font-face` loading
-   local, and resolve the font-family fallback so a page keeps the `text` skip
-   only when the engine cannot draw its face.
-6. **Nested documents.** Render `iframe`, `object` and `embed` content into
-   its box; handle `video` and `audio` as a named track.
+6. **Same-color pairs.** The split is done; keep the honest blanks and move
+   every "painted no box" case into the layout or paint cluster that owns it.
 7. **Reference files.** The few cases with a missing reference file are a
    runner path or case-lookup gap.
 8. **Harness skips.** The `css/` testharness files that report zero tests need
@@ -148,40 +155,35 @@ The order was set on 2026-12-22 from the directories with the most `fail`
 lines in `wpt.reftest.expectations`; counts stay in the record and the
 expectation file, not here.
 
-1. **Grid lanes.** `css/css-grid/grid-lanes`: lane placement, virtual tracks,
-   span and track sizing.
-2. **Line clamp.** `css/css-overflow/line-clamp`: block layout with ellipse.
-3. **Flexbox and grid fragmentation.** `css/css-break/flexbox`,
+1. **CSS2 core layout.** `css/CSS2` (`tables`, `normal-flow`, `positioning`,
+   `floats-clear`, `backgrounds`, `syntax`, `floats`, `abspos`): absolute
+   positioning and containing blocks, floats and clearance, inline
+   formatting, margin collapsing, tables, replaced elements, backgrounds. It
+   is the largest fail group in the reftest row.
+2. **Flexbox and grid fragmentation.** `css/css-break/flexbox`,
    `css/css-break/grid`, `css/css-break/table`: fragmentation of flex, grid
    and table containers.
-4. **Float shapes.** `css/css-shapes/shape-outside`: real float shapes for
-   `shape-outside`.
-5. **CSS2 core layout.** `css/CSS2/tables`, `normal-flow`, `positioning`,
-   `floats-clear`, `backgrounds`, `syntax`, `floats`, `abspos`: absolute
-   positioning and containing blocks, floats and clearance, inline
-   formatting, margin collapsing, tables, replaced elements, backgrounds.
-6. **Grid gaps and grid leftovers.** `css/css-gaps/grid`,
+3. **Grid lanes.** `css/css-grid/grid-lanes`: lane placement, virtual tracks,
+   span and track sizing. Line clamp in `css/css-overflow/line-clamp` is done.
+4. **Writing modes and logical properties.** `css/css-writing-modes`,
+   `css/css-logical`: vertical text, logical-to-physical mapping, bidi,
+   `text-orientation`, orthogonal flows, logical sizing.
+5. **Grid gaps and grid leftovers.** `css/css-gaps/grid`,
    `css/css-gaps/grid-lanes`, `css/css-grid/subgrid`,
    `css/css-grid/alignment`: gutters, subgrid, baseline alignment.
-7. **Zoom and scroll markers.** `css/css-viewport/zoom`,
-   `css/css-overflow/scroll-markers`: zoom and scroll marker boxes.
+6. **Float shapes.** `css/css-shapes/shape-outside`: real float shapes for
+   `shape-outside`.
+7. **Inline text.** `css/css-text`, `css/css-text-decor`, `css/css-ruby`:
+   `word-break`, `line-break`, wrapping, preserved space, `text-align` and
+   justification, `text-wrap: balance` and `pretty`, `text-autospace`, bidi
+   runs, decorations and shadows, ruby layout.
 8. **Run-in and inline boxes.** `css/css-display/run-in`,
    `css/css-inline/initial-letter`, `css/css-inline/text-box-trim`: run-in
    boxes, drop caps, text box trimming.
-9. **Text, clipping and highlight.** `css/css-text/white-space`,
-   `css/css-masking/clip-path`, `css/css-highlight-api/painting`: preserved
-   space and line breaking, clip paths, highlighted ranges.
-10. **Writing modes and logical properties.** `css/css-writing-modes`,
-    `css/css-logical`: vertical text, logical-to-physical mapping, bidi,
-    `text-orientation`, orthogonal flows, logical sizing.
-11. **Fragmentation and columns.** `css/css-multicol`, `css/css-page`,
-    `css/css-break` outside flex, grid and table: columns, `column-fill`,
-    `box-decoration-break`, page size and margins, print pagination.
-12. **Inline text.** `css/css-text`, `css/css-text-decor`, `css/css-ruby`:
-    `word-break`, `line-break`, wrapping, `text-align` and justification,
-    `text-wrap: balance` and `pretty`, `text-autospace`, bidi runs,
-    decorations and shadows, ruby layout.
-13. **Sizing and containment.** `css/css-sizing`, `css/css-contain`,
+9. **Fragmentation and columns.** `css/css-multicol`, `css/css-page`,
+   `css/css-break` outside flex, grid and table: columns, `column-fill`,
+   `box-decoration-break`, page size and margins, print pagination.
+10. **Sizing and containment.** `css/css-sizing`, `css/css-contain`,
     `css/css-display`: intrinsic sizes, `aspect-ratio`, `min-content` and
     `max-content`, `contain: size` and `layout`, container queries,
     `content-visibility`.
@@ -278,18 +280,18 @@ subset.
 
 ## First ten steps (one person)
 
-1. Baseline both rows and write `target/css-queue/`.
-2. Split the same-color skips; fix the largest "painted no box" cause.
-3. Serve the local `url()` resources the runner rejects.
-4. Classify the `script` skips; fix timers and frames; open the animation
+1. Baseline both rows from a clean commit and write `target/css-queue/`.
+2. Fonts and WOFF2: load the suite faces and measure `css/WOFF2`.
+3. Generated widgets: `appearance` and native control sizes in `css/css-ui`.
+4. Local `url()` and `<img>` resources the runner rejects; then the small
+   software canvas.
+5. Nested documents: render `iframe`, `object` and `embed` into their boxes.
+6. Classify the `script` skips; fix timers and frames; open the animation
    track for `animationend` waits.
-5. Generated widgets: `css-ui/compute-kind-widget-generated` with
-   `appearance`.
-6. Grid lanes: placement and track sizing.
-7. Line clamp block layout.
+7. CSS2 tables, normal flow, positioning and floats.
 8. Fragmentation of flex, grid and table containers.
-9. Float shapes for `shape-outside`.
-10. CSS2 tables, normal flow, positioning and floats.
+9. Grid lanes: placement and track sizing.
+10. Writing modes and logical properties.
 
 Take the next steps from the queue after each full run.
 
