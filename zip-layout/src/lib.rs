@@ -93,7 +93,8 @@ pub use types::{
     BODY_MARGIN, Background, BlendMode, BlockBox, BorderStyle, BoxShadow, Clip, ContainingBlock,
     CornerShape, Decoration, FilterOp, Glyph, ImageLayer, ImageRendering, Layout, LineCap,
     LineJoin, MAX_CLIP_POINTS, ObjectFit, Outline, Rule, SvgForeign, SvgGradient, SvgGroup,
-    SvgImage, SvgPattern, SvgPatternRect, SvgShape, SvgStop, TextRun, Transform, TransformBox,
+    SvgImage, SvgMask, SvgPattern, SvgPatternRect, SvgShape, SvgStop, TextRun, Transform,
+    TransformBox,
 };
 
 pub(crate) use absolute::layout_absolute;

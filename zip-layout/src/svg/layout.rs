@@ -212,11 +212,26 @@ pub(super) fn layout_root(
         behind: Vec::new(),
         ahead: Vec::new(),
         foreign: Vec::new(),
+        mask_depth: 0,
     };
     walker.walk(root, Some(root_style), 16.0, root_matrix, true, None);
     let root_group = root_group_blend(root_style);
+    let root_mask = walker
+        .mask_node(root_style)
+        .and_then(|mask_node| {
+            walker.resolve_mask(
+                mask_node,
+                root_style,
+                "svg",
+                16.0,
+                &root_matrix,
+                0,
+                walker.shapes.len(),
+            )
+        })
+        .map(Box::new);
     let mut ordered = Vec::with_capacity(walker.shapes.len() + 3);
-    if root_group.is_some() {
+    if root_group.is_some() || root_mask.is_some() {
         ordered.push(SvgShape {
             group: SvgGroup::Begin,
             ..SvgShape::default()
@@ -262,12 +277,13 @@ pub(super) fn layout_root(
     for (_, group) in ahead {
         ordered.extend(group);
     }
-    if let Some(blend) = root_group {
+    if root_group.is_some() || root_mask.is_some() {
         ordered.push(SvgShape {
             group: SvgGroup::End {
-                blend,
+                blend: root_group.unwrap_or(BlendMode::Normal),
                 opacity: 1.0,
             },
+            mask: root_mask,
             ..SvgShape::default()
         });
     }

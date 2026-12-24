@@ -171,7 +171,7 @@ pub(crate) fn layout_inline_svg(
     if ancestor != Matrix::identity() {
         transform_shapes(&mut shapes, &ancestor);
     }
-    let grouped = root_group_blend(&style).is_some();
+    let grouped = root_group_blend(&style).is_some() || style.contains_key("mask");
     (shapes, foreign, grouped)
 }
 /// Returns the content size of an inline `<svg>` element.
@@ -265,4 +265,5 @@ struct Walker<'a> {
     behind: Vec<(i32, Vec<SvgShape>)>,
     ahead: Vec<(i32, Vec<SvgShape>)>,
     foreign: Vec<ForeignRequest>,
+    mask_depth: u8,
 }

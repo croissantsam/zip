@@ -157,6 +157,18 @@ impl Default for SvgForeign {
     }
 }
 
+/// One resolved SVG `<mask>` in viewport pixels.
+///
+/// The shapes paint into a transparent mask canvas; their luminance (or their
+/// alpha when `luminance` is false) multiplies the alpha of the masked layer.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SvgMask {
+    /// Shapes of the mask content, already clipped to the mask region.
+    pub shapes: Vec<SvgShape>,
+    /// True for a luminance mask, false for an alpha mask.
+    pub luminance: bool,
+}
+
 /// The group role of one SVG shape entry.
 ///
 /// An isolated group starts at a `Begin` entry and ends at its matching `End`
@@ -230,6 +242,8 @@ pub struct SvgShape {
     pub filter_linear: bool,
     /// `mix-blend-mode` of the shape against its backdrop.
     pub blend_mode: BlendMode,
+    /// Mask applied to this shape or to the group that ends at this entry.
+    pub mask: Option<Box<SvgMask>>,
     /// Group boundary role of this entry.
     pub group: SvgGroup,
 }

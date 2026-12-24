@@ -33,7 +33,10 @@ pub(crate) fn paint(
                 continue;
             }
             SvgGroup::End { blend, opacity } => {
-                if let Some(Some((layer, _, _))) = stack.pop() {
+                if let Some(Some((mut layer, _, _))) = stack.pop() {
+                    if let Some(mask) = &shape.mask {
+                        apply_mask(&mut layer, mask, fonts, assets);
+                    }
                     match stack.last_mut() {
                         Some(Some((parent, _, _))) => {
                             composite_mode(parent, &layer, blend, opacity);
@@ -58,6 +61,31 @@ fn paint_one(image: &mut RgbaImage, shape: &SvgShape, fonts: &FontSet, assets: &
     if shape.group != SvgGroup::Shape {
         return;
     }
+    let layered = shape.blend_mode != BlendMode::Normal
+        || !shape.filter_ops.is_empty()
+        || shape.mask.is_some();
+    if !layered {
+        paint_shape_only(image, shape, fonts, assets);
+        return;
+    }
+    let Some(mut layer) = RgbaImage::new(image.width(), image.height()) else {
+        return;
+    };
+    paint_shape_only(&mut layer, shape, fonts, assets);
+    if !shape.filter_ops.is_empty() {
+        let Some(filtered) = crate::filter::svg::apply(&layer, shape) else {
+            return;
+        };
+        layer = filtered;
+    }
+    if let Some(mask) = &shape.mask {
+        apply_mask(&mut layer, mask, fonts, assets);
+    }
+    composite_layer(image, &layer, shape);
+}
+
+/// Paints the content of one shape without blending or masking.
+fn paint_shape_only(image: &mut RgbaImage, shape: &SvgShape, fonts: &FontSet, assets: &Assets<'_>) {
     if let Some(foreign) = &shape.foreign {
         paint_foreign(image, foreign, fonts, assets);
         return;
@@ -66,26 +94,49 @@ fn paint_one(image: &mut RgbaImage, shape: &SvgShape, fonts: &FontSet, assets: &
         paint_image(image, embedded, shape.clip, assets);
         return;
     }
-    if shape.blend_mode != BlendMode::Normal && shape.filter_ops.is_empty() {
-        let Some(mut layer) = RgbaImage::new(image.width(), image.height()) else {
-            return;
-        };
-        paint_shape(&mut layer, shape);
-        composite_mode(image, &layer, shape.blend_mode, 1.0);
-        return;
-    }
-    if shape.filter_ops.is_empty() {
-        paint_shape(image, shape);
-        return;
-    }
-    let Some(mut layer) = RgbaImage::new(image.width(), image.height()) else {
+    paint_shape(image, shape);
+}
+
+/// Multiplies the alpha of a layer by its resolved SVG mask.
+fn apply_mask(
+    layer: &mut RgbaImage,
+    mask: &zip_layout::SvgMask,
+    fonts: &FontSet,
+    assets: &Assets<'_>,
+) {
+    let Some(mut canvas) = RgbaImage::new(layer.width(), layer.height()) else {
         return;
     };
-    paint_shape(&mut layer, shape);
-    let Some(filtered) = crate::filter::svg::apply(&layer, shape) else {
-        return;
-    };
-    composite_layer(image, &filtered, shape);
+    paint(&mut canvas, &mask.shapes, fonts, assets);
+    for y in 0..layer.height() {
+        for x in 0..layer.width() {
+            let Some(pixel) = layer.pixel(x, y) else {
+                continue;
+            };
+            if pixel[3] == 0 {
+                continue;
+            }
+            let factor = canvas.pixel(x, y).map_or(0.0, |mask_pixel| {
+                if mask.luminance {
+                    let alpha = f32::from(mask_pixel[3]) / 255.0;
+                    let luma = (0.2126 * f32::from(mask_pixel[0])
+                        + 0.7152 * f32::from(mask_pixel[1])
+                        + 0.0722 * f32::from(mask_pixel[2]))
+                        / 255.0;
+                    luma * alpha
+                } else {
+                    f32::from(mask_pixel[3]) / 255.0
+                }
+            });
+            let alpha = (f32::from(pixel[3]) * factor).round().clamp(0.0, 255.0) as u8;
+            let composed = if alpha == 0 {
+                [0, 0, 0, 0]
+            } else {
+                [pixel[0], pixel[1], pixel[2], alpha]
+            };
+            layer.set_pixel(x, y, composed);
+        }
+    }
 }
 
 /// Composites one finished layer over `image` with a blend mode and opacity.

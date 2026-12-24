@@ -240,6 +240,13 @@ impl Walker<'_> {
         self.view_height = view_height;
         self.diagonal = diagonal;
         self.clip = clip;
+        let mask_node = self.mask_node(style);
+        if mask_node.is_some() {
+            self.shapes.push(crate::types::SvgShape {
+                group: crate::types::SvgGroup::Begin,
+                ..crate::types::SvgShape::default()
+            });
+        }
         let children = self
             .document
             .node(node)
@@ -251,6 +258,25 @@ impl Walker<'_> {
             self.walk(child, Some(style), font, matrix, false, shadow_root);
         }
         self.merge_layers(child_start, child_behind, child_ahead);
+        if let Some(mask_node) = mask_node {
+            let mask = self.resolve_mask(
+                mask_node,
+                style,
+                "svg",
+                font,
+                &matrix,
+                child_start,
+                self.shapes.len(),
+            );
+            self.shapes.push(crate::types::SvgShape {
+                group: crate::types::SvgGroup::End {
+                    blend: crate::types::BlendMode::Normal,
+                    opacity: 1.0,
+                },
+                mask: mask.map(Box::new),
+                ..crate::types::SvgShape::default()
+            });
+        }
         self.view_width = saved.0;
         self.view_height = saved.1;
         self.diagonal = saved.2;

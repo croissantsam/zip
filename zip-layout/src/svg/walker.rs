@@ -3,6 +3,7 @@
 mod filter;
 mod image;
 mod markers;
+mod mask;
 mod paint;
 mod shapes;
 mod text;
@@ -121,7 +122,9 @@ impl Walker<'_> {
         }
         let shape_start = self.shapes.len();
         let container = matches!(tag.as_str(), "svg" | "g" | "a" | "use" | "switch");
-        let layered = container && !outer && isolates(&style);
+        let mask_node = if outer { None } else { self.mask_node(&style) };
+        let group_mask = container && mask_node.is_some();
+        let layered = (container && !outer && isolates(&style)) || group_mask;
         if layered {
             self.shapes.push(SvgShape {
                 group: SvgGroup::Begin,
@@ -163,13 +166,51 @@ impl Walker<'_> {
             self.merge_layers(child_start, child_behind, child_ahead);
         }
         if layered {
+            let mask = if group_mask {
+                mask_node.and_then(|mask_node| {
+                    self.resolve_mask(
+                        mask_node,
+                        &style,
+                        &tag,
+                        font,
+                        &matrix,
+                        shape_start,
+                        self.shapes.len(),
+                    )
+                })
+            } else {
+                None
+            };
             self.shapes.push(SvgShape {
                 group: SvgGroup::End {
-                    blend: mix_blend_mode(&style),
+                    blend: if isolates(&style) {
+                        mix_blend_mode(&style)
+                    } else {
+                        crate::types::BlendMode::Normal
+                    },
                     opacity: 1.0,
                 },
+                mask: mask.map(Box::new),
                 ..SvgShape::default()
             });
+        } else if let Some(mask_node) = mask_node {
+            let mask = self.resolve_mask(
+                mask_node,
+                &style,
+                &tag,
+                font,
+                &matrix,
+                shape_start,
+                self.shapes.len(),
+            );
+            if let Some(mask) = mask {
+                let mask = Box::new(mask);
+                for shape in &mut self.shapes[shape_start..] {
+                    if shape.group == SvgGroup::Shape && shape.mask.is_none() {
+                        shape.mask = Some(mask.clone());
+                    }
+                }
+            }
         }
         let z_index = style
             .get("z-index")
@@ -504,6 +545,7 @@ impl Walker<'_> {
                 .unwrap_or_default(),
             filter_linear: filter.as_ref().is_some_and(|data| data.linear),
             blend_mode: mix_blend_mode(style),
+            mask: None,
             group: SvgGroup::Shape,
         });
     }
