@@ -12,6 +12,7 @@ skip svg/as-image/external-resource-inline-sheet.html @wpt.svg-reftest 1 case no
 fail svg/as-image/sprite-sheet-fractional-size.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/coordinate-systems/out-of-flow-svg-root.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/coordinate-systems/outer-svg-transform-attribute-individual-transform-properties-001.html @wpt.svg-reftest the rendered page differs from its reference
+fail svg/coordinate-systems/outer-svg-transform-attribute-stacking-context-001.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/coordinate-systems/view-transform-viewBox.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/coordinate-systems/viewBox-synthesized-in-img-001.tentative.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/coordinate-systems/viewBox-synthesized-in-img-002.tentative.html @wpt.svg-reftest the rendered page differs from its reference
@@ -29,15 +30,13 @@ fail svg/embedded/image-embedding-nested-data-url.html @wpt.svg-reftest the rend
 fail svg/embedded/image-embedding-nested-external-data-url-png.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/embedded/image-embedding-nesteder-data-url.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/embedded/image-embedding-svg-nested-svg-in-foreignobject.html @wpt.svg-reftest the rendered page differs from its reference
-skip svg/embedded/image-embedding-svg-with-near-integral-width.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
+fail svg/embedded/image-embedding-svg-with-viewport-units-inline-style.svg @wpt.svg-reftest the rendered page differs from its reference
+fail svg/embedded/image-embedding-svg-with-viewport-units.svg @wpt.svg-reftest the rendered page differs from its reference
 skip svg/embedded/image-modify-href-1.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-modify-href-2.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-modify-href-3.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-modify-href-4.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
-fail svg/embedded/image-preserveaspectratio-does-not-affect-img.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/embedded/image-preserveaspectratio-ignores-svg-root-viewbox.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/embedded/image-preserveaspectratio-none-animated-viewbox.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/embedded/image-preserveaspectratio-none-shared-document.html @wpt.svg-reftest the rendered page differs from its reference
+fail svg/embedded/image-preserveaspectratio-slice-svg.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/embedded/image-remove-href-1.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-remove-href-2.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-remove-href-3.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
@@ -50,6 +49,7 @@ fail svg/extensibility/foreignObject/foreign-object-visibility-hidden-visible-co
 fail svg/extensibility/foreignObject/isolation-with-html.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/isolation-with-svg.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/masked.html @wpt.svg-reftest the rendered page differs from its reference
+fail svg/extensibility/foreignObject/stacking-context.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/geometry/reftests/circle-006.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/geometry/reftests/ellipse-007.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/geometry/reftests/rect-005.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
@@ -116,12 +116,6 @@ fail svg/pservers/reftests/pattern-target-bbox-change.svg @wpt.svg-reftest 1 cas
 skip svg/pservers/reftests/pattern-transform-01.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/pservers/reftests/pattern-viewbox-01.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/pservers/reftests/radialgradient-basic-002.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: url()
-fail svg/render/reftests/blending-001.svg @wpt.svg-reftest the rendered page differs from its reference
-fail svg/render/reftests/blending-002.svg @wpt.svg-reftest the rendered page differs from its reference
-fail svg/render/reftests/blending-svg-2d-transform.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/render/reftests/blending-svg-3d-to-2d-transform-dynamic.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/render/reftests/blending-svg-root.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/render/reftests/blending-svg-stacking-context.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/render/reftests/change-sync-for-nested-use.html @wpt.svg-reftest 1 case not rendered: a page runs a script
 fail svg/render/reftests/inline-svg-paint-order-with-positioned-sibling.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/render/reftests/outer-svg-mask.html @wpt.svg-reftest the rendered page differs from its reference
@@ -133,21 +127,13 @@ skip svg/shapes/ellipse-04.svg @wpt.svg-reftest 1 case not rendered: both pages 
 skip svg/shapes/ellipse-09.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/shapes/rect-05.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/shapes/reftests/disabled-shapes-01.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-fail svg/shapes/reftests/pathlength-002.svg @wpt.svg-reftest the rendered page differs from its reference
 skip svg/shapes/reftests/pathlength-003.svg @wpt.svg-reftest 1 case not rendered: a page needs a resource: url()
 fail svg/struct/reftests/conditional-processing-never-rendered-resources.svg @wpt.svg-reftest the rendered page differs from its reference
 fail svg/struct/reftests/currentScale.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
 skip svg/struct/reftests/requiredextensions-empty-string.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 fail svg/struct/reftests/requiredextensions-xhtml.tentative.svg @wpt.svg-reftest the rendered page differs from its reference
 skip svg/struct/reftests/sync-svg-attributes.svg @wpt.svg-reftest 1 case not rendered: a page runs a script
-skip svg/struct/reftests/use-external-resource-with-revalidation.tentative.html @wpt.svg-reftest 1 case not rendered: a page runs a script
-skip svg/struct/reftests/use-external-then-data-url-href.html @wpt.svg-reftest 1 case not rendered: a page runs a script
-fail svg/struct/reftests/use-foreignObject.html @wpt.svg-reftest the rendered page differs from its reference
-skip svg/struct/reftests/use-image-href-mutating.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 fail svg/struct/reftests/use-inheritance-001.svg @wpt.svg-reftest the rendered page differs from its reference
-skip svg/styling/css-linked-parameters/img-with-custom-property-dynamic.html @wpt.svg-reftest 1 case not rendered: a page runs a script
-skip svg/styling/css-linked-parameters/img-with-linked-parameters-cleared-dynamic.html @wpt.svg-reftest 1 case not rendered: a page runs a script
-fail svg/styling/css-linked-parameters/link-parameters-dynamic.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/styling/css-linked-parameters/link-parameters-feimage-dynamic.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/styling/css-linked-parameters/link-parameters-feimage-resolution.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/styling/css-linked-parameters/link-parameters-feimage-subregion.html @wpt.svg-reftest the rendered page differs from its reference

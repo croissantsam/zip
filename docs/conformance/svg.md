@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-1,587 test files: 1,349 pass, 84 fail, 154 skip, 0 not run. Remaining: 238 (0.7 % of all remaining).
+1,587 test files: 1,363 pass, 76 fail, 148 skip, 0 not run. Remaining: 224 (0.7 % of all remaining).
 
 Run of 2026-12-24 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -50,9 +50,9 @@ From `target/wpt.svg-reftest.results` (the last full area run). Each scope runs 
 |---|---:|---:|---:|---:|
 | `svg/animations` | 21 | 16 | 0 | 5 |
 | `svg/as-image` | 4 | 0 | 1 | 3 |
-| `svg/coordinate-systems` | 31 | 20 | 5 | 6 |
-| `svg/embedded` | 33 | 13 | 9 | 11 |
-| `svg/extensibility` | 19 | 10 | 6 | 3 |
+| `svg/coordinate-systems` | 31 | 19 | 6 | 6 |
+| `svg/embedded` | 33 | 15 | 8 | 10 |
+| `svg/extensibility` | 19 | 9 | 7 | 3 |
 | `svg/fonts` | 1 | 1 | 0 | 0 |
 | `svg/geometry` | 25 | 21 | 0 | 4 |
 | `svg/interact` | 1 | 0 | 0 | 1 |
@@ -62,11 +62,11 @@ From `target/wpt.svg-reftest.results` (the last full area run). Each scope runs 
 | `svg/path` | 24 | 23 | 1 | 0 |
 | `svg/print` | 1 | 1 | 0 | 0 |
 | `svg/pservers` | 42 | 32 | 6 | 4 |
-| `svg/render` | 30 | 18 | 10 | 2 |
+| `svg/render` | 30 | 24 | 4 | 2 |
 | `svg/scripted` | 1 | 1 | 0 | 0 |
-| `svg/shapes` | 29 | 22 | 1 | 6 |
-| `svg/struct` | 56 | 46 | 5 | 5 |
-| `svg/styling` | 99 | 63 | 12 | 24 |
+| `svg/shapes` | 29 | 23 | 0 | 6 |
+| `svg/struct` | 56 | 50 | 4 | 2 |
+| `svg/styling` | 99 | 66 | 11 | 22 |
 | `svg/text` | 89 | 34 | 1 | 54 |
 | `svg/top-level-document` | 1 | 0 | 0 | 1 |
 | **Total** | **743** | **507** | **84** | **152** |
