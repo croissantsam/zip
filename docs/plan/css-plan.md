@@ -66,8 +66,9 @@ Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
   `pow()`, `sibling-index()`, `min()`, `max()` and `clamp()` for number
   properties (  `calc-complex-unresolved-serialize` passes whole), and `round()`, `mod()`
   and `rem()` evaluate for `opacity` and `transform: scale()`
-  (`round-mod-rem-serialize` passes whole). Start the next step from the
-  queue, not from those done.
+  (`round-mod-rem-serialize` passes whole), and percentages keep their own
+  math type (`round-mod-rem-invalid` passes whole). Start the next step from
+  the queue, not from those done.
 
 - The computed-style harness work (writing modes, logical sizes, initials,
   align parsing) lives in `zip-js/src/style/js/values/core/`, not in

@@ -881,7 +881,14 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   missing parentheses in their `calc()` before canonical serialization, and
   `column-count`, `orphans` and `widows` compute their `calc()` to a positive
   integer. `css/css-values/calc-complex-unresolved-serialize.html` passes
-  all 12 tests and its line is removed from `wpt.css.expectations`.
+  all 12   tests and its line is removed from `wpt.css.expectations`.
+
+- Percentage type in math functions (2026-12-24): the shared math evaluator
+  keeps percentages as their own type, so a mixed number and percentage in
+  `round()`, `mod()` and `rem()` is invalid, while `opacity` and `zoom` still
+  resolve percentage values. `css/css-values/round-mod-rem-invalid.html`
+  passes all 108 tests, and `round-mod-rem-serialize` and `calc-numbers`
+  still pass. Its line is removed from `wpt.css.expectations`.
 
 - Math round(), mod() and rem() serialization (2026-12-24): the shared math
   evaluator accepts `round()` with its strategies, `mod()` and `rem()`, and

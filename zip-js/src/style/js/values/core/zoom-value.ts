@@ -9,7 +9,7 @@
 import { fmtNum } from './normalize-length';
 import type { StyleCtx } from './state';
 
-type Quantity = { kind: 'number' | 'length' | 'angle'; value: number };
+type Quantity = { kind: 'number' | 'percentage' | 'length' | 'angle'; value: number };
 
 var LENGTH_UNITS: Record<string, number> = {
   px: 1,
@@ -55,7 +55,7 @@ function unitQuantity(
   container: number,
 ): Quantity | null {
   if (unit === '') return { kind: 'number', value: number };
-  if (unit === '%') return { kind: 'number', value: number / 100 };
+  if (unit === '%') return { kind: 'percentage', value: number };
   if (LENGTH_UNITS[unit] !== undefined) {
     return { kind: 'length', value: number * LENGTH_UNITS[unit]! };
   }
@@ -334,6 +334,7 @@ export function evaluateMathNumberText(
   raw: string,
   ctx: StyleCtx,
   element?: Element | null,
+  allowPercent: boolean = false,
 ): number | null {
   var container: number | null = null;
   var result = evaluate(
@@ -345,8 +346,10 @@ export function evaluateMathNumberText(
     },
     siblingIndexFor(element),
   );
-  if (result === null || result.kind !== 'number') return null;
-  return result.value;
+  if (result === null) return null;
+  if (result.kind === 'number') return result.value;
+  if (result.kind === 'percentage' && allowPercent) return result.value / 100;
+  return null;
 }
 
 // Evaluates one `calc()` value to a CSS number, with `sign()` resolved and
@@ -413,6 +416,7 @@ export function computedZoomValue(
     });
     if (result === null) return null;
     if (result.kind === 'number') value = result.value;
+    else if (result.kind === 'percentage') value = result.value / 100;
     else if (result.kind === 'length' && result.value === 0) value = 0;
     else return null;
   } else {

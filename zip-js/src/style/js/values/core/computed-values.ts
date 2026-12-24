@@ -695,12 +695,17 @@ export function computedSvgValue(
       /^(?:calc|abs|sign|round|mod|rem|min|max|clamp)\(/i.test(alphaText) &&
       alphaText.charAt(alphaText.length - 1) === ')'
     ) {
-      var alphaMath = evaluateMathNumberText(alphaText, {
-        fontSize: ctx.fontSize ?? 16,
-        rootFontSize: ctx.rootFontSize,
-        viewport: ctx.viewport,
-        resolvePercent: ctx.resolvePercent,
-      });
+      var alphaMath = evaluateMathNumberText(
+        alphaText,
+        {
+          fontSize: ctx.fontSize ?? 16,
+          rootFontSize: ctx.rootFontSize,
+          viewport: ctx.viewport,
+          resolvePercent: ctx.resolvePercent,
+        },
+        null,
+        true,
+      );
       if (alphaMath !== null) {
         if (isNaN(alphaMath)) return '0';
         return fmtNum(Math.min(1, Math.max(0, alphaMath)));
