@@ -96,7 +96,7 @@ The 89 `both pages paint the same color` skips split as follows:
 |---|---:|---|
 | SVG text in a real font | 49 | The SVG text walker paints only when the style names Ahem (`is_ahem` in `zip-layout/src/svg/walker/text.rs`). These pages name no font or a `@font-face` font, so both pages paint white. This covers the `textpath-path-attr-*` group (the walker already reads the `path` attribute), `text-inline-size-*`, `text-multiline-*`, `text-bidi-controls-*`, `text-positioning-list-*` and `tspan-opacity-*`. Needs real font layout for SVG text. |
 | Honest blank geometry | 19 | Zero or negative `width`/`height`, zero `r`/`rx`/`ry`, zero `viewBox`, `requiredExtensions=""`, a `var()` that resolves to a bare number (invalid with no unit in an SVG length attribute) or to nothing: `coordinate-systems/viewBox-zero-disables-rendering-*` (5), `geometry/reftests/{circle-006,ellipse-007,rect-005,rect-006}` (4), `shapes/{circle-01,ellipse-04,ellipse-09,rect-05}` (4), `shapes/reftests/disabled-shapes-01`, `struct/reftests/requiredextensions-empty-string`, `styling/css-var-on-length-attributes-{02,04,05}`. Keep the skip with the blank reason. |
-| Paint servers | 3 | `pservers/reftests/pattern-{opacity-01,transform-01,viewbox-01}`. Patterns are not painted. |
+| Paint servers | 3 | `pservers/reftests/pattern-{opacity-01,transform-01,viewbox-01}`. `pattern-opacity-01` paints correctly but is uniform on both sides, so the harness skips it as a same-color pair. The other two need pattern content beyond rectangles (a path, a rect and a circle with a stroke). |
 | `foreignObject` and HTML paint | 5 | `extensibility/foreignObject/{compositing-backface-visibility,filter-repaint,foreign-object-scale-scroll}`, `painting/foreignObject-overflow`, `painting/reftests/display-none-mask`. |
 | CSS animations and transitions on `use` | 4 | `styling/use-element-{animations,transitions.tentative,web-animations}` and `styling/invalidation/pct-stroke-dasharray-02`. |
 | Single causes | 9 | `embedded/image-embedding-svg-with-near-integral-width`, `layout/svg-with-percent-dimensions-relayout`, `linking/reftests/href-textPath-element`, `linking/reftests/media-fragment-spatial-percent-zero-size`, `painting/reftests/{non-scaling-stroke-text-css-transform,paint-context-004.svg,paint-context-008.svg,paint-order-003.svg,paint-order-text-decorations.svg}`. |
@@ -107,8 +107,10 @@ promise or interface fails.
 
 One early work item comes out of this read:
 
-- **Pattern paint** (3 skips): `zip-paint` does not paint `pattern` fills yet;
-  the `pattern-*` reftests stay blank until it does.
+- **Pattern paint** (2 skips): `pattern_fill` now reads `objectBoundingBox`
+  pattern units and content units, but still covers only rectangles with solid
+  fills and no `viewBox` or `patternTransform`. General pattern content needs a
+  tile raster of arbitrary shapes.
 - `var()` on geometry attributes already works (`resolve_custom_properties`
   in `zip-layout/src/svg/rules.rs`): the test cases 01 and 03 pass, and 02,
   04 and 05 are honest blanks.
