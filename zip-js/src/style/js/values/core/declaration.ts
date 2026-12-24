@@ -544,6 +544,29 @@ function checkTranslate(text: string): string | null {
   return x + ' ' + y + ' ' + z;
 }
 
+// Positional offsets take `auto` or a length-percentage value; `calc()`
+// nesting folds to its canonical form.
+function checkInsetOffset(text: string): string | null {
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/.test(lower)) return text;
+  if (lower === 'auto') return 'auto';
+  if (/^(?:calc|min|max|clamp)\(/i.test(text)) {
+    if (!balanced(text) || text.charAt(text.length - 1) !== ')') return null;
+    var kind = mathType(text);
+    if (kind !== 'length' && kind !== 'percentage' && kind !== 'mixed') return null;
+    return canonicalMathValue(text);
+  }
+  var match = numericToken(text);
+  if (match === null) return null;
+  var number = Number(match[1]);
+  if (!isFinite(number)) return null;
+  var unit = match[2]!.toLowerCase();
+  if (unit === '') return number === 0 ? '0px' : null;
+  if (unit !== '%' && !isLengthUnit(unit)) return null;
+  return fmtNum(number) + unit;
+}
+
 // Time properties accept a time or a math function of time. Only a math value
 // is normalized here; other values keep the previous pass-through behavior.
 function checkTimeMath(text: string): string | null {
@@ -710,6 +733,29 @@ export function prepareDeclaration(
     return checkTimeMath(text);
   }
   if (name === 'background-image') return prepareBackgroundImage(text);
+  if (name === 'border') {
+    var borderTokens = colorTokens(text);
+    var borderChanged = false;
+    for (var borderIndex = 0; borderIndex < borderTokens.length; borderIndex++) {
+      var borderToken = borderTokens[borderIndex]!;
+      if (/^(?:calc|min|max|clamp)\(/i.test(borderToken)) {
+        var canonicalBorderWidth = checkSizeToken(borderToken, {
+          allowAuto: false,
+          allowNone: false,
+          allowBox: false,
+          allowAvailable: false,
+        });
+        if (canonicalBorderWidth !== null) {
+          borderTokens[borderIndex] = canonicalBorderWidth;
+          borderChanged = true;
+        }
+      }
+    }
+    return borderChanged ? borderTokens.join(' ') : text;
+  }
+  if (name === 'left' || name === 'right' || name === 'top' || name === 'bottom') {
+    return checkInsetOffset(text);
+  }
   if (name === 'translate') return checkTranslate(text);
   if (name === 'outline-offset') return checkOutlineOffset(text);
   if (name === 'scale') return checkScale(text);

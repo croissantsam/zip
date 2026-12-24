@@ -68,7 +68,7 @@ import type { StyleItem } from './computed-values';
 import { INITIAL_VALUES } from './css-initials';
 import { CSSStyleDeclaration } from './declaration';
 import { computedFor } from './computed-style';
-import { resolveEnvFunctions } from './env';
+import { resolveEnvFunctions, resolveVariableFunctions } from './env';
 import {
   expandMarginShorthand,
   initialComputedValue,
@@ -359,11 +359,36 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   for (var at = 0; at < inline.length; at++) {
     cascadePut(items, inline[at]!.name, inline[at]!.value, inline[at]!.important);
   }
-  // Resolve `env()` values from the viewport segments, then expand the
-  // `margin` shorthand into its four longhands.
+  // Resolve `env()` values from the viewport segments, then substitute
+  // `var()` references from the custom properties declared on the element.
   for (var envIndex = 0; envIndex < items.length; envIndex++) {
     if (/env\(/i.test(items[envIndex]!.value)) {
       items[envIndex]!.value = resolveEnvFunctions(items[envIndex]!.value, globalThis);
+    }
+  }
+  var customValues: Record<string, string> = Object.create(null);
+  for (var customIndex = 0; customIndex < items.length; customIndex++) {
+    var customName = items[customIndex]!.name;
+    if (customName.slice(0, 2) === '--') {
+      customValues[customName] = String(items[customIndex]!.value);
+    }
+  }
+  if (Object.keys(customValues).length > 0) {
+    for (var varIndex = 0; varIndex < items.length;) {
+      var varItem = items[varIndex]!;
+      if (varItem.name.slice(0, 2) === '--' || !/var\(/i.test(varItem.value)) {
+        varIndex++;
+        continue;
+      }
+      var resolvedValue = resolveVariableFunctions(String(varItem.value), function (name) {
+        return customValues[name] === undefined ? null : customValues[name]!;
+      });
+      if (resolvedValue === null) {
+        items.splice(varIndex, 1);
+        continue;
+      }
+      varItem.value = resolvedValue;
+      varIndex++;
     }
   }
   expandMarginShorthand(items);
@@ -1052,6 +1077,9 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
         htmlCtx,
       );
       if (hlNormalized !== null) items[hlPos]!.value = hlNormalized;
+      else if (hlMathValue !== null) {
+        items[hlPos]!.value = fmtComputedNumber(hlMathValue) + 'px';
+      }
     }
   }
   if (logicalSizesMapped) {

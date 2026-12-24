@@ -115,6 +115,56 @@ export function resolveEnvFunctions(text: string, windowObject: unknown): string
   return result;
 }
 
+// Resolves `var(--name[, fallback])` references against a custom property
+// lookup. A missing reference without a fallback, an invalid name or a cycle
+// returns null, which makes the declaration invalid at computed-value time.
+export function resolveVariableFunctions(
+  text: string,
+  lookup: (name: string) => string | null,
+  depth: number = 0,
+): string | null {
+  if (depth > 32) return null;
+  var result = text;
+  var searchFrom = 0;
+  for (var guard = 0; guard < 64; guard++) {
+    var lower = result.toLowerCase();
+    var at = lower.indexOf('var(', searchFrom);
+    if (at < 0) return result;
+    var paren = 0;
+    var end = -1;
+    for (var index = at + 3; index < result.length; index++) {
+      var ch = result.charAt(index);
+      if (ch === '(') paren++;
+      else if (ch === ')') {
+        paren--;
+        if (paren === 0) {
+          end = index;
+          break;
+        }
+      }
+    }
+    if (end < 0) return null;
+    var inside = result.slice(at + 4, end);
+    var comma = topLevelComma(inside);
+    var name = (comma < 0 ? inside : inside.slice(0, comma)).trim();
+    var fallback = comma < 0 ? '' : inside.slice(comma + 1).trim();
+    if (!/^--[a-z0-9_-]+$/i.test(name)) return null;
+    var value = lookup(name);
+    if (value !== null && /var\(/i.test(value)) {
+      var nested = resolveVariableFunctions(value, lookup, depth + 1);
+      value = nested;
+    }
+    if (value === null || value.trim() === '') {
+      if (fallback === '') return null;
+      value = resolveVariableFunctions(fallback, lookup, depth + 1);
+      if (value === null) return null;
+    }
+    result = result.slice(0, at) + value + result.slice(end + 1);
+    searchFrom = at + value.length;
+  }
+  return result;
+}
+
 // Splits a shorthand value on top-level whitespace, keeping parentheses and
 // function calls together.
 export function splitValueTokens(text: string): string[] {

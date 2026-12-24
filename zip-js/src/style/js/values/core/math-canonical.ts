@@ -542,7 +542,13 @@ function serialize(node: CNode): string {
   for (var index = 0; index < node.terms.length; index++) {
     var term = node.terms[index]!;
     var body = serialize(term.node);
-    if (term.node.kind === 'sum' || term.node.kind === 'quotient') body = '(' + body + ')';
+    if (
+      term.node.kind === 'sum' ||
+      term.node.kind === 'quotient' ||
+      (term.sign < 0 && term.node.kind === 'product')
+    ) {
+      body = '(' + body + ')';
+    }
     if (index === 0) {
       result = (term.sign < 0 ? '-' : '') + body;
     } else {

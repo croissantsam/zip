@@ -997,3 +997,12 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `css/css-values/calc-catch-divide-by-0.html` passes whole (21/21) with the
   current math folding; its recorded expectation line is removed from
   `wpt.css.expectations`.
+
+- Nested `calc()` and `var()` (2026-12-24): `left`, `right`, `top` and
+  `bottom` validate their offset grammar and serialize nested `calc()` in
+  canonical form, `border` canonically serializes a math width token, a sum
+  wraps a negative product term, and computed declarations substitute
+  `var(--name[, fallback])` from the element's custom properties before
+  resolving math. `css/css-values/calc-nesting.html` (8/8) and
+  `calc-nesting-002.html` (12/12) pass whole and their recorded lines are
+  removed from `wpt.css.expectations`.
