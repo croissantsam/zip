@@ -202,7 +202,6 @@ skip dom/nodes/moveBefore/moveBefore-subframe-count-crash.html @dom not run: not
 fail dom/nodes/moveBefore/pointer-events.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/relevant-mutations.html @dom 0 of 2 tests pass: 0 failed, 2 timed out, harness status 2
 fail dom/nodes/moveBefore/selection-preserve.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/stylesheet-no-refetch.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 skip dom/nodes/node-appendchild-crash.html @dom not run: not a testharness test
 skip dom/nodes/query-target-in-load-event.part.html @dom not run: not a testharness test
 skip dom/nodes/remove-from-shadow-host-and-adopt-into-iframe.html @dom not run: not a testharness test
