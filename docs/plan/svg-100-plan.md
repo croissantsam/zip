@@ -82,6 +82,39 @@ Goal: turn the 261 remaining files into named causes, one line per file.
 Gate: the 261 remaining files each have either a cluster id below or an
 honest blank reason.
 
+### Phase 0 triage, 2026-12-24 (static read of the pinned files)
+
+No new run was taken for this table. The files were read and sorted by the
+feature they exercise. The CI check is also settled: `tests/tools/run-subdir.sh`
+runs `zip-wpt-reftest` when `CI` or `GITHUB_ACTIONS` is set, so the
+`conformance-wpt-areas` job owns the `svg/` reftests. No new workflow job is
+needed.
+
+The 89 `both pages paint the same color` skips split as follows:
+
+| Class | Files | Action |
+|---|---:|---|
+| SVG text in a real font | 49 | The SVG text walker paints only when the style names Ahem (`is_ahem` in `zip-layout/src/svg/walker/text.rs`). These pages name no font or a `@font-face` font, so both pages paint white. This covers the `textpath-path-attr-*` group (the walker already reads the `path` attribute), `text-inline-size-*`, `text-multiline-*`, `text-bidi-controls-*`, `text-positioning-list-*` and `tspan-opacity-*`. Needs real font layout for SVG text. |
+| Honest blank geometry | 17 | Zero or negative `width`/`height`, zero `r`/`rx`/`ry`, zero `viewBox`, `requiredExtensions=""`: `coordinate-systems/viewBox-zero-disables-rendering-*` (5), `geometry/reftests/{circle-006,ellipse-007,rect-005,rect-006}` (4), `shapes/{circle-01,ellipse-04,ellipse-09,rect-05}` (4), `shapes/reftests/disabled-shapes-01`, `struct/reftests/requiredextensions-empty-string`, `styling/css-var-on-length-attributes-05` (undefined variable). Keep the skip with the blank reason. |
+| Paint servers | 3 | `pservers/reftests/pattern-{opacity-01,transform-01,viewbox-01}`. Patterns are not painted. |
+| `foreignObject` and HTML paint | 5 | `extensibility/foreignObject/{compositing-backface-visibility,filter-repaint,foreign-object-scale-scroll}`, `painting/foreignObject-overflow`, `painting/reftests/display-none-mask`. |
+| CSS animations and transitions on `use` | 4 | `styling/use-element-{animations,transitions.tentative,web-animations}` and `styling/invalidation/pct-stroke-dasharray-02`. |
+| `var()` on geometry attributes | 2 | `styling/css-var-on-length-attributes-{02,04}`. |
+| Single causes | 9 | `embedded/image-embedding-svg-with-near-integral-width`, `layout/svg-with-percent-dimensions-relayout`, `linking/reftests/href-textPath-element`, `linking/reftests/media-fragment-spatial-percent-zero-size`, `painting/reftests/{non-scaling-stroke-text-css-transform,paint-context-004.svg,paint-context-008.svg,paint-order-003.svg,paint-order-text-decorations.svg}`. |
+
+The 24 `a page runs a script` skips and the 19 nested-document skips still need
+the per-file error from a CI reftest run; the static read cannot show which
+promise or interface fails.
+
+Two early work items come out of this read:
+
+- **`var()` on SVG presentation geometry attributes** (2 skips,
+  `zip-layout/src/svg/rules.rs`): `style_of` keeps the raw `var(--length)`
+  string and the attribute parser rejects it. Resolve the variable against the
+  element and its ancestors before parsing the length.
+- **Pattern paint** (3 skips): `zip-paint` does not paint `pattern` fills yet;
+  the `pattern-*` reftests stay blank until it does.
+
 ## Phase 1 — harness failures (14 files, no layout needed)
 
 These live in `zip-js` and close without the paint work. Work file by file,
