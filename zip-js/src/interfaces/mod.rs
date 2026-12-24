@@ -42,10 +42,21 @@ fn document_get_active_element(
 ) {
     let holder = arguments.holder();
     let global = scope.get_current_context().global(scope);
+    // The focus state belongs to the realm of the document's window, not to
+    // the realm of the script that reads the property. A cross-realm read of
+    // `frame.contentDocument.activeElement` must see the frame's focus.
+    let mut target = global;
+    if let Some(view_key) = string(scope, "defaultView") {
+        if let Some(view) = holder.get(scope, view_key.into()) {
+            if let Some(view) = view.to_object(scope) {
+                target = view;
+            }
+        }
+    }
     let Some(key) = string(scope, "__zipActiveElement") else {
         return;
     };
-    let Some(function) = global.get(scope, key.into()) else {
+    let Some(function) = target.get(scope, key.into()) else {
         return;
     };
     if !function.is_function() {
@@ -54,7 +65,7 @@ fn document_get_active_element(
     let function = function.cast::<Function>();
     let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
     let try_catch = try_catch.init();
-    if let Some(value) = function.call(&try_catch, global.into(), &[holder.into()]) {
+    if let Some(value) = function.call(&try_catch, target.into(), &[holder.into()]) {
         return_value.set(value);
     }
 }

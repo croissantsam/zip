@@ -295,6 +295,20 @@ export function isProgrammaticallyFocusable(element: El) {
   return isContentEditable(element);
 }
 
+// Whether an autofocus candidate can take the focus: the programmatic focus
+// rules, plus a host with delegatesFocus needs a focusable shadow delegate,
+// because focus() on such a host does nothing when the shadow tree has none.
+export function autofocusFocusable(element: El): boolean {
+  if (!isProgrammaticallyFocusable(element)) return false;
+  if (delegatesFocusOf(element)) {
+    var root = shadowRootOf(element);
+    if (root === null) return false;
+    var delegate = shadowFocusDelegate(root, true);
+    return delegate !== null && delegate !== element;
+  }
+  return true;
+}
+
 export function shadowFocusDelegate(root: El, allowNegativeTabindex: boolean) {
   var elements = shadowTreeDescendants(root);
   for (var index = 0; index < elements.length; index++) {

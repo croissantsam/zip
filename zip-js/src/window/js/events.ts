@@ -264,7 +264,11 @@ import { defineReplaceable } from '../../shared/replaceable';
     };
 
   function focusableAutofocusCandidate(element: Element): boolean {
-    if (element.isConnected !== true || !isFocusable(element)) return false;
+    var hook = windowState(globalThis)['autofocusFocusable'];
+    if (typeof hook === 'function' ? (hook as (value: Element) => boolean)(element) === false : !isFocusable(element)) {
+      return false;
+    }
+    if (element.isConnected !== true) return false;
     if (
       element.namespaceURI !== 'http://www.w3.org/1999/xhtml' &&
       element.namespaceURI !== 'http://www.w3.org/2000/svg'
@@ -273,6 +277,19 @@ import { defineReplaceable } from '../../shared/replaceable';
     }
     if (element.hasAttribute && element.hasAttribute('hidden')) return false;
     if ((element as Element & { disabled?: boolean }).disabled === true) return false;
+    // A closed dialog is not rendered, so nothing inside it is focusable.
+    var ancestor: Element | null = element.parentElement;
+    while (ancestor !== null && ancestor !== undefined) {
+      if (
+        ancestor.localName === 'dialog' &&
+        ancestor.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+        ancestor.hasAttribute !== undefined &&
+        ancestor.hasAttribute('open') !== true
+      ) {
+        return false;
+      }
+      ancestor = ancestor.parentElement;
+    }
     try {
       var computed = typeof globalThis.getComputedStyle === 'function'
         ? globalThis.getComputedStyle(element) : null;

@@ -20,6 +20,7 @@ import { DIALOG_MODAL } from './validity-state';
 import type { El } from './focus-inert';
 import {
   SELECTION_DRAG,
+  autofocusFocusable,
   dialogOpen,
   focus,
   isInertForFocus,
@@ -255,6 +256,10 @@ zipHost.__zipElementInterfaceConstructor = function (
     return isCustomElementName(localName) ? HTMLElement : HTMLUnknownElement;
   }
   return htmlInterface(name);
+} as unknown as (...args: unknown[]) => unknown;
+
+windowState(globalThis)['autofocusFocusable'] = function (element: El) {
+  return autofocusFocusable(element);
 } as unknown as (...args: unknown[]) => unknown;
 
 zipHost.__zipFocusGeneration = function () {

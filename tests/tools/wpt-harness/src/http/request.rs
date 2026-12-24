@@ -127,6 +127,13 @@ fn read_request(stream: &mut impl Read, scheme: &'static str) -> std::io::Result
             return Ok(None);
         }
         head.extend_from_slice(&chunk[..read]);
+        // A TLS ClientHello sent to a plain listener starts with a binary
+        // record byte, not an HTTP method. Close it at once, as a real server
+        // refuses a malformed request line, so an HTTPS upgrade falls back
+        // without waiting for the read timeout.
+        if !head[0].is_ascii_alphabetic() {
+            return Ok(None);
+        }
         if head.windows(4).any(|window| window == b"\r\n\r\n") {
             break;
         }
