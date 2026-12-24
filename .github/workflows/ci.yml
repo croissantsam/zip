@@ -143,6 +143,8 @@ jobs:
       scopes: ${{ steps.scopes.outputs.scopes }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: List the dom scopes
         id: scopes
         run: echo "scopes=$(python3 tests/tools/wpt-scopes.py dom --json)" >> "$GITHUB_OUTPUT"
@@ -229,6 +231,8 @@ jobs:
       scopes: ${{ steps.scopes.outputs.scopes }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: List the html scopes
         id: scopes
         run: echo "scopes=$(python3 tests/tools/wpt-scopes.py html --json)" >> "$GITHUB_OUTPUT"
@@ -300,6 +304,8 @@ jobs:
       scopes: ${{ steps.scopes.outputs.scopes }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: List the mathml scopes
         id: scopes
         run: |
@@ -358,6 +364,8 @@ jobs:
       scopes: ${{ steps.scopes.outputs.scopes }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: List the area scopes
         id: scopes
         run: |
@@ -427,6 +435,8 @@ jobs:
       c3: ${{ steps.scopes.outputs.c3 }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: List and split the long-tail scopes
         id: scopes
         run: |
