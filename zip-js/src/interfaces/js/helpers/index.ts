@@ -27,6 +27,28 @@ import './install-04';
 import './install-05';
 import './install-06';
 
+// `:fullscreen` matches the fullscreen element of its document. The selector
+// matcher of the bindings does not hold that state, so this wrapper answers
+// the simple selector and hands every other selector to the matcher. It is
+// installed after the install modules, so their wrappers call it.
+if (typeof Element === 'function' && typeof Element.prototype.matches === 'function') {
+  const baseMatches = Element.prototype.matches;
+  Object.defineProperty(Element.prototype, 'matches', {
+    configurable: true,
+    writable: true,
+    value: function fullscreenMatches(this: Element, selector: string) {
+      if (String(selector).trim() === ':fullscreen') {
+        const owner =
+          this !== null && typeof this === 'object'
+            ? (this.ownerDocument as unknown as { fullscreenElement?: unknown } | null)
+            : null;
+        return owner !== null && owner !== undefined && owner.fullscreenElement === this;
+      }
+      return baseMatches.apply(this, arguments as unknown as [selectors: string]);
+    },
+  });
+}
+
 // The token list mixin accessors of `tokens` that belong on an interface
 // prototype, such as `relList`, wait for the interfaces to exist.
 import { host as zipHost } from 'zip:host';

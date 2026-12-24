@@ -7672,14 +7672,10 @@ skip html/semantics/text-level-semantics/the-ruby-element/ruby-usage-notref.html
 skip html/semantics/text-level-semantics/the-ruby-element/ruby-usage.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/text-level-semantics/the-wbr-element/wbr-element.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/semantics/the-button-element/command-and-commandfor/command-close-target-non-dialog-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
-fail html/semantics/the-button-element/command-and-commandfor/fullscreen-behavior.tentative.html @wpt.html 11 tests, 0 passed, 11 failed, 0 timed out, 1.7s
 skip html/semantics/the-button-element/command-and-commandfor/generic-eventtarget-crash.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 fail html/semantics/the-button-element/command-and-commandfor/invalid-element-types.html @wpt.html timed out after 180s, 1 tests, 0 passed, 0 failed, 1 timed out
 fail html/semantics/the-button-element/command-and-commandfor/on-audio-behavior.tentative.html @wpt.html 14 tests, 6 passed, 8 failed, 0 timed out, 2.2s
-fail html/semantics/the-button-element/command-and-commandfor/on-details-behavior.tentative.html @wpt.html 19 tests, 11 passed, 8 failed, 0 timed out, 2.0s
-fail html/semantics/the-button-element/command-and-commandfor/on-input-number.tentative.html @wpt.html 6 tests, 2 passed, 4 failed, 0 timed out, 1.6s
-fail html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html @wpt.html 28 tests, 14 passed, 14 failed, 0 timed out, 2.0s
-fail html/semantics/the-button-element/command-and-commandfor/on-scroll-behavior.tentative.html @wpt.html 35 tests, 19 passed, 16 failed, 0 timed out, 15.4s
+fail html/semantics/the-button-element/command-and-commandfor/on-popover-behavior.html @wpt.html 28 tests, 27 passed, 1 failed, 0 timed out, 1.7s
 fail html/semantics/the-button-element/command-and-commandfor/on-video-behavior.tentative.html @wpt.html 12 tests, 6 passed, 6 failed, 0 timed out, 2.5s
 skip html/syntax/charset/after-1kb.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
 skip html/syntax/charset/after-bogus-after-1kb.html @wpt.html 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s

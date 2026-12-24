@@ -125,6 +125,52 @@ export function performCommand(button: El) {
   } catch (error) {
     // A command on an element that cannot run it changes nothing.
   }
+  if (name === 'toggle-fullscreen' || name === 'request-fullscreen' || name === 'exit-fullscreen') {
+    var view = target.ownerDocument !== null && target.ownerDocument !== undefined
+      ? target.ownerDocument.defaultView
+      : null;
+    if (view !== null && view !== undefined) {
+      var fullscreen = (
+        view as unknown as {
+          document?: { fullscreenElement?: unknown; exitFullscreen?: () => Promise<void> };
+        }
+      ).document;
+      var current = fullscreen === null || fullscreen === undefined ? null : fullscreen.fullscreenElement;
+      var exit =
+        name === 'exit-fullscreen' ||
+        (name === 'toggle-fullscreen' && current === target);
+      try {
+        if (exit) {
+          if (current === target && typeof fullscreen!.exitFullscreen === 'function') {
+            var exited = fullscreen!.exitFullscreen();
+            if (exited !== null && exited !== undefined && typeof (exited as Promise<void>).catch === 'function') {
+              (exited as Promise<void>).catch(function () {});
+            }
+          }
+        } else if (
+          (current === null || current === undefined) &&
+          typeof target.requestFullscreen === 'function'
+        ) {
+          var entered = target.requestFullscreen();
+          if (entered !== null && entered !== undefined && typeof (entered as Promise<void>).catch === 'function') {
+            (entered as Promise<void>).catch(function () {});
+          }
+        }
+      } catch (error) {}
+    }
+  }
+  if (
+    name === 'page-up' ||
+    name === 'page-down' ||
+    name === 'page-left' ||
+    name === 'page-right' ||
+    name === 'page-block-start' ||
+    name === 'page-block-end' ||
+    name === 'page-inline-start' ||
+    name === 'page-inline-end'
+  ) {
+    performPageCommand(target, name);
+  }
   if (target.localName === 'details') {
     if (name === 'toggle') {
       DETAILS_TOGGLE_SOURCE.set(target, button);
@@ -136,6 +182,82 @@ export function performCommand(button: El) {
       DETAILS_TOGGLE_SOURCE.set(target, button);
       target.removeAttribute('open');
     }
+  }
+}
+
+// Runs one page-scroll command on the target element, as a browser does: a
+// page is the client box of the scroll container, and an overflow that is
+// visible or clip does not scroll.
+function performPageCommand(target: El, name: string) {
+  if (target.isConnected !== true) return;
+  var view = globalThis as unknown as {
+    getComputedStyle?: (element: unknown) => CSSStyleDeclaration;
+  };
+  var style = typeof view.getComputedStyle === 'function' ? view.getComputedStyle(target) : null;
+  var overflowX = style === null ? '' : String(style.overflowX || '');
+  var overflowY = style === null ? '' : String(style.overflowY || '');
+  var overflow = style === null ? '' : String(style.overflow || '');
+  var writing =
+    (style === null ? '' : String(style.writingMode || style.getPropertyValue('writing-mode') || '')) ||
+    '';
+  var direction = style === null ? '' : String(style.direction || '');
+  var verticalWriting =
+    writing === 'vertical-rl' ||
+    writing === 'vertical-lr' ||
+    writing === 'sideways-rl' ||
+    writing === 'sideways-lr';
+  var horizontal = false;
+  var sign = 1;
+  if (name === 'page-up') {
+    sign = -1;
+  } else if (name === 'page-down') {
+    sign = 1;
+  } else if (name === 'page-left') {
+    horizontal = true;
+    sign = -1;
+  } else if (name === 'page-right') {
+    horizontal = true;
+    sign = 1;
+  } else if (name === 'page-block-start' || name === 'page-block-end') {
+    var start = name === 'page-block-start';
+    if (!verticalWriting) {
+      sign = start ? -1 : 1;
+    } else {
+      horizontal = true;
+      var reversedBlock = writing === 'vertical-rl' || writing === 'sideways-rl';
+      sign = start === reversedBlock ? 1 : -1;
+    }
+  } else {
+    var inlineStart = name === 'page-inline-start';
+    var rtl = direction === 'rtl';
+    if (!verticalWriting) {
+      horizontal = true;
+      sign = inlineStart === rtl ? 1 : -1;
+    } else {
+      sign = inlineStart ? -1 : 1;
+    }
+  }
+  var scrollable = function (value: string) {
+    return /auto|scroll|hidden/.test(value);
+  };
+  var axisOverflow = horizontal ? overflowX : overflowY;
+  var canScroll =
+    scrollable(axisOverflow) ||
+    ((!axisOverflow || axisOverflow === 'visible') && scrollable(overflow));
+  if (!canScroll) return;
+  var container = target as unknown as {
+    scrollTop: number;
+    scrollLeft: number;
+    clientHeight: number;
+    clientWidth: number;
+  };
+  if (horizontal) {
+    var pageWidth = Number(container.clientWidth) || 0;
+    if (pageWidth > 0) container.scrollLeft = (Number(container.scrollLeft) || 0) + sign * pageWidth;
+  } else {
+    var pageHeight = Number(container.clientHeight) || 0;
+    if (pageHeight > 0)
+      container.scrollTop = (Number(container.scrollTop) || 0) + sign * pageHeight;
   }
 }
 

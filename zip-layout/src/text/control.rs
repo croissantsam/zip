@@ -64,6 +64,17 @@ fn widget_intrinsic(document: &Document, node: NodeId) -> Option<(f32, f32)> {
             _ => None,
         };
     }
+    if tag.eq_ignore_ascii_case("button") {
+        // A button with content renders its text in the inline pass. An empty
+        // button still has a box of its own, so it gets the fallback size.
+        let empty = document.node(node)?.children().iter().all(|child| {
+            document
+                .node(*child)
+                .and_then(|node| node.data().as_text())
+                .is_some_and(|text| text.trim().is_empty())
+        });
+        return empty.then_some((50.0, 20.0));
+    }
     if tag.eq_ignore_ascii_case("meter") {
         Some((80.0, 16.0))
     } else if tag.eq_ignore_ascii_case("progress") {

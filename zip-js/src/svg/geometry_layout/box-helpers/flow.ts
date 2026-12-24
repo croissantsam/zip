@@ -16,6 +16,34 @@ import { flatElementChildren, htmlTextSize, makeSvgBox } from './viewport';
 import { isMathmlElement } from './math-font';
 import { buildMathNode, placeMathNode } from './math-node';
 import { resetMathLayoutCaches } from './math-row';
+// The fallback content box of a form control, matching the text pass of the
+// engine: a control holds no text of its own, so its size is fixed.
+function fallbackControlSize(element: TreeNode): { width: number; height: number } | null {
+  if (element.namespaceURI !== HTML_NS) return null;
+  var tag = (element.localName || '').toLowerCase();
+  if (tag === 'input') {
+    var type = '';
+    try {
+      var raw = element.getAttribute('type');
+      if (raw !== null && raw !== undefined) type = String(raw).trim().toLowerCase();
+    } catch (error) {}
+    if (type === 'checkbox' || type === 'radio') return { width: 13, height: 13 };
+    if (type === 'color') return { width: 44, height: 23 };
+    if (type === '' || type === 'text' || type === 'search' || type === 'range')
+      return { width: 130, height: 20 };
+    if (type === 'button' || type === 'submit' || type === 'reset')
+      return { width: 50, height: 20 };
+    return null;
+  }
+  if (tag === 'meter') return { width: 80, height: 16 };
+  if (tag === 'progress') return { width: 160, height: 16 };
+  if (tag === 'button') {
+    if (flatElementChildren(element).length === 0 && String(element.textContent || '').trim() === '')
+      return { width: 50, height: 20 };
+  }
+  return null;
+}
+
 export function outerHintWidth(element: TreeNode, basis: number | undefined) {
   if (element.namespaceURI === MATHML_NS) {
     resetMathLayoutCaches();
@@ -47,7 +75,13 @@ export function outerHintWidth(element: TreeNode, basis: number | undefined) {
     var ownWidth = parseLength(styleValue(element, 'width'), basis);
     if (ownWidth === null) {
       ownWidth = 0;
-      if (isInlineHtmlElement(element) && typeof zipHost.__zipSvgHtmlInlineWidth === 'function') {
+      var control = fallbackControlSize(element);
+      if (control !== null) {
+        ownWidth = control.width;
+      } else if (
+        isInlineHtmlElement(element) &&
+        typeof zipHost.__zipSvgHtmlInlineWidth === 'function'
+      ) {
         ownWidth = zipHost.__zipSvgHtmlInlineWidth(element) as number;
       } else {
         var children = flatElementChildren(element);
@@ -512,6 +546,11 @@ export function placeInlineHtml(
   ) as { width?: number; height?: number };
   var contentWidth = Math.max(0, layout.width || 0);
   var contentHeight = Math.max(0, layout.height || 0);
+  var controlSize = fallbackControlSize(child);
+  if (controlSize !== null) {
+    contentWidth = controlSize.width;
+    contentHeight = controlSize.height;
+  }
   var inlineCssWidth = parseLength(styleValue(child, 'width'), basis);
   var inlineCssHeight = parseLength(styleValue(child, 'height'), parentBox.contentHeight);
   if (inlineCssWidth !== null && inlineCssWidth >= 0) contentWidth = inlineCssWidth;

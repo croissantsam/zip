@@ -75,6 +75,18 @@ fn set_widget<'a>(document: &Document, node: NodeId, tag: &str, style: &mut Comp
         ) {
             return;
         }
+    } else if tag.eq_ignore_ascii_case("button") {
+        let empty = document.node(node).is_some_and(|current| {
+            current.children().iter().all(|child| {
+                document
+                    .node(*child)
+                    .and_then(|node| node.data().as_text())
+                    .is_some_and(|text| text.trim().is_empty())
+            })
+        });
+        if !empty {
+            return;
+        }
     } else if !["meter", "progress"]
         .iter()
         .any(|name| tag.eq_ignore_ascii_case(name))
