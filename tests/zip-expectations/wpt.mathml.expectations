@@ -152,7 +152,6 @@ fail mathml/presentation-markup/scripts/underover-parameters-and-embellished-ope
 fail mathml/presentation-markup/tokens/mtext-non-text-child-ink-overflow.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail mathml/presentation-markup/tokens/tokens-rendering-from-in-flow.html @wpt.mathml 5 tests, 0 passed, 5 failed, 0 timed out, 0.2s
 fail mathml/relations/css-styling/display-2.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
-fail mathml/relations/css-styling/display-with-overflow-002.html @wpt.mathml 2 tests, 0 passed, 2 failed, 0 timed out, 0.1s
 fail mathml/relations/css-styling/floats/not-floating-001.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail mathml/relations/css-styling/ignored-properties-001.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 skip mathml/relations/css-styling/mathbackground-001-notref.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.0s
@@ -174,9 +173,7 @@ fail mathml/relations/css-styling/out-of-flow/absolutely-positioned-004.html @wp
 fail mathml/relations/css-styling/out-of-flow/all-mathml-containers.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail mathml/relations/css-styling/padding-border-margin/border-002.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail mathml/relations/css-styling/padding-border-margin/margin-002.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
-fail mathml/relations/css-styling/padding-border-margin/margin-003.html @wpt.mathml 17 tests, 0 passed, 17 failed, 0 timed out, 0.1s
 fail mathml/relations/css-styling/padding-border-margin/padding-002.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
-fail mathml/relations/css-styling/padding-border-margin/padding-border-mpadded-baseline.html @wpt.mathml 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 fail mathml/relations/css-styling/width-height-001.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 0.1s
 fail mathml/relations/css-styling/width-height-005.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 4.7s
 fail mathml/relations/css-styling/width-height-006.html @wpt.mathml 0 tests, 0 passed, 0 failed, 0 timed out, 2.4s

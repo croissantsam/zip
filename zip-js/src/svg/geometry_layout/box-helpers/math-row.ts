@@ -14,6 +14,22 @@ import {
 import { operatorEntryFor, operatorSpaceUnits } from './math-operator';
 import type { OperatorEntry } from './math-operator';
 import { buildMathNode } from './math-node';
+function mathMarginOf(node: MathLayoutNode) {
+  return node.margin || { top: 0, right: 0, bottom: 0, left: 0 };
+}
+export function mathOuterWidth(node: MathLayoutNode) {
+  var margin = mathMarginOf(node);
+  return node.width + margin.left + margin.right;
+}
+export function mathOuterAscent(node: MathLayoutNode) {
+  return node.ascent + mathMarginOf(node).top;
+}
+export function mathOuterDescent(node: MathLayoutNode) {
+  return node.descent + mathMarginOf(node).bottom;
+}
+export function mathMarginLeft(node: MathLayoutNode) {
+  return mathMarginOf(node).left;
+}
 export function applyMathBox(element: TreeNode, node: MathLayoutNode) {
   var basis = node.width;
   var boxTag = String(element.localName || '').toLowerCase();
@@ -65,7 +81,14 @@ export function applyMathBox(element: TreeNode, node: MathLayoutNode) {
     }
   }
   if (node.centerChildren && contentWidth !== intrinsicWidth) {
-    var adjustX = (contentWidth - intrinsicWidth) / 2;
+    var adjustX;
+    if (boxTag === 'math' && contentWidth < intrinsicWidth) {
+      // Safe centering of an overflowing math root: start at the inline-start
+      // edge. Fractions and scripts keep centering their overflowing children.
+      adjustX = mathDirection(element) === 'rtl' ? contentWidth - intrinsicWidth : 0;
+    } else {
+      adjustX = (contentWidth - intrinsicWidth) / 2;
+    }
     for (var ca = 0; ca < node.children.length; ca++) {
       node.children[ca]!!.dx += adjustX;
     }
@@ -355,8 +378,13 @@ function mathApplyOperatorStretch(child: MathLayoutNode, rowAscent: number, rowD
       child.descent = 0;
     }
   } else if (targetTotal > 0) {
-    child.ascent = (size * targetAscent) / targetTotal;
-    child.descent = size - child.ascent;
+    // A non-symmetric operator scales the part above the math axis, then
+    // keeps the axis height fixed, as MathML Core says.
+    var aboveAxis = Math.max(0, targetAscent - axis);
+    var stretchedAscent = (aboveAxis * size) / targetTotal + axis;
+    if (stretchedAscent > size) stretchedAscent = size;
+    child.ascent = stretchedAscent;
+    child.descent = size - stretchedAscent;
   } else {
     child.ascent = size;
     child.descent = 0;
@@ -530,6 +558,9 @@ export function buildMathScript(element: TreeNode, node: MathLayoutNode, tag: st
         styleValue(element, 'math-style').toLowerCase() !== 'normal';
     }
   }
+  var baseOuterWidth = mathOuterWidth(base);
+  var baseOuterAscent = mathOuterAscent(base);
+  var baseOuterDescent = mathOuterDescent(base);
   if (tag === 'msub' || tag === 'msup' || tag === 'msubsup' || (movable && scripts.length > 0)) {
     var sub = null;
     var sup = null;
@@ -540,29 +571,36 @@ export function buildMathScript(element: TreeNode, node: MathLayoutNode, tag: st
       sup = scripts[1] || null;
     }
     var shifts = mathScriptShifts(base, sub, sup, baseFont);
-    node.width = base.width;
-    node.children.push({ node: base, dx: 0, dy: 0 });
-    node.ascent = base.ascent;
-    node.descent = base.descent;
-    var scriptX = base.width;
+    node.width = baseOuterWidth;
+    node.children.push({ node: base, dx: mathMarginLeft(base), dy: 0 });
+    node.ascent = baseOuterAscent;
+    node.descent = baseOuterDescent;
+    var scriptX = baseOuterWidth;
     if (sub !== null && !sub.hidden) {
-      node.children.push({ node: sub, dx: scriptX, dy: shifts.sub });
-      if (sub.width > node.width - base.width) node.width = base.width + sub.width;
-      if (sub.ascent - shifts.sub > node.ascent) node.ascent = sub.ascent - shifts.sub;
-      if (sub.descent + shifts.sub > node.descent) node.descent = sub.descent + shifts.sub;
+      node.children.push({ node: sub, dx: scriptX + mathMarginLeft(sub), dy: shifts.sub });
+      var subWidth = mathOuterWidth(sub);
+      if (subWidth > node.width - baseOuterWidth) node.width = baseOuterWidth + subWidth;
+      var subTop = shifts.sub - mathOuterAscent(sub);
+      if (-subTop > node.ascent) node.ascent = -subTop;
+      var subBottom = shifts.sub + mathOuterDescent(sub);
+      if (subBottom > node.descent) node.descent = subBottom;
     }
     if (sup !== null && !sup.hidden) {
-      node.children.push({ node: sup, dx: scriptX, dy: shifts.sup });
-      if (sup.width > node.width - base.width) node.width = base.width + sup.width;
-      if (sup.ascent - shifts.sup > node.ascent) node.ascent = sup.ascent - shifts.sup;
-      if (sup.descent + shifts.sup > node.descent) node.descent = sup.descent + shifts.sup;
+      node.children.push({ node: sup, dx: scriptX + mathMarginLeft(sup), dy: shifts.sup });
+      var supWidth = mathOuterWidth(sup);
+      if (supWidth > node.width - baseOuterWidth) node.width = baseOuterWidth + supWidth;
+      var supTop = shifts.sup - mathOuterAscent(sup);
+      if (-supTop > node.ascent) node.ascent = -supTop;
+      var supBottom = shifts.sup + mathOuterDescent(sup);
+      if (supBottom > node.descent) node.descent = supBottom;
     }
     return;
   }
   node.centerChildren = true;
-  var maxWidth = base.width;
+  var maxWidth = baseOuterWidth;
   for (var w = 0; w < scripts.length; w++) {
-    if (scripts[w]!.width > maxWidth) maxWidth = scripts[w]!.width;
+    var scriptWidth = mathOuterWidth(scripts[w]!);
+    if (scriptWidth > maxWidth) maxWidth = scriptWidth;
   }
   var gap = baseFont * 0.05;
   var under = null;
@@ -571,25 +609,35 @@ export function buildMathScript(element: TreeNode, node: MathLayoutNode, tag: st
     under = scripts[0] || null;
     if (tag === 'munderover') over = scripts[1] || null;
   } else if (tag === 'mover') over = scripts[0] || null;
-  node.ascent = base.ascent;
-  node.descent = base.descent;
+  node.ascent = baseOuterAscent;
+  node.descent = baseOuterDescent;
   if (over !== null) {
+    var overOuterWidth = mathOuterWidth(over);
+    var overOuterAscent = mathOuterAscent(over);
+    var overOuterDescent = mathOuterDescent(over);
     node.children.push({
       node: over,
-      dx: (maxWidth - over.width) / 2,
-      dy: -(base.ascent + gap + over.descent),
+      dx: (maxWidth - overOuterWidth) / 2 + mathMarginLeft(over),
+      dy: -(baseOuterAscent + gap + overOuterDescent),
     });
-    node.ascent = base.ascent + gap + over.ascent + over.descent;
+    node.ascent = baseOuterAscent + gap + overOuterAscent + overOuterDescent;
   }
   if (under !== null) {
+    var underOuterWidth = mathOuterWidth(under);
+    var underOuterAscent = mathOuterAscent(under);
+    var underOuterDescent = mathOuterDescent(under);
     node.children.push({
       node: under,
-      dx: (maxWidth - under.width) / 2,
-      dy: base.descent + gap + under.ascent,
+      dx: (maxWidth - underOuterWidth) / 2 + mathMarginLeft(under),
+      dy: baseOuterDescent + gap + underOuterAscent,
     });
-    node.descent = base.descent + gap + under.ascent + under.descent;
+    node.descent = baseOuterDescent + gap + underOuterAscent + underOuterDescent;
   }
-  node.children.unshift({ node: base, dx: (maxWidth - base.width) / 2, dy: 0 });
+  node.children.unshift({
+    node: base,
+    dx: (maxWidth - baseOuterWidth) / 2 + mathMarginLeft(base),
+    dy: 0,
+  });
   node.width = maxWidth;
 }
 export function buildMathTable(element: TreeNode, node: MathLayoutNode) {
@@ -683,15 +731,17 @@ export function mathScriptShifts(
 ) {
   var gap = fontSize * 0.1;
   var result = { sub: 0, sup: 0 };
+  var baseAscent = mathOuterAscent(base);
+  var baseDescent = mathOuterDescent(base);
   if (sub !== null && !sub.hidden) {
-    result.sub = Math.max(base.descent, sub.ascent - base.ascent + gap);
+    result.sub = Math.max(baseDescent, mathOuterAscent(sub) - baseAscent + gap);
   }
   if (sup !== null && !sup.hidden) {
-    result.sup = -Math.max(base.ascent, sup.descent - base.descent + gap);
+    result.sup = -Math.max(baseAscent, mathOuterDescent(sup) - baseDescent + gap);
   }
   if (sub !== null && !sub.hidden && sup !== null && !sup.hidden) {
-    var subTop = result.sub - sub.ascent;
-    var supBottom = result.sup + sup.descent;
+    var subTop = result.sub - mathOuterAscent(sub);
+    var supBottom = result.sup + mathOuterDescent(sup);
     if (subTop <= supBottom) {
       result.sub += supBottom - subTop + gap;
     }
@@ -740,8 +790,12 @@ export function buildMathMultiscripts(element: TreeNode, node: MathLayoutNode) {
   var fontSize = mathFontSize(element);
   function pairWidth(pair: { sub: MathLayoutNode | null; sup: MathLayoutNode | null }) {
     var width = 0;
-    if (pair.sub !== null && !pair.sub.hidden && pair.sub.width > width) width = pair.sub.width;
-    if (pair.sup !== null && !pair.sup.hidden && pair.sup.width > width) width = pair.sup.width;
+    if (pair.sub !== null && !pair.sub.hidden && mathOuterWidth(pair.sub) > width) {
+      width = mathOuterWidth(pair.sub);
+    }
+    if (pair.sup !== null && !pair.sup.hidden && mathOuterWidth(pair.sup) > width) {
+      width = mathOuterWidth(pair.sup);
+    }
     return width;
   }
   var preWidth = 0;
@@ -749,10 +803,11 @@ export function buildMathMultiscripts(element: TreeNode, node: MathLayoutNode) {
   var postWidth = 0;
   for (var po = 0; po < postPairs.length; po++) postWidth += pairWidth(postPairs[po]!!);
   var baseX = preWidth;
-  node.children.push({ node: base, dx: baseX, dy: 0 });
-  node.width = preWidth + base.width + postWidth;
-  node.ascent = base.ascent;
-  node.descent = base.descent;
+  var baseOuterWidth = mathOuterWidth(base);
+  node.children.push({ node: base, dx: baseX + mathMarginLeft(base), dy: 0 });
+  node.width = preWidth + baseOuterWidth + postWidth;
+  node.ascent = mathOuterAscent(base);
+  node.descent = mathOuterDescent(base);
   function placePairs(
     list: Array<{ sub: MathLayoutNode | null; sup: MathLayoutNode | null }>,
     startX: number,
@@ -763,33 +818,45 @@ export function buildMathMultiscripts(element: TreeNode, node: MathLayoutNode) {
       var width = pairWidth(pair);
       var shifts = mathScriptShifts(base, pair.sub, pair.sup, fontSize);
       if (pair.sub !== null && !pair.sub.hidden) {
-        node.children.push({ node: pair.sub, dx: x, dy: shifts.sub });
-        if (pair.sub.ascent - shifts.sub > node.ascent) {
-          node.ascent = pair.sub.ascent - shifts.sub;
-        }
-        if (pair.sub.descent + shifts.sub > node.descent) {
-          node.descent = pair.sub.descent + shifts.sub;
-        }
+        node.children.push({
+          node: pair.sub,
+          dx: x + mathMarginLeft(pair.sub),
+          dy: shifts.sub,
+        });
+        var subTop = shifts.sub - mathOuterAscent(pair.sub);
+        if (-subTop > node.ascent) node.ascent = -subTop;
+        var subBottom = shifts.sub + mathOuterDescent(pair.sub);
+        if (subBottom > node.descent) node.descent = subBottom;
       }
       if (pair.sup !== null && !pair.sup.hidden) {
-        node.children.push({ node: pair.sup, dx: x, dy: shifts.sup });
-        if (pair.sup.ascent - shifts.sup > node.ascent) {
-          node.ascent = pair.sup.ascent - shifts.sup;
-        }
-        if (pair.sup.descent + shifts.sup > node.descent) {
-          node.descent = pair.sup.descent + shifts.sup;
-        }
+        node.children.push({
+          node: pair.sup,
+          dx: x + mathMarginLeft(pair.sup),
+          dy: shifts.sup,
+        });
+        var supTop = shifts.sup - mathOuterAscent(pair.sup);
+        if (-supTop > node.ascent) node.ascent = -supTop;
+        var supBottom = shifts.sup + mathOuterDescent(pair.sup);
+        if (supBottom > node.descent) node.descent = supBottom;
       }
       x += width;
     }
   }
   placePairs(prePairs, 0);
-  placePairs(postPairs, baseX + base.width);
+  placePairs(postPairs, baseX + baseOuterWidth);
   if (prescriptNode !== null) {
-    var baseCenter = (base.descent - base.ascent) / 2;
+    var baseCenter = (mathOuterDescent(base) - mathOuterAscent(base)) / 2;
+    // `mprescripts` centers its own box on the base; its margins do not move
+    // the prescript box.
     var prescriptCenter = (prescriptNode.descent - prescriptNode.ascent) / 2;
     var prescriptX =
-      mathDirection(element) === 'rtl' ? baseX + base.width - prescriptNode.width : baseX;
-    node.children.push({ node: prescriptNode, dx: prescriptX, dy: baseCenter - prescriptCenter });
+      mathDirection(element) === 'rtl'
+        ? baseX + baseOuterWidth - prescriptNode.width
+        : baseX;
+    node.children.push({
+      node: prescriptNode,
+      dx: prescriptX,
+      dy: baseCenter - prescriptCenter,
+    });
   }
 }

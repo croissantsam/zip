@@ -313,6 +313,13 @@ export function layoutBlock(
       height = replacedObject.height;
     }
   }
+  if (!absolute && width !== null && styleValue(element, 'direction').toLowerCase() === 'rtl') {
+    // An over-constrained block in RTL keeps its right margin edge on the
+    // containing block's content edge, so its left margin becomes negative.
+    var totalBlockWidth = contentWidth + padding.left + padding.right + border.left + border.right;
+    borderX =
+      parentBox.contentX + parentBox.contentWidth - margin.right - totalBlockWidth;
+  }
   var box: FlowBox = {
     kind: 'block',
     element: element,

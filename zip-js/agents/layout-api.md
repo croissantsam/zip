@@ -36,6 +36,17 @@
   top-level page, the first `<meta name="viewport">` sets `scale` to its
   initial scale clamped into `[minimum-scale, maximum-scale]`
   (`src/shared/meta-viewport.ts`).
+  MathML layout is in `box-helpers/math-node.ts`, `math-row.ts` and
+  `math-font.ts`. Every child box enters its parent with its margin box: the
+  parent sizes and places by `mathOuterWidth`/`mathOuterAscent`/
+  `mathOuterDescent`, and the child box is offset by its left margin, so a
+  margin on a child of `mfrac`, a script, a radical or `mmultiscripts` expands
+  the parent without moving the child's own border box. Block math centers its
+  content when it fits the content box and uses safe centering at the inline
+  start edge when it overflows, and `scrollWidth` counts the overflow on the
+  side that matches the inline direction. A CSS border longhand wins over the
+  `border` and `border-<side>` shorthands, so `border-top-width` survives a
+  `border: 0` shorthand.
   `getComputedStyle(element)` answers a read-only
   declaration with `display`, `visibility`, `color` and `content-visibility`:
   `display` is `none` for a hidden element except `hidden=until-found`, which

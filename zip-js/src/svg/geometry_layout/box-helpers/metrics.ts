@@ -481,6 +481,19 @@ export function scrollSize(element: TreeNode, horizontal: boolean) {
   var baseWidth = paddingBox !== null ? paddingBox.width : own !== undefined ? own.width : 0;
   var baseHeight = paddingBox !== null ? paddingBox.height : own !== undefined ? own.height : 0;
   var extent = 0;
+  var padLeft = own !== undefined && own.padding ? own.padding.left : 0;
+  var padRight = own !== undefined && own.padding ? own.padding.right : 0;
+  var padBottom = own !== undefined && own.padding ? own.padding.bottom : 0;
+  var horizontalRtl = horizontal && scrollsReversed(element, true);
+  var contentStart =
+    own !== undefined && own.padding
+      ? horizontalRtl
+        ? originX + baseWidth - padRight
+        : originX + padLeft
+      : originX;
+  if (horizontal) {
+    extent = Math.max(0, baseWidth - padLeft - padRight);
+  }
   var all: ArrayLike<TreeNode> =
     typeof element.querySelectorAll === 'function' ? element.querySelectorAll('*') : [];
   for (var index = 0; index < all.length; index++) {
@@ -489,15 +502,15 @@ export function scrollSize(element: TreeNode, horizontal: boolean) {
     if (childBox === undefined) continue;
     var painted = transformedBox(child, childBox);
     if (horizontal) {
-      var right = painted.x + painted.width - originX;
-      if (right > extent) extent = right;
+      var reach = horizontalRtl
+        ? contentStart - painted.x
+        : painted.x + painted.width - contentStart;
+      if (reach > extent) extent = reach;
     } else {
       var bottom = painted.y + painted.height - originY;
       if (bottom > extent) extent = bottom;
     }
   }
-  var padRight = own !== undefined && own.padding ? own.padding.right : 0;
-  var padBottom = own !== undefined && own.padding ? own.padding.bottom : 0;
   var doc = element.ownerDocument as unknown as {
     documentElement?: TreeNode | null;
     scrollingElement?: TreeNode | null;
@@ -512,8 +525,11 @@ export function scrollSize(element: TreeNode, horizontal: boolean) {
     var baseHeightRoot = Math.max(baseHeight, extent);
     return horizontal ? baseWidthRoot + padRight : baseHeightRoot + padBottom;
   }
-  if (extent > 0) extent += horizontal ? padRight : padBottom;
-  return Math.max(horizontal ? baseWidth : baseHeight, extent);
+  if (horizontal) {
+    return Math.max(baseWidth, padLeft + extent + padRight);
+  }
+  if (extent > 0) extent += padBottom;
+  return Math.max(baseHeight, extent);
 }
 Object.defineProperty(Element.prototype, 'scrollWidth', {
   configurable: true,

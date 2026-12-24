@@ -129,20 +129,19 @@ export function borderSides(element: TreeNode, basis: number | undefined) {
   var styles: Array<keyof SideValues> = ['top', 'right', 'bottom', 'left'];
   var globalStyle = styleValue(element, 'border-style');
   var widths = parseSides(element, 'border-width', basis, 0);
+  var globalShorthand = styleValue(element, 'border');
   for (var index = 0; index < 4; index++) {
     var side = styles[index]!;
     var visible = globalStyle !== '' && !/^(none|hidden)$/i.test(globalStyle);
     var sideStyle = styleValue(element, 'border-' + side + '-style');
     if (sideStyle !== '' && !/^(none|hidden)$/i.test(sideStyle)) visible = true;
-    var sideWidth = styleValue(element, 'border-' + side + '-width');
     var width = widths[side];
-    if (sideWidth !== '') {
-      var parsedSideWidth = parseLength(sideWidth, basis);
-      if (parsedSideWidth !== null) width = parsedSideWidth;
-    }
-    var shorthand = styleValue(element, 'border-' + side);
-    if (shorthand === '') shorthand = styleValue(element, 'border');
-    if (shorthand !== '') {
+    // A shorthand sets the base, then the longhands win over it, as the CSS
+    // cascade orders them. A side longhand still overrides the `border` one.
+    var shorthands = [globalShorthand, styleValue(element, 'border-' + side)];
+    for (var sh = 0; sh < shorthands.length; sh++) {
+      var shorthand = shorthands[sh]!;
+      if (shorthand === '') continue;
       var tokens = shorthand.split(/\s+/);
       for (var token = 0; token < tokens.length; token++) {
         var part = tokens[token]!.toLowerCase();
@@ -156,6 +155,17 @@ export function borderSides(element: TreeNode, basis: number | undefined) {
           if (parsedWidth !== null) width = parsedWidth;
         }
       }
+    }
+    var widthShorthand = styleValue(element, 'border-width');
+    if (widthShorthand !== '') {
+      var parsedWidths = splitSides(widthShorthand);
+      var parsed = parseLength(parsedWidths[index], basis);
+      if (parsed !== null) width = parsed;
+    }
+    var sideWidth = styleValue(element, 'border-' + side + '-width');
+    if (sideWidth !== '') {
+      var parsedSideWidth = parseLength(sideWidth, basis);
+      if (parsedSideWidth !== null) width = parsedSideWidth;
     }
     if (visible && width > 0) result[side] = width;
   }

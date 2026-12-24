@@ -26,6 +26,10 @@ import {
   mathIsEmbellishedContainerTag,
   mathOperatorBoolean,
   mathOperatorSpacing,
+  mathOuterAscent,
+  mathOuterDescent,
+  mathOuterWidth,
+  mathMarginLeft,
 } from './math-row';
 export function buildMathNode(element: TreeNode) {
   var node = buildMathNodeInner(element);
@@ -167,11 +171,17 @@ export function buildMathNodeInner(element: TreeNode) {
       kids.length > 1
         ? buildMathNode(kids[1]!)
         : { element: null, width: 0, ascent: 0, descent: 0, children: [] };
+    var numWidth = mathOuterWidth(numerator);
+    var numAscent = mathOuterAscent(numerator);
+    var numDescent = mathOuterDescent(numerator);
+    var denWidth = mathOuterWidth(denominator);
+    var denAscent = mathOuterAscent(denominator);
+    var denDescent = mathOuterDescent(denominator);
     var constants = mathFontConstants(element, fontSize);
     var axis = constants.axisHeight;
     var thickness = mathLinethickness(element, fontSize, constants);
     var displayStyle = styleValue(element, 'math-style').toLowerCase() !== 'compact';
-    node.width = Math.max(numerator.width, denominator.width);
+    node.width = Math.max(numWidth, denWidth);
     var numeratorShift;
     var denominatorShift;
     if (thickness > 0) {
@@ -185,7 +195,7 @@ export function buildMathNodeInner(element: TreeNode) {
           (displayStyle
             ? constants.fractionNumeratorDisplayStyleGapMin
             : constants.fractionNumeratorGapMin) +
-          numerator.descent,
+          numDescent,
       );
       denominatorShift = Math.max(
         displayStyle
@@ -195,17 +205,17 @@ export function buildMathNodeInner(element: TreeNode) {
           (displayStyle
             ? constants.fractionDenominatorDisplayStyleGapMin
             : constants.fractionDenominatorGapMin) +
-          denominator.ascent -
+          denAscent -
           axis,
       );
       node.ascent = Math.max(
-        numeratorShift + numerator.ascent,
-        -denominatorShift + denominator.ascent,
+        numeratorShift + numAscent,
+        -denominatorShift + denAscent,
         axis + halfRule,
       );
       node.descent = Math.max(
-        -numeratorShift + numerator.descent,
-        denominatorShift + denominator.descent,
+        -numeratorShift + numDescent,
+        denominatorShift + denDescent,
         -axis + halfRule,
         0,
       );
@@ -216,7 +226,7 @@ export function buildMathNodeInner(element: TreeNode) {
       var bottomShift = displayStyle
         ? constants.stackBottomDisplayStyleShiftDown
         : constants.stackBottomShiftDown;
-      var gap = bottomShift - denominator.ascent + (topShift - numerator.descent);
+      var gap = bottomShift - denAscent + (topShift - numDescent);
       var gapMin = displayStyle ? constants.stackDisplayStyleGapMin : constants.stackGapMin;
       if (gapMin - gap > 0) {
         var delta = gapMin - gap;
@@ -225,24 +235,17 @@ export function buildMathNodeInner(element: TreeNode) {
       }
       numeratorShift = topShift;
       denominatorShift = bottomShift;
-      node.ascent = Math.max(
-        numeratorShift + numerator.ascent,
-        -denominatorShift + denominator.ascent,
-      );
-      node.descent = Math.max(
-        -numeratorShift + numerator.descent,
-        denominatorShift + denominator.descent,
-        0,
-      );
+      node.ascent = Math.max(numeratorShift + numAscent, -denominatorShift + denAscent);
+      node.descent = Math.max(-numeratorShift + numDescent, denominatorShift + denDescent, 0);
     }
     node.children.push({
       node: numerator,
-      dx: (node.width - numerator.width) / 2,
+      dx: (node.width - numWidth) / 2 + mathMarginLeft(numerator),
       dy: -numeratorShift,
     });
     node.children.push({
       node: denominator,
-      dx: (node.width - denominator.width) / 2,
+      dx: (node.width - denWidth) / 2 + mathMarginLeft(denominator),
       dy: denominatorShift,
     });
     return applyMathBox(element, node);
@@ -260,20 +263,23 @@ export function buildMathNodeInner(element: TreeNode) {
           : { element: null, width: 0, ascent: 0, descent: 0, children: [] };
     }
     var radical = fontSize * 0.6;
-    node.width = base.width + radical;
-    node.ascent = base.ascent + fontSize * 0.1;
-    node.descent = base.descent + fontSize * 0.05;
-    node.children.push({ node: base, dx: radical, dy: 0 });
+    var rootWidth = mathOuterWidth(base);
+    var rootAscent = mathOuterAscent(base);
+    var rootDescent = mathOuterDescent(base);
+    node.width = rootWidth + radical;
+    node.ascent = rootAscent + fontSize * 0.1;
+    node.descent = rootDescent + fontSize * 0.05;
+    node.children.push({ node: base, dx: radical + mathMarginLeft(base), dy: 0 });
     if (tag === 'mroot' && rootKids.length > 1) {
       var degree = buildMathNode(rootKids[1]!);
-      node.width += degree.width * 0.5;
-      if (base.ascent + degree.ascent * 0.5 > node.ascent) {
-        node.ascent = base.ascent + degree.ascent * 0.5;
+      node.width += mathOuterWidth(degree) * 0.5;
+      if (rootAscent + mathOuterAscent(degree) * 0.5 > node.ascent) {
+        node.ascent = rootAscent + mathOuterAscent(degree) * 0.5;
       }
       node.children.push({
         node: degree,
-        dx: radical * 0.1,
-        dy: -(base.ascent + degree.descent * 0.5),
+        dx: radical * 0.1 + mathMarginLeft(degree),
+        dy: -(rootAscent + mathOuterDescent(degree) * 0.5),
       });
     }
     return applyMathBox(element, node);

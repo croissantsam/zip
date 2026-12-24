@@ -34,7 +34,11 @@ Work is in progress in every phase:
   user-agent display rules, and `geometry_layout/*.js` lays out MathML tokens,
   `mrow`, `mstyle`, `mspace`, `mpadded`, `mphantom`, `merror`, `maction`,
   `semantics`, fractions, scripts, radicals, tables, `mmultiscripts` and
-  `mprescripts`, with font metrics from the engine binding.
+  `mprescripts`, with font metrics from the engine binding. Child margins now
+  enter the margin box of fractions, scripts, radicals and `mmultiscripts`,
+  CSS border longhands override the `border` shorthands, block math uses safe
+  centering at the inline-start edge when it overflows, and RTL scroll ranges
+  count the overflowing side of a scroll container.
 - Phase 4 is partly landed: the MathML Core operator dictionary is embedded
   as project data and drives form lookup, `lspace`/`rspace` defaults,
   `stretchy`, `symmetric`, `largeop` and `movablelimits` for all dictionary
