@@ -55,7 +55,12 @@ export function parseTransformList(text: unknown, mode: string): string | null {
     return mode === 'computed' ? 'none' : 'none';
   }
   var scaleMath = /^scale\(\s*([\s\S]*?)\s*\)$/i.exec(source);
-  if (scaleMath !== null && /(?:^|[(\s,])(?:calc|abs|sign|round|mod|rem)\(/i.test(scaleMath[1]!)) {
+  if (
+    scaleMath !== null &&
+    /(?:^|[(\s,])(?:calc|abs|sign|round|mod|rem|exp|log|pow|sqrt|hypot|sin|cos|tan|asin|acos|atan|atan2)\(/i.test(
+      scaleMath[1]!,
+    )
+  ) {
     var scaleValue = evaluateMathNumberText(scaleMath[1]!, { fontSize: 16 });
     if (scaleValue !== null) {
       if (mode === 'computed') {

@@ -6255,8 +6255,6 @@ fail css/css-values/clamp-length-serialize.html @wpt.css 52 tests, 0 passed, 52 
 fail css/css-values/clamp-none-whitespace.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 fail css/css-values/clamp-partial-serialize.tentative.html @wpt.css 16 tests, 0 passed, 16 failed, 0 timed out, 0.1s
 fail css/css-values/dynamic-viewport-units-rule-cache.html @wpt.css 1 tests, 0 passed, 0 failed, 1 timed out, 0.1s
-fail css/css-values/exp-log-compute.html @wpt.css 59 tests, 0 passed, 59 failed, 0 timed out, 0.3s
-fail css/css-values/exp-log-serialize.html @wpt.css 19 tests, 0 passed, 19 failed, 0 timed out, 0.2s
 fail css/css-values/font-relative-length.html @wpt.css 5 tests, 0 passed, 5 failed, 0 timed out, 0.1s
 fail css/css-values/getComputedStyle-border-radius-001.html @wpt.css 5 tests, 0 passed, 5 failed, 0 timed out, 0.1s
 fail css/css-values/getComputedStyle-border-radius-002.html @wpt.css not triaged
@@ -6264,8 +6262,6 @@ fail css/css-values/getComputedStyle-border-radius-003.html @wpt.css 1 tests, 0 
 fail css/css-values/getComputedStyle-calc-mixed-units-001.html @wpt.css 3 tests, 0 passed, 3 failed, 0 timed out, 0.1s
 fail css/css-values/getComputedStyle-calc-mixed-units-002.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.1s
 fail css/css-values/getComputedStyle-calc-mixed-units-003.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.1s
-fail css/css-values/hypot-pow-sqrt-computed.html @wpt.css 127 tests, 0 passed, 127 failed, 0 timed out, 0.5s
-fail css/css-values/hypot-pow-sqrt-serialize.html @wpt.css 25 tests, 1 passed, 24 failed, 0 timed out, 0.4s
 fail css/css-values/ident-function-computed.html @wpt.css 15 tests, 0 passed, 15 failed, 0 timed out, 0.3s
 fail css/css-values/ident-function-parsing.html @wpt.css 23 tests, 5 passed, 18 failed, 0 timed out, 0.2s
 fail css/css-values/ident-function-shorthand.html @wpt.css 13 tests, 0 passed, 13 failed, 0 timed out, 0.2s

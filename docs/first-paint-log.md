@@ -922,3 +922,15 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   lines are removed from `wpt.css.expectations`. `signs-abs-computed`,
   `round-mod-rem-computed`, `round-mod-rem-invalid`, `calc-numbers` and
   `calc-integer` stay green.
+
+- Exponential and root functions (2026-12-24): the shared math evaluator
+  reads `exp()`, `log()` with an optional base (natural log by default),
+  `sqrt()`, `hypot()` and `pow()` with CSS NaN rules, scientific notation,
+  and the `hypot()` argument type in `mathType()`. A comma split keeps no
+  separator, `opacity` and transform `scale()` fold the new number functions,
+  `letter-spacing` accepts a mixed `hypot()`, and `outline-offset` validates
+  its length math. Focused runs: `css/css-values/exp-log-compute.html`
+  (59/59), `exp-log-invalid.html` (48/48), `exp-log-serialize.html` (19/19),
+  `hypot-pow-sqrt-computed.html` (127/127), `hypot-pow-sqrt-invalid.html`
+  (49/49) and `hypot-pow-sqrt-serialize.html` (25/25) pass whole, and the
+  four recorded lines are removed from `wpt.css.expectations`.

@@ -132,7 +132,7 @@ function tokenize(source: string): Token[] | null {
       index++;
       continue;
     }
-    var numberMatch = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(source.slice(index));
+    var numberMatch = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/i.exec(source.slice(index));
     if (numberMatch !== null) {
       index += numberMatch[0].length;
       var unitMatch = /^[a-z%]*/i.exec(source.slice(index));
@@ -258,7 +258,47 @@ function evaluate(
       }
       if (word === 'pow' && args.length === 2) {
         if (args[0]!.kind !== 'number' || args[1]!.kind !== 'number') return null;
+        if (isNaN(args[0]!.value) || isNaN(args[1]!.value)) return { kind: 'number', value: NaN };
         return { kind: 'number', value: Math.pow(args[0]!.value, args[1]!.value) };
+      }
+      if (word === 'exp' && args.length === 1) {
+        if (args[0]!.kind !== 'number') return null;
+        return { kind: 'number', value: Math.exp(args[0]!.value) };
+      }
+      if (word === 'log' && (args.length === 1 || args.length === 2)) {
+        if (args[0]!.kind !== 'number') return null;
+        if (args.length === 2 && args[1]!.kind !== 'number') return null;
+        var logValues = args[0]!.value;
+        var logBase = args.length === 2 ? args[1]!.value : Math.E;
+        if (isNaN(logValues) || isNaN(logBase) || logValues < 0 || logBase <= 0 || logBase === 1) {
+          return { kind: 'number', value: NaN };
+        }
+        if (logValues === 0) return { kind: 'number', value: -Infinity };
+        if (logValues === 1) return { kind: 'number', value: 0 };
+        return { kind: 'number', value: Math.log(logValues) / Math.log(logBase) };
+      }
+      if (word === 'sqrt' && args.length === 1) {
+        if (args[0]!.kind !== 'number') return null;
+        var sqrtArg = args[0]!.value;
+        if (isNaN(sqrtArg) || sqrtArg < 0) return { kind: 'number', value: NaN };
+        if (sqrtArg === 0) return { kind: 'number', value: sqrtArg };
+        return { kind: 'number', value: Math.sqrt(sqrtArg) };
+      }
+      if (word === 'hypot' && args.length > 0) {
+        var hypotKind = args[0]!.kind;
+        var hypotAnyNaN = false;
+        var hypotAnyInf = false;
+        var hypotSum = 0;
+        for (var hypotIndex = 0; hypotIndex < args.length; hypotIndex++) {
+          if (args[hypotIndex]!.kind !== hypotKind) return null;
+          var hypotValue = args[hypotIndex]!.value;
+          if (isNaN(hypotValue)) hypotAnyNaN = true;
+          else if (!isFinite(hypotValue)) hypotAnyInf = true;
+          else hypotSum += hypotValue * hypotValue;
+        }
+        if (hypotAnyNaN) return { kind: hypotKind, value: NaN };
+        if (hypotAnyInf) return { kind: hypotKind, value: Infinity };
+        return { kind: hypotKind, value: Math.sqrt(hypotSum) };
       }
       if ((word === 'sin' || word === 'cos' || word === 'tan') && args.length === 1) {
         var trigArg = args[0]!;
@@ -469,6 +509,13 @@ export function simplifyMathNumberText(raw: string): string | null {
   }
   if (!constant) return text;
   return 'calc(' + formatMathNumber(result.value) + ')';
+}
+
+// Reports whether a math expression is a valid length value, without
+// requiring a finite result.
+export function isValidLengthMath(raw: string, ctx: StyleCtx): boolean {
+  var result = evaluateWithMode(raw, ctx, null, 'keep');
+  return result !== null && result.kind === 'length';
 }
 
 export function evaluateAngleDegrees(

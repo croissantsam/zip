@@ -1,9 +1,14 @@
 import { DECLS, ELEMENTS, RULE_DECLS, RULE_DECL_RULES, SVG_DEFS, SVG_NS } from './state';
 import { normalizeSvgSpecified } from './normalize-svg';
 import { normalizeColor } from './normalize-color';
-import { calcExpression, lengthFactor, normalizeLength } from './normalize-length';
+import { calcExpression, lengthFactor, normalizeLength, numericToken } from './normalize-length';
 import { canonicalMathFunction } from './math-canonical';
-import { evaluateMathNumberText, formatMathNumber, simplifyMathNumberText } from './zoom-value';
+import {
+  evaluateMathNumberText,
+  formatMathNumber,
+  isValidLengthMath,
+  simplifyMathNumberText,
+} from './zoom-value';
 import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
@@ -384,9 +389,19 @@ function checkOpacity(text: string): string | null {
     return opacityMath === null ? null : 'calc(' + formatMathNumber(opacityMath) + ')';
   }
   if (MATH_FUNCTION.test(lower)) {
-    if (!balanced(lower)) return null;
-    var type = mathType(lower);
-    return type === 'number' || type === 'percentage' ? text : null;
+    var closed = text;
+    var openParens = 0;
+    for (var charIndex = 0; charIndex < closed.length; charIndex++) {
+      if (closed.charAt(charIndex) === '(') openParens++;
+      else if (closed.charAt(charIndex) === ')') openParens--;
+    }
+    while (openParens-- > 0) closed += ')';
+    if (!balanced(closed)) return null;
+    var type = mathType(closed);
+    if (type === 'number') {
+      return simplifyMathNumberText(closed);
+    }
+    return type === 'percentage' ? closed : null;
   }
   if (!/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/i.test(lower)) return null;
   return text;
@@ -428,6 +443,14 @@ function checkLetterSpacing(text: string): string | null {
     if (spacingExpr === null || !spacingExpr.length) return null;
     return text;
   }
+  if (MATH_FUNCTION.test(lower)) {
+    if (!balanced(text)) return null;
+    var spacingType = mathType(text);
+    if (spacingType === 'length' || spacingType === 'percentage' || spacingType === 'mixed') {
+      return text;
+    }
+    return null;
+  }
   var spacingMatch = /^([+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(%?|[a-z]*)$/i.exec(lower);
   if (spacingMatch === null) return null;
   var spacingNumber = Number(spacingMatch[1]);
@@ -435,6 +458,29 @@ function checkLetterSpacing(text: string): string | null {
   var spacingUnit = spacingMatch[2]!;
   if (spacingUnit === '') return spacingNumber === 0 ? text : null;
   if (spacingUnit !== '%' && lengthFactor(spacingUnit, { fontSize: 16 }) === null) return null;
+  return text;
+}
+
+// `outline-offset` takes one length, a `calc()` or a math function. A
+// percentage, a mixed type and an invalid math call are rejected.
+function checkOutlineOffset(text: string): string | null {
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/i.test(lower)) return text;
+  if (MATH_FUNCTION.test(lower)) {
+    if (!balanced(text)) return null;
+    if (mathType(text) !== 'length') return null;
+    if (!isValidLengthMath(text, { fontSize: 16 })) return null;
+    return text;
+  }
+  var match = numericToken(text);
+  if (match === null) return null;
+  var number = Number(match[1]);
+  var unit = match[2]!.toLowerCase();
+  if (!isFinite(number)) return null;
+  if (unit === '') return number === 0 ? text : null;
+  if (unit === '%') return null;
+  if (unit !== 'px' && lengthFactor(unit, { fontSize: 16 }) === null) return null;
   return text;
 }
 
@@ -502,6 +548,7 @@ export function prepareDeclaration(
     var mathKeyword = text.toLowerCase();
     return mathKeyword === 'normal' || mathKeyword === 'compact' ? mathKeyword : null;
   }
+  if (name === 'outline-offset') return checkOutlineOffset(text);
   if (name === 'scale') return checkScale(text);
   if (name === 'zoom') return checkZoom(text);
   if (name === 'opacity') return checkOpacity(text);

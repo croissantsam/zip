@@ -311,7 +311,7 @@ function splitTopLevel(text: string, operators: string): string[] {
     else if (ch === ')' && depth > 0) depth--;
     if (depth === 0 && operators.indexOf(ch) !== -1 && current !== '') {
       parts.push(current);
-      current = ch;
+      current = ch === ',' ? '' : ch;
       continue;
     }
     current += ch;
@@ -378,14 +378,13 @@ export function mathType(token: string): string | null {
     fn === 'atan2' ||
     fn === 'pow' ||
     fn === 'sqrt' ||
-    fn === 'hypot' ||
     fn === 'log' ||
     fn === 'exp'
   ) {
     return 'number';
   }
   if (fn === 'asin' || fn === 'acos') return 'angle';
-  if (fn === 'abs' || fn === 'min' || fn === 'max' || fn === 'clamp') {
+  if (fn === 'abs' || fn === 'min' || fn === 'max' || fn === 'clamp' || fn === 'hypot') {
     var args = splitTopLevel(inner, ',');
     var common: string | null = null;
     for (var argIndex = 0; argIndex < args.length; argIndex++) {

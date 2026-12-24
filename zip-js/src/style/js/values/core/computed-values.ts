@@ -692,7 +692,9 @@ export function computedSvgValue(
   if (def.kind === 'alpha') {
     var alphaText = specified.trim();
     if (
-      /^(?:calc|abs|sign|round|mod|rem|min|max|clamp)\(/i.test(alphaText) &&
+      /^(?:calc|abs|sign|round|mod|rem|min|max|clamp|exp|log|pow|sqrt|hypot|sin|cos|tan|asin|acos|atan|atan2)\(/i.test(
+        alphaText,
+      ) &&
       alphaText.charAt(alphaText.length - 1) === ')'
     ) {
       var alphaMath = evaluateMathNumberText(
