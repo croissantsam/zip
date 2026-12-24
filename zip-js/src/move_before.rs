@@ -90,8 +90,13 @@ const MOVE: &str = r#"
     }
     var parent = node.parentNode;
     // A move keeps the nonce of the node, while the insertion at its end
-    // empties it, so the value is put back after the move.
+    // hides it. Save both the IDL value and the content attribute, because
+    // the test reads the attribute and the insertion clears it.
     var nonce = node.nodeType === 1 && typeof node.nonce === 'string' ? node.nonce : null;
+    var rawNonce =
+      node.nodeType === 1 && typeof node.getAttribute === 'function'
+        ? node.getAttribute('nonce')
+        : null;
     // A move runs no post-connection step: an inserted script does not run
     // and a script element that receives text stays quiet.
     var suppressed = zipHost.__zipSuppressConnection;
@@ -131,6 +136,9 @@ const MOVE: &str = r#"
     } finally {
       zipHost.__zipSuppressConnection = suppressed;
       zipHost.__zipSuppressFrameUnload = suppressUnload;
+    }
+    if (rawNonce !== null && typeof node.setAttribute === 'function') {
+      node.setAttribute('nonce', rawNonce);
     }
     if (nonce !== null) {
       node.nonce = nonce;

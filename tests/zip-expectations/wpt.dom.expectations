@@ -248,5 +248,4 @@ skip dom/traversal/unfinished/010.xml @dom not run: not a testharness test
 fail dom/events/event-listener-not-fully-active-target.html @dom flaky frame removal: dispatchEvent receives non-Event from removed iframe document (owner: frames)
 skip dom/nodes/getElementsByClassNameFrame.htm @dom 0 tests, 0 passed, 0 failed, 0 timed out
 fail dom/nodes/insertion-removing-steps/insertion-removing-steps-iframe.window.js @dom 4 tests, 1 passed, 3 failed, 0 timed out
-fail dom/nodes/moveBefore/nonce.html @dom 1 tests, 0 passed, 1 failed, 0 timed out
 fail dom/nodes/moveBefore/preserve-render-blocking-script.html @dom 1 tests, 0 passed, 1 failed, 0 timed out
