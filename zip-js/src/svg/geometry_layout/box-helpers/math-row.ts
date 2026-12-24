@@ -194,21 +194,44 @@ export function buildMathRowChildren(
   var descent = 0;
   var tag = String(element.localName || '').toLowerCase();
   var suppressSpacing = mathIsMrowLikeTag(tag) && mathCoreMo(element) !== null;
+  var rtl = mathDirection(element) === 'rtl';
+  var entries: { node: MathLayoutNode; leftGap: number; rightGap: number; dx: number }[] = [];
   for (var index = 0; index < children.length; index++) {
     var childNode = buildMathNode(children[index]!!);
     if (childNode.hidden) continue;
     var childMargin = childNode.margin || { top: 0, right: 0, bottom: 0, left: 0 };
-    var lspace = suppressSpacing ? 0 : (childNode.lspace || 0) + childMargin.left;
-    var rspace = suppressSpacing ? 0 : (childNode.rspace || 0) + childMargin.right;
-    cursor += lspace;
-    node.children.push({ node: childNode, dx: cursor, dy: 0 });
-    cursor += childNode.width + rspace;
+    var logicalStart = suppressSpacing ? 0 : childNode.lspace || 0;
+    var logicalEnd = suppressSpacing ? 0 : childNode.rspace || 0;
+    // CSS margins stay on their physical side. Operator lspace/rspace follow
+    // the inline direction: lspace is on the inline-start side.
+    var leftGap = rtl ? childMargin.left + logicalEnd : childMargin.left + logicalStart;
+    var rightGap = rtl ? childMargin.right + logicalStart : childMargin.right + logicalEnd;
+    entries.push({ node: childNode, leftGap: leftGap, rightGap: rightGap, dx: 0 });
     if (childNode.ascent + childMargin.top > ascent) {
       ascent = childNode.ascent + childMargin.top;
     }
     if (childNode.descent + childMargin.bottom > descent) {
       descent = childNode.descent + childMargin.bottom;
     }
+  }
+  if (rtl) {
+    for (var r = entries.length - 1; r >= 0; r--) {
+      var entry = entries[r]!;
+      cursor += entry.leftGap;
+      entry.dx = cursor;
+      cursor += entry.node.width + entry.rightGap;
+    }
+  } else {
+    for (var e = 0; e < entries.length; e++) {
+      var ltrEntry = entries[e]!;
+      cursor += ltrEntry.leftGap;
+      ltrEntry.dx = cursor;
+      cursor += ltrEntry.node.width + ltrEntry.rightGap;
+    }
+  }
+  for (var p = 0; p < entries.length; p++) {
+    var placedEntry = entries[p]!;
+    node.children.push({ node: placedEntry.node, dx: placedEntry.dx, dy: 0 });
   }
   node.width = cursor;
   node.ascent = ascent;
@@ -270,29 +293,218 @@ export function mathOperatorSpacing(element: TreeNode, name: string, fontSize: n
   var entry = mathOperatorEntry(element);
   return (operatorSpaceUnits(entry, name === 'rspace' ? 'rspace' : 'lspace') / 18) * fontSize;
 }
+// Reads a stretch limit attribute (minsize or maxsize) in px. Percentages
+// resolve against the unstretched size of the operator.
+export function mathStretchLimit(element: TreeNode, name: string, unstretched: number) {
+  var raw = element.getAttribute(name);
+  if (raw === null || raw === undefined) return null;
+  var value = mathLength(element, raw, unstretched);
+  if (value === null) return null;
+  return Math.max(0, value);
+}
+// True when an element is a stretchy operator (or an embellished operator
+// whose core is one) that stretches along the block axis, not the inline axis.
+function mathElementStretchesVertically(element: TreeNode) {
+  var core = mathCoreMo(element);
+  if (core === null) return false;
+  if (!mathOperatorBoolean(core, 'stretchy')) return false;
+  var entry = mathOperatorEntry(core);
+  return !(entry !== null && entry.horizontal === true);
+}
+function mathStretchesVertically(node: MathLayoutNode) {
+  if (!node || !node.element || node.hidden) return false;
+  return mathElementStretchesVertically(node.element);
+}
+function mathFindNode(root: MathLayoutNode, element: TreeNode): MathLayoutNode | null {
+  if (root.element === element) return root;
+  for (var index = 0; index < root.children.length; index++) {
+    var child = root.children[index]!.node;
+    if (!child) continue;
+    var found = mathFindNode(child, element);
+    if (found !== null) return found;
+  }
+  return null;
+}
+function mathApplyOperatorStretch(child: MathLayoutNode, rowAscent: number, rowDescent: number) {
+  var element = child.element!;
+  var fontSize = mathFontSize(element);
+  var constants = mathFontConstants(element, fontSize);
+  var axis = constants.axisHeight;
+  var symmetric = mathOperatorBoolean(element, 'symmetric');
+  var targetAscent = rowAscent;
+  var targetDescent = rowDescent;
+  if (symmetric) {
+    var half = Math.max(rowAscent - axis, rowDescent + axis, 0);
+    targetAscent = axis + half;
+    targetDescent = Math.max(0, half - axis);
+  }
+  var unstretched = child.ascent + child.descent;
+  var minLimit = mathStretchLimit(element, 'minsize', unstretched);
+  var maxLimit = mathStretchLimit(element, 'maxsize', unstretched);
+  var minSize = minLimit !== null ? Math.max(minLimit, unstretched) : unstretched;
+  var maxSize = maxLimit !== null ? Math.max(maxLimit, minSize) : Infinity;
+  var targetTotal = targetAscent + targetDescent;
+  var size = Math.min(Math.max(targetTotal, minSize), maxSize);
+  if (symmetric) {
+    var halfSize = size / 2;
+    if (halfSize >= axis) {
+      child.ascent = axis + halfSize;
+      child.descent = halfSize - axis;
+    } else {
+      child.ascent = size;
+      child.descent = 0;
+    }
+  } else if (targetTotal > 0) {
+    child.ascent = (size * targetAscent) / targetTotal;
+    child.descent = size - child.ascent;
+  } else {
+    child.ascent = size;
+    child.descent = 0;
+  }
+}
+// Recomputes the size of a container after a nested stretchy core grew.
+function mathReflowContainer(node: MathLayoutNode) {
+  if (!node || !node.element) return;
+  var tag = String(node.element.localName || '').toLowerCase();
+  if (
+    tag === 'mrow' ||
+    tag === 'mstyle' ||
+    tag === 'mphantom' ||
+    tag === 'merror' ||
+    tag === 'menclose' ||
+    tag === 'maction' ||
+    tag === 'semantics' ||
+    tag === 'a' ||
+    tag === 'unknown' ||
+    tag === 'mfenced' ||
+    tag === 'math'
+  ) {
+    var ascent = 0;
+    var descent = 0;
+    for (var index = 0; index < node.children.length; index++) {
+      var entry = node.children[index]!;
+      if (!entry.node || entry.node.hidden) continue;
+      var top = entry.dy - entry.node.ascent;
+      var bottom = entry.dy + entry.node.descent;
+      if (-top > ascent) ascent = -top;
+      if (bottom > descent) descent = bottom;
+    }
+    node.ascent = ascent;
+    node.descent = descent;
+    return;
+  }
+  if (
+    (tag === 'munder' || tag === 'mover' || tag === 'munderover') &&
+    node.centerChildren === true &&
+    node.children.length > 0
+  ) {
+    var baseEntry = node.children[0]!;
+    var base = baseEntry.node;
+    if (!base) return;
+    var over = tag === 'munder' ? null : node.children[1] || null;
+    var under =
+      tag === 'munder'
+        ? node.children[1] || null
+        : tag === 'mover'
+          ? null
+          : node.children[2] || null;
+    var maxWidth = base.width;
+    if (over && over.node.width > maxWidth) maxWidth = over.node.width;
+    if (under && under.node.width > maxWidth) maxWidth = under.node.width;
+    var gap = mathFontSize(node.element) * 0.05;
+    baseEntry.dx = (maxWidth - base.width) / 2;
+    baseEntry.dy = 0;
+    node.ascent = base.ascent;
+    node.descent = base.descent;
+    if (over) {
+      over.dx = (maxWidth - over.node.width) / 2;
+      over.dy = -(base.ascent + gap + over.node.descent);
+      node.ascent = base.ascent + gap + over.node.ascent + over.node.descent;
+    }
+    if (under) {
+      under.dx = (maxWidth - under.node.width) / 2;
+      under.dy = base.descent + gap + under.node.ascent;
+      node.descent = base.descent + gap + under.node.ascent + under.node.descent;
+    }
+    node.width = maxWidth;
+  }
+}
+// Recomputes the containers between a stretched core node and its row child.
+function mathReflowTo(node: MathLayoutNode, target: TreeNode): boolean {
+  if (node.element === target) return true;
+  for (var index = 0; index < node.children.length; index++) {
+    var child = node.children[index]!.node;
+    if (!child) continue;
+    if (mathReflowTo(child, target)) {
+      mathReflowContainer(node);
+      return true;
+    }
+  }
+  return false;
+}
+// Stretches the stretchy mo children (and embellished operators) of a row to
+// the row size. The target is the size of the non-stretchy siblings; a row
+// with only stretchy operators uses their largest base size. minsize/maxsize
+// clamp the target and the unstretched size is always a lower bound.
 export function mathStretchRowOperators(node: MathLayoutNode) {
+  // Save the natural size of every child: the target of one operator must not
+  // depend on the stretched size of its siblings.
+  var naturalAscent: number[] = [];
+  var naturalDescent: number[] = [];
+  var stretches: boolean[] = [];
+  for (var n = 0; n < node.children.length; n++) {
+    var natural = node.children[n]!.node;
+    naturalAscent.push(natural ? natural.ascent : 0);
+    naturalDescent.push(natural ? natural.descent : 0);
+    stretches.push(mathStretchesVertically(natural));
+  }
   for (var index = 0; index < node.children.length; index++) {
     var entry = node.children[index]!;
     var child = entry.node;
     if (!child || !child.element || child.hidden) continue;
-    var tag = String(child.element.localName || '').toLowerCase();
-    if (tag !== 'mo' || child.width <= 0) continue;
-    if (!mathOperatorBoolean(child.element, 'stretchy')) continue;
-    var fontSize = mathFontSize(child.element);
-    var constants = mathFontConstants(child.element, fontSize);
-    var axis = constants.axisHeight;
-    var symmetric = mathOperatorBoolean(child.element, 'symmetric');
-    if (symmetric) {
-      var half = Math.max(node.ascent - axis, node.descent + axis);
-      if (half > 0) {
-        child.ascent = axis + half;
-        child.descent = half - axis;
-        if (child.descent < 0) child.descent = 0;
+    if (!stretches[index]) continue;
+    if (String(child.element.localName || '').toLowerCase() === 'mo' && child.width <= 0) continue;
+    var rowAscent = 0;
+    var rowDescent = 0;
+    var stretchyAscent = 0;
+    var stretchyDescent = 0;
+    var hasNonStretchy = false;
+    for (var other = 0; other < node.children.length; other++) {
+      if (other === index) continue;
+      var sibling = node.children[other]!.node;
+      if (!sibling || sibling.hidden) continue;
+      if (stretches[other]) {
+        if (naturalAscent[other]! > stretchyAscent) stretchyAscent = naturalAscent[other]!;
+        if (naturalDescent[other]! > stretchyDescent) stretchyDescent = naturalDescent[other]!;
+        continue;
       }
-    } else {
-      if (node.ascent > child.ascent) child.ascent = node.ascent;
-      if (node.descent > child.descent) child.descent = node.descent;
+      hasNonStretchy = true;
+      if (naturalAscent[other]! > rowAscent) rowAscent = naturalAscent[other]!;
+      if (naturalDescent[other]! > rowDescent) rowDescent = naturalDescent[other]!;
     }
+    if (!hasNonStretchy) {
+      rowAscent = stretchyAscent;
+      rowDescent = stretchyDescent;
+    }
+    var tag = String(child.element.localName || '').toLowerCase();
+    if (tag === 'mo') {
+      mathApplyOperatorStretch(child, rowAscent, rowDescent);
+      continue;
+    }
+    var coreElement = mathCoreMo(child.element);
+    if (coreElement === null) continue;
+    var coreNode = mathFindNode(child, coreElement);
+    if (coreNode === null) continue;
+    mathApplyOperatorStretch(coreNode, rowAscent, rowDescent);
+    mathReflowTo(child, coreElement);
+  }
+  for (var m = 0; m < node.children.length; m++) {
+    var item = node.children[m]!;
+    if (!item.node || item.node.hidden) continue;
+    var top = item.dy - item.node.ascent;
+    var bottom = item.dy + item.node.descent;
+    if (-top > node.ascent) node.ascent = -top;
+    if (bottom > node.descent) node.descent = bottom;
   }
 }
 export function buildMathScript(element: TreeNode, node: MathLayoutNode, tag: string) {
@@ -311,9 +523,11 @@ export function buildMathScript(element: TreeNode, node: MathLayoutNode, tag: st
     var baseElement: TreeNode | null = kids.length > 0 ? kids[0]! : null;
     if (baseElement !== null) {
       var core = mathCoreMo(baseElement) || baseElement;
+      // The display style of the under/over element decides whether limits
+      // move next to the base, not the display style of the base itself.
       movable =
         mathOperatorBoolean(core, 'movablelimits') &&
-        styleValue(baseElement, 'math-style').toLowerCase() !== 'normal';
+        styleValue(element, 'math-style').toLowerCase() !== 'normal';
     }
   }
   if (tag === 'msub' || tag === 'msup' || tag === 'msubsup' || (movable && scripts.length > 0)) {
@@ -441,15 +655,25 @@ export function buildMathTable(element: TreeNode, node: MathLayoutNode) {
       children: [],
     };
     var colX = 0;
+    var tableRtl = mathDirection(element) === 'rtl';
     for (var c4 = 0; c4 < row4.cells.length; c4++) {
-      rowNode.children.push({ node: row4.cells[c4]!!, dx: colX, dy: 0 });
+      var cellDx = tableRtl ? totalWidth - colX - (columnWidths[c4]! || 0) : colX;
+      rowNode.children.push({ node: row4.cells[c4]!!, dx: cellDx, dy: 0 });
       colX += columnWidths[c4]! || 0;
     }
     node.children.push({ node: rowNode, dx: 0, dy: baseline });
   }
   node.width = totalWidth;
-  node.ascent = -minTop;
-  node.descent = maxBottom;
+  // A table is centered vertically on the math axis.
+  var tableAxis = mathFontConstants(element, mathFontSize(element)).axisHeight;
+  var tableHeight = maxBottom - minTop;
+  var desiredTop = -tableAxis - tableHeight / 2;
+  var tableShift = desiredTop - minTop;
+  for (var ts = 0; ts < node.children.length; ts++) {
+    node.children[ts]!.dy += tableShift;
+  }
+  node.ascent = -desiredTop;
+  node.descent = tableHeight / 2 - tableAxis;
 }
 export function mathScriptShifts(
   base: MathLayoutNode,

@@ -223,7 +223,9 @@ pub(super) fn mathml_hints<'a>(
         let size = size.trim();
         if size.eq_ignore_ascii_case("normal") {
             style.set_borrowed(PropertyId::FontSize, "100%");
-        } else if is_mathml_length(size, true) {
+        } else if is_mathml_length(size, true)
+            && (size.ends_with('%') || size.chars().last().is_some_and(|c| c.is_ascii_alphabetic()))
+        {
             style.set_borrowed(PropertyId::FontSize, size);
         }
     }

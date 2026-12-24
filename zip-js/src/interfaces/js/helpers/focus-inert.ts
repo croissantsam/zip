@@ -264,7 +264,8 @@ export function isProgrammaticallyFocusable(element: El) {
   var name = element.localName;
   if (name === 'input' && inputType(element) === 'hidden') return false;
   var order = parseTabIndex(plainGet(element, 'tabindex'));
-  if (order !== null || plainGet(element, 'tabindex') !== null) return order !== null;
+  if (order !== null) return true;
+  // An invalid tabindex attribute is ignored; the default focusability applies.
   // The root svg element of an SVG document is focusable without tabindex.
   if (name === 'svg' && element.namespaceURI === 'http://www.w3.org/2000/svg') {
     var view_ = element.ownerDocument;

@@ -134,8 +134,15 @@ export function mathLength(element: TreeNode, raw: unknown, basis: number | unde
   if (unit === '' || unit === 'px') factor = 1;
   else if (unit === 'em') factor = fontSize;
   else if (unit === 'ex') factor = fontSize * 0.5;
-  else if (unit === 'ch') factor = fontSize * 0.5;
-  else if (unit === 'cap') factor = fontSize * 0.7;
+  else if (unit === 'ch') {
+    var chTable = mathGlyphTable(element, fontSize);
+    var chAdvance = null;
+    if (chTable !== null) {
+      var chAt = mathGlyphOffset(chTable.data, chTable.count, 0x30);
+      if (chAt >= 0) chAdvance = chTable.data[chAt + 3]! * chTable.scale;
+    }
+    factor = chAdvance !== null ? chAdvance : fontSize * 0.5;
+  } else if (unit === 'cap') factor = fontSize * 0.7;
   else if (unit === 'ic') factor = fontSize;
   else if (unit === 'rem') factor = 16;
   else if (unit === 'cm') ratio = [4800, 127];
@@ -144,9 +151,30 @@ export function mathLength(element: TreeNode, raw: unknown, basis: number | unde
   else if (unit === 'in') factor = 96;
   else if (unit === 'pt') ratio = [4, 3];
   else if (unit === 'pc') factor = 16;
-  else if (unit === 'vw' || unit === 'vi') factor = viewport.width / 100;
-  else if (unit === 'vh' || unit === 'vb') factor = viewport.height / 100;
-  else if (unit === 'vmin') factor = Math.min(viewport.width, viewport.height) / 100;
+  else if (unit === 'vw') factor = viewport.width / 100;
+  else if (unit === 'vh') factor = viewport.height / 100;
+  else if (unit === 'vi' || unit === 'vb') {
+    // MathML elements force horizontal-tb in their computed style, so read
+    // the writing mode from the nearest non-MathML ancestor.
+    var modeNode: TreeNode | null = element;
+    while (
+      modeNode !== null &&
+      modeNode !== undefined &&
+      modeNode.nodeType === 1 &&
+      String(modeNode.namespaceURI || '').indexOf('MathML') !== -1 &&
+      modeNode.parentNode !== null &&
+      modeNode.parentNode !== undefined &&
+      modeNode.parentNode.nodeType === 1
+    ) {
+      modeNode = modeNode.parentNode as unknown as TreeNode;
+    }
+    var verticalMode = /^(vertical|sideways)/.test(
+      (modeNode ? styleValue(modeNode, 'writing-mode') : '').toLowerCase(),
+    );
+    var inlineSize = verticalMode ? viewport.height : viewport.width;
+    var blockSize = verticalMode ? viewport.width : viewport.height;
+    factor = (unit === 'vi' ? inlineSize : blockSize) / 100;
+  } else if (unit === 'vmin') factor = Math.min(viewport.width, viewport.height) / 100;
   else if (unit === 'vmax') factor = Math.max(viewport.width, viewport.height) / 100;
   else if (unit === '%') factor = (basis === undefined ? fontSize : basis) / 100;
   else if (unit === 'lh' || unit === 'rlh') {
@@ -175,11 +203,103 @@ export function mathMathLength(
   if (text === '' || text.indexOf('%') !== -1) return null;
   return mathLength(element, text, basis);
 }
+function mathCombiningCode(code: number) {
+  return (
+    (code >= 0x0300 && code <= 0x036f) ||
+    (code >= 0x1ab0 && code <= 0x1aff) ||
+    (code >= 0x1dc0 && code <= 0x1dff) ||
+    (code >= 0x20d0 && code <= 0x20ff) ||
+    (code >= 0xfe20 && code <= 0xfe2f)
+  );
+}
+function mathGlyphTable(element: TreeNode, fontSize: number) {
+  var tables = (zipHost.__zipMathFonts || {}) as unknown as Record<
+    string,
+    { unitsPerEm?: number; glyphData?: number[] }
+  >;
+  var metrics = tables[mathFirstFamily(element)];
+  if (!metrics || !Array.isArray(metrics.glyphData)) return null;
+  var units = metrics.unitsPerEm && metrics.unitsPerEm > 0 ? metrics.unitsPerEm : 1000;
+  return {
+    data: metrics.glyphData,
+    scale: fontSize / units,
+    count: Math.floor(metrics.glyphData.length / 4),
+  };
+}
+// Returns the glyph record offset in the flat [codepoint, ascent, descent,
+// advance] table, or -1 when the font has no glyph for the codepoint.
+function mathGlyphOffset(data: number[], count: number, code: number) {
+  var low = 0;
+  var high = count - 1;
+  while (low <= high) {
+    var middle = (low + high) >> 1;
+    var point = data[middle * 4]!;
+    if (point === code) return middle * 4;
+    if (point < code) low = middle + 1;
+    else high = middle - 1;
+  }
+  return -1;
+}
+export function mathGlyphBox(element: TreeNode, text: string, fontSize: number) {
+  if (text === '') return null;
+  var table = mathGlyphTable(element, fontSize);
+  if (table === null) return null;
+  var ascent = 0;
+  var descent = 0;
+  var found = false;
+  for (var index = 0; index < text.length;) {
+    var code = text.codePointAt(index)!;
+    index += code > 0xffff ? 2 : 1;
+    if (mathCombiningCode(code)) continue;
+    var at = mathGlyphOffset(table.data, table.count, code);
+    if (at < 0) continue;
+    if (table.data[at + 1]! > ascent) ascent = table.data[at + 1]!;
+    if (table.data[at + 2]! > descent) descent = table.data[at + 2]!;
+    found = true;
+  }
+  if (!found) return null;
+  return { ascent: ascent * table.scale, descent: descent * table.scale };
+}
+var MATH_MIRROR: Record<string, string> = {
+  '(': ')',
+  ')': '(',
+  '[': ']',
+  ']': '[',
+  '{': '}',
+  '}': '{',
+  '\u27e8': '\u27e9',
+  '\u27e9': '\u27e8',
+  '\u2308': '\u2309',
+  '\u2309': '\u2308',
+  '\u230a': '\u230b',
+  '\u230b': '\u230a',
+  '\u2329': '\u232a',
+  '\u232a': '\u2329',
+};
+// Mirrors the operator text under RTL direction (character-level mirroring).
+export function mathMirroredText(element: TreeNode, text: string) {
+  if (mathDirection(element) !== 'rtl') return text;
+  var out = '';
+  for (var index = 0; index < text.length; index++) {
+    var character = text[index]!;
+    out += MATH_MIRROR[character] || character;
+  }
+  return out;
+}
 export function mathTextWidth(element: TreeNode, text: string, fontSize: number) {
   var ahem = mathUsesAhem(element);
+  var table = mathGlyphTable(element, fontSize);
   var width = 0;
   for (var index = 0; index < text.length; index++) {
     var code = text.charCodeAt(index);
+    if (mathCombiningCode(code)) continue;
+    if (table !== null) {
+      var at = mathGlyphOffset(table.data, table.count, code);
+      if (at >= 0) {
+        width += table.data[at + 3]! * table.scale;
+        continue;
+      }
+    }
     if (ahem) width += fontSize;
     else if (code === 32) width += fontSize * 0.25;
     else if (code >= 0x41 && code <= 0x5a) width += fontSize * 0.72;

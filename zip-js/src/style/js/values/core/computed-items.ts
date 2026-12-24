@@ -869,7 +869,9 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
           mathPositionValue === 'fixed' ||
           mathFloatValue === 'left' ||
           mathFloatValue === 'right') &&
-        (mathDisplayValue === 'inline' || mathDisplayValue === 'inline-block')
+        (mathDisplayValue === 'inline' ||
+          mathDisplayValue === 'inline-block' ||
+          mathDisplayValue === 'table-cell')
       ) {
         put(items, 'display', 'block', false);
       }
@@ -941,6 +943,70 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
         } else if (physPos !== -1 && logPos === -1) {
           put(items, sideMap[sm]![0]!, items[physPos]!.value, items[physPos]!.important);
         }
+      }
+    }
+    var borderLogicalSides = [
+      ['border-inline-start', 'border-' + inlineStart],
+      ['border-inline-end', 'border-' + inlineEnd],
+      ['border-block-start', 'border-top'],
+      ['border-block-end', 'border-bottom'],
+    ];
+    var borderSuffixes = ['', '-width', '-style', '-color'];
+    for (var bs = 0; bs < borderLogicalSides.length; bs++) {
+      var borderLogical = borderLogicalSides[bs]![0]!;
+      var borderPhysical = borderLogicalSides[bs]![1]!;
+      for (var bf = 0; bf < borderSuffixes.length; bf++) {
+        var logPos = find(items, borderLogical + borderSuffixes[bf]!);
+        if (logPos === -1) continue;
+        var logImportant = items[logPos]!.important;
+        put(items, borderPhysical + borderSuffixes[bf]!, items[logPos]!.value, logImportant);
+      }
+    }
+    var borderLogicalShorthands: [string, string[]][] = [
+      ['border-inline', ['border-left', 'border-right']],
+      ['border-block', ['border-top', 'border-bottom']],
+    ];
+    for (var bsh = 0; bsh < borderLogicalShorthands.length; bsh++) {
+      var shorthandName = borderLogicalShorthands[bsh]![0];
+      var shorthandPos = find(items, shorthandName);
+      if (shorthandPos === -1) continue;
+      var shorthandValue = items[shorthandPos]!.value;
+      var shorthandImportant = items[shorthandPos]!.important;
+      var shorthandTargets = borderLogicalShorthands[bsh]![1];
+      for (var bt = 0; bt < shorthandTargets.length; bt++) {
+        put(items, shorthandTargets[bt]!, shorthandValue, shorthandImportant);
+      }
+    }
+    if (mathTag === 'mtd') {
+      if (find(items, 'text-align') === -1) put(items, 'text-align', 'center', false);
+      var mtdPaddingNames = [
+        'padding',
+        'padding-inline',
+        'padding-block',
+        'padding-left',
+        'padding-right',
+        'padding-top',
+        'padding-bottom',
+        'padding-inline-start',
+        'padding-inline-end',
+        'padding-block-start',
+        'padding-block-end',
+      ];
+      var mtdHasPadding = false;
+      for (var mp = 0; mp < mtdPaddingNames.length; mp++) {
+        if (find(items, mtdPaddingNames[mp]!) !== -1) {
+          mtdHasPadding = true;
+          break;
+        }
+      }
+      if (!mtdHasPadding) {
+        var mtdFamily = inheritedFontFamilyOf(element).toLowerCase();
+        var mtdAhem = /(^|[\s,"'])ahem(?=[,\s"']|$)/i.test(mtdFamily);
+        var mtdPad = fmtNum(preFontSize * (mtdAhem ? 0.4 : 0.25)) + 'px';
+        put(items, 'padding-left', mtdPad, false);
+        put(items, 'padding-right', mtdPad, false);
+        put(items, 'padding-top', mtdPad, false);
+        put(items, 'padding-bottom', mtdPad, false);
       }
     }
     if (mathTag === 'math') mathRootDefaults(items, preFontSize);

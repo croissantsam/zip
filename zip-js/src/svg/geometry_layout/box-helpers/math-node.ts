@@ -7,9 +7,11 @@ import {
   mathDirection,
   mathFontConstants,
   mathFontSize,
+  mathGlyphBox,
   mathLength,
   mathLinethickness,
   mathMathLength,
+  mathMirroredText,
   mathTextWidth,
   mathVisibleChildren,
 } from './math-font';
@@ -103,10 +105,20 @@ export function buildMathNodeInner(element: TreeNode) {
   }
   if (tag === 'mi' || tag === 'mn' || tag === 'mo' || tag === 'mtext' || tag === 'ms') {
     var text = element.textContent || '';
-    node.width = mathTextWidth(element, text, fontSize);
+    var metricText = tag === 'mo' ? mathMirroredText(element, text) : text;
+    node.width = mathTextWidth(element, metricText, fontSize);
     if (tag === 'ms') node.width += fontSize * 0.5;
-    node.ascent = fontSize * 0.8;
-    node.descent = fontSize * 0.2;
+    var glyphBox = mathGlyphBox(element, metricText, fontSize);
+    if (glyphBox !== null) {
+      node.ascent = glyphBox.ascent;
+      node.descent = glyphBox.descent;
+    } else if (text === '') {
+      node.ascent = 0;
+      node.descent = 0;
+    } else {
+      node.ascent = fontSize * 0.8;
+      node.descent = fontSize * 0.2;
+    }
     node.text = text;
     if (tag === 'mo') {
       node.lspace = mathOperatorSpacing(element, 'lspace', fontSize);
@@ -117,16 +129,28 @@ export function buildMathNodeInner(element: TreeNode) {
       ) {
         var operatorConstants = mathFontConstants(element, fontSize);
         var minHeight = operatorConstants.displayOperatorMinHeight;
-        if (minHeight > node.ascent + node.descent) {
+        var naturalHeight = node.ascent + node.descent;
+        if (minHeight > naturalHeight) {
           var operatorAxis = operatorConstants.axisHeight;
-          var axisTop = operatorAxis + minHeight / 2;
-          var axisBottom = minHeight / 2 - operatorAxis;
-          if (axisBottom < 0) {
-            axisTop = minHeight;
-            axisBottom = 0;
+          var axisTop;
+          var axisBottom;
+          if (mathOperatorBoolean(element, 'symmetric')) {
+            axisTop = operatorAxis + minHeight / 2;
+            axisBottom = minHeight / 2 - operatorAxis;
+            if (axisBottom < 0) {
+              axisTop = minHeight;
+              axisBottom = 0;
+            }
+            if (axisTop > node.ascent) node.ascent = axisTop;
+            if (axisBottom > node.descent) node.descent = axisBottom;
+          } else {
+            // A non-symmetric large operator stands on the baseline.
+            axisTop = minHeight - node.descent;
+            if (axisTop > node.ascent) node.ascent = axisTop;
           }
-          if (axisTop > node.ascent) node.ascent = axisTop;
-          if (axisBottom > node.descent) node.descent = axisBottom;
+          if (naturalHeight > 0) {
+            node.width *= minHeight / naturalHeight;
+          }
         }
       }
     }

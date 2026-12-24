@@ -213,11 +213,12 @@ import { defineReplaceable } from '../../shared/replaceable';
   // A connected element with `autofocus` joins the candidate list at the end,
   // and an element that leaves the document leaves the list. These are the
   // only paths that change the temporal order of the candidates.
-  (zipHost as unknown as { __zipAutofocusConnected: unknown }).__zipAutofocusConnected =
-    function (node: Element | null | undefined) {
-      if (node === null || node === undefined || node.nodeType !== 1) return;
-      addAutofocusCandidates(node);
-    };
+  (zipHost as unknown as { __zipAutofocusConnected: unknown }).__zipAutofocusConnected = function (
+    node: Element | null | undefined,
+  ) {
+    if (node === null || node === undefined || node.nodeType !== 1) return;
+    addAutofocusCandidates(node);
+  };
   function rememberRemovedTarget(node: Element) {
     var document_ = documentOfNode(node);
     if (document_ === null) return;
@@ -245,8 +246,11 @@ import { defineReplaceable } from '../../shared/replaceable';
       AUTOFOCUS_TARGET.set(document_, node);
       return;
     }
-    if (node.localName === 'a' && node.getAttribute !== undefined &&
-        node.getAttribute('name') === fragment) {
+    if (
+      node.localName === 'a' &&
+      node.getAttribute !== undefined &&
+      node.getAttribute('name') === fragment
+    ) {
       AUTOFOCUS_TARGET.set(document_, node);
     }
   }
@@ -256,22 +260,28 @@ import { defineReplaceable } from '../../shared/replaceable';
       rememberRemovedTarget(node);
       removeAutofocusCandidates(node);
     };
-  (zipHost as unknown as { __zipAutofocusAttributeChanged: unknown }).__zipAutofocusAttributeChanged =
-    function (node: Element | null | undefined, present: boolean) {
-      if (node === null || node === undefined || node.nodeType !== 1) return;
-      if (present === true) addAutofocusCandidates(node);
-      else removeAutofocusCandidates(node);
-    };
+  (
+    zipHost as unknown as { __zipAutofocusAttributeChanged: unknown }
+  ).__zipAutofocusAttributeChanged = function (node: Element | null | undefined, present: boolean) {
+    if (node === null || node === undefined || node.nodeType !== 1) return;
+    if (present === true) addAutofocusCandidates(node);
+    else removeAutofocusCandidates(node);
+  };
 
   function focusableAutofocusCandidate(element: Element): boolean {
     var hook = windowState(globalThis)['autofocusFocusable'];
-    if (typeof hook === 'function' ? (hook as (value: Element) => boolean)(element) === false : !isFocusable(element)) {
+    if (
+      typeof hook === 'function'
+        ? (hook as (value: Element) => boolean)(element) === false
+        : !isFocusable(element)
+    ) {
       return false;
     }
     if (element.isConnected !== true) return false;
     if (
       element.namespaceURI !== 'http://www.w3.org/1999/xhtml' &&
-      element.namespaceURI !== 'http://www.w3.org/2000/svg'
+      element.namespaceURI !== 'http://www.w3.org/2000/svg' &&
+      element.namespaceURI !== 'http://www.w3.org/1998/Math/MathML'
     ) {
       return false;
     }
@@ -291,8 +301,10 @@ import { defineReplaceable } from '../../shared/replaceable';
       ancestor = ancestor.parentElement;
     }
     try {
-      var computed = typeof globalThis.getComputedStyle === 'function'
-        ? globalThis.getComputedStyle(element) : null;
+      var computed =
+        typeof globalThis.getComputedStyle === 'function'
+          ? globalThis.getComputedStyle(element)
+          : null;
       if (computed !== null && computed !== undefined && element.localName !== 'area') {
         if (String(computed.getPropertyValue('display')).trim() === 'none') return false;
         if (String(computed.getPropertyValue('visibility')).trim() === 'hidden') return false;
@@ -353,7 +365,10 @@ import { defineReplaceable } from '../../shared/replaceable';
       }
     }
     list.length = 0;
-    if (chosen !== null && typeof (chosen as Element & { focus?: () => void }).focus === 'function') {
+    if (
+      chosen !== null &&
+      typeof (chosen as Element & { focus?: () => void }).focus === 'function'
+    ) {
       (chosen as Element & { focus(): void }).focus();
     }
   }
@@ -380,10 +395,15 @@ import { defineReplaceable } from '../../shared/replaceable';
     for (var index = 0; index < frames.length; index++) {
       var frame = frames[index]!;
       try {
-        var computed = typeof globalThis.getComputedStyle === 'function'
-          ? globalThis.getComputedStyle(frame) : null;
-        if (computed !== null && computed !== undefined &&
-            String(computed.getPropertyValue('display')).trim() === 'none') {
+        var computed =
+          typeof globalThis.getComputedStyle === 'function'
+            ? globalThis.getComputedStyle(frame)
+            : null;
+        if (
+          computed !== null &&
+          computed !== undefined &&
+          String(computed.getPropertyValue('display')).trim() === 'none'
+        ) {
           continue;
         }
         var child = (frame as HTMLIFrameElement).contentDocument;
@@ -677,7 +697,8 @@ import { defineReplaceable } from '../../shared/replaceable';
     Object.defineProperty(WindowProxy.prototype, name, {
       get: function (this: WindowProxyState) {
         var documentObject = this.document;
-        var defaultValue = documentObject && (documentObject as { defaultView?: unknown }).defaultView;
+        var defaultValue =
+          documentObject && (documentObject as { defaultView?: unknown }).defaultView;
         if (defaultValue === null || defaultValue === undefined) return undefined;
         return (defaultValue as Record<string, unknown>)[name];
       },

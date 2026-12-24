@@ -224,7 +224,11 @@ export function htmlHitTest(
   for (var index = 0; index < all.length; index++) {
     var element = all[index];
     if (element === null || element === undefined || element.nodeType !== 1) continue;
-    if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+    if (
+      element.namespaceURI !== 'http://www.w3.org/1999/xhtml' &&
+      element.namespaceURI !== 'http://www.w3.org/1998/Math/MathML'
+    )
+      continue;
     if (isInertElement(element)) continue;
     var box = boxes.get(element);
     if (box === undefined) continue;

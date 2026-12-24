@@ -90,10 +90,44 @@ export function isDependentVowel(code: number): boolean {
   if (code >= 0x0d3e && code <= 0x0d4d) return true;
   return false;
 }
+// Maps a Mathematical Alphanumeric Symbol to the ASCII letter or digit it
+// designs, so the synthetic default font uses that base glyph's width.
+function mathAlphanumericBase(code: number): string | null {
+  if (code >= 0x1d400 && code <= 0x1d6a3) {
+    var upperStarts = [
+      0x1d400, 0x1d434, 0x1d468, 0x1d49c, 0x1d4d0, 0x1d504, 0x1d538, 0x1d56c, 0x1d5a0, 0x1d5d4,
+      0x1d608, 0x1d63c, 0x1d670,
+    ];
+    for (var style = 0; style < upperStarts.length; style++) {
+      var upper = upperStarts[style]!;
+      if (code >= upper && code < upper + 26) {
+        return String.fromCharCode(65 + code - upper);
+      }
+      var lower = upper + 26;
+      if (code >= lower && code < lower + 26) {
+        return String.fromCharCode(97 + code - lower);
+      }
+    }
+  }
+  if (code >= 0x1d7ce && code <= 0x1d7ff) {
+    var digitStarts = [0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6];
+    for (var d = 0; d < digitStarts.length; d++) {
+      var start = digitStarts[d]!;
+      if (code >= start && code < start + 10) {
+        return String.fromCharCode(48 + code - start);
+      }
+    }
+  }
+  return null;
+}
 export function glyphWidth(font: SvgFont, character: string): number {
   if (font.ahem) return font.size;
   if (font.lato && LATO !== null) return LATO.advance(character) * font.size;
-  var code = character.charCodeAt(0);
+  var code = character.codePointAt(0) || character.charCodeAt(0);
+  if (code >= 0x1d400 && code <= 0x1d7ff) {
+    var baseWidthChar = mathAlphanumericBase(code);
+    if (baseWidthChar !== null) return glyphWidth(font, baseWidthChar);
+  }
   if (code > 0x02ff) return font.size * 0.55;
   if ("ijlI1.,;:!|'`".indexOf(character) !== -1) return font.size * 0.28;
   if ('frt()-[]"'.indexOf(character) !== -1) return font.size * 0.34;
@@ -111,6 +145,18 @@ export function textClusters(text: string, font: SvgFont): TextCluster[] {
   while (index < text.length) {
     var start = index;
     var character = text.charAt(index);
+    var isSurrogatePair = false;
+    if (
+      character.charCodeAt(0) >= 0xd800 &&
+      character.charCodeAt(0) <= 0xdbff &&
+      index + 1 < text.length
+    ) {
+      var lowSurrogate = text.charCodeAt(index + 1);
+      if (lowSurrogate >= 0xdc00 && lowSurrogate <= 0xdfff) {
+        character = text.substr(index, 2);
+        isSurrogatePair = true;
+      }
+    }
     if (latoLigatures) {
       var latoMatch: { length: number; width: number } | null = null;
       var candidates = ['ffi', 'ffl', 'ff', 'fi', 'fl'];
@@ -152,7 +198,7 @@ export function textClusters(text: string, font: SvgFont): TextCluster[] {
         continue;
       }
     }
-    index++;
+    index += isSurrogatePair ? 2 : 1;
     while (index < text.length) {
       var nextCode = text.charCodeAt(index);
       if (isCombiningMark(nextCode) || isDependentVowel(nextCode)) {

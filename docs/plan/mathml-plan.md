@@ -40,9 +40,14 @@ Work is in progress in every phase:
   `stretchy`, `symmetric`, `largeop` and `movablelimits` for all dictionary
   entries, including multi-character and combining operators. Explicit
   attributes still win, spacing suppresses in non-`mrow` layout and through
-  space-like wrappers, and stretch/RTL/fallback cases pass. Remaining phase 4
-  work: `minsize`/`maxsize`, horizontal stretching, font-relative length
-  details, scripts/limits parameter tuning and default-font large operators.
+  space-like wrappers, and stretch/RTL/fallback cases pass. Glyph metrics from
+  the engine font parser drive token advances and boxes, zero-width combining
+  marks, operator mirroring, `minsize`/`maxsize`, `ch`/ex lengths (`vi`/`vb`
+  follow the writing mode), embellished stretching, default `mtable`/`mtr`/
+  `mtd` styles, MathML hit testing and MathML focus/autofocus now pass their
+  cases. Remaining phase 4 work: glyph variant selection and assembly,
+  horizontal stretching, scripts/limits/radical MATH parameter tuning and
+  default-font large operators.
 - Phase 5 is partly landed: the realm box model feeds the same boxes into
   `zip-layout`/`zip-paint` for the MathML reftests that the painter can draw.
   The remaining reftest failures are mostly MathML paint coverage (box

@@ -152,7 +152,12 @@ export function parse(text: unknown): StyleItem[] {
   return items;
 }
 
-export function cascadePut(items: StyleItem[], name: string, value: string, important: boolean): void {
+export function cascadePut(
+  items: StyleItem[],
+  name: string,
+  value: string,
+  important: boolean,
+): void {
   for (var index = 0; index < items.length; index++) {
     if (items[index]!.name === name) {
       if (items[index]!.important && !important) return;
@@ -470,6 +475,9 @@ export function defaultDisplay(element: Element): string {
         return 'block math';
       }
     }
+    if (tag === 'mtable') return 'inline-table';
+    if (tag === 'mtr') return 'table-row';
+    if (tag === 'mtd') return 'table-cell';
     if (tag === 'math') {
       var mathDisplay =
         typeof element.getAttribute === 'function' ? element.getAttribute('display') : null;

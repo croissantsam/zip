@@ -47,6 +47,68 @@ fn parse_math_font(
         }
     };
     set_number("unitsPerEm", f64::from(face.units_per_em()));
+    // Glyph boxes in font units, as a flat array of [codepoint, ascent, descent,
+    // advance] sorted by codepoint. The realm uses them for token geometry and
+    // for the unstretched size of stretchy operators.
+    struct GlyphBox {
+        codepoint: u32,
+        ascent: f64,
+        descent: f64,
+        advance: f64,
+    }
+    let mut glyphs: Vec<GlyphBox> = Vec::new();
+    if let Some(cmap) = face.tables().cmap {
+        for subtable in cmap.subtables {
+            if !subtable.is_unicode() {
+                continue;
+            }
+            subtable.codepoints(|codepoint| {
+                let Some(character) = char::from_u32(codepoint) else {
+                    return;
+                };
+                let Some(glyph) = face.glyph_index(character) else {
+                    return;
+                };
+                let Some(rect) = face.glyph_bounding_box(glyph) else {
+                    return;
+                };
+                let ascent = f64::from(rect.y_max).max(0.0);
+                let descent = (-f64::from(rect.y_min)).max(0.0);
+                let advance = f64::from(face.glyph_hor_advance(glyph).unwrap_or(0));
+                glyphs.push(GlyphBox {
+                    codepoint,
+                    ascent,
+                    descent,
+                    advance,
+                });
+            });
+        }
+    }
+    glyphs.sort_by_key(|entry| entry.codepoint);
+    glyphs.dedup_by_key(|entry| entry.codepoint);
+    let data = v8::Array::new(scope, (glyphs.len() * 4) as i32);
+    for (index, entry) in glyphs.iter().enumerate() {
+        let base = (index * 4) as u32;
+        data.set_index(
+            scope,
+            base,
+            v8::Number::new(scope, f64::from(entry.codepoint)).into(),
+        );
+        data.set_index(scope, base + 1, v8::Number::new(scope, entry.ascent).into());
+        data.set_index(
+            scope,
+            base + 2,
+            v8::Number::new(scope, entry.descent).into(),
+        );
+        data.set_index(
+            scope,
+            base + 3,
+            v8::Number::new(scope, entry.advance).into(),
+        );
+    }
+    if let Some(key) = v8::String::new(scope, "glyphData") {
+        let _ = object.set(scope, key.into(), data.into());
+    }
     let Some(math) = face.tables().math else {
         set_number("hasMath", 0.0);
         return_value.set(object.into());

@@ -157,8 +157,9 @@ export function mathDepthFor(element: Element): number {
 }
 
 export function normalizeMathSize(raw: string): string {
+  if (raw.trim().toLowerCase() === 'normal') return raw.trim();
   var match = /^(-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))([a-zA-Z%]+)$/.exec(raw);
-  if (match === null) return raw;
+  if (match === null) return '';
   return match[1] + match[2]!.toLowerCase();
 }
 
@@ -232,7 +233,8 @@ export function mathmlHints(element: Element): [string, unknown][] {
   }
   var size = mathmlAttribute(element, 'mathsize');
   if (size !== null && size !== '') {
-    hints.push(['font-size', normalizeMathSize(size)]);
+    var normalizedSize = normalizeMathSize(size);
+    if (normalizedSize !== '') hints.push(['font-size', normalizedSize]);
   }
   var displaystyle = mathmlAttribute(element, 'displaystyle');
   if (displaystyle !== null) {

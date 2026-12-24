@@ -2,7 +2,7 @@
 
 [Back to the conformance index](README.md)
 
-500 test files: 307 pass, 156 fail, 37 skip, 0 not run. Remaining: 193 (0.6 % of all remaining).
+500 test files: 332 pass, 131 fail, 37 skip, 0 not run. Remaining: 168 (0.5 % of all remaining).
 
 Run of 2026-12-24 at WPT `3d7a5a5`. The scope and rules are in the [conformance index](README.md).
 
@@ -15,9 +15,9 @@ From `target/wpt.mathml.results` (the last full area run). Each scope runs alone
 | Scope | Test files | Pass | Fail | Skip |
 |---|---:|---:|---:|---:|
 | `mathml/crashtests` | 114 | 0 | 0 | 114 |
-| `mathml/presentation-markup` | 307 | 86 | 32 | 189 |
-| `mathml/relations` | 196 | 62 | 37 | 97 |
-| **Total** | **617** | **148** | **69** | **400** |
+| `mathml/presentation-markup` | 307 | 102 | 16 | 189 |
+| `mathml/relations` | 196 | 72 | 27 | 97 |
+| **Total** | **617** | **174** | **43** | **400** |
 
 ### reftests
 

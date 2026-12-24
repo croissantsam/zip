@@ -35,12 +35,18 @@ function lookupForm(text: string, form: string): OperatorEntry | null {
   return null;
 }
 
-// Reads one dictionary entry for an operator text and form.
+// Reads one dictionary entry for an operator text and form. When the form has
+// no entry, fall back to infix, then prefix, then postfix.
 export function operatorEntryFor(text: string, form: string): OperatorEntry | null {
   if (text === '') return null;
-  const direct = lookupForm(text, form);
-  if (direct !== null || form === 'infix') return direct;
-  return lookupForm(text, 'infix');
+  const order = [form, 'infix', 'prefix', 'postfix'];
+  for (let index = 0; index < order.length; index++) {
+    const candidate = order[index]!;
+    if (index > 0 && candidate === form) continue;
+    const entry = lookupForm(text, candidate);
+    if (entry !== null) return entry;
+  }
+  return null;
 }
 
 // Reads a spacing value in MathML math units (1/18 em), with the default 5.
