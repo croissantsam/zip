@@ -20,4 +20,7 @@
 - `Selection` holds exactly one `Range` of `range`, so it inherits the live
   journal and `getRangeAt` returns the same object. `moveBefore` validates like
   the DOM standard, then removes and inserts, so observers and ranges see two
-  records and the moved element keeps no focus or animation state.
+  records. Focus, pointer capture and the hover chain survive the move; a move
+  into an inert, hidden or `display:none` subtree schedules the focus fixup,
+  which fires `blur` and `focusout` at the rendering update, and a move clears
+  the hover target when the hovered node is inside the moved subtree.

@@ -61,10 +61,21 @@ import {
   updateFocusGeneration,
 } from './focus-helpers';
 import { controlValue, finishValueChange, isInput, isTextControl } from './form-controls';
-import { cancelFocusReset, focusTreeRemoved, runFocusFixups, trackActiveDocument } from './focusreset';
+import {
+  cancelFocusReset,
+  fixupFocusForChange,
+  focusTreeRemoved,
+  runFocusFixups,
+  trackActiveDocument,
+} from './focusreset';
 import { directionalityOf } from './select-tables';
 import { indeterminateOf } from './select-output';
-import { pseudoCondition, valueMatchesInvalid, valueMatchesValid } from './validity-details';
+import {
+  matchesWithPseudo,
+  pseudoCondition,
+  valueMatchesInvalid,
+  valueMatchesValid,
+} from './validity-details';
 import { moveSequentialFocus } from './focus-order';
 import { isMenuCheckable, menuChecked, menuDefaultChecked } from './menu-items';
 import { POPOVER_OPEN, isDialog } from './popovers-dialog';
@@ -269,7 +280,53 @@ zipHost.__zipFocusGeneration = function () {
 
 zipHost.__zipFocusTreeRemoved = function (node: unknown) {
   if ((zipHost as unknown as Record<string, unknown>)['__zipSuppressFocusReset'] === true) return;
+  // A removed subtree loses the pointer capture it held: pointer capture is
+  // implicit release on removal, and `moveBefore` keeps it because the move
+  // suppresses this hook.
+  if (POINTER_CAPTURE.size > 0 && node !== null && typeof node === 'object') {
+    POINTER_CAPTURE.forEach(function (target, key) {
+      if (
+        target === node ||
+        (target !== null &&
+          typeof target === 'object' &&
+          typeof (node as El).contains === 'function' &&
+          (node as El).contains(target as unknown as Node))
+      ) {
+        POINTER_CAPTURE.delete(key);
+      }
+    });
+  }
   focusTreeRemoved(node);
+} as unknown as (...args: unknown[]) => unknown;
+
+// A moved node keeps its focus, but the move can put the focused element in
+// an inert, hidden or display:none subtree. The fixup runs at the rendering
+// update, after the move, as the HTML focus fixup rule says.
+zipHost.__zipMoveFocusFixup = function (node: unknown) {
+  fixupFocusForChange(node);
+} as unknown as (...args: unknown[]) => unknown;
+
+// A moved subtree leaves the hover chain it had: its position under the
+// pointer changed, so `:hover` no longer matches it until the next pointer
+// event names it again.
+zipHost.__zipMoveHoverFixup = function (node: unknown) {
+  if (node === null || typeof node !== 'object') return;
+  var root: object = globalThis;
+  try {
+    var top = (globalThis as unknown as { top?: object }).top;
+    if (top !== null && top !== undefined && typeof top === 'object') root = top;
+  } catch (error) {}
+  var state = windowState(root);
+  var hovered = state['hoverTarget'];
+  if (hovered === null || hovered === undefined) return;
+  if (
+    hovered === node ||
+    (typeof (node as El).contains === 'function' &&
+      (node as El).contains(hovered as unknown as Node))
+  ) {
+    state['hoverTarget'] = null;
+    state['hoverGeneration'] = Number(state['hoverGeneration'] || 0) + 1;
+  }
 } as unknown as (...args: unknown[]) => unknown;
 
 windowState(globalThis)['runFocusFixups'] = function () {
@@ -522,6 +579,8 @@ if (typeof previousMatches === 'function') {
     if (text === ':invalid') return valueMatchesInvalid(this);
     if (text === ':read-only') return selectorReadOnly(this);
     if (text === ':read-write') return !selectorReadOnly(this);
+    var pseudoMatched = matchesWithPseudo(this, text);
+    if (pseudoMatched !== null) return pseudoMatched;
     var parsed = parsePseudoSelector(text);
     if (parsed !== null) {
       return (

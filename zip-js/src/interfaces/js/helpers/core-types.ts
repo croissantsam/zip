@@ -351,7 +351,7 @@ export var DIRECTIONLESS_INPUT_TYPES = {
 };
 
 export var PSEUDO_TOKEN =
-  /:(invalid|valid|read-only|read-write|active|focus-visible|focus)(?![-\w(])/i;
+  /:(hover|invalid|valid|read-only|read-write|active|focus-visible|focus-within|focus|popover-open)(?![-\w(])/i;
 
 export var LANG_TOKEN = /:lang\(([^)]*)\)/i;
 
@@ -360,7 +360,7 @@ export var DIR_TOKEN = /:dir\(([^)]*)\)/i;
 export var HEADING_TOKEN = /:heading(?:\(([^)]*)\))?(?![\w-])/i;
 
 /** Marks each character index that sits outside parentheses, brackets and strings. */
-function topLevelMask(text: string): boolean[] {
+export function topLevelMask(text: string): boolean[] {
   var mask: boolean[] = [];
   var depth = 0;
   var quote = '';
@@ -397,7 +397,7 @@ function topLevelMask(text: string): boolean[] {
 }
 
 /** Finds the first match of `pattern` that starts outside any nested block. */
-function topLevelMatch(text: string, pattern: RegExp) {
+export function topLevelMatch(text: string, pattern: RegExp) {
   var mask = topLevelMask(text);
   var flags = pattern.flags.indexOf('g') < 0 ? pattern.flags + 'g' : pattern.flags;
   var scanner = new RegExp(pattern.source, flags);

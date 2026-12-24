@@ -502,6 +502,22 @@ export function dispatchEvent(this: unknown, event: EventLike) {
     state.path = [];
     return false;
   }
+  // The pointer motion sets the hover target of the page, which `:hover`
+  // matches on the target and its flat-tree ancestors.
+  if (state.type === 'mousemove' || state.type === 'pointermove' || state.type === 'mouseover') {
+    try {
+      var hoverRoot: object = globalThis;
+      var hoverTop = (globalThis as unknown as { top?: object }).top;
+      if (hoverTop !== null && hoverTop !== undefined && typeof hoverTop === 'object') {
+        hoverRoot = hoverTop;
+      }
+      var hoverState = listenerWindowState(hoverRoot);
+      if (hoverState['hoverTarget'] !== target) {
+        hoverState['hoverTarget'] = target;
+        hoverState['hoverGeneration'] = Number(hoverState['hoverGeneration'] || 0) + 1;
+      }
+    } catch (error) {}
+  }
   forwardUsePointerEvent(target, state);
   // Build the event path as the DOM standard says: each item names its
   // invocation target, the shadow-adjusted target of the tree it belongs to

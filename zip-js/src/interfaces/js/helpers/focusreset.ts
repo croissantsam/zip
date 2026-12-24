@@ -259,5 +259,6 @@ export function runFocusFixups(): void {
     } catch (error) {}
     updateFocusGeneration(focusGeneration + 1);
     fireFocusEvent(active, 'blur', false, null);
+    fireFocusEvent(active, 'focusout', true, null);
   }
 }

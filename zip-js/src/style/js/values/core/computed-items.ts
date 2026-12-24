@@ -1,4 +1,5 @@
 import { host as zipHost } from 'zip:host';
+import { windowState } from '../../../../shared/window-state';
 import { animatedMayApply, svgBlockState } from '../animation-block';
 import {
   COMPUTED,
@@ -830,6 +831,16 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       }
     }
   }
+  var orderPosition = find(items, 'order');
+  if (orderPosition !== -1) {
+    var orderRaw = String(items[orderPosition]!.value).trim();
+    if (/^[a-z-]+\(/i.test(orderRaw) && orderRaw.charAt(orderRaw.length - 1) === ')') {
+      var orderValue = evaluateMathNumberText(orderRaw, flexCtx, element);
+      if (orderValue !== null && isFinite(orderValue)) {
+        items[orderPosition]!.value = String(Math.round(orderValue));
+      }
+    }
+  }
   var integerMinOneNames = ['column-count', 'orphans', 'widows'];
   for (var integerIndex = 0; integerIndex < integerMinOneNames.length; integerIndex++) {
     var integerName = integerMinOneNames[integerIndex]!;
@@ -1420,6 +1431,15 @@ export function computedCacheKey(element: Element): string {
       directionState = zipHost.__zipDirectionality(element) as string;
     } catch (error) {}
   }
+  var hoverState = '';
+  try {
+    var hoverRoot: object = globalThis;
+    var hoverTop = (globalThis as unknown as { top?: object }).top;
+    if (hoverTop !== null && hoverTop !== undefined && typeof hoverTop === 'object') {
+      hoverRoot = hoverTop;
+    }
+    hoverState = String(windowState(hoverRoot)['hoverGeneration'] || 0);
+  } catch (error) {}
   var parts: string[] = [
     stylesheetKey(document_),
     textOf(element) as string,
@@ -1429,6 +1449,7 @@ export function computedCacheKey(element: Element): string {
     popoverState,
     focusState,
     directionState,
+    hoverState,
     metaColorSchemeValue(element),
     attributesKey(element),
     String(nodeKey(element.parentNode)),
@@ -1439,6 +1460,11 @@ export function computedCacheKey(element: Element): string {
         ? element.parentNode.childNodes.length
         : 0,
     ),
+    // `:empty` and `:has()` read the children of the element itself, so its
+    // own child count and its edge children are part of the key.
+    String(element.childNodes ? element.childNodes.length : 0),
+    String(nodeKey(element.firstChild)),
+    String(nodeKey(element.lastChild)),
   ];
   if (typeof zipHost.__zipSmilCacheKey === 'function') {
     try {

@@ -121,3 +121,16 @@
   `cloneNode`. It does have `ownerDocument` and `baseURI`, which read the
   document noted on the wrapper (`__zipOwner`) and fall back to the page
   document; without them the four WPT cases of a detached attribute failed.
+- A selector query or `matches` evaluates the dynamic pseudo-classes `:hover`,
+  `:focus`, `:focus-visible`, `:focus-within`, `:active` and the validity and
+  popover states in JavaScript, over any compound of the selector. A compound
+  with one of these pseudo-classes strips it and asks the engine for the rest,
+  then checks the pseudo on the element of that compound; combinators walk the
+  parent, ancestor or sibling candidates. `:focus-within` and `:hover` follow
+  the flat tree: a light child reaches its assigned slot, a slot that no longer
+  assigns the focused or hovered node stops matching, and a light child of a
+  shadow host with no slot leaves the flat tree. The default active element of
+  a document with no focused node matches neither pseudo-class. Pointer motion
+  events set the top window `hoverTarget` and raise `hoverGeneration`, which is
+  part of the computed-style cache key. A removed subtree releases pointer
+  capture; `moveBefore` keeps it because the move suppresses the removal hook.

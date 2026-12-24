@@ -175,6 +175,17 @@ const MOVE: &str = r#"
     if (typeof zipHost.__zipCustomElementMoved === 'function') {
       zipHost.__zipCustomElementMoved(node);
     }
+
+    // The move keeps focus, but the new ancestors can make the focused
+    // element inert or hidden, so the focus fixup runs at the frame.
+    if (typeof zipHost.__zipMoveFocusFixup === 'function') {
+      zipHost.__zipMoveFocusFixup(node);
+    }
+
+    // The move puts the node at a new position, so it leaves the hover chain.
+    if (typeof zipHost.__zipMoveHoverFixup === 'function') {
+      zipHost.__zipMoveHoverFixup(node);
+    }
   }
 
   // `moveBefore` belongs to `ParentNode`, so an element, a fragment and a

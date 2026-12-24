@@ -170,16 +170,9 @@ fail dom/nodes/moveBefore/css-transition-cross-document.html @dom 0 of 1 tests p
 fail dom/nodes/moveBefore/css-transition-cross-shadow.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/nodes/moveBefore/css-transition-to-disconnected-document.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 fail dom/nodes/moveBefore/css-transition-trigger.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
-fail dom/nodes/moveBefore/dialog-moveBefore-shadow-root.html @dom 0 of 7 tests pass: 1 failed, 6 timed out, harness status 1
-fail dom/nodes/moveBefore/fire-focusin-focusout.html @dom 1 of 5 tests pass: 4 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/focus-preserve-render.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/focus-preserve.html @dom 2 of 5 tests pass: 3 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/focus-within.html @dom 0 of 5 tests pass: 5 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/hover-style-update.html @dom 0 of 2 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/input-moveBefore-crash.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/modal-dialog.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-as-flex-item.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/moveBefore-child-list-selector-invalidation.html @dom 0 of 9 tests pass: 9 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-display-lock-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/moveBefore-first-letter-detach.html @dom 1 of 3 tests pass: 2 failed, 0 timed out, harness status 0
 skip dom/nodes/moveBefore/moveBefore-iframe-crash.html @dom not run: not a testharness test
@@ -200,11 +193,8 @@ skip dom/nodes/moveBefore/moveBefore-slot.html @dom not run: not a testharness t
 skip dom/nodes/moveBefore/moveBefore-slotted-element-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-slotted-text-crash.html @dom not run: not a testharness test
 skip dom/nodes/moveBefore/moveBefore-subframe-count-crash.html @dom not run: not a testharness test
-fail dom/nodes/moveBefore/pointer-events.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/popover-preserve.html @dom 0 of 1 tests pass: 1 failed, 0 timed out, harness status 0
 fail dom/nodes/moveBefore/relevant-mutations.html @dom 0 of 2 tests pass: 0 failed, 2 timed out, harness status 2
 fail dom/nodes/moveBefore/selection-preserve.html @dom 0 of 6 tests pass: 6 failed, 0 timed out, harness status 0
-fail dom/nodes/moveBefore/stylesheet-no-refetch.html @dom 0 of 1 tests pass: 0 failed, 1 timed out, harness status 2
 skip dom/nodes/node-appendchild-crash.html @dom not run: not a testharness test
 skip dom/nodes/query-target-in-load-event.part.html @dom not run: not a testharness test
 skip dom/nodes/remove-from-shadow-host-and-adopt-into-iframe.html @dom not run: not a testharness test

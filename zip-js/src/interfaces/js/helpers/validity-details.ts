@@ -2,11 +2,15 @@
 import { host as zipHost } from 'zip:host';
 import {
   PARSER_FORMS,
+  PSEUDO_TOKEN,
+  defaultActive,
   parsePseudoSelector,
   plainGet,
   previousMatches,
   rawProperty,
   splitSelectorList,
+  topLevelMask,
+  topLevelMatch,
 } from './core-types';
 import { CUSTOM_ERRORS, LISTED_FORM, SUBMITTING, asciiLower } from './tables-data';
 import { STEP_TYPES, isValidFloat, trustedEvent } from './form-state';
@@ -15,7 +19,7 @@ import { VALIDITY_OWNERS, VALIDITY_STATES, ValidityState, stepAligned } from './
 import type { Doc } from './core-types';
 import { windowState } from '../../../shared/window-state';
 import type { El } from './focus-inert';
-import { inputType, matchesFocus } from './focus-inert';
+import { inputType, matchesFocus, shadowRootOf } from './focus-inert';
 import { BAD_INPUT, USER_MODIFIED } from './interfaces-core';
 import {
   activeOf,
@@ -27,6 +31,7 @@ import {
 } from './focus-helpers';
 import { labeledControl, submitButton } from './links-activation';
 import { formValidates } from './forms-submit';
+import { POPOVER_OPEN } from './popovers-dialog';
 import { controlValue, isInput, isTextControl } from './form-controls';
 import { directionalityOf } from './select-tables';
 import {
@@ -83,7 +88,22 @@ export function pseudoCondition(element: El, pseudo: unknown, argument: unknown)
     var active = activeOf(document_ as unknown as Doc);
     return matchesFocus(element, active as unknown as El);
   }
+  if (pseudo === 'focus-within') {
+    var owner = element.ownerDocument;
+    if (owner === null || owner === undefined) return false;
+    var focused = activeOf(owner as unknown as Doc) as unknown as El;
+    if (focused === null || focused === undefined) return false;
+    // With no focused element the document reports its default active
+    // element, which does not make `:focus-within` match anything.
+    if (focused === defaultActive(owner as unknown as Doc)) return false;
+    return flatContains(element, focused);
+  }
+  if (pseudo === 'hover') {
+    var hovered = hoverTargetOf(element.ownerDocument);
+    return hovered !== null && hovered !== undefined && flatContains(element, hovered);
+  }
   if (pseudo === 'focus-visible') return focusVisibleOf(element);
+  if (pseudo === 'popover-open') return POPOVER_OPEN.has(element);
   if (pseudo === 'valid') return valueMatchesValid(element);
   if (pseudo === 'invalid') return valueMatchesInvalid(element);
   if (pseudo === 'read-only') return selectorReadOnly(element);
@@ -92,6 +112,50 @@ export function pseudoCondition(element: El, pseudo: unknown, argument: unknown)
   if (pseudo === 'dir') {
     var wanted = String(argument).trim().toLowerCase();
     return wanted === directionalityOf(element);
+  }
+  return false;
+}
+
+function hoverTargetOf(document_: Doc | null | undefined) {
+  if (document_ === null || document_ === undefined) return null;
+  var view = (document_ as unknown as { defaultView?: object | null }).defaultView;
+  var root: object = view !== null && view !== undefined ? view : globalThis;
+  try {
+    var top = (root as unknown as { top?: object }).top;
+    if (top !== null && top !== undefined && typeof top === 'object') root = top;
+  } catch (error) {}
+  var hovered = windowState(root)['hoverTarget'];
+  return hovered === null || hovered === undefined ? null : (hovered as El);
+}
+
+// Whether `element` is an inclusive ancestor of `node` in the flat tree.
+//
+// A light child of a shadow host reaches the slot that assigns it, and a
+// light child that no slot assigns leaves the flat tree. A shadow root
+// reaches its host.
+function flatContains(element: El, node: El): boolean {
+  var current: El | null = node;
+  var guard = 0;
+  while (current !== null && current !== undefined && guard < 1024) {
+    guard++;
+    if (current === element) return true;
+    var slot = current.assignedSlot as unknown as El | null | undefined;
+    if (slot !== null && slot !== undefined) {
+      current = slot;
+      continue;
+    }
+    var parent = current.parentNode as unknown as El | null | undefined;
+    if (parent === null || parent === undefined) return false;
+    if (parent.nodeType === 11) {
+      var host = parent['host'] as unknown as El | null | undefined;
+      if (host === null || host === undefined) return false;
+      current = host;
+      continue;
+    }
+    if (parent.nodeType === 1 && shadowRootOf(parent) !== null) {
+      return false;
+    }
+    current = parent;
   }
   return false;
 }
@@ -117,6 +181,111 @@ function elementIsActive(element: El) {
   return activeOf(document_ as unknown as Doc) === element;
 }
 
+// Splits a selector into compounds and the combinators between them.
+//
+// The split ignores parentheses and brackets, so `:not(.a .b)` is one
+// compound. Returns null when the selector has no compound.
+function parseComplex(selector: string) {
+  var text = selector.trim();
+  if (text === '') return null;
+  var mask = topLevelMask(text);
+  var compounds: string[] = [];
+  var combinators: string[] = [];
+  var current = '';
+  var pending = '';
+  function flush() {
+    if (current === '') return;
+    if (compounds.length > 0) combinators.push(pending === '' ? ' ' : pending);
+    compounds.push(current);
+    current = '';
+    pending = '';
+  }
+  for (var index = 0; index < text.length; index++) {
+    var code = text.charAt(index);
+    var top = mask[index] === true;
+    if (top && (code === '>' || code === '+' || code === '~')) {
+      flush();
+      pending = code;
+      continue;
+    }
+    if (top && /\s/.test(code)) {
+      flush();
+      if (compounds.length > 0 && pending === '') pending = ' ';
+      continue;
+    }
+    current += code;
+  }
+  flush();
+  if (compounds.length === 0) return null;
+  return { compounds: compounds, combinators: combinators };
+}
+
+// Removes the dynamic pseudo-classes of one compound and returns them.
+function peelPseudo(compound: string) {
+  var remaining = compound;
+  var pseudos: string[] = [];
+  for (;;) {
+    var found = topLevelMatch(remaining, PSEUDO_TOKEN);
+    if (found === null) break;
+    pseudos.push(String(found[1]).toLowerCase());
+    remaining = remaining.slice(0, found.index) + remaining.slice(found.index + found[0].length);
+  }
+  return { base: remaining.trim() === '' ? '*' : remaining.trim(), pseudos: pseudos };
+}
+
+function compoundMatchesPseudo(element: El, compound: string): boolean {
+  var parts = peelPseudo(compound);
+  if (parts.pseudos.length > 0) {
+    for (var index = 0; index < parts.pseudos.length; index++) {
+      if (!pseudoCondition(element, parts.pseudos[index], '')) return false;
+    }
+  }
+  if (parts.base === '*') return true;
+  return previousMatches.call(element, parts.base);
+}
+
+function matchComplexFrom(element: El, parsed: ReturnType<typeof parseComplex>, index: number): boolean {
+  if (parsed === null) return false;
+  if (!compoundMatchesPseudo(element, parsed.compounds[index]!)) return false;
+  if (index === 0) return true;
+  var combinator = parsed.combinators[index - 1];
+  if (combinator === '>') {
+    var parent = element.parentElement as unknown as El | null;
+    return parent !== null && parent !== undefined && matchComplexFrom(parent, parsed, index - 1);
+  }
+  if (combinator === '+') {
+    var previous = element.previousElementSibling as unknown as El | null;
+    return previous !== null && previous !== undefined && matchComplexFrom(previous, parsed, index - 1);
+  }
+  if (combinator === '~') {
+    var sibling = element.previousElementSibling as unknown as El | null;
+    while (sibling !== null && sibling !== undefined) {
+      if (matchComplexFrom(sibling, parsed, index - 1)) return true;
+      sibling = sibling.previousElementSibling as unknown as El | null;
+    }
+    return false;
+  }
+  var ancestor = element.parentElement as unknown as El | null;
+  while (ancestor !== null && ancestor !== undefined) {
+    if (matchComplexFrom(ancestor, parsed, index - 1)) return true;
+    ancestor = ancestor.parentElement as unknown as El | null;
+  }
+  return false;
+}
+
+// Matches a selector that holds a dynamic pseudo-class in any compound, and
+// returns null when no compound has one, so the engine handles the selector.
+export function matchesWithPseudo(element: El, selector: string): boolean | null {
+  var parsed = parseComplex(selector);
+  if (parsed === null) return null;
+  var dynamic = false;
+  for (var index = 0; index < parsed.compounds.length; index++) {
+    if (peelPseudo(parsed.compounds[index]!).pseudos.length > 0) dynamic = true;
+  }
+  if (!dynamic) return null;
+  return matchComplexFrom(element, parsed, parsed.compounds.length - 1);
+}
+
 export function selectWithPseudo(
   root: El,
   selector: string,
@@ -132,30 +301,64 @@ export function selectWithPseudo(
   var hasPseudo = false;
   var sanitized = [];
   for (var index = 0; index < parts.length; index++) {
-    var parsed = parsePseudoSelector(parts[index]!);
+    var branch = parts[index]!;
+    var dynamic = parseComplex(branch);
+    var hasDynamic = false;
+    if (dynamic !== null) {
+      for (var at = 0; at < dynamic.compounds.length; at++) {
+        var peeled = peelPseudo(dynamic.compounds[at]!);
+        if (peeled.pseudos.length > 0) {
+          hasDynamic = true;
+          dynamic.compounds[at] = peeled.base;
+        }
+      }
+    }
+    if (hasDynamic && dynamic !== null) {
+      hasPseudo = true;
+      parsedParts.push({ dynamicPseudo: true, base: dynamic.compounds.join(' ') });
+      sanitized.push(dynamic.compounds.join(' '));
+      continue;
+    }
+    var parsed = parsePseudoSelector(branch);
     if (parsed !== null) {
       hasPseudo = true;
       parsedParts.push(parsed);
       sanitized.push(parsed.base);
     } else {
       parsedParts.push(null);
-      sanitized.push(parts[index]);
+      sanitized.push(branch);
     }
   }
   if (!hasPseudo) return null;
   // Validate the whole selector first, so a bad selector still throws.
-  queryAll.call(root, sanitized.join(', '));
+  try {
+    queryAll.call(root, sanitized.length > 0 ? sanitized.join(', ') : '*');
+  } catch (error) {
+    queryAll.call(root, text);
+    throw error;
+  }
   var candidates = queryAll.call(root, '*');
   var found = [];
-  for (var at = 0; at < candidates.length; at++) {
-    var element = candidates[at]!;
-    for (var branch = 0; branch < parts.length; branch++) {
-      var rule = parsedParts[branch];
-      var matched =
-        rule !== null
-          ? previousMatches.call(element, rule!.base) &&
-            pseudoCondition(element as unknown as El, rule!.pseudo, rule!.argument)
-          : previousMatches.call(element, parts[branch]!);
+  for (var candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
+    var element = candidates[candidateIndex] as unknown as El;
+    for (var branchIndex = 0; branchIndex < parts.length; branchIndex++) {
+      var rule = parsedParts[branchIndex] as {
+        base?: string;
+        pseudo?: unknown;
+        argument?: unknown;
+        dynamicPseudo?: boolean;
+      } | null;
+      var matched = false;
+      if (rule !== null && rule.dynamicPseudo === true) {
+        var direct = matchesWithPseudo(element, parts[branchIndex]!);
+        matched = direct === true;
+      } else if (rule !== null) {
+        matched =
+          previousMatches.call(element, rule.base!) &&
+          pseudoCondition(element, rule.pseudo, rule.argument);
+      } else {
+        matched = previousMatches.call(element, parts[branchIndex]!);
+      }
       if (matched) {
         found.push(element);
         break;
