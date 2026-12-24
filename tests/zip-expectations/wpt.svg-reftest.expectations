@@ -42,23 +42,14 @@ skip svg/embedded/image-remove-href-1.svg @wpt.svg-reftest 1 case not rendered: 
 skip svg/embedded/image-remove-href-2.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/embedded/image-remove-href-3.svg @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <image>
 skip svg/extensibility/foreignObject/composited-inside-object.html @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <object>
-skip svg/extensibility/foreignObject/compositing-backface-visibility.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-skip svg/extensibility/foreignObject/filter-repaint.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
+skip svg/extensibility/foreignObject/compositing-backface-visibility.html @wpt.svg-reftest 1 case not rendered: a page holds visible content but paints one color
 skip svg/extensibility/foreignObject/foreign-object-containing-svg-in-svg-in-object.html @wpt.svg-reftest 1 case not rendered: a page holds an element the engine cannot paint: <object>
 fail svg/extensibility/foreignObject/foreign-object-margin-collapsing.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/extensibility/foreignObject/foreign-object-paints-before-rect.html @wpt.svg-reftest the rendered page differs from its reference
-skip svg/extensibility/foreignObject/foreign-object-scale-scroll.html @wpt.svg-reftest 1 case not rendered: both pages paint the same color
-fail svg/extensibility/foreignObject/foreign-object-size.html @wpt.svg-reftest the rendered page differs from its reference
+fail svg/extensibility/foreignObject/foreign-object-scale-scroll.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/foreign-object-visibility-hidden-visible-content.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/extensibility/foreignObject/foreign-object-with-position-under-clip-path.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/isolation-with-html.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/isolation-with-svg.html @wpt.svg-reftest the rendered page differs from its reference
 fail svg/extensibility/foreignObject/masked.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/extensibility/foreignObject/overlapped-positioned-and-will-change-transform-descendant.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/extensibility/foreignObject/position-svg-root-in-foreign-object.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/extensibility/foreignObject/scroll-transform-nested-stacked-children.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/extensibility/foreignObject/stacking-context.html @wpt.svg-reftest the rendered page differs from its reference
-fail svg/extensibility/foreignObject/will-change-in-transformed-foreign-object.html @wpt.svg-reftest the rendered page differs from its reference
 skip svg/geometry/reftests/circle-006.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/geometry/reftests/ellipse-007.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color
 skip svg/geometry/reftests/rect-005.svg @wpt.svg-reftest 1 case not rendered: both pages paint the same color

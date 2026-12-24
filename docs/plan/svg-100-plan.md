@@ -13,14 +13,14 @@ Recorded on 2026-12-24 at pin `3d7a5a5`
 (`docs/conformance/svg.md`, `tests/zip-expectations/wpt.svg.expectations`,
 `tests/zip-expectations/wpt.svg-reftest.expectations`):
 
-- `svg/`: **1,587 scored test files: 1,340 pass, 91 fail, 156 skip,
-  0 not run.** 247 files remain (15.6 % of the area).
+- `svg/`: **1,587 scored test files: 1,349 pass, 84 fail, 154 skip,
+  0 not run.** 238 files remain (15.0 % of the area).
 - Harness (`zip-wpt-harness -- svg`): 844 scored files — 842 pass, 0 fail,
   2 skip. `svg/idlharness.window.js` passes and is outside the test-file
   score.
-- Reftests (`zip-wpt-reftest --filter svg`): 743 scored files — 498 pass,
-  91 fail, 154 skip (the unchanged 2026-12-22 baseline; reftests run only in
-  CI).
+- Reftests (`zip-wpt-reftest --filter svg`): 743 scored files — 507 pass,
+  84 fail, 152 skip (measured in CI on 2026-12-24 for the foreignObject
+  slice).
 - The 513 `svg/import/*-manual.svg` files and the other manual or support
   files are outside the score. They stay skips with a reason; the 2 scored
   skips are recorded in `docs/conformance/gaps.md`.
@@ -174,6 +174,10 @@ filtered reftest in CI, then the whole-area reftest at the end of the phase.
 | 7 | `styling` | 12 | CSS `url()` parameters to SVG (5 fails of 7), `use`-element transitions and DOM mutation (4), `:nth-child(... of class)` invalidation (2), filter render in `srcdoc` frame |
 | 8 | `struct` and `linking` | 10 | conditional processing, `currentScale`, `requiredextensions` on XHTML, `use` with `foreignObject`, `use` inheritance, `use` with `template` and keyframes, descendant combinator, media fragment spatial viewBox, URL-processing fetch properties |
 | 9 | geometry leftovers | 10 | out-of-flow SVG root, outer SVG transform and individual transform properties, `view-transform` with viewBox, `path/property/mpath`, `shapes/pathlength-002`, `text/textpath-shape-001`, `layout` intrinsic size invalidation and min-size |
+
+Row 1 moved 9 reftest files to pass, 7 fail to pass and 2 skips to pass,
+1 skip to a measured failure; its 6 remaining failures are recorded in
+`docs/conformance/gaps.md`.
 
 Rule: a cluster moves at least 5 net files, or its cause is written as a gap
 in `docs/conformance/gaps.md` and the next cluster starts. Update
