@@ -824,3 +824,18 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   are removed from `wpt.css.expectations`; remaining failures are the layout
   computed track files, the two content-sized column resolution files, the
   node-not-connected case and the computed `grid-area` math cases.
+
+- Flex shorthands and parsing in computed style (2026-12-24): the `flex` and
+  `flex-flow` shorthands parse, validate, expand and serialize with their
+  longhands, including the `none` keyword, the grow/shrink and basis order
+  rules, the flex-flow default elision and pending `var()` values. The
+  `flex-basis` longhand validates keywords, non-negative lengths and
+  percentages, `fit-content()` and `stretch()` values, and computes calc()
+  lengths against the element font size. `order` is an integer, the twelve
+  `-webkit-` flex aliases map to their modern names, and CSSOM `cssText`
+  collapses the flex and flex-flow longhands into their shorthands. Focused
+  `css/css-flexbox/parsing` run: 12 of the 14 failing files move to pass
+  (`flex-computed` and `flex-valid` still fail on calc() serialization). The
+  focused `css/css-flexbox/getcomputedstyle` run adds 33 more pass files. The
+  45 passing files are removed from `wpt.css.expectations`; a full row run and
+  the conformance page update stay for the next full baseline.

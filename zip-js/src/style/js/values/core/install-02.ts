@@ -514,6 +514,8 @@ export function installPart2(): void {
     if (/[A-Z]/.test(key)) key = dashedName(key);
     key = canonicalProperty(key.toLowerCase());
     if (isShorthand(key)) {
+      var pendingPosition = find(items, key);
+      if (pendingPosition !== -1) return items[pendingPosition]!.value;
       if (COMPUTED.has(this)) {
         var shorthandElement = declarationElement(this);
         if (shorthandElement !== null) return computedFallbackValue(shorthandElement, key);

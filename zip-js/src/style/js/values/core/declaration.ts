@@ -11,6 +11,7 @@ import {
   canonicalProperty,
   isShorthand,
   prepareAlignmentValue,
+  prepareFlexBasis,
   prepareGapValue,
   setShorthand,
 } from './shorthands';
@@ -188,6 +189,7 @@ var NUMBER_PROPERTIES: Record<string, { integer: boolean; allowAuto: boolean; mi
   'column-count': { integer: true, allowAuto: true, minOne: true },
   'flex-grow': { integer: false, allowAuto: false, minOne: false },
   'flex-shrink': { integer: false, allowAuto: false, minOne: false },
+  order: { integer: true, allowAuto: false, minOne: false },
   orphans: { integer: true, allowAuto: false, minOne: true },
   widows: { integer: true, allowAuto: false, minOne: true },
   'z-index': { integer: true, allowAuto: true, minOne: false },
@@ -367,7 +369,9 @@ export function prepareDeclaration(
   var text = String(raw).trim();
   if (text === '') return text;
   name = canonicalProperty(name);
+  if (/var\(|env\(|attr\(/i.test(text)) return text;
   if (name === 'row-gap' || name === 'column-gap') return prepareGapValue(text);
+  if (name === 'flex-basis') return prepareFlexBasis(text);
   if (isGridLonghand(name)) return prepareGridValue(name, text);
   if (name === 'writing-mode') return writingModeValue(text);
   if (name === 'text-orientation') return textOrientationValue(text);

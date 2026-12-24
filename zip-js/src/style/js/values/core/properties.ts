@@ -25,7 +25,7 @@ export var PROPERTIES = (
   'content-visibility ' +
   'baseline-source baseline-shift column-gap content cursor cx cy d direction display ' +
   'dominant-baseline empty-cells ' +
-  'fill fill-opacity fill-rule filter flex flex-basis ' +
+  'fill fill-opacity fill-rule filter flex flex-basis flex-flow ' +
   'flex-direction flex-grow flex-shrink flex-wrap float flood-color flood-opacity ' +
   'font font-family font-feature-settings font-kerning font-size font-size-adjust ' +
   'font-stretch font-style font-variant font-variant-caps font-variant-east-asian ' +
@@ -231,10 +231,39 @@ export function serialize(items: StyleItem[]): string {
   }
   var gridEmit = gridSkip.length > 0 ? Math.min(...gridSkip) : -1;
   var templateEmit = templateSkip.length > 0 ? Math.min(...templateSkip) : -1;
+  function shorthandGroup(
+    names: string[],
+    shorthand: string,
+  ): { value: string; positions: number[] } | null {
+    var positions: number[] = [];
+    var importance: boolean | null = null;
+    var getter = function (longhand: string): string {
+      var position = find(items, longhand);
+      return position === -1 ? '' : items[position]!.value;
+    };
+    for (var groupIndex = 0; groupIndex < names.length; groupIndex++) {
+      var longhandPosition = find(items, names[groupIndex]!);
+      if (longhandPosition === -1) return null;
+      if (importance === null) importance = items[longhandPosition]!.important;
+      else if (items[longhandPosition]!.important !== importance) return null;
+      positions.push(longhandPosition);
+    }
+    var value = shorthandFromValues(shorthand, getter);
+    if (value === '') return null;
+    return { value: value, positions: positions };
+  }
+  var flexGroup = shorthandGroup(['flex-grow', 'flex-shrink', 'flex-basis'], 'flex');
+  var flowGroup = shorthandGroup(['flex-direction', 'flex-wrap'], 'flex-flow');
+  var flexSkip: number[] = flexGroup === null ? [] : flexGroup.positions;
+  var flowSkip: number[] = flowGroup === null ? [] : flowGroup.positions;
+  var flexEmit = flexSkip.length > 0 ? Math.min(...flexSkip) : -1;
+  var flowEmit = flowSkip.length > 0 ? Math.min(...flowSkip) : -1;
   var parts: string[] = [];
   var emitted = false;
   var emittedGrid = false;
   var emittedTemplate = false;
+  var emittedFlex = false;
+  var emittedFlow = false;
   for (var index = 0; index < items.length; index++) {
     if (gap !== '' && (index === rowPosition || index === columnPosition)) {
       if (!emitted) {
@@ -262,6 +291,32 @@ export function serialize(items: StyleItem[]): string {
           }),
         );
         emittedTemplate = true;
+      }
+      continue;
+    }
+    if (flexSkip.indexOf(index) !== -1) {
+      if (!emittedFlex && index === flexEmit) {
+        parts.push(
+          serializeOne({
+            name: 'flex',
+            value: flexGroup!.value,
+            important: items[index]!.important,
+          }),
+        );
+        emittedFlex = true;
+      }
+      continue;
+    }
+    if (flowSkip.indexOf(index) !== -1) {
+      if (!emittedFlow && index === flowEmit) {
+        parts.push(
+          serializeOne({
+            name: 'flex-flow',
+            value: flowGroup!.value,
+            important: items[index]!.important,
+          }),
+        );
+        emittedFlow = true;
       }
       continue;
     }

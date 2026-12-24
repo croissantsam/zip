@@ -93,6 +93,8 @@ export function installPart3(): void {
         function () {
           var items = itemsOf(this);
           if (isShorthand(key)) {
+            var pendingPosition = find(items, key);
+            if (pendingPosition !== -1) return items[pendingPosition]!.value;
             if (COMPUTED.has(this)) {
               var shorthandElement = declarationElement(this);
               if (shorthandElement !== null) return computedFallbackValue(shorthandElement, key);

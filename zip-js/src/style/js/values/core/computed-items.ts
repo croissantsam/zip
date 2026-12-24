@@ -12,7 +12,7 @@ import {
   SVG_NS,
 } from './state';
 import type { SvgDef } from './state';
-import { fmtNum, normalizeLength } from './normalize-length';
+import { calcExpression, fmtNum, normalizeLength } from './normalize-length';
 import {
   canvasDimension,
   defaultDisplay,
@@ -75,6 +75,75 @@ import {
   shorthandFromValues,
 } from './shorthands';
 import { computeGridTracks } from './grid';
+
+var FLEX_BASIS_COMPUTED_DEF = {
+  kind: 'length',
+  allowUnitlessZero: true,
+  allowPercent: true,
+  nonneg: true,
+  initial: 'auto',
+} as unknown as SvgDef;
+
+// Computes one `flex-basis` length or percentage, including the calc() forms
+// whose zero percentage stays written when a length term is present.
+function computeFlexBasisLength(
+  text: string,
+  ctx: {
+    fontSize: number;
+    rootFontSize: number;
+    viewport: { width: number; height: number };
+    resolvePercent: boolean;
+  },
+): string | null {
+  var lower = text.toLowerCase();
+  if (lower.slice(0, 5) === 'calc(' && text.charAt(text.length - 1) === ')') {
+    var value = calcExpression(text.slice(5, -1), true, ctx);
+    if (value === null || !value.length) return null;
+    var px = value.px!;
+    var pct = value.pct!;
+    if (px < 0) px = 0;
+    if (pct < 0) pct = 0;
+    var hasPercent = text.indexOf('%') !== -1;
+    if (pct !== 0 && px !== 0) return 'calc(' + fmtNum(pct) + '% + ' + fmtNum(px) + 'px)';
+    if (pct !== 0) return fmtNum(pct) + '%';
+    if (hasPercent) return 'calc(0% + ' + fmtNum(px) + 'px)';
+    return fmtNum(px) + 'px';
+  }
+  return normalizeLength(FLEX_BASIS_COMPUTED_DEF, text, 'computed', ctx);
+}
+
+function normalizeFlexBasisComputed(
+  raw: string,
+  ctx: { fontSize: number; rootFontSize: number; viewport: { width: number; height: number } },
+): string | null {
+  var text = raw.trim();
+  var lower = text.toLowerCase();
+  if (text === '') return null;
+  if (
+    lower === 'auto' ||
+    lower === 'content' ||
+    lower === 'min-content' ||
+    lower === 'max-content' ||
+    lower === 'fit-content' ||
+    lower === 'stretch'
+  ) {
+    return lower;
+  }
+  if (/var\(|env\(|attr\(/i.test(lower)) return text;
+  var basisCtx = {
+    fontSize: ctx.fontSize,
+    rootFontSize: ctx.rootFontSize,
+    viewport: ctx.viewport,
+    resolvePercent: false,
+  };
+  var fn = /^(fit-content|stretch)\(([\s\S]*)\)$/i.exec(text);
+  if (fn !== null) {
+    var inner = fn[2]!.trim();
+    var computedInner = computeFlexBasisLength(inner, basisCtx);
+    return computedInner === null ? null : fn[1]!.toLowerCase() + '(' + computedInner + ')';
+  }
+  return computeFlexBasisLength(text, basisCtx);
+}
 
 export function backgroundShorthandColor(raw: unknown): string | null {
   var text = String(raw).trim();
@@ -355,7 +424,11 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     );
     items[zoomPosition]!.value = zoomValue === null ? '1' : zoomValue;
   }
-  if (find(items, 'direction') === -1) {
+  // The `math` root takes `direction: ltr` from its UA defaults, not from its
+  // parent. Other MathML elements inherit the direction of their math box.
+  var isMathRoot =
+    element.namespaceURI === MATHML_NS && String(element.localName || '').toLowerCase() === 'math';
+  if (find(items, 'direction') === -1 && !isMathRoot) {
     var directionParent: Node | null =
       element.assignedSlot !== null && element.assignedSlot !== undefined
         ? element.assignedSlot
@@ -667,6 +740,15 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
   var rootElement = element.ownerDocument && element.ownerDocument.documentElement;
   var preRootFontSize = rootElement ? computedFontSizeFor(rootElement) : 16;
   put(items, 'font-size', fmtNum(preFontSize) + 'px', false);
+  var flexBasisPosition = find(items, 'flex-basis');
+  if (flexBasisPosition !== -1) {
+    var computedFlexBasis = normalizeFlexBasisComputed(String(items[flexBasisPosition]!.value), {
+      fontSize: preFontSize,
+      rootFontSize: preRootFontSize,
+      viewport: { width: globalThis.innerWidth || 1024, height: globalThis.innerHeight || 768 },
+    });
+    if (computedFlexBasis !== null) items[flexBasisPosition]!.value = computedFlexBasis;
+  }
   if (element.namespaceURI === MATHML_NS) {
     var mathTag = String(element.localName || '').toLowerCase();
     if (mathTag !== 'math' && find(items, 'direction') === -1) {
