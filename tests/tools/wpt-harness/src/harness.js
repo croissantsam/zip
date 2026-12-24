@@ -228,6 +228,10 @@
   globalThis.requestAnimationFrame = function (callback) {
     return globalThis.setTimeout(function () {
       advanceClock(16);
+      try {
+        var processAutofocus = windowState(globalThis).processAutofocus;
+        if (typeof processAutofocus === 'function') processAutofocus(globalThis.document);
+      } catch (error) {}
       callback(globalThis.performance.now());
     }, 0);
   };
@@ -3363,28 +3367,8 @@
         }
         try {
           if (windowState(globalThis).dialogShownAny !== true) {
-            var autofocusNodes = document.querySelectorAll('[autofocus]');
-            for (var af = 0; af < autofocusNodes.length; af += 1) {
-              var afNode = autofocusNodes[af];
-              if (afNode.disabled === true) continue;
-              if (afNode.hasAttribute && afNode.hasAttribute('hidden')) continue;
-              var afBlocked = false;
-              var afParent = afNode.parentElement;
-              while (afParent !== null && afParent !== undefined) {
-                if (afParent.hasAttribute && afParent.hasAttribute('inert')) {
-                  afBlocked = true;
-                  break;
-                }
-                if (afParent.localName === 'dialog') {
-                  afBlocked = true;
-                  break;
-                }
-                afParent = afParent.parentElement;
-              }
-              if (afBlocked) continue;
-              if (typeof afNode.focus === 'function') afNode.focus();
-              if (document.activeElement === afNode) break;
-            }
+            var processAutofocus = windowState(globalThis).processAutofocus;
+            if (typeof processAutofocus === 'function') processAutofocus(document);
           }
         } catch (error) {}
         dispatchLifecycle(globalThis, 'pageshow');

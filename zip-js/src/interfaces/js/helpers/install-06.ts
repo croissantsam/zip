@@ -21,6 +21,9 @@ import { isMenuCheckable, menuDefaultChanged } from './menu-items';
 zipHost.__zipFormControlAttributeChanged = function (node: El | null | undefined, name: unknown) {
   if (node === null || typeof node !== 'object' || node.nodeType !== 1) return;
   var attribute = String(name).toLowerCase();
+  if (attribute === 'autofocus' && typeof zipHost.__zipAutofocusAttributeChanged === 'function') {
+    zipHost.__zipAutofocusAttributeChanged(node, plainHas(node, 'autofocus'));
+  }
   if (isMenuCheckable(node) && attribute === 'defaultchecked') {
     menuDefaultChanged(node);
     return;

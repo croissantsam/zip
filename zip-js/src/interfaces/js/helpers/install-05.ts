@@ -257,6 +257,9 @@ zipHost.__zipCopyCloneState = function (source: FormNode | null, copy: FormNode 
 zipHost.__zipFormOwnerReset = function (node: FormNode | null | undefined) {
   resetParserFormOwner(node! as unknown as El);
   if (typeof detailsInserted === 'function') detailsInserted(node! as unknown as El);
+  if (typeof zipHost.__zipAutofocusConnected === 'function') {
+    zipHost.__zipAutofocusConnected(node as unknown as Element);
+  }
   if (node === null || typeof node !== 'object') return;
   var inputs = [];
   if (node.nodeType === 1 && node.localName === 'input') inputs.push(node);
@@ -278,6 +281,9 @@ zipHost.__zipFormOwnerReset = function (node: FormNode | null | undefined) {
 
 zipHost.__zipFormTreeChanged = function (node: FormNode | null | undefined) {
   if (node === null || typeof node !== 'object') return;
+  if (typeof zipHost.__zipAutofocusDisconnected === 'function') {
+    zipHost.__zipAutofocusDisconnected(node as unknown as Element);
+  }
   if (node.nodeType === 1 && node.isConnected !== true) {
     if (node.ownerDocument !== null && node.ownerDocument !== undefined) {
       activeOf(node.ownerDocument);

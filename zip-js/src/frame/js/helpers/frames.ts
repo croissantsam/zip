@@ -334,6 +334,11 @@ export function fire(frame: FrameElement, source: string): void {
     }
     var finishWindowLoad = function () {
       if (window_ !== undefined) {
+        try {
+          if (typeof zipHost.__zipAutofocusRecordTarget === 'function') {
+            zipHost.__zipAutofocusRecordTarget(window_.document);
+          }
+        } catch (error) {}
         // The event belongs to the realm of the frame, so its event target
         // knows it.
         window_.dispatchEvent(new window_.Event('load'));
