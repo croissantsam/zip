@@ -213,7 +213,10 @@ import { host as zipHost } from 'zip:host';
     }
   }
 
-  const host = globalThis as unknown as {
+  // The hook lives on the private host object, so the Rust wrapper cache reads
+  // it without a lookup on the page global, whose named properties walk the
+  // document and create wrappers.
+  const host = zipHost as unknown as {
     __zipGuardDomObject?: (object: object) => void;
   };
   const guarded = new WeakSet<object>();

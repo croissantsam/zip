@@ -53,7 +53,13 @@ pub(crate) fn install_receivers(scope: &mut PinScope<'_, '_>) -> Result<(), Scri
 /// Runs the receiver guard of a new node wrapper or document object, when the
 /// realm already installed its guards.
 pub(crate) fn guard_dom_object(scope: &mut PinScope<'_, '_>, object: Local<'_, Object>) {
-    let Some(hook) = crate::js_modules::lookup(scope, "__zipGuardDomObject") else {
+    let Some(host) = crate::js_modules::host(scope) else {
+        return;
+    };
+    let Some(key) = string(scope, "__zipGuardDomObject") else {
+        return;
+    };
+    let Some(hook) = host.get(scope, key.into()) else {
         return;
     };
     if !hook.is_function() {

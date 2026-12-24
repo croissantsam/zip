@@ -163,13 +163,24 @@ function namedIndexFor(doc: CollectionNode): NamedIndex {
   return built;
 }
 
+// Set while a member check runs. `hasOwnProperty` on a document calls the
+// named property interceptor again, so the nested lookup must answer absent
+// instead of reporting the named elements it finds.
+var MEMBER_CHECKING = false;
+
 // A member of the document or of its prototype chain wins over a named
 // element, and the interceptor fires on each read of those members.
 export function existingMember(object: object, name: unknown): boolean {
   if (typeof name !== 'string') return false;
-  var proto = Object.getPrototypeOf(object) as object | null;
-  if (proto !== null && name in proto) return true;
-  return Object.prototype.hasOwnProperty.call(object, name);
+  if (MEMBER_CHECKING) return false;
+  MEMBER_CHECKING = true;
+  try {
+    var proto = Object.getPrototypeOf(object) as object | null;
+    if (proto !== null && name in proto) return true;
+    return Object.prototype.hasOwnProperty.call(object, name);
+  } finally {
+    MEMBER_CHECKING = false;
+  }
 }
 
 export function documentNamedElements(doc: CollectionNode, name: unknown): CollectionNode[] {
@@ -201,6 +212,9 @@ export function documentNamedCollection(doc: CollectionNode, name: string): obje
   doc: CollectionNode,
   name: unknown,
 ) {
+  if (MEMBER_CHECKING) {
+    return undefined;
+  }
   var elements = documentNamedElements(doc, name);
   if (elements.length === 0) {
     return undefined;
@@ -221,6 +235,9 @@ export function documentNamedCollection(doc: CollectionNode, name: string): obje
   doc: CollectionNode,
   name: unknown,
 ) {
+  if (MEMBER_CHECKING) {
+    return false;
+  }
   return documentNamedElements(doc, name).length > 0;
 };
 (zipHost as unknown as { __zipDocumentNamedKeys: unknown }).__zipDocumentNamedKeys = function (

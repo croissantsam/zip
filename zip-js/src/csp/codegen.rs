@@ -20,14 +20,27 @@ pub(crate) fn eval_script_source(
         let _ = host.set(scope, key.into(), v8::Boolean::new(scope, true).into());
         Some((key, value))
     });
-    let compiled = crate::bindings::string(scope, &text)
-        .and_then(|source| v8::Script::compile(scope, source, None));
+    // A compile error is an exception of the caller, as a throwing run is, so
+    // the script loader reports it to the window `error` event.
+    let try_catch = std::pin::pin!(v8::TryCatch::new(scope));
+    let mut try_catch = try_catch.init();
+    let outcome = {
+        let scope: &mut PinScope<'_, '_> = &mut try_catch;
+        crate::bindings::string(scope, &text)
+            .and_then(|source| v8::Script::compile(scope, source, None))
+            .and_then(|script| script.run(scope))
+    };
     if let Some((key, value)) = previous
         && let Some(host) = host
     {
+        let scope: &mut PinScope<'_, '_> = &mut try_catch;
         let _ = host.set(scope, key.into(), value);
     }
-    if let Some(value) = compiled.and_then(|script| script.run(scope)) {
+    if try_catch.has_caught() {
+        try_catch.rethrow();
+        return;
+    }
+    if let Some(value) = outcome {
         return_value.set(value);
     }
 }
