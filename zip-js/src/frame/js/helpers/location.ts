@@ -66,12 +66,24 @@ export function installLocation(
         ) !== false;
     }
     if (!allowed) return;
+    var oldURL = here.href;
     here = next;
     sync(next);
     windowState(window_)['realmDocumentUrl'] = next.href;
-    try {
-      window_.dispatchEvent(new window_.Event('hashchange'));
-    } catch (error) {}
+    var fireHashChange = function () {
+      try {
+        var event = new window_.Event('hashchange');
+        try {
+          Object.defineProperty(event, 'oldURL', { value: oldURL, configurable: true });
+          Object.defineProperty(event, 'newURL', { value: next.href, configurable: true });
+        } catch (error) {}
+        window_.dispatchEvent(event);
+      } catch (error) {}
+    };
+    // `hashchange` is a task, so a listener added after the assignment of
+    // `location.hash` still hears it.
+    if (typeof setTimeout === 'function') setTimeout(fireHashChange, 0);
+    else fireHashChange();
   }
   function go(value: unknown, kind: string) {
     var base = here.href;

@@ -139,8 +139,10 @@ pub fn closest_with_target(
 
 /// Finds the element that `:target` names in the tree of `node`.
 ///
-/// The fragment matches the `id` attribute exactly, in the tree that holds the
-/// receiver node, so a query in a created document sees that document.
+/// In an HTML document the first `a` element with a `name` attribute that
+/// matches the fragment wins, then the first element with that `id`. The query
+/// runs in the tree that holds the receiver node, so a query in a created
+/// document sees that document.
 fn target_node(document: &Document, node: NodeId, target: Option<&str>) -> Option<NodeId> {
     let id = target?;
     if id.is_empty() {
@@ -157,6 +159,28 @@ fn target_node(document: &Document, node: NodeId, target: Option<&str>) -> Optio
         .is_some_and(|current| current.data().is_document())
     {
         return None;
+    }
+    const XHTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+    for candidate in descendants(document, root) {
+        let Some(element) = document
+            .node(candidate)
+            .and_then(|item| item.data().as_element())
+        else {
+            continue;
+        };
+        if document.element_name(candidate) != Some("a")
+            || element.namespace_uri() != XHTML_NAMESPACE
+        {
+            continue;
+        }
+        let matches_name = element.attributes().iter().any(|attribute| {
+            attribute.namespace().is_none()
+                && attribute.name().eq_ignore_ascii_case("name")
+                && attribute.value() == id
+        });
+        if matches_name {
+            return Some(candidate);
+        }
     }
     document.find_by_id_of(root, id)
 }
