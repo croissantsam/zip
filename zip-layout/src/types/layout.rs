@@ -237,6 +237,16 @@ impl Layout {
         &self.image_urls
     }
 
+    /// Registers one image URL for painters that look up an image by name.
+    ///
+    /// A variant key such as an SVG image size and fit setting is not in the
+    /// document, so a host adds it before it paints the shapes that use it.
+    pub fn register_image_url(&mut self, url: &str) {
+        if !self.image_urls.iter().any(|existing| existing == url) {
+            self.image_urls.push(url.to_owned());
+        }
+    }
+
     /// Returns the height of the page content in CSS pixels, at least the
     /// viewport height and rounded up to a whole pixel.
     ///

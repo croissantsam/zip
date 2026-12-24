@@ -541,6 +541,7 @@ fn image_targets(layout: &mut Layout, scale: f32) -> Vec<ImageTarget> {
         })
         .collect();
     let mut seen: HashMap<String, ()> = HashMap::new();
+    let mut registered: Vec<String> = Vec::new();
     for shape in layout.svg_shapes_mut() {
         let Some(image) = &mut shape.image else {
             continue;
@@ -563,6 +564,7 @@ fn image_targets(layout: &mut Layout, scale: f32) -> Vec<ImageTarget> {
         let lookup = format!("{url}#{width}x{height}@{preserve}");
         image.url = lookup.clone();
         if seen.insert(lookup.clone(), ()).is_none() {
+            registered.push(lookup.clone());
             out.push(ImageTarget {
                 url,
                 lookup,
@@ -571,6 +573,11 @@ fn image_targets(layout: &mut Layout, scale: f32) -> Vec<ImageTarget> {
                 preserve: Some(preserve),
             });
         }
+    }
+    // The painter finds an embedded image by its variant key in the image URL
+    // list, so register every key that a shape now names.
+    for lookup in registered {
+        layout.register_image_url(&lookup);
     }
     out
 }
