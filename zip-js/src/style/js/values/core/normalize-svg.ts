@@ -84,13 +84,14 @@ export function parseTransformList(text: unknown, mode: string): string | null {
         var rotateRadians = (computedDegrees * Math.PI) / 180;
         var rotateCos = fmtNum(Math.cos(rotateRadians));
         var rotateSin = fmtNum(Math.sin(rotateRadians));
+        var rotateNegSin = fmtNum(-Math.sin(rotateRadians));
         return (
           'matrix(' +
           rotateCos +
           ', ' +
           rotateSin +
-          ', -' +
-          rotateSin +
+          ', ' +
+          rotateNegSin +
           ', ' +
           rotateCos +
           ', 0, 0)'

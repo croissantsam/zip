@@ -6174,7 +6174,6 @@ fail css/css-values/attr-security-transition.html @wpt.css 1 tests, 0 passed, 1 
 fail css/css-values/attr-security.html @wpt.css 22 tests, 21 passed, 1 failed, 0 timed out, 0.2s
 fail css/css-values/attr-serialization.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s
 fail css/css-values/attr-universal-selector.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s
-fail css/css-values/calc-angle-values.html @wpt.css 27 tests, 0 passed, 27 failed, 0 timed out, 0.3s
 fail css/css-values/calc-background-position-002.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail css/css-values/calc-background-position-003.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.1s
 fail css/css-values/calc-in-color-001.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.1s

@@ -1006,3 +1006,10 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   resolving math. `css/css-values/calc-nesting.html` (8/8) and
   `calc-nesting-002.html` (12/12) pass whole and their recorded lines are
   removed from `wpt.css.expectations`.
+
+- Negative sine in computed `rotate()` (2026-12-24): the computed matrix
+  formats the negated sine with `fmtNum` instead of prefixing `-` to an
+  already negative value, so angle `calc()` cases with a negative sine no
+  longer produce `--...` and `NaN`. `css/css-values/calc-angle-values.html`
+  passes whole (27/27) and its recorded line is removed from
+  `wpt.css.expectations`.
