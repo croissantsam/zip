@@ -156,6 +156,8 @@ var SIZE_PROPERTIES: Record<
   string,
   { allowAuto: boolean; allowNone: boolean; allowBox: boolean; allowAvailable: boolean }
 > = {
+  width: { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: true },
+  height: { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: true },
   'block-size': { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: false },
   'inline-size': { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: false },
   'min-block-size': { allowAuto: true, allowNone: false, allowBox: false, allowAvailable: false },

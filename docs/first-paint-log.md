@@ -860,3 +860,8 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `calc()` to a rounded integer. `css/css-values/calc-numbers.html` (12/12)
   and `css/css-values/calc-integer.html` (7/7) pass whole and their two
   lines are removed from `wpt.css.expectations`.
+
+- Validate HTML width and height values (2026-12-24): `width` and `height`
+  now check their grammar like the other size properties, so invalid `calc()`
+  and `round()` values are rejected. `css/css-values/calc-invalid-parsing.html`
+  passes all 6 tests and its line is removed from `wpt.css.expectations`.
