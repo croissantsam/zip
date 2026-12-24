@@ -88,6 +88,24 @@ const MOVE: &str = r#"
     if (node === child) {
       return;
     }
+    // An option keeps the selectedness it had before the move. Writing the
+    // current value back marks it as set by the page, so it survives leaving
+    // its select, as the selectedness update of the HTML standard says.
+    if (node.nodeType === 1 && typeof node.localName === 'string') {
+      var options =
+        node.localName === 'option'
+          ? [node]
+          : typeof node.querySelectorAll === 'function'
+            ? node.querySelectorAll('option')
+            : [];
+      for (var optionIndex = 0; optionIndex < options.length; optionIndex += 1) {
+        var option = options[optionIndex];
+        if (option !== null && typeof option === 'object' && typeof option.selected === 'boolean') {
+          var wasSelected = option.selected;
+          option.selected = wasSelected;
+        }
+      }
+    }
     var parent = node.parentNode;
     // A move keeps the nonce of the node, while the insertion at its end
     // hides it. Save both the IDL value and the content attribute, because
