@@ -185,6 +185,20 @@ function evaluate(
       if (token.word === 'nan') return { kind: 'number', value: NaN };
       if (!isOp(peek(), '(')) return null;
       position++;
+      var word = token.word;
+      var roundStrategy = 'nearest';
+      if (word === 'round' && peek() !== undefined && peek()!.type === 'word') {
+        var strategyWord = (peek() as { type: 'word'; word: string }).word;
+        if (
+          strategyWord === 'nearest' ||
+          strategyWord === 'up' ||
+          strategyWord === 'down' ||
+          strategyWord === 'to-zero'
+        ) {
+          roundStrategy = strategyWord;
+          position++;
+        }
+      }
       var args: Quantity[] = [];
       if (!isOp(peek(), ')')) {
         for (;;) {
@@ -200,7 +214,6 @@ function evaluate(
       }
       if (!isOp(peek(), ')')) return null;
       position++;
-      var word = token.word;
       if (word === 'sibling-index') return { kind: 'number', value: siblingIndex };
       if (word === 'calc') return args.length === 1 ? args[0]! : null;
       if (word === 'abs' && args.length === 1) {
@@ -230,6 +243,38 @@ function evaluate(
         if (args[0]!.kind !== args[1]!.kind || args[0]!.kind !== args[2]!.kind) return null;
         var clamped = Math.max(args[0]!.value, Math.min(args[1]!.value, args[2]!.value));
         return { kind: args[0]!.kind, value: clamped };
+      }
+      if (word === 'round' && (args.length === 1 || args.length === 2)) {
+        if (args[0]!.kind !== 'number') return null;
+        var roundValue = args[0]!.value;
+        var roundStep = args.length === 2 ? args[1]!.value : 1;
+        if (args.length === 2 && args[1]!.kind !== 'number') return null;
+        if (roundStep === 0 || isNaN(roundValue) || isNaN(roundStep)) {
+          return { kind: 'number', value: NaN };
+        }
+        var quotient = roundValue / roundStep;
+        var roundedQuotient =
+          roundStrategy === 'up'
+            ? Math.ceil(quotient)
+            : roundStrategy === 'down'
+              ? Math.floor(quotient)
+              : roundStrategy === 'to-zero'
+                ? Math.trunc(quotient)
+                : Math.round(quotient);
+        return { kind: 'number', value: roundedQuotient * roundStep };
+      }
+      if ((word === 'mod' || word === 'rem') && args.length === 2) {
+        if (args[0]!.kind !== args[1]!.kind) return null;
+        var dividend = args[0]!.value;
+        var divisor = args[1]!.value;
+        if (divisor === 0 || isNaN(dividend) || isNaN(divisor)) {
+          return { kind: args[0]!.kind, value: NaN };
+        }
+        var modValue =
+          word === 'mod'
+            ? dividend - divisor * Math.floor(dividend / divisor)
+            : dividend - divisor * Math.trunc(dividend / divisor);
+        return { kind: args[0]!.kind, value: modValue };
       }
       return null;
     }
@@ -274,6 +319,13 @@ function evaluate(
   var result = sum();
   if (result === null || position !== tokens.length) return null;
   return result;
+}
+
+export function formatMathNumber(value: number): string {
+  if (isNaN(value)) return 'NaN';
+  if (value === Infinity) return 'infinity';
+  if (value === -Infinity) return '-infinity';
+  return fmtNum(value);
 }
 
 // Evaluates one math function argument to a CSS number, including `abs()`

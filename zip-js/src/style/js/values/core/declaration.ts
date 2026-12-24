@@ -3,6 +3,7 @@ import { normalizeSvgSpecified } from './normalize-svg';
 import { normalizeColor } from './normalize-color';
 import { calcExpression, lengthFactor, normalizeLength } from './normalize-length';
 import { canonicalMathFunction } from './math-canonical';
+import { evaluateMathNumberText, formatMathNumber } from './zoom-value';
 import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
@@ -374,6 +375,13 @@ function checkOpacity(text: string): string | null {
   var lower = text.toLowerCase();
   if (WIDE_KEYWORDS[lower] === true) return lower;
   if (/var\(|env\(|attr\(/.test(lower)) return text;
+  if (
+    /^(?:round|mod|rem)\(/i.test(lower) ||
+    (lower.slice(0, 5) === 'calc(' && /(?:round|mod|rem)\(/i.test(lower))
+  ) {
+    var opacityMath = evaluateMathNumberText(text, { fontSize: 16 });
+    return opacityMath === null ? null : 'calc(' + formatMathNumber(opacityMath) + ')';
+  }
   if (MATH_FUNCTION.test(lower)) {
     if (!balanced(lower)) return null;
     var type = mathType(lower);

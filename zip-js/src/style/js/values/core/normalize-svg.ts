@@ -2,7 +2,7 @@ import { host as zipHost } from 'zip:host';
 import { LENGTH_FACTORS, SVG_DEFS } from './state';
 import type { SvgDef } from './state';
 import { fmtNum, normalizeLength } from './normalize-length';
-import { evaluateMathNumberText } from './zoom-value';
+import { evaluateMathNumberText, formatMathNumber } from './zoom-value';
 import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
 import {
   normalizeAlpha,
@@ -54,20 +54,15 @@ export function parseTransformList(text: unknown, mode: string): string | null {
   if (source === '' || source.toLowerCase() === 'none') {
     return mode === 'computed' ? 'none' : 'none';
   }
-  if (mode !== 'computed') {
-    var scaleMath = /^scale\(\s*([\s\S]*?)\s*\)$/i.exec(source);
-    if (scaleMath !== null && /(?:^|[(\s,])(?:calc|abs|sign)\(/i.test(scaleMath[1]!)) {
-      var scaleValue = evaluateMathNumberText(scaleMath[1]!, { fontSize: 16 });
-      if (scaleValue !== null) {
-        var scaleText = isNaN(scaleValue)
-          ? 'NaN'
-          : scaleValue === Infinity
-            ? 'infinity'
-            : scaleValue === -Infinity
-              ? '-infinity'
-              : fmtNum(scaleValue);
-        return 'scale(calc(' + scaleText + '))';
+  var scaleMath = /^scale\(\s*([\s\S]*?)\s*\)$/i.exec(source);
+  if (scaleMath !== null && /(?:^|[(\s,])(?:calc|abs|sign|round|mod|rem)\(/i.test(scaleMath[1]!)) {
+    var scaleValue = evaluateMathNumberText(scaleMath[1]!, { fontSize: 16 });
+    if (scaleValue !== null) {
+      if (mode === 'computed') {
+        var scaleMatrix = fmtNum(isNaN(scaleValue) ? 0 : scaleValue);
+        return 'matrix(' + scaleMatrix + ', 0, 0, ' + scaleMatrix + ', 0, 0)';
       }
+      return 'scale(calc(' + formatMathNumber(scaleValue) + '))';
     }
   }
   var pattern = /([A-Za-z]+)\s*\(([^)]*)\)/g;

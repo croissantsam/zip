@@ -882,3 +882,10 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   `column-count`, `orphans` and `widows` compute their `calc()` to a positive
   integer. `css/css-values/calc-complex-unresolved-serialize.html` passes
   all 12 tests and its line is removed from `wpt.css.expectations`.
+
+- Math round(), mod() and rem() serialization (2026-12-24): the shared math
+  evaluator accepts `round()` with its strategies, `mod()` and `rem()`, and
+  `NaN` as a number type. `opacity` validates and computes these math
+  functions, and `transform: scale()` computes them to a matrix on HTML
+  elements. `css/css-values/round-mod-rem-serialize.html` passes all 24
+  tests and its line is removed from `wpt.css.expectations`.

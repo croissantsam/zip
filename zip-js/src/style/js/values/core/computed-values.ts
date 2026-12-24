@@ -15,6 +15,7 @@ import {
   normalizeDasharray,
 } from './normalize-color';
 import { normalizeSvgSpecified, parseTransformList } from './normalize-svg';
+import { evaluateMathNumberText } from './zoom-value';
 import { find, put } from './properties';
 import {
   elementHasAnimations,
@@ -690,7 +691,20 @@ export function computedSvgValue(
   }
   if (def.kind === 'alpha') {
     var alphaText = specified.trim();
-    if (/^calc\(/i.test(alphaText) && alphaText.charAt(alphaText.length - 1) === ')') {
+    if (
+      /^(?:calc|abs|sign|round|mod|rem|min|max|clamp)\(/i.test(alphaText) &&
+      alphaText.charAt(alphaText.length - 1) === ')'
+    ) {
+      var alphaMath = evaluateMathNumberText(alphaText, {
+        fontSize: ctx.fontSize ?? 16,
+        rootFontSize: ctx.rootFontSize,
+        viewport: ctx.viewport,
+        resolvePercent: ctx.resolvePercent,
+      });
+      if (alphaMath !== null) {
+        if (isNaN(alphaMath)) return '0';
+        return fmtNum(Math.min(1, Math.max(0, alphaMath)));
+      }
       var alphaCalc = calcExpression(alphaText.slice(5, -1), true, {
         fontSize: ctx.fontSize ?? 16,
         rootFontSize: ctx.rootFontSize,

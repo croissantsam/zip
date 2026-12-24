@@ -13,6 +13,7 @@ import {
 } from './state';
 import type { SvgDef } from './state';
 import { calcExpression, fmtNum, normalizeLength } from './normalize-length';
+import { parseTransformList } from './normalize-svg';
 import {
   canvasDimension,
   defaultDisplay,
@@ -1064,6 +1065,11 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       markerValue = items[markerStart]!.value;
     }
     put(items, 'marker', markerValue, false);
+  }
+  var transformPosition = find(items, 'transform');
+  if (transformPosition !== -1 && element.namespaceURI !== SVG_NS) {
+    var computedTransform = parseTransformList(items[transformPosition]!.value, 'computed');
+    if (computedTransform !== null) items[transformPosition]!.value = computedTransform;
   }
   var resolvedBgImage = find(items, 'background-image');
   if (resolvedBgImage !== -1) {

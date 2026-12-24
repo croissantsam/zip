@@ -344,6 +344,8 @@ function expressionType(inner: string): string | null {
         else if (unit === '%') factorType = 'percentage';
         else if (lengthFactor(unit, { fontSize: 16 }) !== null) factorType = 'length';
         else factorType = null;
+      } else if (/^(?:nan|infinity)$/i.test(factor)) {
+        factorType = 'number';
       } else if (factor.charAt(0) === '(' && factor.charAt(factor.length - 1) === ')') {
         factorType = expressionType(factor.slice(1, -1));
       } else {
