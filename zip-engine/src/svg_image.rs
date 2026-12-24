@@ -93,10 +93,13 @@ pub(crate) fn decode_svg_image(
         .map(|(_, fragment)| percent_decode(fragment))
         .unwrap_or_default();
     let effects = apply_fragment(&mut document, root, &fragment);
-    if let Some(preserve) = preserve
-        && target.is_some()
-    {
-        set_attr(&mut document, root, "preserveAspectRatio", preserve);
+    // An `<image>` element treats the referenced SVG root's
+    // `preserveAspectRatio` as `none`: the element's own value fits the
+    // intrinsic size into the image rectangle below. A plain `<img>` keeps the
+    // root value.
+    let image_preserve = preserve.filter(|_| target.is_some() && effects.crop.is_none());
+    if image_preserve.is_some() {
+        set_attr(&mut document, root, "preserveAspectRatio", "none");
     }
     let crop = effects.crop;
     substitute_env(&mut document, &effects.params);
@@ -122,14 +125,24 @@ pub(crate) fn decode_svg_image(
 
     let render_width = target.map_or(width, |(width, _)| width).max(1);
     let render_height = target.map_or(height, |(_, height)| height).max(1);
+    let (place_x, place_y, fit_width, fit_height) = match (image_preserve, target) {
+        (Some(preserve), Some((target_width, target_height))) => fit_preserve(
+            width as f32,
+            height as f32,
+            target_width as f32,
+            target_height as f32,
+            preserve,
+        ),
+        _ => (0, 0, render_width, render_height),
+    };
     if target.is_some() && crop.is_none() {
-        set_attr(&mut document, root, "width", &render_width.to_string());
-        set_attr(&mut document, root, "height", &render_height.to_string());
+        set_attr(&mut document, root, "width", &fit_width.to_string());
+        set_attr(&mut document, root, "height", &fit_height.to_string());
     }
     let render_size = if crop.is_some() {
         (width.max(1), height.max(1))
     } else {
-        (render_width, render_height)
+        (fit_width.max(1), fit_height.max(1))
     };
     let viewport = ViewportSize::new(render_size.0, render_size.1);
     let fonts = zip_layout::FontSet::new();
@@ -145,6 +158,12 @@ pub(crate) fn decode_svg_image(
         &animations,
     );
     let image = zip_paint::paint_svg_image(&layout, viewport)?;
+    let image = match (image_preserve, target) {
+        (Some(_), Some((target_width, target_height))) => {
+            place_image(&image, target_width, target_height, place_x, place_y)
+        }
+        _ => image,
+    };
     match crop {
         Some(crop) => Some(crop_image(
             &image,
@@ -156,6 +175,109 @@ pub(crate) fn decode_svg_image(
         )),
         None => Some(image),
     }
+}
+
+/// Fits an intrinsic image size into a target rectangle with `preserveAspectRatio`.
+///
+/// Returns the offset and the painted size in whole pixels.
+fn fit_preserve(
+    width: f32,
+    height: f32,
+    target_width: f32,
+    target_height: f32,
+    preserve: &str,
+) -> (u32, u32, u32, u32) {
+    let target_width = target_width.max(1.0).round() as u32;
+    let target_height = target_height.max(1.0).round() as u32;
+    // 0 is Min, 1 is Mid and 2 is Max on each axis.
+    let mut align_x = 1_u8;
+    let mut align_y = 1_u8;
+    let mut slice = false;
+    let mut none = false;
+    for token in preserve.split_whitespace() {
+        let token = token.to_ascii_lowercase();
+        match token.as_str() {
+            "defer" => {}
+            "none" => none = true,
+            "meet" => slice = false,
+            "slice" => slice = true,
+            "xminymin" | "xmidymin" | "xmaxymin" | "xminymid" | "xmidymid" | "xmaxymid"
+            | "xminymax" | "xmidymax" | "xmaxymax" => {
+                align_x = match &token[..4] {
+                    "xmin" => 0,
+                    "xmax" => 2,
+                    _ => 1,
+                };
+                align_y = match &token[4..] {
+                    "ymin" => 0,
+                    "ymax" => 2,
+                    _ => 1,
+                };
+            }
+            _ => {}
+        }
+    }
+    if none || width <= 0.0 || height <= 0.0 {
+        return (0, 0, target_width, target_height);
+    }
+    let scale_x = target_width as f32 / width;
+    let scale_y = target_height as f32 / height;
+    let scale = if slice {
+        scale_x.max(scale_y)
+    } else {
+        scale_x.min(scale_y)
+    };
+    let draw_width = (width * scale).round().max(1.0) as u32;
+    let draw_height = (height * scale).round().max(1.0) as u32;
+    let offset_x = match align_x {
+        0 => 0,
+        2 => target_width.saturating_sub(draw_width),
+        _ => target_width.saturating_sub(draw_width) / 2,
+    };
+    let offset_y = match align_y {
+        0 => 0,
+        2 => target_height.saturating_sub(draw_height),
+        _ => target_height.saturating_sub(draw_height) / 2,
+    };
+    (offset_x, offset_y, draw_width, draw_height)
+}
+
+/// Places one rendered image into a transparent canvas of the target size.
+///
+/// Pixels outside the target stay transparent, so a `slice` fit is clipped.
+fn place_image(
+    image: &RgbaImage,
+    target_width: u32,
+    target_height: u32,
+    offset_x: u32,
+    offset_y: u32,
+) -> RgbaImage {
+    if image.width() == target_width
+        && image.height() == target_height
+        && offset_x == 0
+        && offset_y == 0
+    {
+        return image.clone();
+    }
+    let Some(mut canvas) = RgbaImage::filled(target_width, target_height, [0, 0, 0, 0]) else {
+        return image.clone();
+    };
+    for y in 0..image.height() {
+        let target_y = y.saturating_add(offset_y);
+        if target_y >= target_height {
+            break;
+        }
+        for x in 0..image.width() {
+            let target_x = x.saturating_add(offset_x);
+            if target_x >= target_width {
+                break;
+            }
+            if let Some(pixel) = image.pixel(x, y) {
+                canvas.set_pixel(target_x, target_y, pixel);
+            }
+        }
+    }
+    canvas
 }
 
 /// Computes the animated values of one SVG image at a fixed timeline time.

@@ -352,7 +352,11 @@ impl Page {
                     loaded = bytes;
                     loaded.as_slice()
                 };
-                let key = format!("s:{url}#{:016x}@{width}x{height}", content_hash(bytes));
+                let preserve_key = preserve.as_deref().unwrap_or("");
+                let key = format!(
+                    "s:{url}#{:016x}@{width}x{height}@{preserve_key}",
+                    content_hash(bytes)
+                );
                 if let Some(cached) = self.image_cache.borrow().get(&key) {
                     images.insert(url, cached);
                     continue;
