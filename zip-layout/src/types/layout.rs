@@ -225,6 +225,12 @@ impl Layout {
         &self.svg
     }
 
+    /// Returns the SVG shapes of the layout so the caller can rewrite the
+    /// image URL of a shape to the key of its decoded variant.
+    pub fn svg_shapes_mut(&mut self) -> &mut [SvgShape] {
+        &mut self.svg
+    }
+
     /// Returns the URLs of the images the layout reserved indices for.
     #[must_use]
     pub fn image_urls(&self) -> &[String] {
