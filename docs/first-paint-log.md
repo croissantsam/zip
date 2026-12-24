@@ -851,3 +851,12 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   now passes its 30 files whole (0 fail), and the focused
   `css/css-flexbox/getcomputedstyle` run stays at 67 pass and 9 fail. The two
   last parsing lines are removed from `wpt.css.expectations`.
+
+- Numeric calc() for opacity, tab-size and z-index (2026-12-24): `opacity`
+  and `tab-size` validate their values and computed `calc()` results;
+  `opacity` resolves numeric and percentage `calc()` values and clamps them
+  to 0..1, `tab-size` resolves number and length `calc()` values with clamp
+  at 0 and rejects mixed or percentage sums, and `z-index` evaluates its
+  `calc()` to a rounded integer. `css/css-values/calc-numbers.html` (12/12)
+  and `css/css-values/calc-integer.html` (7/7) pass whole and their two
+  lines are removed from `wpt.css.expectations`.

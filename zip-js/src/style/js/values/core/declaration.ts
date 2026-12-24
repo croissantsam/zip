@@ -1,7 +1,7 @@
 import { DECLS, ELEMENTS, RULE_DECLS, RULE_DECL_RULES, SVG_DEFS, SVG_NS } from './state';
 import { normalizeSvgSpecified } from './normalize-svg';
 import { normalizeColor } from './normalize-color';
-import { normalizeLength } from './normalize-length';
+import { calcExpression, lengthFactor, normalizeLength } from './normalize-length';
 import { find, put, toUnsignedLong } from './properties';
 import type { StyleItem } from './computed-values';
 import { itemsOf } from './computed-items';
@@ -11,6 +11,7 @@ import {
   canonicalProperty,
   isShorthand,
   prepareAlignmentValue,
+  mathType,
   prepareFlexBasis,
   prepareGapValue,
   setShorthand,
@@ -349,6 +350,43 @@ function checkNumber(name: string, text: string): string | null | undefined {
   return isFinite(parsed) ? String(parsed) : null;
 }
 
+// `opacity` takes a number or percentage, and a `calc()` of one of those.
+function checkOpacity(text: string): string | null {
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/.test(lower)) return text;
+  if (MATH_FUNCTION.test(lower)) {
+    if (!balanced(lower)) return null;
+    var type = mathType(lower);
+    return type === 'number' || type === 'percentage' ? text : null;
+  }
+  if (!/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/i.test(lower)) return null;
+  return text;
+}
+
+// `tab-size` takes a non-negative number or length, and a `calc()` of one of
+// those. A percentage and a mixed sum are invalid.
+function checkTabSize(text: string): string | null {
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/.test(lower)) return text;
+  if (lower.slice(0, 5) === 'calc(' && text.charAt(text.length - 1) === ')') {
+    if (!balanced(lower)) return null;
+    var tabExpr = calcExpression(text.slice(5, -1), true, { fontSize: 16 });
+    if (tabExpr === null) return null;
+    if (!tabExpr.length) return text;
+    return tabExpr.px === 0 && tabExpr.pct !== 0 ? null : text;
+  }
+  var match = /^([+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(%?|[a-z]*)$/i.exec(lower);
+  if (match === null) return null;
+  var number = Number(match[1]);
+  if (!isFinite(number) || number < 0) return null;
+  var unit = match[2]!;
+  if (unit === '%') return null;
+  if (unit !== '' && lengthFactor(unit, { fontSize: 16 }) === null) return null;
+  return text;
+}
+
 // `zoom` takes `normal`, a non-negative number or a non-negative percentage.
 // Negative values and other keywords are invalid.
 function checkZoom(text: string): string | null {
@@ -393,6 +431,8 @@ export function prepareDeclaration(
     return mathKeyword === 'normal' || mathKeyword === 'compact' ? mathKeyword : null;
   }
   if (name === 'zoom') return checkZoom(text);
+  if (name === 'opacity') return checkOpacity(text);
+  if (name === 'tab-size') return checkTabSize(text);
   if (name === 'math-depth') {
     var depthText = text.toLowerCase();
     if (depthText === 'auto-add') return depthText;

@@ -6193,7 +6193,6 @@ fail css/css-values/calc-infinity-nan-serialize-length.html @wpt.css 41 tests, 0
 fail css/css-values/calc-infinity-nan-serialize-number.html @wpt.css 31 tests, 3 passed, 28 failed, 0 timed out, 0.3s
 fail css/css-values/calc-infinity-nan-serialize-resolution.html @wpt.css 29 tests, 0 passed, 29 failed, 0 timed out, 0.4s
 fail css/css-values/calc-infinity-nan-serialize-time.html @wpt.css 29 tests, 0 passed, 29 failed, 0 timed out, 0.3s
-fail css/css-values/calc-integer.html @wpt.css 7 tests, 0 passed, 7 failed, 0 timed out, 0.2s
 fail css/css-values/calc-invalid-parsing.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail css/css-values/calc-letter-spacing.html @wpt.css 6 tests, 0 passed, 6 failed, 0 timed out, 0.2s
 fail css/css-values/calc-linear-radial-conic-gradient-001.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.2s
@@ -6202,7 +6201,6 @@ fail css/css-values/calc-mix-invalid.tentative.html @wpt.css not triaged
 fail css/css-values/calc-mix-serialize.tentative.html @wpt.css 128 tests, 10 passed, 118 failed, 0 timed out, 0.5s
 fail css/css-values/calc-nesting-002.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/css-values/calc-nesting.html @wpt.css 8 tests, 0 passed, 8 failed, 0 timed out, 0.1s
-fail css/css-values/calc-numbers.html @wpt.css 12 tests, 0 passed, 12 failed, 0 timed out, 0.2s
 fail css/css-values/calc-percentage-in-number-functions.html @wpt.css 21 tests, 0 passed, 21 failed, 0 timed out, 0.2s
 fail css/css-values/calc-percentage-position.html @wpt.css 8 tests, 6 passed, 2 failed, 0 timed out, 0.2s
 fail css/css-values/calc-rgb-percent-001.html @wpt.css 1 tests, 0 passed, 1 failed, 0 timed out, 0.2s

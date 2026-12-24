@@ -3,7 +3,7 @@
 // `letter-spacing` and `tab-size`. `lh` and `rlh` read the element and root
 // line heights; `inherit` and `initial` resolve through `parentValue`.
 
-import { fmtNum, normalizeLength } from './normalize-length';
+import { calcExpression, fmtNum, normalizeLength } from './normalize-length';
 import { find, put } from './properties';
 import type { SvgDef } from './state';
 import { lineHeightPx } from './computed-values';
@@ -102,13 +102,19 @@ export function computedTextLengths(
       if (/^[+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(lowerTab)) {
         put(items, 'tab-size', fmtNum(Number(lowerTab)), false);
       } else {
-        var tabLength = normalizeLength(
-          { kind: 'length', initial: '8', allowUnitlessZero: true },
-          tabRaw,
-          'computed',
-          textCtx,
-        );
-        if (tabLength !== null) put(items, 'tab-size', tabLength, false);
+        var tabCalc = /^calc\(([\s\S]*)\)$/i.exec(lowerTab);
+        var tabValue = tabCalc === null ? null : calcExpression(tabCalc[1]!, true, textCtx);
+        if (tabValue !== null && !tabValue.length) {
+          put(items, 'tab-size', fmtNum(Math.max(0, tabValue.num!)), false);
+        } else {
+          var tabLength = normalizeLength(
+            { kind: 'length', initial: '8', allowUnitlessZero: true },
+            tabRaw,
+            'computed',
+            textCtx,
+          );
+          if (tabLength !== null) put(items, 'tab-size', tabLength, false);
+        }
       }
     }
   }

@@ -762,6 +762,16 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
     );
     if (computedFlexBasis !== null) items[flexBasisPosition]!.value = computedFlexBasis;
   }
+  var zIndexPosition = find(items, 'z-index');
+  if (zIndexPosition !== -1) {
+    var zIndexRaw = String(items[zIndexPosition]!.value).trim();
+    if (/^calc\(/i.test(zIndexRaw)) {
+      var zIndexValue = evaluateCalcNumber(zIndexRaw, flexCtx, element);
+      if (zIndexValue !== null) {
+        items[zIndexPosition]!.value = String(Math.round(zIndexValue));
+      }
+    }
+  }
   var flexNumberNames = ['flex-grow', 'flex-shrink'];
   for (var flexNumberIndex = 0; flexNumberIndex < flexNumberNames.length; flexNumberIndex++) {
     var flexNumberName = flexNumberNames[flexNumberIndex]!;

@@ -1,7 +1,13 @@
 import { host as zipHost } from 'zip:host';
 import { CMS_KEYWORDS, COLOR_NAMES, LENGTH_FACTORS, MATHML_NS, S, SVG_DEFS, SVG_NS } from './state';
 import type { SvgDef } from './state';
-import { fmtNum, lengthFactor, normalizeLength, numericToken } from './normalize-length';
+import {
+  calcExpression,
+  fmtNum,
+  lengthFactor,
+  normalizeLength,
+  numericToken,
+} from './normalize-length';
 import {
   namedColorToRgb,
   normalizeAlpha,
@@ -682,7 +688,26 @@ export function computedSvgValue(
     }
     return normalizeLength(def, specified, 'computed', ctx) as string;
   }
-  if (def.kind === 'alpha') return normalizeAlpha(specified, 'computed') as string;
+  if (def.kind === 'alpha') {
+    var alphaText = specified.trim();
+    if (/^calc\(/i.test(alphaText) && alphaText.charAt(alphaText.length - 1) === ')') {
+      var alphaCalc = calcExpression(alphaText.slice(5, -1), true, {
+        fontSize: ctx.fontSize ?? 16,
+        rootFontSize: ctx.rootFontSize,
+        viewport: ctx.viewport,
+        resolvePercent: ctx.resolvePercent,
+      });
+      var alphaNumber: number | null = null;
+      if (alphaCalc !== null) {
+        if (!alphaCalc.length) alphaNumber = alphaCalc.num!;
+        else if (alphaCalc.px === 0 && alphaCalc.pct !== 0) alphaNumber = alphaCalc.pct! / 100;
+      }
+      if (alphaNumber !== null && isFinite(alphaNumber)) {
+        return fmtNum(Math.min(1, Math.max(0, alphaNumber)));
+      }
+    }
+    return normalizeAlpha(specified, 'computed') as string;
+  }
   if (def.kind === 'spacing') {
     return normalizeSvgSpecified(name, specified, 'computed') as string;
   }

@@ -57,7 +57,9 @@ Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
   validation and the `-webkit-` flex aliases in `css/css-flexbox/parsing` and
   `css/css-flexbox/getcomputedstyle`, plus canonical `calc()` serialization
   and numeric/length `calc()` evaluation for flex (parsing scope now passes
-  whole). Start the next step from the queue, not from those done.
+  whole), and numeric `calc()` evaluation for `opacity`, `tab-size` and
+  `z-index` (`calc-numbers` and `calc-integer` pass whole). Start the next
+  step from the queue, not from those done.
 - The computed-style harness work (writing modes, logical sizes, initials,
   align parsing) lives in `zip-js/src/style/js/values/core/`, not in
   `zip-style`. Check `docs/first-paint-log.md` and `git log` before editing:

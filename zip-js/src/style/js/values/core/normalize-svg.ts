@@ -149,7 +149,13 @@ export function normalizeSvgSpecified(name: string, raw: unknown, mode: string):
   var ctx = { fontSize: 16 };
   if (def.kind === 'raw') return String(raw).trim();
   if (def.kind === 'length') return normalizeLength(def, raw, mode, ctx);
-  if (def.kind === 'alpha') return normalizeAlpha(raw, mode);
+  if (def.kind === 'alpha') {
+    var alphaText = String(raw).trim();
+    if (/^calc\(/i.test(alphaText) && alphaText.charAt(alphaText.length - 1) === ')') {
+      return alphaText;
+    }
+    return normalizeAlpha(raw, mode);
+  }
   if (def.kind === 'number') return normalizeNumber(def, raw, mode);
   if (name === 'text-decoration-line') {
     var tdParts = String(raw).trim().toLowerCase().split(/\s+/);
