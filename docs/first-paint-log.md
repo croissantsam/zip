@@ -865,3 +865,12 @@ For the current full-run numbers, see [`conformance/README.md`](conformance/READ
   now check their grammar like the other size properties, so invalid `calc()`
   and `round()` values are rejected. `css/css-values/calc-invalid-parsing.html`
   passes all 6 tests and its line is removed from `wpt.css.expectations`.
+
+- Math in transform scale and letter-spacing calc (2026-12-24): the shared
+  math evaluator now reads `infinity` and `NaN` and returns `NaN` from
+  `sign()`, and `transform: scale()` evaluates `calc()`, `abs()` and `sign()`
+  to a canonical `scale(calc(...))` value. `letter-spacing` validates its
+  value and keeps its computed length or percentage against the HTML value.
+  `css/css-values/signs-abs-serialize.html` (16/16) and
+  `css/css-values/calc-letter-spacing.html` (6/6) pass whole and their two
+  lines are removed from `wpt.css.expectations`.

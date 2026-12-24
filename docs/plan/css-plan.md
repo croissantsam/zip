@@ -59,8 +59,11 @@ Rules that do not change ([`07-testing.md`](../07-testing.md), §16):
   and numeric/length `calc()` evaluation for flex (parsing scope now passes
   whole), and numeric `calc()` evaluation for `opacity`, `tab-size` and
   `z-index` (`calc-numbers` and `calc-integer` pass whole), and `width` and
-  `height` now validate their grammar (`calc-invalid-parsing` passes whole).
-  Start the next step from the queue, not from those done.
+  `height` now validate their grammar (`calc-invalid-parsing` passes whole),
+  `transform: scale()` evaluates `abs()`/`sign()` with infinity and NaN, and
+  `letter-spacing` validates and computes its `calc()` (`signs-abs-serialize`
+  and `calc-letter-spacing` pass whole). Start the next step from the queue,
+  not from those done.
 - The computed-style harness work (writing modes, logical sizes, initials,
   align parsing) lives in `zip-js/src/style/js/values/core/`, not in
   `zip-style`. Check `docs/first-paint-log.md` and `git log` before editing:

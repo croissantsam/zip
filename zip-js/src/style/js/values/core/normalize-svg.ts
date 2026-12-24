@@ -2,6 +2,7 @@ import { host as zipHost } from 'zip:host';
 import { LENGTH_FACTORS, SVG_DEFS } from './state';
 import type { SvgDef } from './state';
 import { fmtNum, normalizeLength } from './normalize-length';
+import { evaluateMathNumberText } from './zoom-value';
 import { textCombineUprightValue, textOrientationValue, writingModeValue } from './writing-modes';
 import {
   normalizeAlpha,
@@ -52,6 +53,22 @@ export function parseTransformList(text: unknown, mode: string): string | null {
   var source = String(text).trim();
   if (source === '' || source.toLowerCase() === 'none') {
     return mode === 'computed' ? 'none' : 'none';
+  }
+  if (mode !== 'computed') {
+    var scaleMath = /^scale\(\s*([\s\S]*?)\s*\)$/i.exec(source);
+    if (scaleMath !== null && /(?:^|[(\s,])(?:calc|abs|sign)\(/i.test(scaleMath[1]!)) {
+      var scaleValue = evaluateMathNumberText(scaleMath[1]!, { fontSize: 16 });
+      if (scaleValue !== null) {
+        var scaleText = isNaN(scaleValue)
+          ? 'NaN'
+          : scaleValue === Infinity
+            ? 'infinity'
+            : scaleValue === -Infinity
+              ? '-infinity'
+              : fmtNum(scaleValue);
+        return 'scale(calc(' + scaleText + '))';
+      }
+    }
   }
   var pattern = /([A-Za-z]+)\s*\(([^)]*)\)/g;
   var matrix: number[] = [1, 0, 0, 1, 0, 0];

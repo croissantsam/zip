@@ -161,12 +161,15 @@ function evaluate(source: string, ctx: StyleCtx, container: () => number): Quant
     }
     if (token.type === 'word') {
       position++;
+      if (token.word === 'infinity') return { kind: 'number', value: Infinity };
+      if (token.word === 'nan') return { kind: 'number', value: NaN };
       if (!isOp(peek(), '(')) return null;
       position++;
       var argument = sum();
       if (argument === null || !isOp(peek(), ')')) return null;
       position++;
       if (token.word === 'sign') {
+        if (isNaN(argument.value)) return { kind: 'number', value: NaN };
         return { kind: 'number', value: argument.value < 0 ? -1 : argument.value > 0 ? 1 : 0 };
       }
       if (token.word === 'calc' || token.word === 'abs') {
@@ -217,6 +220,22 @@ function evaluate(source: string, ctx: StyleCtx, container: () => number): Quant
   var result = sum();
   if (result === null || position !== tokens.length) return null;
   return result;
+}
+
+// Evaluates one math function argument to a CSS number, including `abs()`
+// and `sign()` with infinity and NaN.
+export function evaluateMathNumberText(
+  raw: string,
+  ctx: StyleCtx,
+  element?: Element | null,
+): number | null {
+  var container: number | null = null;
+  var result = evaluate(String(raw).trim(), ctx, function () {
+    if (container === null) container = containerWidthOf(element);
+    return container;
+  });
+  if (result === null || result.kind !== 'number') return null;
+  return result.value;
 }
 
 // Evaluates one `calc()` value to a CSS number, with `sign()` resolved and

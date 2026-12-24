@@ -122,6 +122,7 @@ var KEYWORD_PROPERTIES: Record<string, string> = {
   'mix-blend-mode':
     'normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity plus-darker plus-lighter',
   'object-fit': 'fill contain cover none scale-down',
+  'reading-flow': 'normal source-order flex-visual flex-flow grid-rows grid-columns grid-order',
   'overflow-wrap': 'normal break-word anywhere',
   'table-layout': 'auto fixed',
   'transform-box': 'content-box border-box fill-box stroke-box view-box',
@@ -389,6 +390,29 @@ function checkTabSize(text: string): string | null {
   return text;
 }
 
+// `letter-spacing` takes `normal`, a length, a percentage or a `calc()` of a
+// length or percentage. A mixed sum with a number is invalid.
+function checkLetterSpacing(text: string): string | null {
+  var lower = text.toLowerCase();
+  if (WIDE_KEYWORDS[lower] === true) return lower;
+  if (/var\(|env\(|attr\(/.test(lower)) return text;
+  if (lower === 'normal') return lower;
+  if (lower.slice(0, 5) === 'calc(' && text.charAt(text.length - 1) === ')') {
+    if (!balanced(lower)) return null;
+    var spacingExpr = calcExpression(text.slice(5, -1), true, { fontSize: 16 });
+    if (spacingExpr === null || !spacingExpr.length) return null;
+    return text;
+  }
+  var spacingMatch = /^([+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(%?|[a-z]*)$/i.exec(lower);
+  if (spacingMatch === null) return null;
+  var spacingNumber = Number(spacingMatch[1]);
+  if (!isFinite(spacingNumber)) return null;
+  var spacingUnit = spacingMatch[2]!;
+  if (spacingUnit === '') return spacingNumber === 0 ? text : null;
+  if (spacingUnit !== '%' && lengthFactor(spacingUnit, { fontSize: 16 }) === null) return null;
+  return text;
+}
+
 // `zoom` takes `normal`, a non-negative number or a non-negative percentage.
 // Negative values and other keywords are invalid.
 function checkZoom(text: string): string | null {
@@ -435,6 +459,7 @@ export function prepareDeclaration(
   if (name === 'zoom') return checkZoom(text);
   if (name === 'opacity') return checkOpacity(text);
   if (name === 'tab-size') return checkTabSize(text);
+  if (name === 'letter-spacing') return checkLetterSpacing(text);
   if (name === 'math-depth') {
     var depthText = text.toLowerCase();
     if (depthText === 'auto-add') return depthText;

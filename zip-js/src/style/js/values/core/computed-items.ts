@@ -1003,7 +1003,12 @@ export function computedItemsInner(element: Element, pseudo: string): StyleItem[
       var propertyName = svgNames[svgIndex];
       if (propertyName === 'marker') continue;
       if (!isSvgElement) {
-        if (propertyName === 'width' || propertyName === 'height' || propertyName === 'transform')
+        if (
+          propertyName === 'width' ||
+          propertyName === 'height' ||
+          propertyName === 'transform' ||
+          propertyName === 'letter-spacing'
+        )
           continue;
         var inlinePosition = find(items, propertyName!);
         if (inlinePosition === -1) {
