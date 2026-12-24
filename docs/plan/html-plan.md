@@ -489,6 +489,10 @@ and `zip-wpt-html-parser` still passes all 1,973 cases.
 
 ## Objectif 100 %
 
+The current roadmap to 100 %, with the files, waves and gates, is
+[`html-100-plan.md`](html-100-plan.md). The section below is the original
+analysis that led to it.
+
 The steps above cover the three in-plan workstreams. To pass every in-scope
 file of `html/` (8,949 files: 3,676 pass, 3,401 fail, 1,872 skipped at pin
 `3d7a5a5`), the work goes on in phases after workstream C.
