@@ -175,7 +175,16 @@ pub(super) fn layout_root(
     let root_scale = transform_world.scale_factor() * zoom;
     let placed = Matrix::translate(origin[0], origin[1]);
     let clip_matrix = transform_world.multiply(&zoom_world).multiply(&placed);
-    let root_matrix = clip_matrix.multiply(&mapped);
+    // `currentScale` magnifies the content of the outermost SVG root like a
+    // zoom; it is not an attribute, so the realm sends it as a value.
+    let current_scale = root_style
+        .get("currentscale")
+        .and_then(|value| value.trim().parse::<f32>().ok())
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .unwrap_or(1.0);
+    let root_matrix = clip_matrix
+        .multiply(&mapped)
+        .multiply(&Matrix::scale(current_scale, current_scale));
     let diagonal = ((view_width * view_width + view_height * view_height) / 2.0).sqrt();
     let overflow_visible = root_style
         .get("overflow")

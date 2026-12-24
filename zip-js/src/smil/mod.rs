@@ -144,14 +144,22 @@ pub(crate) fn snapshot(scope: &mut PinScope<'_, '_>) -> Vec<(u32, String, String
       for (var j = 0; j < list.length; j += 1) animations.push(list[j]);
     }
   }
-  if (animations.length === 0) return '';
+  var out = [];
+  var root = doc.documentElement;
+  if (root && typeof root.__node === 'number' && root.localName === 'svg') {
+    var scale = null;
+    try { scale = root.currentScale; } catch (error) {}
+    if (typeof scale === 'number' && isFinite(scale) && scale !== 0 && scale !== 1) {
+      out.push(root.__node + '\tcurrentscale\t' + encodeURIComponent(String(scale)));
+    }
+  }
+  if (animations.length === 0) return out.join('\n');
   var ensure = zipHost.__zipInstallSmilLazy;
   if (typeof ensure === 'function') {
     try { ensure(); } catch (error) {}
   }
   var read = zipHost.__zipSvgAnimatedValue;
-  if (typeof read !== 'function') return '';
-  var out = [];
+  if (typeof read !== 'function') return out.join('\n');
   var seen = {};
   for (var a = 0; a < animations.length; a += 1) {
     var animation = animations[a];
