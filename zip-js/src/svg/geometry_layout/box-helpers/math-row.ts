@@ -100,9 +100,21 @@ export function mathIsMrowLikeTag(tag: string) {
     tag === 'mprescripts'
   );
 }
-export function mathIsSpaceLikeElement(element: TreeNode) {
+// Space-like and core-mo scans walk whole subtrees. Keep their answers for
+// one math build so nested containers see O(1) answers instead of scanning
+// their descendants again for every ancestor.
+var MATH_SPACE_LIKE_CACHE = new WeakMap<TreeNode, boolean>();
+var MATH_CORE_MO_CACHE = new WeakMap<TreeNode, TreeNode | null>();
+export function resetMathLayoutCaches() {
+  MATH_SPACE_LIKE_CACHE = new WeakMap();
+  MATH_CORE_MO_CACHE = new WeakMap();
+}
+export function mathIsSpaceLikeElement(element: TreeNode): boolean {
   if (!element || !isMathmlElement(element)) return false;
+  var cached = MATH_SPACE_LIKE_CACHE.get(element);
+  if (cached !== undefined) return cached;
   var tag = String(element.localName || '').toLowerCase();
+  var result = false;
   if (
     tag === 'mspace' ||
     tag === 'mtext' ||
@@ -111,14 +123,19 @@ export function mathIsSpaceLikeElement(element: TreeNode) {
     tag === 'annotation' ||
     tag === 'annotation-xml'
   ) {
-    return true;
+    result = true;
+  } else if (mathIsMrowLikeTag(tag)) {
+    result = true;
+    var kids = mathVisibleChildren(element);
+    for (var si = 0; si < kids.length; si++) {
+      if (!mathIsSpaceLikeElement(kids[si]!!)) {
+        result = false;
+        break;
+      }
+    }
   }
-  if (!mathIsMrowLikeTag(tag)) return false;
-  var kids = mathVisibleChildren(element);
-  for (var si = 0; si < kids.length; si++) {
-    if (!mathIsSpaceLikeElement(kids[si]!!)) return false;
-  }
-  return true;
+  MATH_SPACE_LIKE_CACHE.set(element, result);
+  return result;
 }
 export function mathIsEmbellishedContainerTag(tag: string) {
   return (
@@ -136,22 +153,32 @@ export function mathIsEmbellishedContainerTag(tag: string) {
 }
 export function mathCoreMo(element: TreeNode): TreeNode | null {
   if (!element || !isMathmlElement(element)) return null;
+  var cached = MATH_CORE_MO_CACHE.get(element);
+  if (cached !== undefined) return cached;
   var tag = String(element.localName || '').toLowerCase();
-  if (tag === 'mo') return element;
-  if (!mathIsEmbellishedContainerTag(tag)) return null;
-  var kids = mathVisibleChildren(element);
-  if (kids.length === 0) return null;
-  if (mathIsMrowLikeTag(tag)) {
-    var core = null;
-    for (var ci = 0; ci < kids.length; ci++) {
-      if (mathIsSpaceLikeElement(kids[ci]!!)) continue;
-      if (core !== null) return null;
-      core = mathCoreMo(kids[ci]!!);
-      if (core === null) return null;
+  var result: TreeNode | null = null;
+  if (tag === 'mo') {
+    result = element;
+  } else if (mathIsEmbellishedContainerTag(tag)) {
+    var kids = mathVisibleChildren(element);
+    if (kids.length > 0) {
+      if (mathIsMrowLikeTag(tag)) {
+        for (var ci = 0; ci < kids.length; ci++) {
+          if (mathIsSpaceLikeElement(kids[ci]!!)) continue;
+          if (result !== null) {
+            result = null;
+            break;
+          }
+          result = mathCoreMo(kids[ci]!!);
+          if (result === null) break;
+        }
+      } else {
+        result = mathCoreMo(kids[0]!);
+      }
     }
-    return core;
   }
-  return mathCoreMo(kids[0]!);
+  MATH_CORE_MO_CACHE.set(element, result);
+  return result;
 }
 export function buildMathRowChildren(
   element: TreeNode,

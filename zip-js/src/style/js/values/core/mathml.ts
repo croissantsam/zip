@@ -17,9 +17,10 @@ export function mathAccentAttr(element: Element, name: string): boolean {
 
 export function mathPositionCompact(parent: Element, child: Element): boolean {
   var parentTag = String(parent.localName || '').toLowerCase();
-  var childIndex = childElementIndex(parent, child);
   if (parentTag === 'mfrac') return true;
-  if (parentTag === 'mroot') return childIndex === 1;
+  // Only the script and root containers depend on the child position. Read
+  // it there, so a wide row does not scan its children for each token.
+  if (parentTag === 'mroot') return childElementIndex(parent, child) === 1;
   if (
     parentTag === 'msub' ||
     parentTag === 'msup' ||
@@ -29,7 +30,7 @@ export function mathPositionCompact(parent: Element, child: Element): boolean {
     parentTag === 'munderover' ||
     parentTag === 'mmultiscripts'
   ) {
-    return childIndex > 0;
+    return childElementIndex(parent, child) > 0;
   }
   return false;
 }
@@ -86,25 +87,25 @@ export function mathChildDepth(element: Element, parentDepth: number): number {
   var increment = 0;
   if (isMathmlElement(parent)) {
     var parentTag = String(parent.localName || '').toLowerCase();
-    var childIndex = childElementIndex(parent, element);
     if (parentTag === 'mfrac') {
       increment = mathStyleOf(parent) === 'compact' ? 1 : 0;
     } else if (parentTag === 'mroot') {
-      increment = childIndex === 1 ? 2 : 0;
+      increment = childElementIndex(parent, element) === 1 ? 2 : 0;
     } else if (parentTag === 'msub' || parentTag === 'msup' || parentTag === 'msubsup') {
-      increment = childIndex > 0 ? 1 : 0;
+      increment = childElementIndex(parent, element) > 0 ? 1 : 0;
     } else if (parentTag === 'munder') {
-      increment = childIndex > 0 && !mathAccentAttr(parent, 'accentunder') ? 1 : 0;
+      increment = childElementIndex(parent, element) > 0 && !mathAccentAttr(parent, 'accentunder') ? 1 : 0;
     } else if (parentTag === 'mover') {
-      increment = childIndex > 0 && !mathAccentAttr(parent, 'accent') ? 1 : 0;
+      increment = childElementIndex(parent, element) > 0 && !mathAccentAttr(parent, 'accent') ? 1 : 0;
     } else if (parentTag === 'munderover') {
-      if (childIndex === 1) {
+      var overIndex = childElementIndex(parent, element);
+      if (overIndex === 1) {
         increment = mathAccentAttr(parent, 'accentunder') ? 0 : 1;
-      } else if (childIndex === 2) {
+      } else if (overIndex === 2) {
         increment = mathAccentAttr(parent, 'accent') ? 0 : 1;
       }
     } else if (parentTag === 'mmultiscripts') {
-      increment = childIndex > 0 ? 1 : 0;
+      increment = childElementIndex(parent, element) > 0 ? 1 : 0;
     }
   }
   var depth = parentDepth + increment;

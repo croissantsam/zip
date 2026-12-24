@@ -15,8 +15,10 @@ import {
 import { flatElementChildren, htmlTextSize, makeSvgBox } from './viewport';
 import { isMathmlElement } from './math-font';
 import { buildMathNode, placeMathNode } from './math-node';
+import { resetMathLayoutCaches } from './math-row';
 export function outerHintWidth(element: TreeNode, basis: number | undefined) {
   if (element.namespaceURI === MATHML_NS) {
+    resetMathLayoutCaches();
     var mathNode = buildMathNode(element);
     var mathMargin = parseSides(element, 'margin', basis, 0);
     return mathMargin.left + mathMargin.right + mathNode.width;
@@ -545,6 +547,7 @@ export function placeInlineHtml(
     }
     for (var im = 0; im < inlineMathKids.length; im++) {
       if (!isMathmlElement(inlineMathKids[im]!)) continue;
+      resetMathLayoutCaches();
       var inlineMathNode = buildMathNode(inlineMathKids[im]!);
       var inlineMathMargin = parseSides(inlineMathKids[im]!, 'margin', basis, 0);
       contentWidth = Math.max(
@@ -681,6 +684,7 @@ export function layoutHtmlChildren(
       var mathPositionValue = styleValue(child, 'position').toLowerCase();
       var mathOutOfFlow = mathPositionValue === 'absolute' || mathPositionValue === 'fixed';
       var mathChildMargin = parseSides(child, 'margin', parentBox.contentWidth, 0);
+      resetMathLayoutCaches();
       var mathChildNode = buildMathNode(child);
       if (mathDisplay === 'block' || mathOutOfFlow) {
         flushLine();
